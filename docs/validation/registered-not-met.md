@@ -2002,8 +2002,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The expectation was wrong"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning"
-- **Item** ([Linear tetrahedra](../packages/galerkin/structural_state_space3d.md#linear-tetrahedra)): **Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. In rubber the estimate is too low, by up to 40 %. The limit was not moved after this result.
-  - **Cause:** "In rubber the estimate is too low, by up to 40 %"
+- **Item** ([Linear tetrahedra](../packages/galerkin/structural_state_space3d.md#linear-tetrahedra)): **Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. The limit was not moved after this result.
+  - **Cause:** "since the estimate is 9 %"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "every case that is 10 % or more too stiff was to warn"
 - **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5. The estimate is relative to the largest response, which is at that resonance and was not seen before.

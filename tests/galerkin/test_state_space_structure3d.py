@@ -643,13 +643,13 @@ def strip_on_a_pad():
     return refaced(nodes, box.tets, (box.nodes[box.tets, 0].mean(axis=1) > 2).astype(int), ("pad", "strip"))
 
 
-def blocks_on_a_blade():
-    """Two cubes of 40 mm joined by a blade 20 mm long and 0.1 mm thick: 2, 4 and 2 cells along, 2 across."""
+def blocks_on_a_blade(thickness=1e-4):
+    """Two cubes of 40 mm joined by a blade 20 mm long and 0.1 mm or ``thickness`` thick: 2, 4 and 2 cells along, 2 across."""
     box = box_mesh(8.0, 0.04, 3.0, 8, 2, 3)
     x, _y, z = box.nodes[box.tets].mean(axis=1).T
     used, tets = np.unique(box.tets[(x < 2) | (x > 6) | ((z > 1) & (z < 2))], return_inverse=True)
     place = box.nodes[used].round().astype(int)
-    along, up = np.array([0, 0.02, 0.04, 0.045, 0.05, 0.055, 0.06, 0.08, 0.1]), np.array([0, 0.01995, 0.02005, 0.04])
+    along, up = np.array([0, 0.02, 0.04, 0.045, 0.05, 0.055, 0.06, 0.08, 0.1]), np.array([0, 0.02 - thickness / 2, 0.02 + thickness / 2, 0.04])
     tets = tets.reshape(-1, 4)
     return refaced(np.column_stack([along[place[:, 0]], box.nodes[used, 1], up[place[:, 2]]]), tets, np.zeros(len(tets), int), ("strip",))
 
@@ -691,8 +691,20 @@ def test_w1_w2_w5_more_modes_do_not_hide_the_lowest_resonance():
     print("W2", few, many)
     assert 0.5 < few / many < 2
     assert strip(4.0, 100, 21).estimated_relative_error.max() > 0.01
-    plain = strip(1.0, 25, 21, None)                              # without damping: even fractions of the limit, as before
-    assert np.allclose(plain.checked_frequency, plain.frequency_limit * np.arange(1, 6) / 5, rtol=1e-12)
+    plain, damped = strip(1.0, 25, 21, None), strip(1.0, 25, 21, 0.02)        # without damping: the check of a ratio of 2 %
+    assert np.array_equal(plain.checked_frequency, damped.checked_frequency)
+    assert np.array_equal(plain.estimated_relative_error, damped.estimated_relative_error) and not plain.damping_rate.any()
+
+
+@pytest.mark.parametrize("make, pad", [(strip_on_a_pad, 700.0), (lambda: blocks_on_a_blade(5e-6), None)], ids=["pad of 700 Pa", "blade of 5 um"])
+def test_an_undamped_model_that_rounding_has_taken_over_is_refused(make, pad):
+    """Without damping no resonance was checked: 5.4 and 24 % off with estimates of 2.2e-6 and 7.4e-8 (review of 2026-12-23)."""
+    mesh = QuadraticMesh3D(make())
+    values = {key: {"pad": soft, "strip": ALUMINIUM[key]} if pad else ALUMINIUM[key] for key, soft in (
+        ("youngs_modulus", pad), ("poisson_ratio", 0.33), ("mass_density", 1100.0))}
+    with warnings.catch_warnings(), pytest.raises(ValueError, match="with a trial damping ratio of 2% because the model has none"):
+        warnings.simplefilter("ignore", FrequencyRoundingWarning)
+        reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=4, **values)
 
 
 @pytest.mark.parametrize("pad, given", [(1e6, True), (7e3, False), (7e2, False)])
