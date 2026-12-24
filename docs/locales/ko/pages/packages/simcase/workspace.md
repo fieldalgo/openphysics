@@ -2709,7 +2709,9 @@ headless로 둡니다.
 `tests/simcase/test_studio_physics2d_export.py`, `tests/simcase/test_richards2d_exports.py`, 틀의 node 시험,
 `tools/studio_browser/physics2d_richards_browser.mjs`(예제, 흙 고치기, 중력 없는 비, 해상도 점검, 1440과 390 픽셀 폭).
 이 화면에 없는 것: 시간표 고치기, 문서가 쓴 것을 넘는 정상 해석의 이어 풀기 선택 사항, 지도 위 표시로서의 침출 절점(틀은
-접촉에만 절점 표시를 그림), 공유 확인 창 자신의 말로 쓴 두 번째 풀이의 비용(설정에 있음).
+접촉에만 절점 표시를 그림), 공유 확인 창 자신의 말로 쓴 두 번째 풀이의 비용(설정에 있음), 종류의 대기 경계와
+수위(`atmospheric_boundary`, `water_level_elevation`). 이 화면은 둘 중 하나가 있는 문서를 메시를 만들기 전에 유형 행에서
+거부하며(풀지도 기록하지도 않음), 이 조건은 명령줄과 Python에서 실행되고 이 화면은 아직 보이지 않는다고 알립니다.
 
 ## 3D 골조
 

@@ -25,6 +25,9 @@ export const CONDITIONS=Object.freeze([
  Object.freeze({key:'free_drainage',form:'list'}),
 ]);
 export const NO_FLOW='no_flow';
+/** The kind's conditions the page does not show yet (server side NOT_SHOWN_KEYS): the reader refuses a document with
+ * either key at the type row in the words not_shown, before meshing. */
+export const NOT_SHOWN_KEYS=Object.freeze(['atmospheric_boundary','water_level_elevation']);
 /** soil_model.type: the law's parameters under the kind's own keys (required, optional). */
 export const LAWS=Object.freeze({
  van_genuchten_mualem:Object.freeze({required:['residual_water_content','saturated_water_content','van_genuchten_alpha','van_genuchten_exponent','saturated_hydraulic_conductivity'],optional:['pore_connectivity','air_entry_head']}),
@@ -67,7 +70,8 @@ export const STRINGS=Object.freeze({
   options:'Solver options as written: {text}',none:'none',
   accept:'Acknowledge {code}: reason (blank: none)',accepted:'acknowledged in the document: {codes}',
   front:'At the physics entry, in the kind\'s words: {note}',
-  mesh:'Mesh',subdivision_x:'subdivision_count x',subdivision_y:'subdivision_count y',element_size:'Element size'}),
+  mesh:'Mesh',subdivision_x:'subdivision_count x',subdivision_y:'subdivision_count y',element_size:'Element size',
+  not_shown:'This document has an atmospheric boundary (atmospheric_boundary) or a water level (water_level_elevation): these conditions run from the command line and Python (simcase.run); Studio\'s 2D page does not show them yet.'}),
  ko:Object.freeze({title:'변포화 유동(Richards)',kind:'변포화 유동(Richards)',transient:'과도',steady:'정상',
   soil:'흙',soil_of:'흙: {name}',law:'법칙',van_genuchten_mualem:'반 게누흐텐–무알렘',exponential_gardner:'지수 가드너',
   residual_water_content:'θr, 잔류 함수율',saturated_water_content:'θs, 포화 함수율',van_genuchten_alpha:'α, 반 게누흐텐 알파',
@@ -94,7 +98,8 @@ export const STRINGS=Object.freeze({
   options:'쓴 그대로의 풀이 선택 사항: {text}',none:'없음',
   accept:'{code} 확인: 까닭(비우면 없음)',accepted:'문서에서 확인함: {codes}',
   front:'물리 항목에서, 종류의 말로: {note}',
-  mesh:'메시',subdivision_x:'subdivision_count x 방향',subdivision_y:'subdivision_count y 방향',element_size:'요소 크기'}),
+  mesh:'메시',subdivision_x:'subdivision_count x 방향',subdivision_y:'subdivision_count y 방향',element_size:'요소 크기',
+  not_shown:'이 문서에는 대기 경계(atmospheric_boundary)나 수위(water_level_elevation)가 있습니다. 이 조건은 명령줄과 Python(simcase.run)에서 실행되며, Studio의 2D 화면은 아직 이 조건을 보이지 않습니다.'}),
 });
 export const W=STRINGS.en;
 export const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
@@ -455,6 +460,7 @@ export function settingsOf(doc,selection,h,record=null){
  const here=matchesDoc(record,doc)?warningsAt(doc,record,selection):[];
  if(selection==='type'){
   const note=matchesDoc(record,doc)?record.richards?.front_resolution_note:null;
+  if(NOT_SHOWN_KEYS.some(k=>k in e)&&!h.refusedAt('type'))html+=`<p class="note" data-r2d-not-shown>${h.esc(W.not_shown)}</p>`;
   html+=`<p class="note">${h.esc(`${TYPE} · ${isSteady(doc)?W.steady:W.transient}`)}</p>`+(note?`<p class="note" data-r2d-front>${h.esc(words('front',{note}))}</p>`:'')+acceptForms(doc,'type',record,h)+acceptedNote(e,h);
  }else if(selection==='soil'||selection.startsWith('soil.')){
   html+=soilHtml(doc,selection,h,record)+fieldForm();

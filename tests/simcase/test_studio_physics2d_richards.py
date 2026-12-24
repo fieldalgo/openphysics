@@ -29,6 +29,10 @@ An estimate the tests pin is the adapter's own with the shell's child start (``C
 Added with the field export (the adapter's ``EXPORT``, the shell's export routes): X, the exported arrays are the
 run's own at every instant, the record's instants and those without kept fields included, with their units; read
 by the tests' own VTU and CSV readers against ``simcase.run``, independent of the adapter's table.
+
+Added with the kind's atmospheric boundaries and water levels: L, a document with ``atmospheric_boundary`` or
+``water_level_elevation`` is refused at the type row before meshing, nothing solved or recorded, in the page's words
+(EN and KO); the page's three examples still open and run.
 """
 from __future__ import annotations
 
@@ -67,6 +71,7 @@ RUNNER = HERE / "studio_physics2d_richards_runner.mjs"
 STATIC = Path(A.__file__).parent / "static"
 SHIPPED = {x["name"]: x["document"] for x in json.loads((STATIC / "physics2d-richards-examples.json").read_text(encoding="utf-8"))}
 EXAMPLE = ROOT / "examples" / "simcase" / "richards_rain_ditch.json"
+DAM = ROOT / "examples" / "simcase" / "richards_dam_rain.json"
 #: the shell's child start, added to every estimate the page shows
 CHILD = physics2d_runs.CHILD_SECONDS
 A_ACCEPTABLE = ("W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL", "W-RICHARDS-RESOLUTION")
@@ -903,6 +908,48 @@ def test_l_a_record_whose_one_instant_does_not_fit_is_refused_before_the_solve_w
     detail = answers[0][1]["detail"]
     assert answers[0][1]["path"] == "mesh" and "would hold about" in detail and "MB" in detail
     assert detail.endswith("the document still runs in full from Python and the command line")
+
+
+def _water_level_only():
+    d = shipped("richards_rain_ditch")
+    e = entry(d)
+    del e["seepage_face"]
+    e["water_level_elevation"] = {"right": "0.2 m"}
+    return d
+
+
+NOT_SHOWN = [("the kind's dam example", lambda: json.loads(DAM.read_text(encoding="utf-8")), "atmospheric_boundary"),
+             ("a water level alone", _water_level_only, "water_level_elevation")]
+
+
+@pytest.mark.parametrize("what, make, key", NOT_SHOWN, ids=[w for w, *_ in NOT_SHOWN])
+def test_l_atmospheric_boundaries_and_water_levels_are_refused_at_the_type_row_before_meshing(client, what, make, key):
+    doc = make()
+    name = next(iter(doc["physics"]))
+    answer = client.post("/api/physics2d/check", json={"doc": doc}).json()
+    assert answer == {"ok": False, "detail": A.NOT_SHOWN, "code": "E-CONTRACT", "path": f"physics.{name}.{key}"}
+    assert "run from the command line and Python" in A.NOT_SHOWN and "does not show them yet" in A.NOT_SHOWN
+    assert page({"action": "paths", "doc": doc, "paths": [answer["path"]]}) == ["type"]
+    html = page({"action": "settings", "doc": doc, "row": "type", "refusal": answer}).replace("&#39;", "'")
+    assert f'data-p2d-refused="type">{A.NOT_SHOWN}<' in html and "data-r2d-not-shown" not in html
+    assert A.NOT_SHOWN in page({"action": "settings", "doc": doc, "row": "type"}).replace("&#39;", "'")
+    before = set(physics2d_runs.runs.runs)
+    reply = client.post("/api/physics2d/run", json={"doc": doc})
+    assert reply.status_code == 400 and reply.json()["detail"] == A.NOT_SHOWN
+    assert set(physics2d_runs.runs.runs) == before                                  # nothing recorded
+    assert child_answer(doc) == [("refused", {"detail": A.NOT_SHOWN, "code": "E-CONTRACT",
+                                              "path": f"physics.{name}.{key}"})]      # never meshed, never solved
+
+
+def test_l_the_not_shown_words_are_the_readers_sentence_and_the_page_examples_still_run(client):
+    shell, words = page({"action": "strings"})
+    assert words["en"]["not_shown"] == A.NOT_SHOWN
+    assert "atmospheric_boundary" in words["ko"]["not_shown"] and "water_level_elevation" in words["ko"]["not_shown"]
+    for name in SHIPPED:
+        assert client.post("/api/physics2d/check", json={"doc": shipped(name)}).json()["ok"] is True, name
+    for key in ("example", "richards_pond_column", "region"):
+        _doc, status, rec, _seconds = routed(client, key)
+        assert status["status"] == "done" and rec["kind"] == "flow.richards2d", key
 
 
 def test_l_the_record_estimate_holds_the_measured_record():
