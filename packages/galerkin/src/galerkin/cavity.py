@@ -63,7 +63,7 @@ from .core import live as live_inputs
 from .core import solve as core_solve
 from .core.backend import lift, live_namespace, scatter_add
 from .core.checks import contains_live, positive_integer, positive_real, real_value, triple
-from .core.eigen import DEGENERATE_GAP, DegenerateModeWarning, arpack_rng  # public here
+from .core.eigen import DEGENERATE_GAP, DegenerateModeWarning, arpack_rng, arpack_search  # public here
 from .core.sparse import CooMatrix
 from .core.pivots import pivot_index
 from ._public import refuse_text
@@ -382,8 +382,8 @@ def _solve_cavity_numpy(space, pec, unit_nodes, components, interior_count, coun
                 return result
 
             operator = spla.LinearOperator(stiffness.shape, matvec=inverse, dtype=float)
-            values, vectors = spla.eigsh(
-                stiffness, k=candidates, M=mass, sigma=sigma, which="LM", OPinv=operator,
+            values, vectors = arpack_search(
+                spla.eigsh, stiffness, k=candidates, M=mass, sigma=sigma, which="LM", OPinv=operator,
                 v0=np.random.default_rng(0).standard_normal(len(free)),
                 ncv=min(len(free), max(6 * candidates, 90)), tol=1e-10, maxiter=50000,
                 **arpack_rng("eigsh"))

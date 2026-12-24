@@ -28,7 +28,7 @@ from scipy.sparse.linalg import LinearOperator, eigs
 from . import _elasticity3d, _large_static3d, _pencil3d, buckling3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_integer, real_array
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
@@ -360,9 +360,9 @@ def _gyroscopic_modes(k, c, m, count):
                 return y - q @ (q.T @ y)
             start = rng.standard_normal(2 * size)
             wanted = min(2 * count + 4, 2 * size - 2)
-            _, vectors = eigs(LinearOperator((2 * size, 2 * size), matvec=deflated, dtype=float), k=wanted,
-                              which="LM", v0=start - basis @ (basis.T @ start), ncv=min(2 * size, 2 * wanted + 20),
-                              **arpack_rng("eigs"))
+            _, vectors = arpack_search(eigs, LinearOperator((2 * size, 2 * size), matvec=deflated, dtype=float), k=wanted,
+                                       which="LM", v0=start - basis @ (basis.T @ start), ncv=min(2 * size, 2 * wanted + 20),
+                                       **arpack_rng("eigs"))
             parts = np.column_stack([basis, vectors.real, vectors.imag])
             left, singular, _ = linalg.svd(parts / np.maximum(np.linalg.norm(parts, axis=0), 1e-300),
                                            full_matrices=False)

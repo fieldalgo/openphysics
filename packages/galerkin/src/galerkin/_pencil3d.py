@@ -14,7 +14,7 @@ from . import _elasticity3d, buckling3d
 from ._quadratic_bulk3d import tet10_basis
 from ._tetra_materials import region_property
 from .assembly3d import assemble_mass_3d
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .mesh3d import Mesh3D
 
 #: pencils of at most this size are solved densely
@@ -148,9 +148,9 @@ def lowest_modes(stiffness, mass, count):
         def solve(x, basis=found, weighted=mass @ found):
             y = inverse(np.ravel(x))
             return y - basis @ (weighted.T @ y)
-        values, vectors = eigsh(stiffness, k=min(wanted, size - 1), M=mass, sigma=0.0, which="LM",
-                                OPinv=LinearOperator(stiffness.shape, matvec=solve, dtype=float),
-                                v0=solve(rng.standard_normal(size)), **arpack_rng("eigsh"))
+        values, vectors = arpack_search(eigsh, stiffness, k=min(wanted, size - 1), M=mass, sigma=0.0, which="LM",
+                                        OPinv=LinearOperator(stiffness.shape, matvec=solve, dtype=float),
+                                        v0=solve(rng.standard_normal(size)), **arpack_rng("eigsh"))
         found_values = np.concatenate([found_values, values])
         found = np.column_stack([found, vectors])
         order = np.argsort(found_values)

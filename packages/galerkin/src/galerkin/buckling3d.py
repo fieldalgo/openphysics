@@ -29,7 +29,7 @@ from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .elasticity3d import solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -180,8 +180,8 @@ def largest_theta(minus_ksigma, stiffness, count, dissected=None):
     k = count + 4
     while True:
         k = min(k, size - 1)
-        theta, vectors = eigsh(minus_ksigma, k=k, M=stiffness, Minv=minv, which="LM", v0=start,
-                               **arpack_rng("eigsh"))
+        theta, vectors = arpack_search(eigsh, minus_ksigma, k=k, M=stiffness, Minv=minv, which="LM", v0=start,
+                                       **arpack_rng("eigsh"))
         floor = float(np.min(np.abs(theta)))
         order = np.argsort(theta)[::-1]
         theta, vectors = theta[order], vectors[:, order]

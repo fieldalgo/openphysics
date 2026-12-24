@@ -33,9 +33,10 @@ import scipy.linalg as la
 import scipy.sparse as sp
 
 from .core.checks import contains_live
-from .core.eigen import arpack_rng
+from .core.eigen import RESTARTS, EigenSearchError, arpack_rng, arpack_search
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
+from ._pencil3d import Singular, factorize
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
@@ -989,8 +990,8 @@ def _mechanism_message(ks, free_index, model):
         bound = n
     else:
         bound = min(12, n - 2)
-        w, v = sp.linalg.eigsh(ks.tocsc(), k=bound, sigma=-1e-3, which="LM",
-                               v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        w, v = arpack_search(sp.linalg.eigsh, ks.tocsc(), k=bound, sigma=-1e-3, which="LM",
+                                      v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
         order = np.argsort(w)
         w, v = w[order], v[:, order]
     norm = max(float(abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
@@ -1659,6 +1660,52 @@ def _geometric(model, ends, loads, torsional_buckling=True, bent=True):
     return out if turned is None else (out + turned).tocsr()
 
 
+#: the factors of a frame are counted this far (relative) below the highest returned one
+_COUNT_MARGIN = 1e-6
+
+
+def _largest_inverse_factors(minus_geometric, stiffness, count):
+    """The largest mu = 1 / (load factor) of -K_G x = mu K x and their K-orthonormal vectors, at least ``count`` of them.
+
+    A search from one starting vector can miss copies of a factor that identical columns share, so the mu above the
+    lowest one wanted are counted: they are the negative eigenvalues of mu K + K_G (Sylvester). Missing ones are searched
+    for with those found deflated. The first search is widened after ``RESTARTS``: SciPy's own limit, ten
+    times the unknowns, is minutes away."""
+    n = stiffness.shape[0]
+    options = dict(M=stiffness, which="LA", v0=np.random.default_rng(0).standard_normal(n), maxiter=RESTARTS)
+    try:
+        mu, vec = arpack_search(sp.linalg.eigsh, minus_geometric, k=min(n - 1, count + 6), **options, **arpack_rng("eigsh"))
+        while True:
+            top = np.sort(mu[mu > 1e-12 * np.max(np.abs(mu))])[::-1][:count]
+            if not top.size:
+                return mu, vec
+            cut = float(top[-1]) * (1.0 + _COUNT_MARGIN)
+            try:
+                missing = factorize(cut * stiffness - minus_geometric)[1] - int(np.sum(mu > cut))
+            except Singular:                                        # no count: one more search looks for any
+                missing = 1
+            if missing <= 0:
+                return mu, vec
+            weighted = stiffness @ vec
+            deflated = sp.linalg.LinearOperator((n, n), dtype=float, matvec=lambda x, m=mu, w=weighted: (
+                minus_geometric @ np.ravel(x) - w @ (m * (w.T @ np.ravel(x)))))
+            more, vectors = arpack_search(sp.linalg.eigsh, deflated, k=min(missing, 3), **options, **arpack_rng("eigsh"))
+            new = more > cut
+            if not np.any(new):                                     # the count was rounding: nothing is missing
+                return mu, vec
+            mu, vec = np.concatenate([mu, more[new]]), np.column_stack([vec, vectors[:, new]])
+    except EigenSearchError as exc:
+        found = np.sort(1.0 / exc.eigenvalues[exc.eigenvalues > 0]) if len(exc.eigenvalues) else np.empty(0)
+        equal = int(np.sum(np.abs(found - found[0]) <= 1e-6 * found[0])) if len(found) else 0
+        raise EigenSearchError(
+            "the search for the load factors did not converge"
+            + (f"; {equal} of the {len(found)} that it found are equal, {found[0]:.6g}" if equal > 1 else "")
+            + ". It stalls when many are equal, as in a frame of many identical columns, or with the pure torsional factors "
+            "of the members under one axial force. Ask for another mode_count (more than the equal ones, or fewer), leave the "
+            "torsional ones out with torsional_buckling=False, or model one of the identical parts",
+            exc.eigenvalues, exc.eigenvectors) from exc
+
+
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
                             temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
@@ -1698,8 +1745,7 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     if n <= 3000:
         mu, vec = la.eigh(-gs.toarray(), ks.toarray())
     else:
-        mu, vec = sp.linalg.eigsh(-gs, k=min(n - 1, count + 6), M=ks.tocsc(), which="LA",
-                                  v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        mu, vec = _largest_inverse_factors(-gs, ks.tocsc(), count)
     vec = sc[:, None] * vec
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
