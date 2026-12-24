@@ -246,7 +246,7 @@ enough, except in `mechanics.frame3d`, which tests it. Use [`mechanics.buckling3
 clamped at both ends, is given 32 % too much deflection by linear theory at a linear deflection of 0.93 thicknesses. The two
 elasticity types judge that too, at the cost of a second linear solve when the deflection of a slender body is large enough to matter.
 The message gives the ratio; [what it is and what it misses](../galerkin/large_deflection.md). **Heated shells and the thermoelastic
-types do not judge it.** Shells do, at 1 to 2 % of the solve.
+types do not judge it.** Shells do, at 1 to 2 % of the solve. Documents with bolts, links or springs are judged with them.
 
 A plate document cannot state whether its edges can move in. The estimate takes the supported edges as unable to (a laminate's
 `membrane_supports` are used as given), so a plate between two opposite supports that can slide in is reported although linear

@@ -326,10 +326,10 @@ def test_both_ends_hold_and_a_loaded_link_does_not():
         mesh, prescribed_points=both, links=ends["links"], **ELASTIC, **WEIGHT)) == 0.1
     # a spring holds along its own axes only: turned by 90 degrees about x, its y is the global z
     turned = PointSpring("b", translational_spring_stiffness=(0, 1e6, 0), axes=((1, 0, 0), (0, 0, 1), (0, -1, 0)))
-    from galerkin.structural_connections3d import _system
+    from galerkin.structural_connections3d import connected_system
     far = set(np.flatnonzero(mesh.nodes[:, 0] == mesh.nodes[:, 0].max()).tolist())
     for points, axes in (({k: 0.0 for k in one if k[1] != "uz"}, {2}), (one, set())):      # and only where nothing else holds
-        system, _ = _system(mesh, prescribed_displacement=None, prescribed_points=points, links=ends["links"],
+        system, _ = connected_system(mesh, prescribed_displacement=None, prescribed_points=points, links=ends["links"],
                             springs={"s": turned}, pretension_sections=None, bonded_interfaces=None, **ELASTIC)
         assert {c for n, c in system.holders() if n in far} == axes
 
@@ -353,14 +353,14 @@ def test_a_solid_that_hangs_on_another_one_is_held_where_they_join(how):
                                   "b": RigidLink("b_x0", position=(0.21, 0.005, 0.005))},
                            springs={"s": PointSpring("a", "b", **STIFF)}),
             "none": {}}[how]
-    from galerkin.structural_connections3d import _system
+    from galerkin.structural_connections3d import connected_system
     given = dict(links=None, prescribed_points=None, springs=None, pretension_sections=None, bonded_interfaces=None)
     clamp = hold(mesh, 0, 0.0)
     if how == "none":
         with pytest.raises(ValueError, match="free motions"):
-            _system(mesh, prescribed_displacement=clamp, **given, **ELASTIC)
+            connected_system(mesh, prescribed_displacement=clamp, **given, **ELASTIC)
         return
-    system, _ = _system(mesh, prescribed_displacement=clamp, **{**given, **join}, **ELASTIC)
+    system, _ = connected_system(mesh, prescribed_displacement=clamp, **{**given, **join}, **ELASTIC)
     held = {n for n, _ in system.holders()}
     assert held == {int(n) for n in np.flatnonzero(mesh.nodes[:, 0] == 0)} | {
         int(n) + count for n in np.flatnonzero(bar(1).nodes[:, 0] == 0)}       # not the first bar's far end
