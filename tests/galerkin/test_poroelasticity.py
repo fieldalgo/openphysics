@@ -7,6 +7,7 @@ Terzaghi's column and Mandel's problem against refsol.poroelasticity; manufactur
 space and time and for the undrained (inf-sup) limit; the reductions to transient Darcy flow and to P2 elasticity;
 the fluid and force balances of every step; the sum over tags when every corner is shared; determinism.
 """
+import functools
 import hashlib
 import math
 import subprocess
@@ -115,6 +116,7 @@ MD_REF = mandel([[0.0, 0.0]], time=0.0, length=(A, A), force_per_depth=(0.0, -F)
 MC = A**2 / MD_REF.consolidation_coefficient
 
 
+@functools.lru_cache(maxsize=None)                      # every node of the plate asks at the same times
 def plate(t):
     return float(mandel([[0.0, A]], time=t, length=(A, A), force_per_depth=(0.0, -F), **MD).displacement[0, 1])
 
