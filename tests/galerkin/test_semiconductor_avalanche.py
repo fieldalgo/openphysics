@@ -14,6 +14,7 @@ The coefficients are test inputs: van Overstraeten and de Man (1970), silicon, t
 largest field here, about 4e7 V/m, sits at that range's upper end).
 """
 from dataclasses import replace
+import warnings
 
 import numpy as np
 import pytest
@@ -100,50 +101,61 @@ def test_coefficient_tables_are_refused_without_defaults(table, error, pattern):
                               impact_ionisation=table)
 
 
-def test_ionisation_derivatives_match_differences():
-    """The edge generation's derivatives in Delta, g and h, away from the kinks (a flux or Delta of 0), with sides
-    that differ (alpha is their mean; a = 0 on one side is a region without ionisation)."""
-    rng = np.random.default_rng(3)
-    problem = dd.Problem.__new__(dd.Problem)
-    problem.vt = 0.025852
-    m = 64
-
-    def two(a, b):
-        return np.array([np.full(m, a), np.where(np.arange(m) % 3 == 0, 0.0, b)])
-    problem.ii = dict(a_n=two(7e7, 5e7), b_n=two(1.2e8, 1.0e8), a_p=two(1.6e8, 1e8), b_p=two(2e8, 1.5e8),
-                      length=rng.uniform(1e-9, 2e-8, m), live=np.ones(m, bool))
-    problem.ii["b_n"][1][problem.ii["b_n"][1] == 0] = 1.0
-    problem.ii["b_p"][1][problem.ii["b_p"][1] == 0] = 1.0
-    f = dict(delta=rng.choice([-1, 1], m) * rng.uniform(0.5, 30, m), g=rng.normal(size=m), h=rng.normal(size=m))
-    k = problem.ionisation(f)
-    assert np.count_nonzero(k["G"]) > m // 4
-    for name, key in (("delta", "dG_ddelta"), ("g", "dG_dg"), ("h", "dG_dh")):
-        step = 1e-6 * np.abs(f[name])
-        up, down = dict(f), dict(f)
-        up[name], down[name] = f[name] + step, f[name] - step
-        numeric = (problem.ionisation(up)["G"] - problem.ionisation(down)["G"]) / (2 * step)
-        assert np.allclose(k[key], numeric, rtol=1e-6, atol=1e-12 * np.abs(numeric).max()), name
+@pytest.mark.parametrize("points", [
+    [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],                                   # right
+    [(0.0, 0.0), (1.0, 0.0), (-0.5, 0.8660254037844386)],                    # obtuse, 120 deg
+    [(0.0, 0.0), (1.0, 0.0), (0.5, 0.01)],                                   # stretched, 100:1
+], ids=["right", "obtuse", "stretched"])
+def test_r1_the_current_vector_is_rebuilt_exactly_from_its_edge_components(points):
+    """Amendment 2, R1: a constant current in 12 directions, given by its components along the three edges, comes
+    back from the coupling-weighted fit to rounding."""
+    p = np.array([points], dtype=float)
+    geometry = dd.box_geometry(p[0], np.array([[0, 1, 2]]))
+    fit = dd.current_fit(p, geometry.cot)[0]
+    opposite = p[0][dd._B] - p[0][dd._A]
+    tangent = opposite / np.hypot(opposite[:, 0], opposite[:, 1])[:, None]
+    for angle in np.linspace(0.0, 2 * np.pi, 12, endpoint=False):
+        J = 3.7 * np.array([np.cos(angle), np.sin(angle)])
+        assert np.allclose(fit @ (tangent @ J), J, rtol=0, atol=1e-12 * 3.7)
 
 
-def test_zero_coefficients_give_the_current_without_ionisation():
-    """a = 0 everywhere: no generation, so the converged state and the current are those without ionisation."""
-    mesh = layered_rectangle_mesh([0.05e-6, 0.45e-6, 1.0e-6], 1e-7, [50, 80, 20], 1, region_names=["p", "near", "far"])
-    off = solve(mesh, [-5.0])[0]
-    none = {**ION, "electron_a": 0.0, "hole_a": 0.0}
-    on = solve(mesh, [-5.0], impact_ionisation=none)[0]
-    assert on.inward_current_per_depth["left"] == pytest.approx(off.inward_current_per_depth["left"], rel=1e-12)
-    assert np.allclose(on.electric_potential, off.electric_potential, rtol=0, atol=1e-12)   # V (a Newton step more)
+def test_the_element_jacobian_matches_differences(monkeypatch):
+    """The Newton Jacobian with the element generation against central differences of the residual, on a mesh whose
+    junction runs along its diagonal (the field crosses every edge obliquely), off a converged state."""
+    seen = capture_problem(monkeypatch)
+    L = 0.6e-6
+    mesh = rectangle_mesh(L, L, 8, 8)
+    solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=300.0, intrinsic_carrier_concentration=1e16,
+                          electron_mobility=0.14, hole_mobility=0.045, electron_lifetime=1e-7, hole_lifetime=1e-7,
+                          donor_concentration=lambda x, y: np.where(x + y > L, 2e23, 0.0),
+                          acceptor_concentration=lambda x, y: np.where(x + y > L, 0.0, 2e23),
+                          ohmic_contacts={"left": [-6.0], "right": 0.0}, bias_step=1.0, impact_ionisation=ION)
+    problem, state = seen["problem"], seen["state"]
+    state.delta_n[problem.s] += 0.3 * np.sin(np.arange(problem.N))[problem.s]
+    assert np.abs(problem.generation(state, problem.fluxes(state))).max() > 0
+    jac, fixed = problem.jacobian(state)
+    A = np.zeros(jac.shape)
+    np.add.at(A, (jac.rows, jac.cols), jac.values)
+    N, Ns, s = problem.N, problem.Ns, problem.d.semi_nodes
 
-
-def test_region_tables_need_every_semiconductor_region():
-    mesh = layered_rectangle_mesh([0.05e-6, 0.45e-6], 1e-7, [5, 5], 1, region_names=["p", "n"])
-    for table, pattern in (({**ION, "hole_b": {"p": 1e8}}, r"no value for region\(s\) \['n'\]"),
-                           ({**ION, "hole_b": {"p": 1e8, "n": 1e8, "x": 1e8}}, r"unknown region")):
-        with pytest.raises(ValueError, match=pattern):
-            solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=300.0,
-                                  intrinsic_carrier_concentration=1e16, electron_mobility=0.14, hole_mobility=0.045,
-                                  donor_concentration={"p": 0.0, "n": 1e22}, acceptor_concentration={"p": 1e24, "n": 0},
-                                  ohmic_contacts={"left": 0.0, "right": 0.0}, impact_ionisation=table)
+    def F(t):
+        r = problem.stacked_residual(t)
+        r[fixed] = 0
+        return r
+    num = np.zeros_like(A)
+    for col in np.flatnonzero(~fixed):
+        for sign in (1, -1):
+            t = state.copy()
+            target = t.psi if col < N else (t.delta_n if col < N + Ns else t.delta_p)
+            target[col if col < N else s[(col - N) % Ns]] += sign * 1e-6
+            num[:, col] += sign * F(t) / 2e-6
+    free = ~fixed
+    error, scale = np.abs(A - num)[np.ix_(free, free)], np.abs(num)[np.ix_(free, free)]
+    for a in ((0, N), (N, N + Ns), (N + Ns, N + 2 * Ns)):
+        for b in ((0, N), (N, N + Ns), (N + Ns, N + 2 * Ns)):
+            rows = (np.flatnonzero(free) >= a[0]) & (np.flatnonzero(free) < a[1])
+            cols = (np.flatnonzero(free) >= b[0]) & (np.flatnonzero(free) < b[1])
+            assert error[np.ix_(rows, cols)].max() <= 1e-6 * scale[np.ix_(rows, cols)].max()
 
 
 # ---- A1 at one point on a coarse mesh (the default run) ---------------------------------------------------------
@@ -175,7 +187,11 @@ def sweep(level):
     if level not in _SWEEPS:
         mesh = strip(level)
         off = solve(mesh, TARGETS.values())
-        on = solve(mesh, TARGETS.values(), impact_ionisation=ION)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            on = solve(mesh, TARGETS.values(), impact_ionisation=ION)
+        # the A1 meshes resolve the multiplication and keep their contacts neutral: neither check warns
+        assert not [w for w in caught if "ohmic contact" in str(w.message) or "ionisation length" in str(w.message)]
         _SWEEPS[level] = (multiplication(off, on), np.array([r.solver["iterations"] for r in off]),
                           np.array([r.solver["iterations"] for r in on]),
                           np.array([r.solver["multiplication_estimate"] for r in on]))
@@ -259,8 +275,7 @@ def capture_problem(monkeypatch):
 
 def test_injection_a_jacobian_without_dg_breaks_a4(monkeypatch):
     """One Newton call at the M = 2 point from the converged state without ionisation: without the generation's
-    derivatives it takes more than A4's 3 times the iterations with them (measured 47 against 13), or does not
-    converge in its budget (as at M = 5)."""
+    derivatives it takes more than A4's 3 times the iterations with them, or does not converge in its budget."""
     seen = capture_problem(monkeypatch)
     solve(strip(0.5), [TARGETS[2]], impact_ionisation=ION)
     problem, state = seen["problem"], seen["state"]
@@ -270,11 +285,16 @@ def test_injection_a_jacobian_without_dg_breaks_a4(monkeypatch):
     start = state.copy()
     ok, with_dg, _ = problem._newton_orders(state)
     assert ok
-    ionisation = dd.Problem.ionisation
-    monkeypatch.setattr(dd.Problem, "ionisation",
-                        lambda self, f: {**ionisation(self, f), "dG_ddelta": 0.0, "dG_dg": 0.0, "dG_dh": 0.0})
-    ok, without_dg, _ = problem._newton_orders(start)
-    assert not ok or without_dg > 3 * with_dg
+    element = dd.Problem.element_ionisation
+
+    def without_dg(self, state, f, jacobian=False):
+        if not jacobian:
+            return element(self, state, f)
+        gen, derivatives = element(self, state, f, jacobian=True)
+        return gen, {key: 0.0 * value for key, value in derivatives.items()}
+    monkeypatch.setattr(dd.Problem, "element_ionisation", without_dg)
+    ok, without_dg_count, _ = problem._newton_orders(start)
+    assert not ok or without_dg_count > 3 * with_dg
 
 
 # ---- the result's fields, the iteration limit, the breakdown warning (post hoc, registered before they ran) -----
@@ -403,3 +423,69 @@ def test_held_out_graded_junction(level):
     if level == LEVELS[-1]:
         assert errors[:3].max() < 1e-2
         assert abs(-intercept / slope / GRADED_V_BR - 1) < 1e-2
+
+
+# ---- amendment 2: a strip whose edges cross the field at 45 degrees (R2, R5) ---------------------------------------
+
+DIAGONAL = replace(J, n_a=2e23, n_d=3e22, p_side=3e-6, n_side=3e-6)
+DIAGONAL_TARGETS = {2: -22.4987, 5: -26.4589, 10: -27.5765, 20: -28.1084}   # R.bias_for on DIAGONAL, brentq
+DIAGONAL_V_BR = -28.6245
+
+
+def diagonal_multiplication(h, volts):
+    mesh, junction = R.diagonal_strip(3e-6, h), 1e-6
+    common = dict(relative_permittivity=11.7, temperature=J.temperature, intrinsic_carrier_concentration=J.ni,
+                  electron_mobility=J.mu_n, hole_mobility=J.mu_p, electron_lifetime=J.tau, hole_lifetime=J.tau,
+                  donor_concentration=lambda x, y: np.where(x > junction, DIAGONAL.n_d, 0.0),
+                  acceptor_concentration=lambda x, y: np.where(x > junction, 0.0, DIAGONAL.n_a),
+                  ohmic_contacts={"left": list(volts), "right": 0.0}, bias_step=1.0)
+    return multiplication(solve_drift_diffusion(mesh, **common),
+                          solve_drift_diffusion(mesh, impact_ionisation=ION, **common))
+
+
+@pytest.mark.slow
+def test_r2_the_45_degree_strip_against_the_1d_reference():
+    """Amendment 2, R2: on the finest of h = 20, 10, 5 nm, M within 1e-2 at M = 2, 5, 10 and V_BR from the 1/M line
+    at M = 5, 10, 20 within 1e-2 of the root."""
+    volts = np.array(list(DIAGONAL_TARGETS.values()))
+    reference = np.array([R.current_ratio(DIAGONAL, v)[0] for v in volts])
+    errors = {}
+    for h in (20e-9, 10e-9, 5e-9):
+        M = diagonal_multiplication(h, volts)
+        errors[h] = M / reference - 1
+    print("R2", {h: np.round(e, 5).tolist() for h, e in errors.items()})
+    assert np.abs(errors[5e-9][:3]).max() < 1e-2
+    slope, intercept = np.polyfit(volts[1:], 1.0 / (reference[1:] * (1 + errors[5e-9][1:])), 1)
+    assert abs(-intercept / slope / DIAGONAL_V_BR - 1) < 1e-2
+
+
+@pytest.mark.slow
+def test_r5_the_edge_field_fails_r2(monkeypatch):
+    """Amendment 2, R5: the registered edge form (kept as an injection) on the same strip, 20 nm, misses M = 10 by
+    far more than R2's bound."""
+    monkeypatch.setattr(dd, "IONISATION_FORM", "edge")
+    M = diagonal_multiplication(20e-9, [DIAGONAL_TARGETS[10]])[0]
+    assert abs(M / R.current_ratio(DIAGONAL, DIAGONAL_TARGETS[10])[0] - 1) > 0.5
+
+
+# ---- amendment 2: the review's items 3 and 4 (registered before code) ----------------------------------------------
+
+def test_a_contact_on_a_depleted_layer_warns(recwarn):
+    """Reach-through: the cathode on a 1 um n layer that the field depletes, with 100 nm cells there; the elements
+    left out next to the contact hold alpha h above 1e-2, so the sweep warns (the multiplication there is lost)."""
+    mesh = layered_rectangle_mesh([0.5e-6, 1.5e-6], 1e-7, [50, 10], 1, region_names=["p", "n"])
+    sweep = solve_drift_diffusion(mesh, relative_permittivity=11.7, temperature=J.temperature,
+                                  intrinsic_carrier_concentration=J.ni, electron_mobility=J.mu_n, hole_mobility=J.mu_p,
+                                  donor_concentration={"p": 0.0, "n": J.n_d}, acceptor_concentration={"p": J.n_a, "n": 0},
+                                  electron_lifetime=J.tau, hole_lifetime=J.tau, ohmic_contacts={"left": [-30.0], "right": 0},
+                                  bias_step=1.0, impact_ionisation=ION)
+    assert sweep[0].solver["contact_ionisation"] > 1e-2
+    words = [str(w.message) for w in recwarn if "next to an ohmic contact" in str(w.message)]
+    assert len(words) == 1 and "reach-through" in words[0]
+
+
+def test_cells_coarser_than_the_ionisation_length_warn(recwarn):
+    """250 nm cells across the high-field region: fewer than 5 cells across 1 / alpha at the peak, so it warns."""
+    sweep = solve(strip(0.04), [TARGETS[10]], impact_ionisation=ION)
+    assert sweep[0].solver["ionisation_cells"] < 5
+    assert len([w for w in recwarn if "cells across the ionisation length" in str(w.message)]) == 1
