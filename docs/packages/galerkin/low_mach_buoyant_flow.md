@@ -87,7 +87,10 @@ Constant Prandtl number is the recommended conductivity of air: physmat holds no
   fluid or law triangle's dof or point, or whose P_k reaches 0, is halved, at most 30 times; after that the solve
   raises its convergence error naming the law (or the ideal gas) and the value. When Newton does not reach the
   tolerance, gravity is ramped as in `galerkin.buoyant_flow` (g/2^(n−1), …, g); at g → 0 the problem is conduction
-  with k(T) and a uniform P_k. The start is the prescribed velocities, zero p, the mean prescribed temperature per
+  with k(T) and a uniform P_k. With g = 0 and nothing else driving a part (no body force, every prescribed velocity
+  zero) its u and p are held at exactly 0 after each step, so the conduction state converges (before, the round-off
+  left in u, about 1e-35 m/s, kept Newton from ever reaching the tolerance; `galerkin.buoyant_flow` shares the fix).
+  The start is the prescribed velocities, zero p, the mean prescribed temperature per
   connected component, and P_k = P_fill.
 
 ## Results
@@ -117,7 +120,10 @@ zero (its size and mesh order are in the validation).
 
 - `ValueError` before the solve: a prescribed temperature at or below 0 K (naming the tag), or outside the range of a
   law on a triangle that uses it (naming the tag and the law); a fluid part with an edge that has no prescribed
-  velocity ("open boundaries are not supported by the low-Mach solver yet", naming the part);
+  velocity ("open boundaries are not supported by the low-Mach solver yet", naming the part); a prescribed velocity
+  with a normal component on any fluid edge, an inlet or an outlet, in either form (naming the tag: the weak
+  continuity has no boundary term, so a through-flow would be forced to zero mass flux; a lid moving along itself
+  is accepted);
   `specific_gas_constant` ≤ 0; `specific_heat_capacity` ≤ `specific_gas_constant`; `prandtl_number` ≤ 0; both
   `prandtl_number` and a fluid conductivity; a part named in `thermodynamic_pressure` that also has fill data; a
   non-positive pressure; a part with neither fill data nor a given pressure; a table law in another unit or of
@@ -130,7 +136,12 @@ zero (its size and mesh order are in the validation).
 - Warnings: "low-Mach assumption" when the largest Mach number of a part exceeds 0.1; "hydrostatic compressibility"
   when rho g H / P_k exceeds 1e-2; "beyond the validated range" when (T_max − T_min)/(T_max + T_min) over a part
   exceeds 0.6 (solved, not refused); "turbulence likely" and "at rest above onset" as in `galerkin.buoyant_flow`, with
-  nu and alpha at each part's mean temperature and density and beta = 1/T_mean. There is no non-Boussinesq warning.
+  nu and alpha at each part's mean temperature and density and beta = 1/T_mean; "heat balance"
+  (W-LOW-MACH-HEAT-BALANCE) when `relative_energy_balance` exceeds 1e-3, a mesh too coarse for the flow (a layer at
+  rest, exact u = 0, on 4 and 8 rows: spurious speeds 0.086 and 0.026 m/s, P/P_fill 0.7911 and 0.8944 against 0.9093
+  on 16 rows); "gas density" (W-LOW-MACH-GAS-DENSITY) when P/(R T) at a part's fill state, or its given pressure at
+  `reference_temperature`, lies outside 0.01–100 kg/m³ (a pressure in kPa or bar, a wrong gas constant, a liquid).
+  There is no non-Boussinesq warning.
 
 ## Validation
 
@@ -149,20 +160,21 @@ Measured on Linux, single thread, 2026-12-23.
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
-| V2 | (a) J d against central differences in 20 random directions, per row group (momentum, continuity, heat, mass) with the P_k column, T2 at Ra 1e4, 8 × 8, none; (b) the order of the last three Newton residuals: 8 × 8 and 16 × 16 at Ra 1e4, and T2 at Ra 1e5 on 32 × 32 (slow) | (a) 1e-6; (b) ≥ 1.8; with SUPG reported | (a) 6.2e-11, 1.2e-10, 1.7e-10, 1.0e-9; (b) 1.97 and 2.25; 32 × 32: 1.47, registered, not met (see the notes); SUPG 0.87 and 1.15; the C564 table law 2.01 (reported) |
+| V2 | (a) J d against central differences in 20 random directions, per row group (momentum, continuity, heat, mass) with the P_k column, T2 at Ra 1e4, 8 × 8, none; (b) the order of the last three Newton residuals: 8 × 8 and 16 × 16 at Ra 1e4, and T2 at Ra 1e5 on 32 × 32 (slow) | (a) 1e-6; (b) ≥ 1.8; with SUPG reported | (a) 6.2e-11, 1.2e-10, 1.7e-10, 1.0e-9; (b) on the triple before the last residual (post hoc, see the notes) 1.70 and 1.51, registered, not met (the last triple 1.97 and 2.25); 32 × 32: 1.47, registered, not met; SUPG 0.87 and 1.15; the C564 table law 2.01 (reported) |
 | V3 | manufactured on the unit square: T = 1.5 + 0.4 sin(πx) cos(πy/2), rho u = curl ψ with rho = P/(R T), P = 2, R 0.4, c_p 1.4, p = cos(πx) sin(πy); Sutherland mu (0.7, 1, 0.4) and k (0.5, 1, 0.9); the mass from ∫ P/(R T) dA; fluid only and with a solid layer y < 1/4; h = 1/8, 1/16, 1/32, none and SUPG | L2 order of the last pair: u, T ≥ 2.8; p ≥ 1.8; H1 ≥ 1.8; P_k ≥ 2.8 (default: 1/8, 1/16 with u, T ≥ 2.6, p ≥ 1.6) | u 3.00, T 3.00, p 2.01, H1 1.99–2.00, P_k 4.08 (layer 4.48; SUPG 4.09, 4.52); default pair u 3.02, T 2.99, p 2.04 |
 | V4b | Ra 1e5, ε 0.2 at 300 K, 32 × 32, none: mu from physmat's C564 air table (`TemperatureLaw.from_table`), k from Pr 0.71, against the air Sutherland law | converged (1e-10) within 30 iterations per step with no more continuation than the Sutherland run; mean Nu within 2e-3 | both at full gravity in 11 iterations (last residuals 1.2e-5, 1.4e-8, 9.8e-15); Nu 4.51513 against 4.51603 (−1.98e-4) |
 | V5 | small ε, Ra 1e4, 16 × 16, none: Sutherland at ε 0.02, 0.01, 0.005 against `galerkin.buoyant_flow` with rho_0, mu(T_0), k(T_0), beta = 1/T_0, T_ref = T_0 on the same mesh | (a) the field difference (u in alpha_0/L, T in ΔT): order in ε 0.9–1.1; (b) the departures of the mean Nu and of P_k/P_fill − 1: order 1.8–2.2 | (a) 0.999, 0.990; (b) P_k 2.000, 2.000; Nu −0.78, −0.15, registered, not met (see the notes); constant properties against constant laws (reported): order 0.987 |
 | V6 | T1 and T2, Ra 1e6, 1/16, 1/32, 1/64 (slow) | on 1/64: Nu (hot and cold) within 5e-4 of the reference; P_k/P_0 within 5e-5; the successive differences of Nu shrink (ratio ≥ 2) | the table below. T1: Nu met (−1.23e-4, −7.9e-5), P/P_0 +7.9e-5, registered, not met; T2: Nu −1.03e-3 and −7.4e-4, P/P_0 +6.6e-4, registered, not met; ratios 13.7, 18.6 (T1) and 4.15, 4.18 (T2), met |
+| V6, graded (post hoc) | T1 and T2, Ra 1e6, 32 × 32 graded towards every wall, x = (L/2)(1 + tanh(2 (2ξ − 1))/tanh 2), the same in y (slow) | V6's thresholds, applied post hoc | T1 Nu −4.00e-5, −1.88e-5, P/P_0 +3.28e-6; T2 Nu −9.75e-5, −1.32e-5, P/P_0 +3.74e-5: within them, at about 35 s and 0.45 GB each (γ 2 chosen after γ 1.5 gave T2 −3.25e-4, −1.78e-4, +1.76e-4) |
 | V7 | T3, Ra 1e7, 1/32, 1/64, 1/128 (study set) | on 1/128: Nu within 1e-3, P_k/P_0 within 5e-5; ratio ≥ 2 | not decided: 1/32 and 1/64 run, 1/128 not run (see the notes) |
 | V8 | T2's data at Ra 1e3, 1e4, 1e5, 1/16, 1/32, 1/64 (slow) | hot and cold Nu agree within the run's balance; ratio ≥ 2. Reported: Nu, P/P_0, extrema, extrapolated values | met: ratios 13.8 and 13.0 (1e3), 10.5 and 9.6 (1e4), 8.8 and 6.7 (1e5); see the notes |
 | V9 | (a) the mass on the V3, V5, V6 and V12 runs; (b) the band fluxes ∫ rho u · grad q_c for the P1 function 1 below y = c (c = L/4, L/2, 3L/4), on V3, V5 and V6 | (a) 1e-12 relative; (b) within 1e-10 of ∫ rho \|u · grad q_c\| | (a) ≤ 8.0e-13; (b) ≤ 1.5e-15 where printed (V3, V6), within 1e-10 on V5 |
 | V10 | every run | the heat-rate identities ≤ 1e-10; the relative energy balance ≤ 1e-3 on V6's 1/64; hot and cold within the balance | identities ≤ 1.6e-11; balance 4.47e-5 (T1) and 2.88e-4 (T2) on 1/64, 9.9e-4 and 4.8e-3 on 1/32, 1.0e-2 and 2.4e-2 on 1/16; hot = cold within it |
 | V11 | T2, Ra 1e4, 16 × 16: (a) mu* × c with L × c^(2/3), c = 0.1, 10; (b) P_0 and P_fill × c with L × c^(−2/3); (c) every temperature × c with R and c_p / c, c = 2, 1/2 | Nu, P_k/P_fill and the fields in alpha_0/L, T/T_0 and L equal to 1e-9 | (a) 2.9e-15, 3.9e-15; (b) 1.1e-14, 1.9e-15; (c) 0, 0 |
 | V12 | scikit-fem 12.0.2, the same discretization (Taylor–Hood, P2 T, mu, k and rho at the points of the same rule, the bordered P_k with its mass row, no stabilization, full Newton), written and stored before this engine computed the cases: T2 at Ra 1e4, 16 × 16; V3's layer case, 8 × 8 | u, p (mean-free), T: max\|difference\| / range ≤ 1e-9; P_k ≤ 1e-11 relative | T2: u 1.5e-15, p 2.1e-15, T 4.4e-15, P_k 1.2e-15; layer: 6.8e-16, 3.8e-15, 2.2e-15, 2.2e-16 |
-| V13 | the refusals and warnings of [the list above](#refusals-and-warnings): a lid at up to 50 m/s over a 1 cm cavity (mu 1 Pa s), a 100 m air column (rho g H / P 1.17e-2), ε 0.7, a stable stratification at a Rayleigh estimate of 2e8 | each raises or warns as listed; none warns on V6 | as required; nothing warns on V6 or at ε 0.6 |
+| V13 | the refusals and warnings of [the list above](#refusals-and-warnings): a lid at up to 50 m/s over a 1 cm cavity (mu 1 Pa s), a 100 m air column (rho g H / P 1.17e-2), ε 0.7, a stable stratification at a Rayleigh estimate of 2e8 | each raises or warns as listed; none warns on V6 | as required; nothing warns on V6's 1/64 or at ε 0.6; post hoc, the heat-balance warning (added after V13) fires on V6's 1/16 and T2's 1/32, whose balances exceed 1e-3 |
 | V14 | reported: ε 0.083, 0.2, 0.33, 0.6 at Ra 1e5 and 1e6, 1/32 (slow) | none | the table in the notes, with the Boussinesq columns of [buoyant flow](buoyant_flow.md#temperature-dependent-properties) |
-| V15 | cost | default additions ≤ 60 s, each ≤ 30 s; longer tests slow; study ≤ 6 h, 15 GB summed | 39 tests in 42 s alone (largest 7.7 s, V5); slow 17 tests in 1779 s (V6 T2 453 s, T1 362 s, V8 at Ra 1e5 278 s, the V6 injections 203 s, V14 229 s, V16 95 s) |
+| V15 | cost | default additions ≤ 60 s, each ≤ 30 s; longer tests slow; study ≤ 6 h, 15 GB summed | 45 tests in 37 s alone (largest 5.4 s, V5); slow 19 tests in about 1800 s, the graded V6 72 s with them (V6 T2 453 s, T1 362 s, V8 at Ra 1e5 278 s, the V6 injections 203 s, V14 229 s, V16 95 s) |
 | V16 | T1 at Ra 1e6, 1/32, vented: (a) P_k prescribed as the mass-constrained run's; (b) P_k = 0.856338 P_0 (slow) | (a) u, p, T within 1e-10 of range of the mass-constrained run, the returned mass within 1e-12 of m_k; (b) the same within 2e-5 | (a) 3.1e-15, mass 8.9e-16; (b) fields 9.5e-4, mass 1.29e-3, registered, not met (see the notes) |
 | Injections | (a) exponent 3/2 → 1/2; (b) S in °C; (c) k held at k(T_ref); (d) dmu/dT out of the Jacobian; (e) dk/dT out; (f) drho/dT out of the continuity, inertia and energy rows of the Jacobian; (g) P_k held at P_fill; (h) div u = 0 for div(rho u) = 0; (i) the −(2/3) mu div u term out; (l) rho_ref = rho_0; (m) Nu by k(T_wall); (n) rho_0 in the energy advection; (o) the Boussinesq buoyancy; (p) one P_k for two enclosed parts; (q) the table law's derivative 0 | each caught by its check; (l) expected not caught | (a) V3 (orders 0), V6 T2 (Nu +2.2e-2); (b) V11c (1.0e-1; at c = 1/2 the law is refused) and V6 (+4.7e-2); (c) V3 (T order 0), V6 (+4.0e-2); (d) V2a (5.2e-2), V2b (0.90); (e) V2a (2.5e-2), V2b (1.04); (f) V2a (1.1), V2b (0.95); (g) V9a (8.5e-2), V6 T1 (P/P_0 +1.7e-1); (h) V3 (u 0.01), V9b (6.9e-6); (i) V3 (p 0.74); (l) not caught: u, T, P_k ≤ 3.6e-15, p 0.13; (m) V6 (hot −2.6e-1, cold +9.5e-1); (n) V3 (T 0.78), V6 (+1.3e-2); (o) V3 (u 0.75), V6 T1 (−1.6e-2); (p) V9a on the two-gap glazing (2.3e-1, 3.8e-1); (q) V2b on the table law (1.04 against 2.01), not by V4b's convergence |
 
@@ -214,7 +226,10 @@ Notes:
   To close V5 the floor must lie well below the ε² departure: a finer mesh than 1/32 at these ε, or larger ε.
 - **V2b on 32 × 32, registered, not met.** The last three residuals 4.2e-6, 3.2e-10, 2.7e-16 give 1.47: the last is
   at the rounding of the rows, which a quadratic step from 3.2e-10 would undershoot. The triple before gives 1.70.
-  The Jacobian is exact to V2a's 1e-9.
+  The Jacobian is exact to V2a's 1e-9. Post hoc, the default 8 × 8 and 16 × 16 checks take the triple before the
+  last residual, because the last (2.2e-16, 2.6e-16) is at rounding and moves with the BLAS kernel: 4.5e-3, 2.8e-5,
+  5.2e-9 give 1.70 and 3.1e-3, 1.9e-5, 8.5e-9 give 1.51, below 1.8, so V2b is not met there either. Newton reaches
+  its quadratic phase only in the last steps; the last triple gives 1.97 and 2.25.
 - **V16 (b), registered, not met.** With P_k = 0.856338 P_0 the fields move 9.5e-4 of their range and the mass
   1.29e-3 from the mass-constrained 1/32 run. The threshold assumed that run's P within V6's 5e-5 band of the
   reference; it is 1.29e-3 away (0.8574457), so the prescribed reference pressure is a different state by that much.
@@ -261,8 +276,8 @@ Notes:
 
 ## Limits
 
-- **Enclosed parts only.** Every edge of a fluid part needs a prescribed velocity; open boundaries (inflow, outflow,
-  a free top) are refused. Each part has one P_k from its fill state, or given (vented). The hydrodynamic p has zero
+- **Enclosed parts only.** Every edge of a fluid part needs a prescribed velocity, with no normal component; open
+  boundaries (inflow, outflow, a free top) and prescribed through-flows are refused. Each part has one P_k from its fill state, or given (vented). The hydrodynamic p has zero
   mean per part, and nothing relates p between parts.
 - **Ideal gas, low Mach.** rho = P_k/(R T) with constant c_p and R; the model holds while Ma ≪ 1 and rho g H ≪ P_k
   (both warned) and the gas is ideal. c_p(T), real gases and the transient low-Mach terms (dP_k/dt) are not
@@ -270,8 +285,11 @@ Notes:
 - **Temperature range.** Absolute temperatures: anything at or below 0 K is refused. A law answers only within its
   range (no extrapolation); the air Sutherland constants above are checked against the C564 table at 200–1000 K.
   Validated up to ε = 0.6 (V6), with the accuracy stated there: on uniform 1/64 meshes at Ra 1e6, Nu within 1.3e-4
-  (constant properties) and 1.03e-3 (Sutherland), P/P_0 within 7.9e-5 and 6.6e-4. A part above ε 0.6 is solved and
-  warned.
+  (constant properties) and 1.03e-3 (Sutherland), P/P_0 within 7.9e-5 and 6.6e-4; on a 32 × 32 mesh graded towards
+  the walls (post hoc) within 9.8e-5 and 3.7e-5. A part above ε 0.6 is solved and warned.
+- **Grade the mesh towards the walls.** The thin wall layers, the cold one at 240 K above all, set the error: the
+  graded 32 × 32 mesh of V6 is 10 times more accurate in Nu and 18 times in P/P_0 than the uniform 1/64 for T2, at a
+  twelfth of the time and a fifth of the memory. The heat-balance warning flags a mesh that does not resolve the flow.
 - **Steady and laminar,** as `galerkin.buoyant_flow`: a converged result does not show that the flow is steady. The
   turbulence warning is kept.
 - **Taylor–Hood.** The discrete continuity holds against P1 functions only. The energy balance is not zero (V10:
