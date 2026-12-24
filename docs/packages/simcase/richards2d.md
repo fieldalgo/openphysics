@@ -347,7 +347,7 @@ would exceed 2 GiB are refused before the solve.
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 | `W-RICHARDS-FRONT-RESOLUTION` | the infiltrated amount of a boundary with a given head is estimated more than 5 % off (*Is the wetting front resolved?*) | `physics.<n>.prescribed_pressure_head.<name>` or `….water_level_elevation.<name>` |
-| `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil where nothing is estimated (a given flux, an atmospheric name, a steady run) and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
+| `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil where nothing is estimated (a given flux, an atmospheric name, a steady run) or a soil that the front has passed leaves the estimate unsure, and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
 | `I-RICHARDS-RAIN-SIDEWAYS` | some edges of a rain name lie along gravity (`|g_hat · n| ≤ 1e-12`) and take no rain (post hoc, review 4) | `physics.<n>.rainfall_rate.<name>` |
 | `W-RICHARDS-RUNOFF-NOT-JUDGED` | post hoc (review R1): an atmospheric name ran off and `resolution_check` is not set: the statement of `I-RICHARDS-ATMOSPHERIC-LIMIT`, the runoff's share of the rain, the measured errors on coarse surface elements and what to do (smaller surface elements, or `resolution_check: true`) | `physics.<n>.atmospheric_boundary.<name>` |
 | `I-RICHARDS-ATMOSPHERIC-LIMIT` | a node of an atmospheric name was ponded or limited at some step (the steady state): the counts, and the cumulative runoff (steady: the runoff rate); with runoff and without `resolution_check` it is `W-RICHARDS-RUNOFF-NOT-JUDGED` | `physics.<n>.atmospheric_boundary.<name>` |
@@ -375,6 +375,9 @@ steps that should bring it to about 3 %. To check the warning itself set `resolu
   steps a rise from −22 m to 0 let 45 to 56 % too much in. The part is √D − 1, D the sum of F over the ends of the steps, times their lengths, over the integral of F
   in time, F = ∫K dh from `h₀` to the head. The message says how many times shorter the steps should be there.
 - Water that flowed out again, after the head fell, adds 0.3 times its share of what stayed.
+- **A soil that the front has passed** keeps the error of its own elements: a crust of one or two elements lets too much water in while the front crosses it, and the amount never makes up for it.
+  Each passed soil is judged as above with its thickness for `d`, times its share: the larger of its part of the resistance to the flow (thickness over K at the highest head that its near side has had) and its part of the total head lost down to the front. The largest of this, the front's part and the steps' part counts.
+  Where only that share keeps the estimate below 5 %, the run says with `I-RICHARDS-FRONT-NOT-JUDGED` that it cannot tell.
 - For a water level, only the edges that were under water at some study time count, and the water line is not taken for a free end.
 - The estimate is for the last instant. Earlier, with the front less deep, the amount was further off.
 - **A given flux or rain** fixes the amount. A coarse mesh then moves the water: on 160 columns with elements of 0.04 to 0.6 of the wet
@@ -411,6 +414,20 @@ new documents, criteria first; constant heads on the top keep their estimate:
 - Two more columns got no estimate, since nearly all the water had flowed out again: they carry `I-RICHARDS-FRONT-NOT-JUDGED`.
 - The review's own sample, constant heads on finer reference meshes: 3 of 179 above 10 % passed, two of them water levels, and **14 of 46 between 5 and
   10 %**; 11 of 142 within 2 % were warned.
+
+**A second review** found thin crusts, one or two elements thick, that let 14 to 27 % too much in without a word, and one of two layers 218 %. The point on passed soils was added (post hoc), changed once after a first judgement missed one document (43 % off), and judged again on
+new documents, criteria first: crusts of 3 to 25 cm, about one to eight elements thick, over another soil, a quarter with a rising head, and two layers at any depth. The crusts' reference is a mesh 10 times finer with 5 times the steps, extrapolated:
+
+| Criterion | 146 crusts | 99 of two layers |
+|---|---|---|
+| more than 10 % off: passed without a warning | **registered, not met**: 2 of 41 | 0 of 4: met |
+| 5 to 10 % off: passed, at most 5 % | 1 of 25: met | **registered, not met**: 1 of 16 |
+| within 2 %: warned, at most 10 % | **registered, not met**: 20 of 54 | **registered, not met**: 12 of 64 |
+| within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 % | **registered, not met**: 74 and 89 % | 80 %: met; **registered, not met** for the second: 90 % |
+| the named height and steps leave at most 5 % in 90 % | 93 of 95: met | 40 of 41: met |
+
+- **The warning is therefore not complete for crusts.** The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share, so the sentence that this is not judged was added after the judgement (post hoc). On the same documents it is given to all four, to 26 of the 118 within 2 % and to 9 between 2 and 5 %; it was not judged on others.
+- A single soil keeps its estimate. Soils whose van Genuchten exponent is below 1.18 were left out of the crusts: their refined runs often did not converge.
 
 The engine's
 [two earlier measures](../galerkin/richards.md#amendment-3-after-the-second-independent-review) failed because the depth of the front was not in them.
