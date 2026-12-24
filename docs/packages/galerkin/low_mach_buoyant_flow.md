@@ -27,19 +27,30 @@ of the equation of state (its relative size is Ma² and rho g H / P_k, both warn
 bulk viscosity (Stokes' hypothesis) and dP_k/dt (the flow is steady). rho_ref only shifts p in an enclosed part.
 
 ```python
+import numpy as np
 from galerkin.low_mach_buoyant_flow import solve_low_mach_buoyant_flow
+from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.property_laws import SutherlandLaw
+
+grid = rectangle_mesh(0.022, 0.02, 22, 20)                # 20 mm of air and a 2 mm wall on its right
+row, column = np.divmod(np.arange(22 * 20), 22)
+a = row * 23 + column                                     # the corners of each cell: a, b below, d, c above
+b, c, d = a + 1, a + 24, a + 23
+out = (row < 10) == (column < 10)                         # diagonals that leave all four corners of the air
+triangles = np.vstack([np.where(out, [a, b, c], [a, b, d]).T, np.where(out, [a, c, d], [b, c, d]).T])
+wall = grid.nodes[triangles].mean(axis=1)[:, 0] > 0.02
+mesh = Mesh(grid.nodes, triangles, grid.boundary, grid.boundary_edges, wall.astype(int), ("air", "wall"))
 
 air_mu = SutherlandLaw(reference_value=1.716e-5, reference_temperature=273.15, sutherland_temperature=110.4,
                        temperature_range=(200.0, 1000.0))       # user input: galerkin holds no material data
 result = solve_low_mach_buoyant_flow(
-    mesh, fluid_regions="air",                        # mesh: a galerkin.mesh.Mesh with named regions
+    mesh, fluid_regions="air",
     dynamic_viscosity=air_mu, prandtl_number=0.71,    # k(T) = mu(T) c_p / Pr
     thermal_conductivity={"wall": 1.0},               # the solid regions (prandtl_number gives the fluid's k)
     specific_heat_capacity=1004.5, specific_gas_constant=287.0,
     fill_absolute_pressure=101325.0, fill_temperature=293.15,   # sealed at this state: it fixes the mass
     reference_temperature=293.15, gravitational_acceleration=(0.0, -9.81),
-    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_velocity={"left": (0, 0), "bottom": (0, 0), "top": (0, 0)},     # the wall stops the air by itself
     prescribed_temperature={"left": 373.15, "right": 293.15},
     stabilization="none")
 result.thermodynamic_pressure     # P_k per fluid part (Pa)
