@@ -294,6 +294,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-POTENTIAL-JUMP` | 전위가 다른 두 경계가 틈 없이 맞닿은 `em.electrostatics2d`, `em.electrostatics3d`, `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` 결과. 모서리의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값임. `em.charged_particles3d`에서는 전기장이 그렇고, 가장 큰 전기장과 모서리 가까이 지나는 궤적이 메시의 값임. 적은 전위와 상관없이 도체를 1 V 차이로 두는 `capacitance_matrix`에도 붙음([정전기](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)) |
 | `W-CONCENTRATION-JUMP` | 두 경계가 한 화학종을 다른 농도로 고정하고 틈 없이 맞닿은 `species.transport2d`나 `electrochemistry.tertiary2d` 결과. 각 경계의 확산 유입이 요소를 줄일수록 끝없이 커지므로 메시의 값임. 둘의 합은 영향을 받지 않음([화학종 수송](species_transport2d.md#결과)) |
 | `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
+| `W-METAL-START` | 금속이 있는 몸체에 첫 시각부터 전압을 건 준정전 시간 실행: 금속의 전하가 움직이기 전이라 그때의 손실과 전도 전류는 뜻이 없음 |
 | `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | 시간 걸음(반으로 나눠 다시 풀어 판단) 때문에 전하나 전류가 약 3 %보다 많이, 또는 메시(요소 사이 전기장의 변화로 판단) 때문에 전하, 전류, 손실, 어드미턴스가 약 2 %보다 많이 틀린 준정전 결과([준정전](em_electroquasistatic2d.md#경고)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,

@@ -968,3 +968,68 @@ def test_k12_totals_need_a_depth():
     a, b = with_depth["joule_power"]["value"], 7e-3 * with_depth["joule_power_per_depth"]["value"]
     assert abs(a - b) <= 1e-15 * abs(b) and "joule_power" not in without
     assert re.fullmatch(r"\d.*", str(without["two_terminal"]["capacitance_per_depth"]["value"]))
+
+
+# the first look (docs, "Input"): metal before its charge has moved, terminals, zeros
+
+def metal_plate(volts, time, floating=False, **kwargs):
+    """1 mm of a dielectric with 1 mm of copper on it, or between its halves."""
+    return eqs(TRANSIENT, (0, 2, 0, 2), {"bottom": "0 V", "top": volts}, time=time, background="film",
+               materials={"film": {"relative_permittivity": 4.0, "electrical_conductivity": "1e-11 S/m"}, "copper": COPPER},
+               features=[rect("sheet", 0, 0.5 if floating else 1, 2, 1, "copper")], **kwargs)
+
+
+@pytest.mark.parametrize("floating", [False, True])
+def test_the_first_values_of_metal_are_named(floating):
+    r = solve(metal_plate("100 V", np.linspace(0, 0.5, 11), floating))
+    steady = 1e-11 * 100 / 1e-3 * 2e-3
+    top, bottom = (r.conductors.index(n) for n in ("top", "bottom"))
+    assert r.metal_start == (["sheet"], [] if floating else ["top"]) and ("W-METAL-START", "study.time") in codes(r)
+    named = 1 if floating else 2
+    assert np.allclose(r.current[named:, top], steady, rtol=1e-6) and np.allclose(r.current[1:, bottom], -steady, rtol=1e-6)
+    assert np.allclose(r.joule_power[1:], 100 * steady, rtol=1e-6) and r.joule_power[0] > 1e6 * r.joule_power[1]
+    assert all(abs(abs(r.current[k, top]) / steady - 1) > 0.05 for k in range(named)) and abs(-r.current[0, bottom] / steady - 1) > 0.05
+
+
+def test_a_rise_from_zero_has_no_first_peak():
+    rise = {"waveform": "table", "time": {"unit": "s", "values": [0, 0.1, 9]}, "values": {"unit": "V", "values": [0, 100, 100]}}
+    r = solve(metal_plate(rise, np.linspace(0, 0.5, 11)))
+    assert r.metal_start == ([], []) and "W-METAL-START" not in [c for c, _path in codes(r)] and not r.current[0].any()
+
+
+def test_the_first_values_of_metal_do_not_hide_long_steps():
+    period, drive = 0.02, {"waveform": "sine", "amplitude": "100 V", "frequency": "50 Hz", "phase": "90 deg"}
+    t = np.linspace(0, 2 * period, 41)
+    r = solve(metal_plate(drive, t, time_integration="backward_euler"))
+    w = 2 * np.pi / period
+    exact = 2.0 * 100 * (1e-11 * np.cos(w * t) - 4 * epsilon_0 * w * np.sin(w * t))
+    error = np.max(np.abs(r.current[2:, r.conductors.index("top")] - exact[2:])) / np.max(np.abs(exact))
+    assert error > 0.1 and 0.7 * error < r.time_error < 1.5 * error
+    assert ("W-CHARGE-TIME-STEP", "study.time") in codes(r, resolution=True)
+
+
+def rimmed(kind, potentials, **kwargs):
+    """``three`` with its four sides as one selection, ``rim``."""
+    doc = three(kind, potentials, **kwargs)
+    doc["geometry"]["components"]["c"]["selections"]["rim"] = {"boundary": {"any": ["left", "right", "bottom", "top"]}}
+    return doc
+
+
+def test_conductors_at_one_potential_are_one_terminal():
+    sides = {s: "0 V" for s in ("left", "right", "bottom", "top")}
+    one = solve(rimmed(HARMONIC, {"wire": "2 V", "rim": "0 V"}, frequency=[50]))
+    own = solve(rimmed(HARMONIC, {"wire": "2 V", **sides}, frequency=[50]))
+    assert abs(own.two_terminal["admittance"][0] / one.two_terminal["admittance"][0] - 1) < 1e-12
+    assert own.summary()["frequencies"][0]["two_terminal"]["between"] == ["wire", list(sides)] and "two_terminal_note" not in own.summary()
+    more = solve(rimmed(HARMONIC, {"wire": "2 V", **sides, "left": "1 V"}, frequency=[50]))
+    assert more.two_terminal is None and "3 different potentials" in more.summary()["two_terminal_note"]
+    same = solve(rimmed(HARMONIC, {"wire": "2 V", "rim": "2 V"}, frequency=[50]))
+    assert "same potential" in same.summary()["two_terminal_note"]
+
+
+def test_a_loss_free_capacitor_has_no_negative_zero():
+    r = solve(rimmed(HARMONIC, {"wire": "2 V", "rim": "0 V"}, frequency=[50], depth="10 mm",
+                    materials={"air": {"relative_permittivity": 2.0}, "slab": {"relative_permittivity": 5.0}}))
+    two = r.summary()["frequencies"][0]["two_terminal"]
+    assert math.copysign(1, two["loss_tangent"]["value"]) == math.copysign(1, two["impedance"]["re"]) == 1
+    assert two["loss_tangent"]["value"] == 0
