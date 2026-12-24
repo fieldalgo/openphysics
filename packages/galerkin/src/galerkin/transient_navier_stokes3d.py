@@ -211,7 +211,7 @@ def _start(mesh, initial_velocity, n2):
 
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity=None, traction=None,
-           body_force_density=None, element_order=2, solver="direct", schur_complement=None):
+           body_force_density=None, element_order=2, solver="direct", schur_complement=None, velocity_block=None):
     """The problem, time, velocities (S+1, 3 n2), pressures (S, N), forces, final residuals and Newton counts."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity), ("time", time),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -228,6 +228,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             raise ValueError("schur_complement applies to solver='gmres' only")
         if not isinstance(schur_complement, str) or schur_complement not in _SCHUR:
             raise ValueError(f"schur_complement must be one of {_SCHUR}, not {schur_complement!r}")
+    _krylov.check_velocity_block(velocity_block, solver)
     t, dt = _times(time)
     mesh = common.quadratic(mesh, "solve_transient_navier_stokes_3d")
     unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
@@ -238,7 +239,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
     density = ns_common.density(mesh, mass_density)
     problem = _Transient(mesh, density, dynamic_viscosity, prescribed_velocity, traction, body_force_density, t[0])
     system = problem.system
-    krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
+    krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc", velocity_block)
     LAST.clear()
     LAST["gmres_iterations"] = []
     velocities = [_start(mesh, initial_velocity, system.n2)]
@@ -293,8 +294,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
 
 def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
                                      prescribed_velocity=None, traction=None, body_force_density=None,
-                                     element_order=2, solver="direct",
-                                     schur_complement=None) -> TransientNavierStokes3DResult:
+                                     element_order=2, solver="direct", schur_complement=None,
+                                     velocity_block=None) -> TransientNavierStokes3DResult:
     """3D transient incompressible Navier-Stokes flow (BDF2, Newton per step) on a Mesh3D (lifted to P2) or a
     QuadraticMesh3D, in SI; returns a TransientNavierStokes3DResult.
 
@@ -309,6 +310,8 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
         galerkin.navier_stokes3d's solver="gmres" on every Newton system, the mass term in the velocity block; up to
         470,799 unknowns; needs the optional PyAMG extra, otherwise galerkin's AMGUnavailableError).
     schur_complement: with "gmres" only, "lsc" (the default when None) or "pressure_mass".
+    velocity_block: with "gmres" only, None (the default, one V-cycle) or "two_level", as in
+        galerkin.navier_stokes3d.solve_navier_stokes_3d.
 
     The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
@@ -319,7 +322,7 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
         initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order, solver=solver,
-        schur_complement=schur_complement)
+        schur_complement=schur_complement, velocity_block=velocity_block)
     velocity = velocities.reshape(len(t), -1, 3)
     wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
     flow = {tag: np.array([common.boundary_flux(problem.system.problem, np.asarray(faces), u)[0] for u in velocities])

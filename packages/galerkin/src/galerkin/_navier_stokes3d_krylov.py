@@ -28,12 +28,13 @@ The solver (INJECT["method"]):
   right-preconditioned GMRES on F (fgmres with that V-cycle as a fixed preconditioner, restart and cap INNER_MAX, zero
   start) to the relative residual INNER_TOLERANCE; INJECT["inner"] = "scipy_left" uses SciPy's left-preconditioned
   GMRES for the inner solve instead (its tolerance bounds the preconditioned residual).
-- "p_multigrid" (a test hook): flexible GMRES outside and F^-1 one two-level cycle: SMOOTHING_SWEEPS block
+- "p_multigrid" (the cycle of velocity_block="two_level", galerkin.navier_stokes3d; as a hook value it is an alias):
+  flexible GMRES outside and F^-1 one two-level cycle: SMOOTHING_SWEEPS block
   Gauss-Seidel sweeps forward, the P1 vertex coarse correction (P2 interpolation P, one smoothed-aggregation V-cycle on
   P^T F P; INJECT["coarse"] = False drops it), SMOOTHING_SWEEPS sweeps backward.
 
-Neither hook met the registered mesh-independence gate, so neither is the default (see
-docs/packages/galerkin/navier_stokes3d.md).
+Neither met the registered mesh-independence gate (G2, K2'), so neither is the default. The two-level cycle is
+offered as the explicit choice velocity_block="two_level" (see docs/packages/galerkin/navier_stokes3d.md).
 
 The pressure block, for every method:
 
@@ -152,6 +153,19 @@ class LinearStall(RuntimeError):
         self.iterations, self.residual, self.target = iterations, residual, target
 
 
+VELOCITY_BLOCKS = ("two_level",)
+
+
+def check_velocity_block(velocity_block, solver):
+    """Refuse a velocity_block other than None or "two_level", and any velocity_block with solver="direct"."""
+    if velocity_block is None:
+        return
+    if solver == "direct":
+        raise ValueError("velocity_block applies to solver='gmres' only")
+    if not isinstance(velocity_block, str) or velocity_block not in VELOCITY_BLOCKS:
+        raise ValueError(f"velocity_block must be None or 'two_level', not {velocity_block!r}")
+
+
 #: the edge ratio above which a GMRES stall is reported as a stretched-cell limit (docs/packages/galerkin/navier_stokes3d.md)
 STRETCH_LIMIT = 4.0
 
@@ -196,10 +210,12 @@ class Krylov:
     """The linear solver of one nonlinear solve: fixed pieces (mass diagonal, pressure Laplacian factor) built
     once, the velocity AMG hierarchy per matrix."""
 
-    def __init__(self, system, schur):
+    def __init__(self, system, schur, velocity_block=None):
         self.pyamg = _amg.require('solver="gmres"')
         setup, problem = system.setup, system.problem
         self.setup, self.problem, self.schur = setup, problem, schur
+        #: "two_level" runs the P2 -> P1 two-level cycle (the "p_multigrid" method); None leaves INJECT["method"]
+        self.velocity_block = velocity_block
         free = setup.free
         self.free = free
         self.Bf = sp.csr_matrix(problem.B[:, free])
@@ -271,14 +287,15 @@ class Krylov:
             return np.asarray(cycle @ r)[free]
 
         inner = LinearOperator((nu, nu), matvec=vcycle, dtype=float)
-        if INJECT["method"] == "p_multigrid":
+        method = "p_multigrid" if self.velocity_block == "two_level" else INJECT["method"]
+        if method == "p_multigrid":
             pmg = self._p_multigrid(full)
         self.inner_iterations = 0
 
         def velocity(r_u):
-            if INJECT["method"] == "single_vcycle":
+            if method == "single_vcycle":
                 return vcycle(r_u)
-            if INJECT["method"] == "p_multigrid":
+            if method == "p_multigrid":
                 r = np.zeros(n3)
                 r[free] = r_u
                 return pmg(r)[free]
@@ -319,7 +336,7 @@ class Krylov:
             u[free] = 0.0
             return u, np.zeros(problem.nv), 0.0, 0
         cap = INJECT["max_iterations"]
-        if INJECT["method"] != "single_vcycle":
+        if method != "single_vcycle":
             x, iterations = fgmres(lambda v: d*(K @ v), lambda y: precondition(unscale(y)), b, eta, RESTART, cap)
             residual = float(np.linalg.norm(b - d*(K @ x)))/norm_b
             if not np.all(np.isfinite(x)) or residual > eta:
