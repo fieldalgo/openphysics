@@ -222,6 +222,9 @@ x86_64용만 있고 Linux aarch64, Windows ARM64용은 없습니다. macOS와 Wi
 인수분해로 풀었는지(작은 계, 지지에서 멀리 뻗는 몸체, 받아들여지지 않은 반복 뒤의 대체)를 줍니다.
 알려 주기만 하며, 다른 필드는 모두 비트까지 같습니다.
 
+`estimate_large_deflection=True`는 선형 이론이 처짐에서 버리는 것을 풀이의 분해로 추정해 더합니다:
+[큰 처짐](large_deflection.md#풀이-안에서-추정하기).
+
 ### 분해 없이 풀기 (`direct_fallback=False`)
 
 `solve_elasticity_3d`와 `solve_thermoelasticity_3d`는 `direct_fallback` 인자를 받고 기본값은 `True`로,
