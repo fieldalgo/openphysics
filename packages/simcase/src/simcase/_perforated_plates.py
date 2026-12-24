@@ -402,7 +402,7 @@ def check_shape3d(doc, mesh, p, path):
 
 # ----------------------------------------------------------------------------- after meshing
 
-def tagged(mesh, p, path):
+def with_layer_edges(mesh, p, path):
     """``mesh`` with the edges of the plates and screens as tags, and the same mesh cut along them with {name: its two sides}."""
     from galerkin.kernels import cut_along_interfaces
     from galerkin.mesh import Mesh

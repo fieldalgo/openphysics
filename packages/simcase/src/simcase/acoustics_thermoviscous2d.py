@@ -396,7 +396,7 @@ def thermoviscous2d_mesh(doc):
     split = 0
     if p["wall_model"] == "resolved":
         mesh, split = _split_corners(mesh, p, axisymmetric)
-    mesh, cut, sides = plates.tagged(mesh, p, path)
+    mesh, cut, sides = plates.with_layer_edges(mesh, p, path)
     plates.check_width(doc, mesh, p, path, axisymmetric)
     _check_layers(doc, cut, p, path, axisymmetric, sides)
     return mesh, split, region_materials, seconds
