@@ -1721,7 +1721,7 @@ EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosi
 #: the registry additions of simcase's mechanics.elastohydrodynamic_contact documents
 EHL_DOCUMENT_MENUS = {"radius_of_curvature": L_MENU, "kinematic_viscosity": ("m^2/s", "mm^2/s"), "contact_load": ("mN", "N", "kN"),
                       "grid_node_count": ("1",)}
-EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1"}
+EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1"}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
@@ -3137,13 +3137,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in SHELL_PATH_MENUS:
         assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
     # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
-    # simcase's mechanics.elastohydrodynamic_contact documents add the 5 bases of EHL_DOCUMENT_MENUS and
+    # simcase's mechanics.elastohydrodynamic_contact documents add the 7 bases of EHL_DOCUMENT_MENUS and
     # EHL_DOCUMENT_OUTPUT_ONLY, and give inlet_length and pressure_viscosity_coefficient the places of a document:
     # 902 and 1193 until then.
     assert units.quantity("inlet_length").places == ("document", "api")
     assert units.quantity("pressure_viscosity_coefficient").places == ("material", "api", "result")
     assert units.quantity("reduced_radius").places == ("api", "result")
-    assert len(units._ENTRIES) == 907 and len(names) == 1198
+    assert len(units._ENTRIES) == 909 and len(names) == 1200
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
