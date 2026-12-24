@@ -811,10 +811,6 @@ def run_frame(doc, verbose=True):
     except ValueError as exc:
         raise _refused_solve(exc, model, path, kind) from exc
     t_solve = time.perf_counter() - t0
-    if kind == STATIC:
-        from . import _small_strain
-        _small_strain.note(doc, max(float(np.linalg.norm(np.asarray(turn), axis=-1).max(initial=0.0))
-                                    for turn in (solved.rotation, solved.station_rotation)))
     from ._frame_checks import after_solve
     before, t0 = len(doc.diagnostics), time.perf_counter()
     after_solve(doc, model, solved, function, kw)
@@ -1072,9 +1068,7 @@ class FrameRunResult:
         del maps["field_time_axes"]
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": kind,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
-                                            timing_=results_common.timing(self.timings["mesh"],
-                                                                          self.timings["solve"],
-                                                                          self.timings.get("checks"))),
+                                            timing_=results_common.timing_of(self.timings)),
                   **maps,
                   "engine": f"galerkin.frame3d.{self.function}",
                   "frame": {"nodes": m.doc_nodes, "interior_nodes": len(m.node_names) - m.doc_nodes,

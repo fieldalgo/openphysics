@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""What a frame document says about its own answer: ``W-FRAME-SUBDIVISION``, ``W-FRAME-LARGE-DISPLACEMENT`` and
+"""What a frame document says about its own answer: ``W-FRAME-SUBDIVISION``, ``W-SMALL-STRAIN`` and
 ``W-NODE-ON-MEMBER``, against closed forms."""
 import json
 import math
@@ -12,7 +12,7 @@ import pytest
 from simcase import Document, run
 from simcase.cli import main
 
-SUBDIVISION, LARGE, ON_MEMBER = "W-FRAME-SUBDIVISION", "W-FRAME-LARGE-DISPLACEMENT", "W-NODE-ON-MEMBER"
+SUBDIVISION, LARGE, ON_MEMBER = "W-FRAME-SUBDIVISION", "W-SMALL-STRAIN", "W-NODE-ON-MEMBER"
 E, SIDE = 210e9, 0.01
 AREA, INERTIA = SIDE ** 2, SIDE ** 4 / 12.0
 EI = E * INERTIA
@@ -196,6 +196,23 @@ def test_a_member_is_judged_by_its_own_deflection(sway):
     assert "too small" in said
     if sway == 0.2:
         assert "the deflection of member m is about 80 % too small" in said
+
+
+@pytest.mark.parametrize("ratio", [0.3, 0.7, 0.95])
+def test_a_member_near_its_buckling_load_is_judged_however_small_its_bow(ratio):
+    # a pinned column pushed by ratio times its Euler load, with a side load that bows it by less than 1/1000 of its
+    # length, beside a column whose end moves more
+    data = _bar("frame3d", {"a": ["ux", "uy", "uz", "rx"], "b": ["uy", "uz", "rx"], "c": ["clamped"]}, parts=4,
+                nodal_loads=[{"node": "b", "force": [f"{-ratio * math.pi ** 2 * EI!r} N", "0 N", "0 N"]},
+                             {"node": "d", "force": [f"{0.03 * 3.0 * EI / 1.5 ** 3!r} N", "0 N", "0 N"]}],
+                member_loads=[{"member": "m", "line_force_density": [
+                    "0 N/m", f"{0.0009 * (1.0 - ratio) * 384.0 * EI / 5.0!r} N/m", "0 N/m"]}])
+    block = data["geometry"]["frame"]
+    block["nodes"].update(c=[0, 5, 0], d=[0, 5, 1.5])
+    block["members"]["other"] = {**block["members"]["m"], "start": "c", "end": "d", "orientation": [1, 0, 0]}
+    said = _said(_run(data))
+    assert "deflection of member m" in said or "bow of member m" in said
+    assert ("more than 0.9 of the frame's linear buckling load" in said) is (ratio > 0.9)
 
 
 def test_a_heated_beam_above_its_buckling_load_is_told_so():
