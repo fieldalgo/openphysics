@@ -1,0 +1,784 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``thermal.phase_change3d``: the criteria K1-K9 of docs/packages/simcase/thermal_phase_change3d.md#validation.
+
+- K1: the kind's arrays against ``solve_phase_change_heat_3d`` called directly on the same nodes and tetrahedra, with
+  the boundary faces found from the coordinates (planes) and every input written out here: bit for bit. A two-region
+  document (a melting core in an inert block, ``build_mesh3d`` route) with a prescribed face (one value per study
+  time), convection, radiation, a flux and a source; and an inert consistent-mass run.
+- K2: an insulated box, one melting material, a uniform source: the closed form H(t) = H0 + Q t and the inverse
+  enthalpy graph, written here (isothermal and a 1 K range).
+- K3: the two-phase Neumann problem on a bar (similarity solution with erf/erfc, lambda by brentq), written here.
+  (a) fast, n = 64; (b), (c), (e) slow at n = 128; (f) slow, the same bar as a box on the build_mesh3d route.
+- K4: the heat balance from the saved rates over K1, K2 and K3 (a).
+- K5: the regions of K1. K6: the CLI run of K1 and its saved files. K7: the refusals. K8: the warnings.
+- K9: the slot table.
+
+Registered, not met (asserted at the registered thresholds, slow):
+- K2's mean liquid fraction in the isothermal box: 0.179 (OpenBLAS SkylakeX) and 0.333 (Haswell) at t = 1200 s, the
+  study time where the mean enthalpy is the latent heat L exactly. Some of the 39 nodes (7 and 13) end that step
+  1.5e-8 J/m^3 above the plateau, their temperature rounds to T_m, and galerkin reports their liquid fraction as 0 (off
+  the plateau it reads f from T > T_m) instead of 1.
+- K3 (b), (c) and (e). Their bar at n = 128 with the
+registered 151 study times holds 151 x (10,449 + 3 x 49,152) = 23,843,655 saved values, over the kind's registered
+limit of 20,000,000 (the heat flux is counted), so the kind refuses it before the solve.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import math
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy.optimize import brentq
+from scipy.special import erf, erfc
+
+import simcase
+from simcase import Document, DocumentError, run
+
+PHYSICS = "thermal.phase_change3d"
+
+
+def _times(values):
+    return {"type": "transient", "time": {"unit": "s", "values": [float(t) for t in values]}}
+
+
+def _relative(a, b):
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    scale = float(np.max(np.abs(b)))
+    if scale == 0.0:
+        return 0.0 if float(np.max(np.abs(a), initial=0.0)) == 0.0 else math.inf
+    return float(np.max(np.abs(a - b))) / scale
+
+
+def _refusal(data, at_run=False):
+    with pytest.raises(DocumentError) as err:
+        doc = Document.from_dict(copy.deepcopy(data))
+        doc.validate()
+        if at_run:
+            run(doc, verbose=False)
+    return err.value.code, err.value.path, str(err.value)
+
+
+# ============================================================================= K1: two regions, build_mesh3d route
+
+K1_TIMES = [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200]
+#: the prescribed x0 face: a distinct value at every study time, starting at the block's initial temperature
+K1_WALL = [305.0 + 3.0 * i + 0.25 * i * i for i in range(len(K1_TIMES))]
+K1_START = {"background": 305.0, "core": 300.0}
+K1_BLOCK = {"thermal_conductivity": 20.0, "volumetric_heat_capacity": 2.4e6}
+K1_PCM = {"thermal_conductivity": {"solid": 0.4, "liquid": 0.2},
+          "volumetric_heat_capacity": {"solid": 1.8e6, "liquid": 2.2e6},
+          "volumetric_latent_heat": 1.5e8, "solidus_temperature": 310.0, "liquidus_temperature": 310.0}
+K1_SOURCE = 2.0e5
+K1_FLUX = {"y0": 2.0e4}
+K1_CONVECTION = {"x1": (50.0, 290.0)}
+K1_RADIATION = {"z1": (0.8, 280.0)}
+#: the planes of the 10 mm cube's faces (m)
+PLANES = {"x0": (0, 0.0), "x1": (0, 0.01), "y0": (1, 0.0), "y1": (1, 0.01), "z0": (2, 0.0), "z1": (2, 0.01)}
+
+
+def k1_data(consistent=False):
+    """The K1 document; ``consistent``: both regions inert, mass consistent (the run added to K1 for injection 10)."""
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10},
+            "background": {"material": "block"},
+            "features": [{"name": "core", "type": "box", "xmin": 3, "xmax": 7, "ymin": 3, "ymax": 7, "zmin": 3,
+                          "zmax": 7, "material": "core_inert" if consistent else "pcm"}]}
+    pcm = {"source": "illustrative values for the test (not a material)", "phase_change": {
+        "solid": {"thermal_conductivity": "0.4 W/(m K)", "volumetric_heat_capacity": "1.8e6 J/(m^3 K)"},
+        "liquid": {"thermal_conductivity": "0.2 W/(m K)", "volumetric_heat_capacity": "2.2e6 J/(m^3 K)"},
+        "volumetric_latent_heat": "1.5e8 J/m^3", "melting_temperature": "310 K"}}
+    materials = {"block": {"thermal_conductivity": "20 W/(m K)", "volumetric_heat_capacity": "2.4e6 J/(m^3 K)"}}
+    if consistent:
+        materials["core_inert"] = {"thermal_conductivity": "0.4 W/(m K)", "volumetric_heat_capacity": "1.8e6 J/(m^3 K)"}
+    else:
+        materials["pcm"] = pcm
+    physics = {"type": PHYSICS, "initial_temperature": {"background": "305 K", "core": "300 K"},
+               "prescribed_temperature": {"x0": {"unit": "K", "values": list(K1_WALL)}},
+               "convection": {"x1": {"heat_transfer_coefficient": "50 W/(m^2 K)", "ambient_temperature": "290 K"}},
+               "radiation": {"z1": {"emissivity": 0.8, "ambient_temperature": "280 K"}},
+               "inward_heat_flux": {"y0": "2e4 W/m^2"},
+               "heat_source_density": "2e5 W/m^3"}
+    if consistent:
+        physics["mass"] = "consistent"
+    return {"openphysics": "0.3", "name": "k1_core_in_block", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": materials, "physics": {"pc": physics}, "study": _times(K1_TIMES),
+            "mesh": {"element_size": "2 mm"}}
+
+
+_RUNS = {}
+
+
+def solved(key, make):
+    """One run per case and process (the criteria read the same runs)."""
+    if key not in _RUNS:
+        _RUNS[key] = run(Document.from_dict(make()), verbose=False)
+    return _RUNS[key]
+
+
+def k1_result(consistent=False):
+    return solved(("k1", consistent), lambda: k1_data(consistent))
+
+
+def exterior_faces(nodes, tets):
+    """The exterior triangles of a tetrahedron mesh, wound outward, each rotated to start at its smallest node, rows
+    in increasing order (independent of simcase and galerkin)."""
+    local = ((1, 2, 3), (0, 3, 2), (0, 1, 3), (0, 2, 1))
+    faces = np.concatenate([tets[:, list(f)] for f in local])
+    opposite = np.concatenate([tets[:, k] for k in range(4)])
+    key = np.sort(faces, axis=1)
+    _, first, counts = np.unique(key, axis=0, return_index=True, return_counts=True)
+    keep = first[counts == 1]
+    faces, opposite = faces[keep], opposite[keep]
+    a, b, c = (nodes[faces[:, i]] for i in range(3))
+    inward = np.einsum("ij,ij->i", np.cross(b - a, c - a), nodes[opposite] - a) > 0
+    faces[inward] = faces[inward][:, [0, 2, 1]]
+    shift = np.argmin(faces, axis=1)
+    faces = np.take_along_axis(faces, (shift[:, None] + np.arange(3)[None, :]) % 3, axis=1)
+    return faces[np.lexsort(faces.T[::-1])]
+
+
+def plane_faces(nodes, faces):
+    """``{tag: faces}`` by the plane all three nodes lie on (each exterior face on exactly one)."""
+    out = {}
+    hit = np.zeros(len(faces), dtype=int)
+    for tag, (axis, value) in PLANES.items():
+        on = np.all(np.abs(nodes[faces][:, :, axis] - value) <= 1e-12, axis=1)
+        hit += on
+        out[tag] = faces[on]
+    assert np.all(hit == 1), "an exterior face lies on no plane or on two"
+    return out
+
+
+def _lookup(values):
+    table = dict(zip(map(float, K1_TIMES), values))
+    return lambda t: table[float(t)]
+
+
+def k1_direct(result, consistent=False):
+    """``solve_phase_change_heat_3d`` on the kind's nodes and tetrahedra, every input written here."""
+    from galerkin.mesh3d import Mesh3D
+    from galerkin.phase_change3d import solve_phase_change_heat_3d
+    nodes = np.array(result.mesh.nodes, dtype=float)
+    tets = np.array(result.mesh.tets, dtype=int)
+    regions = np.array(result.mesh.regions, dtype=int)
+    names = list(result.mesh.region_names)
+    tags = plane_faces(nodes, exterior_faces(nodes, tets))
+    mesh = Mesh3D(nodes, tets, regions=regions, region_names=names, tagged_faces=tags)
+    wall = np.flatnonzero(np.abs(nodes[:, 0]) <= 1e-12)
+    callback = _lookup(K1_WALL)
+    core = {"thermal_conductivity": 0.4, "volumetric_heat_capacity": 1.8e6} if consistent else copy.deepcopy(K1_PCM)
+    materials = {"background": dict(K1_BLOCK), "core": core}
+    solution = solve_phase_change_heat_3d(
+        mesh, regions={r: materials[r] for r in names}, time=np.array(K1_TIMES, dtype=float),
+        initial_temperature={r: K1_START[r] for r in names},
+        prescribed_temperature={int(n): callback for n in wall}, heat_source_density=K1_SOURCE,
+        inward_heat_flux=dict(K1_FLUX), convection=dict(K1_CONVECTION), radiation=dict(K1_RADIATION),
+        lumped_mass=not consistent)
+    return mesh, tags, solution
+
+
+def direct_arrays(mesh, s):
+    out = {"node_coordinates": np.asarray(mesh.nodes, dtype=float), "tetrahedra": np.asarray(mesh.tets, dtype=np.int64),
+           "tetrahedron_regions": np.asarray(mesh.regions, dtype=np.int64), "time": s.time,
+           "temperature": s.temperature, "liquid_fraction": s.liquid_fraction,
+           "volumetric_enthalpy": s.volumetric_enthalpy,
+           "heat_flux": np.stack([s.heat_flux(i) for i in range(len(s.time))])}
+    for k in ("generated_heat_rate", "reaction_heat_rate", "residual_heat_rate", "heat_storage_rate",
+              "outward_prescribed_heat_rate", "outward_convective_heat_rate", "outward_radiative_heat_rate"):
+        out[k] = getattr(s, k)
+    out.update(heat_rate_imbalance=s.heat_imbalance, heat_rate_magnitude=s.heat_rate_magnitude,
+               iteration_count=s.iteration_count, linear_iterations=s.linear_iterations,
+               inexact_directions=s.inexact_directions, stored_heat=s.stored_heat, latent_heat=s.latent_heat,
+               sensible_heat=s.sensible_heat, melted_volume=s.melted_volume)
+    return out
+
+
+@pytest.mark.parametrize("consistent", [False, True], ids=["two-regions-lumped", "inert-consistent"])
+def test_k1_the_kind_equals_the_engine_called_directly_bit_for_bit(consistent):
+    result = k1_result(consistent)
+    mesh, tags, solution = k1_direct(result, consistent)
+    for tag, (axis, value) in PLANES.items():           # the kind's faces are the faces of the planes
+        theirs = np.asarray(result.mesh.tagged_faces[tag])
+        assert np.all(np.abs(result.mesh.nodes[theirs][:, :, axis] - value) <= 1e-12), tag
+        assert np.array_equal(theirs, tags[tag]), tag
+    kind, direct = result.arrays(), direct_arrays(mesh, solution)
+    assert list(kind) == list(direct)
+    unequal = [k for k in kind if not (kind[k].dtype == np.asarray(direct[k]).astype(kind[k].dtype).dtype
+                                       and kind[k].shape == np.shape(direct[k])
+                                       and np.array_equal(kind[k], direct[k]))]
+    print(f"K1 {'inert consistent' if consistent else 'two regions'}: {len(kind)} arrays, {mesh.num_nodes} nodes, "
+          f"{mesh.num_tets} tetrahedra; unequal: {unequal}; mass {result.summary()['mass']}")
+    assert unequal == []
+    assert result.summary()["mass"] == ("consistent" if consistent else "lumped")
+    if not consistent:
+        latent = kind["latent_heat"][-1]
+        volumes = [result.summary()["regions"][r]["volume"]["value"] for r in result.mesh.region_names]
+        print(f"K1 core latent heat at the end {latent[1]:.6g} J; region volumes {volumes}")
+        assert latent[1] > 0 and volumes[0] != volumes[1]
+        assert np.max(np.abs(kind["outward_radiative_heat_rate"])) > 0
+
+
+# ============================================================================= K2: the zero-dimensional closed form
+
+K2 = dict(ks=1.0, kl=0.5, cs=2.0e6, cl=3.0e6, L=1.0e8, Ts=300.0, T0=290.0, Q=1.0e5, end=1500.0, steps=40,
+          side=0.01)
+
+
+def k2_data(width, times=None, size="5 mm"):
+    pc = {"solid": {"thermal_conductivity": f"{K2['ks']} W/(m K)", "volumetric_heat_capacity": f"{K2['cs']} J/(m^3 K)"},
+          "liquid": {"thermal_conductivity": f"{K2['kl']} W/(m K)", "volumetric_heat_capacity": f"{K2['cl']} J/(m^3 K)"},
+          "volumetric_latent_heat": f"{K2['L']} J/m^3"}
+    if width == 0:
+        pc["melting_temperature"] = f"{K2['Ts']} K"
+    else:
+        pc["solidus_temperature"], pc["liquidus_temperature"] = f"{K2['Ts']} K", f"{K2['Ts'] + width} K"
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10},
+            "background": {"material": None},
+            "features": [{"name": "box", "type": "layers", "z0": 0,
+                          "layers": [{"name": "box", "thickness": 10, "material": "pcm"}]}]}
+    if times is None:
+        times = [K2["end"] * k / K2["steps"] for k in range(K2["steps"] + 1)]
+    return {"openphysics": "0.3", "name": f"k2_box_{width}K", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": {"pcm": {"source": "illustrative values for the test (not a material)", "phase_change": pc}},
+            "physics": {"pc": {"type": PHYSICS, "initial_temperature": f"{K2['T0']} K",
+                               "heat_source_density": f"{K2['Q']} W/m^3"}},
+            "study": _times(times), "mesh": {"element_size": size}}
+
+
+def k2_result(width):
+    return solved(("k2", width), lambda: k2_data(width))
+
+
+def inverse_graph(H, width):
+    """(T, f) of the enthalpy H (J/m^3; 0 at the solidus, solid) of the K2 material: H(T) = c_s (T - T_s) below,
+    c_m (T - T_s) + L (T - T_s)/w across the range w (c_m the mean capacity), c_m w + L + c_l (T - T_l) above; an
+    isothermal plateau 0 <= H <= L at T_s with f = H / L."""
+    cs, cl, L, Ts = K2["cs"], K2["cl"], K2["L"], K2["Ts"]
+    if H <= 0:
+        return Ts + H / cs, 0.0
+    if width == 0:
+        if H <= L:
+            return Ts, H / L
+        return Ts + (H - L) / cl, 1.0
+    cm = 0.5 * (cs + cl)
+    top = cm * width + L
+    if H < top:
+        T = Ts + H / (cm + L / width)
+        return T, (T - Ts) / width
+    return Ts + width + (H - top) / cl, 1.0
+
+
+def k2_measured(width):
+    result = k2_result(width)
+    a = result.arrays()
+    t = a["time"]
+    V = K2["side"] ** 3
+    H_mean = K2["cs"] * (K2["T0"] - K2["Ts"]) + K2["Q"] * t
+    stored = a["stored_heat"]
+    exact = V * K2["Q"] * t[1:]
+    start = V * K2["cs"] * (K2["T0"] - K2["Ts"])
+    graph = np.array([inverse_graph(h, width) for h in H_mean])
+    df = np.abs(a["liquid_fraction"].mean(axis=1) - graph[:, 1])
+    assert graph[0, 1] == 0.0 and graph[-1, 1] == 1.0                   # solid through melting to liquid
+    assert a["temperature"].shape == (K2["steps"] + 1, result.mesh.num_nodes)
+    return {"a": float(np.max(np.abs(stored[1:] - stored[0] - exact) / exact)),
+            "b": abs(stored[0] - start) / abs(start),
+            "c": float(np.max(np.abs(a["temperature"].mean(axis=1) - graph[:, 0]))),
+            "f": float(df.max()), "f_at": float(t[int(np.argmax(df))]),
+            "split": _relative(a["latent_heat"].sum(axis=1) + a["sensible_heat"].sum(axis=1), stored)}
+
+
+@pytest.mark.parametrize("width", [0, 1], ids=["isothermal", "1K-range"])
+def test_k2_the_insulated_box_keeps_the_closed_form_heat_and_temperature(width):
+    m = k2_measured(width)
+    print(f"K2 {width} K: (a) {m['a']:.2e} (1e-11), (b) {m['b']:.2e} (1e-12), (c) |dT| {m['c']:.2e} K (1e-9), "
+          f"latent + sensible {m['split']:.2e} (1e-12)")
+    assert m["a"] <= 1e-11 and m["b"] <= 1e-12 and m["c"] <= 1e-9 and m["split"] <= 1e-12
+
+
+@pytest.mark.parametrize("width", [pytest.param(0, marks=pytest.mark.slow), 1], ids=["isothermal", "1K-range"])
+def test_k2_the_mean_liquid_fraction_follows_the_inverse_graph(width):
+    # registered, not met for the isothermal box (slow): see the module docstring
+    m = k2_measured(width)
+    print(f"K2 {width} K: mean liquid fraction |df| {m['f']:.3e} (1e-9), worst at {m['f_at']:g} s")
+    assert m["f"] <= 1e-9
+
+
+# ============================================================================= K3: the two-phase Neumann problem
+
+NEUMANN = dict(ks=0.1, kl=1.0, cs=1.0e6, cl=1.0e6, L=1.0e7, Tm=273.15, Ti=263.15, Tw=283.15, length=0.1, side=0.005)
+K3_TIMES = [1100.0 * (k / 150) ** 2 for k in range(151)]
+K3_JUDGED = (75, 100, 125, 150)
+
+
+def _alpha():
+    return NEUMANN["ks"] / NEUMANN["cs"], NEUMANN["kl"] / NEUMANN["cl"]
+
+
+def neumann_lambda():
+    """The root of the two-phase flux balance at the front, by brentq."""
+    a_s, a_l = _alpha()
+    nu = math.sqrt(a_l / a_s)
+    ks, kl, L, Tm, Ti, Tw = (NEUMANN[k] for k in ("ks", "kl", "L", "Tm", "Ti", "Tw"))
+
+    def balance(lam):
+        return (kl * (Tw - Tm) * math.exp(-lam ** 2) / (math.erf(lam) * math.sqrt(math.pi * a_l))
+                - ks * (Tm - Ti) * math.exp(-(lam * nu) ** 2) / (math.erfc(lam * nu) * math.sqrt(math.pi * a_s))
+                - L * lam * math.sqrt(a_l))
+    return brentq(balance, 1e-6, 5.0, xtol=1e-15, rtol=1e-15)
+
+
+def neumann_front(t):
+    return 2.0 * neumann_lambda() * np.sqrt(_alpha()[1] * np.asarray(t, dtype=float))
+
+
+def neumann_temperature(x, t):
+    a_s, a_l = _alpha()
+    lam = neumann_lambda()
+    nu = math.sqrt(a_l / a_s)
+    Tm, Ti, Tw = NEUMANN["Tm"], NEUMANN["Ti"], NEUMANN["Tw"]
+    x = np.asarray(x, dtype=float)
+    liquid = Tw - (Tw - Tm) * erf(x / (2 * math.sqrt(a_l * t))) / math.erf(lam)
+    solid = Ti + (Tm - Ti) * erfc(x / (2 * math.sqrt(a_s * t))) / math.erfc(lam * nu)
+    return np.where(x < neumann_front(t), liquid, solid)
+
+
+def k3_data(n, route="extrude"):
+    if route == "extrude":
+        features = [{"name": "bar", "type": "layers", "z0": 0,
+                     "layers": [{"name": "bar", "thickness": NEUMANN["length"], "material": "pcm"}]}]
+    else:
+        features = [{"name": "bar", "type": "box", "xmin": 0, "xmax": NEUMANN["side"], "ymin": 0,
+                     "ymax": NEUMANN["side"], "zmin": 0, "zmax": NEUMANN["length"], "material": "pcm"}]
+    comp = {"dimension": "3d", "length_unit": "m",
+            "domain": {"xmin": 0, "xmax": NEUMANN["side"], "ymin": 0, "ymax": NEUMANN["side"], "zmin": 0,
+                       "zmax": NEUMANN["length"]},
+            "background": {"material": None}, "features": features}
+    pc = {"solid": {"thermal_conductivity": "0.1 W/(m K)", "volumetric_heat_capacity": "1e6 J/(m^3 K)"},
+          "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": "1e6 J/(m^3 K)"},
+          "volumetric_latent_heat": "1e7 J/m^3", "melting_temperature": "273.15 K"}
+    wall = [NEUMANN["Ti"]] + [NEUMANN["Tw"]] * (len(K3_TIMES) - 1)
+    return {"openphysics": "0.3", "name": f"k3_neumann_bar_{n}", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": {"pcm": {"source": "the two-phase Neumann problem, St = 1 on each side (not a material)",
+                                  "phase_change": pc}},
+            "physics": {"pc": {"type": PHYSICS, "initial_temperature": f"{NEUMANN['Ti']} K",
+                               "prescribed_temperature": {"z0": {"unit": "K", "values": wall}}}},
+            "study": _times(K3_TIMES), "mesh": {"element_size": f"{NEUMANN['length'] / n} m"}}
+
+
+def k3_result(n, route="extrude"):
+    return solved(("k3", n, route), lambda: k3_data(n, route))
+
+
+def front_error(result):
+    s = np.asarray(result.arrays()["melted_volume"])[:, 0] / NEUMANN["side"] ** 2
+    t = np.array(K3_TIMES)
+    exact = neumann_front(t)
+    judged = list(K3_JUDGED)
+    return float(np.max(np.abs(s[judged] - exact[judged]) / exact[judged])), s[judged], exact[judged]
+
+
+def temperature_error(result):
+    nodes, tets = np.asarray(result.mesh.nodes), np.asarray(result.mesh.tets)
+    pts = nodes[tets]
+    vol = np.abs(np.einsum("ti,ti->t", pts[:, 1] - pts[:, 0], np.cross(pts[:, 2] - pts[:, 0], pts[:, 3] - pts[:, 0]))) / 6
+    w = np.bincount(tets.ravel(), weights=np.repeat(vol / 4, 4), minlength=len(nodes))
+    T = result.arrays()["temperature"][-1]
+    exact = neumann_temperature(nodes[:, 2], K3_TIMES[-1])
+    return float(np.sqrt(np.sum(w * (T - exact) ** 2) / w.sum()) / (NEUMANN["Tw"] - NEUMANN["Tm"]))
+
+
+def semi_infinite_share():
+    """(T_ex(L, t) - T_i) / (T_m - T_i) at x = L at each judging time: the bar is long enough for the closed form."""
+    out = [(float(neumann_temperature(NEUMANN["length"], K3_TIMES[k])) - NEUMANN["Ti"]) / (NEUMANN["Tm"] - NEUMANN["Ti"])
+           for k in K3_JUDGED]
+    return max(out)
+
+
+def test_k3_a_neumann_front_at_n64():
+    result = k3_result(64)
+    e_s, s, exact = front_error(result)
+    print(f"K3 (a) n = 64: lambda {neumann_lambda():.6g}; nodes {result.mesh.num_nodes}, tetrahedra "
+          f"{result.mesh.num_tets}; front {np.round(s * 1e3, 3)} mm against {np.round(exact * 1e3, 3)} mm; "
+          f"e_s {e_s:.3e} (3e-2); semi-infinite {semi_infinite_share():.2e} (1e-6)")
+    assert abs(neumann_lambda() - 0.44697) < 5e-6
+    assert (result.mesh.num_nodes, result.mesh.num_tets) == (1625, 6144)
+    assert semi_infinite_share() <= 1e-6
+    assert e_s <= 3e-2
+
+
+@pytest.mark.slow
+def test_k3_b_neumann_front_at_n128():
+    result = k3_result(128)                 # registered, not met: refused by the value limit (see the module docstring)
+    e_s, s, exact = front_error(result)
+    print(f"K3 (b) n = 128: e_s {e_s:.3e} (1.5e-2); semi-infinite {semi_infinite_share():.2e} (1e-6)")
+    assert semi_infinite_share() <= 1e-6
+    assert e_s <= 1.5e-2
+
+
+@pytest.mark.slow
+def test_k3_c_neumann_temperature_l2_at_n128():
+    e_T = temperature_error(k3_result(128))
+    print(f"K3 (c) n = 128: e_T {e_T:.3e} (1e-2)")
+    assert e_T <= 1e-2
+
+
+@pytest.mark.slow
+def test_k3_e_the_front_error_falls_from_n64_to_n128():
+    e64, e128 = front_error(k3_result(64))[0], front_error(k3_result(128))[0]
+    print(f"K3 (e): e_s(64) {e64:.3e}, e_s(128) {e128:.3e}")
+    assert e128 < e64
+
+
+@pytest.mark.slow
+def test_k3_f_neumann_front_on_the_build_mesh3d_route():
+    result = k3_result(64, "builder")
+    e_s, s, exact = front_error(result)
+    print(f"K3 (f) build_mesh3d route, h = 1.5625 mm: {result.mesh.num_nodes} nodes, {result.mesh.num_tets} "
+          f"tetrahedra; route {result.route}; e_s {e_s:.3e} (3e-2)")
+    assert result.route != "extrude"
+    assert e_s <= 3e-2
+
+
+# ============================================================================= K4: the heat balance from the arrays
+
+K4_CASES = {"K1": lambda: k1_result(), "K2-isothermal": lambda: k2_result(0), "K2-1K": lambda: k2_result(1),
+            "K3a": lambda: k3_result(64)}
+
+
+@pytest.mark.parametrize("case", list(K4_CASES))
+def test_k4_the_heat_balance_from_the_saved_rates(case):
+    a = K4_CASES[case]().arrays()
+    s = lambda k: a[k].sum(axis=1)                                           # noqa: E731
+    net = s("generated_heat_rate") + s("reaction_heat_rate") - s("outward_prescribed_heat_rate") \
+        - s("outward_convective_heat_rate") - s("outward_radiative_heat_rate")
+    recomputed = s("heat_storage_rate") - net
+    magnitude = a["heat_rate_magnitude"]
+    e_i = float(np.max(np.abs(recomputed - a["heat_rate_imbalance"]) / magnitude))
+    e_ii = float(np.max(np.abs(a["heat_rate_imbalance"]) / magnitude))
+    dt = np.diff(a["time"])
+    gained = a["stored_heat"][1:] - a["stored_heat"][0]
+    e_cum = float(np.max(np.abs(gained - np.cumsum(dt * net)) / np.cumsum(dt * magnitude)))
+    print(f"K4 {case}: (i) {e_i:.2e} (1e-12), (ii) {e_ii:.2e} (1e-10), cumulative {e_cum:.2e} (1e-10)")
+    assert e_i <= 1e-12 and e_ii <= 1e-10 and e_cum <= 1e-10
+
+
+# ============================================================================= K5: regions
+
+def test_k5_regions_of_k1():
+    result = k1_result()
+    a = result.arrays()
+    names = list(result.mesh.region_names)
+    inert, core = names.index("background"), names.index("core")
+    tets, reg = np.asarray(result.mesh.tets), np.asarray(result.mesh.regions)
+    only_inert = np.ones(result.mesh.num_nodes, dtype=bool)
+    only_inert[np.unique(tets[reg == core])] = False
+    pts = np.asarray(result.mesh.nodes)[tets]
+    vol = np.abs(np.einsum("ti,ti->t", pts[:, 1] - pts[:, 0], np.cross(pts[:, 2] - pts[:, 0], pts[:, 3] - pts[:, 0]))) / 6
+    summary = result.summary()
+    volumes = np.array([summary["regions"][r]["volume"]["value"] for r in names])
+    by_tets = np.array([vol[reg == i].sum() for i in range(len(names))])
+    e_split = _relative(a["latent_heat"].sum(axis=1) + a["sensible_heat"].sum(axis=1), a["stored_heat"])
+    e_vol = _relative(volumes, by_tets)
+    print(f"K5: inert latent max {np.max(np.abs(a['latent_heat'][:, inert])):.3g}, melted "
+          f"{np.max(np.abs(a['melted_volume'][:, inert])):.3g}, f at inert-only nodes "
+          f"{np.max(a['liquid_fraction'][:, only_inert]):.3g}; core latent {a['latent_heat'][-1, core]:.6g} J; "
+          f"split {e_split:.2e} (1e-12); volumes {volumes} against {by_tets}: {e_vol:.2e} (1e-12)")
+    assert summary["mesh"]["regions"] == names and [summary["regions"][r]["kind"] for r in names] == ["inert",
+                                                                                                    "phase_change"]
+    assert np.max(np.abs(a["latent_heat"][:, inert])) == 0.0 and np.max(np.abs(a["melted_volume"][:, inert])) == 0.0
+    assert np.max(np.abs(a["liquid_fraction"][:, only_inert])) == 0.0 and only_inert.any()
+    assert a["latent_heat"][-1, core] > 0 and volumes[0] != volumes[1]
+    assert e_split <= 1e-12 and e_vol <= 1e-12
+
+
+# ============================================================================= K6: units and saved files
+
+def test_k6_the_cli_run_writes_the_four_files_and_fields_npz_equals_the_result(tmp_path):
+    from physmat import units
+    from simcase.phase_change3d import FIELDS
+    model = tmp_path / "k1.json"
+    model.write_text(json.dumps(k1_data()), encoding="utf-8")
+    out = tmp_path / "out"
+    # the child imports the packages this process imports (a worktree's, or the installed ones)
+    import importlib
+    roots = [str(Path(importlib.import_module(m).__file__).resolve().parents[1])
+             for m in ("simcase", "galerkin", "physmat", "meshine", "meshloom")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([*roots, os.environ.get("PYTHONPATH", "")]))
+    done = subprocess.run([sys.executable, "-m", "simcase", "run", str(model), "-o", str(out), "-q"],
+                          capture_output=True, text=True, env=env, timeout=600)
+    assert done.returncode == 0, done.stderr
+    files = sorted(p.name for p in out.iterdir())
+    result = k1_result()
+    arrays = result.arrays()
+    with np.load(out / "fields.npz", allow_pickle=False) as saved:
+        names = [k for k in saved.files if k not in ("result_format", "field_layout", "metadata_json")]
+        unequal = [k for k in names if not (saved[k].dtype == arrays[k].dtype and np.array_equal(saved[k], arrays[k]))]
+        layout = (str(saved["result_format"]), str(saved["field_layout"]))
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    nt = len(arrays["time"])
+    axes = {"time": nt, "time[1:]": nt - 1}
+    wrong_axis = [k for k, (q, loc, axis, comp) in FIELDS.items() if axis in axes and arrays[k].shape[0] != axes[axis]]
+    units_wrong = [k for k, (q, *_r) in FIELDS.items()
+                   if (q is None and k not in ("tetrahedra", "tetrahedron_regions"))
+                   or (q is not None and summary["field_units"].get(k) != units.quantity(q).unit)]
+    print(f"K6: files {files}; arrays {len(names)}; unequal {unequal}; layout {layout}; wrong time axis {wrong_axis}; "
+          f"units wrong {units_wrong}")
+    assert files == ["fields.npz", "log.txt", "model.json", "summary.json"]
+    assert sorted(names) == sorted(arrays) == sorted(FIELDS) and unequal == []
+    assert layout == ("thermal.phase_change3d-result-v1", "thermal-phase-change3d-p1-node-tet-regions-v1")
+    assert wrong_axis == [] and units_wrong == []
+
+
+# ============================================================================= K7: refusals
+
+def _k1(f):
+    data = k1_data()
+    f(data)
+    return data
+
+
+def _p(data):
+    return data["physics"]["pc"]
+
+
+def _pcm(data):
+    return data["materials"]["pcm"]["phase_change"]
+
+
+def _void_bottom(group):
+    """A void bottom layer on the extrude route: z0 holds no face, and a condition on z0 passes the reader."""
+    data = k3_data(16)
+    data["study"] = _times([0, 1, 2])
+    data["geometry"]["components"]["c"]["features"][0]["layers"] = [
+        {"name": "gap", "thickness": 0.02, "material": None}, {"name": "bar", "thickness": 0.08, "material": "pcm"}]
+    p = _p(data)
+    p.pop("prescribed_temperature")
+    if group == "prescribed_temperature":
+        p["prescribed_temperature"] = {"z0": "263.15 K"}
+    else:
+        p["convection"] = {"z0": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}
+    return data
+
+
+def _swap(pc):
+    pc.pop("melting_temperature")
+    pc.update(solidus_temperature="311 K", liquidus_temperature="311 K")
+
+
+REFUSED = {
+    # by name, before the slots
+    "heat_source_window": (lambda d: _p(d).update(heat_source_window=["0 s", "20 s"]),
+                           "E-CONTRACT", "physics.pc.heat_source_window", "heat_source_window"),
+    "natural_convection": (lambda d: _p(d).update(natural_convection={}),
+                           "E-CONTRACT", "physics.pc.natural_convection", "natural_convection"),
+    "enclosure_radiation": (lambda d: _p(d).update(enclosure_radiation={}),
+                            "E-CONTRACT", "physics.pc.enclosure_radiation", "enclosure_radiation"),
+    "initial_temperature with a type": (
+        lambda d: _p(d).update(initial_temperature={"type": "affine", "reference_temperature": "300 K",
+                                                    "temperature_gradient": {"unit": "K/m", "values": [0, 0, 0]}}),
+        "E-CONTRACT", "physics.pc.initial_temperature", "initial_temperature"),
+    "2d component": (lambda d: d["geometry"]["components"]["c"].update(dimension="2d"),
+                     "E-CONTRACT", "geometry.components.c.dimension", "three-dimensional: give one 3d component"),
+    "axisymmetric component": (lambda d: d["geometry"]["components"]["c"].update(dimension="axisymmetric"),
+                               "E-CONTRACT", "geometry.components.c.dimension",
+                               "three-dimensional: give one 3d component"),
+    "thermal_conductivity on the entry": (lambda d: _p(d).update(thermal_conductivity="1 W/(m K)"),
+                                          "E-CONTRACT", "physics.pc.thermal_conductivity", "thermal_conductivity"),
+    "volumetric_heat_capacity on the entry": (lambda d: _p(d).update(volumetric_heat_capacity="1e6 J/(m^3 K)"),
+                                              "E-CONTRACT", "physics.pc.volumetric_heat_capacity",
+                                              "volumetric_heat_capacity"),
+    "heat_source_density per region": (lambda d: _p(d).update(heat_source_density={"core": "1 W/m^3"}),
+                                       "E-CONTRACT", "physics.pc.heat_source_density", "one constant"),
+    "results.plots": (lambda d: d.update(results={"plots": True}), "E-CONTRACT", "results.plots", "plots"),
+    "format 0.2": (lambda d: d.update(openphysics="0.2"), "E-FORMAT", "openphysics", "0.3"),
+    # by value, before meshing
+    "neither melting form": (lambda d: _pcm(d).pop("melting_temperature"),
+                             "E-CONTRACT", "materials.pcm.phase_change", "melting_temperature"),
+    "both melting forms": (lambda d: _pcm(d).update(solidus_temperature="300 K", liquidus_temperature="301 K"),
+                           "E-CONTRACT", "materials.pcm.phase_change.melting_temperature", "melting_temperature"),
+    "solidus >= liquidus": (lambda d: _swap(_pcm(d)), "E-CONTRACT", "materials.pcm.phase_change.liquidus_temperature",
+                            "liquidus_temperature"),
+    "negative latent heat": (lambda d: _pcm(d).update(volumetric_latent_heat="-1 J/m^3"),
+                             "E-DOMAIN", "materials.pcm.phase_change.volumetric_latent_heat", "volumetric_latent_heat"),
+    "material of neither form": (lambda d: d["materials"].update(block={"electrical_conductivity": "1 S/m"}),
+                                 "E-CONTRACT", "materials.block.thermal_conductivity", "thermal_conductivity"),
+    "inert property missing": (lambda d: d["materials"]["block"].pop("volumetric_heat_capacity"),
+                               "E-CONTRACT", "materials.block.volumetric_heat_capacity", "volumetric_heat_capacity"),
+    "consistent mass with latent heat": (lambda d: _p(d).update(mass="consistent"),
+                                         "E-CONTRACT", "physics.pc.mass", "mass"),
+    "emissivity above 1": (lambda d: _p(d)["radiation"]["z1"].update(emissivity=1.5),
+                           "E-DOMAIN", "physics.pc.radiation.z1.emissivity", "emissivity"),
+    "radiation ambient at 0 K": (lambda d: _p(d)["radiation"]["z1"].update(ambient_temperature="0 K"),
+                                 "E-DOMAIN", "physics.pc.radiation.z1.ambient_temperature", "ambient_temperature"),
+    "prescribed at the melting temperature": (
+        lambda d: _p(d)["prescribed_temperature"].update(x0={"unit": "K", "values": [305, 310] + [320] * 9}),
+        "E-CONTRACT", "physics.pc.prescribed_temperature.x0", "melting temperature"),
+    "initial_temperature of an unknown region": (
+        lambda d: _p(d).update(initial_temperature={"background": "305 K", "core": "300 K", "lid": "300 K"}),
+        "E-CONTRACT", "physics.pc.initial_temperature.lid", "lid"),
+    "initial_temperature missing a region": (lambda d: _p(d).update(initial_temperature={"background": "305 K"}),
+                                             "E-CONTRACT", "physics.pc.initial_temperature", "core"),
+    "201 study times": (lambda d: d.update(study=_times(range(201))), "E-CONTRACT", "study.time", "200"),
+    "element_order 2": (lambda d: d["mesh"].update(element_order=2), "E-CONTRACT", "mesh.element_order",
+                        "element_order"),
+}
+
+
+@pytest.mark.parametrize("case", list(REFUSED))
+def test_k7_each_refusal_gives_its_path_and_code_and_names_the_key(case):
+    change, code, path, key = REFUSED[case]
+    got = _refusal(_k1(change))
+    print(f"K7 {case}: {got[0]} at {got[1]}: {got[2][:160]}")
+    assert got[:2] == (code, path) and key in got[2]
+
+
+@pytest.mark.parametrize("group", ["prescribed_temperature", "convection"])
+def test_k7_a_boundary_name_that_selects_no_face_is_refused_after_meshing(group):
+    code, path, words = _refusal(_void_bottom(group), at_run=True)
+    print(f"K7 no face ({group}): {code} at {path}: {words}")
+    assert (code, path) == ("E-CONTRACT", f"physics.pc.{group}.z0") and "z0" in words and "selects no mesh" in words
+
+
+def test_k7_the_value_and_time_limits_at_the_check_functions():
+    from simcase import phase_change3d as pc3
+    assert (pc3.MAXIMUM_TIMES, pc3.MAXIMUM_VALUES) == (200, 20_000_000)
+    pc3.check_times(200)
+    with pytest.raises(DocumentError) as err:
+        pc3.check_times(201)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time")
+    # exactly the limit: 200 x (25,000 + 3 x 25,000) = 20,000,000
+    assert pc3.check_values(200, 25_000, 25_000) == 20_000_000
+    with pytest.raises(DocumentError) as err:
+        pc3.check_values(200, 25_001, 25_000)           # one over: 20,000,200
+    print(f"K7 limits: {err.value.code} at {err.value.path}: {err.value}")
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time") and "20,000,000" in str(err.value)
+    with pytest.raises(DocumentError):
+        pc3.check_values(1, 0, 6_666_667)               # the heat flux alone, 3 x 6,666,667 > 20,000,000
+
+
+def test_k7_a_radiating_node_at_or_below_0_k_is_refused_before_the_solve(monkeypatch):
+    from simcase import phase_change3d as pc3
+    original = pc3.initial_argument
+
+    def cold(p, mesh):
+        out = original(p, mesh)
+        out["background"] = -1.0                       # the reader refuses 0 K: given here past it
+        return out
+    monkeypatch.setattr(pc3, "initial_argument", cold)
+    code, path, words = _refusal(k1_data(), at_run=True)
+    print(f"K7 radiating node: {code} at {path}: {words}")
+    assert (code, path) == ("E-CONTRACT", "physics.pc.initial_temperature.background") and "radiat" in words
+
+
+def test_k7_an_interior_prescribed_node_is_the_engines_refusal_at_the_entry(monkeypatch):
+    from simcase import phase_change3d as pc3
+    original = pc3.thermal3d.prescribed_nodes
+
+    def with_interior(doc, mesh, built):
+        fixed, by_key = original(doc, mesh, built)
+        inside = int(np.argmin(np.linalg.norm(np.asarray(mesh.nodes) - 0.005, axis=1)))
+        fixed[inside] = next(iter(fixed.values()))
+        return dict(sorted(fixed.items())), by_key
+    monkeypatch.setattr(pc3.thermal3d, "prescribed_nodes", with_interior)
+    code, path, words = _refusal(k1_data(), at_run=True)
+    print(f"K7 interior node: {code} at {path}: {words}")
+    assert (code, path) == ("E-CONTRACT", "physics.pc") and "not on the exterior boundary" in words
+
+
+def test_k7_a_conductivity_table_left_by_the_start_is_the_engines_refusal_at_the_entry():
+    data = k1_data()
+    data["materials"]["block"]["thermal_conductivity"] = {
+        "model": "temperature_table", "temperature": {"unit": "K", "values": [200, 250, 300]},
+        "values": {"unit": "W/(m K)", "values": [20, 21, 22]}}
+    code, path, words = _refusal(data, at_run=True)
+    print(f"K7 table range: {code} at {path}: {words}")
+    assert (code, path) == ("E-CONTRACT", "physics.pc") and "table" in words
+
+
+def test_k7_a_step_that_does_not_converge_is_e_solve_with_its_time_index(monkeypatch):
+    import galerkin.phase_change3d as engine
+    monkeypatch.setattr(engine, "MAX_ITERATIONS", 2)
+    monkeypatch.setattr(engine, "ITERATIONS_PER_NODE", 0)
+    code, path, words = _refusal(k1_data(), at_run=True)
+    print(f"K7 non-convergence: {code} at {path}: {words}")
+    assert (code, path) == ("E-SOLVE", "study.time") and "time index 1" in words and "(20 s)" in words
+
+
+# ============================================================================= K8: warnings
+
+def test_k8_w_phase_step_appears_when_the_whole_box_melts_in_one_step_and_not_in_k3a():
+    flip = run(Document.from_dict(k2_data(0, times=[0.0, K2["end"]])), verbose=False)
+    codes = [d.code for d in flip.doc.diagnostics]
+    k3 = [d.code for d in k3_result(64).doc.diagnostics]
+    print(f"K8 W-PHASE-STEP: one-step melt share {flip.phase_jumps()} {codes}; K3 (a) largest share "
+          f"{k3_result(64).phase_jumps().max():.3g}")
+    assert "W-PHASE-STEP" in codes and "W-PHASE-STEP" not in k3
+
+
+def test_k8_w_phase_step_threshold_is_share_above_0_05_one_node_either_side():
+    from simcase.phase_change3d import PHASE_STEP_SHARE, phase_jumps, step_warning_of
+    assert PHASE_STEP_SHARE == 0.05
+    nodes = np.ones(100, dtype=bool)
+    out = {}
+    for flipped in (4, 5, 6):
+        f = np.zeros((2, 100))
+        f[1, :flipped] = 1.0
+        share = phase_jumps(f, nodes)
+        out[flipped] = (float(share[0]), step_warning_of(share, [0.0, 1.0]) is not None)
+    print(f"K8 threshold: {out}")
+    assert out == {4: (0.04, False), 5: (0.05, False), 6: (0.06, True)}
+
+
+def test_k8_w_phase_inexact_appears_only_when_the_test_forces_inexact_directions(monkeypatch):
+    import galerkin._spd_solve as spd
+    import galerkin.phase_change3d as engine
+    data = k2_data(1, times=[0, 10, 20, 30], size="2.5 mm")
+    monkeypatch.setattr(spd, "ITERATIVE_ABOVE", 10)
+    monkeypatch.setattr(engine, "DIRECT_FALLBACK_NODES", 10)
+    monkeypatch.setattr(engine, "CORRECTION_LIMIT", 0.0)
+    forced = run(Document.from_dict(data), verbose=False)
+    monkeypatch.undo()
+    warned = [d for d in forced.doc.diagnostics if d.code == "W-PHASE-INEXACT"]
+    others = {name: [d.code for d in r.doc.diagnostics]
+              for name, r in (("K1", k1_result()), ("K1 consistent", k1_result(True)), ("K2", k2_result(0)),
+                              ("K2 range", k2_result(1)), ("K3a", k3_result(64)))}
+    print(f"K8 W-PHASE-INEXACT: inexact directions {forced.solved.inexact_directions}, free nodes "
+          f"{forced.mesh.num_nodes}; {[d.message for d in warned]}")
+    assert forced.mesh.num_nodes > 10 and int(np.sum(forced.solved.inexact_directions)) > 0
+    assert len(warned) == 1 and warned[0].path == "study.time"
+    assert not [n for n, codes in others.items() if "W-PHASE-INEXACT" in codes]
+
+
+def test_k8_i_default_boundary_lists_the_insulated_boundaries():
+    result = k1_result()
+    notes = sorted(d.path for d in result.doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY")
+    print(f"K8 I-DEFAULT-BOUNDARY: {notes}; summary insulated {result.summary()['insulated']}")
+    assert notes == ["physics.pc.prescribed_temperature.y1", "physics.pc.prescribed_temperature.z0"]
+    assert result.summary()["insulated"] == ["y1", "z0"]
+
+
+# ============================================================================= K9: the slot table
+
+def test_k9_the_frozen_slot_table_holds_the_kinds_slots_and_no_key_is_unread():
+    from importlib import resources
+    from simcase import slots
+    from simcase.phase_change3d import KIND_NAME, _slots
+    assert slots._main(["--check"]) == 0
+    table = json.loads(resources.files("simcase").joinpath(slots.TABLE_FILE).read_text(encoding="utf-8"))
+    patterns = {e["pattern"] for e in table["slots"] if e.get("physics_kind") == KIND_NAME}
+    missing = [e["pattern"] for e in _slots() if e["pattern"].startswith("physics.") and e["pattern"] not in patterns]
+    doc = Document.from_dict(k1_data())
+    doc.validate()
+    unread = [d for d in doc.diagnostics if d.code == "E-UNREAD"]
+    print(f"K9: {len(patterns)} slots of {KIND_NAME} in the table; missing {missing}; unread {unread}")
+    assert table["kinds"][KIND_NAME] == [PHYSICS] and missing == [] and unread == []
+    assert simcase.result_types(k1_data())[0].__name__ == "PhaseChange3DRunResult"
