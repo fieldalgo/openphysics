@@ -81,7 +81,7 @@ for key, prop in physmat.material("copper").properties.items():
 | `em.modes2d` | `refractive_index` |
 | `thermal.steady2d`, `thermal.steady3d`, `thermal.buoyant2d` | `thermal_conductivity` |
 | `thermal.transient_buoyant2d` | `thermal_conductivity`, `mass_density`, `specific_heat_capacity` |
-| `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
+| `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`, `mechanics.frame_large_displacement3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
 | `fsi.steady2d`, `fsi.transient2d` | `youngs_modulus`, `poisson_ratio`, `mass_density` |
 
 부력 유동과 `fsi`에서는 고체에만 해당합니다. 유체에는 문서 자신의 레코드가 필요합니다.
