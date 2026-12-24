@@ -126,6 +126,12 @@ test('engine diagnostics become the messages of the design, at the node where th
  assert.equal(shown.length,1);assert.deepEqual(m.problemCounts(shown),{'material:heater':1,materials:1});
  assert.equal(m.runBlockText(1,null),'Fix 1 problem in Messages to run');assert.equal(m.runBlockText(3,null),'Fix 3 problems in Messages to run');assert.equal(m.runBlockText(0,null),'');
 });
+test('a model this workspace does not run is not called ready, nor free of problems without saying so',async()=>{
+ const m=await mp,why='This workspace does not run flow.compressible2d documents. Run it with simcase run.';
+ assert.deepEqual(m.idleRows([['gas']],why),[{group:['gas'],label:'gas',state:'not-run',text:'Not run by this workspace'}]);
+ assert.deepEqual(m.idleRows([['heat1'],['em1','heat2']],null).map(r=>[r.label,r.state,r.text]),[['Heat 1','ready','Ready'],['Em 1 ⇄ Heat 2','ready','Ready']]);
+ assert.equal(m.quietWords(why),'The document passes the check. '+why);assert.equal(m.quietWords(null),'No problems: the model passes the check.');
+});
 test('the one-click fixes write what the design says: Accept iteration step, Fill from physmat, Use physmat',async()=>{
  const m=await mp,doc=relays({ab:{from:'a.y',to:'b.x',transfer:'same_mesh'},ba:{from:'b.y',to:'a.x',transfer:'same_mesh'}});
  const {doc:next,index}=m.acceptLoop(doc,cycleProposal);
