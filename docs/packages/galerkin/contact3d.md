@@ -334,8 +334,10 @@ last.state                  # 0 open, 1 stick, 2 slip
   - the rest of `A` slips. The slip direction `d = t/|t|`, `t = λ_T − c Δs`, is
     linearised.
 
-  Here `c = E_max / (shortest slave edge · largest ∫ φ_j)`; the division by an area
-  makes `c g` and `c Δs` tractions, because the gaps and slips are weighted (m³).
+  Here `c = E_p / (shortest slave edge · largest ∫ φ_j)` at the nodes of pair p, with
+  `E_p` the smaller of its two bodies' largest moduli (the slave body's for a rigid
+  master; before 2026-12-24 the stiffest body's for every pair, below); the division by
+  an area makes `c g` and `c Δs` tractions, because the gaps and slips are weighted (m³).
   Each iteration solves one dense nonsymmetric system on the active multipliers over
   the factored stiffness (or AMG-CG). Its rows are equilibrated, and the two rows of a
   slipping node are written along and across `d`. A backtracking line search on the
@@ -612,6 +614,10 @@ last.residual_history                                    # the scaled residual o
   rolling is not modelled. Use the functions for bodies that translate far but strain
   and rotate little. The traction error of up to |ε_t,master − ε_t,slave| of the 2D
   large-sliding solver applies here too.
+- **Very different stiffness within a body.** Each pair's complementarity constant
+  follows the smaller of its two bodies' largest moduli, so a stiff body whose contact
+  face is a layer 1e4 times softer is scaled by the stiff modulus and may not settle
+  (with friction no row settled; below). Model such a layer as its own body.
 - **Faceted surfaces.** The contact surfaces are the triangulations themselves, with
   no smoothing. A rigid sphere is as accurate as its facets: facets of h/4 give a gap
   error of about (h/4)²/(8R).
@@ -851,3 +857,40 @@ slipping node, the stick radius is within 0.45–0.76 h of c at k = 0, 0.01–0.
 k = 1 and 0.02–0.21 h at k = 2, in both placements. The computed stick zone itself
 agrees with Cattaneo–Mindlin to within the mesh; the registered measure does not
 show it.
+
+### Complementarity constant per contact pair (2026-12-24)
+
+The large-sliding solvers and `solve_frictional_contact_3d` scaled every node's
+complementarity function by one constant taken from the stiffest body's Young's modulus.
+With one body 1e4 times stiffer than the other the line search cycled and no step
+settled. Since 2026-12-24 each node takes the constant of its pair, from the smaller of
+the pair's two bodies' largest moduli (the slave body's for a rigid master); the
+shortest slave edge and the largest weight are still those of all pairs, and the
+round-off floors use the largest constant. `solve_frictionless_contact_3d` keeps its
+single constant: it settled at every ratio from 1 to 1e6 (2 iterations). Measured post
+hoc before the change: at a ratio of 1e4 the merit stayed near 5.0 for 50 iterations;
+the small-sliding frictional solver failed above 1e3.
+
+Criteria registered before the change (2026-12-24, the review's changes folded in).
+Two blocks 0.5 mm apart, the upper one (the slave, 1 GPa) pressed 0.6 mm and slid
+2 mm, h 3 mm. Tests: `tests/simcase/test_mechanics_contact3d_pair_scale.py`.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| N1 | ratios 1, 1e2 and 1e6, the softer body as slave and as master; the two large-sliding solvers and the small-sliding frictional solver | every case settles | met, 18 of 18 |
+| N1b | softer slave: the normal force against the same slave on a rigid plane | at 1e6 at most 1e-4 and below 1e2 | met: 6.0e-3 and 6.1e-7 (μ 0.3: 6.3e-3 and 6.3e-7) |
+| N1b | softer master: \|F(1e6) − F(1e5)\| / F(1e6) | at most 1e-4 | **registered, not met**: the soft master's own E changes ten times between the two ratios and the force with it (9.9997 times). Post hoc, the force over the soft master's E: 3.1e-5 (μ 0.3: 3.3e-5), which a test asserts against 1e-4 |
+| N2 | three stacked blocks: a steel block on a steel base and a block 1e4 times softer on the steel block, μ 0.3, both solvers | settles | met: 8 and 9 iterations (the old constant: no row settles, both solvers) |
+| N2 | fault injection: the softest body's E for every pair | fails | it does not (recorded): the same forces within 1e-14 in 19 and 15 iterations |
+| N3 | a steel plate with a pad 1e4 times softer as its contact face against a steel block | measured | frictionless 50 iterations, μ 0.3 no row settles: a body's largest modulus does not see the pad (a limitation) |
+| C3 | equal moduli in every body, or one elastic body | bit-identical | met: 21 earlier documents and the two-body documents (T1, T2, T3) |
+| C4 | other moduli: answers within the solver tolerance; iterations | as stated | met: within 2.1e-12 (gaps 3.2e-18 m). Iterations fell except T3b's ratio 10 with μ 0.3 (7 to 10) |
+
+The first N2 document put both pairs on one master face, which the mesh contract
+refuses (a face carries one contact tag); the stacked form replaced it before any
+solve. Post hoc tests assert the injected run's forces and its larger iteration count,
+and that the old constant does not settle the three blocks. A review of the registration asked whether the one
+round-off floor (from the largest constant) can accept a soft pair early: a steel pair and a pair 1e4 times softer side
+by side give the soft pair's forces and gaps alone within 8.1e-16 and 4.5e-19 m (μ 0.3: 6.5e-16, 4.2e-19 m); both
+stop at the Newton tolerance, so the floor's own stop is not exercised there. The two-dimensional
+solvers keep the stiffest body's constant; they were not checked at high ratios.

@@ -687,6 +687,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The P_d step before the translation stopped at its round-off floor (2.3e-11): its positions are held to the last bit of a 0.9 m slide."
   - **Next action:** not documented
   - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "O tractions; Registered: unchanged to 1e-10"
+- **Item** ([Complementarity constant per contact pair (2026-12-24)](../packages/galerkin/contact3d.md#complementarity-constant-per-contact-pair-2026-12-24)): N1b; Check: softer master: \|F(1e6) − F(1e5)\| / F(1e6); Criterion: at most 1e-4; Measured: **registered, not met**: the soft master's own E changes ten times between the two ratios and the force with it (9.9997 times). Post hoc, the force over the soft master's E: 3.1e-5 (μ 0.3: 3.3e-5), which a test asserts against 1e-4
+  - **Cause:** "the soft master's own E changes ten times between the two ratios and the force with it (9.9997 times)"
+  - **Next action:** "Post hoc, the force over the soft master's E: 3.1e-5 (μ 0.3: 3.3e-5), which a test asserts against 1e-4"
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "at most 1e-4"
 
 ### [core_loss.md](../packages/galerkin/core_loss.md)
 

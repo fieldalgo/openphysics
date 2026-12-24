@@ -1,0 +1,75 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py": 427.8
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_post_hoc_the_old_constant_does_not_settle[large]": 152.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_c2_t3b_as_registered[frictional]": 52.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_the_global_minimum_in_place_of_the_pair_s_settles_slower[large]": 39.3,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_c2_t3b_as_registered[frictionless]": 25.0,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_post_hoc_a_stiff_slave_on_a_soft_master_settles_to_one_answer[frictional]": 16.2,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_a_steel_pair_and_a_soft_pair_settle_together[large]": 14.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_a_soft_slave_on_a_stiff_master_approaches_the_rigid_plane[frictional]": 13.6,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_post_hoc_a_stiff_slave_on_a_soft_master_settles_to_one_answer[frictionless]": 10.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-master-large_frictional]": 7.5,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_a_soft_slave_on_a_stiff_master_approaches_the_rigid_plane[frictionless]": 6.7,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-slave-large_frictional]": 6.6,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-master-large_frictional]": 6.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-master-large_frictional]": 6.2,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-slave-large_frictional]": 6.0,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-slave-large_frictional]": 5.9,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-master-large_frictionless]": 5.2,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-master-large_frictionless]": 4.8,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-master-large_frictionless]": 3.7,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-slave-large_frictionless]": 3.6,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-slave-large_frictionless]": 2.9,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-slave-large_frictionless]": 2.9,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_the_global_minimum_in_place_of_the_pair_s_settles_slower[small]": 1.0,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_a_steel_pair_and_a_soft_pair_settle_together[small]": 0.6,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-slave-small_frictional]": 0.5,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-slave-small_frictional]": 0.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-slave-small_frictional]": 0.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-master-small_frictional]": 0.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-master-small_frictional]": 0.4,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-master-small_frictional]": 0.3,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_one_floor_does_not_accept_a_soft_pair_early[frictional]": 17.3,
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_one_floor_does_not_accept_a_soft_pair_early[frictionless]": 9.5
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py": 4.9
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_c2_t3b_as_registered[frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_post_hoc_a_stiff_slave_on_a_soft_master_settles_to_one_answer[frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_a_steel_pair_and_a_soft_pair_settle_together[large]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_a_soft_slave_on_a_stiff_master_approaches_the_rigid_plane[frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_post_hoc_a_stiff_slave_on_a_soft_master_settles_to_one_answer[frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-master-large_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1b_a_soft_slave_on_a_stiff_master_approaches_the_rigid_plane[frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-slave-large_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-master-large_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-master-large_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-slave-large_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-slave-large_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-master-large_frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-master-large_frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-master-large_frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-slave-large_frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-slave-large_frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-slave-large_frictionless]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_the_global_minimum_in_place_of_the_pair_s_settles_slower[small]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n2_a_steel_pair_and_a_soft_pair_settle_together[small]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-slave-small_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-slave-small_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-slave-small_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e2-master-small_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1e6-master-small_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_n1_every_ratio_and_side_settles[1-master-small_frictional]": "marked slow with the other registered pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_one_floor_does_not_accept_a_soft_pair_early[frictional]": "two four-body solves; marked slow with the other pair-scale solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_pair_scale.py::test_one_floor_does_not_accept_a_soft_pair_early[frictionless]": "two four-body solves; marked slow with the other pair-scale solves to keep the piece's pull-request selection under 30 s"
+  }
+ }
+}
