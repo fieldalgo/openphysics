@@ -3341,8 +3341,8 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:
         text = str(exc)
         if "singular" in text:
-            _refuse(f"{path}.frequency: {text} (a natural frequency without damping; move the frequency or give "
-                    "damping)", f"{path}.frequency", "E-DOMAIN")
+            why = "" if "at 0 Hz" in text else " (a natural frequency without damping; move the frequency or give damping)"
+            _refuse(f"{path}.frequency: {text}{why}", f"{path}.frequency", "E-DOMAIN")
         if "rounding leaves" in text:
             _refuse(f"{path}.frequency: {text}", f"{path}.frequency", "E-DOMAIN")
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:

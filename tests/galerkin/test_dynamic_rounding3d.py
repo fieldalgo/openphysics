@@ -242,12 +242,25 @@ def test_forces_that_do_not_settle_are_refused_with_both_reasons(monkeypatch):
     monkeypatch.setattr(SolidOperators, "forces",
                         lambda *a: (lambda f: f * (1 + 1e-2 * rng.standard_normal(f.shape)))(forces(*a)))
     bar = Bar(5000)
-    with pytest.raises(ValueError, match="structural harmonic response at 0 Hz: rounding leaves the displacement unresolved"):
+    with pytest.raises(ValueError, match="structural harmonic response at 0 Hz: rounding leaves the displacement unresolved") as static:
         solve_structural_harmonic_3d(bar.mesh, frequency=[0.0], **bar.inputs)
+    assert "resonance" not in str(static.value) and "use a frame, plate or shell model" in str(static.value)
+    with pytest.raises(ValueError, match="close to a resonance.*give the damping"):
+        solve_structural_harmonic_3d(bar.mesh, frequency=[0.4 * bar.omega / 2 / np.pi], **bar.inputs)
     dt = 2 * np.pi / bar.omega / 20
     with pytest.raises(ValueError, match="step equilibrium is unresolved.*every step corrected against the element stresses: "
                                          "structural time step: rounding leaves"):
         solve_structural_transient_3d(bar.mesh, time=dt * np.arange(5), **bar.inputs)
+
+
+def test_a_static_refusal_does_not_speak_of_a_resonance():
+    """At 0 Hz neither damping nor another frequency helps; beside a resonance both do."""
+    bar = QuadraticBar(4000)
+    with pytest.raises(ValueError, match="^numerically singular structural stiffness at 0 Hz. The body is too slender") as static:
+        solve_structural_harmonic_3d(bar.mesh, frequency=[0.0], **bar.inputs)
+    assert "resonance" not in str(static.value) and "damping" not in str(static.value)
+    with pytest.raises(ValueError, match="^numerically singular structural dynamic stiffness at "):
+        solve_structural_harmonic_3d(bar.mesh, frequency=[bar.omega * (1 + 1e-6) / 2 / np.pi], **bar.inputs)
 
 
 def test_an_ordinary_bar_is_not_corrected(monkeypatch):
