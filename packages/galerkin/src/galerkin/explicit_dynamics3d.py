@@ -29,6 +29,8 @@ from ._finite_strain_j2 import jacobian_excess
 from ._finite_strain_j2 import point_update as _implicit_point_update
 from ._public import ResultSurface, refuse_text
 from ._structural_eigen import LockingWarning
+from . import _wave_resolution
+from ._wave_resolution import WavelengthWarning
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
 from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_stress, neo_hookean_stress,
@@ -40,7 +42,7 @@ from .mesh3d import Mesh3D
 
 __all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
-           "LockingWarning", "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
+           "LockingWarning", "PairResolutionWarning", "WavelengthWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -64,6 +66,8 @@ ENERGY_BALANCE_ROUNDING_MARGIN = 100.0
 ROLLBACK_LIMIT = 8
 #: the default largest omega_c dt of the contact penalty springs (contact_step_limit)
 DEFAULT_CONTACT_STEP_LIMIT = 0.5
+#: prescribed components whose histories are looked at for the waves they send
+MOTIONS = 12
 _CHUNK = 4096
 #: elements per batch of the screened stable-step search
 _SCREEN = 1024
@@ -1271,13 +1275,23 @@ def _prescribed(mapping, name, n):
     return out
 
 
+def _motions(name, histories, moved):
+    """The prescribed motions as ``_wave_resolution.report`` takes them: up to MOTIONS of them, spread over the keys."""
+    keys = sorted(histories)
+    if not keys:
+        return []
+    chosen = [histories[keys[i]] for i in np.unique(np.linspace(0, len(keys) - 1, MOTIONS).round().astype(int))]
+    return [(name, lambda t: [history(t) for history in chosen], moved)]
+
+
 class _Loads:
     """Nodal loads lumped like the mass: a body force at the nodes times V/4 per element node, a traction at the
     face nodes times A/3 per face node (both on the reference configuration)."""
 
     def __init__(self, mesh, body, body_force_density, traction):
-        self.terms = []
+        self.terms, self.names = [], []
         if body_force_density is not None:
+            self.names.append("body_force_density")
             weights = np.zeros(mesh.num_nodes)
             np.add.at(weights, mesh.tets, np.repeat(body.volumes[:, None]/4, 4, axis=1))
             nodes = np.flatnonzero(weights > 0)
@@ -1288,11 +1302,17 @@ class _Loads:
                 raise ValueError("traction must map exterior face tags to vectors or callables of (points, t)")
             for tag, value in traction.items():
                 faces, area = _elasticity3d.traction_geometry(mesh, tag)
+                self.names.append(f"traction[{tag!r}]")
                 weights = np.zeros(mesh.num_nodes)
                 np.add.at(weights, faces, np.repeat(area[:, None]/3, 3, axis=1))
                 nodes = np.flatnonzero(weights > 0)
                 self.terms.append((nodes, weights[nodes], _field_history(value, f"traction[{tag!r}]",
                                                                          mesh.nodes[nodes])))
+
+    def drives(self):
+        """``(name, its resultant as a function of time, False)`` of every load, as ``_wave_resolution.report`` takes them."""
+        return [(name, lambda t, weights=weights, history=history: np.sum(weights[:, None]*history(t), axis=0), False)
+                for name, (_, weights, history) in zip(self.names, self.terms)]
 
     def __call__(self, t, n):
         out = np.zeros((n, 3))
@@ -2032,4 +2052,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         k = int(np.argmax(record["w"]))
         if record["w"][k] > ELASTIC_PART*acc["scale_max"]:
             _structural_eigen.warn_large_motion_locking(mesh, record["u"][k], record["time"][k], youngs_modulus, poisson_ratio)
+    drives = loads.drives() + _motions("prescribed_displacement", pd, True) + _motions("prescribed_velocity", pv, False)
+    if drives:
+        young = body.shear*(3*body.lame + 2*body.shear)/(body.lame + body.shear)
+        _wave_resolution.report(drives, (float(times[0]), float(times[-1])), steps[0], _wave_resolution.region_waves(
+            mesh.nodes, mesh.tets, body.volumes, 0 if mesh.regions is None else mesh.regions, young, body.density), stacklevel=4)
     return result()

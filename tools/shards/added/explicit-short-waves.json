@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_explicit_short_waves.py": 11.0
+  }
+ }
+}

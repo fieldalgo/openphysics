@@ -1085,6 +1085,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Without the option the scheme keeps only 0.905 of the pulse (its dispersion at 20 cells per wavelength), so a 1 % bound cannot be met with any viscosity."
   - **Next action:** "Use it for shocks, not to carry waves."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.829 of the peak"
+- **Item** ([Limits](../packages/galerkin/explicit_dynamics3d.md#limits)): - **Waves shorter than the mesh carries.** With linear elements and a lumped mass a short wave falls behind a long one, so that a pulse spreads and its peak falls: in a bar of 200 elements a smooth pulse 6, 10 and 16 elements long kept 0.52, 0.78 and 0.97 of its peak, and one that enters a slower material becomes shorter there. A run gives a `WavelengthWarning` when a wave of the middle frequency of a load or a prescribed motion (half of the spectral energy of its history lies above it) falls behind by more than 0.05 rad on one way through the body, (k h)²/24 · k L summed over the regions. In 40 random bars of one or two materials all 16 whose peak was more than 10 % off were reported, and 3 of the 16 within 3 %; two of those three arrived late, with the right peak. **Registered criterion not met:** at most 10 % of the bars right within 3 % were to be reported. A steady load, however suddenly applied, is not reported, though its front is smeared all the same. Impacts, initial velocities, moving rigid surfaces and later reflections are not looked at: there, compare two meshes.
+  - **Cause:** "two of those three arrived late, with the right peak"
+  - **Next action:** "there, compare two meshes"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "at most 10 % of the bars right within 3 % were to be reported"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 

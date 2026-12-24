@@ -540,7 +540,8 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "StateSpaceRangeWarning": "responses of a state-space model in Python: no document asks for them",
         "SubmodelCutWarning": "submodels: no document type",
         "UnjudgedMotionWarning": "the kind gives it its own code, W-ACTUATION-UNJUDGED-MOTION",
-        "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type"}
+        "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type",
+        "WavelengthWarning": "the kind gives it its own code, W-WAVELENGTH-MESH"}
     source = Path(galerkin.__file__).parent
     classes = {name for path in source.rglob("*.py")
                for name in re.findall(r"^class (\w+Warning)\(", path.read_text(encoding="utf-8"), re.M)}
