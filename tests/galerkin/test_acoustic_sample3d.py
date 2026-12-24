@@ -432,6 +432,60 @@ def test_b15_a_rigid_body_is_a_sample_too(mesh_only):
     solve(*grid(f, 0.05, 0.3, flush=False, cover=0.05, side=0.05, air=0.1), f, waves((0, 0)), material=None)
 
 
+@pytest.mark.parametrize("beside, warned", [(0.45, True), (0.05, True), (0.02, False)])
+def test_b15_a_long_thin_sample(beside, warned, mesh_only):
+    """The reviewer's strip, 2 m by 60 mm by 50 mm at 60 Hz: 0.45 m of gas element beside it lose half the absorption of waves across it, 50 mm 5 %."""
+    f, layer = 60.0, 1.2
+    out = [beside]
+    while out[-1] < 0.8:
+        out.append(1.6 * out[-1])
+    out = np.array(out) * 0.8 / out[-1]
+    out[0] = beside
+    out = np.concatenate([out, 0.8 + np.array([0.6, 1.2])])
+    x, y = (np.concatenate([-out[::-1] - size / 2, np.linspace(-size / 2, size / 2, n + 1), size / 2 + out]) for size, n in ((2.0, 8), (0.06, 2)))
+    z = np.concatenate([np.linspace(0, 0.05, 3), 0.05 + out])
+
+    def strip(c, more=0.0):
+        return (np.abs(c[:, 0]) < 1 + more) & (np.abs(c[:, 1]) < 0.03 + more) & (c[:, 2] < 0.05 + more)
+    mesh = assemble(x, y, z, strip, lambda c: strip(c, beside), lambda c: np.ones(len(c), dtype=int), ("gas", "foam"))
+    sides = ("x0", "x1", "y0", "y1", "z1")
+    pml = PMLBox(lower_corner_position=(-1.8, -0.83, 0.0), upper_corner_position=(1.8, 0.83, 0.85), pml_thickness=dict.fromkeys(sides, layer),
+                 pml_absorption_rate=dict.fromkeys(sides, 20 * R.C / layer))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve(QuadraticMesh3D(mesh), pml, f, waves((45, 90)))
+    texts = [str(w.message) for w in caught if w.category is AcousticSampleWarning]
+    assert len(texts) == warned and all(re.search("across it, which is 0.06 m wide; keep them below 0.042 m", t) for t in texts)
+
+
+def test_b15_the_extents_of_a_sample():
+    """Pieces apart, a turned one, planes of symmetry that mirror a piece or make it endless, and what lies below the floor."""
+    box, up = box_mesh(1.0, 1.0, 1.0, 10, 10, 10), np.array([0.0, 0.0, 1.0])
+    turn = np.radians(30)
+    turn = np.array([[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]])
+
+    def extents(low, high, travel, mesh=box, floor=0.0):
+        at = box.nodes
+        nodes = np.flatnonzero(np.any([np.all((at > np.array(a) - 1e-9) & (at < np.array(b) + 1e-9), axis=1) for a, b in zip(low, high)], axis=0))
+        return acoustics3d._sample_pieces(mesh, nodes, np.atleast_2d(travel), up, np.array([0, 0, floor]), 1e-9)
+    slant, across = waves((40, 20)), waves((40, 0))
+    (_, axis, largest, second), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant)
+    assert (largest, second) == pytest.approx((0.8, 0.2)) and np.abs(axis) == pytest.approx((1, 0, 0))
+    turned = Mesh3D(box.nodes @ turn.T, box.tets.copy())
+    (_, axis, largest, second), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant, turned)
+    assert (largest, second) == pytest.approx((0.8, 0.2)) and np.abs(axis @ turn[:, 0]) == pytest.approx(1)
+    two = extents([(0.1, 0.1, 0), (0.1, 0.7, 0)], [(0.3, 0.3, 0.1), (0.3, 0.9, 0.1)], slant)
+    assert [p[2:] for p in two] == [pytest.approx((0.2, 0.2))] * 2
+    (_, axis, largest, second), = extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], across)                 # from one side to the other
+    assert largest == np.inf and second == pytest.approx(0.3) and np.abs(axis) == pytest.approx((0, 1, 0))
+    assert extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], slant)[0][2:] == pytest.approx((1, 0.3))      # no planes of symmetry for these waves
+    for low, high in ((0, 0.4), (0.6, 1)):
+        assert extents([(0.1, low, 0)], [(0.4, high, 0.1)], across)[0][2:] == pytest.approx((0.8, 0.3))
+    assert extents([(0.4, 0.4, 0)], [(0.6, 0.7, 0.5)], slant, floor=0.5)[0][2:] == pytest.approx((0.3, 0.2))
+    assert extents([(0.4, 0.4, 0)], [(0.6, 0.7, 0.3)], slant, floor=0.5)[0][2:] == pytest.approx((0.3, 0.3))
+    assert extents([(2, 2, 2)], [(3, 3, 3)], slant) == []
+
+
 def test_b15_the_gas_limits_are_not_for_the_absorber(mesh_only):
     """Elements of 0.25 m, 0.36 wavelengths, down a pit full of absorber: that is for PorousMaterialWarning alone to say."""
     f, out = 500.0, np.array([0.05, 0.1, 0.15, 0.2, 0.25, 0.3])

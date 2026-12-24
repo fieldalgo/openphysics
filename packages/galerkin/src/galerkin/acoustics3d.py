@@ -1163,7 +1163,7 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
         sample += [np.unique(_interior_tag_faces(linear, tag, "interior_impedances")) for tag in interior_impedances]
         linear, quad = cut.linear, cut.space
     sample = np.unique(np.concatenate(sample))
-    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), sample, order, setup, f, speed)
+    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), sample, order, setup, f, speed, travel, normal, middle)
     nodes = np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes)
     size = len(nodes)
     # inside: the sample and its gas; outside: the gas and the absorbing layer
@@ -1242,10 +1242,8 @@ SAMPLE_LAYER_CELLS = {1: 3, 2: 2}
 SAMPLE_LAYER_STRENGTH = {1: 4.5, 2: 12.5}
 SAMPLE_LAYER_REFLECTION = 1e-3
 SAMPLE_LAYER_THICKNESS = 0.02           # over the wavelength; the thinnest that was tried, and it did as well as the thick ones
-
-
 SAMPLE_GAP = 0.1                        # of gas between the sample and the PML, over the wavelength
-SAMPLE_NEXT_EDGE = 0.7                  # the longest edge of the gas elements at the sample, over the sample's largest extent
+SAMPLE_NEXT_EDGE = 0.7                  # of the gas elements at a piece of the sample: over its largest extent, and across that over its second largest one
 
 
 def _hard_faces_off_the_floor(linear, inside, travel, normal, point, setup):
@@ -1259,7 +1257,47 @@ def _hard_faces_off_the_floor(linear, inside, travel, normal, point, setup):
     return np.unique(walls[met & np.any(np.abs((p - point) @ normal) > setup[-1], axis=1)])
 
 
-def _unfit_sample_mesh(linear, gas, sample, order, setup, frequency, speed):
+def _sample_pieces(linear, sample, travel, normal, point, tol):
+    """``[(nodes, long axis, largest extent, second largest extent)]`` of the connected pieces of the nodes ``sample``, from what they have in or above
+    the floor. A side of the mesh that every direction lies in mirrors a piece that touches it; between two such sides it is endless."""
+    if not len(sample):
+        return []
+    every, both = linear.faces()
+    p = linear.nodes[every[both == 1]]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    n *= np.where(np.take_along_axis(n, np.abs(n).argmax(axis=1)[:, None], axis=1) < 0, -1, 1)
+    sides = np.unique(np.round(n[np.abs(n @ travel.T).max(axis=1) <= 1e-9], 9) + 0.0, axis=0)
+    of = np.full(linear.num_nodes, -1)
+    of[sample] = np.arange(len(sample))
+    ends = of[linear.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]]].reshape(-1, 2)
+    ends = ends[np.all(ends >= 0, axis=1)]
+    count, label = connected_components(sp.coo_matrix((np.ones(len(ends)), ends.T), shape=(len(sample),) * 2), directed=False)
+    out = []
+    for i in range(count):
+        x = linear.nodes[sample[label == i]]
+        above = (x - point) @ normal >= -tol
+        x, endless = x[above] if above.any() else x, []
+        for side in sides:
+            span, own = linear.nodes @ side, x @ side
+            low, high = own.min() <= span.min() + tol, own.max() >= span.max() - tol
+            if low and high:
+                endless.append(side)
+                x = x - own[:, None] * side
+            elif low or high:
+                x = np.concatenate([x, x - 2 * (own - (span.min() if low else span.max()))[:, None] * side])
+        found = []
+        for axes in (np.eye(3), np.linalg.eigh(np.cov(x.T, bias=True))[1].T):        # those of the coordinates: a square has none of its own
+            size = np.ptp(x @ axes.T, axis=0)
+            order = np.argsort(-size, kind="stable")
+            size = [np.inf] * len(endless) + size[order].tolist()
+            found.append((size[1], size[0], endless[0] if endless else axes[order[0]]))
+        second, largest, axis = min(found, key=lambda f: f[0])
+        out.append((sample[label == i], axis, largest, second))
+    return out
+
+
+def _unfit_sample_mesh(linear, gas, sample, order, setup, frequency, speed, travel, normal, point):
     """What is unfit for the wavelength and for the sample, whose nodes are ``sample``, in the cells ``gas`` and in the PML: a list of texts."""
     wave, found = speed / frequency, []
     longest = _longest_edge(linear, gas)
@@ -1267,10 +1305,15 @@ def _unfit_sample_mesh(linear, gas, sample, order, setup, frequency, speed):
         found.append(f"the longest edge in the gas is {longest:.3g} m, {longest / wave:.2g} wavelengths; keep it below {SAMPLE_EDGE[order] * wave:.3g} m")
     at = linear.nodes[sample] if len(sample) else np.full((1, 3), np.nan)      # nothing in the gas: no comparison with nan holds
     first, last = at.min(axis=0), at.max(axis=0)
-    beside = gas[np.isin(linear.tets[gas], sample).any(axis=1)]
-    extent, longest = float((last - first).max()), _longest_edge(linear, beside) if len(beside) else 0.0
-    if longest > SAMPLE_NEXT_EDGE * extent:
-        found.append(f"the gas elements at the sample have edges of up to {longest:.3g} m for a sample of {extent:.3g} m; keep them below {SAMPLE_NEXT_EDGE * extent:.3g} m")
+    for nodes, axis, largest, second in _sample_pieces(linear, sample, travel, normal, point, setup[-1]):
+        beside = linear.nodes[linear.tets[gas[np.isin(linear.tets[gas], nodes).any(axis=1)]]]
+        edges = np.concatenate([beside[:, i] - beside[:, j] for i in range(4) for j in range(i)])
+        longest, across = (float(np.linalg.norm(e, axis=1).max(initial=0.0)) for e in (edges, edges - (edges @ axis)[:, None] * axis))
+        if longest > SAMPLE_NEXT_EDGE * largest:
+            found.append(f"the gas elements at the sample have edges of up to {longest:.3g} m for a sample of {largest:.3g} m; keep them below {SAMPLE_NEXT_EDGE * largest:.3g} m")
+        elif across > SAMPLE_NEXT_EDGE * second:
+            found.append(f"the gas elements at the sample have edges of up to {across:.3g} m across it, which is {second:.3g} m wide; keep them below "
+                         f"{SAMPLE_NEXT_EDGE * second:.3g} m there")
     lower, upper, thickness, sigma, tol = setup
     x, layers = linear.nodes[linear.tets], {}
     low, high = x.min(axis=1), x.max(axis=1)
