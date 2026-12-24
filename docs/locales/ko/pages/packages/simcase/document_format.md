@@ -214,6 +214,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
 | `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0입니다. `--strict`는 풀이 전의 문서를 보므로 거기서도 0입니다 |
+| `W-REACTION-LAYER` | 정상 `species.transport2d`를 푼 뒤: 반응이나 원천이 요소 하나 안에서 농도를 바꾸어 유입이 5 % 넘게 클 수 있음. 농도가 바뀌는 곳에서 `mesh.element_size`를 줄일 것. 결과는 돌려줌 |
 | `W-FILTER-RADIUS` | `mechanics.topology2d`와 `mechanics.topology3d`: `filter_radius` 안에 든 다른 삼각형이 평균 3개(사면체는 1개)보다 적어, 필터가 거의 일하지 않고 설계가 메시에 따라 달라짐. 설계는 돌려줍니다. 요소 크기의 두 배 이상을 쓰세요 |
 | `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤, 두 이름이 함께 갖는 점이 먼저 적힌 이름의 속도를 가져 유량이 `prescribed_velocity`와 다름. 입구가 1 % 넘게 다르면 요소가 너무 적은 것이니 벽 근처 메시를 촘촘히 하세요. 벽으로 가장 큰 지정 유량의 1 %를 넘게 지나가면 입구를 그 벽보다 먼저 적은 것입니다. 벽을 먼저 적으세요. 입구를 먼저 적는 것은 벽이 입구의 속도와 나란하고 입구의 유량 경고가 날 때만입니다. 결과는 돌려줍니다 |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |

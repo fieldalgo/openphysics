@@ -154,6 +154,10 @@ Newton 잔차와 반복 수.
 이 경고는 `summary.json`에 들어가고, `simcase run --strict`는 3으로 끝납니다(결과는 기록됨). physics 블록의
 `"accept": {"W-NEGATIVE-CONCENTRATION": "<이유>"}`로 승인합니다.
 
+**`W-REACTION-LAYER`.** 정상 풀이에서 반응이나 원천이 요소 하나 안에서 농도를 바꾸면 유입이 크게 나옵니다(2026-12-24 전에는 13 % 커도 아무 말이
+없었습니다). 문서의 `physics.<이름>.species.<화학종>`에 이 경고가 붙고, 요소를 몇 배 작게 할지 말합니다([재는 수와
+검사](../galerkin/species_transport.md#요소보다-얇은-반응층)). `--strict`와 `accept`는 위와 같습니다.
+
 ## 검증
 
 기준은 코드보다 먼저 등록했습니다(해석기는 [엔진 검증](../galerkin/species_transport.md#검증)). 시험은

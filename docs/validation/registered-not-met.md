@@ -2013,6 +2013,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
   - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
+- **Item** ([A reaction layer thinner than an element](../packages/galerkin/species_transport.md#a-reaction-layer-thinner-than-an-element)): Check (registered before the judged runs: first- and second-order layers, a plug-flow reactor, layers in series, products): 720 new runs: none off by more than 5 % without a warning; Criterion: 0; Measured: 0 of 34: met. **Registered, not met** in the first form, with a limit of 1.0 set on first-order layers alone: 4 of 44, all second-order, up to 6.1 %
+  - **Cause:** "with a limit of 1.0 set on first-order layers alone"
+  - **Next action:** not documented
+  - **Impact:** 2D transport of diluted species with reactions: not established: "4 of 44, all second-order, up to 6.1 %"
+- **Item** ([A reaction layer thinner than an element](../packages/galerkin/species_transport.md#a-reaction-layer-thinner-than-an-element)): Check (registered before the judged runs: first- and second-order layers, a plug-flow reactor, layers in series, products): after the advice the error is within 5 %, and at most 10 % still warn; Criterion: all; Measured: **registered, not met**: one of 64 is 6.7 % off, and 14 still warn (within 4.9 %) because the mesh does not shrink evenly
+  - **Cause:** "because the mesh does not shrink evenly"
+  - **Next action:** not documented
+  - **Impact:** 2D transport of diluted species with reactions: not established: "one of 64 is 6.7 % off"
 
 ### [stokes.md](../packages/galerkin/stokes.md)
 

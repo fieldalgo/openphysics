@@ -172,6 +172,11 @@ warning at `physics.<name>.species.<species>`, with the lowest value and that sp
 `summary.json`, and `simcase run --strict` then exits 3 (the results are written). Acknowledge it with
 `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}` in the physics block.
 
+**`W-REACTION-LAYER`.** When a reaction or a source changes a species within one element of a steady run, the inflow comes out too
+large (13 % in a run that said nothing before 2026-12-24). The document gets this warning at `physics.<name>.species.<species>`,
+with how much smaller the elements should be ([the measure and its checks](../galerkin/species_transport.md#a-reaction-layer-thinner-than-an-element)).
+`--strict` and `accept` work as above.
+
 ## Validation
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for
