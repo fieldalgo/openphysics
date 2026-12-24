@@ -305,6 +305,12 @@ def validate_crack_03(doc, path, p):
                 'takes none', f'{path}.body_force_density')
 
 
+def crack_line_nodes(crack):
+    """The grid nodes of the crack line from the mouth to the last one before the tip; their copies end the cut mesh."""
+    (i, j), (di, dj) = crack['mouth_index'], crack['direction']
+    return np.array([(j + k * int(dj)) * (crack['grid'][0] + 1) + (i + k * int(di)) for k in range(crack['steps'])], dtype=int)
+
+
 def cut_edge_crack(mesh, crack):
     """The rectangle ``mesh`` (``galerkin.rectangle_mesh`` node order) with a slit from the mouth to the tip.
 
@@ -315,7 +321,7 @@ def cut_edge_crack(mesh, crack):
     from galerkin import Mesh
     nx, _ = crack['grid']
     (i, j), (di, dj), n = crack['mouth_index'], crack['direction'], crack['steps']
-    line = np.array([(j + k * int(dj)) * (nx + 1) + (i + k * int(di)) for k in range(n)], dtype=int)
+    line = crack_line_nodes(crack)
     nodes = np.array(mesh.nodes, dtype=float, copy=True)
     tris = np.array(mesh.triangles, dtype=int, copy=True)
     normal = np.array([-dj, di])
@@ -414,14 +420,27 @@ def crack_error_estimate(mesh, stress, crack, tip, *, poisson_ratio, plane):
     return float((energy(between).mean(axis=1) * area)[near].sum()) / whole * (1 + locking)
 
 
-def warn_crack_closed(doc, block):
-    """``W-CRACK-FACES-OVERLAP`` where K_I < 0 beyond 1 % of the crack tip's K, on any annulus: as for a 3D front."""
+def warn_crack_closed(doc, block, displacement, crack):
+    """``W-CRACK-FACES-OVERLAP`` where the faces of the crack pass through each other.
+
+    At the tip: K_I < 0 beyond 1 % of the tip's K, on any annulus, as for a 3D front. Behind it: a pair of face nodes
+    whose opening is below -2 % of the largest relative displacement of the pairs."""
     from physmat.units import Diagnostic
     opening, sliding = (np.asarray(block[f'{mode}_stress_intensity_factor']['values'], dtype=float)
                         for mode in ('opening', 'sliding'))
+    line, (dx, dy) = crack_line_nodes(crack), crack['direction']
+    moved = np.asarray(displacement, dtype=float)
+    apart = moved[line] - moved[len(moved) - len(line):]
+    normal = apart @ np.array([-dy, dx])
+    worst = int(normal.argmin())
     if np.any(opening < -0.01 * np.hypot(opening, sliding)):
-        doc.diagnostics.append(Diagnostic(CRACK_CLOSED, f'physics.{next(iter(doc.si["physics"]))}.{EDGE_CRACK}', (
-            'K_I < 0 at the crack tip: the crack faces overlap there, because contact between them is not modelled')))
+        text = 'K_I < 0 at the crack tip: the crack faces overlap there, because contact between them is not modelled'
+    elif normal[worst] < -0.02 * np.linalg.norm(apart, axis=1).max():
+        text = (f'the crack faces overlap by up to {-normal[worst]:.3g} m, {worst * crack["spacing"][0 if dx else 1]:.3g} m from '
+                'the mouth, although K_I is not negative at the tip, because contact between them is not modelled')
+    else:
+        return
+    doc.diagnostics.append(Diagnostic(CRACK_CLOSED, f'physics.{next(iter(doc.si["physics"]))}.{EDGE_CRACK}', text))
 
 
 def warn_crack_grid(doc, mesh, solved, inputs, crack, tip):
@@ -996,7 +1015,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
         warn_crack_grid(doc, mesh, solved, inputs, crack, tip)
-        warn_crack_closed(doc, extra['crack_tip'])
+        warn_crack_closed(doc, extra['crack_tip'], solved.displacement, crack)
     solve_time = time.perf_counter()-start
     checked = note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
     fixed = inputs['prescribed_displacement']
