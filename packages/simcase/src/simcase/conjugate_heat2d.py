@@ -681,7 +681,7 @@ class ConjugateRunResult:
         """``conjugate_common.temperature_beyond_given`` of this run."""
         from .conjugate_common import temperature_beyond_given
         return temperature_beyond_given(self.mesh, self.heat.temperature, self.heat.element_order,
-                                        self.prepared.heat_kwargs, self.dimension)
+                                        self.prepared.heat_kwargs, self.dimension, self.temperature_outside_data)
 
     def mixing_cups(self) -> tuple:
         """(inlet, outlet) mixing-cup temperatures of all entering and all leaving flow (``exterior_mixing_cups``)."""
