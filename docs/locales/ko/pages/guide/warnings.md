@@ -109,35 +109,46 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-PM-ROUNDING` | 형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐. | 옮겨진 값을 원래 값과 비교하세요. 문서는 길이를 피코미터 정수 격자에 저장합니다 | [geometry_reader › 문서 안에서](../packages/simcase/geometry_reader.md#문서-안에서) |
 | `W-SHAPE-DROPPED` | 가는 조각 형상을 메시 전에 버림. | 얇은 조각을 도면에서 지우거나, 메시를 만들 수 있을 만큼 두껍게 하세요 | [geometry_engine › meshine 넘기기](../packages/simcase/geometry_engine.md#meshine-넘기기) |
 | `W-PIECE-DROPPED` | 가는 조각 한도보다 작은 조각을 메시에서 뺌. | 메시 그림에서 빠진 조각이 중요하지 않은지 확인하세요. 중요하면 그 조각을 잘라 낸 도형을 고치세요 | [geometry_engine › meshine 넘기기](../packages/simcase/geometry_engine.md#meshine-넘기기) |
+| `W-MESH-ASPECT` | 육면체 격자의 셀이 두께에 비해 지나치게 긺. 형상의 두 면이 거의 겹침. | 겹치려고 한 두 면에 같은 좌표를 주세요 | [mechanics_elasticity3d › 육면체](../packages/simcase/mechanics_elasticity3d.md#육면체) |
 | `W-NODE-ON-MEMBER` | 골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음. | 이어져 있어야 하면 부재를 그 절점에서 끝내고 거기서 새 부재를 시작하세요 | [frame3d › 물리 항목](../packages/simcase/frame3d.md#물리-항목) |
 | `W-MESHER-MISSING` | 3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음. | 3D 문서를 돌리기 전에 `meshloom`을 설치하세요 | [document_format › 교차 검사와 extent 줄](../packages/simcase/document_format.md#교차-검사와-extent-줄) |
 | `W-MESH-INPUT-UNUSED` | 문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 선분이나 메시하는 영역과 닿지 않는 빈 곳의 element_size. | 그 키를 지우세요. 메시를 잘게 하려면 `mesh.controls`나 더 작은 `element_size`를 쓰세요. 이 경고는 받아들일 수 없습니다 | [thermal_regions2d › 입력](../packages/simcase/thermal_regions2d.md#입력) |
 | `W-NO-EFFECT` | 지지나 지정 온도가 닿는 절점을 모두 잡고 있어, 축소 모델의 어떤 입력이 아무것도 바꾸지 못하거나 어떤 출력이 변할 수 없음. | 입력이나 출력을 움직이거나 온도가 변할 수 있는 점으로 옮기세요 | [state_space3d › 진동하는 부품](../packages/simcase/state_space3d.md#진동하는-부품) |
+| `W-SELECTION-VOID` | 영역과 바깥 사이의 선택이 빈 곳에 닿은 영역의 바깥 면을 빼놓음. | 메시지가 준 선택식을 쓰거나, A가 다른 영역에 닿지 않으면 `{"of": A}`로 적으세요 | [geometry_document › 선택자 규칙(동결)](../packages/simcase/geometry_document.md#선택자-규칙동결) |
 
 ### 메시가 너무 거침
 
 | 코드 | 뜻 | 할 일 | 자세히 |
 |---|---|---|---|
 | `W-P1-LOCKING` | 큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음. | 종류가 받으면 `element_order` 2를 쓰고, 아니면 요소를 줄이세요. 굽는 벽에는 두께 방향으로 8개 이상 넣으세요 | [plastic_locking › 문서에서](../packages/galerkin/plastic_locking.md#문서에서) |
+| `W-P2-THIN-PLATE` | 얇은 판에 비해 10절점 사면체가 너무 김. 결과가 지나치게 뻣뻣할 수 있음. | 메시지에 있는 `element_size`를 쓰거나, 그 부품을 판이나 쉘로 푸세요 | [mechanics_elasticity3d › 굽힘에 요소가 모자랄 때의 경고](../packages/simcase/mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) |
+| `W-CELL-MEAN-STRESS` | 굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐. | 최대 응력을 읽기 전에 두께 방향의 셀을 늘리세요 | [mechanics_elasticity3d › 육면체](../packages/simcase/mechanics_elasticity3d.md#육면체) |
 | `W-MESH-CHANGE` | 두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음. | 메시지가 말하는 다음 메시로 돌리고 다시 비교하세요 | [mechanics_shell › 메시가 충분히 고운가](../packages/simcase/mechanics_shell.md#메시가-충분히-고운가) |
 | `W-PEAK-UNBOUNDED` | 최대 응력이나 열유속이 정확한 값에 상한이 없는 점에 있고 메시와 함께 커짐: 인용할 수 있는 수가 아님. | 이 수를 얻으려고 메시를 줄이지 말고, 인용하지도 마세요. 모서리에 실제 둥글림을 주거나 정한 거리에서 값을 읽으세요 | [mesh_check › 최대 응력과 최대 열유속](../packages/simcase/mesh_check.md#최대-응력과-최대-열유속) |
 | `W-MESH-SLIVERS` | 정렬된 고리로 표본화한 원통 옆면 곁의 사면체 중 가장 작은 이면각이 15도보다 작은 것이 있음(meshloom이 남김): 그 근처의 해가 덜 정확함. | 다른 `mesh.element_size`를 써 보세요. 원통 축을 따라 움직이는 것이 없으면 기본 고리를 쓰세요 | [em_moving_conductor3d › 키](../packages/simcase/em_moving_conductor3d.md#키) |
 | `W-CONVECTION-CORNER` | 고정 온도 옆의 대류에 비해 요소가 너무 거칠어 열이 너무 많이 나감. | 메시지가 말하는 모서리에 메시지가 준 요소 크기를 쓰세요 | [thermal_regions2d › 고정 온도 옆의 대류](../packages/simcase/thermal_regions2d.md#고정-온도-옆의-대류) |
 | `W-CONDUCTIVITY-RESOLUTION` | 요소는 평균 온도의 열전도도를 쓰는데 온도 표의 열전도도가 요소 하나 안에서 너무 많이 바뀜: 열량이 몇 % 이상, 때로는 훨씬 크게 틀릴 수 있음. | 메시지가 말하는 영역의 요소를 줄이세요 | [thermal_conductivity_table › 급히 바뀌는 표](../packages/simcase/thermal_conductivity_table.md#급히-바뀌는-표) |
+| `W-THERMAL-RUNAWAY` | Joule이나 열전 문서의 전압이나 전류에 정상 상태가 없을 수 있거나, 정상 상태가 있는 가장 큰 값에 가까움: 그 위에서는 전류의 열이 냉각을 앞지름. 선형 요소의 메시는 물체에 없는 답을 줄 수 있음. 어디까지 아는지는 메시지에 있음. | 전압이나 전류를 낮추거나 냉각을 좋게 하세요. 끝이 얼마나 가까운지 보려면 더 고운 메시와 조금 낮은 전압으로 다시 실행하세요 | [electric_joule › 정상 상태가 없는 경우 (열폭주)](../packages/simcase/electric_joule.md#정상-상태가-없는-경우-열폭주) |
 | `W-SOURCE-RESOLUTION` | 요소 하나 두께쯤의 층에서 생긴 열이 요소 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함: 온도가 그만큼 틀림. | 발열층에 메시지가 준 요소 크기를 쓰세요 | [thermal_regions2d › 얇은 층에서 생기는 열](../packages/simcase/thermal_regions2d.md#얇은-층에서-생기는-열) |
 | `W-CELLS-ACROSS` | 3D 흐름의 메시가 통로를 막거나, 가로지르는 셀이나 자유 속도 절점이 너무 적음: 그 유량이나 압력 강하가 크게 틀릴 수 있음. | `mesh.element_size`를 줄여 통로를 가로질러 3개 이상 넣으세요 | [flow3d › 한계](../packages/simcase/flow3d.md#한계) |
 | `W-WAVELENGTH-MESH` | 요소가 파나 모드의 파장에 비해 너무 김: 결과가 5 % 넘게 틀릴 수 있음. | 메시지가 권하는 요소 크기나 차수를 쓰고 비교하세요 | [em_driven3d › 메시가 충분히 고운가?](../packages/simcase/em_driven3d.md#메시가-충분히-고운가) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 음향 경계층이나 파장을 분해하지 못함. | 벽에 메시지가 준 요소 크기를 쓰세요. 얇은 쪽 층의 절반쯤입니다 | [acoustics_thermoviscous2d › 어떤 벽 모델을 쓸까](../packages/simcase/acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까) |
 | `W-SKIN-DEPTH` | 도체 표면의 요소가 표피 깊이보다 긺. | 도체에 메시지가 준 `element_size`를 쓰세요. 표피 깊이마다 요소 2개 이상입니다 | [em_eddy_current2d › 결과](../packages/simcase/em_eddy_current2d.md#결과) |
+| `W-LAMINATION-THICK` | 적층 철심의 강판이 표피 깊이보다 두꺼워 손실 법칙이 맞지 않거나, 철심의 폭보다 두꺼움. | 쌓은 두께가 아니라 강판 한 장의 두께를 적으세요. 맞게 적었다면 더 얇은 강판이나 이 진동수에서 맞춘 손실 법칙을 쓰세요 | [em_eddy_current2d › 철손](../packages/simcase/em_eddy_current2d.md#철손) |
 | `W-AXISYMMETRIC-FLUX` | 축대칭 자기장의 메시가 투자율이 큰 재료 옆의 자속을 나타내기에 너무 거칢. 인덕턴스, 리액턴스, 에너지가 메시지에 적힌 몫만큼 작게 나옴. | 철 옆의 요소를 메시지가 준 배수만큼 줄이세요 | [em_magnetostatics2d › 결과](../packages/simcase/em_magnetostatics2d.md#결과) |
 | `W-COIL-RESOLUTION` | 메시 위 코일의 자기 모멘트가 정확값과 2 % 넘게 다름: 메시가 권선 단면을 풀지 못하며, 힘과 장이 모멘트를 따라 커지거나 작아짐. | 권선의 요소를 권선 폭보다 작게 하세요 | [em_induction_heating3d › 코일](../packages/simcase/em_induction_heating3d.md#코일) |
 | `W-SECTOR-ODD-CELLS` | 기계의 섹터나 섹터 사이 틈이 홀수 칸에 걸침: 대칭인 기계에도 가짜 토크가 생김. | 메시지대로 `angular_divisions`를 두 배로 하고 `radial_divisions`도 함께 늘리세요 | [em_rotating_machine2d › 칸의 대각선](../packages/simcase/em_rotating_machine2d.md#칸의-대각선) |
 | `W-DEBYE-MESH` | 반도체 영역의 가장 큰 셀 간격이 도핑의 외인성 Debye 길이를 넘거나, 풀이 뒤 반전층이나 축적층을 가로지르는 셀이 해의 운반자 밀도로 정한 국소 Debye 길이의 4분의 1을 넘음: 전위와 전류가 해상되지 않음. | 그 영역이나 층에 메시지가 준 요소 크기를 쓰세요 | [semiconductor2d › 물리 키](../packages/simcase/semiconductor2d.md#물리-키) |
 | `W-RESOLUTION` | 상장 메시에 길이 척도의 절반보다 긴 삼각형이 있거나(풀이 전), 하중 단계가 그만큼 긴 손상 삼각형을 남김. 그곳에서는 손상 띠가 해상되지 않음. | 균열이 지날 수 있는 곳의 삼각형을 `length_scale`의 절반 이하로 하세요 | [mechanics_phase_field_fracture2d › 메시 해상도](../packages/simcase/mechanics_phase_field_fracture2d.md#메시-해상도) |
 | `W-CRACK-GRID` | 모서리 균열 끝의 응력 확대 계수를 구하기에 격자가 성김. K_I와 J가 거의 늘 낮게 나옴. | K_I과 J를 얻으려면 메시지가 준 격자를 쓰세요 | [mechanics2d › 균열에 비해 성긴 격자](../packages/simcase/mechanics2d.md#균열에-비해-성긴-격자) |
+| `W-CRACK-TUBES` | 3D 균열의 응력 확대 계수가 적분 관마다 다르거나 견줄 수 없음. 또는 관이 앞면의 곡률 중심에 닿아 틀림. 메시를 촘촘히 할 것. | 균열 앞면의 요소를 줄이고 K를 다시 비교하세요 | [mechanics_crack3d › 결과](../packages/simcase/mechanics_crack3d.md#결과) |
 | `W-FRAME-SUBDIVISION` | 부재의 분할이 모자라 골조의 진동수나 하중 배수가 너무 높음. | 메시지가 준 `subdivision_count`를 쓰세요 | [frame3d › 실행이 자기 답에 대해 알리는 것](../packages/simcase/frame3d.md#실행이-자기-답에-대해-알리는-것) |
 | `W-COARSE-COMPRESSED-MEMBER` | 압축을 받는 보의 요소 수가 골조 엔진이 좌굴·극한 하중을 1 % 안에서 얻는 데 필요한 수보다 적음. | 압축받는 부재에 메시지가 준 `subdivision_count`를 쓰세요 | [frame_large_displacement3d › 물리 항목](../packages/simcase/frame_large_displacement3d.md#물리-항목) |
 | `W-FILTER-RADIUS` | 위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음. | `filter_radius`를 요소 크기의 두 배 이상으로 하세요 | [mechanics_topology3d › 키](../packages/simcase/mechanics_topology3d.md#키) |
+| `W-CURVED-VOLUME` | 요소가 커서 원기둥이나 구의 메시 부피가 그린 것보다 작음. | 그 원기둥이나 구에 메시지가 준 요소 크기를 쓰세요 | [geometry_engine3d › 일반 원통과 구(슬라이스 5)](../packages/simcase/geometry_engine3d.md#일반-원통과-구슬라이스-5) |
+| `W-PLATE-MESH` | 판의 메시가 너무 거칠거나 칸이 너무 길어 처짐이나 모멘트가 틀림. | 메시지가 준 격자를 쓰고, 칸의 두 변을 비슷하게 하세요 | [mechanics_shell › 판: 실행할 때마다 추정](../packages/simcase/mechanics_shell.md#판-실행할-때마다-추정) |
+| `W-CELL-MESH` | 주기 셀의 메시가 유효 강성이나 유효 전도도를 구하기에 성김. | 메시지가 준 요소 크기를 쓰고 유효 물성을 비교하세요 | [homogenization › 메시 경고](../packages/simcase/homogenization.md#메시-경고) |
+| `W-EXPOSURE-MESH` | 노출된 면의 요소가 수분이 스며든 깊이보다 커서 흡수한 양이 크게 나옴. | 노출된 면에 메시지가 준 요소 크기를 쓰세요 | [moisture3d › 풀리지 않은 노출의 경고](../packages/simcase/moisture3d.md#풀리지-않은-노출의-경고) |
 
 ### 시간 간격이나 표본이 너무 성김
 
@@ -148,6 +159,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-STEP-UNBOUNDED` | 과도 study에 최대 시간 간격이 없어 저장 시각이 그대로 풀이의 시간 간격이 됨. | `study.time.maximum_step`을 메시지가 준 값 이하로 정하세요 | [moisture3d › 키](../packages/simcase/moisture3d.md#키) |
 | `W-FEW-TIME-STEPS` | 구조 진동의 한 주기에 시간 단계가 10개보다 적음: 주기가 길게 나오고 저장 시각이 최댓값을 놓칠 수 있음. | 운동의 한 주기에 10걸음 이상 쓰세요 | [mechanics_transient3d › 한계](../packages/simcase/mechanics_transient3d.md#한계) |
 | `W-PHASE-STEP` | 한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음. | 간격을 줄여 한 걸음에 경계면이 지나는 절점을 줄이세요 | [thermal_phase_change2d › 결과](../packages/simcase/thermal_phase_change2d.md#결과) |
+| `W-LOAD-STEPS` | 소성 하중 경로의 하중 계수가 너무 적음. 변위나 반력이 5 % 넘게 틀림. | 하중 계수를 늘리고 비교하세요 | [mechanics_plasticity3d › 한계](../packages/simcase/mechanics_plasticity3d.md#한계) |
 | `W-INPUT-JUMP` | 시간에 따라 바뀌는 입력이 실행 중에 불연속으로 뜀: 그 뒤로 BDF2가 시간 1차가 됨. 메시지가 그 시각을 알림. | 뛰는 순간에 시각을 두고 그 뒤를 잘게 나누거나, 입력을 서서히 바꾸세요 | [transient_buoyant_flow › 진단과 오류](../packages/simcase/transient_buoyant_flow.md#진단과-오류) |
 | `W-CURRENT-STEP` | 후진 Euler 한 걸음 뒤에 시작한 BDF2에서 정지 상태의 전류 계단: 계단 뒤 전압이 아래로 넘침. | `backward_euler_steps`를 2로 하거나 전류를 서서히 올리세요 | [em_transient_eddy3d › 포화 철심](../packages/simcase/em_transient_eddy3d.md#포화-철심) |
 | `W-CHARGE-REVERSAL` | 시간 걸음이 물질의 이완 시간에 비해 길어, 그곳에서 이완하는 전하의 부호가 풀이에서 뒤집힘. | 메시지가 말하는 영역의 이완 시간 ε/σ의 2.4배보다 간격을 짧게 하거나 `backward_euler`를 쓰세요 | [em_electroquasistatic2d › 경고](../packages/simcase/em_electroquasistatic2d.md#경고) |
@@ -169,11 +181,24 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-FORCE-BALANCE` | 지지의 힘과 하중이 반올림 오차보다 크게 어긋남: 이 실행의 힘을 쓰지 말 것. | 이 실행의 힘을 쓰지 마세요. 판이나 쉘이 폭에 비해 지나치게 얇은지 확인하세요 | [mechanics_shell › 결과](../packages/simcase/mechanics_shell.md#결과) |
 | `W-MODES-INCOMPLETE` | 모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림. | 빠진 질량이나 대역이 문제되지 않을 때까지 모드를 더 구하세요 | [mechanics_response_spectrum3d › 키](../packages/simcase/mechanics_response_spectrum3d.md#키) |
 | `W-FREQUENCY-ROUNDING` | 가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음. | 이 물체의 가장 낮은 진동수에 기대지 마세요. 보 공식과 비교하세요 | [state_space3d › 진동하는 부품](../packages/simcase/state_space3d.md#진동하는-부품) |
+| `W-CLOSE-MODES` | 고유 진동수가 서로 가까운데 SRSS가 그 최댓값을 서로 무관하다고 보고 더함. CQC로는 가장 큰 값이 적잖이 달라짐. | 조합을 `"cqc"`로 하세요 | [mechanics_response_spectrum3d › 키](../packages/simcase/mechanics_response_spectrum3d.md#키) |
+| `W-RIGID-MODES` | 설계 스펙트럼의 강체 구간에 있는 모드는 함께 최댓값에 이르는데 조합은 서로 무관하다고 봄. 부호대로 더하면 가장 큰 값이 적잖이 달라짐. | 메시지가 말하는 개수만큼만 모드를 구하세요 | [mechanics_response_spectrum3d › 키](../packages/simcase/mechanics_response_spectrum3d.md#키) |
 | `W-MODEL-ERROR` | 축소 모델의 오차 추정이 어떤 입력과 출력의 쌍에서 1 %를 넘음. | `frequency_limit`을 올려 모드를 더 남기세요. 수가 그대로면 가장 낮은 진동수를 실측이나 손계산과 비교하세요 | [state_space3d › 진동하는 부품](../packages/simcase/state_space3d.md#진동하는-부품) |
 | `W-LARGE-STATIC-DEFORMATION` | 도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼. | `"static_deformation": "large"`로 하세요. 변형률 0.05를 넘으면 선형 재료 법칙도 끝납니다 | [mechanics_rotating_modes3d › 작은 정적 변형과 큰 정적 변형](../packages/simcase/mechanics_rotating_modes3d.md#작은-정적-변형과-큰-정적-변형) |
 | `W-PRESTRESS-UNSTABLE` | 초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 선형 정적 응력은 물체가 유지할 수 있는 상태가 아님. | 정적 하중을 줄이거나 실제와 같이 지지하세요. `mechanics.buckling3d`로 이 일이 시작되는 하중을 구할 수 있습니다 | [mechanics_rotating_modes3d › 정적 풀이의 지지가 따로 있을 때](../packages/simcase/mechanics_rotating_modes3d.md#정적-풀이의-지지가-따로-있을-때) |
 | `W-PRESTRESS-SUPPORT-RELEASED` | 초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄. | 그 반력으로 계속 미는 것이 정말 있을 때만 받아들이세요. 아니면 두 지지를 같게 하세요 | [mechanics_rotating_modes3d › 정적 풀이의 지지가 따로 있을 때](../packages/simcase/mechanics_rotating_modes3d.md#정적-풀이의-지지가-따로-있을-때) |
 | `W-FATIGUE-UNBOUNDED` | 피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음. | 응력을 낮추거나 단위와 S-N 곡선을 확인하세요. 곡선이 다루는 범위를 넘은 응력입니다 | [fatigue_life › 결과](../packages/simcase/fatigue_life.md#결과) |
+| `W-FATIGUE-SIGN` | 피로를 세는 등가 응력이 응력의 부호 바뀜을 놓침. 수명이 실제보다 훨씬 길게 나올 수 있음. | 다른 `equivalent_stress_measure`로도 계산하고 짧은 쪽 수명을 쓰세요 | [fatigue_life › 결과](../packages/simcase/fatigue_life.md#결과) |
+| `W-ITERATION-LIMIT` | 최적화가 수렴하기 전에 반복 한도에서 멈춤. 결과는 최적해가 아님. | 수렴할 때까지 `iteration_limit`를 늘리세요 | [mechanics_topology3d › 키](../packages/simcase/mechanics_topology3d.md#키) |
+| `W-JOINT-SLIPS` | 볼트 이음의 면을 따라 밀거나 비트는 힘이 마찰로 버틸 만한 크기를 넘음. 실제 부품은 미끄러지는데 이 풀이는 붙여 둠. | 볼트 힘을 키우거나 볼트를 늘리세요. 메시지의 마찰 계수를 실제 값과 비교하세요 | [mechanics_connections3d › 이음이 미끄러질까](../packages/simcase/mechanics_connections3d.md#이음이-미끄러질까) |
+| `W-JOINT-OPENS` | 붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음. | 이음이 눌린 채로 있도록 볼트 힘을 키우거나, 접촉 문서로 이음을 푸세요 | [mechanics_connections3d › 볼트 이음](../packages/simcase/mechanics_connections3d.md#볼트-이음) |
+| `W-BOLT-PUSHES` | 하중을 받은 볼트가 밂. 실제 볼트는 밀지 못하고 헐거워짐. | 이 볼트의 결과를 쓰지 마세요. `axial_force`를 키우거나 이음을 바꾸세요 | [mechanics_connections3d › 경고의 뜻](../packages/simcase/mechanics_connections3d.md#경고의-뜻) |
+| `W-LOAD-ON-SUPPORT` | 지지가 잡은 성분에 하중이 있음. 그만큼은 지지로 바로 가서 아무것도 누르지 않음. | 하중을 자유로운 경계나 성분으로 옮기거나 지지를 없애세요 | [mechanics_shell_modes › 키](../packages/simcase/mechanics_shell_modes.md#키) |
+| `W-CRACK-LENGTHS` | 커지는 균열의 수명을 구하기에 푼 길이가 적음. 하나 걸러 빼면 수명이 많이 바뀌거나 끝나는 모양이 달라짐. | `crack_length_count`를 늘리고 수명을 비교하세요 | [crack_life › 결과](../packages/simcase/crack_life.md#결과) |
+| `W-CRACK-GROWTH-SCALE` | 균열 진전 수명의 응력 확대 계수와 재료 상수가 같은 단위라기에는 너무 동떨어졌거나, 한 주기에 균열이 길이의 10분의 1 넘게 자람. | 균열 진전 재료 상수의 단위를 확인하세요. 특히 MPa √m와 Pa √m를 살피세요 | [crack_life › 키](../packages/simcase/crack_life.md#키) |
+| `W-CRACK-END` | 균열 앞면이 하중을 받거나 고르지 않게 잡힌 면에서 끝남. 그 끝에는 K가 없음. | 그 끝에서는 K를 찾지 말고, 앞면의 나머지에서 K를 읽으세요 | [mechanics_crack3d › 결과](../packages/simcase/mechanics_crack3d.md#결과) |
+| `W-BENDING-BUCKLING` | 하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음. | 입체 형상으로 `mechanics.buckling3d`를 돌리세요. 이 좌굴이 들어 있습니다 | [frame3d › 물리 항목](../packages/simcase/frame3d.md#물리-항목) |
+| `W-MEAN-DILATATION-SOFT` | 평균 팽창을 쓴 10절점 사면체가 굽힘에 비해 너무 거침. 결과가 크게 지나치게 무를 수 있음. | 두께 방향으로 요소를 3개 이상 넣고 비교하세요 | [mechanics_finite_plasticity3d › 너무 무른 요소의 경고](../packages/simcase/mechanics_finite_plasticity3d.md#너무-무른-요소의-경고) |
 | `W-CRACK-FACES-OVERLAP` | 2D 균열의 두 면이 끝(K_I이 음수)이나 그 뒤에서 서로 겹침. 두 면의 접촉을 풀지 않음. | 이 K_I을 쓰지 마세요. 닫힌 균열에는 접촉이 필요한데 이 종류는 다루지 않습니다 | [mechanics2d › 균열에 비해 성긴 격자](../packages/simcase/mechanics2d.md#균열에-비해-성긴-격자) |
 | `W-LOAD-ABOVE-LIMIT` | 하중 경로가 전체 하중 아래(하중 계수 < 1)에서 극한점에 이름. 골조가 주어진 하중을 견디지 못함. | 골조가 주어진 하중 전에 무너집니다. 하중을 줄이거나 골조를 튼튼하게 하세요 | [frame_large_displacement3d › 결과](../packages/simcase/frame_large_displacement3d.md#결과) |
 | `W-BIFURCATION-BELOW-LOAD` | 하중 경로가 전체 하중 아래(0 < 하중 계수 < 1)에서 분기점을 지남. 완전한 골조는 좌굴하지 않은 가지에서만 하중을 견디며 그 가지는 분기점 너머에서 불안정함. 불완전한 골조는 그곳에서 좌굴함. | 하중의 1e-3쯤 되는 옆 하중 같은 작은 결함을 넣고 그 경로를 따라가세요 | [frame_large_displacement3d › 하는 것과 하지 않는 것](../packages/simcase/frame_large_displacement3d.md#하는-것과-하지-않는-것) |
@@ -190,6 +215,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 |---|---|---|---|
 | `W-CONTACT-MISSED` | 접촉 짝의 두 면이 종속 절점 사이에서 겹치는데 접촉력이 없거나 모자람. 또는 두 면이 마주 보지 않음. | 두 접촉 경계의 요소를 줄이고, 두 면이 마주 보는지 확인하세요 | [mechanics_contact3d › 실행](../packages/simcase/mechanics_contact3d.md#실행) |
 | `W-CONTACT-COARSE` | 접촉 영역의 폭이 종속 절점 세 개보다 좁거나, 오목한 면의 평평한 조각이 힘을 만들었을 수 있음. | 두 접촉 경계의 요소를 줄여 접촉 자리에 절점이 3개 이상 들어가게 하세요 | [mechanics_contact3d › 실행](../packages/simcase/mechanics_contact3d.md#실행) |
+| `W-CONTACT-PRESSURE` | 메시가 접촉력에는 충분하지만 최대 접촉 압력에는 모자람. | 힘은 써도 됩니다. 최대 압력을 얻으려면 두 경계의 요소를 줄이세요 | [mechanics_contact3d › 접촉 영역의 요소 수](../packages/simcase/mechanics_contact3d.md#접촉-영역의-요소-수) |
 | `W-CONTACT-RESOLUTION` | 최대 힘에서 형성된 절점이 20개보다 적은 곡면 접촉부(엔진의 검사): 연속체보다 훨씬 뻣뻣함; 닿는 곳의 면을 세분할 것. | 닿는 곳의 면을 잘게 나눠 힘을 받는 절점이 20개 이상 되게 하세요 | [mechanics_explicit3d › 실행 뒤](../packages/simcase/mechanics_explicit3d.md#실행-뒤) |
 | `W-CONTACT-SPHERE-SIZE` | 반지름이 접촉면 변의 중앙값의 두 배보다 작은 강체 구: 면 절점 사이에 앉을 수 있고, 그렇게 성긴 면에서 그 힘은 너무 큼. | 그 경계에 메시지가 준 요소 크기를 쓰세요 | [mechanics_explicit3d › 실행 뒤](../packages/simcase/mechanics_explicit3d.md#실행-뒤) |
 | `W-CONTACT-FACING` | 시작에서 어느 면도 강체 면 쪽으로 60도 안에 돌아 있지 않은 접촉 경계: 그 모서리만 닿을 수 있고, 물체의 나머지는 보이지 않게 면을 지나감. | 표면과 만나는 면의 이름을 쓰세요 | [mechanics_explicit3d › 실행 뒤](../packages/simcase/mechanics_explicit3d.md#실행-뒤) |
@@ -285,6 +311,8 @@ warning W-P1-LOCKING at mesh.subdivision_count
 |---|---|---|---|
 | `W-NEGATIVE-CONCENTRATION` | 풀린 화학종 농도가 어딘가에서 0보다 작다(업윈딩 없는 P1 수송은 아래로 넘칠 수 있다). 전위나 농도가 빨리 변하는 곳의 메시를 촘촘히 한다. 시간에 따른 실행에서 한 단계가 0보다 뚜렷이 작으면(가장 큰 초기 농도의 -1e-3배 아래) 그 시간 단계에 해가 여럿일 수 있으니 시간 단계를 줄인다. | 전위나 농도가 급히 변하는 곳의 메시를 줄이세요. 시간 해석이면 간격도 줄이세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
 | `W-CONCENTRATION-OVERSHOOT` | 풀린 화학종 농도가 그 화학종에 준 값들의 범위를 벗어남. | 농도가 급히 변하는 곳의 `element_size`를 줄이세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
+| `W-CONCENTRATION-LAYER` | 정상 농도가 요소가 담지 못하는 얇은 층(빠른 반응, 또는 고정된 값을 향한 흐름)에서 바뀜. 수지가 닫혀도 농도와 총 반응량이 틀릴 수 있음. | 메시지가 말하는 자리에 메시지가 준 요소 크기를 쓰세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
+| `W-CONCENTRATION-RANGE` | 농도가 지정·벌크·초기 농도의 범위를 벗어남. 그쪽에는 화학종을 만들거나 쓰는 것이 없으므로 메시나 시간 단계가 변화를 담지 못한 것임. | 농도가 급히 변하는 곳의 요소를 줄이세요. 요소에 비해 시간 간격이 너무 짧으면 간격을 늘리세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
 | `W-CONCENTRATION-JUMP` | 농도가 다른 두 경계가 틈 없이 맞닿아, 그곳의 확산 플럭스가 메시에 따라 달라짐. | 두 경계 사이를 띄우거나, 두 유량의 합만 쓰세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
 | `W-PRESCRIBED-INFLOW` | 경계로 실려 들어온 화학종의 양이 지정한 농도의 양과 다름. | `element_size`를 줄이거나, 맞닿은 모서리에서 두 입구의 농도를 같게 하세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
 | `W-INFLOW-NO-INLET` | 화학종의 유입 값이 없는 경계로 속도가 들어옴. | 그 경계에 `prescribed_concentration`이나 `mass_transfer`를 주세요 | [species_transport2d › 결과](../packages/simcase/species_transport2d.md#결과) |
