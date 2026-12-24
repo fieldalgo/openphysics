@@ -77,6 +77,11 @@ def band_frequencies(first, last, frequencies_per_band):
 
 # ----------------------------------------------------------------------------- the fit
 
+def _null_vector(matrix):
+    """The unit vector w with the smallest |matrix w|. NumPy returns the rows of V^H, so the last one is conjugated; no pressure is."""
+    return np.linalg.svd(matrix)[2][-1].conj()
+
+
 class RationalFit:
     """A rational function through ``values`` (complex) at ``points`` in barycentric form; ``settled`` says whether it holds."""
 
@@ -94,7 +99,7 @@ class RationalFit:
             rest[chosen[-1]] = False
             cauchy = 1.0 / (z[rest, None] - z[chosen][None, :])
             loewner = (f[rest, None] - f[chosen][None, :]) * cauchy
-            weights = np.linalg.svd(loewner)[2][-1].conj()
+            weights = _null_vector(loewner)
             self.z, self.f, self.w = z[chosen], f[chosen], weights
             with np.errstate(divide="ignore", invalid="ignore"):
                 fitted = f.copy()

@@ -904,7 +904,8 @@ if (HARNESS / "compare.py").is_file():
     #: 200 until the two state-space models
     #: 202 until the large-displacement frame one
     #: 215 until the 2D Richards dam under rain
-    PHASE3_CORPUS_SIZE = 216
+    #: 216 until the seven sound absorber ones
+    PHASE3_CORPUS_SIZE = 223
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
