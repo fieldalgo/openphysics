@@ -670,12 +670,14 @@ def model_bytes_03(doc):
     return (dumps(doc.data, indent=2, ensure_ascii=False)+'\n').encode('utf-8')
 
 
-def through_boundary(outward, unit: str) -> str:
-    """The run's line on the heat that crosses the boundary, from the outward rate of each node: what goes in and what
-    comes out, which the net ``outward_heat_rate`` hides (it is zero in a steady state without a source)."""
-    outward = np.asarray(outward, dtype=float)
-    return (f'heat through the boundary: {-float(outward[outward < 0].sum()) + 0.:.6g} {unit} in, '
-            f'{float(outward[outward > 0].sum()):.6g} {unit} out')
+def through_boundary(unit: str, *outward) -> str:
+    """The run's line on the heat that crosses the boundary, from the outward rate of each node by each way it crosses
+    (a given flux, convection, a fixed temperature, radiation): what goes in and what comes out, which the net
+    ``outward_heat_rate`` hides (it is zero in a steady state without a source). The ways are not added first: sunlight
+    on a face that convection cools is heat in and heat out."""
+    ways = [np.asarray(way, dtype=float) for way in outward]
+    return (f'heat through the boundary: {-sum(float(w[w < 0].sum()) for w in ways) + 0.:.6g} {unit} in, '
+            f'{sum(float(w[w > 0].sum()) for w in ways) + 0.:.6g} {unit} out')
 
 
 def log_lines_03(doc, lines):
@@ -765,7 +767,7 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
                      (('radiation', 'radiative_outward_heat_w_per_m', 'outward_radiative_heat_rate_per_depth'),
                       ('natural_convection', 'natural_convective_outward_heat_w_per_m',
                        'outward_natural_convective_heat_rate_per_depth')) if p.get(key)}
-        nodal_outward = G + C - reaction + sum(nonlinear.values())
+        ways = (G, C, -np.asarray(reaction), *nonlinear.values())
         source_heat = float(load.sum())
         prescribed_outward = float(G.sum())
         convective_outward = float(C.sum())
@@ -792,7 +794,7 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
         load, reaction = solution.generated_heat_rate_per_depth, solution.reaction_heat_rate_per_depth
         scale = max(float(np.max(abs(stiffness)@abs(increment)+abs(load))), np.finfo(float).tiny)
         free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
-        nodal_outward = -np.asarray(reaction)
+        ways = (-np.asarray(reaction),)
         source_heat = float(load.sum())
         outward = -float(reaction[fixed].sum())
         balance_scale = max(float(np.sum(abs(load))+np.sum(abs(reaction))), np.finfo(float).tiny)
@@ -806,7 +808,7 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
                               f'{solution.temperature.max():.12g} K',
                f'generated_heat_rate_per_depth {source_heat:.12g} W/m; '
                f'outward_heat_rate_per_depth {outward:.12g} W/m',
-               through_boundary(nodal_outward, 'W/m')]
+               through_boundary('W/m', *ways)]
     check = None
     if rectangle_mesh_check.asked(doc):
         read = lambda mesh_, s: rectangle_mesh_check.Solved(      # noqa: E731
