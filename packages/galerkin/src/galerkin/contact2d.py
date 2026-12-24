@@ -2543,7 +2543,8 @@ def _finite_strain_solve(steps, plane, material, mu_value):
     if unstable:
         warnings.warn(f"finite-strain contact: load step(s) {unstable} end in an unstable equilibrium: the stiffness is "
                       "negative in some motion that the contact and the supports allow. A real body leaves this state, "
-                      "and from here on round-off decides which equilibrium is found. Hold that motion if it is held in "
+                      "and from here on round-off decides which equilibrium is found. Within about 2 % of the critical load "
+                      "the verdict itself can go either way. Hold that motion if it is held in "
                       "the real part, or start from a slightly imperfect shape", ContactStabilityWarning, stacklevel=3)
     checked, doubtful = tuple(checked), tuple(doubtful)
     if eng.frictional:
