@@ -61,8 +61,8 @@ def note(doc, code, path, message):
 
 # ----------------------------------------------------------------------------- slots
 
-def material_slots(m, types):
-    """The ``strength`` and ``laminate`` records of a material, for ``simcase.slots``."""
+def material_slots(m, types, laminate_types):
+    """The ``strength`` and ``laminate`` records of a material, for ``simcase.slots``: strengths are read by ``types``."""
     def leaf(key, kind, **extra):
         return {"pattern": f"{m}.{key}", "kind": kind, **extra}
 
@@ -80,7 +80,7 @@ def material_slots(m, types):
             record("fracture_energy", "the fracture energies of a ply", ["mechanics.laminate_damage2d"]),
             *(q(f"fracture_energy.{mode}_fracture_energy", f"{mode}_fracture_energy", "QS") for mode in (
                 "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")),
-            record("laminate", "a stack of plies"),
+            record("laminate", "a stack of plies", laminate_types),
             leaf("laminate.symmetry", "enum", values=list(SYMMETRIES), default="none",
                  default_reason="the plies are the whole stack"),
             leaf("laminate.plies", "structural", forms=["LIST"], required=True),
@@ -381,8 +381,10 @@ def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
         thickness = sum(float(ply["thickness"]) for _, ply in plies)
         moved = float(result.steps[-1].maximum_displacement)
         if moved > thickness:
+            from ._small_strain import shell_path
             note(doc, "W-DEFLECTION-LARGE", path,
                   f"at the last load factor the largest displacement ({moved:.3g} m) is {moved / thickness:.2g} times the "
                   "laminate's thickness. The shell is solved with small displacements, so it leaves out the stiffening of "
-                  "a bent shell that starts to stretch, and the load factors beyond that point are not reliable")
+                  "a bent shell that starts to stretch, and the load factors beyond that point are not reliable. To see how the "
+                  f"laminate itself deflects, {shell_path(p)}")
     return out

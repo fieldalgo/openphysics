@@ -96,7 +96,8 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 # ----------------------------------------------------------------------------- reading
 
-def _slots(kind):
+def physics_slots(kind):
+    """The slots of one type's physics entry; every type but ``PLATE`` is a shell."""
     p = "physics.*{" + kind + "}"
 
     def q(key, quantity, forms=("QS", "AV"), **extra):
@@ -163,7 +164,7 @@ def _slots(kind):
 
 def all_slots():
     """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
-    out = _slots(PLATE) + _slots(SHELL)
+    out = physics_slots(PLATE) + physics_slots(SHELL)
     reads = {t: ["youngs_modulus", "poisson_ratio", "linear_expansion_coefficient"] for t in TYPES}
     out += mechanics_laminate.study_slots()
     out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
@@ -283,15 +284,14 @@ def _check_expansion(doc, p, stack):
                     "does not expand)", f"{mpath}.linear_expansion_coefficient", "E-PROPERTY-MISSING")
 
 
-def validate_shell(doc) -> None:
-    if doc.si is None:
-        _refuse(f"{PLATE} and {SHELL} read format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics",
-                "E-FORMAT")
+def check_entry(doc, keys):
+    """The rectangle, section, supports and loads of a document whose physics entry may have ``keys``; returns its plies
+    (``mechanics_laminate.stack``). Every type but ``PLATE`` is read as a shell."""
     doc.sole_physics()
     name, p, path, kind = _entry(doc)
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", path)
-    extra = sorted(set(p) - ENTRY_KEYS[kind])
+    extra = sorted(set(p) - keys)
     if extra:
         _refuse(f"{kind} does not take {extra[0]}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
     _rectangle(doc, kind)
@@ -386,7 +386,16 @@ def validate_shell(doc) -> None:
             if len(pf["position"]) != 3 or len(pf["force"]) != 3:
                 key = "position" if len(pf["position"]) != 3 else "force"
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
-    mechanics_laminate.validate(doc, p, path, kind, stack)
+    return stack
+
+
+def validate_shell(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{PLATE} and {SHELL} read format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics",
+                "E-FORMAT")
+    doc.sole_physics()
+    name, p, path, kind = _entry(doc)
+    mechanics_laminate.validate(doc, p, path, kind, check_entry(doc, ENTRY_KEYS[kind]))
     if doc.si["results"].get("mesh_check"):
         _second_grid(doc)
     if doc.si["results"].get("plots"):
@@ -529,15 +538,16 @@ def build_mesh(doc):
     return parametric_shell_mesh(surface_map(p["surface"]), u_range=u_range, v_range=v_range, nx=nx, ny=ny)
 
 
-def _vertex(mesh, position, where):
+def vertex_at(mesh, position, where):
+    """The mesh vertex at ``position`` (m); refused at the document path ``where`` when there is none."""
     nodes = np.asarray(mesh.nodes, dtype=float)
     target = np.asarray([float(v) for v in position])
     distance = np.linalg.norm(nodes - target, axis=1)
     k = int(np.argmin(distance))
     scale = float(np.ptp(nodes, axis=0).max())
     if distance[k] > VERTEX_TOLERANCE * scale:
-        _refuse(f"no mesh vertex at {target.tolist()} m (the nearest is {distance[k]:.3g} m away); put point forces "
-                "on grid vertices", where)
+        _refuse(f"no mesh vertex at {target.tolist()} m (the nearest is {distance[k]:.3g} m away); give the position of "
+                "a grid vertex", where)
     return k
 
 
@@ -561,7 +571,7 @@ def solver_inputs(doc, mesh):
             kw[key] = float(p[key])
     forces = {}
     for i, pf in enumerate(p.get("point_forces") or []):
-        k = _vertex(mesh, pf["position"], f"{path}.point_forces[{i}].position")
+        k = vertex_at(mesh, pf["position"], f"{path}.point_forces[{i}].position")
         if k in forces:
             _refuse("two point forces at one vertex; give their sum", f"{path}.point_forces[{i}].position")
         forces[k] = float(pf["force"]) if kind == PLATE else tuple(float(v) for v in pf["force"])
@@ -659,10 +669,11 @@ def run_shell(doc, verbose=True):
         failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
     from . import _small_strain
-    _small_strain.note(doc, float(np.linalg.norm(np.asarray(solved.rotation), axis=-1).max(initial=0.0)))
+    _small_strain.note(doc, float(np.linalg.norm(np.asarray(solved.rotation), axis=-1).max(initial=0.0)),
+                       follow=_small_strain.shell_path(p, plate=kind == PLATE))
     if kind == SHELL:
         if solved.large_deflection_ratio is not None:
-            _small_strain.note_ratio(doc, solved.large_deflection_ratio, _small_strain.FOLLOW)
+            _small_strain.note_ratio(doc, solved.large_deflection_ratio, _small_strain.shell_path(p))
     elif p.get("temperature_change") or p.get("temperature_gradient"):
         thickness = kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"])
         _small_strain.note_heated_plate(doc, float(np.abs(np.asarray(solved.deflection)).max())/float(thickness))
@@ -860,7 +871,8 @@ class ShellRunResult:
         return owned.path
 
 
-def summary_shell(doc) -> str:
+def summary_lines(doc) -> list:
+    """The lines that say what a document solves, for ``summary_shell`` and the kinds that read the same entry."""
     doc.validate()
     from .thermal import _authored
     name, p, path, kind = _entry(doc)
@@ -880,8 +892,12 @@ def summary_shell(doc) -> str:
     out.append("  loads " + (", ".join(loads) if loads else "none"))
     if "failure" in p:
         out.append(f"  failure {p['failure']['criterion']}; study {doc.si['study']['type']}")
-    out.append(f"  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUTS[kind]}")
-    return "\n".join(out)
+    return out
+
+
+def summary_shell(doc) -> str:
+    kind = _entry(doc)[3]
+    return "\n".join([*summary_lines(doc), f"  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUTS[kind]}"])
 
 
 KIND = register(PhysicsKind(

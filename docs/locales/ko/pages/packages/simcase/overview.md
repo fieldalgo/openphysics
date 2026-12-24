@@ -109,6 +109,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.poroelasticity2d` | 평면 변형의 준정적 Biot 압밀, 완전 결합(Taylor–Hood): 변마다 지지와 표면력, 배수면, 상수 또는 시간 표 값, 중력; 시각마다 변위·응력·간극수압, 반력·평균 변위(침하)·유출 이력; Studio에 없음 | — | [다공성 매질](porous2d.md) |
 | `mechanics.plate2d` | 직사각형 문서의 정적 판: 등방 Reissner–Mindlin 판, 또는 등방·직교 이방 층의 적층(신장–굽힘 결합, 균일 온도); 고정·단순 지지 변, 균일 압력, 격자 꼭짓점의 점하중; 층의 파손 기준 | `plate_mindlin_square`, `plate_angle_ply_clamped`, `plate_laminate_reserve` | [판과 쉘](mechanics_shell.md), [적층](mechanics_laminate.md) |
 | `mechanics.shell3d` | 중립면이 평면·원통·구면에 옮긴 직사각형인 정적 쉘(평면 면): 등방, 또는 재료 축이 있는 적층; 변마다 고정 성분, 균일 압력·표면력, 점하중; 층의 파손 기준과 층 강성 저감 스터디 | `shell_scordelis_lo_roof`, `shell_cross_ply_panel`, `shell_laminate_cylinder`, `shell_ply_discount_panel` | [판과 쉘](mechanics_shell.md), [적층](mechanics_laminate.md) |
+| `mechanics.shell_large_displacement3d` | 같은 쉘이 큰 변위와 큰 회전에서 좌굴과 뛰어넘기를 지나 따라가는 경로: 커지는 하중이나 `held` 값, 호장법이나 주어진 하중 계수, 선택하는 결함(`imperfection`); 상태마다의 안정성, 극한점, 분기점(탄성 재료) | `shell_roof_snap_through` | [큰 처짐의 쉘](shell_large_displacement3d.md) |
 | `mechanics.frame3d` | 곧은 부재로 된 3D 골조의 선형 정적 해석(이름 붙은 절점·단면·부재의 골조 기하 블록): Timoshenko 보와 트러스 부재, 끝 해제, 잡은·지정한 성분, 절점 힘과 모멘트, 국소·전역 축의 선 하중, 중력, 온도 하중; 부재 안 처짐, 단면력, 정확한 최대 굽힘 응력, 반력 | `frame_cantilever_tip_load`, `frame_portal_lateral_load` | [3D 골조](frame3d.md) |
 | `mechanics.frame_modes3d` | 같은 골조의 고유진동수(일관 질량) | `frame_beam_modes` | [3D 골조](frame3d.md) |
 | `mechanics.frame_buckling3d` | 같은 골조가 하중의 정적 상태에서 갖는 선형 좌굴 하중 계수 | `frame_column_buckling` | [3D 골조](frame3d.md) |
@@ -683,6 +684,7 @@ script / CLI  ->  runs the document      simcase.run
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 대변위 골조 문서 | [Contract](../../../../../packages/simcase/frame_large_displacement3d.md) | [한국어](frame_large_displacement3d.md) |
+| 큰 처짐의 쉘 문서 | [Contract](../../../../../packages/simcase/shell_large_displacement3d.md) | [한국어](shell_large_displacement3d.md) |
 | 공개된 문제: 열, 유동, 화학종, 접촉, 소자, 골조 | [Comparison](../../../../../packages/simcase/published_problems.md) | [한국어](published_problems.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |

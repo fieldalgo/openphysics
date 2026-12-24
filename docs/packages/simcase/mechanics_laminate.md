@@ -99,7 +99,7 @@ Every warning of the engine becomes a diagnostic in the summary, the saved files
 | Code | When |
 |---|---|
 | `W-ULTIMATE-LOAD-MESH` | every `ply_discount` run in which a ply fails: the ultimate load depends on the mesh |
-| `W-DEFLECTION-LARGE` | the displacement at the last load factor exceeds the laminate's thickness |
+| `W-DEFLECTION-LARGE` | the displacement at the last load factor exceeds the laminate's thickness; [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) follows it, without ply failure |
 | `W-STRENGTH-LOW` | a strength is so low that its unit is probably wrong |
 | `W-LAMINATE-ENGINE` | any other engine warning, in its own words, such as a strength above the ply's modulus |
 
