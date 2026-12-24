@@ -3098,7 +3098,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "counts the rounding of the assembled matrices, which is larger for ten-node tetrahedra"
   - **Next action:** "Give the damping, or move the frequency."
   - **Impact:** Forced vibration of a supported 3D solid: not established: "no refusal up to 1000 thicknesses and 1e−4 or more from the resonance on ten-node tetrahedra"
-- **Item** ([On ten-node tetrahedra and against the solver before](../packages/galerkin/structural_harmonic3d.md#on-ten-node-tetrahedra-and-against-the-solver-before)): - **registered, not met**: no error more than 10 times its estimate; one of 1.6e−7 with an estimate of 8.1e−9. A review (1453 solves of eight other bodies) found 4 on one CPU kernel and 7 on another, up to 26 times, all with a damping ratio of at most 1e−8 and within 1e−7 of the resonance: 2 and 4 answers there are off by 1.1e−6 and 3.1e−6 at most without a warning.
+- **Item** ([On ten-node tetrahedra and against the solver before](../packages/galerkin/structural_harmonic3d.md#on-ten-node-tetrahedra-and-against-the-solver-before)): - **registered, not met**: no error more than 10 times its estimate; one of 1.6e−7 with an estimate of 8.1e−9. A review (1453 solves of eight other bodies) found 4 on one CPU kernel and 7 on another, up to 27 times, all with a damping ratio of at most 1e−8 and within 1e−5 of the resonance. Of all its answers 2 and 4 are off by more than 1e−6 without a warning, by 1.1e−6 and 3.1e−6 at most, within 1e−7 of it.
   - **Cause:** not documented
   - **Next action:** "Give the damping, or move the frequency."
   - **Impact:** Forced vibration of a supported 3D solid: not established: "no error more than 10 times its estimate"
