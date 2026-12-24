@@ -33,6 +33,11 @@ def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None
         if scheme != "backward_euler":
             raise ValueError("switches are for backward_euler: BDF2 does not start again at them")
         return _pieces(t, y, cuts, memory, exact)
+    if t.ndim == 1 and len(t) > 1 and 0 < t[-1] - t[0] < np.inf:
+        # the estimate has no time in it: in a unit near the length of the run no square or cube of a step overflows, and
+        # with a power of two the numbers keep every bit
+        unit = np.ldexp(1.0, int(np.frexp(t[-1] - t[0])[1]) - 1)
+        t, memory = t / unit, None if memory is None else float(memory) / unit
     h = np.diff(t)
     if t.ndim != 1 or len(y) != len(t) or len(t) < 2 or not np.all(h > 0):
         raise ValueError("time must be increasing, with one row of values for each time")
