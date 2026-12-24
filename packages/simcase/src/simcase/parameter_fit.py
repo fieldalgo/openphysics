@@ -188,7 +188,9 @@ INTERVAL_NOTE = ("the interval counts the data's noise only; mesh and time-step 
                  "finer mesh (and with a smaller time step) and compare")
 
 _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
-              "tolerance", "max_nodes", "curves", "left_out"}
+              "tolerance", "max_nodes", "curves", "left_out", "accept"}
+#: the fit's own warning codes, which the spec's ``accept`` ({code: reason}) acknowledges (fit amendment 6c)
+FIT_WARNINGS = (REPEATED_ROWS,)
 _CURVE_KEYS = {"name", "model", "case", "data", "sigma", "weight", "parameters", "left_out"}
 _LEFT_KEYS = {"row", "reason"}
 _PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
@@ -2703,7 +2705,8 @@ class FitResult:
                 p = next(cv for cv in self.curves if cv["name"] == name)["disagreement"]["probability"]
                 lines.append(f"  {disagree_words(name, p)}")
         for w in self.warnings:
-            lines.append(f"  warning {w['code']} at {w['path']}: {w['message']}")
+            line = f"  warning {w['code']} at {w['path']}: {w['message']}"
+            lines.append(line + (f" (accepted: {w['acknowledged']})" if w.get("acknowledged") else ""))
         return lines
 
 
@@ -2760,7 +2763,28 @@ def _prepare(spec, model, workers=None):
     rows = [r for cv in curves for r in cv.rows]
     settings = _settings(spec, parameters, rows, sum(len(cv.takes) + 1 for cv in curves))
     jac = _curve_jacobian(spec, curves)
+    _accept(spec, warnings)
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
+
+
+def _accept(spec: dict, warnings: list) -> None:
+    """The spec's ``accept``: {code: reason} for the fit's own warnings, as a document's ``accept`` does for its own;
+    an acknowledged warning carries its reason and is not refused by strict (fit amendment 6c)."""
+    accept = spec.get("accept")
+    if accept is None:
+        return
+    if not isinstance(accept, dict):
+        raise FitError("accept", f"an object of the fit's warning codes and their reasons, {{code: reason}}; got "
+                                 f"{accept!r}")
+    for code, reason in accept.items():
+        if code not in FIT_WARNINGS:
+            raise FitError(f"accept.{code}", f"not a warning of the fit; it acknowledges {', '.join(FIT_WARNINGS)} "
+                                             "(a document's warnings are accepted in the document)")
+        if not isinstance(reason, str) or not reason.strip():
+            raise FitError(f"accept.{code}", "give the reason the warning is accepted, a non-empty string")
+    for w in warnings:
+        if w["code"] in accept:
+            w["acknowledged"] = accept[w["code"]]
 
 
 def _strict_models(m) -> list:
