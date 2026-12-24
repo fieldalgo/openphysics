@@ -380,6 +380,22 @@ def test_e12_refusals_of_the_oil():
         plain(force_per_depth="5e4 N/m")()
 
 
+
+def test_a_matrix_that_is_not_finite_is_a_failed_step(monkeypatch):
+    """The slopes of the flow overflow while the flow does not: Newton's method stops before the matrix is factored."""
+    flow = ehl._Contact.flow
+
+    def spoiled(self, *given):
+        out = flow(self, *given)
+        if len(out) > 2:
+            out[2][np.triu_indices_from(out[2], 3)] = np.nan
+        return out
+    monkeypatch.setattr(ehl._Contact, "flow", spoiled)
+    monkeypatch.setattr(np.linalg, "solve", lambda *given: pytest.fail("factored"))
+    with pytest.raises(ehl.ElastohydrodynamicConvergenceError):
+        contact.__wrapped__(20, 5, nodes=100)
+
+
 def test_e12_no_unfinished_film_is_returned():
     """Beyond the limit of a constant density the call raises, says how far it came, and hands out no pressure."""
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError) as stopped:

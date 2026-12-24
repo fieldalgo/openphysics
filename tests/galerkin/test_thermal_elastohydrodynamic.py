@@ -5,6 +5,9 @@ The criteria it does not meet are listed there; their numbers are held here by t
 grid are slow; the quick tests take 400 nodes and 16 layers, whose films differ from those by 0.3 % at most."""
 import functools
 import math
+import subprocess
+import sys
+import textwrap
 import warnings
 from types import SimpleNamespace
 
@@ -337,6 +340,65 @@ def test_an_unfinished_answer_is_not_returned(monkeypatch):
     monkeypatch.setattr(film, "NEWTON_TURNS", 0)
     with pytest.raises(cold.ElastohydrodynamicConvergenceError, match="of the heat and not with more"):
         solve_thermal_line_contact(**rollers(2.5, 1.5), **SMALL)
+
+
+
+def test_a_matrix_that_is_not_finite_never_reaches_superlu():
+    """SuperLU may crash the process on NaN, so this contact, whose first steps overflow, runs in a process of its own. It ends in our error."""
+    code = textwrap.dedent("""
+        import numpy as np
+        from galerkin import _thermal_film as film, elastohydrodynamic as ehl
+        inner, turn, seen = film.splu, film.Heat.turn, []
+        def splu(a):
+            assert np.all(np.isfinite(a.data)), "not finite"
+            return inner(a)
+        def turned(self, *given):
+            out = turn(self, *given)
+            seen.append(out is None)
+            return out
+        film.splu, film.Heat.turn, ehl.LEAST_SHARE = splu, turned, 0.2                              # two or three shares are enough here
+        steel = ehl.BodyHeat(thermal_conductivity=47.0, mass_density=7850.0, specific_heat_capacity=460.0)
+        try:
+            ehl.solve_thermal_line_contact(
+                reduced_radius=0.009965, force_per_depth=130.2e3, wall_velocity=(12.747, 11.533), youngs_modulus=(2.07e11,) * 2,
+                poisson_ratio=(0.3, 0.3), dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=0.03803, pressure_viscosity_coefficient=2.07e-8),
+                oil_heat=ehl.OilHeat(temperature=313.3, temperature_viscosity_coefficient=0.0306, mass_density=860.0, thermal_conductivity=0.14,
+                                     specific_heat_capacity=2100.0, isobaric_expansion_coefficient=7e-4),
+                body_heat=(steel, steel), node_count=100)
+        except ehl.ElastohydrodynamicConvergenceError as stopped:
+            print("steps without an answer:", sum(seen), stopped)
+        """)
+    done = subprocess.run([sys.executable, "-W", "ignore", "-c", code], capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "of the heat and not with more" in done.stdout and int(done.stdout.split(":")[1].split()[0]) > 0
+
+
+@pytest.mark.parametrize("broken", ["matrix", "right", "singular"])
+def test_a_turn_without_a_finite_answer_is_a_failed_step(broken, monkeypatch):
+    r = rolled(2.5, 1.5, 400, 16)
+    data, kept = rollers(2.5, 1.5, node_count=400), {}
+    warmed, system = film.Pair.step, film.Heat.system
+
+    def step(pair, rise):
+        def spoiled(self, *given):
+            out = system(self, *given)
+            if broken == "singular":
+                out.matrix = 0 * out.matrix
+            elif broken == "matrix":
+                out.matrix.data[7] = np.nan
+            else:
+                out.right[0, 0] = np.inf
+            return out
+        before = pair.contact.eased.copy(), pair.contact.swept.copy(), pair.turns
+        monkeypatch.setattr(film.Heat, "system", spoiled)
+        kept["answer"] = warmed(pair, rise)
+        monkeypatch.setattr(film.Heat, "system", system)
+        assert np.array_equal(before[0], pair.contact.eased) and np.array_equal(before[1], pair.contact.swept) and before[2] == pair.turns
+        monkeypatch.setattr(film.Pair, "step", warmed)
+        return warmed(pair, rise)
+    monkeypatch.setattr(film.Pair, "step", step)
+    again = solve_thermal_line_contact(**data, layer_count=16)
+    assert kept["answer"] is None and again.maximum_temperature_rise == r.maximum_temperature_rise
 
 
 def test_the_result():
