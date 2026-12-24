@@ -1560,9 +1560,15 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     t0 = time.perf_counter()
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
+    seen = []                                       # what note_cells reports: the solve asks before the check that this makes needless
+
+    def is_small(moved):
+        seen.append(_small_strain.large(mesh.nodes, mesh.tets, moved))
+        return seen[0] is None
     try:
         solid = solve_elasticity_3d(load_mesh, traction=traction or None,
-                                    direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
+                                    direct_fallback=direct_fallback(mesh) if direct is None else direct,
+                                    estimate_large_deflection=_small_strain.judged(kwargs) and is_small, **kwargs)
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
             _refuse_unsolved(mesh, exc)
@@ -1578,11 +1584,16 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     if not finite:
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
+    if solid.large_deflection is not None and solid.large_deflection.second_solve:
+        t_solve -= solid.large_deflection.wall_time                         # reported by itself
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
     _stiff_cells.note(doc, mesh, solid, kwargs, "mesh.element_size",
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
-    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
-    checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
+    if not seen:
+        _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    elif seen[0] is not None:
+        _small_strain.note(doc, *seen[0])
+    checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, found=solid.large_deflection)
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve, **checked}, built,
                                    axes)
     i = result.maximum_displacement_node
