@@ -984,7 +984,7 @@ def test_the_first_values_of_metal_are_named(floating):
     r = solve(metal_plate("100 V", np.linspace(0, 0.5, 11), floating))
     steady = 1e-11 * 100 / 1e-3 * 2e-3
     top, bottom = (r.conductors.index(n) for n in ("top", "bottom"))
-    assert r.metal_start == (["sheet"], [] if floating else ["top"]) and ("W-METAL-START", "study.time") in codes(r)
+    assert r.metal_start == (["sheet"], {} if floating else {"top": 2}) and ("W-METAL-START", "study.time") in codes(r)
     named = 1 if floating else 2
     assert np.allclose(r.current[named:, top], steady, rtol=1e-6) and np.allclose(r.current[1:, bottom], -steady, rtol=1e-6)
     assert np.allclose(r.joule_power[1:], 100 * steady, rtol=1e-6) and r.joule_power[0] > 1e6 * r.joule_power[1]
@@ -1003,10 +1003,25 @@ def test_a_capacitor_with_metal_has_no_current_to_judge(scheme, steps):
     assert np.allclose(r.charge[1:, top], charge, rtol=1e-9) and r.charge[0, top] < 0.5 * charge
 
 
+@pytest.mark.parametrize("conductivity, permittivity, step", [
+    ("3e4 S/m", 1, 1e-6), ("5.8e7 S/m", 1, 1e-9), ("1.5 S/m", 78, 1e-5), ("1.5 S/m", 78, 1e-2)])
+@pytest.mark.parametrize("film", [0, 1e-12])
+def test_what_a_poorer_conductor_still_carries_is_not_judged(conductivity, permittivity, step, film):
+    """Graphite, copper on steps of 1 ns and salt water: their charge is right from index 1 on, their current later."""
+    doc = metal_plate("100 V", np.arange(11) * step)
+    doc["materials"]["copper"] = {"electrical_conductivity": conductivity, "relative_permittivity": permittivity}
+    doc["materials"]["film"]["electrical_conductivity"] = f"{film} S/m"
+    r = solve(doc)
+    assert [c for c, _path in codes(r, resolution=True)] == ["W-METAL-START"]
+    named, (message,) = r.metal_start[1]["top"], [d.message for d in r.doc.diagnostics if d.code == "W-METAL-START"]
+    assert ("'top' at index 1" if named == 2 else f"'top' up to index {named - 1}") in message and (film or named > 2)
+    assert np.allclose(r.charge[1:, r.conductors.index("top")], 4 * epsilon_0 * 2e-3 / 1e-3 * 100, rtol=2e-3)
+
+
 def test_a_rise_from_zero_has_no_first_peak():
     rise = {"waveform": "table", "time": {"unit": "s", "values": [0, 0.1, 9]}, "values": {"unit": "V", "values": [0, 100, 100]}}
     r = solve(metal_plate(rise, np.linspace(0, 0.5, 11)))
-    assert r.metal_start == ([], []) and "W-METAL-START" not in [c for c, _path in codes(r)] and not r.current[0].any()
+    assert r.metal_start == ([], {}) and "W-METAL-START" not in [c for c, _path in codes(r)] and not r.current[0].any()
 
 
 def test_the_first_values_of_metal_do_not_hide_long_steps():
