@@ -4376,6 +4376,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "In a nearly incompressible material, repeat such a run with smaller elements before you believe the warning."
   - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "none should be warned"
 
+### [mechanics_elasticity3d.md](../packages/simcase/mechanics_elasticity3d.md)
+
+- **Item** ([Hexahedra](../packages/simcase/mechanics_elasticity3d.md#hexahedra)): - A static solve of order 2 above 73,000 unknowns may still be factored when its memory is estimated at 3 GiB or less. The estimate counts the smallest cross-section of the grid, so a board of 41 × 31 × 3 cells (80,463 unknowns) is solved in seconds, where the iteration alone gave up after 80 s because of its flat cells. A first limit of 4 GiB was registered, not met: a grid of 22 × 22 × 9 cells took 4.54 GiB, above the 4,096 MiB it was to stay in. With 3 GiB six new shapes took 3.38 GiB at most.
+  - **Cause:** not documented
+  - **Next action:** "With 3 GiB six new shapes took 3.38 GiB at most."
+  - **Impact:** Static stress under loads on a 3D component (`mechanics.elasticity3d`): not established: "a grid of 22 × 22 × 9 cells took 4.54 GiB"
+
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.00 % (output spacing 0.5 %); rebound **registered, not met** under the contact step cap: 0.98886 / 0.98934 (below); impulse **registered, not met**: −1.95 % / −1.93 % (below)

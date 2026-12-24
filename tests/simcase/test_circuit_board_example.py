@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 import pytest
 
-from simcase import Document, examples, geometry_engine3d, run
+from simcase import Document, DocumentError, examples, geometry_engine3d, run
 
 
 def test_the_parts_get_as_hot_as_on_tetrahedra_and_the_heat_leaves():
@@ -74,3 +74,20 @@ def test_a_region_that_an_earlier_one_covers_is_named():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert set(np.unique(mesh(small, big).regions)) == {0, 1}
+
+
+def test_a_thin_grid_may_be_factored_where_a_cube_may_not():
+    """Above the bound of the cube the iteration alone gave up on the board at 2 mm; its factors are small."""
+    from simcase import mechanics_hexahedra3d as hexahedra, mesh3d_hexahedra
+    board = examples.document("circuit_board_cooling")
+    board["mesh"]["element_size"] = "2 mm"
+    blocks = mesh3d_hexahedra.Blocks(Document.from_dict(board))
+    nodes = blocks.node_count(2)
+    assert 3 * nodes == 80_463 > hexahedra.MAXIMUM_FACTORED_UNKNOWNS[2]
+    assert hexahedra._size(nodes, 2, False, blocks.cuts)
+    def may(*cells):
+        return hexahedra._size(int(np.prod([2 * n + 1 for n in cells])), 2, False, [[n] for n in cells])
+    assert may(52, 35, 2) and may(150, 7, 4) and may(17, 16, 12)
+    assert not may(22, 22, 9) and not may(20, 20, 20) and not may(80, 60, 4)      # the first took 4.54 GiB
+    with pytest.raises(DocumentError, match="the limit is 73,000"):
+        hexahedra._size(nodes, 2, True, blocks.cuts)                             # frequencies keep the bound
