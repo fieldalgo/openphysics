@@ -647,7 +647,11 @@ print(r.summary())
   - otherwise φ is the projection of f on the null space, oriented f·φ > 0. Its kinematic load Σ M θ_p / (f·φ)
     over the active hinges (M at ± capacity; Σ capacity × |θ_p| / (f·φ) when the signs below pass) equals λ for an
     exact null vector, by virtual work. Below λ (1 − 1e-7), which no mechanism can give, the structure is nearly,
-    not exactly, singular, and the step is solved as a regular one; above λ (1 + 1e-6) likewise. Then every active
+    not exactly, singular, and the step is solved as a regular one; above λ (1 + 1e-6) likewise. So is a mode that
+    bends a member: an exact mechanism moves its members rigidly, so its end forces vanish, and a mode with
+    max |end force| > 1e-12 × max(EA/L) × max |φ| is a near mechanism of a structure that still has a little
+    stiffness (true mechanisms measure 1e-16 to 4e-14; the near mechanisms that ended up to 4.9e-5 too low without a
+    warning, about 1e-9). Then every active
     hinge must turn with its moment in φ (moment × plastic rotation ≥ −1e-12 of the largest product). If one does
     not, the first such hinge unloads (as above) and the run goes on. When all do, the frame is a mechanism with mode
     φ, and λ_c is the larger of λ and λ_kin. The state is in equilibrium and within every capacity, so λ ≤ λ_c.
@@ -661,8 +665,10 @@ print(r.summary())
   - A run that, after a mode failed the kinematic check, finds no further event at that λ ends with that mode,
     `stop_reason` "inexact_mechanism" and a `RuntimeWarning`. The warning checks the state. If it is in equilibrium
     (residual ≤ 1e-8 of the loads) and within every capacity, it says λ is a lower bound of the collapse load;
-    otherwise it says λ is not a proven bound and gives the residual. Reaching `max_events` is always a stop
-    (`FramePlasticError`): the run cycles.
+    otherwise it says λ is not a proven bound and gives the residual. The run also ends so when the regular step
+    after a rejected mode leaves equilibrium by more than 1e-6 of the loads (a nearly singular structure can make a
+    rate of 1e11): that step is undone and the run ends at the state before it. Reaching `max_events` is always a
+    stop (`FramePlasticError`): the run cycles.
 - **Every load grows with λ**, the dead load too: there is no constant load beside the proportional one.
 - **First order.** The collapse load ignores the change of the frame's shape. A frame whose elastic buckling load
   factor λ_cr is not far above λ_c collapses lower; the Merchant–Rankine formula 1/λ_f = 1/λ_c + 1/λ_cr is the
@@ -748,7 +754,9 @@ whose axial share was not checked.
 - **Stopped during the run** (`FramePlasticError`, whose `partial` holds the events so far, `load_factor` NaN and
   `mechanism` None): no component's moment grows under the loads; no event within λ ≤ 1e6 × the first-yield λ (no
   mechanism forms); `max_events` reached (a run that cycles); a member reaching its squash load (|N|/N_p = 1: the
-  run stops there and says at which λ, with no collapse load).
+  run stops there and says at which λ, with no collapse load). The message and a warning in `partial` give the
+  equilibrium residual of the last state; above 1e-8 of the loads they say its λ is not a load the frame was shown
+  to carry.
 - **Not in this version:** second order (P-Δ with hinges), interaction surfaces, strain hardening, local buckling,
   cyclic loads and shakedown, hinges inside members, prescribed displacements, springs, temperature loads and point
   moments inside members.

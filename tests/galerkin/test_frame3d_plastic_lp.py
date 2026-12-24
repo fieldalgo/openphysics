@@ -143,3 +143,41 @@ def test_a_cycle_on_a_large_product_is_kept():
     lam, _, _ = fc.lp_collapse(nodes, members, held, force, plastic)
     assert r.stop_reason == "mechanism" and abs(r.load_factor - lam) <= 1e-8 * lam
     assert not any("kept active" in w for w in r.warnings)
+
+
+REVIEW_2 = Path(__file__).with_name("data") / "frame3d_plastic_review_frames_2.json"
+#: the λ of the second, independent LP where it was given
+REVIEW_2_LP = {"1046/75": 8.38775357395749, "1014/58": 10.687104017483255}
+
+
+def review_2(name):
+    nodes, members, kw, lp_force = fc.review_frame(json.loads(REVIEW_2.read_text())[name])
+    lam, _, _ = fc.lp_collapse(nodes, members, kw["held"], lp_force, kw["plastic_moment"])
+    if name in REVIEW_2_LP:
+        assert abs(lam - REVIEW_2_LP[name]) <= 1e-9 * lam              # the two LPs agree
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_frame_plastic_3d(nodes, members, **kw)
+    return r, lam, [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+
+
+@pytest.mark.parametrize("name", ["1032/39", "1032/82", "1042/96", "1044/78"])
+def test_a_near_mechanism_that_bends_a_member_is_rejected(name):
+    """Random space frames whose accepted mode passed every other check but bent its members a little (q = max|end
+    force| / (max EA/L x max|φ|) about 1e-9, against 1e-16 to 4e-14 for a true mechanism): their collapse load came
+    out 2.3e-6 to 4.9e-5 low without a warning. Rejected at q > 1e-12, they meet the LP within the method's window
+    (1e-7 below, 1e-6 above)."""
+    r, lam, runtime = review_2(name)
+    assert r.stop_reason == "mechanism" and not runtime, runtime
+    assert lam * (1 - 1e-7) <= r.load_factor <= lam * (1 + 1e-6)
+
+
+@pytest.mark.parametrize("name", ["1046/75", "1014/58"])
+def test_a_regular_step_that_leaves_equilibrium_is_undone(name):
+    """After a rejected mode, one regular step through the nearly singular structure left equilibrium (residual
+    2.8e-2 and 2.2e-3 of the loads; 1046/75 then cycled to max_events at a load factor 8.6 % above the LP). The step
+    is undone and the run ends there as "inexact_mechanism", its warning giving the state's residual."""
+    r, lam, runtime = review_2(name)
+    assert r.stop_reason == "inexact_mechanism"
+    assert abs(r.load_factor - lam) <= 1e-6 * lam
+    assert any("was undone" in w and "residual" in w for w in runtime), runtime
