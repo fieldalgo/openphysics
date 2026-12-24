@@ -43,8 +43,11 @@ PUSHED = 0.3
 #: the loads are near the buckling load from this share of it
 NEAR = 0.9
 STATIONS = 5
+#: the residual, relative to the matrix and the solution, that a solve without pivoting may leave
+RESIDUAL = 1e-12
 STEPS = (1, 5, 25)
 ITERATIONS = 40
+LARGE = 10_000                                   # unknowns
 TOLERANCE = 1e-7
 
 
@@ -127,7 +130,7 @@ def linear_is_enough(result, groups=None):
         return False
     push = pushed(1.0, 1.0) - stiffness
     change = np.zeros(model.size)
-    change[free] = sp.linalg.splu((stiffness + push).tocsc()).solve(-(push @ state.unknowns[free]))
+    change[free] = _solve(stiffness + push, -(push @ state.unknowns[free]))
     # the displacements along the members: what the ends' changes give, and what an axial force adds to the bow of a member
     # held at its ends, about N L²/(4 π² E I) of it
     part = position / length[:, None]
@@ -272,6 +275,26 @@ def _assembled(size, dof, matrices):
     rows, cols = np.repeat(dof[:, :, None], 12, 2), np.repeat(dof[:, None, :], 12, 1)
     both = (rows >= 0) & (cols >= 0)
     return sp.coo_matrix((matrices[both], (rows[both], cols[both])), shape=(size, size)).tocsr()
+
+
+def _solve(matrix, rhs):
+    """x of ``matrix`` x = ``rhs``: a symmetric elimination, whose factors stay sparse on a large frame, and one with
+    pivoting where that leaves a residual (near buckling, or a tangent far from symmetric)."""
+    matrix = matrix.tocsc()
+    size = np.abs(matrix.diagonal())
+    if np.all(size > 0.0):
+        scale = sp.diags(1.0 / np.sqrt(size))
+        scaled, right = (scale @ matrix @ scale).tocsc(), scale @ rhs
+        try:
+            lu = sp.linalg.splu(scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+            x = lu.solve(right)
+            x += lu.solve(right - scaled @ x)
+        except RuntimeError:                      # a zero pivot
+            x = np.full(len(rhs), np.nan)
+        left = np.abs(right - scaled @ x).max()
+        if left <= RESIDUAL * (np.abs(scaled).sum(axis=1).max() * np.abs(x).max() + np.abs(right).max()):
+            return scale @ x
+    return sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A").solve(rhs)
 
 
 def _positive_definite(matrix):
@@ -452,7 +475,7 @@ class _Deformed:
                     kff = tangent[free][:, free].tocsc()
                     rhs = residual[free] - (tangent[free] @ jump if count == 0 else 0.0)
                     try:
-                        change[free] = sp.linalg.splu(kff, permc_spec="MMD_AT_PLUS_A").solve(rhs)
+                        change[free] = _solve(kff, rhs)
                     except RuntimeError:
                         return None
                 jump = np.zeros(model.size)
@@ -497,7 +520,8 @@ def second_order(result, groups=None):
     out["near"] = not (out["below"] and _positive_definite(stiffness + push / NEAR))
     deformed = _Deformed(state)
     found = None
-    for steps in STEPS:
+    # above the buckling load a large frame, whose steps are dear, is not followed further: it is warned about anyway
+    for steps in STEPS if out["below"] or model.size <= LARGE else STEPS[:1]:
         found = deformed.solve(steps)
         if found is not None and found[1]:
             break
