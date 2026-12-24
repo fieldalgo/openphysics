@@ -3082,6 +3082,10 @@
   - **원인:** "요약은 가장 큰 |η|를 주므로 부호가 어떤 출력도 바꾸지 않고, K1의 검사는 이를 보지 못합니다."
   - **다음 조치:** "사후로 `overpotentials`의 절점별 η를 보는 시험을 더했고, 그 시험이 G6을 잡습니다."
   - **영향:** 2D 전기화학 (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): 확립되지 않음: "φ − V_e + U로 쓴 과전압"
+- **항목** ([한 단계와 반 단계 둘](../packages/simcase/electrochemistry2d.md#한-단계와-반-단계-둘)): - **G-a, 5 %를 넘는 보류 실행은 모두 경고: registered, not met(7개 중 1개).** Nernst–Planck 이원 셀이 등록한 기준에 대해 11 % 오차로 조용합니다. 그 기준은 셀을 20 sqrt(D T) = 0.4 mm로 잘라 전해질의 옴 저항도 줄입니다. 사후로 자르지 않은 셀과 비교하면 메시 오차는 0.01–0.12 %입니다. 그 실행은 맞고, 조용한 것도 맞습니다.
+  - **원인:** "그 기준은 셀을 20 sqrt(D T) = 0.4 mm로 잘라 전해질의 옴 저항도 줄입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 전기화학 (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): 확립되지 않음: "5 %를 넘는 보류 실행은 모두 경고"
 
 ### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
 

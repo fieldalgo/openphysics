@@ -674,6 +674,11 @@ def _next_step(_kwargs=None) -> str:
             "several runs")
 
 
+#: an electrode is unresolved at study time t when its cells are larger than LAYER_RESOLUTION sqrt(D_min t)
+#: (registered; calibrated on development cases) and a species of its reaction has changed there by more than
+#: LAYER_DEPLETION of its largest initial concentration (W-LAYER-UNRESOLVED)
+LAYER_RESOLUTION = 1.0
+LAYER_DEPLETION = 0.03
 #: the judged steps above the step-error threshold that W-STEP-ERROR-ESTIMATE names by time
 STEPS_NAMED = 10
 #: the words of a refusal whose first step stopped twice: from the initial state, and from the steady start
@@ -832,6 +837,7 @@ def run(doc, verbose=True):
     result.flag_rounding()
     result.flag_halves()
     result.flag_step_estimate()
+    result.flag_layer()
     result.flag_restart()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -932,6 +938,74 @@ def reaction_summary(doc) -> dict:
         out[key] = {"electrons": int(rx.get("electrons", 1)), "electrons_defaulted": f"{at}.electrons" in defaulted,
                     **{k: {nm: float(v) for nm, v in (rx.get(k) or {}).items()}
                        for k in ("stoichiometry", "anodic_orders", "cathodic_orders")}}
+    return out
+
+
+def electrode_cells(kwargs, mesh) -> dict:
+    """``{electrode: (h, D_min, nodes, species)}`` of each electrode whose reaction names a species: h the cell size
+    normal to a boundary electrode (the largest height of its triangles over their edge on it; a porous electrode:
+    the largest sqrt(2 area) of its triangles), D_min the smallest diffusion coefficient of the species its reaction
+    names times the effective-transport factor beside it, and its nodes."""
+    from galerkin.electrochemistry import PorousElectrode
+    if "species" not in kwargs:
+        return {}
+    x = np.asarray(mesh.nodes, dtype=float)
+    tris = np.asarray(mesh.triangles, dtype=int)
+    regions = np.asarray(mesh.regions, dtype=int)
+    names = list(mesh.region_names)
+    porous = kwargs.get("porous_regions") or {}
+    factor = np.array([float(getattr(porous.get(r), "effective_transport_factor", 1.0)) for r in names])[regions]
+    d = {sp.name: float(sp.diffusion_coefficient) for sp in kwargs["species"]}
+    a, b, c = x[tris[:, 0]], x[tris[:, 1]], x[tris[:, 2]]
+    area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
+
+    def named(rx):
+        return sorted({nm for nm, v in rx.stoichiometry.items() if v} | set(rx.anodic_orders) | set(rx.cathodic_orders))
+    out = {}
+    owner = {}
+    for k, tri in enumerate(tris):
+        for i in range(3):
+            owner[tuple(sorted((int(tri[i]), int(tri[(i + 1) % 3]))))] = k
+    for tag, rx in (kwargs.get("electrodes") or {}).items():
+        species = named(rx)
+        if not species or tag not in mesh.boundary_edges:
+            continue
+        edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        cells = [owner[tuple(sorted((int(i), int(j))))] for i, j in edges]
+        length = np.hypot(*(x[edges[:, 1]] - x[edges[:, 0]]).T)
+        h = float(np.max(2.0 * area[cells] / length))
+        out[tag] = (h, min(d[nm] for nm in species) * float(np.min(factor[cells])), np.unique(edges), species)
+    for region, pe in porous.items():
+        if not isinstance(pe, PorousElectrode) or region not in names:
+            continue
+        species = named(pe.reaction)
+        cells = np.flatnonzero(regions == names.index(region))
+        if not species or not len(cells):
+            continue
+        out[region] = (float(np.max(np.sqrt(2.0 * area[cells]))),
+                       min(d[nm] for nm in species) * pe.effective_transport_factor, np.unique(tris[cells]), species)
+    return out
+
+
+def unresolved_times(kwargs, mesh, times, states, c=None) -> dict:
+    """``{electrode: [(t, h / sqrt(D_min t)), ...]}``: the study times at which an electrode is unresolved (its cells
+    larger than ``c`` sqrt(D_min t), t from the start, while a species of its reaction has changed at its nodes by
+    more than LAYER_DEPLETION of that species' largest initial concentration)."""
+    c = LAYER_RESOLUTION if c is None else c
+    first = {nm: np.asarray(v, dtype=float) for nm, v in states[0].concentration.items()}
+    out = {}
+    for name, (h, d, nodes, species) in electrode_cells(kwargs, mesh).items():
+        found = []
+        for k in range(1, len(states)):
+            t = float(times[k] - times[0])
+            ratio = h / math.sqrt(d * t)
+            change = max(float(np.max(np.abs(np.asarray(states[k].concentration[nm], dtype=float)[nodes]
+                                              - first[nm][nodes]))) / max(float(np.max(np.abs(first[nm]))), 1e-300)
+                         for nm in species)
+            if ratio > c and change > LAYER_DEPLETION:
+                found.append((t, ratio))
+        if found:
+            out[name] = found
     return out
 
 
@@ -1164,6 +1238,39 @@ class Electrochemistry2DRunResult:
                           "counted here and not named")
             diagnostic = Diagnostic("W-STEP-ERROR-ESTIMATE", where,
                                     f"{text} ({len(steps)} judged steps above it: {listed})")
+            diagnostic = diagnostic if reason is None else acknowledge(diagnostic, reason)
+            self.doc.diagnostics.append(diagnostic)
+            self.diagnostics.append(diagnostic)
+
+    def flag_layer(self):
+        """W-LAYER-UNRESOLVED for each electrode whose diffusion layer lies inside its first cells at some study time
+        while its species change (``unresolved_times``): the currents before t* = (h / c)^2 / D_min are made wrong by
+        the mesh, which the step-doubling estimate does not see. At the porous electrode, else at the physics
+        entry."""
+        from physmat.units import Diagnostic
+        from .diagnostics import acknowledge
+        if not self.transient:
+            return
+        name, entry, _path = common.entry(self.doc)
+        porous = set(entry.get("porous_electrodes") or {})
+        reason = (self.doc.data["physics"][name].get("accept") or {}).get("W-LAYER-UNRESOLVED")
+        cells = electrode_cells(self.solver_arguments, self.mesh)
+        for electrode, found in unresolved_times(self.solver_arguments, self.mesh, self.time,
+                                                 self.solved.states).items():
+            h, d, _nodes, species = cells[electrode]
+            star = (h / LAYER_RESOLUTION) ** 2 / d
+            where = f"physics.{name}.porous_electrodes.{electrode}" if electrode in porous else f"physics.{name}"
+            diagnostic = Diagnostic(
+                "W-LAYER-UNRESOLVED", where,
+                f"the cells at {electrode!r} ({h:.2g} m across) are larger than {LAYER_RESOLUTION:g} sqrt(D t) at "
+                f"{len(found)} study times, the last at t = {found[-1][0]:.6g} s (D = {d:.2g} m^2/s, the smallest "
+                f"of {', '.join(species)}), while the concentration there changed by more than "
+                f"{100 * LAYER_DEPLETION:g} %: the diffusion layer lies inside the first cells, so the currents "
+                f"before about t* = {star:.1g} s are made wrong by the mesh (the step-doubling estimate does not "
+                "see this). The currents after t* are resolved: a run that starts with small steps is spoiled only "
+                f"in its early currents. Read the currents from t* on, or refine the mesh at the electrode below "
+                f"{LAYER_RESOLUTION:g} sqrt(D t1) for the first time t1 wanted (the cells must be smaller than "
+                "sqrt(D dt) of the first step)")
             diagnostic = diagnostic if reason is None else acknowledge(diagnostic, reason)
             self.doc.diagnostics.append(diagnostic)
             self.diagnostics.append(diagnostic)

@@ -282,6 +282,19 @@ currents.
   step. A first step much shorter than h²/D, for cells of size h, gives a current that the mesh, not the step,
   makes wrong. Its halves see the same error, so the step-doubling estimate does not show it.
 
+**Cells too large for the diffusion layer: `W-LAYER-UNRESOLVED`.** At each study time t (from the start), an
+electrode is unresolved when both hold:
+- its cells are larger than sqrt(D_min t). The cells are measured normal to a boundary electrode (a porous
+  electrode: the largest sqrt(2 area) of its triangles), and D_min is the smallest diffusion coefficient of the
+  species its reaction names, times the effective-transport factor;
+- a species of the reaction has changed there by more than 3 % of its largest initial concentration.
+
+The warning names the electrode, the last unresolved time and t* = h²/D_min, with one significant digit. The
+currents before t* are made wrong by the mesh. The currents after it are resolved: a run that starts with small
+steps is spoiled only in its early currents. Read the currents from t* on, or refine the mesh at the electrode.
+It needs no extra solve. A run that ends before the surface concentration has moved by 3 % is not judged; its
+current can still be wrong.
+
 `simcase run --strict` exits 3 on either code (the results are written) unless the physics block acknowledges it
 with `"accept": {"<code>": "<reason>"}`. The same `accept` takes `W-NEGATIVE-CONCENTRATION`, and each code is
 acknowledged on its own (galerkin's electrochemistry page: which steps are judged, and what it costs).
@@ -404,6 +417,27 @@ one that disagrees, now makes the next step judged. Its gates were run once:
 - a porous case meant to have a 2 to 10 % error came out at 5e-4 (estimate 3e-4, silent), and was reported as it is.
 
 A run whose first step is quiet and whose next steps are shorter than it is still not judged there.
+
+**Cells too large for the diffusion layer** (amendments 4 to 6, registered before their runs).
+- **Calibration.** c and F were calibrated on development cases against the pure mesh error, with the reference
+  on h/8 and h/16 at the run's own times. No c in {4, 2, 1, 0.5, 0.25, 0.125} met the rule with F = 10 %: four
+  early times whose change was below 10 % had errors of 6 to 67 %. The registered fallback was empty, and c = 1
+  was then chosen, after seeing the calibration: the largest c whose only misses were those. With F = 3 % (one
+  candidate) there was no miss and no false warning. The margin is thin: a quiet mixed-control run changed by
+  2.5 %. In one development run the mesh error fell below 5 % once h / sqrt(D t) was about 1.6.
+- **Held-out runs, run once** (two first summaries were seen before a restart, and those cases were replaced):
+  - three short Cottrell runs on 0.02 to 0.05 mm meshes, with errors up to 148 % against a fine-mesh reference,
+    all warn;
+  - a 2.5 mm cell up to 93 % warns;
+  - two further short runs warn, but no time there could be judged (the reference uncertainty was above 1 %);
+  - a porous cell (largest error 0.3 %) is silent;
+  - the ten quiet held-out runs and the shipped examples are silent.
+- **G-a, every held-out run above 5 % warns: registered, not met (1 of 7).** A Nernst–Planck binary cell is
+  silent, with an error of 11 % against the registered reference. That reference cuts the cell to 20 sqrt(D T) =
+  0.4 mm, which also cuts the electrolyte's ohmic resistance. Post hoc, against the uncut cell, its mesh error is
+  0.01 to 0.12 %: the run is right, and its silence is right.
+- **The 3 to 10 % band was not reached.** The run meant to end in it changed by 14 % (error 35 %, not judged:
+  reference uncertainty 6.7 %), so F = 3 % has no held-out confirmation at its boundary.
 
 The porous and galvanostatic held-out cases have true errors below 1e-9 on these time scales, so they test false
 warnings only weakly.
