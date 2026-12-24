@@ -103,11 +103,11 @@ def test_the_rule_needs_arc_length_and_the_indicators():
 
 # ---------------------------------------------------------------------------------------- on a path
 
-REVIEW = (0.2, 1e-3, 12, 12)                             # rise (m), sideways fraction, load (kN), chords
+REVERSING = (0.2, 1e-3, 12, 12)                             # rise (m), sideways fraction, load (kN), chords
 
 
-def _review():
-    return cases.sweep_arch(*REVIEW, {"control": "arc_length", "arc_length": {"stop_load_factor": 1,
+def _reversing_arch():
+    return cases.sweep_arch(*REVERSING, {"control": "arc_length", "arc_length": {"stop_load_factor": 1,
                                                                              "max_steps": 200}})
 
 
@@ -115,7 +115,7 @@ def test_the_arch_whose_path_reverses_names_state_61():
     """Rise 0.2 m, 12 chords, 12 kN, 1e-3 sideways, stop at 1 in 200 steps: limits placed at 0.97217 (after state
     12) and -0.51776 (after state 122), but λ turns at states 61 (-0.521) and 91 (0.9769) with no change of the
     count or the sign: the path reversed there, and state 61 lies below the minimum placed later."""
-    r = _run(_review())
+    r = _run(_reversing_arch())
     found = mfl.limit_contradictions(r)
     assert found["a"][0] == 61 and found["b"][0] == 61
     assert "placed after state 122" in found["a"][1]
