@@ -2061,7 +2061,9 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
   아래 닫힌 **Table of the values**(값 표)에 그 값을 표로 둡니다. 그래프의 점을 유효 숫자 넷으로 적습니다. 화면의 안내 글은
   글자 대비가 4.5:1 이상이고, 제목 옆 설명(종류와 문서 제목)도 그렇습니다. 너비 600 픽셀 이하에서는 둘 다 12 px 이상이며,
   설명은 잘리지 않고 제목 아래로 줄을 바꿉니다(`tests/simcase/studio_physics2d_phone_text.cjs`와
-  `tools/studio_browser/physics2d_access_browser.mjs`의 A3로 확인).
+  `tools/studio_browser/physics2d_access_browser.mjs`의 A3로 확인). 경계 표의 스크롤 영역은 *Boundaries*라는 이름의
+  영역이며 탭 정지 하나이고, 값 표는 그 제목으로 이름이 붙고 행 머리글을 두며, 경고마다의 행 링크는 높이가 24 픽셀
+  이상입니다(A4).
   `tools/studio_browser/physics2d_keyboard_browser.mjs`로 너비 1440과 390 픽셀에서 확인했습니다.
 - **목록.** **Problem types**와 **Open example**은 고르기만 합니다. 각 목록의 **Open**(열기) 버튼(이름은 *고른 문제 종류
   열기*, *고른 예제 열기*)이 고른 것을 열고 초점을 지킵니다. **Colour by**, **Colour range** 등 보기 목록은 보기만 바꾸므로

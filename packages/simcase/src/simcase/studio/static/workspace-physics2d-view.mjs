@@ -534,7 +534,8 @@ export function createPhysics2dView(ctx){
    isolinesOf(rec).map((s,i)=>`<p class="note" data-p2d-isoline="${esc(s.title)}"><label><input type="checkbox" data-p2d-isoline-show="${i}"${hiddenIsolines.has(s.title)?'':' checked'}> ${esc(isolineText(rec,s))}</label></p>`).join('')+   // S21
    `<p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
-  if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
+  // the table's scroller is a named region and one tab stop (it scrolls sideways at phone width)
+  if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table" role="region" aria-label="${esc(W.boundaries)}" tabindex="0" data-p2d-boundaries-scroll><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec),item=w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`;
   const here=warningsAt(rec);
   if(here.length)html+=`<h3>${esc(W[`warnings_at_${axisOf(whole)}`]??W.warnings)}</h3><ul class="p2d-warnings" data-p2d-instant-warnings>${here.map(item).join('')}</ul>`;
@@ -552,7 +553,7 @@ export function createPhysics2dView(ctx){
    for(const one of historiesOf(rec))html+=historyBlock(one,seriesSvg(one,one.x.at?{at:historyMarkAt(one,whole,instant),from:from===null?null:historyMarkAt(one,whole,historyFrom)}:{at,from}),adapter(),openHistories);
   }
   else if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
-  html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
+  html+=`<h3 id="p2d-values-title">${esc(W.values)}</h3><table class="mag-values" aria-labelledby="p2d-values-title" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
   return html;
  }
  function draw(canvas,rec){

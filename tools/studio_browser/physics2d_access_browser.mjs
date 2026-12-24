@@ -15,6 +15,8 @@
 //  A3 text at phone width: at 390 pixels every visible note is at least 12px, and the page heading's detail is at least
 //     12px and wraps (not cut: its text fits its box, no ellipsis); at both widths the detail and the notes read at
 //     4.5:1 or more, and the page does not scroll sideways.
+//  A4 after the run: each warning's row link is at least 24px high; the boundary table's scroller is a region named
+//     "Boundaries" with one tab stop; the values table is named by its heading and its row headers have scope="row".
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -113,6 +115,19 @@ async function text(page, v, seen) {
   record(`A3 text ${v.name}`, ok, d);
 }
 
+async function results(page, v, seen) {
+  const d = await page.evaluate(() => {
+    const scroller = document.querySelector('[data-p2d-boundaries-scroll]'), values = document.querySelector('[data-p2d-values]');
+    const named = values?.getAttribute('aria-labelledby'), heads = [...(values?.querySelectorAll('th') ?? [])];
+    return {links: [...document.querySelectorAll('[data-p2d-warning-row]')].map(b => Math.round(b.getBoundingClientRect().height)),
+      scroller: scroller && {role: scroller.getAttribute('role'), label: scroller.getAttribute('aria-label'), tabindex: scroller.getAttribute('tabindex')},
+      valuesName: named ? document.getElementById(named)?.textContent : null, rowHeads: heads.length, scoped: heads.filter(h => h.getAttribute('scope') === 'row').length};
+  });
+  const ok = d.links.length > 0 && d.links.every(h => h >= 24) && d.scroller?.role === 'region' && d.scroller.label === 'Boundaries' &&
+    d.scroller.tabindex === '0' && d.valuesName === 'Values' && d.rowHeads > 3 && d.scoped === d.rowHeads && !seen.pageErrors.length;
+  record(`A4 results ${v.name}`, ok, d);
+}
+
 async function check(browser, v) {
   const page = await browser.newPage({viewport: v.viewport});
   const seen = {console: [], pageErrors: []};
@@ -126,6 +141,7 @@ async function check(browser, v) {
   await refusedEdit(page, v, seen);
   await viewLists(page, v, seen);
   await text(page, v, seen);
+  await results(page, v, seen);
   await page.close();
 }
 
