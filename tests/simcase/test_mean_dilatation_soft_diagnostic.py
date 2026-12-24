@@ -108,14 +108,14 @@ def test_studio_records_it():
 
 # ----------------------------------------------------------------------------- the engine called from Python
 
-def engine(across, order=2, stop=False, **options):
+def engine(across, order=2, stop=False, action="always", **options):
     """A cantilever pushed down at its end: the engine's warnings and its result, or the error of a path that stops."""
     mesh = box_mesh(4.0, 1.0, 1.0, 4*across, across, across)
     mesh = QuadraticMesh3D(mesh) if order == 2 else mesh
     held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] < 1e-9) for c in range(3)}
     held |= {(int(n), 2): -0.02 for n in np.flatnonzero(mesh.nodes[:, 0] > 4 - 1e-9)}
     with python_warnings.catch_warnings(record=True) as caught:
-        python_warnings.simplefilter("always")
+        python_warnings.simplefilter(action, engine_module.SoftMeanDilatationWarning)
         try:
             result = engine_module.solve_finite_strain_j2_plasticity_3d(
                 mesh, youngs_modulus=E, poisson_ratio=0.3, yield_stress=4e8, prescribed_displacement=held,
@@ -140,6 +140,10 @@ def test_the_engine_warns_once_by_the_same_measure_and_changes_nothing(monkeypat
 def test_the_engine_warns_of_a_path_that_stops():
     found, partial = engine(1, stop=True, iteration_limit=4)
     assert len(found) == 1 and partial.load_factor[-1] < 1e4
+    _, kept = engine(1, stop=True, iteration_limit=4, action="error")      # python -W error: the path's error still comes with its result
+    assert kept.displacement_history.tobytes() == partial.displacement_history.tobytes()
+    with pytest.raises(engine_module.SoftMeanDilatationWarning):
+        engine(1, action="error")
 
 
 def test_a_document_says_it_once(monkeypatch):

@@ -378,11 +378,15 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
                 if cuts > STEP_CUT_LIMIT:
                     path = None if not factors else _result(body, fixed, u, state, s_done, factors, displacements,
                                                             plastic, reactions, residuals, jacobians)
-                    _warn_soft(body, mesh, displacements, factors)
-                    raise FiniteStrainPlasticityConvergenceError(
+                    stopped = FiniteStrainPlasticityConvergenceError(
                         f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
                         result=path)
+                    try:
+                        _warn_soft(body, mesh, displacements, factors)
+                    except SoftMeanDilatationWarning as soft:          # warnings made errors must not hide the result
+                        raise stopped from soft
+                    raise stopped
                 continue
             (u, state), s_done, cuts = new, s, 0
             force, _, _ = body.internal(u, state)
