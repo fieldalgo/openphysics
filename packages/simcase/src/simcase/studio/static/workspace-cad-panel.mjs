@@ -21,7 +21,7 @@ import {rebuildingLine} from './workspace-cad-library.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
-import {changedPrep,failedGroupsDetails,keptGroupsNote,mountPrepEditor,oneStepKeep,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
+import {changedPrep,failedGroups,failedGroupsDetails,keptGroupsNote,mountPrepEditor,oneStepKeep,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
 const changedPrepCommand=p=>changedPrep(p?.base,p?.doc);
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
@@ -307,6 +307,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    previewCandidate(ctx.request,candidate,{current:()=>shapeState.preview===shown}).then(out=>{
     if(out.status==='stale')return;
     if(out.status==='shown')shown.reply=out.reply;else shown.refusal={code:out.code,params:out.params,path:out.path,refused:out.refused};
+    // the walk of batch 13: the groups the kernel could not remove, so that the survey stops saying they would be
+    if(shown.refusal?.code==='CAD_DEFEATURE'&&shown.refusal.params?.reason==='kernel')
+     prepState.cannot=new Set([...(prepState.cannot??[]),...failedGroups(shown.refusal.params).refs]);
     // version 16 section 5.2, in one step: a defeature refused only for groups the kernel cannot remove, all of them
     // keepable, is previewed again at once with them kept (once; a second refusal is shown with its button)
     if(!kept&&shown.refusal){const one=oneStepKeep(shown),next=one&&withKeep(shown.base,changedPrepCommand(shown),one.keep);
@@ -370,7 +373,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
      onKeep:keepFailed,
      onConfirm:checked=>{preview.confirmed=checked;ctx.render();}});
     const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed)||prep.unchanged===true;ok.onclick=applyPreview;
-    const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
+    // the walk of batch 13: a preview with nothing to apply is closed, not cancelled; its Apply is not offered
+    ok.hidden=prep.unchanged===true;
+    const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=prep.unchanged===true?word('Close','닫기'):word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
     if(prep.node)host.insertBefore(prep.node,canvas);
     // version 16 section 5.2: a defeature the kernel refused for some groups offers to keep them and preview again
