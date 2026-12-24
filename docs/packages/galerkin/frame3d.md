@@ -183,9 +183,11 @@ the member. Shear stresses are not reported.
 - a component that is both held and prescribed;
 - `mode_count` < 1 or above the free unknowns;
 - `stations` < 2;
-- buckling without any compressed member; and "no positive load factor: the loads do not buckle the frame before its largest stress
-  reaches Young's modulus, at s times the loads", when the lowest factor lies above s or there is none. Bending terms often give such a factor to a frame that is pulled, and it follows the subdivision of the members.
-  The stress is the normal stress at the section points with T/√(J A) for the torque; the frames tested here buckle at 0.15 of the limit or less.
+- buckling without any compressed member;
+- buckling whose lowest factor lies above s, the load at which the stress of the frame reaches Young's modulus: "no positive load factor up to s,
+  … linear buckling has no meaning beyond it, and a larger factor of the discrete equations is not returned". The bending terms often give such a factor to a frame that is pulled, and it follows the subdivision of the members.
+  The stress is the largest at the section points, with T/√(J A) for the torque, over each member's own modulus; s is taken at the level above
+  which a tenth of its integral over the volume lies, as for [3D solids](buckling3d.md). The frames tested here buckle at 0.14 of s or less.
   Factors above the first are returned as they are.
 
 Text values and JAX or PyTorch values raise `TypeError`.
