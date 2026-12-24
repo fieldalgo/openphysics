@@ -29,7 +29,7 @@
     "mode_count": 6,
     "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]},
     "element_order": 2}},
-  "mesh": {"element_size": "1.4 mm"}
+  "mesh": {"element_size": "4 mm"}
 }
 ```
 

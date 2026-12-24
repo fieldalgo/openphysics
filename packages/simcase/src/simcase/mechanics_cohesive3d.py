@@ -672,7 +672,7 @@ def summary_cohesive3d(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({TYPE}), precedence=84,
+    name=KIND_NAME, types=frozenset({TYPE}), precedence=81,
     validate=validate_cohesive3d, run=run_cohesive3d, summary=summary_cohesive3d,
     result_types=(Cohesive3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
