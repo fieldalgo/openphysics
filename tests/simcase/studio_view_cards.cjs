@@ -26,5 +26,5 @@ test('A4: every view card of the library goes through viewCardAction before its 
  const body=source.slice(source.indexOf('function openTemplateCard('),source.indexOf('\n}\n',source.indexOf('function openTemplateCard(')));
  for(const {id} of A.VIEW_TEMPLATES)assert.match(body,new RegExp(`'?${id}'?:\\w+View`),`${id} is one of the routed views`);
  assert.ok(body.indexOf("viewCardAction(view)==='show'")>=0&&body.indexOf("viewCardAction(view)==='show'")<body.indexOf('view.openExample(0)'),body);
- assert.doesNotMatch(body,/\b(magView|shellView|p2dView|frameView)\.openExample\(0\)/,'no view card opens its example unasked');
+ assert.doesNotMatch(body,/\b(magView|shellView|p2dView|frameView|traceView)\.openExample\(0\)/,'no view card opens its example unasked');
 });

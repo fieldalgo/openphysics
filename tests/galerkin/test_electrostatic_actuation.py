@@ -10,10 +10,13 @@ import pytest
 from scipy.constants import epsilon_0
 from scipy.optimize import minimize_scalar
 
+import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import cantilever, column, graded_beam
-from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, electrostatic_actuation_path_2d,
-                                              solve_electrostatic_actuation_2d)
+from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, plate_beside_long_cells, plate_on_a_post, shared_path,
+                                           two_plates, uneven_layer)
+from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, UnjudgedMotionWarning,
+                                              electrostatic_actuation_path_2d, solve_electrostatic_actuation_2d,
+                                              solve_electrostatic_actuation_modes_2d)
 
 E, NU = 1e6, 0.3
 # beta = eps0 V^2 L^4 / (2 E' I g^3) at pull-in, E' = E/(1 - nu^2): Euler-Bernoulli beams without fringe field
@@ -23,6 +26,9 @@ CANTILEVER = 1.6808408998270608
 SKFEM = np.array([0.0499875606, 0.2179765607])
 
 
+# the short-wave limit of the uniform layer over the voltage maximum, {g/H: ratio}: a 4 x 4 differential equation per
+# wavenumber (matrix exponential) at k g = 300, which shares no code with the engine
+SHORT_WAVES = {0.7: 0.9800107166849558, 1.0: 0.8714546260993290, 1.5: 0.6964166793570418, 2.0: 0.5667649464623241}
 # the voltage maximum of the column with g = H = 1 mm (B1's scalar equation), volts
 MAXIMUM_G_EQUALS_H = np.sqrt(2*0.24278589510897564*E*(1 - NU)/((1 + NU)*(1 - 2*NU))*1e-6/epsilon_0)
 
@@ -35,9 +41,8 @@ def orders(errors):
 def beam_ratio(model, reference, inverse_h, level, nu=NU, **options):
     h = 1.0/inverse_h
     g = h/3
-    m, conditions = model(h, g, level)
-    p = electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=nu,
-                                        maximum_travel=0.42 if reference == CLAMPED else 0.46, **conditions, **options)
+    p, _raised = shared_path(model, h, g, level, youngs_modulus=E, poisson_ratio=nu, options=tuple(options.items()),
+                             maximum_travel=0.42 if reference == CLAMPED else 0.46)
     assert p.stability_limit_index == p.pull_in_index        # a beam loses its stability at the voltage maximum
     beta = p.pull_in_electric_potential**2*epsilon_0/(2*E/(1 - nu**2)*h**3/12*g**3)
     return np.sqrt(beta/reference) - 1, p
@@ -66,6 +71,8 @@ def test_b1_column_is_exact_through_pull_in(r):
     errors = (np.max(np.abs(p.electric_potential[1:]/volts[1:] - 1)), np.max(np.abs(p.charge_per_depth[1:]/charge[1:] - 1)),
               p.pull_in_electric_potential/np.sqrt(-best.fun*2*M*g*g/epsilon_0) - 1, x[i] - best.x)
     print("B1", r, errors, x[i])
+    force = 0.5*epsilon_0*(p.electric_potential[1:]/(g*(1 - x[1:])))**2*g           # upwards, on a width of g
+    assert np.max(np.abs(p.reaction_force_per_depth[1:]/force[:, None] - [0.0, 1.0])) <= 1e-9
     assert errors[0] <= 1e-9 and errors[1] <= 1e-9 and abs(errors[2]) <= 1e-9 and abs(errors[3]) <= 1e-6
     assert abs(x[-1] - 0.8) <= 1e-12 and x[0] == 0.0
     assert not np.any(p.stable[i:])
@@ -167,8 +174,9 @@ def test_b4_equations_follow_from_one_potential():
 
 def test_b5_pull_in_is_the_zero_of_the_stiffness():
     m, conditions = graded_beam(0.05, 0.05/3, 1)
-    volts = [electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.48, arc_step=ds,
-                                             **conditions).pull_in_electric_potential for ds in (0.05, 0.031)]
+    volts = [beam_ratio(graded_beam, CLAMPED, 20, 1)[1].pull_in_electric_potential,        # arc step 0.05
+             electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=NU, maximum_travel=0.42, arc_step=0.031,
+                                             **conditions).pull_in_electric_potential]
     model = small_model()
     states, i, _reason, _ = actuation._trace(model, stop_beta=None, stop_travel=0.48, targets=[], step=0.05)
     before = states[i - 1]
@@ -257,13 +265,20 @@ def test_stability_is_the_absence_of_negative_modes(r, cells, width):
     """Regression (independent review): with many ripples the negative eigenvalues move away from zero, and looking at
     the three nearest zero called such states stable."""
     m, material, model = ripple_model(r, cells, width)
-    p = electrostatic_actuation_path_2d(m, maximum_travel=0.5, **material)
+    p, _raised = shared_path(column, 1e-3/r, 1e-3, width*1e-3, cells, maximum_travel=0.5)
     count = negative_modes(p, model)
     print("modes", r, cells, width, count.tolist(), p.stable.astype(int).tolist())
     located = {p.pull_in_index, getattr(p, "stability_limit_index", p.pull_in_index)}      # an eigenvalue is zero there
     for k in range(len(count)):
-        if k not in located:
-            assert p.stable[k] == (count[k] == 0)
+        if k not in located:                                   # of all motions of the mesh: its own diagnostic
+            assert (p.unstable_modes[k] == 0) == (count[k] == 0)
+            assert not p.stable[k] or p.resolved_unstable_modes[k] == 0
+            assert p.resolved_unstable_modes[k] <= p.unstable_modes[k]
+    # a state is unstable for a reason that the result shows, and stable only without one
+    falling = np.append(False, np.diff(p.electric_potential) < 0)
+    reason = (p.resolved_unstable_modes > 0) | (p.short_wave_stiffness <= 0) | falling
+    reason[list(located - {None})] = True
+    assert np.array_equal(p.stable, ~reason)
 
 
 @pytest.mark.parametrize("arc_step", [0.05, pytest.param(0.02, marks=pytest.mark.slow)])
@@ -274,9 +289,11 @@ def test_ripples_within_the_last_step_before_pull_in_are_found(arc_step):
     with pytest.warns(RuntimeWarning, match="below the voltage maximum"):
         p = electrostatic_actuation_path_2d(m, maximum_travel=0.4, arc_step=arc_step, **material)
     ratio = p.stability_limit_electric_potential/p.pull_in_electric_potential
-    print("last step", ratio)
+    on_mesh = p.mesh_stability_limit_electric_potential/p.pull_in_electric_potential
+    print("last step", ratio, on_mesh)
     assert p.stability_limit_index < p.pull_in_index and p.unstable_modes[p.pull_in_index] > 1
-    assert ratio == pytest.approx(0.9991433, abs=1e-6)
+    assert on_mesh == pytest.approx(0.9991433, abs=1e-6)
+    assert ratio == pytest.approx(0.99913551, abs=2e-5) and p.stability_limit_reason == "resolved_motions"   # per wavelength
 
 
 def test_negative_modes_are_also_counted_inside_the_solid():
@@ -314,14 +331,15 @@ def test_unstable_states_before_the_maximum_are_refused(cells, width, fraction):
 
 def test_the_stability_limit_is_reported_below_the_voltage_maximum():
     m, material, model = ripple_model(1.0, 8, 4)
-    with pytest.warns(RuntimeWarning, match="loses its stability .* below the voltage maximum"):
-        p = electrostatic_actuation_path_2d(m, maximum_travel=0.45, **material)
+    p, raised = shared_path(column, 1e-3, 1e-3, 4e-3, 8, maximum_travel=0.5)
+    assert len(raised) == 1 and "loses its stability" in raised[0] and "below the voltage maximum" in raised[0]
     limit, top = p.stability_limit_electric_potential, p.pull_in_electric_potential
-    k = p.stability_limit_index
-    print("stability limit", limit/top, "travel", p.travel[k], p.unstable_modes.tolist())
-    assert top == pytest.approx(MAXIMUM_G_EQUALS_H, rel=1e-9) and 0.88 < limit/top < 0.94
-    assert np.all(p.stable[:k]) and not np.any(p.stable[k:]) and np.all(p.unstable_modes[k + 1:] > 0)
-    assert abs(p.stiffness_eigenvalue[k]) <= 1e-4 and p.stiffness_eigenvalue[k + 1] < 0
+    k, on_mesh = p.stability_limit_index, p.mesh_stability_limit_electric_potential
+    print("stability limit", limit/top, "travel", p.travel[k], "on this mesh", on_mesh/top, p.unstable_modes.tolist())
+    assert top == pytest.approx(MAXIMUM_G_EQUALS_H, rel=1e-9) and 0.88 < on_mesh/top < 0.94
+    assert limit/top == pytest.approx(SHORT_WAVES[1.0], abs=2e-6) and p.stability_limit_reason == "short_waves"
+    assert np.all(p.stable[:k]) and not np.any(p.stable[k:]) and p.unstable_modes[-1] > 0
+    assert 0 < p.short_wave_stiffness[k] <= 1e-5 and p.short_wave_stiffness[k + 1] < 0
     near = solve_electrostatic_actuation_2d(m, electric_potential=limit*(1 - 1e-5), **material)
     assert np.all(near.stable)
     with pytest.raises(PullInError, match="above the stability limit"):
@@ -356,8 +374,11 @@ def test_b8_unconverged_states_are_never_returned(monkeypatch):
 def test_b9_units(scale):
     curves = []
     for s, modulus in ((1.0, E), (scale, 1.0), (scale, 1e12)):
-        m, conditions = graded_beam(0.05, 0.05/3, 1, scale=s)
-        p = electrostatic_actuation_path_2d(m, youngs_modulus=modulus, poisson_ratio=NU, maximum_travel=0.48, **conditions)
+        if s == 1.0:
+            p = beam_ratio(graded_beam, CLAMPED, 20, 1)[1]
+        else:
+            m, conditions = graded_beam(0.05, 0.05/3, 1, scale=s)
+            p = electrostatic_actuation_path_2d(m, youngs_modulus=modulus, poisson_ratio=NU, maximum_travel=0.42, **conditions)
         curves.append((p.pull_in_index, np.asarray(p.travel), np.asarray(p.electric_potential)/(s*np.sqrt(modulus)),
                        np.asarray(p.charge_per_depth)/(s*np.sqrt(modulus))))
     for c in curves[1:]:
@@ -378,6 +399,20 @@ def test_b11_no_pull_in_is_reported_as_none():
     assert short.pull_in_index is None and short.travel[-1] == pytest.approx(0.2, rel=1e-12)
 
 
+def test_a_maximum_just_past_the_end_of_the_curve_is_its_last_state():
+    """Found in the step that passes maximum_travel, the maximum is kept after the state at maximum_travel, not before it."""
+    m, conditions = column(1e-2, 1e-3, width=1e-3)
+    material = dict(youngs_modulus=E, poisson_ratio=NU, **conditions)
+    whole = electrostatic_actuation_path_2d(m, **material)
+    top = float(whole.travel[whole.pull_in_index])
+    r = electrostatic_actuation_path_2d(m, maximum_travel=0.999*top, **material)
+    assert np.all(np.diff(r.travel) > 0) and np.all(np.diff(r.electric_potential) > 0)
+    assert r.pull_in_index == r.stability_limit_index == len(r.travel) - 1
+    assert r.travel[-2] == pytest.approx(0.999*top, rel=1e-9)
+    assert r.stability_limit_electric_potential == pytest.approx(whole.stability_limit_electric_potential, rel=1e-12)
+    assert np.all(r.stable[:-1]) and not r.stable[-1]
+
+
 def test_inputs_are_checked():
     m, conditions = column(1e-2, 1e-3, width=1e-3)
     good = dict(youngs_modulus=E, poisson_ratio=NU, electric_potential=1.0, **conditions)
@@ -394,3 +429,163 @@ def test_inputs_are_checked():
             solve_electrostatic_actuation_2d(m, **{**good, **change})
     with pytest.raises(TypeError):
         solve_electrostatic_actuation_2d(m, **{**good, "youngs_modulus": "1e6"})
+
+
+@pytest.mark.parametrize("ratio", sorted(SHORT_WAVES))
+@pytest.mark.parametrize("turn", [0.0, np.pi/6])
+def test_short_waves_at_a_point_against_the_equation_per_wavenumber(ratio, turn):
+    """R1: from the local strain and field alone, in any orientation."""
+    from scipy.optimize import brentq
+    lam, mu = NU/((1 + NU)*(1 - 2*NU)), 0.5/(1 + NU)
+    c, s = np.cos(turn), np.sin(turn)
+    R = np.array([[c, -s], [s, c]])
+
+    def pressure(x):
+        return (1 + ratio*x)*(lam + 2*mu)*((1 + ratio*x)**2 - 1)/2
+
+    def stiffness(x):
+        F = (R @ np.diag([1.0, 1 + ratio*x]) @ R.T)[None]
+        A = actuation._derivative(lambda q: actuation._solid_stress(q, lam, mu), F.reshape(-1, 4).T)
+        return waves.short_wave_stiffness(A.transpose(2, 0, 1).reshape(-1, 2, 2, 2, 2), F, np.array([pressure(x)]),
+                                          R[:, 0][None], R[:, 1][None])[0]
+    squared = lambda x: (1 - x)**2*pressure(x)                                # noqa: E731
+    top = minimize_scalar(lambda x: -squared(x), bounds=(0.1, 0.9), method="bounded", options={"xatol": 1e-12}).x
+    x = brentq(stiffness, 1e-3, top, xtol=1e-14)
+    assert np.sqrt(squared(x)/squared(top)) == pytest.approx(SHORT_WAVES[ratio], rel=1e-6)
+
+
+@pytest.mark.filterwarnings("ignore:the solid loses its stability")
+def test_the_limit_does_not_rest_on_the_shortest_motions_of_the_mesh():
+    """R2, R5, R7, R10: the limit is that of the equation on an uneven mesh, whose own motions miss it."""
+    ratios = []
+    for scale in (1.0, 1e-6):
+        p, _raised = shared_path(uneven_layer, scale, maximum_travel=0.3)
+        top = MAXIMUM_G_EQUALS_H*scale
+        ratios.append((p.stability_limit_electric_potential/top, p.mesh_stability_limit_electric_potential/top))
+    print("uneven mesh", ratios)
+    assert ratios[0][0] == pytest.approx(SHORT_WAVES[1.0], abs=2e-6) and p.surface_edges_near_corners == 0
+    assert ratios[0][1] < SHORT_WAVES[1.0] - 0.02                               # single elements give way far too early
+    assert ratios[1] == pytest.approx(ratios[0], rel=1e-6)                     # located to 1e-6 of the gap
+
+
+def test_points_near_a_corner_are_left_out_of_the_short_waves():
+    m, conditions = cantilever(0.05, 0.05/3, 1)
+    model = actuation._Model(m, youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid",
+                             gap_region="gap", mesh_stiffness="area", **{"sliding_boundary": (), **conditions})
+    assert int(np.sum(model.surface_points.left_out)) == 8                     # two edges on each side of two corners
+    assert 0 < model.surface_points.count < 2*len(model.surface_points.left_out)
+
+
+def test_resolution_counts_the_elements_on_both_sides_of_the_surface():
+    """A fine surface next to long elements in the gap resolves no shorter waves than those elements do."""
+    from electrostatic_actuation_cases import tensor
+    kept = []
+    for ny in (1, 8):
+        side = lambda x, y: (x < 1e-9) | (x > 2 - 1e-9)                        # noqa: E731
+        m = tensor(np.linspace(0, 2, 17), np.concatenate([np.linspace(-1, 0, ny + 1), np.linspace(0, 1, 9)[1:]]),
+                   lambda x, y: (y < 0).astype(int),
+                   {"sides": (side, True), "walls": (side, False), "top": (lambda x, y: y > 1 - 1e-9, True),
+                    "ground": (lambda x, y: y < 1e-9 - 1, False)})
+        model = actuation._Model(m, youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid",
+                                 gap_region="gap", mesh_stiffness="area", ground=m.boundary["ground"],
+                                 prescribed_displacement={"sides": (0, None), "top": (0, 0)}, sliding_boundary="walls")
+        assert model.surface_element_size == pytest.approx(np.hypot(1/ny, 1/8), rel=1e-12)
+        kept.append(model.resolved.shape[1])
+    # u = sin(m pi x/2) for m >= 1 and v = cos(m pi x/2) for m >= 0, wavelengths 4/m of at least twice that edge (less 1 %)
+    assert kept == [1 + 2*int(np.sqrt(1.02)*2/np.hypot(1/ny, 1/8)) for ny in (1, 8)]
+
+
+@pytest.mark.parametrize("post, n, volts", [(1.0, 1, 2.6805e9), (0.5, 2, 1.0624e9), (1.5, 1, 4.2204e9)])
+def test_g1_g2_a_tilt_is_a_motion_of_the_solid_and_not_an_error_of_the_mesh(post, n, volts):
+    """The limit had been the voltage maximum, up to 1.9 times too high. ``volts``: a slice of the same plate in the 3D engine, which counts all
+    motions, on a mesh of its own."""
+    mesh, conditions = plate_on_a_post(n=n, post=post)
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    limit = p.stability_limit_electric_potential
+    print("G1", post, n, limit, limit/volts - 1)
+    assert limit == pytest.approx(p.mesh_stability_limit_electric_potential, rel=1e-6) and limit == pytest.approx(volts, rel=0.025)
+    assert p.stability_limit_reason == "resolved_motions" and p.symmetry_note is None
+    with pytest.raises(PullInError, match="such as a tilt"):
+        solve_electrostatic_actuation_2d(mesh, electric_potential=1.1*limit, **conditions)
+
+
+@pytest.mark.parametrize("air", [2, 5, 10, 20, 30, 60])
+def test_j1_a_tilt_beside_one_long_air_cell_is_counted_where_it_is_first_lost(air):
+    """Review AT-1: at the next state of the curve its unresolved share had grown past the bound, and it was called stable."""
+    mesh, conditions = plate_beside_long_cells(air)
+    p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    limit = p.stability_limit_electric_potential
+    assert limit == pytest.approx(p.mesh_stability_limit_electric_potential, rel=1e-6) and p.unjudged_motion_electric_potential is None
+    for volts in (1.01*limit, 1.3*limit):
+        with pytest.raises(PullInError):
+            solve_electrostatic_actuation_2d(mesh, electric_potential=volts, **conditions)
+
+
+def test_j4_a_tilt_that_the_mesh_cannot_judge_is_warned_of():
+    import warnings
+    mesh, conditions = plate_beside_long_cells(30, overhang=(6,))
+    with pytest.warns(UnjudgedMotionWarning, match="States above that voltage are called stable"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    lost = p.unjudged_motion_electric_potential
+    assert p.stability_limit_index is None and lost == p.mesh_stability_limit_electric_potential
+    for volts in (1.3*lost, 1.75*lost):                                    # its share grows with the voltage, to 0.9 here
+        with pytest.warns(UnjudgedMotionWarning, match="may be a tilt of the solid"):
+            r = solve_electrostatic_actuation_2d(mesh, electric_potential=volts, **conditions)
+        assert r.stable[0] and r.unjudged_motion_electric_potential == pytest.approx(lost, rel=1e-4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert solve_electrostatic_actuation_2d(mesh, electric_potential=0.9*lost, **conditions).stable[0]
+    with pytest.raises(ValueError, match="too poorly to judge"):
+        solve_electrostatic_actuation_modes_2d(mesh, mass_density=2330.0, electric_potential=1.3*lost, **conditions)
+
+
+def test_h3_a_comb_finger_moves_sideways():
+    """Far below the voltage maximum of the finger kept in the middle. Closed form: a rigid bar on a cantilever, pulled by both walls."""
+    from scipy.linalg import eigh
+    mesh, conditions = comb_finger()
+    neck, bar, bending = 6.0, 11.0, 1.6e11/(1 - 0.22**2)/12
+    K = bending/neck**3*np.array([[12, -6*neck], [-6*neck, 4*neck**2]])
+    spread = np.array([[bar, bar**2/2], [bar**2/2, bar**3/3]])                               # of the deflection y + theta s along the bar
+    rigid = np.sqrt(eigh(K, spread, eigvals_only=True)[0]/(2*epsilon_0))
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.1, **conditions)
+    assert p.stability_limit_electric_potential == pytest.approx(rigid, rel=0.1) and p.stability_limit_reason == "resolved_motions"
+
+
+def test_h3_the_weaker_of_two_plates_sets_the_limit():
+    mesh, conditions = two_plates()
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.2, **conditions)
+    assert p.stability_limit_electric_potential == pytest.approx(1.0552e9, rel=0.04)          # a slice in the 3D engine
+
+
+def test_g3_a_plane_of_symmetry_hides_the_tilt_and_the_result_says_so():
+    mesh, conditions = plate_on_a_post(half=True)
+    p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, **conditions)
+    assert p.stability_limit_reason == "pull_in" and p.pull_in_electric_potential > 5e9
+    assert "stable within the symmetry" in p.symmetry_note and "tilting" in p.symmetry_note
+    # the plane of symmetry given by the support alone (independent review)
+    r = solve_electrostatic_actuation_2d(mesh, electric_potential=4e9, **{**conditions, "sliding_boundary": ()})
+    assert r.stable[0] and r.symmetry_note == p.symmetry_note
+    held = {**conditions["prescribed_displacement"], "cut": (0, 0)}                          # held in both: no plane of symmetry
+    r = solve_electrostatic_actuation_2d(mesh, electric_potential=1e9, **{**conditions, "sliding_boundary": (), "prescribed_displacement": held})
+    assert r.symmetry_note is None
+
+
+def test_parts_of_different_size_are_resolved_each_by_its_own_elements():
+    """Independent review: one longest edge for the whole surface called every motion of a small beam unresolved when a big one stood
+    beside it."""
+    from electrostatic_actuation_cases import beside, clamped_beam
+    small = clamped_beam(0.001, 0.001, 24, L=0.1)
+    m, conditions = beside(clamped_beam(0.3, 0.1, 8), small)
+    options = dict(youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid", gap_region="gap",
+                   mesh_stiffness="area", sliding_boundary=())
+    both, alone = actuation._Model(m, **conditions, **options), actuation._Model(small[0], **small[1], **options)
+    ids = both.free[both.surface_free]
+    x = both.points[ids % both.n, 0]*both.L
+    bend = np.where((ids >= both.n) & (x > 1.5), np.sin(np.pi*(x - 2.0)/0.1)**2, 0.0)       # the small beam's first bending
+    rough = bend - both.resolved @ (both.resolved.T @ bend)
+    assert np.sum(rough**2) <= 1e-3*np.sum(bend**2)
+    on_small = np.sum(both.resolved[x > 1.5]**2)                                # the number of motions that live there
+    assert on_small == pytest.approx(alone.resolved.shape[1], abs=1e-6)

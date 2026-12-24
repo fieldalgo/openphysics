@@ -29,8 +29,8 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import FACTOR as _FLOOR_FACTOR
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
-__all__ = ["ExponentialGardner", "RichardsConvergenceError", "RichardsResult", "SteadyRichardsResult",
-           "VanGenuchtenMualem", "solve_richards", "solve_steady_richards"]
+__all__ = ["AtmosphericBoundary", "ExponentialGardner", "RichardsConvergenceError", "RichardsResult",
+           "SteadyRichardsResult", "VanGenuchtenMualem", "solve_richards", "solve_steady_richards"]
 
 _MODULE = "galerkin.richards"
 _EPS = np.finfo(float).eps
@@ -42,8 +42,9 @@ class RichardsConvergenceError(ValueError):
     """A solve that did not converge: a transient step that still fails after step_halvings halvings
     (``solve_richards``), or a continuation step of ``solve_steady_richards`` with no converged solution. The message
     names the time or the continuation step and the last reason (iterations, head update and relative residual, or
-    the seepage passes). Also raised when an outward flux drives its edges below EVAPORATION_HEAD_LIMIT (the soil
-    cannot supply it). A ValueError, so callers that catch the engine's refusals still catch it."""
+    the passes of the seepage and atmospheric nodes). Also raised when an outward inward_volumetric_flux drives its
+    edges below EVAPORATION_HEAD_LIMIT (the soil cannot supply it). A ValueError, so callers that catch the engine's
+    refusals still catch it."""
 
 
 # -- soils -------------------------------------------------------------------------------------------------------
@@ -324,6 +325,20 @@ class RichardsResult(ResultSurface):
     the infiltration's error (amendment 3, 15.8 and 15.10). The outward rate of a flux tag at index n is its mean over the step
     (14.2). At a node shared by a seepage tag and a prescribed-head tag, the head tag takes the node's whole reaction:
     the split between the two is mesh dependent and only their total is accurate (14.3).
+
+    Atmospheric tags (index 0 is 0; a substepped interval the dt-weighted mean): potential_inflow_rate_per_depth
+    {tag: (S+1,) m^2/s}, the step mean of the potential over the tag's edges; runoff_rate_per_depth, the sum of -R_i
+    over its ponded nodes; unmet_evaporation_rate_per_depth, the sum of R_i over its limited nodes held at h_crit and of
+    -b_i over its dry limited nodes (a node shared by two atmospheric tags shares equally); their
+    outward_flow_rate_per_depth is -(potential - runoff + unmet), the water that crosses the soil boundary;
+    cumulative_runoff_per_depth {tag: (S+1,) m^2}; atmospheric_nodes {tag: (n,)} (the tag's nodes but its
+    prescribed-head nodes) and atmospheric_state {tag: (S+1, n) int8}, 0 flux, 1 ponded, -1 limited (0 while a water
+    level holds the node). A limited node is held at h_crit while that takes no more than the potential and no water
+    into the soil (0 <= R_i <= -b_i); where the soil there is drier than h_crit and holding it would take water in
+    (R_i > -b_i), the node is dry: free, without flux, the whole potential unmet, until its head rises above h_crit.
+    Water-level tags: seepage_outflow_rate_per_depth {tag: (S+1,) m^2/s}, the part of the tag's outward rate through
+    its active seepage nodes; water_level_nodes {tag: (n,)} and water_level_held {tag: (S+1, n) bool}; their seepage
+    nodes are in seepage_nodes and seepage_active.
     """
     time: np.ndarray
     pressure_head: np.ndarray
@@ -345,6 +360,15 @@ class RichardsResult(ResultSurface):
     front_resolution: float
     front_conductivity_ratio: float
     warnings: tuple
+    potential_inflow_rate_per_depth: Mapping
+    runoff_rate_per_depth: Mapping
+    unmet_evaporation_rate_per_depth: Mapping
+    cumulative_runoff_per_depth: Mapping
+    atmospheric_nodes: Mapping
+    atmospheric_state: Mapping
+    seepage_outflow_rate_per_depth: Mapping
+    water_level_nodes: Mapping
+    water_level_held: Mapping
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -354,14 +378,16 @@ class RichardsResult(ResultSurface):
                               "cumulative_inflow_per_depth": "m^2", "stored_water_per_depth": "m^2",
                               "mass_balance_residual": "1", "mass_balance_step_residual": "1",
                               "max_flux_tag_head": "m", "infiltration_head": "m", "front_resolution": "1",
-                              "front_conductivity_ratio": "1"})
+                              "front_conductivity_ratio": "1", "potential_inflow_rate_per_depth": "m^2/s",
+                              "runoff_rate_per_depth": "m^2/s", "unmet_evaporation_rate_per_depth": "m^2/s",
+                              "cumulative_runoff_per_depth": "m^2", "seepage_outflow_rate_per_depth": "m^2/s"})
 
 
 @dataclass(frozen=True)
 class SteadyRichardsResult(ResultSurface):
     """A steady variably saturated flow, per metre of depth. Arrays are read-only.
 
-    The fields of RichardsResult without the time axis (no inflows, balances or substeps), with
+    The fields of RichardsResult without the time axis (no inflows, balances, substeps or cumulative runoff), with
     balance_residual = (sum of the tag rates) / (sum of their absolute values) and iterations, the Newton
     iterations of all continuation steps and seepage passes; infiltration_head is a float per tag (NaN without an
     upward-facing infiltrating edge), and warnings follow the rules of RichardsResult.
@@ -382,6 +408,14 @@ class SteadyRichardsResult(ResultSurface):
     front_resolution: float
     front_conductivity_ratio: float
     warnings: tuple
+    potential_inflow_rate_per_depth: Mapping
+    runoff_rate_per_depth: Mapping
+    unmet_evaporation_rate_per_depth: Mapping
+    atmospheric_nodes: Mapping
+    atmospheric_state: Mapping
+    seepage_outflow_rate_per_depth: Mapping
+    water_level_nodes: Mapping
+    water_level_held: Mapping
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -389,7 +423,9 @@ class SteadyRichardsResult(ResultSurface):
     UNITS = MappingProxyType({"pressure_head": "m", "water_content": "1", "saturation": "1", "darcy_flux": "m/s",
                               "outward_flow_rate_per_depth": "m^2/s", "stored_water_per_depth": "m^2",
                               "balance_residual": "1", "max_flux_tag_head": "m", "infiltration_head": "m",
-                              "front_resolution": "1", "front_conductivity_ratio": "1"})
+                              "front_resolution": "1", "front_conductivity_ratio": "1",
+                              "potential_inflow_rate_per_depth": "m^2/s", "runoff_rate_per_depth": "m^2/s",
+                              "unmet_evaporation_rate_per_depth": "m^2/s", "seepage_outflow_rate_per_depth": "m^2/s"})
 
 
 # -- inputs ------------------------------------------------------------------------------------------------------
@@ -428,6 +464,19 @@ PONDING_FACTOR = 10.0
 #: m, the most negative head an outward flux may drive its edges to (amendment 3, 15.3; an interim refusal until a
 #: switching atmospheric boundary exists): below it the soil cannot supply the forced evaporation
 EVAPORATION_HEAD_LIMIT = -150.0
+#: m, the default critical_pressure_head of an AtmosphericBoundary (the registration's document value, 2.2; by the
+#: Kelvin relation a relative humidity of about 0.989 at 20 degC)
+CRITICAL_PRESSURE_HEAD = -150.0
+#: m, the lowest critical_pressure_head accepted
+CRITICAL_PRESSURE_HEAD_MINIMUM = -1e4
+#: m, the largest ponding_pressure_head accepted: a head limit, not a stored depth (no surface storage)
+PONDING_PRESSURE_HEAD_MAXIMUM = 0.1
+#: a water-level node is held when its elevation is at most the level plus this fraction of the larger of the mesh's
+#: height range and its largest |coordinate| (amendment 1, 16.5: rounding of rotated coordinates must not move a node
+#: at the level between the held and the seepage sets)
+WATER_LEVEL_TOLERANCE = 1e-12
+#: the states of an atmospheric node (atmospheric_state)
+FLUX_STATE, PONDED_STATE, LIMITED_STATE = 0, 1, -1
 #: the balance residuals' scale is at least this fraction of the largest stored water of the run (review 4, post
 #: hoc): a body at rest moves no water, and its round-off over a round-off scale read as -1
 BALANCE_SCALE_FLOOR = 1e-6
@@ -435,15 +484,17 @@ BALANCE_SCALE_FLOOR = 1e-6
 CLOSED_FULL_FRACTION = 0.99
 
 
-def _flux_mean(value, transient):
+def _flux_mean(value, transient, name="inward_volumetric_flux"):
     """mean(points, normals, t) -> (Q,): the inward flux of a step, ``t`` its (t0, t1) or None when steady.
 
     Transient, the mean over the step (1/dt) int q dt (amendment 2, 14.2): exact through the flux object's
     ``integral(points, outward_normals, t0, t1)`` when it has one; else, for a callback (points, normals, t), by
     3-point Gauss-Legendre in time on the step. A constant or a callback (points, normals) does not depend on t and
     is taken as it is."""
-    name = "inward_volumetric_flux"
     integral = getattr(value, "integral", None)
+    if not transient and callable(integral) and not callable(value):
+        raise ValueError(f"{name}: a steady solve takes a constant or a callback (points, outward_normals) without t; "
+                         "an object with only integral(points, outward_normals, t0, t1) is a time-dependent flux")
     if transient and callable(integral):
         pc.numpy_only(value, name, _MODULE)
 
@@ -469,6 +520,95 @@ def _flux_mean(value, transient):
             out = out + w * fn(points, normals, t0 + x * dt)
         return out
     return gauss
+
+
+@dataclass(frozen=True, kw_only=True)
+class AtmosphericBoundary:
+    """The data of one atmospheric_boundary tag: a potential flux that the soil takes or gives while it can, with a
+    ponding and a critical pressure head (the registration of the atmospheric boundary, 2.1).
+
+    potential_inward_volumetric_flux: m/s, positive into the body (rain), negative out of it (evaporation), in the
+        forms of inward_volumetric_flux: a constant, a callback (points, outward_normals[, t]) or an object with
+        integral(points, outward_normals, t0, t1) (transient only); each step takes its step mean (14.2).
+    critical_pressure_head: m, -1e4 <= h_crit < 0; None is CRITICAL_PRESSURE_HEAD (-150 m). Where the potential
+        takes water out, a node that would fall below it is held at it (limited) and the demand it cannot meet is
+        reported as unmet evaporation.
+    ponding_pressure_head: m, 0 <= h_pond <= 0.1; None is 0. A node that would rise above it is held at it (ponded)
+        and the water that does not enter is reported as runoff. It is a head limit: water above the surface is not
+        stored and runoff is not routed (no run-on).
+    """
+    potential_inward_volumetric_flux: object
+    critical_pressure_head: object = None
+    ponding_pressure_head: object = None
+
+    def __post_init__(self):
+        q = self.potential_inward_volumetric_flux
+        refuse_text("potential_inward_volumetric_flux", q)
+        pc.numpy_only(q, "potential_inward_volumetric_flux", _MODULE)
+        if not callable(q) and not callable(getattr(q, "integral", None)):
+            if isinstance(q, (bool, np.bool_)) or not isinstance(q, (int, float, np.integer, np.floating)) \
+                    or not math.isfinite(float(q)):
+                raise ValueError("potential_inward_volumetric_flux must be a finite number (m/s), a callback "
+                                 "(points, outward_normals[, t]) or an object with integral(points, outward_normals, "
+                                 "t0, t1)")
+            object.__setattr__(self, "potential_inward_volumetric_flux", float(q))
+        crit, pond = self.critical_pressure_head, self.ponding_pressure_head
+        for name, value in (("critical_pressure_head", crit), ("ponding_pressure_head", pond)):
+            refuse_text(name, value)
+            pc.numpy_only(value, name, _MODULE)
+        crit = CRITICAL_PRESSURE_HEAD if crit is None else finite_scalar(crit, "critical_pressure_head")
+        pond = 0.0 if pond is None else finite_scalar(pond, "ponding_pressure_head")
+        if not 0.0 <= pond <= PONDING_PRESSURE_HEAD_MAXIMUM:
+            raise ValueError(f"ponding_pressure_head {pond!r} m must be in [0, {PONDING_PRESSURE_HEAD_MAXIMUM:g}] "
+                             "m: it is a head limit of the surface, not a stored depth (water above the surface is not "
+                             "stored)")
+        if not CRITICAL_PRESSURE_HEAD_MINIMUM <= crit < 0.0:
+            raise ValueError(f"critical_pressure_head {crit!r} m must be in [{CRITICAL_PRESSURE_HEAD_MINIMUM:g}, 0) m")
+        if not crit < pond:
+            raise ValueError(f"critical_pressure_head {crit!r} m must be below ponding_pressure_head {pond!r} m")
+        object.__setattr__(self, "critical_pressure_head", float(crit))
+        object.__setattr__(self, "ponding_pressure_head", float(pond))
+
+
+def _atmospheric(value):
+    """{tag: AtmosphericBoundary} of the atmospheric_boundary argument."""
+    out = _mapping(value, "atmospheric_boundary")
+    for tag, item in out.items():
+        if not isinstance(item, AtmosphericBoundary):
+            raise TypeError(f"atmospheric_boundary tag {tag!r}: give a galerkin.richards.AtmosphericBoundary, not "
+                            f"{type(item).__name__}")
+    return out
+
+
+def _water_levels(value, transient):
+    """{tag: level(t) -> float m} of the water_level_elevation argument: a constant, or (transient) a callback (t)."""
+    out = {}
+    for tag, item in _mapping(value, "water_level_elevation").items():
+        pc.numpy_only(item, "water_level_elevation", _MODULE)
+        if callable(item):
+            if not transient:
+                raise ValueError(f"water_level_elevation tag {tag!r}: a steady solve takes a constant level (m), not "
+                                 "a callback of time")
+            if _required_positionals(item) != 1:
+                raise ValueError("a water_level_elevation callback must take 1 positional parameter (t)")
+
+            def level(t, fn=item, tag=tag):
+                raw = fn(float(t))
+                pc.numpy_only(raw, "water_level_elevation", _MODULE)
+                a = np.asarray(raw)
+                if isinstance(raw, (bool, np.bool_)) or a.shape != () or a.dtype.kind not in "iuf" \
+                        or not np.isfinite(a):
+                    raise ValueError(f"water_level_elevation tag {tag!r}: the callback must return a finite scalar "
+                                     f"(m), got {raw!r} at t = {float(t)!r} s")
+                return float(a)
+            out[tag] = level
+            continue
+        if isinstance(item, (bool, np.bool_)) or not isinstance(item, (int, float, np.integer, np.floating)) \
+                or not math.isfinite(float(item)):
+            raise ValueError(f"water_level_elevation tag {tag!r}: a level is a finite elevation (m) or, transient, a "
+                             "callback (t)")
+        out[tag] = (lambda t, v=float(item): v)
+    return out
 
 
 def _mapping(value, name):
@@ -564,7 +704,10 @@ def _not_offered(element_order, time_integration):
 class _Problem:
     """Geometry, soils and boundary data of one mesh; the residual and its matrices."""
 
-    def __init__(self, mesh, soil, gravity, prescribed, flux, drainage, seepage, storage, mass, transient):
+    def __init__(self, mesh, soil, gravity, prescribed, flux, drainage, seepage, storage, mass, transient,
+                 atmospheric=None, levels=None):
+        atmospheric = {} if atmospheric is None else atmospheric
+        levels = {} if levels is None else levels
         self.mesh = mesh
         self.nodes = np.asarray(mesh.nodes, dtype=float)
         self.tris = np.asarray(mesh.triangles, dtype=int)
@@ -586,7 +729,8 @@ class _Problem:
         boundary = pc.Boundary(mesh, scalar.space)
         kinds = {}
         for kind, tags in (("prescribed_pressure_head", list(prescribed)), ("inward_volumetric_flux", list(flux)),
-                           ("free_drainage", drainage), ("seepage_face", seepage)):
+                           ("free_drainage", drainage), ("seepage_face", seepage),
+                           ("atmospheric_boundary", list(atmospheric)), ("water_level_elevation", list(levels))):
             for tag in tags:
                 if tag in kinds:
                     raise ValueError(f"tag {tag!r} is under both {kinds[tag]} and {kind}; a tag takes one kind")
@@ -602,6 +746,14 @@ class _Problem:
         refuse_shared_edges(edges_of, "free_drainage", drains, [("seepage_face", seeps),
                                                                 ("prescribed_pressure_head", heads)])
         refuse_shared_edges(edges_of, "seepage_face", seeps, [("prescribed_pressure_head", heads)])
+        atms, lvls = tuple(atmospheric), tuple(levels)
+        if atms:            # the registration's 2.5: an atmospheric tag shares no edge with any other condition
+            refuse_shared_edges(edges_of, "atmospheric_boundary", atms, [
+                ("prescribed_pressure_head", heads), ("inward_volumetric_flux", fluxes), ("free_drainage", drains),
+                ("seepage_face", seeps), ("water_level_elevation", lvls)])
+        if lvls:            # a water level follows the rules of 14.5 for a head
+            refuse_shared_edges(edges_of, "water_level_elevation", lvls, [
+                ("inward_volumetric_flux", fluxes), ("free_drainage", drains), ("seepage_face", seeps)])
         self.head_rows = pc.Rows()
         for tag, value in prescribed.items():
             fn = _sampler(value, "prescribed_pressure_head", "value", transient)
@@ -633,15 +785,66 @@ class _Problem:
             ia = np.argmax(tri == edges[:, :1], axis=1)
             ib = np.argmax(tri == edges[:, 1:], axis=1)
             self.drainage[tag] = (edges, gn * length, owner, ia, ib)
+        # atmospheric tags (the registration's 2.1, 2.5): their potential is a flux load of its own (no ponding
+        # warning, no interim evaporation refusal); their nodes, minus the prescribed-head nodes, switch state
+        self.atmospheric = {}
+        atm_tags_of, limits = {}, {}
+        for tag, item in atmospheric.items():
+            fn = _flux_mean(item.potential_inward_volumetric_flux, transient, "potential_inward_volumetric_flux")
+            points, weights, normals, dofs = boundary.edge_rule(tag, "atmospheric_boundary")
+            nodes = np.unique(dofs[:, :2])
+            self.atmospheric[tag] = (fn, points, weights, normals, dofs[:, :2], shapes, nodes)
+            pair = (item.critical_pressure_head, item.ponding_pressure_head)
+            for n in nodes.tolist():
+                if n in self.head_rows.entries:
+                    continue
+                if n in limits and limits[n][0] != pair:
+                    raise ValueError(f"atmospheric_boundary tags {limits[n][1]!r} and {tag!r} meet at node {n} with "
+                                     f"different limits (critical_pressure_head, ponding_pressure_head) {limits[n][0]} "
+                                     f"and {pair}; the limits must be equal at a shared node")
+                limits.setdefault(n, (pair, tag))
+                atm_tags_of.setdefault(n, []).append(tag)
+        self.atm = np.array(sorted(atm_tags_of), dtype=int)
+        self.atm_tags_of = atm_tags_of
+        self.hcrit = np.array([limits[n][0][0] for n in self.atm.tolist()], dtype=float)
+        self.hpond = np.array([limits[n][0][1] for n in self.atm.tolist()], dtype=float)
+        self.atmospheric_nodes = {tag: np.array([n for n in v[6].tolist() if n in atm_tags_of], dtype=int)
+                                  for tag, v in self.atmospheric.items()}
         self.seepage_tags = list(seepage)
         self.seepage_nodes = {}
         seep_tags_of = {}
         for tag in seepage:
             nodes = [n for n in sorted(set(boundary.edges(tag, "seepage_face").ravel().tolist()))
-                     if n not in self.head_rows.entries]
+                     if n not in self.head_rows.entries and n not in atm_tags_of]
             self.seepage_nodes[tag] = np.array(nodes, dtype=int)
             for n in nodes:
                 seep_tags_of.setdefault(n, []).append(tag)
+        # water levels (2.9): every node of the tag is held below the level; the others, but for prescribed-head and
+        # atmospheric nodes, follow the seepage rule under the tag
+        self.levels = {}
+        self.level_nodes = {}
+        if levels and not np.any(gravity):
+            raise ValueError("water_level_elevation needs gravity: with gravity_direction (0, 0) a level has no "
+                             "elevation")
+        self.z = -(self.nodes @ gravity)
+        self.level_tolerance = WATER_LEVEL_TOLERANCE * max(float(np.ptp(self.z)), float(np.max(np.abs(self.nodes))))
+        for tag, fn in levels.items():
+            all_nodes = np.unique(boundary.edges(tag, "water_level_elevation"))
+            self.levels[tag] = fn
+            self.level_nodes[tag] = all_nodes
+            nodes = [n for n in all_nodes.tolist() if n not in self.head_rows.entries and n not in atm_tags_of]
+            self.seepage_nodes[tag] = np.array(nodes, dtype=int)
+            for n in nodes:
+                seep_tags_of.setdefault(n, []).append(tag)
+        for tag in list(seepage) + list(levels):
+            nodes = (boundary.edges(tag, "seepage_face") if tag in seepage else
+                     boundary.edges(tag, "water_level_elevation")).ravel().tolist()
+            shared = sorted(n for n in set(nodes) if n in atm_tags_of and limits[n][0][1] != 0.0)
+            if shared:
+                kind = "seepage_face" if tag in seepage else "water_level_elevation"
+                raise ValueError(f"atmospheric_boundary tag {limits[shared[0]][1]!r} meets {kind} tag {tag!r} at node "
+                                 f"{shared[0]} with ponding_pressure_head {limits[shared[0]][0][1]!r} m: at a node "
+                                 "shared with a seepage face the atmospheric rule governs and both limits must be 0 there")
         self.seep = np.array(sorted(seep_tags_of), dtype=int)
         self.seep_tags_of = seep_tags_of
         self.tags = list(kinds)
@@ -713,8 +916,10 @@ class _Problem:
         return self.scatter(local) / dt
 
     def flux_load(self, t):
-        """(N,) load and {tag: inflow rate} of the step ``t`` = (t0, t1) (the step means of 14.2), or None (steady).
-        Each tag's (E,) edge inflows are kept in ``edge_inflow`` for the infiltration warning."""
+        """(N,) load, {tag: inflow rate} and the (N,) atmospheric potential load b (None without an atmospheric tag)
+        of the step ``t`` = (t0, t1) (the step means of 14.2), or None (steady). Each inward-flux tag's (E,) edge
+        inflows are kept in ``edge_inflow`` for the infiltration warning; ``given`` holds the atmospheric tags'
+        potentials too."""
         load = np.zeros(self.N)
         given = {}
         self.edge_inflow = {}
@@ -724,7 +929,84 @@ class _Problem:
             np.add.at(load, dofs, np.einsum("eg,eg,gi->ei", q, weights, shapes))
             given[tag] = float(np.sum(q * weights))
             self.edge_inflow[tag] = np.sum(q * weights, axis=1)
-        return load, given
+        if not self.atmospheric:
+            return load, given, None
+        b = np.zeros(self.N)
+        for tag, (fn, points, weights, normals, dofs, shapes, _) in self.atmospheric.items():
+            E, G = weights.shape
+            q = fn(points.reshape(-1, 2), np.repeat(normals, G, axis=0), t).reshape(E, G)
+            local = np.einsum("eg,eg,gi->ei", q, weights, shapes)
+            np.add.at(load, dofs, local)
+            np.add.at(b, dofs, local)
+            given[tag] = float(np.sum(q * weights))
+        return load, given, b
+
+    # -- node states of the seepage, water-level and atmospheric nodes (the registration's 2.3, 2.9) -------------
+    def level_held(self, t):
+        """({node: z_w - z}, {node: [level tags]}) of the water-level nodes held at time ``t`` (None when steady): a
+        node is held when its elevation z = -g_hat . x is at most z_w + level_tolerance (amendment 1, 16.5). A level
+        outside the body's height range is refused, naming the range."""
+        held, tags_of = {}, {}
+        if not self.levels:
+            return held, tags_of
+        low, high = float(np.min(self.z)) + 0.0, float(np.max(self.z)) + 0.0          # + 0.0: no -0 in messages
+        for tag, fn in self.levels.items():
+            zw = fn(t)
+            if not low - self.level_tolerance <= zw <= high + self.level_tolerance:
+                when = "" if t is None else f" at t = {float(t)!r} s"
+                raise ValueError(f"water_level_elevation tag {tag!r}: the level {zw!r} m{when} is outside the body's "
+                                 f"height range [{low:.6g}, {high:.6g}] m (the node elevations -g_hat . x, measured "
+                                 "from the coordinate origin); a level is an elevation within the body")
+            for n in self.level_nodes[tag].tolist():
+                if self.z[n] <= zw + self.level_tolerance:
+                    value = zw - self.z[n]
+                    if n in held and held[n] != value:
+                        raise ValueError(f"water_level_elevation tags {tags_of[n][0]!r} and {tag!r} hold node {n} at "
+                                         f"different heads ({held[n]!r} and {value!r} m)")
+                    held[n] = value
+                    tags_of.setdefault(n, []).append(tag)
+        return held, tags_of
+
+    def initial_atmospheric_state(self, h):
+        """(n,) int8 over ``atm``: ponded where h >= h_pond, else limited where h <= h_crit, else flux (2.3 (1))."""
+        a = h[self.atm]
+        return np.where(a >= self.hpond, PONDED_STATE,
+                        np.where(a <= self.hcrit, LIMITED_STATE, FLUX_STATE)).astype(np.int8)
+
+    def node_state(self, h, t, previous=None):
+        """The node states of a step ending at ``t`` (or of the steady solve): the water-level held set at ``t`` and,
+        from ``previous`` (None: the initial rule from h), the seepage activity and atmospheric states. A node that
+        leaves the held set starts active if h >= 0 (seepage) or by the initial rule (atmospheric); a held node is
+        inactive and flux, and is not switched."""
+        held, held_tags = self.level_held(t)
+        seep_free = np.array([int(n) not in held for n in self.seep], dtype=bool)
+        atm_free = np.array([int(n) not in held for n in self.atm], dtype=bool)
+        if previous is None:
+            active = (h[self.seep] >= 0) & seep_free
+            state = np.where(atm_free, self.initial_atmospheric_state(h), FLUX_STATE).astype(np.int8)
+            dry = np.zeros(len(self.atm), dtype=bool)
+        else:
+            active, state = previous["active"].copy(), previous["state"].copy()
+            dry = previous["dry"].copy()
+            if self.levels:
+                freed = seep_free & ~previous["seep_free"]
+                active[freed] = h[self.seep[freed]] >= 0
+                active &= seep_free
+                freed = atm_free & ~previous["atm_free"]
+                state[freed] = self.initial_atmospheric_state(h)[freed]
+                state[~atm_free] = FLUX_STATE
+                dry &= atm_free & ~freed
+        shared = [n for n in held if n in self.head_rows.entries]
+        if shared:            # a held level node on a prescribed head: the two must give the same head (relative 1e-12)
+            given = self.head_rows.values(t)
+            for n in shared:
+                a, b = given[n], held[n]
+                if not abs(a - b) <= 1e-12 * max(abs(a), abs(b)):
+                    raise ValueError(f"node {n} is given two different heads: {a!r} m by prescribed_pressure_head and "
+                                     f"{b!r} m by water_level_elevation")
+        heads = {n: v for n, v in held.items() if n not in self.head_rows.entries}
+        return {"held": heads, "held_tags": held_tags, "seep_free": seep_free, "atm_free": atm_free,
+                "active": active, "state": state, "dry": dry, "atm_b": None}
 
     def infiltration_heads(self, h):
         """{tag: largest head} at the nodes of the inward-flux edges that face upwards (n . (-g_hat) > 0) and take
@@ -749,8 +1031,9 @@ class _Problem:
                 error = RichardsConvergenceError(
                     f"solve_richards: at t = {float(t1)!r} s the outward flux of inward_volumetric_flux tag {tag!r} "
                     f"drives the pressure head on its edges to {lowest:.4g} m, below {EVAPORATION_HEAD_LIMIT:g} m: the "
-                    "soil cannot supply that evaporation, and a forced flux has no limit; lower the outward flux "
-                    "(a boundary that switches to a head condition is not offered yet)")
+                    "soil cannot supply that evaporation, and a forced flux has no limit; lower the outward flux, or "
+                    "give the surface as an atmospheric_boundary, which holds a node at critical_pressure_head "
+                    "where the soil cannot supply the potential")
                 error.evaporation_tag = tag
                 raise error
 
@@ -809,28 +1092,71 @@ class _Problem:
         v = local.ravel() if drain_jac is None else np.concatenate([local.ravel(), drain_jac])
         return R, store, drain_rates, W, self.matrix(v, fixed), self.absolute(h, W, Ke, dt)
 
-    def rates(self, R, active, given, drain_rates):
-        """{tag: outward flow rate per depth}."""
+    def rates(self, R, st, given, drain_rates):
+        """({tag: outward flow rate per depth}, {atmospheric tag: [potential, runoff, unmet evaporation]},
+        {water-level tag: outward rate through its active seepage nodes}). A held row's reaction is shared equally
+        among the prescribed-head and water-level tags that hold it; an atmospheric tag's outward rate is minus its
+        actual inflow, potential - runoff + unmet (2.4)."""
         out = {tag: 0.0 for tag in self.tags}
-        for tag, value in pc.share(R, self.head_rows).items():
+        held_tags = st["held_tags"]
+        if held_tags:
+            shares = {}
+            rows = {row: list(tags) for row, tags in self.head_rows.tags.items()}
+            for n, tags in held_tags.items():
+                rows.setdefault(n, []).extend(tags)
+            for row, tags in rows.items():
+                for tag in tags:
+                    shares[tag] = shares.get(tag, 0.0) + R[row] / len(tags)
+        else:
+            shares = pc.share(R, self.head_rows)
+        for tag, value in shares.items():
             out[tag] = -value
-        for n in self.seep[active]:
+        seep_part = {tag: 0.0 for tag in self.levels}
+        for n in self.seep[st["active"]]:
             tags = self.seep_tags_of[int(n)]
             for tag in tags:
                 out[tag] -= R[n] / len(tags)
+                if tag in seep_part:
+                    seep_part[tag] -= R[n] / len(tags)
         for tag, value in given.items():
             out[tag] = -value
         for tag, value in drain_rates.items():
             out[tag] = value
-        return out
+        parts = {}
+        if self.atmospheric:
+            parts = {tag: [given[tag], 0.0, 0.0] for tag in self.atmospheric}
+            state, free, dry, atm_b = st["state"], st["atm_free"], st["dry"], st["atm_b"]
+            for k, n in enumerate(self.atm.tolist()):
+                if state[k] == FLUX_STATE or not free[k]:
+                    continue
+                tags = self.atm_tags_of[n]
+                for tag in tags:
+                    if state[k] == PONDED_STATE:
+                        parts[tag][1] -= R[n] / len(tags)
+                    elif dry[k]:
+                        parts[tag][2] -= atm_b[k] / len(tags)
+                    else:
+                        parts[tag][2] += R[n] / len(tags)
+            for tag, (potential, runoff, unmet) in parts.items():
+                out[tag] = -(potential - runoff + unmet)
+        return out, parts, seep_part
 
 
 class _Failure(Exception):
-    pass
+    def __init__(self, message, h=None, st=None, b=None):
+        super().__init__(message)
+        self.h, self.st, self.b = h, st, b
+
+
+def _with(st, **changes):
+    out = dict(st)
+    out.update(changes)
+    return out
 
 
 class _Stepper:
-    """Nonlinear solves of one step (or of the steady problem), with the seepage switching rule."""
+    """Nonlinear solves of one step (or of the steady problem), with the switching rule of the seepage, water-level
+    and atmospheric nodes (the registration's 1.2 and 2.3)."""
 
     def __init__(self, problem, newton, head_tol, res_tol, iteration_limit, passes):
         self.p = problem
@@ -838,92 +1164,165 @@ class _Stepper:
         self.head_tol, self.res_tol = head_tol, res_tol
         self.iteration_limit, self.passes = iteration_limit, passes
 
-    def scale(self, R, store, dt, active, given, drain_rates):
-        """S of 12.2: |dW| + dt x sum of |tag rate| (steady: the sum of |tag rate|)."""
-        rates = self.p.rates(R, active, given, drain_rates)
+    def scale(self, R, store, dt, st, given, drain_rates):
+        """S of 12.2: |dW| + dt x sum of |tag rate| (steady: the sum of |tag rate|); an atmospheric tag adds its
+        |runoff| + |unmet evaporation| (2.3, 2.7)."""
+        rates, parts, _ = self.p.rates(R, st, given, drain_rates)
         exchanged = sum(abs(v) for v in rates.values())
+        for _potential, runoff, unmet in parts.values():
+            exchanged += abs(runoff) + abs(unmet)
         if dt is None:
             return exchanged
         return abs(math.fsum(store)) * dt + dt * exchanged
 
-    def bound(self, R, store, dt, active, given, drain_rates, absolute, free):
+    def bound(self, R, store, dt, st, given, drain_rates, absolute, free):
         """The residual clause's bound of amendment 2 (14.1): max(residual_tolerance x S, FACTOR x eps x A), A the
         absolute size of the free rows' terms. The floor is the rows' own rounding, not multiplied by the
         tolerance."""
-        S = self.scale(R, store, dt, active, given, drain_rates)
+        S = self.scale(R, store, dt, st, given, drain_rates)
         return max(self.res_tol * S, _FLOOR_FACTOR * _EPS * float(np.sum(absolute[free])))
 
-    def iterate(self, h, W_old, dt, t, active, heads):
-        """Converged (h, R, store, active, iterations, given, drainage rates, bound) at fixed boundary data; ``t`` is
-        the step's (t0, t1), or None when steady."""
+    def iterate(self, h, W_old, dt, t, st, heads):
+        """Converged (h, R, store, st, iterations, given, drainage rates, bound, b) at fixed boundary data; ``t`` is
+        the step's (t0, t1), or None when steady. After every iterate an inactive seepage node above
+        10 x head_tolerance becomes active (h = 0), and a flux atmospheric node above h_pond + 10 x head_tolerance
+        becomes ponded (h = h_pond), or, where its potential takes water out (b_i < 0), below
+        h_crit - 10 x head_tolerance limited (h = h_crit), and a dry limited node above h_crit + 10 x head_tolerance
+        is held at h_crit again; an iterate that switches a node is not tested. A dry node is free and its
+        potential load is taken off its row."""
         p = self.p
-        load, given = p.flux_load(t)
+        load, given, b = p.flux_load(t)
+        if len(p.atm):
+            st = _with(st, atm_b=b[p.atm].copy())
         fixed = np.zeros(p.N, dtype=bool)
         fixed[p.fixed_heads] = True
         h = h.copy()
         for row, value in heads.items():
             h[row] = value
+        for row, value in st["held"].items():
+            fixed[row] = True
+            h[row] = value
+        active, state, dry = st["active"], st["state"], st["dry"]
+        seep_free, atm_free = st["seep_free"], st["atm_free"]
+        tol = 10 * self.head_tol
 
-        def state(h, active):
+        def assemble(h, active, state, dry):
             mask = fixed.copy()
             mask[p.seep[active]] = True
-            return mask, p.residual(h, W_old, dt, load, newton=self.newton, fixed=mask)
+            row_load = load
+            if len(p.atm):
+                mask[p.atm[(state != FLUX_STATE) & ~dry]] = True
+                if np.any(dry):
+                    row_load = load.copy()
+                    row_load[p.atm[dry]] -= b[p.atm[dry]]
+            return mask, p.residual(h, W_old, dt, row_load, newton=self.newton, fixed=mask)
 
         h[p.seep[active]] = 0.0
-        mask, (R, store, drain_rates, W, A, absolute) = state(h, active)
+        if len(p.atm):
+            ponded, limited = state == PONDED_STATE, (state == LIMITED_STATE) & ~dry
+            h[p.atm[ponded]] = p.hpond[ponded]
+            h[p.atm[limited]] = p.hcrit[limited]
+        mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state, dry)
+        update = residual = bound = float("nan")
         for it in range(1, self.iteration_limit + 1):
             free = ~mask
             rhs = np.where(free, -R, 0.0)
             try:
                 delta = splu(A).solve(rhs)
             except RuntimeError as exc:
-                raise _Failure(f"singular system ({exc})") from exc
+                raise _Failure(f"singular system ({exc})", h, _with(st, active=active, state=state, dry=dry),
+                               b) from exc
             if not np.all(np.isfinite(delta)):
-                raise _Failure("non-finite update")
+                raise _Failure("non-finite update", h, _with(st, active=active, state=state, dry=dry), b)
             lam = 1.0
             if self.newton:
                 r0 = float(np.linalg.norm(R[free]))
                 for _ in range(30):
                     R2 = p.residual(h + lam * delta, W_old, dt, load)[0]
+                    if len(p.atm) and np.any(dry):
+                        R2[p.atm[dry]] += b[p.atm[dry]]
                     if r0 == 0 or np.linalg.norm(R2[free]) < (1 - 1e-4 * lam) * r0:
                         break
                     lam *= 0.5
             h = h + lam * delta
             switched = False
             if len(p.seep):
-                rising = (~active) & (h[p.seep] > 10 * self.head_tol)
+                rising = (~active) & seep_free & (h[p.seep] > tol)
                 if np.any(rising):
                     active = active | rising
                     h[p.seep[rising]] = 0.0
                     switched = True
-            mask, (R, store, drain_rates, W, A, absolute) = state(h, active)
+            if len(p.atm):
+                open_ = (state == FLUX_STATE) & atm_free
+                up = open_ & (h[p.atm] > p.hpond + tol)
+                down = open_ & (b[p.atm] < 0) & (h[p.atm] < p.hcrit - tol) & ~up
+                if np.any(up) or np.any(down):
+                    state = state.copy()
+                    state[up], state[down] = PONDED_STATE, LIMITED_STATE
+                    h[p.atm[up]] = p.hpond[up]
+                    h[p.atm[down]] = p.hcrit[down]
+                    switched = True
+                wet = dry & (h[p.atm] > p.hcrit + tol)
+                if np.any(wet):
+                    dry = dry & ~wet
+                    h[p.atm[wet]] = p.hcrit[wet]
+                    switched = True
+            mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state, dry)
             if switched:
                 continue
-            bound = self.bound(R, store, dt, active, given, drain_rates, absolute, ~mask)
+            now = _with(st, active=active, state=state, dry=dry)
+            bound = self.bound(R, store, dt, now, given, drain_rates, absolute, ~mask)
             factor = 1.0 if dt is None else dt
             residual = factor * float(np.sum(np.abs(R[~mask])))
             update = float(np.max(np.abs(lam * delta)))
             if update <= self.head_tol and residual <= bound:
-                return h, R, store, active, it, given, drain_rates, bound
+                return h, R, store, now, it, given, drain_rates, bound, b
         raise _Failure(f"no convergence in {self.iteration_limit} iterations (last head update {update:.3g} m, "
-                       f"residual {residual:.3g} against its bound {bound:.3g})")
+                       f"residual {residual:.3g} against its bound {bound:.3g})", h,
+                       _with(st, active=active, state=state, dry=dry), b)
 
-    def solve(self, h, W_old, dt, t, active, heads):
-        """The seepage passes; (h, R, store, active, iterations, passes, given, drain_rates)."""
+    def solve(self, h, W_old, dt, t, st, heads):
+        """The passes; (h, R, store, st, iterations, passes, given, drain_rates). At the start, a limited node whose
+        potential no longer takes water out (b_i >= 0) becomes flux (2.3 (2)). After each converged pass, an active
+        seepage node with outflow below -10 rb, a ponded node with R_i > 10 rb (negative runoff) and a limited node
+        with R_i < -10 rb (negative unmet evaporation) are released together, and a limited node held at h_crit with
+        R_i > -b_i + 10 rb (it would take water into the soil) becomes dry, rb the residual clause's bound as a
+        rate, and the step is solved again; a pass that changes none ends it."""
+        p = self.p
+        if len(p.atm):
+            b = p.flux_load(t)[2]
+            release = (st["state"] == LIMITED_STATE) & (b[p.atm] >= 0)
+            if np.any(release):
+                st = _with(st, state=np.where(release, FLUX_STATE, st["state"]).astype(np.int8),
+                           dry=st["dry"] & ~release)
         total = 0
         for passes in range(1, self.passes + 1):
-            h, R, store, active, its, given, drain_rates, bound = self.iterate(h, W_old, dt, t, active, heads)
+            h, R, store, st, its, given, drain_rates, bound, b = self.iterate(h, W_old, dt, t, st, heads)
             total += its
-            if not len(self.p.seep):
-                return h, R, store, active, total, passes, given, drain_rates
+            if not len(p.seep) and not len(p.atm):
+                return h, R, store, st, total, passes, given, drain_rates
             # 10 x the residual clause's bound, as a rate (12.2 with the floor of 14.1)
             rate_bound = bound / (1.0 if dt is None else dt)
-            outflow = -R[self.p.seep]
-            leaving = active & (outflow < -10 * rate_bound)
-            if not np.any(leaving):
-                return h, R, store, active, total, passes, given, drain_rates
-            active = active & ~leaving
-        raise _Failure(f"the seepage faces did not settle in {self.passes} passes")
+            released = False
+            if len(p.seep):
+                outflow = -R[p.seep]
+                leaving = st["active"] & (outflow < -10 * rate_bound)
+                if np.any(leaving):
+                    st = _with(st, active=st["active"] & ~leaving)
+                    released = True
+            if len(p.atm):
+                Ra, s, dry = R[p.atm], st["state"], st["dry"]
+                held = (s == LIMITED_STATE) & ~dry
+                leaving = (((s == PONDED_STATE) & (Ra > 10 * rate_bound))
+                           | (held & (Ra < -10 * rate_bound)))
+                drying = held & ~leaving & (Ra > -b[p.atm] + 10 * rate_bound)
+                if np.any(leaving) or np.any(drying):
+                    st = _with(st, state=np.where(leaving, FLUX_STATE, s).astype(np.int8),
+                               dry=(dry & ~leaving) | drying)
+                    released = True
+            if not released:
+                return h, R, store, st, total, passes, given, drain_rates
+        raise _Failure(f"the seepage and atmospheric nodes did not settle in {self.passes} passes", h, st, None)
 
 
 # -- transient ---------------------------------------------------------------------------------------------------
@@ -945,8 +1344,8 @@ def _outward_flux_hint(problem):
     able to lift that much water to the surface, as the transient run's evaporation refusal says."""
     if not problem.fluxes:
         return ""
-    _load, given = problem.flux_load(None)
-    out = sorted(tag for tag, q in given.items() if q < 0)
+    _load, given, _potential = problem.flux_load(None)
+    out = sorted(tag for tag in problem.fluxes if given[tag] < 0)       # inward_volumetric_flux tags only
     if not out:
         return ""
     names = ", ".join(repr(t) for t in out)
@@ -959,7 +1358,8 @@ def _outward_flux_hint(problem):
 def _closed_body_hint(problem, h, t):
     """The refusal's sentence for a body with no outlet (no prescribed head, seepage face or free drainage): how full
     it is at the start of the failing step, against its water at saturation (h = 0 everywhere; review 4, post hoc)."""
-    if len(problem.fixed_heads) or len(problem.seep) or problem.drainage or not problem.fluxes:
+    if (len(problem.fixed_heads) or len(problem.seep) or problem.drainage or problem.atmospheric
+            or problem.levels or not problem.fluxes):
         return ""
     held, full = problem.stored(h), problem.stored(np.zeros_like(h))
     share = 100.0 * held / full if full > 0 else 100.0
@@ -991,8 +1391,25 @@ def _initial_head(value, points):
     return a.astype(float)
 
 
+def _evaporation_hint(problem, why, limit):
+    """Approved answer 13 (16.8): the sentence of a steady refusal while an atmospheric node whose potential takes
+    water out (b_i < 0) is still under its flux condition."""
+    st, b, h = getattr(why, "st", None), getattr(why, "b", None), getattr(why, "h", None)
+    if st is None or b is None or h is None or not len(problem.atm):
+        return ""
+    open_ = (st["state"] == FLUX_STATE) & st["atm_free"] & (b[problem.atm] < 0)
+    if not np.any(open_):
+        return ""
+    k = int(np.argmin(np.where(open_, h[problem.atm], np.inf)))
+    return (f"; an atmospheric node whose potential takes water out is still under its flux condition, at a pressure "
+            f"head of {float(h[problem.atm[k]]):.4g} m after iteration_limit {limit} iterations, above its "
+            f"critical_pressure_head {float(problem.hcrit[k]):g} m: the evaporation potential may exceed what the soil "
+            "can supply above critical_pressure_head, and Newton then lowers the surface head slowly towards it; a "
+            "larger iteration_limit, or a transient run to the steady state, may converge")
+
+
 def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux, free_drainage,
-            seepage_face, specific_storage, mass, transient):
+            seepage_face, specific_storage, mass, transient, atmospheric_boundary=None, water_level_elevation=None):
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
     g = _gravity(gravity_direction)
@@ -1000,6 +1417,8 @@ def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volu
     flux = _mapping(inward_volumetric_flux, "inward_volumetric_flux")
     drainage = _tags(free_drainage, "free_drainage")
     seepage = _tags(seepage_face, "seepage_face")
+    atmospheric = _atmospheric(atmospheric_boundary)
+    levels = _water_levels(water_level_elevation, transient)
     storage = None
     if specific_storage is not None:
         pc.numpy_only(specific_storage, "specific_storage", _MODULE)
@@ -1007,12 +1426,16 @@ def _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volu
         if not np.any(storage > 0):
             storage = None
     mass = _choice(mass, "mass", ("lumped", "consistent"))
-    return _Problem(mesh, soil, g, prescribed, flux, drainage, seepage, storage, mass, transient)
+    if atmospheric and mass != "lumped":
+        raise ValueError('mass="consistent" is refused with an atmospheric_boundary: the switching rule and the '
+                         "comparison with a held head rest on lumped (row-sum) storage")
+    return _Problem(mesh, soil, g, prescribed, flux, drainage, seepage, storage, mass, transient, atmospheric, levels)
 
 
 def _refuse_text_all(**values):
     for name, value in values.items():
-        if name in ("prescribed_pressure_head", "inward_volumetric_flux"):
+        if name in ("prescribed_pressure_head", "inward_volumetric_flux", "atmospheric_boundary",
+                    "water_level_elevation"):
             refuse_tagged_text(name, value)
         elif name not in ("soil", "free_drainage", "seepage_face", "mass", "nonlinear_solver"):
             refuse_text(name, value)
@@ -1065,14 +1488,14 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                    inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
                    mass="lumped", nonlinear_solver="newton", head_tolerance=None, residual_tolerance=1e-10,
                    iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
-                   time_integration=None):
+                   time_integration=None, atmospheric_boundary=None, water_level_elevation=None):
     """Solve dW(h)/dt - div(K(h)(grad h - g_hat)) = 0 by backward Euler on ``time``; returns a RichardsResult.
 
     soil: a VanGenuchtenMualem or ExponentialGardner, or {region name: one of them}.
     gravity_direction: (2,) unit vector g_hat (to 1e-12), or (0, 0) for no gravity; (0, -1) when y is up.
     time: increasing instants in s (at least two); each interval is one backward-Euler step, halved recursively
         (at most step_halvings times) when it does not converge within iteration_limit iterations or its seepage
-        faces do not settle within seepage_passes passes.
+        and atmospheric nodes do not settle within seepage_passes passes.
     initial_pressure_head: m, a scalar, (N,) at the nodes or a callback (points) -> (N,).
     prescribed_pressure_head: {tag: m, or a callback (points[, t]) -> (Q,)}, held at the tag's nodes at the end of
         every step. inward_volumetric_flux: {tag: m/s entering the body, a callback (points, outward_normals[, t]),
@@ -1082,30 +1505,44 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         tags whose nodes are held at h = 0 while they seep and carry no flow otherwise. A tag takes one kind, and two
         tags may not hold one edge under flux, drainage or seepage data (nor a flux an edge of a prescribed head);
         untagged exterior edges carry no flow.
+    atmospheric_boundary: {tag: AtmosphericBoundary}: a potential flux applied while the soil can take or give it;
+        a node is held at ponding_pressure_head where it would rise above it (the excess is runoff, which leaves at
+        once and is not routed) and, where the potential takes water out, at critical_pressure_head where it would
+        fall below it (the demand not met is reported). An atmospheric tag shares no edge with another condition;
+        at a node shared with a seepage face its rule governs and its ponding_pressure_head must be 0. Lumped mass
+        only. Neither the infiltration warning nor the evaporation refusal applies to it.
+    water_level_elevation: {tag: z_w in m, or a callback (t)}: the elevation of a free water surface along -g_hat
+        from the coordinate origin, held at the end of each step; nodes at or below it (z = -g_hat . x <= z_w, to
+        WATER_LEVEL_TOLERANCE) are held at h = z_w - z, the others follow the seepage rule under the tag. A level
+        outside the body's height range is refused.
     specific_storage: S_s in 1/m >= 0 (scalar or region table), acting where h > 0; None is 0.
     mass: "lumped" (row sums, the default) or "consistent". nonlinear_solver: "newton" (the exact Jacobian, with
         backtracking; the default from amendment 3, 15.5) or "picard" (modified Picard). dK/dh is taken as 0 where it
-        is not finite. An outward flux that drives its edges below
+        is not finite. An outward inward_volumetric_flux that drives its edges below
         EVAPORATION_HEAD_LIMIT (-150 m) raises RichardsConvergenceError (15.3).
     head_tolerance (m; None is 1e-8) and residual_tolerance: a step has converged when the largest head update is
         at most head_tolerance and dt x the sum of |residual| over the free rows is at most
         max(residual_tolerance x (|dW| + dt x sum of |tag rate|), 100 eps x A), A the absolute size of the free
         rows' terms, dt x (sum_e |K_e k_ij| |h_j| + |g_i|) + m_i |W_i| (the rows' own rounding, not multiplied by
-        the tolerance). K is evaluated without cancellation near saturation (amendment 3, 15.1). A step that still fails after its halvings raises RichardsConvergenceError; under Picard
-        its message adds that nonlinear_solver="newton" may converge.
+        the tolerance); an atmospheric tag adds |runoff| + |unmet| to the sum. K is evaluated without cancellation
+        near saturation (amendment 3, 15.1). A step that still fails after its halvings raises
+        RichardsConvergenceError; under Picard its message adds that nonlinear_solver="newton" may converge.
     element_order and time_integration are refused: P1 and backward Euler only.
     """
     _refuse_text_all(soil=soil, gravity_direction=gravity_direction, time=time,
                      initial_pressure_head=initial_pressure_head, prescribed_pressure_head=prescribed_pressure_head,
                      inward_volumetric_flux=inward_volumetric_flux, specific_storage=specific_storage,
-                     head_tolerance=head_tolerance, residual_tolerance=residual_tolerance)
+                     head_tolerance=head_tolerance, residual_tolerance=residual_tolerance,
+                     atmospheric_boundary=atmospheric_boundary, water_level_elevation=water_level_elevation)
     for name, value in (("time", time), ("initial_pressure_head", initial_pressure_head),
                         ("prescribed_pressure_head", prescribed_pressure_head),
-                        ("inward_volumetric_flux", inward_volumetric_flux)):
+                        ("inward_volumetric_flux", inward_volumetric_flux),
+                        ("water_level_elevation", water_level_elevation)):
         pc.numpy_only(value, name, _MODULE)
     _not_offered(element_order, time_integration)
     problem = _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux,
-                      free_drainage, seepage_face, specific_storage, mass, transient=True)
+                      free_drainage, seepage_face, specific_storage, mass, True, atmospheric_boundary,
+                      water_level_elevation)
     solver = _choice(nonlinear_solver, "nonlinear_solver", ("picard", "newton"))
     head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
     res_tol = _positive(residual_tolerance, "residual_tolerance", None)
@@ -1115,19 +1552,20 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
     times, _nominal = pc.time_grid(time, "backward_euler")
     h = _initial_head(initial_pressure_head, problem.nodes)
     # saturated everywhere (h >= 0, or h >= air_entry_head of the element's soil): the storage has no derivative
-    if (not len(problem.fixed_heads) and not len(problem.seep) and problem.ss is None
-            and problem.saturated_everywhere(h)):
+    if (not len(problem.fixed_heads) and not len(problem.seep) and not len(problem.atm) and not problem.levels
+            and problem.ss is None and problem.saturated_everywhere(h)):
         raise ValueError("the soil starts saturated with specific_storage 0 and no prescribed_pressure_head or "
                          "seepage_face: the storage has no derivative and the head has no level")
     stepper = _Stepper(problem, solver == "newton", head_tol, res_tol, limit, passes)
-    active = h[problem.seep] >= 0 if len(problem.seep) else np.zeros(0, dtype=bool)
+    first = problem.node_state(h, times[0])
 
-    def advance(h, t0, t1, active, depth):
+    def advance(h, t0, t1, st, depth):
         dt = t1 - t0
         W_old = problem.local(h, need_derivatives=False)[0]
+        start = problem.node_state(h, t1, st)
         try:
             heads = problem.head_rows.values(t1)                 # heads at the end of the step (backward Euler)
-            out = stepper.solve(h, W_old, dt, (t0, t1), active, heads)
+            out = stepper.solve(h, W_old, dt, (t0, t1), start, heads)
         except _Failure as why:
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
@@ -1137,33 +1575,44 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                     f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}{hint}"
                 ) from why
             mid = t0 + 0.5 * dt
-            a = advance(h, t0, mid, active, depth + 1)
-            b = advance(a["h"], mid, t1, a["active"], depth + 1)
+            a = advance(h, t0, mid, st, depth + 1)
+            b = advance(a["h"], mid, t1, a["st"], depth + 1)
             weight = (mid - t0) / dt
             ponded = dict(a["ponded"])
             for k, v in b["ponded"].items():
                 ponded[k] = max(v, ponded.get(k, v))
-            return {"h": b["h"], "active": b["active"], "iterations": a["iterations"] + b["iterations"],
+            return {"h": b["h"], "st": b["st"], "iterations": a["iterations"] + b["iterations"],
                     "substeps": a["substeps"] + b["substeps"], "passes": a["passes"] + b["passes"],
                     "rates": {k: weight * a["rates"][k] + (1 - weight) * b["rates"][k] for k in a["rates"]},
+                    "parts": {k: [weight * x + (1 - weight) * y for x, y in zip(a["parts"][k], b["parts"][k])]
+                              for k in a["parts"]},
+                    "seep_part": {k: weight * a["seep_part"][k] + (1 - weight) * b["seep_part"][k]
+                                  for k in a["seep_part"]},
                     "ponded": ponded}
-        h1, R, store, active1, its, npass, given, drain_rates = out
+        h1, R, store, st1, its, npass, given, drain_rates = out
         problem.refuse_evaporation(h1, t1)
-        return {"h": h1, "active": active1, "iterations": its, "substeps": 1, "passes": npass,
-                "rates": problem.rates(R, active1, given, drain_rates), "ponded": problem.infiltration_heads(h1)}
+        rates, parts, seep_part = problem.rates(R, st1, given, drain_rates)
+        return {"h": h1, "st": st1, "iterations": its, "substeps": 1, "passes": npass, "rates": rates,
+                "parts": parts, "seep_part": seep_part, "ponded": problem.infiltration_heads(h1)}
 
-    heads, actives, ponded = [h], [active], []
+    heads, states, ponded = [h], [first], []
     tags = problem.tags
     rates = {tag: [0.0] for tag in tags}
+    parts = {tag: [[0.0, 0.0, 0.0]] for tag in problem.atmospheric}
+    seep_part = {tag: [0.0] for tag in problem.levels}
     iterations, substeps, npasses = [0], [0], [0]
     stored = [problem.stored(h)]
     for step in range(1, len(times)):
-        r = advance(heads[-1], times[step - 1], times[step], actives[-1], 0)
+        r = advance(heads[-1], times[step - 1], times[step], states[-1], 0)
         heads.append(r["h"])
         ponded.append(r["ponded"])
-        actives.append(r["active"])
+        states.append(r["st"])
         for tag in tags:
             rates[tag].append(r["rates"][tag])
+        for tag in parts:
+            parts[tag].append(r["parts"][tag])
+        for tag in seep_part:
+            seep_part[tag].append(r["seep_part"][tag])
         iterations.append(r["iterations"])
         substeps.append(r["substeps"])
         npasses.append(r["passes"])
@@ -1174,7 +1623,10 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         dW = stored[step] - stored[step - 1]
         net_out = math.fsum(rates[tag][step] for tag in tags)
         defects.append(dW + dts[step - 1] * net_out)
-        scales.append(abs(dW) + dts[step - 1] * sum(abs(rates[tag][step]) for tag in tags))
+        scale = abs(dW) + dts[step - 1] * sum(abs(rates[tag][step]) for tag in tags)
+        if parts:              # 2.7: an atmospheric tag adds dt x (|runoff| + |unmet|) to the scale
+            scale += dts[step - 1] * sum(abs(v[step][1]) + abs(v[step][2]) for v in parts.values())
+        scales.append(scale)
     floor = BALANCE_SCALE_FLOOR * max(abs(w) for w in stored)
     largest = max(max(scales[1:], default=0.0), floor)
     balance = [d / largest if largest > 0 else 0.0 for d in defects]
@@ -1188,8 +1640,12 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
     seep_active = {}
     for tag, nodes in problem.seepage_nodes.items():
         pos = np.searchsorted(problem.seep, nodes)
-        seep_active[tag] = _frozen(np.array([a[pos] for a in actives], dtype=bool).reshape(len(times), len(nodes)))
+        seep_active[tag] = _frozen(np.array([st["active"][pos] for st in states],
+                                            dtype=bool).reshape(len(times), len(nodes)))
     ponding = {tag: _frozen(pressure[:, problem.fluxes[tag][6]].max(axis=1)) for tag in problem.fluxes}
+    parts = {tag: np.array(v, dtype=float).reshape(len(times), 3) for tag, v in parts.items()}
+    atm = _atmospheric_fields(problem, [st["state"] for st in states], parts)
+    runoff = {tag: v[:, 1] for tag, v in parts.items()}
     return RichardsResult(
         time=_frozen(times), pressure_head=_frozen(pressure), water_content=_frozen([f[0] for f in fields]),
         saturation=_frozen([f[1] for f in fields]), darcy_flux=_frozen([f[2] for f in fields]),
@@ -1202,7 +1658,42 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
         max_flux_tag_head=MappingProxyType(ponding), infiltration_head=MappingProxyType(infiltration),
         front_resolution=front, front_conductivity_ratio=ratio,
-        warnings=_warnings(problem, infiltration, head_tol))
+        warnings=_warnings(problem, infiltration, head_tol),
+        cumulative_runoff_per_depth=MappingProxyType(
+            {t: _frozen(np.concatenate([[0.0], np.cumsum(dts * v[1:])])) for t, v in runoff.items()}),
+        seepage_outflow_rate_per_depth=MappingProxyType({t: _frozen(v) for t, v in seep_part.items()}),
+        **atm, **_level_fields(problem, [st["held_tags"] for st in states]))
+
+
+def _atmospheric_fields(problem, states, parts):
+    """The atmospheric result fields from the per-instant (n,) states over problem.atm and {tag: (S+1, 3) or (3,)
+    [potential, runoff, unmet]}."""
+    nodes = problem.atmospheric_nodes
+    state = np.array(states, dtype=np.int8)
+    out = {}
+    for tag, v in nodes.items():
+        pos = np.searchsorted(problem.atm, v)
+        out[tag] = _frozen(state[..., pos])
+    def column(v, k):
+        return float(v[k]) if v.ndim == 1 else _frozen(v[:, k])
+    return {"potential_inflow_rate_per_depth": MappingProxyType({t: column(v, 0) for t, v in parts.items()}),
+            "runoff_rate_per_depth": MappingProxyType({t: column(v, 1) for t, v in parts.items()}),
+            "unmet_evaporation_rate_per_depth": MappingProxyType({t: column(v, 2) for t, v in parts.items()}),
+            "atmospheric_nodes": MappingProxyType({t: _frozen(v) for t, v in nodes.items()}),
+            "atmospheric_state": MappingProxyType(out)}
+
+
+def _level_fields(problem, held_tags):
+    """water_level_nodes and water_level_held from the per-instant {node: [level tags]} held sets (a list, or one
+    mapping when steady)."""
+    steady = isinstance(held_tags, Mapping)
+    instants = [held_tags] if steady else held_tags
+    held = {}
+    for tag, nodes in problem.level_nodes.items():
+        rows = np.array([[tag in sets.get(int(n), ()) for n in nodes] for sets in instants], dtype=bool)
+        held[tag] = _frozen(rows[0] if steady else rows.reshape(len(instants), len(nodes)))
+    return {"water_level_nodes": MappingProxyType({t: _frozen(v) for t, v in problem.level_nodes.items()}),
+            "water_level_held": MappingProxyType(held)}
 
 
 def _frozen(value):
@@ -1214,29 +1705,38 @@ def _frozen(value):
 def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_head=None,
                           inward_volumetric_flux=None, free_drainage=(), seepage_face=(), initial_pressure_head=None,
                           head_tolerance=None, residual_tolerance=1e-10, iteration_limit=100, continuation_steps=4,
-                          seepage_passes=20, element_order=None):
+                          seepage_passes=20, element_order=None, atmospheric_boundary=None,
+                          water_level_elevation=None):
     """Solve -div(K(h)(grad h - g_hat)) = 0 by Newton with backtracking; returns a SteadyRichardsResult.
 
-    The boundary arguments of solve_richards, with callbacks of the forms without t. The solve continues in the
-    boundary data: continuation_steps equal fractions of the inward fluxes and of (h_data - h_guess), each solved
-    by Newton from the last. initial_pressure_head (m, scalar, (N,) or a callback (points)) is the guess; None is
-    the mean of the prescribed heads at their nodes (0 without them; a guess at h >= 0 everywhere leaves Newton no
-    derivative of K, so give one below 0 when only free drainage sets the level). The stopping rule is that of
-    solve_richards with the tag rates alone as its scale and A without dt and the storage (sum_e |K_e k_ij| |h_j| +
-    |g_i|). A steady solve needs a prescribed_pressure_head,
-    seepage_face or free_drainage tag (free drainage fixes the level through K(h)).
+    The boundary arguments of solve_richards, with callbacks of the forms without t and constant water levels. The
+    solve continues in the boundary data: continuation_steps equal fractions of the inward fluxes and atmospheric
+    potentials (their limits are not scaled) and of (h_data - h_guess) at the prescribed heads and held water-level
+    nodes, each solved by Newton from the last; the switching rule of the seepage and atmospheric nodes runs within
+    each continuation step. initial_pressure_head (m, scalar, (N,) or a callback (points)) is the guess; None is
+    the mean of the prescribed heads and held water-level heads at their nodes (0 without them; a guess at h >= 0
+    everywhere leaves Newton no derivative of K, so give one below 0 when only free drainage sets the level). The
+    stopping rule is that of solve_richards with the tag rates alone as its scale and A without dt and the storage
+    (sum_e |K_e k_ij| |h_j| + |g_i|). A steady solve needs a prescribed_pressure_head, seepage_face,
+    free_drainage, atmospheric_boundary or water_level_elevation tag (free drainage fixes the level through K(h)).
+    A continuation step that fails while an atmospheric node whose potential takes water out is still under its
+    flux condition says that the evaporation may exceed what the soil supplies above critical_pressure_head.
     """
     _refuse_text_all(soil=soil, gravity_direction=gravity_direction, prescribed_pressure_head=prescribed_pressure_head,
                      inward_volumetric_flux=inward_volumetric_flux, initial_pressure_head=initial_pressure_head,
-                     head_tolerance=head_tolerance, residual_tolerance=residual_tolerance)
+                     head_tolerance=head_tolerance, residual_tolerance=residual_tolerance,
+                     atmospheric_boundary=atmospheric_boundary, water_level_elevation=water_level_elevation)
     for name, value in (("initial_pressure_head", initial_pressure_head),
                         ("prescribed_pressure_head", prescribed_pressure_head),
-                        ("inward_volumetric_flux", inward_volumetric_flux)):
+                        ("inward_volumetric_flux", inward_volumetric_flux),
+                        ("water_level_elevation", water_level_elevation)):
         pc.numpy_only(value, name, _MODULE)
     _not_offered(element_order, None)
     problem = _common(mesh, soil, gravity_direction, prescribed_pressure_head, inward_volumetric_flux,
-                      free_drainage, seepage_face, None, "lumped", transient=False)
-    if not len(problem.fixed_heads) and not problem.seepage_tags and not problem.drainage:
+                      free_drainage, seepage_face, None, "lumped", False, atmospheric_boundary,
+                      water_level_elevation)
+    if (not len(problem.fixed_heads) and not problem.seepage_tags and not problem.drainage
+            and not problem.atmospheric and not problem.levels):
         raise ValueError("a steady solve needs a prescribed_pressure_head, seepage_face or free_drainage tag: "
                          "without one the head has no level")
     head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
@@ -1245,31 +1745,37 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     steps = _count(continuation_steps, "continuation_steps", 1)
     passes = _count(seepage_passes, "seepage_passes", 1)
     data = problem.head_rows.values(None)
+    held, _held_tags = problem.level_held(None)
     if initial_pressure_head is None:
-        guess = np.full(problem.N, float(np.mean(list(data.values()))) if data else 0.0)
+        values = list(data.values()) + [v for n, v in held.items() if n not in data]
+        guess = np.full(problem.N, float(np.mean(values)) if values else 0.0)
     else:
         guess = _initial_head(initial_pressure_head, problem.nodes)
     stepper = _Stepper(problem, True, head_tol, res_tol, limit, passes)
-    fluxes = problem.fluxes
+    fluxes, atmospheric = problem.fluxes, problem.atmospheric
     h = guess.copy()
-    active = h[problem.seep] >= 0 if len(problem.seep) else np.zeros(0, dtype=bool)
+    st = problem.node_state(h, None)
+    held = st["held"]
     total_its = total_passes = 0
     try:
         for k in range(1, steps + 1):
             s = k / steps
             problem.fluxes = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
+            problem.atmospheric = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in atmospheric.items()}
             heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
-            h, R, _, active, its, npass, given, drain_rates = stepper.solve(h, None, None, None, active, heads)
+            # held water-level nodes count as prescribed-head rows (2.9): ramped like them (amendment 1, 16.2 (4))
+            st = _with(st, held={row: guess[row] + s * (value - guess[row]) for row, value in held.items()})
+            h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads)
             total_its += its
             total_passes += npass
     except _Failure as why:
         problem.fluxes = fluxes
         raise RichardsConvergenceError(
             f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
-            f"{_air_entry_hint(problem)}{_outward_flux_hint(problem)}") from why
+            f"{_evaporation_hint(problem, why, limit)}{_air_entry_hint(problem)}{_outward_flux_hint(problem)}") from why
     finally:
-        problem.fluxes = fluxes
-    rates = problem.rates(R, active, given, drain_rates)
+        problem.fluxes, problem.atmospheric = fluxes, atmospheric
+    rates, parts, seep_part = problem.rates(R, st, given, drain_rates)
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
     wc, sat, flux, front, ratio = _fields(problem, h)
@@ -1277,7 +1783,8 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     infiltration = {tag: infiltration.get(tag, np.nan) for tag in fluxes}
     seep_active = {}
     for tag, nodes in problem.seepage_nodes.items():
-        seep_active[tag] = _frozen(active[np.searchsorted(problem.seep, nodes)])
+        seep_active[tag] = _frozen(st["active"][np.searchsorted(problem.seep, nodes)])
+    parts = {tag: np.array(v, dtype=float) for tag, v in parts.items()}
     return SteadyRichardsResult(
         pressure_head=_frozen(h), water_content=_frozen(wc), saturation=_frozen(sat), darcy_flux=_frozen(flux),
         outward_flow_rate_per_depth=MappingProxyType(rates), stored_water_per_depth=problem.stored(h),
@@ -1286,7 +1793,9 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
         max_flux_tag_head=MappingProxyType({tag: float(np.max(h[fluxes[tag][6]])) for tag in fluxes}),
         infiltration_head=MappingProxyType(infiltration), front_resolution=front, front_conductivity_ratio=ratio,
-        warnings=_warnings(problem, infiltration, head_tol))
+        warnings=_warnings(problem, infiltration, head_tol),
+        seepage_outflow_rate_per_depth=MappingProxyType({t: float(v) for t, v in seep_part.items()}),
+        **_atmospheric_fields(problem, st["state"], parts), **_level_fields(problem, st["held_tags"]))
 
 
 def _scaled(fn, s):

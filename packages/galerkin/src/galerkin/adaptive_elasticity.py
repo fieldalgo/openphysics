@@ -28,7 +28,7 @@ import numpy as np
 
 from ._mechanics_kernels import PLANES, lame as _lame
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from .adaptive import Assessment, adaptive_loop
+from .adaptive import Assessment, adaptive_loop, remesher
 from .core.checks import one_of
 from .core.materials import region_property
 from .core.quadrature import triangle_product_rule
@@ -204,7 +204,7 @@ def solve_elasticity_adaptive(mesher, *, youngs_modulus, poisson_ratio, plane, p
             share = eta2 / total if total > 0 else np.zeros_like(eta2)
             return AdaptiveElasticityResult(mesh, solved.displacement, solved.strain, solved.stress, share, relative,
                                             tuple(history), reason, plane)
-        return Assessment(2 * len(nodes), nodes[triangles].mean(axis=1), diameter, eta2, energy, solved_at, result)
+        return Assessment(2 * len(nodes), eta2, energy, solved_at, result, nodes[triangles].mean(axis=1), diameter)
 
-    return adaptive_loop(mesher, assess, relative_tolerance=relative_tolerance, node_count_limit=node_count_limit,
+    return adaptive_loop(remesher(mesher), assess, relative_tolerance=relative_tolerance, node_count_limit=node_count_limit,
                          iteration_limit=iteration_limit, marking_fraction=marking_fraction, on_iteration=on_iteration)

@@ -48,10 +48,19 @@ derivatives (S9).
 ```python
 import jax
 import jax.numpy as jnp
+import numpy as np
+from galerkin import annulus_mesh
 from galerkin.shape import MeshMotion, admissible_interval, extend_velocity
 from galerkin.thermal import solve_steady_heat
 
 jax.config.update("jax_enable_x64", True)
+mesh = annulus_mesh(0.01, 0.02, 10, 64)                    # a hot tube wall; the design moves its outer radius
+k, hot, outer = 15.0, mesh.boundary["inner"], mesh.boundary["outer"]
+dirichlet = {**{int(n): 400.0 for n in hot}, **{int(n): 300.0 for n in outer}}
+on_curve = np.zeros(mesh.num_nodes, dtype=bool)
+on_curve[hot] = on_curve[outer] = True
+boundary_velocity = np.zeros((mesh.num_nodes, 2))
+boundary_velocity[outer] = mesh.nodes[outer] / 0.02        # one metre outward per unit of t
 W = extend_velocity(mesh, boundary_velocity, on_curve)   # (N, 2)
 lo, hi = admissible_interval(mesh, design_velocity=W)                    # no element inverts for lo < t < hi
 

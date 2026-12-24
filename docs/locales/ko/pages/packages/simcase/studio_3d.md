@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -928,6 +928,46 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **프로젝트.** 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 그런 파일을 자신의 말로 거부합니다. 비교는 이
   종류의 실행 둘을 받습니다(최대 |u|와 |v|, 끝의 운동 에너지, 에너지 비율, 단계 수, 충격량).
 - **말.** 화면의 말은 영어와 한국어 표에 함께 있고(같은 키), 화면은 영어를 보여 줍니다.
+
+### 수분, 팽윤, 직교이방성 재료
+
+3D 실행은 `moisture.transient3d`와 `mechanics.hygrothermal3d`([수분과 팽윤 응력](moisture3d.md)), 그리고
+[직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)가 있는 `mechanics.elasticity3d`와
+`mechanics.thermoelastic3d` 문서도 받습니다. **File › Open**으로 열며, 수분 모델은
+화면에서 만들 수도 있습니다. 직교이방성 기록과 재료 축에는 편집란이 없습니다. 파일에 적힌 대로 보이고, 다른 값을 고쳐도
+그대로 남습니다.
+
+- **입력.** Heat transfer 화면의 **Add Moisture diffusion**과 **Add Swelling stress**는 모델의 물리를 그 형식으로 바꿉니다.
+  초기 습도 0 %만 넣고, 빠진 것은 트리에 표시합니다. 초기 습도, 이름을 준 면마다 유지하는 습도(그 면에서 흡습인지 건조인지
+  알립니다), 재료마다 D와 C_sat 또는 *수분을 흡수하지 않음*, 저장 시각(범위나 목록, 일은 시간으로 저장), 풀이의 가장 긴
+  시간 간격을 고칩니다. 가장 긴 간격이 없으면 리더의 권고(`W-STEP-UNBOUNDED`)가 시각 옆에 보입니다. 팽윤 응력에는 지지,
+  팽윤이 없는 습도, 온도와 무응력 온도의 짝, 요소 차수, 재료마다 β·E·ν·α가 더 있습니다. 두 형식을 서로 바꿔도 습도 조건은
+  남습니다. 편집 하나는 Undo 한 단계이고 자기 키만 바꿉니다.
+- **함께 지워지는 값.** 재료를 수분을 흡수하지 않는 것으로 표시하면 D, C_sat, β가 지워지고, 수분 물리를 지우면 재료의 수분
+  값과 저장 시각이 모두 지워집니다. 리더가 그 자리에서 거부하는 값이기 때문입니다. 지웠다고 알리며 Undo로 되돌립니다.
+- **풀이.** 수분 두 형식은 `thermal.steady3d`처럼 메시를 만들고, 시간에 따른 열 실행처럼 따로 띄운 프로세스에서
+  `simcase.solve_moisture3d`로 풉니다. 그래서 **Cancel**은 풀이를 끝내고 아무것도 남기지 않습니다. 엔진의 크기 한계는
+  풀이 전에 검사하며, 거부는 엔진의 문장·코드·경로 그대로입니다.
+- **시각.** 메뉴는 저장 시각을 열둘까지 보입니다. 더 많으면 처음과 마지막을 넣어 고르게 열둘을 고릅니다. 서버는 `mode`로
+  1부터 그 개수까지 받으며, 없으면 마지막입니다. 첫 시각은 노출 전 상태이므로 실행은 마지막 시각으로 열립니다.
+- **장.** 절점별 `relative_humidity`(불투과 재료에만 속한 절점은 회색), 사면체별 평균인 `moisture_concentration`. 응력
+  형식에는 `von_mises_stress`(기본)와 `displacement_magnitude`가 더 있고, 응력 여섯 성분(`stress_xx` …)은 서버에 실행이
+  있을 때만 답합니다.
+- **값.** 보이는 시각마다 흡수한 질량, 습도의 범위, 최대 변위와 von Mises 응력. 영역별 평균 농도, 마지막 시각의 반력, 질량
+  수지.
+- **기록.** `moisture-transient3d-run-v1`과 `mechanics-hygrothermal3d-run-v1`은 보이는 시각의 장을 모두
+  담으며(`time_node_fields`, `time_triangle_fields`) 버전 2 세션에 저장됩니다. 이전 Studio는 이런 파일을 자기 문장으로
+  거부합니다.
+- **von Mises 응력**은 직교이방성 재료의 파손을 판단하지 못합니다. 이런 재료가 있는 실행은 값 아래에 이를
+  알립니다(`von_mises_note`).
+
+검사: `tests/simcase/test_studio_moisture3d.py`(`simcase.run`과 값·장·기록 비교, 취소, 크기 한계),
+`studio_model3d_moisture.cjs`(화면의 함수). 손으로 돌리는 `tools/studio_browser/model3d_moisture_browser.mjs`는 문서 셋을
+File › Open으로 열어 Chromium에서 풀고, 보이는 값을 같은 파일의 `simcase run`과 비교하며, 풀이 중 취소를 확인합니다(검사
+4개, 약 25초). 입력은 `tests/simcase/test_studio_moisture_editing.py`(화면의 함수로 만든 문서와 손으로 쓴 문서의 비교, 값
+63개를 문서 리더와 비교)와 `studio_model3d_moisture_edit.cjs`, 그리고 손으로 돌리는
+`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 편집 20가지의 Undo와
+Redo, 복구를 봅니다. 검사 5개, 약 2분)가 확인합니다.
 
 ## 원통과 구
 

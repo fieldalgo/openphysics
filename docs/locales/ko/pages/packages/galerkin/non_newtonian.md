@@ -16,8 +16,10 @@ eps(u) = (grad u + grad u^T) / 2,     gamma = sqrt(2 eps(u):eps(u))     (전단�
 Stokes 해석기가 모든 요소 적분에 쓰는 규칙입니다.
 
 ```python
+from galerkin.mesh import rectangle_mesh
 from galerkin.non_newtonian import Carreau, solve_non_newtonian_flow
 
+mesh = rectangle_mesh(3.0, 1.0, 12, 6)                    # 높이 1 m, 길이 3 m 채널
 law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.01, time_constant=1.0, flow_behavior_index=0.4)
 result = solve_non_newtonian_flow(mesh, viscosity_model=law, mass_density=0.0,
                                   prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)},

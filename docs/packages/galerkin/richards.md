@@ -17,7 +17,7 @@ SAT2 below).
 As a JSON document, the same engine is the type [`flow.richards2d`](../simcase/richards2d.md).
 
 ```python
-from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_richards,
+from galerkin.richards import (AtmosphericBoundary, ExponentialGardner, VanGenuchtenMualem, solve_richards,
                                solve_steady_richards)
 ```
 
@@ -62,18 +62,93 @@ van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
 | `inward_volumetric_flux` | `{tag: m/s, a callback (points, outward_normals[, t]), or an object with integral(points, outward_normals, t0, t1)}`, positive into the body. An outward flux that drives a node of its edges below `EVAPORATION_HEAD_LIMIT` = −150 m raises `RichardsConvergenceError` (the soil cannot supply it; amendment 3). Each step takes the flux's **mean over the step**: exact through `integral` when the object has it, else 3-point Gauss–Legendre in time for a callback of `t` (exact for polynomials of degree 5 or less within a step); a constant or a callback without `t` is taken as it is. It is applied whatever `h` becomes: ponding is not modelled (the infiltration warning below). `max_flux_tag_head` reports the largest head on each such tag. |
 | `free_drainage` | Tags with `grad h . n = 0`: the outward flux is `K(h) g_hat . n`, integrated with the nodal `K`. A tag with an edge facing against gravity is refused. |
 | `seepage_face` | Tags whose nodes are held at `h = 0` while they seep and carry no flow otherwise (the rule below). A node that is also on a prescribed-head tag keeps the prescribed head. |
+| `atmospheric_boundary` | `{tag: AtmosphericBoundary(...)}`: a potential flux (rain or evaporation) applied while the soil can take or give it, with a ponding and a critical pressure head ([below](#atmospheric-boundary-and-water-level)). |
+| `water_level_elevation` | `{tag: z_w in m, or a callback (t)}`: a free water surface at the elevation `z_w` along `−g_hat` from the coordinate origin (signed: negative below it); the tag's nodes below it are held at `h = z_w − z`, the others follow the seepage rule ([below](#atmospheric-boundary-and-water-level)). |
 | `specific_storage` | `S_s` in 1/m, `>= 0`, scalar or region table; `None` is 0. |
 | `mass` | `"lumped"` (row sums, the default) or `"consistent"` (not monotone; for the saturated equality with `porous_flow`). |
 | `nonlinear_solver` | `"newton"` (the exact Jacobian of the same residual, with backtracking; the default from amendment 3) or `"picard"` (modified Picard). `dK/dh` is taken as 0 where it is not finite. The steady solver always uses Newton. |
 | `head_tolerance`, `residual_tolerance` | The stopping rule (below); `None` is 1e-8 m, and the default residual tolerance is 1e-10. |
-| `iteration_limit`, `step_halvings`, `seepage_passes` | 100, 8 and 20 by default: a step that does not converge, or whose seepage faces do not settle, is solved again as two half steps, recursively, at most `step_halvings` times; then the solve is refused with the time and the last residual. Each substep takes the flux mean over its own interval. |
-| `continuation_steps` | Steady only, 4 by default: equal fractions of the fluxes and of `(h_data - h_guess)`, each solved by Newton from the last. |
+| `iteration_limit`, `step_halvings`, `seepage_passes` | 100, 8 and 20 by default: a step that does not converge, or whose seepage and atmospheric nodes do not settle (they share `seepage_passes`), is solved again as two half steps, recursively, at most `step_halvings` times; then the solve is refused with the time and the last residual. Each substep takes the flux mean over its own interval. |
+| `continuation_steps` | Steady only, 4 by default: equal fractions of the fluxes and atmospheric potentials (not their limits) and of `(h_data - h_guess)` at the prescribed heads and held water-level nodes, each solved by Newton from the last. |
 
 A tag takes one kind of condition, and two tags may not hold one mesh edge under flux, drainage or seepage data,
 nor a flux an edge of a prescribed head (it would add up there, or have no effect). Prescribed heads stay at the end
 of each step (backward Euler). Untagged exterior edges carry no flow. Shared corners follow the
 [`porous_flow`](porous_flow.md) rule: two prescribed values at a node must agree, and a row's residual is shared
 equally among the tags that prescribe it.
+
+## Atmospheric boundary and water level
+
+Registered before any code (the atmospheric registration of the engine, sections 1 to 15, with its amendment 1 after
+the probes, section 16); its gates are in [Validation](#the-atmospheric-boundary-and-the-water-level).
+
+```python
+top = AtmosphericBoundary(potential_inward_volumetric_flux=q,      # m/s, rain > 0, evaporation < 0
+                          critical_pressure_head=None,             # m; None is -150
+                          ponding_pressure_head=None)              # m; None is 0
+r = solve_richards(mesh, ..., atmospheric_boundary={"top": top},
+                   water_level_elevation={"left": 1.0, "right": 0.2})
+```
+
+**The atmospheric condition.** `AtmosphericBoundary` is keyword-only and frozen. The potential takes the forms of
+`inward_volumetric_flux` (a constant, a callback `(points, outward_normals[, t])` or an object with `integral`; a
+steady solve takes the forms without `t`), per unit length of the boundary and normal to it, and each step takes its
+step mean. The limits are `−1e4 ≤ critical_pressure_head < 0` (default `CRITICAL_PRESSURE_HEAD` = −150 m, a document
+value; by the Kelvin relation about 0.989 relative humidity at 20 °C) and `0 ≤ ponding_pressure_head ≤ 0.1` m
+(default 0). With `b_i` the step mean of the potential load at node `i` and `R_i` the full residual row, the water
+that enters there is `a_i = b_i + R_i`, and each node of the tag (but its prescribed-head nodes) is in one of three
+states:
+
+| State | Head | Flow |
+|---|---|---|
+| flux (0) | `h_crit ≤ h_i ≤ h_pond` (the lower limit only where `b_i < 0`) | `a_i = b_i` (a free row) |
+| ponded (1) | `h_i = h_pond` | runoff `−R_i ≥ 0`: the water that does not enter, removed at once |
+| limited (−1) | `h_i = h_crit`, `b_i < 0` | `0 ≤ R_i ≤ −b_i`: the evaporation the soil cannot supply (the evaporation deficit), with no water drawn into the soil |
+| limited, dry (−1) | free, `h_i < h_crit`, `b_i < 0` | no flow; the deficit is the whole potential `−b_i` (post hoc, review) |
+
+- Initially a node is ponded where `h ≥ h_pond`, else limited where `h ≤ h_crit`, else flux. States carry over from
+  step to step; at the start of each step and substep (and each steady continuation step) a limited node whose
+  potential no longer takes water out (`b_i ≥ 0`) becomes flux.
+- After every iterate a flux node above `h_pond + 10 × head_tolerance` becomes ponded at `h_pond`, and one below
+  `h_crit − 10 × head_tolerance` where `b_i < 0` becomes limited at `h_crit`; an iterate that switches a node is not
+  tested for convergence. A dry node rises back to `h_crit` (held) once its head is above `h_crit + 10 × head_tolerance`.
+- Post hoc (review): holding a node at `h_crit` where the soil is drier than `h_crit` would draw water into the soil
+  from an evaporating surface (6.3e-10 m²/s on the review's case, the deficit larger than the potential). Such a node
+  is dry: free, its potential load taken off its row, so the surface gives nothing and the whole potential is the deficit.
+  It is reported as limited (−1). Gate AE6.
+- After convergence, a ponded node with `R_i > 10 rb` and a limited node with `R_i < −10 rb` are released to flux,
+  and a limited node with `R_i > −b_i + 10 rb` becomes dry, together with the seepage releases, and the step is solved again (`rb` the residual clause's bound as a rate,
+  below). A pass that releases no node ends the step; seepage, water-level and atmospheric nodes share
+  `seepage_passes`, and the refusal says `the seepage and atmospheric nodes did not settle in N passes`.
+- With `q = 0` and `h_pond = 0` the condition is the seepage face (AS1). A surface that takes rain where it is
+  unsaturated and seeps where it is saturated is one atmospheric tag: its exfiltration is runoff.
+- The step scale `S` of the stopping rule and of the mass balances adds `|runoff| + |evaporation deficit|` of each
+  atmospheric tag. Neither the infiltration warning nor the −150 m evaporation refusal applies to an atmospheric tag.
+- **No surface storage and no run-on:** water above the surface is not stored (`h_pond` is a head limit, not a
+  depth) and runoff leaves at once; it is not routed to the nodes downslope.
+
+**The water level.** `water_level_elevation={tag: z_w}` holds the tag's nodes whose elevation `z = −g_hat · x` is at
+most `z_w + WATER_LEVEL_TOLERANCE × max(the mesh's height range, its largest |coordinate|)` (`WATER_LEVEL_TOLERANCE`
+= 1e-12: rounding of rotated coordinates must not move a node at the level between the sets; amendment 1) at
+`h = z_w − z`, as prescribed-head rows with the porous-flow sharing rule. Its other nodes follow the seepage rule
+under the same tag. A level is a constant or, transient, a callback `(t)` read at the end of each step; a node that
+leaves the held set starts its step active if its head is `≥ 0`. A face wholly below the level is a hydrostatic head;
+a face that rises above it has its seepage face above the level, and above a pool its nodes stay inactive (no flow)
+while `h < 0`. A level outside the body's height range (the smallest and largest node elevation, inclusive) is
+refused and the message names the range.
+
+**Corners.** A prescribed-head node or a held water-level node keeps its held value and is not in the atmospheric
+set. At a node shared with a seepage face or a water-level tag the atmospheric rule governs, and it is refused unless
+`h_pond = 0`. Two atmospheric tags at one node must have equal limits. A flux or free-drainage tag may meet an
+atmospheric tag at a node; an atmospheric tag shares no edge with another condition, and a water level no edge with
+a flux, drainage, seepage or atmospheric tag. A held water-level node on a prescribed-head tag must be given the
+same head.
+
+**Steady solves.** The rule runs within each continuation step. When a step fails while an atmospheric node whose
+potential takes water out is still flux, the refusal adds that the evaporation potential may exceed what the soil can
+supply above `critical_pressure_head`, with the head it had reached and the `iteration_limit`, and that Newton then
+lowers the surface head slowly towards it; a larger `iteration_limit` or a transient run to the steady state may
+converge (the AE3 columns need up to 825 iterations; AE3 passes `iteration_limit=1000`).
 
 ## Results
 
@@ -96,6 +171,11 @@ equally among the tags that prescribe it.
 | `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps (reported) |
 | `front_conductivity_ratio` | the largest `max K / min K` over an element's three nodes, over the elements and the steps (reported) |
 | `warnings` | a tuple of plain sentences (below) |
+| `potential_inflow_rate_per_depth`, `runoff_rate_per_depth`, `unmet_evaporation_rate_per_depth` | `{atmospheric tag: (S+1,)}` m²/s: the step mean of the potential over the tag's edges, the sum of `−R_i` over its ponded nodes, of `R_i` over its held limited nodes and of `−b_i` over its dry ones (shared equally at a node of two atmospheric tags). The tag's `outward_flow_rate_per_depth` is `−(potential − runoff + deficit)`, the water that crosses the soil boundary |
+| `cumulative_runoff_per_depth` | `{atmospheric tag: (S+1,)}` m², the sum of `dt × runoff` (transient only) |
+| `atmospheric_nodes`, `atmospheric_state` | `{tag: (n,)}` nodes (the tag's but its prescribed-head nodes) and `{tag: (S+1, n)}` int8: 0 flux, 1 ponded, −1 limited (0 while a water level holds the node) |
+| `seepage_outflow_rate_per_depth` | `{water-level tag: (S+1,)}` m²/s: the part of the tag's outward rate through its active seepage nodes; its seepage nodes are in `seepage_nodes` and `seepage_active` |
+| `water_level_nodes`, `water_level_held` | `{tag: (n,)}` the tag's nodes and `{tag: (S+1, n)}` bool, true where the level holds the node |
 
 `SteadyRichardsResult` has the same fields without the time axis, plus `balance_residual` (the sum of the tag
 rates over the sum of their absolute values) and the total Newton `iterations`; its `infiltration_head` is a float
@@ -123,16 +203,25 @@ a `galerkin.mesh.Mesh`; region tables that do not match; soil parameters out of 
 `TypeError`); a gravity direction that is not unit or zero; unknown tags, a tag under two kinds, shared corners with
 different heads and a free-drainage tag facing up; `element_order` other than 1 and any `time_integration`; an unknown
 `mass` or `nonlinear_solver`; a time grid that is not increasing or has fewer than two instants; a non-finite initial
-head; a steady solve with no prescribed-head, seepage or free-drainage tag; a transient solve that starts saturated
+head; a steady solve with no prescribed-head, seepage, free-drainage, atmospheric or water-level tag; a transient solve that starts saturated
 with `S_s = 0` and no head or seepage data; two tags that hold one edge under flux, drainage or seepage data, and a
-flux on an edge of a prescribed head (the message names both tags).
+flux on an edge of a prescribed head (the message names both tags). The atmospheric boundary and the water level
+add (`TypeError` for a value of the wrong type or text): an `atmospheric_boundary` value that is not an
+`AtmosphericBoundary`; a potential that is not a finite number, a callback or an object with `integral`; limits out of
+range or not finite; an atmospheric or water-level tag under two kinds or sharing an edge as above; two atmospheric
+tags with different limits at a node; an atmospheric node shared with a seepage or water-level node with
+`h_pond ≠ 0`; a held water-level node and a prescribed head with different values, or two levels that hold a node at
+different heads; `mass="consistent"` with an atmospheric tag (the rule and the comparison with a held head rest on
+lumped storage); a water level with `gravity_direction (0, 0)`, a level that is not finite, outside the body's height
+range, or a callback that does not return a finite scalar; a steady solve with a time-dependent potential or level.
 
 A solve that does not converge raises `galerkin.richards.RichardsConvergenceError`, a subclass of `ValueError`, so
 code that catches the refusals above still catches it: a transient step that still fails after `step_halvings`
 halvings (`solve_richards: the step to t = … s failed after … halvings: …`, with the time and the last reason), and a
 steady continuation step with no converged solution (`solve_steady_richards: no converged solution at continuation
 step … of …: …`), and an outward flux that drives its edges below −150 m (`… the soil cannot supply that
-evaporation …`; the error's `evaporation_tag` names the tag, and the step is not halved for it). Under Picard the transient message adds that `nonlinear_solver="newton"` may converge; the solver
+evaporation …`; the error's `evaporation_tag` names the tag, the step is not halved for it, and the message
+suggests `atmospheric_boundary`, which holds the surface at `critical_pressure_head` instead). Under Picard the transient message adds that `nonlinear_solver="newton"` may converge; the solver
 is not switched automatically. When the body has no outlet (no prescribed-head, seepage or free-drainage tag) and a
 flux tag, the transient message adds how full the body is at the start of the failing step against its water at
 saturation (`h = 0` everywhere): from `CLOSED_FULL_FRACTION` = 99 % on it says `the body is full and has no outlet`
@@ -168,7 +257,10 @@ Every other refusal is a plain `ValueError`.
 - **Seepage switching**, iterated within each step: a node active at the end of a step stays active (initially:
   `h >= 0`); after every iterate an inactive node with `h > 10 × head_tolerance` becomes active at `h = 0`; after
   convergence an active node whose outflow is below −10 times the residual clause's bound (as a rate) becomes
-  inactive and the step is solved again from there. The rule is node by node (Scudeler et al. 2017 discuss the
+  inactive and the step is solved again from there. That bound is the one of the stopping rule above, its floor
+  included: the threshold is `10 × max(residual_tolerance × S, FACTOR × eps × A) / dt` (the engine
+  registration's 12.3 named only `residual_tolerance` times the rate scale; this is what runs). The atmospheric and
+  water-level nodes join the same pass loop ([above](#atmospheric-boundary-and-water-level)). The rule is node by node (Scudeler et al. 2017 discuss the
   alternatives); the exit point depends on the mesh.
 
 ## Validation
@@ -364,6 +456,86 @@ refusal is now the named one.
 | I10 | element `K` from one corner node | LAY ≥ 10× and order | 3.41e-3 m (34×); order 1.01 |
 | I11 | one soil per interface node | LAY-W ≥ 10× | 4.0e-3 (40×) |
 
+### The atmospheric boundary and the water level
+
+`tests/galerkin/test_richards_atmospheric.py` (default, 46 to 52 s on one thread, of which about 8 s are the SP1
+and SP2 engine runs it shares with `test_richards.py`) and slow cases in `tests/galerkin/test_richards_convergence.py`
+(`slow`: AE4s 17.5 s, AS3 3.3 s, AW5 1.7 s, AW2s 5.7 s, AW3 3.3 s at 90 × 60 and 22.5 s at 180 × 120; and, moved
+after the first run for the time budget of the default suite (post hoc, no bound changed), AP1s 13.5 s and AE4 and AP1
+under Picard 4.2 and 6.9 s). The gates were registered before any probe and any code; amendment 1 (section 16)
+reported the probes and set every bound left "to be probed" before the product code, and changed some gates openly
+(listed there and below). The column G is Gardner, `alpha` 1 1/m, `Ks` 1e-5 m/s, `theta` 0.06–0.40, bottom `h = 0`,
+top one atmospheric tag, a strip one element across; its time unit is 34000 s and `E*_max(L) = 1/(e^L − 1)` (G3).
+The dam D is 2 × 1 m with levels 1.0 and 0.2 m (`Q_D` = 2.4e-6 m²/s), Gardner `theta` 0.05–0.40, 80 × 40. AM2 and
+AM3 assemble the residual in the test (`tests/galerkin/richards_atmospheric_cases.py`), not through the engine.
+Iteration counts are reported, not gated.
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| AE1 | steady G, L = 2 m, `q = −E_max/2`, nz = 20, 40, 80, 160 | (a) every top node flux; (b) bottom inflow = evaporation ≤ 1e-10; (c) order of the max error against (G2), 80 → 160, ≥ 1.9; (d) max error at nz = 80 ≤ 2.2e-4 m | flux; ≤ 5.3e-12; 1.904; 1.703e-4 m | met |
+| AE1 (c), registered rung | the order 40 → 80 | ≥ 1.9 | 1.896 (errors 6.339e-4 and 1.703e-4 m) | **registered, not met** |
+| AE2 | steady G, `q = −2 E_max`, `h_crit` −5 m, nz = 20, 40, 50, 80 | (a) top limited at −5 m exactly; (b) AM3; (c) actual + deficit = potential ≤ 1e-12; (d) error against (G4) falling, order ≥ 0.9; (e) at nz = 80 ≤ 2.0e-3 | held; margins ≥ 5.3e8 rb; 0; +2.09e-2, +5.87e-3, +1.54e-3, orders 1.83, 1.93 (above (G4)); 1.538e-3 | met |
+| AE3 | the flux limit (G3), `q = −2 E_max(L)`, L = 1, 2, 3 m, dz = 2.5 and 1.25 cm, `iteration_limit=1000` | `E/E_max − 1 ≥ 0`, order ≥ 0.9, at dz = 1.25 cm ≤ 0.041, 0.030, 0.027 | +3.260e-2, +2.362e-2, +2.144e-2; orders 1.035, 1.022, 1.020; slides 0.58, 0.16, 0.05 against 0.582, 0.157, 0.052 | met |
+| AE4 | transient G from `h = −z`, `q = −2 E_max`, `h_crit` −5 m; nz = 50 (dt 1/100 unit, to 20 units) and nz = 100 (dt 1/400, to 0.25 units) | (a) max error against the Srivastava–Yeh series over T = 0.01 … 0.10 ≤ 6.0e-2 and 1.5e-2 m, order ≥ 1.8; (b) the first node switches in the step holding its forced crossing `t_d`, `|t_d − t*|` falls, others within 0.03 units; (c) one change per node, `h = −5` m from it; (d) at T = 20 within 1e-9 of AE2; (e), (f) released in the first step after rain 0.1 Ks or `−0.1 E_max`; (g) M1, M2 ≤ 1e-9 | `t*` = 0.1973585818; 4.694e-2, 1.221e-2 m, order 1.943; steps 21 and 80, `|t_d − t*|` 6.613e-3 → 1.665e-3, lags 0.02 and 0.01; held; 5.4e-14; released; M1 ≤ 7.9e-13 | met |
+| AE4s | AE4 at nz = 100 to 20 units, with (c)–(g) (slow) | as AE4 | (d) 2.6e-13; M1 7.9e-13, M2 8.7e-13 | met |
+| AE4 Picard | AE4 at nz = 50 under Picard (slow, post hoc) | as AE4; a refusal would be reported | same switching steps; M1 4.4e-11 | met |
+| AE5 | Celia column from `h = −200` m (below `h_crit`), rain 0.1 Ks, 24 × 600 s | (a) no node limited from step 1; (b) `h` equal to the forced run ≤ 1e-12 m | released at step 1; within 1e-12 m | met |
+| AE5b | post hoc (F-A7 passed AE5): the same column under rain 1e-6 Ks, whose surface stays below −150 m for 15 steps | as AE5 | flux; within 1e-12 m | met |
+| AE6 | post hoc (review): the Celia column from `h = −200` m under evaporation 6 mm/day, 24 × 1 h | every top node limited; deficit = −potential and outward rate 0 to 1e-15 relative; `h` equal to a closed top ≤ 1e-12 × 200 m; M1, M2 ≤ 1e-9 | before the fix 7.4e-12 m²/s drawn in at step 1; after it 0 | met |
+| AP1 | G from `h = −z`, rain 2 Ks; nz = 50 to 0.3 units and nz = 100 to 0.25 units; the nz = 50 run to 40 units with (c) is AP1s (slow, post hoc); and steady | (a) ponded in the step holding `t_d`, `|t_d − t_p|` falls; (b) `h_top = 0` exactly, runoff ≥ −10 rb; (c) at 40 units `max |h|` ≤ 1e-9 m, runoff = Ks w ≤ 1e-8; (d) steady ≤ 1e-10 | `t_p` = 0.2244915312; steps 23 and 91, 3.51e-3 → 8.85e-4; held, margins ≥ 2.8e7 rb; 3.9e-15 m, −3.9e-15; 2.3e-17 m, −1.1e-16 | met |
+| AP1 Picard | AP1 at nz = 50 under Picard (slow, post hoc) | as AP1 | same steps; M1 7.9e-12 | met |
+| AP2 | steady, `h_pond` 0.05 m | `h = 0.05 z/L`, infiltration `Ks (1 + 0.05/L) w`, both ≤ 1e-10 | 2.1e-15 m; 4.9e-15 | met |
+| AP3 | the Celia column (WP case) atmospheric against `h = 0` held on the top | (a) `I_atm ≤ I_dir (1 + 1e-9)` every step; (b) `I_atm ≤ R t w`; (c) max `h` ≤ 1e-7 m; (d) no warning | −0.371 … −0.040; held; 0; none | met |
+| AS1 | SP1 and SP2 (alpha 5, 10, 20) with the seepage tag atmospheric, `q = 0` | `h` ≤ 1e-12 m; ponded ⇔ active; rates ≤ 1e-12 | 0 m; identical; 0 | met |
+| AS2 | D, alpha 10, steady, rain 0.05 Ks on the top | (a) AM3 and SP2 (d); (b) out − in = R L ≤ 1e-9; (c) Kirchhoff identity ≤ 5e-4, every top node flux; (d) exit point not lower than without rain | held; −1.1e-13; 1.77e-4; 0.325 against 0.300 m | met |
+| AS3 | D under a pulse of 0.5 Ks for 2 h from the steady state without rain, 48 × 300 s (slow) | M1, M2, AM2 ≤ 1e-9; potential against the exact integral ≤ 1e-12; AM3; runoff 0 where none is ponded | 2.3e-14, 1.0e-14, 7.4e-14; 1.7e-16; held; 24 ponded steps | met |
+| AW1 | SP2's dam with `water_level_elevation` left 1.0 and right 0.2 against the pool callbacks and a seepage tag | `h` ≤ 1e-12 m; discharge ≤ 1e-12; no left node above the pool active | ≤ 8.9e-16 m; ≤ 1.8e-15; none | met |
+| AW2 | Charnyi's bracket on D, alpha 5, 10, 20 (80 × 40), and 40 (160 × 80, slow) | `Q ≥ Q_D (1 − 5e-4)`; `Q ≤ Q_D + Ks (H1 − H2)/(alpha L) + 5e-4 Q`; `Q − Q_D` falling in alpha | (Q − Q_D)/Q_D 0.165, 0.110, 0.065, 0.035 | met |
+| AW3 | L 9, height 6, h1 6, h2 1.2 m, Ks 1e-6 m/s, alpha 4 and 10, 90 × 60 and 180 × 120 (slow), `Q_D` = 1.920e-6 m²/s (printed) | the bracket of AW2 | (Q − Q_D)/Q_D 0.0503, 0.0222 (90 × 60), 0.0503, 0.0223 (180 × 120); exit heights 2.0 and 1.9 m against the chart reading 1.8 m (reported) | met |
+| AW5 | D with the right level rising 0.2 → 0.6 m over 10 × 600 s, then held 10 steps (slow) | AM3; M1, M2; every node below the level at `z_w − z` exactly | held; 2.1e-14; exact | met |
+| AW6 (post hoc, review) | AW1's dam moved down by 1.5 m, levels −0.5 and −1.3 m (a level below the origin, as with y = 0 at the ground surface) | `h` and discharge as AW1 to 1e-12 | 2.1e-15 m; 7.7e-15 | met |
+| AR | AE4 (nz = 25, 100 steps) and AS2 with mesh and `g_hat` turned by 30° | `h` ≤ 1e-9 of the span; states identical; rates ≤ 1e-9 | 4.1e-14, 1.0e-14; identical; met | met |
+| AG1 | AR's AE4 case and AS2, twice in process and in a fresh process | bit-identical | identical | met |
+| AG2 | the refusals above, and the steady AE3 case (L = 1 m, dz = 2.5 cm) at `iteration_limit` 100 | named errors; the message names the limit, the head reached and the evaporation | all; refused at continuation step 3 at −34.01 m | met |
+| AG3 | AE3 at `h_crit` −500 m, and gate EV's column with an atmospheric top | no −150 m refusal and no ponding warning; EV still refuses its forced flux and suggests `atmospheric_boundary` | top at −500 m exactly; the atmospheric column limited from step 52 | met |
+| AM1–AM3 | M1, M2, the surface balance from the test's assembly and the complementarity of every state, inside the runs above | ≤ 1e-9; each inequality | M1 ≤ 4.4e-11 (AE4 under Picard), ≤ 7.9e-13 under Newton; M2 ≤ 1.2e-12; AM2 ≤ 4.4e-11 | met |
+| AX | every existing gate of `tests/galerkin/test_richards*.py` | the same bytes as before the change | 14 builders hashed against the previous engine: identical; the existing files pass | met |
+
+AE1 (c) is **registered, not met** on its registered rung: the order of the largest error against (G2) between
+nz = 40 and 80 is 1.896, below the bound 1.9 (errors 6.339e-4 and 1.703e-4 m). The order approaches 2 slowly from
+below (1.795, 1.896, 1.904). Amendment 1 kept the threshold 1.9 and moved the gate to the rung 80 → 160 (1.904).
+
+Changes of amendment 1 that the table follows: AE4 (a) is measured at the marks T = 0.01 … 0.10 units (at the last
+flux step the error is 0.339 and 0.106 m, order 1.68, where `h = ln(Kr)/alpha` is steep near −5 m); AE4 (b) applies
+to the first node to switch (the strip's two top nodes are not exactly symmetric), (c) per node; AE3 and AG3 pass
+`iteration_limit=1000`; AE2's error is second order at `h_crit` −5 m, not first order as section 13 predicted; AW4
+was withdrawn; a node within `delta` above a water level is held (AR found a node 1 ulp above the level after
+rotation).
+
+**Fault injections** (section 9; each in a scratch copy of the engine, against the gate named):
+
+| Id | Fault | Gate | Result |
+|---|---|---|---|
+| F-A1 | the ponded release with its sign reversed | AP1 | caught: refused, the nodes do not settle in 20 passes |
+| F-A2 | no limited state | AE2 (a) | caught: the steady solve is refused, the surface at −296 m |
+| F-A3 | no ponded state | AP1 (a), (b) | caught: no node switches |
+| F-A4 | the end-of-step potential instead of the step mean | AS3, AM2 | caught: 1.1e-7 against 1e-9 |
+| F-A5 | no start-of-step release of limited nodes | AE4 (e), AE5 (a) | **registered, not met**: AE4 (e) and AE5 (a) pass with the fault. In both the limited node gives water at its held head (`R_i < 0`), so the release after convergence frees it in the step's first pass, not kept at `h_crit` as section 9 predicted; only AE5 (b) fails, by 2.9e-11 m against 1e-12 |
+| F-A6 | the tag rate reported as the potential | M1 on AP1 | caught: M1 0.25 |
+| F-A7 | the lower limit without `b_i < 0` | AE5 (a) | **registered, not met**: AE5 passes with the fault (the rain lifts the surface above −150 m in its first iterate); the post-hoc AE5b fails with it (a node limited under rain) |
+| F-A8 | the level held at every node of its tag | AW1, AW2 | caught: AW1 0.32 m; AW2 has no active seepage node |
+| F-A9 | the level's elevation from y instead of `−g_hat · x` | AR | caught: 0.155 of the span |
+
+**Departures from the registered text.** The water level is the keyword `water_level_elevation` (the registry name: the
+role `water_level_` of the signed base `elevation`, m or cm, measured along −gravity from the coordinate origin and
+negative below it; the registration wrote `prescribed_water_level`; post hoc, review: a first build named it after
+`height`, whose domain refused a level at or below the origin, such as any groundwater level when y = 0 is the ground
+surface), and its range check takes the same
+`delta` as the held set, so that a level at the crest of a rotated mesh is accepted. The result adds
+`water_level_nodes` and `water_level_held`. The physmat registry adds role and direction words on existing bases
+(`critical_` and `ponding_pressure_head`, `potential_inward_volumetric_flux`, `water_level_elevation`) and one new
+base, `elevation`.
+
 ### Departures from the registered text
 
 - The soil classes take keyword-only registry names (`van_genuchten_alpha`, `van_genuchten_exponent`,
@@ -383,11 +555,23 @@ refusal is now the named one.
 - Arithmetic-mean element `K`: dry fronts on coarse grids run fast.
 - Monotonicity holds on non-obtuse meshes in the tested regime; where `alpha h_e` is large the gravity term can
   break it, and that is not tested.
-- Ponding is not modelled: flux tags force the given flux, and the infiltration warning says so where a head rises
-  above `10 × head_tolerance` on an upward-facing infiltrating edge.
+- `inward_volumetric_flux` tags force the given flux (no ponding), and the infiltration warning says so where a head
+  rises above `10 × head_tolerance` on an upward-facing infiltrating edge; `atmospheric_boundary` switches to a head
+  instead.
+- Atmospheric tags: no surface storage and no run-on (runoff leaves at once and is not routed downslope; `h_pond` is
+  a head limit, not a stored depth); evaporation is a potential with a fixed limiting head (no vapour flow, heat,
+  humidity-driven `h_crit`, root uptake or transpiration); lumped mass only; ponding, limiting and exit points are
+  node by node and mesh dependent, and the per-tag split at a shared node is mesh dependent: only totals are gated. A
+  potential that changes sign within a step is seen only through its mean.
+- The arithmetic-mean element `K` overestimates the evaporation at a dry limit: first order in `dz` where `h_crit`
+  is far below the heads of the column (AE3: +3.3 %, +2.4 %, +2.1 % at dz = 1.25 cm for L = 1, 2, 3 m), second order
+  at `h_crit` = −5 m above a 2 m water table (AE2), and it keeps growing as `h_crit` falls (+5.2 % at −500 m against
+  +4.8 % at −150 m, L = 2 m, dz = 2.5 cm): the discrete column's capacity has no bound as the surface dries. No
+  other surface-element `K` is offered.
 - Front resolution is not judged: a mesh or a time step too coarse across a wetting front can overestimate the
   infiltration by tens of percent with no warning (amendment 3). Compare with a refined run.
-- An outward flux is refused where it drives its edges below −150 m: there is no switching atmospheric boundary.
+- An outward `inward_volumetric_flux` is refused where it drives its edges below −150 m; `atmospheric_boundary` is
+  the switching form.
 - At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
 - Backward Euler only, first order in time (SYt, TR4). Modified Picard can fail to converge for a strong flux into

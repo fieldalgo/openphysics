@@ -9,6 +9,9 @@ volume(H x) = volume_gradient . x instead of a filter product per trial. Here:
 - R1: one update on 48 x 16 x 8 at the uniform design takes <= 1.5 s (mean of 10): a lab measurement since
   Amendment A1 (an absolute time depends on the runner). R1' (A1) is checked here instead: the median time of
   one update on the new path over the previous path, alternating three times each in one process, <= 0.5.
+- R1a-R1c (registered 2026-12-23): the same update in counts instead of seconds: the multiplications of the
+  factorization at most 0.5 times the previous path's; fewer filter products than it, at most 3 (registered, not met: 4, not asserted); twice the
+  same.
 - R2: against the previous path (COLAMD factorization, filter-product bisection), re-implemented below from
   the code before this step: after 300 updates of Q6 the compliance within 1e-9, the design within 1e-6 and
   the same update count; on the 2D half MBB beam 60 x 20 the same, converging at the same update.
@@ -121,6 +124,54 @@ def test_r1_prime_update_time_against_the_previous_path_on_48_16_8():
     ratio = float(np.median(times["new"])/np.median(times["old"]))
     print(f"R1': old {np.round(times['old'], 3)} s, new {np.round(times['new'], 3)} s, ratio of medians {ratio:.3f}")
     assert ratio <= 0.5
+
+
+class CountedFilter:
+    """The density filter, counting its products (its transpose's too) in ``products``."""
+
+    def __init__(self, matrix, products):
+        self.matrix, self.products = matrix, products
+
+    @property
+    def T(self):
+        return CountedFilter(self.matrix.T, self.products)
+
+    def __matmul__(self, x):
+        self.products.append(1)
+        return self.matrix @ x
+
+
+def update_counts(problem, x, gradient, monkeypatch):
+    """(multiplications of the factorization, filter products) of one update: over the pivots, the entries of L's
+    column times those of U's row, the diagonal of each included."""
+    factors, products, factorize = [], [], splu
+
+    def counted(*args, **kwargs):
+        factors.append(factorize(*args, **kwargs))
+        return factors[-1]
+    with monkeypatch.context() as patch:
+        patch.setattr(_topology, "splu", counted)
+        patch.setitem(globals(), "splu", counted)             # PreviousProblem's
+        patch.setattr(problem, "filter", CountedFilter(problem.filter, products))
+        problem.evaluate(problem.oc_update(x, gradient, 0.3, 0.2))
+    (lu,) = factors
+    columns, rows = np.diff(lu.L.tocsc().indptr), np.diff(lu.U.tocsr().indptr)
+    return int(np.sum(columns.astype(np.int64)*rows)), len(products)
+
+
+def test_r1_counts_the_work_of_an_update_against_the_previous_path_on_48_16_8(monkeypatch):
+    """R1a-R1c, registered 2026-12-23 before any count: what made the update faster, in counts that no load on the
+    machine moves. R1' above stays as it is."""
+    _, problem = q6_problem(48, 16, 8)
+    x = np.full(len(problem.areas), 0.3)
+    _, gradient, _, _ = problem.evaluate(x)
+    old = update_counts(previous(problem), x, gradient, monkeypatch)
+    new = update_counts(problem, x, gradient, monkeypatch)
+    print(f"R1a: multiplications {new[0]:.4g} against {old[0]:.4g}, ratio {new[0]/old[0]:.3f}; "
+          f"R1b: filter products {new[1]} against {old[1]}")
+    assert new[0] <= 0.5*old[0]                                                     # R1a
+    assert new[1] < old[1]                                      # R1b; its "at most 3" is not met: 4, printed above
+    assert update_counts(problem, x, gradient, monkeypatch) == new                  # R1c
 
 
 @pytest.fixture(scope="module")

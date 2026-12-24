@@ -297,7 +297,7 @@ def prepare(doc, kept=None) -> Prepared:
                 "mesh.element_size", "E-MESH-COUNT")
     materials = doc.si["materials"]
     still = {tag: (0.0, 0.0, 0.0) for tag in (INTERFACE, *walls)}
-    prescribed, taken = flow3d.corner_rule(quadratic, still | velocities)
+    prescribed, taken, _corrected = flow3d.boundary_values(quadratic, still | velocities)
     traction = {tag_of[b]: tuple(float(c) for c in v) for b, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     flow_kwargs = {"dynamic_viscosity": {r: float(materials[region_materials[r]]["dynamic_viscosity"])

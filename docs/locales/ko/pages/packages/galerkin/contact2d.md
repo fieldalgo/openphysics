@@ -10,11 +10,17 @@
 반력과 능동 집합의 이력입니다.
 
 ```python
+import numpy as np
 from galerkin.contact2d import (ContactPair2D, ElasticBody2D, RigidSurface2D,
                                 solve_frictionless_contact_2d)
+from galerkin.mesh import rectangle_mesh
 
-block = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3,
-                      prescribed_displacement={(node, 0): 0.0, ...})
+mesh = rectangle_mesh(0.02, 0.01, 40, 20)
+held = {(int(node), 1): 0.0 for node in mesh.boundary["bottom"]}      # (절점, 성분): m
+held.update({(int(node), 0): 0.0 for node in mesh.boundary["left"]})
+block = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held)
+x = np.linspace(0.03, -0.01, 81)                                      # 오른쪽에서 왼쪽으로: 강체 쪽이 블록을 향함
+nodes = np.column_stack([x, 0.01 + x**2 / (2 * 0.05)])                # 모서리 위의 반지름 50 mm 원통
 punch = RigidSurface2D(nodes, prescribed_displacement=(0.0, -1e-4))   # 꺾은선 (M, 2), m
 result = solve_frictionless_contact_2d([block], [ContactPair2D((0, "top"), punch)], plane="strain")
 result.contact[0].contact_pressure      # slave 노드의 Pa, 압축이 양수
@@ -47,8 +53,9 @@ result.contact[0].contact_force_per_depth   # N/m, slave 물체가 받는 힘
   이산 조건은 `λ_j ≥ 0`, `g_j ≥ 0`, `λ_j g_j = 0`입니다. 지지 구간에 master 투영이 하나도
   없는 slave 노드에는 승수를 두지 않습니다.
 - **능동 집합(반평활 Newton).** 변형 전 가중 틈이 양수가 아닌 노드에서 시작해,
-  `c = E_max / (가장 짧은 slave 변)`으로 `A ← {j : λ_j − c g_j > 0}`를 집합이 되풀이될
-  때까지 반복합니다. 자유 자유도의 강성은 한 번만 분해하고, 반복마다 능동 승수에 대한
+  `c = E_max / (가장 짧은 slave 변 × 가장 긴 접촉 경계)`로 `A ← {j : λ_j − c g_j > 0}`를
+  집합이 되풀이될 때까지 반복합니다. 가중 틈의 단위가 m²이므로 이 c를 쓰면 거쳐 가는 집합이
+  길이 단위와 무관합니다. 자유 자유도의 강성은 한 번만 분해하고, 반복마다 능동 승수에 대한
   작은 조밀 Schur 계를 풉니다. 50회를 넘기거나 앞서 나온 집합이 다시 나오면
   `ContactConvergenceError`(이력 포함)를 냅니다.
 - 끝난 상태에서 능동 승수는 양수이고 가중 틈은 반올림 수준에서 0입니다. 비능동 승수는
@@ -346,6 +353,12 @@ k = 4의 접선 견인 오차는 단계 2–4에서 13.9, 11.2, 18.8 Pa·m^½로
 - 단계별로 미는 블록의 Coulomb 허용성·소산·전체 미끄럼
 - 경로 의존성
 - 거부 사례와 수렴 오류
+
+**문제의 크기(2026-12-23).** 등록한 확인은 전단 블록 문제의 모든 길이를 같은 재료에서 2의 거듭제곱으로, 2⁻³⁰에서
+2¹³까지(약 1e-9–8192배) 바꿉니다. 크기로 나눈 변위, 견인력, 상태가 비트까지 같아야 하며, 같습니다. 그전에는 c가
+`E_max / (가장 짧은 slave 변)`이어서 m² 단위인 가중 틈과 단위가 맞지 않았습니다. 그래서 32배 이상 큰 블록은
+"active, stick and slip sets cycle" 오류로 멈췄습니다. 같은 변경을 2D 접촉 시험 전체의 공개 호출에서도 확인했습니다.
+원래 크기에서는 결과 59개가 변경 전과 비트까지 같습니다.
 
 ## 마찰의 이중 승수
 

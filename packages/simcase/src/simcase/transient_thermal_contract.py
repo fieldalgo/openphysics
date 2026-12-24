@@ -204,10 +204,13 @@ def _samples_03(value, times, path):
 def study_times_03(doc):
     """The study times of a format 0.3 transient document (SI seconds): at least two, strictly
     increasing; the registry has checked that each is finite and nonnegative."""
-    study = doc.si["study"]
+    study = doc.si.get("study")
+    if study is None:
+        raise DocumentError('study: a transient run needs its study times, such as {"type": "transient", '
+                            '"time": {"unit": "s", "values": [0, 1, 2]}}', path="study", code="E-KEY-MISSING")
     if study.get("type") != "transient":
         raise DocumentError('study.type: expected "transient"')
-    extra = sorted(set(study) - {"type", "time"})
+    extra = sorted(set(study) - {"type", "time", "maximum_step"})      # maximum_step: study.time's, where the kind reads it
     if extra:
         raise DocumentError(f"study: unsupported keys {extra}; a transient study takes type and time")
     if "time" not in study:

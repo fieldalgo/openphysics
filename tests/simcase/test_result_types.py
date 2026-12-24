@@ -65,6 +65,7 @@ DOCUMENTS = {
     "em.driven3d": lambda: __import__("test_em_driven3d").toy(),
     "em.eddy_current_axisymmetric": lambda: __import__("em_axisymmetric_documents").cylinder("1 kHz"),
     "em.tm0_axisymmetric": lambda: __import__("em_axisymmetric_documents").coax_line("30 GHz", "0.1 mm"),
+    "moisture3d": lambda: __import__("test_moisture3d_documents").package(),
     "mechanics.transient_thermoelastic3d": lambda: __import__("test_mechanics_transient_thermoelastic3d").card1_transient(),
     "flow2d": lambda: examples.EXAMPLES["flow_channel_post"],
     "em.electrostatics2d": lambda: examples.EXAMPLES["em_electrostatics_two_layer_capacitor"],
@@ -81,6 +82,8 @@ DOCUMENTS = {
     "em_magnetic3d": lambda: examples.EXAMPLES["magnetostatics_iron_rod_in_solenoid"],
     "mechanics_shell": lambda: examples.EXAMPLES["plate_mindlin_square"],
     "topology2d": lambda: examples.EXAMPLES["topology_cantilever2d"],
+    "cohesive2d": lambda: examples.EXAMPLES["cohesive_double_cantilever_beam"],
+    "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
@@ -142,6 +145,7 @@ DOCUMENTS = {
     "compressible_flow2d": lambda: examples.EXAMPLES["compressible_wedge_oblique_shock"],
     "mhd_duct2d": lambda: examples.EXAMPLES["mhd_duct_thick_walls"],
     "mhd2d": lambda: examples.EXAMPLES["mhd_pump2d"],
+    "tracing3d": lambda: copy.deepcopy(examples.EXAMPLES["tracing_electron_gap"]),
 }
 
 

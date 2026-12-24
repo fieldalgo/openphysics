@@ -1070,10 +1070,33 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
     # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
     # 100 and 30 until then.
-    assert len(codes) == 226
+    # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
+    # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
+    # W-FILTER-RADIUS of the topology kinds (a filter that reaches almost no neighbour): 86 until then.
+    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-CORNERS, W-ACTUATION-MESH-MODES, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
+    # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
+    # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
+    # then.
+    # then. W-PRESTRESS-SUPPORT-RELEASED and W-PRESTRESS-UNSTABLE of mechanics.prestressed_modes3d (a hold of the static
+    # solve that is let go; a static state that has buckled on its own supports): 93 until then.
+    # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
+    # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
+    # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
+    # W-LOW-MACH-HEAT-BALANCE of galerkin.low_mach_buoyant_flow (an energy balance above 1e-3 on a coarse mesh): 240
+    # and 149 until then.
+    # W-LOW-MACH-GAS-DENSITY of the same (an ideal-gas density outside 0.01 to 100 kg/m^3): 241 and 150 until then.
+    # I-RICHARDS-ATMOSPHERIC-LIMIT of flow.richards2d (an atmospheric name held at its ponding or critical head): 242
+    # and 33 until then.
+    # W-RICHARDS-STEP-PEAK, W-RICHARDS-SIGN-CHANGE, W-RICHARDS-EVAPORATION-RESOLUTION, I-RICHARDS-LEVEL-START and
+    # I-RICHARDS-EVAPORATION-RESOLUTION of flow.richards2d (a table peak inside a step; rain minus evaporation changing
+    # sign inside a step; the evaporation limit on thick surface elements; a level that starts away from the initial
+    # state): 243, 151 and 34 until then.
+    # W-RICHARDS-RUNOFF-NOT-JUDGED of flow.richards2d (an atmospheric name that ran off without the resolution check):
+    # 248 and 154 until then.
+    assert len(codes) == 249
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 155
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1522,9 +1545,11 @@ LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"),
 # The registry additions of galerkin.particle_tracing (api inputs).
 PARTICLE_MENUS = {"particle_charge": ("C",), "particle_mass": ("kg",), "particle_diameter": L_MENU,
                   "particle_density": ("kg/m^3", "g/cm^3")}
+PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "step_rotation": "rad", "step_velocity_change": "m/s",
+                        "steps_per_relaxation_time": "1", "particle_reynolds_number": "1"}  # simcase's tracing documents
 # The registry additions of galerkin.ray_tracing (ray_direction and path_length are also results).
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
-RAY_OUTPUT_ONLY = {"optical_path_length": "m"}
+RAY_OUTPUT_ONLY = {"optical_path_length": "m", "path_position": "m"}
 # The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
 # prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
 # simcase's electrochemistry2d kind adds a second unit to concentration (mmol/cm^3, which is mol/L), the diffusion
@@ -1550,6 +1575,8 @@ ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relati
 # The registry additions of galerkin.moisture3d (api inputs; the concentration is also a result, with a saturated_
 # role) and its outputs (inward_moisture_mass_rate has the inward_ direction).
 MOISTURE_MENUS = {"moisture_concentration": ("kg/m^3",), "hygroscopic_expansion_coefficient": ("m^3/kg",)}
+# The orthotropic record of simcase's plates, shells and 3D solids (document): its ratios may exceed 0.5.
+ORTHOTROPIC_DOCUMENT_MENUS = {"orthotropic_poisson_ratio": ("1",)}
 MOISTURE_OUTPUT_ONLY = {"moisture_mass": "kg", "exposure_mass": "kg", "moisture_mass_rate": "kg/s"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
 REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
@@ -1688,6 +1715,11 @@ MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
                         "wall_joule_power_per_depth": "W/m"}
+#: simcase's mechanics.rotating_modes3d documents: the rotation axis and the number of critical speeds (document keys),
+#: and the outputs of the modes of a spinning body
+ROTATING_MODES_MENUS = {"rotation_axis": ("1",), "critical_speed_count": ("1",)}
+ROTATING_MODES_OUTPUT_ONLY = {"growth_rate": "1/s", "whirl": "1", "critical_angular_velocity": "rad/s",
+                              "critical_displacement": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1746,7 +1778,9 @@ RICHARDS_MENUS = {"pressure_head": ("cm", "m"), "head_tolerance": ("cm", "m"), "
 # water content, the degree of saturation and the cumulative inflow of a boundary (outputs); the two soil alphas take
 # 1/cm as well.
 # The air-entry form of the van Genuchten-Mualem law (its registration): the air-entry head, in cm or m.
-RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m")}
+# The water level of the atmospheric registration: elevation, signed, along -gravity from the origin (post hoc).
+RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m"),
+                           "elevation": ("cm", "m")}
 RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
@@ -1755,7 +1789,8 @@ TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
 # material inputs and the pore pressure (an output with display units).
 POROELASTICITY_MENUS = {"permeability": ("m^2",), "biot_coefficient": ("1",), "storage_coefficient": ("1/Pa",),
                         "pore_pressure": ("Pa", "kPa", "MPa"),
-                        "volumetric_flux": ("mm/day", "cm/day", "m/day", "m/s"),  # the day units: flow.richards2d
+                        # the day units: flow.richards2d; mm/h: its atmospheric evaporation potential
+                        "volumetric_flux": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"),
                         "fluid_source_density": ("1/s",), "fluid_mass_density": ("kg/m^3",)}
 POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa", "total_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
@@ -1808,6 +1843,8 @@ FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_f
                             "interface_power_per_depth": "W/m"}
 #: galerkin's 3D flow results: the iterative linear solve's iteration counts and true relative residual (results)
 FLOW3D_LINEAR_OUTPUT_ONLY = {"linear_iterations": "1", "linear_relative_residual": "1"}
+# galerkin.low_mach_buoyant_flow: the thermodynamic pressure of an enclosed ideal-gas part (the menu of absolute_pressure).
+LOW_MACH_MENUS = {"thermodynamic_pressure": ("Pa", "kPa", "hPa", "bar", "mbar", "atm", "bara", "psia")}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1907,8 +1944,12 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "control_displacement": L_MENU, "damage": ("1",), "interface_separation": L_MENU,
                   "interface_traction": _COHESIVE_PA, "load_point_displacement": L_MENU,
                   "delaminated_length": L_MENU, "process_zone_length": L_MENU,
+                  "delaminated_area": ("m^2",), "process_zone_area": ("m^2",),
                   "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
-                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",)}
+                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",),
+                  # simcase's mechanics.cohesive2d documents: the weights of the load and control patterns
+                  "load_pattern_weight": ("1",),
+                  "softening_zone_element_count": ("1",)}
 
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
@@ -1935,6 +1976,16 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 # Design menus amended later, each with its reason: time takes day for the study times of flow.richards2d documents
 # (the other time menus keep the design's).
 DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
+# simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result) and the
+# force on the electrode (a result).
+ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
+
+# The registry addition of the 2D semiconductor small-signal AC analysis (all outputs).
+SMALL_SIGNAL_MENUS = {"corner_frequency": ("Hz", "kHz", "MHz", "GHz", "THz")}
+SMALL_SIGNAL_OUTPUT_ONLY = {"admittance_per_depth": "S/m", "small_signal_conductance_per_depth": "S/m",
+                            "admittance_rounding_scale_per_depth": "S/m", "weighted_admittance_per_depth": "S/m",
+                            "weighted_admittance_rounding_scale_per_depth": "S/m",
+                            "quasi_static_conductance_per_depth": "S/m", "quasi_static_capacitance_per_depth": "F/m"}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -1962,25 +2013,81 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS, FRAME_DOCUMENT_MENUS,
-              FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
-              CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, THERMOELECTRIC_MENUS, MOISTURE_MENUS,
-              MOISTURE_OUTPUT_ONLY, STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, DUCT_FLOW_MENUS, FRAME_SPRING_MENUS,
-              TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_CONTACT_CAP_MENUS, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
-              EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
-              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, CRACK_BAND_MENUS, CRACK_BAND_OUTPUT_ONLY,
-              FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
+              EXPLICIT_DYNAMICS_MENUS,
+              EXPLICIT_DYNAMICS_OUTPUT_ONLY,
+              SEMICONDUCTOR_MENUS,
+              FRAME_DOCUMENT_MENUS,
+              FINITE_PLASTICITY_DOCUMENT_MENUS,
+              PARTICLE_MENUS,
+              RAY_MENUS,
+              RAY_OUTPUT_ONLY,
+              APPLIED_FIELD_MENUS,
+              CORE_LOSS_MENUS,
+              CORE_LOSS_OUTPUT_ONLY,
+              PLASTIC_MODELS_MENUS,
+              PARTICLE_OUTPUT_ONLY,
+              THERMOELECTRIC_MENUS,
+              MOISTURE_MENUS,
+              MOISTURE_OUTPUT_ONLY,
+              STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
+              DUCT_FLOW_MENUS,
+              FRAME_SPRING_MENUS,
+              TRANSIENT_FLOW_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_MENUS,
+              TRANSIENT_EDDY3D_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_CAP_MENUS,
+              PHASE_CHANGE_DOCUMENT_MENUS,
+              FSI_MENUS,
+              EXPLICIT_DOCUMENT_MENUS,
+              COMPRESSIBLE_FLOW_MENUS,
+              REACTING_SPECIES_OUTPUT_ONLY,
+              PHASE_FIELD_MENUS,
+              PHASE_FIELD_OUTPUT_ONLY,
+              PARTICIPATING_RADIATION_MENUS,
+              PARTICIPATING_RADIATION_OUTPUT_ONLY,
+              LAMINATE_FAILURE_MENUS,
+              LAMINATE_FAILURE_OUTPUT_ONLY,
+              CRACK_BAND_MENUS,
+              CRACK_BAND_OUTPUT_ONLY,
+              FRACTURE_ANGLE_MENUS,
+              THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
-              THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-              MOVING_CONDUCTOR3D_MENUS, MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
-              FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
-              EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
-              EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY)
+              THIN_FILM_OUTPUT_ONLY,
+              THIN_FILM_DOCUMENT_MENUS,
+              THERMOVISCOUS_MENUS,
+              THERMOVISCOUS_OUTPUT_ONLY,
+              EXPLICIT_PLASTICITY_MENUS,
+              FSI_DOCUMENT_OUTPUT_ONLY,
+              RICHARDS_MENUS,
+              RICHARDS_DOCUMENT_MENUS,
+              RICHARDS_DOCUMENT_OUTPUT_ONLY,
+              COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
+              COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+              MOVING_CONDUCTOR3D_MENUS,
+              MOVING_CONDUCTOR3D_OUTPUT_ONLY,
+              MHD_DUCT_MENUS,
+              MHD_DUCT_OUTPUT_ONLY,
+              DUCT_HEAT_MENUS,
+              DUCT_HEAT_OUTPUT_ONLY,
+              MHD_FLOW_MENUS,
+              MHD_FLOW_OUTPUT_ONLY,
+              FLOW3D_LINEAR_OUTPUT_ONLY,
+              STATE_SPACE_MENUS,
+              FRAME_LARGE_DISPLACEMENT_MENUS,
+              EXPLICIT_PAIR_CONTACT_MENUS,
+              EXPLICIT_BULK_VISCOSITY_MENUS,
+              EXPLICIT_ENERGY_CHECK_MENUS,
+              EHL_MENUS,
+              EHL_OUTPUT_ONLY,
+              EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
+              ORTHOTROPIC_DOCUMENT_MENUS,
+              ACTUATION_MENUS,
+              ROTATING_MODES_MENUS,
+              ROTATING_MODES_OUTPUT_ONLY,
+              LOW_MACH_MENUS,
+              SMALL_SIGNAL_MENUS,
+              SMALL_SIGNAL_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2000,18 +2107,46 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **THERMOELECTRIC_MENUS,
-                       **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
-                       **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS, **EXPLICIT_DOCUMENT_MENUS,
-                       **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
-                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **CRACK_BAND_MENUS,
+                       **APPLIED_FIELD_MENUS,
+                       **CORE_LOSS_MENUS,
+                       **PLASTIC_MODELS_MENUS,
+                       **THERMOELECTRIC_MENUS,
+                       **MOISTURE_MENUS,
+                       **FRAME_SPRING_MENUS,
+                       **EXPLICIT_CONTACT_MENUS,
+                       **TRANSIENT_EDDY3D_MENUS,
+                       **PHASE_CHANGE_DOCUMENT_MENUS,
+                       **FSI_MENUS,
+                       **EXPLICIT_DOCUMENT_MENUS,
+                       **COMPRESSIBLE_FLOW_MENUS,
+                       **EXPLICIT_CONTACT_CAP_MENUS,
+                       **PHASE_FIELD_MENUS,
+                       **PARTICIPATING_RADIATION_MENUS,
+                       **LAMINATE_FAILURE_MENUS,
+                       **CRACK_BAND_MENUS,
                        **FRACTURE_ANGLE_MENUS,
-                       **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS,
-                       **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
-                       **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
-                       **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS}.items():
+                       **THIN_FILM_MENUS,
+                       **THIN_FILM_DOCUMENT_MENUS,
+                       **THERMOVISCOUS_MENUS,
+                       **EXPLICIT_PLASTICITY_MENUS,
+                       **RICHARDS_MENUS,
+                       **RICHARDS_DOCUMENT_MENUS,
+                       **DESIGN_AMENDMENTS,
+                       **COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
+                       **MOVING_CONDUCTOR3D_MENUS,
+                       **MHD_DUCT_MENUS,
+                       **MHD_FLOW_MENUS,
+                       **DUCT_HEAT_MENUS,
+                       **STATE_SPACE_MENUS,
+                       **FRAME_LARGE_DISPLACEMENT_MENUS,
+                       **EXPLICIT_PAIR_CONTACT_MENUS,
+                       **EXPLICIT_BULK_VISCOSITY_MENUS,
+                       **EXPLICIT_ENERGY_CHECK_MENUS,
+                       **EHL_MENUS,
+                       **ORTHOTROPIC_DOCUMENT_MENUS,
+                       **ROTATING_MODES_MENUS,
+                       **LOW_MACH_MENUS,
+                       **SMALL_SIGNAL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2031,14 +2166,23 @@ def test_r11_every_menu_equals_the_design_table():
                        **CONTACT2D_DOCUMENT_OUTPUT_ONLY, **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
-                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
-                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
-                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY,
+                       **MOISTURE_OUTPUT_ONLY,
+                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
+                       **TRANSIENT_FLOW_OUTPUT_ONLY,
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY,
+                       **PHASE_FIELD_OUTPUT_ONLY,
+                       **LAMINATE_FAILURE_OUTPUT_ONLY,
                        **CRACK_BAND_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
-                       **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **FLOW3D_LINEAR_OUTPUT_ONLY,
-                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY,
+                       **SHELL_SUPPORT_OUTPUT_ONLY,
+                       **RICHARDS_DOCUMENT_OUTPUT_ONLY,
+                       **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY,
+                       **FLOW3D_LINEAR_OUTPUT_ONLY,
+                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
+                       **ROTATING_MODES_OUTPUT_ONLY,
+                       **SMALL_SIGNAL_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2415,7 +2559,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # dissipation_control_substep_count: 423 and 567
     # until then.
     for name in ("cohesive_stiffness", "cohesive_normal_strength", "mode_i_fracture_energy", "mixed_mode_exponent"):
-        assert units.quantity(name).places == ("api",), name
+        # simcase's mechanics.cohesive2d documents add the document and result places, and a
+        # document place of control_displacement
+        assert units.quantity(name).places == ("document", "api", "result"), name
     assert (units.quantity("cohesive_stiffness").unit, units.quantity("mode_ii_fracture_energy").unit) == ("Pa/m", "N/m")
     assert units.quantity("initial_damage").places == ("api", "result") and units.quantity("damage").kind == "fraction"
     assert units.q("30 MPa", "cohesive_normal_strength") == 3e7 and units.q("1e7 GPa/mm", "cohesive_stiffness") == 1e19
@@ -2502,6 +2648,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api"), name
     # em.moving_conductor3d's summary repeats a rotation's angular velocity: it is a result too
     assert units.quantity("angular_velocity").places == ("document", "api", "result")
+    assert {"document", "api"} <= set(units.quantity("angular_velocity").places)     # and a result later, below
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
@@ -2568,10 +2715,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.particle_tracing adds particle_charge, particle_mass, particle_diameter and particle_density (api):
     # 581 and 762 until then.
     for name in PARTICLE_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert "api" in units.quantity(name).places, name
     # galerkin.ray_tracing adds ray_direction, path_length (api, result; maximum_ statistic), step_length (api) and
     # optical_path_length (result): 585 and 766 until then.
-    assert units.quantity("maximum_path_length").places == ("api", "result")
+    assert "api" in units.quantity("maximum_path_length").places
     assert units.quantity("optical_path_length").places == ("result",)
     # galerkin's 2D and axisymmetric eddy currents add applied_magnetic_flux_density (api, complex vector): 589 and
     # 771 until then.
@@ -2665,7 +2812,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # ones (document, api) and the document place of the first-order constant, mass_transfer_coefficient,
     # reaction_enthalpy, activation_energy, concentration_tolerance and advection_velocity: 618 and 805 until then.
     for name in ("first_order_rate_constant", "mass_transfer_coefficient", "reaction_enthalpy",
-                 "concentration_tolerance", "advection_velocity", "second_order_rate_constant",
+                 "concentration_tolerance", "second_order_rate_constant",
                  "surface_first_order_rate_constant"):
         assert units.quantity(name).places == ("document", "api"), name
     assert units.quantity("third_order_rate_constant").unit == "m^6/(mol^2 s)"
@@ -2764,8 +2911,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # translation the document place, and courant_number its upper bound 1: 748 and 1000 until then.
     for name in ("heat_capacity_ratio", "specific_gas_constant"):
         assert units.quantity(name).places == ("material", "api"), name
-    for name in ("total_pressure", "total_temperature", "end_time", "courant_number", "translation"):
+    for name in ("total_pressure", "total_temperature", "courant_number", "translation"):
         assert units.quantity(name).places == ("document", "api"), name
+    assert units.quantity("end_time").places == ("document", "api", "result")   # result: the tracing documents
     for name in COMPRESSIBLE_FLOW_DOCUMENT_MENUS:
         assert units.quantity(name).places == ("document",), name
     for name in COMPRESSIBLE_FLOW_OUTPUT_ONLY:
@@ -2837,7 +2985,65 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # explicit dynamics adds contact_impulse (result), the averaged contact force of the documents: 805 and 1061 until
     # then.
     assert units.quantity("contact_impulse").places == ("result",)
-    assert len(units._ENTRIES) == 826 and len(names) == 1084
+    # simcase's orthotropic records add orthotropic_poisson_ratio (document): 625 and 868 until then.
+    # galerkin.cohesive_zone3d adds delaminated_area and process_zone_area (results): 625 and 868 until then.
+    assert units.quantity("delaminated_area").places == ("result",)
+    # simcase's mechanics.cohesive2d documents add load_pattern_weight (document): 628 and 871 until then.
+    assert units.quantity("load_pattern_weight").places == ("document",)
+    # galerkin.cohesive_zone3d adds softening_zone_element_count (result): 629 and 872 until then.
+    assert units.quantity("softening_zone_element_count").places == ("result",)
+    # simcase's em.electrostatic_actuation2d documents take maximum_travel and report travel: 628 and 871 until then.
+    assert units.quantity("maximum_travel").places == ("document", "result") and units.quantity("travel").unit == "1"
+    # simcase's tracing documents add PARTICLE_OUTPUT_ONLY and path_position (results) and document places for the
+    # particles' properties, advection_velocity, ray_direction and path_length: 631 and 875 until then.
+    for name in PARTICLE_MENUS:
+        assert units.quantity(name).places == ("document", "api"), name
+    for name in ("advection_velocity", "ray_direction", "maximum_path_length"):
+        assert units.quantity(name).places == ("document", "api", "result"), name
+    for name in PARTICLE_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    # mechanics.rotating_modes3d adds six entries, the result place of angular_velocity, and complex modes: 638 and
+    # 882 until then.
+    assert units.quantity("angular_velocity").places == ("document", "api", "result")
+    assert units.quantity("mass_normalized_displacement").complex
+    # the saved arrays of em.electrostatic_actuation2d: its curve, and the modes with and without a voltage. 638 and 882 until then.
+    for name, unit in {"curve_electric_potential": "V", "curve_travel": "1", "curve_charge_per_depth": "C/m",
+                       "curve_electric_force_per_depth": "N/m", "electric_force_per_depth": "N/m", "unbiased_frequency": "Hz"}.items():
+        assert "document" not in units.quantity(name).places and units.quantity(name).unit == unit, name
+    assert units.quantity("modal_electric_potential").unit == "V"
+    # galerkin.low_mach_buoyant_flow adds thermodynamic_pressure (Pa; api, result) and the role word fill, which names
+    # its fill state fill_absolute_pressure and fill_temperature (api): 845 and 1110 until then.
+    assert units.quantity("thermodynamic_pressure").unit == "Pa"
+    assert units.quantity("thermodynamic_pressure").places == ("api", "result")
+    for name, base in (("fill_absolute_pressure", "absolute_pressure"), ("fill_temperature", "temperature")):
+        assert units.quantity(name).unit == units.quantity(base).unit and "api" in units.quantity(name).places, name
+    # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
+    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 846 and 1113 until then.
+    assert units.quantity("corner_frequency").places == ("result",)
+    # the atmospheric boundary and the water level of galerkin.richards add the role words critical_ and ponding_ of
+    # pressure_head, the direction word potential_inward_ of volumetric_flux and the role word water_level_ of height
+    # (no new base): 854 and 1121 until then.
+    for name in ("critical_pressure_head", "ponding_pressure_head", "potential_inward_volumetric_flux"):
+        assert "api" in units.quantity(name).places, name
+    assert units.quantity("potential_inward_volumetric_flux").rank == ("scalar",)
+    # simcase's flow.richards2d atmospheric and water-level documents add the direction word potential_outward_ of
+    # volumetric_flux (the evaporation potential, a document input) and mm/h on its menu, and on existing result bases
+    # potential_inward_ and the roles runoff_, unmet_evaporation_ and seepage_ of volumetric_flow_rate_per_depth and
+    # runoff_ of fluid_volume_per_depth (no new base): 854 and 1125 until then.
+    assert "document" in units.quantity("potential_outward_volumetric_flux").places
+    for name in ("potential_inward_volumetric_flow_rate_per_depth", "runoff_volumetric_flow_rate_per_depth",
+                 "unmet_evaporation_volumetric_flow_rate_per_depth", "seepage_volumetric_flow_rate_per_depth",
+                 "runoff_fluid_volume_per_depth"):
+        assert units.quantity(name).places == ("result",), name
+    # Post hoc (review): the engine's level is the role word water_level_ of the new signed base elevation (m, cm; no
+    # domain, measured along -gravity from the origin), since height's domain refused a level at or below the origin:
+    # 854 and 1131 until then.
+    assert units.quantity("water_level_elevation").places == ("document", "api")
+    assert units.quantity("elevation").domain is None and convert("-2.5 m", "water_level_elevation").value == -2.5
+    # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
+    # height loses the role water_level_: 855 and 1133 until then.
+    assert "water_level_height" not in names
+    assert len(units._ENTRIES) == 855 and len(names) == 1132
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2966,7 +3172,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"]
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
+                                        "curve", "unbiased"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

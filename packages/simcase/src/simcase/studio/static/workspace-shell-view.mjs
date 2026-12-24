@@ -7,6 +7,7 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
+import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
@@ -292,6 +293,7 @@ export function createShellView(ctx){
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
+   html+=warningsHtml(record.warnings);
    html+=`<div class="mag-menus shell-menus"><label>${esc(W.field)} <select data-shell-field>${specs.map(f=>`<option value="${f.name}"${f.name===field?' selected':''}>${esc(f.title)} (${esc(f.unit)})</option>`).join('')}</select></label>`+
     `<label>${esc(W.component)} <select data-shell-component>${comps.map(c=>`<option value="${c}"${c===component?' selected':''}>${esc(c==='magnitude'?W.magnitude:c)}</option>`).join('')}</select></label>`+
     `<label>${esc(W.scale)} <input data-shell-scale value="${esc(scale)}" size="8" aria-label="${esc(W.scale)}"></label>`+

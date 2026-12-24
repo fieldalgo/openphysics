@@ -5,7 +5,7 @@
 [문서 홈](../../index.md)
 
 `mechanics.thermoelastic3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도를 풀고, 풀이한 절점 온도로
-같은 메시에서 소변형률 등방 열탄성을 풉니다. [`thermal.steady3d`](thermal_steady3d.md)처럼 얇은 종류입니다.
+같은 메시에서 소변형률 열탄성을 풉니다. 재료는 등방이거나 [직교이방성](#직교이방성-재료)입니다. [`thermal.steady3d`](thermal_steady3d.md)처럼 얇은 종류입니다.
 형상, 메시 경로, 열 키는 같습니다. 여기에 바깥 면의 대류와 열유속,
 [2D 영역 열탄성](mechanics2d.md#재료-영역과-이름-있는-경계)의 재료 상수, 두 가지 지지가 더해집니다.
 풀이는 `galerkin.solve_steady_heat_3d`와
@@ -77,6 +77,8 @@ via.z0 is inside".
 | `materials.<m>.youngs_modulus` | E > 0, 예: `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | 단위 없는 숫자, −1 < ν < 0.5(양끝 제외; 벗어나면 `E-DOMAIN`) |
 | `materials.<m>.linear_expansion_coefficient` | 유한하고 부호 있음, 예: `"17 ppm/K"` |
+| `materials.<m>.orthotropic` | 위의 마지막 세 상수 대신: [직교이방성 재료](#직교이방성-재료) |
+| `physics.<name>.material_axes` | 직교이방성 영역의 `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`. 없으면 전체 좌표축 |
 | `physics.<name>.stress_free_temperature` | 필수, 0 K보다 높은 절대 온도: 물체에 열변형률이 없는 온도 |
 | `physics.<name>.prescribed_temperature` | `{경계: 온도}`; 양의 대류 계수가 온도를 고정하면 없어도 됨 |
 | `physics.<name>.inward_heat_flux` | `{경계: W/m^2}`, **물체 안쪽이 양수** |
@@ -87,7 +89,7 @@ via.z0 is inside".
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
-사용한 재료는 모두 네 상수를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
+사용한 재료는 모두 네 상수, 또는 열전도율과 `orthotropic` 기록을 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
 coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없어 이름을 들어 거절합니다.
 
 다음은 이름을 들어 거절합니다.
@@ -118,6 +120,54 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 
 열 조건이 없는 바깥 면은 단열이며
 `physics.<name>.inward_heat_flux.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번 알립니다.
+
+## 직교이방성 재료
+
+이 종류와 [`mechanics.elasticity3d`](mechanics_elasticity3d.md), [`mechanics.hygrothermal3d`](moisture3d.md)는 서로 수직인 세 축 1, 2, 3을 따라 강성과 팽창이 다른
+재료(예: 탄소섬유 층)를 받습니다. 한 재료로 만든 [0/90] 적층의 예입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Cross-ply laminate, cooled by 100 K",
+  "geometry": {"version": 1, "components": {"laminate": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2},
+    "background": {"material": null},
+    "features": [{"name": "plies", "type": "layers", "z0": 0, "layers": [
+      {"name": "lower", "thickness": 1, "material": "cfrp", "region": "ply_0"},
+      {"name": "upper", "thickness": 1, "material": "cfrp", "region": "ply_90"}]}]}}},
+  "materials": {"cfrp": {"thermal_conductivity": "1 W/(m K)", "orthotropic": {
+    "youngs_modulus": ["140 GPa", "10 GPa", "10 GPa"],
+    "poisson_ratio": [0.3, 0.3, 0.45],
+    "shear_modulus": ["5 GPa", "5 GPa", "3.4 GPa"],
+    "linear_expansion_coefficient": ["0.5 ppm/K", "30 ppm/K", "30 ppm/K"]}}},
+  "physics": {"stress": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "393 K",
+    "prescribed_temperature": {"z0": "293 K"},
+    "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+    "material_axes": {"ply_90": {"axis_1": [0, 1, 0], "axis_2": [-1, 0, 0]}}}},
+  "mesh": {"element_size": "1 mm"}
+}
+```
+
+- **기록**은 E₁, E₂, E₃, ν₁₂, ν₁₃, ν₂₃, G₁₂, G₁₃, G₂₃, α₁, α₂, α₃을 줍니다. ν₁₂는 축 1로 당길 때 축 2의 수축이므로
+  ν₁₂/E₁ = ν₂₁/E₂입니다. 자료표의 ν₂₁은 ν₁₂가 아닙니다. 푸아송 비는 0.5를 넘을 수 있지만 |ν_ij| < √(E_i/E_j)이고 변형
+  에너지가 양이어야 하며, 아니면 `E-DOMAIN`입니다. 팽창은 이 종류에 필수이고 `mechanics.elasticity3d`는 쓰지
+  않습니다(`I-UNUSED-PROPERTY`). 열전도율은 그대로 스칼라입니다.
+- **축**은 영역마다 줍니다. `axis_1`과 `axis_2`는 전체 좌표의 방향이고 길이는 상관없으며, 축 3은 둘의 외적입니다. 둘은
+  수직이어야 합니다(코사인 1e-9 이하). 비스듬한 쌍은 고치지 않고 거부합니다. 축을 주지 않은 영역은 전체 좌표 x, y, z를
+  쓰고 `I-DEFAULT-AXES`로 한 번 알립니다.
+- **영역.** 같은 재료의 층들은 재료 이름을 가진 한 영역입니다. 따로 돌리려면 위 예처럼 층마다 `region`을 줍니다.
+- **단위 셀에서.** `simcase material`은 [3D 균질화 문서](homogenization.md#결과를-재료로-쓰기)의 결과에서 미세구조의 기록을 만들어 줍니다. 열팽창은 들어 있지 않습니다.
+- **섞어 쓰기.** 등방 재료와 직교이방성 재료를 함께 쓸 수 있습니다. 한 재료는 등방 상수와 기록 가운데 하나만 줍니다.
+- **풀이 전에 이름을 들어 거부**하는 것: 물성마다 세 값이 아닌 기록(두 값 기록은 [판과 쉘](mechanics_shell.md)의 층),
+  없는 영역이나 등방 영역의 축, 다른 3D 종류(고유진동수, 조화, 과도, 좌굴, 접촉, 소성, 초탄성, 위상 최적화, 과도
+  열응력)의 `orthotropic` 기록.
+- **von Mises 응력**은 등방 재료의 척도이며 직교이방성 재료의 파손을 판단하지 못합니다. 이런 영역이 있는 실행의 요약은
+  이를 알리고(`von_mises_note`) 사용한 축을 적습니다(`material_axes`). `stress`는 전체 좌표 성분이며, 이 배포판은 재료
+  축 성분을 보고하지 않습니다.
+- 일반 이방성 강성((6, 6) 행렬)은 [Python](../galerkin/anisotropic_elasticity3d.md)에서만 쓸 수 있습니다.
+  [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)는 직교이방성 기록이 있는 문서를 풀고 보이며, 편집란은 없습니다.
 
 ## 지지
 
@@ -454,6 +504,27 @@ element_size 1, 0.7, 0.5, 0.35, 0.25 mm. e_T와 e_u는 모든 자유도의 가�
 
 관측한 기울기는 1.34입니다. 통과를 주장하지 않습니다.
 
+### 직교이방성 재료의 검증
+
+`tests/simcase/test_anisotropic3d_documents.py`와 `test_crosscheck_skfem_anisotropic3d_documents.py`입니다. 기준과 메시는
+구현 전에 정했습니다(2026-12-23). 물성은 위 예의 탄소섬유이고 오차의 분모는 기준값의 최대 크기입니다.
+
+| 경우 | 기준 | 측정 |
+|---|---|---|
+| 기록에 등방 상수를 넣은 문서와 등방 문서, 두 종류, 메시 경로 셋 | ≤ 1e-11 | 5.3e-15 |
+| 문서와 같은 메시에서 직접 부른 galerkin: 등방 층과 30° 돌린 층, 두 종류, `element_order` 2 포함 | 비트 동일 | 동일 |
+| 여섯 면을 고정하고 100 K 가열한 상자, 축을 [1, 2, 3] 둘레로 0.7 rad 회전, −C α ΔT와 비교 | ≤ 1e-9 | 1.1e-15 |
+| 섬유 방향과 직각 방향 인장: E₁, E₂와 푸아송 비 | ≤ 1e-9 | 4e-15 |
+| [0/90] 적층(1 mm 두 층, 변 40 mm)을 100 K 식힌 곡률 ±1.2576 1/m, `element_order` 2 | ≤ 1 % | 0.18 % |
+| 같은 메시의 scikit-fem 약형식, 1차와 10절점(수렴의 근거는 아님) | ≤ 1e-9 | 1.3e-14 |
+| 축 뒤바꿈, 회전 무시 | 가열 상자가 검출 | 23 %, 12 % 차이 |
+| 전단 계수의 순서 뒤집기 | 아래 참조 | 9.3 % 차이 |
+
+지지는 면 전체를 잡으므로 적층은 가운데 아래에 무른 받침을 둔 1/4 판으로 풀었고, 받침의 영향은 오차에 들어 있습니다.
+전단 순서의 결함은 가열 상자나 적층이 잡는 것으로 등록했지만 그럴 수 없습니다. 직교이방성 재료의 C α에는 전단 계수가
+없고, 적층의 곡률도 첫 차수에서는 전단 계수와 무관합니다. 비스듬한 견인력을 받는 층을 기준 강성과 비교하면 잡히며, 이
+검사는 측정한 뒤에 더했습니다. 직교이방성 재료가 없는 문서의 결과는 전과 비트까지 같습니다(문서 42개).
+
 ### 독립 참조: 같은 메시 위 scikit-fem
 
 `tests/simcase/test_crosscheck_skfem_thermoelastic3d.py`는 `simcase.run`으로 실행한 이 종류를 같은
@@ -492,6 +563,12 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
   `W-P1-LOCKING`을 냅니다. TS5에서는 층마다 요소가 서너 개 있어도 띠 곡률이
   3 % 어긋납니다. 굽힘이 지배하는 결과는 메시를 세분하거나 `element_order: 2`로 확인하십시오. `2`는 가장 성긴 메시에서 곡률을 1.23 %
   어긋납니다(TQ8). 메시보다 얇은 층은 `thermal.steady3d`처럼 모든 경로에서 `I-THIN-LAYER`로 알립니다.
+- **큰 균일 팽창 옆의 작은 굽힘은 경고 없이 틀릴 수 있습니다.** 메시가 두께 방향으로 대칭이 아니어서 지지에 잡힌 팽창이 부품을
+  조금 휘게 하고, 에너지를 보는 검사는 이를 알아보지 못합니다. 한 끝을 붙잡고 두께 방향으로 0.25 K를 준 20 × 6 × 1 mm 알루미늄 판은
+  1.22 µm 휩니다. 40 K를 더 데워도 이 값은 그대로여야 하는데, 선형 사면체는 1과 0.5 mm 요소에서 10.9와 4.87 µm를 경고와 함께,
+  0.25 mm에서 1.94 µm를 경고 없이 냅니다(추정 비 0.928). `element_order: 2`는 1 mm에서 1.61, 0.5 mm에서 1.38 µm를 냅니다. 문제가
+  선형이므로 `stress_free_temperature`를 평균 온도로 두고 한 번 더 실행하십시오. 그러면 기울기만의 휨이 나옵니다
+  (`element_order: 2`에서 1.23과 1.22 µm).
 - 10절점 사면체는 곧은 변입니다. 곡면은 어느 차수에서든 메시의 다각형 면입니다.
 - **곡면 닫힌 해 검사가 없습니다.** 반경 방향 온도를 받는 두꺼운 원통이나 구는 면내 강체 운동을 잡는 지지가 필요합니다.
   이 종류는 `3d` 성분 하나만 받고, meshloom 원통은 온전한 원이어야 하며, roller는 x, y, z에 수직인 평면에만 있습니다.
@@ -515,7 +592,7 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
 - 한 지지의 힘은 해의 이산화 오차를 지닙니다. 정확한 것은 지지들의 합뿐입니다. 고정 면이 자유 면과 만나는 곳에서는
   응력이 특이하고 한 지지의 힘이 느리게 수렴합니다. h = 0.0625 m에서 D의 값은 독립 P2 추정보다 1 % 낮았고, S의
   값은 3 % 구간 안에 있었습니다([얼마나 큰가](#얼마나-큰가)).
-- 단방향 결합이며 재료는 일정하고 등방적이며 선형입니다. 온도에 따라 바뀌는 상수도, 역학에서 열로의 되먹임도
+- 단방향 결합이며 재료는 일정하고 선형이며 등방 또는 직교이방성입니다. 온도에 따라 바뀌는 상수도, 역학에서 열로의 되먹임도
   없고, 소변형률만 다룹니다.
 - 모든 경계면이 붙어 있습니다. 정합 메시가 영역 사이 절점을 공유하므로 미끄러짐이나 떨어짐이 없습니다.
 - **가는 부품.** 자유 잔차는 부품이 가늘수록 커지며, 길고 얇은 부품은 지지가 잡고 있어도 조건이 나쁘다고 거절될 수

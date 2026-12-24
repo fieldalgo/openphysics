@@ -11,6 +11,12 @@ composites. NumPy values only; numpy and scipy are the only dependencies.
 
 ```python
 from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity, mirror_quarter_cell
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.5, 0.5, 16, 16)           # a quarter of a cell, with a square inclusion at the cell's centre
+inclusion = (grid.nodes[grid.triangles].mean(axis=1) > 0.25).all(axis=1)
+quarter_mesh = Mesh(grid.nodes, grid.triangles, grid.boundary, grid.boundary_edges,
+                    inclusion.astype(int), ["matrix", "inclusion"])
 cell = mirror_quarter_cell(quarter_mesh)          # any mesh of the lower-left quarter, e.g. from meshine
 k = homogenize_conductivity(cell, thermal_conductivity={"matrix": 0.3, "inclusion": 400.0})
 k.thermal_conductivity                            # (2, 2) W/(m K): mean heat flux = -K mean gradient
@@ -68,9 +74,37 @@ gives a (3, 3) tensor (a scalar or (3, 3) conductivity per region), and `homogen
 whose cost grows quickly: a 32³-cube cell (35 937 nodes, 107 811 elastic unknowns) took about
 21 minutes and 6 GB on one thread, 24³ about 3 minutes.
 
+**Thermal expansion (3D cells).** `homogenize_thermal_expansion` gives the free strain per kelvin of the cell without
+mean stress, for one `linear_expansion_coefficient` (1/K) per region beside the two elastic constants:
+
+```python
+from galerkin.homogenization import homogenize_thermal_expansion, mirror_octant_cell
+cell = mirror_octant_cell(octant_mesh)
+r = homogenize_thermal_expansion(cell, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
+                                 poisson_ratio={"matrix": 0.35, "inclusion": 0.22},
+                                 linear_expansion_coefficient={"matrix": 60e-6, "inclusion": 5e-6})
+r.linear_expansion_coefficient                    # (6,) 1/K on [xx, yy, zz, yz, xz, xy], engineering shear
+r.elasticity_tensor                               # (6, 6) Pa, the same bits as homogenize_elasticity
+```
+
+With β = (3λ + 2μ)α in each element, the mean stress of the cell held at zero mean strain and heated by 1 K is −Γ,
+Γ_I = ⟨β tr ε_I⟩ over the unit-strain solutions ε_I, and the expansion is C⁻¹Γ. One more solve with the thermal load and
+the same factorization gives `displacement` (N, 3) in m, the periodic fluctuation about the free strain, and `stress`
+(T, 6) in Pa, the microscopic stress of the cell heated by 1 K; its mean is zero. The coefficients are constants, and
+α of a region may be negative or zero.
+
+**Choosing the mesh for the expansion.** Its mesh error can be several times that of the stiffness. For a cube inclusion
+with moduli in the ratio of [E8](#thermal-expansion) it was about three times the error of the bulk modulus: 4.4, 1.5 and
+0.78 % at 8, 16 and 24 cubes per side, against 1.5, 0.50 and 0.26 % (n = 24 was run after the verdict on E8). Compare two
+meshes of your own cell. The [unit cell tutorial](unit_cell_tutorial.md) does so.
+
+A 2D mesh is refused. The in-plane values of a plane-strain cell hold the constraint (a factor 1 + ν for one
+material), so a later plane-strain or 3D solve would count it twice; extrude the cross-section by one layer of elements
+instead.
+
 **Not covered.** Parallelogram and other non-box cells, non-matching faces, voids, quadratic
-elements, coupled (thermoelastic, piezoelectric) homogenization, nonlinear materials, iterative
-solvers, JAX or PyTorch values.
+elements, anisotropic regions in the stiffness and the expansion, piezoelectric homogenization, nonlinear materials,
+iterative solvers, JAX or PyTorch values.
 
 ## Validation
 
@@ -111,6 +145,29 @@ about 45 minutes on one thread).
 
 All met. The T4 bulk error falls as h^1.65 between n = 16 and 32 (the cube's edges and corners are
 singular), not as h².
+
+### Thermal expansion
+
+Criteria E1–E9, fixed before the first result and judged once; tests in
+`tests/galerkin/test_homogenized_expansion3d.py`. The stress scale is the largest β = Eα/(1 − 2ν) of the regions.
+
+| | case | criterion | measured |
+|---|---|---|---|
+| E1 | one material (70 GPa, 0.33, 23 ppm/K): `box_mesh` and a mirrored octant with jittered interior nodes | expansion ≤ 1e-12, stress ≤ 1e-11 of the scale | ≤ 1.8e-15; met |
+| E2 | the H2 layers with α = 5, 17, −2 ppm/K, stacked along x, y, z and as 45° stripes, against the closed form of free layers written in the test | expansion ≤ 1e-11, layer stresses ≤ 1e-11 of the scale | ≤ 1.2e-14, ≤ 6.3e-15 (x, y, z); met |
+| E3 | two phases (3 GPa, 0.35, 60 ppm/K), (70 GPa, 0.22, 5 ppm/K): a centred cube, and random voxels without symmetry, against Levin's exact relation with the computed stiffness | ≤ 1e-10 | ≤ 4.1e-15 |
+| E4 | three stiffnesses with one α, random voxels | that α ≤ 1e-11, stress ≤ 1e-11 of the scale | 4.1e-15, 7.2e-15 |
+| E5 | three phases, random voxels: mean stress of the free cell; mean stress of the thermal-load solution against −C α | ≤ 1e-11 of the scale; tied values equal | 2.3e-16; met; equal |
+| E6 | three phases, random voxels in an octant: reactions of the octant on six rollers heated by 1 K (`solve_thermoelasticity_3d`, no periodic solve) against Cα of the mirrored cell | ≤ 1e-9 | 6.5e-16 |
+| E7 | `elasticity_tensor` against `homogenize_elasticity`; every array of conductivity and stiffness cells in 2D and 3D before and after the change | the same bits | the same bits |
+| E8 | centred cube, equal μ = 1 GPa, λ = 1 and 10 GPa, α = 5 and 40 ppm/K, against Hill's bulk modulus in Levin's relation, n = 8, 16 | isotropic to 1e-11; error decreasing; n = 16 within 5e-3 | 4.6e-14; +4.36e-2, +1.51e-2: **registered, not met** at n = 16 |
+| E9 | random voxels moved by exact binary offsets | ≤ 1e-12 | 0 |
+
+**E8.** By Levin's relation the expansion error is the error of 1/K times (α₂ − α₁)/(1/K₂ − 1/K₁), and here that makes the
+relative error of the expansion three times the relative error of the bulk modulus (+4.99e-3 at n = 16, as in T4). The
+bound was taken from T4 without that factor. Run after the verdict, n = 24 gives
++7.80e-3; three times T4's +1.59e-3 at n = 32 would be +4.8e-3 (not run). The criterion is not changed; the test
+asserts the decrease and the isotropy.
 
 **H3 exponent.** At a checkerboard corner the solution behaves as r^λ. Carrying (φ, k∂θφ)
 through the four quadrants with the transfer matrix [[c, s/(kλ)], [−kλs, c]]

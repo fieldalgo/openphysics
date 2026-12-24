@@ -39,6 +39,7 @@ those of [`solve_stokes_3d`](stokes3d.md), with the same boundary handling, refu
 | `initial_velocity` | `None`, which starts from the Stokes solution, or an `(N + E, 3)` array at the P2 nodes, like `NavierStokes3DResult.velocity`. An example is the solution at a lower Reynolds number. Values at prescribed components are replaced by the prescribed ones. |
 | `solver` | `"direct"` (the default): sparse LU, up to 300,000 unknowns. `"gmres"`: block-preconditioned GMRES, up to 1,000,000 unknowns; needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. |
 | `schur_complement` | With `"gmres"` only: `"lsc"` (the default when `None`) or `"pressure_mass"`. Refused with `"direct"`. |
+| `velocity_block` | With `"gmres"` only: `None` (the default, one smoothed-aggregation V-cycle) or `"two_level"` (a P2 → P1 two-level cycle with flexible GMRES outside; see [Velocity block](#velocity-block-two_level)). Use `"two_level"` only up to a cell Reynolds number `rho U h / mu` of about 12.5: above it the V-cycle held up better. Refused with `"direct"`. |
 
 `traction` is `sigma n`, which is the do-nothing condition of the convective form. There is no
 backflow stabilization, so an outlet with inflow through it may not converge.
@@ -88,9 +89,30 @@ Each linear system is solved to a relative residual of `max(1e-12, min(1e-4, 1e-
 before the step (inexact Newton; `1e-8` for the Stokes start). A linear system that does not reach it within 1,000
 iterations raises `NavierStokesConvergenceError`. The iterative solver is validated up to Re = 100.
 
+Before it iterates, each linear solve computes the pressure whose gradient best balances the momentum right side
+(least squares through the pressure Laplacian `B D^-1 B^T` above). When that pressure alone, with no velocity change,
+meets the solve's tolerance, it is returned after 0 iterations. That is a load balanced by pressure, such as a closed
+box of liquid at rest under gravity. Without the check GMRES stopped there with a velocity error of order
+`eta ||b|| / |F|`, a velocity with no flow to compare it with: `8.5e-4` m/s after the Stokes start in a 1 m water box
+and `2.1e-5` m/s in a 1 mm one (n = 4). The continuity part of the normalized residual, relative to `|B| |u|`, never
+accepted it, and the convection of that velocity made the next systems harder: the 1 m box stopped with a GMRES stall
+and the 1 mm box with "Newton stagnated". With the check both give a velocity of exactly zero and the hydrostatic
+pressure within `1e-12` of `rho g L`, at a normalized residual of `1.3e-13`; the direct solve gives `3.8e-11` and `6.8e-17` m/s. In
+every other case measured the check fails and the solve is the one before, bit for bit: the velocity and pressure
+SHA-256 and the iteration counts of the G1 cases with both Schur options and of the transient K and TB cases.
+
+With `velocity_block="two_level"`, `F^-1` is one P2 → P1 two-level cycle instead of the V-cycle: two block
+Gauss–Seidel sweeps over the 3 × 3 node blocks, a coarse correction on the vertex velocities (the P2 interpolation
+`P`, one smoothed-aggregation V-cycle on `P^T F P`), and two sweeps back. The cycle is not a fixed linear operator,
+so the outer solve is flexible GMRES (restart 50), with the same tolerance, cap and error. Everything else is
+unchanged, and `velocity_block=None` gives the same bytes as before the option existed. It also needs PyAMG.
+
 The error's advice depends on the cells. When some tetrahedron's longest edge is more than 4 times its shortest,
 the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
-suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`. When the largest
+suggests the direct solve; after a `velocity_block="two_level"` solve, also `velocity_block=None`, the single V-cycle
+([Inertia](#velocity-block-two_level)); and, when some mass density is positive, raising the Reynolds number
+gradually through `initial_velocity`. With `mass_density` 0 everywhere (Stokes flow) there is no Reynolds number to
+raise, and neither this message nor the no-convergence message advises it. When the largest
 element viscosity is at least 1e3 times the smallest, the message names the viscosity contrast as the likely cause,
 not the Reynolds number, and names `solver="direct"` (post hoc, 2026-12-23: GMRES matched the direct solve across
 fluid layers at a ratio of 1e2 and stalled at 1e4 and 1e6). The measure and the limit are public: `cell_stretch(mesh)` gives the largest ratio of a
@@ -160,9 +182,12 @@ convective term is not zero. Its flow rate moves by 3.2e-7 relative at rho = 100
 ## Velocity-block variants tried after the single V-cycle
 
 The single smoothed-aggregation V-cycle on the P2 velocity block let the GMRES iteration counts grow with the mesh
-(G2 above). Two stronger velocity blocks were then registered and tried, with flexible GMRES outside. Both stay
-internal test hooks (`galerkin._navier_stokes3d_krylov.INJECT["method"]`) because neither met the registered
-mesh-independence gate; `solver="gmres"` keeps the single V-cycle, bit for bit.
+(G2 above). Two stronger velocity blocks were then registered and tried, with flexible GMRES outside, as internal
+test hooks (`galerkin._navier_stokes3d_krylov.INJECT["method"]`). Neither met the registered mesh-independence gate
+(K2' below), and those verdicts stand. The two-level cycle was later registered again, with a different and weaker
+gate written for an explicit option, and is now `velocity_block="two_level"` ([Velocity block](#velocity-block-two_level));
+the hook value `"p_multigrid"` remains an alias of it. The inner variant stays a test hook. The default of
+`solver="gmres"` is still the single V-cycle, bit for bit.
 
 - **Inner GMRES** (`"inner"`): `F^-1` by right-preconditioned GMRES on `F` (the same V-cycle as preconditioner) to a
   relative residual of `1e-2` or 30 iterations. The first registration named SciPy's `gmres` for this inner solve;
@@ -233,6 +258,148 @@ caused by its loose inner tolerance: with F exact the ratio is still 0.89. At n 
 takes 79 and the pressure mass 63 (1.25). LSC grows ×1.68 from n = 8 while the pressure mass grows ×1.19. With the
 two-level block the counts were 76 against 144 (0.528). By the rule fixed before the run, the n = 16 miss of the
 two-level variant follows from LSC's own growth with the mesh.
+
+## Velocity block `"two_level"`
+
+`velocity_block="two_level"` was registered on 2026-12-23 before its code, with one amendment before any
+measurement. The amendment set the VB1 and VB8 bound to the G1 bound (`1e-7`), reported the two flexible-GMRES bases
+apart, quoted every gain against the single V-cycle and set no rule for the default.
+
+- **Cases.** The manufactured case M (rho = 20) and the Beltrami case B (rho = 10) at n = 4, 8, 16. The developing
+  duct (2 × 1 × 1 with (2n, n, n) cells, mu = 0.02, Re 50) at n = 3, 6, 12. The lid cavity at Re 100, n = 4, 8, 16.
+  All use `"lsc"`.
+- **Measure.** For VB2 and VB3 it is the G2 measure: the mean GMRES iterations per linear solve of the full
+  nonlinear solve, without the Stokes start.
+- **Runs.** All numbers are from the current code. The first run, on an earlier base, is kept where a verdict
+  differs (VB8). Linux container, 4 vCPUs, 15 GiB, one BLAS thread, the Haswell kernel unless stated, each row in its own
+  process.
+- **Where.** The tests are in `tests/galerkin/test_navier_stokes3d_velocity_block.py`. The heavy rows come from
+  `studies/navier_stokes3d_velocity_block_gates.py`.
+
+| Check | Gate | Measured |
+|---|---|---|
+| VB1 agreement | the six G1 cases and each case's finest n, against `"direct"` and the single V-cycle: final residual within the tolerance, velocity and pressure within `1e-7` of their scales | met: six G1 cases `8.4e-9` at most, final residuals `<= 9.8e-11`; finest n: M 2.5e-9, B 1.1e-10, duct 2.6e-10, cavity 3.2e-9 at most (each against both), final residuals `<= 3.9e-11` |
+| VB2 growth, n = 4 / 8 / 16 (duct 3 / 6 / 12) | finest over coarsest `<= 2.0`, each halving `<= 1.5` | M 26.0 / 35.25 / 68.75: 1.36, 1.95, 2.64, **not met**; B 44.1 / 38.5 / 68.0: 0.87, 1.77, 1.54, **not met** (second halving); duct 32.0 / 46.4 / 61.4: 1.45, 1.32, 1.92, met; cavity 25.3 / 34.0 / 57.1: 1.34, 1.68, 2.26, **not met** |
+| VB3 against `F` exact | at the finest n, `<= 1.3` times the count with `F^-1` by sparse LU | met: M 68.75 against 53.25 (1.29), B 68.0 against 65.25 (1.04), duct 61.4 against 58.0 (1.06), cavity 57.1 against 48.9 (1.17) |
+| VB4 setup and memory, M at n = 16 and 24 | setup `<= 1 s` at n = 16; peak memory `<= 1.05` and wall time `<= 0.8` times the single V-cycle's | setup: 0.3 s per build, 1.48 s summed over the 5 builds of the solve, **not met** if summed; peak memory 2.18 against 2.18 GiB (1.00) at n = 16 and 6.84 against 7.19 GiB (0.95) at n = 24, met; wall time 186 s against 299 s (0.62) at n = 16, met, and 787 s against 909 s (0.87) at n = 24, **not met** |
+| VB5 stretched cells, the plane Poiseuille box 2 × 1 × 1/a, (8, 8, 8) cells | a = 1, 4: errors `<= 1e-7`; a = 16: converges or raises naming the stretched cells | met: a = 1: 1.1e-9 / 2.3e-9 (velocity / pressure), 48 iterations for the Stokes start; a = 4: 2.1e-8 / 1.2e-8, 218; a = 16: raises at 1,000 iterations (relative residual 6.4e-5), naming an edge ratio of 35.8 |
+| VB6 no silent stall | iteration cap lowered to 10: the convergence error with its history, no fallback | met |
+| VB7 kernels | VB1, VB2 at n `<= 8` and VB5 on Haswell and SkylakeX: same verdicts, counts within 2 | met: identical counts on Haswell, SkylakeX and Haswell with AVX-512 off |
+| VB8 renumbering | M n = 8, nodes and tetrahedra permuted (fixed seed): solution within `1e-7`; mean iterations within 2 | met: solution 4.5e-9 at most (pressure); mean iterations 35.25 against 35.5. First record, on earlier code: 31.5 against 36.8, **not met** (see below) |
+| VB9 nothing else changes | SHA-256 of velocity and pressure for `velocity_block=None`, both Schur options and `"direct"`, on the G1 cases and the K2' rows | met: 22 hashes identical on both kernels |
+| VB10 transient | K and TB of [transient flow](transient_navier_stokes3d.md#iterative-solver-gmres): T1's bounds against the direct solve; mean iterations at most the V-cycle's | met: differences `<= 7.9e-12`; 9.1 against 15.4 (K), 19.3 against 27.6 (TB) |
+| VB11 injection | coarse correction removed: VB2 must break | met: M 29.5 / 53.75 / 115.0 (1.82, 2.14), B 30.5 / 51.6 / 122.9 (1.69, 2.38) |
+
+- **What the option gives, against the single V-cycle.** At the finest n the mean count is about half: 68.75 against 127.5
+  (M), 68.0 against 131.0 (B), 61.4 against 126.2 (duct) and 57.1 against 116.1 (cavity). The wall time at n = 16 is
+  0.62 times the V-cycle's on M (186 s against 299 s); at n = 24 it is 0.87 (787 s against 909 s). Flexible GMRES
+  stores a second Krylov basis: 89 MiB against 45 MiB at n = 16, 287 MiB against 145 MiB at n = 24; the peak memory
+  stays the same or lower. The stored velocity block is 14 MiB against 107 MiB (n = 16, measured on the first run;
+  the velocity-block operators have not changed since).
+- **What it does not give.** The counts still grow with the mesh, by 1.7 to 1.95 from n = 8 to 16 on three of the four
+  cases. So the growth gate is not met and the option is not the default. Part of that growth is LSC's own: with `F`
+  solved exactly it grows 1.5 times from n = 8 to 16 on M (see "Causes behind the missed K2', G2 and K4' gates").
+- **VB8.** The aggregation and the Gauss–Seidel sweeps follow the node numbering, so a renumbered mesh gives the same
+  solution with different counts. The first record, on code before the continuity-row weighting and the per-part
+  residual scales, was 31.5 against 36.8: not met. The current code gives 35.25 against 35.5: met. Both changes alter
+  the linear systems GMRES sees; why the gap between the two numberings closed is not identified.
+- **Inertia: where the two-level block stops helping (post hoc).** Measured after the gates above, on the duct
+  (rho = 1, mu = 0.02) with its inflow scaled to the Reynolds number Re: peak inflow speed `U = Re/50` m/s over the
+  1 m height, so Re 50 is the duct of VB2. The cell Reynolds number is `rho U h / mu` with `h = 1/n` the box cell
+  edge, here Re/n. The table gives the G2 measure, V-cycle / two-level, with the cell Reynolds number in brackets.
+  Haswell kernel, run with `python studies/navier_stokes3d_velocity_block_gates.py inertia <n> <block> <Re>`.
+
+  | Re | n = 4 | n = 5 | n = 6 | n = 7 | n = 8 |
+  |---|---|---|---|---|---|
+  | 50 | 48.6 / 41.6 (12.5) | 55.4 / 44.8 (10) | 65.0 / 46.4 (8.3) | | |
+  | 60 | 43.6 / 40.0 (15) | | | | |
+  | 62.5 | | 54.6 / 48.0 (12.5) | | | |
+  | 70 | 45.2 / 46.6 (17.5) | | | | |
+  | 75 | 45.2 / 52.0 (18.8) | 55.8 / 48.2 (15) | 60.0 / 56.0 (12.5) | | |
+  | 85 | | 56.0 / 59.0 (17) | 58.8 / 60.0 (14.2) | | |
+  | 87.5 | | | | 64.6 / 61.2 (12.5) | |
+  | 90 | | | 61.2 / 64.3 (15) | | |
+  | 100 | 55.6 / 340.7 (25) | 60.5 / 97.6 (20) | 63.5 / 83.6 (16.7) | 65.3 / 68.8 (14.3) | 72.2 / 63.4 (12.5) |
+
+  Up to a cell Reynolds number of 12.5 the two-level count was the lower on all 7 rows, 0.71 to 0.95 times the
+  V-cycle's. From 14.2 up it was the higher on 9 of 11 rows (the lower on two of the three rows at 15), and at 20
+  and 25 it was 1.6 and 6.1 times the V-cycle's. The V-cycle's count stayed between 43.6 and 72.2. So, as inertia grows on coarse cells,
+  the two-level block is less robust than the V-cycle, and it is advised only up to `rho U h / mu` of about 12.5, `U`
+  the largest inflow or wall speed and `h` the cell edge. Run in time, the duct from rest with the Re 75 inflow from
+  the first step (n = 4, cell Reynolds number 18.8), dt = 100 s, 3 BDF2 steps: the V-cycle converges with a mean of
+  62.7 iterations over 10 Newton solves; the two-level block stops at step 2, 1,000 iterations at a relative residual
+  of 0.85. By its lid speed the lid cavity at Re 100 lies above the limit (25 at n = 4), yet there the two-level
+  count was the lower, 25.3 against 36.3 at n = 4: the speed inside a cavity is mostly well below the lid's. The rule
+  is therefore conservative there; it was not measured on other flows.
+- **Viscosity contrast (post hoc).** Stokes flow (`mass_density=0`) of the manufactured field on the two-region cube
+  of [3D Stokes](stokes3d.md), n = 8, `mu = 1` for `x < 1/2` and the contrast beyond. Each entry is the GMRES
+  iterations of the Stokes start, then of the later linear solves of the nonlinear iteration (it continues while the
+  normalized residual is above `1e-10`). Run with `python studies/navier_stokes3d_velocity_block_gates.py contrast 8
+  <block> <contrast> <schur>`.
+
+  | Contrast | `"lsc"`, V-cycle | `"lsc"`, two-level | `"pressure_mass"`, V-cycle | `"pressure_mass"`, two-level |
+  |---|---|---|---|---|
+  | 10 | 91, 118 | 47, 66 | 81, 121 | 58, 81 |
+  | 1e3 | stops: Newton stagnated at `4.2e-7` | 336, then 6 solves of 385 to 497 | 103, 147 | 81, 104 |
+  | 1e6 | stops: 1,000 iterations at the start (relative residual 0.031) | stops: 1,000 at the start (0.071) | stops: no convergence in 30 steps (`6.0e-4`) | stops: no convergence in 30 steps (`2.3e-3`) |
+
+  The direct solve takes 7 s at both 1e3 and 1e6. With `"lsc"` the two-level block lowers the counts against the
+  V-cycle at a contrast of 10; at 1e3 the V-cycle stops and the two-level block converges, slowly. With `"pressure_mass"` the counts stay near the
+  contrast-10 ones up to 1e3 (81, 104 two-level). At 1e6 every iterative combination stops. So for a viscosity
+  contrast of 1e3 use `schur_complement="pressure_mass"`, and at 1e6 use `solver="direct"`.
+- **When the direct solve is faster.** The crossing depends on the case. On M (rho = 20) at n = 4, 2,984 unknowns, both
+  take about 2 s (direct 1.9 s, two-level 2.1 s). At n = 8, 16,908 unknowns, the two-level GMRES takes 13 s and the
+  direct solve 47 s; at n = 12, 51,280 unknowns, 80 s and 0.71 GiB against 9.0 min and 1.95 GiB (the single V-cycle:
+  90 s, 1.02 GiB). These n = 8 and 12 timings ran beside one other job on the machine; the earlier size table (above)
+  has 33 s and 6.2 min for the direct solve. On the duct at Re 50 the direct solve stays the faster up to 9,363
+  unknowns and the crossing lies between 9,363 and 14,944 (post hoc; whole solve, in seconds, Haswell kernel, one
+  process of this check at a time, beside other jobs on the machine; `inertia <n> <block> 50` of the study script):
+
+  | n | Unknowns | Direct | Two-level | V-cycle |
+  |---|---|---|---|---|
+  | 3 | 2,791 | 1.5 | 1.8 | 2.3 |
+  | 4 | 5,412 | 3.4 | 4.9 | 7.6 |
+  | 5 | 9,363 | 7.9 | 9.0 | 8.9 |
+  | 6 | 14,944 | 17.6 | 15.4 | 15.8 |
+  | 8 | 32,196 | 80.1 | 38.1 | 41.4 |
+
+### Which solver to pick
+
+| Problem | Size (unknowns) | Pick |
+|---|---|---|
+| Stokes flow (no inertia) | up to about 116,000 (8.7 GB measured at 115,700) | [`solve_stokes_3d`](stokes3d.md), `solver="direct"` |
+| | up to 1,071,949 | `solve_stokes_3d(solver="minres-amg")`: 210 s and 4.71 GiB at the limit |
+| Navier–Stokes, Re `<= 100`, cells within 4:1 | below the crossing: between 2,984 and 16,908 unknowns on M (both about 2 s at 2,984), between 9,363 and 14,944 on the duct | `solver="direct"` (or either near the crossing) |
+| | from the crossing to 1,000,000, cell Reynolds number `rho U h / mu <= 12.5` | `solver="gmres", velocity_block="two_level"`: 3.5 times faster than `"direct"` at 16,908 unknowns and 6.8 times at 51,280 on M, 2.1 times at 32,196 on the duct; `"direct"` runs out of memory above about 116,000 |
+| | from the crossing to 1,000,000, cell Reynolds number above 12.5 | `solver="gmres"` with `velocity_block=None` (the V-cycle): on the duct its count stayed at 44 to 72 up to Re 100 where the two-level block took up to 341, and the two-level block stopped in time at cell Reynolds number 18.8 |
+| Viscosity contrast of 1e3 or more | | `schur_complement="pressure_mass"` up to 1e3 measured; `solver="direct"` at 1e6, where every iterative combination stopped |
+| Cells stretched beyond 4:1 | | `solver="direct"` while it fits in memory, or a more even mesh |
+| Re above 100 | | `"direct"` with continuation in Reynolds number through `initial_velocity`; `"gmres"` is not validated there |
+
+**Cells stretched beyond 4:1.** Neither velocity block is for them. With a = 16, VB5 raises the stretched-cell error,
+and the Stokes MINRES needed 2,788 iterations (see "Stretched cells" below). Use `solver="direct"` while it fits in
+memory, or make the mesh more even. The direct solve's memory was measured on even cells only: 9.2 GiB at 115,700
+unknowns on the manufactured case. How large a stretched mesh it can take was not measured.
+
+**Stretched cells, one Newton system (exploratory, post hoc, not gates, measured on the earlier code).** The same box as VB5 with (n, n, n)
+cells, linearized at the exact velocity. Each entry is the iterations to `1e-6`. "`F` alone" is GMRES on the
+velocity block alone; "outer" is the flexible GMRES of the whole system. 1,000 is the cap.
+
+| a, n | `F` exact: outer LSC / outer pressure mass | V-cycle: `F` alone / outer LSC | two-level: `F` alone / outer LSC | two-level: outer pressure mass |
+|---|---|---|---|---|
+| 4, 4 | 32 / 40 | 100 / 148 | 43 / 74 | 180 |
+| 4, 8 | 64 / 64 | 477 / 464 | 92 / 200 | 163 |
+| 4, 16 | not run | 1,000 / 1,000 | 242 / 680 | 176 |
+| 16, 4 | 35 / 41 | 1,000 / 1,000 | 1,000 / 775 | 299 |
+| 16, 8 | 97 / 57 | 1,000 / 1,000 | 1,000 / 1,000 | 766 |
+
+- **a = 4.** The two-level block lowers the outer LSC count about 2 times against the V-cycle: 148 to 74 at n = 4
+  and 464 to 200 at n = 8. At n = 16 the V-cycle reaches the cap and the two-level block takes 680. With the
+  two-level block the pressure mass is the better Schur approximation from n = 8 (163 against 200, 176 against 680).
+- **a = 16.** The two-level block does not converge on `F` alone at either n.
+
+These rows are a study: they change no option and
+no advice.
 
 ## Schur approximations, stretched cells and size (studies, not gates)
 

@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {warningsAmong,warningsHtml} from './workspace-warnings.mjs';
 import {SIDES,ELECTRIC_TYPES,THERMAL_TYPES,MAX_JOULE_SHAPES,MAX_JOULE_MATERIALS,MAX_ITERATIONS,MAX_NEWTON_ITERATIONS,METHODS,TEMPERATURE,RESULT_FIELDS,validateJoule,jouleBlock,jouleDocument,jouleKind,
  usedMaterials,sigmaText,electricText,thermalText,jouleSummary,newJouleShape,newJouleMaterial,jouleViewModel,balanceRows,iterationRows,iterationMethod,iterationText,withMethod,iterationBlock,JouleRunner} from './workspace-joule.mjs';
 import {shapeCorners} from './workspace-shapes.mjs';
@@ -136,7 +137,7 @@ export function createJouleView(ctx){
   const host=$('canvas');resize?.disconnect();
   if(!result){host.innerHTML='<h2>No Joule heating result in this tab</h2><p>Edit the model and run the study. Joule heating results are kept in this tab only; model files and session files keep the inputs.</p>';$('inspector').innerHTML='<h2>Joule heating results</h2><p>No completed run.</p>';return;}
   const run=result,p=run.payload,summary=p.summary,same=run.signature===signature();
-  host.innerHTML='<h2>Joule heating result</h2>';
+  host.innerHTML='<h2>Joule heating result</h2>'+warningsHtml(warningsAmong(summary.diagnostics));
   const desc=document.createElement('p');desc.textContent=`${runInputsLine([jouleSummary(run.input)],[jouleSummary(j())])} · ${p.result_format}`;host.append(desc);
   const bar=document.createElement('div');bar.className='toolbar';bar.innerHTML=`<label>Field <select id="joule-field">${Object.entries(RESULT_FIELDS).map(([k,[l,u]])=>`<option value="${k}" ${k===field?'selected':''}>${l} [${u}]</option>`).join('')}</select></label><label><input id="joule-arrows" type="checkbox" ${arrows?'checked':''}> Arrows on cell fields</label>`;host.append(bar);
   const card=document.createElement('div');card.className='heat-plot';const canvas=document.createElement('canvas');canvas.id='joule-field-canvas';canvas.style.cssText='display:block;width:100%;height:var(--plot-height,360px);cursor:crosshair';canvas.setAttribute('role','img');card.append(canvas);host.append(card);

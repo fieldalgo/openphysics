@@ -47,11 +47,11 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatics and capacitance | 2D, axisymmetric | steady | linear | `electrostatics` | `em.electrostatics2d` | no | [page](packages/galerkin/electrostatics.md#validation) |
 | Electrostatics and capacitance | 3D | steady | linear | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | no | [page](packages/galerkin/electrostatics_3d.md#validation) |
 | Electrostatic force on conductors and dielectric bodies | 2D, axisymmetric, 3D | steady | linear | `electrostatic_force` | Python only | no | [page](packages/galerkin/electrostatic_force.md#validation) |
-| Electrostatic actuation and pull-in of an elastic electrode | 2D | steady | nonlinear | `electrostatic_actuation` | Python only | no | [page](packages/galerkin/electrostatic_actuation.md#validation) |
+| Electrostatic actuation, pull-in and natural frequencies of an elastic electrode | 2D | steady, modal | nonlinear | `electrostatic_actuation`, `_actuation_vibration` (private) | `em.electrostatic_actuation2d` | no | [page](packages/simcase/em_electrostatic_actuation2d.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | yes | [page](packages/galerkin/semiconductor.md#validation) |
-| Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | Python only | no | [page](packages/galerkin/particle_tracing.md#validation) |
-| Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | Python only | no | [page](packages/galerkin/ray_tracing.md#validation) |
+| Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | yes | [page](packages/galerkin/particle_tracing.md#validation) |
+| Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | `em.rays3d` | yes | [page](packages/galerkin/ray_tracing.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
 | Magnetostatics and eddy currents | 3D | steady, frequency | linear; nonlinear B-H (static) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d`, `em.moving_conductor3d` | yes | [page](packages/simcase/em_magnetic3d.md#validation) |
 | Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | Python only | no | [page](packages/galerkin/eddy_current.md#validation) |
@@ -72,17 +72,18 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Structures** | | | | | | | |
 | Linear elasticity | 2D | steady | linear | `elasticity` | `mechanics.elasticity2d` | no | [page](packages/galerkin/elasticity2d_independent_validation.md) |
 | Adaptive mesh refinement for linear elasticity | 2D | steady | linear | `adaptive_elasticity` | Python only | no | [page](packages/galerkin/adaptive_elasticity.md#validation) |
+| Adaptive mesh refinement for linear elasticity | 3D | steady | linear | `adaptive_elasticity3d` | Python only | no | [page](packages/galerkin/adaptive_elasticity3d.md#validation) |
 | Steady heat then thermal stress | 2D | steady | linear | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | no | [page](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | Transient heat then quasistatic stress | 2D | transient | linear | `transient_thermal_mechanical` | Python only | no | [page](packages/galerkin/transient_thermal_mechanical.md#independent-validation-and-reproduction) |
-| Linear elasticity | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
+| Linear elasticity, isotropic or orthotropic | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
 | Steady heat, linear elasticity, thermal stress and natural frequencies on hexahedra | 3D | steady, modal | linear | `hexahedra` | Python only | no | [page](packages/galerkin/hexahedra.md#validation) |
-| Steady heat then thermal stress | 3D | steady | linear | `thermoelasticity3d` | `mechanics.thermoelastic3d` | yes | [page](packages/simcase/mechanics_thermoelastic3d.md#validation) |
-| Orthotropic and anisotropic solids with thermal expansion | 3D | steady | linear | `anisotropic_material` | Python only | no | [page](packages/galerkin/anisotropic_elasticity3d.md#validation) |
-| Moisture diffusion and hygroscopic swelling stress | 3D | steady, transient | linear | `moisture3d` | Python only | no | [page](packages/galerkin/moisture3d.md#validation) |
+| Steady heat then thermal stress, isotropic or orthotropic | 3D | steady | linear | `thermoelasticity3d` | `mechanics.thermoelastic3d` | yes | [page](packages/simcase/mechanics_thermoelastic3d.md#validation) |
+| Fully anisotropic solids with thermal expansion | 3D | steady | linear | `anisotropic_material` | Python only | no | [page](packages/galerkin/anisotropic_elasticity3d.md#validation) |
+| Moisture diffusion and hygroscopic swelling stress | 3D | steady, transient | linear | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | yes | [page](packages/simcase/moisture3d.md#validation) |
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
-| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | Python only | no | [page](packages/galerkin/prestressed_modes3d.md#validation) |
-| Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | Python only | no | [page](packages/galerkin/rotating_modes3d.md#validation) |
+| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | no | [page](packages/simcase/mechanics_prestressed_modes3d.md#validation) |
+| Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | `mechanics.rotating_modes3d` | no | [page](packages/simcase/mechanics_rotating_modes3d.md#validation) |
 | Cyclic symmetry: a wheel from one sector | 3D | steady, static, modal | linear | `cyclic_symmetry3d` | Python only | no | [page](packages/galerkin/cyclic_symmetry3d.md#validation) |
 | Submodelling: a fine piece of a coarse model | 3D | steady, static | linear | `submodel3d` | Python only | no | [page](packages/galerkin/submodel3d.md#validation) |
 | Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |
@@ -101,8 +102,9 @@ Studio runs those documents. The last column links the page that holds its valid
 | Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | `mechanics.contact2d` | no | [page](packages/galerkin/contact2d.md#validation) |
 | Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
-| Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | Python only | no | [page](packages/galerkin/cohesive_zone2d.md#validation) |
+| Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
 | Phase-field brittle fracture (crack path not given) | 2D | steady (load steps) | nonlinear | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | no | [page](packages/galerkin/phase_field_fracture2d.md#validation) |
+| Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | Python only | no | [page](packages/galerkin/cohesive_zone3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
@@ -146,6 +148,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
+| Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | Python only | no | [page](packages/galerkin/low_mach_buoyant_flow.md#validation) |
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |

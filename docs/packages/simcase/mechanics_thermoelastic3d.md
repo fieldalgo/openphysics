@@ -5,8 +5,8 @@
 [Documentation home](../../README.md)
 
 `mechanics.thermoelastic3d` solves steady heat conduction on one `3d` component of a version 1
-geometry block, then small-strain isotropic thermoelasticity on the same mesh with the solved
-nodal temperature. It is a thin kind, like [`thermal.steady3d`](thermal_steady3d.md): the
+geometry block, then small-strain thermoelasticity (isotropic or [orthotropic](#orthotropic-materials)
+materials) on the same mesh with the solved nodal temperature. It is a thin kind, like [`thermal.steady3d`](thermal_steady3d.md): the
 same geometry, mesh routes and heat keys, plus convection and heat flux on outer faces, the
 material constants of [region thermoelasticity in 2D](mechanics2d.md#material-regions-and-named-boundaries)
 and two kinds of supports. The solves are `galerkin.solve_steady_heat_3d` and
@@ -80,6 +80,8 @@ component is refused by name.
 | `materials.<m>.youngs_modulus` | E > 0, such as `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | a bare number, −1 < ν < 0.5 (both exclusive; outside is `E-DOMAIN`) |
 | `materials.<m>.linear_expansion_coefficient` | finite and signed, such as `"17 ppm/K"` |
+| `materials.<m>.orthotropic` | in place of the last three: [orthotropic materials](#orthotropic-materials) |
+| `physics.<name>.material_axes` | `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}` of orthotropic regions; absent: the global axes |
 | `physics.<name>.stress_free_temperature` | required, an absolute temperature above 0 K: the temperature at which the body is free of thermal strain |
 | `physics.<name>.prescribed_temperature` | `{boundary: temperature}`; may be absent when a positive convection coefficient anchors the temperature |
 | `physics.<name>.inward_heat_flux` | `{boundary: W/m^2}`, **positive into the body** |
@@ -90,7 +92,7 @@ component is refused by name.
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
-Every used material gives all four constants; a missing one is `E-PROPERTY-MISSING`, for
+Every used material gives all four constants, or the conductivity and an `orthotropic` record; a missing one is `E-PROPERTY-MISSING`, for
 example "copper gives no thermal expansion coefficient". Library materials (`physmat:...`)
 carry no mechanical constants and are refused by name. The material constants on the physics
 entry, `prescribed_displacement`, `traction`, `gauge_pressure`, `body_force_density`,
@@ -121,6 +123,61 @@ solve, with `thermal.transient3d`'s rules and words:
 
 An outer face with no thermal condition is insulated and is
 reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`.
+
+## Orthotropic materials
+
+This kind, [`mechanics.elasticity3d`](mechanics_elasticity3d.md) and
+[`mechanics.hygrothermal3d`](moisture3d.md) take a material whose stiffness and expansion
+differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/90] laminate of one material:
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Cross-ply laminate, cooled by 100 K",
+  "geometry": {"version": 1, "components": {"laminate": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2},
+    "background": {"material": null},
+    "features": [{"name": "plies", "type": "layers", "z0": 0, "layers": [
+      {"name": "lower", "thickness": 1, "material": "cfrp", "region": "ply_0"},
+      {"name": "upper", "thickness": 1, "material": "cfrp", "region": "ply_90"}]}]}}},
+  "materials": {"cfrp": {"thermal_conductivity": "1 W/(m K)", "orthotropic": {
+    "youngs_modulus": ["140 GPa", "10 GPa", "10 GPa"],
+    "poisson_ratio": [0.3, 0.3, 0.45],
+    "shear_modulus": ["5 GPa", "5 GPa", "3.4 GPa"],
+    "linear_expansion_coefficient": ["0.5 ppm/K", "30 ppm/K", "30 ppm/K"]}}},
+  "physics": {"stress": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "393 K",
+    "prescribed_temperature": {"z0": "293 K"},
+    "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+    "material_axes": {"ply_90": {"axis_1": [0, 1, 0], "axis_2": [-1, 0, 0]}}}},
+  "mesh": {"element_size": "1 mm"}
+}
+```
+
+- **The record** gives E₁, E₂, E₃; ν₁₂, ν₁₃, ν₂₃; G₁₂, G₁₃, G₂₃; and α₁, α₂, α₃. ν₁₂ is the contraction along axis 2
+  under tension along axis 1, so ν₁₂/E₁ = ν₂₁/E₂. A data sheet's ν₂₁ is not ν₁₂. A ratio may exceed 0.5; it must satisfy
+  |ν_ij| < √(E_i/E_j) and leave the strain energy positive, else `E-DOMAIN`. The expansion is required by this kind and
+  is not used by `mechanics.elasticity3d` (`I-UNUSED-PROPERTY`). The thermal conductivity stays a scalar.
+- **The axes** are given per region: `axis_1` and `axis_2` are global directions of any length, and axis 3 is their
+  cross product. They must be perpendicular (cosine at most 1e-9); a skew pair is refused, not corrected. Regions
+  without an entry use the global x, y, z, noted once as `I-DEFAULT-AXES`.
+- **Regions.** Layers of one material are one region, named by the material. To turn them separately, give each layer
+  its own `region`, as above.
+- **From a unit cell.** `simcase material` writes the record of a microstructure from the result of a
+  [3D homogenization document](homogenization.md#use-the-result-as-a-material), without the expansion.
+- **Mixed models.** Isotropic and orthotropic materials may be used together. One material gives isotropic constants or
+  the record, not both.
+- **Refused before any solve**, by name: a record without three values per property (two-value records are the plies of
+  [plates and shells](mechanics_shell.md)); axes for a region that does not exist or is isotropic; an `orthotropic`
+  record in any other 3D kind (modes, harmonic, transient, buckling, contact, plasticity, hyperelasticity, topology,
+  transient thermal stress).
+- **von Mises stress** is a measure for isotropic materials and does not judge the failure of an orthotropic one. The
+  summary of a run with such regions says so (`von_mises_note`) and lists the axes it used (`material_axes`). `stress`
+  holds global components; this release reports none on the material axes.
+- A general anisotropic stiffness (a (6, 6) matrix) is available from
+  [Python](../galerkin/anisotropic_elasticity3d.md) only.
+  [Studio](studio_3d.md#moisture-swelling-and-orthotropic-materials) runs documents with orthotropic records and shows
+  them; it has no fields to edit them.
 
 ## Supports
 
@@ -495,6 +552,29 @@ It compares the curvature fitted on the top face with `refsol.bimetal.curvature`
 
 The observed slope is 1.34. No pass is claimed.
 
+### Orthotropic materials
+
+`tests/simcase/test_anisotropic3d_documents.py` and `test_crosscheck_skfem_anisotropic3d_documents.py`. The criteria and
+meshes were fixed before the implementation (2026-12-23). Carbon-fibre constants as in the example above; errors are
+relative to the largest reference value.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| isotropic constants in a record against the isotropic document, both kinds, three mesh routes | ≤ 1e-11 | 5.3e-15 |
+| a document against galerkin called on its mesh: an isotropic layer and one turned 30°, both kinds, `element_order` 2 too | identical bits | identical |
+| a box held on six faces and heated 100 K, axes turned 0.7 rad about [1, 2, 3], against −C α ΔT | ≤ 1e-9 | 1.1e-15 |
+| tension along and across the fibre: E₁, E₂ and the Poisson ratios | ≤ 1e-9 | 4e-15 |
+| curvatures of a [0/90] laminate, 2 × 1 mm, 40 mm square, cooled by 100 K, `element_order` 2: ±1.2576 1/m | ≤ 1 % | 0.18 % |
+| scikit-fem weak form on the same mesh, linear and ten-node (no evidence of convergence) | ≤ 1e-9 | 1.3e-14 |
+| swapped axes; ignored rotation | caught by the heated box | 23 %; 12 % off |
+| reversed order of the shear moduli | see below | 9.3 % off |
+
+The laminate is a quarter plate on a soft pad under its centre, because supports hold whole faces; the pad's influence
+is part of the error. The reversed shear order was registered to be caught by the heated box or the laminate. It cannot
+be: C α of an orthotropic material holds no shear modulus, and the laminate's curvature depends on none to first order.
+A layer under a skew traction, compared with the reference stiffness, catches it; that check was added after the
+measurement. Documents without orthotropic materials give the same bits as before (42 documents).
+
 ### Independent reference: scikit-fem on the same mesh
 
 `tests/simcase/test_crosscheck_skfem_thermoelastic3d.py` compares this kind, run through
@@ -541,6 +621,13 @@ XS1–XS3 have no flux, so their values did not change.
   results by mesh refinement, or with `element_order: 2`, which misses it by 1.23 % on the coarsest mesh
   (TQ8). A layer thinner than the mesh is noted as `I-THIN-LAYER` on every route, as
   `thermal.steady3d` notes it.
+- **A small bending beside a large uniform growth can be wrong without a warning.** The mesh is not symmetric through the
+  thickness, so growth held at a support bows the part a little, and the check, which looks at the energy, does not see it. A
+  20 × 6 × 1 mm aluminium plate held at one end, with 0.25 K across its thickness, bows by 1.22 µm. Warmed by a further 40 K,
+  which must not change that, linear tetrahedra give 10.9 and 4.87 µm on 1 and 0.5 mm elements, with the warning, and
+  1.94 µm on 0.25 mm without it (estimated ratio 0.928). `element_order: 2` gives 1.61 µm on 1 mm and 1.38 µm on 0.5 mm. The
+  problem is linear, so run it once more with `stress_free_temperature` at the mean temperature: that gives the bow of the
+  gradient alone (1.23 and 1.22 µm at `element_order: 2`).
 - Ten-node tetrahedra are straight-sided: a curved face is the polygonal face of the mesh at either order.
 - **No curved closed-form check.** A thick cylinder or sphere with a radial temperature would need supports
   that hold its in-plane rigid motions. This kind takes one `3d` component, meshloom cylinders stay whole
@@ -568,7 +655,7 @@ XS1–XS3 have no flux, so their values did not change.
   supports is exact. Where a fixed face meets a free face the stress is singular and one support's
   force converges slowly: at h = 0.0625 m, D's was 1 % below an independent P2 estimate, and S's lay
   in a 3 % bracket ([how large](#how-large)).
-- One-way coupling with constant, isotropic, linear materials: no temperature-dependent
+- One-way coupling with constant, linear materials, isotropic or orthotropic: no temperature-dependent
   constants, no mechanical feedback to heat, and small strain only.
 - Bonded at every interface: the conformal mesh shares nodes across regions, so there is no
   sliding or debonding.

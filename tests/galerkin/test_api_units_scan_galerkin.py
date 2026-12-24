@@ -225,6 +225,11 @@ def _electrostatic_actuation_path():
     return electrostatic_actuation_path_2d, dict(_actuation_inputs(), electric_potential=1.0)
 
 
+def _electrostatic_actuation_modes():
+    from galerkin.electrostatic_actuation import solve_electrostatic_actuation_modes_2d
+    return solve_electrostatic_actuation_modes_2d, dict(_actuation_inputs(), mass_density=1e3, electric_potential=1.0, mode_count=1)
+
+
 def _capacitance_matrix_3d_open():
     from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
     mesh, inner = _open_shell_inputs()
@@ -472,6 +477,36 @@ def _cohesive_zone_2d():
                                         load_pattern=pattern, control_pattern=pattern,
                                         control_displacement=[1e-9], initial_damage=np.zeros(4),
                                         relative_tolerance=1e-8, iteration_limit=30)
+
+
+def _cohesive_law_3d():
+    from galerkin.cohesive_zone3d import CohesiveLaw3D
+    return CohesiveLaw3D, _cohesive_law_2d()[1]
+
+
+def _cohesive_law_3d_evaluate():
+    law_class, kwargs = _cohesive_law_3d()
+    return law_class(**kwargs).evaluate, dict(interface_separation=[[1e-7, 0.0, 1e-7]], damage=[0.0])
+
+
+def _cohesive_zone_3d():
+    import numpy as np
+    from galerkin.cohesive_zone3d import solve_cohesive_zone_3d
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    box, faces = box_mesh(1.0, 1.0, 1.0, 1, 1, 1), {}
+    for tag, f in box.tagged_faces.items():
+        faces["up_" + tag], faces["lo_" + tag] = f, f[:, [1, 0, 2]] + len(box.nodes)
+    mesh = QuadraticMesh3D.from_mesh(Mesh3D(
+        np.vstack([box.nodes, box.nodes * [1, 1, -1]]), np.vstack([box.tets, box.tets[:, [1, 0, 2, 3]] + len(box.nodes)]),
+        {tag: np.unique(f) for tag, f in faces.items()}, tagged_faces=faces))
+    law_class, law_kwargs = _cohesive_law_3d()
+    pattern = {("up_z1", 2): 1.0}
+    return solve_cohesive_zone_3d, dict(mesh=mesh, youngs_modulus=7e10, poisson_ratio=0.3,
+                                        cohesive_interface=("lo_z0", "up_z0"), cohesive_law=law_class(**law_kwargs),
+                                        prescribed_displacement={("lo_z1", c): 0.0 for c in range(3)},
+                                        load_pattern=pattern, control_pattern=pattern, control_displacement=[1e-9],
+                                        initial_damage=[0.0, 0.0])
 
 
 def _contact_body_3d():
@@ -1887,6 +1922,19 @@ def _buoyant_flow():
                                     heat_source_density=1.0, body_force_density=(0.0, 0.0))
 
 
+def _low_mach_buoyant_flow():
+    import buoyant_flow_cases
+    from galerkin.low_mach_buoyant_flow import solve_low_mach_buoyant_flow
+    mesh = buoyant_flow_cases.square(4, width=0.01, height=0.01)    # an enclosed part, corners split
+    return solve_low_mach_buoyant_flow, dict(
+        mesh=mesh, fluid_regions="fluid", dynamic_viscosity=1.8e-5, thermal_conductivity=0.026,
+        specific_heat_capacity=1004.5, specific_gas_constant=287.0, reference_temperature=300.0,
+        gravitational_acceleration=(0.0, -9.81), fill_absolute_pressure=101325.0, fill_temperature=300.0,
+        prescribed_velocity={t: (0.0, 0.0) for t in ("left", "right", "bottom", "top")},
+        prescribed_temperature={"left": 310.0}, inward_heat_flux={"right": 1.0}, convection={"top": (1.0, 290.0)},
+        heat_source_density=1.0, body_force_density=(0.0, 0.0))
+
+
 def _transient_buoyant_flow():
     import numpy as np
     from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
@@ -1971,6 +2019,12 @@ def _steady_richards():
                                        gravity_direction=(0.0, -1.0), prescribed_pressure_head={"bottom": -1.0},
                                        inward_volumetric_flux={"top": 1e-7}, initial_pressure_head=-1.0,
                                        head_tolerance=1e-8, residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _atmospheric_boundary():
+    from galerkin.richards import AtmosphericBoundary
+    return AtmosphericBoundary, dict(potential_inward_volumetric_flux=1e-7, critical_pressure_head=-150.0,
+                                     ponding_pressure_head=0.0)
 
 
 def _richards_soil(which, method=None):
@@ -2712,6 +2766,17 @@ def _elasticity_adaptive():
                                            marking_fraction=0.5)
 
 
+def _elasticity_adaptive_3d():
+    from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_elasticity_adaptive_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), youngs_modulus=2e11,
+                                              poisson_ratio=0.3,
+                                              prescribed_displacement={("x0", c): 0.0 for c in range(3)},
+                                              traction={"x1": (1e6, 0.0, 0.0)}, body_force_density=(0.0, 0.0, -7e4),
+                                              relative_tolerance=0.1, node_count_limit=100, iteration_limit=1,
+                                              marking_fraction=0.5)
+
+
 def _steady_heat_adaptive_3d():
     from galerkin.adaptive3d import solve_steady_heat_adaptive_3d
     from galerkin.mesh3d import box_mesh
@@ -2828,6 +2893,13 @@ def _homogenize_elasticity():
     from galerkin.mesh import rectangle_mesh
     return homogenize_elasticity, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=70e9, poisson_ratio=0.3,
                                        plane="strain")
+
+
+def _homogenize_thermal_expansion():
+    from galerkin.homogenization import homogenize_thermal_expansion
+    from galerkin.mesh3d import box_mesh
+    return homogenize_thermal_expansion, dict(mesh=box_mesh(1.0, 1.0, 1.0, 2, 2, 2), youngs_modulus=70e9,
+                                              poisson_ratio=0.3, linear_expansion_coefficient=23e-6)
 
 
 def _topology_case():
@@ -2971,6 +3043,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # periodic unit-cell homogenization (2026-12-15)
                 "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
                 "galerkin.homogenization:homogenize_elasticity": _homogenize_elasticity,
+                "galerkin.homogenization:homogenize_thermal_expansion": _homogenize_thermal_expansion,
                 # 2D density-based topology optimization (2026-12-16)
                 "galerkin.topology_optimization:evaluate_compliance": _evaluate_compliance,
                 "galerkin.topology_optimization:optimize_compliance": _optimize_compliance,
@@ -2999,6 +3072,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
                 # adaptive 2D elasticity (2026-12-23)
                 "galerkin.adaptive_elasticity:solve_elasticity_adaptive": _elasticity_adaptive,
+                # adaptive 3D elasticity (2026-12-23)
+                "galerkin.adaptive_elasticity3d:solve_elasticity_adaptive_3d": _elasticity_adaptive_3d,
                 # adaptive 3D heat (2026-12-15)
                 "galerkin.adaptive3d:solve_steady_heat_adaptive_3d": _steady_heat_adaptive_3d,
                 "galerkin.adaptive3d:kuhn_mesh": _kuhn_mesh,
@@ -3024,6 +3099,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrostatic_force:solve_electrostatic_force_3d": _electrostatic_force_3d,
                 "galerkin.electrostatic_actuation:solve_electrostatic_actuation_2d": _electrostatic_actuation,
                 "galerkin.electrostatic_actuation:electrostatic_actuation_path_2d": _electrostatic_actuation_path,
+                "galerkin.electrostatic_actuation:solve_electrostatic_actuation_modes_2d": _electrostatic_actuation_modes,
                 "galerkin.electrostatics3d_open:capacitance_matrix_3d_open": _capacitance_matrix_3d_open,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,
@@ -3111,6 +3187,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.cohesive_zone2d:solve_cohesive_zone_2d": _cohesive_zone_2d,
                 # phase-field fracture 2D (2026-12-22): the load-path solver
                 "galerkin.phase_field_fracture2d:solve_phase_field_fracture_2d": _phase_field_fracture_2d,
+                # cohesive zone 3D (2026-12-23)
+                "galerkin.cohesive_zone3d:CohesiveLaw3D": _cohesive_law_3d,
+                "galerkin.cohesive_zone3d:CohesiveLaw3D.evaluate": _cohesive_law_3d_evaluate,
+                "galerkin.cohesive_zone3d:solve_cohesive_zone_3d": _cohesive_zone_3d,
                 # frictionless contact 3D (2026-12-15): the same records for tetrahedral bodies and triangulated surfaces
                 "galerkin.contact3d:ElasticBody3D": _contact_body_3d,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
@@ -3242,6 +3322,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
+                # 2D low-Mach buoyant flow (2026-12-23)
+                "galerkin.low_mach_buoyant_flow:solve_low_mach_buoyant_flow": _low_mach_buoyant_flow,
                 # temperature laws of the 2D buoyant flow (2026-12-23)
                 "galerkin.property_laws:SutherlandLaw": _sutherland_law,
                 "galerkin.property_laws:SutherlandLaw.values": lambda: _sutherland_law_method("values"),
@@ -3258,6 +3340,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D Richards equation (2026-12-23)
                 "galerkin.richards:solve_richards": _richards,
                 "galerkin.richards:solve_steady_richards": _steady_richards,
+                "galerkin.richards:AtmosphericBoundary": _atmospheric_boundary,
                 "galerkin.richards:VanGenuchtenMualem": _richards_soil("vg"),
                 "galerkin.richards:ExponentialGardner": _richards_soil("gardner"),
                 "galerkin.richards:VanGenuchtenMualem.water_content": _richards_soil("vg", "water_content"),

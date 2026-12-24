@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """galerkin.elastohydrodynamic.solve_point_contact against the criteria registered before it existed (P1 to P13;
 docs/packages/galerkin/elastohydrodynamic.md). The criteria it does not meet are listed there; their numbers are held here by
-test_the_registered_criteria_not_met."""
+test_the_registered_criteria_not_met. The quick tests of this file and of test_elastohydrodynamic.py take a minute together: a
+case that repeats a stronger one, or that another quick test covers, is marked slow."""
 import functools
 import math
 import warnings
@@ -91,8 +92,8 @@ def other_engine(r, border, speed, cells=(160, 80)):
     return s, 2 * area * float(np.sum(s.pressure[mesh.triangles].mean(axis=1)))
 
 
-@pytest.mark.parametrize("d", [1.0, 0.4])
-@pytest.mark.parametrize("starved", [False, True])
+@pytest.mark.parametrize("d", [1.0, pytest.param(0.4, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("starved", [False, pytest.param(True, marks=pytest.mark.slow)])
 def test_p3_rigid_bodies(d, starved):
     inlet = -2 * contact(20, 0, d, rigid=True)[0].position_x[0] if starved else None
     r = contact(20, 0, d, rigid=True, inlet=inlet)[0]
@@ -100,7 +101,8 @@ def test_p3_rigid_bodies(d, starved):
     assert other_engine(r, r.pressure, inputs(20, 0)[0]["wall_velocity"][0])[1] == pytest.approx(r.force - r.force_beyond_grid, rel=1e-2)
 
 
-@pytest.mark.parametrize("m", [20, pytest.param(100, marks=pytest.mark.slow)])
+@pytest.mark.slow
+@pytest.mark.parametrize("m", [20, 100])
 def test_p4_elastic_bodies_with_constant_viscosity(m):
     r = contact(m, 0)[0]
     assert other_engine(r, r.pressure, inputs(m, 0)[0]["wall_velocity"][0])[1] == pytest.approx(r.force - r.force_beyond_grid, rel=2e-2)
@@ -223,7 +225,8 @@ def order(values, nodes):
     return -np.polyfit(np.log(nodes), np.log(values), 1)[0]
 
 
-@pytest.mark.parametrize("case", [pytest.param(c, marks=[pytest.mark.slow] if c in CASES[1:] else []) for c in CASES])
+@pytest.mark.slow
+@pytest.mark.parametrize("case", CASES)
 def test_p13_the_film_is_that_of_the_pressure(case):
     assert looked_at(case, 65)[0] <= 1e-3
     assert order([looked_at(case, n)[1] for n in (33, 65)], (33, 65)) >= 1
@@ -274,7 +277,8 @@ def test_p11_each_warning_on_one_side_of_its_limit():
     assert ("sets the height" in r.statement) == (r.validity["spike_step"] > 0.5)
     a = r.hertz_half_widths[0]
     assert "starved" in messages(inlet_length=1.6 * a)[1] and "starved" not in messages(inlet_length=6 * a)[1]
-    assert "z of the Roelands" in messages(dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=0.001, pressure_viscosity_coefficient=2e-8))[1]
+    assert "z of the Roelands" in messages(dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=0.001, pressure_viscosity_coefficient=2e-8),
+                                            wall_velocity=(20.0, 20.0))[1]
     rubber = dict(youngs_modulus=(9.1e5,) * 2, wall_velocity=(1.0, 1.0), dynamic_viscosity=MU, force=0.15)
     soft = messages(**rubber)
     assert "half width" in soft[1] and soft[0].validity["contact_width_ratio"] > 0.1
@@ -309,7 +313,7 @@ def test_p11_no_unfinished_answer(monkeypatch):
         ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
 
 
-def on_the_last_grid(monkeypatch, name, change, count=65):
+def on_the_last_grid(monkeypatch, name, change, count=33):
     """The method ``name`` of the grid with ``count`` nodes, wrapped by ``change(method, grid, *arguments)``."""
     method = getattr(ehl._Point, name)
     monkeypatch.setattr(ehl._Point, name, lambda self, *a: change(method, self, *a) if np.shape(a[0])[0] == count else method(self, *a))
@@ -331,12 +335,12 @@ def test_an_answer_that_breaks_the_equations_is_refused(monkeypatch, fault):
     """Faults that no warning told of once the pressure step had become a statement (amendment 7)."""
     on_the_last_grid(monkeypatch, "solve", fault)
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="unbalanced"):
-        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
+        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=33)
 
 
 @pytest.mark.parametrize("force, speed, nodes", [
     pytest.param(2000, 1.05, 65, marks=pytest.mark.slow), pytest.param(300, 0.2, 65, marks=pytest.mark.slow),
-    (50, 1.0, (129, 33)), (50, 1.0, (33, 129)), (50, 1.0, 65)])
+    (50, 1.0, (129, 33)), (50, 1.0, (33, 129)), pytest.param(50, 1.0, 65, marks=pytest.mark.slow)])
 def test_a_coarse_grid_in_either_direction_is_told(force, speed, nodes):
     """A review found films 28, 33 and 4 % too thin here without a warning: no grid coarser in both directions was solved."""
     oil = ehl.RoelandsViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2.2e-8)
@@ -364,15 +368,15 @@ def test_a_film_of_molecules_warns_and_a_wrong_unit_is_named():
 def test_an_unconverged_answer_is_refused(monkeypatch):
     monkeypatch.setattr(ehl, "POINT_TOLERANCE", 1.0)
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="unbalanced"):
-        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
+        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=33)
 
 
-@pytest.mark.parametrize("cut", [
-    pytest.param(lambda x, y: (np.linspace(x[0], 0.7, len(x)), y), id="outlet"),
-    pytest.param(lambda x, y: (x, np.linspace(0, 0.7, len(y))), id="side", marks=pytest.mark.slow)])
-def test_a_grid_that_ends_inside_the_contact_warns(monkeypatch, cut):
-    on_the_last_grid(monkeypatch, "__init__", lambda init, grid, x, y, *a: init(grid, *cut(x, y), *a))
-    r, text = messages(node_count=65)
+@pytest.mark.parametrize("cut, nodes", [
+    pytest.param(lambda x, y: (np.linspace(x[0], 0.7, len(x)), y), 33, id="outlet"),
+    pytest.param(lambda x, y: (x, np.linspace(0, 0.7, len(y))), 65, id="side", marks=pytest.mark.slow)])
+def test_a_grid_that_ends_inside_the_contact_warns(monkeypatch, cut, nodes):
+    on_the_last_grid(monkeypatch, "__init__", lambda init, grid, x, y, *a: init(grid, *cut(x, y), *a), nodes)
+    r, text = messages(node_count=nodes)
     assert "the grid ends inside the contact" in text and r.validity["edge_pressure_step"] > 0.1
 
 
@@ -417,7 +421,7 @@ def test_five_of_the_tabulated_contacts_of_hamrock_and_dowson():
 
 
 def test_the_result_turned_round_and_its_friction():
-    data = {**inputs(30, 2)[0], "node_count": 49}
+    data = {**inputs(30, 2)[0], "node_count": 33}
     u = data["wall_velocity"][0]
     one = ehl.solve_point_contact(**{**data, "wall_velocity": (0.9 * u, 1.1 * u)})
     two = ehl.solve_point_contact(**{**data, "wall_velocity": (-0.9 * u, -1.1 * u)})
@@ -429,6 +433,6 @@ def test_the_result_turned_round_and_its_friction():
     # the pressure pushes the walls along x: int p dh/dx dA = -int h dp/dx dA, up to the oil at the border
     push = np.trapezoid(np.trapezoid(one.gap * np.gradient(one.pressure, one.position_x, axis=0), one.position_y), one.position_x)
     assert friction["lower"] + friction["upper"] == pytest.approx(-push, rel=0.05)
-    assert one.film_fraction.max() == 1 and one.film_fraction[-1, 24] < 1
+    assert one.film_fraction.max() == 1 and one.film_fraction[-1, 16] < 1
     assert set(one.UNITS) <= set(one.__dataclass_fields__) and not one.pressure.flags.writeable
     assert "smooth" in one.statement and one.force == pytest.approx(data["force"], rel=1e-9)

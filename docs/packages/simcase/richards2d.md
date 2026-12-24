@@ -12,9 +12,11 @@ depth, from a JSON file, on [`galerkin.richards`](../galerkin/richards.md):
 | `{"type": "transient", "time": ...}` | `solve_richards`: backward Euler, modified Picard or Newton, steps halved on failure |
 | `{"type": "single"}` | `solve_steady_richards`: Newton with continuation in the boundary data |
 
-The type is headless: it runs from Python (`simcase.run`) and the command line, not in Studio. The example is
+The type is headless: it runs from Python (`simcase.run`) and the command line, not in Studio. The examples are
 `richards_rain_ditch` (`python -m simcase example richards_rain_ditch`): rain on a block of sand above a water table,
-draining to an empty ditch.
+draining to an empty ditch; and [`richards_dam_rain.json`](../../../examples/simcase/richards_dam_rain.json): a loam
+dam between a pool and a tailwater, with rain and then evaporation on its crest and its sloped downstream face
+([below](#atmospheric-boundary-and-water-level)).
 
 ## Geometry and mesh
 
@@ -67,6 +69,8 @@ refused by name: the magnitude of g does not enter the head form.
 | `rainfall_rate {name: value}` | `mm/h`, `mm/day`, `cm/day`, `m/day` or `m/s`, `>= 0`; constant or time table | rain falling along `gravity_direction` (below) |
 | `free_drainage [names]` | boundary names | outflow `K(h) g_hat · n`; an edge facing against gravity is refused |
 | `seepage_face [names]` | boundary names | `h = 0` while seeping, no flow otherwise (the engine's node-by-node rule) |
+| `atmospheric_boundary {name: entry}` | `rainfall_rate`, `potential_outward_volumetric_flux` (each `mm/h`, `mm/day`, `cm/day`, `m/day` or `m/s`, `>= 0`; constant or time table), `critical_pressure_head`, `ponding_pressure_head` (`m` or `cm`) | the engine's switching rain and evaporation surface ([below](#atmospheric-boundary-and-water-level)) |
+| `water_level_elevation {name: value}` | `m` or `cm`, a constant or (transient) a time table | a free water surface: held below it, a seepage face above it ([below](#atmospheric-boundary-and-water-level)) |
 
 - A time table is `{"waveform": "table", "time": ..., "values": ...}`: linear between its points and held at both
   ends, at least two points, increasing times. A steady study refuses tables (`E-VALUE-FORM`).
@@ -79,7 +83,9 @@ refused by name: the magnitude of g does not enter the head form.
   summary says `"other_boundaries": "no flow"`.
 - Refused by name (`E-KEY-UNKNOWN`): `rain` (write `rainfall_rate`), `outward_volumetric_flux`,
   `prescribed_pore_pressure`, `prescribed_pressure` and `initial_pore_pressure` (a Richards document is in pressure
-  head).
+  head), `water_level` and `water_level_height` (write `water_level_elevation`); in an `atmospheric_boundary` entry `evaporation_rate` and
+  `potential_evaporation_rate` (write `potential_outward_volumetric_flux`), `ponding_depth` (write
+  `ponding_pressure_head`) and `runoff` (a result).
 
 **What rain means.** Rain is a non-negative rate of water falling along `g_hat`, per unit horizontal area (what a rain
 gauge reads). On an edge with outward normal `n` it enters as `q = R max(0, −g_hat · n)`: a flat top takes `R`
@@ -90,6 +96,114 @@ is passed to the engine as an object with the table's exact integral, so each st
 the step and the cumulative inflow is the water the table delivers (the example's step from 120 to 125 min, where the
 rain falls from 10 to 0 mm/h, takes 5 mm/h). Heads are read at the end of each step.
 
+### Atmospheric boundary and water level
+
+```json
+"atmospheric_boundary": {
+  "crest": {"rainfall_rate": {"waveform": "table", "time": {"unit": "h", "values": [0, 2, 2.01]},
+                              "values": {"unit": "mm/h", "values": [10, 10, 0]}},
+            "potential_outward_volumetric_flux": {"waveform": "table", "time": {"unit": "h", "values": [0, 2, 2.01]},
+                                                  "values": {"unit": "mm/h", "values": [0, 0, 0.3]}},
+            "critical_pressure_head": "-150 m", "ponding_pressure_head": "0 m"}},
+"water_level_elevation": {"left": "1.8 m", "right": "0.3 m"}
+```
+
+**An atmospheric entry** gives `rainfall_rate`, `potential_outward_volumetric_flux` (the potential evaporation) or
+both; an absent one is 0. Its potential is `R(t) − E(t)` and the engine applies it while the soil can take or give it
+(the engine's [atmospheric boundary](../galerkin/richards.md#atmospheric-boundary-and-water-level)): a node that would
+rise above `ponding_pressure_head` (default 0 m, at most 0.1 m) is held there and the rest runs off at once, and where
+`R − E < 0` a node that would fall below `critical_pressure_head` (default −150 m, at least −1e4 m) is held there and
+the evaporation it cannot supply is the deficit. There is no surface storage and no run-on: runoff is removed and
+reported, not routed downslope.
+
+**What the two rates mean** (post hoc, review: one key, one meaning):
+
+| Key | Per | On an edge of outward normal `n` |
+|---|---|---|
+| `rainfall_rate` | horizontal area, as a rain gauge gives it (the same meaning as the top-level `rainfall_rate`) | `R max(0, −g_hat · n)` per surface length: a flat top takes `R`, a 30° slope `R cos 30°`, a vertical side nothing (`I-RICHARDS-RAIN-SIDEWAYS`); an edge facing down is refused |
+| `potential_outward_volumetric_flux` | area of the surface, as its name says | `E` per surface length on every edge, sloped or vertical, not projected |
+
+The example gives its crest and its 1:1 slope the same 10 mm/h of rain and 0.3 mm/h of evaporation; the slope takes
+10 × cos 45° = 7.071 mm/h of rain per surface length without the document writing it. A table of either rate is passed with the exact integral of `R − E`, so each step takes
+the potential's mean over the step; a step inside which `R − E` changes sign sees only that mean, raises
+`W-RICHARDS-SIGN-CHANGE` at the name, and the summary says so in one line (`atmospheric_sign_change_note`, naming the
+name and the steps).
+
+**What a step does not see** (post hoc, review). A rate table enters each step as its mean over the step, and a level
+or head table is read at each step's end. A storm of 60 mm/h for one hour on a loam of `K_s` 10.4 mm/h ran off
+19.2 mm on fine steps (an independent solver 20.3 mm) and 0.0 mm on daily or 6 h steps, with nothing said. Before the
+solve the document now raises:
+- `W-RICHARDS-STEP-PEAK` at a rain or inward-flux table (top level or atmospheric) whose part above the saturated
+  conductivity `K` of the soil at the name that the steps' means hide is more than 1 % of the table's total:
+  `H = Σ_e L_e Σ_k [∫ max(f_e R − K_e, 0) dt − Δt max(f_e R̄_k − K_e, 0)] > 0.01 Σ_e L_e f_e ∫ R dt`, edge by
+  edge with its length `L_e`, its rain projection `f_e` (1 for a flux) and the `K_s` of its element's soil `K_e`
+  (so a name over two soils is judged on each), the integral exact for the table (registered after the re-check, before the code; it replaced a
+  rule of 2 times the step's mean, which missed 20 mm/h for 13 h in a daily step, 0.0 against 64.5 mm of runoff,
+  and warned the same rain on hourly steps, whose hidden part is 0.02 mm);
+- `W-RICHARDS-STEP-PEAK` at a water-level or head table that goes beyond both its step-end values inside a step by
+  more than 0.1 of the table's range (a level that rises and falls back inside a step was lost: an inflow of
+  3.6e-12 m² against 0.108 m² on the review's case);
+- `W-RICHARDS-SIGN-CHANGE` at an atmospheric name whose `R − E` takes both signs over a step with a table time
+  inside it.
+
+Each names the hidden amount and its share (or the excursion), the step that hides most with its peak and mean, and
+the table's times inside those steps as the study times to add; the study's times are the document's and are not changed. Both are late warnings: `--strict` exits 3
+unless `accept` names them with a reason. An evaporation table is not judged this way.
+
+**The evaporation limit and the mesh** (post hoc, review). Where evaporation is held at the critical head, the
+evaporated amount depends on the height of the surface elements, at first order: the top element dries as a whole
+before the limit holds, while the true drying layer is thin. On the review's loam column (6 mm/day for 10 days,
+`h_crit` −150 m) the run evaporated 25.0, 20.5, 17.1 and 15.8 mm on 0.1, 0.05, 0.02 and 0.01 m elements against
+14.4 mm. The measured rule: each time a surface node dries to its critical head, the run evaporates about
+`d (θ_wet − θ(h_crit))` per unit length too much, `d` the height of the elements over the surface and `θ_wet` the
+node's largest water content since the start or its previous limited step. On 256 one-dimensional cases (1 m
+columns of Carsel–Parrish sand, loam, silt loam and clay loam from −1 and −0.3 m, 6 and 2 mm/day for 10 and 30
+days, `h_crit` −150 and −10 m, hourly steps, top elements 0.01 to 0.1 m, against a reference extrapolated from
+0.000625 and 0.0003125 m) the true excess was 0 to 1.76 times this estimate:
+
+| Soil | `h_crit` | true excess at 0.1 / 0.05 / 0.02 / 0.01 m (from −1 m, 6 mm/day, 10 days) | reference | true / estimate, the soil's 32 runs at this `h_crit` |
+|---|---|---|---|---|
+| sand | −150 m | +1385 % / +777 % / +346 % / +189 % | 0.03 mm | 1.00 to 1.76 |
+| sand | −10 m | +778 % / +478 % / +235 % / +130 % | 0.03 mm | 0.57 to 1.40 |
+| loam | −150 m | +157 % / +86 % / +37 % / +19 % | 10.12 mm | 0.04 to 1.30 |
+| loam | −10 m | +75 % / +38 % / +15 % / +6 % | 9.96 mm | 0.06 to 0.81 |
+| silt loam | −150 m | +106 % / +58 % / +25 % / +13 % | 19.41 mm | 0.00 to 1.23 |
+| silt loam | −10 m | +41 % / +20 % / +6 % / +2 % | 18.71 mm | 0.00 to 0.70 |
+| clay loam | −150 m | +121 % / +66 % / +28 % / +14 % | 13.77 mm | 0.03 to 1.17 |
+| clay loam | −10 m | +43 % / +20 % / +6 % / +2 % | 12.98 mm | 0.07 to 0.64 |
+
+The ratio is below 1 where the true run barely reaches its limit (a wet start, a weak potential) and above 1 on sand,
+whose excess falls more slowly than first order. After the run, each atmospheric name with a node that dried to its
+critical head gets the estimate, its bound (1.76 times it) and the bound against the amount less the bound:
+`W-RICHARDS-EVAPORATION-RESOLUTION` above 10 %, with the element height that brings the bound to about 10 %, else
+`I-RICHARDS-EVAPORATION-RESOLUTION` with the size. The warning can come where the true excess is smaller (loam at
+`h_crit` −10 m on 0.01 m elements: +6 %, bound 24 %); the amount is never corrected. `resolution_check` compares the
+evaporated amount on the refined run. A steady run is not judged this way.
+
+That rule starts only where a surface node reaches the critical head; on a thick surface element it often never does
+while a resolved surface would be limited (the re-check: 12.0 mm against 7.5 mm on 0.2 m elements, no node
+limited). Registered after the re-check, before the code: at each step that a node ends in the flux state with an
+evaporation demand `E` (per area of the surface), `Z = ∫_{h_crit}^{h} dh / (γ + E/K(h))` is the height over which a
+steady upward flux `E` takes the node's head `h` to `h_crit` (`γ` the gravity component along the surface's normal;
+64-point Gauss–Legendre in `log |h|`, within 7.6e-7 of 128 points). Where `Z` is less than half the element height
+`d`, a resolved surface would be at its limit within the element: that node-step's evaporation `l E Δt` is at risk.
+The warning takes the at-risk amount and the bound above together against the amount less both.
+
+**A water level** is the elevation of a free water surface along `−gravity_direction` from the coordinate origin, in
+`m` or `cm`, a constant or (transient) a table read at the end of each step. The name's nodes at or below it are held at
+`h = z_w − z`; the others follow the seepage rule, so the face above a tailwater is a seepage face and the face above
+a pool carries no flow while `h < 0`. A level outside the body's height range (the smallest and largest node elevation,
+inclusive) is `E-DOMAIN` at the value, naming the range. The base quantity is the signed `elevation`, so a level
+may lie at or below the coordinate origin (post hoc, review: the first build took `height`, whose domain `> 0` refused
+it). With `y = 0` at the ground surface, a water table 1.2 m deep is written `"water_level_elevation": {"left": "-1.2 m"}`.
+`water_level_height` is refused with the key to write. `W-RICHARDS-HEAD-NOT-LEVEL` is never raised for a water level.
+
+**Rules.** Each name takes one condition (a name under `atmospheric_boundary` or `water_level_elevation` and another key
+is `E-CONTRACT` at the second path); `gravity_direction [0, 0]` is refused with either key; a steady study refuses
+tables (`E-VALUE-FORM`) and accepts an atmospheric or water-level name as its level. The engine's corner rules (an
+atmospheric node shared with a seepage or water-level node needs `ponding_pressure_head` 0; two atmospheric names at a
+node need equal limits) are `E-CONTRACT` at the physics entry before the first step.
+
 ### Initial state and studies
 
 - Transient: `initial_pressure_head` (`m` or `cm`) or `initial_water_table` (a point `[x, y]` on a hydrostatic water table,
@@ -99,7 +213,7 @@ rain falls from 10 to 0 mm/h, takes 5 mm/h). Heads are read at the end of each s
   (here and in time tables) take the `time` menu, `day` (86400 s) included; the symbol `d` is refused with "write
   day".
 - Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
-  seepage face or free drainage name (`E-CONTRACT` at the physics entry).
+  seepage face, free drainage, atmospheric or water-level name (`E-CONTRACT` at the physics entry).
 - **Steady evaporation near its limit** (post hoc, review 6): a soil can lift only a limited flux from a water
   table, and above it the solve is refused with a sentence that the soil may not supply it. Near that limit the head at
   the top is very sensitive to the mesh: 1 mm/day out of a 1 m silt column gives −3.17 m with 10 cells, −4.79 m with 50
@@ -120,8 +234,10 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | `seepage_passes` | both | 20 |
 | `continuation_steps` | steady | 4 |
 
-`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL` and
-`W-RICHARDS-RESOLUTION`. These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
+`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
+`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION` and
+`W-RICHARDS-RUNOFF-NOT-JUDGED`.
+These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
 unacknowledged. The results are still written.
 
 `element_order` (P1 only), `time_integration` (backward Euler only), `mass` (lumped storage only) and
@@ -142,13 +258,18 @@ unacknowledged. The results are still written.
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | the warnings below and their numbers |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
-| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, refined_nodes, refined_steps}`, or `{applicable: false}` |
+| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}` (the quantities compared, by name; `runoff` is `{name: {coarse, refined, relative_change}}`, post hoc, review R1), or `{applicable: false, reason}` |
 | `engine_options` | the options as used |
+| `atmospheric` | with `atmospheric_boundary`: `{name: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: the counts per instant, the potential inflow, the runoff and the evaporation deficit (m²/s) and the cumulative runoff (m²); the name's outward rate is minus its actual inflow, potential − runoff + deficit |
+| `water_level` | with `water_level_elevation`: `{name: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, the seepage part of the name's outflow |
+| `atmospheric_sign_change_note` | a table's `R − E` changes sign inside a step: the names and the steps |
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
 engine's arrays, unchanged. Fields (`fields.npz`): `node_coordinates`, `triangles`, `triangle_regions` (regions),
 `time`, `pressure_head`, `water_content`, `degree_of_saturation` (θ/θ_s, not the effective saturation),
-`darcy_velocity` (`−K_e (∇h − g_hat)` at the centroids) and `seepage_active`. Result format
+`darcy_velocity` (`−K_e (∇h − g_hat)` at the centroids), `seepage_active` and, with `atmospheric_boundary`,
+`atmospheric_state` (int8: 0 flux, 1 ponded, −1 limited). The atmospheric and water-level rows are the engine's
+arrays, unchanged. Result format
 `flow.richards2d-result-v1`; layouts `flow.richards2d-p1-v1` and `flow.richards2d-steady-p1-v1`. Runs whose fields
 would exceed 2 GiB are refused before the solve.
 
@@ -158,11 +279,21 @@ would exceed 2 GiB are refused before the solve.
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
-| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated amount changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
+| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount, the runoff of an atmospheric name (post hoc, review R1), or (steady) the pressure head, changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 | `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
 | `I-RICHARDS-RAIN-SIDEWAYS` | some edges of a rain name lie along gravity (`|g_hat · n| ≤ 1e-12`) and take no rain (post hoc, review 4) | `physics.<n>.rainfall_rate.<name>` |
+| `W-RICHARDS-RUNOFF-NOT-JUDGED` | post hoc (review R1): an atmospheric name ran off and `resolution_check` is not set: the statement of `I-RICHARDS-ATMOSPHERIC-LIMIT`, the runoff's share of the rain, the measured errors on coarse surface elements and what to do (smaller surface elements, or `resolution_check: true`) | `physics.<n>.atmospheric_boundary.<name>` |
+| `I-RICHARDS-ATMOSPHERIC-LIMIT` | a node of an atmospheric name was ponded or limited at some step (the steady state): the counts, and the cumulative runoff (steady: the runoff rate); with runoff and without `resolution_check` it is `W-RICHARDS-RUNOFF-NOT-JUDGED` | `physics.<n>.atmospheric_boundary.<name>` |
+| `W-RICHARDS-STEP-PEAK` | a table peaks inside a step well above what the step takes (post hoc, review; *What a step does not see*) | the table's path |
+| `W-RICHARDS-SIGN-CHANGE` | an atmospheric name's `R − E` changes sign inside a step with a table time inside it (post hoc, review) | `physics.<n>.atmospheric_boundary.<name>` |
+| `W-RICHARDS-EVAPORATION-RESOLUTION` | a name dried to its critical head and the measured rule estimates its evaporated amount more than 10 % too high (post hoc, review; *The evaporation limit and the mesh*) | `physics.<n>.atmospheric_boundary.<name>` |
+| `I-RICHARDS-EVAPORATION-RESOLUTION` | the same with the estimate at 10 % or less: its size | `physics.<n>.atmospheric_boundary.<name>` |
+| `I-RICHARDS-LEVEL-START` | a water level at the first time holds its nodes at a head other than the initial one by more than `10 × head_tolerance` (post hoc, review) | `physics.<n>.water_level_elevation.<name>` |
+
+`W-RICHARDS-PONDING` is never raised for an atmospheric name, whose ponding is modelled, nor
+`W-RICHARDS-HEAD-NOT-LEVEL` for a water level.
 
 **Front resolution is not judged.** A mesh or a time step too coarse across a wetting front can overestimate the
 infiltration by tens of percent, and no single-run measure tested judged it reliably (the engine's
@@ -180,15 +311,58 @@ once and the time steps halved:
 
 The check compares the infiltrated amount: the cumulative inflow, at the last instant, of the prescribed-head names that
 take water in (steady: their inward rates). It reports `resolution_check: {coarse, refined, relative_change}`.
-- A flux or rain prescribes its inflow, so it is not compared. A run whose inflow is all prescribed reports
-  `not applicable` with the reason and solves once. The check cannot see a front under a prescribed flux, where the
-  error is in where the water goes, not how much enters.
-- A steady run with one prescribed-head name and no free drainage or seepage face also reports `not applicable`
+- A flux or rain prescribes its inflow, so it is not compared. A transient run whose inflow is all prescribed is
+  not judged ("not judged: the infiltrated amount is fixed by the given flux ...") and solves once. The check cannot
+  see a front under a prescribed flux, where the error is in where the water goes, not how much enters: the water
+  content's shift between the meshes was measured for it and does not separate (at 10 cells it changed by 2.9 %
+  and 1.9 % while the error was 54 % and 31 %), so nothing is compared there. The reason says what to do instead:
+  compare the depth of the front on three meshes, each refined once, or put the rain on an `atmospheric_boundary`,
+  whose runoff and hidden rain (`W-RICHARDS-STEP-PEAK`) are judged.
+- A steady run with one prescribed-head name and no free drainage or seepage face does not compare the amount
   (post hoc, review 6): that name's inflow equals the given fluxes on any mesh. Before this rule, steady evaporation
   near its limit reported a change of 3.5e-14 while the top head was 38 % off (see *Steady evaporation near its
   limit* above).
+- **A steady run also watches the pressure head** (registered before the code): the largest change of the head at the run's nodes (the
+  refined field interpolated there; on a doubled rectangle they are refined nodes), over the refined head's range
+  there, at least 1e-3 of its largest `|h|` (uniform flow, which the elements hold exactly, is then not judged). The
+  verdict is the shared one of [comparing two meshes](comparing_two_meshes.md): a quantity that changes by less than
+  1e-9 is not judged, and the one that changes most decides, against the same 5 %. On the development cases (silt
+  and loam over water tables, two layered columns, unit-gradient drainage, a region mesh) the head's error was 1.3
+  to 3.8 times its change; the 5 % warns every mesh more than 10 % off and none within 5 %. On six held-out cases,
+  with verdicts written before they ran, it holds: evaporation through two soils (error 0.7 %), a dam between two
+  levels (0.4 %), sand over loam (5.0 %) and a clay lens (0.5 %) are silent, the hydrostatic column is not judged,
+  and clay loam evaporating from 2 m is warned at a change of 100 % (its reference eight times finer has no steady
+  state, so its error is not known). The 38 %-off steady evaporation is now warned. A transient run does not watch
+  the head: a moving front is nearly a jump in `h`, so its head changes by about 0.6 of the range on every mesh
+  (loam from −3 m at 5 to 80 cells), resolved or not.
 - A refined mesh that is not finer (fewer than 1.5 times the nodes, when the geometry sets the mesh) is refused with
   `E-DOMAIN` at the key.
+- Post hoc (review): the names whose inflow the solution sets are the prescribed heads, the water levels and the
+  atmospheric names (a ponding surface takes what the soil takes: 120.8 mm on 0.1 m elements against 117.3 mm on the
+  review's case, which was reported `not applicable`). The check also compares the evaporated amount (the sum of each
+  step's outflow) of the atmospheric names held at their critical head; `relative_change` is the infiltrated
+  amount's where it is compared, `evaporated_relative_change` the other, and the warning takes the larger.
+  `I-RICHARDS-FRONT-NOT-JUDGED` is raised unless the check compared the infiltrated amount.
+- Post hoc (review R1): the check also compares the cumulative runoff (steady: the runoff rate) of each atmospheric
+  name that ran off, relative to the larger of the refined runoff and 5 % of the name's rain (`runoff: {name:
+  {coarse, refined, relative_change}}`); the warning names every amount above 5 % and, for a runoff, advises smaller
+  surface elements. Without `resolution_check`, an atmospheric name that ran off raises
+  `W-RICHARDS-RUNOFF-NOT-JUDGED` in the place of `I-RICHARDS-ATMOSPHERIC-LIMIT` (a late warning; the example accepts
+  it with its reason). The runoff on a mesh coarse at the surface is too low, and neither the infiltrated amount nor
+  the water balance shows it: on sandy loam at 0.05 m the infiltrated amount changed by 4.5 % (silent) while the
+  runoff was 31 % low. Measured on 1 m columns from −3 m with free drainage and 1 min steps (the reference is the
+  reviewer's one-dimensional finite volume, whose 150 and 600 cells agree to 0.1 %):
+
+  | Surface elements | Clay loam, 15 mm/h for 2 h (19.80 mm) | Sandy loam, 90 mm/h for 0.5 h (11.27 mm) | Loam, 40 mm/h for 1 h (18.61 mm) |
+  |---|---|---|---|
+  | 0.1 m | 9.69 mm (−51 %), change 32.5 % | 4.47 mm (−60 %), 42.8 % | 6.26 mm (−66 %), 47.5 % |
+  | 0.05 m | 14.35 mm (−28 %), 16.5 % | 7.81 mm (−31 %), 18.3 % | 11.92 mm (−36 %), 23.0 % |
+  | 0.025 m | 17.19 mm (−13 %), 8.0 % | 9.56 mm (−15 %), 9.1 % | 15.48 mm (−17 %), 10.6 % |
+  | 0.0125 m | 18.68 mm (−5.6 %), 3.5 % | 10.52 mm (−6.7 %), 4.2 % | 17.31 mm (−7.0 %), 4.5 % |
+  | 0.00625 m | 19.36 mm (−2.2 %), 1.4 % | 10.98 mm (−2.6 %), 1.8 % | 18.12 mm (−2.6 %), 1.8 % |
+
+  The change is the runoff's at one refinement with the steps kept; the error was 1.6 to 1.8 times it, so a change
+  just below 5 % (0.0125 m) still leaves the runoff 6 to 7 % low.
 - These two rules came after the first run (post hoc). Before them, a narrow layered column compared a run with
   itself, and a wetting bulb under a flux compared its prescribed inflow. A change above 5 %
 raises `W-RICHARDS-RESOLUTION` at `physics.<n>.resolution_check` (a late warning; `accept` acknowledges it). The summary
@@ -215,7 +389,8 @@ head condition on the surface.
 
 A solve that does not converge (`RichardsConvergenceError`) is `E-DOMAIN` at the physics entry, with the engine's words
 (under Picard they add that `nonlinear_solver "newton"` may converge); any other engine refusal is `E-CONTRACT` there.
-An outward flux that drives its edges below −150 m (evaporation the soil cannot supply) is `E-DOMAIN` at that flux name.
+An outward flux that drives its edges below −150 m (evaporation the soil cannot supply) is `E-DOMAIN` at that flux name;
+its message suggests `atmospheric_boundary`, which holds the surface at `critical_pressure_head` instead.
 A failed run writes nothing.
 
 ## Validation
@@ -247,7 +422,7 @@ below). Iteration counts are reported, never asserted.
 | K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
 | K9c | `I-RICHARDS-SUBSTEPS` present exactly when its rule holds, and the front note in the summary text exactly when water enters unsaturated soil, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note is on the coarse dry column and on the example; no `W-RICHARDS-FRONT`; VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
 | FN, RS (post hoc, review 4) | `I-RICHARDS-FRONT-NOT-JUDGED` on the example and absent on a column at rest, whose `fluid_balance_residual` reads at most 1e-6 (it read −1.0 before the engine's scale floor); `I-RICHARDS-RAIN-SIDEWAYS` on rain on `left` | present ⇔ the rule; at the name | holds |
-| RC12, CV1 (post hoc, review 6) | steady evaporation with `resolution_check`; a round lens and a round void with the water table at the bottom, steady from `h = 0` and transient from `h = −y` | not applicable, no warning; `max |h + y|` ≤ 1e-8 m, no node in the void | holds; 1.0e-15 and 1.1e-16 m |
+| RC12, CV1 (post hoc, review 6) | steady evaporation with `resolution_check`; a round lens and a round void with the water table at the bottom, steady from `h = 0` and transient from `h = −y` | the amount not compared (until the two-mesh head: not applicable, no warning; now warned by the head, a change of 18 %); `max |h + y|` ≤ 1e-8 m, no node in the void | holds; 1.0e-15 and 1.1e-16 m |
 | G | the example and K1b twice in a process and in a fresh one | identical | identical |
 
 The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1
@@ -280,11 +455,87 @@ Each fault was applied in a scratch copy of the kind and its target gates were r
 | F9 | `I-DEFAULT-BOUNDARY` not emitted | K9a | caught |
 | F10 | rain without the projection | K2b | caught: `outer` takes 0.414 too much (sqrt 2 − 1), steady and over one step |
 
+### Atmospheric boundary and water level (AK1–AK9)
+
+`tests/simcase/test_richards2d_atmospheric.py` (default, 7.6 s on one thread). The gates are those of the engine's
+atmospheric registration (8.8), with its amendment 1. Post hoc (review): amendment 1 made both rates per unit length
+of the boundary with no projection (16.8 (2)); the review withdrew that for the rain, since one key would then mean two
+things (a silent 30 % on a 45° slope), so rain is per horizontal area and projected everywhere, and AK2, AK4, F-A10
+changed again and AK11 was added. Iteration counts are reported, never
+asserted.
+
+| Gate | Check | Bound | Measured |
+|---|---|---|---|
+| AK1 | the example `richards_dam_rain` against a hand-written `solve_richards` on the same region mesh | identical bytes, else 1e-12 of the largest magnitude | identical bytes (every array) |
+| AK2 | a flat (`top`, 0.5 m), a sloped (`outer`, 0.5 √2 m) and a vertical (`right`, 0.5 m) name: rain 1e-6 m/s takes the horizontal extent (0.5, 0.5 and 0 m; `I-RICHARDS-RAIN-SIDEWAYS` on `right`), evaporation 1e-8 m/s the length | 1e-12 relative | ≤ 2.2e-16, steady and over one step; `right` 0 |
+| AK3 | the example's rates in mm/h and in m/s, its limits and levels in m and in cm | identical bytes | identical |
+| AK4 | the example's cumulative potential against the exact integrals: rain times the name's horizontal extent minus evaporation times its length | 1e-12 relative | 1.1e-15 (`crest`), 1.6e-15 (`slope`) |
+| AK11 (post hoc, review) | AK2's top and slope with rain 1e-6 m/s under the top-level `rainfall_rate` and under `atmospheric_boundary`, nothing ponded, 10 min | heads and rates to 1e-12 | identical (0) |
+| AK5 | the summary's `atmospheric` and `water_level` rows and the `atmospheric_state` field against the engine's arrays; M1 and M2 (with the runoff and the deficit in the scale) | identical doubles; ≤ 1e-9 | identical; M1 2.2e-14, M2 2.3e-15 (the example, post hoc: 49 steps), 6.0e-15 and 8.2e-15 (AK2 over one step) |
+| AK6 | every refusal R51–R61 with its code and path, the engine not called before the solve | — | all; R60 (a ponding head at the corner of the slope and the tailwater level) is the engine's `E-CONTRACT` |
+| AK7 | the example's stored check (`tests/simcase/richards2d_dam_rain_values.json`, written once by `tests/simcase/richards2d_dam_rain_values.py --write`) | the rules of the type's registration 12.2 | holds |
+| AK8 | `I-RICHARDS-ATMOSPHERIC-LIMIT` exactly when a node of the name was ponded or limited; `W-RICHARDS-PONDING` never on an atmospheric name; `W-RICHARDS-HEAD-NOT-LEVEL` never on a water level; no warning on the example (post hoc, review: a study time at its tables' switch) but `W-RICHARDS-RUNOFF-NOT-JUDGED`, which it accepts (post hoc, review R1: in the info's place on both names, which run off) | presence ⇔ the rule | holds: on both names of the example, absent on AK2; before the study time the line named step 5 of both names |
+| AK9 | the existing documents and their stored check | unchanged | `test_richards2d.py` and `test_richards2d_resolution.py` pass; a document without the new keys has no new summary key or field |
+
+The example (1552 nodes, 49 steps: 30 min, with one of 36 s at its tables' switch from rain to evaporation, post hoc,
+review; none halved) starts from a water table at 1.8 m. Its slope exfiltrates
+from the start (14 of its 19 nodes ponded, then all 19), the crest ponds in the second to fourth steps of the rain (38
+of its 39 nodes, and 27 in the 36 s step), and the cumulative runoff is 0.0260 m² per m on the crest and 0.0128 m² per m on the slope; up to 11
+seepage nodes on `right` are active above the tailwater; the largest `|fluid_balance_residual|` is 2.2e-14 (M2
+2.3e-15). Its tailwater level starts 1.5 m above the initial water table (`I-RICHARDS-LEVEL-START`). No node is limited within the day.
+
+**Review gates** (post hoc, review; `tests/simcase/test_richards2d_review_atmospheric.py`, default, 3.2 s on one
+thread; the review's cases are 1 m loam columns from −1 m with free drainage, 0.1 m elements unless said):
+
+| Gate | Check | Bound | Measured |
+|---|---|---|---|
+| AK12 | a storm of 60 mm/h from hour 12 to 13 as a table (`K_s` 10.4 mm/h), one daily step | `W-RICHARDS-STEP-PEAK` at the table, naming step 1, peak, mean, `K_s` and the four table times; none with those study times, nor for a 5 mm/h storm; `--strict` exits 3, 0 when accepted | holds; runoff 0.0 mm daily, 33.5 mm with the advised times |
+| AK13 | `R − E` from rain to evaporation at 1 to 1.01 h inside a 2 h step; a level that rises from 0.1 to 0.6 m and back inside a 4 h step (F1) | `W-RICHARDS-SIGN-CHANGE` at the name and the summary line, none with the times; `W-RICHARDS-STEP-PEAK` at the level, by 0.5 m | holds |
+| AK14 | the storm on 15 min steps with `resolution_check` (B2); evaporation 6 mm/day for 5 days with it; a flux on a side with it | the infiltrated amount (and, post hoc, review R1, the runoff) compared and no `I-RICHARDS-FRONT-NOT-JUDGED`; the evaporated amount compared, change above 5 % warned; not applicable and the info kept | holds: changes 18.7 % and 40.4 % |
+| AK15 | the review's evaporation case (B3), daily steps (the rule was measured on hourly ones): 0.1, 0.05, 0.02, 0.01 and 0.0025 m elements | the warning on the first four, the info on the last; true / estimate in the rule's range | holds: true / estimate 1.05 (0.1 m) and 1.53 (0.0025 m) |
+| AK16 | a level of 0.3 m on a column from −1 m (F3); the same from a water table at 0.3 m | `I-RICHARDS-LEVEL-START` at the level, up to 1.3 m; none | holds |
+| AK22 (post hoc, review R1) | clay loam on 0.1 and 0.05 m surface elements, sandy loam and loam on 0.05 m (the table above) | without `resolution_check`: `W-RICHARDS-RUNOFF-NOT-JUDGED` and no info; with it: `W-RICHARDS-RESOLUTION` naming the runoff; on 0.00625 m with it: silent and the runoff within 3 % of the reference | holds: runoff 28 to 51 % low and changes 16.1 to 32.2 % on the coarse meshes; on 0.00625 m changes 1.3 to 1.7 % and errors −2.2 to −2.6 % |
+
+**Re-check gates** (registered before the code; the cases are `tests/simcase/richards2d_recheck_cases.py`, their references
+`richards2d_recheck_references.json`, recomputed by the slow `test_richards2d_recheck_references.py`):
+
+| Gate | Cases | Criteria | Measured |
+|---|---|---|---|
+| AK17 | C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine) | (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent | (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`) |
+| AK18 | E1–E9: the review's soil (`θ_r` 0.05 and `θ_s` 0.43 assumed: the review gave none) on 0.2 and 0.1 m elements, sandy loam, the review's soil on 0.01 m, loam over a water table, silt loam, clay loam, sand over loam and loam over sand | (a) each case whose evaporated amount is more than 10 % above the reference is warned; (b) at most two warnings on cases within 2 % | holds: errors +60 %, +28 % (both meshes), +235 %, +22 % (0.01 m), +103 % and +1674 % all warned; one false warning (silt loam from −0.3 m, error 0, at risk 28 %); the water table and loam over sand silent or the info |
+
+**Fault injections** (each in a scratch copy of the kind):
+
+| Id | Fault | Must fail | Result |
+|---|---|---|---|
+| F-A10 | the atmospheric rain not projected (post hoc, the fault reversed with the review's rule) | AK2 | caught: `outer` takes 0.414 too much (√2 − 1) |
+| F-A11 | the level's elevation with its sign reversed (`z = g_hat · x`) | AK1, AK7 | caught: both refuse the example, whose levels fall outside the reversed height range [−2, 0] m |
+
+**Departures from the registered text.** A negative `potential_outward_volumetric_flux` is refused when the document
+is validated, not when it is read: the registry's `volumetric_flux` has no domain (a negative `rainfall_rate` is
+refused at read, as registered). A level outside the body's height range is refused after meshing (the range needs the
+mesh), before the solve. Post hoc: a level written in a unit that is not a length is refused by the reader with its own
+code (`E-UNIT-DIMENSION`), as every quantity is; the registered `E-VALUE-FORM` and `E-DOMAIN` apply to the other
+forms (a list, a boolean, a table of one point; a value that is not finite). The evaporation key is
+`potential_outward_volumetric_flux` and the level key `water_level_elevation` (the registry names of amendment 1, 16.8
+(14), and of the registry step); the summary's rates are `potential_inward_`, `runoff_`, `unmet_evaporation_` and
+`seepage_volumetric_flow_rate_per_depth` and the cumulative runoff `runoff_fluid_volume_per_depth`. The example's two
+names are `crest` and `slope`, tagged by `boundary_tags`.
+
 ## Limitations
 
 The engine's ([limits](../galerkin/richards.md#limits)): 2D planar, isotropic scalar `K`, no hysteresis or air entry;
 elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non-obtuse meshes in the tested regime;
 no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
 dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
-a prescribed flux; an outward flux is refused below −150 m (no switching atmospheric boundary); no sources; a
-prescribed head is one value along its name (no water-level form); per metre of depth; headless.
+a prescribed flux under `rainfall_rate`; an outward flux is refused below −150 m (`atmospheric_boundary` is the
+switching form); no sources; a prescribed head is one value along its name (`water_level_elevation` is the water-level
+form); per metre of depth; headless. Atmospheric names: no surface storage and no run-on; rain is per horizontal area
+and projected onto each edge, the evaporation potential per area of the surface; evaporation is a
+potential with a fixed limiting head (no vapour flow, heat or humidity-driven limit); ponding, limiting and exit points
+are node by node and mesh dependent; a potential that changes sign inside a step is seen through its mean only
+(warned); the evaporated amount at the critical head is first order in the surface elements' height (estimated and
+warned, not corrected); an evaporation table's peaks inside a step are not judged; a rain below the surface soil's
+`K_s` on a body that fills, or over a less permeable layer, is not judged by the step rule (AK17, C6 and C9: a peak hidden inside a step at a nearly saturated surface; take
+steps no longer than the table's intervals there). A water level is a signed
+elevation along −gravity from the coordinate origin.

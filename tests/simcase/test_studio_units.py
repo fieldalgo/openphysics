@@ -64,6 +64,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.frame_large_displacement3d",
             "thermal.conjugate2d", "thermal.conjugate3d",
             "thermal.buoyant2d", "thermal.transient_buoyant2d",
+"mechanics.prestressed_modes3d",
+"em.charged_particles3d", "flow.particles3d", "em.rays3d",
+"mechanics.rotating_modes3d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
             "em.rotating_machine2d", "em.rotating_machine_static2d",
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
@@ -73,7 +76,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # periodic unit cells likewise (simcase.homogenization)
             "mechanics.homogenization2d", "mechanics.homogenization3d",
             "thermal.homogenization2d", "thermal.homogenization3d",
-            "mechanics.topology2d",
+            "mechanics.topology2d", "mechanics.cohesive2d",
             # the thermoelectric kinds are documents for the command line and the API (simcase.thermoelectric3d)
             "thermoelectric.steady3d", "thermoelectric.transient3d",
             # the transient flow kinds are documents for the command line and the API (simcase.transient_flow)
@@ -103,7 +106,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # compressible flow documents are for the command line and the API (simcase.compressible_flow2d)
             "flow.compressible2d",
             # liquid metals in a magnetic field: no Studio page yet (simcase.mhd2d)
-            "flow.mhd_duct2d", "flow.mhd2d"}
+            "flow.mhd_duct2d", "flow.mhd2d", "em.electrostatic_actuation2d"}
 
 
 @pytest.fixture

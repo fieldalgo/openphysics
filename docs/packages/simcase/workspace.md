@@ -75,7 +75,7 @@ opens the previous menu), Escape closes one level and returns focus, and Tab clo
 
 | Item | Shortcut | What it does |
 |---|---|---|
-| **Open…** | Ctrl+O (⌘O) | Opens a project file, a session file or a model file of any model. The ribbon's **Open…** (whose accessible name is its visible *Open…* since round 17; it was *Open*) and the Library's **Open file…** are the same. A bare JSON document (what `simcase run` reads) with one physics entry opens on the page that runs its type: the 3D model, Transient magnetics, Plates and shells, 2D physics or 3D frames, and a session file saved by one of those four pages opens on it with its runs, as the page's own Open session opens it. Any other document opens in the multiphysics view, where Run is off and says so for a type this workspace does not run. |
+| **Open…** | Ctrl+O (⌘O) | Opens a project file, a session file or a model file of any model. The ribbon's **Open…** (whose accessible name is its visible *Open…* since round 17; it was *Open*) and the Library's **Open file…** are the same. A bare JSON document (what `simcase run` reads) with one physics entry opens on the page that runs its type: the 3D model, Transient magnetics, Plates and shells, 2D physics or 3D frames, and a session file saved by one of those four pages opens on it with its runs, as the page's own Open session opens it or Particles and rays. Any other document opens in the multiphysics view, where Run is off and says so for a type this workspace does not run. |
 | **Save** | Ctrl+S (⌘S) | Saves the [project file](#project-files): every model of the tab with its runs. After a Save As through the browser's save dialog it writes that file again without asking. Where Studio downloads instead, it downloads under the project file's name (the name chosen in Save As or Save, or the project file opened); a file this tab already downloaded asks first, **Download again**, **Save As…** or **Cancel** (round 25). With no project file it asks, as Save As does. The ribbon's **Save** is the same. |
 | **Save As…** | Shift+Ctrl+S (⇧⌘S) | Saves the project file under a name you choose; it starts with the project file's name, else the project name's (`untitled-project.json` for an untitled project). |
 | **Export › Model file…** | | Downloads the model file of the model shown (inputs only), named after the model, for example `optical-waveguide.json`. |
@@ -325,6 +325,21 @@ named *Heater study* and saved under its suggested name `heater-study.json`, the
 back the same values with no run started (V-P7, V-P13); Save again under the remembered name (V-P11);
 the save dialog stubbed at `window.showSaveFilePicker` (V-P10); three damaged files refused with the
 tab unchanged (V-P3). With `--old-python`, it also opens the file in an older Studio (V-P9).
+
+## Warnings of a run
+
+A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
+limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells, 2D physics and Particles and rays show **every** warning of the document and
+of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
+accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
+
+The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
+page), the heading and a short Korean sentence for the code come first.
+
+The runs of 3D models, magnetics, plates and shells and 2D physics keep their warnings in `warnings` of the record, so a session file has them
+too; a particle or ray run has them there but is not saved. A run without a warning has no such key. The classic page at `/`, the optical results and the multiphysics results do not have this list yet.
+
+Checks: `tests/simcase/test_studio_run_warnings.py` and `studio_run_warnings.cjs`.
 
 ## Dimensioned CAD documents
 
@@ -2421,9 +2436,8 @@ It opens with the two-bar eddy-current example.
   - for a sweep: the co-energy, against the angle.
 
   **Values** gives the values at the end. The torque is Arkkio's band formula; the page says when the
-- **Warnings.** Every warning of the document and of its run stands above the field, with its code and its place in the document. One the
-  document accepts (`accept`) is marked so. They are kept in the session.
   machine's [cell diagonals](em_rotating_machine2d.md#cell-diagonals) give it the mesh-orientation offset.
+- **Warnings.** The [warnings of the run](#warnings-of-a-run) stand above the field.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
   "magnetics2d", document, runs}` with up to four runs, and **Open session** reads it back. A Studio that does not
   run a record's kind refuses the session in its own words. These sessions are not part of a project file in this
@@ -2711,8 +2725,9 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
   contact that moved most. Under it, the page names the point that failed and its voltages, and the last converged
   point and its voltages, taken from the point the kind's refusal names. It gives one next step in the sweep's
   direction, for the contact that moved most: end its sweep at or below the last converged voltage, or, for a sweep
-  towards negative voltages, at or above it. For a gate it adds that a smaller bias step does not help (strong inversion is a
-  known limit of the engine). Nothing is solved again by itself.
+  towards negative voltages, at or above it. Nothing is solved again by itself. (It used to add, for a gate, that a
+  smaller bias step does not help. Strong inversion converges since the engine's Newton solve takes the symmetric
+  elimination order.)
 - **Bounds.** Each is refused after the grid is built and before the solve, with the estimate, what to change, and
   that the document still runs in full from Python and the command line:
   - a grid of more than 20,000 nodes (the kind's own limit is 50,000), at `mesh.element_size`;
@@ -2834,6 +2849,52 @@ Checks:
   its record value; every unit of every menu; the drawn geometry against numpy; 27 refusals and the run's at their
   fields; the form and convert routes; Cancel; five record fixtures on two OpenBLAS kernels.
 - `tools/studio_browser/frame_browser.mjs`: a local browser check at 1440 × 900 and 390 × 844.
+
+## Particles and rays
+
+Choose **Library → Particles and rays** to run a [particle or ray document](tracing3d.md)
+(`em.charged_particles3d`, `flow.particles3d`, `em.rays3d`) and look at its paths. The page opens one of the four shipped
+examples or a document file as it is, and runs it unchanged with `simcase.run` in a child process; **Cancel** ends the
+run and keeps no result; a run of more than 15 minutes is announced and goes on until it ends or is cancelled. The page edits nothing, writes no session and is not part of a project file: change the
+document in an editor and open it again.
+
+After a run the page shows:
+
+- the paths in the 3D view of the model page (the same turning, moving, zooming and keys), inside the outline of the
+  component, with the faces between two regions shaded;
+- a time slider over the output times, with **Play**. A particle is drawn only where the run stored it: between two
+  output times its path is a straight line, and the page says so. More output times give a smoother path. Rays have no
+  slider; every point where a ray turned is drawn;
+- a marker at the end of each path, its shape saying how the path ended: a disc is still moving, a square stopped at a
+  wall, a triangle left through a boundary, a cross ended at a limit of the trace;
+- **Colour by** how the path ended, its release or its speed (rays have no speed), and **Show arrivals at** one boundary,
+  which greys the other paths and says how many of the arrivals there are drawn;
+- the release, number, end, time, speed or optical path length, and place of a path you click;
+- the arrivals per boundary (stopped, escaped, least, mean and greatest arrival time and speed, or optical path length;
+  "—" where nothing arrived), how many paths ended in each way, and the [warnings of the run](#warnings-of-a-run) above the drawing.
+
+**Limits.** At most 2,000 paths and 400,000 points are drawn, fewer when the record would pass 8 MB. The paths drawn are
+then one of every boundary reached, way to end and release, and the rest an even choice by number; the page says "2000 of 10000 paths are drawn", and the tables still count every path. The
+speed colours are rounded to 1/65535 of the largest speed; positions are the run's, rounded to 32-bit floats. One run at
+a time. The page draws no field and has no section view, comparison or video export.
+
+Measured on 2026-12-23 in a four-core container without a graphics card (headless Chromium 1440 × 900, software
+rendering): the four examples were drawn 1.4–4.2 s after **Run**. A run of 10,000 particles at 200 times took about 30 s;
+its record of 7.6 MB was drawn 0.9–1.3 s after it arrived. A marker lay within 0.25 pixel of the camera formula at 1440 × 900 and within 0.95
+pixel at 390 × 844 (bound 1 pixel).
+
+Registered, not met (2026-12-23): one move of the time slider within 100 ms (median) with 400,000 points drawn, on that
+machine. Seven sessions of 21 moves gave medians of 76 to 108 ms, two of them above 100 ms, and single moves up to
+215 ms. Drawing the lines without a graphics card takes most of it; not measured with one.
+
+Checks:
+- `tests/simcase/test_studio_tracing.py`: the record and what the page would draw and say against `simcase.run`, for the
+  four examples and a document of two releases; the choice of paths above the limits; refusals, warnings and Cancel; and
+  that five deliberate faults are caught (exchanged axes, a shifted time, exchanged statuses, a missing end point, a table
+  counted from the drawn paths).
+- `studio_open_documents.cjs`, `studio_document_route.cjs`: **File › Open** of the shipped particle and ray documents goes to this page.
+- `studio_tracing.cjs`: words in both languages, paths up to a time, markers, colours, picking and numbers.
+- `tools/studio_browser/tracing_browser.mjs`: a local browser check.
 
 ## Multiphysics models: heat → optical modes
 

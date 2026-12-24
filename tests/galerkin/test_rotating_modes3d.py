@@ -304,3 +304,37 @@ def test_a_blade_that_can_only_flap_has_no_critical_speed():
     with pytest.raises(ValueError, match="no critical speed|only 0 critical"):
         critical_speeds_3d(mesh, prescribed_displacement=flap_only, prestress_displacement=clamp, mode_count=1,
                            **STEEL, **R.AXIS)
+
+
+def test_the_critical_speed_warning_does_not_advise_what_the_function_refuses():
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(0.2, 0.02, 0.005, 6, 1, 1))        # a blade that bends far before 13,000 rad/s
+    clamp = {(int(n), a): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] == 0) for a in range(3)}
+    with pytest.warns(rotating_modes3d.LargeStaticDeformationWarning, match="sweep the speed with campbell_diagram_3d"):
+        critical_speeds_3d(mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0,
+                           prescribed_displacement=clamp, rotation_axis=(0, 0, 1), position=(0, 0, 0))
+
+
+def test_the_static_state_is_counted_on_its_own_supports():
+    """A bar spun about a point beyond its tip is pressed by the centrifugal force. As a cantilever it buckles at some
+    speed; held at both ends for the vibration it does not. The count is that of the dense K + Omega^2 K_sigma."""
+    given = shaft(1)
+    nodes = given["mesh"].nodes
+    along = int(np.argmax(np.ptp(nodes, axis=0)))
+    low, high = nodes[:, along].min(), nodes[:, along].max()
+    ends = {name: {(int(n), c): 0.0 for n in np.flatnonzero(np.isclose(nodes[:, along], at)) for c in range(3)}
+            for name, at in (("low", low), ("high", high))}
+    axis, point = np.zeros(3), np.zeros(3)
+    axis[(along + 1) % 3], point[along] = 1.0, low + 2 * (high - low)
+    given = {**given, "rotation_axis": axis, "position": point, "prescribed_displacement": {**ends["low"], **ends["high"]}}
+    del given["prestress_displacement"]
+    speeds = np.array([0.0, 2e3, 4e3, 8e3, 1.6e4])
+    solid = SpinningSolid(**given, prestress_displacement=ends["low"], traction=None, body_force_density=None,
+                          temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)
+    loose = np.setdiff1d(np.arange(nodes.size), [3 * n + c for n, c in ends["low"]])
+    k, g = (m[loose][:, loose].toarray() for m in (solid.static_loaded, solid.static_stiffening))
+    dense = [int(np.sum(np.linalg.eigvalsh(k + w ** 2 * g) < 0)) for w in speeds]
+    diagram = campbell_diagram_3d(angular_velocity=speeds, prestress_displacement=ends["low"], **given)
+    assert diagram.unstable_static_modes.tolist() == dense and dense[0] == 0 < dense[-1], dense
+    one = solve_rotating_modes_3d(angular_velocity=speeds[-1], prestress_displacement=ends["low"], **given)
+    assert one.unstable_static_modes == dense[-1]
+    assert not np.any(campbell_diagram_3d(angular_velocity=speeds[-1:], **given).unstable_static_modes)

@@ -55,8 +55,9 @@ are counted on the mesh (`E-DOMAIN` at `filter_radius`); that many take about 2.
 
 **Filter radius.** It sets the smallest member and keeps the design independent of the mesh, so it must span several
 triangles. The example uses twice its element size. With 4 mm elements a radius of 1 mm reaches no neighbour at all: the
-filter does nothing, and the compliance ends at 404 J/m instead of 570. No warning is given. Compare compliances only
-at one radius.
+filter does nothing, and the compliance ends at 404 J/m instead of 570. When fewer than 3 other triangles lie within
+the radius on average, the run warns (`W-FILTER-RADIUS`) and still returns the design. Compare compliances only at one
+radius.
 
 **A load or a support on part of a side.** Draw the part as a `segment` feature on the side and name it with
 `boundary_tags`; the tag then takes a traction or a support like any side:
@@ -82,11 +83,14 @@ plt.savefig("plate.png", dpi=150)                             # black: material,
 ```
 
 `fields.npz` holds the mesh, `design_density` and `filtered_density` (T,), `displacement` (N, 2) of the last design,
-`compliance_per_depth` and `volume_fraction` (n + 1,) and `relative_update` (n,). `summary.json` adds the settings, the
-iteration count, the `reason` and the initial and final compliance per depth. With a component `depth` it also gives the
+`compliance_per_depth` and `volume_fraction` (n + 1,), `relative_update` (n,) and `optimality_residual`
+(n + 1,). `summary.json` adds the settings, the iteration count, the `reason`, the initial and final compliance per depth
+and the final `optimality_residual`. With a component `depth` it also gives the
 totals `initial_compliance` and `compliance` in J.
 
-`converged` says only that the last update was small. Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
+The reason `converged` says that the last update changed the design little, not that the design is the best one. The
+`optimality_residual` says how far the final design is from the conditions of a best design: 0 at an optimum, larger
+the further it is. Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
 while the compliance has settled.
 
 ## Validation
@@ -104,6 +108,11 @@ Registered before the implementation (2026-12-23); tests in `tests/simcase/test_
 | T3 | the example: volume at every iterate; the compliance never rises | \|V − f\| ≤ 1e-6; ≤ 1e-9 relative | 1.7e-16; always falls |
 | T4 | the example at 4 mm and 2 mm with r fixed | final compliances within 5e-2 | 1.72e-2 |
 | T5 | the example's final design against scikit-fem 12.0.2 on the saved mesh (its own assembly and solve; the filter rewritten from its definition) | ≤ 1e-9 | 4.3e-14 |
+
+The limit of `W-FILTER-RADIUS` (rule registered before measuring, 2026-12-23): the smallest mean number of neighbours
+from which halving the element at a fixed radius changes the final compliance by at most 5e-2, rounded up. On the example
+and a half beam the change was 0.13 and 0.11 with no neighbour, 0.005 and 0.062 with 1.5, and at most 0.025 from 2.5 on, so
+the limit is 3. The example has 44.
 
 C1 needs the loaded edges in the order of the mesh's tag. The load adds edge by edge; another order changes its last bit
 (1.2e-16 relative), and the updates carry that into every array (compliance 4e-13 relative).

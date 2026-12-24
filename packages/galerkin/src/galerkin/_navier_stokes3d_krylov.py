@@ -16,6 +16,15 @@ are test hooks.
 
 P = [[F^, B^T], [0, -S^]] (block upper triangular): p = -S^-1 r_p, then u = F^-1 (r_u - B^T p).
 
+Before GMRES, every path computes the pressure p_0 whose gradient best balances the momentum right side, p_0 =
+(B D_M^-1 B^T)^-1 B D_M^-1 b_u (D_M the diagonal of the velocity mass, the factor LSC uses), and returns x = (0, p_0)
+without iterating when that alone meets the tolerance, ||D (b - K x)|| <= eta ||D b||. That is the case of a load
+balanced by a pressure gradient, a liquid at rest under gravity: GMRES would stop with a velocity error of order
+eta ||D b|| / |F|, a velocity with no flow to compare it with, which the normalized residual's continuity part
+(relative to |B| |u|) never accepts and whose convection (rho large, mu small) stalls the next linear solve. Where
+the fluid moves, the pressure alone leaves the velocity part of the residual and the check fails: GMRES runs as
+before (on the G1, K and TB cases, the same bytes and counts).
+
 The solver (INJECT["method"]):
 
 - "single_vcycle", the default of solver="gmres": SciPy's GMRES on K P^-1 y = b, x = P^-1 y (right-preconditioned, so
@@ -28,12 +37,13 @@ The solver (INJECT["method"]):
   right-preconditioned GMRES on F (fgmres with that V-cycle as a fixed preconditioner, restart and cap INNER_MAX, zero
   start) to the relative residual INNER_TOLERANCE; INJECT["inner"] = "scipy_left" uses SciPy's left-preconditioned
   GMRES for the inner solve instead (its tolerance bounds the preconditioned residual).
-- "p_multigrid" (a test hook): flexible GMRES outside and F^-1 one two-level cycle: SMOOTHING_SWEEPS block
+- "p_multigrid" (the cycle of velocity_block="two_level", galerkin.navier_stokes3d; as a hook value it is an alias):
+  flexible GMRES outside and F^-1 one two-level cycle: SMOOTHING_SWEEPS block
   Gauss-Seidel sweeps forward, the P1 vertex coarse correction (P2 interpolation P, one smoothed-aggregation V-cycle on
   P^T F P; INJECT["coarse"] = False drops it), SMOOTHING_SWEEPS sweeps backward.
 
-Neither hook met the registered mesh-independence gate, so neither is the default (see
-docs/packages/galerkin/navier_stokes3d.md).
+Neither met the registered mesh-independence gate (G2, K2'), so neither is the default. The two-level cycle is
+offered as the explicit choice velocity_block="two_level" (see docs/packages/galerkin/navier_stokes3d.md).
 
 The pressure block, for every method:
 
@@ -57,10 +67,11 @@ INNER_TOLERANCE = 1e-2
 INNER_MAX = 30
 
 #: test hooks for the registered checks: an identity S^-1, an iteration cap, the inner iteration limit, the
-#: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner"), and the inner
-#: solve as first written ("scipy_left": SciPy's left-preconditioned GMRES, reported only)
+#: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner"), the inner
+#: solve as first written ("scipy_left": SciPy's left-preconditioned GMRES, reported only), and the pressure-balance
+#: check of Krylov.solve (False: GMRES is run even when a pressure alone meets the tolerance, the form before it)
 INJECT = {"schur_identity": False, "max_iterations": MAX_ITERATIONS, "inner_max": INNER_MAX,
-          "method": "single_vcycle", "inner": "right", "coarse": True, "row_scale": "on"}
+          "method": "single_vcycle", "inner": "right", "coarse": True, "row_scale": "on", "pressure_balance": True}
 SMOOTHING_SWEEPS = 2
 
 
@@ -152,6 +163,19 @@ class LinearStall(RuntimeError):
         self.iterations, self.residual, self.target = iterations, residual, target
 
 
+VELOCITY_BLOCKS = ("two_level",)
+
+
+def check_velocity_block(velocity_block, solver):
+    """Refuse a velocity_block other than None or "two_level", and any velocity_block with solver="direct"."""
+    if velocity_block is None:
+        return
+    if solver == "direct":
+        raise ValueError("velocity_block applies to solver='gmres' only")
+    if not isinstance(velocity_block, str) or velocity_block not in VELOCITY_BLOCKS:
+        raise ValueError(f"velocity_block must be None or 'two_level', not {velocity_block!r}")
+
+
 #: the edge ratio above which a GMRES stall is reported as a stretched-cell limit (docs/packages/galerkin/navier_stokes3d.md)
 STRETCH_LIMIT = 4.0
 #: the viscosity ratio from which a GMRES stall is reported as a viscosity contrast (post hoc, 2026-12-23: GMRES
@@ -187,6 +211,26 @@ def stall_advice(mesh, otherwise, viscosity=None):
     return "; ".join(found) + ', use solver="direct"'
 
 
+#: the cell Reynolds number rho U h / mu up to which velocity_block="two_level" needed fewer iterations than the
+#: single V-cycle on every measured duct row (docs/packages/galerkin/navier_stokes3d.md, Velocity block)
+TWO_LEVEL_CELL_REYNOLDS = 12.5
+
+
+def stall_remedies(velocity_block, moving, step):
+    """The remedies a GMRES stall on even cells names: solver="direct"; velocity_block=None when the two-level block
+    was used; ``step`` (raising the Reynolds number, a smaller time step) only when the fluid has inertia
+    (``moving``: some mass density is positive)."""
+    remedies = ['solver="direct"']
+    if velocity_block == "two_level":
+        reach = (f', which held up better above a cell Reynolds number rho U h / mu of about '
+                 f'{TWO_LEVEL_CELL_REYNOLDS:g}' if moving else "")
+        remedies.append(f'velocity_block=None (the single V-cycle{reach})')
+    if moving:
+        remedies.append(step)
+    head = ", ".join(remedies[:-1])
+    return "use " + (f"{head} or {remedies[-1]}" if head else remedies[-1])
+
+
 def velocity_mass_diagonal(problem):
     """The diagonal of the consistent P2 velocity mass, node-major (3 n2,)."""
     points, weights = common.duffy(4)                                        # exact for degree 4
@@ -208,25 +252,27 @@ class Krylov:
     """The linear solver of one nonlinear solve: fixed pieces (mass diagonal, pressure Laplacian factor) built
     once, the velocity AMG hierarchy per matrix."""
 
-    def __init__(self, system, schur):
+    def __init__(self, system, schur, velocity_block=None):
         self.pyamg = _amg.require('solver="gmres"')
         setup, problem = system.setup, system.problem
         self.setup, self.problem, self.schur = setup, problem, schur
+        #: "two_level" runs the P2 -> P1 two-level cycle (the "p_multigrid" method); None leaves INJECT["method"]
+        self.velocity_block = velocity_block
         free = setup.free
         self.free = free
         self.Bf = sp.csr_matrix(problem.B[:, free])
         self.enclosed = setup.enclosed
-        if schur == "lsc":
-            self.d_inv = 1/velocity_mass_diagonal(problem)[free]
-            laplace = (self.Bf @ sp.diags(self.d_inv) @ self.Bf.T).tocsr()
-            if self.enclosed:
-                laplace = laplace.tolil()
-                laplace[0, :] = 0.0
-                laplace[:, 0] = 0.0
-                laplace[0, 0] = 1.0
-                laplace = laplace.tocsr()
-            self.laplace = splu(laplace.tocsc(), permc_spec="COLAMD")
-        else:
+        # B D^-1 B^T for every Schur option: LSC's two pressure solves and the pressure-balance check of solve()
+        self.d_inv = 1/velocity_mass_diagonal(problem)[free]
+        laplace = (self.Bf @ sp.diags(self.d_inv) @ self.Bf.T).tocsr()
+        if self.enclosed:
+            laplace = laplace.tolil()
+            laplace[0, :] = 0.0
+            laplace[:, 0] = 0.0
+            laplace[0, 0] = 1.0
+            laplace = laplace.tocsr()
+        self.laplace = splu(laplace.tocsc(), permc_spec="COLAMD")
+        if schur != "lsc":
             lumped = np.bincount(problem.mesh.linear_mesh.tets.ravel(),
                                  weights=np.repeat(problem.volumes/(4*problem.viscosity), 4), minlength=problem.nv)
             self.lumped_inv = 1/lumped
@@ -283,14 +329,15 @@ class Krylov:
             return np.asarray(cycle @ r)[free]
 
         inner = LinearOperator((nu, nu), matvec=vcycle, dtype=float)
-        if INJECT["method"] == "p_multigrid":
+        method = "p_multigrid" if self.velocity_block == "two_level" else INJECT["method"]
+        if method == "p_multigrid":
             pmg = self._p_multigrid(full)
         self.inner_iterations = 0
 
         def velocity(r_u):
-            if INJECT["method"] == "single_vcycle":
+            if method == "single_vcycle":
                 return vcycle(r_u)
-            if INJECT["method"] == "p_multigrid":
+            if method == "p_multigrid":
                 r = np.zeros(n3)
                 r[free] = r_u
                 return pmg(r)[free]
@@ -323,6 +370,8 @@ class Krylov:
         if INJECT["row_scale"] != "off":
             d[nu:] = continuity_row_scale(F, Bf)
         unscale = (lambda y: y) if INJECT["row_scale"] == "not_undone" else (lambda y: y/d)
+        balance = np.concatenate([np.zeros(nu), self._laplace_solve(Bf @ (self.d_inv*b[:nu]))])
+        balance_residual = float(np.linalg.norm(d*(b - K @ balance)))
         b = d*b
         norm_b = float(np.linalg.norm(b))
         if norm_b == 0.0:
@@ -330,8 +379,12 @@ class Krylov:
                 return self._finish(u, x0, nu, 0)
             u[free] = 0.0
             return u, np.zeros(problem.nv), 0.0, 0
+        if INJECT["pressure_balance"] and balance_residual <= eta*norm_b:
+            # A pressure alone meets the tolerance (a load balanced by a pressure gradient, the fluid at rest): GMRES
+            # would return a velocity of order eta ||b|| / |F| with no flow to measure it against.
+            return self._finish(u, balance if x0 is None else x0 + balance, nu, 0)
         cap = INJECT["max_iterations"]
-        if INJECT["method"] != "single_vcycle":
+        if method != "single_vcycle":
             x, iterations = fgmres(lambda v: d*(K @ v), lambda y: precondition(unscale(y)), b, eta, RESTART, cap)
             residual = float(np.linalg.norm(b - d*(K @ x)))/norm_b
             if not np.all(np.isfinite(x)) or residual > eta:

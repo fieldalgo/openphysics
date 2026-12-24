@@ -5,12 +5,12 @@
  "dimension_bases": ["M", "L", "T", "I", "Theta", "N", "dB"],
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
-  "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk"],
+  "direction": ["inward", "outward", "potential_inward", "potential_outward"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative", "curve", "unbiased"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -234,11 +234,15 @@
   "W-PATH-END-UNSTABLE": {"severity": "warning", "en": "The final state is unstable: a real structure held by this load would not stay there; the path may also have changed branch. Where its negative-eigenvalue count was not determined, the warning says that the final state's stability was not determined.", "ko": "마지막 상태가 불안정함: 이 하중을 받는 실제 구조는 그 상태에 머물지 않음. 경로가 가지를 바꾸었을 수도 있음. 음의 고유값 수가 정해지지 않았으면, 경고는 마지막 상태의 안정성이 정해지지 않았다고 말함.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-PATH-BRANCH-UNSURE": {"severity": "warning", "en": "An arc-length step at the minimum arc length failed the branch-continuity test: no state lies near the middle of its chord, so the step may have changed branch.", "ko": "최소 호장의 호장법 단계가 가지 연속성 검사를 통과하지 못함: 현의 가운데 가까이에 상태가 없으므로 단계가 가지를 바꾸었을 수 있음.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-MODES-INCOMPLETE": {"severity": "warning", "en": "The modes taken leave out a notable part of a modal superposition: mass, or the upper end of the excitation band.", "ko": "모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림."},
+  "W-LARGE-STATIC-DEFORMATION": {"severity": "warning", "en": "The static deformation of a spinning body is larger than the chosen form assumes.", "ko": "도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼."},
   "W-FATIGUE-UNBOUNDED": {"severity": "warning", "en": "The fatigue damage is infinite somewhere: the mean stress of a counted cycle reaches the ultimate tensile strength, or the sum exceeds the largest number.", "ko": "피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음."},
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff.", "ko": "큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
   "W-FREQUENCY-ROUNDING": {"severity": "warning", "en": "Rounding may move a natural frequency of a slender body by more than 1 %.", "ko": "가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음.", "raised_by": ["simcase.mechanics_state_space3d"]},
   "W-MODEL-ERROR": {"severity": "warning", "en": "The estimated error of a reduced model is above 1 % for a pair of input and output.", "ko": "축소 모델의 오차 추정이 어떤 입력과 출력의 쌍에서 1 %를 넘음.", "raised_by": ["simcase.mechanics_state_space3d"]},
   "W-NO-EFFECT": {"severity": "warning", "en": "An input of a reduced model changes nothing, or an output cannot change, because supports or prescribed temperatures hold every node that it acts on.", "ko": "지지나 지정 온도가 닿는 절점을 모두 잡고 있어, 축소 모델의 어떤 입력이 아무것도 바꾸지 못하거나 어떤 출력이 변할 수 없음.", "raised_by": ["simcase.mechanics_state_space3d", "simcase.thermal_state_space3d"]},
+  "W-PRESTRESS-SUPPORT-RELEASED": {"severity": "warning", "en": "The static solution of a prestress holds a component that the buckling or vibrating structure does not; its reaction is taken to stay on as a constant load.", "ko": "초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄."},
+  "W-PRESTRESS-UNSTABLE": {"severity": "warning", "en": "The static loads of a prestress already buckle the body on the supports of the static solution; the linear static stress is not a state it can keep.", "ko": "초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 선형 정적 응력은 물체가 유지할 수 있는 상태가 아님."},
+  "W-BENDING-BUCKLING": {"severity": "warning", "en": "The loads bend or twist the frame enough to buckle it sideways with twist, which this buckling solve leaves out; the true load factor can be much lower.", "ko": "하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음."},
   "E-ABSOLUTE-AS-LOAD": {"severity": "error", "en": "An absolute pressure used as a mechanical load.", "ko": "절대 압력을 기계 하중으로 씀.", "raised_by": ["physmat.units"]},
   "E-DEPENDENCY-MISSING": {"severity": "error", "en": "An optional package the document needs is not installed.", "ko": "문서에 필요한 선택 패키지가 설치되어 있지 않음.", "raised_by": ["simcase.flow3d", "simcase.transient_flow"]},
   "E-LIBRARY-UNKNOWN": {"severity": "error", "en": "Unknown library material.", "ko": "알 수 없는 라이브러리 재료."},
@@ -266,7 +270,7 @@
   "E-UNREAD": {"severity": "error", "en": "A value the physics would not read (a property of the wrong region or mechanism).", "ko": "물리가 읽지 않을 값(잘못된 영역이나 메커니즘의 속성).", "raised_by": ["simcase.semiconductor2d"]},
   "E-VALUE": {"severity": "error", "en": "The engine refused a value of the document.", "ko": "엔진이 문서의 값을 거부함.", "raised_by": ["simcase.semiconductor2d", "simcase.compressible_flow2d"]},
   "W-DEGENERATE": {"severity": "warning", "en": "Doping at or above 1e25 m^-3, where Boltzmann statistics are not valid in silicon near 300 K.", "ko": "1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.", "raised_by": ["simcase.semiconductor2d"]},
-  "W-DEBYE-MESH": {"severity": "warning", "en": "A semiconductor region's largest cell spacing exceeds the extrinsic Debye length of its doping: the potential and the currents are not resolved.", "ko": "반도체 영역의 가장 큰 셀 간격이 도핑의 외인성 Debye 길이를 넘음: 전위와 전류가 해상되지 않음.", "raised_by": ["simcase.semiconductor2d"]},
+  "W-DEBYE-MESH": {"severity": "warning", "en": "A semiconductor region's largest cell spacing exceeds the extrinsic Debye length of its doping, or, after the solve, the cells across an inversion or accumulation layer exceed a quarter of the local Debye length of the solved carrier density: the potential and the currents are not resolved.", "ko": "반도체 영역의 가장 큰 셀 간격이 도핑의 외인성 Debye 길이를 넘거나, 풀이 뒤 반전층이나 축적층을 가로지르는 셀이 해의 운반자 밀도로 정한 국소 Debye 길이의 4분의 1을 넘음: 전위와 전류가 해상되지 않음.", "raised_by": ["simcase.semiconductor2d"]},
   "I-EXPLICIT-COST": {"severity": "info", "en": "The estimated stable step, step count and work of an explicit run, before it starts.", "ko": "양해법 실행을 시작하기 전에 추정한 안정 시간 간격, 걸음 수와 작업량.", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
   "W-EXPLICIT-COST": {"severity": "warning", "en": "An explicit run whose estimated work is large (above 1e9 element-steps; for flow.compressible2d above 2e8 cell-steps or 2e5 steps).", "ko": "추정 작업량이 큰 양해법 실행(1e9 요소-걸음 초과; flow.compressible2d는 2e8 셀-걸음 또는 2e5 걸음 초과).", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
   "E-EXPLICIT-COST": {"severity": "error", "en": "An explicit run whose estimated work exceeds its element-step (or cell-step) limit.", "ko": "추정 작업량이 요소-걸음(또는 셀-걸음) 한계를 넘는 양해법 실행.", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
@@ -328,6 +332,8 @@
   "W-INPUT-JUMP": {"severity": "warning", "en": "A time-dependent input jumps during the run: BDF2 is first order in time from there on; the message names the instant.", "ko": "시간에 따라 바뀌는 입력이 실행 중에 불연속으로 뜀: 그 뒤로 BDF2가 시간 1차가 됨. 메시지가 그 시각을 알림.", "raised_by": ["simcase.transient_buoyant2d"]},
   "W-HEAT-DEFECT": {"severity": "warning", "en": "At some step the heat crossing the boundary and stored misses more than 1e-3 of the largest heat term (the divergence heat defect and Newton's residual); the message names the step.", "ko": "어떤 걸음에서 경계를 지나 저장된 열이 가장 큰 열 항의 1e-3보다 많이 어긋남(발산 열 결손과 Newton 잔차). 메시지가 그 걸음을 알림.", "raised_by": ["simcase.transient_buoyant2d"]},
   "W-NEWTON-RESIDUAL": {"severity": "warning", "en": "At some step the free temperature rows leave a residual above 1e-3 of the largest heat term: the step stopped far from its solution.", "ko": "어떤 걸음에서 자유 온도 행의 잔차가 가장 큰 열 항의 1e-3을 넘음: 그 걸음이 해에서 멀리 멈춤.", "raised_by": ["simcase.transient_buoyant2d"]},
+  "W-LOW-MACH-HEAT-BALANCE": {"severity": "warning", "en": "The low-Mach solver's heat crossing the boundary misses more than 1e-3 of the largest heat term: the mesh does not resolve the flow (the Taylor-Hood divergence defect), and the heat rates and the thermodynamic pressure carry errors of that size or more.", "ko": "저마하 풀이기에서 경계를 지나는 열이 가장 큰 열 항의 1e-3보다 많이 어긋남: 메시가 유동을 풀지 못하며(Taylor-Hood 발산 결손), 열 유량과 열역학적 압력에 그만한 크기 이상의 오차가 있음.", "raised_by": ["galerkin.low_mach_buoyant_flow"]},
+  "W-LOW-MACH-GAS-DENSITY": {"severity": "warning", "en": "The ideal-gas density P / (R T) of a fluid part at its fill state (or its given pressure at the reference temperature) lies outside 0.01 to 100 kg/m^3: a pressure in kPa or bar, a wrong gas constant, or a liquid given as a gas.", "ko": "유체 부분의 채움 상태(또는 기준 온도에서 주어진 압력)에서 이상기체 밀도 P / (R T)가 0.01에서 100 kg/m^3 밖에 있음: kPa나 bar로 준 압력, 잘못된 기체 상수, 또는 기체로 준 액체.", "raised_by": ["galerkin.low_mach_buoyant_flow"]},
   "E-STEP-STOPPED": {"severity": "error", "en": "A time step did not converge; the message names the step and its time, and the output instants reached before it are kept with the error, marked incomplete.", "ko": "시간 걸음 하나가 수렴하지 않음. 메시지가 그 걸음과 시각을 알리며, 그 전에 도달한 출력 시각은 미완료로 표시해 오류와 함께 남김.", "raised_by": ["simcase.transient_buoyant2d"]},
   "I-RUN-ESTIMATE": {"severity": "info", "en": "The unknowns, the steps and the estimated wall time and peak memory of a transient run, before it starts.", "ko": "과도 해석을 시작하기 전에 추정한 미지수, 걸음 수, 경과 시간과 최대 메모리.", "raised_by": ["simcase.transient_buoyant2d"]},
   "E-RUN-ESTIMATE": {"severity": "error", "en": "A transient run whose estimated wall time exceeds 24 h or whose estimated memory exceeds 8 GB; the message gives both estimates and the bound.", "ko": "추정 경과 시간이 24 h를 넘거나 추정 메모리가 8 GB를 넘는 과도 해석. 메시지가 두 추정치와 한계를 알림.", "raised_by": ["simcase.transient_buoyant2d"]},
@@ -342,11 +348,16 @@
   "W-STATIC-MODES": {"severity": "warning", "en": "The wavelength is at a cutoff of the box, so static solutions can appear among the modes.", "ko": "파장이 상자의 차단 파장에 있어 정적 해가 모드에 섞일 수 있음.", "raised_by": ["simcase.engine_warnings"]},
   "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The work the fluid and the solid exchange across the interface parts: the coupled energy may not be conserved.", "ko": "유체와 고체가 경계면에서 주고받은 일이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-RICHARDS-PONDING": {"severity": "warning", "en": "An infiltration raises the pressure head above zero on an upward-facing surface: the soil cannot take the water there and would pond, but ponding is not modelled and the flux is still forced in, so the head there is not physical.", "ko": "침투가 위를 향한 면의 압력 수두를 0 위로 올림: 토양이 그곳의 물을 받지 못해 고일 것이지만 고임은 모델링하지 않고 유속은 그대로 강제로 들어가므로 그곳의 수두는 물리적이지 않음.", "raised_by": ["simcase.richards2d"]},
-  "W-RICHARDS-HEAD-NOT-LEVEL": {"severity": "warning", "en": "One pressure head is held along a side that is not level: water standing against it would hold a head that varies with height, so the condition is not a pool or a water table.", "ko": "수평이 아닌 변을 따라 하나의 압력 수두를 유지함: 그 변에 고인 물은 높이에 따라 달라지는 수두를 가지므로 이 조건은 고인 물이나 지하수면이 아님.", "raised_by": ["simcase.richards2d"]},  "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
-  "W-RICHARDS-RESOLUTION": {"severity": "warning", "en": "The infiltrated amount changes by more than 5 % on the same document with the mesh refined once and the time steps halved; the run on this mesh may be off by about 2 to 3 times that change.", "ko": "메시를 한 번 다듬고 시간 간격을 반으로 줄인 같은 문서에서 침투량이 5 % 넘게 바뀜. 이 메시의 해석은 그 변화의 2–3배쯤 틀릴 수 있음.", "raised_by": ["simcase.richards2d"]},
+  "W-RICHARDS-HEAD-NOT-LEVEL": {"severity": "warning", "en": "One pressure head is held along a side that is not level: water standing against it would hold a head that varies with height, so the condition is not a pool or a water table.", "ko": "수평이 아닌 변을 따라 하나의 압력 수두를 유지함: 그 변에 고인 물은 높이에 따라 달라지는 수두를 가지므로 이 조건은 고인 물이나 지하수면이 아님.", "raised_by": ["simcase.richards2d"]},
+  "W-CAVITY-SCALE": {"severity": "warning", "en": "The cavity size and frequency do not fit.", "ko": "공진기 크기와 주파수가 맞지 않음."},
+  "W-RICHARDS-RESOLUTION": {"severity": "warning", "en": "The infiltrated or evaporated amount, the runoff of an atmospheric name, or the pressure head of a steady run, changes by more than 5 % on the same document with the mesh refined once and the time steps halved; the run on this mesh may be off by about 2 to 3 times that change.", "ko": "메시를 한 번 다듬고 시간 간격을 반으로 줄인 같은 문서에서 침투량이나 증발량, 대기 이름의 유출, 또는 정상 해석의 압력 수두가 5 % 넘게 바뀜. 이 메시의 해석은 그 변화의 2–3배쯤 틀릴 수 있음.", "raised_by": ["simcase.richards2d"]},
   "W-ITERATIVE-VISCOSITY-CONTRAST": {"severity": "warning", "en": "The regions' viscosities differ so much that the iterative flow solver's velocity error was measured above 1e-4 of the direct solve's.", "ko": "영역의 점도 차이가 커서 반복 유동 풀이의 속도 오차가 직접 풀이 대비 1e-4를 넘게 측정됨.", "raised_by": ["simcase.flow3d", "simcase.transient_flow"]},
   "W-ITERATIVE-STRETCHED-CELLS": {"severity": "warning", "en": "The mesh has cells stretched beyond what the iterative flow solver is validated for; it may stop without converging.", "ko": "메시에 반복 유동 풀이를 검증한 범위보다 늘어난 셀이 있음: 수렴하지 못하고 멈출 수 있음.", "raised_by": ["simcase.flow3d", "simcase.transient_flow"]},
   "W-DIRECT-SOLVE-COST": {"severity": "warning", "en": "The direct solve of this size is estimated to take long or need much memory; an iterative solver may finish it.", "ko": "이 크기의 직접 풀이는 오래 걸리거나 메모리가 많이 들 것으로 추정됨: 반복 풀이로 끝낼 수 있음.", "raised_by": ["simcase.flow3d", "simcase.transient_flow"]},
+  "W-RICHARDS-STEP-PEAK": {"severity": "warning", "en": "A time table peaks inside a study step well above what the step takes (a rate's mean over the step, or a level or head read at the step's end), so the peak is not seen; put study times at the table's times there.", "ko": "시간 표가 해석 단계 안에서 그 단계가 받는 값(단계 평균 유량, 또는 단계 끝에서 읽는 수위·수두)보다 크게 치솟아 그 정점이 보이지 않음. 그곳의 표 시각에 해석 시각을 두십시오.", "raised_by": ["simcase.richards2d"]},
+  "W-RICHARDS-SIGN-CHANGE": {"severity": "warning", "en": "Rain minus evaporation of an atmospheric boundary changes sign inside a study step, and the step takes only their net mean.", "ko": "대기 경계의 비 빼기 증발이 해석 단계 안에서 부호를 바꾸며, 그 단계는 둘의 순 평균만 받음.", "raised_by": ["simcase.richards2d"]},
+  "W-RICHARDS-EVAPORATION-RESOLUTION": {"severity": "warning", "en": "An atmospheric boundary dried to its critical head on surface elements too thick for it: the evaporated amount is estimated to be more than 10 % too high.", "ko": "대기 경계가 그에 비해 너무 두꺼운 표면 요소에서 한계 수두까지 말랐음. 증발량이 10 %보다 더 크게 나왔다고 추정됨.", "raised_by": ["simcase.richards2d"]},
+  "W-RICHARDS-RUNOFF-NOT-JUDGED": {"severity": "warning", "en": "An atmospheric boundary ran off and the runoff is not judged without resolution_check: on a mesh coarse at the surface the runoff comes out too low, by tens of percent with surface elements of 0.05 m or more on the measured columns, and the water balance does not reveal it.", "ko": "대기 경계에서 유출이 생겼으나 resolution_check 없이는 유출을 판단하지 않음: 표면에서 성긴 메시에서는 유출이 너무 작게 나오며(측정한 흙기둥에서 표면 요소 0.05 m 이상이면 수십 퍼센트), 물 수지는 이를 드러내지 않음.", "raised_by": ["simcase.richards2d"]},
   "W-PM-ROUNDING": {"severity": "warning", "en": "A geometry value moved by 1e-3 pm or more onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.", "raised_by": ["physmat.units"]},
   "W-WIEDEMANN-FRANZ": {"severity": "warning", "en": "Thermal and electrical conductivity disagree with the Wiedemann-Franz law.", "ko": "열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음."},
   "W-SOUND-SPEED": {"severity": "warning", "en": "sqrt(E/rho) is outside the range of solids.", "ko": "sqrt(E/rho)가 고체의 범위를 벗어남."},
@@ -368,12 +379,20 @@
   "W-SHAPE-DROPPED": {"severity": "warning", "en": "A sliver shape is dropped before meshing.", "ko": "가는 조각 형상을 메시 전에 버림."},
   "W-MESHER-MISSING": {"severity": "warning", "en": "A 3D component needs meshloom to be meshed, and it is not installed.", "ko": "3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음."},
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},
+  "W-FILTER-RADIUS": {"severity": "warning", "en": "The density filter of a topology optimization reaches almost no neighbouring element.", "ko": "위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
+  "W-ACTUATION-EARLY-INSTABILITY": {"severity": "warning", "en": "An actuated solid loses its stability before the voltage has its maximum; the maximum is not a safe limit.", "ko": "구동되는 고체가 전압의 최댓값보다 먼저 안정성을 잃음. 최댓값은 안전한 한계가 아님."},
+  "W-ACTUATION-CORNERS": {"severity": "warning", "en": "The surface of a soft actuated solid has corners, where the field is singular; the limit may not converge with the mesh.", "ko": "무른 구동 고체의 표면에 전기장이 특이한 모서리가 있음. 한계가 메시를 따라 수렴하지 않을 수 있음."},
+  "W-ACTUATION-ABOVE-LIMIT": {"severity": "warning", "en": "A requested voltage has no stable state on the curve; no displacement is given.", "ko": "요청한 전압에 곡선 위의 안정한 상태가 없음. 변위를 내지 않음."},
+  "W-ACTUATION-MESH-MODES": {"severity": "warning", "en": "Natural frequencies of an actuated solid at a voltage would be, or are, motions of single elements of the mesh.", "ko": "구동되는 고체의 어떤 전압에서 고유진동수가 메시의 요소 하나 크기의 운동임."},
+  "W-ACTUATION-UNJUDGED-MOTION": {"severity": "warning", "en": "An actuated solid is called stable although a motion has lost its stiffness that the mesh resolves too poorly to judge; the limit may be too high.", "ko": "구동되는 고체를 안정하다고 했으나, 메시가 너무 거칠어 판정하지 못한 운동이 이미 강성을 잃음. 한계가 실제보다 높을 수 있음."},
+  "W-ACTUATION-NEAR-LIMIT": {"severity": "warning", "en": "A requested voltage is so near the limit that small errors of it are strongly amplified in the displacement.", "ko": "요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨."},
   "W-PIECE-DROPPED": {"severity": "warning", "en": "A piece under the sliver limit is left out of the mesh.", "ko": "가는 조각 한도보다 작은 조각을 메시에서 뺌."},
   "W-PEAK-UNBOUNDED": {"severity": "warning", "en": "The largest stress or heat flux is at a point where the exact value has no upper limit, and it grows with the mesh: not a number to quote.", "ko": "최대 응력이나 열유속이 정확한 값에 상한이 없는 점에 있고 메시와 함께 커짐: 인용할 수 있는 수가 아님."},
   "W-MESH-CHANGE": {"severity": "warning", "en": "The result changed much between two meshes: the mesh is not shown to be right.", "ko": "두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음."},
   "W-SECTOR-ODD-CELLS": {"severity": "warning", "en": "A sector of a machine, or a gap between sectors, spans an odd number of cells: a symmetric machine then has a false torque.", "ko": "기계의 섹터나 섹터 사이 틈이 홀수 칸에 걸침: 대칭인 기계에도 가짜 토크가 생김."},
   "W-CURRENT-STEP": {"severity": "warning", "en": "A current step from rest under BDF2 started after one backward-Euler step: the voltage after the step undershoots.", "ko": "후진 Euler 한 걸음 뒤에 시작한 BDF2에서 정지 상태의 전류 계단: 계단 뒤 전압이 아래로 넘침."},
+  "W-TRACE-LIMITED": {"severity": "warning", "en": "A particle or ray trace ended paths at one of its limits, left the range where its model holds, or took steps too coarse for its paths; the message says which.", "ko": "입자나 광선 추적이 한도에 걸려 경로를 끝냈거나 모델이 맞는 범위를 벗어났거나 경로에 비해 단계가 거침. 무엇인지 메시지가 밝힘."},
   "W-MOVING-PECLET": {"severity": "warning", "en": "A moving conductor runs with an element magnetic Peclet number above 1 (accept_peclet): the Galerkin solution may oscillate or be wrong in some quantities.", "ko": "움직이는 도체가 1을 넘는 요소 자기 Péclet 수로 풀림(accept_peclet): Galerkin 해가 진동하거나 일부 양이 틀릴 수 있음.", "raised_by": ["simcase.em_moving_conductor3d"]},
   "W-MOVING-FLUX-WALL-EXIT": {"severity": "warning", "en": "A moving conductor leaves the domain through a flux wall: a thin layer forms there; leave those faces natural.", "ko": "움직이는 도체가 자속 벽으로 도메인을 나감: 거기에 얇은 층이 생기므로 그 면은 자연 조건으로 두어야 함.", "raised_by": ["simcase.em_moving_conductor3d"]},
   "W-MOVING-SKIN-CELLS": {"severity": "warning", "en": "A moving conductor's estimated skin layer has fewer than two cells.", "ko": "움직이는 도체의 추정 표피층이 두 셀보다 적음.", "raised_by": ["simcase.em_moving_conductor3d"]},
@@ -392,6 +411,8 @@
   "I-LIBRARY-TEMPERATURE": {"severity": "info", "en": "A constant library property holds at a temperature more than 1 K from the reference temperature.", "ko": "라이브러리의 상수 물성이 기준 온도와 1 K 넘게 다른 온도의 값임.", "raised_by": ["simcase.buoyant2d", "simcase.transient_buoyant2d"]},
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
+  "W-STEP-UNBOUNDED": {"severity": "warning", "en": "A transient study gives no maximum time step, so its stored times are the solver's time steps.", "ko": "과도 study에 최대 시간 간격이 없어 저장 시각이 그대로 풀이의 시간 간격이 됨."},
+  "I-DEFAULT-AXES": {"severity": "info", "en": "Orthotropic regions without material axes get the global axes.", "ko": "재료 축을 주지 않은 직교이방성 영역에 전체 좌표축을 씀."},
   "I-CHECKED-AT-RUN": {"severity": "info", "en": "A condition that depends on the mesh is checked when the document runs, not by validate.", "ko": "메시에 달린 조건은 validate가 아니라 문서를 실행할 때 확인함.", "raised_by": ["simcase.validate"]},
   "I-NODE-ON-MEMBER": {"severity": "info", "en": "A frame node lies on a member that it is not an end of: the member does not connect to it.", "ko": "골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음."},
   "I-DATUM-ASSUMED": {"severity": "info", "en": "A library datum is assumed.", "ko": "라이브러리 기준 조건을 가정함."},
@@ -420,6 +441,9 @@
   "I-RICHARDS-SUBSTEPS": {"severity": "info", "en": "Some steps of a Richards run were solved in substeps; their rates are the dt-weighted means of the substeps.", "ko": "Richards 해석의 일부 단계를 하위 단계로 나누어 풂. 그 단계의 유량은 하위 단계의 dt 가중 평균.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-FRONT-NOT-JUDGED": {"severity": "info", "en": "Water enters unsaturated soil and the wetting front's resolution is not judged: a mesh too coarse across the front can make the infiltrated amount tens of percent too high, and the water balance does not reveal it.", "ko": "불포화 흙으로 물이 들어가지만 습윤 전선의 해상도를 판단하지 않음: 전선을 가로질러 너무 성긴 메시는 침투량을 수십 퍼센트 크게 만들 수 있고, 물 수지는 이를 드러내지 않음.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-RAIN-SIDEWAYS": {"severity": "info", "en": "Some edges of a rain name lie along gravity (a vertical side) and take no rain.", "ko": "비 이름의 일부 변이 중력 방향을 따라 놓여(수직 측면) 비를 받지 않음.", "raised_by": ["simcase.richards2d"]},
+  "I-RICHARDS-ATMOSPHERIC-LIMIT": {"severity": "info", "en": "Some nodes of an atmospheric boundary were held at their ponding or critical pressure head: water ran off, or the soil could not supply the whole evaporation potential.", "ko": "대기 경계의 일부 절점이 담수 수두나 한계 압력 수두에 고정됨: 물이 유출되었거나 토양이 증발 잠재량을 모두 대지 못함.", "raised_by": ["simcase.richards2d"]},
+  "I-RICHARDS-LEVEL-START": {"severity": "info", "en": "A water level at the first time holds its nodes at a pressure head other than the initial one, so the first step starts with a jump.", "ko": "첫 시각의 수위가 그 절점을 초기와 다른 압력 수두에 고정하므로 첫 단계가 급변으로 시작함.", "raised_by": ["simcase.richards2d"]},
+  "I-RICHARDS-EVAPORATION-RESOLUTION": {"severity": "info", "en": "An atmospheric boundary dried to its critical head; the estimated excess of the evaporated amount that its surface elements add is 10 % or less.", "ko": "대기 경계가 한계 수두까지 말랐음. 표면 요소가 더하는 증발량 초과분은 10 % 이하로 추정됨.", "raised_by": ["simcase.richards2d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {
@@ -432,15 +456,15 @@
   "surface_charge_density": {"dimension": {"T": 1, "I": 1, "L": -2}, "unit": "C/m^2", "menu": ["C/m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Free charge per area on an electrode or boundary, -D . n with n the outward normal of the dielectric: positive when the electrode carries positive charge (an output, or a prescribed boundary charge on a non-electrode boundary).", "ko": "전극이나 경계의 단위 면적당 자유 전하, -D . n(n은 유전체의 바깥 법선): 전극이 양전하면 양수(출력, 또는 전극이 아닌 경계에 주는 경계 전하)."}},
   "electrode_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["mV", "V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["prescribed"]}, "description": {"en": "Potential of an electrode: of an equipotential conductor set, the prescribed voltage or, for a floating electrode, the solved one (output); of an electrochemical electrode, the applied potential V_e (input).", "ko": "전극의 전위: 등전위 도체 집합이면 지정 전압 또는 부유 전극의 푼 전위(출력), 전기화학 전극이면 가한 전위 V_e(입력)."}},
   "concentration": {"dimension": {"N": 1, "L": -3}, "unit": "mol/m^3", "menu": ["mol/m^3", "mmol/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["initial", "prescribed", "reference", "bulk"], "statistic": ["minimum", "maximum"]}, "description": {"en": "Amount-of-substance concentration of a dissolved species.", "ko": "용존 화학종의 물질량 농도."}},
-  "diffusion_coefficient": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["cm^2/s", "m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Diffusion coefficient D of a dissolved species (Fick's law; its Nernst-Einstein mobility is D/(R T)).", "ko": "용존 화학종의 확산 계수 D(Fick 법칙. Nernst-Einstein 이동도는 D/(R T))."}},
+  "diffusion_coefficient": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["cm^2/s", "m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "material", "api"], "description": {"en": "Diffusion coefficient D of a dissolved species or of moisture in a solid (Fick's law; an ion's Nernst-Einstein mobility is D/(R T)).", "ko": "용존 화학종 또는 고체 속 수분의 확산 계수 D(Fick 법칙. 이온의 Nernst-Einstein 이동도는 D/(R T))."}},
   "species_flux": {"dimension": {"N": 1, "L": -2, "T": -1}, "unit": "mol/(m^2 s)", "menu": ["mol/(m^2 s)", "mol/(cm^2 s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_species_flux": {"en": "Normal molar flux of a species through the boundary; positive enters the body.", "ko": "경계를 지나는 화학종의 법선 몰 플럭스. 양수는 물체로 들어감."}}, "description": {"en": "Molar flux density of a dissolved species.", "ko": "용존 화학종의 몰 플럭스 밀도."}},
   "species_rate_per_depth": {"dimension": {"N": 1, "L": -1, "T": -1}, "unit": "mol/(m s)", "menu": ["mol/(m s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_species_rate_per_depth": {"en": "Rate of a species through a boundary per metre of depth of a planar model; positive enters the body.", "ko": "평면 모형에서 깊이 1 m당 경계를 지나는 화학종의 유량. 양수는 물체로 들어감."}}, "description": {"en": "Amount of a species per unit time through a boundary, per metre of depth of a planar model (output).", "ko": "평면 모형에서 깊이 1 m당 경계를 지나는 화학종의 단위 시간당 물질량(출력)."}},
   "species_source_density": {"dimension": {"N": 1, "L": -3, "T": -1}, "unit": "mol/(m^3 s)", "menu": ["mol/(m^3 s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Volumetric production rate of a dissolved species (a given source, as in a manufactured solution).", "ko": "용존 화학종의 부피당 생성률(제작 해에서처럼 주어진 원천)."}},
   "mass_transfer_coefficient": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s", "cm/s", "mm/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Mass transfer coefficient k_m of a boundary: the diffusive inward species flux k_m (c_b - c) for a bulk concentration c_b.", "ko": "경계의 물질 전달 계수 k_m. 벌크 농도 c_b에 대해 안쪽으로 드는 확산 화학종 플럭스는 k_m (c_b - c)."}},
   "reaction_enthalpy": {"dimension": {"M": 1, "L": 2, "T": -2, "N": -1}, "unit": "J/mol", "menu": ["J/mol", "kJ/mol"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "description": {"en": "Enthalpy of reaction per mole of reaction extent (negative for an exothermic reaction).", "ko": "반응 진행 1몰당 반응 엔탈피(발열 반응이면 음수)."}},
   "concentration_tolerance": {"dimension": {"N": 1, "L": -3}, "unit": "mol/m^3", "menu": ["mol/m^3", "mmol/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Absolute concentration tolerance of an error-controlled time step.", "ko": "오차를 제어하는 시간 간격의 절대 농도 허용치."}},
-  "moisture_concentration": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["saturated"]}, "description": {"en": "Mass of absorbed moisture per volume of a solid; the saturated value is that at 100 % relative humidity.", "ko": "고체 부피당 흡수된 수분의 질량. 포화 값은 상대습도 100 %에서의 값."}},
-  "hygroscopic_expansion_coefficient": {"dimension": {"L": 3, "M": -1}, "unit": "m^3/kg", "menu": ["m^3/kg"], "kind": "ordinary", "rank": ["scalar", "tensor"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Linear swelling strain per moisture concentration.", "ko": "수분 농도당 선형 팽윤 변형률."}},
+  "moisture_concentration": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["material", "api", "result"], "qualifiers": {"role": ["saturated"]}, "description": {"en": "Mass of absorbed moisture per volume of a solid; the saturated value is that at 100 % relative humidity.", "ko": "고체 부피당 흡수된 수분의 질량. 포화 값은 상대습도 100 %에서의 값."}},
+  "hygroscopic_expansion_coefficient": {"dimension": {"L": 3, "M": -1}, "unit": "m^3/kg", "menu": ["m^3/kg"], "kind": "ordinary", "rank": ["scalar", "tensor"], "domain": null, "band": null, "places": ["material", "api"], "description": {"en": "Linear swelling strain per moisture concentration.", "ko": "수분 농도당 선형 팽윤 변형률."}},
   "moisture_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Mass of moisture absorbed in a body (output).", "ko": "물체에 흡수된 수분의 질량(출력)."}},
   "exposure_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Moisture a mesh stores at once when the prescribed humidity replaces the initial one at its nodes (output).", "ko": "지정 습도가 절점의 초기 습도를 대신하는 순간 메시에 저장되는 수분(출력)."}},
   "moisture_mass_rate": {"dimension": {"M": 1, "T": -1}, "unit": "kg/s", "menu": ["kg/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_moisture_mass_rate": {"en": "Moisture through the boundary; positive enters the body.", "ko": "경계를 지나는 수분. 양수는 물체로 들어감."}}, "description": {"en": "Mass of moisture per unit time through a boundary (output).", "ko": "경계를 지나는 단위 시간당 수분 질량(출력)."}},
@@ -479,6 +503,8 @@
   "slip": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar", "vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Slip: the accumulated tangential motion of a contact surface relative to the surface it touches, signed along the surface tangent (output).", "ko": "미끄럼: 접촉면이 맞닿은 면에 대해 누적한 접선 방향 상대 이동, 면 접선 방향으로 부호(출력)."}},
   "slip_increment": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar", "vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Slip increment: the tangential motion of a contact surface relative to the surface it touches within one load step (output).", "ko": "미끄럼 증분: 하중 단계 하나 동안 접촉면이 맞닿은 면에 대해 움직인 접선 방향 상대 이동(출력)."}},
   "tangential_traction": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar", "vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Tangential traction: the friction traction a contact surface receives, signed along the surface tangent (output).", "ko": "접선 견인력: 접촉면이 받는 마찰 견인력, 면 접선 방향으로 부호(출력)."}},
+"electric_force_per_depth": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m", "N/mm", "kN/m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"role": ["curve"]}, "description": {"en": "Total electric force on an electrode per metre of depth (output).", "ko": "깊이 1 m당 전극에 작용하는 전기력의 합(출력)."}},
+  "travel": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "result"], "qualifiers": {"role": ["curve"], "statistic": ["maximum"]}, "description": {"en": "Travel of an actuated electrode: the largest displacement of its surface over the initial gap.", "ko": "구동 전극의 이동비: 표면의 가장 큰 변위를 처음 간극으로 나눈 값."}},
   "separation": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Separation: the distance between two parallel planes, or from an axis to a plane.", "ko": "떨어진 거리: 평행한 두 평면 사이, 또는 축에서 평면까지의 거리."}},
   "offset": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Offset: a signed lateral shift or position along a line, or the distance between two centres.", "ko": "어긋남: 선을 따른 부호 있는 옆 이동이나 위치, 또는 두 중심 사이 거리."}},
   "arc_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max": "360 deg"}, "band": null, "places": ["document", "api"], "description": {"en": "Arc angle: the angle an arc subtends at its centre, or an angular position on a circle.", "ko": "호의 각: 호가 중심에서 이루는 각, 또는 원 위의 각 위치."}},
@@ -500,7 +526,7 @@
   "biot_coefficient": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max": "1"}, "band": null, "places": ["material", "api", "result"], "symbols": ["alpha"], "description": {"en": "Biot coefficient alpha: the share of the pore pressure in the total stress, sigma = C eps - alpha p I.", "ko": "Biot 계수 alpha: 전응력에서 간극 압력이 차지하는 몫, sigma = C eps - alpha p I."}},
   "storage_coefficient": {"dimension": {"M": -1, "L": 1, "T": 2}, "unit": "1/Pa", "menu": ["1/Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["material", "api", "result"], "description": {"en": "Storage coefficient S = 1/M (M the Biot modulus): the fluid content per unit pore pressure at fixed volumetric strain.", "ko": "저류 계수 S = 1/M(M은 Biot 모듈러스): 체적 변형률을 고정했을 때 간극 압력 한 단위당 유체 함량."}},
   "pore_pressure": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa", "kPa", "MPa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Pore fluid pressure p, positive when the fluid is in compression.", "ko": "간극 유체 압력 p. 유체가 압축일 때 양수."}, "qualifiers": {"role": ["prescribed", "initial"]}},
-  "volumetric_flux": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/day", "cm/day", "m/day", "m/s"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"direction": ["inward", "outward"]}, "name_rank": {"inward_volumetric_flux": ["scalar"], "outward_volumetric_flux": ["scalar"]}, "sign": {"volumetric_flux": {"en": "Global components; a component is positive along its axis.", "ko": "전체 좌표 성분. 성분은 축 방향이 양수."}, "inward_volumetric_flux": {"en": "Normal volumetric flux through the boundary; positive enters the body.", "ko": "경계를 지나는 법선 체적 유속. 양수는 물체로 들어감."}, "outward_volumetric_flux": {"en": "Normal volumetric flux through the boundary; positive leaves the body.", "ko": "경계를 지나는 법선 체적 유속. 양수는 물체를 떠남."}}, "description": {"en": "Volumetric fluid flux through a porous medium (Darcy flux, volume per area per second).", "ko": "다공성 매질을 지나는 체적 유체 유속(Darcy 유속, 면적당 초당 부피)."}},
+  "volumetric_flux": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/h", "mm/day", "cm/day", "m/day", "m/s"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"direction": ["inward", "outward", "potential_inward", "potential_outward"]}, "name_rank": {"inward_volumetric_flux": ["scalar"], "outward_volumetric_flux": ["scalar"], "potential_inward_volumetric_flux": ["scalar"], "potential_outward_volumetric_flux": ["scalar"]}, "sign": {"volumetric_flux": {"en": "Global components; a component is positive along its axis.", "ko": "전체 좌표 성분. 성분은 축 방향이 양수."}, "inward_volumetric_flux": {"en": "Normal volumetric flux through the boundary; positive enters the body.", "ko": "경계를 지나는 법선 체적 유속. 양수는 물체로 들어감."}, "outward_volumetric_flux": {"en": "Normal volumetric flux through the boundary; positive leaves the body.", "ko": "경계를 지나는 법선 체적 유속. 양수는 물체를 떠남."}, "potential_inward_volumetric_flux": {"en": "Potential normal volumetric flux of an atmospheric boundary, applied while the soil can take or give it; positive enters the body (rain), negative leaves it (evaporation).", "ko": "대기 경계의 잠재 법선 체적 유속. 토양이 받아들이거나 내줄 수 있는 동안 적용됨. 양수는 물체로 들어감(강우), 음수는 물체를 떠남(증발)."}, "potential_outward_volumetric_flux": {"en": "Potential evaporation of an atmospheric boundary, a normal volumetric flux per unit length of the boundary; positive leaves the body.", "ko": "대기 경계의 잠재 증발. 경계의 단위 길이당 법선 체적 유속. 양수는 물체를 떠남."}}, "description": {"en": "Volumetric fluid flux through a porous medium (Darcy flux, volume per area per second).", "ko": "다공성 매질을 지나는 체적 유체 유속(Darcy 유속, 면적당 초당 부피)."}},
   "fluid_source_density": {"dimension": {"T": -1}, "unit": "1/s", "menu": ["1/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Volume of fluid injected per unit volume per second (a sink is negative).", "ko": "단위 부피당 초당 주입되는 유체 부피(흡입은 음수)."}},
   "fluid_mass_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["material", "api"], "description": {"en": "Mass density of the pore fluid (the gravity part of the Darcy flux).", "ko": "간극 유체의 질량 밀도(Darcy 유속의 중력 항)."}},
   "solid_mass_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["material", "api"], "description": {"en": "Mass density of the solid of a fluid-structure interaction (the fluid's is mass_density).", "ko": "유체-구조 연성에서 고체의 질량 밀도(유체의 것은 mass_density)."}},
@@ -511,11 +537,11 @@
   "volumetric_strain": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric strain div u (output).", "ko": "체적 변형률 div u(출력)."}},
   "fluid_content": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Variation of fluid content zeta = alpha div u + S p, volume of fluid per volume (output).", "ko": "유체 함량 변화 zeta = alpha div u + S p, 부피당 유체 부피(출력)."}},
   "fluid_source_rate_per_depth": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Integrated fluid source per metre of depth (output).", "ko": "깊이 1 m당 적분한 유체 원천(출력)."}},
-  "fluid_volume_per_depth": {"dimension": {"L": 2}, "unit": "m^2", "menu": ["m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Stored fluid volume, the integral of the fluid content, per metre of depth (output).", "ko": "저장된 유체 부피(유체 함량의 적분), 깊이 1 m당(출력)."}},
+  "fluid_volume_per_depth": {"dimension": {"L": 2}, "unit": "m^2", "menu": ["m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"role": ["runoff"]}, "sign": {"runoff_fluid_volume_per_depth": {"en": "Water that has run off an atmospheric boundary since the first time, per metre of depth; positive left as runoff.", "ko": "첫 시각부터 대기 경계에서 유출된 물, 깊이 1 m당. 양수는 유출로 떠난 물."}}, "description": {"en": "Stored fluid volume, the integral of the fluid content, per metre of depth (output).", "ko": "저장된 유체 부피(유체 함량의 적분), 깊이 1 m당(출력)."}},
   "balance_residual": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Normalized residual of a steady flow balance (output).", "ko": "정상 유동 수지의 정규화된 잔차(출력)."}},
   "fluid_balance_residual": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Normalized residual of a step's discrete fluid balance (output).", "ko": "한 단계 이산 유체 수지의 정규화된 잔차(출력)."}},
   "force_balance_residual": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Normalized residual of the force balance of reactions and loads (output).", "ko": "반력과 하중의 힘 수지의 정규화된 잔차(출력)."}},
-  "pressure_head": {"dimension": {"L": 1}, "unit": "m", "menu": ["cm", "m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["prescribed", "initial"], "statistic": ["maximum"]}, "description": {"en": "Pressure head h = p/(rho g) of the pore water, negative where the soil is unsaturated (Richards equation).", "ko": "간극수의 압력 수두 h = p/(rho g). 불포화 토양에서 음수(Richards 방정식)."}},
+  "pressure_head": {"dimension": {"L": 1}, "unit": "m", "menu": ["cm", "m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["prescribed", "initial", "critical", "ponding"], "statistic": ["maximum"]}, "description": {"en": "Pressure head h = p/(rho g) of the pore water, negative where the soil is unsaturated (Richards equation).", "ko": "간극수의 압력 수두 h = p/(rho g). 불포화 토양에서 음수(Richards 방정식)."}},
   "head_tolerance": {"dimension": {"L": 1}, "unit": "m", "menu": ["cm", "m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Largest pressure-head update at which a nonlinear iteration may stop.", "ko": "비선형 반복을 멈출 수 있는 최대 압력 수두 갱신량."}},
   "residual_tolerance": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Relative bound on the residual of a nonlinear step, against the step's own scale.", "ko": "비선형 단계 잔차의 상대 상한. 그 단계 자신의 척도에 대한 비."}},
   "specific_storage": {"dimension": {"L": -1}, "unit": "1/m", "menu": ["1/m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["material", "api"], "description": {"en": "Specific storage S_s: water released per unit volume per unit decline of pressure head in a saturated medium.", "ko": "비저류 계수 S_s: 포화 매질에서 압력 수두가 한 단위 내려갈 때 단위 부피당 방출되는 물."}},
@@ -545,7 +571,7 @@
   "regularization_time": {"dimension": {"T": 1}, "unit": "s", "menu": ["us", "ms", "s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["material", "api"], "hint": false, "description": {"en": "Papanastasiou regularization time m_r of a yield-stress fluid: tau_y (1 - exp(-m_r gamma)) / gamma.", "ko": "항복 응력 유체의 Papanastasiou 정칙화 시간 m_r: tau_y (1 - exp(-m_r gamma)) / gamma."}},
   "activation_temperature": {"dimension": {"Theta": 1}, "unit": "K", "menu": ["K"], "kind": "difference", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["material", "api"], "hint": false, "description": {"en": "Activation temperature E/R of an Arrhenius shift factor exp(E/R (1/T - 1/T_ref)).", "ko": "Arrhenius 이동 인자 exp(E/R (1/T - 1/T_ref))의 활성화 온도 E/R."}},
   "volumetric_flow_rate": {"dimension": {"L": 3, "T": -1}, "unit": "m^3/s", "menu": ["m^3/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Volumetric flow rate through a cross-section.", "ko": "단면을 지나는 부피 유량."}},
-  "volumetric_flow_rate_per_depth": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric flow rate per metre of depth of a planar flow (output).", "ko": "평면 유동의 깊이 1 m당 부피 유량(출력)."}, "qualifiers": {"direction": ["outward"]}, "sign": {"outward_volumetric_flow_rate_per_depth": {"en": "Net volume of fluid leaving the body through the boundary, per metre of depth per second; positive leaves the body.", "ko": "경계를 지나 물체를 떠나는 유체의 순 부피, 깊이 1 m당 초당. 양수는 물체를 떠남."}}},
+  "volumetric_flow_rate_per_depth": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric flow rate per metre of depth of a planar flow (output).", "ko": "평면 유동의 깊이 1 m당 부피 유량(출력)."}, "qualifiers": {"direction": ["outward", "potential_inward"], "role": ["runoff", "unmet_evaporation", "seepage"]}, "sign": {"potential_inward_volumetric_flow_rate_per_depth": {"en": "Potential inflow of an atmospheric boundary per metre of depth, the step mean of its potential flux over the boundary; positive enters the body.", "ko": "대기 경계의 깊이 1 m당 잠재 유입. 경계에 걸친 잠재 유속의 단계 평균. 양수는 물체로 들어감."}, "runoff_volumetric_flow_rate_per_depth": {"en": "Water that a ponded atmospheric boundary does not take in, removed at once (no surface storage); positive leaves as runoff.", "ko": "담수된 대기 경계가 받아들이지 않아 곧바로 제거되는 물(지표 저류 없음). 양수는 유출로 떠남."}, "unmet_evaporation_volumetric_flow_rate_per_depth": {"en": "Evaporation potential that an atmospheric boundary held at its critical pressure head cannot supply; positive is the deficit.", "ko": "한계 압력 수두에 고정된 대기 경계가 대지 못하는 증발 잠재량. 양수가 부족분."}, "seepage_volumetric_flow_rate_per_depth": {"en": "The part of a water-level boundary's outflow through its active seepage nodes; positive leaves the body.", "ko": "수위 경계의 유출 중 활성 침출 절점을 지나는 부분. 양수는 물체를 떠남."}, "outward_volumetric_flow_rate_per_depth": {"en": "Net volume of fluid leaving the body through the boundary, per metre of depth per second; positive leaves the body.", "ko": "경계를 지나 물체를 떠나는 유체의 순 부피, 깊이 1 m당 초당. 양수는 물체를 떠남."}}},
   "wall_shear_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Wall shear stress: the tangential force per area that the fluid exerts on a wall (the drag on the wall), signed along the stated direction (output).", "ko": "벽 전단 응력: 유체가 벽에 주는 단위 면적당 접선 힘(벽이 받는 끌림), 밝힌 방향으로 부호(출력)."}},
   "pressure_gradient": {"dimension": {"M": 1, "L": -2, "T": -2}, "unit": "Pa/m", "menu": ["Pa/m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Pressure drop per length along a duct, G = -dp/dx (positive drives flow forward).", "ko": "관로를 따른 길이당 압력 강하 G = -dp/dx(양수면 앞으로 흐름)."}},
   "axial_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"statistic": ["mean"]}, "description": {"en": "Velocity along a duct, normal to its section (output).", "ko": "관로 방향, 곧 단면에 수직한 속도(출력)."}},
@@ -809,8 +835,8 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["document", "api"],
-   "description": {"en": "Given velocity field that carries a transported quantity (such as a level set).", "ko": "수송되는 양(level set 등)을 실어 나르는 주어진 속도장."}
+   "places": ["document", "api", "result"],
+   "description": {"en": "Given velocity field that carries a transported quantity (such as a level set) or small particles.", "ko": "수송되는 양(level set 등)이나 작은 입자를 실어 나르는 주어진 속도장."}
   },
   "level_set": {
    "dimension": {"L": 1},
@@ -903,17 +929,7 @@
    "places": ["document", "api"],
    "description": {"en": "Total (stagnation) temperature of a gas: the temperature brought to rest adiabatically.", "ko": "기체의 전온도(정체 온도): 단열로 정지시킨 온도."}
   },
-  "end_time": {
-   "dimension": {"T": 1},
-   "unit": "s",
-   "menu": ["us", "ms", "s"],
-   "kind": "ordinary",
-   "rank": ["scalar"],
-   "domain": {"min_exclusive": "0"},
-   "band": null,
-   "places": ["document", "api"],
-   "description": {"en": "Time at which a time-marching solve stops.", "ko": "시간 전진 풀이가 멈추는 시각."}
-  },
+  "end_time": {"dimension": {"T": 1}, "unit": "s", "menu": ["us", "ms", "s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api", "result"], "description": {"en": "Time at which a time-marching solve stops; as a result, the time at which a traced particle ended.", "ko": "시간 전진 풀이가 멈추는 시각. 결과에서는 추적한 입자가 끝난 시각."}},
   "courant_number": {
    "dimension": {},
    "unit": "1",
@@ -1126,7 +1142,7 @@
    "domain": {"min_exclusive": "0"},
    "band": {"abs_range": ["1", "5000"]},
    "places": ["document", "material", "api", "result"],
-   "qualifiers": {"role": ["ambient", "reference", "initial", "stress_free", "prescribed", "evaluation"], "statistic": ["maximum", "minimum", "mean"]},
+   "qualifiers": {"role": ["ambient", "reference", "initial", "stress_free", "prescribed", "evaluation", "fill"], "statistic": ["maximum", "minimum", "mean"]},
    "symbols": ["T", "temp"],
    "hint": true,
    "description": {"en": "Absolute thermodynamic temperature.", "ko": "절대 열역학 온도."}
@@ -1930,7 +1946,7 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["reference", "prescribed"]},
+   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve"]},
    "symbols": ["phi", "voltage"],
    "hint": true,
    "description": {"en": "Electric potential.", "ko": "전위."}
@@ -2381,6 +2397,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["curve"]},
    "description": {"en": "Charge on a conductor per metre of depth (output).", "ko": "깊이 1 m당 도체 전하(출력)."}
   },
   "applied_charge_per_depth": {
@@ -2494,6 +2511,97 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Capacitance per metre of depth of a planar component (output).", "ko": "평면 구성 요소 깊이 1 m당 정전용량(출력)."}
+  },
+  "admittance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Small-signal admittance matrix per metre of depth of a planar device, Y = G - i omega C in exp(-i omega t): inward current of each contact per volt on each driven contact (output).", "ko": "평면 소자 깊이 1 m당 소신호 어드미턴스 행렬, exp(-i omega t)에서 Y = G - i omega C: 구동 접촉 전압 1 V당 각 접촉으로 들어가는 전류(출력)."}
+  },
+  "small_signal_conductance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Real part of the small-signal admittance matrix per metre of depth, signed (output).", "ko": "깊이 1 m당 소신호 어드미턴스 행렬의 실수부, 부호 있음(출력)."}
+  },
+  "admittance_rounding_scale_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rounding scale of each admittance entry per metre of depth: of the real part in its real part, of the imaginary part in its imaginary part (output).", "ko": "깊이 1 m당 어드미턴스 각 성분의 반올림 크기: 실수부의 것은 실수부에, 허수부의 것은 허수부에(출력)."}
+  },
+  "weighted_admittance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Weighted-residual estimate of the small-signal admittance matrix per metre of depth, a cross-check (output).", "ko": "깊이 1 m당 소신호 어드미턴스 행렬의 가중 잔차 추정값, 교차 검사(출력)."}
+  },
+  "weighted_admittance_rounding_scale_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rounding scale of the weighted-residual admittance estimate per metre of depth (output).", "ko": "깊이 1 m당 가중 잔차 어드미턴스 추정값의 반올림 크기(출력)."}
+  },
+  "quasi_static_conductance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Zero-frequency limit of the small-signal conductance matrix per metre of depth, from two real solves (output).", "ko": "깊이 1 m당 소신호 컨덕턴스 행렬의 영주파수 극한, 실수 풀이 두 번으로(출력)."}
+  },
+  "quasi_static_capacitance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 4, "I": 2},
+   "unit": "F/m",
+   "menu": ["F/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Zero-frequency limit of the small-signal capacitance matrix per metre of depth, from two real solves (output).", "ko": "깊이 1 m당 소신호 정전용량 행렬의 영주파수 극한, 실수 풀이 두 번으로(출력)."}
+  },
+  "corner_frequency": {
+   "dimension": {"T": -1},
+   "unit": "Hz",
+   "menu": ["Hz", "kHz", "MHz", "GHz", "THz"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Lowest frequency where a driven contact's admittance has -Im Y = Re Y, in a stated search bracket; not a transistor f_T (output).", "ko": "구동 접촉 어드미턴스가 -Im Y = Re Y가 되는 가장 낮은 주파수, 정한 탐색 구간 안에서. 트랜지스터 f_T가 아님(출력)."}
   },
   "stored_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
@@ -2963,7 +3071,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["modal"]},
+   "qualifiers": {"role": ["modal", "unbiased"]},
    "symbols": ["f", "freq"],
    "hint": true,
    "family": "spectral",
@@ -3200,6 +3308,18 @@
    "symbols": ["nu"],
    "refused_aliases": ["poissons_ratio", "poisson"],
    "description": {"en": "Poisson's ratio nu.", "ko": "푸아송 비 nu."}
+  },
+  "orthotropic_poisson_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar", "vector"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "hint": false,
+   "description": {"en": "Poisson's ratio of an orthotropic material on its axes (nu12, or nu12, nu13, nu23): the moduli set its limit, not 0.5.", "ko": "직교이방성 재료의 재료 축 푸아송 비(nu12, 또는 nu12, nu13, nu23): 한계는 0.5가 아니라 탄성계수가 정함."}
   },
   "friction_coefficient": {
    "dimension": {},
@@ -3847,7 +3967,7 @@
    "band": null,
    "places": ["document"],
    "hint": false,
-   "description": {"en": "The direction of a laminated shell's material axis in global components: projected on each facet it is the fibre angle zero.", "ko": "적층 쉘 재료 축의 방향(전역 성분): 각 면에 투영하면 섬유 각 0."}
+   "description": {"en": "The direction of a material axis in global components. On a laminated shell its projection on each facet is the fibre angle zero; an orthotropic 3D solid gives two.", "ko": "재료 축의 방향(전역 성분). 적층 쉘에서는 각 면에 투영하면 섬유 각 0이고, 직교이방성 3D 고체는 둘을 줌."}
   },
   "orientation_vector": {
    "dimension": {},
@@ -5531,6 +5651,12 @@
    "places": ["result"],
    "description": {"en": "How many repeats of a stress history bring Miner's sum to 1 (output).", "ko": "Miner 합이 1이 되기까지 응력 이력을 되풀이하는 횟수(출력)."}
   },
+  "growth_rate": {"dimension": {"T": -1}, "unit": "1/s", "menu": ["1/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Growth rate of a vibration mode of a spinning body: its amplitude follows exp(rate t), so a positive rate is unstable (output).", "ko": "도는 물체의 진동 모드의 증가율. 진폭이 exp(rate t)를 따르므로 양수이면 불안정함(출력)."}},
+  "whirl": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Sense of whirl of a mode about the rotation axis, in the frame that turns with the body: +1 a circle in the sense of the rotation, -1 against it (output).", "ko": "물체와 함께 도는 좌표계에서 본, 회전축 둘레의 모드 선회 방향. +1은 회전과 같은 방향의 원, -1은 반대 방향(출력)."}},
+  "rotation_axis": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Cartesian direction of a rotation axis; normalized to unit length. The rotation follows the right-hand rule.", "ko": "회전축의 직교좌표 방향. 단위 길이로 정규화됨. 회전은 오른손 법칙을 따름."}},
+  "critical_angular_velocity": {"dimension": {"T": -1}, "unit": "rad/s", "menu": ["rad/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Critical speed: an angular velocity at which a frequency in the frame that turns with the body is zero (output).", "ko": "임계 회전수. 물체와 함께 도는 좌표계의 진동수가 0이 되는 각속도(출력)."}},
+  "critical_displacement": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Displacement shape at a critical speed; its largest component is 1 (output).", "ko": "임계 회전수에서의 변위 형상. 가장 큰 성분이 1(출력)."}},
+  "critical_speed_count": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "result"], "description": {"en": "Number of critical speeds to find.", "ko": "구할 임계 회전수의 개수."}},
   "mass_normalized_displacement": {
    "dimension": {"M": -0.5},
    "unit": "1/kg^(1/2)",
@@ -5538,6 +5664,7 @@
    "kind": "ordinary",
    "rank": ["vector"],
    "complex": true,
+    "domain": null,
    "domain": null,
    "band": null,
    "places": ["result"],
@@ -5776,6 +5903,18 @@
    "band": null,
    "places": ["document", "api"],
    "description": {"en": "Height (depth) of a cross-section along its local z axis.", "ko": "단면의 국소 z축 방향 높이(깊이)."}
+  },
+  "elevation": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["cm", "m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document", "api"],
+   "qualifiers": {"role": ["water_level"]},
+   "description": {"en": "Elevation of a point or a level, measured along -gravity (upwards) from the coordinate origin; signed: negative below the origin.", "ko": "점이나 수위의 표고. 좌표 원점에서 -중력 방향(위쪽)으로 잼. 부호가 있어 원점 아래는 음수."}
   },
   "tube_outer_radius": {
    "dimension": {"L": 1},
@@ -6203,8 +6342,20 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": {"abs_range": ["50 kPa", "150 kPa"]},
+   "qualifiers": {"role": ["fill"]},
    "places": ["document", "api"],
    "description": {"en": "Absolute pressure of air: a thermodynamic state, never a load.", "ko": "공기의 절대 압력. 열역학 상태이며 하중이 아님."}
+  },
+  "thermodynamic_pressure": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa", "kPa", "hPa", "bar", "mbar", "atm", "bara", "psia"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Thermodynamic pressure P of a low-Mach ideal-gas flow: uniform over an enclosed fluid part, it gives the density rho = P / (R T); the hydrodynamic pressure that drives the flow is a separate, small field.", "ko": "저마하 이상기체 유동의 열역학적 압력 P. 닫힌 유체 영역에서 균일하며 밀도 rho = P / (R T)를 줌. 유동을 일으키는 유체역학적 압력은 별도의 작은 장."}
   },
   "relative_humidity": {
    "dimension": {},
@@ -6924,7 +7075,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Initial traction per unit separation of a cohesive law, the same in opening and sliding.", "ko": "응집 법칙의 초기 단위 분리량당 견인력(열림과 미끄럼에 같은 값)."}
   },
   "cohesive_normal_strength": {
@@ -6935,7 +7086,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Peak normal traction of a cohesive law in pure opening (mode I).", "ko": "순수 열림(모드 I)에서 응집 법칙의 최대 법선 견인력."}
   },
@@ -6947,7 +7098,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Peak tangential traction of a cohesive law in pure sliding (mode II).", "ko": "순수 미끄럼(모드 II)에서 응집 법칙의 최대 접선 견인력."}
   },
@@ -6959,7 +7110,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Critical energy release rate in pure opening (mode I), J/m^2: the area under the pure-mode cohesive curve.", "ko": "순수 열림(모드 I)의 임계 에너지 해방률, J/m^2: 순수 모드 응집 곡선 아래 넓이."}
   },
   "mode_ii_fracture_energy": {
@@ -6970,7 +7121,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Critical energy release rate in pure in-plane sliding (mode II), J/m^2: the area under the pure-mode cohesive curve.", "ko": "순수 면내 미끄럼(모드 II)의 임계 에너지 해방률, J/m^2: 순수 모드 응집 곡선 아래 넓이."}
   },
   "mixed_mode_exponent": {
@@ -6981,8 +7132,19 @@
    "rank": ["scalar"],
    "domain": {"min": "1"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Exponent eta of the Benzeggagh-Kenane mixed-mode criterion G_c = G_Ic + (G_IIc - G_Ic) B^eta.", "ko": "Benzeggagh-Kenane 혼합 모드 기준 G_c = G_Ic + (G_IIc - G_Ic) B^eta의 지수 eta."}
+  },
+  "load_pattern_weight": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Weight of one displacement component of a boundary in a load or control pattern (cohesive-zone documents): the applied force is the load factor times the weights, the controlled displacement the weighted sum of the boundaries' mean displacements.", "ko": "하중 또는 제어 패턴에서 경계의 변위 성분 하나가 갖는 가중치(응집 영역 문서): 가하는 힘은 하중 계수와 가중치의 곱이고, 제어 변위는 경계 평균 변위의 가중 합."}
   },
   "control_displacement": {
    "dimension": {"L": 1},
@@ -6992,7 +7154,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Controlled displacement of a load step: a weighted sum of nodal displacement components.", "ko": "하중 단계의 제어 변위: 절점 변위 성분의 가중 합."}
   },
   "damage": {
@@ -7063,6 +7225,28 @@
    "places": ["result"],
    "description": {"en": "Length of a planar cohesive interface that is partly damaged, 0 < damage < 1 (output).", "ko": "평면 응집 계면 중 부분 손상된(0 < 손상 < 1) 길이(출력)."}
   },
+  "delaminated_area": {
+   "dimension": {"L": 2},
+   "unit": "m^2",
+   "menu": ["m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Area of a cohesive interface surface that is fully separated, damage 1 (output).", "ko": "응집 계면 중 완전히 분리된(손상 1) 넓이(출력)."}
+  },
+  "process_zone_area": {
+   "dimension": {"L": 2},
+   "unit": "m^2",
+   "menu": ["m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Area of a cohesive interface surface that is partly damaged, 0 < damage < 1 (output).", "ko": "응집 계면 중 부분 손상된(0 < 손상 < 1) 넓이(출력)."}
+  },
   "dissipated_energy_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "J/m",
@@ -7095,6 +7279,17 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Number of equal substeps a load step was solved in (output).", "ko": "하중 단계를 나누어 푼 같은 크기의 하위 단계 수(출력)."}
+  },
+  "softening_zone_element_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Interface elements across the zone where a cohesive traction falls to zero, a real number (output).", "ko": "응집 견인이 0으로 떨어지는 영역을 가로지르는 계면 요소의 수, 실수(출력)."}
   },
   "dissipation_control_substep_count": {
    "dimension": {},
@@ -7320,14 +7515,20 @@
    "sign": {"inward_hole_current_per_depth": {"en": "Hole part of the current through a contact; positive enters the body.", "ko": "접촉을 지나는 전류의 정공 성분. 양수는 물체로 들어감."}},
    "description": {"en": "Hole part of a contact current per metre of depth (output).", "ko": "깊이 1 m당 접촉 전류의 정공 성분(출력)."}
   },
-  "particle_charge": {"dimension": {"I": 1, "T": 1}, "unit": "C", "menu": ["C"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Signed electric charge of one traced particle.", "ko": "추적하는 입자 하나의 전하(부호 포함)."}},
-  "particle_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Mass of one traced particle.", "ko": "추적하는 입자 하나의 질량."}},
-  "particle_diameter": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Diameter of one traced spherical particle.", "ko": "추적하는 구형 입자 하나의 지름."}},
-  "particle_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3", "g/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Mass density of the material of a traced particle (the fluid's is mass_density).", "ko": "추적하는 입자 재질의 질량 밀도(유체의 밀도는 mass_density)."}},
-  "ray_direction": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["api", "result"], "description": {"en": "Direction of a light ray, given by its components (scaled to unit length).", "ko": "광선의 방향. 성분으로 주며 단위 길이로 맞춘다."}},
+  "particle_charge": {"dimension": {"I": 1, "T": 1}, "unit": "C", "menu": ["C"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "description": {"en": "Signed electric charge of one traced particle.", "ko": "추적하는 입자 하나의 전하(부호 포함)."}},
+  "particle_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Mass of one traced particle.", "ko": "추적하는 입자 하나의 질량."}},
+  "particle_diameter": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Diameter of one traced spherical particle.", "ko": "추적하는 구형 입자 하나의 지름."}},
+  "particle_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3", "g/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "api"], "description": {"en": "Mass density of the material of a traced particle (the fluid's is mass_density).", "ko": "추적하는 입자 재질의 질량 밀도(유체의 밀도는 mass_density)."}},
+  "particle_speed": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Speed of a traced particle, the magnitude of its velocity (output).", "ko": "추적한 입자의 속력, 속도의 크기(출력)."}},
+  "step_rotation": {"dimension": {}, "unit": "rad", "menu": ["rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Largest angle a charge turned about the magnetic field in one time step (output).", "ko": "전하가 한 시간 단계에 자기장 둘레로 돈 가장 큰 각(출력)."}},
+  "step_velocity_change": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Largest change of a charge's velocity by the electric field in one time step (output).", "ko": "전하의 속도가 한 시간 단계에 전기장으로 바뀐 가장 큰 크기(출력)."}},
+  "steps_per_relaxation_time": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Smallest number of time steps within the drag relaxation time of a traced particle (output).", "ko": "추적한 입자의 항력 완화 시간 하나에 든 시간 단계 수 가운데 가장 작은 값(출력)."}},
+  "particle_reynolds_number": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Largest Reynolds number of the slip between a traced particle and the fluid, on its diameter (output).", "ko": "추적한 입자와 유체의 속도 차이로 셈한 가장 큰 레이놀즈 수, 지름 기준(출력)."}},
+  "ray_direction": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Direction of a light ray, given by its components (scaled to unit length).", "ko": "광선의 방향. 성분으로 주며 단위 길이로 맞춘다."}},
   "step_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Length of one integration step along a path.", "ko": "경로를 따라가는 적분 한 단계의 길이."}},
-  "path_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Geometric length of a path.", "ko": "경로의 기하학적 길이."}},
+  "path_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "api", "result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Geometric length of a path.", "ko": "경로의 기하학적 길이."}},
   "optical_path_length": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Optical path length: the refractive index integrated along a ray (output).", "ko": "광로 길이. 굴절률을 광선을 따라 적분한 값(출력)."}},
+  "path_position": {"dimension": {"L": 1}, "unit": "m", "menu": ["m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Vertices of the traced ray paths, one path after another (output).", "ko": "추적한 광선 경로의 꼭짓점, 경로를 차례로 이음(출력)."}},
   "cavitation_pressure": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa", "kPa", "MPa", "bar", "psi"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "description": {"en": "Pressure at which a liquid film breaks up, on the scale of the prescribed pressures.", "ko": "액체막이 끊어지는 압력. 지정 압력과 같은 기준."}},
   "film_fraction": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0", "max": "1"}, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["initial", "prescribed"]}, "description": {"en": "Fraction of the gap of a thin film that liquid fills (1 in full film).", "ko": "얇은 막의 간격을 액체가 채운 비율(완전 유막에서 1)."}},
   "film_gap_rate": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Rate of change of the gap of a thin film at a fixed point, positive when it opens.", "ko": "고정된 점에서 얇은 막의 간격이 변하는 속도. 벌어질 때 양수."}},
@@ -7378,6 +7579,5 @@
   "size_ratio": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Extent of an element across a crack over the largest one that can soften, 2 E G / X^2 (output).", "ko": "균열을 가로지르는 요소 크기를, 연화할 수 있는 가장 큰 크기 2 E G / X^2로 나눈 비(출력)."}},
   "strength_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Lowest strength that an element was given over the ply's own, below 1 where an element is too large to soften (output).", "ko": "요소에 준 가장 낮은 강도를 층의 강도로 나눈 비. 요소가 연화하기에 너무 크면 1보다 작음(출력)."}},
   "parallel_cracks": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Mean number of cracks side by side in touching damaged elements, weighted by crack length (output).", "ko": "서로 맞닿은 손상 요소에서 나란한 균열의 평균 개수. 균열 길이로 가중(출력)."}}
-
  }
 }

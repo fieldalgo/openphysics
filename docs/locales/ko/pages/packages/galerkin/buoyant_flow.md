@@ -19,14 +19,25 @@
 (T_ref에서의 정수압 rho g . x는 들어 있지 않습니다).
 
 ```python
+import numpy as np
 from galerkin.buoyant_flow import solve_buoyant_flow
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.044, 0.04, 22, 20)                # 공기 40 mm와 그 오른쪽의 벽 4 mm
+row, column = np.divmod(np.arange(22 * 20), 22)
+a = row * 23 + column                                     # 칸의 꼭짓점: 아래 a, b, 위 d, c
+b, c, d = a + 1, a + 24, a + 23
+out = (row < 10) == (column < 10)                         # 공기의 네 모서리에서 나가는 대각선
+triangles = np.vstack([np.where(out, [a, b, c], [a, b, d]).T, np.where(out, [a, c, d], [b, c, d]).T])
+wall = grid.nodes[triangles].mean(axis=1)[:, 0] > 0.04
+mesh = Mesh(grid.nodes, triangles, grid.boundary, grid.boundary_edges, wall.astype(int), ("air", "wall"))
 
 result = solve_buoyant_flow(
-    mesh, fluid_regions="air",                        # mesh: 이름 붙은 영역이 있는 galerkin.mesh.Mesh
+    mesh, fluid_regions="air",
     mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
     thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
-    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_velocity={"left": (0, 0), "bottom": (0, 0), "top": (0, 0)},     # 벽에서는 공기가 저절로 멈춤
     prescribed_temperature={"left": 310.0, "right": 290.0})
 result.velocity            # (n_f + e_f, 2) m/s, 유체 부분 메시의 P2 자유도에서
 result.temperature         # (N + E,) K, 메시의 P2 자유도에서
@@ -147,7 +158,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   발산이 없으므로 열린 영역에서는 0이 아니며, 옆면 가열 공동의 점대칭이 없는 닫힌 영역에서도 0이 아닙니다(균일하지 않은 벽 온도에서 1.6e-4; P4 참고). `rayleigh_number`는 유체 영역마다 추정값 g beta dT L^3 / (nu alpha)입니다
   (dT는 그 영역의 온도 범위, L은 g 방향의 크기).
 - **경고**(`result.warnings`의 문자열): 온도가 열원 없이 지정·주변 온도의 범위를 벗어나면 temperature outside its data(얇은 층을
-  풀지 못함, [공액 열전달](conjugate_heat.md#한계) 참고); 유체에서 beta · max|T − T_ref|가 0.1을 넘으면 비-Boussinesq, Rayleigh 추정값이
+  풀지 못함, [공액 열전달](conjugate_heat.md#한계) 참고); 유체에서 beta · max|T − T_ref|가 0.1을 넘으면 비-Boussinesq(그 글은 기체에
+  [`solve_low_mach_buoyant_flow`](low_mach_buoyant_flow.md)를 가리킴), Rayleigh 추정값이
   1e8을 넘으면 난류 가능성, 아래에서 데운(온도가 g 방향으로 오르는) 유체 영역의 Rayleigh 추정이 1708(단단한 두 판 사이 무한한 층의 임계값)을 넘는데 유동이 정지해
   있으면(max|u| L / alpha < 1) 임계값 위의 정지.
 
@@ -372,7 +384,7 @@ rho = rho_0 = P_0/(R T_0), beta = 1/T_0, T_ref = T_0, rho_c = rho_0 c_p; L은 Ra
   법칙의 Boussinesq 형식은 8.557, 밀도가 바뀌는 기준 사례(T2)는 8.6866입니다: 그 ΔT의 기체에서 빠진 것은 물성 효과가
   아니라 밀도 효과입니다.
   사용자에게 뜻하는 것: ε 0.6에서 여기 Sutherland 법칙의 평균 Nu는 기준 사례보다 1.49 % 낮습니다(8.557 대 8.6866). 이는
-  Nu 가운데 밀도 변화에서 오는 몫과 거의 같으며, 이 수준은 아직 그것을 모형화하지 않습니다. 법칙이 없으면 오차는 같은
+  Nu 가운데 밀도 변화에서 오는 몫과 거의 같으며, 이 수준은 그것을 모형화하지 않습니다([저마하 풀이기](low_mach_buoyant_flow.md)가 하며, 이 표의 그 열은 그 쪽에 있음). 법칙이 없으면 오차는 같은
   크기 정도이고 부호가 반대입니다: 상수 물성 엔진은 1/32에서 8.822로 T2보다 1.56 % 높고, 상수 물성에서 밀도 변화만으로
   Nu가 Boussinesq 8.8252에서 T1의 8.85978로 움직입니다(+0.39 %; 여기 1/32에서 8.82175, +0.43 %). 따라서 ε 0.6의 기체에서는
   어느 모형이든 Nu에 약 1.5 %의 오차를 예상하십시오: 법칙은 물성 오차를 없애지만 밀도 오차는 없애지 않습니다.
@@ -392,7 +404,8 @@ rho = rho_0 = P_0/(R T_0), beta = 1/T_0, T_ref = T_0, rho_c = rho_0 c_p; L은 Ra
   수렴합니다. 수렴한 결과가 유동이 정상이라거나 관찰되는 해라는 것을 보여 주지는 않습니다.
 - **Boussinesq.** 밀도는 부력에서만 바뀝니다. mu와 k는 온도 법칙을 따를 수 있고, rho, beta, rho_c는 상수입니다. 큰 온도
   차는 경고만 합니다(beta dT > 0.1): 기체에서는 그때 밀도 변화가 물성 변화만큼 크며 모형화하지 않습니다(V14: ε 0.6,
-  Ra 1e6에서 Sutherland 법칙의 평균 Nu는 8.557, 밀도가 바뀌는 기준 사례는 8.6866). 난류 모형이 없습니다(Rayleigh 추정
+  Ra 1e6에서 Sutherland 법칙의 평균 Nu는 8.557, 밀도가 바뀌는 기준 사례는 8.6866). 닫힌 부분의 기체에는
+  [`galerkin.low_mach_buoyant_flow`](low_mach_buoyant_flow.md)를 쓰십시오. 난류 모형이 없습니다(Rayleigh 추정
   1e8 초과는 경고).
 - **온도 법칙.** 법칙은 자기 범위 안에서만 답하고 외삽하지 않으며, 0 K 이하를 거부합니다. 공기 상수는 200–1000 K에서만
   C564 표와 비교했습니다. 표 법칙의 도함수는 꺾임점에서 뛰므로 그곳에서 Newton이 2차가 아닙니다. SUPG에서는 Jacobian이

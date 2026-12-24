@@ -391,6 +391,13 @@ def test_a_mode_overdamped_by_rayleigh_damping():
     tip = mesh.boundary["x1"][0]
     expected = np.sqrt(_single_mode_closed_form(3., .01, 100.) / _single_mode_closed_form(.02, .01, 100.))
     assert result.rms_displacement[tip, 2] / lightly.rms_displacement[tip, 2] == pytest.approx(expected, rel=1e-4)
+    # the same ratio given directly is solved too, with a warning that it is a fraction
+    with pytest.warns(UserWarning, match="write 2 % as 0.02"):
+        direct = solve_random_vibration_3d(
+            mesh, youngs_modulus=YOUNG, poisson_ratio=0., mass_density=DENSITY,
+            prescribed_displacement=clamp(mesh.boundary["x0"]), excitation_direction=(0., 0., 1.), frequency=band,
+            base_acceleration_spectral_density=[1., 1.], mode_count=1, modal_damping_ratio=3.)
+    np.testing.assert_allclose(direct.rms_displacement, result.rms_displacement, rtol=1e-10)
 
 
 # ---- R7 log-log input ----------------------------------------------------------------------------------------------
@@ -459,3 +466,23 @@ def test_r9_nonzero_support_and_text_are_refused():
     kwargs["base_acceleration_spectral_density"] = ["1 m^2/s^3", 1.]
     with pytest.raises(TypeError, match="SI numbers only"):
         solve_random_vibration_3d(mesh, **kwargs)
+
+
+# ---- size of the part (2026-12-23) -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("exponent", [-30, -20, 10])
+def test_the_size_of_the_part_does_not_change_the_response(exponent):
+    """The same cantilever 2^exponent times as large, the base acceleration density over the size (the same strains):
+    the same RMS stresses (registered 1e-9). The 1 um and 1 nm parts used to be refused with these ten modes."""
+    def solve(size):
+        mesh = box_mesh(size, .1 * size, .13 * size, 16, 2, 2)
+        return solve_random_vibration_3d(
+            mesh, youngs_modulus=YOUNG, poisson_ratio=.3, mass_density=DENSITY,
+            prescribed_displacement=clamp(mesh.boundary["x0"]), excitation_direction=(0., 0., 1.),
+            frequency=np.array([10., 1e5]) / size, base_acceleration_spectral_density=np.array([1., 1.]) / size,
+            mode_count=10, modal_damping_ratio=.02)
+
+    size = 2.0**exponent
+    a, b = solve(1.0), solve(size)
+    assert np.max(np.abs(b.rms_stress - a.rms_stress)) <= 1e-9 * np.max(a.rms_stress)
+    assert np.max(np.abs(b.rms_displacement / size - a.rms_displacement)) <= 1e-9 * np.max(a.rms_displacement)

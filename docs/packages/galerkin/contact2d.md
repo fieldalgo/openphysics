@@ -12,11 +12,17 @@ contact boundary, the contact width, the contact force, the support reactions an
 the history of the active set.
 
 ```python
+import numpy as np
 from galerkin.contact2d import (ContactPair2D, ElasticBody2D, RigidSurface2D,
                                 solve_frictionless_contact_2d)
+from galerkin.mesh import rectangle_mesh
 
-block = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3,
-                      prescribed_displacement={(node, 0): 0.0, ...})
+mesh = rectangle_mesh(0.02, 0.01, 40, 20)
+held = {(int(node), 1): 0.0 for node in mesh.boundary["bottom"]}      # (node, component): m
+held.update({(int(node), 0): 0.0 for node in mesh.boundary["left"]})
+block = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held)
+x = np.linspace(0.03, -0.01, 81)                                      # right to left: the solid side faces the block
+nodes = np.column_stack([x, 0.01 + x**2 / (2 * 0.05)])                # a cylinder of radius 50 mm over the corner
 punch = RigidSurface2D(nodes, prescribed_displacement=(0.0, -1e-4))   # polyline (M, 2) in m
 result = solve_frictionless_contact_2d([block], [ContactPair2D((0, "top"), punch)], plane="strain")
 result.contact[0].contact_pressure      # Pa at the slave nodes, compressive positive
@@ -55,8 +61,10 @@ result.contact[0].contact_force_per_depth   # N/m, the force on the slave body
   multiplier.
 - **Active set (a semismooth Newton method).** The method starts from the nodes
   whose weighted gap is not positive before deformation. It then repeats
-  `A ← {j : λ_j − c g_j > 0}` with `c = E_max / (shortest slave edge)` until the set
-  repeats. The stiffness of the free degrees of freedom is factored once; each
+  `A ← {j : λ_j − c g_j > 0}` with
+  `c = E_max / (shortest slave edge × longest contact boundary)` until the set
+  repeats. The weighted gap is in m², so this c makes the sets visited independent of
+  the unit of length. The stiffness of the free degrees of freedom is factored once; each
   iteration solves a small dense Schur system on the active multipliers.
   `ContactConvergenceError` (with the history) is raised after 50 iterations or
   when an earlier set comes back.
@@ -410,6 +418,13 @@ and the set rule are the same written formulas on both sides.
 - Coulomb admissibility, dissipation and gross slip on a block sheared step by step;
 - path dependence;
 - the refusals and the convergence error.
+
+**Size of the problem (2026-12-23).** The registered check scales every length of the sheared-block problems by a
+power of two in the same material, from 2⁻³⁰ to 2¹³ (about 1e-9 to 8192 times). The displacement over the size, the
+tractions and the states must be bit-identical; they are. Before this check c was `E_max / (shortest slave edge)`,
+which has the wrong unit for a weighted gap in m². Blocks 32 times as large or more then stopped with "active, stick
+and slip sets cycle". The same change was checked on the public calls of all 2D contact tests: at their own size, the
+59 results are bit-identical to those before it.
 
 ## Dual multipliers for friction
 

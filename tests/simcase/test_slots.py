@@ -69,6 +69,8 @@ def test_the_frozen_table_equals_its_generator():
                               "em_magnetic3d": ["em.eddy_current3d", "em.magnetostatics3d"],
                               "topology3d": ["mechanics.topology3d"],
                               "topology2d": ["mechanics.topology2d"],
+                              "cohesive2d": ["mechanics.cohesive2d"],
+                              "em.electrostatic_actuation2d": ["em.electrostatic_actuation2d"],
                               "homogenization": ["mechanics.homogenization2d", "mechanics.homogenization3d",
                                                  "thermal.homogenization2d", "thermal.homogenization3d"],
                               "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],
@@ -81,7 +83,8 @@ def test_the_frozen_table_equals_its_generator():
                                            "mechanics.poroelasticity2d"],
                               "frame3d": ["mechanics.frame3d", "mechanics.frame_buckling3d",
                                           "mechanics.frame_modes3d"],
-                              "structural_dynamics3d": ["mechanics.random_vibration3d", "mechanics.response_spectrum3d"],
+                              "structural_dynamics3d": ["mechanics.prestressed_modes3d", "mechanics.random_vibration3d",
+                                                        "mechanics.response_spectrum3d", "mechanics.rotating_modes3d"],
                               "thermoelectric3d": ["thermoelectric.steady3d", "thermoelectric.transient3d"],
                               "frame_large_displacement3d": ["mechanics.frame_large_displacement3d"],
                               "thermal.conjugate2d": ["thermal.conjugate2d"],
@@ -101,6 +104,7 @@ def test_the_frozen_table_equals_its_generator():
                               "fsi2d": ["fsi.steady2d", "fsi.transient2d"],
                               "richards2d": ["flow.richards2d"],
                               "mhd_duct2d": ["flow.mhd_duct2d"], "mhd2d": ["flow.mhd2d"],
+                              "tracing3d": ["em.charged_particles3d", "em.rays3d", "flow.particles3d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d",
                                                         "mechanics.finite_strain_plasticity3d",
                                                         "mechanics.hyperelasticity3d", "mechanics.plasticity3d"],
@@ -111,6 +115,7 @@ def test_the_frozen_table_equals_its_generator():
                                               "mechanics.modes3d", "mechanics.transient3d",
                                               "mechanics.vibroacoustic3d"],
                               "mechanics.transient_thermoelastic3d": ["mechanics.transient_thermoelastic3d"],
+                              "moisture3d": ["mechanics.hygrothermal3d", "moisture.transient3d"],
                               "piezoelectric3d": ["piezoelectric.static3d"],
                               "acoustics3d": ["acoustics.modes3d", "acoustics.pressure3d"]}
     patterns = [(e["pattern"], e.get("physics_kind") or "", e["kind"]) for e in table["slots"]]
@@ -387,3 +392,11 @@ def test_the_shape_cache_gives_the_slots_of_pattern_by_pattern_matching():
                 assert table.children(p, tree) == _uncached(table, p, tree, True), (path.name, p)
                 checked += 1
     assert checked > 10_000
+
+
+@pytest.mark.parametrize("kind", ["heat", "mechanics.prestressed_modes3d"])
+def test_a_kind_does_not_list_the_accept_that_every_entry_has(kind):
+    """The dot inside a kind's name is not a level of the document."""
+    row = {"pattern": f"physics.*{{{kind}}}.accept", "kind": "accept", "physics_kind": "any"}
+    with pytest.raises(ValueError, match="a kind does not add its own"):
+        slots._validate([row])

@@ -9,18 +9,20 @@
 
 ```python
 import galerkin
-from meshine import extrude
+from meshine import Domain, box_sides, extrude, generate, rectangle
 from galerkin.fsi3d import solve_fsi_steady_3d, fluid_boundary_force_3d
 
+d = Domain(size=0.05)                                   # 바닥에 무른 마개가 있는 0.4 m x 0.1 m 채널
+d.add_region("fluid", rectangle(0, 0, 0.4, 0.1))
+d.add_region("solid", rectangle(0.15, -0.05, 0.25, 0))
+footprint = generate(d, box_sides(0, 0.4, -0.05, 0.1))           # 바닥과 마개의 옆면이 "outer"
 mesh = galerkin.from_mesher(extrude(footprint, [0.0, 0.05]))     # 유체와 고체 영역, 태그 z0과 z1
+held, slip = (0.0, 0.0, 0.0), {"z0": (None, None, 0.0), "z1": (None, None, 0.0)}
 result = solve_fsi_steady_3d(
-    mesh, mass_density=1000.0, dynamic_viscosity=1.0,
-    prescribed_velocity={"inflow": inflow, "wall": (0.0, 0.0, 0.0), "cylinder": (0.0, 0.0, 0.0),
-                         "z0": (None, None, 0.0), "z1": (None, None, 0.0)},
-    youngs_modulus=1.4e6, poisson_ratio=0.4,
-    prescribed_displacement={"cylinder": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)})
-drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), mass_density=1000.0,
-                                        dynamic_viscosity=1.0)
+    mesh, mass_density=1000.0, dynamic_viscosity=1.0, traction={"left": (2.0, 0.0, 0.0)},     # 2 Pa가 흐름을 만듭니다
+    prescribed_velocity={"outer": held, "top": held, **slip}, youngs_modulus=1e3, poisson_ratio=0.4,
+    prescribed_displacement={"bottom": held, "outer": held, **slip})
+shear, lift, _ = fluid_boundary_force_3d(result.flow, ("interface",), mass_density=1000.0, dynamic_viscosity=1.0)
 ```
 
 ## 방정식

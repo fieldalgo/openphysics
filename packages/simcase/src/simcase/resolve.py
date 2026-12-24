@@ -27,6 +27,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -296,6 +297,7 @@ class _Walker:
         self.flat_unit = grid.unit if grid is not None and grid.error is None else None
         self.refs: list[tuple[list, Any]] = []
         self.v1_shapes: set[str] = set()
+        self.beside: dict[str, Any] = {}          # a slot's ``array_keys``, for the object that holds the array
         self.v1_parameters: list[list] = []
         self.geometry_errors = False
         #: a frame block's W-PM-ROUNDING findings, (|shift| pm, path, message), reported as one (``_frame_rounding``)
@@ -377,6 +379,9 @@ class _Walker:
             result = self.node(v, child)
             if result is not _MISSING and not (k == "accept" and result is None):
                 out[k] = result
+            if self.beside:
+                out.update(self.beside)
+                self.beside = {}
         self.requirements(path, value)
         self.defaults(path, value, out)
         return out
@@ -694,6 +699,13 @@ class _Walker:
         name = slot["quantity"]
         qo = units.quantity(name)
         authored = value
+        if slot.get("array_keys") and isinstance(value, dict):
+            for key, quantity in slot["array_keys"].items():
+                if key in value:
+                    got = self.leaf_quantity({"quantity": quantity, "forms": ["QS"]}, value[key], path + [key])
+                    if got is not None:
+                        self.beside[key] = got
+            value = {k: v for k, v in value.items() if k not in slot["array_keys"]}
         if isinstance(value, dict) and "AV" in forms and "accept" in value:
             extra = sorted(set(value) - {"value", "accept"})
             if extra:
@@ -735,7 +747,11 @@ class _Walker:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here")
                 return None
             c = units.convert(value, name, path=where)
-            self.extend(c.diagnostics, path, accept)
+            found = c.diagnostics
+            if slot.get("domain_hint"):
+                found = [replace(d, message=f"{d.message} {slot['domain_hint']}") if d.code == "E-DOMAIN" else d
+                         for d in found]
+            self.extend(found, path, accept)
             if not c.ok:
                 return None
             if isinstance(value, str) and units.normalize(value) != value:
@@ -1166,6 +1182,7 @@ def _build(result: Resolution) -> None:
     accepts = _entry_accepts(result)
     result.diagnostics.accepts = accepts
     try:
+        _needs_study(doc)
         result.kind.validate(doc)
     except CodedError as exc:
         result.diagnostics.extend(from_exception(exc))
@@ -1180,6 +1197,18 @@ def _entry_accepts(result: Resolution) -> dict:
     for name in result.tree.get("physics") or {}:
         out.update(result.accepts.get(display_path(["physics", name])) or {})
     return out
+
+
+def _needs_study(doc) -> None:
+    """Refuse a document without ``study`` whose type has no default study (the transient types): here, before the
+    kind's own checks read the key, so a new kind needs no check of its own."""
+    if "study" in doc.si:
+        return
+    from .diagnostics import DocumentError
+    kinds = sorted({p.get("type") for p in doc.si["physics"].values()})
+    raise DocumentError(f"study: {' and '.join(map(str, kinds))} has no default study; give one, "
+                        '{"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}} for a transient type or '
+                        '{"type": "single"} for a steady one', path="study", code="E-KEY-MISSING")
 
 
 def _reads_3d(kind, tree) -> bool:

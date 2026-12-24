@@ -38,7 +38,7 @@ material is refused at `materials`). `physics.<n>`:
 | `traction` | `{boundary: [x, y, z]}` in Pa, the total traction |
 | `body_force_density` | `[x, y, z]` in N/m³, constant (not scaled by the density) |
 | `volume_fraction` | required: in (0, 1), the volume-weighted mean of the filtered density every design keeps |
-| `filter_radius` | required: a length > 0 |
+| `filter_radius` | required: a length > 0; use at least two element sizes. With fewer than one other tetrahedron within it on average, the filter is all but absent and the run warns (`W-FILTER-RADIUS`). Halving the element changed the compliance by 19 to 45 % whatever the radius, so no limit could be measured; one neighbour was chosen afterwards |
 | `penalization_exponent` | p ≥ 1, default 3 |
 | `minimum_stiffness_ratio` | default 1e-9 |
 | `move_limit` | default 0.2; at or below `relative_tolerance` it is refused, because every update would count as converged |

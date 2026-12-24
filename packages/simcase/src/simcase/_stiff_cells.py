@@ -15,21 +15,25 @@ NEARLY_INCOMPRESSIBLE, LEAST_RATIO_THERE = 0.45, 0.95
 
 
 def thermal_stress(inputs, temperature):
-    """The stress E alpha dT (Pa) of a held body, the scale of ``FREE_EXPANSION``."""
+    """The stress E alpha dT (Pa) of a held body, the scale of ``FREE_EXPANSION``; 0 with an elasticity tensor, which ``note``
+    does not judge."""
+    if "elasticity_tensor" in inputs:
+        return 0.0
     largest = lambda v: max(abs(float(x)) for x in (v.values() if isinstance(v, dict) else (v,)))     # noqa: E731
     change = np.abs(np.asarray(temperature, dtype=float) - float(inputs["stress_free_temperature"])).max()
     return largest(inputs["youngs_modulus"])*largest(inputs["linear_expansion_coefficient"])*float(change)
 
 
 def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) -> None:
-    """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already.
+    """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already or the
+    solver took an elasticity tensor (an orthotropic material): the estimate is of isotropic ones.
 
     solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error;
     scale: a stress of which ``FREE_EXPANSION`` counts as none."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
     from . import _small_strain
-    if any(d.code == CODE for d in doc.diagnostics):
+    if "elasticity_tensor" in inputs or any(d.code == CODE for d in doc.diagnostics):
         return
     bodies = [b for b in linear_cell_stiffness(mesh, stress=solved.stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
                                                poisson_ratio=inputs["poisson_ratio"], displacement=solved.displacement)
@@ -43,7 +47,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     others = "" if len(bodies) == 1 else f" ({len(bodies)} separate bodies are; this is the worst)"
     wrong = (f"Deflections come out {short} too small, or the reactions to a prescribed displacement too large in the "
              "same proportion") if scale == 0 else (
-             f"The elastic energy of the thermal stress is {short} off, and a bending comes out too small")
+             f"The elastic energy of the thermal stress is {short} off, and a bending can come out wrong in either direction")
     said = (f"the stress jumps between neighbouring linear {cells} are large{others}: they are too stiff for this load. {wrong}. "
             f"Use {instead}, or a smaller element size, at least 8 cells through a wall that bends")
     if mild:

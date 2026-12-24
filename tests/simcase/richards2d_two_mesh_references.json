@@ -1,0 +1,164 @@
+{
+ "format": "openphysics.simcase-richards2d-two-mesh-references/1",
+ "registration": "written before the code",
+ "writer": "tests/simcase/richards2d_two_mesh_cases.reference, one thread",
+ "development": {
+  "S1 5": {
+   "error": 0.5152192678648312,
+   "warned": true,
+   "judged": true
+  },
+  "S1 10": {
+   "error": 0.378744332618546,
+   "warned": true,
+   "judged": true
+  },
+  "S1 20": {
+   "error": 0.23523884936437847,
+   "warned": true,
+   "judged": true
+  },
+  "S1 40": {
+   "error": 0.12376460054320038,
+   "warned": true,
+   "judged": true
+  },
+  "S2 5": {
+   "error": 0.07707387086495236,
+   "warned": true,
+   "judged": true
+  },
+  "S2 10": {
+   "error": 0.018947961233154002,
+   "warned": false,
+   "judged": true
+  },
+  "S2 20": {
+   "error": 0.004969080872904102,
+   "warned": false,
+   "judged": true
+  },
+  "S2 40": {
+   "error": 0.0012836062080651136,
+   "warned": false,
+   "judged": true
+  },
+  "S3 5": {
+   "error": 0.02067378162313013,
+   "warned": false,
+   "judged": true
+  },
+  "S3 10": {
+   "error": 0.005991964721829927,
+   "warned": false,
+   "judged": true
+  },
+  "S3 20": {
+   "error": 0.001777273528233287,
+   "warned": false,
+   "judged": true
+  },
+  "S3 40": {
+   "error": 0.000577007183258977,
+   "warned": false,
+   "judged": true
+  },
+  "S4 0.2": {
+   "error": 0.22980973896262283,
+   "warned": true,
+   "judged": true
+  },
+  "S4 0.1": {
+   "error": 0.1866591957770129,
+   "warned": true,
+   "judged": true
+  },
+  "S4 0.05": {
+   "error": 0.08247227659440177,
+   "warned": true,
+   "judged": true
+  },
+  "S5 0.2": {
+   "error": 0.0474272823461959,
+   "warned": false,
+   "judged": true
+  },
+  "S5 0.1": {
+   "error": 0.023239435465541185,
+   "warned": false,
+   "judged": true
+  },
+  "S5 0.05": {
+   "error": 0.02990777805633101,
+   "warned": false,
+   "judged": true
+  },
+  "S6 5": {
+   "error": 4.1995250272352695e-11,
+   "warned": false,
+   "judged": false
+  },
+  "S6 10": {
+   "error": 7.540942773363562e-12,
+   "warned": false,
+   "judged": false
+  },
+  "S6 20": {
+   "error": 6.461807859244345e-11,
+   "warned": false,
+   "judged": false
+  },
+  "S6 40": {
+   "error": 4.784598173444697e-10,
+   "warned": false,
+   "judged": false
+  },
+  "S7 0.2": {
+   "error": 0.009751066769300147,
+   "warned": false,
+   "judged": true
+  },
+  "S7 0.1": {
+   "error": 0.0048586787780052435,
+   "warned": false,
+   "judged": true
+  },
+  "S7 0.05": {
+   "error": 0.0023231863761575505,
+   "warned": false,
+   "judged": true
+  }
+ },
+ "held_out": {
+  "H1": {
+   "error": 0.006764826742916941,
+   "warned": false,
+   "judged": true
+  },
+  "H2": {
+   "error": 0.003994486238318734,
+   "warned": false,
+   "judged": true
+  },
+  "H3": {
+   "error": 4.796163466380456e-14,
+   "warned": false,
+   "judged": false
+  },
+  "H4": {
+   "reference_refused": "physics.col: the refined reference has no converged steady state",
+   "warned": true,
+   "judged": true
+  },
+  "H5": {
+   "error": 0.04986394498915873,
+   "warned": false,
+   "judged": true
+  },
+  "H6": {
+   "error": 0.005345802260653664,
+   "warned": false,
+   "judged": true
+  }
+ }
+}

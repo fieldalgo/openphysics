@@ -11,11 +11,22 @@
 길이, 소산 에너지·외부 일·변형 에너지를 돌려줍니다.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.cohesive_zone2d import (CohesiveLaw2D, solve_cohesive_zone_2d,
                                       split_mesh_at_interface)
 
+base = rectangle_mesh(30e-3, 4e-3, 60, 8)                  # y = 2 mm에서 붙은 두께 2 mm 팔 두 개
+left, middle = base.boundary_edges["left"], 2e-3
+edges = {**base.boundary_edges, "top_end": left[base.nodes[left, 1].mean(axis=1) > middle],
+         "bottom_end": left[base.nodes[left, 1].mean(axis=1) < middle]}
+above = base.nodes[base.triangles].mean(axis=1)[:, 1] > middle
+two_region_mesh = Mesh(base.nodes, base.triangles, base.boundary, edges, above.astype(int), ["lower", "upper"])
+
 mesh, interface = split_mesh_at_interface(two_region_mesh, lower_region="lower",
                                           upper_region="upper")
+precrack = (mesh.nodes[interface.lower_edges].mean(axis=1)[:, 0] < 10e-3).astype(float)   # 처음 10 mm는 벌어져 있음
+steps = np.concatenate([[0.02e-3, 0.04e-3], np.arange(0.05e-3, 0.3e-3, 0.01e-3)])         # m, 끝의 벌어짐
 law = CohesiveLaw2D(cohesive_stiffness=1e16, cohesive_normal_strength=30e6,
                     cohesive_shear_strength=42.4e6, mode_i_fracture_energy=300.0,
                     mode_ii_fracture_energy=600.0, mixed_mode_exponent=2.0)
@@ -120,7 +131,7 @@ Mater. 38 (2006) 1072)의 꼴로 쓰면
 | `load_point_displacement` | (S,) | m | f · u, P의 일 공액 |
 | `damage` | (S, E, 2) | 1 | 각 요소 두 끝점의 손상 |
 | `mean_damage` | (S, E) | 1 | 그 평균, 요소의 손상 |
-| `delaminated_length` | (S,) | m | 손상 1인 계면 길이(초기 손상 포함) |
+| `delaminated_length` | (S,) | m | 손상이 1인 계면 길이의 합(초기 손상 포함). 균열 끝의 위치가 아니며, 그 앞의 과정대는 들어가지 않음 |
 | `process_zone_length` | (S,) | m | 0 < 손상 < 1인 계면 길이 |
 | `dissipated_energy_per_depth` | (S,) | J/m | 각 점의 하중 경로를 따른 ∫ (K λ²/2) dd: 그 점의 손상이 마지막으로 자란 때와 하위 단계 끝의 모드 혼합비로 각각 정확히 적분한 값의 평균 |
 | `external_work_per_depth` | (S,) | J/m | 모든 하위 단계에 걸친 사다리꼴 ∫ P d(f · u) |
@@ -283,8 +294,21 @@ D3에 남은 차이는 응집 영역당 요소 15개에서 전파 곡선이 톱�
 
 τ의 최소 몫은 거의 영향이 없습니다. 위 팔 실행에서 0.03, 0.1, 0.3은 적은 모든 자리까지 같은 결과를 냅니다.
 
-이제 외부 일에서 변형 에너지와 소산 에너지를 뺀 값을 마지막 소산 에너지의 10 % 넘게 움직이는 하중 단계가 있으면
-`RuntimeWarning`이 그 단계를 알려 줍니다(`WORK_BALANCE_WARNING`). 등록한 DCB(n_t = 4, 8)와 ENF(n_t = 4, 8) 실행에서는 어느 단계도 0.014 % 넘게 움직이지 않고, 큰 재하중 한 단계가 있는 실행에서는 최대 8.2 %이며 그때도 힘과 손상은 맞습니다. 위의 단계는 56 %를 움직였습니다.
+이제 외부 일에서 변형 에너지와 소산 에너지를 뺀 값을 그 단계까지 소산한 에너지의 10 %(`WORK_BALANCE_WARNING`), 그리고 지금까지 가장 큰 외부 일의 5 %(`WORK_BALANCE_WORK_SHARE`)를 모두 넘게 움직이는 하중 단계가 있으면
+`RuntimeWarning`이 그 단계를 알려 줍니다. 등록한 DCB(n_t = 4, 8)와 ENF(n_t = 4, 8) 실행에서는 어느 단계도 마지막 소산 에너지의 0.014 % 넘게 움직이지 않고, 큰 재하중 한 단계가 있는 실행에서는 최대 8.2 %이며 그때도 힘과 손상은 맞습니다. 위의 단계는 56 %를 움직였습니다.
+
+둘째 조건은 2026-12-23에 더했습니다. 첫 단계에서 이미 계면이 손상되면, 단계가 아무리 작아도 그 단계의 소산만큼 균형이 움직입니다. 원점에서 시작한 사다리꼴 일이 변형 에너지와 같기 때문입니다. 힘과 손상은 맞습니다. 배포 DCB 문서를 한 단계에 0.03, 0.05, 0.1 mm까지 연 경로는 외부 일의 1.8, 2.6, 4.97 %를 움직이며 이제 경고하지 않습니다. 한 단계에 0.4 mm(73 %)와 0.2, 0.4 mm 두 단계(5.3 %)는 경고합니다. 첫 단계가 원인이면 탄성에 머무는 단계로 시작하라고 알려 줍니다.
+
+첫 조건은 2026-12-23 중에 고치기 전까지 마지막 소산 에너지와 비교했습니다. 그래서 경로를 늘리면 경고가 사라질 수 있었습니다. 그 문서를 0.2, 0.3, 0.36 mm까지 풀면 첫 단계를 경고했지만 0.2에서 0.5 mm까지 열 단계로 풀면 경고하지 않았습니다. 이제 둘 다 경고합니다.
+
+**에너지 균형은 다른 평형 가지로 옮긴 것을 못 잡습니다.** 한 단계가 다른 가지에서 끝날 수 있고, 그 가지에서도 에너지는 맞습니다. 30 mm DCB(n_t = 2)의 두 팔을 같은 방향으로 위 0.7, 아래 0.3의 비로 당기고 하중점 변위로 제어하면, 770 µm까지 가는 마지막 단계에서 다음과 같습니다.
+
+| 단계 | 770 µm의 힘 | 박리 길이 | 가장 큰 불균형(외부 일 대비) | 경고 |
+|---|---|---|---|---|
+| 10 µm | 20 055 N/m | 21.5 mm(그 단계에서 11.5 mm 늘어남) | 0.07 % | 없음 |
+| 5, 2.5, 1, 0.5 µm | 35 624 N/m | 10.5 mm | ≤ 0.01 % | 없음 |
+
+걸음을 줄여 푼 결과와 힘과 손상을 비교하십시오. 박리 길이가 한 단계에 크게 뛰는 곳에서 특히 그렇습니다. 경고가 없다는 것은 경로를 제대로 따라갔다는 증거가 아닙니다.
 
 ## 한계
 
@@ -294,6 +318,9 @@ D3에 남은 차이는 응집 영역당 요소 15개에서 전파 곡선이 톱�
 - P1 삼각형은 굽힘에서 뻣뻣합니다. 2 mm 팔을 두께 방향 요소 4개로 나누면 DCB 컴플라이언스가 외삽
   연속체보다 19 % 작으므로 보 이론 정확도에는 고운 메시가 필요합니다. 응집 영역은 계면 요소 여러
   개로 풀어야 합니다(연구는 추정 응집 영역 길이당 7.6–43개).
+- 견인이 최댓값에서 0으로 떨어지는 연화 영역에 계면 요소가 2개보다 적으면, 단계가 `CohesiveConvergenceError`로 멈추거나 드물게 다른 평형의
+  답을 낼 수 있습니다. 그런 메시의 실행 124개 가운데 16개가 멈추었고, 하나는 27 % 틀린 하중을 돌려주었습니다. 이를 알리는 경고는
+  없습니다. 결과는 프로세서에 따라서도 다를 수 있습니다. 하중 단계를 줄이면 나아지지 않고 멈추는 일이 오히려 늘었습니다. 계면 요소를 더 작게 하세요.
 - 절점끼리 맞는 곧은 계면 모서리; 호출 하나에 계면 하나(서로 떨어진 계면 구간 여럿을 그 안에
   나열할 수는 있음).
 - 점성 정규화, 속도 효과, 닫힌 균열 면의 마찰, 열·습기 하중, 피로는 없습니다.

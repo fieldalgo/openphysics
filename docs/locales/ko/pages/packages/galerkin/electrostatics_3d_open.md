@@ -9,6 +9,27 @@
 나오지만, 개방 해석에는 이산화 오차만 남습니다.
 
 ```python
+import numpy as np
+from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
+from galerkin.mesh3d import Mesh3D, box_mesh, tag_faces_by_node_sets
+
+cube = box_mesh(2.0, 2.0, 2.0, 12, 12, 12)                 # 반지름 1 m 공으로 누름
+corner = cube.nodes - 1.0
+size = np.abs(corner).max(axis=1)
+nodes = corner * (size / np.maximum(np.linalg.norm(corner, axis=1), 1e-300))[:, None]
+outside = size[cube.tets].min(axis=1) > 0.4                # 반지름 0.5 m 도체를 비움
+used, tets = np.unique(cube.tets[outside], return_inverse=True)
+nodes, size = nodes[used], size[used]
+bare = Mesh3D(nodes, tets.reshape(-1, 4))
+sphere, shell = np.flatnonzero(size < 0.6), np.flatnonzero(size > 0.99)
+mesh = Mesh3D(nodes, bare.tets, tagged_faces=tag_faces_by_node_sets(bare, {"ball": sphere, "outer": shell}))
+C = capacitance_matrix_3d_open(mesh, relative_permittivity=1.0, conductors={"ball": sphere},
+                               open_boundary="outer")
+```
+
+인자:
+
+```text
 from galerkin.electrostatics3d_open import (solve_electrostatics_3d_open, capacitance_matrix_3d_open,
                                             kelvin_image_mesh)
 
