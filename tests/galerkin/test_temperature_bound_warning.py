@@ -359,3 +359,53 @@ def test_injection_6_a_changed_field_is_caught_by_b3(monkeypatch):
         a = thermal.solve_steady_heat_outward(m, **kw)
     b = thermal.solve_steady_heat_outward.__wrapped__(m, **kw)
     assert not np.array_equal(a.temperature, b.temperature)
+
+
+def _copper_cube(n, end):
+    # A copper-like cube cooled on every side until it has reached its ambient: no heat flows at the last time.
+    m = box_mesh(L, L, L, n, n, n)
+    convection = {t: (12.3, 293.15) for t in ("x0", "x1", "y0", "y1", "z0", "z1")}
+    return run(lambda: solve_transient_heat_3d(m, thermal_conductivity=70.0, volumetric_heat_capacity=2.1e6,
+                                               time=np.linspace(0.0, end, 31),
+                                               initial_temperature=np.full(m.num_nodes, 343.15),
+                                               convection=convection))
+
+
+@pytest.mark.parametrize("n, end", [(5, 3e5), (5, 5e5), (6, 5e5)])
+def test_w3_is_not_judged_on_a_face_at_its_ambient(n, end):
+    # Review finding (added after the run): these faces end within 1e-12 K of the ambient and W3 fired on rounding.
+    result, found = _copper_cube(n, end)
+    record = result.temperature_bounds
+    assert "heat" not in kinds(found)
+    assert all(v["E"] is None and "ambient" in v["reason"] for v in record["bending"].values())
+
+
+@pytest.mark.parametrize("n, end", [(4, 5e5), (6, 2e5)])
+def test_injection_1_no_tolerance_is_caught_where_rounding_falls_below_the_ambient(monkeypatch, n, end):
+    # Injection 1 with a case of real rounding (added after the run): the cooled cube ends some 1e-12 K below its
+    # ambient. The shipped tolerance stays silent there; a zero tolerance gives a bound warning.
+    result, found = _copper_cube(n, end)
+    assert float(np.min(np.asarray(result.temperature))) < 293.15 and "bounds" not in kinds(found)
+    monkeypatch.setattr(tb, "RANGE_TOLERANCE", 0.0)
+    monkeypatch.setattr(tb, "MAGNITUDE_TOLERANCE", 0.0)
+    _, found = _copper_cube(n, end)
+    assert "bounds" in kinds(found)
+
+
+def test_solves_in_parallel_threads_each_carry_their_record():
+    # Review finding: the nesting depth was one number for the process, so a solve ending while another ran was
+    # taken for an inner call and lost its record.
+    from concurrent.futures import ThreadPoolExecutor
+    n = 30
+    m = rectangle_mesh(L, L, n, n)
+    held = {int(i): TD for i in m.boundary["left"]}
+
+    def solve(_):
+        return solve_steady_heat(m, thermal_conductivity=1.0, prescribed_temperature=held,
+                                 convection={"top": (7.0 * n / L, TA)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", galerkin.TemperatureBoundWarning)
+        with ThreadPoolExecutor(12) as pool:
+            results = list(pool.map(solve, range(12)))
+    assert all(r.temperature_bounds is not None and r.temperature_bounds["applied"] for r in results)
+    assert len({r.temperature_bounds["warnings"] for r in results}) == 1
