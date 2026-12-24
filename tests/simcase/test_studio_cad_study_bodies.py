@@ -921,3 +921,24 @@ def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(nat
     assert once["time_s"] < listed["time_s"] <= plain["time_s"]
     assert listed["coupling"]["time_worst_s"] <= plain["coupling"]["time_worst_s"]
     assert listed["solved_tetrahedra"] < listed["tetrahedra"] == plain["tetrahedra"]
+
+
+def test_a_coupled_study_with_air_left_out_checks_the_capacity_on_the_listed_bodies_only(native, built, coupled):
+    """The plate and the cube in a box of air, the coupled study listing the plate: the air has no thermal expansion
+    or Young's modulus, and the capacity at constant strain is checked on the listed bodies alone (section 18.4), so
+    the study runs; the plate on its rollers, all three bodies heated at their own rho c, rises with the air."""
+    doc, plate, _ = _plate_on_rollers(1, "pressure")
+    rollers = [c for c in doc["conditions"] if c["kind"] == "symmetry"]
+    air = next(m for m in doc["materials"] if m["id"] == "mat91")
+    sources = {"mat90": RHO_C, "mat91": air["density"] * air["specific_heat"]}
+    doc = dict(doc, conditions=rollers,
+               bodies=[dict(b, heat_source_density=sources[b["material"]]) for b in doc["bodies"]],
+               studies=[HEATED, dict(_coupled_study(), bodies=["body3"])])
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    assert "refusal" not in checked, checked
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    heat = record["record"]["values"]["heat"]
+    times = np.array(heat["times_s"])
+    for b in ("body3", "body6", "body51"):
+        assert np.abs(np.array(heat["bodies"][b]["maximum_k"]) - (300.0 + times)).max() <= 1e-9
