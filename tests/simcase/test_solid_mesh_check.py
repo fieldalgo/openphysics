@@ -160,6 +160,7 @@ SECTORS = {("stress", "steel"): documents.E_STEEL, ("stress", "soft"): documents
 #: what the registered documents got: two that should be "unbounded" are at the right line, but their peak grew too little
 LATE = {"L prism, thin", "clamped bar"}
 STIFF = {"L prism", "L prism, thin", "clamped bar"}
+ROUND = {"spherical cavity", "cylindrical hole"}                      # the coarse mesh loses over 2 % of the round hole
 
 
 def same_lines(found, wanted, field):
@@ -182,8 +183,9 @@ def test_g6_g16_documents(name):
     assert q["rule"] in (("at_point",) if name in LATE else rules)                       # G6: 8 of 10, registered 10 of 10
     assert ("Do not refine" in e["statement"]) == (q["rule"] == "unbounded")
     codes = [w["code"] for w in result.summary()["diagnostics"] if w["code"].startswith("W-")]
+    lost = ["W-CURVED-VOLUME"] if name in ROUND else []
     stiff = ["W-P1-LOCKING"] if name in STIFF else []                                    # bending on linear tetrahedra
-    assert codes == stiff + {"unbounded": ["W-PEAK-UNBOUNDED"], "at_point": [], "elsewhere": ["W-MESH-CHANGE"]}[q["rule"]]
+    assert codes == lost + stiff + {"unbounded": ["W-PEAK-UNBOUNDED"], "at_point": [], "elsewhere": ["W-MESH-CHANGE"]}[q["rule"]]
     assert ("a finer mesh there helps" in e["statement"]) == (q["rule"] == "elsewhere")
     assert e["verdict"] == "not_judged" and "In 3D this change is not judged" in e["statement"]
 
