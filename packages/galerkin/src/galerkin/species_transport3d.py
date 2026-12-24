@@ -29,6 +29,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 import inspect
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
@@ -40,8 +41,23 @@ from ._public import ResultSurface
 from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 
-__all__ = ["SpeciesTransport3DResult", "TransientSpeciesTransport3DResult", "solve_species_transport_3d",
-           "MAX_DIRECT_UNKNOWNS"]
+__all__ = ["InflowFluxPecletWarning", "SpeciesTransport3DResult", "TransientSpeciesTransport3DResult",
+           "solve_species_transport_3d", "MAX_DIRECT_UNKNOWNS", "INFLOW_FLUX_PECLET_LIMIT"]
+
+
+class InflowFluxPecletWarning(core.InflowWithoutInletValueWarning):
+    """A face where the velocity enters gives some species neither a prescribed concentration nor a mass transfer,
+    and the cell Peclet number of the tetrahedra on it is above ``INFLOW_FLUX_PECLET_LIMIT``: a diffusive flux (or no
+    condition) there is not coercive in the advective form, and the solution can be wrong by its own size (S3c of the
+    validation: L2 errors 0.73 and 1.59 at cell Peclet numbers 4 and 10)."""
+
+
+#: the cell Peclet number u h / (2 D_u) of the tetrahedra on an inflow face without an inlet value above which
+#: solve_species_transport_3d warns with InflowFluxPecletWarning. In the advective form the inflow face adds
+#: -1/2 int |u.n| c^2 to the energy; on the face's elements diffusion gives about D c^2 / h per unit area, and the face
+#: term |u.n| c^2, so the ratio is 2 Pe and the face term wins above Pe of about 1. Measured on S3c's case (one species,
+#: D0, fluxes on every face, n = 4 and 8): order 1.98 at Pe 0.5 and 0.25, 1.81 at 2 and 1.0, 1.14 at 4 and 2.
+INFLOW_FLUX_PECLET_LIMIT = 1.0
 
 #: the largest system (nodes times species) that ``linear_solver="auto"`` solves by sparse LU (registration
 #: amendment 1, item 10: set from the reviewer's measurements, 7e7 nonzeros of the factors and 47 s at 59,000 nodes)
@@ -578,6 +594,10 @@ class _Problem:
 
     def _owner_centroids(self, faces):
         """The centroid of the tetrahedron that holds each face."""
+        return self.geo.centroids[self.owners(faces)]
+
+    def owners(self, faces):
+        """The tetrahedron that holds each face."""
         if not hasattr(self, "_tet_face_keys"):
             local = np.sort(self.geo.tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
             keys = _keys(local, self.N)
@@ -587,7 +607,7 @@ class _Problem:
         where = np.minimum(np.searchsorted(self._tet_face_keys, key), len(self._tet_face_keys) - 1)
         if not np.array_equal(self._tet_face_keys[where], key):
             raise ValueError("a tagged face is not a face of the mesh's tetrahedra")
-        return self.geo.centroids[self._tet_face_order[where] // 4]
+        return self._tet_face_order[where] // 4
 
     def _geometry(self, faces):
         p = self.mesh.nodes[faces]                                        # (F, 3, 3)
@@ -645,6 +665,41 @@ class _Problem:
 
     def boundary_velocity(self, faces, pts, time):
         return self.velocity.on_faces(faces, pts, time, self.face_trace)
+
+    def element_peclet(self, time):
+        """The cell Peclet number u_K h_K / (2 D_u) of every species and tetrahedron (S, T), as SUPG's tau has it."""
+        _, ucen, _ = self.velocity.at(time)
+        speed = np.linalg.norm(ucen, axis=1)
+        length = p1.streamline_length(self.geo.gradients, ucen)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            unit = np.where(speed[:, None] > 0, ucen / np.where(speed > 0, speed, 1.0)[:, None], 0.0)
+        out = np.zeros((self.S, self.T))
+        for i in range(self.S):
+            du = np.where(speed > 0, _einsum("ti,tij,tj->t", unit, self.tensor[i], unit), self.tensor[i][:, 0, 0])
+            out[i] = p1.supg_tau(speed, length, du, 0.0)[1]
+        return out
+
+    def inflow_flux_peclet(self, time):
+        """``{tag: {species: largest cell Peclet number}}`` of the tetrahedra on the faces of ``natural_inflow`` where
+        the velocity enters, for the species without an inlet value there."""
+        missing = self.natural_inflow(time)
+        if not missing:
+            return {}
+        pe = self.element_peclet(time)
+        top = 0.0
+        speeds = {}
+        for tag in missing:
+            faces, pts, _shape, _wq, normal = self.own_face_geo(tag)
+            u = self.boundary_velocity(faces, pts, time)
+            speeds[tag] = (faces, _einsum("fqi,fi->fq", u, normal))
+            top = max(top, float(np.abs(u).max(initial=0.0)))
+        out = {}
+        for tag, names in missing.items():
+            faces, un = speeds[tag]
+            entering = np.any(un < -1e-12 * top, axis=1)
+            owners = self.owners(faces[entering])
+            out[tag] = {n: float(pe[self.names.index(n), owners].max(initial=0.0)) for n in names}
+        return out
 
     def natural_inflow(self, time):
         """``{tag: [species]}`` of the tagged faces where the velocity enters (u . n < 0 at a face quadrature point,
@@ -968,6 +1023,17 @@ def solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocit
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature, prescribed_concentration,
                       inward_species_flux, mass_transfer, surface_reactions, species_source_density, stabilization,
                       time is not None, linear_solver)
+    start = 0.0 if time is None else float(np.asarray(time, dtype=float).ravel()[0])
+    above = {tag: {n: v for n, v in per.items() if v > INFLOW_FLUX_PECLET_LIMIT}
+             for tag, per in problem.inflow_flux_peclet(start).items()}
+    above = {tag: per for tag, per in above.items() if per}
+    if above:
+        warnings.warn("cell Peclet numbers above " + f"{INFLOW_FLUX_PECLET_LIMIT:g}" + " on inflow faces without an inlet "
+                      "value: " + "; ".join(f"{tag!r} (" + ", ".join(f"{n} {v:.3g}" for n, v in sorted(per.items())) + ")"
+                                            for tag, per in sorted(above.items()))
+                      + ". A diffusive flux, or none, at an inflow face is not coercive in the advective form; the "
+                        "solution can be wrong by its own size. Prescribe the concentration there, or a mass transfer "
+                        "with k_m = u.n", InflowFluxPecletWarning, stacklevel=2)
     return core.solve(problem, time=time, time_stepping=time_stepping, relative_tolerance=relative_tolerance,
                       concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                       state=_state, transient_result=TransientSpeciesTransport3DResult,
