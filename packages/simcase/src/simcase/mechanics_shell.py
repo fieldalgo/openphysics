@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_laminate, views
+from . import _plate_mesh_check, mechanics_laminate, views
 from .diagnostics import Diagnostic, DocumentError
 from .registry import PhysicsKind, register
 
@@ -57,7 +57,7 @@ SEAM_ROUNDING = 5e-12
 #: with ``"closed": true`` ymin and ymax may be rounded: each within this part of pi R of -pi R and pi R
 CLOSED_TOLERANCE = 1e-2
 ENTRY_KEYS = {
-    PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
+    PLATE: frozenset({"type", "accept", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
                       "laminate", "failure", "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
                       "temperature_gradient"}),
     SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
@@ -125,6 +125,7 @@ def _slots(kind):
     if kind == PLATE:
         out += [q("point_forces[].force", "force", required=True),
                 obj("supports", required=True),
+                {"pattern": f"{p}.accept", "kind": "accept"},
                 {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(PLATE_SUPPORTS)},
                 obj("membrane_supports"),
                 {"pattern": f"{p}.membrane_supports.*", "kind": "enum", "values": list(MEMBRANE_SUPPORTS)},
@@ -644,10 +645,19 @@ def run_shell(doc, verbose=True):
         raise DocumentError(f"{path}: the {kind} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
     failure = None
+    t_solve = time.perf_counter() - t0
+    if kind == PLATE:
+        def again(other):
+            other_mesh = build_mesh(other)
+            name_, kw_ = solver_inputs(other, other_mesh)
+            return other_mesh, _engine(name_)(other_mesh, **kw_), kw_
+
+        _plate_mesh_check.after_solve(doc, mesh, solved, kw, again, MAX_TRIANGLES)
+    t0 = time.perf_counter()
     if "failure" in p:
         failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
-    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
+    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve + time.perf_counter() - t0}, failure)
     if result.imbalance() > FORCE_BALANCE_LIMIT:
         doc.diagnostics.append(Diagnostic(
             "W-FORCE-BALANCE", path, f"the supports' force and the loads differ by {result.imbalance():.3g} of their size, more "
@@ -659,7 +669,8 @@ def run_shell(doc, verbose=True):
     if failure is not None:
         printed += failure.lines()
     else:                                               # with failure every warning is printed below
-        printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics if d.code == "W-FORCE-BALANCE"]
+        printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics
+                    if d.code in ("W-FORCE-BALANCE", _plate_mesh_check.CODE)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:

@@ -307,7 +307,7 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
 documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckling3d`, `W-MESH-ASPECT` and
-`W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids,
+`W-CELL-MEAN-STRESS` of hexahedral grids, `W-PLATE-MESH` of the plate documents, `W-JOINT-OPENS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids,
 `W-MODES-INCOMPLETE` of `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of
 `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and
 `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`), `W-LOAD-ON-SUPPORT` of

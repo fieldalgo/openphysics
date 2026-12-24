@@ -60,6 +60,7 @@ roof.summary()["strain_energy"]
 | `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
 | `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |
+| `accept` | plate | `{"W-PLATE-MESH": "reason"}`: acknowledges [the mesh warning](#is-the-mesh-fine-enough) |
 | `supports` | plate, required | `{side: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
 | `membrane_supports` | plate, layers only | `{side: "fixed" \| "normal" \| "tangential"}`: the in-plane displacement |
 | `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}`; the last two take `"closed": true` (below) |
@@ -137,6 +138,31 @@ values was computed (2026-12-23). Relative errors for 8, 16, 32 and 64 cells alo
 | T3 clamped [45/−45], uniform pressure, deflection | stored scikit-fem values | 4.9e-2, 1.5e-2, 4.2e-3, 1.1e-3 | 5.7e-2, 2.0e-2, 5.9e-3, 1.6e-3 |
 | T3, in-plane displacement | same | 5.7e-2, 1.2e-2, 3.0e-3, 7.6e-4 | 1.1e-1, 1.5e-2, 3.2e-3, 7.8e-4 |
 | T4 simply supported, a point force at (1/4, 1/4) or (3/4, 1/4) | each other's mirror image | 3.4e-2, 9.7e-3, 2.6e-3, 6.5e-4 | ≤ 5e-14 |
+
+## Is the mesh fine enough?
+
+A plate's answer is too soft on a coarse mesh, and most of all on cells that are much longer than wide: a strip whose cells were
+14 times as long as wide came out 41 % too flexible. `mechanics.plate2d` and the plate types of
+[modes and buckling](mechanics_shell_modes.md) estimate that error from the solution, without solving again, and warn `W-PLATE-MESH`
+when it is above 3 % of the deflection or the moments, or 2.5 % of a frequency or load factor. The message says how far off which
+value is and gives a
+`mesh.subdivision_count` that is enough; finding that count solves finer meshes, only when there is something to warn about.
+Results do not change, `--strict` stops at the warning and `accept` lets it through.
+
+- **What is estimated:** the element takes the shear strain from the rotation's edge averages and the deflection as linear on a
+  triangle; what these two leave out, times the shear force and the load, is the error of the load's work. A further term is the layer
+  along free edges of a thick plate that the mesh does not resolve. For the largest deflection the check adds how far its peak lies
+  between the vertices, and for the moments what their values at the centroids lose.
+- **What it stands for:** the largest deflection, and the bending moments over the whole plate (the root of the integral of their
+  squares). It says nothing about the peak moment at a corner
+  or under a point force, which grows with every finer mesh, or about large deflections.
+- **How well it does:** on random plates that were not used to choose the rule, all 188 whose answer was more than 5 % off were warned about, and none of the 171 that
+  were within 1 %. Without a warning the largest error left was 3.4 % (static), 2.5 % (frequencies) and 2.3 % (load factors). The advised
+  count gave values within 2 % and no further warning for all but one of 243 plates, whose deflection was 2.2 % off; in an earlier set one
+  plate, its peak beside the thin layer of a free edge, was left 3.3 % off. A thicker plate with free edges deserves a second look with a finer mesh.
+- **Shells are not checked.** On a flat shell the estimate works as on a plate, but on a curved one the error comes from the flat
+  facets and from edge layers, which it does not see: of 40 curved shells that were more than 5 % off it missed 27. A coarse mesh on a
+  curved shell can be far off without a word; solve it again with twice the `subdivision_count` and compare.
 
 ## Results
 

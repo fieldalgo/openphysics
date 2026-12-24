@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_shell as shell, prestress_notes
+from . import _plate_mesh_check, mechanics_shell as shell, prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -41,8 +41,8 @@ SECTION = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction_fac
 PLATE_KEYS = ("type", *SECTION, "supports", "membrane_supports", "mode_count")
 SHELL_KEYS = ("type", *SECTION, "surface", "material_axis", "held", "mode_count")
 SHELL_LOADS = ("gauge_pressure", "traction", "point_forces", "line_force_density")
-ENTRY_KEYS = {PLATE_MODES: frozenset({*PLATE_KEYS, "mass_density"}),
-              PLATE_BUCKLING: frozenset({*PLATE_KEYS, "membrane_force_per_width"}),
+ENTRY_KEYS = {PLATE_MODES: frozenset({*PLATE_KEYS, "mass_density", "accept"}),
+              PLATE_BUCKLING: frozenset({*PLATE_KEYS, "membrane_force_per_width", "accept"}),
               SHELL_MODES: frozenset({*SHELL_KEYS, "mass_density"}),
               SHELL_BUCKLING: frozenset({*SHELL_KEYS, *SHELL_LOADS, "pressure_load", "prestress_held", "accept"})}
 #: result array -> (registry quantity or None for a structural array, location, components)
@@ -122,10 +122,11 @@ def _slots(kind):
                 slot("pressure_load", kind="enum", values=["fixed_direction"]),
                 slot("prestress_held", kind="structural", forms=["OBJECT"]),
                 slot("prestress_held.*", kind="structural", forms=["LIST"]),
-                slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"]),
-                slot("accept", kind="accept")]
+                slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"])]
         out += refused(f"{kind} solves the membrane force from the loads; {PLATE_BUCKLING} takes it",
                        "membrane_force_per_width")
+    if kind == SHELL_BUCKLING:
+        out.append(slot("accept", kind="accept"))
     if kind in PLATES:
         out += refused(f"{kind} takes a plate in its rectangle with supports (and membrane_supports); this key belongs "
                        f"to {SHELL_MODES if kind in MODES else SHELL_BUCKLING}", "surface", "held", "material_axis")
@@ -308,8 +309,17 @@ def run_shell_modes(doc, verbose=True):
         solved = getattr(modes if kind in MODES else buckling, function)(mesh, **kw)
     except ValueError as exc:
         raise _engine_refusal(exc, path, kind) from exc
-    result = ShellModesRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    t_solve = time.perf_counter() - t0
+    if kind in PLATES:
+        def again(other):
+            other_mesh = build_mesh(other)
+            name_, kw_ = solver_inputs(other, other_mesh)
+            return other_mesh, getattr(modes if kind in MODES else buckling, name_)(other_mesh, **kw_), kw_
+
+        _plate_mesh_check.after_solve(doc, mesh, solved, kw, again, MAX_TRIANGLES[kind])
+    result = ShellModesRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve})
     printed = [doc.summary(), *result.headline()]
+    printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics if d.code == _plate_mesh_check.CODE]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
