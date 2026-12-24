@@ -42,6 +42,11 @@ In heated downward or cooled upward flow the developed solution is unique up to 
 possible: liquid rises on one side of the duct and sinks on the other. Beyond it no steady developed answer is what flows, so **the solver refuses it and says how
 much heating is admissible**. `critical_heating_share` is the given heating over the critical one, 0 where heating helps the flow.
 
+**Well below it the answer is already delicate.** Buoyancy enlarges a difference between two sides up to about 1/(1 − share) times in the temperature, and the flow with it. Between plates
+60 mm apart at Ha 15 with one wall heated, that wall is 11 K above the bulk at a share of 0.3, 106 K at 0.7 and 1,140 K at 0.9, where the liquid runs up and down at 18 times its mean velocity: the
+equations are solved, but no real duct is known so exactly. `NearCriticalHeatingWarning` gives the factor above a share of 0.5 of the whole duct, for evenly heated ducts too: their calm answer
+leaves out the small unevenness that a real one has.
+
 **A half or a quarter with symmetry sides does not hold the flow that turns over from side to side** and would allow four to six times more heating. The solver therefore
 also looks for the flows that are odd about each symmetry side. `whole_critical_heating_share` is that of the whole duct, and `SymmetricOnlyWarning` appears above 1: the
 solved flow is then not the one that occurs.
