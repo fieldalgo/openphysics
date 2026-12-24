@@ -1,0 +1,97 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.frame3d.solve_frame_plastic_3d against independent checks built from the geometry alone
+(frame3d_plastic_cases): the static theorem's LP (P3), the kinematic work of the mechanism with its signs (P4), the
+yield condition at collapse (P5), virtual work at collapse (P11), an unloading case (P7) and the deliberate fault of
+the sign check (docs/packages/galerkin/frame3d.md, "Plastic hinges")."""
+import json
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import frame3d_plastic_cases as fc
+import galerkin.frame3d as f3
+from galerkin.frame3d import (FramePlasticInteractionWarning, FramePlasticSpanWarning, i_section,
+                              rectangle_section, solve_frame_3d, solve_frame_plastic_3d)
+
+I_SEC = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=0.3)
+RECT = rectangle_section(width=0.2, height=0.4, poisson_ratio=0.3)
+
+FRAMES = {"two-bay portal": lambda: fc.two_bay_portal(I_SEC), "grid 3 x 3": lambda: fc.grid(RECT),
+          "grid 4 x 3": lambda: fc.grid(RECT, nx=4, ny=3, spacing=(3.0, 4.5)),
+          "space frame": lambda: fc.space_frame(I_SEC), "pitched portal": lambda: fc.pitched_portal(I_SEC)}
+
+
+def solve(nodes, members, held, force, plastic):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_frame_plastic_3d(nodes, members, held=held, force=force, plastic_moment=plastic)
+    others = [w for w in caught if not issubclass(w.category, FramePlasticInteractionWarning)]
+    assert not others, [str(w.message) for w in others]           # P8: nodal loads only, no span warning
+    return r
+
+
+@pytest.fixture(scope="module", params=sorted(FRAMES))
+def case(request):
+    nodes, members, held, force, plastic = FRAMES[request.param]()
+    return nodes, members, held, force, plastic, solve(nodes, members, held, force, plastic)
+
+
+def test_p3_collapse_load_equals_the_lp(case):
+    nodes, members, held, force, plastic, r = case
+    lam, _, _ = fc.lp_collapse(nodes, members, held, force, plastic)
+    assert abs(r.load_factor - lam) <= 1e-8 * lam
+
+
+def test_p4_mechanism_work_with_signs(case):
+    _, _, _, force, plastic, r = case
+    work, internal, worst = fc.kinematic(r, force, plastic)
+    assert work > 0 and abs(work - internal) <= 1e-8 * internal
+    assert worst >= -1e-12
+
+
+def test_p5_yield_condition_at_collapse(case):
+    _, members, _, _, plastic, r = case
+    over, at, worst = fc.yield_check(r, plastic, members)
+    assert over <= 1e-9 and at <= 1e-9 and worst >= -1e-12
+
+
+def test_p11_virtual_work_at_collapse(case):
+    nodes, members, held, force, _, r = case
+    rng = np.random.default_rng(20261227)
+    for virtual in [(force, {})] + [fc.random_virtual(rng, nodes, members, held) for _ in range(3)]:
+        gap, _, _ = fc.virtual_work(r, nodes, members, held, virtual, solve_frame_3d)
+        assert gap <= 1e-8
+
+
+DEVELOPMENT = Path(__file__).with_name("data") / "frame3d_plastic_development_frames.json"
+
+
+def development(name):
+    data = json.loads(DEVELOPMENT.read_text())[name]
+    return fc.frame_from_data(data["frame"])
+
+
+def test_p7_an_unloading_case_meets_the_lp():
+    """The first frame of the development search (seed 20261226) whose run unloads a hinge and still meets the LP."""
+    nodes, members, held, force, plastic = development("unloading")
+    r = solve(nodes, members, held, force, plastic)
+    assert any(e.kind == "unloading" for e in r.events)
+    lam, _, _ = fc.lp_collapse(nodes, members, held, force, plastic)
+    assert abs(r.load_factor - lam) <= 1e-8 * lam
+    work, internal, worst = fc.kinematic(r, force, plastic)
+    assert abs(work - internal) <= 1e-8 * internal and worst >= -1e-12
+
+
+def test_the_sign_check_is_needed(monkeypatch):
+    """The deliberate fault: with the sign check before collapse left out, the first development frame whose result
+    then misses the LP's misses it (by 0.14 %); with it, the run meets the LP."""
+    nodes, members, held, force, plastic = development("fault")
+    lam, _, _ = fc.lp_collapse(nodes, members, held, force, plastic)
+    r = solve(nodes, members, held, force, plastic)
+    assert abs(r.load_factor - lam) <= 1e-8 * lam
+    monkeypatch.setattr(f3, "_PLASTIC_SIGN_CHECK", False)
+    faulty = solve(nodes, members, held, force, plastic)
+    assert faulty.load_factor < lam * (1 - 1e-8)           # P3's gate sees it: a mechanism called too early
