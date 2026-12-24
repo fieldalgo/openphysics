@@ -119,6 +119,7 @@
       "galerkin.particle_tracing",
       "galerkin.ray_tracing",
       "galerkin.core_loss",
+      "galerkin.elastohydrodynamic",
       "galerkin.thin_film",
       "galerkin.cavity",
       "galerkin.material_cavity",

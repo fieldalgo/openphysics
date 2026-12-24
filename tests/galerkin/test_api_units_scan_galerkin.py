@@ -2198,6 +2198,30 @@ def _film_squeeze():
         vented_tags=("left",), slip_model="first-order", mean_free_path=1e-5, accommodation_coefficient=0.9, mass_density=1.0)
 
 
+def _line_contact():
+    from galerkin.elastohydrodynamic import solve_line_contact
+    return solve_line_contact, dict(
+        reduced_radius=0.01, force_per_depth=1e4, wall_velocity=(1.0, 1.0), dynamic_viscosity=0.04, youngs_modulus=(2e11, 2e11),
+        poisson_ratio=(0.3, 0.3), inlet_length=0.005, node_count=100)
+
+
+def _point_contact():
+    from galerkin.elastohydrodynamic import solve_point_contact
+    return solve_point_contact, dict(
+        reduced_radius=(0.01, 0.01), force=10.0, wall_velocity=(1.0, 1.0), dynamic_viscosity=0.04, youngs_modulus=(2e11, 2e11),
+        poisson_ratio=(0.3, 0.3), inlet_length=0.001, node_count=33)
+
+
+def _barus_viscosity():
+    from galerkin.elastohydrodynamic import BarusViscosity
+    return BarusViscosity, dict(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2e-8)
+
+
+def _roelands_viscosity():
+    from galerkin.elastohydrodynamic import RoelandsViscosity
+    return RoelandsViscosity, dict(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2e-8)
+
+
 def _film_resultant():
     import numpy as np
     from galerkin.thin_film import film_resultant
@@ -3112,6 +3136,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.thin_film:solve_gas_film": _film_gas,
                 "galerkin.thin_film:solve_squeeze_film": _film_squeeze,
                 "galerkin.thin_film:film_resultant": _film_resultant,
+                # elastohydrodynamic line contact (2026-12-23)
+                "galerkin.elastohydrodynamic:solve_line_contact": _line_contact,
+                "galerkin.elastohydrodynamic:solve_point_contact": _point_contact,
+                "galerkin.elastohydrodynamic:BarusViscosity": _barus_viscosity,
+                "galerkin.elastohydrodynamic:RoelandsViscosity": _roelands_viscosity,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,

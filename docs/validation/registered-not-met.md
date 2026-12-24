@@ -741,6 +741,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) plane elasticity, straight-sided or curved: not established: "ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)"
 
+### [elastohydrodynamic_point.md](../packages/galerkin/elastohydrodynamic_point.md)
+
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P6 case A, `D` = 0.125, (221.6, 12.74); Bound: 3 % of 1.268 and 1.436 µm; Result: **registered, not met**: 1.330 and 1.518 µm, 4.9 and 5.7 % higher
+  - **Cause:** "the published grid starts 2.5 half widths upstream, which starves this contact of oil"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P6 case A, `D` = 0.125, (221.6, 12.74)"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P7, the row `L` = 0, constant viscosity; Bound: 5 %; Result: **registered, not decidable**: 0.2 to 1.7 % off at the wall speed used for the line contact, 4.3 to 5.8 % at that of `L` = 2
+  - **Cause:** "the registration did not fix the wall speed that sets it"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P7, the row `L` = 0, constant viscosity"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P9, order of the smallest film; Bound: 1.5; Result: **registered, not met**: 1.33
+  - **Cause:** "the smallest film is taken at a node, and the nodes do not fall on its place in the same way on every grid"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P9, order of the smallest film"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P13.1, bilinear pressure at 65 nodes, (30, 2), (100, 5), (30, 10), and (100, 5) with `D` = 0.2; Bound: 1e-3 of the approach; Result: **registered, not met**: 1.4e-3, 1.8e-3, 5.8e-3, 1.5e-3
+  - **Cause:** "It contains the error of the solver's own rule, a uniform pressure in each cell"
+  - **Next action:** "below 1e-3 at 129 nodes for three of the four contacts"
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P13.1, bilinear pressure at 65 nodes"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P13.2, order of the flow left over, (100, 5) and (30, 10); Bound: 1.50, 0.8 of P9's order; Result: **registered, not met**: 1.46 and 1.32
+  - **Cause:** "at (30, 10) the spike is steep on a uniform grid"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P13.2, order of the flow left over"
+
 ### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
 
 - **Item** ([Validation](../packages/galerkin/electrochemistry.md#validation)): Id: j6; Case: Electroneutrality written with \|z_i\|; Gate: EC5b or EC7c fails; Measured: **both pass: registered, not met.** For any two-ion electrolyte, \|z_i\|/\|z_S\| equals −z_i/z_S, and every registered case has two ions.
