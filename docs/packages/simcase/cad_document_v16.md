@@ -2382,7 +2382,8 @@ weight show no bias from it. The estimate took at most 0.4 s, on 188,111 tetrahe
 
 **Status: built in the server and Studio.** A run refused with `CAD_MESH_LIMIT` `reason` `elements` said how far
 the estimate passed the limit, and nothing about why. This section adds keys to that refusal. Its code and present
-keys (`reason`, `estimate`, `limit`) are unchanged, and no other refusal changes.
+keys (`reason`, `estimate`, `limit`) are unchanged. Section 21.3 gives the same keys to the mesher's own cap and to the
+memory refusal, and a size to try to the count route.
 
 | Key | Meaning |
 |---|---|
@@ -2494,6 +2495,37 @@ Limits:
   was dropped. The second was checked on plates and sizes that had not been meshed before; the parts themselves had been.
 - A flat sheet meets another limit first: the worker fixes at most 300,000 triangles over all bodies, about 450,000 tetrahedra of
   sheet, and refuses more with `CAD_MESH_UNSUPPORTED` `reason` `triangles`.
+
+### 21.3 A size to try, the mesher's cap and the memory refusal
+
+**Status: built in the server and Studio.** Three answers gain what this section gave the elements refusal.
+
+- **A size to try.** A count over its limit adds `suggested_h_mm` and `suggested_estimate` where a larger target
+  size, at the same curve tolerance, was counted within the limit at `margin` times its count. The first size tried
+  is h (estimate × margin / limit)^(1/3), where the count would meet the limit over the margin if it went as 1 / h³
+  as its volume term does. It is rounded up to two significant digits and counted afresh, as the route counts it:
+  the worker samples the surfaces at each size, and thin walls, `mesh_size` faces and curved surfaces do not go as
+  1 / h³ (on CTC-01 the 2 mm sampling counted at 20 mm gave 3.6 times the count made at 20 mm). A size that does not
+  fit is followed by one 1.25 times larger, three sizes at most (`cad_mesh.SIZE_TRIES`, `SIZE_STEP`). No size is
+  searched for where curved surfaces set the count by this section's rule, a count at least twice its volume term
+  with a share of at least 0.2 (`cad_mesh.FEATURE_BOUND` and `CURVED_SHARE`, the screen's `FEATURE_BOUND` and
+  `TOLERANCE_SHARE`, which a test keeps equal): there a larger size changes little and Studio names the curve
+  tolerance. Asked again at the size named, the route answers within the limit at the margin, with the same count;
+  like any count it says nothing of the mesh itself. The search adds up to three counts, each a worker replay: on
+  NIST CTC-01 at 2 mm it named 8.3 mm (255,412 counted) in 6 s in all.
+- **The mesher's cap.** A mesh that passes the element limit although its count was within it was refused with
+  `CAD_MESH_LIMIT` and no params. It now carries `reason` `elements`, `after_meshing` `true`, the count before
+  meshing as `estimate`, the `limit` and the keys of the table above, while the server still keeps the counts. The
+  code is unchanged.
+- **The memory refusal.** `CAD_MESH_LIMIT` `reason` `memory` keeps `estimate` and `limit` in MB and adds
+  `tetrahedra`, `volume_tetrahedra`, `whole`, `h_mm`, `curve_tolerance_mm` and `graded_share`, of the whole model's
+  count.
+
+Studio words all three by this section's rule: where curved surfaces set the count, a larger curve tolerance (twice
+the present one, where that is at most the target size) or a clean-up; otherwise a larger size. The tolerance is
+the remedy measured on the guide's parts, where twice the default meshed and solved a part that a larger size did
+not. The count's "may still exceed" line takes the same hint and says that Generate tells for sure; its "would be
+refused" line names the size to try, with a button that types it into the size field.
 
 ## 22. A largest stress in a near-flat element
 
