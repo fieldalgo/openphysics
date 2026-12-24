@@ -336,8 +336,11 @@ that the counts differ.
 **Limit points that the path's own states contradict: `W-LIMIT-POINT-CONTRADICTED`** at `physics.<e>.path`. After an
 arc-length path with the critical points searched, the kind reads the stored states (no solve, no factorization) with
 the placed limit points in path order:
-- **Between limit points.** Every state between two consecutive placed limit points has its load factor within
-  their two load factors, to 1e-9 max |λ| plus the larger of their brackets' load-factor widths. After the last
+- **Between limit points.** Every state between a placed maximum and the placed minimum next to it (or the other
+  way round) has its load factor within their two load factors, to 1e-9 max |λ| plus the larger of their brackets'
+  load-factor widths. Between two maxima placed in a row it is at most the larger, and between two minima at least
+  the smaller: a minimum lies between two maxima whether it is placed or not, so a dip there is no contradiction,
+  but a state above both is a third maximum the engine missed. After the last
   placed limit λ stays on its side (at most it after a maximum, at least it after a minimum); before the first, at
   most it when it is a maximum. A limit point is a maximum when its load factor is at least the mean of the two
   states it lies between.
@@ -354,7 +357,17 @@ point was missed". The check reads the stored states only: every state is the sa
 - **Its limits.** A turn at a true limit point whose indicators the engine missed (two eigenvalues crossing zero
   within one step) gives it too; the message says "reversed its direction or a limit point was missed". A path with
   no placed limit point is checked for turns only. It needs arc length and the critical points (`critical_points`
-  true): under load control λ is the document's.
+  true): under load control λ is the document's. If a minimum and a maximum both go unplaced between a placed
+  maximum and minimum, the true states lie outside both bounds and the warning is false. A bifurcation between two
+  limit points makes that possible.
+
+**A limit point that is not placed: `I-LIMIT-POINT-UNPLACED`** (info) at `physics.<e>.path`. Two limit points
+placed in a row of the same class (two maxima, or two minima) have an extremum between them that the path did not
+place, and the list of limit points is incomplete there. Domes whose paths pass bifurcations between two maxima do
+this. The kind names the first such pair once per path, with the lowest (highest) state between them. On a
+constructed path with maxima placed after states 2 and 8 it says "between the limit points placed after states 2
+and 8 the load factor falls to 0.19 (state 5): a minimum there is not placed". It reads the stored states only, as above, and asks for a smaller `path.arc_length.maximum` to place
+the extremum.
 
 **A stopped path: `E-PATH-STOPPED`**, as for `mechanics.finite_strain_plasticity3d`. When the engine cannot complete
 a step, or arc length uses `max_steps` before its stop condition, the run **raises**
