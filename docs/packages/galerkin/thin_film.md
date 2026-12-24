@@ -74,6 +74,17 @@ The solvers return a result and warn (`ThinFilmWarning`) when:
 | Knudsen number | 0.01, 0.1, 880 | no slip, `"first-order"`, `"veijola"`; checked when `mean_free_path` is given |
 | displacement over gap | 0.1 | the squeeze film is linear |
 | cell Peclet number (gas) | 2 | the wall-driven gas flux is central: refine along the motion, near the trailing edge first |
+| `gap_ratio_per_element`, the gap's change within one triangle along the pressure gradient | 1.3 | see below |
+
+**Elements across a closing gap** (added 2026-12-24). An element takes the mean of `h^3`, which is exact across the flow; along the flow the resistance needs the mean of `h^-3`. A pad that closes 14.9 times with
+5 elements along it carried 32 % less load and 40 % more flow than the closed form, with no word. The number is the largest over the triangles that make up 98 % of the dissipation of the pressure-driven flow; the warning says how many
+times smaller the elements should be. The solution is unchanged.
+
+| Check (registered before the judged runs; six families of films with a closed form) | Criterion | Measured |
+|---|---|---|
+| 720 new films: none off by more than 5 % without a warning | 0 | 1 of 27 on the first seeds, 5.03 % with 4 to 5 elements along the film: **registered, not met**; 0 of 36 on the seeds after the advice was changed |
+| films within 1 % that get this warning | at most 1 % | 2 of 613 and 1 of 610: met |
+| after the advice the warning is gone and the error within 5 % | all | **registered, not met**: the error is at most 3.4 %, but 11 of 69 still warn (1.31 to 1.42) because the mesh does not shrink evenly |
 
 ## Method
 
@@ -86,6 +97,8 @@ uses Newton's method with the exact Jacobian and, if needed, a ramp of the wall 
 
 - No heat, no pressure-dependent viscosity, no elastic walls, no film inertia, no perforated plates, no correction for open edges.
 - No gas film in time and no dynamic coefficients of gas bearings. The squeeze film is linearised about rest at uniform pressure.
+- **Few elements along the film are not warned of.** With about 6 or fewer from one open edge to the next, the force can be off by more than 5 % even where the gap is uniform (post hoc: 5 to 36 % with 1.5 to 6 elements): the pressure is linear in
+  each element and its crest is cut. Halve the elements to check.
 - `theta` is first order in the cell size, and the front lies somewhere inside one cell. The transient solver is first order in time.
 - Obtuse triangles can push `theta` slightly outside 0 to 1 (down to -0.009 was seen); the liquid balance still holds. Use right or acute triangles in a ruptured film.
 - Forces are those of the pressure on the flat mid-surface and of the shear on the walls. On an inclined wall the pressure also has a tangential part, `int p grad h dA`, which is not included.
