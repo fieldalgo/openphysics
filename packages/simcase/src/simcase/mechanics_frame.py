@@ -823,7 +823,7 @@ def run_frame(doc, verbose=True):
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     from ._frame_checks import after_solve
-    before, t0 = len(doc.diagnostics), time.perf_counter()
+    t0 = time.perf_counter()
     after_solve(doc, model, solved, function, kw)
     t_checks = time.perf_counter() - t0
     result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": t_solve, "checks": t_checks})
@@ -831,10 +831,7 @@ def run_frame(doc, verbose=True):
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
-        from .diagnostics import render_text
         print("\n".join(printed))
-        if len(doc.diagnostics) > before:
-            print(render_text(list(doc.diagnostics)[before:]))
     result.summary()
     return result
 
