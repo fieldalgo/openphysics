@@ -3,28 +3,33 @@
 """Checks a frame run makes on its own answer (package-private; ``simcase.mechanics_frame`` calls ``after_solve``).
 
 ``W-FRAME-SUBDIVISION``: a frequency or load factor that falls by more than ``CHANGE`` when every beam is split in
-two again. The reported answer does not change; the check costs further solves only where a cheap estimate does not
-already rule it out."""
+two again. ``W-FRAME-LARGE-DISPLACEMENT``: a linear static answer that equilibrium on the deformed frame changes by
+more than ``DISPLACEMENT``, or that has no stable equilibrium there. Neither changes the reported answer; each
+costs further solves only where a cheap estimate does not already rule it out."""
 from __future__ import annotations
 
 import math
 
 import numpy as np
 
-SUBDIVISION = "W-FRAME-SUBDIVISION"
+SUBDIVISION, LARGE = "W-FRAME-SUBDIVISION", "W-FRAME-LARGE-DISPLACEMENT"
 #: relative error of one member's closed-form estimate below which no second solve is made
 ESTIMATE = 0.005
 #: relative fall of a value on members split in two that is reported, and the fall that ends the search for a count
 CHANGE, SETTLED = 0.02, 0.01
 #: the largest factor on the parts, and the most galerkin members, that the checks solve with
 MOST_TIMES, MOST_MEMBERS = 64, 20_000
+#: relative change of the largest displacement that is reported, and the parts of a member the check solves with
+DISPLACEMENT, PARTS = 0.025, 8
 #: torsion energy fraction above which a buckling shape is pure twist (its factor does not depend on the split)
 PURE_TWIST = 1.0 - 1e-6
 
 
 def after_solve(doc, model, solved, function, inputs):
     """Add the warnings of a finished frame run to ``doc``."""
-    if function != "solve_frame_3d":
+    if function == "solve_frame_3d":
+        _large_displacement(doc, solved)
+    else:
         _subdivision(doc, model, solved, function, inputs)
 
 
@@ -149,3 +154,32 @@ def _advice(doc, times):
     if len(counts) == 1:
         return f"use subdivision_count {counts.pop() * times}"
     return f"use {times} times the subdivision_count of every member"
+
+
+# ----------------------------------------------------------------------------- large displacement
+
+def _large_displacement(doc, solved):
+    from galerkin.kernels import linear_frame_is_enough, second_order_frame
+    if linear_frame_is_enough(solved):
+        return
+    finer = _finer(doc, lambda count: count * math.ceil(PARTS / count)) or _finer(doc, lambda count: count)
+    if finer is None:
+        _note(doc, LARGE, "geometry.frame", "the displacements or axial forces are large enough for equilibrium on the "
+              f"deformed frame to matter, and the frame is too large for the check (at most {MOST_MEMBERS} galerkin "
+              "members); this linear answer may be off")
+        return
+    model, inputs = finer
+    from .mechanics_frame import _engine
+    found = second_order_frame(_engine("solve_frame_3d")(model.nodes, model.members, **{**inputs, "stations": 2}))
+    tail = "mechanics.frame3d is linear (small displacements)"
+    if not found["converged"]:
+        text = f"no equilibrium of the deformed frame was found near this answer; {tail}"
+    elif not found["stable"]:
+        text = f"the frame is not stable under these loads: they are above its buckling load; {tail}"
+    elif abs(found["change"]) > DISPLACEMENT:
+        off = -found["change"] / (1.0 + found["change"]) if found["change"] > -1.0 else math.inf
+        text = (f"the largest deflection is about {100.0 * abs(off):.2g} % too {'large' if off > 0 else 'small'}: "
+                f"equilibrium on the deformed frame changes it; {tail}")
+    else:
+        return
+    _note(doc, LARGE, "geometry.frame", text)
