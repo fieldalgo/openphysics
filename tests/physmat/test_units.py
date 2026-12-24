@@ -1136,9 +1136,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-STOICHIOMETRY-SIGN, W-REACTION-NO-SPECIES and W-REACTION-CONCENTRATION-INDEPENDENT of the tertiary
     # electrochemistry documents (a reaction's sign, species or concentration dependence probably not the one meant):
     # 278 and 183 until then.
-    assert len(codes) == 281
+    # W-STEP-ERROR-ESTIMATE of the transient electrochemistry documents (a step-doubling estimate above its
+    # threshold): 281 and 186 until then.
+    assert len(codes) == 282
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 186
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

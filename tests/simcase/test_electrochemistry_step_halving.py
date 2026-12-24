@@ -83,8 +83,9 @@ def test_a_restarted_state_with_one_answer_is_halved_and_silent(depleted):
     assert not any("half steps" in w for s in result.states for w in s.warnings)
 
 
-def test_an_ordinary_run_is_not_judged_and_costs_no_extra_solve(monkeypatch):
-    """The shipped porous transient example: not restarted and no large fall, so no half steps are solved."""
+def test_an_ordinary_run_judges_its_first_step_at_two_extra_solves(monkeypatch):
+    """The shipped porous transient example: not restarted and no large fall. Its first step is judged (the first step
+    always is, since the step-doubling estimate of 2026-12-24): two half steps, two extra solves; no later step."""
     calls = []
     original = ec._Solver.solve
 
@@ -93,8 +94,8 @@ def test_an_ordinary_run_is_not_judged_and_costs_no_extra_solve(monkeypatch):
         return original(self, u0, prev, dt)
     monkeypatch.setattr(ec._Solver, "solve", counted)
     result = engine(json.loads(EXAMPLE.read_text(encoding="utf-8")))()
-    assert result.first_step_halved is False and len(calls) == len(result.states) - 1
-    assert result.halved_steps == ()
+    assert result.first_step_halved is True and len(calls) == len(result.states) - 1 + 2
+    assert result.halved_steps == (1,)
 
 
 # ---- amendment 1 (from review 2): the floor, later steps, the words, strict and accept, a set current -----------
@@ -130,7 +131,8 @@ def test_a1_an_open_circuit_electrode_is_silent_on_every_step_and_level(low):
                 result = run(Document.from_dict(open_circuit(u, dt, low)), verbose=False)
             assert not [d for d in result.doc.diagnostics if d.code == "W-STEP-HALVES-DISAGREE"], (u, dt)
             assert not halves_said(result.solved.states), (u, dt)
-            assert result.solved.first_step_halved is (dt > 1 or u == 3.9), (u, dt)
+            assert not [d for d in result.doc.diagnostics if d.code == "W-STEP-ERROR-ESTIMATE"], (u, dt)
+            assert result.solved.first_step_halved is True, (u, dt)       # the first step is always judged
 
 
 def test_a1b_the_floor_of_the_electrode_scale_hides_round_off_and_keeps_a_genuine_current():
@@ -182,7 +184,7 @@ def test_a2_a_long_step_after_a_short_first_step_is_judged_and_warns(T, monkeypa
     bracket = (": the half steps did not converge" if pair is None
                else f" ({pair[0]:.4g} against {pair[1]:.4g} A/m)")
     words = f"the step to t = {T:g} s and the same interval in two half steps disagree at 'electrode'{bracket}: {TAIL}"
-    assert solved.halved_steps == (2,) and solved.first_step_halved is False
+    assert solved.halved_steps == (1, 2) and solved.first_step_halved is True      # the first step always
     assert halves_said(solved.states) == [words] and words in solved.states[2].warnings
     (found,) = [d for d in result.doc.diagnostics if d.code == "W-STEP-HALVES-DISAGREE"]
     assert found.path == "physics.cell.porous_electrodes.electrode" and found.message.startswith(words), found
@@ -311,7 +313,8 @@ def test_a_later_step_is_judged_against_the_last_judged_step_not_the_first():
     """Post hoc, for the rule of (b): a later step is judged when it is longer than twice the reference step, which is
     the first step and then each judged step; exact doubling is not judged. On the shipped cell (no disagreement)."""
     doc = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    for times, judged in (([0, 0.25, 1, 1.75, 2.5], (2,)), ([0, 0.25, 0.75], ()), ([0, 0.25, 1, 3.5], (2, 3))):
+    for times, judged in (([0, 0.25, 1, 1.75, 2.5], (1, 2)), ([0, 0.25, 0.75], (1,)),
+                          ([0, 0.25, 1, 3.5], (1, 2, 3))):
         doc["study"]["time"]["values"] = times
         result = engine(doc)()
         assert result.halved_steps == judged and not halves_said(result.states), times
@@ -347,26 +350,27 @@ def test_h3_the_halves_of_later_steps_cost_little_on_400_log_spaced_steps(monkey
 
 def test_the_summary_gives_why_the_first_attempt_stopped_and_whether_the_step_was_halved():
     """The far cell is restarted (its first attempt: an exactly singular factorisation) and halved; the shipped porous
-    transient is neither. The summary gives the engine's words and flag as they are."""
+    transient is not restarted, and its first step is halved too (the first step always is). The summary gives the
+    engine's words and flag as they are."""
     far = run(Document.from_dict(transient("0.1 V", "3.9 V", "0 V", "3.6 V")), verbose=False)
     s = far.summary()
     assert (s["first_step_restarted"], s["first_attempt"], s["first_step_halved"]) == (
         True, far.solved.first_attempt, True)
     assert s["first_attempt"] == "Factor is exactly singular"
     plain = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False).summary()
-    assert (plain["first_step_restarted"], plain["first_attempt"], plain["first_step_halved"]) == (False, "", False)
+    assert (plain["first_step_restarted"], plain["first_attempt"], plain["first_step_halved"]) == (False, "", True)
 
 
 def test_the_summary_lists_the_judged_steps():
-    """The A2 case [0, 0.001, 10 s] judges step 2 only; the shipped porous transient judges none. The summary's
-    halved_steps is the engine's tuple as a list of ints."""
+    """The A2 case [0, 0.001, 10 s] judges steps 1 and 2; the shipped porous transient judges its first step only (the
+    first step always is). The summary's halved_steps is the engine's tuple as a list of ints."""
     doc = accelerating(0.0, collector=-0.4, total=1.0)
     doc["study"]["time"]["values"] = [0, 0.001, 10.0]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         a2 = run(Document.from_dict(doc), verbose=False)
     s = a2.summary()
-    assert s["halved_steps"] == [2] and s["first_step_halved"] is False
+    assert s["halved_steps"] == [1, 2] and s["first_step_halved"] is True
     assert all(type(k) is int for k in s["halved_steps"]) and tuple(s["halved_steps"]) == a2.solved.halved_steps
     plain = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False).summary()
-    assert plain["halved_steps"] == []
+    assert plain["halved_steps"] == [1]
