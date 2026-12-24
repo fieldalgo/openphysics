@@ -1178,9 +1178,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FIT-CORRELATED of simcase.fit (residuals correlated in row order): 307 and 206 until then.
     # W-CONTACT-ROTATION of mechanics.contact3d (a body of a large-sliding run that turned or bent beyond the
     # small-strain limits): 308 and 207 until then.
-    assert len(codes) == 309
+    # W-UNCERTAINTY-SURROGATE of simcase.uncertainty (the delta method's flag): 309 and 208 until then.
+    assert len(codes) == 310
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 208
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 209
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

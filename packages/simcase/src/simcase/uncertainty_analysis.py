@@ -62,6 +62,8 @@ __all__ = ["uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyE
            "METHODS", "FORMAT"]
 
 FORMAT = "simcase-uncertainty-v1"
+#: the report's format when the spec has a surrogate (the uncertainty-propagation study); a spec without one keeps v1
+FORMAT_V2 = "simcase-uncertainty-v2"
 SAMPLES_FORMAT = "simcase-uncertainty-samples-v1"
 #: each distribution's parameters, in the order they are written
 DISTRIBUTIONS = {"normal": ("mean", "std"), "lognormal": ("median", "sigma_log"), "uniform": ("lower", "upper"),
@@ -98,7 +100,26 @@ ONE_SAMPLE = ("every replicate counts the same number of samples above the thres
               "the Clopper-Pearson interval of all N R samples: conservative, and computed as if the samples were "
               "independent")
 
-_SPEC_KEYS = {"model", "inputs", "outputs", "design", "analysis", "failures", "max_runs", "max_nodes"}
+_SPEC_KEYS = {"model", "inputs", "outputs", "design", "analysis", "failures", "max_runs", "max_nodes", "surrogate"}
+_SURROGATE_KEYS = {"method", "step"}
+SURROGATE_METHODS = ("delta",)
+#: the flag of a surrogate that curves within its steps, or that disagrees with the samples
+SURROGATE_CODE = "W-UNCERTAINTY-SURROGATE"
+#: a curvature ratio above this flags the surrogate (registration 3.2; amendment 1, item 1)
+CURVATURE_LIMIT = 0.1
+#: the mean of the surrogate disagrees with the samples' by more than this many sqrt(d) sampling SDs (amendment 1, item 2)
+MEAN_FLOOR = 0.1
+#: the SD of the surrogate disagrees with the samples' by more than this fraction (registration 3.3)
+SD_FLOOR = 0.05
+FLAG_WORDS = ("the delta method's mean and standard deviation are first-order: the output curves within ±{h:g} σ of "
+              "the inputs (curvature ratio {r:.3g} along {direction}, above {limit:g}); its mean is biased and its "
+              "spread can be off; sample the inputs")
+SUPPORT_WORDS = "the step μ ± {h:g} σ of {name} leaves its distribution's support"
+FLAT_WORDS = "the output does not vary at the surrogate's points"
+FAILED_WORDS = "a surrogate run failed ({roles}); the surrogate is withheld"
+DISAGREE_WORDS = "the delta method disagrees with the samples: {which}"
+RANK_WORDS = "the surrogate and the samples rank {a} and {b} differently"
+NORMAL_NOTE = "the central {level:g} % interval of the output if the output is normal (an assumption, not an estimate)"
 _INPUT_KEYS = {"name", "path", "distribution"}
 _OUTPUT_KEYS = {"name", "result"}
 _DESIGN_KEYS = {"method", "samples", "replicates", "seed"}
@@ -183,6 +204,16 @@ class _Input:
     def describe(self) -> dict:
         return {"name": self.name, "path": self.path, "type": self.kind, "unit": self.unit,
                 "parameters_si": dict(self.params)}
+
+    def moments(self) -> tuple[float, float]:
+        """(mean, standard deviation) in SI, from the family's closed form."""
+        frozen = self.frozen()
+        return float(frozen.mean()), float(frozen.std())
+
+    def inside(self, value: float) -> bool:
+        """Whether ``value`` lies inside the open support of the distribution."""
+        low, high = self.frozen().support()
+        return bool(low < value < high)
 
 
 def _affine(unit: str, quantity: str, where: str) -> tuple[Fraction, Fraction]:
@@ -361,7 +392,30 @@ class _Design:
     seed: int
 
 
-def _design(spec: dict) -> _Design:
+@dataclass
+class _Surrogate:
+    method: str
+    step: float
+
+
+def _surrogate(spec: dict) -> _Surrogate | None:
+    """The spec's surrogate (the delta method, registration 3.2), or None."""
+    s = spec.get("surrogate")
+    if s is None:
+        return None
+    _require(s, dict, "surrogate", "an object {\"method\": \"delta\", \"step\": h}")
+    _keys(s, _SURROGATE_KEYS, "surrogate")
+    if s.get("method") not in SURROGATE_METHODS:
+        raise UncertaintyError("surrogate.method", f"{s.get('method')!r} is not one of {', '.join(SURROGATE_METHODS)}")
+    h = _number(s.get("step", 1.0), "surrogate.step")
+    if not 0 < h <= 2:
+        raise UncertaintyError("surrogate.step", f"must be in (0, 2] standard deviations; got {h!r}")
+    return _Surrogate(s["method"], h)
+
+
+def _design(spec: dict) -> _Design | None:
+    if spec.get("design") is None and spec.get("surrogate") is not None:
+        return None                                   # the surrogate alone: no sampling
     d = _require(spec.get("design"), dict, "design", "an object with method, samples and seed")
     _keys(d, _DESIGN_KEYS, "design")
     method = d.get("method")
@@ -437,12 +491,23 @@ def _parts(design: _Design, analysis: _Analysis, d: int) -> list[tuple[str, int]
     return [("moments", design.samples)]
 
 
-def _plan(design: _Design, analysis: _Analysis, d: int) -> dict:
-    per = sum(n for _, n in _parts(design, analysis, d))
-    plan = {"replicates": design.replicates, "per_replicate": per, "sampling": per * design.replicates}
+def _plan(design: _Design | None, analysis: _Analysis, d: int, surrogate: _Surrogate | None = None,
+          n_outputs: int = 1) -> dict:
+    per = sum(n for _, n in _parts(design, analysis, d)) if design is not None else 0
+    plan = {"replicates": design.replicates if design is not None else 0, "per_replicate": per,
+            "sampling": per * (design.replicates if design is not None else 0)}
     plan["morris"] = analysis.morris["trajectories"] * (d + 1) if analysis.morris else 0
     plan["total"] = plan["sampling"] + plan["morris"]
+    if surrogate is not None:                         # at most: an output's direction points are skipped when withheld
+        plan["surrogate"] = surrogate_runs(d, n_outputs)
+        plan["total"] += plan["surrogate"]
     return plan
+
+
+def surrogate_runs(d: int, n_outputs: int) -> int:
+    """The surrogate's runs: the centre and two per input, and two along each output's direction; for one input the
+    direction is the input's axis, so its points are reused (amendment 1, item 4)."""
+    return 2 * d + 1 + (2 * n_outputs if d > 1 else 0)
 
 
 def _engine(kind: str, dim: int, rng):
@@ -791,6 +856,16 @@ class UncertaintyResult:
         """{code: how many samples raised it}: the runs' warnings nobody acknowledged."""
         return dict(self._head.get("warnings", {}))
 
+    @property
+    def surrogate(self) -> dict:
+        """{output: the delta method's estimates, flag and words, or {"withheld": words}} (a spec with a surrogate)."""
+        return dict(self._head.get("surrogate", {}))
+
+    @property
+    def ranking(self) -> dict:
+        """{output: {"surrogate": [...], "sampling": [...], "disagreements": [...]}}: the inputs by contribution."""
+        return dict(self._head.get("ranking", {}))
+
     def as_dict(self) -> dict:
         return {**self._head, "samples": self.samples}
 
@@ -834,11 +909,45 @@ class UncertaintyResult:
             for x, v in by_input.items():
                 if isinstance(v, dict):
                     lines.append(f"  {name} / {x}: S {v['first']['value']:.4f}, S_T {v['total']['value']:.4f}")
+        lines.extend(surrogate_lines(self._head))
         for code, count in self.warnings.items():
+            if code == SURROGATE_CODE:
+                lines.append(f"  {code} (unacknowledged) for {count} output(s)")
+                continue
             lines.append(f"  {code} (unacknowledged) in {count} sample(s)")
         for f in self.failures:
             lines.append(f"  sample {f['index']} failed: {f['error']}")
         return "\n".join(lines)
+
+
+def surrogate_lines(head: dict) -> list:
+    """The report's lines of the surrogate, its check against the samples and the ranking (v2)."""
+    lines = []
+    units = {o["name"]: o["unit"] for o in head.get("outputs", [])}
+    for name, s in head.get("surrogate", {}).items():
+        unit = "" if units.get(name, "1") == "1" else f" {units[name]}"
+        if "withheld" in s:
+            lines.append(f"  {name}: delta method withheld ({s['withheld']})")
+            continue
+        lines.append(f"  {name}: delta method: mean {s['mean']:.6g}{unit}, std {s['std']:.6g}, interval "
+                     f"[{s['interval'][0]:.6g}, {s['interval'][1]:.6g}] ({s['interval_note']})")
+        if s["flagged"]:
+            lines.append(f"    {s['words']}")
+    for name, c in head.get("surrogate_check", {}).items():
+        lines.append(f"  {name}: delta against the samples: std ratio {c['std_ratio']:.4g}, mean shift "
+                     f"{c['mean_shift_sd']:.3g} sampling standard deviations")
+        if c["words"]:
+            lines.append(f"    {c['words']}")
+    for name, r in head.get("ranking", {}).items():
+        for key, value, what in (("surrogate", "share", "first-order shares, delta method"),
+                                 ("sampling", "first", "first-order Sobol indices")):
+            if key in r:
+                items = ", ".join(f"{e['input']} {e[value]:.2f}" + (" (not separated from "
+                                  f"{' and '.join(e['not_separated'])})" if e["not_separated"] else "") for e in r[key])
+                lines.append(f"  {name}: {items} ({what})")
+        for words in r.get("disagreements", []):
+            lines.append(f"    {words}")
+    return lines
 
 
 # -- the driver --------------------------------------------------------------------------------------
@@ -847,15 +956,19 @@ def _prepare(spec, model):
     spec, m = _load(spec, model)
     inputs = _inputs(spec, m.tree)
     outputs = _outputs(spec, m.function is not None)
+    surrogate = _surrogate(spec)
     design = _design(spec)
     analysis = _analysis(spec, outputs, inputs)
+    if design is None and (analysis.sobol_indices or analysis.morris or analysis.exceedance):
+        raise UncertaintyError("analysis", "Sobol indices, Morris screening and exceedance need a design; the "
+                                           "surrogate alone gives the mean, the standard deviation and the shares")
     failures = spec.get("failures", "report")
     if failures not in FAILURES:
         raise UncertaintyError("failures", f"{failures!r} is not one of {', '.join(FAILURES)}")
     max_runs = spec.get("max_runs", DEFAULT_MAX_RUNS)
     if isinstance(max_runs, bool) or not isinstance(max_runs, int) or max_runs < 1:
         raise UncertaintyError("max_runs", "must be a positive integer")
-    plan = _plan(design, analysis, len(inputs))
+    plan = _plan(design, analysis, len(inputs), surrogate, len(outputs))
     if plan["total"] > max_runs:
         parts = f"{plan['sampling']} sampling runs ({plan['replicates']} replicates of {plan['per_replicate']})"
         if plan["morris"]:
@@ -867,13 +980,13 @@ def _prepare(spec, model):
     else:
         for name, value in analysis.exceedance.items():
             _number(value, f"analysis.exceedance.{name}")
-    return spec, m, inputs, outputs, design, analysis, failures, plan
+    return spec, m, inputs, outputs, design, analysis, failures, plan, surrogate
 
 
 def uncertainty_plan(spec, model=None) -> dict:
     """The run budget of ``spec``, before any run: runs per replicate, sampling, Morris, total.
     Raises ``UncertaintyError`` for a spec the driver would refuse."""
-    _spec, _m, _inputs_, _outputs_, _design_, _analysis_, _failures, plan = _prepare(spec, model)
+    _spec, _m, _inputs_, _outputs_, _design_, _analysis_, _failures, plan, _surrogate_ = _prepare(spec, model)
     return plan
 
 
@@ -907,18 +1020,46 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
         workers = check_workers(workers)
     except DocumentError as exc:
         raise UncertaintyError("workers", str(exc).split(": ", 1)[-1]) from None
-    spec, m, inputs, outputs, design, analysis, failures_mode, plan = _prepare(spec, model)
+    spec, m, inputs, outputs, design, analysis, failures_mode, plan, surrogate = _prepare(spec, model)
     if workers is not None and m.function is not None:
         raise UncertaintyError("workers", "a callable model is evaluated in this process in one call; workers run "
                                           "document models only")
     d = len(inputs)
     spec_digest = _digest({"spec": {k: v for k, v in spec.items() if k != "model"}, "model": m.digest})
-    rows, morris_rows = _units(design, analysis, d)
+    if design is not None:
+        rows, morris_rows = _units(design, analysis, d)
+    else:
+        rows, morris_rows = {"u": np.zeros((0, d)), "replicate": np.zeros(0, dtype=np.int64),
+                             "part": np.zeros(0, dtype=np.int64), "row": np.zeros(0, dtype=np.int64), "parts": []}, []
     sampling = len(rows["u"])
     u = np.concatenate([rows["u"], np.array([t[2] for t in morris_rows], dtype=np.float64).reshape(-1, d)])
-    count = len(u)
+    designed = len(u)
     si = _si_values(inputs, u)
-    texts = {x.name: [x.text(float(v)) for v in si[x.name]] for x in inputs} if m.function is None else None
+    # the surrogate's points (registration 3.2): the centre and mu +- h sigma along each input, after the design's
+    roles: list[str] = []
+    support = None
+    moments = {x.name: x.moments() for x in inputs}
+    if surrogate is not None:
+        h = surrogate.step
+        for x in inputs:
+            mu, sd = moments[x.name]
+            if not (x.inside(mu - h * sd) and x.inside(mu + h * sd)):
+                support = SUPPORT_WORDS.format(h=h, name=x.name)
+                break
+        if support is None:
+            first = [[moments[x.name][0] for x in inputs]]
+            roles.append("centre")
+            for i, x in enumerate(inputs):
+                for sign in (1, -1):
+                    point = list(first[0])
+                    point[i] = moments[x.name][0] + sign * h * moments[x.name][1]
+                    first.append(point)
+                    roles.append(f"{x.name}{'+' if sign > 0 else '-'}")
+            extra = np.array(first, dtype=np.float64)
+            for j, x in enumerate(inputs):
+                si[x.name] = np.concatenate([si[x.name], extra[:, j]])
+    count = designed + len(roles)
+    texts = ({x.name: [x.text(float(v)) for v in si[x.name]] for x in inputs} if m.function is None else None)
     ok = np.zeros(count, dtype=bool)
     y = {o.name: np.full(count, np.nan) for o in outputs}
     errors: dict[int, str] = {}
@@ -929,6 +1070,8 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
         if k < sampling:
             return {"part": rows["parts"][rows["part"][k]], "replicate": int(rows["replicate"][k]),
                     "row": int(rows["row"][k])}
+        if k >= designed:
+            return {"part": "surrogate", "role": roles[k - designed]}
         t = morris_rows[k - sampling]
         return {"part": "morris", "trajectory": t[0], "step": t[1]}
 
@@ -967,12 +1110,15 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
             errors[k] = error
 
     done: set[int] = set()
+    deferred: list = []                               # recorded points along an output's direction, checked later
     log = None
+    versions = _versions()
+    head = None
+    log_path = None
     if out is not None:
         folder = Path(out)
         folder.mkdir(parents=True, exist_ok=True)
         log_path = folder / "samples.jsonl"
-        versions = _versions()
         header = {"format": SAMPLES_FORMAT, "spec_sha256": spec_digest, "numpy": versions["numpy"],
                   "scipy": versions["scipy"]}
         if not resume and log_path.exists() and log_path.read_bytes().count(b"\n") > 1:
@@ -985,13 +1131,12 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                 raise UncertaintyError("resume", f"{log_path} holds samples of another spec (sha256 "
                                        f"{head.get('spec_sha256')}); this spec is {spec_digest}")
             for number, kept in kept_lines[1:]:
+                if (isinstance(kept, dict) and kept.get("part") == "surrogate"
+                        and str(kept.get("role", "")).startswith("g")):
+                    deferred.append((number, kept))
+                    continue
                 k = _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
-                if kept["status"] == "ok":
-                    record(k, kept["outputs"], None, kept.get("warnings", ()))
-                    for o in outputs:
-                        bound.setdefault(o.name, kept["units"][o.name])
-                else:
-                    record(k, None, kept["error"])
+                keep(k, kept, record, bound, outputs)
                 done.add(k)
             with log_path.open("r+b") as f:           # drop an incomplete last line before appending
                 f.truncate(keep_bytes)
@@ -1001,9 +1146,11 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
             log.write(json.dumps(header) + "\n")
             log.flush()
     check_thresholds(set())
-    try:
+
+    def run(ks) -> None:
+        """Run the rows ``ks`` that are not recorded yet, in order, each logged as it finishes."""
         if m.function is None and workers is not None:
-            todo = [k for k in range(count) if k not in done]
+            todo = [k for k in ks if k not in done]
             points, rows_of = [], []
             for k in todo:
                 values = {x.name: {"text": texts[x.name][k]} for x in inputs}
@@ -1029,10 +1176,11 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                 check_thresholds(None)
                 if _after_sample is not None:
                     _after_sample(k)
-            from .points import run_points
-            run_points(points, workers=workers, max_nodes=m.max_nodes, on_result=arrived)
+            if points:
+                from .points import run_points
+                run_points(points, workers=workers, max_nodes=m.max_nodes, on_result=arrived)
         elif m.function is None:
-            for k in range(count):
+            for k in ks:
                 if k in done:
                     continue
                 values = {x.name: {"text": texts[x.name][k]} for x in inputs}
@@ -1044,7 +1192,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                 if _after_sample is not None:
                     _after_sample(k)
         else:
-            todo = np.array([k for k in range(count) if k not in done], dtype=np.int64)
+            todo = np.array([k for k in ks if k not in done], dtype=np.int64)
             if len(todo):
                 got, failed = _evaluate_function(m, outputs, {x.name: si[x.name][todo] for x in inputs})
                 good = np.ones(len(todo), dtype=bool)
@@ -1060,6 +1208,55 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                     log.flush()
                 if _after_sample is not None:
                     _after_sample(int(todo[-1]))
+
+    try:
+        run(range(count))
+        # the two points along each output's own direction (registration 3.2), once the first 2d + 1 have run
+        if roles and d > 1:
+            centre = designed
+            first_ok = all(ok[centre + j] for j in range(2 * d + 1))
+            directions = {}
+            if first_ok:
+                h = surrogate.step
+                for o in outputs:
+                    values = y[o.name][centre:centre + 2 * d + 1]
+                    jac = np.array([(values[1 + 2 * i] - values[2 + 2 * i]) / (2 * h * moments[x.name][1])
+                                    for i, x in enumerate(inputs)])
+                    sds = np.array([moments[x.name][1] for x in inputs])
+                    lin = float(np.sqrt(np.sum((jac * sds) ** 2)))
+                    if lin > 0 and not _flat(values):
+                        directions[o.name] = jac * sds ** 2 / lin
+            new = []
+            for o in outputs:
+                if o.name not in directions:
+                    continue
+                for sign in (1, -1):
+                    point = [moments[x.name][0] + sign * surrogate.step * directions[o.name][i]
+                             for i, x in enumerate(inputs)]
+                    new.append(point)
+                    roles.append(f"g{'+' if sign > 0 else '-'}:{o.name}")
+            if new:
+                extra = np.array(new, dtype=np.float64)
+                for j, x in enumerate(inputs):
+                    si[x.name] = np.concatenate([si[x.name], extra[:, j]])
+                    if texts is not None:
+                        texts[x.name].extend(x.text(float(v)) for v in extra[:, j])
+                grown = len(new)
+                ok = np.concatenate([ok, np.zeros(grown, dtype=bool)])
+                for o in outputs:
+                    y[o.name] = np.concatenate([y[o.name], np.full(grown, np.nan)])
+                start, count = count, count + grown
+                for number, kept in deferred:
+                    k = _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
+                    keep(k, kept, record, bound, outputs)
+                    done.add(k)
+                run(range(start, count))
+            elif deferred:
+                number, kept = deferred[0]
+                _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
+        elif deferred:
+            number, kept = deferred[0]
+            _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
     finally:
         if log is not None:
             log.close()
@@ -1067,24 +1264,180 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
         o.unit = bound.get(o.name, "1")
 
     failures = [{"index": k, **where(k), "error": errors[k]} for k in sorted(errors)]
-    statistics, sobol, morris = _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analysis,
-                                         failures_mode, m)
+    if design is not None:
+        statistics, sobol, morris = _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analysis,
+                                             failures_mode, m)
+    else:
+        statistics, sobol, morris = {}, {}, {}
     status = "complete" if not failures else "failed_samples"
-    head = {"format": FORMAT, "status": status, "spec": {k: v for k, v in spec.items() if k != "model"},
-            "spec_sha256": spec_digest, "model_sha256": m.digest, "plan": plan,
-            "inputs": [x.describe() for x in inputs], "outputs": [{"name": o.name, "result": o.result,
-                                                                   "unit": o.unit} for o in outputs],
-            "design": {"method": design.method, "samples": design.samples, "replicates": design.replicates,
-                       "seed": design.seed},
-            "failures_mode": failures_mode, "statistics": statistics, "sobol_indices": sobol, "morris": morris,
-            "failures": failures, "versions": _versions()}
-    if warned:
-        head["warnings"] = count_codes(warned.values())
-    result = UncertaintyResult(status, plan, failures, statistics, sobol, morris, head,
-                               lambda: [sample(k) for k in range(count)], count)
+    head_ = {"format": FORMAT if surrogate is None else FORMAT_V2, "status": status,
+             "spec": {k: v for k, v in spec.items() if k != "model"},
+             "spec_sha256": spec_digest, "model_sha256": m.digest, "plan": plan,
+             "inputs": [x.describe() for x in inputs], "outputs": [{"name": o.name, "result": o.result,
+                                                                    "unit": o.unit} for o in outputs],
+             "design": None if design is None else {"method": design.method, "samples": design.samples,
+                                                    "replicates": design.replicates, "seed": design.seed},
+             "failures_mode": failures_mode, "statistics": statistics, "sobol_indices": sobol, "morris": morris,
+             "failures": failures, "versions": versions}
+    flags = 0
+    if surrogate is not None:
+        found = _delta(y, ok, designed, roles, inputs, outputs, moments, surrogate, support, analysis.confidence)
+        checks = _surrogate_check(found, statistics, d) if design is not None else {}
+        ranking = _ranking(found, sobol, inputs, outputs)
+        head_.update(surrogate=found, ranking=ranking)
+        if checks:
+            head_["surrogate_check"] = checks
+        flags = len({n for n, s in found.items() if s.get("flagged")} | {n for n, c in checks.items() if c["disagrees"]})
+    if warned or flags:
+        codes = count_codes(warned.values()) if warned else {}
+        if flags:
+            codes[SURROGATE_CODE] = codes.get(SURROGATE_CODE, 0) + flags
+        head_["warnings"] = codes
+    total = count
+    result = UncertaintyResult(status, plan, failures, statistics, sobol, morris, head_,
+                               lambda: [sample(k) for k in range(total)], total)
     if out is not None:
         result.save(out)
     return result
+
+
+def keep(k: int, kept: dict, record, bound: dict, outputs) -> None:
+    """Take a recorded row of samples.jsonl as this run's (resume)."""
+    if kept["status"] == "ok":
+        record(k, kept["outputs"], None, kept.get("warnings", ()))
+        for o in outputs:
+            bound.setdefault(o.name, kept["units"][o.name])
+    else:
+        record(k, None, kept["error"])
+
+
+def _flat(values) -> bool:
+    """Whether outputs vary only at round-off (main's rule: SD at most ROUND_OFF max|y|) or not at all."""
+    import numpy as np
+    values = np.asarray(values, dtype=np.float64)
+    scale = float(np.max(np.abs(values))) if values.size else 0.0
+    return not float(values.std(ddof=0)) > ROUND_OFF * scale
+
+
+def _delta(y, ok, designed, roles, inputs, outputs, moments, surrogate, support, confidence) -> dict:
+    """The delta method's estimates of each output (registration 3.2, amendment 1): mean f(mu), the variance
+    sum J_i^2 sigma_i^2, the shares, the normal interval, the curvature ratios and the flag; or the words of a refusal."""
+    import numpy as np
+    from scipy import stats
+    h = surrogate.step
+    d = len(inputs)
+    out = {}
+    names = [x.name for x in inputs]
+    sds = np.array([moments[x][1] for x in names])
+    z = float(stats.norm.ppf(0.5 + confidence / 2))
+    for o in outputs:
+        if support is not None:
+            out[o.name] = {"withheld": support}
+            continue
+        idx = list(range(designed, designed + 2 * d + 1))
+        bad = [roles[k - designed] for k in idx if not ok[k]]
+        if bad:
+            out[o.name] = {"withheld": FAILED_WORDS.format(roles=", ".join(bad))}
+            continue
+        values = y[o.name][idx]
+        f0 = float(values[0])
+        plus, minus = values[1::2], values[2::2]
+        jac = (plus - minus) / (2 * h * sds)
+        lin = float(np.sqrt(np.sum((jac * sds) ** 2)))
+        if not lin > 0 or _flat(values):
+            out[o.name] = {"withheld": FLAT_WORDS}
+            continue
+        second = np.abs(plus + minus - 2 * f0)
+        ratio = [0.0 if s == 0 else float(s / (2 * h * lin)) for s in second]
+        if d == 1:
+            r_g = ratio[0]
+        else:
+            g = [k for k, role in enumerate(roles) if role in (f"g+:{o.name}", f"g-:{o.name}")]
+            ks = [designed + k for k in g]
+            if len(ks) != 2 or not all(ok[k] for k in ks):
+                out[o.name] = {"withheld": FAILED_WORDS.format(roles=", ".join(roles[k - designed] for k in ks
+                                                                              if not ok[k]) or "the output's direction")}
+                continue
+            s = abs(float(y[o.name][ks[0]] + y[o.name][ks[1]] - 2 * f0))
+            r_g = 0.0 if s == 0 else s / (2 * h * lin)
+        shares = (jac * sds) ** 2 / lin ** 2
+        worst = max(range(d), key=lambda i: ratio[i])
+        top, where_ = (ratio[worst], names[worst]) if ratio[worst] >= r_g else (r_g, "the output's direction")
+        flagged = bool(top > CURVATURE_LIMIT)
+        level = confidence * 100
+        out[o.name] = {"method": "delta", "step": h, "mean": f0, "std": lin, "interval": [f0 - z * lin, f0 + z * lin],
+                       "interval_note": NORMAL_NOTE.format(level=level),
+                       "jacobian": {x: float(j) for x, j in zip(names, jac)},
+                       "shares": {x: float(s) for x, s in zip(names, shares)},
+                       "curvature": {**{x: r for x, r in zip(names, ratio)}, "output_direction": float(r_g)},
+                       "flagged": flagged,
+                       "words": FLAG_WORDS.format(h=h, r=top, direction=where_, limit=CURVATURE_LIMIT) if flagged else None,
+                       "runs": 2 * d + 1 + (2 if d > 1 else 0)}
+    return out
+
+
+def _surrogate_check(found: dict, statistics: dict, d: int) -> dict:
+    """The surrogate against the samples, per output (registration 3.3; amendment 1, item 2)."""
+    out = {}
+    for name, s in found.items():
+        st = statistics.get(name, {})
+        if "withheld" in s or "mean" not in st:
+            continue
+        mean, sd = st["mean"], st["std"]
+        which = []
+        shift = (s["mean"] - mean["value"]) / sd["value"] if sd["value"] > 0 else math.inf
+        if not mean["interval"][0] <= s["mean"] <= mean["interval"][1] and abs(shift) > MEAN_FLOOR * math.sqrt(d):
+            which.append("mean")
+        ratio = s["std"] / sd["value"] if sd["value"] > 0 else math.inf
+        if not sd["interval"][0] <= s["std"] <= sd["interval"][1] and abs(ratio - 1) > SD_FLOOR:
+            which.append("std")
+        out[name] = {"std_ratio": ratio, "mean_shift_sd": shift, "disagrees": which,
+                     "words": DISAGREE_WORDS.format(which=" and ".join(which)) if which else None}
+    return out
+
+
+def _ranking(found: dict, sobol: dict, inputs, outputs) -> dict:
+    """The inputs of each output by their share (surrogate) and by S_i (samples), descending; neighbours whose S_i
+    intervals overlap (or whose shares agree within 1e-9) are "not separated"; and the pairs the two rank
+    differently."""
+    names = [x.name for x in inputs]
+    out = {}
+    for o in outputs:
+        entry = {}
+        s = found.get(o.name, {})
+        if "shares" in s:
+            order = sorted(names, key=lambda x: (-s["shares"][x], names.index(x)))
+            items = [{"input": x, "share": s["shares"][x], "not_separated": []} for x in order]
+            for a, b in zip(items, items[1:]):
+                if abs(a["share"] - b["share"]) <= 1e-9 * max(abs(a["share"]), abs(b["share"])):
+                    a["not_separated"].append(b["input"])
+                    b["not_separated"].append(a["input"])
+            entry["surrogate"] = items
+        idx = sobol.get(o.name, {})
+        if idx and "withheld" not in idx and all(x in idx for x in names):
+            order = sorted(names, key=lambda x: (-idx[x]["first"]["value"], names.index(x)))
+            items = [{"input": x, "first": idx[x]["first"]["value"], "interval": idx[x]["first"]["interval"],
+                      "not_separated": []} for x in order]
+            for a, b in zip(items, items[1:]):
+                if a["interval"][0] <= b["interval"][1] and b["interval"][0] <= a["interval"][1]:
+                    a["not_separated"].append(b["input"])
+                    b["not_separated"].append(a["input"])
+            entry["sampling"] = items
+        if "surrogate" in entry and "sampling" in entry:
+            rank_s = {e["input"]: k for k, e in enumerate(entry["surrogate"])}
+            rank_m = {e["input"]: k for k, e in enumerate(entry["sampling"])}
+            sep_s = {(e["input"], n) for e in entry["surrogate"] for n in e["not_separated"]}
+            sep_m = {(e["input"], n) for e in entry["sampling"] for n in e["not_separated"]}
+            words = []
+            for i, a in enumerate(names):
+                for b in names[i + 1:]:
+                    if (a, b) in sep_s or (a, b) in sep_m:
+                        continue
+                    if (rank_s[a] < rank_s[b]) != (rank_m[a] < rank_m[b]):
+                        words.append(RANK_WORDS.format(a=a, b=b))
+            entry["disagreements"] = words
+        out[o.name] = entry
+    return out
 
 
 def _read_log(path: Path) -> tuple[list, int]:

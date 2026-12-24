@@ -639,6 +639,8 @@ Studio endpoint는 FastAPI test client로 검사하며, n_eff가 슬랩 참조�
 
 `/geometry-lab`의 실험적 [형상 실험실](geometry_lab.md)은 버전 1 형상 문서의 파라미터를 편집하고 정확 엔진의 영역 복합체를 그립니다. 별도 페이지이며 물리 계산은 하지 않습니다. 그 실험적 [3D 보기](studio_3d.md)는 상자와 슬래브 층으로 된 `3d` 구성 요소를 면 고르기, 면 목록, 단면과 함께 보여 줍니다.
 
+`/uncertainty`의 읽기 전용 [불확도 페이지](uncertainty.md#studio)는 `uncertainty.json`을 열어 통계, 델타 방법의 추정, 입력의 순위를 영어나 한국어로 보여 줍니다. 아무것도 실행하지 않습니다.
+
 ## 전체 구성에서의 위치
 
 ```
