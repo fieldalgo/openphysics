@@ -143,14 +143,17 @@ def held_only(ids, sizes, tag, held) -> tuple:
     return ids[keep][:, None], np.repeat(sizes, ids.shape[1])[keep.ravel()]
 
 
-def heat_into_held_solids(mesh, reaction, tags, order, fluid_regions, dimension) -> dict:
+def heat_into_held_solids(mesh, reaction, tags, order, fluid_regions, dimension, shared_points=False) -> dict:
     """``{tag: W, or W/m in 2D}``: the heat that the prescribed temperature of each tag of ``tags`` puts into the solids
-    it also holds, for the tags on both the fluid and a solid (the points on both count to the solid)."""
+    it also holds, for the tags on both the fluid and a solid (the points on both count to the solid). With ``shared_points``
+    also for the tags on the fluid alone that hold points of a solid, as the buoyant kinds leave them."""
     out, solid = {}, None
     for tag in tags:
-        if all(sides_held(mesh, tag, fluid_regions, dimension)):
+        if shared_points or all(sides_held(mesh, tag, fluid_regions, dimension)):
             solid = solid_dofs(mesh, order, dimension, fluid_regions) if solid is None else solid
             dofs = np.array(sorted(fixed_dofs(mesh, order, dimension, [tag])), dtype=int)
+            if shared_points and not solid[dofs].any():
+                continue
             out[tag] = float(np.asarray(reaction, dtype=float)[dofs[solid[dofs]]].sum())
     return out
 

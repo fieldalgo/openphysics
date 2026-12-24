@@ -746,12 +746,39 @@ class ConjugateRunResult:
         prep, h = self.prepared, self.heat
         tags = [t for t in prep.heat_kwargs["prescribed_temperature"] if t in flows and flows[t]["flow"] < -self.floor(flows)]
         solids = heat_into_held_solids(self.mesh, self._rate("reaction_heat_rate_per_depth"), tags, h.element_order,
-                                       prep.fluid_regions, self.dimension)
+                                       prep.fluid_regions, self.dimension, self.holds_shared_points)
         by_name, names = self.heat_by_tag(), {t: b for b, t in getattr(prep, "tag_of", {}).items()}
         largest = max(self.largest_heat_rate(), 0.0, *map(abs, solids.values()))
         rates = {t: (solids.get(t, by_name[names.get(t, t)]), t in solids) for t in tags}
         return {t: (rate, abs(rate) / largest, solid) for t, (rate, solid) in rates.items()
                 if abs(rate) >= (HELD_SOLID_SHARE if solid else INLET_FLUID_SHARE) * largest}
+
+    #: whether an inlet on the fluid alone also holds the points it shares with a solid (the buoyant kinds)
+    holds_shared_points = False
+
+    def inlet_conduction_notes(self, flows, path) -> list:
+        """The ``W-INLET-CONDUCTION`` of ``inlet_conduction``."""
+        from physmat.units import Diagnostic
+        from .conjugate_common import sides_held
+        notes = []
+        for tag, (rate, share, solid) in self.inlet_conduction(flows).items():
+            heat = f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate"
+            verb, way = ("takes", "out of") if rate < 0 else ("gives", "into")
+            if solid and self.holds_shared_points and not sides_held(self.mesh, tag, self.prepared.fluid_regions, self.dimension)[1]:
+                text = (f"fluid enters through {tag!r}, whose prescribed_temperature also holds the points it shares with a "
+                        f"solid: it {verb} {heat}, {way} the solid there, on every mesh. Start the duct before the solid, "
+                        "so that the inlet does not touch it")
+            elif solid:
+                text = (f"fluid enters through {tag!r}, whose prescribed_temperature also holds the solid that ends there: it "
+                        f"{verb} {heat}, {way} the solid. If only the entering fluid has this temperature, "
+                        + ("start the duct before the solid" if self.holds_shared_points else
+                           "name the fluid's part of the boundary"))
+            else:
+                text = (f"the prescribed_temperature of the inlet {tag!r} {verb} {heat}, by "
+                        "conduction through the entering fluid: the heated part is too close to the inlet. Start the duct "
+                        "before the solid, so that the fluid enters where nothing is heated")
+            notes.append(Diagnostic("W-INLET-CONDUCTION", f"{path}.prescribed_temperature.{tag}", text))
+        return notes
 
     def _rate(self, name):
         return getattr(self.heat, name)
@@ -820,15 +847,7 @@ class ConjugateRunResult:
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
-        for tag, (rate, share, solid) in self.inlet_conduction(flows).items():
-            heat = f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate"
-            notes.append(Diagnostic("W-INLET-CONDUCTION", f"{path}.prescribed_temperature.{tag}", (
-                f"fluid enters through {tag!r}, whose prescribed_temperature also holds the solid that ends there: it "
-                f"{'takes' if rate < 0 else 'gives'} {heat}, {'out of' if rate < 0 else 'into'} the solid. If only the "
-                "entering fluid has this temperature, name the fluid's part of the boundary") if solid else (
-                f"the prescribed_temperature of the inlet {tag!r} {'takes' if rate < 0 else 'gives'} {heat}, by "
-                "conduction through the entering fluid: the heated part is too close to the inlet. Start the duct "
-                "before the solid, so that the fluid enters where nothing is heated")))
+        notes += self.inlet_conduction_notes(flows, path)
         for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "

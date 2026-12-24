@@ -706,6 +706,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
     physics_type = TYPE
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
+    holds_shared_points = True
 
     def add_warnings(self):
         from physmat.units import Diagnostic
@@ -728,7 +729,9 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                      "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
                      ENGINE_WARNING: path}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
-        for tag, v in self.backflow(self.boundary_flows()).items():
+        flows = self.boundary_flows()
+        notes += self.inlet_conduction_notes(flows, path)
+        for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
