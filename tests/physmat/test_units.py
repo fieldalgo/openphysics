@@ -1173,9 +1173,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # mesh checks, after the solve): 298 and 199 until then.
     # I-RICHARDS-SOLUTE-SUBSTEPS, I-RICHARDS-SOLUTE-WITHDRAWAL, W-RICHARDS-SOLUTE-DISPERSION and
     # W-RICHARDS-SOLUTE-NEGATIVE of flow.richards2d's solute block: 300, 201 and 40 until then.
-    assert len(codes) == 304
+    # W-RICHARDS-SOLUTE-NEGATIVE of flow.richards2d's solute block: 274, 179 and 37 until then.
+    # W-RICHARDS-SOLUTE-RANGE of the same block (its review): 304 and 203 until then.
+    assert len(codes) == 305
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 203
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 204
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
