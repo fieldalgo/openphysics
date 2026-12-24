@@ -535,7 +535,7 @@ def blade(t0, squeeze=0.0, outputs=16):
 
 # -- HO: held-out cases (registered after the review, before any run; not used to set the constants) ----------------
 
-def cube_drop(orientation, self_contact=True):
+def cube_drop(orientation, self_contact=True, offset=(0.0013, 0.0007)):
     """HO: a 10 mm cube in 2 x 2 x 2 cells dropped at 1 m/s onto a block 30 x 30 x 10 mm in 6 x 6 x 2 cells held on
     its bottom, 0.1 mm above it at its lowest point; orientation "flat", "tilted" (3 degrees about x, then y),
     "edge" (45 degrees about x) or "corner" (45 about x, then 35.26 about y). Self-contact on one tag holding both
@@ -549,8 +549,8 @@ def cube_drop(orientation, self_contact=True):
     p = cube.nodes - 0.005
     for axis, deg in angles:
         p = Rotation.from_euler(axis, deg, degrees=True).apply(p)
-    p[:, 0] += 0.015
-    p[:, 1] += 0.015
+    p[:, 0] += 0.015 + offset[0]
+    p[:, 1] += 0.015 + offset[1]
     p[:, 2] += 0.01 + 1e-4 - p[:, 2].min()
     cube = Mesh3D(p, cube.tets, tagged_faces=cube.tagged_faces)
     block = box_mesh(0.03, 0.03, 0.01, 6, 6, 2)
@@ -569,12 +569,55 @@ def cube_drop(orientation, self_contact=True):
         m = Mesh3D(x, mesh.tets, tagged_faces=tags)
         contact = {("cube", "b_z1"): ed.SurfacePair3D()}
     c = np.sqrt(1e7*0.7/(1.3*0.4)/1000.0)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
-                                          time=np.linspace(0.0, 1e-4 + 30*0.01/c, 61), initial_velocity=v0,
-                                          prescribed_displacement={(int(k), j): 0.0 for k in held for j in range(3)},
-                                          contact=contact)
+    last = [None]
+    orig = pcm.PairContact.step
+
+    def spy(self, u0, u1, state, *more):
+        out = orig(self, u0, u1, state, *more)
+        last[0] = int(np.count_nonzero(out[0]["status"] == pcm.PAIRED))
+        return out
+    pcm.PairContact.step = spy
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                                              time=np.linspace(0.0, 1e-4 + 30*0.01/c, 61), initial_velocity=v0,
+                                              prescribed_displacement={(int(k), j): 0.0 for k in held
+                                                                       for j in range(3)},
+                                              contact=contact)
+    finally:
+        pcm.PairContact.step = orig
     mass = ed._Body(m, 1e7, 0.3, 1000.0, None).mass
     vz = float((mass[oc:]*r.velocity[-1, oc:, 2]).sum()/mass[oc:].sum())
-    return dict(vz=vz, energy=r.largest_energy_balance_error/r.energy_scale)
+    return dict(vz=vz, energy=r.largest_energy_balance_error/r.energy_scale, formed_at_end=last[0])
+
+
+def blade_bending(old_rule_check=False):
+    """The review's blade that formed three false pairs on the first self-contact commit: the blade of blade() with
+    its section symmetric about z = 0 (t = 0.25 mm + 5.8 mm x/L), E 1e6, safety_factor 0.5, to 1 ms in 61 outputs,
+    v_z = (1 - x/L) - 2 sign(z) on the first two rows of nodes (x < 7 mm), clamped at x = L. Returns the largest
+    number of formed slots, max |u - u_nc| over max |u_nc| and the energy error over the scale."""
+    m = box_mesh(0.05, 0.01, 1.0, 8, 2, 1)
+    x = m.nodes
+    t = 0.00025 + 0.0058*x[:, 0]/0.05
+    x[:, 2] = (x[:, 2] - 0.5)*t
+    mesh = skin_mesh(x, m.tets)
+    x = mesh.nodes
+    v0 = np.zeros_like(x)
+    v0[:, 2] = (1.0 - x[:, 0]/0.05) - 2.0*np.sign(x[:, 2])*(x[:, 0] < 0.007)
+    clamp = np.flatnonzero(np.isclose(x[:, 0], 0.05))
+    pd = {(int(k), c): 0.0 for k in clamp for c in range(3)}
+    kw = dict(youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0, time=np.linspace(0.0, 1e-3, 61),
+              initial_velocity=v0, prescribed_displacement=pd, safety_factor=0.5)
+    seen, undo = _count_pairs()
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            r = ed.solve_explicit_dynamics_3d(mesh, contact={("skin", "skin"): ed.SurfacePair3D()}, **kw)
+    finally:
+        undo()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        r0 = ed.solve_explicit_dynamics_3d(mesh, **kw)
+    diff = float(np.max(np.abs(r.displacement - r0.displacement))/np.max(np.abs(r0.displacement)))
+    return dict(formed=seen[0], difference=diff, energy=r.largest_energy_balance_error/r.energy_scale)
