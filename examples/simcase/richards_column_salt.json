@@ -1,0 +1,217 @@
+{
+  "openphysics": "0.3",
+  "name": "Salt in a soil column: leaching by rain, then accumulation under evaporation (2D Richards equation)",
+  "geometry": {
+    "length_unit": "m",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 0.1,
+      "ymin": 0,
+      "ymax": 1
+    }
+  },
+  "materials": {},
+  "physics": {
+    "column": {
+      "type": "flow.richards2d",
+      "soil_model": {
+        "type": "van_genuchten_mualem",
+        "residual_water_content": 0.102,
+        "saturated_water_content": 0.368,
+        "van_genuchten_alpha": "3.35 1/m",
+        "van_genuchten_exponent": 2,
+        "pore_connectivity": 0.5,
+        "saturated_hydraulic_conductivity": "9.22e-5 m/s"
+      },
+      "gravity_direction": [
+        0,
+        -1
+      ],
+      "initial_water_table": [
+        "0 m",
+        "0 m"
+      ],
+      "prescribed_pressure_head": {
+        "bottom": "0 m"
+      },
+      "atmospheric_boundary": {
+        "top": {
+          "rainfall_rate": {
+            "waveform": "table",
+            "time": {
+              "unit": "day",
+              "values": [
+                0,
+                2,
+                2.125
+              ]
+            },
+            "values": {
+              "unit": "mm/day",
+              "values": [
+                10,
+                10,
+                0
+              ]
+            }
+          },
+          "potential_outward_volumetric_flux": {
+            "waveform": "table",
+            "time": {
+              "unit": "day",
+              "values": [
+                0,
+                2.125,
+                2.25
+              ]
+            },
+            "values": {
+              "unit": "mm/day",
+              "values": [
+                0,
+                0,
+                3
+              ]
+            }
+          }
+        }
+      },
+      "solute": {
+        "species": {
+          "salt": {
+            "diffusion_coefficient": "2e-9 m^2/s",
+            "longitudinal_dispersivity": "5 cm",
+            "transverse_dispersivity": "5 mm"
+          }
+        },
+        "initial_concentration": {
+          "salt": "2 mol/m^3"
+        },
+        "inflow_concentration": {
+          "top": {
+            "salt": "0 mol/m^3"
+          },
+          "bottom": {
+            "salt": "1 mol/m^3"
+          }
+        }
+      }
+    }
+  },
+  "mesh": {
+    "subdivision_count": [
+      2,
+      100
+    ]
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "h",
+      "values": [
+        0,
+        3,
+        6,
+        9,
+        12,
+        15,
+        18,
+        21,
+        24,
+        27,
+        30,
+        33,
+        36,
+        39,
+        42,
+        45,
+        48,
+        51,
+        54,
+        57,
+        60,
+        63,
+        66,
+        69,
+        72,
+        75,
+        78,
+        81,
+        84,
+        87,
+        90,
+        93,
+        96,
+        99,
+        102,
+        105,
+        108,
+        111,
+        114,
+        117,
+        120,
+        123,
+        126,
+        129,
+        132,
+        135,
+        138,
+        141,
+        144,
+        147,
+        150,
+        153,
+        156,
+        159,
+        162,
+        165,
+        168,
+        171,
+        174,
+        177,
+        180,
+        183,
+        186,
+        189,
+        192,
+        195,
+        198,
+        201,
+        204,
+        207,
+        210,
+        213,
+        216,
+        219,
+        222,
+        225,
+        228,
+        231,
+        234,
+        237,
+        240,
+        243,
+        246,
+        249,
+        252,
+        255,
+        258,
+        261,
+        264,
+        267,
+        270,
+        273,
+        276,
+        279,
+        282,
+        285,
+        288
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
