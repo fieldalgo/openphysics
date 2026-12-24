@@ -278,6 +278,22 @@ def test_the_check_answers_the_exact_count(client):
     assert "tetrahedra" not in mesh["estimate"] and mesh["key"] == mesh3d_jobs.reuse_key(doc)
 
 
+def test_a_grid_that_cannot_be_made_leaves_the_model_in_view(client, monkeypatch):
+    """The check names the failure as a mesh refusal, so the page can go back to tetrahedra it chose itself."""
+    doc = document(ELASTIC, 1, 0.5, (10, 1, 1))
+    ask_ = lambda: client.post("/api/model3d/check", json={"doc": doc}).json()          # noqa: E731
+    assert ask_()["mesh"]["ok"]
+
+    def broken(_doc):
+        raise KeyError((None, 0))
+    monkeypatch.setattr(hx.simcase, "build_hexahedra3d", broken)
+    reply = ask_()
+    assert reply["ok"] and reply["display"] and not reply["mesh"]["ok"]
+    assert reply["mesh"]["path"] == "mesh.element_type" and "could not be made (KeyError: (None, 0))" in reply["mesh"]["refused"]
+    del doc["mesh"]["element_type"]
+    assert ask_()["mesh"]["ok"]
+
+
 # ----------------------------------------------------------------------------- S10, S16
 
 @ORDERS

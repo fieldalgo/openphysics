@@ -55,7 +55,7 @@ import {ELASTIC,ELASTIC_RECORD,solidOf,addStructure,removeSolid,setSolidSupport,
  heldComponents,STRINGS as SOLID_STRINGS} from './workspace-model3d-structure.mjs';
 import {MODES_RECORD,addModes,setModeCount,setMassDensity,QUANTITIES as MODES_QUANTITIES,quantityOf as modesQuantityOf,modesSurface,modesCut,
  modeText,frequencyRows,modesValueRows,frequenciesCsv,modeShapeCsv,modesProbeText,modesCompareRows,modeCountOf,MAXIMUM_MODES} from './workspace-model3d-modes.mjs';
-import {recordKind,cellCount,cellRows,meshText,elementsHtml,setElementChoice,refusesHexahedra,followElements,tooManyHexahedra,STRINGS as ELEMENT_WORDS,meanStressRows,stressNote} from './workspace-model3d-cells.mjs';
+import {recordKind,cellCount,cellRows,meshText,elementsHtml,setElementChoice,refusesHexahedra,followElements,tooManyHexahedra,hexahedraMayFail,STRINGS as ELEMENT_WORDS,meanStressRows,stressNote} from './workspace-model3d-cells.mjs';
 // natural frequencies under a static load
 import {isPrestressedRecord,prestressedOf,addPrestressed,removePrestressed,setPrestressedField,useSameSupports,prestressedPage,prestressedRunPage,prestressedSurface,
  prestressedCut,prestressedProbeText,prestressedCompareRows,prestressedListText,prestressedCompleteText,prestressedFrequenciesCsv,prestressedShapeCsv,noticeLines as prestressedNotices,
@@ -186,6 +186,7 @@ export function createModel3dView(ctx){
 
  let keepProblem={run:null,text:''};      // the refusal the last Keep as material ended with, and its run
  let keptProblem='';            // the refusal the last use of a kept material ended with (Materials)
+ let elementsReason='';           // why Studio's hexahedra failed, the engine's words (elementsNotice 'failed')
  let elementsNotice=null;        // what an edit did to the elements that Studio chose (followElements)
  let lastNotice=null;            // {text, undo}: a deletion's notice with its Undo
  // the mesh job of slice C: the running job, its last status, the mesh answer shown, the pane shown
@@ -228,6 +229,12 @@ export function createModel3dView(ctx){
   if(id!==request)return;
   if(reply.ok&&history.state?.studio_elements&&tooManyHexahedra(reply.mesh)){      // the exact count came with the check: the same edit, on tetrahedra
    doc=taken(setElementChoice(doc,'tetrahedron'));history.amend(doc);elementsNotice='many';drafts.clear();ctx.onHistory();return runCheck();}
+  if(history.state?.studio_elements&&hexahedraMayFail(reply)){      // no grid for whatever reason: tetrahedra when they do better, else the first answer stands
+   const instead=setElementChoice(doc,'tetrahedron');let other=null;
+   try{other=await ctx.request('/api/model3d/check',{doc:written(instead),component:componentName(instead)});}catch{/* the server is away: said below */}
+   if(id!==request)return;
+   if(other?.ok&&other.mesh?.ok!==false){
+    doc=taken(instead);history.amend(doc);elementsNotice='failed';elementsReason=reply.mesh?.refused??reply.refused??'';drafts.clear();ctx.onHistory();return runCheck();}}
   checking=false;answers++;
   if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;if(reply.route)routeMemo={route:editRoute(reply.route,reply),basis:routeBasis(asked)};
    // Q11: the estimate's change at the same mesh settings is said until the settings change or the estimate changes again
@@ -2181,7 +2188,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  function renderDock(){
   const box=$('mp-messages');if(!box)return;box.hidden=!shown;if(!shown)return;
   box.dataset.m3State=checking?'checking':'checked';box.dataset.m3Checks=String(answers);      // the browser checks wait on these
-  const parts=elementsNotice?[`<div class="mp-message info" data-m3-elements-notice><p data-cad-ko="${esc(ELEMENT_WORDS.ko[elementsNotice])}">${esc(ELEMENT_WORDS.en[elementsNotice])}</p></div>`]:[];
+  const parts=elementsNotice?[`<div class="mp-message info" data-m3-elements-notice><p data-cad-ko="${esc(ELEMENT_WORDS.ko[elementsNotice])}">${esc(ELEMENT_WORDS.en[elementsNotice])}</p>${elementsNotice==='failed'&&elementsReason?`<details><summary>Details</summary><p>${esc(elementsReason)}</p></details>`:''}</div>`]:[];
   if(refused){const m=refusalMessage(refused);
    // V10: a cylinder across a domain side: the plain suggestion first, the engine's sentence and key under Details
    const a=crossingAdvice(refused,doc,lastDomain);if(a)confirmAdvice(a,refused);

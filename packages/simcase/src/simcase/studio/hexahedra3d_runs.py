@@ -21,6 +21,7 @@ a record by name instead of reading it as tetrahedra. Every other kind refuses t
 from __future__ import annotations
 
 import copy
+import logging
 import types
 
 import numpy as np
@@ -35,6 +36,9 @@ MODES_RECORD = "mechanics-modes3d-hexahedra-run-v1"
 KINDS = (elasticity3d_runs.PHYSICS, modes3d_runs.PHYSICS)
 #: a rough speed of the grid and its drawing, for the expected time (s per cell, beside a start of 1 s)
 SECONDS_PER_CELL = 1e-4
+#: the grid of up to so many nodes is made with the estimate, in a quarter of a second, so that whatever would stop
+#: it is said at the check, where the page can go back to tetrahedra; the page's own limit for hexahedra it chose
+CHECKED_NODES = 7000
 _PAIRS = stress3d_runs._PAIRS
 #: the six tetrahedra a box of eight corners is drawn as, all around its diagonal 0-6: equal cuts of equal boxes match on
 #: the face between them
@@ -73,16 +77,26 @@ def _read(doc) -> Document:
 
 
 def _estimate(read):
-    """``simcase.estimate_hexahedra3d``; a refusal as ``GeometryError``."""
+    """``simcase.estimate_hexahedra3d``, and the grid itself up to ``CHECKED_NODES``; a refusal as ``GeometryError``, and any
+    other failure too: the check then still shows the model."""
     try:
-        return simcase.estimate_hexahedra3d(read)
+        size = simcase.estimate_hexahedra3d(read)
+        if size.nodes <= CHECKED_NODES:
+            simcase.build_hexahedra3d(read)
+        return size
     except DocumentError as exc:
         raise GeometryError(getattr(exc, "message", None) or str(exc), path=exc.path, code=exc.code) from exc
+    except GeometryError:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).exception("the grid of hexahedra failed")
+        raise GeometryError(f"mesh.element_type: the grid of hexahedra could not be made ({type(exc).__name__}: {exc}); this is an "
+                            "error of the program, not of the model", path="mesh.element_type", code="E-CONTRACT") from exc
 
 
 def estimate(doc: dict, component: str | None = None) -> dict:
     """``mesh3d_jobs.estimate`` of a hexahedral document: the exact count, or the engine's refusal (a shape the grid cannot
-    follow, too many cells, too many unknowns) before anything is built."""
+    follow, too many cells, too many unknowns, a grid that cannot be made)."""
     read = _read(doc)
     name = read.component.name
     if component is not None and component != name:

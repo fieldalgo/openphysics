@@ -137,7 +137,8 @@ test('Studio takes its own hexahedra back when the check counts too many; Undo t
  const before={a:1},history=new Model3dHistory(before);history.record({a:2});history.setState({studio_elements:true});const at=history.revision;
  history.amend({a:3});assert.deepEqual(history.doc,{a:3});assert.equal(history.state,null);assert.ok(history.revision>at);assert.equal(history.length,2);
  assert.deepEqual(history.undo(),before);assert.deepEqual(history.redo(),{a:3});
- assert.ok(H.STRINGS.en.many&&H.STRINGS.ko.many);
+ assert.ok(H.STRINGS.en.many&&H.STRINGS.ko.many&&H.STRINGS.en.failed&&H.STRINGS.ko.failed);
+ for(const [reply,none] of [[{ok:true,mesh:{ok:true}},false],[{ok:true,mesh:null},false],[{ok:true,mesh:{ok:false,path:'mesh.element_type'}},true],[{ok:true,mesh:{ok:false,code:'E-KEY-MISSING',path:'physics.solid.supports'}},false],[{ok:false,refused:'500'},true],[null,true]])assert.equal(H.hexahedraMayFail(reply),none);
 });
 
 test('S10: a session holds the records, reads them back, and recovery keeps their values',()=>{

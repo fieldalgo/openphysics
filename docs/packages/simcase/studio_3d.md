@@ -524,7 +524,7 @@ to tetrahedra. So does a model whose hexahedra you did not choose when you add a
 Mesh 1 stay, and such a shape is refused until you choose tetrahedra. After a file is opened or recovered, its hexahedra count as chosen.
 
 Studio's own hexahedra also go back to tetrahedra, with a word, when the exact count of the grid is over 7,000 nodes: the sides of each box cut the whole model, so boxes that are not in line multiply
-the cells. The count needs the materials and a support, so this happens at the edit that completes the model, before its first run. The limit was chosen from 49 layouts (2026-12-24, 8-node hexahedra, one thread): the card with 2 to 20 small vias or 3 to 15 larger boxes out of line, vias in line, the card on finer meshes, and 3 to 15 parts on a board.
+the cells. They also go back when no grid of hexahedra can be made for the model, whatever the reason, and tetrahedra can; Messages gives the reason under Details. The count needs the materials and a support, so this happens at the edit that completes the model, before its first run. The limit was chosen from 49 layouts (2026-12-24, 8-node hexahedra, one thread): the card with 2 to 20 small vias or 3 to 15 larger boxes out of line, vias in line, the card on finer meshes, and 3 to 15 parts on a board.
 
 | Nodes | Hexahedra | Tetrahedra of the same models |
 |---|---|---|

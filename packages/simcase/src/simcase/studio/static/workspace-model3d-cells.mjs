@@ -20,6 +20,7 @@ export const STRINGS=Object.freeze({
   use_tetrahedra:'Hexahedra do not take this model. To go on, choose Tetrahedra under Element type in Mesh 1.',
   started:'The mesh is of hexahedra, which bend correctly; Mesh 1 changes it.',left:'The mesh is of tetrahedra again.',many:'The mesh is of tetrahedra: the sides of each box would cut the whole model, into so many hexahedra that they are slow to solve or not solved. Boxes in line need fewer.',
   unfit:'The mesh is of tetrahedra now: hexahedra take boxes, layers and rectangular extrudes of one element size only.',
+  failed:'The mesh is of tetrahedra: the grid of hexahedra could not be made for this model.',
   tetrahedra:'tetrahedra',hexahedra:'hexahedra of {nodes} nodes',Hexahedra:'Hexahedra',nodes_per_cell:'Nodes per hexahedron',
   aspect:'Longest side over shortest',mean:'Largest cell mean of the von Mises stress',
   corners:'Stress is the value at the corners of each hexahedron. Neighbouring cells are not averaged, so the colour can jump between them; the mean of a cell leaves out the bending inside it.'}),
@@ -29,6 +30,7 @@ export const STRINGS=Object.freeze({
   use_tetrahedra:'육면체로는 이 모델을 풀 수 없습니다. 메시 1의 요소 종류에서 사면체를 고르면 됩니다.',
   started:'메시는 바르게 휘는 육면체입니다. 메시 1에서 바꿀 수 있습니다.',left:'메시는 다시 사면체입니다.',many:'메시는 사면체입니다. 상자마다 옆면이 모델 전체를 가르므로 육면체가 너무 많아져, 풀이가 느리거나 풀리지 않습니다. 상자의 줄을 맞추면 줄어듭니다.',
   unfit:'이제 메시는 사면체입니다. 육면체는 요소 크기가 하나인 상자, 층, 사각 단면 extrude에만 쓸 수 있습니다.',
+  failed:'메시는 사면체입니다. 이 모델에서는 육면체 격자를 만들 수 없었습니다.',
   tetrahedra:'사면체',hexahedra:'{nodes}절점 육면체',Hexahedra:'육면체',nodes_per_cell:'육면체의 절점 수',
   aspect:'가장 긴 변 / 짧은 변',mean:'셀 평균 von Mises 응력의 최댓값',
   corners:'응력은 육면체마다 꼭짓점의 값입니다. 이웃 셀과 평균하지 않아 셀 사이에서 색이 끊길 수 있습니다. 셀 평균에는 셀 안의 굽힘이 빠집니다.'}),
@@ -89,9 +91,12 @@ export function startElements(before,edit){
 export const MOST_STARTED_NODES=7000;
 /** Whether the check's answer for the mesh (its exact count, or a refusal of the count) says that Studio's hexahedra are too many. */
 export const tooManyHexahedra=mesh=>mesh?.ok===false?['E-MESH-ESTIMATE','E-MESH-COUNT'].includes(mesh.code):mesh?.estimate?.hexahedra!==undefined&&mesh.estimate.nodes>MOST_STARTED_NODES;
+/** Whether a check may have failed on the hexahedra themselves: refused at mesh.element_type, or no model at all. With Studio's own hexahedra the page
+ * then asks for the same model on tetrahedra. A model that still lacks a support or a material is refused elsewhere, and keeps its hexahedra. */
+export const hexahedraMayFail=reply=>!reply?.ok||reply.mesh?.ok===false&&reply.mesh.path==='mesh.element_type';
 /**
  * An edit of a document whose hexahedra Studio chose (`mine`, kept with each Undo entry): {doc, said, mine}, `said` the key of the words
- * that Messages shows (started, left, unfit; many comes with the check's count), or null. When the grid no longer fits, a cylinder or a
+ * that Messages shows (started, left, unfit; many and failed come with the check), or null. When the grid no longer fits, a cylinder or a
  * local size, say, the document goes back to tetrahedra, because nobody asked for the hexahedra. A choice made in Mesh 1 is the user's, and stays.
  */
 export function followElements(before,next,mine){
