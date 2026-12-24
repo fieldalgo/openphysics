@@ -99,12 +99,14 @@ The run ends with:
 ```text
 temperature: 280 K to 315 K
 generated_heat_rate_per_depth 0 W/m; outward_heat_rate_per_depth 3.40882877481e-12 W/m
+heat through the boundary: 291.667 W/m in, 291.667 W/m out
 results written to heat_run/  (summary.json, log.txt, model.json, fields.npz)
 ```
 
 Both commands also print two `I-DEFAULT-BOUNDARY` notes: the top and bottom sides have
-no condition, so they are insulated. The heat leaving the plate balances to round-off
-(3.4e-12 W/m) because nothing is generated inside it. `-o` needs a directory that does
+no condition, so they are insulated. `outward_heat_rate_per_depth` is what leaves
+less what enters: it is round-off (3.4e-12 W/m) because nothing is generated inside the plate. The heat that crosses it,
+291.667 W/m, is the closed form below times the height of 0.020 m. `-o` needs a directory that does
 not exist yet; choose a new one for each run.
 
 Compare the saved field with the closed form, q_x = −k ΔT / L = −12.5 × 35 / 0.030 W/m²:

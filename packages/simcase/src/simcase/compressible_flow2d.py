@@ -1576,15 +1576,19 @@ def summary_text(doc) -> str:
     lines = [f"{doc.si['name']} (openphysics 0.3)",
              f"  physics {name}: {PHYSICS}, inviscid ideal gas {mname!r} (gamma {g:g}, R {R:g} J/(kg K)), planar per "
              f"depth, one value per triangle, {marched}"]
+    def mach(state, velocity):
+        speed = math.sqrt(sum(float(v) ** 2 for v in state[velocity]))
+        return f" (Mach {speed / math.sqrt(g * state['pressure'] / state['mass_density']):.4g})"
     if p.get("initial") is not None:
-        lines.append("  initial state: one state")
+        lines.append("  initial state: one state" + mach(p["initial"], "velocity"))
     else:
-        lines.append("  initial state per region: " + ", ".join(p["initial_per_region"]))
+        lines.append("  initial state per region: " + ", ".join(r + mach(s, "velocity") for r, s in p["initial_per_region"].items()))
     for key in MAPS:
         value = p.get(key)
         if not value:
             continue
-        names = (list(value) if key not in ("periodic",) else
+        names = ([b + mach(s, "prescribed_velocity") for b, s in value.items()] if key == "supersonic_inflow" else
+                 list(value) if key not in ("periodic",) else
                  [" <-> ".join(pair["tags"]) for pair in value])
         lines.append(f"  {key} on " + ", ".join(names))
     lines.append("  scheme: " + ", ".join(f"{k} {p['scheme'][k]}" for k in SCHEME_DEFAULTS))

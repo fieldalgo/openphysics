@@ -127,8 +127,8 @@ Keep the terminal open while you work; press **Ctrl+C** in it to stop Studio.
   file* when none was saved), until your next change.
 - If you restart Studio while the page is open, the page reconnects by itself. Select
   Run again if it asks you to.
-- Input and session files are version 7 (the Joule heating inputs added); version 6 files are
-  still read. Files saved by a Studio from before the units
+- Every input and session file says its version, and this Studio reads version 6 and later. A file that uses newer
+  settings is written in a later version, which an earlier Studio refuses. Files saved by a Studio from before the units
   and naming batch (versions 1 to 5) are refused with a message that names their version,
   and a browser draft from that Studio is not offered: enter the design again and save it.
 

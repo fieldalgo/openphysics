@@ -21,7 +21,7 @@ import numpy as np
 from . import views
 from .mesh_limits import MESH_ORDER
 from .schema import Document, DocumentError
-from .thermal import PHYSICS, ThermalRunResult, _number
+from .thermal import PHYSICS, ThermalRunResult, _number, through_boundary
 
 SIDES = ('left', 'right', 'bottom', 'top')
 
@@ -425,7 +425,8 @@ def region_source_03(p, names, path):
         allowed = names | {'background'}
         for region in source:
             if region not in allowed:
-                _refuse(f'{path}.heat_source_density.{region}: no shape or background of that name',
+                _refuse(f'{path}.heat_source_density.{region}: no shape or background of that name; expected one of '
+                        f'{sorted(allowed)}',
                         f'{path}.heat_source_density.{region}', 'E-SELECTION-UNKNOWN')
 
 
@@ -1256,7 +1257,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
                *([f'shapes fully covered by later shapes (no triangles): {covered}'] if covered else []),
                f'temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K',
                f'generated_heat_rate{rate} {source_heat:.12g} {unit}; outward_heat_rate{rate} {outward:.12g} {unit}'
-               + (' (full revolution)' if axisymmetric else '')]
+               + (' (full revolution)' if axisymmetric else ''),
+               through_boundary(np.asarray(G)+np.asarray(C)-np.asarray(reaction)+sum(map(np.asarray, nonlinear.values())), unit)]
     from . import rectangle_mesh_check
     check = None
     if rectangle_mesh_check.asked(doc):

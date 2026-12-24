@@ -49,6 +49,7 @@ Do not manually convert only half the document.
 Later shapes replace overlapping parts of earlier ones. The background occupies
 the remaining domain, and mesh edges follow region interfaces. A covered shape
 can disappear from the mesh; inspect the log and summary, not only the drawing.
+A rectangle that reaches outside the domain and covers all of it gives the warning `W-REGION-COVERED`.
 Both layers assume perfect thermal contact, with no interface resistance.
 
 ## 3. Check a prediction before trusting the picture
@@ -78,7 +79,8 @@ Copy the JSON to a local file and use `python -m simcase validate` and
 script always loads its neighboring repository JSON; it does not read your copy.
 
 - Change `low_k` from 1 to 2 W/(m K). Recompute the series resistance first;
-  the heat flow increases. Update every other input only when physically intended.
+  the heat flow increases. The run prints it as *heat through the boundary*: 9.80392 W/m
+  before and 13.8889 W/m after. Update every other input only when physically intended.
 - Move the interface by changing `left_layer.w` from 10 to 15 mm.
   The two thicknesses become 0.015 and 0.025 m; the outer width stays 40 mm.
 - Set `"heat_source_density": {"left_layer": "200000 W/m^3"}` in the physics object.
