@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``physics.<name>.preconditioner`` of the 3D documents whose large linear solves iterate: steady heat and static elasticity."""
+"""``physics.<name>.preconditioner`` of the 3D documents whose large linear solves iterate: steady heat, steady Joule heat and
+static elasticity."""
 from .diagnostics import DocumentError
 
 #: what preconditions the iterations, "diagonal" when absent; "amg" is galerkin's smoothed-aggregation V-cycle (the optional PyAMG)

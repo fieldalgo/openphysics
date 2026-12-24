@@ -199,7 +199,7 @@ def solve_steady_temperature_joule_heat_3d(
         mesh, *, electrical_conductivity, prescribed_electric_potential, thermal_conductivity,
         prescribed_temperature, initial_temperature, temperature_tolerance, relative_tolerance=1e-10,
         iteration_limit=100, relaxation_factor=0.5, inward_heat_flux=None, convection=None,
-        thermal_contact_conductance=None, heat_mesh=None, method="picard"):
+        thermal_contact_conductance=None, heat_mesh=None, method="picard", preconditioner=None):
     """Steady 3D Joule heating with sigma(T), by relaxed Picard iteration or by Newton, in SI.
 
     ``electrical_conductivity`` is a constant S/m, a ``ConductivityModel`` or {region name: either};
@@ -227,6 +227,9 @@ def solve_steady_temperature_joule_heat_3d(
     not apply). A candidate whose evaluation raises is shortened. When no alpha qualifies,
     ``JouleConvergenceError`` reports "Newton step does not reduce the temperature defect" with the last
     accepted state; ``iteration_limit`` bounds the accepted states.
+
+    ``preconditioner``: ``solve_steady_electric_3d``'s, for every electric solve; "diagonal" and "amg" are also the heat
+    solves'. Not with ``method="newton"``, whose steps are factorized.
     """
     for name, value in (("electrical_conductivity", electrical_conductivity),
                         ("prescribed_electric_potential", prescribed_electric_potential),
@@ -239,6 +242,8 @@ def solve_steady_temperature_joule_heat_3d(
                         ("convection", convection), ("thermal_contact_conductance", thermal_contact_conductance)):
         refuse_text(name, value)
     one_of(method, METHODS, "method")
+    if preconditioner is not None and method == "newton":
+        raise ValueError('method "newton" takes no preconditioner: its steps are factorized')
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh takes a galerkin.Mesh3D")
     heat_mesh = mesh if heat_mesh is None else heat_mesh
@@ -269,6 +274,8 @@ def solve_steady_temperature_joule_heat_3d(
     heat_kw = {"thermal_conductivity": thermal_conductivity, "prescribed_temperature": prescribed_temperature,
                "inward_heat_flux": inward_heat_flux, "convection": convection,
                "thermal_contact_conductance": thermal_contact_conductance}
+    if preconditioner is not None:
+        heat_kw["preconditioner"] = preconditioner
     voltages = dict(prescribed_electric_potential)
 
     if method == "newton":
@@ -281,7 +288,7 @@ def solve_steady_temperature_joule_heat_3d(
             failed = state
             sigma = conductivity_at_temperature(mesh, electrical_conductivity, state)
             electric = solve_steady_electric_3d(mesh, electrical_conductivity=sigma,
-                                                prescribed_electric_potential=voltages)
+                                                prescribed_electric_potential=voltages, preconditioner=preconditioner)
             heat = solve_steady_heat_3d(heat_mesh, heat_source_density=np.asarray(electric.joule_power_density),
                                         **heat_kw)
             trial = np.asarray(heat.temperature, dtype=float)

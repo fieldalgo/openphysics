@@ -63,6 +63,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼; 또는 `linear_resistivity` 모델([아래](#온도-의존-전도도)); 또는 physmat σ(T) 표 `"physmat:copper_vs_temperature"`([`joule.temperature2d`](electric_joule.md)처럼 읽음, 1/σ 선형, 외삽 없음) |
 | `physics.<name>.initial_temperature` | K, Picard 반복의 시작; 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1], Picard만), `method`(기본 `"picard"`, 또는 `"newton"`); 전도도 모델이 있을 때 필수이고 그때만 받음 |
+| `physics.<name>.preconditioner` | `"diagonal"` 또는 `"amg"`: 큰 모델을 반복으로 풉니다. [아래](#큰-모델을-반복으로-풀기) |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
 | `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION`, `W-THERMAL-RUNAWAY` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
@@ -180,6 +181,26 @@ G-K3는 h = 0.125 mm에서 2.9e-3; α = 0에 `relaxation_factor` 1이면 반복 
 4.1e-5; meshloom 9.1e-3, 3.2e-3, 8.6e-4, 차수 1.49, 1.91; G-K2 meshloom 차수 1.32, 1.81; G-K3 1.6e-2, 6.9e-3).
 막대 전압 2배·3배의 강한 되먹임(h 0.625 mm, 유효 범위 2000 K까지 넓힘): Newton 5개 상태, Picard 31·32회, 최고
 온도 같음(465.3 K, 606.8 K).
+
+## 큰 모델을 반복으로 풀기
+
+`preconditioner`가 없으면 전기 문제를 어느 크기에서나 분해합니다. `"diagonal"`이나 `"amg"`를 주면 자유 전위가 10,000개를 넘는 문제를
+galerkin의 [검사를 거친 반복](../galerkin/electric_steady3d.md#반복으로-풀기)으로 풉니다. 반복이 받아들여지지 않거나 그 결과가 전력 균형에서
+거부되면 분해합니다. 열 풀이도 [`thermal.steady3d`](thermal_steady3d.md#큰-모델과-amg-전처리)처럼 같은 선택을 씁니다. `"amg"`에는 선택
+설치인 PyAMG(`galerkin[amg]`)가 있어야 하고, 없으면 메시를 만들기 전에 거부합니다.
+
+두 금속으로 된 10 mm 정육면체를 4코어 Linux x86-64 기계의 스레드 하나로 잰 값입니다. 절점 73,955개는 문서를 파일 저장까지 돌린 시간이고(세 번씩),
+더 큰 것은 전기 풀이만의 시간입니다(한 번씩).
+
+| 절점 | 분해 | `"diagonal"` | `"amg"` |
+|---|---|---|---|
+| 73,955 | 21-23초, 1.1 GiB | 9-11초, 0.35 GiB | 9초, 0.4 GiB |
+| 215,475, 전기 풀이 | 119초 | 11초 | 8초 |
+| 565,794(두께 0.02 mm의 막), 전기 풀이 | 돌리지 않음 | 163초 | 49초 |
+
+키를 준 문서의 요약은 `solver`에 고른 `requested`와, `electric`과 `heat` 풀이마다 반복에 쓴 `preconditioner`(반복 없이 분해했으면 null),
+`iterations`, `factorized`를 적습니다. 전도도 모델이 있으면 마지막 회차의 값입니다. `method: "newton"`은 단계마다 분해하므로 이 키를 받지
+않습니다. `joule.transient3d`도 받지 않습니다.
 
 ## 결과
 

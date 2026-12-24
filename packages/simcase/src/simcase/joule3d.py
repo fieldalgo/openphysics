@@ -38,6 +38,7 @@ import time
 import numpy as np
 
 from . import thermal3d as t3, thermal3d_natural
+from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -54,7 +55,7 @@ MODEL_KEYS = ("initial_temperature", "iteration")
 #: the values of ``joule.steady3d`` ``iteration.method`` (galerkin.temperature_joule_heating.METHODS); absent
 #: means ``"picard"``
 ITERATION_METHODS = ("picard", "newton")
-STEADY_KEYS = ALLOWED_KEYS | set(MODEL_KEYS)
+STEADY_KEYS = ALLOWED_KEYS | set(MODEL_KEYS) | {"preconditioner"}
 CURRENT_SIGN = "inward_current: the current into the model through each fixed-potential key, positive into the model"
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
@@ -150,7 +151,8 @@ def _entry_slots(kind):
                  "default_reason": "dimensionless default of the nonlinear solve"},
                 {**q("iteration.iteration_limit", "iteration_limit"), "forms": ["BC"], "default": 100,
                  "default_reason": "count default of the nonlinear solve"},
-                {"pattern": f"{p}.iteration.method", "kind": "enum", "values": list(ITERATION_METHODS)}]
+                {"pattern": f"{p}.iteration.method", "kind": "enum", "values": list(ITERATION_METHODS)},
+                {"pattern": f"{p}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)}]
     if kind == TRANSIENT:
         out += [q("initial_temperature", "initial_temperature", required=True),
                 {"pattern": f"{p}.electric_potential_window", "kind": "quantity", "quantity": "time",
@@ -314,6 +316,9 @@ def _validate_steady_model(p, path, plan, materials, doc=None):
                       ("initial_temperature", "the temperature the Picard iteration starts from")):
         if key not in p:
             _refuse(f"{path}.{key}: required with a conductivity model ({what})", f"{path}.{key}", "E-KEY-MISSING")
+    if iteration_method(p) == "newton" and "preconditioner" in p:
+        _refuse(f"{path}.preconditioner: the steps of method \"newton\" are factorized; it does not take preconditioner",
+                f"{path}.preconditioner")
     if iteration_method(p) == "newton" and doc is not None:
         # the resolved tree always holds the default relaxation_factor, so the authored tree decides
         name = path.split(".", 1)[1]
@@ -409,6 +414,7 @@ def run_joule3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    preconditioned(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -654,7 +660,7 @@ def iteration_method(p):
     return (p.get("iteration") or {}).get("method", "picard")
 
 
-def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
+def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw, how):
     """The Picard solve of a document with a conductivity model (``galerkin.steady_joule_heat3d``). A trial
     temperature outside a model's range is ``E-OUTSIDE-VALID`` at that material; an electric or heat solve's
     refusal is the constant-conductivity run's (``solver_refusal``); no convergence is galerkin's
@@ -668,7 +674,7 @@ def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
             emesh, heat_mesh=hmesh, initial_temperature=float(p["initial_temperature"]),
             temperature_tolerance=float(it["temperature_tolerance"]),
             relative_tolerance=float(it["relative_tolerance"]), iteration_limit=int(it["iteration_limit"]),
-            relaxation_factor=float(it["relaxation_factor"]), method=iteration_method(p), **ekw, **hkw)
+            relaxation_factor=float(it["relaxation_factor"]), method=iteration_method(p), **ekw, **hkw, **how)
     except JouleConvergenceError as exc:
         cause = exc.__cause__
         found = _RANGE.search(str(cause)) if isinstance(cause, ValueError) else None
@@ -698,10 +704,21 @@ def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
         raise
 
 
+def solver_report(p, electric, heat):
+    """What the linear solves of an entry ``p`` that gives ``preconditioner`` did, None without the key: ``requested``, and for the
+    ``electric`` and the ``heat`` solve the ``preconditioner`` of its iteration (None without one), its ``iterations`` and whether it
+    was ``factorized``; of the last pass with a conductivity model."""
+    if "preconditioner" not in p:
+        return None
+    return {"requested": p["preconditioner"], "electric": dict(electric.solver_path), "heat": dict(heat.solver_path)}
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.electric3d import solve_steady_electric_3d
     from galerkin.thermal3d import solve_steady_heat_3d
-    name, _p = doc.sole_physics()
+    name, entry = doc.sole_physics()
+    preconditioned(doc)                    # refuses "amg" without PyAMG
+    how = {"preconditioner": entry["preconditioner"]} if "preconditioner" in entry else {}
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     emesh, ekw, hmesh, hkw, by_key, terminals, _natural = solver_inputs(doc, mesh, built)
@@ -710,15 +727,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     nonlinear = None
     if has_model(doc.si["materials"], t3._region_materials(doc, mesh)):
-        nonlinear = _solve_model(doc, mesh, emesh, ekw, hmesh, hkw)
+        nonlinear = _solve_model(doc, mesh, emesh, ekw, hmesh, hkw, how)
         electric, heat = nonlinear.electric, nonlinear.heat
     else:
         try:
-            electric = solve_steady_electric_3d(emesh, **ekw)
+            electric = solve_steady_electric_3d(emesh, **ekw, **how)
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
         try:
-            heat = solve_steady_heat_3d(hmesh, heat_source_density=np.asarray(electric.joule_power_density), **hkw)
+            heat = solve_steady_heat_3d(hmesh, heat_source_density=np.asarray(electric.joule_power_density), **hkw, **how)
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
@@ -746,6 +763,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if nonlinear is not None:
         newton = iteration_method(next(iter(doc.si["physics"].values()))) == "newton"
         printed.append(f"converged in {len(nonlinear.history)} " + ("Newton states" if newton else "Picard iterations"))
+    report = solver_report(entry, electric, heat)
+    for what in () if report is None else ("electric", "heat"):
+        printed += solver_lines({"requested": report["requested"], **report[what]}, what)
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -969,6 +989,8 @@ class Joule3DRunResult:
             if iteration_method(next(iter(self.doc.si["physics"].values()))) == "newton":
                 result["iteration_method"] = "newton"          # a Picard summary has no such key
             result["iterations"] = [_iteration_record(i) for i in self.nonlinear.history]
+        if "preconditioner" in p:
+            result["solver"] = solver_report(p, self.electric, self.heat)
         results_common.dumps_summary(result)            # finite JSON only
         return result
 
