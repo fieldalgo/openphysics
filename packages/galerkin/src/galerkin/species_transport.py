@@ -60,6 +60,13 @@ __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitia
            "MAX_STEP_SHARE", "LoadResolutionWarning"]
 
 NEWTON_TOLERANCE = 1e-10
+#: the share of what a species takes in or makes that a steady solve may leave unaccounted for (the sum of its free
+#: rows' residuals) without another Newton step: the rows of very flat elements are so large that the scaled residual
+#: is met by a state far from the solution
+STEADY_UNBALANCED = 1e-5
+#: Newton steps in a row that may fail to halve that share before the solve ends (independent review, 2026-12-24: with 1,
+#: solves that start far off were refused; 4 was the most that any of 2,570 strips needed, and more cost nothing)
+BALANCE_PATIENCE = 8
 #: a steady solve whose balance closure of a species exceeds this share of the largest balance term of any species is
 #: refused: Newton's scaled residual can be small while a species' level is not determined (independent review,
 #: 2026-12-23; the closure is then the whole production, a share of about 1). A converged solve's closure is the sum
@@ -1105,8 +1112,60 @@ def _merit(scales, G):
     return float(np.sqrt(np.mean(v * v)))
 
 
-def _newton(problem, stage, c0, what):
-    """Solve ``stage(c, jac) -> (G, J)`` on the free dofs; ``stage`` refreshes tau from its argument."""
+class _Unbalanced:
+    """Whether a steady state that meets the scaled residual also balances. Call it with ``(c, G, J)``: False asks for another
+    Newton step. ``best`` is the state with the smallest imbalance; it ends the iteration where ``BALANCE_PATIENCE`` steps in a
+    row have not halved that: far from the solution the first steps gain less than a half."""
+
+    def __init__(self, problem, stage):
+        self.problem, self.stage, self.best, self.least = problem, stage, None, np.inf
+        self.reference, self.stalls = np.inf, 0         # the imbalance the next halving is measured from, and the steps since
+        self.balance = self.noise = None               # of ``best``: its balance table, and ``rounding``
+
+    def rounding(self, c, J):
+        """Per species, an epsilon of the rows' terms, summed: what rounding does to the sum of the rows, for concentrations up to those of the
+        data: a level that nothing fixes drifts to any size, and its rounding would hide the defect."""
+        problem = self.problem
+        given = [np.abs(v).max() for (_, _), (_, v) in problem.dirichlet.items()]
+        given += [abs(cb) for (_, _), (_, cb) in problem.transfer.items()]
+        size = np.minimum(np.abs(c), max(given, default=0.0))
+        terms = np.asarray(abs(J) @ size).reshape(problem.S, problem.N)
+        return np.finfo(float).eps * terms.sum(axis=1)
+
+    def __call__(self, c, G, J):
+        problem = self.problem
+        left = np.zeros(problem.S * problem.N)
+        left[problem.free] = np.abs(G[problem.free])
+        left = left.reshape(problem.S, problem.N).sum(axis=1)
+        F, _, parts = problem.residual(c, 0.0, self.stage.tau, want_jacobian=False, parts=True)
+        balance, noise = _balance(problem, F, [parts], [1.0], np.zeros(problem.S)), self.rounding(c, J)
+        flows = _throughput(balance, problem.names)
+        excess = np.where(left > 4 * noise, left / np.maximum(flows, np.finfo(float).tiny), 0.0)
+        worst = float(excess.max(initial=0.0))
+        if worst <= 0.5 * self.reference:
+            self.reference, self.stalls = worst, 0
+        else:
+            self.stalls += 1
+        if worst < self.least:
+            self.best, self.least, self.balance, self.noise = c, worst, balance, noise
+        return worst <= STEADY_UNBALANCED or self.stalls >= BALANCE_PATIENCE
+
+    def left(self):
+        """A further step left the tolerance of the residual again: True ends the iteration at ``best``."""
+        self.stalls += 1
+        return self.stalls >= BALANCE_PATIENCE
+
+
+def _throughput(balance, names):
+    """Per species, the largest of its production, source and diffusive (prescribed) inflows; not the advective terms: a
+    level that nothing fixes makes them as large as the drifted level, so they would hide the defect."""
+    return np.array([max([abs(v) for v in (*balance[n]["diffusive_inflow"].values(), balance[n]["production"],
+                                           balance[n]["source"])], default=0.0) for n in names])
+
+
+def _newton(problem, stage, c0, what, balanced=None):
+    """Solve ``stage(c, jac) -> (G, J)`` on the free dofs; ``stage`` refreshes tau from its argument. ``balanced(c, G, J)``,
+    when given, is asked where the residual is met and may ask for more steps (``_Unbalanced``)."""
     c = c0.copy()
     c[problem.fixed] = problem.fixed_values[problem.fixed]
     free = problem.free
@@ -1129,8 +1188,15 @@ def _newton(problem, stage, c0, what):
             raise SpeciesTransportConvergenceError(f"{what}: the residual is not finite (a NaN or inf in a source, a "
                                                    "flux, a rate or the state)", history)
         if rel <= NEWTON_TOLERANCE:
-            return c, iteration, rel, J
+            if balanced is None:
+                return c, iteration, rel, J
+            if balanced(c, G, J) or iteration == NEWTON_MAX_ITERATIONS:
+                return balanced.best, iteration, rel, J
+        elif balanced is not None and balanced.best is not None and balanced.left():
+            return balanced.best, iteration, rel, J
         if iteration == NEWTON_MAX_ITERATIONS:
+            if balanced is not None and balanced.best is not None:
+                return balanced.best, iteration, rel, J
             break
         Jff = J[free][:, free].tocsc()
         try:
@@ -1149,6 +1215,8 @@ def _newton(problem, stage, c0, what):
                 break
             step *= 0.5
         else:
+            if balanced is not None and balanced.best is not None:        # already met: at its rounding
+                return balanced.best, iteration, rel, J
             raise SpeciesTransportConvergenceError(f"{what}: the line search found no decrease", history)
     raise SpeciesTransportConvergenceError(f"{what}: Newton did not reach {NEWTON_TOLERANCE:g} in "
                                            f"{NEWTON_MAX_ITERATIONS} iterations", history)
@@ -1534,7 +1602,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                              "transfer, or solve in time")
         stage = _Stage(problem, 0.0)
         start = _steady_start(problem)
-        c, iterations, rel, _ = _newton(problem, stage, start, "steady solve")
+        judged = _Unbalanced(problem, stage)
+        c, iterations, rel, _ = _newton(problem, stage, start, "steady solve", judged)
         # a nonlinear steady problem can have roots with negative concentrations (A + B -> 2B, k = 50, inlet A = 1,
         # B = 0.01: B between -0.014 and 0.014, while the physical B rises to 1.007; independent review, 2026-12-23):
         # a clearly negative root is solved again from the batch composition, and the less negative root is kept
@@ -1542,35 +1611,27 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             restart = _batch_start(problem, start)
             if restart is not None:
                 again = _Stage(problem, 0.0)
+                judged2 = _Unbalanced(problem, again)
                 try:
-                    c2, iterations2, rel2, _ = _newton(problem, again, restart, "steady solve (restart)")
+                    c2, iterations2, rel2, _ = _newton(problem, again, restart, "steady solve (restart)", judged2)
                 except SpeciesTransportConvergenceError:
                     c2 = None
                 iterations += 0 if c2 is None else iterations2
                 if c2 is not None and _negativity(problem, c2) < _negativity(problem, c):
-                    c, rel, stage = c2, rel2, again
-        F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
-        balance = _balance(problem, F, [parts], [1.0], np.zeros(problem.S))
-        scales = {}
-        for name in problem.names:
-            t = balance[name]
-            # production, sources and diffusive (prescribed) inflows, not the advective terms: a level that nothing
-            # fixes makes the advective terms as large as the drifted level, so they would hide the defect
-            scales[name] = max([abs(v) for v in (*t["diffusive_inflow"].values(), t["production"], t["source"])],
-                               default=0.0)
-        # the largest term of any species, but at least D c of the data (mol/s per metre of depth): a problem at
-        # rest or at equilibrium has every term near 0
-        data = [np.abs(v).max() for (_, _), (_, v) in problem.dirichlet.items()]
-        data += [abs(cb) for (_, _), (_, cb) in problem.transfer.items()]
-        floor = float(np.max(np.abs(problem.tensor))) * max(data, default=0.0)
-        scale = max(max(scales.values(), default=0.0), floor)
-        for name in problem.names:
+                    c, rel, judged = c2, rel2, judged2
+        balance = judged.balance
+        # the largest term of any species; what rounding leaves of a problem at rest or at equilibrium, whose terms are all
+        # near 0, is no defect
+        scale = float(_throughput(balance, problem.names).max(initial=0.0))
+        rounding = 64 * judged.noise
+        for name, noise in zip(problem.names, rounding):
             closure = balance[name]["closure"]
-            if abs(closure) > STEADY_CLOSURE_LIMIT * scale:
+            if abs(closure) > max(STEADY_CLOSURE_LIMIT * scale, noise):
                 raise SpeciesTransportConvergenceError(
                     f"steady solve: the balance of {name!r} does not close ({closure:.3g} against the largest balance "
-                    f"term {scale:.3g}, above {STEADY_CLOSURE_LIMIT:g} of it): its level is not determined by the "
-                    "problem", [rel])
+                    f"term {scale:.3g}, above {STEADY_CLOSURE_LIMIT:g} of it), although Newton's residual is met: either nothing "
+                    "in the problem fixes its level, or the mesh has very flat elements, whose rows hide what is missing; "
+                    "give the species a boundary value or a sink, or mesh without such elements", [rel])
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         _warn_peclet(problem, pe)
         _warn_negative(problem, [c])
