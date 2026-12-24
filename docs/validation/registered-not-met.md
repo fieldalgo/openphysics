@@ -3960,6 +3960,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on a tetrahedral mesh that is not itself mirrored"
   - **Next action:** not documented
   - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before)"
+- **Item** ([Validation (2026-12-16)](../packages/simcase/em_electrostatics3d.md#validation-2026-12-16)): Check: ESM-3: where the error is over 1 %, the estimate is 0.5 to 2 times it in at least 85 % of the quantities; Conductors with a volume, and slabs: 343 of 407 (84.3 %), median 1.03 times: **registered, not met**; Flat electrodes: 74 of 183, median 0.47 times: **registered, not met**
+  - **Cause:** "ESM-3 fails on flat electrodes because the field's singularity at their edge is not smooth from element to element, which the estimate assumes."
+  - **Next action:** not documented
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "where the error is over 1 %, the estimate is 0.5 to 2 times it in at least 85 % of the quantities"
+- **Item** ([Validation (2026-12-16)](../packages/simcase/em_electrostatics3d.md#validation-2026-12-16)): Check: ESM-4: the check takes at most as long again as the solve; Conductors with a volume, and slabs: median 1.6 times, at most 1.9: **registered, not met**; Flat electrodes: median 1.2 times, at most 1.7: **registered, not met**
+  - **Cause:** "ESM-4 fails because each conductor needs a solve of its own and these meshes are small, so that the factor costs little."
+  - **Next action:** not documented
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "the check takes at most as long again as the solve"
 
 ### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
 
