@@ -623,13 +623,16 @@ def test_adaptive_steps_converge_with_the_tolerance(record_property):
     """Amendment 3, item 12, judged as chosen after the known results: on the G1b wall (P1 n = 8, outputs every 5 s
     to 40 s), rtol = atol (K) = 1e-4 ... 1e-8 against 2560 fixed steps. The max error falls strictly on every pair;
     it stays within 10 x tol (1 + max |T|) at 1e-4 to 1e-6. At 1e-7 and 1e-8 it does not (known: 13 x, 29 x) and is
-    reported: the controller bounds the local error, and the global error grows with the number of steps."""
+    reported: the controller bounds the local error, and the global error grows with the number of steps. The registered
+    case has no bound below the output interval, so it is run with time_step_limit = 5 s (the same steps to the bit as
+    before the default bound of 1/8 of the interval); with the default the error is 5.6e-5 K at 1e-4 to 1e-6."""
     times = np.linspace(0.0, 40.0, 9)
     reference = wall_case(8, np.linspace(0.0, 40.0, 2561))[1].temperature[::320]
     scale = 1.0 + np.max(np.abs(reference))
     rows = []
     for tol in (1e-4, 1e-5, 1e-6, 1e-7, 1e-8):
-        result = wall_case(8, times, time_stepping="adaptive", relative_tolerance=tol, temperature_tolerance=tol)[1]
+        result = wall_case(8, times, time_stepping="adaptive", relative_tolerance=tol, temperature_tolerance=tol,
+                           time_step_limit=5.0)[1]
         assert np.array_equal(result.time, times) and np.isclose(np.sum(result.step_size), 40.0, rtol=1e-13)
         error = float(np.max(np.abs(result.temperature - reference)))
         rows.append((tol, error, error / (tol * scale), result.accepted_steps))
@@ -641,8 +644,8 @@ def test_adaptive_steps_converge_with_the_tolerance(record_property):
 
 def test_a_transient_flow_result_is_interpolated_linearly_in_time():
     """Amendment 3, item 12: a TransientNavierStokesResult on the chip's fluid sub-mesh equals a callable that
-    interpolates the same stored P2 values linearly, to 1e-12 of the span, P1 and P2; a run outside the stored times
-    is refused by name."""
+    interpolates the same stored P2 values linearly, to 1e-12 of the span, P1 and P2 (the flow result's stored times
+    are breakpoints of the run, so the callable is given them); a run outside the stored times is refused by name."""
     from scipy.spatial import cKDTree
     from galerkin.conjugate_heat import region_submesh
     from galerkin.transient_navier_stokes import solve_transient_navier_stokes
@@ -673,7 +676,7 @@ def test_a_transient_flow_result_is_interpolated_linearly_in_time():
         a = solve_transient_conjugate_heat(mesh, prescribed_velocity=flow, time=np.linspace(0.0, 2.0, 7),
                                            element_order=order, **common)
         b = solve_transient_conjugate_heat(mesh, prescribed_velocity=interpolated, time=np.linspace(0.0, 2.0, 7),
-                                           element_order=order, **common)
+                                           element_order=order, breakpoint_times=stored, **common)
         assert np.max(np.abs(a.temperature - b.temperature)) <= 1e-12 * np.ptp(b.temperature), order
     with pytest.raises(ValueError, match="leaves the transient flow result's times"):
         solve_transient_conjugate_heat(mesh, prescribed_velocity=flow, time=[0.0, 3.0], **common)
@@ -741,28 +744,46 @@ def pulse(t0, t1, value):
     return lambda t: value if t0 <= t <= t1 else 0.0
 
 
-@pytest.mark.parametrize("loads", [
-    dict(heat_source_density=lambda points, t: np.full(len(points), pulse(520.0, 540.0, 1e7)(t))),
-    dict(inward_heat_flux={"right": pulse(410.0, 455.0, 1e4)}),
-    dict(prescribed_temperature={"left": lambda t: 300.0 + pulse(620.0, 650.0, 50.0)(t)}),
+@pytest.mark.parametrize("loads, total", [
+    (dict(heat_source_density=lambda points, t: np.full(len(points), pulse(520.0, 540.0, 1e7)(t))),
+     "generated_heat_per_depth"),
+    (dict(inward_heat_flux={"right": pulse(410.0, 455.0, 1e4)}), "outward_prescribed_heat_per_depth"),
+    (dict(prescribed_temperature={"left": lambda t: 300.0 + pulse(620.0, 650.0, 50.0)(t)}), "reaction_heat_per_depth"),
 ])
-def test_a_load_pulse_between_steps_warns(loads):
-    """Review 1: at equilibrium the error estimate is 0 and the steps grow past a pulse; the engine samples each
-    load callable inside every accepted step and warns when it changes there by more than the step saw."""
-    with pytest.warns(LoadResolutionWarning, match="time_step"):
-        water_strip(**loads)
+def test_a_load_pulse_between_steps_is_cut_or_warned(loads, total):
+    """Review 1: at equilibrium the error estimate is 0 and the steps grew past a pulse (0 J/m of a 5000 J/m source
+    pulse). The time-data probe cuts an adaptive step whose stage times do not resolve a load callable: each pulse's
+    total is that of the run with its switching times as breakpoint_times, within 1e-2 (measured: 1.7e-6, 3.8e-8,
+    5.4e-6), and a fixed run of one step per output interval warns once, naming the load."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ExcursionWarning)
+        warnings.simplefilter("error", LoadResolutionWarning)
+        cut = water_strip(**loads)
+        exact = water_strip(**loads, breakpoint_times=[410.0, 455.0, 520.0, 540.0, 620.0, 650.0])
+    assert cut.probe_cut_steps > 0 and exact.probe_cut_steps == 0
+    assert abs(getattr(cut, total) - getattr(exact, total)) <= 1e-2 * abs(getattr(exact, total))
+    name = next(iter(loads))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ExcursionWarning)
+        with pytest.warns(LoadResolutionWarning, match=rf"{name}.* in 1 fixed step, the first from t = \d+ s"):
+            water_strip(**loads, time_stepping="fixed")
 
 
-def test_a_time_step_resolves_a_source_pulse():
-    """Review 1: with time_step = 1 s the 20 s pulse of 1e7 W/m^3 over 2.5e-5 m^2 delivers 5000 J/m (within 10 %),
-    without a warning; fixed steps are split to the same bound."""
+def test_a_time_step_limit_resolves_a_source_pulse():
+    """Review 1: with time_step_limit = 1 s the 20 s pulse of 1e7 W/m^3 over 2.5e-5 m^2 delivers 5000 J/m (within 10 %),
+    without a warning; fixed steps are split to the same bound. Its switching times fall on fixed step edges, where a
+    step's end stage sees the switched value: the fixed run warns of the two steps that end there, and with the times
+    as breakpoint_times it is silent (each side is evaluated just inside its step) and exact to 1e-12."""
     source = dict(heat_source_density=lambda points, t: np.full(len(points), pulse(520.0, 540.0, 1e7)(t)))
-    for stepping in ("adaptive", "fixed"):
+    for stepping, more in (("adaptive", {}), ("fixed", dict(breakpoint_times=[520.0, 540.0]))):
         with warnings.catch_warnings():
             warnings.simplefilter("error", LoadResolutionWarning)
-            r = water_strip(**source, time_step=1.0, time_stepping=stepping)
+            r = water_strip(**source, time_step_limit=1.0, time_stepping=stepping, **more)
         assert abs(r.generated_heat_per_depth - 5000.0) <= 500.0, (stepping, r.generated_heat_per_depth)
         assert np.max(r.step_size) <= 1.0 + 1e-12
+    assert r.generated_heat_per_depth == pytest.approx(5000.0, rel=1e-12)
+    with pytest.warns(LoadResolutionWarning, match="'heat_source_density' in 2 fixed steps, the first from t = 519 s"):
+        water_strip(**source, time_step_limit=1.0, time_stepping="fixed")
 
 
 def plastic_and_water():
@@ -865,7 +886,7 @@ def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
         r = solve_transient_conjugate_heat(
             mesh, thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_velocity=(0.0, 0.0),
             prescribed_temperature={"left": lambda t: 300.0 + 50.0 * np.sin(2 * np.pi * t / 40.0)},
-            time=np.linspace(0.0, 400.0, 5), initial_temperature=300.0, time_step=2.0)
+            time=np.linspace(0.0, 400.0, 5), initial_temperature=300.0, time_step_limit=2.0)
     assert r.temperature_excursion <= 1e-9
 
 
