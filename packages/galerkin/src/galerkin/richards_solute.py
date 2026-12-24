@@ -32,8 +32,9 @@ from .core.checks import finite_scalar, readonly_copy
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .species_transport import NEGATIVE_CONCENTRATION_TOLERANCE, NegativeConcentrationWarning
 
-__all__ = ["CROSSWIND_FACTOR", "NUMERICAL_DISPERSION_RATIO_LIMIT", "RichardsSoluteResult", "Solute",
-           "TRANSPORT_SUBSTEP_LIMIT", "solve_richards_solute"]
+__all__ = ["CROSSWIND_FACTOR", "EVAPORATION_LAYER_ERROR_SHARE", "EVAPORATION_LAYER_LIMIT", "EVAPORATION_LAYER_SENTENCE", "NUMERICAL_DISPERSION_RATIO_LIMIT",
+           "RANGE_SENTENCE", "RANGE_TOLERANCE", "RichardsSoluteResult", "Solute", "TRANSPORT_SUBSTEP_LIMIT",
+           "TRANSVERSE_GRADIENT_SHARE", "solve_richards_solute"]
 
 _MODULE = "galerkin.richards_solute"
 _EPS = np.finfo(float).eps
@@ -44,6 +45,30 @@ TRANSPORT_SUBSTEP_LIMIT = 10000
 NUMERICAL_DISPERSION_RATIO_LIMIT = 0.22
 #: kappa of the transverse ratio kappa |q| l_perp / (2 (theta D)_T), from TW1's meshes (amendment 3, A3.7)
 CROSSWIND_FACTOR = 0.706
+#: the transverse ratio counts where the solved concentration's gradient across the flow is at least this share of its
+#: largest gradient in the body, weighed by the crosswind share of the physical dispersive flux (post hoc, review: a
+#: vertical column has nothing to spread sideways)
+TRANSVERSE_GRADIENT_SHARE = 0.1
+#: upwind under an evaporating surface: the measure E = sum r |d ln c| of the salt built up under the surface (the
+#: steady layer's per-cell error r Pe; over the rising water above the mean concentration, per unit of atmospheric
+#: length) warns above this (post hoc, review). On the reviewer's 100-day loam column the surface salt was low by
+#: about EVAPORATION_LAYER_ERROR_SHARE E (E 0.635, 0.47, 0.381 at nz 30, 45, 60 for 10, 7, 5 %), so the limit is about
+#: 3 %; in a short build-up the measure overstates (the example: E 0.136, upwind within 0.4 % of central)
+EVAPORATION_LAYER_LIMIT = 0.2
+#: ... the share of E by which that column's surface salt was low (post hoc, from the reviewer's three meshes)
+EVAPORATION_LAYER_ERROR_SHARE = 0.15
+#: the start of the result's sentence for that estimate
+EVAPORATION_LAYER_SENTENCE = "numerical dispersion at an evaporating surface"
+#: the start of the result's sentence when a concentration leaves the range of the supplied values where neither
+#: evaporation nor a dissolving deposit can raise it (nor decay lower it) (post hoc, review)
+RANGE_SENTENCE = "the concentration leaves the range of the supplied concentrations"
+#: ... by more than this share of the range's largest magnitude
+RANGE_TOLERANCE = 1e-6
+
+
+def _spread_excess(numerical_dispersion_ratio):
+    """The excess width of a front's spread at a ratio r of numerical to physical dispersion: sqrt(1 + r) - 1."""
+    return math.sqrt(1.0 + float(numerical_dispersion_ratio)) - 1.0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -171,9 +196,18 @@ def _check_solutes(solutes):
 
 
 def _time_mean(value, name):
-    """(t0, t1) -> float: a constant, or the 3-point Gauss-Legendre step mean of a callback (t)."""
+    """(t0, t1) -> float: a constant; an object with integral(t0, t1), its exact step mean; or the 3-point
+    Gauss-Legendre step mean of a callback (t)."""
     refuse_text(name, value)
     pc.numpy_only(value, name, _MODULE)
+    integral = getattr(value, "integral", None)
+    if callable(integral):
+        def exact(t0, t1, fn=integral):
+            v = fn(t0, t1)
+            if isinstance(v, (bool, np.bool_)) or not np.isfinite(v):
+                raise ValueError(f"{name}: integral(t0, t1) must return a finite number")
+            return float(v) / (t1 - t0)
+        return exact
     if callable(value):
         def mean(t0, t1, fn=value):
             out = 0.0
@@ -220,7 +254,7 @@ def _tag_kind(problem, tag):
     return None
 
 
-def _check_inflow(problem, inflow, names, kw, prescribed=None):
+def _check_inflow(problem, inflow, names, kw, prescribed=None, rain=None):
     heads = set(kw.get("prescribed_pressure_head") or {})
     for tag in inflow:
         kind = "prescribed_pressure_head" if tag in heads else _tag_kind(problem, tag)
@@ -230,6 +264,8 @@ def _check_inflow(problem, inflow, names, kw, prescribed=None):
             raise ValueError(f"inflow_concentration: tag {tag!r} carries no water (it is under no condition)")
     need = set(heads) | set(problem.levels)
     for tag, entry in problem.atmospheric.items():
+        if rain is not None and rain.get(tag, "potential") is None:
+            continue                  # declared pure evaporation: it brings no water in
         q = kw["atmospheric_boundary"][tag].potential_inward_volumetric_flux
         if not (isinstance(q, float) and q <= 0):
             need.add(tag)
@@ -366,14 +402,17 @@ class _Step:
         if p.atmospheric:
             b = np.zeros(N)
             Ptot = np.zeros(N)
+            Ptag = {}
             for tag, entry in p.atmospheric.items():
                 btag = _edge_load(entry, t, N)
                 b += btag
                 d = rain[tag]
                 if d == "potential":
-                    Ptot += btag
+                    Ptag[tag] = btag
                 elif d is not None:
-                    Ptot += _edge_load(d, t, N)
+                    Ptag[tag] = _edge_load(d, t, N)
+                if tag in Ptag:
+                    Ptot += Ptag[tag]
             for k, n in enumerate(p.atm.tolist()):
                 tags = p.atm_tags_of[n]
                 Pn, bn = Ptot[n], b[n]
@@ -394,7 +433,9 @@ class _Step:
                 else:
                     a = bn + R[n]
                     free[n] = False
-                self.atm.append((n, tags, Pn, En, a, dry))
+                # each tag's own rain load at the node weighs its concentration and its share of the rates (review)
+                wts = {tg: max(float(Ptag[tg][n]), 0.0) if tg in Ptag else 0.0 for tg in tags}
+                self.atm.append((n, tags, Pn, En, a, dry, wts))
                 diag[n] += max(-a - En, 0.0)
         self.free = np.nonzero(free)[0]
         self.Rfree = R[self.free]
@@ -424,7 +465,6 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
     for tag, per in prescribed.items():
         nodes = np.unique(np.asarray(p.mesh.boundary_edges[tag]).ravel())
         pres.append((tag, nodes, per))
-    pres_nodes = np.unique(np.concatenate([x[1] for x in pres])) if pres else np.zeros(0, dtype=int)
     for i, (tag, nodes, per) in enumerate(pres):
         for other_tag, other_nodes, other in pres[i + 1:]:
             shared = np.intersect1d(nodes, other_nodes)
@@ -432,9 +472,22 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                 if len(shared) and not callable(per[n]) and not callable(other[n]) and float(per[n]) != float(other[n]):
                     raise ValueError(f"prescribed_concentration: tags {tag!r} and {other_tag!r} give {n!r} two values "
                                      f"at node {int(shared[0])}")
-    keep = np.ones(N)
-    keep[pres_nodes] = 0.0
-    Kp, Ip = sp.diags(keep), sp.diags(1.0 - keep)
+    # the rows a solute holds are those of its own prescribed tags (review: a union over the solutes set the others
+    # to 0 there); a node held by several of its tags shares its rate among them equally
+    held = {}
+    for n in names:
+        mine = [(tag, nodes, per[n]) for tag, nodes, per in pres if n in per]
+        nodes_n = np.unique(np.concatenate([x[1] for x in mine])) if mine else np.zeros(0, dtype=int)
+        count = np.zeros(N)
+        for _tag, nodes, _v in mine:
+            count[nodes] += 1.0
+        keep = np.ones(N)
+        keep[nodes_n] = 0.0
+        held[n] = (mine, nodes_n, count, keep, sp.diags(keep), sp.diags(1.0 - keep))
+    supplied = {n: [float(np.min(init[n])), float(np.max(init[n]))] for n in names}
+    atm_length = sum(float(np.sum(entry[2])) for entry in p.atmospheric.values())
+    raised = {n: False for n in names}         # evaporation or a dissolving deposit can raise c above the supply
+    layer = {n: (0.0, None) for n in names}    # the largest evaporating-surface estimate and where
     c = {n: init[n].copy() for n in names}
     D = {n: np.zeros(N) for n in names}
     hist = {n: {"c": [c[n].copy()], "D": [np.zeros(N)], "S": [None], "inward": [{}], "runoff": [{}],
@@ -485,17 +538,28 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                 n = s.name
                 P = Pcap[n]
                 conc = {tag: {k: f(st.t0, st.t1) for k, f in per.items()} for tag, per in means.items()}
+                for per in conc.values():
+                    if n in per:
+                        supplied[n] = [min(supplied[n][0], per[n]), max(supplied[n][1], per[n])]
+                mine, pres_nodes, count, keep, Kp, Ip = held[n]
                 rhs_given = np.zeros(N)
                 for nodes, x, tag in st.given:
                     if len(nodes):
                         np.add.at(rhs_given, nodes, x * conc.get(tag, {}).get(n, 0.0))
                 rhs_atm, dep_rate, split = np.zeros(N), np.zeros(N), []
                 wet = []
-                for node, tags, Pn, En, a, dry in st.atm:
-                    cr_ = (float(np.mean([conc[tg][n] for tg in tags])) if all(n in conc.get(tg, {}) for tg in tags)
-                           else None)
+                for node, tags, Pn, En, a, dry, wts in st.atm:
+                    raining = [tg for tg in tags if wts[tg] > 0]
+                    lacking = [tg for tg in raining if n not in conc.get(tg, {})]
+                    if lacking:
+                        raise ValueError(f"inflow_concentration: atmospheric tag {lacking[0]!r} brings rain and gives "
+                                         f"no concentration for {n!r}")
+                    wsum = sum(wts[tg] for tg in raining)
+                    cr_ = (sum(wts[tg] * conc[tg][n] for tg in raining) / wsum) if wsum > 0 else None
                     m1 = min(Pn, max(a + En, 0.0))
                     m2 = max(-a - En, 0.0)
+                    if En > 0 and not dry:
+                        raised[n] = True
                     if Pn > 0 and cr_ is None:
                         raise ValueError(f"inflow_concentration: atmospheric tag {tags[0]!r} brings rain and gives no "
                                          f"concentration for {n!r}")
@@ -506,7 +570,9 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                             rhs_atm[node] += m1 * cr_
                     if not dry:
                         wet.append(node)
-                    split.append((node, tags, m1, m2, cr_, Pn))
+                    shares = ({tg: wts[tg] / wsum for tg in tags} if wsum > 0
+                              else {tg: 1.0 / len(tags) for tg in tags})
+                    split.append((node, tags, m1, m2, cr_, Pn, shares))
                 Dw = 0.0 if s.diffusion_coefficient is None else s.diffusion_coefficient
                 cn = c[n]
                 for k in range(1, m + 1):
@@ -527,7 +593,6 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                         trans = np.where(mv, CROSSWIND_FACTOR * speed * ellp / (2 * DT), 0.0)
                     if advection == "upwind":
                         r_i = max(r_i, float(np.max(spatial + temporal)))
-                        rt_i = max(rt_i, float(np.max(trans)))
                     else:
                         r_i = max(r_i, float(np.max(temporal)))
                     decay = s.liquid_first_order_rate_constant * Sk + s.sorbed_first_order_rate_constant * P
@@ -536,6 +601,7 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                     if k == 1:
                         back = [node for node in wet if D[n][node] > 0]
                         if back:
+                            raised[n] = True
                             rhs = rhs.copy()
                             for node in back:
                                 rhs[node] += D[n][node] / delta
@@ -544,25 +610,62 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                     if len(pres_nodes):
                         vals = np.zeros(N)
                         tk = st.t0 + k * delta
-                        for tag, nodes, per in pres:
-                            if n in per:
-                                v = per[n]
-                                vals[nodes] = _prescribed_values(v, p.nodes[nodes], tk, tag, n)
+                        for tag, nodes, v in mine:
+                            vals[nodes] = _prescribed_values(v, p.nodes[nodes], tk, tag, n)
+                        supplied[n] = [min(supplied[n][0], float(np.min(vals[pres_nodes]))),
+                                       max(supplied[n][1], float(np.max(vals[pres_nodes])))]
                         A = (Kp @ A + Ip).tocsr()
                         rhs = rhs * keep + vals
                     new = splu(A.tocsc()).solve(rhs)
                     a_ = acc[n]
                     if len(pres_nodes):
-                        a_["pres"] += delta * float(np.sum((A0 @ new - rhs0)[pres_nodes]))
+                        # the solute a held row takes in is the tag's inflow (review: it was booked nowhere public)
+                        r = A0 @ new - rhs0
+                        a_["pres"] += delta * float(np.sum(r[pres_nodes]))
+                        for tag, nodes, _v in mine:
+                            a_["inward"][tag] = a_["inward"].get(tag, 0.0) + delta * float(np.sum(r[nodes] / count[nodes]))
+                    if advection == "upwind" and mv.any():
+                        # the transverse ratio weighed by the solved gradient (review): the crosswind numerical flux
+                        # over the physical dispersive flux, rho_T D_T |g_perp| / (D_L |g_par| + D_T |g_perp|)
+                        gc = np.einsum("tid,ti->td", p.grad, new[p.tris])
+                        with np.errstate(divide="ignore", invalid="ignore"):
+                            along = np.where(mv, np.abs(gc[:, 0] * q[:, 0] + gc[:, 1] * q[:, 1]) / speed, 0.0)
+                            across = np.where(mv, np.abs(gc[:, 0] * -q[:, 1] + gc[:, 1] * q[:, 0]) / speed, 0.0)
+                            physical = DL * along + DT * across
+                            weighed = np.where(mv & (physical > 0), trans * DT * across / physical, 0.0)
+                        # ... where the concentration's crosswind gradient matters in the body: at least
+                        # TRANSVERSE_GRADIENT_SHARE of its largest gradient (a flat region's crosswind noise does not)
+                        largest = float(np.max(np.hypot(gc[:, 0], gc[:, 1])))
+                        counted = across >= TRANSVERSE_GRADIENT_SHARE * largest if largest > 0 else np.zeros(p.M, bool)
+                        if counted.any():
+                            rt_i = max(rt_i, float(np.max(weighed[counted])))
+                    if advection == "upwind" and mv.any():
+                        evaporating = [node for node, _tags, _Pn, En, _a, dry, _w in st.atm if En > 0 and not dry]
+                        if evaporating:
+                            # the steady layer's log error of upwind, sum over cells of r |d ln c| (r the cell's
+                            # ratio, Pe - ln(1 + Pe) = r Pe per cell): over the elements where water rises against
+                            # gravity and c is above its water-weighted mean, per unit of atmospheric length
+                            mean = float(np.sum(Sk * new) / np.sum(Sk)) if np.sum(Sk) > 0 else 0.0
+                            ce = new[p.tris].mean(axis=1)
+                            rising = mv & (q @ p.g < 0) & (ce > mean) & (mean > 0)
+                            if rising.any():
+                                gc_ = np.einsum("tid,ti->td", p.grad, new[p.tris])
+                                dlog = np.abs(np.einsum("td,td->t", gc_, q)) / speed
+                                e = float(np.sum(((spatial + temporal) * dlog / np.where(rising, ce, 1.0)
+                                                  * p.area)[rising]) / atm_length)
+                                if e > layer[n][0]:
+                                    node = max(evaporating, key=lambda v: new[v])
+                                    layer[n] = (e, (int(node), float(st.t1), float(np.max((spatial + temporal)[rising])),
+                                                    float(new[node]), mean))
                     for nodes, x, tag in st.given:
                         a_["inward"][tag] = (a_["inward"].get(tag, 0.0)
                                               + delta * float(np.sum(x)) * conc.get(tag, {}).get(n, 0.0))
                     for tag, items in st.out_tags.items():
                         for nodes, coef in items:
                             a_["inward"][tag] = a_["inward"].get(tag, 0.0) - delta * float(np.sum(coef * new[nodes]))
-                    for node, tags, m1, m2, cr_, Pn in split:
-                        w = 1.0 / len(tags)
+                    for node, tags, m1, m2, cr_, Pn, shares in split:
                         for tg in tags:
+                            w = shares[tg]
                             enter = m1 * cr_ if m1 > 0 else 0.0
                             a_["inward"][tg] = a_["inward"].get(tg, 0.0) + delta * w * (enter - m2 * new[node])
                             a_["runoff"][tg] = a_["runoff"].get(tg, 0.0) + delta * w * m2 * new[node]
@@ -591,7 +694,10 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
         S_first = p.scatter(p.area[:, None] / 3.0 * p.local(record[0]["h0"], need_derivatives=False)[0])
     for n in names:
         hist[n]["S"][0] = S_first
-    return hist, Pcap, substeps, crmax, ratio, ratio_t
+    decays = {s.name: s.liquid_first_order_rate_constant > 0 or s.sorbed_first_order_rate_constant > 0
+              for s in solutes}
+    checks = {n: (supplied[n], raised[n], decays[n], layer[n]) for n in names}
+    return hist, Pcap, substeps, crmax, ratio, ratio_t, checks
 
 
 def _prescribed_values(v, points, t, tag, name):
@@ -676,11 +782,11 @@ def solve_richards_solute(mesh, *, solutes, initial_concentration, inflow_concen
         both = [n for n in per if n in inflow.get(tag, {})]
         if both:
             raise ValueError(f"tag {tag!r} gives {both} both inflow_concentration and prescribed_concentration")
+    rain = _rain_parts(probe, atmospheric_rain, {"atmospheric_boundary": flow.get("atmospheric_boundary") or {}})
     _check_inflow(probe, inflow, names, {"prescribed_pressure_head": flow.get("prescribed_pressure_head"),
                                          "atmospheric_boundary": flow.get("atmospheric_boundary") or {},
                                          "inward_volumetric_flux": flow.get("inward_volumetric_flux") or {}},
-                  prescribed)
-    rain = _rain_parts(probe, atmospheric_rain, {"atmospheric_boundary": flow.get("atmospheric_boundary") or {}})
+                  prescribed, rain)
     record = type("Record", (list,), {})()
     result = shared.solve(mesh, recorder=record, **flow)
     p = record.problem
@@ -692,9 +798,9 @@ def solve_richards_solute(mesh, *, solutes, initial_concentration, inflow_concen
         if rec["t1"] == times[n] and n < len(times) - 1:
             n += 1
             steps_of.append([])
-    hist, Pcap, substeps, crmax, ratio, ratio_t = _transport(
+    hist, Pcap, substeps, crmax, ratio, ratio_t, checks = _transport(
         p, times, record, steps_of, solutes, init, inflow, prescribed, rain, rho, advection, maximum_courant_number)
-    return _result(result, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, advection)
+    return _result(result, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, advection, checks)
 
 
 def _initial(value, points, name):
@@ -716,7 +822,7 @@ def _initial(value, points, name):
     return a.astype(float)
 
 
-def _result(flow, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, advection):
+def _result(flow, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, advection, checks):
     dts = np.diff(times)
     out = {k: {} for k in ("c", "stored", "dep", "depn", "inward", "runoff", "rejected", "decay", "residual", "sm1",
                            "sm2", "min", "max", "neg", "md")}
@@ -736,17 +842,16 @@ def _result(flow, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, a
         runoff = {t: np.array([d.get(t, 0.0) for d in h["runoff"]]) for t in atags}
         rejected = {t: np.array([d.get(t, 0.0) for d in h["rejected"]]) for t in atags}
         decay, resid, pres = np.array(h["decay"]), np.array(h["residual"]), np.array(h["pres"])
-        net = sum(inward.values(), np.zeros(len(times))) + resid - decay + pres
+        net = sum(inward.values(), np.zeros(len(times))) + resid - decay    # held rows: in their tags' rates
         dM = np.diff(M)
         defect = np.concatenate([[0.0], dM - net[1:]])
         scale = (np.abs(np.concatenate([[0.0], dM])) + sum((np.abs(v) for v in inward.values()), np.zeros(len(times)))
-                 + sum((np.abs(v) for v in runoff.values()), np.zeros(len(times))) + np.abs(resid) + decay
-                 + np.abs(pres))
+                 + sum((np.abs(v) for v in runoff.values()), np.zeros(len(times))) + np.abs(resid) + decay)
         rounding = 100 * _EPS * max(float(np.sum(np.abs((h["S"][k] + Pcap[n]) * C[k]))) for k in range(len(C)))
         den = max(float(np.max(scale)), gr.BALANCE_SCALE_FLOOR * float(np.max(np.abs(M))), rounding)
         sm1 = defect / den if den > 0 else defect
         tot = float(np.sum(sum((np.abs(v) for v in inward.values()), np.zeros(len(times)))
-                           + sum((np.abs(v) for v in runoff.values()), np.zeros(len(times))) + decay + np.abs(pres)))
+                           + sum((np.abs(v) for v in runoff.values()), np.zeros(len(times))) + decay))
         sm2 = abs(M[-1] - M[0] - float(np.sum(net[1:]))) / tot if tot > 0 else 0.0
         shown = np.where(Dn > 0, np.nan, C)
         finite = np.where(np.isfinite(shown), shown, np.nan)
@@ -772,6 +877,26 @@ def _result(flow, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, a
             out["md"][n] = s.diffusion_coefficient is not None
         own = float(np.nanmax(np.abs(finite)))
         worst.append((n, float(np.nanmin(finite)), own))
+        (low_s, high_s), raised, decays, (layer_e, where) = checks[n]
+        tol = RANGE_TOLERANCE * max(abs(low_s), abs(high_s), high_s - low_s) + 64 * _EPS * own
+        above = not raised and float(np.nanmax(finite)) > high_s + tol
+        below = not raised and not decays and float(np.nanmin(finite)) < low_s - tol
+        if above or below:
+            sentences.append(
+                f"{RANGE_SENTENCE} of {n!r} ([{low_s:.6g}, {high_s:.6g}] mol/m^3: initial, inflow and prescribed): it "
+                f"reaches [{float(np.nanmin(finite)):.6g}, {float(np.nanmax(finite)):.6g}] where no evaporation and no "
+                "dissolving deposit can raise it" + ("" if decays else " and no decay lower it")
+                + ("; central advection overshoots at a front sharper than the mesh: use upwind or a finer mesh"
+                   if advection == "central" else "; dispersion on obtuse or anisotropic elements can overshoot"))
+        if where is not None and layer_e > EVAPORATION_LAYER_LIMIT:
+            node, t_at, r_at, c_at, mean = where
+            sentences.append(
+                f"{EVAPORATION_LAYER_SENTENCE}: upwind's measure for {n!r} under an evaporating surface, "
+                f"the sum of r |d ln c| over the rising water, = {layer_e:.3g} (at t = {t_at:g} s; largest r {r_at:.3g}, "
+                f"surface c {c_at:.4g} against the water-weighted mean {mean:.4g} mol/m^3), is above "
+                f"{EVAPORATION_LAYER_LIMIT:g}: the salt built up under the surface may be about "
+                f"{100 * EVAPORATION_LAYER_ERROR_SHARE * layer_e:.0f} % low (a steady layer; less in a short build-up); "
+                'refine the mesh under the surface or use advection="central"')
     floor = 64 * _EPS * max((w[2] for w in worst), default=0.0)
     named = [f"{n!r} to {low:.3g} mol/m^3 (its largest |c| {own:.3g})" for n, low, own in worst
              if low < -max(NEGATIVE_CONCENTRATION_TOLERANCE * own, floor)]
@@ -783,11 +908,13 @@ def _result(flow, times, solutes, hist, Pcap, substeps, crmax, ratio, ratio_t, a
     if np.max(ratio) > NUMERICAL_DISPERSION_RATIO_LIMIT or np.max(ratio_t) > NUMERICAL_DISPERSION_RATIO_LIMIT:
         k = int(np.argmax(np.maximum(ratio, ratio_t)))
         which = "longitudinal" if ratio[k] >= ratio_t[k] else "transverse"
+        worst_ratio = max(ratio[k], ratio_t[k])
         sentences.append(
             f"numerical dispersion: the largest {which} ratio of numerical to physical dispersion is "
-            f"{max(ratio[k], ratio_t[k]):.3g} (interval {k}, longitudinal {ratio[k]:.3g}, transverse "
+            f"{worst_ratio:.3g} (interval {k}, longitudinal {ratio[k]:.3g}, transverse "
             f"{ratio_t[k]:.3g}), "
-            f"above {NUMERICAL_DISPERSION_RATIO_LIMIT:g}, where a front's spread is about 10 % too wide; "
+            f"above {NUMERICAL_DISPERSION_RATIO_LIMIT:g}: a front spreads about {100 * _spread_excess(worst_ratio):.0f} % "
+            f"too wide {'along' if which == 'longitudinal' else 'across'} the flow; "
             + ("central advection carries no numerical dispersion in space, the ratio is that of the time steps; "
                if advection == "central" else "refine the mesh or lower maximum_courant_number; ")
             + "the transverse ratio can overstate the crosswind part on elongated elements (amendment 3, H2)")
