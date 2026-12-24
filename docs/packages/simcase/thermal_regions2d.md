@@ -185,6 +185,21 @@ that meets it, of the background or `mesh.grading`), so that its sides are at mo
 polygon coarser than the mesh the flux or stress at the corners would grow with every
 refinement.
 
+**A very thin strip between two shapes.** Two dimensions rounded apart leave a strip that nobody drew: a box of width 99.998 mm in a domain of
+100 mm. The mesh follows it with triangles as small as it is wide, about 6 per width of its length, and the time to make them grows
+with the square of their number:
+
+| Strip, 10 mm long in a 100 mm square | 0.1 mm | 0.01 mm | 0.005 mm | 0.002 mm |
+| --- | --- | --- | --- | --- |
+| Triangles, `element_size` 10 mm | 884 | 6,251 | 12,191 | 30,472 |
+| Time | under 1 s | 2 s | 6 s | 36 s |
+
+`W-GEOMETRY-GAP`, before anything is meshed, names the two sides, the width and the number of triangles where a strip is at most 3e-4 of the
+component's longer side wide and at least 20 times as long. If the two were meant to meet, give them the same coordinate. A strip that is
+meant is acknowledged with `accept` on the component. The width that one shape states itself (its `w` or `h`) is never
+reported. Not seen: strips between slanted or curved sides, a step of the same size where two shapes nearly line up (it costs few
+triangles), and 3D components. Tests: `tests/simcase/test_thin_gaps.py`.
+
 **Meshing near small angles.** A circle that touches or crosses another
 boundary, or a sharp polygon corner, makes an input angle below 60 degrees,
 where plain Ruppert refinement does not finish. meshine treats such corners,

@@ -15,6 +15,7 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-GEOMETRY-SCALE``: N below 10; the millimetres-as-metres pattern (``length_unit`` m,
   every shape number a whole number, a diagonal above 10 m); for waveguide modes, a smallest
   feature outside 1e-3..1e3 vacuum wavelengths or a domain above 1e4 of them;
+- ``W-GEOMETRY-GAP``: a very thin strip between two shapes of a 2D component (``thin_gaps``);
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``I-SHAPE-CLIPPED``: a rectangle or trapezoid reaches outside the domain, which cuts it; ``W-REGION-COVERED``: a shape
   larger than the domain covers all of it, so that the background or an earlier shape has no part of it;
@@ -555,7 +556,8 @@ def cross_checks(result, doc) -> None:
             "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
     if not result.diagnostics.errors:
         found += unmeshed_sizes(result, doc)
-    from . import material_pairs, selection_void
+    from . import material_pairs, selection_void, thin_gaps
+    found += thin_gaps.check(doc)
     for d, reason in material_pairs.check(result):
         result.diagnostics.append(acknowledge(d, reason) if reason else d)
     for d in selection_void.check(result):
