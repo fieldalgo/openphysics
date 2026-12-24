@@ -242,6 +242,9 @@ def test_how_a_grid_is_decided_on():
     large = decide((60, 60), np.array([1.05, 1.0]), at)                    # one side after the other: 2 x 60 x 120 triangles
     assert asked == [(120, 60), (60, 120)] and large.too_coarse and min(large.enough) >= 120
     assert decide((80, 80), np.array([1.05, 1.0]), at) is None
+    assert decide((4, 4), at((4, 4)), lambda cells: None) is None and decide((60, 60), at((60, 60)), lambda cells: None) is None
+    short = decide((4, 4), at((4, 4)), lambda cells: at(cells) if cells[0] <= 8 else None)      # the search stops early
+    assert short.too_coarse and short.solves == 1 and short.enough == (12, 12)
     assert decide((80, 80), np.array([1.05, 1.0]), at, np.array([1.0, 1.0])).enough == (240, 240)
 
 
@@ -298,9 +301,35 @@ def test_failure_is_not_repeated():
 
 def test_the_estimate_is_studio_s_and_grows_with_the_grid():
     seconds, megabytes = estimate("shell", 8192)
-    assert (seconds, megabytes) == (65.0, 2440.0)
+    assert (seconds, megabytes) == pytest.approx((5.12, 2440.0))
     for kind in ("isotropic_plate", "laminated_plate", "shell"):
         assert all(b > 3 * a for a, b in zip(estimate(kind, 2048), estimate(kind, 8192)))
+
+
+def test_long_solves_are_announced_or_left_out(monkeypatch, capsys):
+    """The time is judged by the document's own solve; above the limit nothing is solved, and the warning says so."""
+    clock = mechanics_mesh_check.Clock("shell", 2048, 10 * estimate("shell", 2048)[0], lambda text: None)
+    assert clock.expected((64, 64)) == pytest.approx(10 * estimate("shell", 8192)[0])
+    clock.learn(512, 1.0)                                                  # a smaller solve says less
+    assert clock.expected((32, 32)) == pytest.approx(10 * estimate("shell", 2048)[0])
+    assert clock.most((32, 32)) == pytest.approx(clock.expected((64, 64))) and clock.most((80, 80)) == 0.0
+    monkeypatch.setattr(mechanics_mesh_check, "ANNOUNCED", 0.0)
+    odd = example("shell_scordelis_lo_roof", (5, 5), True)
+    run(Document.from_dict(odd))
+    printed = capsys.readouterr().out
+    assert "mesh check: solving again on 10 x 10 cells, " in printed
+    monkeypatch.setattr(mechanics_mesh_check, "LONGEST", 0.0)
+    result = solved(odd)
+    entry, (warning,) = result.summary()["mesh_check"], warnings(result)
+    assert entry["checked"] is False and entry["verdict"] == "not_compared" and entry["estimated_seconds"] >= 0
+    assert warning.message == entry["statement"] and "the mesh was not checked: solving on 10 x 10 cells" in warning.message
+    assert "even mesh.subdivision_count" in warning.message and warning.message in "\n".join(result.log)
+    # the half grid is solved, twice the cells is not
+    monkeypatch.setattr(mechanics_mesh_check, "LONGEST", 600.0)
+    monkeypatch.setattr(mechanics_mesh_check.Clock, "expected", lambda self, cells: 1.0 if cells[0] <= 8 else 1500.0)
+    entry = solved(example("shell_scordelis_lo_roof", (8, 8), True)).summary()["mesh_check"]
+    assert entry["verdict"] == "not_shown" and "finer_grid" not in entry
+    assert "twice the cells would decide, but take about 25 min, more than the 10 min" in entry["statement"]
 
 
 def test_the_blind_side_a_small_change_can_go_with_a_large_error():
