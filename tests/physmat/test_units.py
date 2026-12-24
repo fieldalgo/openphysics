@@ -1595,9 +1595,11 @@ MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number"
 # refsol.stokes, which this solver also takes.
 MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
 #: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
-DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",)}
+DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",), "inlet_temperature": ("K", "mK", "degC"),
+                   "bulk_temperature": ("K", "mK", "degC"), "wall_temperature": ("K", "mK", "degC")}
 DUCT_HEAT_OUTPUT_ONLY = {"axial_temperature_gradient": "K/m", "wall_temperature_rise": "K", "nusselt_number": "1",
-                         "wall_nusselt_number": "1"}
+                         "wall_nusselt_number": "1",
+                         "peclet_number": "1", "developed_length": "m"}
 MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd (api, result)
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
@@ -2685,10 +2687,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("prandtl_number", "sutherland_temperature"):
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
-    # galerkin.duct_heat adds the five bases of its tables, two of them also as a maximum with temperature_rise: 798 and
+    # galerkin.duct_heat adds the ten bases of its tables, two of them and temperature_rise also as a maximum: 798 and
     # 1054 until then.
     assert units.quantity("maximum_temperature_rise").unit == units.quantity("maximum_wall_temperature_rise").unit == "K"
-    assert len(units._ENTRIES) == 803 and len(names) == 1061
+    assert len(units._ENTRIES) == 808 and len(names) == 1067
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

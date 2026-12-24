@@ -1566,6 +1566,14 @@ def _duct_heat():
         inward_heat_flux={"top": 1e3}, axially_uniform_heat={"bottom": 10.0}, heat_source_density=1e3)
 
 
+def _duct_heat_entry():
+    from galerkin.duct_heat import solve_duct_heat_entry
+    _solve, arguments = _duct_heat()
+    del arguments["axially_uniform_heat"]
+    return solve_duct_heat_entry, dict(arguments, positions=[0.1, 0.2], inlet_temperature=600.0,
+                                       axially_uniform_heat={"bottom": 10.0}, prescribed_temperature={})
+
+
 def _mhd_pressure_drop():
     solve, arguments = _mhd_duct()
     return solve(**arguments).pressure_drop, dict(length=2.0)
@@ -2959,6 +2967,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.mhd:solve_mhd_flow": _mhd_flow,
                 "galerkin.mhd3d:solve_mhd_flow_3d": _mhd_flow_3d,
                 "galerkin.duct_heat:solve_duct_heat": _duct_heat,
+                "galerkin.duct_heat:solve_duct_heat_entry": _duct_heat_entry,
                 "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,
                 "galerkin.mhd_duct:MhdDuctResult.pressure_drop": _mhd_pressure_drop,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
