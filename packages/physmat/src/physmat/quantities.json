@@ -5896,7 +5896,6 @@
    "domain": {"min_exclusive": "0"},
    "band": null,
    "places": ["document", "api"],
-   "qualifiers": {"role": ["water_level"]},
    "description": {"en": "Height (depth) of a cross-section along its local z axis.", "ko": "단면의 국소 z축 방향 높이(깊이)."}
   },
   "elevation": {
