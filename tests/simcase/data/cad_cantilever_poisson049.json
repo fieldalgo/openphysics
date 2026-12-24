@@ -1,0 +1,184 @@
+{
+ "format": "openphysics-cad",
+ "version": 16,
+ "name": "thin49",
+ "unit": "mm",
+ "next_id": 8,
+ "files": [],
+ "workplanes": [],
+ "commands": [
+  {
+   "op": "sketch",
+   "id": "sketch1",
+   "plane": "XY",
+   "points": [
+    {
+     "id": "sketch1-a",
+     "xy": [
+      0,
+      0
+     ]
+    },
+    {
+     "id": "sketch1-b",
+     "xy": [
+      50,
+      0
+     ]
+    },
+    {
+     "id": "sketch1-c",
+     "xy": [
+      50,
+      10
+     ]
+    },
+    {
+     "id": "sketch1-d",
+     "xy": [
+      0,
+      10
+     ]
+    }
+   ],
+   "circles": [],
+   "lines": [
+    {
+     "id": "sketch1-ab",
+     "start": "sketch1-a",
+     "end": "sketch1-b"
+    },
+    {
+     "id": "sketch1-bc",
+     "start": "sketch1-b",
+     "end": "sketch1-c"
+    },
+    {
+     "id": "sketch1-cd",
+     "start": "sketch1-c",
+     "end": "sketch1-d"
+    },
+    {
+     "id": "sketch1-da",
+     "start": "sketch1-d",
+     "end": "sketch1-a"
+    }
+   ],
+   "arcs": [],
+   "constraints": [
+    {
+     "id": "sketch1-ax",
+     "kind": "coordinate",
+     "point": "sketch1-a",
+     "axis": "x",
+     "value": 0
+    },
+    {
+     "id": "sketch1-ay",
+     "kind": "coordinate",
+     "point": "sketch1-a",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "sketch1-bx",
+     "kind": "coordinate",
+     "point": "sketch1-b",
+     "axis": "x",
+     "value": 50
+    },
+    {
+     "id": "sketch1-by",
+     "kind": "coordinate",
+     "point": "sketch1-b",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "sketch1-cx",
+     "kind": "coordinate",
+     "point": "sketch1-c",
+     "axis": "x",
+     "value": 50
+    },
+    {
+     "id": "sketch1-cy",
+     "kind": "coordinate",
+     "point": "sketch1-c",
+     "axis": "y",
+     "value": 10
+    },
+    {
+     "id": "sketch1-dx",
+     "kind": "coordinate",
+     "point": "sketch1-d",
+     "axis": "x",
+     "value": 0
+    },
+    {
+     "id": "sketch1-dy",
+     "kind": "coordinate",
+     "point": "sketch1-d",
+     "axis": "y",
+     "value": 10
+    }
+   ]
+  },
+  {
+   "op": "extrude",
+   "id": "extrude3",
+   "sketch": "sketch1",
+   "body": "body2",
+   "operation": "new",
+   "depth": 1,
+   "flip": false
+  }
+ ],
+ "materials": [
+  {
+   "id": "mat4",
+   "name": "Material mat4",
+   "density": 2000.0,
+   "specific_heat": 900.0,
+   "thermal_conductivity": 10.0,
+   "young_modulus": 200000000000.0,
+   "poisson_ratio": 0.49,
+   "thermal_expansion": 1.2e-05
+  }
+ ],
+ "bodies": [
+  {
+   "body": "body2",
+   "material": "mat4"
+  }
+ ],
+ "interfaces": [],
+ "conditions": [
+  {
+   "id": "bc5",
+   "kind": "fixed",
+   "faces": [
+    "body2/extrude3/sketch1/side/sketch1-da"
+   ],
+   "unresolved": []
+  },
+  {
+   "id": "bc6",
+   "kind": "force",
+   "fx": 0.0,
+   "fy": 0.0,
+   "fz": 10.0,
+   "faces": [
+    "body2/extrude3/sketch1/side/sketch1-bc"
+   ],
+   "unresolved": []
+  }
+ ],
+ "studies": [
+  {
+   "id": "study7",
+   "name": "structural",
+   "kind": "structural"
+  }
+ ]
+}

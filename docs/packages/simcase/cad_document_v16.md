@@ -1625,7 +1625,14 @@ to the bit:
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
   work scales). The ratios are measured on the registered order 2 cases before they are wired; if a
   ratio exceeds 10⁻⁹ there, the threshold comes back to the coordinator with the measurements, and it is
-  not changed here.
+  not changed here. At order 1 a run may be corrected once before it is refused: a solution whose force or
+  work check fails is solved again with galerkin's correction against the residual of its element stresses
+  (the one order 2 always takes, `correction=True`), every value and field is taken from the corrected solution,
+  and the same checks are made at the same 10⁻⁹; a run that still fails is refused with `CAD_STRUCTURE`
+  `balance` as before. A solution that passes is not solved again and keeps its bits, and the record adds no
+  key. A stiff, nearly incompressible part needs it: a cantilever 50 × 10 × 1 mm at Poisson's ratio 0.49,
+  h 0.5 and 0.4 mm, left 1.35·10⁻⁹ and 1.93·10⁻⁹ of the work (the residual of one factorization, about
+  10⁻⁸ of the load where |K||u|/|f| is 5·10⁷), and the corrected solutions about 10⁻¹⁵.
 - **Summary.** The run's summary (`cadRecordSummary` and `cad_sweep.record_summary`) echoes `element_order`
   as its first pair, `["element_order", n]` without a unit, when the run's study in the record's `document`
   has the key: a written 1 echoes 1, an absent key echoes nothing, so the summaries of existing runs do not
