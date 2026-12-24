@@ -161,9 +161,19 @@ def _solve_vector(mesh, eps_tri, wavelength, boundary, num_modes, n_cladding, n_
         candidates = np.flatnonzero(np.isfinite(neff) & (neff.real > 0))
         keep = candidates[np.argsort(abs(neff[candidates] - n_target))[:num_modes]]
         keep = keep[np.argsort(-neff[keep].real)]
+    # the first mode that the search found below the cladding: the walls may have pushed it there (mode_window)
+    rejected = neff.real[np.isfinite(neff) & (neff.real > 0) & (neff.real <= n_cladding)] if n_target is None else []
+    below = float(max(rejected)) if len(rejected) else None
     if not len(keep):
-        raise ValueError("no guided vector modes found between n_cladding and the maximum material index; "
-                         "check the cladding index, mesh and computational domain")
+        from .mode_window import PUSHED, deficit
+        why = "check the cladding index, mesh and computational domain"
+        if below is not None:
+            low = deficit(scaled.nodes, scaled.triangles, eps_tri, 2 * np.pi, n_cladding, below, boundary, "vector")
+        if below is not None and low is not None:
+            why = (f"the highest mode, at {below:.6g}, lies below the cladding index by {low:.2g} of what the walls alone would take from "
+                   "it: " + ("the walls push it down, and in a larger box it may be guided" if low < PUSHED else
+                             "it is a mode of the box, not of the guide; check the cladding index and the mesh, or the guide is cut off"))
+        raise ValueError("no guided vector modes found between n_cladding and the maximum material index; " + why)
     if motion is not None:
         return {"neff": live[keep], "guided": np.ones(len(keep), dtype=bool)}
     neff, et, ez = neff[keep], et[keep], ez[keep]
@@ -176,7 +186,7 @@ def _solve_vector(mesh, eps_tri, wavelength, boundary, num_modes, n_cladding, n_
         raise ValueError("vector eigensolver returned a non-finite or zero field")
     field = VectorField(space.edges.copy(), et.T * wavelength / norm,
                         1j * ez.T / norm, electric / norm[None, :, None])
-    return {"neff": neff, "guided": np.ones(len(keep), dtype=bool), "vector_field": field}
+    return {"neff": neff, "guided": np.ones(len(keep), dtype=bool), "vector_field": field, "below": below}
 
 
 def vector_pencil_residuals(mesh: Mesh, eps_tri: np.ndarray, wavelength: float, boundary: dict[str, str],

@@ -34,7 +34,7 @@ import physmat
 from galerkin import Mesh
 from meshine import TriMesh, generate, shapes as mshapes
 
-from . import modes_document, physics_em_modes2d, results_common, views
+from . import mode_window, modes_document, physics_em_modes2d, results_common, views
 from .geometry import build_domain, provenance_edges_of, size_function
 from .mesh_limits import MESH_ORDER, _is_region_document, _mesh_limits
 from .fields import VectorField
@@ -728,7 +728,7 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
 
     parameter, values = _kernel_points(k)
     hook = _search_events(on_event, len(values), 3 if "group_index" in k["results"] else 1)
-    neffs, fields = [], []
+    neffs, fields, judged = [], [], []
     open_diagnostics = [] if "pml" in kp else None
     # Power, confinement, overlaps and Gaussian coupling of every saved mode, in the kernel
     # frame (simcase.mode_postprocessing). PML results are skipped: their coefficients are
@@ -796,6 +796,10 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
             res = _searched_solve(model, physics, hook(number, 1, "study_point"))
         if open_diagnostics is not None:
             open_diagnostics.append(res["open_boundary"])
+        elif "bend" not in kp and physics.get("n_target") is None:
+            point = mode_window.study_point(location, tm, _to_kernel(model._permittivity(physics["wavelength"])), physics["wavelength"],
+                                            views.modes_inputs(physics).boundary, res, physics.get("n_cladding"))
+            judged.append(point if tracker is None else (*point[:4], None))   # a tracked sweep looks for more modes than it keeps
         neffs.append(res["neff"])
         if postprocessing is not None:
             if vector_fields is None:
@@ -827,6 +831,13 @@ def _run_em_modes2d(doc: Document, verbose: bool = True, *, model: MeshedModel |
                              on_search=lambda solve: hook(1, solve, "group_index"))
     t_solve = time.time() - t0
     say(f"solved {len(values)} point(s) in {t_solve:.2f} s")
+    found = mode_window.findings(doc, judged, tm.region_names, int(kp["num_modes"]))
+    if found:
+        from .diagnostics import report_late
+        doc = doc.copy()                                       # a finding of a run belongs to its result only
+        for diagnostic in found:
+            report_late(doc, diagnostic)
+            say(f"  {diagnostic}" if doc.diagnostics[-1].acknowledged is None else f"  {diagnostic.code}: accepted")
     kernel = dict(parameter=parameter, values=values, wavelength=kp["wavelength"], neff=np.array(neffs),
                   fields=fields, vector_fields=vector_fields, tracking=tracking, open_boundary=open_diagnostics,
                   postprocessing=None if postprocessing is None else mode_postprocessing.stack_points(postprocessing),

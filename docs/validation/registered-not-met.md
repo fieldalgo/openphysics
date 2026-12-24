@@ -3490,6 +3490,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
 
+### [waveguide_tutorial.md](../packages/simcase/waveguide_tutorial.md)
+
+- **Item** ([What the run estimates](../packages/simcase/waveguide_tutorial.md#what-the-run-estimates)): Two guides that lost a mode of b below 0.02 were not told. The first count of possible modes took the width between planes of symmetry for that of the box and told 107 of 169 guides that had lost none (**registered, not met**). Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
+  - **Cause:** "The first count of possible modes took the width between planes of symmetry for that of the box"
+  - **Next action:** not documented
+  - **Impact:** Tutorial: analyse your own waveguide: not established: "told 107 of 169 guides that had lost none"
+
 ### [workspace.md](../packages/simcase/workspace.md)
 
 - **Item** ([2D physics](../packages/simcase/workspace.md#2d-physics)): The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's `reaction_force` is the engine's consistent nodal reaction instead. The two differ in two ways: `reaction_force` counts a corner's held degrees of freedom in every name it belongs to, so their sums differ by definition; and where an inlet meets a no-slip wall the shear is singular, so the wall force does not converge as the mesh is refined (the shipped pipe's wall, direct integral: 5.62e-5 N at 0.4 mm, 5.83e-5 N at 0.2 mm, 5.95e-5 N at 0.1 mm, 6.16e-5 N at 0.05 mm). Registered, not met (2026-12-22, measured again on 2026-12-23 after the inlet flow correction): the force on each prescribed name of the shipped pipe against `reaction_force` within 1e-8 (measured 3.6e-2 at the inlet, 7.5e-2 at the wall, 0.24 at the outlet), and the equilibrium of the boundary forces within 1e-8 of the largest (measured 8.3e-3 for the channel past a post, 3.3e-3 for the pipe); for planar Couette flow the forces are the closed forms within 1e-15 and balance to 1e-16.

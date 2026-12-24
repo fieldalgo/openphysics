@@ -265,6 +265,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
 | `W-LENGTH-SCALE` | `length_scale`이 물체의 10배를 넘는 `mechanics.phase_field_fracture2d` 문서. 단위를 잘못 쓴 경우 등([파괴](mechanics_phase_field_fracture2d.md)) |
+| `W-MODE-WINDOW` | 상자가 작은 `em.modes2d` 실행. `geometry` 경로에서는 벽이 모드의 굴절률을 바꾸고, `physics.<name>.mode_count` 경로에서는 요청보다 적은 모드를 찾았는데 벽이 하나를 클래딩 굴절률 아래로 밀었을 수 있음([창과 메시](waveguide_tutorial.md#실행이-셈하는-것)) |
 | `W-STATIC-MODES` | 파장이 상자의 차단 파장에 있는 `em.modes2d` 실행. 정적 해가 모드에 섞일 수 있음 |
 | `W-THIN-FILM` | 막 모델이나 메시의 한계를 벗어난 `flow.thin_film2d` 결과. 메시지는 `film_warnings`의 코드로 시작함([얇은 막](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
