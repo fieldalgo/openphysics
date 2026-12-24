@@ -58,6 +58,7 @@ def test_a_front_on_high_elements_is_told_with_its_error_and_a_height():
     said = r.summary()["estimated_infiltration_error"]["top"]
     assert error > 0.1 and 0.5 * error < said < 2 * error
     assert note.path == "physics.p.prescribed_pressure_head.top" and note.severity == "warning" and not told(r, INFO)
+    assert "The estimate is rough" in note.message and "resolution_check: true" in note.message
     height = float(re.search(r"Elements (\S+) m high", note.message).group(1))
     better = solve(column(int(np.ceil(1 / height))))
     assert abs(amount(better) / amount(fine) - 1) < 0.05 and not told(better) and not told(better, INFO)

@@ -4686,19 +4686,19 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "within 2 %: warned, at most 10 %"
-- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: more than 10 % off: passed without a warning; 146 crusts: **registered, not met**: 2 of 41; 99 of two layers: 0 of 4: met
-  - **Cause:** "The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: more than 10 % off: passed without a warning; 146 crusts: **registered, not met**: 2 of 41; 99 of two layers: 0 of 4: met; 141 crusts of a third review: **registered, not met**: 3 of 36
+  - **Cause:** "The share is read too small where the soil dries below the crust"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "more than 10 % off: passed without a warning"
-- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: 5 to 10 % off: passed, at most 5 %; 146 crusts: 1 of 25: met; 99 of two layers: **registered, not met**: 1 of 16
-  - **Cause:** "The four that passed (13, 14, 6.4 and 6.5 % off) all rest on the share"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: 5 to 10 % off: passed, at most 5 %; 146 crusts: 1 of 25: met; 99 of two layers: **registered, not met**: 1 of 16; 141 crusts of a third review: **registered, not met**: 4 of 23
+  - **Cause:** "The share is read too small where the soil dries below the crust"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "5 to 10 % off: passed, at most 5 %"
-- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within 2 %: warned, at most 10 %; 146 crusts: **registered, not met**: 20 of 54; 99 of two layers: **registered, not met**: 12 of 64
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within 2 %: warned, at most 10 %; 146 crusts: **registered, not met**: 20 of 54; 99 of two layers: **registered, not met**: 12 of 64; 141 crusts of a third review: **registered, not met**: 7 of 43
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "within 2 %: warned, at most 10 %"
-- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 %; 146 crusts: **registered, not met**: 74 and 89 %; 99 of two layers: 80 %: met; **registered, not met** for the second: 90 %
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 %; 146 crusts: **registered, not met**: 74 and 89 %; 99 of two layers: 80 %: met; **registered, not met** for the second: 90 %; 141 crusts of a third review: not judged
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "of 3 in 95 %"
