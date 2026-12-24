@@ -42,7 +42,7 @@ def test_the_worker_refuses_by_the_count_not_at_a_face(worker):
     assert reply["ok"] is False and reply["code"] == "CAD_MESH_UNSUPPORTED", reply
     params = reply["params"]
     assert params["reason"] == "triangles" and params["limit"] == LIMIT, params
-    assert params["triangles"] > LIMIT
+    assert params["triangles"] > LIMIT and "conditions" not in params
     assert "face" not in params and not re.search(r"\bface\b", reply["refused"])
 
 
