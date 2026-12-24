@@ -17,7 +17,8 @@ coupling:
   their chords;
 - the mesh motion: the steady 3D extension (1/volume by default) from the reference mesh in every iteration;
 - the coupling: a partitioned Dirichlet–Neumann iteration on the solid's interface vertex displacement, IQN-ILS with
-  the columns of the last ``reuse_steps`` steps or Aitken, restarts on a tenfold residual growth or a failed trial.
+  the columns of the last ``reuse_steps`` steps or Aitken, restarts on a tenfold residual growth to above the
+  attempt's first residual or on a failed trial.
 
 ``solve_st_venant_kirchhoff_dynamic_3d`` is the dynamic solid alone. See docs/packages/galerkin/fsi3d_transient.md.
 """
@@ -815,6 +816,9 @@ class _Coupled:
         if restart:
             self.old_V, self.old_W = [], []
         res_hist, out_hist, prev_r, prev_norm = [], [], None, None
+        # an attempt without columns makes its first update by the fixed relaxation omega
+        relaxed_start = self.coupling == "aitken" or not any(old_V)
+        first, slope = None, None
         for k in range(self.iteration_limit + 1):
             x_new = self.positions(d)
             bad = np.flatnonzero(_orientation(x_new, problem.fluid.tets) * problem.sign <= 0)
@@ -840,8 +844,19 @@ class _Coupled:
             change_hist.append(norm / size_)
             if norm / size_ <= self.tol:
                 return ("converged", (fs, ss, force, nodal, x_new, res_hist, out_hist))
-            if self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm:
-                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration",
+            if k == 0:
+                first = (np.array(d), np.array(out), norm)
+            elif k == 1:
+                step_d = (d - first[0]).ravel()
+                slope = float((out - first[1]).ravel() @ step_d / max(float(step_d @ step_d), np.finfo(float).tiny))
+            # growth restarts only above the attempt's first residual, and not right after a relaxed first update:
+            # there the residual changes by about |1 + omega (J - 1)| on an interface map of slope J (a heavy fluid
+            # against a light solid makes that large), and a restart would repeat the same update bit for bit
+            if (self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm and norm > first[2]
+                    and not (relaxed_start and k == 1)):
+                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration"
+                        + ("" if slope is None else
+                           f"; the interface map's slope along the attempt's first update is about {slope:.3g}"),
                         False, None)
             prev_norm = norm
             if k == self.iteration_limit:
@@ -956,7 +971,9 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     ``galerkin.fsi.solve_transient_fsi_2d``: ``coupling`` "iqn-ils" (columns of the last ``reuse_steps`` steps, QR
     filter 1e-3, at most as many as unknowns, relaxation 0.1 without columns) or "aitken" (from 0.5); a step stops
     when the change of d is at most ``relative_tolerance`` (1e-6) of its size or 1e-14 of the fluid's extent; an
-    attempt whose interface residual grows more than tenfold between two iterates, or whose fluid or solid trial
+    attempt whose interface residual grows more than tenfold between two iterates to above the attempt's first
+    residual (not tested at the iterate right after an attempt's first update when that update was the fixed
+    relaxation: an attempt without columns), or whose fluid or solid trial
     fails, or whose moved fluid mesh inverts a tetrahedron, restarts from the prediction with no columns and
     relaxation 0.1, at most ``restarts`` (2) times per step; nothing restarted is the same, bit for bit, as
     ``restarts=0``. ``spectral_radius`` and ``consistent_start`` as in the 2D solver (the consistent start needs the

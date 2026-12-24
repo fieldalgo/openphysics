@@ -76,11 +76,12 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
   4. a step stops when the change of d is at most `relative_tolerance` (1e-6) of its size, or 1e-14 of the fluid's
      extent; after `iteration_limit` (100) updates in one attempt `FsiConvergenceError` is raised.
 - **Restarts.** An attempt restarts from the prediction, with no columns and the relaxation 0.1, when the interface
-  residual grows more than tenfold between two iterates, when a fluid or solid trial fails, or when the moved fluid
-  mesh inverts a tetrahedron; at most `restarts` (2) times per step. A failure after the last restart, or one at the
+  residual grows more than tenfold between two iterates to above the attempt's first residual (not tested right
+  after the fixed-relaxation first update of an attempt without columns), when a fluid or solid trial fails, or when
+  the moved fluid mesh inverts a tetrahedron; at most `restarts` (2) times per step. A failure after the last restart, or one at the
   prediction itself, raises `FsiConvergenceError` naming the step, the time and the cause. When nothing restarts the
-  result is the same, bit for bit, as with `restarts=0`. See [The restart trigger](#the-restart-trigger) for where
-  this rule fails.
+  result is the same, bit for bit, as with `restarts=0`. See [The restart trigger](#the-restart-trigger) for why
+  the growth test is as it is.
 - **Start.** `consistent_start=False` starts the solid from the acceleration in equilibrium with its own loads (no
   fluid force at time[0]). `consistent_start=True` solves the coupled accelerations at time[0]: the fluid's
   acceleration on the start mesh, equal to the interpolated interface acceleration on the interface, and its force
@@ -157,25 +158,58 @@ pushes a fluid column (ρ_f 1, length 10 m) in a 1 × 1 m duct with slip walls a
 continuum solution is one-dimensional and undamped: (kl) tan(kl) = ρ_s l/(ρ_f L), f = 5.82967548 Hz. The block is
 released from its static state under a uniform pressure of 0.01 Pa with `consistent_start=True` and ρ∞ = 0.8. The
 coupled gates on it (frequency against the closed form and against the reduced scheme, time order, energy, mesh
-independence, one-dimensionality, tied against untied, iterations), on the plate cavity of 2D FSI extruded one layer
-(energy and the 2D comparison) and on the steady duct of [steady 3D FSI](fsi3d.md) reached from rest are registered
-with their thresholds; their results are added here when they are made.
+independence, one-dimensionality, tied against untied, iterations) were registered with their thresholds. Δt 0.004
+is the default transfer and the tie with the restart rule of 2D, which gives the same bits as this rule there; Δt
+0.002 and 0.001 fail with the 2D rule and are run with this rule (see [The restart trigger](#the-restart-trigger)):
+
+| Run | f (Hz) | against the closed form | against the reduced scheme | energy loss per period λ_E (scheme) | largest E/E(0) | transverse fluid velocity / axial | face non-uniformity |
+|---|---|---|---|---|---|---|---|
+| Δt 0.004, untied | 5.789535 | −6.89e-3 | +5.4e-5 | 2.444e-2 (2.451e-2) | 1.0 | 6.5e-3 | 2.4e-4 |
+| Δt 0.004, tied | 5.789192 | −6.94e-3 | −5.6e-6 | 2.452e-2 (2.451e-2) | 1.0 | 2.9e-5 | 3.7e-6 |
+| Δt 0.002, untied | 6.217924 | +6.7e-2 | +6.9e-2 | −2.56e-2 (5.18e-3) | **188.7** | 0.52 | 24.9 |
+| Δt 0.002, tied | 5.819331 | −1.77e-3 | −3.4e-6 | 5.181e-3 (5.177e-3) | 1.0 | 1.6e-3 | 2.5e-5 |
+| Δt 0.001, tied | 5.827101 | −4.42e-4 | +2.4e-6 | 1.155e-3 (1.153e-3) | 1.0 | 1.3e-3 | 3.0e-5 |
+| Δt 0.001, untied | fails at step 244 (t = 0.244 s) after 2 restarts, the residual growing 58.5-fold | | | | | | |
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| M3-a: f against the closed form | within 1e-2 at Δt 0.004, 3e-3 at Δt 0.001 | −6.89e-3 / −6.94e-3; −4.42e-4 (tied) | met |
+| M3-b: the order of the error in f over Δt 0.004, 0.002, 0.001 | ≥ 1.7 | tied 1.97, 2.01; untied: the 0.001 run fails | tied met; untied **not decidable** |
+| M3-c: f against the reduced scheme | within 1e-3 at each Δt | ≤ 5.4e-5 except untied Δt 0.002: 6.9e-2 | met except untied Δt 0.002: **registered, not met** (6.9e-2; a growing mode) |
+| M3-E: no energy growth, λ_E within 10 % of the scheme | E ≤ (1 + 1e-6) E(0); 10 % | 1.0; −0.27 % to +0.18 % except untied Δt 0.002: E 188.7 E(0) | met except untied Δt 0.002: **registered, not met** (E 188.7 E(0)) |
+| M3-h: f on the 2 × 2 cross-section against 1 × 1, Δt 0.004 | within 1e-5 | 1.13e-4 | **registered, not met** (1.13e-4) |
+| M3-1D: transverse fluid velocity; the face's uniformity | 1e-10 of the axial; 1e-8 | 2.9e-5 to 0.52; 3.7e-6 to 24.9 | **registered, not met** (2.9e-5 at the best): on the Kuhn grid the discrete solution of the x-dependent dynamics is not x-only |
+| M3-tie: f tied against untied | within 1e-8 | −5.9e-5 (Δt 0.004), −6.4e-2 (Δt 0.002) | **registered, not met** (5.9e-5): the untied runs carry the alternating midpoint mode |
+
+The untied run at Δt 0.002 grows: its energy reaches 189 times the start while the face's mean displacement stays
+within 1 % of its start's size, the signature of the alternating midpoint mode (see [Limits](#limits)); the
+unrestarted iteration on that case grows in the same way. At Δt 0.001 the untied run fails.
 
 ## The restart trigger
 
-The restart rule is the 2D one: an attempt restarts when the interface residual grows more than tenfold between two
-iterates. In the added-mass cases this fires on iterates that the unrestarted IQN-ILS iteration recovers from: in 2D,
-the block of the oscillating channel at Δt 0.002 with ρ∞ 0.8 fails at step 2 (a 14.2-fold growth) after its 2
-restarts, and at Δt 0.001 at step 1 (12.7-fold), although with `restarts=0` both complete. Those growths come after
-the residual has fallen by about three orders of magnitude, so they are still far below its first value. A rule
-that restarts only on a growth above 100 times the attempt's first residual, or on two growths in a row above a
-floor, was tried on the 2D cases and not adopted: it restarted or failed at steps that the unrestarted iteration
-converges, at Δt 0.002 and with Aitken. So the 3D coupling keeps the 2D rule, and with it these limits:
+An attempt restarts on growth when ‖r_k‖ > 10 ‖r_(k−1)‖ **and** ‖r_k‖ > ‖r_0‖, r_0 the attempt's first residual,
+except at k = 1 of an attempt without IQN-ILS columns (the first attempt of a step with no kept columns, every
+restarted attempt, every Aitken attempt), whose first update is the fixed relaxation (0.1, or Aitken's 0.5). The 2D
+coupling restarts on any tenfold growth; that rule fails the added-mass cases at small steps, and in 3D for a reason
+that can be read off the iterates:
 
-- the plug column at Δt 0.002 and below is expected to fail through the trigger in its first steps, as in 2D;
-- at Δt 0.004 the tied plug column restarts once in its first 6 steps (U-M3q, step 2) and converges;
-- `restarts=0` turns the safeguard off; a run that completes then has no protection against an overshoot that the
-  restarts would have caught (an injected overshoot of 3 or 30 times the update in 2D).
+- on the plug column (added-mass ratio ρ_f L/(ρ_s l) = 100) the interface map's slope J along the dominant plug mode
+  is about −134 in the first step at Δt 0.001 and −153 to −310 in the BDF2 steps at Δt 0.002 and 0.001;
+- a relaxed update changes the residual by about |1 + ω(J − 1)|: 12.5 to 30 there, above 10, and a restart repeats the
+  same predictor, the same ω and so the same growth bit for bit. With the 2D rule the plug column fails at step 1
+  (Δt 0.001) and at steps 23 and 4 (Δt 0.002, untied and tied) after its 2 restarts;
+- once the iteration has one or two secant columns, the next mode grows the residual by about its own slope, far below
+  r_0; that is not an overshoot either.
+
+The second condition keeps the growth that brings the residual above the attempt's start, which is what an overshoot
+does. Checked on the plug column at Δt 0.004: where the 2D rule restarts (3 steps) this rule restarts the same way,
+bit for bit; a displacement multiplied by 3 after an update restarts the attempt at the next iterate (growth 60 and
+3.4e6, the residual 60 times the first) and the step converges to 8.6e-8 of the undisturbed run. The runs at Δt 0.002
+and 0.001 that the 2D rule fails complete, and the tied ones agree with the unrestarted iteration to 7.6e-7 and
+6.9e-7 of the face displacement. A failure by growth names the interface map's slope along the attempt's first
+update, estimated from its first two iterates.
+
+`restarts=0` turns the safeguard off; a run that completes then has no protection against an overshoot.
 
 ## Cost
 
