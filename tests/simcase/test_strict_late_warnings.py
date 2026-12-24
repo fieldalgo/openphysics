@@ -536,6 +536,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
+        "FsiMeshWarning": "the kind gives it its own codes, W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS",
         "HexDistortionWarning": "a document's hexahedra are boxes along x, y and z, never distorted",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
         "LinearCrackElementsWarning": "mechanics.crack3d always solves on ten-node tetrahedra",
