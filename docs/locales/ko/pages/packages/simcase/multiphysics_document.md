@@ -302,3 +302,6 @@ n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm �
   sweep is validated but not run in this release")로 거부합니다.
 - `same_mesh`가 아닌 전달.
 - 결합에 참여하는 다른 공급자의 종류(훅은 내부용입니다).
+- 공액 열 → 열응력: `thermal.conjugate2d`/`3d` 항목은 온도장을 응력 항목에 넘기지 않습니다. 오늘 이어지는 것은 경계면
+  열전달 계수(`mechanics.thermoelastic3d`의 `convection`으로 씀)와 [공액 열전달](conjugate_heat.md#열응력으로-이어-가기)의
+  Python 경로입니다.
