@@ -2819,6 +2819,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Electric and Joule heating documents: not established: "At most 5 % more time"
+- **Item** ([No steady state (thermal runaway)](../packages/simcase/electric_joule.md#no-steady-state-thermal-runaway)): Gate: At most 1 % of the answers at 0.97 V\* or less warn, with convection along the sides; Cases: bars of one to three materials under a voltage, against the fin equation, 301 answers; Measured: 5 of 301 (1.7 %), all on one element and 30 to 69 % off: **registered, not met**
+  - **Cause:** "all on one element and 30 to 69 % off"
+  - **Next action:** not documented
+  - **Impact:** Electric and Joule heating documents: not established: "At most 1 % of the answers at 0.97 V\* or less warn, with convection along the sides"
 - **Item** ([No steady state (thermal runaway)](../packages/simcase/electric_joule.md#no-steady-state-thermal-runaway)): Gate: At most 10 % more time; Cases: documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra; Measured: 1 to 10 % on the bars and 5 % in the median of the documents, but over 10 % on 37 % of them and up to 7.2 times the run: **registered, not met**
   - **Cause:** "Both need the quadratic elements: they are near the end."
   - **Next action:** not documented
@@ -3481,6 +3485,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "At most 5 % of the answers at 0.9 of it or less warn"
+- **Item** ([No steady state](../packages/simcase/thermoelectric3d.md#no-steady-state)): Gate: At most 5 % of the answers at 0.9 of the largest drive or less warn, with convection along the sides; Measured: 4 of 44: **registered, not met**; the highest rise was 0.6 to 20 % off
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "At most 5 % of the answers at 0.9 of the largest drive or less warn, with convection along the sides"
 - **Item** ([No steady state](../packages/simcase/thermoelectric3d.md#no-steady-state)): Gate: At most 25 % more time; Measured: 33 to 60 % where the check runs, under 5 % elsewhere: **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented

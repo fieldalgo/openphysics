@@ -13,7 +13,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from .edge_curvature import edge_bends
+from .edge_curvature import edge_bends, natural_faces
 
 CODE = "W-THERMAL-RUNAWAY"
 #: the warning is given where the end is nearer than this many times the hidden share of the rise, plus ``NEAR``
@@ -96,12 +96,11 @@ def look(arguments, mesh, solution):
     current = np.sum(np.asarray(solution.current_density) ** 2, axis=1)
     if not np.any(current):
         return None
-    natural = [mesh.tagged_faces[tag] for key in ("convection", "inward_heat_flux") for tag in arguments.get(key) or ()]
     fixed: dict = {}
     for node, value in arguments["prescribed_temperature"].items():
         fixed.setdefault(value, []).append(node)
     _edges, bend = edge_bends(mesh, np.asarray(solution.thermal_conductivity, dtype=float),
-                              current / np.asarray(solution.electrical_conductivity), temperature, list(fixed.values()), natural)
+                              current / np.asarray(solution.electrical_conductivity), temperature, list(fixed.values()), natural_faces(mesh.tagged_faces, arguments))
     hidden = float(np.max(np.abs(bend)))
     around = [float(v) for v in arguments["prescribed_temperature"].values()] + [
         float(ambient) for h, ambient in (arguments.get("convection") or {}).values() if h]
