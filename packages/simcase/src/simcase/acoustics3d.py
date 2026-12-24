@@ -525,11 +525,11 @@ def _absorption(doc, mesh, p, path, face, f, pressure, means=None):
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.acoustics3d import AcousticCellsWarning, solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+    from galerkin.acoustics3d import AcousticCellsWarning, AcousticEndWarning, solve_acoustic_modes_3d, solve_acoustic_pressure_3d
     from galerkin.perforated_plates import PerforatedPlateWarning
     from galerkin.porous_acoustics import PorousMaterialWarning
 
-    from ._late_notes import WAVES, noted
+    from ._late_notes import GUIDE, WAVES, noted
     name, p = next(iter(doc.si["physics"].items()))
     kind = p["type"]
     path = f"physics.{name}"
@@ -573,7 +573,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             extra["frame_displacement"] = np.empty((len(f), int(opened.num_nodes), 3), dtype=complex)
         face = _absorption_face(doc, opened, p, path)
         errors = []
-        with noted(doc, AcousticCellsWarning, WAVES):
+        ends = {tag.split("+")[0].removeprefix("acoustic:"): tag for tag in kwargs["specific_acoustic_impedance"] or ()}
+        with noted(doc, AcousticCellsWarning, WAVES), noted(doc, AcousticEndWarning, GUIDE, f"{path}.specific_acoustic_impedance", ends):
             for j, fj in enumerate(f):
                 try:
                     with warnings.catch_warnings():
