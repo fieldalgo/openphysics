@@ -87,3 +87,35 @@ def test_a_narrow_free_form_band_shaped_as_a_cylinder_is_laid_on_its_lattice(wor
     stats = TestClient(app).post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": H}).json().get("stats")
     assert stats, "refused"
     assert ref * (1 - 1e-2) < stats["volume_mm3"] < ref
+
+
+def test_a_band_the_gates_leave_is_sampled_as_before(worker):
+    """The fitted layout and its cap on the band's edges reach nothing else: the same loft with a fillet of radius
+    0.4318 mm, whose kernel triangles are at 2.66 degrees (over the gate of 1.5), keeps its fillet on the version 6
+    sampling ("projection") with no side under its triangles' own refinement capped (its longest side 7.26 mm, as the
+    size refines it); and the extruded strip of test_studio_cad_plane_band, whose fillet is a true cylinder, keeps
+    the cylinder's own lattice (surface "cylinder", smallest angle at least 15 degrees)."""
+    import numpy as np
+    import test_studio_cad_plane_band as band
+    global RF
+    saved = RF
+    RF = 0.4318
+    try:
+        doc = document()
+    finally:
+        RF = saved
+    out = json.loads(subprocess.run([worker, "--plc", f"--h-mm={H}"], input=json.dumps(doc).encode(),
+                                    capture_output=True, timeout=600, check=True).stdout)
+    assert out["ok"], out
+    plc = out["plc"]
+    fillet = next(c for c in plc["curved"] if c["tag"].endswith("/fil1"))
+    assert fillet["sampling"] == "projection", fillet
+    p = np.asarray(plc["vertices_mm"])
+    tris = [f[0] for f, t in zip(plc["facets"], plc["tags"]) if t == fillet["tag"]]
+    longest = max(float(np.linalg.norm(p[t[(k + 1) % 3]] - p[t[k]])) for t in tris for k in range(3))
+    assert longest > 1.0, longest
+    strip = json.loads(subprocess.run([worker, "--plc", f"--h-mm={H}"], input=json.dumps(band.document()).encode(),
+                                      capture_output=True, timeout=600, check=True).stdout)
+    cylinder = next(c for c in strip["plc"]["curved"] if c["tag"].endswith("/fil"))
+    assert cylinder["surface"] == "cylinder" and cylinder["sampling"] == "lattice", cylinder
+    assert cylinder["min_angle_deg"] >= 15.0, cylinder
