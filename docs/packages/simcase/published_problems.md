@@ -66,8 +66,9 @@ arXiv:2309.09197 quotes 0.188 (Sahu et al., 2009) and 0.193 (Sen et al., 2011) b
 The bound was fixed without looking at this scatter. No change of the software follows, and the verdict stays.
 
 **The two contacts.** The registered meshes were too coarse inside the bodies. Only the surfaces were fine; one contact width below them the elements were nearly as large as the contact.
-**Refine the inside too, to about a quarter of the contact half-width or finer.** The shipped documents have the finer mesh, and no change of the software follows. Neighbouring nodes still differ by 1 to 2 %,
-because both circles are drawn as polygons whose corners do not meet.
+**Refine both: the inside to about a quarter of the contact half-width or finer, and the circles to more sides.** With the inside at a quarter of the half-width but only 1024 sides a circle, one of the five pressures between the cylinders
+was still 8.3 % too high. The shipped documents have 2048 sides and the finer inside, and no change of the software follows. Single nodes are less exact than the table: between the cylinders the pressure of a node is up to 5.2 % off Hertz, and
+two neighbours differ by up to 5.9 % (1.2 % on average), because both circles are drawn as polygons whose corners do not meet.
 
 **The elastic bar.** The registered document was not the benchmark. FSI1 holds a parabolic inflow 0.15 m in front of the cylinder, and a document's inlet velocity is one constant.
 A longer channel that lets the parabola form by itself is another problem, since the cylinder then bends the flow in front of it. The document is not shipped. It has to wait until a document can prescribe a velocity profile.
@@ -89,8 +90,9 @@ A longer channel that lets the parabola form by itself is another problem, since
 - **`participating_gas_slab`:** grey gas of optical thickness 1 between black plates at 1000 and 500 K, N₁ = kα/(4σT₁³). **The published table is 1 to 5 % too high:** the exact solution gives 0.5675, 0.7694 and 2.5724, and our values
   lie within 0.02 % of it.
 - **`hires`, `pollu`:** well-mixed chemistry on a small square. HIRES ends during a fast change, hence the wider bound for its last four species. O1D of POLLU, 4·10⁻¹⁸ mol/m³, lies below the solver's tolerance and was not judged.
-- **`absorbing_channel`:** Pe = 100 on twice the gap, compared between 12 and 16 gaps from the inlet.
+- **`absorbing_channel`:** Pe = 100 on twice the gap, compared between 12 and 16 gaps from the inlet. The published value leaves out diffusion along the flow. With it the exact value is 7.523, so a finer mesh moves away from 7.541; ours is 0.03 % off 7.523.
 - **`pressed_cylinders`, `roller_on_block`:** the depth of the press was adjusted until the force was 10 N/mm and 35 kN/mm. VM272 also pushes the cylinders sideways with friction; a document cannot press first and push afterwards between two elastic bodies.
+  Table 14 has seven places. The two near the edge of the contact, 0.501 and 0.601 mm, were not registered; the shipped document is 0.9 % above and 4.9 % below the table there.
 - **`freezing_square`:** time in units of (half side)²/diffusivity. The report states 3 % between its two meshes. The liquid starts 0.001 K above the freezing point, since a start on it is refused.
 
 Where a source quotes another, we read only the one that quotes. No table or figure is copied. `tests/simcase/test_published_problems.py` runs the documents as shipped;
