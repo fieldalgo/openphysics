@@ -2627,3 +2627,42 @@ The comparison and a sweep's table name the new summary lines in the page's lang
 flat elements" ("납작한 요소를 뺀 최대 폰 미제스"), with the summary name as the title. No number of the shape limit or of
 `FLAT_DROP` is written in the words.
 
+## 24. The element limit by kind of run
+
+**Status: built in the server; Studio does not show `heat_electric_only` yet.** A CAD mesh had at most 600,000
+tetrahedra for every run. A heat or electric solve on more fits in the time and memory limits of version 12
+section 8, and a structure near 600,000 is already held back by them. This section raises the limit for heat and
+electric runs only. It changes no other 3D document's limit (`mesh.element_count_limit`, 600,000 by default), the
+meshing time limit or the margin of section 21.2.
+
+| Run | Refused before meshing when the estimate is over | Refused when the mesh has more than |
+|---|---|---|
+| steady heat, transient heat, electric, Joule; the mesh route | 1,350,000 (1.5 × 900,000) | 900,000 |
+| structural, thermo-structural, at element order 1 or 2 | 600,000, as before | 600,000 |
+
+- **Before meshing**, `CAD_MESH_LIMIT` `reason` `elements` keeps its keys (section 21). `limit` is the run's mesh limit
+  in the table. A heat or electric run's refusal adds `estimate_limit`, the 1,350,000 its estimate was compared with.
+  The estimate is a guess: on the parts of the guide a mesh had 0.81 to 1.39 times it. So a part whose estimate is a
+  little over 900,000 is meshed, and a mesh over the limit is then refused, after the 2 to 3 minutes that took.
+  The count before meshing now stops at 1,350,000 for every run, so a count kept for one run serves the others alike.
+- **On the mesh**, the mesher stops at 900,000 tetrahedra for every run (`CAD_MESH_LIMIT`, unchanged). A run with a
+  structure in it then compares the mesh's own count with 600,000, after the mesh is made or taken from the meshes
+  kept, and refuses with `CAD_MESH_LIMIT` `reason` `structure_elements`, `tetrahedra` (the mesh's) and `limit`
+  (600,000). The mesh stays kept: a heat or electric run at the same settings takes it. Before, a mesh made for a heat
+  run could not pass 600,000, so no kept mesh was over a structure's limit.
+- **Several meshes** (version 15 section 8): each mesh has the limit of the solves on it. A heat mesh of a
+  thermo-structural study can have up to 900,000 tetrahedra beside a structure mesh of up to 600,000. On one mesh
+  with study bodies (section 18) the whole mesh is compared with 600,000, as its estimate was before.
+- **Replies.** The mesh route's reply gains `heat_electric_only`: `true` when the mesh has more than 600,000
+  tetrahedra, so that Studio can say the mesh serves heat and electric runs only. The count route of section 21.2
+  answers `limit` 900,000, `estimate_limit` 1,350,000 and `structure_limit` 600,000. An estimate's `limits.tetrahedra`
+  is its run's mesh limit.
+- **Time and memory** keep their rules and refuse on their own. At 900,000 tetrahedra the time model of version 12
+  section 8 expects 154 s for steady heat, 255 s for an electric solve, 407 s for steady Joule heating, 335 s for 10
+  steps of transient heat, and 0.9 s for each step beyond 10. So a transient heat run on 900,000 tetrahedra is refused
+  for time above about 637 steps, where at 600,000 it was refused above about 990. The memory model expects 2.5 GB for
+  heat and 3.1 GB for an electric or Joule run, under the 8,192 MB limit. The time model was measured up to 112,414
+  tetrahedra; at 900,000 it is extrapolated.
+
+Not changed: the structure's limits, the margin 1.86, the meshing time limit, the worker's limit of 300,000 fixed
+triangles (section 21.3), and the default limit of other 3D documents.
