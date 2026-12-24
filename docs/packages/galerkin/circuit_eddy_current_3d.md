@@ -78,11 +78,11 @@ within 2e-5, with a relative permeability of 1e8 or more on elements whose sizes
 Very poor conductors can still be refused, `factorizations="one"` much sooner than `"two"`.
 
 **Limits.** `magnetic_energy` is half the integral of `nu |B|^2`. Until 2026-12-24 it was `1/2 a^T K a`, which cancels where the gradient part of A is much the largest: in a solid conductor whose
-conductivity varies inside it, under a steady voltage for thousands of time constants. There it could be wrong by any factor and negative. The flux density itself loses digits in this way, only later: on 660
-random problems the energy is within 1.5e-4 of a reference in extended precision, but for one whose conductivities differ by 3e10, where it is lost. A `ConductorPotentialWarning` says so when
-that rounding is above 1e-6 of the largest flux density. Coils that lead each other's current back beside a poor conductor
-are told too: each branch is solved for alone, and their fields then nearly cancel. Give such coils as one coil with the sum of their current densities. On 2,000 further random problems, with coils from wall to
-wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused, and every flux density more than 1e-3 off was told. The vector potential
+conductivity varies inside it, under a steady voltage for thousands of time constants. There it could be wrong by any factor and negative. The flux density lost digits in the same way, only later. Where that rounding could be more than 1e-9 of the
+largest, the flux density of the step is now computed again from the electric field and the coil currents, without the gradient. On 4,000 random problems all are within 1e-6 of a reference in extended precision; before, 343
+were not. Coils that lead each other's current back beside a poor conductor
+give a `ConductorPotentialWarning`: each branch is solved for alone, and their fields then nearly cancel. Give such coils as one coil with the sum of their current densities. On the same problems, with coils from wall to
+wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused. The vector potential
 kept 7 digits up to a ratio of 1e8 between elements and 5 up to 1e12; where conductors that touch are further apart, a `ConductorPotentialWarning` says so. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
 
 ## Inputs

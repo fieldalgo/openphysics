@@ -59,9 +59,13 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   current-driven conductor. Where it is off by more than 1e-10 of its terms, that part and the voltages of those conductors are solved for alone. This holds for the direct solve,
   saturable iron and `hx-pcg`. A `ConductorPotentialWarning` says when 1e-10 is not reached. Until 2026-12-24 the electric field and the losses could be
   wrong by a factor of 300 at 1e-9 S/m and steps of 1 s, without a word. On 373 random problems (1e-10 to 1e8 S/m, steps of 1e-9 to 1e6 s) `A` and `E` are now within 3e-8 of a reference in extended precision.
-  On 2,000 more, with coils from wall to wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused. The electric field and current of a
-  conductor that carries almost nothing is not always told as lost: a post beside two coils that lead each other's current back, or on a voltage without a way back. In 39 of 1,995 it was more than 1e-6 off, in 13 more than 1e-3.
-  The warning also says when rounding reaches the flux density: after long steps `A` can be almost only a gradient.
+  On 4,000 more, with coils from wall to wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused.
+- **Flux density after long steps.** Under a voltage the gradient part of `A` can grow with time, and its rounding would hide the flux density. Where that could be more than 1e-9 of the largest, the
+  direct solve computes the flux density of the step again from the electric field and the coil currents, `K y = M E + b I`, without the gradient. On those 4,000 problems 17 flux densities are more than
+  1e-6 off, at most 8e-4, instead of 566. With saturable iron and with `hx-pcg` it still comes from `A`, and a `ConductorPotentialWarning` says when that rounding is above 1e-6.
+- **What rounding still hides.** The electric field and current of a conductor that carries almost nothing (a post beside two coils that lead each other's current back, or on a voltage without a way
+  back), and the voltage or current of a coil beside a conductor under a very large voltage, are small differences of large terms. A `ConductorPotentialWarning` names them where their rounding shows, but does not
+  find all: 64 of 3,992 answers were more than 1e-6 off in one of the results without a word, 25 of them more than 1e-3.
 - **Why this formulation.** It reuses the validated time-harmonic engine unchanged, so the sinusoidal steady state
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for
@@ -513,8 +517,8 @@ without a fallback; all were):
   one that dropped to 1e-12 only to 6.4e-3 of itself without a conductor; both within 3e-14 of the largest field.
 - A very weak conductor in contact with a good one loses relative accuracy. In one bar with a weak and a good half, the electric fields of the weak half from the
   direct solve and from `hx-pcg` differed by 6e-10 of the largest at a conductivity ratio of 1e8, by 2e-6 at 1e11 and by 2e-3 at 1e13. Above 1e12 a `ConductorPotentialWarning` says so.
-- `magnetic_energy` and the flux density lose digits where `A` is almost only a gradient: after steps far longer than the time constants under a voltage. On 671 random problems the energy was more than 1e-3 off in 9,
-  mostly posts driven by a current that has no return path, whose voltage has no solution either.
+- With saturable iron or `hx-pcg`, `magnetic_energy` and the flux density lose digits where `A` is almost only a gradient: after steps far longer than the time constants under a voltage. A
+  `ConductorPotentialWarning` says so.
 - `fallback` applies to `solver="hx-pcg"` only: `"raise"` or `"direct"` with the direct solver is refused.
 - A port voltage that falls to almost nothing after a ramp is known only to rounding, with either solver. On G9's
   current transformer the secondary voltage after the ramp is about 1e-13 V, against 1.1e-4 V during it. Changing σ

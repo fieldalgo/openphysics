@@ -486,9 +486,9 @@ def test_a_conductor_that_leads_the_current_of_a_coil_back():
         assert r.joule_power[-1] == pytest.approx(1/(sigma*0.04), rel=1e-3)
 
 
-def test_a_flux_density_lost_beside_a_gradient_is_said(posts):
+def test_a_flux_density_beside_a_gradient_is_kept(posts, monkeypatch):
     """Two halves of a post of different conductivity on a voltage: the potential between them grows with time as a gradient. The
-    settled flux density does not change with the step, until the rounding of that gradient reaches it."""
+    settled flux density does not change with the step. Taken from the potential it would, by the rounding of that gradient, with a word."""
     mesh, field, _ = posts
     z = mesh.nodes[mesh.tets].mean(axis=1)[:, 2]
     sigma = field["electrical_conductivity"]*np.where(z > 0.3, 1.0, 0.1)*(mesh.regions == 1)
@@ -500,7 +500,10 @@ def test_a_flux_density_lost_beside_a_gradient_is_said(posts):
                 VoltageSource("v", "s", "0", electric_potential=1.0), Resistor("r", "s", "a", resistance=1e-6), FieldBranch("p", "a", "0")]))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        settled = run(1e3)
+        settled, late = run(1e5), run(1e12)
+    assert off(late.magnetic_flux_density[-1], settled.magnetic_flux_density[-1]) < 1e-9
+    assert late.magnetic_energy[-1] == pytest.approx(settled.magnetic_energy[-1], rel=1e-9)
+    monkeypatch.setattr(gradients, "_AGAIN", np.inf)
     with pytest.warns(c3.ConductorPotentialWarning, match="flux density and the magnetic energy can be wrong"):
         lost = run(1e12)
     assert lost.current["p"][-1] == pytest.approx(settled.current["p"][-1], rel=1e-6)

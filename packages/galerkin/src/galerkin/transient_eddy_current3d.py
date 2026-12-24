@@ -792,8 +792,21 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     power = np.einsum("se,se->s", e, (M @ e.T).T) + (Ic ** 2) @ res
     g, vol = tet_gradients(mesh)
     curl = _curls(g, space.signs)
-    B = np.einsum("ste,ted->std", a[:, space.tet_edges], curl)
-    _conductor_gradients.warn_rounding(a, np.max(np.abs(a), axis=0)[space.tet_edges], curl, B, 4)
+    summed, again = np.max(np.abs(a), axis=0), None
+    if lus:
+        border, last = np.zeros(len(cc) + len(kv)), next(iter(lus.values()))[1]
+
+        def again():
+            return _conductor_gradients.Density(gradient_part, K, M, cot, lambda r: last.solve(np.concatenate([r, border]))[:len(cot)],
+                                                space.tet_edges, curl)
+    B, rounding = _conductor_gradients.flux_density(a, e, summed, 1.5/dt, lambda k: bw @ Ic[k], space.tet_edges, curl, again)
+    _conductor_gradients.warn_rounding(a, summed, rounding, 4)
+    driven = 0.0
+    if kv:
+        ohmic, linked = Ic[:, kv]*res[kv], dadt @ bw[:, kv]
+        driven = float(np.max(np.abs(Vc[:, kv] - ohmic - linked)/np.maximum(
+            np.abs(Vc[:, kv]) + np.abs(ohmic) + np.abs(linked), np.finfo(float).tiny)))
+    gradient_part.warn_rounding(1.5/dt, a, e, np.unique(space.tet_edges[conducting]), Vc, driven, 5)
     energy = 0.5 * np.einsum("std,std,t->s", B, B, nu * vol)      # a^T K a would cancel where a is mostly a gradient
     extra = {}
     if material is not None:

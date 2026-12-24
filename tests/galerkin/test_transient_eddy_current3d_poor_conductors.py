@@ -174,20 +174,20 @@ def test_a_singular_step_matrix_is_named(case, monkeypatch):
         run(case, 1.0)
 
 
-def test_a_flux_density_lost_beside_a_gradient_is_said(case, recwarn):
-    """Two halves of a post of different conductivity on a voltage: the potential between them grows with time as a gradient."""
+def test_a_flux_density_beside_a_gradient_is_kept(case, recwarn):
+    """Two halves of a post of different conductivity on a voltage: the potential between them grows with time as a gradient.
+    Its rounding, 1e-5 of the flux density after steps of 1e12 s, stays out of it."""
     mesh, _, _ = case
     sigma = np.where(mesh.regions == 1, np.where(mesh.nodes[mesh.tets].mean(axis=1)[:, 2] > 0.3, 5e7, 5e6), 0.0)
     post = [Conductor("p", (g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1")))]
     fields = []
-    for dt, said in ((1e3, False), (1e12, True)):
-        recwarn.clear()
+    for dt in (1e6, 1e12):
         r = solve_transient_eddy_current_3d(mesh, time=[0.0, dt, 2*dt], flux_walls=g3.BOX_WALLS, conductors=post, electrical_conductivity=sigma,
                                             conductor_voltage={0: 1.0}, time_integration="backward_euler")
         fields.append(r)
-        assert said == any("flux density and the magnetic energy can be wrong" in str(w.message) for w in recwarn)
+        assert not any("flux density" in str(w.message) for w in recwarn)
     assert fields[1].conductor_current[-1] == pytest.approx(fields[0].conductor_current[-1], rel=1e-6)
-    assert d3.off(fields[1].magnetic_flux_density[-1], fields[0].magnetic_flux_density[-1]) > 1e-6
+    assert d3.off(fields[1].magnetic_flux_density[-1], fields[0].magnetic_flux_density[-1]) < 1e-9
 
 
 def test_the_magnetic_energy_under_a_long_steady_voltage(case):
