@@ -289,6 +289,16 @@ def test_an_engine_warning_without_a_code_ends_strict_with_3(raised, code, messa
     assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [REASON]
 
 
+@pytest.mark.parametrize("name, code", [("LockingWarning", "W-P1-LOCKING"), ("FrequencyRoundingWarning", "W-FREQUENCY-ROUNDING")])
+def test_the_warnings_of_natural_frequencies_have_codes_of_their_own(name, code):
+    from galerkin import structural_modes3d as engine
+    from simcase.engine_warnings import collecting
+    doc = Document.from_dict(film_document())
+    with pytest.warns(getattr(engine, name)), collecting(doc):
+        warnings.warn("the text of the engine", getattr(engine, name), stacklevel=1)
+    assert [(d.code, d.message) for d in doc.diagnostics if d.code == code] == [(code, "the text of the engine")]
+
+
 @pytest.mark.filterwarnings("ignore")
 def test_an_engine_warning_in_a_multiphysics_run_is_at_its_physics(tmp_path, monkeypatch):
     from simcase import thermal_regions
@@ -322,12 +332,12 @@ def test_accepting_one_engine_warning_accepts_no_other():
     assert [d.acknowledged for d in doc.diagnostics if d.code == "W-ENGINE"] == ["known", "a picture", None, None, None]
 
 
-@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"])
+@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"])
 def test_every_general_code_of_an_engine_is_accepted_warning_by_warning(code):
     from physmat.units import DIAGNOSTIC_CODES, Diagnostic
     from simcase.diagnostics import DiagnosticList, is_engine_code
     assert is_engine_code(code) and {c for c in DIAGNOSTIC_CODES if c.endswith("-ENGINE")} == {
-        "W-ENGINE", "W-BUOYANT-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"}
+        "W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"}
     tree = film_document()
     for whole in (REASON, {"UserWarning": REASON}, {"too short": REASON}, {}):
         entry(tree)["accept"] = {code: whole}
@@ -497,11 +507,15 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
         "MovingConductorBoundaryWarning": "the kind gives it one of its codes by its text, W-MOVING-ENGINE if none fits",
         "MovingConductorPecletWarning": "the kind gives it its own code, W-MOVING-PECLET",
+        "NoEffectWarning": "the kinds give it their own code, W-NO-EFFECT",
+        "OpenCutWarning": "cyclic symmetry: no document type",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
         "RansExperimentalWarning": "rans: no document type",
         "RansInflowWarning": "rans: no document type",
         "RansResolutionWarning": "rans: no document type",
         "ResolutionWarning": "the base of the two conjugate heat classes, never raised itself",
+        "StateSpaceRangeWarning": "responses of a state-space model in Python: no document asks for them",
+        "SubmodelCutWarning": "submodels: no document type",
         "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type"}
     source = Path(galerkin.__file__).parent
     classes = {name for path in source.rglob("*.py")
