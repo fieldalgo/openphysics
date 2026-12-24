@@ -149,7 +149,8 @@ node (h_e the longest edge).
   (no ψ⁺ in the band, spectral split) holds its piece and converges, one pulled open stops; a k = 0 piece whose
   displacement solve fails is named in the error.
 - `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when a crack is
-  pressed shut and the split drops part of its contact. The check, on the broken triangles (mean d ≥ 0.9):
+  pressed shut or sheared and the split drops part of its contact. Where it is pressed shut the reaction is too
+  low; a band that slides can also trip it (on irregular meshes, see below), and the reaction may then be right. The check, on the broken triangles (mean d ≥ 0.9):
   - The band normal n of each triangle is the principal direction of the damage-gradient structure tensor over the
     triangles within 2 l. The core of a band, where ∇d = 0, takes it from the flanks.
   - A triangle is closed where the undamaged normal stress s = n·(C ε)·n is negative. A stress and not a strain, so

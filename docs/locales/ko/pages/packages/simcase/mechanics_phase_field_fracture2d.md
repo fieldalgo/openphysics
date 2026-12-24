@@ -150,8 +150,8 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 있는 단계(거친 균열 끝은 더 큰 하중을 견딤)는 `physics.<name>.load_factors`에서 `W-RESOLUTION`, 하중이 10 % 넘게 오르며
 균열이 2 l 넘게 자란 단계(그러면 균열 경로와 길이가 단계에 따라 달라짐)는 같은 곳에서 `W-LOAD-STEP`, l이 몸체의 작은 쪽
 길이의 4분의 1을 넘으면 `physics.<name>.length_scale`에서 `W-LENGTH-SCALE`, 분할 `"none"`이나 `"volumetric-deviatoric"`에서
-균열이 눌려 닫히고 근처 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다. 그곳의
-반력은 너무 낮습니다. `"spectral"`을 쓰고, 그 변위 풀이가 수렴하지 않으면 `residual_stiffness` 1e-4를 쓰세요. 스펙트럼은 열린
+균열이 눌려 닫히거나 전단되고 근처 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다.
+눌려 닫힌 곳의 반력은 너무 낮습니다. `"none"`에서는 균열이 눌려 닫히지 않고 전단될 때(윗면을 균열을 따라 옮긴 평평한 모서리 균열, 열고 미끄러뜨린 균열, 제 면을 따라 미끄러진 관통 균열)도 나옵니다: 미끄러지는 띠가 이를 일으킬 수 있으며 그때 반력은 맞을 수 있습니다. `"spectral"`을 쓰고, 그 변위 풀이가 수렴하지 않으면 `residual_stiffness` 1e-4를 쓰세요. 스펙트럼은 열린
 비스듬하거나 전단된 균열에서 5–27 % 너무 뻣뻣한데, 아래 `W-BAND-LOCKING` 말고는 따로 오차 추정이 없습니다.
 
 `W-BAND-LOCKING`은 같은 곳에서 두 경우에 납니다.
