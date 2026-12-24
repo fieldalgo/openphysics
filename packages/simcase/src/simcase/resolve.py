@@ -295,6 +295,9 @@ class _Walker:
             unit = geometry.get("length_unit") if isinstance(geometry, dict) and self.form != "v1" else None
         grid = units.length_to_pm(1, unit) if isinstance(unit, str) else None
         self.flat_unit = grid.unit if grid is not None and grid.error is None else None
+        domain = geometry.get("domain") if isinstance(geometry, dict) and self.flat_unit is not None else None
+        sides = [units.length_to_pm(v, self.flat_unit).exact for v in domain.values() if _number(v)] if isinstance(domain, dict) else []
+        self.flat_size = max((abs(v) for v in sides if v is not None), default=0)       # pm, of the largest number of the domain
         self.refs: list[tuple[list, Any]] = []
         self.v1_shapes: set[str] = set()
         self.beside: dict[str, Any] = {}          # a slot's ``array_keys``, for the object that holds the array
@@ -637,7 +640,8 @@ class _Walker:
         if self.flat_unit is None:
             return None                   # the length_unit refusal is reported at its own path
         grid = units.length_to_pm(value, self.flat_unit, path=where)
-        grid = self.rect_end(grid, value, path, where)
+        if self.form != "frame" and grid.error is None:
+            grid = self.flat_grid(grid, value, path, where)
         if self.form == "frame":                  # one W-PM-ROUNDING per frame document (``_frame_rounding``)
             moved = [d for d in grid.diagnostics if d.code == "W-PM-ROUNDING"]
             self.frame_rounding += [(abs(grid.picometres - grid.exact), where, d.message) for d in moved]
@@ -652,18 +656,16 @@ class _Walker:
                     {"authored": value, "value": metres, "unit": "m", "length_unit": self.flat_unit})
         return metres
 
-    def rect_end(self, grid, value, path, where):
-        """The width or height of a flat ``rect`` whose far side is rounded once (``geometry_document.size_on_grid``); any other
-        shape number as it is."""
+    def flat_grid(self, grid, value, path, where):
+        """A flat block's number on the grid (``geometry_document.round_once``); the width or height of a ``rect`` so that its
+        far side is rounded once (``geometry_document.size_on_grid``). Any of them may be computed from numbers as large as
+        the domain's."""
+        from .geometry_document import _rounding, round_once, size_on_grid
         shape = _lookup(self.tree, path[:-1]) if path[-1] in ("w", "h") else None
         start = shape.get({"w": "x", "h": "y"}[path[-1]]) if isinstance(shape, dict) and shape.get("type") == "rect" else None
-        if grid.error is not None or not _number(start):
-            return grid
-        near = units.length_to_pm(start, self.flat_unit)
-        if near.error is not None:
-            return grid
-        from .geometry_document import _rounding, size_on_grid
-        k = size_on_grid(near.exact, grid.exact)
+        near = units.length_to_pm(start, self.flat_unit) if _number(start) else None
+        k = round_once(grid.exact, self.flat_size) if near is None or near.error is not None else size_on_grid(
+            near.exact, grid.exact, self.flat_size)
         if k == grid.picometres:
             return grid
         return replace(grid, picometres=k, diagnostics=(_rounding(where, value, self.flat_unit, grid.exact, k),))
