@@ -520,7 +520,8 @@ kept mesh as the other kinds. None has a temperature: Studio writes its one phys
   `equivalent_plastic_strain` (the default) and `plastic_strain_xx` … `_xz`, per tetrahedron and
   dimensionless (unit `1`). Values: Structure's, the largest equivalent plastic strain, the yielded
   tetrahedra, the load factors as given, and one row per converged load factor (`steps`: its factor,
-  Newton updates, largest equivalent plastic strain and reaction force per support).
+  Newton updates, largest equivalent plastic strain and reaction force per support). A document with another `model`
+  or with `load_cases` opens, but its run is refused by name: Studio has no form for either.
 - **Large deformation (`mechanics.hyperelasticity3d`).** `load_steps` or `load_factors`. The stress is
   the Cauchy stress. Fields: Structure's, `stretch` (the largest principal stretch √λmax(FᵀF), the
   default) and `volume_ratio` (J = det F), per tetrahedron and dimensionless. Values: Structure's, the

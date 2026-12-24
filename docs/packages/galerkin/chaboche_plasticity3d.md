@@ -101,7 +101,8 @@ The G1 threshold was set from the J2 solver's results, before this model was mea
   hysteresis loops.
 - Ratcheting results are sensitive to the load step (table above).
 - Linear tetrahedra lock when plastic flow dominates; prefer ten-node tetrahedra.
-- No calibration of the constants from test curves, and no simcase document or Studio page. JAX and PyTorch values are
+- [`mechanics.plasticity3d`](../simcase/mechanics_plasticity3d.md#other-models-model) documents take this model; Studio does not.
+  No calibration of the constants from test curves. JAX and PyTorch values are
   refused.
 - Verified on Linux.
 

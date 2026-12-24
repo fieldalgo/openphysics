@@ -95,7 +95,7 @@ def _plastic_increment(trial, back, p, shear, yield_stress, modulus, recovery, s
     return dp, *value(dp)[1:]
 
 
-class _ChabocheBody(ModelBody):
+class ChabocheBody(ModelBody):
     def __init__(self, mesh, youngs_modulus, poisson_ratio, yield_stress, modulus, recovery, saturation, rate,
                  body_force_density, traction, curved_faces):
         super().__init__(mesh, youngs_modulus, poisson_ratio, yield_stress, 0.0, 0.0, body_force_density, traction,
@@ -183,7 +183,7 @@ def solve_chaboche_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_s
                   prescribed_displacement=prescribed_displacement, load_factors=load_factors,
                   load_cases=load_cases, body_force_density=body_force_density, traction=traction,
                   curved_faces=curved_faces, relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
-    body = _ChabocheBody(mesh, youngs_modulus, poisson_ratio, yield_stress, back_stress_modulus,
+    body = ChabocheBody(mesh, youngs_modulus, poisson_ratio, yield_stress, back_stress_modulus,
                          back_stress_recovery, 0.0 if isotropic_saturation_stress is None else isotropic_saturation_stress,
                          0.0 if isotropic_saturation_rate is None else isotropic_saturation_rate,
                          body_force_density, traction, curved_faces)

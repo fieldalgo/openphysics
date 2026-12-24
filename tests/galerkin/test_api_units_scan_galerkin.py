@@ -3048,6 +3048,13 @@ def _estimate_plastic_locking():
                                           kinematic_hardening_modulus=1.0, **given)
 
 
+def _estimate_load_step_error():
+    from galerkin.plastic_steps import estimate_load_step_error
+    mesh, given, held, solved = _linear_solution_3d()
+    return estimate_load_step_error, dict(mesh=mesh, displacement=solved.displacement[None], load_factors=[1.0], prescribed_displacement=held,
+                                          applied_force=solved.applied_force, yield_stress=1.0, isotropic_hardening_modulus=1.0, kinematic_hardening_modulus=1.0, **given)
+
+
 def _transfer_meshes():
     from galerkin.mesh3d import box_mesh
     return box_mesh(1.0, 1.0, 1.0, 2, 2, 2), box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
@@ -3130,6 +3137,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.large_deflection:estimate_large_deflection": _estimate_large_deflection,
                 "galerkin.large_deflection:estimate_plate_large_deflection": _estimate_plate_large_deflection,
                 "galerkin.plastic_locking:estimate_plastic_locking": _estimate_plastic_locking,
+                "galerkin.plastic_steps:estimate_load_step_error": _estimate_load_step_error,
                 # CAD stage 7d: the field transfer between tetrahedral meshes (cad_document_v15.md section 9)
                 "galerkin.coupling.transfer3d:interpolate_p1": _interpolate_p1,
                 "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,
