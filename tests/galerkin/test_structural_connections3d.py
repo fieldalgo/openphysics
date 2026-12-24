@@ -351,7 +351,7 @@ def _extended_solution(system, load):
 
 
 def _check_extreme_springs(n, powers, cases):
-    from galerkin.structural_connections3d import _system
+    from galerkin.structural_connections3d import connected_system
     refused = []
     for kind, clamped in cases:
         for power in powers:
@@ -359,7 +359,7 @@ def _check_extreme_springs(n, powers, cases):
             options["links"] = {"p": kind("x1", position=options["links"]["p"].position)}
             if not clamped:
                 options.update(prescribed_displacement={}, body_force_density=(1e7, 0., 1e7))
-            system, loads = _system(mesh, prescribed_points=None, pretension_sections=None, bonded_interfaces=None,
+            system, loads = connected_system(mesh, prescribed_points=None, pretension_sections=None, bonded_interfaces=None,
                                     **options)
             try:
                 got, exact, *stress = _extended_solution(system, system.load(*loads))

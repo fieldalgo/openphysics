@@ -10,6 +10,7 @@
    "tests/simcase/test_mechanics3d_slender_kinds.py": 6.0,
    "tests/simcase/test_mechanics_cohesive3d.py": 51.4,
    "tests/simcase/test_mechanics_cohesive3d_propagation.py": 594.0,
+   "tests/simcase/test_large_deflection_connections.py": 9.0,
    "tests/simcase/test_mechanics_connections3d.py": 22.0,
    "tests/simcase/test_mechanics_connections3d_published.py": 78.0,
    "tests/simcase/test_mechanics_crack3d.py": 460.0,
