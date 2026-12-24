@@ -4,8 +4,8 @@
 
 [문서 홈](../../index.md)
 
-`piezoelectric.static3d`는 버전 1 기하 블록의 지지된 `3d` 구성 요소 하나에서 선형 정적 압전을 선형 사면체로
-풉니다. kind `piezoelectric3d`의 타입입니다. 기하, 메시 경로, 경계 이름, 지지(`"fixed"`, `"roller"`)와 기계
+`piezoelectric.static3d`는 버전 1 기하 블록의 지지된 `3d` 구성 요소 하나에서 선형 정적 압전을 선형 또는 10절점
+사면체로 풉니다. kind `piezoelectric3d`의 타입입니다. 기하, 메시 경로, 경계 이름, 지지(`"fixed"`, `"roller"`)와 기계
 하중은 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 같습니다. 풀이는
 [`galerkin.piezoelectric3d.solve_piezoelectric_3d`](../galerkin/piezoelectric3d.md)입니다. Studio는 이 타입을
 열지 않습니다.
@@ -34,6 +34,7 @@
 |---|---|
 | `type` | `"piezoelectric.static3d"` |
 | `supports` | `{경계: "fixed" \| "roller"}`, 필수; 지지가 모든 강체 운동을 막아야 함 |
+| `element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체; [요소 차수](#요소-차수)) |
 | `electric_potential` | `{경계: 전압}`, 하나 이상: 지정 전위 전극 |
 | `floating_electrodes` | `[경계, ...]`: 개방 전극, 각자 공유 미지 전위 하나, 총 전하 0 |
 | `traction`, `gauge_pressure`, `body_force_density` | `mechanics.elasticity3d`의 기계 하중 |
@@ -43,6 +44,24 @@
 면은 견인력이 없고 법선 `D`가 0입니다. 이름으로 거절: `prescribed_displacement`,
 `prescribed_electric_potential`, `frequency`, `mode_count`, 항목의 등방 `youngs_modulus`·`poisson_ratio`·
 `mass_density`, 열 키, `plane`. `study`는 `{"type": "single"}`, `results.plots`는 `false`입니다.
+
+## 요소 차수
+
+`element_order: 2`는 변위와 전위를 모든 10절점 자유도에서 풉니다. 지지와 전극은 그 면의 모든 꼭짓점과 변 절점을 잡습니다. `node_coordinates`,
+`displacement`, `electric_potential`, `reaction_force`는 모든 10절점 자유도에 있고, `tetrahedra`는 (T, 10), `stress`, `electric_field`,
+`electric_flux_density`는 사면체마다의 부피 평균, 배치는 `piezoelectric3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와
+`mesh.quadratic_nodes`가 더해집니다. 크기 상한은 변위 미지수 76,000개입니다. 없거나 `1`이면 문서는 전과 비트까지 같게 돕니다.
+
+**굽는 것에는 이것을 쓰십시오.** 예제 바이모프의 끝 변위(µm):
+
+| `element_size` | 차수 1 | 차수 2 |
+|---|---|---|
+| 1.5 mm | | 6.77 |
+| 1 mm | | 6.81 |
+| 0.7 mm | | 6.82 |
+| 0.5 mm | 4.50 | 6.84 |
+
+차수 2의 뒤 세 행은 한 직선으로 크기 0에서 약 6.87 µm에 이르므로, 1 mm는 약 1 %, 0.5 mm는 0.5 % 틀립니다.
 
 ## 결과
 
@@ -65,17 +84,23 @@
 | D3 | 풀이 전 코드와 경로로 거절: 이름으로 거절하는 키, 값 개수가 틀린 텐서, 비대칭·부정치 텐서, 빠진 텐서, 다른 타입의 유전율 배열, 지지 없음, 전압 전극 없음, 모르는 경계, 전압과 부유를 함께 받은 경계, 전극 위 면전하, plots, 강체 운동 | 충족 |
 | D4 | 옆이 롤러인 1 × 1 × 0.5 mm 판을 문서 경로로 풀어 `refsol.thickness_mode`와 비교(P1에서 정확) | `<= 1e-10`, 충족 |
 | D5 | 저장 배열과 요약 단위 | 충족 |
+| E2(2026-12-24) | 차수 2: 문서와 직접 부른 엔진 `<= 1e-10`; D4의 두께 모드 `<= 1e-10`; 하나뿐인 지지의 반력 합이 그 크기의 `<= 1e-8`로 0; 상한을 넘는 메시는 풀기 전에 거부; 상한 안에서 가장 고운 0.5 mm 바이모프가 메시 넷에서 외삽한 값의 1 % 안 | 충족 |
+| E2d | 너비와 두께가 같고 길이가 두께의 20배인 바이모프가 아래 보 공식의 3 % 안 | **등록, 미충족**: 0.90; 공식의 고른 전기장이 성립하면 0.996 |
 
 **보고만**(판정 아님): 예제의 끝단 처짐을 1D 직렬 바이모프 보 식
 `|delta| = (3/2) |d31| V L² / t²`(Smits, Dalke, Cooney, *Sensors and Actuators A* 28 (1991) 41–61),
 `d31 = (e s^E)_31`과 비교: 7.43 µm. 3d 모델은 `element_size` 0.5 mm에서 4.50 µm(비 0.61), 0.25 mm에서 5.92 µm
-(0.80)입니다. 차이는 판의 너비(4 mm, 평면 응력 보가 아님), 고정단, 굽힘에서 선형 사면체의 강성에서 오며,
-마지막은 세분할수록 줄어듭니다.
+(0.80)로, 선형 사면체가 굽힘에서 지나치게 뻣뻣하기 때문입니다. 10절점 사면체는 6.84 µm(0.92)입니다. 나머지는 메시 탓이 아닙니다. 공식은 층마다
+전기장이 고르다고 보는데, 굽힘 변형이 층 안의 전기장을 달라지게 해 층을 더 뻣뻣하게 만듭니다. 유전율을 1000배로 올려 전기장을 고르게 하면 너비와
+두께가 같은 막대가 차수 2에서 공식의 0.996배, 실제 유전율로는 0.90배입니다(위의 E2d).
 
 ## 한계
 
-- 정적, 선형, P1 사면체만. 공진·반공진은 [`piezoelectric.modes3d`](piezoelectric_modes3d.md), 무손실 조화 응답은
+- 정적, 선형만. 공진·반공진은 [`piezoelectric.modes3d`](piezoelectric_modes3d.md), 무손실 조화 응답은
   [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)입니다.
+- **선형 사면체는 굽힘에서 지나치게 뻣뻣하고, 실행은 그렇다고 말하지 않습니다.** [`element_order: 2`](#요소-차수)를 쓰십시오. 무작위 띠 100개를 엔진의 2차
+  요소와 견주면, 전압을 건 바이모프는 두께에 요소가 2, 4, 6, 8개일 때 참값의 0.56~0.62, 0.82, 0.90~0.91, 0.94~0.95배만 휘었고, 금속에 붙인 층은
+  0.45~0.66, 0.76~0.86, 0.86~0.93, 0.93~0.95배였습니다.
 - 결합 계를 분해하므로 메시는 변위 미지수 100,000개까지입니다(`E-MESH-COUNT`).
 - 전극은 경계 하나입니다. 물체 안(층 사이)의 전극은 쓸 수 없습니다.
 
