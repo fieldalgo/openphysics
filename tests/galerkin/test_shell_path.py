@@ -302,7 +302,7 @@ def test_a_path_that_returns_to_an_earlier_state_is_told():
     from galerkin import shell_path
 
     def followed(turns):
-        states = [SimpleNamespace(y=np.array([np.cos(a), np.sin(a)]), level=0.0, count=0, weighted=np.ones(2))
+        states = [SimpleNamespace(y=np.array([np.cos(a), np.sin(a)]), level=0.0, count=0, certain=True, weighted=np.ones(2))
                   for a in np.linspace(0, 2 * np.pi * turns, round(40 * turns) + 1)]
         path = shell_path._Path(SimpleNamespace(weight=np.ones(2)), states[0])
         for state in states[1:]:
@@ -311,6 +311,48 @@ def test_a_path_that_returns_to_an_earlier_state_is_told():
         return path.came_back
 
     assert followed(0.9) is None and followed(1.5) == (40, 0)
+
+
+@pytest.mark.parametrize("sideways, levels, snaps", [(0.03, [0.02, 0.04, 0.3, 1.0], 177.0), (0.1, [0.05, 0.5], 173.0)])
+def test_a_load_reached_by_a_jump_is_not_the_highest_stable_one(sideways, levels, snaps):
+    """Given load factors carry the arch over its snap-through to a stable branch, so no state is unstable. The field said 3000
+    and 1500 N, the last loads, where the arch snaps at 177 and 173 N."""
+    mesh = parametric_shell_mesh(lambda p: np.stack([np.sin(p[:, 0]), p[:, 1], np.cos(p[:, 0])], 1), u_range=(-0.24, 0.24),
+                                 v_range=(0, 0.05), nx=16, ny=1)
+    ends = ("ux", "uy", "uz", "rx", "rz")
+    path, said = _path(mesh, layers=STRIP, material_axis=(1.0, 0, 0.1), held={"left": ends, "right": ends}, load_factors=levels,
+                       force={int(v): (1500.0 * sideways, 0.0, -1500.0) for v in np.flatnonzero(np.abs(mesh.nodes[:, 0]) < 1e-9)})
+    assert path.unsure_steps and any("changed branch" in text for text in said)
+    assert 3000.0 * path.highest_stable_load_factor == pytest.approx(snaps, rel=0.01)
+
+
+def test_a_leap_past_a_change_of_stability_is_listed_and_the_kind_left_open():
+    mesh = parametric_shell_mesh(lambda p: np.stack([np.sin(p[:, 0]), p[:, 1], np.cos(p[:, 0])], 1), u_range=(-0.2, 0.2),
+                                 v_range=(0, 0.05), nx=16, ny=1)
+    ends = ("ux", "uy", "uz", "rx", "rz")
+    middle = np.flatnonzero(np.abs(mesh.nodes[:, 0]) < 1e-9)
+    path, said = _path(mesh, layers=STRIP, material_axis=(1.0, 0, 0.1), held={"left": ends, "right": ends}, load_factors=[0.05, 0.5],
+                       force={int(v): (150.0, 0.0, -1500.0) for v in middle})
+    leap = int(np.abs(np.diff(path.displacement[:, middle[0], 2])).argmax()) + 1
+    assert leap in path.unsure_steps
+    assert path.critical_points[0].kind == "limit or bifurcation" and "Leave out load_factors" in said[0]
+
+
+def test_an_uncertain_count_is_marked():
+    """Large matrices that refuse diagonal pivots: only the eigenvalues nearest zero are seen."""
+    import scipy.sparse as sp
+
+    from galerkin import shell_path
+
+    n = shell_path.DENSE + 2
+    pair = sp.lil_matrix(sp.identity(n))
+    pair[0, 0] = pair[1, 1] = 1e-20
+    pair[0, 1] = pair[1, 0] = 1.0
+    factor = shell_path._Factor(sp.csc_matrix(pair))
+    factor.negative()
+    assert not factor.certain
+    sure = shell_path._Factor(sp.identity(n, format="csc"))
+    assert sure.negative() == 0 and sure.certain
 
 
 def test_load_control_does_not_pass_a_limit_point_in_silence():
@@ -366,6 +408,22 @@ def test_supports_balance_the_load_of_a_thin_strip_at_every_state():
                     material_axis=(1.0, 0, 0), held={"left": "clamped"}, force={8: (0, 0, force)}, first_load_factor_step=0.1)
     assert abs(path.displacement[-1, 8, 2]) > 0.4
     assert np.abs(path.support_force["left"] + np.outer(path.load_factor, [0, 0, force])).max() < 1e-8 * abs(force)
+
+
+@pytest.mark.parametrize("more", [{}, {"top": ("uz",)}])
+def test_a_support_force_is_the_slope_of_the_energy_and_has_only_held_components(more):
+    """No other support moves, so the moved side does all the work. With a held direction turned as the edge turns, the force
+    was 1 % off, and the side that holds uy alone reported forces along x and z. A balance of all supports sees neither."""
+    mesh = parametric_shell_mesh(lambda p: np.stack(
+        [p[:, 0], p[:, 1], 0.8 * p[:, 0] + 0.24 * p[:, 1] + 0.02 * np.sin(np.pi * p[:, 0]) * np.sin(np.pi * p[:, 1])], 1),
+        u_range=(0, 1), v_range=(0, 1), nx=4, ny=4)
+    held = {"left": ("ux", "uy", "uz"), "right": ("uz",), "bottom": ("uy",), **more}
+    path, _ = _path(mesh, layers=[IsotropicPly(thickness=H, youngs_modulus=E, poisson_ratio=0.3)], material_axis=(1.0, 0.1, 0.2),
+                    held=held, prescribed={"right": {"ux": -0.02}}, load_factors=[0.7999, 0.8, 0.8001])
+    slope = (path.strain_energy[-1] - path.strain_energy[-3]) / (0.0002 * -0.02)
+    assert path.support_force["right"][-2, 0] == pytest.approx(slope, rel=1e-7)
+    assert np.all(path.support_force["bottom"][:, [0, 2]] == 0) and abs(path.support_force["bottom"][-2, 1]) > 100.0
+    assert not more or np.all(path.support_force["top"][:, :2] == 0)
 
 
 def test_an_early_end_keeps_the_path_and_says_why():

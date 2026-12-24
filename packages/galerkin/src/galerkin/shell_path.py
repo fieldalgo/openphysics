@@ -74,7 +74,8 @@ class ShellPathWarning(UserWarning):
 class ShellCriticalPoint(ResultSurface):
     """A point of the path where its number of negative eigenvalues changes, between two states ``step`` and ``step`` + 1.
 
-    ``kind``: "limit" (the load factor turns), "bifurcation" (it does not: another shape branches off), or "both".
+    ``kind``: "limit" (the load factor turns), "bifurcation" (it does not: another shape branches off), or "both". At given
+    ``load_factors`` the load cannot turn, so the two look the same: "limit or bifurcation".
     ``load_factors``: those of the two states; ``negative_eigenvalue_counts`` before and after."""
     UNITS = MappingProxyType({"load_factors": "1"})
     BASIS = "3d"
@@ -95,9 +96,11 @@ class ShellPath(ResultSurface):
     Under ``prescribed`` values stable means: while those values are held.
     ``critical_points``: every change of it. ``temperature_critical_points``: the same on the way to the full temperatures,
     before the loads; there the load factors are fractions of the temperatures. ``unstable_from``: the load factor of the first unstable state, or None.
-    ``unsure_steps``: steps (by their end) that kept failing the continuity test: the path may have changed branch there.
+    ``unsure_steps``: steps (by their end) that kept failing the continuity test, so the path may have changed branch there, or
+    whose end has a count that is not certain.
     ``came_back``: (state, earlier state) where the path first returned to a state it had left, or None.
-    ``highest_stable_load_factor``: the load factor of largest size, with its sign, before the first unstable state.
+    ``highest_stable_load_factor``: the load factor of largest size, with its sign, before the first unstable state and before
+    the first unsure step: behind such a step the shell may be on a branch that it reaches only by a jump.
 
     ``membrane_force_per_width``, ``moment_per_width`` and ``shear_force_per_width`` (S, T, 3 or 2) are at the centroids in
     each facet's turned frame; ``support_force`` {tag or vertex: (S, 3)} is what a support exerts on the shell and
@@ -160,7 +163,7 @@ class _Failed(Exception):
 
 
 class _State:
-    __slots__ = ("y", "level", "force", "rate", "count", "iterations", "moved", "weighted")
+    __slots__ = ("y", "level", "force", "rate", "count", "certain", "iterations", "moved", "weighted")
 
 
 class _Shell:
@@ -229,7 +232,7 @@ class _Factor:
         self.s = 1.0 / np.sqrt(d)
         scale = sp.diags(self.s)
         self.scaled = (scale @ k @ scale).tocsc()
-        self.lu, self.count = None, None
+        self.lu, self.count, self.certain = None, None, True
         try:
             lu = spla.splu(self.scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
             pivots = lu.U.diagonal()
@@ -263,7 +266,7 @@ class _Factor:
             else:
                 values = spla.eigsh(self.scaled, k=20, sigma=0.0, which="LM", return_eigenvectors=False,
                                     v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
-                self.count = int((values < 0).sum())
+                self.count, self.certain = int((values < 0).sum()), False         # only those nearest zero were seen
         return self.count
 
 
@@ -311,6 +314,7 @@ def _solve_state(shell, start, change, level, *, arc=None):
                 out = _State()
                 out.y, out.level, out.force, out.rate = y, level, total, along
                 out.count, out.iterations = factor.negative(), iteration
+                out.certain = factor.certain
                 out.moved = shell.length(step - guess)
                 out.weighted = shell.weight * along
                 return out
@@ -373,6 +377,7 @@ class _Path:
         self.base = float(np.linalg.norm(start.weighted))
         self.came_back = None
         self.beyond = None                                  # the nearest state found behind a bifurcation ahead
+        self.by_load = False                                # whether given load factors are solved
 
     def _taken(self, attempt, amount, smallest, by_load, sense):
         """The end of the longest step, halving ``amount`` down to ``smallest``, that converges, is continuous and passes no
@@ -386,7 +391,10 @@ class _Path:
                 if self.kind(self.states[-1], c) in ("bifurcation", "both"):
                     kept, reason, self.beyond = c, "", c
                     if abs(amount) * 0.5 < abs(smallest):
-                        return c, amount, True
+                        a = self.states[-1]                         # a leap past a limit point changes the count as well
+                        step = self.shell.weight * (c.y - a.y)
+                        return c, amount, np.linalg.norm(step) <= STILL * self.shell.size or \
+                            _along(self.base, a, c, step, sense) and _halfway(self.shell, a, c, by_load)
                     amount *= 0.5
                     continue
                 a = self.states[-1]
@@ -403,7 +411,8 @@ class _Path:
             amount *= 0.5
         a, c = self.states[-1], self.beyond
         if kept is None and c is not None and c.count != a.count and (c.level - a.level) * sense > 0:
-            return c, amount, True                                   # beside the bifurcation nothing converges: step over it
+            # beside the bifurcation nothing converges: step over it, which may also be a leap past a limit point
+            return c, amount, _along(self.base, a, c, self.shell.weight * (c.y - a.y), sense)
         if kept is None:
             raise _Failed(f"{reason}, after the step was halved to {abs(amount):.3g} of its measure")
         return kept, amount, False
@@ -412,7 +421,7 @@ class _Path:
         if state.count != self.states[-1].count:
             self.beyond = None
         self.states.append(state)
-        if not sure:
+        if not (sure and state.certain):
             self.unsure.append(len(self.states) - 1)
 
     def look_back(self):
@@ -505,7 +514,7 @@ class _Path:
 
     def levels(self, levels):
         """Solve at given load factors, in shorter steps where needed."""
-        shell = self.shell
+        shell, self.by_load = self.shell, True
         for target in levels:
             step = target - self.states[-1].level
             smallest = abs(step) * 0.5 ** HALVINGS
@@ -535,7 +544,9 @@ class _Path:
 
     def critical(self):
         """The changes of the number of negative eigenvalues."""
-        return tuple(ShellCriticalPoint(self.kind(a, c), i, (float(a.level), float(c.level)), (a.count, c.count))
+        moves = self.base > STILL * self.shell.size
+        return tuple(ShellCriticalPoint("limit or bifurcation" if self.by_load and moves else self.kind(a, c), i,
+                                        (float(a.level), float(c.level)), (a.count, c.count))
                      for i, (a, c) in enumerate(zip(self.states[:-1], self.states[1:])) if a.count != c.count)
 
 
@@ -559,12 +570,12 @@ def _scalar(name, value, *, above=None):
 def _edge_supports(geo, fixed):
     """How supports hold the edge midpoints: (``axes`` (E, 3, 2) the two directions of the shifts, ``held`` (6 (N + E),) and
     ``given``, both on the path's unknowns, and [(edge, shift, component, part)]: the held shifts, the held component that lies
-    most along each and the part of its direction along all held components).
+    most along each and which components are held).
 
     A support fixes displacement components of a midpoint. In the undeformed plane of the edge it then holds the shifts that
     would move one of them, and it keeps doing so in that plane when the edge turns. The part along the normal follows the
-    vertices, which the support holds too. Of the force on a held shift the support takes the part along the held components;
-    the vertices pass on the rest (as in galerkin.shell._through_inclined_edge)."""
+    vertices, which the support holds too. Of the force on a held shift, which turns with the edge, the support takes the held
+    components; the vertices pass on the rest (as in galerkin.shell._through_inclined_edge)."""
     nn, points = len(geo.nodes3), geo.p2_points()
     along = geo.nodes3[geo.edges[:, 1]] - geo.nodes3[geo.edges[:, 0]]
     along /= np.linalg.norm(along, axis=1)[:, None]
@@ -583,8 +594,7 @@ def _edge_supports(geo, fixed):
         held[m, :3], given[m, :3] = [rank > 0, rank > 1, False], 0.0
         given[m, :rank] = (left.T @ bulge)[:rank] / size[:rank]
         for i in range(rank):
-            taken = np.where(np.isin(np.arange(3), components), axes[e][:, i], 0.0)
-            carried.append((e, i, components[np.abs(taken[components]).argmax()], taken))
+            carried.append((e, i, components[np.abs(axes[e][components, i]).argmax()], np.isin(np.arange(3), components)))
     return axes, held.ravel(), given.ravel(), carried
 
 
@@ -777,9 +787,9 @@ def _result(path, heating, carried, owner, end, reason, sections, thickness, tem
             force[name][i] = part[:, :3].sum(axis=0)
             about[name][i] = np.cross(x, part[:, :3]).sum(axis=0) + np.einsum("pba,pb->a", back, part[:, 3:])
         # the force on a held shift acts in the middle of its edge; the vertices took it on in halves
-        turned = _co.rotation(y[i, nn:, 3:]) if carried else None
+        turned = _co.rotation(y[i, nn:, 3:]) @ facets.axes if carried else None
         for e, k, c, taken in carried:
-            pull, ends = shifts[e, k] * (turned[e] @ taken), geo.edges[e]
+            pull, ends = shifts[e, k] * np.where(taken, turned[e, :, k], 0.0), geo.edges[e]
             for point, f, at in ((nn + e, pull, x[ends].mean(axis=0)), *((v, -0.5 * pull, x[v]) for v in ends)):
                 for j in np.flatnonzero(f):                               # each component to the side that holds it there
                     name, part = owner.get(6 * point + j, owner[6 * point + c]), f * (np.arange(3) == j)
@@ -789,7 +799,7 @@ def _result(path, heating, carried, owner, end, reason, sections, thickness, tem
     critical, warmed = path.critical(), () if heating is None else heating.critical()
     unstable = np.flatnonzero(counts > 0)
     first = None if len(unstable) == 0 else int(unstable[0])
-    stable = level[:first] if first is not None else level
+    stable = level[:min([count, *([] if first is None else [first]), *path.unsure[:1]])]
     highest = float(stable[np.abs(stable).argmax()]) if len(stable) else float("nan")
     _warn(path, heating, warmed, end, reason, critical, first, level, counts, strain, relative)
     return ShellPath(level, moved, y[:, :, 3:].copy(), geo.edges.copy(), membrane, moment, transverse, force,
@@ -813,7 +823,8 @@ def _warn(path, heating, warmed, end, reason, critical, first, level, counts, st
                 + (f", a {near[0].kind} between {near[0].load_factors[0]:.6g} and {near[0].load_factors[1]:.6g}" if near else "")
                 + "): a real shell leaves it there, so a higher load factor on it is not a strength")
         if near and near[0].kind != "limit":
-            text += ". To follow the buckled shape, give the shell an imperfection (imperfect_mesh)"
+            text += ". To follow the buckled shape, give the shell an imperfection (imperfect_mesh)" if near[0].kind != "limit or bifurcation" \
+                else ". Leave out load_factors to pass a limit point; if it is a bifurcation, give the shell an imperfection (imperfect_mesh)"
         say(text)
     if path.unsure:
         say(f"at steps {', '.join(map(str, path.unsure[:5]))} the path may have changed branch: the state halfway did not lie "

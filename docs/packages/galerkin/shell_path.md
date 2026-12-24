@@ -38,8 +38,11 @@ An equilibrium that is calculated is not always one that a real shell can stay i
 - **1 or more**: a real shell has left the path before. A higher load on it is **not a strength**. The function warns,
   `unstable_from` gives the load factor, and `highest_stable_load_factor` the largest load factor before it.
 
+**A step can also jump to another stable branch**, and then no state is unstable. `unsure_steps` lists such steps, with a warning, and
+`highest_stable_load_factor` counts only what comes before the first of them.
+
 `critical_points` lists every change of that number: a `"limit"` (the load turns), a `"bifurcation"` (another shape
-branches off), or `"both"`. `temperature_critical_points` lists those that the shell passes while it comes to its temperatures,
+branches off), or `"both"`. With given `load_factors` the load cannot turn, so it says `"limit or bifurcation"`. `temperature_critical_points` lists those that the shell passes while it comes to its temperatures,
 before any load; their load factors are fractions of the temperatures. A real shell has snapped there, and the function warns.
 
 **A perfect shape does not buckle by itself.** A flat plate under a perfect push stays flat in the calculation, on an
@@ -62,13 +65,14 @@ isotropic shell.
 | `first_load_factor_step` | load factor of the first step; default 0.05. A `largest_step` that you give bounds this step too |
 | `largest_step` | m, root mean square displacement; default: the thickness, or 1/200 of the shell's size if that is more |
 | `stop_load_factor`, `stop_displacement`, `step_limit` | where the path ends: 1; none, or (vertex, `"ux"` \| `"uy"` \| `"uz"`, m); 200 steps |
-| `load_factors` | instead of the arc length: these load factors, without the four entries above. This cannot pass a limit point |
+| `load_factors` | instead of the arc length: these load factors, without the four entries above. This cannot pass a limit point. Give several: with one value a shell that is pushed by `prescribed` can snap between two states, and nothing shows that its force fell |
 
 ## Results
 
 `load_factor` (S,), `displacement` and `rotation` (S, N + E, 3) at the vertices, then at the midpoints of `edges`;
 `membrane_force_per_width`, `moment_per_width` and `shear_force_per_width` (S, T, 3 or 2) at the centroids, in each
 facet's **turned** frame; `support_force` and `support_moment` {tag: (S, 3)}, on the deformed shell and about the origin;
+A support reports forces only along the components that it holds.
 `strain_energy` (S,). `end` and `end_reason` say why the path stopped; an early end keeps all states and warns.
 
 `largest_strain` and `largest_facet_rotation` (S,) show how far the theory is stretched. The function warns above 2 %
@@ -99,7 +103,8 @@ loses load where the real one gains (1 − 3a²/8 against 1 + a²/8 of the buckl
 The temperatures are followed in the same way, from none to all of them, before the loads. Beside a bifurcation of a symmetric
 shell Newton's method may not converge for any short step; the path then steps over it to the state found behind it, and reports it.
 
-A step that still fails the second or third test at its shortest is kept, listed in `unsure_steps` and warned of. When the
+A step that still fails the second or third test at its shortest is kept, listed in `unsure_steps` and warned of. So is a leap
+past a change of stability, and a state whose negative eigenvalues could not all be counted. When the
 path comes back to a state that it had left, `came_back` names both and a warning says so (the rule of the 3D frames): it
 has turned back onto itself, or the equilibrium path is a closed loop. The
 negative eigenvalues are counted from the pivots of the factorized stiffness.
@@ -146,6 +151,10 @@ solve, and plates with an imperfection landed on the wrong side or in another sh
 held in some components left their chord once the edge turned. The rows about heat, about rolled strips and about edges held at an angle
 came with the repair. One case of them failed at first: the cooled [0/90] square found no equilibrium at 15 % of its
 temperature, beside its bifurcation. The step over a bifurcation cured it, and the row above ran on new cases.
+
+A second review found that `highest_stable_load_factor` could name a load reached by a jump (3000 N for an arch that snaps at 177 N),
+and that a support could report forces along components it does not hold, up to 1.4 % of the largest. Both are corrected
+and tested; a support's force now equals the slope of the strain energy with its movement within 1e-9.
 
 The runs too long for the tests: `studies/shell_path_judgement.py`.
 
