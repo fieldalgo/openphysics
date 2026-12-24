@@ -365,3 +365,47 @@ def test_a_new_kind_needs_no_edit_to_schema_runner_or_stages(isolated):
         solve_point(None, doc.si["physics"]["p"])
     with pytest.raises(DocumentError, match="mode_count must be a count"):
         Document.from_dict({"openphysics": "0.3", "geometry": _ECHO_GEOMETRY, "physics": {"p": {"type": "test.echo"}}})
+
+
+def test_a_thread_that_asks_while_the_kinds_load_waits_for_all_of_them(monkeypatch):
+    """Studio's first two requests after a cold start: the second was told that a supported type does not exist."""
+    import threading
+    import time
+
+    from simcase import providers
+    whole = registry.physics_types()
+    real, begun = providers._load, threading.Event()
+
+    def slow():
+        registry._KINDS.clear()
+        begun.set()
+        time.sleep(0.2)
+        assert registry.kinds() == ()                         # the loading itself may look: it is not blocked
+        real()
+    monkeypatch.setattr(providers, "_load", slow)
+    monkeypatch.setattr(registry, "_loaded", False)
+    monkeypatch.setattr(registry, "_KINDS", dict(registry._KINDS))
+    monkeypatch.setattr(registry, "_OWNERS", dict(registry._OWNERS))
+    seen = []
+    first = threading.Thread(target=registry.kinds)
+    first.start()
+    assert begun.wait(10)
+    second = threading.Thread(target=lambda: seen.append(registry.physics_types()))
+    second.start()
+    first.join(30)
+    second.join(30)
+    assert seen == [whole]
+
+
+def test_no_module_looks_a_kind_up_while_it_is_imported():
+    """It would wait for the lock of the loading, which may wait for that import."""
+    import subprocess
+    import sys
+    code = ("import importlib, pkgutil, simcase\nfrom simcase import registry\n"
+            "for m in pkgutil.walk_packages(simcase.__path__, 'simcase.'):\n"
+            "    if m.name.endswith('__main__'): continue\n"
+            "    try: importlib.import_module(m.name)\n"
+            "    except ImportError: continue\n"
+            "    assert not registry._loaded, m.name\n")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]
