@@ -4859,11 +4859,11 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([Time error of long steps](../packages/simcase/thermal_transient2d.md#time-error-of-long-steps)): Gate: BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force; Measured: constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met
   - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
-  - **Next action:** "for a changing inflow compare with a run at half the step."
+  - **Next action:** "for a changing inflow compare with a run whose steps are half as long."
   - **Impact:** Headless transient heat in a rectangle: not established: "inflow that changes with time 0.7 to 34"
-- **Item** ([Time error of long steps](../packages/simcase/thermal_transient2d.md#time-error-of-long-steps)): - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes. The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
+- **Item** ([Time error of long steps](../packages/simcase/thermal_transient2d.md#time-error-of-long-steps)): - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes. The [flow documents](../packages/simcase/transient_flow.md#results) use the estimate only without a prescribed flow through a boundary; for a changing inflow compare with a run whose steps are half as long.
   - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
-  - **Next action:** "for a changing inflow compare with a run at half the step."
+  - **Next action:** "for a changing inflow compare with a run whose steps are half as long."
   - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
 
 ### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)

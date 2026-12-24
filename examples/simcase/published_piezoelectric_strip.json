@@ -195,6 +195,7 @@
   "physics": {
     "strip": {
       "type": "piezoelectric.static3d",
+      "element_order": 2,
       "supports": {
         "domain.x0": "fixed",
         "domain.y0": "roller"
@@ -247,7 +248,7 @@
     }
   },
   "mesh": {
-    "element_size": "0.085 mm"
+    "element_size": "0.25 mm"
   },
   "results": {
     "save_fields": true,
