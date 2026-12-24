@@ -36,8 +36,8 @@ slender members.
 
 Small pencils (at most 96 free components) are solved densely. Larger ones use
 ARPACK for the largest algebraic θ. If it has not converged after 20 iterations,
-one factorization of K + λ K_σ at the load where the largest principal prestress
-reaches Young's modulus tells whether a load factor lies below it: the matrix is
+one factorization of K + λ K_σ at the load where the prestress reaches
+Young's modulus ([below](#refusals)) tells whether a load factor lies below it: the matrix is
 positive definite up to the lowest one. If none does, the solid is refused.
 Otherwise the search goes on to 300 iterations, then to the largest |θ| in
 growing sets (up to 256; a positive θ is accepted once it exceeds the smallest
@@ -48,19 +48,30 @@ factor.
 
 - No load, or loads that give σ₀ = 0: "the prestress is zero: there is no
   buckling load".
-- The lowest load factor lies above the load at which the largest principal
-  prestress reaches Young's modulus, or there is none: "no positive load factor:
-  the prestress does not compress any mode before its largest principal stress
-  reaches Young's modulus, at s times the loads". Linear elasticity ends long
-  before that load; the columns, plates and shear panels below buckle at 0.035
-  of it or less.
-  The discrete problem often has such factors. A bar held on one face and pulled
-  on the other keeps compression beside the held face, and its pencil has a
-  factor of 909,219 at a mean stress of 13 times Young's modulus. On finer meshes
-  it wanders between 1.19e6 and 1.25e6, still at 17 to 18 times. With ν = 0,
-  where the held face stops no contraction, there is none.
-  The refusal does not depend on the numbering of the nodes. Before 2026-12-23 it
-  did: two numberings of that bar in twelve were refused and ten gave 909,219.
+- The lowest load factor lies above s, the load at which the prestress reaches
+  Young's modulus: "no positive load factor up to s, the load at which the
+  prestress [in region 'r'] reaches Young's modulus: linear buckling has no
+  meaning beyond it, and a larger factor of the discrete equations is not
+  returned". Such a factor may exist.
+  - **How the prestress is measured.** Take |σ|/E per element, σ the largest
+    principal stress and E the element's own modulus. The level is the value
+    above which a tenth of its integral over the volume lies. The largest value
+    is no measure: beside a line or a point that is held it grows without limit
+    as the mesh is refined, and would refuse a real buckling load. In a column
+    whose straps are held along lines the level stays at 1.47e5 from cells of
+    b/4 to b/256 beside the lines, where the largest value falls from 32,000 to 560
+    and the load factor is 1,806.
+  - **Why.** The discrete problem often has factors far beyond that load. A bar
+    held on one face and pulled on the other keeps compression beside the held
+    face, and its pencil has a factor of 909,219 at a mean stress of 13 times
+    Young's modulus. On finer meshes it wanders between 1.19e6 and 1.25e6. With
+    ν = 0, where the held face stops no contraction, there is none.
+  - **Soft parts.** Each part is compared with its own modulus, so a rubber strap
+    that is stretched by its own length ends the range although the steel column
+    it loads is still straight.
+  - The refusal does not depend on the numbering of the nodes. Before 2026-12-23
+    it did: two numberings of that bar in twelve were refused and ten gave
+    909,219.
 - Nonzero buckling supports, temperature options without a temperature, fewer
   positive factors than `mode_count`, and a relative residual above 1e-6.
 
@@ -101,5 +112,9 @@ run. Criteria marked "registered, not met" are measured and reported, not assert
   holds back: with ν = 0 the L/b = 20 column converges at order 3.57 and lies 0.051 % below Engesser.
 - Linear buckling only: no imperfections, no post-buckling path, no follower
   loads, and σ₀ from linear statics.
-- Factors above the first one are returned as the discrete problem gives them, also where they
-  lie beyond the stress limit of the refusal.
+- Factors above the first one are returned as the discrete problem gives them, also beyond the limit of the refusal.
+- **Compression on a held line or point** crushes the elements beside it: the lowest factor is then that of a local mode and falls as
+  the mesh is refined (a stocky column, L/b = 5, on a line: 5684, 3148, 775, 192), at stresses below the limit. Spread such a
+  support over a face, and compare two meshes.
+- On a very coarse mesh a factor of the discrete problem can lie just below the limit: a cooled bar with one cell across gave
+  34,996 K at 0.43 of it. Two cells and more are refused.
