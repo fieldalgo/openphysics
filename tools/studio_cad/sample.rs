@@ -2468,31 +2468,34 @@ struct Prepared {
     measured: std::collections::BTreeSet<(usize, usize)>,
     /// The faces with a size of their own ([`super::Meeting::face_sizes`]).
     sizes: std::collections::BTreeMap<(usize, usize), f64>,
+    /// The conditions that give them ([`super::Meeting::size_conditions`]).
+    conditions: std::collections::BTreeMap<(usize, usize), (usize, String)>,
 }
 
 impl Prepared {
-    /// The size the conditions give a piece of `face` (body, face) that lies on body `contact` at `p`: the smaller of its
-    /// face's and the other body's there; infinite without one. Where the piece's face touches several faces of that
-    /// body, the one the point lies on ([`faces_at`]).
-    fn size_at(&self, bodies: &[&kernel::Body], face: (usize, usize), contact: Option<usize>, p: Vec3, tol: f64) -> f64 {
+    /// The size the conditions give a piece of `face` (body, face) that lies on body `contact` at `p`, and the face that
+    /// has it: the smaller of its face's and the other body's there; infinite without one. Where the piece's face touches
+    /// several faces of that body, the one the point lies on ([`faces_at`]).
+    fn size_at(&self, bodies: &[&kernel::Body], face: (usize, usize), contact: Option<usize>, p: Vec3, tol: f64) -> (f64, (usize, usize)) {
         if self.sizes.is_empty() {
-            return f64::INFINITY;
+            return (f64::INFINITY, face);
         }
-        let of = |face: &(usize, usize)| self.sizes.get(face).copied().unwrap_or(f64::INFINITY);
-        let Some(j) = contact else { return of(&face) };
+        let of = |face: (usize, usize)| (self.sizes.get(&face).copied().unwrap_or(f64::INFINITY), face);
+        let smaller = |a: (f64, (usize, usize)), b: (f64, (usize, usize))| if b.0 < a.0 { b } else { a };
+        let Some(j) = contact else { return of(face) };
         let (i, own) = face;
         let there: Vec<usize> = if i < j {
             self.pairs.get(&(i, j)).into_iter().flatten().filter(|pair| pair.0 == own).map(|pair| pair.1).collect()
         } else {
             self.pairs.get(&(j, i)).into_iter().flatten().filter(|pair| pair.1 == own).map(|pair| pair.0).collect()
         };
-        let least = there.iter().map(|&g| of(&(j, g))).fold(f64::INFINITY, f64::min);
-        let other = if there.len() > 1 && least < f64::INFINITY {
-            faces_at(bodies[j], &[Some(p)], tol)[0].filter(|g| there.contains(g)).map_or(least, |g| of(&(j, g)))
+        let least = there.iter().map(|&g| of((j, g))).fold((f64::INFINITY, face), smaller);
+        let other = if there.len() > 1 && least.0 < f64::INFINITY {
+            faces_at(bodies[j], &[Some(p)], tol)[0].filter(|g| there.contains(g)).map_or(least, |g| of((j, g)))
         } else {
             least
         };
-        of(&face).min(other)
+        smaller(of(face), other)
     }
 
     fn new(bodies: &[&kernel::Body], meeting: &Meeting) -> Prepared {
@@ -2509,7 +2512,7 @@ impl Prepared {
             .collect();
         let pairs = meeting.contacts.iter().map(|c| ((c.a, c.b), c.pairs())).collect();
         let measured = meeting.contacts.iter().filter(|c| c.measured).map(|c| (c.a, c.b)).collect();
-        Prepared { cuts, against, shared, pairs, measured, sizes: meeting.face_sizes.clone() }
+        Prepared { cuts, against, shared, pairs, measured, sizes: meeting.face_sizes.clone(), conditions: meeting.size_conditions.clone() }
     }
 }
 
@@ -2628,11 +2631,48 @@ fn least_triangles(s: &Sampler, cut: &kernel::Body, pieces: &[usize], lines: &[O
         .enumerate()
         .map(|(f, &p)| (f, &s.pieces[p]))
         .filter(|(_, p)| p.kept && p.surf.is_some() && p.h < s.sizing.h)
-        .map(|(f, p)| cut.face_area(f).ok().flatten().unwrap_or(0.) / (3f64.sqrt() / 4. * p.h * p.h))
+        .map(|(f, p)| least_on(cut.face_area(f).ok().flatten().unwrap_or(0.), p.h))
         .sum();
     let length = |l: usize| s.lines[l].windows(2).map(|w| len(s.p(w[1]) - s.p(w[0]))).sum::<f64>();
     let edges: f64 = lines.iter().flatten().filter(|&&l| s.curved_line[l] && s.line_h[l] < s.sizing.h).map(|&l| length(l) / s.line_h[l]).sum();
     faces.max(edges / 3.)
+}
+
+/// The triangles an area takes at least whose sides are at most `h`.
+fn least_on(area: f64, h: f64) -> f64 {
+    area / (3f64.sqrt() / 4. * h * h)
+}
+
+/// The refusal of `mesh_size` conditions too small for their curved faces, before any sampling: [`too_many_triangles`] with
+/// `triangles` the `least` those faces take, and `conditions` the fewest without which the others fit the limit by their
+/// faces' areas (`of`: a condition and what one face takes), in the document's order; all of them where they fit it
+/// together (their faces' edges then take more).
+fn sizes_too_small(least: f64, of: &[((usize, String), f64)]) -> Error {
+    let mut each: Vec<(&(usize, String), f64)> = Vec::new();
+    for (condition, count) in of {
+        match each.iter_mut().find(|(c, _)| *c == condition) {
+            Some((_, sum)) => *sum += count,
+            None => each.push((condition, *count)),
+        }
+    }
+    each.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // taken from the most on until the others fit the limit
+    let mut rest: f64 = each.iter().map(|(_, count)| count).sum();
+    let mut named = 0;
+    while rest > MAX_TRIANGLES as f64 && named < each.len() {
+        rest -= each[named].1;
+        named += 1;
+    }
+    let named = if named == 0 { each.len() } else { named };
+    let mut conditions: Vec<&(usize, String)> = each[..named].iter().map(|&(c, _)| c).collect();
+    conditions.sort();
+    let conditions: Vec<&str> = conditions.into_iter().map(|(_, id)| id.as_str()).collect();
+    let count = least.min(1e15) as usize;
+    Error::coded(
+        "CAD_MESH_UNSUPPORTED",
+        format!("The curved faces of mesh size conditions {} need at least {count} triangles, more than {MAX_TRIANGLES}.", conditions.join(", ")),
+    )
+    .with_params(json!({"reason": "triangles", "triangles": count, "limit": MAX_TRIANGLES, "conditions": conditions}))
 }
 
 fn build_with(
@@ -2702,6 +2742,8 @@ fn build_with(
     // The least number of triangles the faces with a size of their own take ([`least_triangles`]): refused at once, not
     // after sampling up to the limit.
     let mut least = 0.;
+    // of it, what each such face takes by its area, by the condition that gives it its size
+    let mut least_of: Vec<((usize, String), f64)> = Vec::new();
     // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before its
     // neighbours' steps are taken into account (for the rims of a face laid again: `Relay::rims`).
     let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
@@ -2784,7 +2826,12 @@ fn build_with(
                 (Some(j), Some(at)) if measured => Some((j, pre.pairs[&(i, j)][at].1)).filter(|&(j, g)| super::super::faces::freeform(bodies[i], original) || super::super::faces::freeform(bodies[j], g)),
                 _ => None,
             };
-            let h = pre.size_at(bodies, (i, original), contact, p, (size * 1e-6).max(1e-6)).min(sizing.h);
+            let (own, given) = pre.size_at(bodies, (i, original), contact, p, (size * 1e-6).max(1e-6));
+            let h = own.min(sizing.h);
+            if kept && surf.is_some() && h < sizing.h {
+                let area = cut.face_area(f).ok().flatten().unwrap_or(0.);
+                least_of.push((pre.conditions[&given].clone(), least_on(area, h)));
+            }
             s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, h, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
@@ -2882,7 +2929,7 @@ fn build_with(
         if s.sized {
             least += least_triangles(&s, &cut, &pieces, &lines);
             if least > MAX_TRIANGLES as f64 {
-                return Ok(Err(Unsampled::triangles(least.min(1e15) as usize)));
+                return Err(sizes_too_small(least, &least_of));
             }
         }
         // The pieces on a surface of revolution whose boundary allows the lattice (version 7

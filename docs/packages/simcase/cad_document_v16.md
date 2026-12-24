@@ -2426,6 +2426,7 @@ It is now refused with `CAD_MESH_UNSUPPORTED` `reason` `triangles`, and no face 
 |---|---|
 | `triangles` | the number of surface triangles when the sampling stopped, more than `limit`: a lower bound of what the model needs, since the sampling stops once the count has passed the limit; for faces with a size far too small, the least they need, before any sampling (section 23) |
 | `limit` | the worker's limit, 300,000 |
+| `conditions` | only for faces with a size far too small: the IDs of the `mesh_size` conditions to make larger, in the document's order, the fewest without which the others' curved faces fit the limit (section 23) |
 
 A larger mesh size or curve tolerance lowers the count, as for the element limit above.
 
@@ -2655,6 +2656,9 @@ elements round a fillet left the fillet as coarse as it was.
 - **A planar face** is still divided by the mesher, which reads the same sizes; the worker samples its curved edges to the size.
 - **Too small a size.** The least number of triangles the sized faces need follows from their areas and edges. Above the limit of
   section 21.1 the model is refused with `reason` `triangles` before any sampling, and `triangles` is that number.
+  `conditions` names the conditions to make larger, those whose faces need the most, until the others fit the limit;
+  the run's size and curve tolerance do not change the number. The bodies are counted in order up to the one that passes
+  the limit, so a condition on a later body can be named by the next refusal.
 - **The kept mesh.** The worker's kept meshing input is keyed by each face's size too. How the faces are grouped into conditions,
   and the conditions' names and order, do not matter. The server's mesh key held the sizes already.
 - A document without a `mesh_size` condition gives the same reply as before, to the byte.
