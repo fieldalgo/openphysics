@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.constants import mu_0
 
-from simcase import Document, run
+from simcase import Document, em_transient_eddy2d, run
 from simcase.cli import main
 
 SIGMA, RADIUS = 1e6, 1e-3
@@ -70,11 +70,45 @@ def test_a_sine_in_time_is_held_to_the_same_depth():
     assert found(sine(frequency_of(0.3 * SIZE), 40))[0] == [DEPTH]
 
 
-@pytest.mark.parametrize("scheme, least", [("bdf2", 25), ("backward_euler", 40)])
-def test_steps_in_a_period(scheme, least):
+@pytest.mark.parametrize("scheme, drive, least", [("bdf2", "current", 25), ("bdf2", "voltage", 25),
+                                                  ("backward_euler", "current", 63), ("backward_euler", "voltage", 107)])
+def test_steps_in_a_period(scheme, drive, least):
+    """A voltage needs more with backward Euler: the error of the current enters the loss twice more."""
     f = frequency_of(4 * SIZE)
-    assert found(sine(f, least, time_integration=scheme))[0] == []
-    assert found(sine(f, least - 1, time_integration=scheme))[0] == [STEPS]
+
+    def warned(steps):
+        doc = sine(f, steps, time_integration=scheme)
+        if drive == "voltage":
+            source = doc["physics"]["p"]["coils"]["w"]
+            source.update(electric_potential={**source.pop("current"), "amplitude": "1 V"}, resistance="1 Ohm")
+        return found(doc)[0]
+    assert warned(least) == [] and warned(least - 1) == [STEPS]
+
+
+def test_the_steps_of_backward_euler_are_those_of_its_symbol():
+    """In the steady state d/dt is (1 - exp(-i t)) / dt: a rod in a coil, its loss and the coil's voltage or current off by at most
+    0.05 at the limits, and by more at fewer steps, over the rod's size in skin depths and the resistance of the circuit."""
+    from scipy.special import ive
+    r, w = np.polynomial.legendre.leggauss(40)
+    r, w, gap = (r + 1) / 2, w / 2, 3.0                          # the area between rod and coil over the rod's
+
+    def state(s, resistance):                                    # radius and mu sigma 1
+        k = np.sqrt(s + 0j)
+        field = s * ive(1, k * r) * np.exp((k * r).real - k.real) / (k * ive(0, k))
+        impedance = s * (2 * ive(1, k) / (k * ive(0, k)) + gap)
+        current = 1.0 if resistance is None else 1.0 / (resistance + impedance)
+        return (np.abs(field * current) ** 2 * r) @ w, impedance if resistance is None else current
+
+    def worst(steps, voltage):
+        angle, out = 2 * np.pi / steps, 0.0
+        for omega in np.geomspace(0.05, 100, 25):
+            size = abs(state(1j * omega, None)[1])
+            for resistance in size * np.geomspace(0.1, 10, 15) if voltage else [None]:
+                got, true = state(omega / angle * (1 - np.exp(-1j * angle)), resistance), state(1j * omega, resistance)
+                out = max(out, *(abs(a / b - 1) for a, b in zip(got, true)))
+        return out
+    for voltage, least in enumerate(em_transient_eddy2d.STEPS_PER_PERIOD["backward_euler"]):
+        assert worst(least, voltage) < 0.0501 and worst(0.9 * least, voltage) > 0.05
 
 
 @pytest.mark.parametrize("steps, codes", [(4.0, []), (1.0, [STEPS]), (0.02, [])])
