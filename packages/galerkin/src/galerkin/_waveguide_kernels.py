@@ -119,6 +119,7 @@ from .core import live as live_inputs
 from .core import solve as core_solve
 from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # galerkin.waveguide re-exports them
                          StaticFamilyNearCutoffWarning, arpack_rng)
+from .core.dissection import backward_error
 from .core.backend import Backend, backend_of, lift, live_namespace, scatter_add, to_numpy
 from .core.checks import contains_live, refuse_live
 from .core.sparse import CooMatrix
@@ -138,6 +139,9 @@ STATIC_ROOT_TOL = 1e-10
 #: nodal block K - k0^2 M of B, which the projector solves with, is then nearly singular
 #: (module docstring).
 STATIC_DEFLATION_MIN_CUTOFF_DISTANCE = 1e-5
+#: free unknowns from which the shifted pencil is factored in the symmetric minimum-degree order (``_shifted_factor``);
+#: smaller ones keep the results they had bit for bit
+SYMMETRIC_ORDER_UNKNOWNS = 30_000
 
 
 def assemble_mode_system(mesh: Mesh, eps_r, k0: float, mu_r=1.0,
@@ -726,6 +730,22 @@ def _moving_system(mesh, step, space, eps_r, k0, mu_r, pec_nodes, pec_edges, *, 
     return xp, A, B, free
 
 
+def _shifted_factor(shifted):
+    """The factor of the shifted pencil. Its pattern is symmetric (with a symmetric tensor its values too), so from
+    ``SYMMETRIC_ORDER_UNKNOWNS`` on the minimum-degree order of that pattern with diagonal pivots preferred takes about a
+    third of the time and half the memory. Where that factor fails, or solves a check with a backward error above 1e-12, and
+    for every smaller pencil, it is SuperLU's own column order with partial pivoting."""
+    if shifted.shape[0] >= SYMMETRIC_ORDER_UNKNOWNS:
+        try:
+            lu = spla.splu(shifted, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        except RuntimeError:
+            pass
+        else:
+            if backward_error(shifted, lu) <= 1e-12:
+                return lu
+    return spla.splu(shifted)
+
+
 def _cutoff_distance(nodal, N, Mk):
     """delta = 1 / |mu_max|, mu_max the largest eigenvalue of N^-1 Mk (N the factored nodal block
     ``nodal`` = K - k0^2 M, Mk = k0^2 M, on the free nodes): the relative distance of k0^2 from the
@@ -828,7 +848,7 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
     # Shift-invert as a standard problem: nu = 1 / (lam - sigma), lam = -beta^2
     sigma = -(k0 * n_target) ** 2
     shifted = (A - sigma * B).tocsc()
-    lu = spla.splu(shifted)
+    lu = _shifted_factor(shifted)
     dtype = core_solve.factor_dtype(shifted.dtype)
     project = _static_projector(B, free, n_e, k0, M)
     if project is None:     # no free node, or k0^2 near a TM cutoff: today's search
