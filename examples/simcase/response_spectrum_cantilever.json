@@ -22,7 +22,7 @@
       "excitation_direction": [0, 1, 0],
       "design_spectrum": {
         "modal_damping_ratio": 0.05,
-        "period": {"unit": "s", "values": [0.0001, 0.03, 0.1, 0.5, 4.0]},
+        "period": {"unit": "s", "values": [0.0001, 0.01, 0.03, 0.5, 4.0]},
         "spectral_acceleration": {"unit": "m/s^2", "values": [3.0, 3.0, 7.5, 7.5, 0.9]}
       },
       "mode_count": 8,
