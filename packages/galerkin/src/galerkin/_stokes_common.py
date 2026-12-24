@@ -407,6 +407,11 @@ class Stokes:
         _pressure_error.warn(solver, found, _pressure_error.uncertain_forces(forces), stacklevel=stacklevel + 1)
         return readonly_copy(_pressure_error.largest(pressures))
 
+    def refuse_free_motion(self):
+        """ValueError when the held velocities do not make a steady flow unique."""
+        _saddle_point.refuse_free_motion(np.repeat(self.coords[self.fixed], 2, axis=0), np.tile([0, 1], len(self.fixed)),
+                                         self.axisymmetric)
+
     def enclosed(self):
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural
         boundary fixes the pressure, so its mean is set to zero."""
