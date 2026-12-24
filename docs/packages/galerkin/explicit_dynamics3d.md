@@ -879,9 +879,11 @@ are those of the judged runs.
   - **Cost.** The check runs at each output, and is left out while twice the largest nodal motion since the last
     check stays below that check's margin to `DEPTH` (the pair status unchanged): a point between the samples lies
     at most a quarter of its chord deeper than the nearest sample. On D1 at 40 cells that halves it, 9 % to 4 % of
-    the run; on self-contact over a whole skin it does not help, since edges near the contact keep chords: 41 % of
-    SC4's tube, 58 % of SC2's cubes. For a whole-skin self-contact run, expect the check to take about as long as
-    the rest.
+    the run; on self-contact over a whole skin it does not help, since edges near the contact keep chords. The
+    search grows each face's box by half the edges' largest extent along each axis, not by half the longest edge
+    in every direction: on the three sheets of XW3(c) that cuts the check from 9.4 to 3.1 s. With both, the check
+    takes 30 % of SC4's tube, 57 % of SC2's cubes and 36 % of the sheets: for a whole-skin self-contact run,
+    expect it to take nearly as long as the rest.
   - Validation (`tests/galerkin/test_explicit_dynamics3d_crossings.py`; XW2 and most of XW3(c), about 8 minutes,
     are listed as slow in `tools/shards/added/galerkin-explicit-crossing-depth.json`: pull requests leave them out
     and main runs them):
@@ -892,13 +894,15 @@ are those of the judged runs.
 | XW2 | a square bar of one cell (5 mm, 10 cells long) at 1 m/s into a block 30 mm in 6³ cells, 20 seeded placements, as a pair and as self-contact | every run that starts warns before the tip has passed 5 mm | **registered, not met as a test of the warning**: contact stops the bar in all 40 runs (its tip stays 0.7 to 1.5 mm above the block), so nothing passes and the silence is right. Post hoc: a bar 3 × 3 mm of one element along its 50 mm standing through the block with both ends outside, moving sideways, warns in 40 of 40 runs (the check before XW also: 40 of 40) |
 | XW3 | (a) the pair tests D1 to D7, D3, the tipping and table cases, V1; (b) SC1 to SC9 and HO; (c) the review's correct runs: coarse/fine at cell ratios 5 and 8, above and below; drops of a 4³-cell cube flat, at 45, 80 and 88 degrees, tilted 3 and 2 degrees and on a corner; slides over an edge and side-on; three loose sheets pressed together; a sheet's bent corner | silent; the bent corner silent unless a run at twice the cells shows a bent skin node inside the flat part deeper than 0.25 of the reference length | (a) silent; (c) silent, pair and self-contact; the bent corner warns, and at 24 cells a bent node lies 0.73 mm inside the flat part (above 0.375 mm): the warning is right. **Registered, not met** for (b): SC3(e), dished and domed, warns at 33 and 35 outputs (its coarse face's edges lie 1.35 mm inside the fine block, a contact pressed deeper than a fine cell on purpose), and SC5(b) at one output before its stop (the arms passing through each other) |
 | XW4 | V2 and SC8(a) | still warn | warn |
-| XW5 | the check's cost | at most 1.5 times the check before XW on D17a and on D1 at 40 cells; at most 10 % of D1 | D1: 1.56 against 1.35 s (1.16 times), 8.3 % of the run. **Registered, not met**: D17a 3.92 against 1.44 s (2.7 times; 0.8 % of the run), measured with another run beside it. Measured beyond the registration: on self-contact over a whole skin the check is far dearer, 4.0 of 9.8 s on SC4's tube (41 %), since most skin edges near the contact have a chord. With the skip added after (Cost, above): D1 0.52 s, 4 % of the run; the tube unchanged |
+| XW5 | the check's cost | at most 1.5 times the check before XW on D17a and on D1 at 40 cells; at most 10 % of D1 | D1: 1.56 against 1.35 s (1.16 times), 8.3 % of the run. **Registered, not met**: D17a 3.92 against 1.44 s (2.7 times; 0.8 % of the run), measured with another run beside it. Measured beyond the registration: on self-contact over a whole skin the check is far dearer, 4.0 of 9.8 s on SC4's tube (41 %), since most skin edges near the contact have a chord. With the skip added after (Cost, above): D1 0.52 s, 4 % of the run; the tube unchanged; after the review's per-axis search (Cost, above), measured four runs at a time: D1 0.74 s, 3.8 % of the run; D17a 1.94 s, 0.4 % of the run (1.35 times the check before XW; the registered result stands); the tube 2.36 of 7.8 s (30 %) |
 | XW6 | the results of every run | bit for bit unchanged | the digests of an elastic, a rigid-contact, a pair and a plastic run are unchanged |
 
   - Faults injected: the margin restored fails XW1; entry and exit not paired, `DEPTH` at 0, and the chord's
     length in place of its depth each fail XW3(c) (the flat drop warns); the self-contact distance without its
-    excluded faces fails XW1 for self-contact. **Not caught**: the inside-end rule left out, since no case has an
-    edge ending inside the other body without a pair at that end.
+    excluded faces fails XW1 for self-contact. The inside-end rule left out was not caught by these cases, since
+    none has an edge ending inside the other body without a pair at that end; the review's static case, a bar of
+    one element whose lower nodes are moved 10.1 mm into a block with no pair, catches it (0 and 8 crossings as a
+    pair, 8 and 8 as self-contact, none without the rule; added after the review).
 - **Refused:**
   - two self-contact entries that share a face;
   - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair

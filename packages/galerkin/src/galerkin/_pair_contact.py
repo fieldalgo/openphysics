@@ -154,36 +154,6 @@ def _exterior_faces(tets):
     return faces[np.sort(first[counts == 1])].astype(np.int64)
 
 
-def segments_pierce(p0, p1, corners, depth=0.0):
-    """Whether each segment p0 -> p1 (K, 3) passes through its triangle corners (K, 3, 3) deeply: crossing the
-    triangle's plane inside the triangle (Moller-Trumbore), with both ends farther than depth times the triangle's
-    shortest edge from that plane and the crossing point farther than that from the triangle's sides. A segment in
-    the triangle's plane does not pierce it; nor does one that grazes it by the size of a contact penetration."""
-    a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
-    d = p1 - p0
-    e1, e2 = b - a, c - a
-    h = np.cross(d, e2)
-    det = np.einsum("ki,ki->k", e1, h)
-    scale = np.linalg.norm(d, axis=1)*np.linalg.norm(e1, axis=1)*np.linalg.norm(e2, axis=1)
-    ok = np.abs(det) > 1e-12*np.maximum(scale, 1e-300)
-    inv = np.where(ok, 1.0/np.where(ok, det, 1.0), 0.0)
-    sv = p0 - a
-    u = inv*np.einsum("ki,ki->k", sv, h)
-    q = np.cross(sv, e1)
-    v = inv*np.einsum("ki,ki->k", d, q)
-    t = inv*np.einsum("ki,ki->k", e2, q)
-    w = 1.0 - u - v
-    # the margin in length: depth times the shortest edge; the distance of the crossing point to each side is its
-    # barycentric weight times the height over that side
-    edge = np.stack([np.linalg.norm(c - b, axis=1), np.linalg.norm(e2, axis=1), np.linalg.norm(e1, axis=1)], axis=1)
-    twice_area = np.linalg.norm(np.cross(e1, e2), axis=1)
-    inset = np.min(np.stack([w, u, v], axis=1)*twice_area[:, None]/np.maximum(edge, 1e-300), axis=1)
-    normal = np.cross(e1, e2)/np.maximum(twice_area, 1e-300)[:, None]
-    ends = np.minimum(np.abs(np.einsum("ki,ki->k", p0 - a, normal)), np.abs(np.einsum("ki,ki->k", p1 - a, normal)))
-    margin = depth*np.min(edge, axis=1)
-    return ok & (t > 0) & (t < 1) & (np.minimum(np.minimum(u, v), w) > 0) & (inset > margin) & (ends > margin)
-
-
 def _segment_hits(p0, p1, corners, opposite):
     """Where each segment p0 -> p1 (K, 3) crosses its triangle (K, 3, 3), with no margin from its sides: the
     parameter t in (0, 1), the sign of the crossing (-1 entering the body: against the outward normal, which points
@@ -246,28 +216,6 @@ def _face_reference(x, tri, opposite):
     return np.minimum(lengths, height)
 
 
-def _deeper_than(points, x, tri, skip, limit):
-    """Whether a point of points (P, 3) lies farther than limit from every triangle of tri (F, 3) at x (those not in
-    the mask skip): only the triangles whose box comes within limit of the point are measured."""
-    faces = tri if skip is None else tri[~skip]
-    if not len(faces):
-        return True
-    corners = x[faces]
-    lo, hi = corners.min(axis=1) - limit, corners.max(axis=1) + limit
-    for p in points:
-        near = np.all((p >= lo) & (p <= hi), axis=1)
-        if not near.any():
-            return True
-        f = faces[near]
-        a, b, c = x[f[:, 0]], x[f[:, 1]], x[f[:, 2]]
-        q = np.broadcast_to(p, a.shape)
-        w, _ = closest_points(q, a, b, c)
-        xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
-        if float(np.min(np.linalg.norm(q - xc, axis=1))) > limit:
-            return True
-    return False
-
-
 def _points_deeper_than(points, limits, x, tri, ends=None, adjacency=None):
     """Per point (P, 3): whether it lies farther than its limit (P,) from every triangle of tri (F, 3) at x. With
     ends (P, 2) and adjacency (self-contact), the triangles holding a node that shares an element with an end of the
@@ -289,22 +237,6 @@ def _points_deeper_than(points, limits, x, tri, ends=None, adjacency=None):
         xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
         np.minimum.at(depth, point, np.linalg.norm(q - xc, axis=1))
     return depth > limits, depth
-
-
-def _depth_below(points, x, tri, skip=None):
-    """The largest, over points (P, 3), of the distance to the nearest of the triangles tri (F, 3) at x (those not
-    in the mask skip)."""
-    faces = tri if skip is None else tri[~skip]
-    if not len(faces):
-        return np.inf
-    a, b, c = x[faces[:, 0]], x[faces[:, 1]], x[faces[:, 2]]
-    best = 0.0
-    for p in points:
-        q = np.broadcast_to(p, a.shape)
-        w, _ = closest_points(q, a, b, c)
-        xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
-        best = max(best, float(np.min(np.linalg.norm(q - xc, axis=1))))
-    return best
 
 
 class _Tag:
@@ -601,14 +533,15 @@ class PairContact:
         # with no chord now, a point's depth grows at most as fast as twice the nodes move: the margin is the bound
         floor = DEPTH*float(np.min(reference))
         p0, p1 = x[edges[:, 0]], x[edges[:, 1]]
-        half = 0.5*float(np.max(np.linalg.norm(p1 - p0, axis=1)))
+        # an edge that meets a face's box has its midpoint within half the longest edge extent of it, per axis
+        half = 0.5*np.max(np.abs(p1 - p0), axis=0)
         corners = x[tri]
         near = np.all(corners.max(axis=1) >= np.minimum(p0, p1).min(axis=0) - half, axis=1) & \
             np.all(corners.min(axis=1) <= np.maximum(p0, p1).max(axis=0) + half, axis=1)
         if not near.any():
             return 0, floor
         ids = np.flatnonzero(near)
-        lo, hi = boxes_of_triangles(x, tri[ids], inflation=half)
+        lo, hi = corners[ids].min(axis=1) - half, corners[ids].max(axis=1) + half
         box, edge = points_in_boxes(0.5*(p0 + p1), lo, hi)
         box = ids[box]
         if own:
@@ -682,20 +615,6 @@ class PairContact:
             cols = np.tile(tets, (1, 4)).ravel()
             cache[master] = coo_matrix((np.ones(len(rows), dtype=bool), (rows, cols)), shape=(self.n, self.n)).tocsr()
         return cache[master]
-
-    def _inside(self, x, master, node):
-        """Whether node lies in a closed tetrahedron of master's body that does not have it as a vertex."""
-        tets = self.body_tets[master]
-        tets = tets[~np.any(tets == node, axis=1)]
-        if not len(tets):
-            return False
-        return bool(len(nodes_inside(x, tets, np.array([node]))))
-
-    def _near_faces(self, master, edge):
-        """For self-contact: a mask of master's body faces that hold a node sharing an element with an end of edge."""
-        tets = self.body_tets[master]
-        around = np.unique(tets[np.any(np.isin(tets, edge), axis=1)])
-        return np.any(np.isin(self.body_faces[master], around), axis=1)
 
     def inside_other_body(self, x):
         """Per slot, whether its node lies in a closed element of the master tag's body at x (N, 3)."""

@@ -68,3 +68,10 @@ def test_xw3c_the_bent_corner_warns_where_a_finer_run_shows_a_passage():
     fine = xc.bent_corner(24, record=True)
     assert coarse["warned"]
     assert fine["deepest"] > 0.25*fine["reference"]      # decided before the run: then the warning is right
+
+
+@pytest.mark.parametrize("mode, expected", [("pair", [0, 8]), ("self", [8, 8])])
+def test_an_edge_whose_end_lies_inside_the_block_counts(mode, expected):
+    # from the review: a chord from one crossing to an end inside the body; left out, this case gives no crossing
+    assert xc.bar_end_in_block(mode) == expected
+

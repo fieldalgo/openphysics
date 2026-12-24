@@ -14,6 +14,20 @@ from galerkin.mesh3d import Mesh3D, box_mesh
 from explicit_pair_contact_cases import join
 from explicit_self_contact_cases import skin_mesh
 
+
+def depth_below(points, x, tri):
+    """The largest, over points (P, 3), of the distance to the nearest of the triangles tri (F, 3) at x."""
+    from galerkin._pair_contact import closest_points
+    a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
+    best = 0.0
+    for p in points:
+        q = np.broadcast_to(p, a.shape)
+        w, _ = closest_points(q, a, b, c)
+        xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
+        best = max(best, float(np.min(np.linalg.norm(q - xc, axis=1))))
+    return best
+
+
 E, NU, RHO = 1e6, 0.3, 1000.0
 
 
@@ -256,7 +270,7 @@ def bent_corner(cells=12, record=False):
             xx = out + u
             inside = pcm.nodes_inside(xx, flat_tets, bent_nodes)
             if len(inside):
-                depth = pcm._depth_below(xx[bent_nodes[inside]], xx, flat_faces)
+                depth = depth_below(xx[bent_nodes[inside]], xx, flat_faces)
                 deepest = max(deepest, depth)
         out_["deepest"] = deepest
         out_["reference"] = ref
@@ -289,3 +303,25 @@ def bar_across_block(seed, mode, outputs=21):
         return _run(m, contact, v0, np.linspace(0.0, 2e-3, outputs), held)
     except ValueError:
         return None
+
+
+def bar_end_in_block(mode):
+    """From the review: a bar 2 x 2 x 20 mm of one element above a block 20 mm in 2 x 2 x 2 cells, the contact built
+    at that apart state, then the bar moved down 10.1 mm so that its lower nodes lie inside the block with no pair:
+    its four upright edges reach into the block through a single crossing each. Returns the crossings per pass."""
+    from galerkin import _pair_contact as pcm
+    from explicit_self_contact_cases import exterior
+    block = box_mesh(0.02, 0.02, 0.02, 2, 2, 2)
+    bar = box_mesh(0.002, 0.002, 0.02, 1, 1, 1)
+    mesh, offs = join((block, (0, 0, 0), "k"), (bar, (0.0061, 0.0072, 0.0201), "b"))
+    mass = np.ones(mesh.num_nodes)
+    if mode == "self":
+        contact = pcm.PairContact(mesh, mass, {}, 1.0, 1.0, {"skin": (exterior(mesh.nodes, mesh.tets), 0.0)})
+    else:
+        a, b = _skins(mesh, offs)
+        contact = pcm.PairContact(Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"a": a, "b": b}), mass,
+                                  {("a", "b"): 0.0}, 1.0, 1.0)
+    x = mesh.nodes.copy()
+    x[offs[1]:, 2] -= 0.0101
+    return contact.crossings(x, np.full(len(contact.node), pcm.NONE))
+
