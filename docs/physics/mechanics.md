@@ -54,6 +54,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one supported `3d` component shaken at its base, a one-sided acceleration density, response densities at named nodes
 - [Natural frequencies of a 3D component under static load (`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   tractions, pressures, a body force or a thermal prestress, four- or ten-node tetrahedra
+- [Natural frequencies of a wheel from one sector (`mechanics.cyclic_modes3d`)](../packages/simcase/mechanics_cyclic3d.md):
+  a bladed disc at rest, spinning or hot, by harmonic index
 - [Vibration of a spinning 3D component (`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   Campbell diagram, whirl in both frames, stability and critical speeds
 - [Linear buckling of a supported 3D component (`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):

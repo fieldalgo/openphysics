@@ -1196,9 +1196,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-PHASE-CONDUCTION-ONLY of thermal.phase_change3d (a melt modelled by conduction alone): 277 and 37 until then.
     # I-PHASE-HEAT-STEP and I-PHASE-NOT-REACHED of thermal.phase_change3d (the largest step's share of the heat moved at
     # the nodes; a melting range never reached): 328 and 44 until then.
-    assert len(codes) == 330
+    # W-CORIOLIS-LEFT-OUT, W-NEAR-BUCKLING, W-SPEED-REFUSED and W-OPEN-CUT of a wheel solved from one sector
+    # (mechanics.cyclic_modes3d): 330 and 224 until then.
+    assert len(codes) == 334
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 224
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 228
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1851,6 +1853,9 @@ MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
                         "wall_joule_power_per_depth": "W/m"}
+#: simcase's mechanics.cyclic_modes3d documents: the number of sectors and the harmonic index, and what the Coriolis force does
+CYCLIC_MODES_MENUS = {"sector_count": ("1",), "harmonic_index": ("1",)}
+CYCLIC_MODES_OUTPUT_ONLY = {"coriolis_shift": "Hz", "relative_coriolis_size": "1"}
 #: simcase's mechanics.rotating_modes3d documents: the rotation axis and the number of critical speeds (document keys),
 #: and the outputs of the modes of a spinning body
 ROTATING_MODES_MENUS = {"rotation_axis": ("1",), "critical_speed_count": ("1",)}
@@ -2213,7 +2218,7 @@ def test_r11_every_menu_equals_the_design_table():
               FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
               EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
               EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
-              ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
+              ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, CYCLIC_MODES_MENUS, CYCLIC_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
               LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY, EHL_DOCUMENT_MENUS,
@@ -2262,7 +2267,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
                        **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
-                       **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
+                       **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **CYCLIC_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
                        **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **SOLUTE_MENUS, **EHL_DOCUMENT_MENUS,
                        **PHASE_CHANGE3D_DOCUMENT_MENUS}.items():
@@ -2301,7 +2306,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **MOVING_CONDUCTOR3D_OUTPUT_ONLY,
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
-                       **ROTATING_MODES_OUTPUT_ONLY,
+                       **ROTATING_MODES_OUTPUT_ONLY, **CYCLIC_MODES_OUTPUT_ONLY,
                        **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
@@ -3242,7 +3247,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # heat_rate_magnitude and inexact_directions per step (results): 884 and 1173 until then.
     for name in (*PHASE_CHANGE3D_DOCUMENT_MENUS, *PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 927 and len(names) == 1232
+    # mechanics.cyclic_modes3d adds sector_count, harmonic_index, coriolis_shift and relative_coriolis_size: 927 and 1232 until then.
+    assert units.quantity("harmonic_index").places == ("document", "api", "result")
+    assert len(units._ENTRIES) == 931 and len(names) == 1236
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

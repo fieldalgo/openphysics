@@ -503,6 +503,9 @@ _BUILTIN_MANIFEST = {
     # a state-space model: saved as files, no field to pass on
     "thermal.state_space3d": {"field": "heat", "engine": "galerkin", "process": "in_process", "ports": []},
     "mechanics.state_space3d": {"field": "structure", "engine": "galerkin", "process": "in_process", "ports": []},
+    # one sector of a wheel: its shapes are complex and on the sector only, so no displacement of a body to pass on
+    "cyclic_wheel3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                       "ports": [_out("frequency", "frequency", "Hz", "scalar")]},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),

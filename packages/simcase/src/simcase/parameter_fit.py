@@ -677,7 +677,7 @@ ASSUMED_KINDS = frozenset({
     "thermal.homogenization3d", "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d",
     "em.charged_particles3d", "em.electroquasistatic2d", "em.electroquasistatic3d", "em.electrostatic_actuation2d",
     "em.rays3d", "em.transient_electroquasistatic2d", "em.transient_electroquasistatic3d", "flow.particles3d",
-    "mechanics.cohesive2d", "mechanics.frame_large_displacement3d", "mechanics.hygrothermal3d",
+    "mechanics.cohesive2d", "mechanics.cyclic_modes3d", "mechanics.frame_large_displacement3d", "mechanics.hygrothermal3d",
     "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d", "mechanics.state_space3d", "moisture.transient3d",
     "thermal.state_space3d"})
 #: the noise source of a kind without a stated tolerance that is not a direct kind

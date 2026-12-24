@@ -5,7 +5,7 @@
 `galerkin.cyclic_symmetry3d` solves a body made of N equal sectors around an axis, such as a bladed disc or a flange, on the
 mesh of one sector. `solve_cyclic_elasticity_3d` gives the static displacement and stress, `solve_cyclic_modes_3d` the natural
 frequencies per harmonic index and `solve_cyclic_steady_heat_3d` the steady temperature. Nothing is approximated by the symmetry: the result is that of the whole wheel meshed with N copies
-of the sector.
+of the sector. Natural frequencies also run from a JSON document: [`mechanics.cyclic_modes3d`](../simcase/mechanics_cyclic3d.md).
 
 ```python
 import numpy as np
@@ -41,6 +41,9 @@ whole = modes.wheel()                            # merged mesh of all sectors an
   (m) takes the low face to the high one, and the solid lies between them in that sense.
 - Nodes must match within 1e-9 of the wheel's diameter, and the triangles must be the same. Other meshes are refused with the
   distance found. The faces may be curved.
+- Mesh for that on purpose. The 3D mesher of this repository, meshloom, gave matching cut faces in none of the 6 sectors tried. An extruded 2D mesh whose
+  two cut edges are divided alike matched in 150 of 150 random sectors, with the nodes numbered by their distance from the axis, so that the prisms are cut alike; documents do
+  that. With Gmsh use `setPeriodic`, as [this example](../simcase/mechanics_cyclic3d.md#a-mesh-of-your-own-from-python) does.
 - Each side may be a tuple of tags. If other exterior faces also touch the next sector, whether or not the meshes match there, they stay open like a slit, and an
   `OpenCutWarning` names them: usually a part of the cut was left out.
 - A sector may reach the axis. Every node on the axis must then belong to both cut faces.
@@ -57,7 +60,8 @@ from the low to the high cut face, n = 0 … N/2. Each part is a separate proble
 N/2 are real; every other index stands for two wheel modes of equal frequency (`multiplicity` 2).
 
 **The index is not always the number of nodal diameters.** Index n holds all waves with n, N − n, N + n, … periods around the wheel. With
-6 sectors, index 2 also holds waves with 4 and 8 periods.
+6 sectors, index 2 also holds waves with 4 and 8 periods. `nodal_diameters()` of the modes gives the number that dominates each shape and its share; modes of
+separate blades have a small share and no single number.
 
 On the axis, index 0 leaves only the axial displacement free, index 1 only the transverse one, and higher indices nothing.
 
@@ -90,7 +94,8 @@ print(hot.frequency, hot.coriolis_shift, hot.relative_coriolis_size)
 - The loads repeat in every sector and turn with it. A traction keeps its direction while the wheel vibrates. A `WheelLoad3D` is refused.
 - `prestress_displacement` gives other supports, all zero, for the static state. `displacement` of the result is the static one.
 - **The Coriolis force is not in the frequencies.** It splits the two waves of an index that run with and against the spin. `coriolis_shift` (Hz) is
-  that change to first order, `[..., 0]` for the wave in the positive sense about the axis and `[..., 1]` for the other: add it to the frequency. Modes close to each
+  that change to first order, `[..., 0]` for the wave whose phase runs in the positive sense about the axis from sector to sector and `[..., 1]` for the other: add it to the frequency. Of the
+  first wave, n nodal diameters run in that sense, but N − n against it. Modes close to each
   other are taken together, also with modes above those you asked for; where that is not possible the shift is nan and a warning says so. Its terms of second order grow with Ω² like K_σ and K_c; `relative_coriolis_size` is their scale, neither their value nor a bound. **For motion
   across the axis the change with Ω² is therefore wrong without them, even in its sign; for motion purely along the axis, as in a flat disc, it is right.** On a cone or a leaning blade most modes move both ways. A `CoriolisWarning` comes when
   either passes 1 %. Then use [`solve_rotating_modes_3d`](rotating_modes3d.md) on the whole wheel, `modes.wheel().mesh`.
