@@ -10,7 +10,7 @@ viscous stresses, heat conduction and no-slip walls (stage 2, [below](#viscous-f
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
     SubsonicVelocityInflow, SubsonicMassFluxInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
-    solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    solve_compressible_flow_2d, CompressibleFlowPositivityError, CompressibleFlowCollapseError)
 ```
 
 As a document: [compressible flow documents (`flow.compressible2d`)](../simcase/compressible_flow2d.md), which map
@@ -56,6 +56,13 @@ nothing beyond NumPy and SciPy.
   with the time, step, stage, cell centroid and quantity. Nothing is clipped; lower `courant_number` or refine. When
   the gas inside a `SupersonicInflow` is no longer supersonic toward the domain (a shock or a back pressure has
   reached the inlet, which then fixes a state the flow cannot take), the message says so instead.
+- **A flow that has broken up** is no answer and raises `CompressibleFlowCollapseError` with the time, the time it began, the worst cell and
+  the `SubsonicOutflow` through which gas has entered, which was the cause of every one seen. Each state to return is judged, in runs without viscosity, by
+  what the initial state and the inflows allow. An inviscid flow cannot lower the entropy of its gas, so no more than 0.1 % of the mass may have `p/rho^gamma` below
+  0.2 of the lowest given. And no more than 0.1 % may have a total enthalpy above 3 times the largest given, nor 1 % above twice it; that is asked only where the
+  given pressures (initial, inflow, outflow) are within a factor 4 of each other, since strong waves do raise it. The pressure itself is not a criterion: stagnation,
+  reflected shocks and blasts exceed the supply rightly. Not judged: viscous runs, and runs with a `SubsonicVelocityInflow` or
+  `SubsonicMassFluxInflow`, whose entropy follows the pressure inside. Smaller errors pass: this finds a flow that has broken up, not one that is inaccurate.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the density is from steady; it says little about a
   viscous layer still developing at nearly constant density (Couette at 5 % of its viscous time: 2e-6, while the
