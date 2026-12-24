@@ -2,14 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """``told_apart``: a refusal that compares two values never shows them as the same number."""
 import math
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
 
 from physmat import _wording
 from physmat.kernels import told_apart
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("values, spec, texts", [
@@ -33,5 +32,5 @@ def test_neighbouring_doubles_read_differently(value):
 
 
 def test_galerkin_has_the_same_file():
-    other = ROOT / "packages" / "galerkin" / "src" / "galerkin" / "_wording.py"
+    other = Path(find_spec("galerkin").origin).with_name("_wording.py")
     assert other.read_text(encoding="utf-8") == Path(_wording.__file__).read_text(encoding="utf-8")
