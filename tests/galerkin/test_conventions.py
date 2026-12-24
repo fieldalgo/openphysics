@@ -239,7 +239,7 @@ def test_the_allowlist_is_closed_and_complete():
     # 3D exterior vibro-acoustics adds the adjoints of its boundary-element operators (galerkin._fluid_impedance3d._star),
     # listed when that module met this check.
     assert sites == {"galerkin": 52, "simcase": 21, "refsol": 2}, sites
-    assert len(entries) == 67
+    assert len(entries) == 68
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
     assert Counter(package for package, _, _ in listed) == {"galerkin": 50, "simcase": 18, "refsol": 2}
