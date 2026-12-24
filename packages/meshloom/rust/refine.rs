@@ -449,19 +449,20 @@ const SAME_POINT: f64 = 1.0 / (1u64 << 40) as f64;
 /// (V7) is checked as before.
 const NEAR_POINT: f64 = 0.1;
 /// A tetrahedron's circumcentre within NEAR_VERTEX times its circumradius of a vertex of the
-/// tetrahedron holding it is not inserted; the tetrahedron stays, counted in near_vertex_skips.
+/// cavity it would open is not inserted; the tetrahedron stays, counted in near_vertex_skips.
 /// It is NEAR_POINT's rule for facets, for the same reason. In a Delaunay tetrahedralization no
 /// vertex lies inside a circumsphere, so this happens only where constraints or flips kept a
 /// tetrahedron whose circumsphere holds one. The short edge makes the ratio bound fill the space
 /// round it with tetrahedra that grow from its length: the public part CTC-04 rd, on a surface
 /// with longer triangles along its cylinders, got 823 with edges near 0.008 mm at h = 46.8 mm
-/// from one point at 0.0022 of the circumradius, and Studio refused it.
-/// 1/128, not NEAR_POINT's 0.1: 62 CAD inputs that mesh insert points down to 0.021, six of
-/// them below 0.12, and end within the bounds; 0.1 would change those meshes and 1/128 changes
+/// from one point at 0.0022 of the circumradius, and Studio refused it; with its small fillets
+/// removed, 66 below Studio's bound from one at 0.0112.
+/// 1/64, not NEAR_POINT's 0.1: 62 CAD inputs that mesh insert points down to 0.021, six of
+/// them below 0.12, and end within the bounds; 0.1 would change those meshes and 1/64 changes
 /// none of the 62.
 /// Termination: it only refuses points. The tetrahedron has left the queue, and refinement
 /// queues one again only after a try at it inserted a point, or when an insertion makes it anew.
-const NEAR_VERTEX: f64 = 1.0 / 128.0;
+const NEAR_VERTEX: f64 = 1.0 / 64.0;
 /// Pile-up refusal P(N): when more than PILEUP_N accepted points lie within PILEUP_R x (the largest absolute input
 /// coordinate) of one apex of a small input angle, refinement is splitting towards that apex without end (the
 /// concentric-shell cascade down to the doubles' ulps; three inputs measured ran past 600 s) and stops with a named error.
@@ -4275,9 +4276,8 @@ impl State<'_> {
         // a circumcentre on a subfacet: split the subfacet instead
         let w = self.cx.tets[found as usize];
         let pp = self.xyz[p as usize];
-        if w.iter().any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() <= rt * NEAR_VERTEX }) {
-            // near a vertex (NEAR_VERTEX) the new edge would start a cascade; and where the
-            // circumcentre is that vertex up to rounding (SAME_POINT, as on facets),
+        if w.iter().any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() <= rt * SAME_POINT }) {
+            // the circumcentre is a vertex already, up to rounding (SAME_POINT, as on facets):
             // t survived an earlier insertion of the same point, or of a point a few ulps
             // away (five nearly cospherical points, two tetrahedra whose circumcentres differ
             // in the last bit; the cavity reached the one next to t only by the star-shaped
@@ -4329,6 +4329,15 @@ impl State<'_> {
             // below h, and a ratio cascade from it); leave t
             self.drop_point(p);
             self.stats.rejected += 1;
+            return Ok(());
+        }
+        if cav.iter().flat_map(|&q| self.cx.tets[q as usize]).any(|x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() <= rt * NEAR_VERTEX }) {
+            // next to a vertex (NEAR_VERTEX): the short edge would start a cascade; leave t.
+            // Asked last, so that a point refused for another reason is still refused for that
+            // one, which may split what it encroaches
+            self.drop_point(p);
+            self.stats.rejected += 1;
+            self.stats.near_vertex_skips += 1;
             return Ok(());
         }
         if !self.insert(p, &cav, &[])? && !self.insert_minimal(p, &[found])? {
@@ -5258,9 +5267,10 @@ mod tests {
         split_beside_vertex(st, 0.0)
     }
 
-    /// The same with the vertex half NEAR_VERTEX circumradii from the circumcentre.
+    /// The same with the vertex 0.0112 circumradii from the circumcentre, the farthest that
+    /// started a pile-up Studio refused (NEAR_VERTEX).
     fn split_near_vertex(st: &mut State<'_>) -> Result<RefineStats, String> {
-        split_beside_vertex(st, 0.5 * NEAR_VERTEX)
+        split_beside_vertex(st, 0.0112)
     }
 
     fn split_beside_vertex(st: &mut State<'_>, off: f64) -> Result<RefineStats, String> {

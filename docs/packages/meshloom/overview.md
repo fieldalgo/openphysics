@@ -548,7 +548,7 @@ names may change before the mesher's public API.
   nested spheres (gate EC3) the improvement passes leave no sliver there, and such points
   only moved the mesh (72,258 to 72,224 nodes at h 0.035 m, the capacitance's order over
   the two finest sizes 1.801 to 1.772, below the gate's 1.8).
-- **Points next to points.** A circumcentre within 1/128 of its tetrahedron's circumradius
+- **Points next to points.** A circumcentre within 1/64 of its tetrahedron's circumradius
   of an existing vertex is not inserted, and the tetrahedron stays (`near_vertex_skips`).
   The short edge would fill the space round it with tiny tetrahedra: one such point gave 823
   of them in a public CAD part.
