@@ -589,8 +589,9 @@ class Heat3DRuns:
         balance = answers.heat_summary(result) if hasattr(answers, "heat_summary") else summary   # S1
 
         def extreme(i: int, name: str) -> dict:
-            tets = np.flatnonzero(np.any(mesh.tets == i, axis=1))
-            return {"value": float(T[i]), "unit": "K", "node": i, "position_m": mesh.nodes[i].tolist(),
+            nodes, elements = _temperature_nodes(result)
+            tets = np.flatnonzero(np.any(elements == i, axis=1))
+            return {"value": float(T[i]), "unit": "K", "node": i, "position_m": nodes[i].tolist(),
                     "region": mesh.region_names[int(mesh.regions[tets[0]])], "quantity": name}
         stats = dict(kept.stats or {})
         out = {"run": run.id, "component": run.component, "document_sha256": document_sha256(run.doc),
@@ -768,6 +769,7 @@ class Heat3DRuns:
             raise Refused(400, "extremes: " + _answers(run).NO_TEMPERATURE)
         mesh = run.result.mesh
         _, i = self._at(run, time)
+        _nodes, elements = _temperature_nodes(run.result)
         out = {"run": run.id}
         if i is not None:
             out["time_index"] = i
@@ -777,7 +779,7 @@ class Heat3DRuns:
             else:
                 where = "minimum_temperature_location" if key == "temperature_min" else "maximum_temperature_location"
                 node = run.values[where][i]["node"]
-            ids = sorted({int(r) for r in mesh.regions[np.any(mesh.tets == node, axis=1)]})
+            ids = sorted({int(r) for r in mesh.regions[np.any(elements == node, axis=1)]})
             out[key] = {"node": node, "regions": [mesh.region_names[i] for i in ids]}
         return out
 
@@ -1126,6 +1128,14 @@ class Heat3DRuns:
         if times:                                   # X1: every output time, and the kept instants' surface fields
             out.update(a.record_time_axis(run.result, run.kept, maps == "kept"))
         return out
+
+
+def _temperature_nodes(result):
+    """``(nodes, tetrahedra)`` that the temperature's node numbers count: the mesh's, or at element_order 2 the
+    ten-node space's (the mesh's nodes first, then the middle of each edge)."""
+    space = getattr(result, "quadratic", None)
+    space = result.mesh if space is None else space
+    return np.asarray(space.nodes), np.asarray(space.tets)
 
 
 def _extremes(values, unit: str) -> dict:
