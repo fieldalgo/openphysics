@@ -173,10 +173,17 @@ def warn_large_motion_locking(mesh, displacement, time, youngs_modulus, poisson_
     strain = (h + h.swapaxes(1, 2) + h.swapaxes(1, 2) @ h)/2
     shear, lame = (np.broadcast_to(value, volumes.shape)[:, None, None] for value in (shear, lame))
     stress = 2*shear*strain + lame*np.trace(strain, axis1=1, axis2=2)[:, None, None]*np.eye(3)
-    part = 1 - linear_cell_stiffness(mesh, stress=stress, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                     displacement=displacement)[0].deflection_ratio
+    bodies = linear_cell_stiffness(mesh, stress=stress, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, displacement=displacement)
+    part = 1 - bodies[0].deflection_ratio
     if part > RESPONSE_ERROR:
-        warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this motion (estimated from the stress jumps between elements at "
+        which = ""
+        if len(bodies) > 1:
+            cells = bodies[0].cells
+            names = sorted({mesh.region_names[k] for k in np.unique(np.asarray(mesh.regions)[cells])})
+            centre = mesh.nodes[np.unique(mesh.tets[cells])].mean(axis=0)
+            which = (f" in one of the {len(bodies)} separate bodies, {len(cells)} tetrahedra of {', '.join(map(repr, names))} around "
+                     f"({', '.join(f'{x:.4g}' for x in centre)}) m,")
+        warnings.warn(f"linear tetrahedra{which} are about {part:.0%} too stiff for this motion (estimated from the stress jumps between elements at "
                       f"t = {time:.6g} s, the output with the most strain energy): it deforms too little by at least roughly that much, or its forces are too large. "
                       "Use smaller elements, at least 8 through a thickness that bends", LockingWarning, stacklevel=stacklevel)
 
