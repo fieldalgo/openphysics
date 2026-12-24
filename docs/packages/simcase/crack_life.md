@@ -69,7 +69,7 @@ Two kinds of crack are described by one length, as long as the front keeps its s
 
 **Units.** K is read in `N/m^(3/2)`, `MPa m^(1/2)`, `N/mm^(3/2)`, `psi in^(1/2)` and `ksi in^(1/2)`. A published coefficient C goes in as v at ΔK_ref = 1 of its unit: C = 2e-10 for inches per cycle and ksi·√in is `"2e-10 in"` at `"1 ksi in^(1/2)"`. Other spellings such as `ksi√in` or `sqrt(in)` are refused with the right one.
 
-**A value in another unit.** Where K and the material constants are too far apart, or one cycle grows the crack by more than a tenth of its length, the run warns once with `W-CRACK-GROWTH-SCALE` and names the values. The life is not changed. The bounds, and the slips they miss, are in [Crack growth](../galerkin/crack_growth.md#when-a-value-looks-like-another-unit).
+**A value in another unit.** Where K and the material constants are too far apart, or one cycle grows the crack by more than a tenth of its length, the run warns once with `W-CRACK-GROWTH-SCALE` and names the values. The life is not changed. Give a reason under `accept` in the physics entry, `"accept": {"W-CRACK-GROWTH-SCALE": "a ceramic near its threshold"}`, when the values are meant; `run --strict` then takes it. The bounds, and the slips they miss, are in [Crack growth](../galerkin/crack_growth.md#when-a-value-looks-like-another-unit).
 
 **Loads below zero.** A negative load factor closes the crack, so only the part of a cycle above zero load counts: [−1, 1] gives the life of [0, 1]. The document's own loads must open the crack. If they give K_I ≤ 0, the run stops and asks you to turn them round and put the sign into the history.
 
@@ -107,7 +107,7 @@ Not taken with a surface crack: `threshold_stress_intensity_range` (it could sto
 | `fracture` | passes to the length where the largest K reaches the toughness |
 | `arrested` | none (`null`): every cycle is at or below the threshold at `final_crack_length` |
 
-`summary.json` gets `crack_growth` with these, the same life **from the largest K_I on the front**, the assumption, the largest variation along the front, the table, and `relative_change_without_every_other_length`. That last number is the change of the life when every other solved length is left out. If it is too large for you, raise `crack_length_count`. It says nothing about the mesh: halve `element_size` for that.
+`summary.json` gets `crack_growth` with these, the same life **from the largest K_I on the front**, the assumption, the largest variation along the front, the table, and `relative_change_without_every_other_length`. That last number is the change of the life when every other solved length is left out. The run warns above 5 % (a surface crack: above 1 %); raise `crack_length_count` then. It says nothing about the mesh: halve `element_size` for that.
 
 `fields.npz` gets `table_crack_length`, `table_mean_opening_stress_intensity_factor`, `table_largest_opening_stress_intensity_factor`, `life_crack_length` and `life_load_repeats` (the curve of length against passes). Everything else is of the document's own length and does not change. From Python, `result.growth.life.crack_length_after(load_repeats=n)` gives the length after n passes.
 
@@ -164,6 +164,7 @@ Each of these faults, put in on purpose, fails a test: β left out or taken outs
 
 ## Limits
 
+- **A thin plate with free sides gives a shorter life than a 2D formula**, 15 % shorter in a review, because its K in the middle of the thickness is above the 2D one. Paris constants are mostly measured with K from 2D formulas of the specimen, so part of this difference is already in the constants.
 - One planar crack that keeps its plane, in a box, and its shape: a straight front, a circle or a semi-ellipse. No growth after a surface crack has passed 0.8 of the thickness. One isotropic linear elastic material.
 - No overload retardation, short-crack or environmental effect, and no crack closure beyond the cut at zero load.
 - Not compared with an independent code or with a test. Not in Studio. Not run on macOS or Windows.
