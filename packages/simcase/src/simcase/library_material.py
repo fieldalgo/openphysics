@@ -147,9 +147,16 @@ def _lacks(names, physics: str, wanted, missing) -> str:
     return text + (f". For the rest alone: --keys {','.join(has)}" if has else "")
 
 
+#: records of one substance whose names and aliases do not say so: the thermal record and the optical one
+SAME_SUBSTANCE = {"liquid_water": "h2o", "fused_silica": "sio2", "dry_air": "standard_air", "si_visible": "si",
+                  "silicon": "si"}
+
+
 def _check_one_material(names) -> None:
     """Refuse records of different materials: one entry stands for one."""
     called = {n: {_substance(n).lower(), *(a.lower() for a in physmat.material(n).aliases)} for n in names}
+    for words in called.values():
+        words.update([SAME_SUBSTANCE[w] for w in words if w in SAME_SUBSTANCE])
     for n in names[1:]:
         if not called[names[0]] & called[n]:
             raise LibraryMaterialError(f"{LIBRARY_PREFIX}{names[0]} and {LIBRARY_PREFIX}{n} are records of different "

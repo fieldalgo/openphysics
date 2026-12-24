@@ -100,7 +100,8 @@ python -m simcase run copper_wall.json -o copper_wall
 
 - `I-LIBRARY-TEMPERATURE`: 상수를 그 온도(293.15 K, 광학 레코드의 핸드북 값은 300 K)에서 1 K 넘게 떨어진 곳에 씁니다. 정상 열은
   그 재료를 쓰는 영역의 풀린 온도로, 부력 유동은 `reference_temperature`로 판단합니다.
-- `W-LIBRARY-TEMPERATURE`: 100 K 이상 떨어졌거나, 그 물질의 표가 있는 범위를 벗어났습니다. 물은 273.15–368.15 K입니다. 레코드에
+- `W-LIBRARY-TEMPERATURE`: 100 K 이상 떨어졌거나, 그 물질의 표가 있는 범위를 벗어났습니다. 물은 273.15–368.15 K입니다. 상수 자신의
+  온도를 빼놓는 쪽의 표 끝은 따지지 않습니다. 실리콘과 몰리브덴의 표는 298.15 K에서 시작합니다. 레코드에
   녹는점은 없습니다.
 - `W-LIBRARY-DIRECTION`: `LiNbO3`의 정상광 굴절률처럼 한 방향에서만 성립하는 값을 모든 방향에 씁니다.
 

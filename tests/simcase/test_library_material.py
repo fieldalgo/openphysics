@@ -28,7 +28,7 @@ import pytest
 from physmat.units import q
 
 from simcase import Document, run
-from simcase.library_material import (AT_FREQUENCY, STATIC_FIELD, LibraryMaterialError, keys_read, library_entry,
+from simcase.library_material import (AT_FREQUENCY, STATIC_FIELD, LibraryMaterialError, _check_one_material, keys_read, library_entry,
                                       records)
 from simcase.registry import kind_of_type, physics_types
 from simcase.slots import table_for
@@ -296,11 +296,31 @@ def test_m6_a_property_two_records_give_is_refused():
                       keys=["youngs_modulus", "thermal_conductivity"])
 
 
+SAME = ("Cu copper copper_electrical copper_vs_temperature", "Al aluminum aluminum_electrical aluminum_vs_temperature",
+        "Au gold gold_electrical", "Ag silver silver_electrical", "Si Si_visible silicon silicon_vs_temperature",
+        "SiO2 fused_silica", "H2O liquid_water liquid_water_vs_temperature", "standard_air dry_air dry_air_vs_temperature",
+        "tungsten tungsten_electrical tungsten_vs_temperature", "molybdenum molybdenum_electrical molybdenum_vs_temperature",
+        "brass_c26000 brass_c26000_electrical", "stainless_steel_304 stainless_steel_304_electrical",
+        "ti6al4v ti6al4v_electrical", "fr4_in_plane fr4_through_thickness")
+
+
 def test_records_of_different_materials_are_not_put_together():
     for one, two in (("copper", "aluminum_electrical"), ("stainless_steel_304", "ti6al4v_electrical"),
                      ("aluminum_6061_t6", "aluminum_electrical")):
         with pytest.raises(LibraryMaterialError, match=f"physmat:{one} and physmat:{two} are records of different materials"):
             library_entry([one, two], "joule.steady3d")
+    # which records are one substance, over every pair of the library
+    names = physmat.names() + physmat.thermomechanical_names() + physmat.electrical_names() + physmat.temperature_table_names()
+    one = set()
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            try:
+                _check_one_material([a, b])
+            except LibraryMaterialError:
+                continue
+            one.add(frozenset((a, b)))
+    groups = {frozenset(n for n in names if n == a or frozenset((a, n)) in one) for a in names}
+    assert {g for g in groups if len(g) > 1} == {frozenset(g.split()) for g in SAME}
     # one material under two names: Cu is the optical record of copper
     entry = library_entry(["Cu", "copper"], "mechanics.thermoelastic3d", keys=["youngs_modulus"])
     assert entry["youngs_modulus"] == "123500000000.0 Pa"

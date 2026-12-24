@@ -13,9 +13,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import physmat
 from simcase import Document, run
 from simcase.cli import main
-from simcase.materials import temperature_diagnostic
+from simcase.materials import _LIBRARY_PROPERTY, library_constant, temperature_diagnostic
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 INFO, WARN, WAY = "I-LIBRARY-TEMPERATURE", "W-LIBRARY-TEMPERATURE", "W-LIBRARY-DIRECTION"
@@ -71,6 +72,34 @@ def test_the_limits():
     assert code("liquid_water", 273.0, 293.15) == WARN and code("liquid_water", 274.0, 293.15) == INFO
     assert code("Si", 299.0, 301.0) is None and code("Si", 299.0, 301.1) == INFO              # a 300 K handbook value
     assert code("copper_vs_temperature", 200.0, 1300.0) is None
+
+
+def test_every_constant_is_quiet_at_its_own_temperature():
+    """Tables that start above the constant's own temperature (silicon and molybdenum: 298.15 K) do not make it a warning."""
+    seen = 0
+    for name in physmat.names() + physmat.thermomechanical_names() + physmat.electrical_names():
+        for key in _LIBRARY_PROPERTY:
+            if library_constant(name, key) is None:
+                continue
+            at = physmat.material(name).properties[_LIBRARY_PROPERTY[key][0]].reference_temperature or 300.0
+            assert temperature_diagnostic(name, key, at - 1.0, at + 1.0, "p", "it is") is None, (name, key)
+            for t in (at - 10.0, at + 10.0):
+                assert temperature_diagnostic(name, key, t, t, "p", "it is").code == INFO, (name, key, t)
+            assert temperature_diagnostic(name, key, at, at + 101.0, "p", "it is").code == WARN, (name, key)
+            seen += 1
+    assert seen > 100
+
+
+@pytest.mark.parametrize("material", ["silicon", "molybdenum"])
+def test_a_wall_at_room_temperature_passes_strict(material, tmp_path):
+    tree = wall(f"physmat:{material}", 295.0, 293.15)
+    found = told(tree)[1]
+    assert WARN not in found and INFO in found
+    (tmp_path / "d.json").write_text(json.dumps(tree), encoding="utf-8")
+    assert main(["run", str(tmp_path / "d.json"), "--strict", "--quiet", "-o", str(tmp_path / "out")]) == 0
+    # the other end of the tables, and 100 K, still count
+    code = lambda low, high: temperature_diagnostic(material, "thermal_conductivity", low, high, "p", "it is").code  # noqa: E731
+    assert code(193.0, 293.15) == WARN and code(293.15, 394.0) == WARN
 
 
 def test_only_the_region_that_uses_it_counts():

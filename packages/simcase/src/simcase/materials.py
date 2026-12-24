@@ -334,7 +334,9 @@ def temperature_diagnostic(name: str, key: str, low: float, high: float, path: s
         return None
     text = f'{key} of "{LIBRARY_PREFIX}{name}" is one constant at {at:g} K, and {what} {far:g} K'
     span = _tabulated_range(name)
-    outside = span is not None and (low < span[0] or high > span[1])
+    # an end of the tables that leaves the constant's own temperature out (silicon's heat capacity starts at 298.15 K) says
+    # nothing about where the constant holds; the 100 K rule still judges that side
+    outside = span is not None and (low < span[0] <= at or high > span[1] >= at)
     if abs(far - at) < TEMPERATURE_WARNING and not outside:
         return Diagnostic("I-LIBRARY-TEMPERATURE", path, text)
     if outside:

@@ -105,7 +105,8 @@ A document that names a record is told when the values do not hold where it uses
 - `I-LIBRARY-TEMPERATURE`: a constant is used more than 1 K from its own temperature (293.15 K, or 300 K for the handbook values of the
   optical records). Steady heat looks at the solved temperatures of the regions that use the material, buoyant flow at its
   `reference_temperature`.
-- `W-LIBRARY-TEMPERATURE`: 100 K or more away, or outside the range of the substance's own tables, which for water is 273.15–368.15 K. The
+- `W-LIBRARY-TEMPERATURE`: 100 K or more away, or outside the range of the substance's own tables, which for water is 273.15–368.15 K. An end of the tables that
+  leaves out the constant's own temperature does not count: those of silicon and molybdenum start at 298.15 K. The
   records do not know melting points.
 - `W-LIBRARY-DIRECTION`: the value holds along one direction, as the ordinary-ray index of `LiNbO3` does, and the physics uses it in every
   direction.
