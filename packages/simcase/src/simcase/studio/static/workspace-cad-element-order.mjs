@@ -105,12 +105,12 @@ export const ELEMENT_MEANS={en:'Stresses are each tetrahedron\'s mean, and the l
 export const NODAL_MEANS={en:'The element mean is each tetrahedron\'s average; the value read at the nodes averages, at each node, the stress of the body\'s elements that meet there, and is the one to compare with a peak stress. The colours on the surface still come from the element means, so their largest value is the mean\'s, lower than the nodal one.',
  ko:'요소 평균은 사면체마다의 평균이고, 절점에서 읽은 값은 각 절점에서 그 바디의 요소들의 응력을 평균한 것으로, 최대 응력과 견줄 값입니다. 표면의 색은 여전히 요소 평균에서 나오므로 색의 최댓값은 평균의 값이며 절점 값보다 낮습니다.'};
 
-/** How far the listed stress may be from a peak, measured on one stepped bar with a fillet of 1 to 10 mm (the guide,
+/** How far the listed stress may be from a peak, measured on one stepped bar with fillets of 1 to 10 mm (the guide,
  * workspace.md, "Second-order elements with curved edges"); not a range for other parts. */
-export const FIRST_ORDER_PEAK={en:'In the fillet of the one stepped bar measured, first-order elements gave 9 to 32 % less than the reference at the default curve tolerance. To read a peak stress, use second order with curved edges.',
- ko:'측정한 단 붙은 판 하나의 필렛에서 1차 요소의 값은 기본 곡선 허용오차에서 기준보다 9~32 % 낮았습니다. 최대 응력은 휘어진 2차 요소로 보십시오.'};
-export const CURVED_PEAK={en:'In the fillet of the one stepped bar measured, the nodal value was within 2 % of the reference with six or more pieces in the quarter turn, and 2 to 31 % low with two. A smaller curve tolerance of the mesh gives more pieces.',
- ko:'측정한 단 붙은 판 하나의 필렛에서 절점 값은 90도를 여섯 조각 이상으로 나누면 기준과 2 % 안이었고, 두 조각이면 2~31 % 낮았습니다. 메시의 곡선 허용오차를 줄이면 조각이 늘어납니다.'};
+export const FIRST_ORDER_PEAK={en:'To read a peak stress, use second order with curved edges. Measured on one test part, a stepped bar with fillets of 1 to 10 mm: in its fillets first-order elements gave 9 to 32 % less than a fine reference solve at the default curve tolerance.',
+ ko:'최대 응력은 휘어진 2차 요소로 보세요. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 1차 요소의 값은 기본 곡선 허용오차에서 정밀한 기준 해보다 9~32 % 낮았습니다.'};
+export const CURVED_PEAK={en:'For a peak stress in a fillet, set Curve tolerance (mm, optional) to at most 0.012 times the fillet\'s radius: 0.012 mm for a radius of 1 mm. That cuts its quarter turn into 6 pieces or more. Measured on one test part, a stepped bar with fillets of 1 to 10 mm: in its fillets the nodal value was within 2 % of a fine reference solve with 6 pieces or more, and 2 to 31 % low with 2.',
+ ko:'필렛의 최대 응력은 곡선 허용오차 (mm, 선택)를 필렛 반지름의 0.012배 이하로 넣어 읽으세요. 반지름 1 mm이면 0.012 mm입니다. 그러면 90도가 6조각 이상으로 나뉩니다. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 절점 값은 6조각 이상이면 정밀한 기준 해와 2 % 안이었고, 2조각이면 2~31 % 낮았습니다.'};
 /** What the structural results say of their stresses, {en, ko}; `nodal`: the record lists the value read at the nodes too
  * (curved edges). A second-order run with straight edges was not measured, so it is told no figure. */
 export function stressReadingText(record,nodal){
