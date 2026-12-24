@@ -32,8 +32,8 @@ from galerkin.piezoelectric3d import (solve_piezoelectric_3d, solve_piezoelectri
 | `elasticity_tensor` | `c^E`, Voigt `(6, 6)`, Pa. 상수 또는 정확한 영역 표. 대칭 양정치. |
 | `piezoelectric_stress_coefficient` | `e`, Voigt `(3, 6)`, C/m². 상수 또는 영역 표. |
 | `relative_permittivity` | `eps^S / eps0`, `(3, 3)` 또는 등방 스칼라. 상수 또는 영역 표. 대칭 양정치. |
-| `electrodes` | `{이름: (where, volts)}`. `where`는 면 태그, 태그 목록, 또는 절점 번호입니다(`element_order=2`이면 두 절점 사이 메시 변의 중점이 함께 들어갑니다). `volts`는 실수 스칼라(지정 전위) 또는 `None`: 부유 전극으로, 모든 자유도가 하나의 미지 전위를 나누고 총 전하는 0입니다(개방). 전극끼리 절점을 나눌 수 없습니다. |
-| `prescribed_displacement` | `{면 태그 또는 절점 번호: (u_x, u_y, u_z)}`, m. 성분을 `None`으로 두면 자유(롤러), 또는 콜백 `(x, y, z) -> (..., 3)`. 절점 번호는 그 꼭짓점 하나만 잡습니다(점 지지). 지지가 강체 모드 여섯 개를 모두 없애야 합니다. |
+| `electrodes` | `{이름: (where, volts)}`. `where`는 면 태그, 태그 목록, 또는 절점 번호입니다(`element_order=2`이면 두 절점 사이 메시 변의 중점이 함께 들어갑니다. 번호에 변 절점, 곧 `QuadraticMesh3D(mesh)`에서처럼 `mesh.num_nodes`부터의 번호가 있으면 준 절점만 씁니다). `volts`는 실수 스칼라(지정 전위) 또는 `None`: 부유 전극으로, 모든 자유도가 하나의 미지 전위를 나누고 총 전하는 0입니다(개방). 전극끼리 절점을 나눌 수 없습니다. |
+| `prescribed_displacement` | `{면 태그 또는 절점 번호: (u_x, u_y, u_z)}`, m. 성분을 `None`으로 두면 자유(롤러), 또는 콜백 `(x, y, z) -> (..., 3)`. 절점 번호는 그 절점 하나만 잡습니다(점 지지. `element_order=2`이면 변 절점도 됨). 지지가 강체 모드 여섯 개를 모두 없애야 합니다. |
 | `prescribed_electric_potential` | `{태그: V 또는 콜백 (x, y, z) -> (...)}`: 균일하지 않아도 되는 전위(전하는 보고하지 않음). 전극과 절점을 나눌 수 없습니다. |
 | `traction` | `{태그: (3,) Pa 또는 콜백 (x, y, z) -> (..., 3)}`, 바깥 법선 `n`에 대해 `sigma n`. |
 | `surface_charge_density` | 전극이나 지정 전위가 아닌 면에 `{태그: C/m² 또는 콜백}`(`-D . n`, `n`은 바깥 법선). |

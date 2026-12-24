@@ -326,3 +326,64 @@ def test_a_bimorph_on_few_elements_says_it_is_too_stiff(example):
 def test_a_plate_that_only_thickens_says_nothing():
     """The thickness mode of D4, exact on linear tetrahedra; its material is strained evenly and stressed only by its supports."""
     assert not _locking(run(Document.from_dict(_plate()), verbose=False))
+
+
+# ----------------------------------------------------------------------------- E2, element_order 2 (registered 2026-12-24)
+
+def _second_order(data, size):
+    [entry] = data["physics"].values()
+    entry["element_order"] = 2
+    data["mesh"]["element_size"] = size
+    return data
+
+
+def test_e2_the_document_equals_the_direct_second_order_solve(tmp_path):
+    from galerkin import QuadraticMesh3D
+    data = _second_order(bimorph(accept=None), "1.5 mm")
+    r = run(Document.from_dict(data), verbose=False)
+    mesh = build_thermal3d_mesh(data)
+    direct = solve_piezoelectric_3d(mesh, **_materials(data), prescribed_displacement={"left": (0.0, 0.0, 0.0)},
+                                    electrodes={"z0": ("z0", 0.0), "z1": ("z1", 100.0)}, element_order=2)
+    for mine, theirs in ((r.displacement, direct.displacement), (r.electric_potential, direct.electric_potential),
+                         (r.solid.stress, direct.stress), (r.charge["z1"], direct.charge["z1"])):
+        assert np.max(np.abs(np.asarray(mine) - theirs)) <= 1e-10*np.max(np.abs(theirs))
+    assert not _locking(r)
+    nodes = QuadraticMesh3D(mesh).num_nodes
+    out = r.save(tmp_path / "out")
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["element_order"] == 2 and summary["mesh"]["quadratic_nodes"] == nodes
+    with np.load(out / "fields.npz", allow_pickle=False) as f:
+        assert str(f["field_layout"]) == "piezoelectric3d-p2-node-tet-regions-v1"
+        assert f["node_coordinates"].shape == f["displacement"].shape == (nodes, 3) and f["tetrahedra"].shape[1] == 10
+    reaction = r.reaction_force_by_support()["left"]
+    assert np.max(np.abs(reaction)) <= 1e-8*np.abs(r.solid.reaction_force).sum()
+
+
+def test_e2_the_thickness_mode():
+    r = run(Document.from_dict(_second_order(_plate(), "0.5 mm")), verbose=False)
+    mat = _materials(bimorph())
+    ref = thickness_mode(r.node_coordinates[:, 2], **{k: v["pzt4_poled_up"] for k, v in mat.items()}, thickness=0.5e-3,
+                         kind="voltage", electric_potential=100.0)
+    assert np.max(np.abs(r.displacement[:, 2] - ref.displacement)) <= 1e-10*np.max(np.abs(ref.displacement))
+    assert np.max(np.abs(r.electric_potential - ref.electric_potential)) <= 1e-10*100
+
+
+def test_e2_a_mesh_above_the_bound_is_refused_before_the_solve(no_solve):
+    error = _refusal(lambda: run(Document.from_dict(_second_order(bimorph(), "0.4 mm")), verbose=False))
+    assert error.code == "E-MESH-COUNT" and "76,000" in str(error)
+
+
+@pytest.mark.parametrize("even, ratio", [(1, 0.90), (1000, 0.996)])
+def test_e2_the_beam_formula_holds_where_its_field_is_even(even, ratio):
+    """A bimorph as wide as it is thick. The formula leaves out that the bending strain makes the field vary through a layer, which stiffens
+    it; a permittivity 1000 times larger keeps the field even."""
+    data = _second_order(bimorph(accept=None), "0.5 mm")
+    data["geometry"]["components"]["bimorph"]["domain"]["ymax"] = 1
+    for material in data["materials"].values():
+        values = material["relative_permittivity"]["values"]
+        material["relative_permittivity"]["values"] = [even*v for v in values]
+    r = run(Document.from_dict(data), verbose=False)
+    mat = _materials(bimorph())
+    d31 = (mat["piezoelectric_stress_coefficient"]["pzt4_poled_up"] @ np.linalg.inv(mat["elasticity_tensor"]["pzt4_poled_up"]))[2, 0]
+    tip = np.isclose(r.node_coordinates[:, 0], 20e-3)
+    assert abs(r.displacement[tip, 2].mean()) == pytest.approx(ratio*abs(1.5*d31*100.0*20**2), rel=0.01)
