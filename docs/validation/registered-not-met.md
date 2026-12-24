@@ -3004,13 +3004,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The uniform grid limits the accuracy"
   - **Next action:** not documented
   - **Impact:** Linear elasticity and thermoelastic documents: not established: "F1, a/b = 0.25; Criterion: the same; Measured: **registered, not met**: −1.59 % (strain), −1.61 % (stress)"
-- **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: at most 5 % warnings among documents within 1 %; Measured: **registered, not met**: 2 of 29 are warned
-  - **Cause:** "on 2 to 7 cells with an end that is moved, where the errors cancel by luck"
-  - **Next action:** "Next: nothing is planned; there the grid is in fact too coarse to trust."
+- **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: at most 5 % warnings among documents within 1 %; Measured: **registered, not met**: 2 of 29 are warned; 9 of 21 with the loads of the review below
+  - **Cause:** "The part 0.4 × `sizes` of the estimate takes errors that cancel for larger than they are."
+  - **Next action:** "Next: nothing is planned: the rule is kept because it misses none."
   - **Impact:** Linear elasticity and thermoelastic documents: not established: "at most 5 % warnings among documents within 1 %"
 - **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: no warning on this page's own cases where they are within 5 %; Measured: **registered, not met**: a/b = 0.25 at n = 32, 4.7 and 4.8 % off, and a/b = 0.5 at n = 32 with alternating diagonals, 4.7 % off, warn
   - **Cause:** "The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass."
-  - **Next action:** "Next: nothing is planned; there the grid is in fact too coarse to trust."
+  - **Next action:** "Next: nothing is planned: the rule is kept because it misses none."
   - **Impact:** Linear elasticity and thermoelastic documents: not established: "no warning on this page's own cases where they are within 5 %"
 - **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: overlaps that pass without the warning: at most 2 %, none deeper than 5 %; Measured: **registered, not met**: 1 of 202, and that one is deep; of the sums 0.8 % (random) and 3.7 % (K_I near zero)
   - **Cause:** "The errors come from the grid: a coarse grid can turn the sign of a small K_I."

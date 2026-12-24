@@ -439,7 +439,7 @@ def warn_crack_grid(doc, mesh, solved, inputs, crack, tip, block):
     nx, ny = (times * int(n) for n in crack['grid'])
     opening, sliding = (f'about {100 * e:.2g} %' if e < 0.5 else 'half or more' for e in errors)
     text = (f"K_I at the crack tip may be off by {opening} and K_II by {sliding} of the tip's K, sqrt(K_I^2 + K_II^2), and J "
-            f'twice as far: the shorter of the crack and the width ahead of it has {cells} cell{"s" * (cells > 1)}. ')
+            f'up to about twice as far: the shorter of the crack and the width ahead of it has {cells} cell{"s" * (cells > 1)}. ')
     if plane == 'strain' and nu > 0.4:
         text += f'These triangles are also too stiff in plane strain at a poisson_ratio of {nu:g}'
         text += '. ' if doc.si['mesh'].get('cell_diagonals') == 'alternating' else '; mesh.cell_diagonals "alternating" helps. '
