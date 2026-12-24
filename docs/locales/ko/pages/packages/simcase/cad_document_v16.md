@@ -2181,7 +2181,7 @@ Studio는 메시 크기를 키워도 거의 바뀌지 않고 곡선 허용오차
   20초를 더해 보입니다.
 - **메시 생성기의 상한.** 셈은 한도 안이었는데 메시가 요소 한도를 넘으면 `CAD_MESH_LIMIT`에 params 없이 거부되었습니다.
   이제 `reason` `elements`, `after_meshing` `true`, 메시 전의 셈을 `estimate`로, `limit`, 위 표의 키를 싣습니다(서버가
-  셈을 아직 지니고 있을 때). 코드는 그대로입니다.
+  셈을 아직 지니고 있을 때). `limit`은 모든 실행에서 메시 생성기가 멈추는 900,000입니다(24절). 코드는 그대로입니다.
 - **메모리 거부.** `CAD_MESH_LIMIT` `reason` `memory`는 MB 단위의 `estimate`와 `limit`을 그대로 두고, 모델 전체 셈의
   `tetrahedra`, `volume_tetrahedra`, `whole`, `h_mm`, `curve_tolerance_mm`, `graded_share`를 더합니다.
 
