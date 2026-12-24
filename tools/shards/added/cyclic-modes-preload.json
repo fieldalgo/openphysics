@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_cyclic_modes_preload3d.py": 10.0,
+   "tests/galerkin/test_cyclic_modes_preload3d.py": 14.0,
    "tests/galerkin/test_cyclic_modes_preload_blade3d.py": 2.5
   }
  }

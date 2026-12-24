@@ -39,6 +39,8 @@ IMBALANCE = 1e-9
 CORIOLIS = 0.01
 #: a mode warns when a preload leaves less than this part of its elastic stiffness
 LITTLE_STIFFNESS = 0.1
+#: modes computed beyond those asked for, to find the ones that the Coriolis force couples to them: at first, and at most
+NEIGHBOURS, MOST_NEIGHBOURS = 4, 36
 #: shift for a free wheel, relative to the Rayleigh quotient of a uniform dilatation
 SHIFT = 1e-4
 
@@ -160,9 +162,10 @@ class CyclicModes3DResult(ResultSurface):
     the forces |K| |v|. ``relative_rounding_estimate`` estimates how far rounding can move each frequency; it grows for slender wheels.
 
     With a preload, else None: ``displacement`` (node, xyz) of the static state on the meshed sector; it repeats in every sector, turned
-    with it. With ``angular_velocity``, else None: ``coriolis_shift`` (index, mode), the first-order change of the frequency by the Coriolis force, which
-    ``frequency`` does not contain, for the wave w exp(-2 pi i f t), which runs around the axis in the positive sense in the index 1 to N/2; the wave
-    against it changes by the opposite. ``relative_coriolis_size`` (index, mode) is the size, not the value, of the relative change by its terms
+    with it. With ``angular_velocity``, else None: ``coriolis_shift`` (index, mode, 2), the first-order change of the frequency by the Coriolis force, which
+    ``frequency`` does not contain: first for the wave w exp(-2 pi i f t), which runs around the axis in the positive sense, then for the wave against it.
+    The index 0 and N/2 has one wave per mode and both are the same. Modes close to each other are taken together; nan where that is not possible.
+    ``relative_coriolis_size`` (index, mode) is the size, not the value, of the relative change by its terms
     of second order. It is small for motion along the axis and not for motion across it.
     """
 
@@ -428,7 +431,7 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     1 %. ``traction`` and ``body_force_density`` act on the meshed sector and turn with every copy; they keep their direction as the wheel moves.
     ``temperature`` holds one value (K) per node and needs ``stress_free_temperature`` and ``linear_expansion_coefficient``. ``prestress_displacement``
     gives other supports, all zero, for the static state. The static displacement must be small (``LargeStaticDeformationWarning``). Refused: loads that
-    buckle the wheel in any index, a speed above a critical speed of an index asked for, a load that differs between sectors, and a spinning wheel that
+    buckle the wheel in any index, a speed above a critical speed of an index asked for (others are not checked), a load that differs between sectors, and a spinning wheel that
     can move across its axis or tilt.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio), ("mass_density", mass_density),
@@ -481,7 +484,7 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     frequency, residual = np.zeros((len(indices), count)), np.zeros((len(indices), count))
     shapes = np.zeros((len(indices), count, mesh.num_nodes, 3), dtype=complex)
     rigid_count, rounding = np.zeros(len(indices), dtype=int), np.zeros((len(indices), count))
-    coriolis, second, weak = np.zeros((len(indices), count)), np.zeros((len(indices), count)), []
+    coriolis, second, weak = np.zeros((len(indices), count, 2)), np.zeros((len(indices), count)), []
     for row, n in enumerate(indices):
         basis = sector.reduction(n, held).basis
         if count > basis.shape[1]:
@@ -503,7 +506,16 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         if sector.is_real(n):
             rigid = rigid.real
         try:
-            eigenvalues, vectors, zeros = _cyclic3d.lowest_modes(k if preload is None else _cyclic3d.hermitian(basis, tangent), m, rigid, count, shift)
+            matrix = k if preload is None else _cyclic3d.hermitian(basis, tangent)
+            total = min(count + NEIGHBOURS, basis.shape[1]) if speed else count
+            try:
+                values, wide, zeros = _cyclic3d.lowest_modes(matrix, m, rigid, total, shift)
+            except _pencil3d.Unresolved:
+                if total == count:
+                    raise
+                total = count
+                values, wide, zeros = _cyclic3d.lowest_modes(matrix, m, rigid, count, shift)
+            eigenvalues, vectors, zeros = values[:count], wide[:, :count], min(zeros, count)
         except _pencil3d.Singular as exc:
             if preload is None:
                 raise ValueError(f"harmonic index {n} cannot be told from singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
@@ -533,8 +545,17 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
             weak += [(eigenvalues[mode] / part, n, frequency[row, mode]) for mode, part in enumerate(elastic_part, start=zeros)
                      if eigenvalues[mode] < LITTLE_STIFFNESS * part]
             if speed:
-                shifts, second[row, zeros:] = preload.coriolis(basis, own, omega, lumping * m.diagonal().real)
-                coriolis[row, zeros:] = shifts / (2 * np.pi)
+                lumped = lumping * m.diagonal().real
+                while True:      # until no mode is left out that the Coriolis force couples to a returned one
+                    shifts, sizes = preload.coriolis(basis, wide[:, zeros:], np.sqrt(values[zeros:]), lumped, total == basis.shape[1])
+                    coriolis[row, zeros:], second[row, zeros:] = shifts[:count - zeros] / (2 * np.pi), sizes[:count - zeros]
+                    if not count < total < min(count + MOST_NEIGHBOURS, basis.shape[1]) or not np.isnan(coriolis[row]).any():
+                        break
+                    total = min(count + 3 * (total - count), basis.shape[1])
+                    try:
+                        values, wide, _ = _cyclic3d.lowest_modes(matrix, m, rigid, total, shift)
+                    except _pencil3d.Unresolved:
+                        break
         shapes[row] = (basis @ vectors).T.reshape(count, mesh.num_nodes, 3)
     _structural_eigen.warn_rounding(rounding)
     if weak:
@@ -543,12 +564,18 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
                       "change such a frequency strongly or buckle the wheel, and the linear static stress is hardly enough", NearBucklingWarning, stacklevel=2)
     if speed:
         with np.errstate(divide="ignore", invalid="ignore"):
-            change = np.maximum(np.abs(np.nan_to_num(coriolis / frequency)), second)
+            change = np.maximum(np.abs(np.nan_to_num(coriolis / frequency[..., None])).max(axis=-1), second)
+        unknown = np.isnan(coriolis).any(axis=-1)
         if change.max() > CORIOLIS:
             row, mode = np.unravel_index(np.argmax(change), change.shape)
             warnings.warn(f"the Coriolis force, which is not in these frequencies, may change them by about {change.max():.1%} (harmonic index {indices[row]}, "
-                          f"{frequency[row, mode]:.4g} Hz): motion across the axis is affected, motion along it is not. solve_rotating_modes_3d on the whole "
+                          f"{frequency[row, mode]:.4g} Hz): motion across the axis is affected, motion purely along it, as in a flat disc, is not. solve_rotating_modes_3d on the whole "
                           "wheel contains it", CoriolisWarning, stacklevel=2)
+        if unknown.any():
+            row, mode = np.argwhere(unknown)[0]
+            warnings.warn(f"the change by the Coriolis force is not determined for {unknown.sum()} mode(s), the first in harmonic index {indices[row]} at "
+                          f"{frequency[row, mode]:.4g} Hz: too many modes lie close together. Their coriolis_shift is nan; use solve_rotating_modes_3d on the "
+                          "whole wheel", CoriolisWarning, stacklevel=2)
     # The larger of the real and the imaginary part is a motion of the sector like any other.
     elastic = [w.real if np.linalg.norm(w.real) >= np.linalg.norm(w.imag) else w.imag for row in range(len(indices)) for w in shapes[row, rigid_count[row]:]]
     _structural_eigen.warn_locking(mesh, elastic, youngs_modulus, poisson_ratio)
