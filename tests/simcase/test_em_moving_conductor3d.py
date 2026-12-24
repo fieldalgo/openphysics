@@ -182,9 +182,11 @@ def test_k3_at_rest_the_field_is_magnetostatics():
 
 def test_k6_the_examples_warnings_and_the_engine_numbers(sphere, plate):
     # K6's examples part, registered as "no warning", is not met by the letter: the sphere at 40 mm has 3.8 skin
-    # cells and carries W-MOVING-RESOLUTION, acknowledged in the example with the measured reason.
-    (found,) = sphere.warnings
-    assert found.code == "W-MOVING-RESOLUTION" and "-0.61 %" in found.acknowledged
+    # cells and carries W-MOVING-RESOLUTION, and its potential's error (gamma 9.9 %, +6.4 % against the same faceted
+    # sphere meshed finer) carries W-MOVING-THIN, both acknowledged in the example with the measured reasons.
+    resolution, thin = sphere.warnings
+    assert resolution.code == "W-MOVING-RESOLUTION" and "-0.61 %" in resolution.acknowledged
+    assert thin.code == "W-MOVING-THIN" and "+6.4 %" in thin.acknowledged
     assert plate.warnings == []
     for r in (sphere, plate):
         s = r.summary()

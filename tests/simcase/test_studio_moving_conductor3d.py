@@ -158,7 +158,8 @@ def test_s1_s2_s4_the_route_is_simcase_its_values_the_summary_and_its_record_the
     s, v = json.loads(json.dumps(whole.summary())), answer(client, run_id, "values")
     for key in moving_conductor3d_runs.SUMMARY_KEYS:
         assert v[key] == s[key], key
-    assert [w["code"] for w in v["warnings"]] == s["warnings"] == ["W-MOVING-RESOLUTION"]   # amendment 2
+    # amendment 2; W-MOVING-THIN since the potential's estimate (acknowledged in the example)
+    assert [w["code"] for w in v["warnings"]] == s["warnings"] == ["W-MOVING-RESOLUTION", "W-MOVING-THIN"]
     reason = doc["physics"]["spin"]["accept"]["W-MOVING-RESOLUTION"]
     assert [(w["acknowledged"], w["message"]) for w in v["warnings"]] == [(d.acknowledged, d.message)
                                                                           for d in whole.warnings]
