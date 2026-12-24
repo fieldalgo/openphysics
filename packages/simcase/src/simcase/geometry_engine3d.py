@@ -40,6 +40,7 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from functools import lru_cache
 
 from .geometry_document import written  # noqa: F401  (E.written: the refusals' value text)
 from .geometry_document import (_MISSING, MESHER_RELATIVE_TOLERANCE, PM_PER_M, Component, Feature, GeometryError,
@@ -1280,6 +1281,7 @@ def _faces_of_feature(cx: Complex3D, fid: str) -> set:
 
 # ----------------------------------------------------------------------------- the meshloom hand-off
 
+@lru_cache(maxsize=1 << 16)                    # the mesh's faces ask for the same few coordinates again and again
 def _metres(k: int) -> float:
     """Rule H1: a pm value in metres, rounded once."""
     return float(Fraction(k, PM_PER_M))
@@ -2190,6 +2192,7 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
         facet_faces[int(t[1:])] = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
     interfaces = {}
     plane_facets: dict = {}
+    polygons: dict = {}                         # of the facets asked so far: their loops in metres, exact
     for fi, face_index in enumerate(ho.face_of_facet):
         f = cx.faces[face_index]
         key = (SLOPED, None) if f.axis == SLOPED else (f.axis, _metres(f.coord))
@@ -2201,7 +2204,7 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
         key = tuple(sorted((na, nb)))
         interfaces[key] = faces if key == (na, nb) else faces[:, [0, 2, 1]]
         for face in faces:
-            fi = _facet_of(cx, ho, plane_facets, nodes[face])
+            fi = _facet_of(cx, ho, plane_facets, polygons, nodes[face])
             interior[fi].append(face)
     for fi, faces in interior.items():
         if faces:
@@ -2223,7 +2226,7 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
                         ho.estimate, ho, raw)
 
 
-def _facet_of(cx: Complex3D, ho: _Handoff, plane_facets: dict, xyz) -> int:
+def _facet_of(cx: Complex3D, ho: _Handoff, plane_facets: dict, polygons: dict, xyz) -> int:
     """The facet an interior mesh face lies in: the facet of its axis-aligned plane (exact equality of
     the doubles) whose polygon holds the face's centroid (exact)."""
     for a in range(3):
@@ -2234,9 +2237,10 @@ def _facet_of(cx: Complex3D, ho: _Handoff, plane_facets: dict, xyz) -> int:
             cen = [sum(Fraction(float(xyz[i][b])) for i in range(3)) / 3 for b in range(3)]
             u, v = [b for b in range(3) if b != a]
             for fi in cands:
-                loops = cx.faces[ho.face_of_facet[fi]].loops
-                if _inside_loops(cen[u], cen[v], [[(Fraction(_metres(p[u])), Fraction(_metres(p[v]))) for p in lp]
-                                                  for lp in loops]):
+                if fi not in polygons:
+                    polygons[fi] = [[(Fraction(_metres(p[u])), Fraction(_metres(p[v]))) for p in lp]
+                                    for lp in cx.faces[ho.face_of_facet[fi]].loops]
+                if _inside_loops(cen[u], cen[v], polygons[fi]):
                     return fi
     # a sloped facet: the vertical quad whose base segment (rounded) is nearest the face's centroid
     cen = [sum(float(xyz[i][b]) for i in range(3)) / 3 for b in range(3)]
