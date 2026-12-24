@@ -400,7 +400,7 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     halvings moved one such path to another branch); there the test changed no path. It is a sign, not a proof:
     on that sweep 18 paths left their branch without failing it. The test does not see a step that changes branch
     smoothly, and an unstable end state says more (`negative_eigenvalue_count`).
-  - **Doubling back (every state).** After each converged arc-length state i the engine looks for the earliest
+  - **Doubling back (every state).** After each converged arc-length state i the engine looks for the nearest
     earlier state j with d(i, j) ≤ 0.25 ds_i, i − j ≥ 3 and some state between them at least 5 ds_i from j, where
     d is the scaled norm of (u, λ ‖K₀⁻¹q‖) and ds_i the arc length of the step that reached i. It warns once per
     path ("arc-length state i came back within … of state j …: the path may have doubled back onto a branch it

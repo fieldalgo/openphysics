@@ -101,8 +101,9 @@ def test_the_development_arch_with_default_steps_comes_back_to_its_first_branch_
     close, ds = float(found.group(2)), float(found.group(6))
     assert 83 <= i <= 85
     assert close <= nl.DOUBLE_BACK_RADIUS * ds
-    # the earliest state within the radius is named (here the arch's states 5 to 11 lie within 9 mm of state 84)
-    assert j == 5 and r.load_factor[j] == pytest.approx(float(found.group(4)), rel=1e-8)
+    # the nearest qualifying state is named (states 5 to 12 lie within 9 mm of state 84; state 10 is 0.66 mm away)
+    assert 9 <= j <= 11 and r.load_factor[j] == pytest.approx(float(found.group(4)), rel=1e-8)
+    assert close < 1e-3
 
 
 def test_the_doubling_back_test_reads_the_states_only(monkeypatch):

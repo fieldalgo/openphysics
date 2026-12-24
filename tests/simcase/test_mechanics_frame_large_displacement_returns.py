@@ -33,7 +33,7 @@ def test_the_tests_arch_with_default_steps_warns_that_its_path_came_back():
     found = WORDS.match(w.message)
     assert found is not None, w.message
     i, j = int(found.group(1)), int(found.group(3))
-    assert 83 <= i <= 85 and j == 5
+    assert 83 <= i <= 85 and 9 <= j <= 11
     assert float(found.group(4)) == pytest.approx(float(r.solved.load_factor[j]), rel=1e-11)
     assert "W-FRAME-ENGINE" not in _codes(r)
 

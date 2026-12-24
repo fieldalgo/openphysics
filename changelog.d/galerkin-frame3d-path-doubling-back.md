@@ -2,7 +2,7 @@
 
 ## English
 
-- galerkin: **`solve_frame_3d_nonlinear` warns when an arc-length path comes back to one of its own earlier states.** After each converged arc-length state the engine looks for the earliest earlier state, at least 3 states back, within 0.25 of the step's arc length of it, after the path went at least 5 arc lengths away from it in between (distances in the scaled norm of (u, λ ‖K₀⁻¹q‖)). It warns once per path ("arc-length state i came back within … of state j …"): the path may have doubled back onto a branch it already followed, or the equilibrium path may be a closed loop. The test reads the converged states only and factors nothing; load control does not run it. On the tests' arch with the default steps it warns at state 84. `mechanics.frame_large_displacement3d` raises it as `W-PATH-DOUBLED-BACK`. [3D frames](docs/packages/galerkin/frame3d.md).
+- galerkin: **`solve_frame_3d_nonlinear` warns when an arc-length path comes back to one of its own earlier states.** After each converged arc-length state the engine looks for the nearest earlier state, at least 3 states back, within 0.25 of the step's arc length of it, after the path went at least 5 arc lengths away from it in between (distances in the scaled norm of (u, λ ‖K₀⁻¹q‖)). It warns once per path ("arc-length state i came back within … of state j …"): the path may have doubled back onto a branch it already followed, or the equilibrium path may be a closed loop. The test reads the converged states only and factors nothing; load control does not run it. On the tests' arch with the default steps it warns at state 84. `mechanics.frame_large_displacement3d` raises it as `W-PATH-DOUBLED-BACK`. [3D frames](docs/packages/galerkin/frame3d.md).
 
 ## 한국어
 

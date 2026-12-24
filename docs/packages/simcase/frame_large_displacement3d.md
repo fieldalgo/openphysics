@@ -277,15 +277,15 @@ raises `W-CRITICAL-POINT-PASSED`.
 After each converged arc-length state i the engine looks for an earlier state j, at least 3 states back, that lies
 within 0.25 ds_i of state i, where ds_i is the arc length of the step that reached i, after the path went at least
 5 ds_i away from j in between. Distances are in the engine's scaled norm of the displacement and the load factor
-(the plane of (u, λ ‖K₀⁻¹q‖), rotations times the mean element length). The earliest such j is named, once per
+(the plane of (u, λ ‖K₀⁻¹q‖), rotations times the mean element length). The nearest such j is named, once per
 path: "state i came back within … m of state j at load factor λ_j after leaving it …: the path may have doubled back
 onto a branch it already followed, or the equilibrium path may be a closed loop; check with a smaller
 path.arc_length.maximum". The test reads the converged states only: it changes no state and factors nothing.
 
 - **What it catches.** The tests' arch with the default arc length (20 chords, 10 kN, 100 states) places its limit
   point after state 11, falls to λ ≈ −0.48, turns back up with sway of the other sign and at state 84 is 0.6 mm
-  from state 10, then retraces its own descending branch. It warns at state 84 and names state 5, the earliest
-  state within 0.25 ds (9 mm here). With `maximum` 5 mm the path does not come back (1500 states) and does not
+  from state 10, then retraces its own descending branch. It warns at state 84 and names state 10, the nearest
+  of the states within 0.25 ds (9 mm here). With `maximum` 5 mm the path does not come back (1500 states) and does not
   warn.
 - **What it does not catch.** A path that moves to another stable branch without returning to its own states
   (`W-PATH-END-UNSTABLE` catches that only when the end is unstable), and a return that stays farther than 0.25 ds

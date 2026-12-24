@@ -373,7 +373,7 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
     아닙니다: 그 묶음에서 경로 18개가 검사에 걸리지 않고 가지를 떠났습니다. 매끄럽게 가지를 바꾸는 걸음은 보지 못하며,
     불안정한 끝 상태가 더 많이 말해 줍니다(`negative_eigenvalue_count`).
   - **되돌아감(모든 상태).** 엔진은 수렴한 호장법 상태 i마다, d(i, j) ≤ 0.25 ds_i이고 i − j ≥ 3이며 둘 사이에 j에서
-    5 ds_i 이상 떨어진 상태가 있는 가장 이른 앞 상태 j를 찾습니다. d는 (u, λ ‖K₀⁻¹q‖)의 척도 노름이고 ds_i는 i에 이른
+    5 ds_i 이상 떨어진 상태가 있는 가장 가까운 앞 상태 j를 찾습니다. d는 (u, λ ‖K₀⁻¹q‖)의 척도 노름이고 ds_i는 i에 이른
     걸음의 호장입니다. 경로마다 한 번 경고합니다("arc-length state i came back within … of state j …: the path may
     have doubled back onto a branch it already followed, or the equilibrium path may be a closed loop";
     `mechanics.frame_large_displacement3d`는 `W-PATH-DOUBLED-BACK`을 냄). 검사는 수렴한 상태만 읽고 아무것도 분해하지
