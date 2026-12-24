@@ -128,16 +128,16 @@ def a_node_off_the_grid(doc):
     return doc
 
 
-def a_strong_gravity(doc):
-    doc["physics"]["frame"]["gravitational_acceleration"] = ["0 m/s^2", "0 m/s^2", "-1000 m/s^2"]
+def a_weak_gravity(doc):
+    doc["physics"]["frame"]["gravitational_acceleration"] = ["0 m/s^2", "0 m/s^2", "-1e-3 m/s^2"]
     return doc
 
 
-#: the two warnings a frame document can get, W-MAGNITUDE at each of its places (the solve's own is in test_frame_buckling_warning.py)
+#: the two warnings a frame document can get, W-MAGNITUDE at each of its places (the solve's own are in test_frame_warnings.py)
 FRAMES = {"material, static": ("frame_portal_lateral_load", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
           "material, modes": ("frame_beam_modes", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
           "material, buckling": ("frame_column_buckling", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
-          "gravity": ("frame_portal_lateral_load", a_strong_gravity, "W-MAGNITUDE", "physics.frame.gravitational_acceleration[2]"),
+          "gravity": ("frame_portal_lateral_load", a_weak_gravity, "W-MAGNITUDE", "physics.frame.gravitational_acceleration[2]"),
           "node": ("frame_portal_lateral_load", a_node_off_the_grid, "W-PM-ROUNDING", "geometry.frame.nodes.A[0]")}
 
 

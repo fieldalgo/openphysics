@@ -1536,8 +1536,8 @@ class ExplicitDynamics3DRunResult:
             heights.append(np.abs(np.einsum("fi,fi->f", x[opposite[at]] - centroid, normal)))
         h = float(np.mean(np.concatenate(heights)))
         speeds = []
-        for m in self.doc.si["materials"].values():
-            e, nu, rho = (float(m[k]) for k in MATERIAL_KEYS)
+        for name in set(t3._region_materials(self.doc, self.mesh).values()):     # not a material that no region uses
+            e, nu, rho = (float(self.doc.si["materials"][name][k]) for k in MATERIAL_KEYS)
             speeds.append(math.sqrt(e * (1 - nu) / ((1 + nu) * (1 - 2 * nu)) / rho))
         return 2.0 * math.pi * h / max(speeds)
 
