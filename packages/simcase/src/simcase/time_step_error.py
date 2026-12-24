@@ -107,9 +107,11 @@ def time_step_note(time, values, *, span, path="study.time", what="value", unit=
     large = ("The estimate is usually too large where what drives the run changes. " if changing else
              "The estimate is usually too large for a single step. "
              if 1 in np.diff(_cuts(np.asarray(time, dtype=float), switches)) else "")
-    order = 1 if scheme == "backward_euler" else 2
+    order = 1 if scheme == "backward_euler" or k <= 3 else 2       # BDF2's first step is backward Euler, and leads its next few
+    start = "" if scheme == "backward_euler" else (" at that time; after a sudden start the first steps are the least accurate ones, "
+                                                   "however short")
     advised = step * (0.4 * limit * span / worst) ** (1 / order)
     return Diagnostic(CODE, path, (
         f"at t = {float(time[k]):.6g} s the {what} is off by an estimated {worst:.3g}{' ' + unit if unit else ''} ({worst / span:.2g} of its range) "
         f"because the steps are long (this one {step:.3g} s), judged from the change of the rate between neighbouring steps. "
-        f"{large}Compare with a run at half the steps; steps of {advised:.2g} s would bring the estimate to about {0.4 * limit:.1%}"))
+        f"{large}Compare with a run at half the steps; steps of {advised:.2g} s would bring the estimate to about {0.4 * limit:.1%}{start}"))

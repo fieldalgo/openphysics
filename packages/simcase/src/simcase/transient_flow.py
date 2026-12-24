@@ -614,6 +614,7 @@ def run(doc, verbose=True):
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split, tag_of,
                                     memory)
     result.flag_prescribed_flow()
+    result.flag_long_steps()
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -826,6 +827,22 @@ class TransientFlowRunResult:
         largest = {b: {"requested": float(np.max(np.abs(f["requested"])))} for b, f in flows.items()}
         for name, rate, share in flow2d.wall_leaks({b: float(self.flow_rate[b][1:][k]) for b, k in peak.items()}, largest):
             warn(name, f"at {float(steps[peak[name]]):.6g} s " + flow2d.leak_text(name, f"{rate:.6g} {unit}", share))
+
+    def flag_long_steps(self):
+        """``W-TIME-STEP`` (``time_step_error``) for the velocities. Not judged with a prescribed flow through a boundary: an
+        incompressible flow jumps when that is switched on, and the first step's change is then no error of the step."""
+        from .time_step_error import time_step_note
+        if self.prescribed_flow:
+            return
+        velocity, nodes = self.velocity, self.node_coordinates
+        fluids = [self.doc.si["materials"][m] for m in set(self.region_materials.values())]
+        slowest = min(float(m["dynamic_viscosity"]) / float(m["mass_density"]) for m in fluids)
+        held = np.all(velocity[1:] == velocity[1:2], axis=(0, 2))
+        note = time_step_note(self.time, velocity, span=float(np.sqrt((velocity ** 2).sum(axis=-1)).max()), what="velocity", unit="m/s",
+                              scheme="bdf2", memory=4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * slowest),
+                              exact=np.broadcast_to(held[:, None], velocity[0].shape))
+        if note is not None:
+            self.doc.diagnostics.append(note)
 
     @property
     def wall_force(self) -> dict:
