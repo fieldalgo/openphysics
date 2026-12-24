@@ -2304,7 +2304,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([Validation](../packages/galerkin/richards3d.md#validation)): Gate: BAL (EX3); Check: the water table at rest; Bound: ≤ 1e-9; Measured: **not decidable**: the one tag's rate is rounding (6.6e-21 m³/s, 7e-17 of `K_s` × area), so the ratio is that rounding over itself, ±1; Verdict: **not decidable**
   - **Cause:** "a body that exchanges no water has no balance ratio"
-  - **Next action:** not documented
+  - **Next action:** "judge the balance only where the rates are above the rounding of `K_s` × area"
   - **Impact:** 3D variably saturated flow (Richards equation): not established: "the ratio is that rounding over itself"
 
 ### [richards_solute.md](../packages/galerkin/richards_solute.md)

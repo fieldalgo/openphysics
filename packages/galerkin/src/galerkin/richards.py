@@ -1530,6 +1530,44 @@ def _drainage_saturation_hint(problem, guess):
             "(for example -0.02 m), or run solve_richards from a drier state until the heads stop changing")
 
 
+def _bodies(problem):
+    """(labels (N,), body ids) of the mesh's connected bodies: elements that share a node belong to one body (nodes in
+    no element are left out)."""
+    from scipy.sparse.csgraph import connected_components
+    E = np.asarray(problem.tris, dtype=int)
+    rows = np.concatenate([E[:, 0]] * (E.shape[1] - 1))
+    cols = np.concatenate([E[:, j] for j in range(1, E.shape[1])])
+    graph = sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(problem.N, problem.N))
+    labels = connected_components(graph, directed=False)[1]
+    return labels, np.unique(labels[E.ravel()])
+
+
+def _refuse_bodies_without_level(problem, level_nodes, solver):
+    """A steady solve refuses a body that no level-setting condition touches (review of the 3D engine: any level solves
+    its equations there, so the solve returned the level of Newton's path with balance 0); returns the body count."""
+    labels, bodies = _bodies(problem)
+    level_nodes = np.unique(np.asarray(level_nodes, dtype=int))
+    have = set(np.unique(labels[level_nodes]).tolist()) if len(level_nodes) else set()
+    missing = [b for b in bodies.tolist() if b not in have]
+    if missing:
+        node = int(np.nonzero(labels == missing[0])[0][0])
+        where = ", ".join(f"{v:.6g}" for v in problem.nodes[node])
+        raise ValueError(f"{solver}: the mesh has {len(bodies)} separate bodies and {len(missing)} of them have no "
+                         "prescribed_pressure_head, seepage_face, free_drainage, atmospheric_boundary or "
+                         f"water_level_elevation (the first holds node {node} at ({where}) m): any level solves a "
+                         "steady body without one, so its heads would mean nothing; give it a level-setting condition "
+                         "or leave it out")
+    return len(bodies)
+
+
+def _bodies_hint(count, initial_pressure_head):
+    """The steady refusal's sentence when the mesh has several bodies and the default guess was used."""
+    if count < 2 or initial_pressure_head is not None:
+        return ""
+    return (f"; the mesh has {count} separate bodies and the default guess is made for the whole mesh, so a body whose "
+            "level is set otherwise may start far from it: give initial_pressure_head, for example -1 m")
+
+
 def _outward_flux_hint(problem):
     """The steady refusal's sentence when a flux tag takes water out (review 6, post hoc): a steady soil may not be
     able to lift that much water to the surface, as the transient run's evaporation refusal says."""
@@ -1968,6 +2006,10 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
             and not problem.atmospheric and not problem.levels):
         raise ValueError("a steady solve needs a prescribed_pressure_head, seepage_face or free_drainage tag: "
                          "without one the head has no level")
+    level_nodes = [problem.fixed_heads, problem.atm] + list(problem.seepage_nodes.values())
+    level_nodes += [np.asarray(item[0]).ravel() for item in problem.drainage.values()]
+    level_nodes += [np.asarray(v, dtype=int) for v in problem.level_nodes.values()]
+    body_count = _refuse_bodies_without_level(problem, np.concatenate(level_nodes), "solve_steady_richards")
     head_tol = _positive(head_tolerance, "head_tolerance", _HEAD_TOLERANCE)
     res_tol = _positive(residual_tolerance, "residual_tolerance", None)
     limit = _count(iteration_limit, "iteration_limit", 1)
@@ -2044,7 +2086,8 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         raise RichardsConvergenceError(
             f"solve_steady_richards: no converged solution at continuation step {why.step} of {steps}: {why}"
             f"{_evaporation_hint(problem, why, limit)}{air}"
-            f"{_outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}{tried}") from why
+            f"{_outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}{tried}"
+            f"{_bodies_hint(body_count, initial_pressure_head)}") from why
     rates, parts, seep_part = problem.rates(R, st, given, drain_rates)
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
@@ -2086,4 +2129,5 @@ ENGINE_INTERNALS = SimpleNamespace(
     head_of_conductivity=_head_of_conductivity, sampler=_sampler, flux_mean=_flux_mean, choice=_choice,
     positive=_positive, count=_count, initial_head=_initial_head, refuse_text_all=_refuse_text_all, Stepper=_Stepper,
     Failure=_Failure, air_entry_hint=_air_entry_hint, closed_body_hint=_closed_body_hint,
-    outward_flux_hint=_outward_flux_hint, frozen=_frozen, scaled=_scaled)
+    outward_flux_hint=_outward_flux_hint, frozen=_frozen, scaled=_scaled,
+    refuse_bodies_without_level=_refuse_bodies_without_level, bodies_hint=_bodies_hint)
