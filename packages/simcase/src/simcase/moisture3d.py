@@ -320,14 +320,14 @@ def _permeable_faces(mesh, sealed):
     return {tuple(f) for f in faces.tolist()}
 
 
-def humidity_nodes(doc, mesh, built, sealed) -> dict:
-    """``{node: relative humidity}`` of ``prescribed_relative_humidity``. A name acts on its faces of permeable
-    regions; one with none is refused, and so are two names that give a shared node different humidities."""
+def humidity_faces(doc, mesh, built, sealed) -> dict:
+    """``{name: its mesh faces on permeable regions}`` of ``prescribed_relative_humidity``; a name without one is
+    refused."""
     name, p, _kind = _entry(doc)
     base = f"physics.{name}.prescribed_relative_humidity"
     open_faces = _permeable_faces(mesh, sealed) if sealed else None
-    out, holder = {}, {}
-    for key, value in p["prescribed_relative_humidity"].items():
+    out = {}
+    for key in p["prescribed_relative_humidity"]:
         where = f"{base}.{key}"
         faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
         if not len(faces):
@@ -338,10 +338,23 @@ def humidity_nodes(doc, mesh, built, sealed) -> dict:
                 _refuse(f"{where}: every face of {key} belongs to an impermeable region, which takes up no moisture; "
                         "give the humidity on a face of a permeable one", where)
             faces = faces[keep]
+        out[key] = faces
+    return out
+
+
+def humidity_nodes(doc, mesh, built, sealed, selected=None) -> dict:
+    """``{node: relative humidity}`` of ``prescribed_relative_humidity``. A name acts on its faces of permeable
+    regions (``selected``, ``humidity_faces`` when already read); two names that give a shared node different humidities
+    are refused."""
+    name, p, _kind = _entry(doc)
+    base = f"physics.{name}.prescribed_relative_humidity"
+    out, holder = {}, {}
+    for key, faces in (selected or humidity_faces(doc, mesh, built, sealed)).items():
+        value = p["prescribed_relative_humidity"][key]
         for node in np.unique(faces).tolist():
             if node in out and out[node] != float(value):
-                _refuse(f"{where}: {holder[node]} and {key} share nodes and give them different humidities; choose "
-                        "faces that do not touch, or give both the same humidity.", where)
+                _refuse(f"{base}.{key}: {holder[node]} and {key} share nodes and give them different humidities; choose "
+                        "faces that do not touch, or give both the same humidity.", f"{base}.{key}")
             out[node] = float(value)
             holder.setdefault(node, key)
     return dict(sorted(out.items()))
@@ -501,6 +514,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(history.relative_humidity).all() and np.isfinite(history.moisture_mass).all()):
         _refuse(f"{path}: the relative humidity is not finite; check diffusion_coefficient, "
                 "saturated_moisture_concentration and the times", path, "E-DOMAIN")
+    _warn_resolution(doc, mesh, built, history, stored, kwargs)
     diffusion = _Stored(history, stored, kwargs["prescribed_relative_humidity"], len(times) - 1)
     solids = None
     if kind == STRESS:
@@ -527,6 +541,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         print("\n".join(printed))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _warn_resolution(doc, mesh, built, history, stored, kwargs):
+    """W-EXPOSURE-MESH, and W-STEP-UNBOUNDED for a given maximum_step: the uptake the run does not resolve."""
+    from . import _moisture_resolution
+    faces = humidity_faces(doc, mesh, built, kwargs["impermeable_regions"] or [])
+    faces = np.unique(np.sort(np.concatenate(list(faces.values())), axis=1), axis=0)
+    found = _moisture_resolution.resolutions(mesh, history, stored, faces, kwargs)
+    _moisture_resolution.warn(doc, found, maximum_step=doc.si["study"].get("maximum_step"), stress=_entry(doc)[2] == STRESS)
 
 
 def _solve_stress(name, space, mesh, histories, kwargs, temperature) -> list:
