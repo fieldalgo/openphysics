@@ -136,6 +136,21 @@ def joule_material(value, a, b, cold):
     return tree, "materials.metal.electrical_conductivity.valid.temperature", "physics.joule.prescribed_temperature.left"
 
 
+EHL = json.loads((ROOT / "examples/simcase/ehl_ball_on_race.json").read_text(encoding="utf-8"))
+
+
+def ehl(value, a, b, cold):
+    """mechanics.elastohydrodynamic_contact, the shipped ball on a race with the oil's data-sheet ``temperature`` list
+    ``value`` (the temperatures of its two viscosities); ``a`` is the data sheet's density temperature and ``b`` the
+    contact's temperature."""
+    tree = copy.deepcopy(EHL)
+    sheet = tree["materials"]["oil"]["data_sheet"]
+    sheet["temperature"] = value
+    sheet["density_temperature"] = a
+    tree["physics"]["contact"]["temperature"] = b
+    return tree, "materials.oil.data_sheet.temperature", "materials.oil.data_sheet.density_temperature"
+
+
 def plate(entry, n):
     return {"openphysics": "0.3", "name": "plate", "materials": {}, "mesh": {"subdivision_count": [10, 2]},
             "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 2}},
@@ -230,6 +245,7 @@ SLOTS = [
     ("materials.*.seebeck_coefficient.temperature", "thermoelectric.steady3d", te("seebeck_coefficient"), "axis"),
     ("physics.*{joule.temperature2d}.electrical_conductivity.valid.temperature", "joule.temperature2d",
      joule_physics, "range"),
+    ("materials.*.data_sheet.temperature", "mechanics.elastohydrodynamic_contact", ehl, "range"),
     ("physics.*{thermal.transient2d}.prescribed_temperature.*", "thermal.transient2d", transient2d, "prescribed"),
     ("physics.*{thermal.transient_buoyant2d}.prescribed_temperature.*", "thermal.transient_buoyant2d", buoyant,
      "prescribed"),
@@ -270,8 +286,21 @@ STARTS_WARM = [295, 70, 70]
 REFUSE_OUTSIDE = ("thermoelectric.steady3d", "joule.temperature2d")
 
 
+#: an elastohydrodynamic document may also be refused (E-DOMAIN at the contact temperature) when its data sheet's two
+#: viscosities, read at temperatures in Celsius written as K, extrapolate below the viscosity law's range; whether it
+#: is depends on the numbers, so that refusal is allowed there and no other
+MAY_REFUSE_DOMAIN = ("mechanics.elastohydrodynamic_contact",)
+
+
 def expected_refusals(kind, form):
     return {"E-OUTSIDE-VALID"} if kind in REFUSE_OUTSIDE and form != "prescribed" else set()
+
+
+def refusals_as_expected(kind, form, tree):
+    got = {c for c, _p in refusals(tree)}
+    if kind in MAY_REFUSE_DOMAIN:
+        return got <= {"E-DOMAIN"}
+    return got == expected_refusals(kind, form)
 
 
 def named(form, numbers):
@@ -283,10 +312,11 @@ def named(form, numbers):
 
 # ----------------------------------------------------------------------------- the slots of the table
 
-def test_the_table_gives_the_nine_slots_and_their_quantities():
+def test_the_table_gives_the_ten_slots_and_their_quantities():
     """Every slot of the slot table whose quantity is an absolute temperature and that takes a list (forms TA or SL):
-    the nine the registration names, the prescribed ones of quantity prescribed_temperature (the rule's per-element
-    lists), the axes and ranges of quantity temperature."""
+    the nine the registration names and the data sheet's temperatures of mechanics.elastohydrodynamic_contact, which
+    came with that kind (named in the registration's amendment), the prescribed ones of quantity
+    prescribed_temperature (the rule's per-element lists), the axes and ranges of quantity temperature."""
     from physmat import units
     from importlib import resources
     table_ = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
@@ -298,7 +328,7 @@ def test_the_table_gives_the_nine_slots_and_their_quantities():
             if qo.unit == "K" and qo.kind == "absolute":
                 found_[s["pattern"]] = q
     expected = {slot for slot, _k, _b, _f in SLOTS}
-    assert set(found_) == expected and len(found_) == 9          # k(T) is tested in three kinds
+    assert set(found_) == expected and len(found_) == 10          # k(T) is tested in three kinds
     for slot, q in found_.items():
         assert (q == "prescribed_temperature") == slot.endswith("prescribed_temperature.*"), slot
 
@@ -310,7 +340,7 @@ def test_c1a_celsius_as_kelvin_beside_300_k_warns_once_naming_each_low_element(s
     lists = [CELSIUS[form]] + ([STARTS_WARM] if form == "prescribed" else [])
     for numbers in lists:
         tree, path, _scalar = build(written(form, numbers), "300 K", "300 K", False)
-        assert {c for c, _p in refusals(tree)} == expected_refusals(kind, form)
+        assert refusals_as_expected(kind, form, tree)
         got = warnings(tree)
         assert [p for p, _m in got] == [path], got
         message = got[0][1]
@@ -324,7 +354,7 @@ def test_c1a_celsius_as_kelvin_beside_300_k_warns_once_naming_each_low_element(s
 def test_c1b_the_same_list_in_mk_warns_the_same(slot, kind, build, form):
     numbers = CELSIUS[form]
     tree, path, _scalar = build(written(form, numbers, "mK"), "300 K", "300 K", False)
-    assert {c for c, _p in refusals(tree)} == expected_refusals(kind, form)
+    assert refusals_as_expected(kind, form, tree)
     got = warnings(tree)
     assert [p for p, _m in got] == [path], got
     for name in named(form, numbers):
