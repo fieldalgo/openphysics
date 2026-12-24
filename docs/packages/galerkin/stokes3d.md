@@ -65,6 +65,9 @@ Refusals:
 - a tetrahedron whose four vertices all carry a fully prescribed velocity, a local loss of inf-sup stability
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary ([what counts as zero](stokes.md#inputs));
+- velocity conditions that leave the fluid a uniform velocity or a rotation, which have no viscous stress (no held
+  velocity at all, or symmetry planes in one or two directions only). Until 2026-12-24 the direct solve returned an
+  arbitrary velocity there, up to `1e15 m/s`; hold the missing components on a wall, an inflow or a symmetry plane;
 - more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
 - a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms, or whose velocity is
   uncertain by more than `1e-4` of the largest speed. The solve does not depend on the units. A thin part joined to a thick one

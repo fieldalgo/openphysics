@@ -117,6 +117,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, t
     problem = _ns_common.NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction,
                                       body_force_density, _flow_coordinates.is_axisymmetric(coordinate_system))
     problem.keep_factors = True
+    problem.refuse_free_motion()
     n_u = 2 * problem.n2
     fixed = np.concatenate([problem.fixed, problem.fixed + problem.n2, problem.axis_radial])     # axis: u_r = 0
     free = np.setdiff1d(np.arange(n_u), fixed)
