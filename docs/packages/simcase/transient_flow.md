@@ -154,16 +154,17 @@ The engine fields they use are validated in `tests/galerkin/test_transient_navie
 | C3 (slow): the example's time order by self-convergence, 25 to 200 steps | last two orders ≥ 1.8 | 2.06, 2.05 |
 | C4: the 2D example, the 3D example (slow) and three table cases (a body force, a traction, a prescribed velocity held after its table ends) against hand-written engine calls on the test's own mesh | identical bytes, else within 1e-12 | pass; the held velocity is exactly the table's last value after it ends |
 | C5, mass: both examples | `mass_balance_residual` ≤ 1e-10 at every instant | 4.3e-16 (2D), 2.5e-16 (3D) |
-| C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature | ≤ 1e-10 of the largest term | **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D) |
+| C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature | ≤ 1e-10 of the largest term | 9.95e-11 (2D), 9.03e-11 (3D); at first 1.91e-10 and 3.16e-10 (see below) |
 | P: a `results.derived` probe of `velocity` against the P2 interpolation of the saved field | 1e-12 | pass |
 | R: refusals (axisymmetric, a free component, a table as the initial velocity, too many instants, the size estimate, a non-uniform grid, unknown keys, wrong units, refused keys, the wrong dimension, a missing component, a steady study) | each with its code | pass |
 | Inlet flow (2026-12-23, `tests/simcase/test_transient_flow_prescribed_flow.py`): a 1 mm channel and a 1 × 1 mm duct, a constant and a table that turns the flow round, walls first and inlet first | flow rate = prescribed within 1e-12 of its largest at every step; with the inlet first the same bytes as before | met; before, with the walls first, 95.8 % (channel, 0.25 mm) and 79.2 % (duct, 0.5 mm) of it |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
 
-The momentum imbalance of C5 follows the engine's final Newton residual of each step (in 2D the logarithms
-correlate at 0.99). The momentum rows are solved to the engine's stopping residual of 1e-10 of each row's terms,
-and the gate compares their sum over all rows with the largest integrated term, so it was set at the solver's own
-stopping level. The registered formula also wrote the wall force with a plus sign; the force on the fluid is
+**The momentum balance of C5 missed its bound at first and holds it now** (2026-12-24, with OpenBLAS's Haswell and SkylakeX
+kernels). The imbalance followed the engine's final Newton residual of each step (in 2D the logarithms correlated at 0.99):
+the engine bounded each row, and the gate adds the rows up. The engine now takes one Newton solve more in a step that leaves
+the [balance of the whole fluid](../galerkin/transient_navier_stokes.md#balance-of-the-whole-fluid-in-a-step) open. Steps within
+1e-10 are left as they are, so the largest imbalance stays just below the bound, which is the registered one. The registered formula also wrote the wall force with a plus sign; the force on the fluid is
 minus the wall force, and the check uses that sign with the bound unchanged.
 
 The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow. A document can write it

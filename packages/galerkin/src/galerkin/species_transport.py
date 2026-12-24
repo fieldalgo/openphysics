@@ -86,6 +86,9 @@ __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitia
            "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT",
            "MAX_STEP_SHARE", "LoadResolutionWarning"]
 
+#: a converged steady solve whose balance of a species is open by more than this share of its largest term takes one Newton
+#: step more: Newton's stop bounds each row, and the balance adds the rows up
+BALANCE = 1e-10
 #: a solved concentration below -this share of its own species' largest |c| in the result warns
 #: (``NegativeConcentrationWarning``); a deficit within round-off of the largest |c| of any species does not
 NEGATIVE_CONCENTRATION_TOLERANCE = 1e-3
@@ -1064,7 +1067,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     return _solve(problem, time=time, time_stepping=time_stepping, relative_tolerance=relative_tolerance,
                   concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                   state=_state, transient_result=TransientSpeciesTransportResult, levels=undetermined_levels,
-                  stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT, refinements=refinements, step=_step)
+                  stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT, refinements=refinements, step=_step,
+                  balance_limit=BALANCE)
 
 
 def _step(*args, **given):

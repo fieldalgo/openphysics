@@ -1011,9 +1011,45 @@ class _Unprobed:
         pass
 
 
+def balanced(problem, c, iterations, rel, stage, judged, limit):
+    """``(c, iterations, rel, stage, judged)`` of a steady solve that meets the residual and ``judged`` (``_Unbalanced``), after one
+    Newton step more where the closure of a species is above ``limit`` of its largest balance term. The step is kept if it meets both
+    too and closes the balance better."""
+    def open_share(c, J, balance):
+        worst = 0.0
+        for (rows, scale), name in zip(_species_scales(problem, J, c, np.zeros_like(c)), problem.names):
+            t = balance[name]
+            largest = max([abs(v) for v in (*t["diffusive_inflow"].values(), t["assembled_advection"], t["production"],
+                                            t["source"])], default=0.0)
+            if abs(t["closure"]) > np.finfo(float).eps*len(rows)*scale:          # else the rounding of the sum
+                worst = max(worst, abs(t["closure"])/max(largest, np.finfo(float).tiny))
+        return worst
+    if judged.least > STEADY_UNBALANCED or iterations >= NEWTON_MAX_ITERATIONS:
+        return c, iterations, rel, stage, judged
+    free, further, again = problem.free, c.copy(), Stage(problem, 0.0)
+    G, J = again(c, True)
+    now = open_share(c, J, judged.balance)
+    if now <= limit:
+        return c, iterations, rel, stage, judged
+    try:
+        further[free] -= problem.factor(J[free][:, free].tocsc()).solve(G[free])
+        G, J = again(further, True)
+        zero = np.zeros_like(c)
+        zero[problem.fixed] = problem.fixed_values[problem.fixed]
+        rel2 = _relative(_species_scales(problem, J, further, again(zero, False, frozen=True)[0]), G)
+        judged2 = _Unbalanced(problem, again)
+        judged2(further, G, J)
+        if (rel2 <= getattr(problem, "newton_tolerance", NEWTON_TOLERANCE) and judged2.least <= STEADY_UNBALANCED
+                and open_share(further, J, judged2.balance) < now):
+            return further, iterations + 1, rel2, again, judged2
+    except RuntimeError:                                            # the state at hand has converged
+        pass
+    return c, iterations + 1, rel, stage, judged
+
+
 def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
           state, transient_result, levels, stacklevel, closure_limit=STEADY_CLOSURE_LIMIT, refinements=None,
-          step=None):
+          step=None, balance_limit=None):
     """The steady solve or the time loop of an engine's public solve, from its checked problem.
 
     ``state(problem, c, balance, iterations, relative, pe, time)`` makes one state result at ``time`` (s), ``transient_result`` is the
@@ -1022,7 +1058,9 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     the engine's own ``STEADY_CLOSURE_LIMIT``, read when it calls (a change of the engine's public constant then
     takes effect, as it did before the move; review, 2026-12-23), ``refinements`` the engine's ``Refinements``
     (``None``: the loop as the 3D engine registered it) and ``step`` the step function (``tr_bdf2_step`` by
-    default; the 2D engine passes its own name for it, looked up when a step is taken)."""
+    default; the 2D engine passes its own name for it, looked up when a step is taken). With a ``balance_limit`` a
+    steady solve under ``balanced_steady`` whose balance is still open by more than that share takes one Newton step
+    more (``balanced``)."""
     stacklevel += 1
     extra = refinements
     step = tr_bdf2_step if step is None else step
@@ -1064,6 +1102,8 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                 iterations += 0 if c2 is None else iterations2
                 if c2 is not None and _negativity(problem, c2) < _negativity(problem, c):
                     c, rel, stage, judged = c2, rel2, again, judged2
+        if judging and balance_limit is not None:
+            c, iterations, rel, stage, judged = balanced(problem, c, iterations, rel, stage, judged, balance_limit)
         if judging:
             # what rounding leaves of a problem at rest or at equilibrium, whose terms are all near 0, is no defect
             balance, floor, allowed = judged.balance, 0.0, 64 * judged.noise
