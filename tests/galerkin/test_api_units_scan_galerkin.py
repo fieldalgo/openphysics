@@ -3891,7 +3891,8 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("gal
          "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
          "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
-         "second_order_frame": ("galerkin._frame_second_order", "second_order")}
+         "second_order_frame": ("galerkin._frame_second_order", "second_order"),
+         "patch_elements": ("galerkin._contact_patch", "patch_elements")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}

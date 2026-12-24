@@ -108,8 +108,32 @@ slave face, …) → `E-CONTRACT` there; a result that is not finite → `E-DOMA
 
 **A contact that the mesh misses.** When a pair carries no force although the load presses its surfaces into each other between the
 slave nodes, the run is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force give the warning
-**`W-CONTACT-MISSED`** there, as do a contact found only in part and surfaces that do not face each other, and a patch of fewer than 3 slave nodes across **`W-CONTACT-COARSE`**. Give both contact boundaries a smaller element size ([limits](../galerkin/contact3d.md#limits)).
-`simcase run --strict` exits 3 on both unless `physics.<name>.accept` names the code with a reason.
+**`W-CONTACT-MISSED`** there, as do a contact found only in part and surfaces that do not face each other, and a patch of too few elements **`W-CONTACT-COARSE`** or **`W-CONTACT-PRESSURE`** ([below](#elements-across-the-contact)). Give both contact boundaries a smaller element size ([limits](../galerkin/contact3d.md#limits)).
+`simcase run --strict` exits 3 on all three unless `physics.<name>.accept` names the code with a reason.
+
+### Elements across the contact
+
+`elements_to_edge` in the summary of each pair counts the elements from the middle of its contact patch to its edge (`null` without
+contact, and for a patch that covers its whole slave face). A rigid sphere on a deep block gave, for Poisson's ratios up to 0.35:
+
+| Elements to the edge | Force | Largest pressure, against Hertz | Said |
+|---:|---:|---:|---|
+| 1 | 10 to 50 % too high | 0.9 to 3.1 times | `W-CONTACT-COARSE` |
+| 2 | 6 to 11 % too high | 1.4 to 2.3 times | `W-CONTACT-COARSE` |
+| 3 | 2 to 5 % too high | 1.3 to 1.6 times | `W-CONTACT-PRESSURE` |
+| 4 | 2 % too high | 1.2 to 1.4 times | `W-CONTACT-PRESSURE` |
+| 6 | 1 % | 1.1 to 1.2 times | nothing |
+
+At Poisson's ratios of 0.45 and 0.49 linear tetrahedra are too stiff as well: with 3.5 elements the force was still 4 to 12 % too high
+and the largest pressure 1.7 to 2.4 times Hertz's.
+
+- **`W-CONTACT-COARSE`**: fewer than 3 elements to the edge, or a patch of fewer than 3 slave nodes across. The force can be wrong too.
+- **`W-CONTACT-PRESSURE`**: the force is within about 5 % (but see 0.45 and 0.49 above) and the largest pressure is not right: 3 to 6 elements to the edge, or a largest pressure more
+  than 12 % above the average around its node, because the pressures of neighbouring nodes alternate (a Poisson's ratio near 0.5).
+  Accept this code when only the force, the approach or the contact area is used.
+
+**The example has 2.8 elements to the edge.** Its force is about 10 % above that of a fine mesh and its largest pressure is 1.8 times
+Hertz's: do not read the largest pressure from it. It shows how to write the document, and its `accept` says so.
 
 ## Coulomb friction
 
