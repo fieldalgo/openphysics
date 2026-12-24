@@ -97,7 +97,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(doc.kind==='assembly')return renderAssembly(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
   if(doc.version>=5&&ops)return render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal);
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
-  stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
+  stopPull?.();pullContext=null;mesh.documentChanged(doc);mesh.observe(reply);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   const sketch=doc.commands.find(c=>c.op==='sketch'),extrude=doc.commands.find(c=>c.op==='extrude');
@@ -207,7 +207,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  // ---- version 13: an assembly: its instances and constraints, the placed bodies, per-instance physics --
  function renderAssembly(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
-  stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
+  stopPull?.();pullContext=null;mesh.documentChanged(doc);mesh.observe(reply);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   // the instance tree, placements and constraints; the face tables of the last reply feed the solve
@@ -264,7 +264,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  // ---- version 5: the feature tree, the sketcher and the 3D view with face picks and drags ----------
  function render5(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking,refusal){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
-  stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
+  stopPull?.();pullContext=null;mesh.documentChanged(doc);mesh.observe(reply);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   if(sketching.open&&!doc.commands.some(c=>c.op==='sketch'&&c.id===sketching.open))Object.assign(sketching,{open:null,pending:[],selected:null});
