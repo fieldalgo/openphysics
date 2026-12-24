@@ -1048,9 +1048,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # simcase.engine_warnings: 188 and 101 until then.
     # W-MESH-SLIVERS (slivers next to cylinder sides with aligned rings): 208 and 119 until then.
     # W-CRACK-GRID of the edge crack of mechanics.elasticity2d (a grid too coarse for its K_I): 210 and 121 until then.
-    assert len(codes) == 211
+    # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 211 and 122 until then.
+    assert len(codes) == 212
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 122
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 123
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
