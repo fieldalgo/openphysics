@@ -20,7 +20,7 @@ import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
-import {changedPrep,failedGroupsDetails,mountPrepEditor,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
+import {changedPrep,failedGroupsDetails,keptGroupsNote,mountPrepEditor,oneStepKeep,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
 const changedPrepCommand=p=>changedPrep(p?.base,p?.doc);
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
@@ -296,11 +296,18 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 8 (cad_document_v8.md section 10): a candidate is previewed by its replay, and nothing is
   // recorded until Apply, which records the same candidate through the one edit path
   if(shapeState.preview&&shapeState.preview.base!==doc)shapeState.preview=null;
-  const showPreview=(candidate,label)=>{
-   const shown={base:doc,doc:candidate,label};shapeState.preview=shown;ctx.render();
+  // a defeature to preview with another keep list, as an add or as an edit of the one in the base; null if refused
+  const withKeep=(base,c,keep)=>{if(!c||!ops)return null;
+   try{return base.commands.some(y=>y.id===c.id)?ops.editFeature(base,c.id,{keep}):ops.addFeature(base,{...c,keep});}catch(e){return null;}};
+  const showPreview=(candidate,label,kept=null)=>{
+   const shown={base:doc,doc:candidate,label,kept};shapeState.preview=shown;ctx.render();
    previewCandidate(ctx.request,candidate,{current:()=>shapeState.preview===shown}).then(out=>{
     if(out.status==='stale')return;
     if(out.status==='shown')shown.reply=out.reply;else shown.refusal={code:out.code,params:out.params,path:out.path,refused:out.refused};
+    // version 16 section 5.2, in one step: a defeature refused only for groups the kernel cannot remove, all of them
+    // keepable, is previewed again at once with them kept (once; a second refusal is shown with its button)
+    if(!kept&&shown.refusal){const one=oneStepKeep(shown),next=one&&withKeep(shown.base,changedPrepCommand(shown),one.keep);
+     if(next){showPreview(next,label,one.rows);return;}}
     ctx.render();
    });
   };
@@ -355,9 +362,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     // version 16 sections 5 and 6: a clean-up or region feature shows its measures, groups or report, and a large change
     // waits for the user's confirmation before Apply
     // the defeature this preview adds or changes, previewed again with another keep list (as an add or as an edit)
-    const keepFailed=keep=>{const c=changedPrepCommand(preview);if(!c||!ops)return;let next;
-     try{next=preview.base.commands.some(y=>y.id===c.id)?ops.editFeature(preview.base,c.id,{keep}):ops.addFeature(preview.base,{...c,keep});}catch(e){return;}
-     showPreview(next,preview.label);};
+    const keepFailed=keep=>{const next=withKeep(preview.base,changedPrepCommand(preview),keep);if(next)showPreview(next,preview.label,[]);};
     const prep=prepPreviewDetails(preview,reply,word,{
      onKeep:keepFailed,
      onConfirm:checked=>{preview.confirmed=checked;ctx.render();}});
@@ -366,7 +371,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
     if(prep.node)host.insertBefore(prep.node,canvas);
     // version 16 section 5.2: a defeature the kernel refused for some groups offers to keep them and preview again
-    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed});
+    const failed=failedGroupsDetails(preview,word,{onKeep:keepFailed})??keptGroupsNote(preview,word);
     if(failed)host.insertBefore(failed,canvas);
    }
    // version 8: while a preview is shown, the measures are the preview's
