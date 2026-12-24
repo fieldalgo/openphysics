@@ -92,7 +92,7 @@ mesh.element_size."
 `maximum_von_mises_stress`, `maximum_von_mises_stress_by_region`, `reaction_force_by_support`
 (`{지지: {"unit": "N", "values": [[Fx, Fy, Fz], …]}}`, 시각마다 [정적 규칙](mechanics_thermoelastic3d.md#지지별-반력)),
 `reaction_force`, `maximum_residual_force`, 모든 시각의 최댓값인 `rounding`이 있고, `peak_von_mises_stress`(값, 시각, 사면체, 영역, 중심),
-`stress_free_temperature`, `supports`, `mechanical_reaction_sign`이 있습니다.
+`stress_free_temperature`, `supports`, `mechanical_reaction_sign`이 있습니다. 고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
 
 ## 검증
 

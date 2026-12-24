@@ -194,7 +194,7 @@ meet". 한 경계를 `supports`와 `prescribed_displacement`에 함께 적으면
 사면체별 값은 galerkin의 값입니다: 선형 사면체에서는 상수, 10절점 사면체에서는 네 점의 평균. 요약에는
 `load_factors`, `maximum_equivalent_plastic_strain`, `yielded_tetrahedra`, 끝의 `reaction_force_by_support`(지지와
 지정 변위 이름; 이름이 절점을 나누면 `mechanics.thermoelastic3d`처럼 일관 경계 견인력으로 나눔), `steps`(수렴한
-하중계수마다 값, Newton 갱신 수, 가장 큰 등가 소성 변형률, 이름별 반력)가 더해집니다.
+하중계수마다 값, Newton 갱신 수, 가장 큰 등가 소성 변형률, 이름별 반력)가 더해집니다. 고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
 
 예제: 절점 129개, 사면체 384개, 하중계수마다 Newton 갱신 한두 번, 0.15 s(스레드 하나). `right`의 반력은 첫
 하중계수에서 25.0 kN(정확히 σ_y A)이고 모든 사면체가 항복하며, 끝의 등가 소성 변형률은 0.01152입니다.
