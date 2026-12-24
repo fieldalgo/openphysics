@@ -9,7 +9,7 @@
         "length_unit": "mm",
         "depth": null,
         "domain": {
-          "xmin": 0,
+          "xmin": -6,
           "xmax": 60,
           "ymin": -1,
           "ymax": 2
@@ -26,6 +26,15 @@
             "w": 60,
             "h": 1,
             "material": "steel"
+          },
+          {
+            "name": "before",
+            "type": "rect",
+            "x": -6,
+            "y": -1,
+            "w": 6,
+            "h": 1,
+            "material": null
           }
         ]
       }
