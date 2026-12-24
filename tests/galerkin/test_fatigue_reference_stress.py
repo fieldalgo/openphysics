@@ -29,6 +29,45 @@ def test_the_range_of_a_proportional_stress_is_whole(name, mean):
         assert amplitude(reference_stress(stress=stress, measure=measure)) == pytest.approx(1e8 * scale, rel=1e-12, abs=1e-6)
 
 
+@pytest.mark.parametrize("side", [-2.0, -1.2, 0.5, 2.0])
+@pytest.mark.parametrize("mean", [0.0, 0.4])
+def test_a_constant_stress_across_the_swinging_one_hides_nothing(side, mean):
+    """A stress of amplitude 1 along one axis and a constant one across it: the whole amplitude, and the mean of the plane."""
+    stress = 9e7 * ((mean + F)[:, None, None] * np.diag([1.0, 0, 0]) + np.diag([0, side, 0]))
+    stress = TURN @ stress @ TURN.T
+    plane = reference_stress(stress=stress, measure="maximum_principal")
+    assert (plane.max(), plane.min()) == pytest.approx((9e7 * (mean + 1), 9e7 * (mean - 1)), rel=1e-9)
+    along = reference_stress(stress=stress, measure="signed_von_mises")
+    assert amplitude(along) == pytest.approx(9e7, rel=1e-9)
+    assert (along.max() + along.min()) / 2 == pytest.approx(9e7 * (mean - side / 2), rel=1e-9)      # its part along the axis
+
+
+def test_the_sense_is_that_of_the_pull():
+    """Tension counts as positive along one axis and along two; a shear takes its larger side."""
+    for name in ("uniaxial", "biaxial", "shear"):
+        for mean, sign in ((3.0, 1), (-3.0, 1 if name == "shear" else -1)):
+            history = reference_stress(stress=(mean + F)[:, None, None] * STATES[name][0], measure="signed_von_mises")
+            assert np.all(np.sign(history) == sign), (name, mean)
+
+
+def test_the_first_state_need_not_be_one_of_the_two():
+    """A stress that starts off the line between its two extremes: the change is that between the extremes."""
+    start = np.array([[0, 0, 0.5], [0, 0, 0], [0.5, 0, 0]])
+    stress = np.stack([start, np.diag([1.0, 0, 0]), np.diag([-1.0, 0, 0])])
+    for measure in ("maximum_principal", "signed_von_mises"):
+        assert np.ptp(reference_stress(stress=stress, measure=measure)) == pytest.approx(2, rel=1e-12)
+
+
+def test_changes_out_of_step_come_near_the_largest_pair_of_states():
+    rng = np.random.default_rng(5)
+    for _ in range(50):
+        parts = rng.normal(size=(3, 3, 3))
+        stress = sum(np.sin((k + 1) * np.arange(24) / 24 * 2 * np.pi + rng.uniform(0, 6))[:, None, None] * (a + a.T)
+                     for k, a in enumerate(parts)) + 2 * (parts[0] + parts[0].T)
+        pairs = np.abs(np.linalg.eigvalsh(stress[:, None] - stress[None])).max()
+        assert np.ptp(reference_stress(stress=stress, measure="maximum_principal")) >= 0.7 * pairs
+
+
 def test_what_the_measures_miss():
     """Closed forms: reversed tension counted by maximum_principal, reversed shear by signed_von_mises, half the range."""
     law = dict(fatigue_strength_coefficient=9e8, fatigue_strength_exponent=-0.1, periodic=True)
