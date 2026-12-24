@@ -21,10 +21,11 @@ def thermal_stress(inputs, temperature):
     return largest(inputs["youngs_modulus"])*largest(inputs["linear_expansion_coefficient"])*float(change)
 
 
-def too_stiff(mesh, stress, young, poisson, displacement, *, plane=None, scale=0.0) -> list:
+def too_stiff_bodies(mesh, stress, young, poisson, displacement, *, plane=None, scale=0.0) -> list:
     """The connected bodies of ``mesh`` below their limit, the stiffest first (``galerkin.LinearCellStiffness``).
 
-    scale: a stress of which ``FREE_EXPANSION`` counts as none."""
+    Below ``LEAST_RATIO``, or ``LEAST_RATIO_THERE`` from Poisson's ratio ``NEARLY_INCOMPRESSIBLE`` on. scale: a stress of
+    which ``FREE_EXPANSION`` counts as none."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
     return [b for b in linear_cell_stiffness(mesh, stress=stress, plane=plane, youngs_modulus=young, poisson_ratio=poisson,
@@ -41,8 +42,8 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     from . import _small_strain
     if any(d.code == CODE for d in doc.diagnostics):
         return
-    bodies = too_stiff(mesh, solved.stress, inputs["youngs_modulus"], inputs["poisson_ratio"], solved.displacement,
-                       plane=plane, scale=scale)
+    bodies = too_stiff_bodies(mesh, solved.stress, inputs["youngs_modulus"], inputs["poisson_ratio"], solved.displacement,
+                              plane=plane, scale=scale)
     if not bodies:
         return
     worst = bodies[0]

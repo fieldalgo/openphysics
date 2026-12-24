@@ -829,10 +829,10 @@ def _strain_of(el, temperature, element):
 def stiff_cells(el, solution, temperature, element):
     """The record's optional ``stiff_cells`` of a first-order solve (cad_document_v16.md section 20): the stiffest
     connected part and the estimate of ``galerkin.stress_recovery``, or None when no part is below its limit (the
-    constants of ``simcase._stiff_cells``) or a table gives the modulus."""
+    limits of ``simcase.too_stiff_bodies``) or a table gives the modulus."""
     from types import SimpleNamespace
 
-    from .. import _stiff_cells
+    from simcase import too_stiff_bodies
     if not el.fixed_operator:
         return None
     mesh, bodies = el.mesh, el.s["bodies"]
@@ -840,9 +840,9 @@ def stiff_cells(el, solution, temperature, element):
     scale = 0.0
     if temperature is not None:
         scale = float((np.array([young[mesh.bodies[r]] for r in mesh.regions]) * np.abs(_strain_of(el, temperature, element))).max())
-    found = _stiff_cells.too_stiff(SimpleNamespace(tets=mesh.cells, nodes=mesh.nodes, regions=mesh.regions,
-                                                   region_names=mesh.bodies),
-                                   solution.stress, young, el.nu, solution.displacement, scale=scale)
+    found = too_stiff_bodies(SimpleNamespace(tets=mesh.cells, nodes=mesh.nodes, regions=mesh.regions,
+                                             region_names=mesh.bodies),
+                             solution.stress, young, el.nu, solution.displacement, scale=scale)
     if not found:
         return None
     worst = found[0]
