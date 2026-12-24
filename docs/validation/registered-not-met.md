@@ -3032,13 +3032,17 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [homogenization.md](../packages/simcase/homogenization.md)
 
-- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: an entry more than 5 % off without the warning: at most 5 %, none above 20 %; Measured: first **registered, not met**: 2 of 35, both near 7 % with almost touching circles. The gap's share was then lowered from 0.15 to 0.07; on 160 new 2D documents none of 20, and none of the 19 in 3D
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: an entry more than 5 % off without the warning: at most 5 %, none above 20 %; Measured: first **registered, not met**: 2 of 35, both near 7 % with almost touching circles. The gap's share was then lowered from 0.15 to 0.07, and after an independent review the row was required to reach the next cell; on new 2D documents (153, and 93 with two circles) none of 33. None of the 19 in 3D
   - **Cause:** "both near 7 % with almost touching circles"
   - **Next action:** "The gap's share was then lowered from 0.15 to 0.07"
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "first **registered, not met**: 2 of 35"
-- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: the named element size gives at most 5 % in every one of 40 cells; Measured: **registered, not met**: 3 of the 31 that name a size were 6.2 to 6.4 % off; all three warned again
-  - **Cause:** "3 of the 31 that name a size were 6.2 to 6.4 % off"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: the stated size of the error is within 0.5 to 2 times the true one in at least 85 %; Measured: **registered, not met** on the last documents: 15 of 18 where no gap is named (83.3 %), the three misses with a `poisson_ratio` of 0.499, where the error is up to five times the stated one. 87.5 % on each of the two earlier sets. Where the message names a gap it can be far too small
+  - **Cause:** "the three misses with a `poisson_ratio` of 0.499, where the error is up to five times the stated one"
   - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the stated size of the error is within 0.5 to 2 times the true one in at least 85 %"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: the named element size gives at most 5 % in every one of 40 cells; Measured: **registered, not met**: at first 3 of 31, 6.2 to 6.4 % off. The size is now smaller (it aims at 1.5 %, not 2.5); on 29 new cells 22 were within 5 %, and 7, all with a `poisson_ratio` of 0.45 or more, 5.2 to 31 % off. All of those warned again
+  - **Cause:** "7, all with a `poisson_ratio` of 0.45 or more, 5.2 to 31 % off"
+  - **Next action:** "The size is now smaller (it aims at 1.5 %, not 2.5)"
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the named element size gives at most 5 % in every one of 40 cells"
 - **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: at most 5 % more solve time; Measured: **registered, not met** in 2D conductivity: 0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes); 2.7 % in 2D stiffness (78,000 nodes). Not measured in 3D
   - **Cause:** "0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes)"
