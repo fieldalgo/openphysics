@@ -230,14 +230,16 @@ decides it. The ratio criterion has no rounding floor, and none is added here.
   is not monotone, and P1 SUPG loses an order where the solution has curvature at cell Péclet numbers above 1
   (V2a, V2c-2, V2c-4).
 - **P2 SUPG overshoots in flat cells at a temperature step across a stream along their long side.** In a heated
-  channel (inlet 300 K, walls 310 K, Poiseuille flow along the cells, wall cells of aspect 1:50 to 1:2000) it rises
-  28 to 58 % of the range above 310 K at the inlet corner; at 1:20 it does not. The SUPG parameter takes the streamline
-  length, which in such cells is far larger than their height. The resolution warning (2) reports it every time; its
-  advice to use quadratic elements does not apply here: use `element_order=1` (310.00 K in all these cases),
-  `stabilization="none"` with P2 (also 310.00 K), or wall cells of aspect 1:20 or less. Two changes of the parameter
-  were tried and not adopted (2026-12-24): each removed this overshoot but lost accuracy elsewhere, on isotropic
-  cells or in outflow layers on cells long along the flow. Flow across or oblique to flat cells and 3D were not
-  measured.
+  channel (inlet 300 K, walls 310 K, Poiseuille flow along the cells) it rises above 310 K at the inlet corner by 28 to
+  58 % of the range with wall cells of aspect 1:50 to 1:2000 in 2D, and by 67 % at 1:100 in 3D; at 1:20 it does not.
+  The SUPG parameter takes the streamline length, far larger than such a cell's height. The resolution warning (2)
+  then says that the extreme lies in a cell more than 20 times longer along the flow than its height and advises
+  `element_order=1`, `stabilization="none"` or cells of aspect 1:20 or less, not quadratic elements. P1 stays at
+  310.00 K in all these cases; P2 without stabilization at 310.00 K in 2D and 310.79 K (7.9 %) at 1:100 in 3D. With
+  the stream oblique to flat cells (1:50, 5° to 90°) a step at the inlet is missed by 4 to 17 % of the range with P1
+  and P2, stabilized or not (crosswind spreading, the usual advice); the warning reports it. Two changes of the SUPG
+  parameter were tried and not adopted (2026-12-24): each removed the overshoot but lost accuracy elsewhere, on
+  isotropic cells or in outflow layers on cells long along the flow.
 - P1 SUPG with an outlet flux condition loses the order at the outlet (A1 and its post hoc check). P1 SUPG is
   nodally exact for a 1D layer only away from insulated edges parallel to the flow (C1).
 - `solve_navier_stokes`'s do-nothing outlet does not admit developed channel flow. The flow deviates within about
