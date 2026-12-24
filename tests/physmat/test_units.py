@@ -1001,12 +1001,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-LAYER-CLIPPED (a 3d component of one layers feature whose domain cuts a layer or leaves it out): 145 and 28
     # until then.
     # W-WAVELENGTH-MESH of em.driven3d (elements too long for the wavelength): 188 and 100 until then.
-    # W-FRAME-SUBDIVISION of the frame documents (too few parts for the modes asked for): 187 and 100 until then.
-    # W-FRAME-SUBDIVISION and W-FRAME-LARGE-DISPLACEMENT of the frame documents (too few parts for the modes asked
-    # for; a linear answer the deformed frame changes): 187 and 100 until then.
     # W-FRAME-SUBDIVISION, W-FRAME-LARGE-DISPLACEMENT and W-NODE-ON-MEMBER of the frame documents (too few parts for
-    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 187 and
-    # 100 until then.
+    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 189 and
+    # 101 until then.
     assert len(codes) == 192
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 104
