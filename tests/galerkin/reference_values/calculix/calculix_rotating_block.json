@@ -40,10 +40,10 @@
  ],
  "generator": {
   "path": "tests/galerkin/reference_values/calculix/generate_rotating_block.py",
-  "sha256": "fb059b6b4430039207234dbd8898351ce59139b587e5d3d04d459b5741a2c88c",
+  "sha256": "3d3b3cc77fb6fe1760864274ddd4101d0bc65138945ecb2bd407cc95b63879da",
   "command": "python generate_rotating_block.py OUTPUT.json --product-commit SHA",
-  "product_commit": "de0a20f89f1772358a4859d30051d3e29d1bc5f6",
-  "clean": true
+  "product_commit": "f09397885f96cf8b4f9a35d563cf0a332d7147f1",
+  "clean": false
  },
  "generated_utc": "2026-12-23T05:41:57Z",
  "environment": {
@@ -4717,5 +4717,16 @@
   "cost.peak_rss_mb": "not measured; source: generator",
   "cost.threads": "left at the default and not logged; source: generator"
  },
- "regeneration": []
+ "regeneration": [
+  {
+   "date": "2026-12-24",
+   "mode": "restamp",
+   "reason": "re-pin after a generator edit; the recorded command regenerated identical values in 17 s; uncommitted tracked changes at product_commit: tests/galerkin/reference_values/calculix/generate_rotating_block.py, tests/galerkin/reference_values/calculix/generate_rotating_block_nlgeom.py (CalculiX is held to one thread inside the generator, because 2.21 on several threads does not repeat itself on these decks; the stored values are those of one thread) (generator sha256 fb059b6b4430039207234dbd8898351ce59139b587e5d3d04d459b5741a2c88c -> 3d3b3cc77fb6fe1760864274ddd4101d0bc65138945ecb2bd407cc95b63879da; generator clean true -> false; generator product_commit \"de0a20f89f1772358a4859d30051d3e29d1bc5f6\" -> \"f09397885f96cf8b4f9a35d563cf0a332d7147f1\")",
+   "previous_content_sha256": "1ef65f3566c0371b673b202498e64836765fbcbbced1654a28862ff7488e9596",
+   "content_sha256": "1ef65f3566c0371b673b202498e64836765fbcbbced1654a28862ff7488e9596",
+   "tool_version": "calculix-ccx 2.21",
+   "review": "every stored array recomputed on one thread and compared bit for bit by tools/repin_reference.py",
+   "approval": "the coordinator of this work, 2026-12-24, for equal values only"
+  }
+ ]
 }

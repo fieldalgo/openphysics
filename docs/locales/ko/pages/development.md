@@ -472,11 +472,6 @@ gh workflow run validate.yml --ref <branch>
 파일은 통째로 남고 모든 로그 끝에 이름이 나옵니다(`kept whole, … min`). 12분 이상 걸리는 파일에 아무도 살펴보지 않은 공유가
 있으면 시험이 실패합니다.
 
-**같은 풀이를 쓰는 파일은 한 프로세스에서 돕니다.** 어떤 파일들은 같은 경우를 풀고, 엔진은 그 풀이를 프로세스 안에 지켜 둡니다.
-원과 비교하는 세 파일은 같은 다각형의 모서리 조화 조립을 쓰며, 한 프로세스가 돌리면 첫 파일이 627초, 나머지가 21초씩입니다
-(로컬, 2026-12-24). `split_files.json`이나 변경의 조각에 있는 `same_process`가 그런 묶음과 이유를 적습니다. 묶음은 모두의 시간을
-가진 파일 하나처럼 배정합니다. 나뉘는 파일과 3 GB 이상이 필요한 파일은 대신 자기 규칙을 따릅니다.
-
 **부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 소스, CAD, 설치 부분마다
 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`, `tools/run_installed_tests.py --processes 2`).
 러너의 메모리는 16 GB이고 어떤 파일은 그 대부분을 씁니다. 그래서 한 러너의 시험을 세 몫으로 나눕니다. 첫 몫이 혼자 돌고,
@@ -541,6 +536,15 @@ python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```bash
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
+
+목록의 시험은 `main`에서만 돕니다. 그래서 그 시험과 그 파일 전체의 시간은 `main`의 전체 실행으로 고칩니다. 값이 없거나 절반 넘게
+틀린 것만 바꿉니다.
+
+```bash
+python tools/shards/refresh_from_runs.py --main <main의 run id>
+```
+
+이런 실행을 `--main` 없이 주지 마십시오. 거기서는 같은 파일의 시험들이 함께 쓰는 일을 목록의 시험이 대신합니다.
 
 기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. 조각의 `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
@@ -1323,7 +1327,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는
 `macos-15`(arm64)와 `windows-2022`에서 고정된 SolidCraft 커밋으로
 `tools/studio_cad/build.py`를 실행해 선택 기능인 Studio CAD 작업기를 빌드하고, 그 OS에서 CAD
-시험 일흔다섯 개를 돌립니다. 정상 열 실행과 저장 후 다시 열기(4단계 `H2`·`B4`), 정상 줄 열
+시험 221개를 돌립니다. 그 가운데는 정상 열 실행과 저장 후 다시 열기(4단계 `H2`·`B4`), 정상 줄 열
 실행(6a단계 `EJ2`), 탄성·열탄성 실행(6b단계 `EL1`·`TE2`), STEP 왕복과 문서 저장(5a단계
 `R2`·`V2`), 전기 훑기와 MSH 내보내기(6c단계 `SW8`·`EX1`), replay 시간 사례 `X3t`(NIST CTC-05를 h 8 mm로 메시용 replay해 절대 16.75 s 안,
 7c단계)와 `LM5`(F = 400 모델), 7c단계 접촉 사례
@@ -1331,7 +1335,9 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 `TR1`·`TR3a`·`TR6`·`TR7`·`TR8`(보간, 보존 투영, 한도 안에서 원천 메시 밖에 있는 절점, `CAD_TRANSFER` 거부, 버전 14
 기록과 비트 단위로 같음), `test_studio_cad_broken_files.py`의 깨진 STEP·IGES 파일 172개(시험 4개, Linux에서
 기록한 답과 비교), 가져오기의 단위와 크기 시험(`test_studio_cad_step_units.py` 18개,
-`test_studio_cad_import_extent.py` 5개), 그리고 `studio_cad_worker_v8.cjs`입니다. 사례가 건너뛰어지거나 없으면 작업이
+`test_studio_cad_import_extent.py` 5개), CAD 실행과 취소(`test_studio_cad_runs.py` 32개, 메셔와 각 풀이가 바로 끝나고
+다음 실행이 시작됨), 크기를 준 면까지의 가지치기한 거리(`test_studio_cad_near.py` 16개, 비트 단위 비교), 실행의
+`stiff_cells`(`test_studio_cad_stiff_cells.py` 7개), 그리고 `studio_cad_worker_v8.cjs`가 있습니다. 사례가 건너뛰어지거나 없으면 작업이
 실패합니다. 수동 실행과, 작업기·Studio 서버·meshloom·CAD 사례를 바꾸는 `main` 푸시에서
 돕니다. 카나리처럼 필수 `tests` 검사에 들어가지 **않고** 동시성 그룹도 없어 main 검증
 대기열은 그대로입니다. `validate.yml`은 여전히 Ubuntu에서만 작업기를 빌드하고 CAD 사례를
@@ -1382,7 +1388,9 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
   pull request에서는 Haswell job이 빠른 시험을 4분쯤 더 돌립니다. `tools/shards/kernel_tests.py`가
   바뀐 시험 파일을 먼저, 그다음 바뀐 모듈과 이름이 맞거나 그것을 import하는 파일을 빨리 끝나는
-  것부터 고릅니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
+  것부터 고릅니다. 새 시험 파일은 시간표에 없어서 고를 때 짐작한 것보다 오래 걸릴 수 있습니다. 그래서 7분이
+  지나면 거기서는 시험을 새로 시작하지 않습니다(`--stop-after`). 남긴 파일은 로그가 알려 주며, 소스 조각들이
+  모두 돌립니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
   받았으므로 시험이 어느 쪽을 만나는지는 우연입니다.
   고정한 numpy에 수정된 OpenBLAS가 들어오면 L2 설정을 지웁니다
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). 로컬 재현:

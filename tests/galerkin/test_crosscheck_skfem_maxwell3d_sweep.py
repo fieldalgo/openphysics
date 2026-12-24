@@ -10,6 +10,7 @@ The sweep runs on 401 frequencies and is evaluated at the stored ones.
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from coax_meshes3d import coax, tem_mode
 from reference_loader import load_reference
@@ -59,3 +60,28 @@ def test_coax_section_sweep_against_stored_scikit_fem():
         assert sweep.converged
         assert reduced <= limits["S_absolute_reduced_model"]
         assert direct <= limits["S_absolute_direct"]
+
+
+@pytest.mark.parametrize("steps", [1, 2])
+def test_the_sweep_converges_with_refined_snapshots(steps, monkeypatch):
+    """The matrix of this coax is 1.3e5 times its loads. What orthogonalization left of a snapshot was dropped below
+    1e-10 of the snapshot's norm, came back as a residual of 1.2e-8, and the sweep stopped above its 1e-8."""
+    from galerkin import maxwell3d
+    mesh, tri, layer = coax(A, B, LENGTH, 2, 16, 60, regions=_section)
+    factor = maxwell3d._factor
+
+    class Refined:
+        def __init__(self, matrix, lu):
+            self.matrix, self.lu = matrix, lu
+
+        def solve(self, b):
+            x = self.lu.solve(b)
+            for _ in range(steps):
+                x = x + self.lu.solve(b - self.matrix @ x)
+            return x
+    monkeypatch.setattr(maxwell3d, "_factor", lambda system, free, placed: Refined(
+        system.tocsr()[free][:, free], factor(system, free, placed)))
+    sweep = maxwell3d.sweep_scattering_3d(
+        mesh, frequency=np.linspace(0.5e9, 20e9, 401), relative_permittivity={"air": 1.0, "section": 10.0},
+        port_faces=["near", "far"], modes=[tem_mode(mesh, tri, layer, 0, A), tem_mode(mesh, tri, layer, 60, A)])
+    assert sweep.converged and len(sweep.sample_frequency) <= 7

@@ -165,18 +165,37 @@ def test_a_named_transient_heat_study_loads_at_its_end_time(native):
     assert values["structure"]["load_time_s"] == 2.0 and len(values["heat"]["times_s"]) == 5
 
 
-def test_a_separated_pair_moved_rigidly_is_refused_for_its_rounding(native):
+def test_a_separated_pair_moved_rigidly_is_corrected_to_the_rigid_motion(native):
+    """body7, separated from body3, is pushed by its end face: the exact solution moves it rigidly by (0, 0, -push)
+    and leaves body3 at rest, with no stress and no work. The first solution's rounding (stress about 1e-7 Pa) has
+    no work scale to be measured against, so its work check fails; the run is then corrected once
+    (cad_document_v16.md section 15.5), which gives that rigid motion, and passes. The answer itself is checked: every
+    node of body7 moved by the prescribed motion and every node of body3 at rest within 1e-12 of the push, stress
+    below 1e-6 Pa (the push's elastic scale E push / L is 2e7 Pa) and both works below 1e-15 J."""
+    import base64
     bodies = [dict(body="body3", material="mat90"), dict(body="body7", material="mat90")]
-    push = 0.001
+    push = 0.001                                                                  # mm, the document's unit
     conditions = [dict(id="bc87", kind="fixed", faces=[START]),
                   dict(id="bc88", kind="displacement", dx=0, dy=0, dz=-push, faces=[UPPER_END])]
     doc = document(conditions, dict(kind="structural"), fixture="stacked_bond", bodies=bodies,
                    interfaces=[dict(bodies=["body3", "body7"], state="separated")])
     reply = run(doc)
-    # The exact solution moves body7 rigidly: no stress and no work, so the work check of section 10 has
-    # no scale and compares rounding with rounding. The contract refuses it until its open item (a
-    # rounding floor) is decided; this asserts the present refusal.
-    assert reply["code"] == "CAD_STRUCTURE" and reply["params"]["reason"] == "balance", reply
+    assert reply["ok"], reply
+    push_m = push / 1000.0
+    record = reply["record"]
+    field, values = record["field"], record["values"]
+    unpack = lambda key, width: np.frombuffer(base64.b64decode(field[key]), "<f8").reshape(-1, width)
+    u = unpack("displacement_m", 3)
+    tets = np.frombuffer(base64.b64decode(field["tetrahedra"]), "<u4").reshape(-1, 4)
+    regions = np.frombuffer(base64.b64decode(field["regions"]), "<u4") if isinstance(field["regions"], str) \
+        else np.asarray(field["regions"])
+    upper = np.unique(tets[regions == field["region_names"].index("body7")])
+    lower = np.unique(tets[regions == field["region_names"].index("body3")])
+    assert not np.intersect1d(upper, lower).size                                  # separated: no shared node
+    assert np.abs(u[upper] - [0.0, 0.0, -push_m]).max() <= 1e-12 * push_m
+    assert np.abs(u[lower]).max() <= 1e-12 * push_m
+    assert np.abs(unpack("von_mises_pa", 1)).max() <= 1e-6
+    assert abs(values["load_work_j"]) <= 1e-15 and abs(values["stress_work_j"]) <= 1e-15
 
 
 def test_a_joule_heat_study_loads_the_structure_and_keeps_its_electric_part(native):

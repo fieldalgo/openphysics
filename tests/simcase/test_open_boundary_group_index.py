@@ -31,7 +31,7 @@ import pytest
 
 import physmat
 import refsol.lossy_slab
-from open_boundary_fixtures import ALL, TOP_BOTTOM, WAVELENGTH, build, group_index_of, scaled, two_at_a_time
+from open_boundary_fixtures import ALL, TOP_BOTTOM, WAVELENGTH, build, scaled
 from simcase import Document, run
 
 
@@ -63,11 +63,12 @@ def test_v11_group_index_of_the_leaky_film():
     dn_reference = slab_dn_dlambda()
     text = build("slab", 1, target=2.85, edges=TOP_BOTTOM, single=True)
     re_errors, im_errors, slope_errors = [], [], []
-    factors = (1, 0.5, 0.25)
-    documents = [{**scaled(text, factor), "results": {"group_index": {"wavelength_step": "1 nm"}}} for factor in factors]
-    levels = two_at_a_time(group_index_of, documents[::-1])[::-1]
-    for factor, d, (ng, n, reasons) in zip(factors, documents, levels):
-        assert reasons == [None]
+    for factor in (1, 0.5, 0.25):
+        d = scaled(text, factor)
+        d["results"] = {"group_index": {"wavelength_step": "1 nm"}}
+        result = solve(d)
+        assert result.group_index_method["reasons"] == [None]
+        ng, n = complex(result.group_index()[0, 0]), complex(result.effective_index[0, 0])
         if factor == 1:
             # V11c: the same computation as a tracked sweep of the three wavelengths
             sweep = copy.deepcopy(d)

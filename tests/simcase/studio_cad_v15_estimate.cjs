@@ -12,7 +12,7 @@ test('a study on two meshes: the size of the largest, then each mesh with its pa
  const a={ok:true,tetrahedra:9200,nodes:2100,memory_mb:230,memory_advice_mb:230,time_s:14,
   meshes:[{parts:['heat'],h_mm:2,tetrahedra:1457,nodes:510},{parts:['structure'],h_mm:1.3,curve_tolerance_mm:0.05,tetrahedra:9200,nodes:2100}],limits};
  const w=R.estimateText(a);
- assert.equal(w.en,'About 9,200 tetrahedra, 2,100 nodes, 230 MB and 14 s (limits 600,000 tetrahedra, 8,192 MB, 900 s). The size is the largest of 2 meshes: heat h 2 mm: about 1,457 tetrahedra and 510 nodes; structure h 1.3 mm, curve tolerance 0.05 mm: about 9,200 tetrahedra and 2,100 nodes.');
+ assert.equal(w.en,'Up to about 9,200 tetrahedra, 2,100 nodes, 230 MB and 14 s (limits 600,000 tetrahedra, 8,192 MB, 900 s). These are upper figures, set so that a run is not refused late; a run usually needs less. The size is the largest of 2 meshes: heat h 2 mm: about 1,457 tetrahedra and 510 nodes; structure h 1.3 mm, curve tolerance 0.05 mm: about 9,200 tetrahedra and 2,100 nodes.');
  assert.match(w.ko,/크기는 메시 2개 가운데 가장 큰 것입니다: 열 h 2 mm: 사면체 약 1,457개, 절점 510개; 구조 h 1\.3 mm, 곡선 허용 오차 0\.05 mm: 사면체 약 9,200개, 절점 2,100개\.$/);
 });
 

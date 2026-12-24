@@ -83,7 +83,7 @@ def scatter(outer, near=RADIUS / 5, far=0.1):
     free = np.flatnonzero(~fixed)
     matrix = system.tocsr()
     rhs = -(matrix[free][:, np.flatnonzero(fixed)] @ x[fixed])
-    x[free] = _factor(matrix, free).solve(rhs)
+    x[free] = _factor(matrix, free, (mesh.nodes[space.edges].mean(axis=1), None)).solve(rhs)
     enclosed = np.linalg.norm(mesh.nodes[mesh.tets].mean(axis=1), axis=1) < HUYGENS
     far_field = far_field_pattern_3d(mesh, x, frequency=FREQUENCY, enclosed=enclosed,
                                      directions=np.concatenate([GRID, [[0.0, 0.0, 1.0]]]))

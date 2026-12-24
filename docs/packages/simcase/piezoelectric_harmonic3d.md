@@ -52,8 +52,9 @@ the material keys on the entry, the heat keys and `plane`.
 **At a resonance.** With a material loss the response at a natural frequency is finite. Without loss it is
 unbounded. The engine refuses a frequency
 where the system is singular; the document reports that refusal as `E-DOMAIN` at `physics.<n>.frequency` with the
-engine's words (`piezoelectric harmonic solve is singular at … Hz (an undamped resonance)`). Near, but not at, a
-resonance the response is large and finite. Compute the resonances with `piezoelectric.modes3d` and keep the
+engine's words (`piezoelectric harmonic solve is singular at … Hz (an undamped resonance)`). Near a
+resonance the response is large and finite, and the engine [corrects it](../galerkin/piezoelectric3d.md#beside-a-resonance) for
+the rounding that moves the resonance, or refuses it in the same way. Compute the resonances with `piezoelectric.modes3d` and keep the
 frequencies off them.
 
 ## Results

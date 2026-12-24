@@ -12,8 +12,10 @@ covering every named material region.
 The `prescribed_displacement` mapping takes `(node, component)` keys and
 displacements in m. Components 0, 1 and 2 denote x, y and z. The constraints
 must eliminate three translations and three rotations on each disconnected
-component. Supply an optional constant Cartesian `body_force_density` in N/m³
-and a `traction` mapping from exterior face tags to constant Cartesian vectors
+component. Supply an optional Cartesian `body_force_density` in N/m³, one
+constant vector `(3,)` or one vector per tetrahedron `(T, 3)` (a NumPy array,
+for instance a density times an acceleration that differs between regions),
+at element order 1 and 2, curved elements included, and a `traction` mapping from exterior face tags to constant Cartesian vectors
 in Pa. Omitted loads are zero. Traction is the force per area applied to the
 body, so it can contribute to a support reaction on a prescribed component.
 
@@ -248,6 +250,12 @@ the load's own corrections (1e-10) must be deceived as well; none was seen in a 
 solve was made (always with a factorization, on linear tetrahedra and with a larger imbalance) and `None` without one.
 On chip packages and a disc the displacement moves by at most 2e-10 of the largest and the stress by at most 4e-12. The
 net force on a bonded interface that is 1e-8 of the thermal forces beside it is then right to 2e-5 of itself, not 2e-8.
+
+`correction=True` (`solve_elasticity_3d`, `solve_thermoelasticity_3d`, `ThermoelasticOperator3D`) asks four-node
+tetrahedra without bonded interfaces for the same second solve, which they otherwise skip; elsewhere it changes nothing.
+The result differs from the uncorrected one at rounding level. On a stiff, nearly incompressible solid it matters: a
+cantilever 50 x 10 x 1 mm at Poisson ratio 0.49 left a residual of about 1e-8 of the load after one factorization
+(where |K||u|/|f| was 5e7), and its work 1.3e-9 off, against about 1e-15 corrected, in the same time.
 
 ### AMG only where the diagonal does not converge (`"diagonal_then_amg"`)
 

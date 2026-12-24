@@ -65,7 +65,6 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from ._cavity_common import C0 as _C0
 from ._pivot_check import pivots_accepted as _pivots_accepted
@@ -301,20 +300,20 @@ def _pec_faces(mesh, ports, absorbing):
     return boundary[~np.isin(_face_keys(boundary, mesh.num_nodes), open_keys)]
 
 
-def _factor(system, free, symmetric=False):
-    """LU of the free block. symmetric (order 2, or a PML): SuperLU's symmetric mode, diagonal pivots preferred,
-    with partial pivoting as the fallback on a zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
+def _factor(system, free, placed):
+    """LU of the free block in SuperLU's symmetric mode, diagonal pivots preferred, in a nested-dissection order made
+    from ``placed`` = (points, groups): the position of every unknown of ``system``, and None or one integer each,
+    equal for the unknowns at one point; partial pivoting is the fallback on a zero pivot or a failed check
+    (``_maxwell3d_pml.symmetric_factor``).
 
-    The second-order matrix is denser per row; with plain partial pivoting the minimum-degree ordering
-    of A + A^T is lost to row exchanges (m = 4 of the guide: 59e6 factor entries, 40 s, against 8.4e6
-    and 1 s in symmetric mode with the same residual, ~1e-13).
+    With plain partial pivoting a fill-reducing ordering is lost to row exchanges (order 2, m = 4 of the guide: 59e6
+    factor entries, 40 s, against 8.4e6 and 1 s in symmetric mode, both minimum degree, with the same residual,
+    ~1e-13).
     """
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
-        if symmetric:
-            lu = _pml.symmetric_factor(matrix)
-        else:
-            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
+        points, groups = placed
+        lu = _pml.symmetric_factor(matrix, points[free], None if groups is None else groups[free])
     except RuntimeError as exc:
         raise ValueError("singular Maxwell system: the frequency is a resonance of the structure") from exc
     # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
@@ -348,7 +347,7 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         from ._maxwell3d_iterative import IterativeFactor
         positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
         return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
-    return space.num_edges, modes, free, _factor(system, free, symmetric=layer is not None)
+    return space.num_edges, modes, free, _factor(system, free, (mesh.nodes[space.edges].mean(axis=1), None))
 
 
 def _mode_vector_p2(space, port):
@@ -364,9 +363,11 @@ def _mode_vector_p2(space, port):
 def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
     space = _Nedelec2Space3D(mesh)
     if layer is None:
-        system = (space.curlcurl() - k0 * k0 * space.mass(eps.real)).astype(complex)
-        if np.any(eps.imag != 0.0):
-            system = system - 1j * k0 * k0 * space.mass(eps.imag)
+        lossy = np.any(eps.imag != 0.0)
+        curlcurl, mass, *loss = space.curlcurl_and_masses(eps.real, *([eps.imag] if lossy else []))
+        system = (curlcurl - k0 * k0 * mass).astype(complex)
+        if lossy:
+            system = system - 1j * k0 * k0 * loss[0]
     else:
         system = _pml.nedelec2_system(space, k0, eps, layer)
     for tag in absorbing:
@@ -380,7 +381,7 @@ def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
     if len(pec):
         fixed[space.face_dofs(pec).ravel()] = True
     free = np.flatnonzero(~fixed)
-    return space, modes, free, _factor(system, free, symmetric=True)
+    return space, modes, free, _factor(system, free, (space.dof_points(), np.arange(space.num_dofs) // 2))
 
 
 def _solver(solver, relative_tolerance, order):
@@ -623,6 +624,7 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     free = np.flatnonzero(~fixed)
     count = len(ports)
     s_all = np.zeros((len(frequencies), count, count), dtype=complex)
+    midpoints = mesh.nodes[space.edges].mean(axis=1)
     fields = np.zeros((len(frequencies), space.num_edges, count), dtype=complex)
     residuals = np.zeros((len(frequencies), count))
     for n, f in enumerate(frequencies):
@@ -634,7 +636,7 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
         for beta, b in zip(betas, loads):
             system = system - 1j * beta * b
         system = system.tocsr()
-        lu = _factor(system, free)
+        lu = _factor(system, free, (midpoints, None))
         for d in range(count):
             rhs = -2j * betas[d] * drives[d]
             x = np.zeros(space.num_edges, dtype=complex)
@@ -653,7 +655,11 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
                               electric_field_line_integral=fields, relative_residual=residuals)
 
 
-_SWEEP_DEPENDENT = 1e-10   # a snapshot is dropped when orthogonalization leaves less than this share of its norm
+#: What orthogonalization leaves of a snapshot is dropped when, times the matrix of its sample, it is at most this
+#: share of ``relative_tolerance`` of the right-hand side: the residual the reduced model keeps without it.
+_SWEEP_NEGLIGIBLE = 1e-2
+#: ... or when it is at most this share of the snapshot's own norm: rounding
+_SWEEP_ROUNDING = 1e-14
 
 
 @dataclass(frozen=True, eq=False)
@@ -749,7 +755,7 @@ def _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, 
     mass = _assemble_edge_mass_3d(space, eps.real).astype(complex)
     if np.any(eps.imag != 0.0):
         mass = mass + 1j * _assemble_edge_mass_3d(space, eps.imag)
-    return dict(space=space, free=np.flatnonzero(~fixed), stiffness=stiffness, mass=mass.tocsr(),
+    return dict(space=space, midpoints=mesh.nodes[space.edges].mean(axis=1), free=np.flatnonzero(~fixed), stiffness=stiffness, mass=mass.tocsr(),
                 linear=None if linear is None else linear.tocsr(),
                 dispersive=[(m.tocsr(), c) for m, c in dispersive], loads=np.array(loads), outputs=np.array(outputs),
                 scales=scales, weight=weight, load_beta=load_beta)
@@ -777,13 +783,16 @@ def _terms(problem, k):
 
 
 def _snapshots(problem, k):
-    """Fields and k-derivatives of every drive at one sample, from one factorization."""
+    """Fields and k-derivatives of every drive at one sample, from one factorization: [(vector, residual)], where
+    residual(v) is the relative residual at that sample of a model whose field misses v. A derivative is given times
+    the width of the swept band, the largest step it is used for."""
     free = problem["free"]
     terms = _terms(problem, k)
     system = terms[0][0] * terms[0][1]
     for matrix, coefficient, _ in terms[1:]:
         system = system + coefficient * matrix
-    lu = _factor(system.tocsr(), free)
+    rows = system.tocsr()[free]
+    lu = _factor(system.tocsr(), free, (problem["midpoints"], None))
     out = []
     for d, load in enumerate(problem["loads"]):
         beta, slope = _beta(problem["load_beta"][d], k), _beta_derivative(problem["load_beta"][d], k)
@@ -798,20 +807,23 @@ def _snapshots(problem, k):
         dx[free] = lu.solve(derivative_rhs[free])
         if not (np.all(np.isfinite(x)) and np.all(np.isfinite(dx))):
             raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
-        out += [x, dx]
+        size = np.linalg.norm(rhs[free])
+
+        def residual(v, size=size):
+            return np.linalg.norm(rows @ v) / size
+        out += [(x, residual), (problem["band"] * dx, residual)]
     return out
 
 
-def _extend_basis(basis, vectors, free):
-    """Append the real and imaginary parts of ``vectors``, orthonormalized twice; return the new columns."""
+def _extend_basis(basis, snapshots, free, negligible):
+    """Append the real and imaginary parts of the vectors of ``snapshots``, orthonormalized twice, except what would
+    leave a relative residual of at most ``negligible``; return the new columns."""
     added = []
-    for vector in vectors:
+    for vector, residual in snapshots:
+        norm0 = np.linalg.norm(vector[free])
         for part in (vector.real, vector.imag):
             v = np.zeros(len(part))
             v[free] = part[free]
-            norm0 = np.linalg.norm(v)
-            if norm0 == 0.0:
-                continue
             for _ in range(2):
                 if basis.shape[1]:
                     v = v - basis @ (basis.T @ v)
@@ -819,7 +831,7 @@ def _extend_basis(basis, vectors, free):
                     stack = np.column_stack(added)
                     v = v - stack @ (stack.T @ v)
             norm = np.linalg.norm(v)
-            if norm > _SWEEP_DEPENDENT * norm0:
+            if norm > _SWEEP_ROUNDING * norm0 and residual(v) > negligible:
                 added.append(v / norm)
     return np.column_stack(added) if added else np.zeros((basis.shape[0], 0))
 
@@ -868,6 +880,7 @@ def sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, m
         raise ValueError("iteration_limit must be at least 3 (the starting samples)")
     problem = _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, absorbing_faces)
     free, ks = problem["free"], 2.0 * np.pi * frequencies / _C0
+    problem["band"] = ks[-1] - ks[0]
     count = len(problem["loads"])
     matrices = [problem["stiffness"], problem["mass"]] + ([problem["linear"]] if problem["linear"] is not None
                                                           else []) + [m for m, _ in problem["dispersive"]]
@@ -881,7 +894,7 @@ def sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, m
     history = []
     while True:
         for j in order:
-            new = _extend_basis(basis, _snapshots(problem, ks[j]), free)
+            new = _extend_basis(basis, _snapshots(problem, ks[j]), free, _SWEEP_NEGLIGIBLE * tolerance)
             if not new.shape[1]:
                 continue
             for n, matrix in enumerate(matrices):

@@ -565,12 +565,6 @@ sharing itself: a new fixture or cache that no entry names under `shares` keeps 
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
 
-**Files that share a solve run in one process.** Some files solve the same case, and the engine keeps that solve within a
-process: the three comparisons with circles take the corner-harmonic assembly of the same polygons, 627 s in the first and 21 s
-in each of the others when one process runs them (locally, 2026-12-24). `same_process` in `split_files.json`, or in a change's piece, names such
-groups with the reason. A group is assigned as one file with the time of all; a file that is split or that needs 3 GB or more
-follows its own rule instead.
-
 **Two processes per part.** A runner has four virtual CPUs and most tests use one, so each source, CAD and
 installed part runs two pytest processes at once (`.github/actions/source-tests/run.sh`,
 `tools/run_installed_tests.py --processes 2`). A runner has 16 GB of memory and some files need most of it, so
@@ -642,6 +636,15 @@ longer than the others, set them from the newest runs, five or more because the 
 ```bash
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
+
+The listed tests run on `main` only, so full runs of `main` correct their times and those of their whole files, where a
+value is missing or off by more than half:
+
+```bash
+python tools/shards/refresh_from_runs.py --main <run id of main>
+```
+
+Do not give such a run without `--main`: there the listed tests do the work the others of their file share.
 
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
 give its time in `tests` and the reason in `listed_below_the_limit` of the piece. Rebuilding the list keeps these entries.
@@ -1643,7 +1646,7 @@ distributions list the 3.13 and 3.14 classifiers. What was checked is the full t
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
 builds the optional Studio CAD worker with `tools/studio_cad/build.py` from the
 pinned SolidCraft commit on `macos-15` (arm64) and `windows-2022`, then runs
-seventy-five CAD tests there: a steady heat run and a save and reopen
+221 CAD tests there, among them a steady heat run and a save and reopen
 (stage 4, `H2`, `B4`), a steady Joule heat run (stage 6a, `EJ2`), an elastic and
 a thermoelastic run (stage 6b, `EL1`, `TE2`), a STEP round trip and a document
 save (stage 5a, `R2`, `V2`), an electric sweep and an MSH export (stage 6c,
@@ -1654,8 +1657,10 @@ absolute 16.75 s, stage 7c) and `LM5` (the F = 400 model), the stage 7c contact 
 `TR7` and `TR8` of `test_cad_transfer_runner.py` (an interpolation, a conservative projection, nodes outside the
 source mesh within the limit, the `CAD_TRANSFER` refusal, version 14 records to the bit), the 172 broken STEP and
 IGES files of `test_studio_cad_broken_files.py` (4 tests, against the answers recorded on Linux), the unit and size
-tests of the import (`test_studio_cad_step_units.py`, 18; `test_studio_cad_import_extent.py`, 5), and
-`studio_cad_worker_v8.cjs`. A skipped or
+tests of the import (`test_studio_cad_step_units.py`, 18; `test_studio_cad_import_extent.py`, 5), CAD runs and
+their cancel (`test_studio_cad_runs.py`, 32: the mesher and each solve end at once and the next run starts), the pruned
+distance to sized faces (`test_studio_cad_near.py`, 16, to the last bit), a run's `stiff_cells`
+(`test_studio_cad_stiff_cells.py`, 7), and `studio_cad_worker_v8.cjs`. A skipped or
 missing case fails the job. It runs on manual dispatch and on `main` pushes that
 change the worker, the Studio server, meshloom or the CAD cases. Like the canary
 it is **not** part of the required `tests` check and has no concurrency group,
@@ -1715,7 +1720,9 @@ differ for the same commit, pins and seeds, even with one thread.
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
   On a pull request the Haswell job then runs about four minutes of fast tests more, chosen by
   `tools/shards/kernel_tests.py`: the changed test files, then the files named after a changed
-  module or importing it, the quickest first. In eight runs of 2026-12-23, 26 % of the test jobs
+  module or importing it, the quickest first. New test files are in no table of times and can take
+  longer than the choice assumed, so no test starts there after seven minutes (`--stop-after`); the
+  log names the files left out, which the source parts run in full. In eight runs of 2026-12-23, 26 % of the test jobs
   got the Haswell kernel and the others SkylakeX, so which of the two a test meets is chance.
   Remove the L2 setting once the pinned numpy bundles a fixed OpenBLAS
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). To reproduce locally:

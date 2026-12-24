@@ -6,7 +6,6 @@ silica does not leak (shipped settings: 1 um, strength 3, order 2, search 32, ta
 from __future__ import annotations
 
 import copy
-import functools
 import json
 
 import numpy as np
@@ -29,28 +28,17 @@ from open_boundary_fixtures import build, independent, mode_near, solve
 # diagnostic search of its own, targeted at that mode's Re n_eff with 32 candidates. Gates as
 # registered: |dloss|/loss <= 1 % and |dRe| <= 5e-4 per paired mode; a mode not found is a failure.
 # V4b, the completeness of the shipped search, is the pass gate of V8 below (strip, slab, template).
-#
-# V4a is two tests, so that they can run in different CI parts; the reference modes are solved once per process.
 
-@functools.lru_cache(maxsize=None)
-def _shipped_modes():
-    """(effective indices, losses) of the shipped document's TE-like and TM-like modes."""
-    n, loss, fraction, _ = solve(json.loads(build("strip_substrate", 2, single=True)))
+@pytest.mark.slow
+def test_v4a_strip_over_substrate_does_not_depend_on_the_pml():
+    base = json.loads(build("strip_substrate", 2, single=True))
+    n, loss, fraction, _ = solve(base)
     reference = (n[fraction >= 0.97], loss[fraction >= 0.97])
     assert len(reference[0]) == 2                                 # TE-like and TM-like
-    return reference
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("key, value", [("pml_strength", 1.5), ("pml_strength", 6), ("pml_order", 3)])
-def test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order(key, value):
-    d = json.loads(build("strip_substrate", 2, single=True))
-    d["physics"]["em1"]["pml"][key] = value
-    independent(_shipped_modes(), d, key)
-
-
-@pytest.mark.slow
-def test_v4a_strip_over_substrate_does_not_depend_on_the_pml_thickness():
+    for key, value in (("pml_strength", 1.5), ("pml_strength", 6), ("pml_order", 3)):
+        d = copy.deepcopy(base)
+        d["physics"]["em1"]["pml"][key] = value
+        independent(reference, d, key)
     box = json.loads(build("strip_substrate", 2, thickness=2000, single=True))
     variants = {}
     for t in (1000, 1500, 2000):
@@ -58,9 +46,10 @@ def test_v4a_strip_over_substrate_does_not_depend_on_the_pml_thickness():
         d["physics"]["em1"]["pml"]["pml_thickness"] = {side: f"{t} nm" for side in d["physics"]["em1"]["pml"]["pml_thickness"]}
         variants[t] = d
     # the box's reference: its 1 um PML, the same modes as the base (another mesh, so not gated)
-    box_reference = tuple(np.array(v) for v in zip(*(mode_near(variants[1000], z) for z in _shipped_modes()[0])))
+    box_reference = tuple(np.array(v) for v in zip(*(mode_near(variants[1000], z) for z in reference[0])))
     for t in (1500, 2000):
         independent(box_reference, variants[t], f"box, {t} nm")
+
 
 
 # -- V5: no false leakage ------------------------------------------------------------------------

@@ -169,6 +169,34 @@ def property_refusal(doc, solid, thermal):
     return None
 
 
+def acceleration(study):
+    """The study's ``acceleration_m_s2`` (cad_document_v16.md section 19.1) as a (3,) array in m/s², or None
+    without the key or with the zero vector, which means what no key means."""
+    vector = study.get("acceleration_m_s2")
+    if vector is None or not any(float(x) for x in vector):
+        return None
+    return np.array([float(x) for x in vector])
+
+
+def density_refusal(doc, solid, study):
+    """CAD_MATERIAL_PROPERTY ``density`` (section 19.2), before meshing: every solved body (``solid``, the
+    listed ones with ``bodies``) whose material has no density, in the model's order, with a nonzero
+    acceleration; ``body`` and ``material`` the first of them, as version 10's params give one body."""
+    if acceleration(study) is None:
+        return None
+    materials = {m["id"]: m for m in doc.get("materials", [])}
+    entries = {e["body"]: e for e in doc.get("bodies", [])}
+    lacking = [b["id"] for b in solid["bodies"] if materials[entries[b["id"]]["material"]].get("density") is None]
+    if not lacking:
+        return None
+    first, material = lacking[0], entries[lacking[0]]["material"]
+    names = ", ".join(lacking)
+    return _refused("CAD_MATERIAL_PROPERTY", f"The study's acceleration loads each body with its weight, and "
+                    f"{'these bodies have' if len(lacking) > 1 else 'this body has'} no density in "
+                    f"{'their materials' if len(lacking) > 1 else 'its material'}: {names}.", body=first,
+                    material=material, property="density", bodies=lacking)
+
+
 def thermoelastic(study, heat):
     """``coupling.thermoelastic`` takes effect: over a transient heat study (section 5); over a steady heat
     solve the run is the uncoupled one."""
@@ -446,6 +474,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
               lambda: property_refusal(model, elastic, thermal),
+              lambda: density_refusal(model, elastic, study),          # section 19.2: after the elastic values
               lambda: element_order_refusal(model, solid, study, heat, several_meshes),
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
@@ -476,11 +505,14 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
     entries = {e["body"]: e for e in model.get("bodies", [])}
     unit_m = cad_mesh.UNIT_MM[model.get("unit", "mm")] / 1000.0
     props = {}
+    weighed = acceleration(study)
     for b in listed_solid(solid, study.get("bodies"))["bodies"]:   # an unlisted body needs no elastic value
         m = materials[entries[b["id"]]["material"]]
         number = study_runs._number_or_table
         props[b["id"]] = dict(E=number(m["young_modulus"]), nu=float(m["poisson_ratio"]),
                               alpha=number(m["thermal_expansion"]) if study["kind"] == "thermo_structural" else 0.0)
+        if weighed is not None:
+            props[b["id"]]["rho"] = float(m["density"])               # section 19.2: a solved body's density
     axis_of = {f: a for f, a in axes.items()}
     supports, loads = [], []
     for c in _structural(model):
@@ -500,6 +532,8 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
     inputs["structure"] = dict(bodies=props, supports=supports, loads=loads,
                                materials={b["id"]: entries[b["id"]]["material"] for b in solid["bodies"]},
                                reference_kelvin=float(study["reference_kelvin"]) if "reference_kelvin" in study else None)
+    if weighed is not None:
+        inputs["structure"]["acceleration_m_s2"] = [float(x) for x in weighed]   # section 19: only when nonzero
     return inputs
 
 
@@ -613,6 +647,27 @@ class _Elastic:
                     self.traction[f] = vector
                 total = vector * area
             self.loads_n[load["id"]] = [float(x) for x in total]
+        # cad_document_v16.md section 19: the body force rho a on each solved tetrahedron, and each body's weight
+        self.body_force = None
+        if s.get("acceleration_m_s2") is not None:
+            a = np.array(s["acceleration_m_s2"], dtype=float)
+            rho = np.array([s["bodies"][bodies[r]]["rho"] for r in mesh.regions], dtype=float)
+            self.body_force = rho[:, None] * a
+            self.body = dict(body_force_density=self.body_force)
+        else:
+            self.body = {}
+
+    def weigh(self, volumes):
+        """Each body's weight ``rho a V`` in N, ``volumes`` the solved elements' (T,) volumes in m³ (the curved
+        ones for curved elements), and their total; ``(None, None)`` without an acceleration."""
+        s, m = self.s, self.mesh
+        if self.body_force is None:
+            return None, None
+        a = np.array(s["acceleration_m_s2"], dtype=float)
+        per_body = {b: [float(x) for x in s["bodies"][b]["rho"] * a * math.fsum(volumes[m.regions == i])]
+                    for i, b in enumerate(m.bodies)}
+        total = [math.fsum(w[k] for w in per_body.values()) for k in range(3)]
+        return per_body, total
 
     def _element(self, laws, T, prop):
         from simcase import TableRangeError, element_values
@@ -651,7 +706,7 @@ class _Elastic:
         if T is None:
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
             solution, version = solve_linear_elastic3d(m.galerkin, self.prescribed, E, self.nu, traction=self.traction,
-                                                       preconditioner=self.preconditioner)
+                                                       preconditioner=self.preconditioner, **self.body)
             return solution, version, None
         if not self.tabled:
             E = {b: s["bodies"][b]["E"] for b in m.bodies}
@@ -666,7 +721,7 @@ class _Elastic:
                                                        traction=self.traction, temperature=T,
                                                        stress_free_temperature=self.tref,
                                                        linear_expansion_coefficient=0.0, thermal_strain=strain,
-                                                       preconditioner=self.preconditioner)
+                                                       preconditioner=self.preconditioner, **self.body)
         return solution, version, (young, poisson, alpha, strain)
 
     def _operator_for(self, young):
@@ -674,7 +729,7 @@ class _Elastic:
         if self._operator is None:
             from simcase import LinearElastic3D
             self._operator = LinearElastic3D(self.mesh.galerkin, self.prescribed, young, self.nu,
-                                             traction=self.traction, preconditioner=self.preconditioner)
+                                             traction=self.traction, preconditioner=self.preconditioner, **self.body)
         return self._operator
 
 
@@ -733,9 +788,16 @@ def _structure_values(mesh, inputs, el, solution, temperature, element, load_tim
         if inputs["kind"] == "structural":
             entry["strain_energy_j"] = math.fsum(energy[mine])
         per_body[b] = entry
+    weights, weight = el.weigh(np.abs(mesh.vol))
+    if weights is not None:
+        # cad_document_v16.md section 19.5: each body's weight right after its volume, the total after the loads,
+        # and the balance with the weight in it
+        per_body = {b: dict(volume_mm3=e["volume_mm3"], weight_n=weights[b],
+                            **{k: v for k, v in e.items() if k != "volume_mm3"}) for b, e in per_body.items()}
     structure = dict(reactions_n={k: [float(x) for x in v] for k, v in reactions.items()}, loads_n=el.loads_n,
-                     force_balance_n=[math.fsum([*(r[i] for r in reactions.values()), *(l[i] for l in el.loads_n.values())])
-                                      for i in range(3)])
+                     **(dict(weight_n=weight) if weight is not None else {}),
+                     force_balance_n=[math.fsum([*(r[i] for r in reactions.values()), *(l[i] for l in el.loads_n.values()),
+                                                 *([weight[i]] if weight is not None else [])]) for i in range(3)])
     if inputs["kind"] == "thermo_structural":
         # section 10: the thermal strain's internal forces and work, which the scales of the checks add
         if element is None:
@@ -756,13 +818,42 @@ def _structure_values(mesh, inputs, el, solution, temperature, element, load_tim
     return structure, u, vm, principal
 
 
+def _strain_of(el, temperature, element):
+    """The thermal strain of each tetrahedron."""
+    if element is not None:
+        return element[3]
+    alpha = np.array([el.s["bodies"][el.mesh.bodies[r]]["alpha"] for r in el.mesh.regions])
+    return alpha * (temperature[el.mesh.cells].mean(axis=1) - el.tref)
+
+
+def stiff_cells(el, solution, temperature, element):
+    """The record's optional ``stiff_cells`` of a first-order solve (cad_document_v16.md section 20): the stiffest
+    connected part and the estimate of ``galerkin.stress_recovery``, or None when no part is below its limit (the
+    limits of ``simcase.too_stiff_bodies``) or a table gives the modulus."""
+    from types import SimpleNamespace
+
+    from simcase import too_stiff_bodies
+    if not el.fixed_operator:
+        return None
+    mesh, bodies = el.mesh, el.s["bodies"]
+    young = {b: float(bodies[b]["E"]) for b in mesh.bodies}
+    scale = 0.0
+    if temperature is not None:
+        scale = float((np.array([young[mesh.bodies[r]] for r in mesh.regions]) * np.abs(_strain_of(el, temperature, element))).max())
+    found = too_stiff_bodies(SimpleNamespace(tets=mesh.cells, nodes=mesh.nodes, regions=mesh.regions,
+                                             region_names=mesh.bodies),
+                             solution.stress, young, el.nu, solution.displacement, scale=scale)
+    if not found:
+        return None
+    worst = found[0]
+    energy = scale > 0 or any(el.prescribed.values())
+    return dict(bodies=[mesh.bodies[i] for i in np.unique(mesh.regions[worst.cells])], ratio=float(worst.deflection_ratio),
+                of="energy" if energy else "deflection", poisson_ratio=float(worst.largest_poisson_ratio))
+
+
 def _thermal_strain(el, temperature, element):
     """The extremes of the thermal strain over the tetrahedra (section 10, ``cad-structural-v3``)."""
-    if element is None:
-        alpha = np.array([el.s["bodies"][el.mesh.bodies[r]]["alpha"] for r in el.mesh.regions])
-        thermal = alpha * (temperature[el.mesh.cells].mean(axis=1) - el.tref)
-    else:
-        thermal = element[3]
+    thermal = _strain_of(el, temperature, element)
     return dict(thermal_strain_min=float(thermal.min()), thermal_strain_max=float(thermal.max()))
 
 
@@ -914,6 +1005,9 @@ def solve(volume_mesh, inputs, report, kept=None):
                                         by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
     result = dict(solver_version=version, values=values, field=out["field"], surface=out["surface"])
+    stiff = stiff_cells(el, solution, temperature, element)
+    if stiff is not None:
+        result["stiff_cells"] = stiff
     if v3:
         result["result"] = "cad-structural-v3"
     listed_record(result, mesh, inputs)

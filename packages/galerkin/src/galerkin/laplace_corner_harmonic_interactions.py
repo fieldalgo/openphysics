@@ -344,5 +344,4 @@ def power_panel_harmonic_constant_log_partitioned(first, second, offset, exponen
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 real_log1p = _real_log1p
 rule = _rule
-upright = _upright
 vectors = _vectors

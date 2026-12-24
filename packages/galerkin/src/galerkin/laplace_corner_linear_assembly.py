@@ -16,7 +16,6 @@ from .laplace_corner import (
     power_panel_linear_shared_vertex_log,
 )
 from .laplace_corner_assembly import offsets as _offsets
-from .laplace_corner_harmonic_interactions import upright as _upright
 from .laplace_corner_partitioned import power_panel_linear_constant_log_partitioned
 from .laplace_corner_geometry import (
     CornerPanelGeometry,
@@ -24,26 +23,7 @@ from .laplace_corner_geometry import (
     prepare_two_ground_corner_panels)
 
 
-# Equal panels at equal offsets, and their mirror images in the coordinate axes, give the same vectors up to the sign
-# of x or of y, which changes no rounding in a mixed block: an assembly integrates each distinct pair once. A
-# dictionary that reaches KEPT_BLOCKS results, about 0.4 kB each, is emptied and filled again.
-KEPT_BLOCKS = 2**17
-
-
-def _mixed(first, second, offset, p, kept):
-    """The coarse and the fine mixed block, a (2, 2, 2) array, from ``kept`` when it holds the pair."""
-    key = _upright(first, second, offset), p
-    value = kept.get(key)
-    if value is None:
-        result = power_panel_linear_constant_log_partitioned(first, second, offset, p)
-        value = np.array([result.coarse_mean_log_distance, result.mean_log_distance])
-        if len(kept) >= KEPT_BLOCKS:
-            kept.clear()
-        kept[key] = value
-    return value
-
-
-def _block(geometry, i, j, p, q, kept, image=False):
+def _block(geometry, i, j, p, q, image=False):
     first = geometry["direction"][i]
     second = geometry["direction"][j].copy()
     offset = _offsets(geometry, i, j, image)[0]
@@ -61,12 +41,13 @@ def _block(geometry, i, j, p, q, kept, image=False):
             offset = (np.zeros(2) if geometry["ends"][j] == geometry["starts"][i]
                       else first.copy())
             signs[1] = -1
-        coarse, fine = _mixed(first, second, offset, p, kept)
-        return coarse * signs[None, :], fine * signs[None, :]
+        value = power_panel_linear_constant_log_partitioned(first, second, offset, p)
+        return (value.coarse_mean_log_distance * signs[None, :],
+                value.mean_log_distance * signs[None, :])
     if p == 1:
         # For an image, reflection of both reversed vectors maps the pair
         # back above the grounded line without changing its mode parameters.
-        coarse, fine = _block(geometry, j, i, q, p, kept, image)
+        coarse, fine = _block(geometry, j, i, q, p, image)
         return coarse.T, fine.T
     if not image and geometry["starts"][i] == geometry["starts"][j]:
         value = power_panel_linear_shared_vertex_log(first, second, p, q)
@@ -86,11 +67,10 @@ def _assemble(geometry):
     }
     coarse = np.empty((2 * count, 2 * count))
     fine = np.empty_like(coarse)
-    kept = {}
     for i in range(count):
         for j in range(count):
             try:
-                args = (local, i, j, geometry.exponents[i], geometry.exponents[j], kept)
+                args = (local, i, j, geometry.exponents[i], geometry.exponents[j])
                 real0, real1 = _block(*args)
                 image0, image1 = _block(*args, image=True)
             except ValueError as exc:

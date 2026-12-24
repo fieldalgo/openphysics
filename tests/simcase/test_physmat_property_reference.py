@@ -46,6 +46,7 @@ test, which C1 forbids.
 """
 import copy
 import math
+import re
 from fractions import Fraction
 
 import numpy as np
@@ -413,3 +414,20 @@ def test_a7_studio_headless_validation_takes_the_reference():
     assert bad["ok"] is False
     assert any(d["code"] == "E-CONTRACT" and d["path"] == "materials.al.thermal_conductivity"
                for d in bad["diagnostics"]), bad
+
+
+def test_every_library_record_is_read_or_refused_in_words():
+    """``physmat:standard_air`` as a density ended in a TypeError: its density is a function, and the refusal printed it as
+    one constant. The same held for the conductivity of ``Cu`` and ``Al``."""
+    from simcase.materials import _LIBRARY_PROPERTY, library_names, property_reference
+    refused = 0
+    for name in library_names():
+        for key in _LIBRARY_PROPERTY:
+            table, found = property_reference(f"physmat:{name}", key, "materials.m." + key)
+            assert (table is None) == bool(found)
+            refused += bool(found)
+    assert refused > 100
+    (air,), (copper,) = (property_reference(f"physmat:{n}", k, "p")[1] for n, k in (("standard_air", "mass_density"),
+                                                                                  ("Cu", "thermal_conductivity")))
+    for refusal in (air, copper):                 # a law of temperature: called an equation where it states its range
+        assert refusal.code == "E-CONTRACT" and re.search("printed equation|a form this reference does not read", refusal.message)

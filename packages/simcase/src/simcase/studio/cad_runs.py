@@ -7,11 +7,11 @@ Starting a run answers the refusals of section 9 up to step 6 at once (no mesh i
 that would be refused), then returns ``{run}``. A server thread meshes the model (``cad_mesh.mesh``,
 the steady route's mesh and cache), checks ``CAD_RESULT_LIMIT``, takes the one compute slot and solves
 in a child process (``python -m simcase.studio.cad_runs``), which writes one JSON line per phase and
-per part of a transient grid and its answer last. Cancel ends the child at once, releases the slot,
+per part of a transient grid and its answer last. Cancel ends the run's process at once, the worker, the
+mesher or the solve child (``cad_replay.run_process`` and ``_attempt``), releases the slot,
 saves no record and answers ``CAD_RUN_CANCELLED``; a run over ``TIME_LIMIT_S`` ends the same way with
 ``CAD_RUN_TIMEOUT``. A request without ``study`` is the version 6 steady heat run (``cad_heat.run``),
-whose record is ``cad-steady-heat-v4`` (``-v3`` before version 13's rates of held faces); its solve child
-is cad_heat's own, so cancelling it discards its answer when it returns.
+whose record is ``cad-steady-heat-v4`` (``-v3`` before version 13's rates of held faces).
 """
 import json
 import os
@@ -37,6 +37,9 @@ def _refused(code, message, **params):
     return dict(ok=False, code=code, refused=message, **({"params": params} if params else {}))
 
 
+#: how long a cancel waits for the run's thread to give the compute slot back, or a sweep's to end, once its
+#: process is killed
+SLOT_WAIT_S = 5
 #: cad_stage7c.md sections 1.3 and 1.5: the statuses of a pair a run may use unconfirmed, and its states
 UNCONFIRMED_STATUSES = ("changed", "ambiguous", "inert")
 UNCONFIRMED_STATES = ("bonded", "separated", "none")
@@ -81,6 +84,9 @@ class Run:
         self.process = None
         self.cancelled = False
         self.lock = threading.Lock()
+        self.slotless = threading.Event()                       # set while the run does not hold the compute slot
+        self.slotless.set()
+        self.ended = threading.Event()                          # set when the run's thread ends
         self.point = self.points = None                         # a sweep (cad_document_v12.md section 9)
         self.unconfirmed = None                                 # cad_stage7c.md section 1.6
         self.reuse = True                                       # cad_stage7d2.md section 6: False, a full recompute
@@ -105,6 +111,16 @@ class Run:
             return dict(status="refused", **{k: v for k, v in self.answer.items() if k != "status"})
 
 
+def _of_run(run, target, *args):
+    """``target(*args)`` with ``run`` as the run of this thread, whose processes its cancel ends."""
+    from . import cad_replay
+    cad_replay.current_run.set(run)                        # a thread starts with a context of its own
+    try:
+        target(*args)
+    finally:
+        run.ended.set()
+
+
 class _RunSlot:
     """The compute slot as one run takes it: never once the run is cancelled. A cancelled run counts as ended
     while its thread goes on to its next step, so the slot it took then would refuse the run started meanwhile."""
@@ -116,10 +132,14 @@ class _RunSlot:
     def claim_slot(self, owner):
         # under the lock that cancel takes: a slot is claimed before the cancel (and seen by start), or not at all
         with self.run.lock:
-            return not self.run.cancelled and self.jobs.claim_slot(owner)
+            got = not self.run.cancelled and self.jobs.claim_slot(owner)
+            if got:
+                self.run.slotless.clear()
+            return got
 
     def release_slot(self, owner):
         self.jobs.release_slot(owner)
+        self.run.slotless.set()
 
 
 class CadRuns:
@@ -160,7 +180,7 @@ class CadRuns:
         with self.lock:
             self.runs[run.id] = run
             self._trim()
-        threading.Thread(target=target, name=f"cad-run-{run.id}", daemon=True).start()
+        threading.Thread(target=_of_run, args=(run, target), name=f"cad-run-{run.id}", daemon=True).start()
         return dict(ok=True, run=run.id)
 
     def _trim(self):
@@ -187,6 +207,8 @@ class CadRuns:
                     run.status = "cancelled"
                 if run.process is not None and run.process.poll() is None:
                     run.process.kill()
+        # its thread gives the slot back, and a sweep's says that it ended: then the next run may start
+        (run.slotless if run.points is None else run.ended).wait(SLOT_WAIT_S)
         return run.view()
 
     def _finish(self, run, answer):
@@ -330,7 +352,7 @@ class CadRuns:
         with self.lock:
             self.runs[run.id] = run
             self._trim()
-        threading.Thread(target=self._sweep, args=(run, doc, sweep, docs, h_mm, curve_tolerance_mm),
+        threading.Thread(target=_of_run, args=(run, self._sweep, run, doc, sweep, docs, h_mm, curve_tolerance_mm),
                          name=f"cad-run-{run.id}", daemon=True).start()
         return dict(ok=True, run=run.id)
 

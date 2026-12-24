@@ -322,7 +322,7 @@ cavity with perfect walls; this model has materials or lossy walls". 상자 경�
 - 안쪽 면의 벽이나 자기 벽("A wall needs an outer face; slab.z1 is inside");
 - 아무것도 고르지 않는 이름(`E-SELECTION-UNKNOWN`);
 - 전도 벽이자 자기 벽인 이름;
-- 전도도를 준 두 이름이 벽의 전부나 일부에서 메시 면을 함께 쓰는 것.
+- 벽의 전부나 일부에서 메시 면을 함께 쓰는 두 이름이 서로 다른 전도도를 주는 것.
 
 **크기.** 풀이 전에 자유 변(벽 면에 있지 않은 모든 변, 자기 벽의 변은 자유로 남음)을 문서가 고르는 풀이기에 따라
 제한합니다: `solve_cavity` 85,000, `solve_material_cavity` 45,000. 더 큰 메시는 `mesh.element_size`의

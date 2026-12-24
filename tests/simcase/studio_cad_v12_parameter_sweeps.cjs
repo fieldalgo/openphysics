@@ -127,14 +127,14 @@ test('the estimate before a run, in words, and its refusal',async()=>{
  const R=await import(base+'workspace-cad-run.mjs');
  const limits={tetrahedra:600000,memory_mb:8192,time_s:900};
  assert.deepEqual(R.estimateText({tetrahedra:12345.6,nodes:2600,memory_mb:310.2,time_s:4,limits}),
-  {en:'About 12,346 tetrahedra, 2,600 nodes, 310 MB and 4 s (limits 600,000 tetrahedra, 8,192 MB, 900 s).',ko:'사면체 약 12,346개, 절점 2,600개, 310 MB, 4초(한도 사면체 600,000개, 8,192 MB, 900초).'});
+  {en:'Up to about 12,346 tetrahedra, 2,600 nodes, 310 MB and 4 s (limits 600,000 tetrahedra, 8,192 MB, 900 s). These are upper figures, set so that a run is not refused late; a run usually needs less.',ko:'많아야 사면체 약 12,346개, 절점 2,600개, 310 MB, 4초(한도 사면체 600,000개, 8,192 MB, 900초). 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다.'});
  assert.match(R.estimateText({points:[{tetrahedra:1000,memory_mb:200},{tetrahedra:8000,memory_mb:260}],time_s:31,limits}).en,
   /^2 points: at most about 8,000 tetrahedra and 260 MB a point, about 31 s in all \(limits/);
  assert.equal(R.estimateText({}),null);
  const posted=[];
  const ok=await R.estimateCadRun({post:async(route,body)=>{posted.push([route,body]);return {tetrahedra:10,nodes:5,memory_mb:1,time_s:1,limits};},doc,study:doc.studies[1],settings:{h_mm:2}});
  assert.deepEqual(posted,[['/api/model3d/cad/estimate',{doc,study:'study8',h_mm:2}]]);
- assert.match(ok.words.en,/^About 10 tetrahedra/);
+ assert.match(ok.words.en,/^Up to about 10 tetrahedra/);
  const no=await R.estimateCadRun({post:async()=>({code:'CAD_MESH_LIMIT',params:{reason:'memory',estimate:9000,limit:8192},path:null}),doc,settings:{h_mm:0.1}});
  assert.equal(no.refusal.code,'CAD_MESH_LIMIT');
  assert.match(no.words.en,/about 9,000 MB, limit 8,192 MB/);

@@ -146,12 +146,21 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   balance and the work, `Σ (f_applied + f_reaction) · u = Σ V_e σ_e : ε_e`, to 1e-9 of their scales: the reactions
   and loads, and the works, each with the thermal strain's own internal forces and work added (so that a free
   thermal expansion has a scale). A solution whose exact work is zero without a thermal strain, such as a body moved
-  rigidly by its supports, has no scale and is refused for its rounding. A failure raises `ValueError` with
-  `balance_error`. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
+  rigidly by its supports, has no scale: corrected to the exact rigid motion it passes (below), and a rigid motion the
+  correction does not make exact is still refused for its rounding. A solution that fails either check is
+  solved once more with galerkin's `correction=True` and checked again at the same bound, every field taken from
+  the corrected one; a solution that passes is not solved again. A failure of the corrected one raises
+  `ValueError` with `balance_error`. `LinearElastic3D` does the same per solve, its corrected operator built at
+  the first solve that needs it. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
   routes solve with this (CAD document version 11). `preconditioner` (default `"diagonal"`) is
   [galerkin's](../galerkin/elasticity3d.md#amg-only-where-the-diagonal-does-not-converge-diagonal_then_amg).
   `simcase.one_solve_preconditioner(free)` gives the one Studio's CAD structures use for a problem solved
   once: `"diagonal_then_amg"` from `AMG_FROM_FREE` (262,116) free unknowns on where PyAMG loads, else `"diagonal"`.
+- `simcase.too_stiff_bodies(mesh, stress, young, poisson, displacement, plane=None, scale=0.0)` lists the connected bodies
+  of a linear mesh whose own stress says that its cells are too stiff, the stiffest first, as
+  galerkin's `LinearCellStiffness`: below a ratio of 0.9, or 0.95 from Poisson's ratio 0.45 on, the limits of
+  `W-P1-LOCKING`. A body whose stress is below 1e-3 of `scale` (Pa, `E α ΔT` of a heated one) expands freely and is left out.
+  Studio's CAD structures record the first ([`stiff_cells`](cad_document_v16.md#20-a-first-order-structure-that-is-too-stiff)).
 - `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)` is one
   such elastic problem solved at several temperatures: `solve(temperature, stress_free_temperature,
   linear_expansion_coefficient, thermal_strain=None)` returns what `solve_linear_elastic3d` returns for the same

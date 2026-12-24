@@ -12,7 +12,7 @@ from collections.abc import Mapping
 import numpy as np
 
 from ._curved_shapes import FACE_DEGREE, face_points, face_shapes, gradients, shape_derivatives
-from ._elasticity3d import elastic_moduli, load_vector, outward_normals
+from ._elasticity3d import body_force_rows, elastic_moduli, load_vector, outward_normals
 from ._quadratic_bulk3d import QuadraticBulk, assemble_blocks, chunks, tet10_basis
 from .core.quadrature import triangle_symmetric_rule
 from .curved_mesh3d import CurvedMesh3D
@@ -77,7 +77,7 @@ class CurvedBulk(QuadraticBulk):
         applied = np.zeros_like(mesh.nodes)
         if body_force_density is not None:
             np.add.at(applied, mesh.tets,
-                      mesh.shape_volumes()[:, :, None] * load_vector(body_force_density, "body_force_density"))
+                      mesh.shape_volumes()[:, :, None] * body_force_rows(body_force_density, len(mesh.tets)))
         if traction is not None:
             if not isinstance(traction, Mapping):
                 raise ValueError("traction must map exterior face tags to Cartesian vectors")

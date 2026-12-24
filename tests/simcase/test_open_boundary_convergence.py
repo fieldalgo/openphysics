@@ -34,22 +34,21 @@ The margin under p = 1 is thin (1.68 % against 2 %), and no independent referenc
 exists here. Read the check as a measured statement about the shipped refinement, not as a
 strong verification.
 
-The x 0.35 level is about 322,000 triangles and peaks at about 6 GB. The levels are solved in two processes,
-so the test runs with nothing beside it on its CI runner (tools/shards/memory_files.json).
+The x 0.35 level is about 322,000 triangles and peaks at about 9 GB. It runs alone in its CI part:
+the parts run their tests one after another. The five levels take about 35 minutes on one core.
 """
 from __future__ import annotations
 
 import pytest
 
-from open_boundary_fixtures import build, fixed_order_limit, loss_of, scaled, two_at_a_time
+from open_boundary_fixtures import build, fixed_order_limit, scaled, solve
 
 
 @pytest.mark.slow
 def test_v6_strip_over_substrate_mesh_convergence():
     text = build("strip_substrate", 2, single=True)
     h = (0.7, 0.6, 0.5, 0.42, 0.35)
-    # x 0.35: about 322,000 triangles, under the default limit
-    runs = two_at_a_time(loss_of, [scaled(text, factor) for factor in reversed(h)])[::-1]
+    runs = [solve(scaled(text, factor))[1] for factor in h]   # x 0.35: about 322,000 triangles, under the default limit
     for m in range(2):
         values = [float(loss[m]) for loss in runs]
         limits = {p: fixed_order_limit(h, values, p) for p in (1, 2)}

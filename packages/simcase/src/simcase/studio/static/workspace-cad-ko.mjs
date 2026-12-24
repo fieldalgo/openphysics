@@ -8,6 +8,11 @@ import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
 /** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
  * (stage 8: CAD_MESH_LIMIT then points to clean-up rather than to a larger mesh size). */
 export const FEATURE_BOUND = 2;
+/** Version 16 section 21: the curved surfaces' share of the count (the reply's graded_share) from which small features
+ * are taken to be curved surfaces, which a larger curve tolerance coarsens and a larger mesh size does not. Below it,
+ * thin walls (or local mesh sizes) set the count, and the sentence is the plain one. Measured: 22 to 79 % on 21 public
+ * parts, 54 to 59 % on the two over the limit, 0.7 % on a flat 600 x 600 x 1 mm plate. The one place it is set. */
+export const TOLERANCE_SHARE = 0.2;
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
@@ -809,13 +814,39 @@ const ELECTRIC_REASONS = {
   anchor: p => [`${(p.bodies ?? []).length ? list(p.bodies) : 'a group of conducting bodies'} ${(p.bodies ?? []).length === 1 ? 'has' : 'have'} no face with a fixed potential, so the potential is not determined; add a potential (0 V for ground) to one of their faces`,
     `${(p.bodies ?? []).length ? list(p.bodies) : '전기가 통하는 바디 묶음'}에는 고정 전위가 있는 면이 없어 전위가 정해지지 않습니다. 면 하나에 전위(접지는 0 V)를 주세요`],
 };
+// cad_document_v16.md section 6.3: two bodies touch on free-form faces that are not the same surface. By how much says whether
+// the difference is in the file; the usual cure is a hole cut with the part itself.
+function unlikeFaces(p) {
+  const bodies = (p.bodies ?? []).map(String), b = bodies.join(' and '), bk = bodies.join('와(과) ');
+  const mm = x => String(Number(Number(x).toPrecision(2)));
+  // a body made by Enclosure has its contacts from its construction: neither of these two causes arises there
+  const around = [`If one of them was cut to fit round the other, make it with Enclosure around that body instead`, `한 바디를 다른 바디에 맞게 잘라 만들었다면, 자르는 대신 그 바디를 감싸는 외곽 영역으로 만드세요`];
+  if (p.cause === 'kernel')
+    return [`the contact area of ${b} cannot be computed: the geometry kernel failed to find where their faces meet. ${around[0]}; otherwise move or resize the cut a little`,
+      `${bk}의 맞닿은 면적을 계산할 수 없습니다: 형상 커널이 두 바디의 면이 만나는 곳을 찾지 못했습니다. ${around[1]}. 그렇지 않으면 자르는 자리나 크기를 조금 바꾸세요`];
+  if (p.cause === 'loose_torus')
+    return [`${b} touch on face ${p.face ?? ''}, a free-form face close to a torus but up to ${mm(p.distance_mm)} mm off it, and such a contact is meshed only where that is within the curve tolerance (${mm(p.tolerance_mm)} mm). ${around[0]}. A curve tolerance a little above ${mm(p.distance_mm)} mm is worth a try too, but does not help every part`,
+      `${bk}이(가) 면 ${p.face ?? ''}에서 닿습니다. 이 면은 원환면에 가까운 자유 곡면이지만 원환면에서 최대 ${mm(p.distance_mm)} mm 벗어나 있고, 이런 접촉은 그 차이가 곡선 허용 오차(${mm(p.tolerance_mm)} mm) 안일 때만 메시로 만듭니다. ${around[1]}. 곡선 허용 오차를 ${mm(p.distance_mm)} mm보다 조금 크게 주는 방법도 해 볼 수 있지만, 모든 부품에 통하지는 않습니다`];
+  const cure = ['Cut one body with the other, or export both from the same model with all digits', '한 바디를 다른 바디로 잘라 내거나, 두 바디를 같은 모델에서 모든 자릿수로 내보내세요'];
+  if (p.cause === 'area') {
+    const [one, two] = (p.areas_mm2 ?? []).map(x => String(Number(Number(x).toPrecision(9))));
+    return [`${b} touch on free-form faces that do not match: the contact measures ${one} mm² on one and ${two} mm² on the other. ${cure[0]}`,
+      `${bk}이(가) 닿는 자유 곡면이 서로 맞지 않습니다: 접촉 넓이가 한쪽은 ${one} mm², 다른 쪽은 ${two} mm²입니다. ${cure[1]}`];
+  }
+  if (p.cause === 'rim')
+    return [`${b} touch on a free-form face whose edge is not one line on both: the two run up to ${mm(p.distance_mm)} mm apart. It comes from the edges of the imported file or from the cut, and no mesh size changes it. Move the cut a little, or cut where no other face crosses the free-form one`,
+      `${bk}이(가) 닿는 자유 곡면의 가장자리가 두 바디에서 한 선이 아닙니다: 두 선이 최대 ${mm(p.distance_mm)} mm 떨어져 있습니다. 가져온 파일의 모서리나 자른 자리에서 생기며, 메시 크기를 바꿔도 달라지지 않습니다. 자르는 자리를 조금 옮기거나, 다른 면이 자유 곡면을 가로지르지 않는 곳에서 자르세요`];
+  return [`${b} touch on free-form faces that do not match: they lie up to ${mm(p.distance_mm)} mm apart, and only up to ${mm(p.limit_mm)} mm can be meshed. ${cure[0]}`,
+    `${bk}이(가) 닿는 자유 곡면이 서로 맞지 않습니다: 최대 ${mm(p.distance_mm)} mm 떨어져 있는데, ${mm(p.limit_mm)} mm까지만 메시로 만들 수 있습니다. ${cure[1]}`];
+}
 const V6_MESH_REASONS = {
   // version 13: between instances, params.instances names them, and moving an instance clears it
   overlap: p => (p.instances ?? []).length
     ? [`the volumes of ${list(p.bodies ?? [])} overlap. Move instance ${list(p.instances)} apart, or change their constraints`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 인스턴스 ${list(p.instances)}을(를) 떼어 놓거나 구속을 바꾸세요`]
     : [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
   // version 13 (section 7): a thin penetration between placed bodies is also refused as contact
-  contact: p => (p.bodies ?? []).some(b => String(b).includes(':'))
+  contact: p => ['distance', 'area', 'rim', 'kernel', 'loose_torus'].includes(p.cause) ? unlikeFaces(p)
+    : (p.bodies ?? []).some(b => String(b).includes(':'))
     ? [`${list(p.bodies ?? [])} press into each other by a hair (more than 1e-8 mm, less than 1e-4 mm), which the kernel cannot mesh as a contact. Let their faces touch exactly (a mate with offset 0) or move them apart`, `${list(p.bodies ?? [])}이(가) 아주 조금(1e-8 mm 초과, 1e-4 mm 미만) 파고들어 커널이 접촉으로 메시를 만들 수 없습니다. 면이 정확히 닿게 하거나(offset 0인 맞댐) 떼어 놓으세요`]
     : [`the contact area of ${list(p.bodies ?? [])} cannot be computed`, `${list(p.bodies ?? [])}의 맞닿은 면적을 계산할 수 없습니다`],
   surface: p => {
@@ -1536,8 +1567,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // stage 8: when small features, not the target size, set the mesh (the estimate's tetrahedra at least
       // FEATURE_BOUND times what the target sizes alone give), a larger size changes little: say so and point to
       // clean-up; without the two counts, or below that ratio, the sentence is as before
+      // version 16 section 21: where the reply gives the curved surfaces' share and it is under TOLERANCE_SHARE, thin
+      // walls set the count, which a larger size does lower (a flat plate), so that sentence is not said
+      const thin = Number.isFinite(p.graded_share) && p.graded_share < TOLERANCE_SHARE;
       const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
-        && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra;
+        && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra && !thin;
       const held = bound
         ? [` Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
           ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
@@ -1558,11 +1592,29 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'time')
         return pair(`Meshing this model would take too long${has ? `: it has about ${n(p.estimate)} curved faces to sample after its patterns, more than the ${n(p.limit)} a mesh may take` : ''}. Use fewer pattern copies or holes.`,
           `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `. 패턴을 적용한 뒤 나눌 곡면이 약 ${nk(p.estimate)}개로, 메시가 받을 수 있는 ${nk(p.limit)}개를 넘습니다` : ''}. 패턴 복사본이나 구멍 수를 줄이세요.`, false);
+      // version 16 section 21: a count that stopped once it passed the limit is a lower bound ("at least"); where the
+      // curved surfaces set the count (bound, at or above TOLERANCE_SHARE) and the reply names the curve tolerance, a
+      // larger one helps (twice the present one, as
+      // measured on three parts, is an example, not a promise), at the cost of fewer pieces round small fillets
+      const count = !has ? ['', '']
+        : p.whole === false
+          ? [` (at least ${n(p.estimate)} tetrahedra, limit ${n(p.limit)}; the count stops once it passes the limit)`,
+            `(사면체가 적어도 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개; 한도를 넘으면 더 세지 않습니다)`]
+          : [` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})`, `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)`];
+      const tol = Number.isFinite(p.curve_tolerance_mm) && p.curve_tolerance_mm > 0 ? p.curve_tolerance_mm : null;
+      if (held && tol !== null) {
+        const mm = x => String(Number(Number(x).toPrecision(6)));
+        const twice = Number.isFinite(p.h_mm) && 2 * tol <= p.h_mm;
+        const which = twice ? [`, for example ${mm(2 * tol)} mm, twice the present ${mm(tol)} mm`, `. 예를 들어 지금 ${mm(tol)} mm의 두 배인 ${mm(2 * tol)} mm로 해 보세요`]
+          : [`, up to the target size (now ${mm(tol)} mm)`, `. 목표 요소 크기까지 키울 수 있습니다(지금 ${mm(tol)} mm)`];
+        return pair(`The mesh would exceed the element limit${count[0]}.${held[0]} A larger curve tolerance does help${which[0]}; small fillets then get fewer pieces, so a peak stress in them reads lower. Or remove small features (Clean-up and regions › Remove small features).`,
+          `메시가 요소 한도를 넘습니다${count[1]}.${held[1]} 곡선 허용오차를 키우면 줄어듭니다${which[1]}. 다만 작은 필렛이 더 적은 조각으로 나뉘어 그 안의 최대 응력이 낮게 나옵니다. 아니면 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
+      }
       if (held)
-        return pair(`The mesh would exceed the element limit${has ? ` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})` : ''}.${held[0]} Remove small features (Clean-up and regions › Remove small features).`,
-          `메시가 요소 한도를 넘습니다${has ? `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)` : ''}.${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
-      return pair(`The mesh would exceed the element limit${has ? ` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})` : ''}. Use a larger size, or larger body and face mesh sizes.`,
-        `메시가 요소 한도를 넘습니다${has ? `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
+        return pair(`The mesh would exceed the element limit${count[0]}.${held[0]} Remove small features (Clean-up and regions › Remove small features).`,
+          `메시가 요소 한도를 넘습니다${count[1]}.${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
+      return pair(`The mesh would exceed the element limit${count[0]}. Use a larger size, or larger body and face mesh sizes.`,
+        `메시가 요소 한도를 넘습니다${count[1]}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
     }
     case 'CAD_MATERIAL_MISSING':
       return pair(`${p.body ?? 'A body'} has no material. Choose one under Bodies before solving.`,
@@ -1574,6 +1626,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const ck = Number.isFinite(p.capacity_j_m3_k) ? `(${Number.isFinite(p.kelvin) ? `${fmt(p.kelvin)} K에서 ` : ''}${fmt(p.capacity_j_m3_k)} J/(m³·K))` : '';
         return pair(`The coupled thermo-elastic heat cannot be solved in ${p.body ?? 'a body'}: with its material ${p.material ?? ''}${m[0]}, the heat capacity at constant strain, ρc − 3 T₀ α β, is not positive${c}. Check its density, specific heat, Young's modulus, thermal expansion and Poisson's ratio, or turn the thermoelastic heat off.`.replace(/ {2,}/g, ' '),
           `${p.body ?? '바디'}에서 열탄성 연성 열을 풀 수 없습니다: 재료 ${p.material ?? ''}${m[1]}로는 변형률 일정 열용량 ρc − 3 T₀ α β가 양수가 아닙니다${ck}. 밀도, 비열, 영률, 열팽창 계수, 푸아송 비를 확인하거나 열탄성 발열을 끄세요.`.replace(/ {2,}/g, ' '), false);
+      }
+      // version 16 section 19.2: a study with an acceleration weighs every body it solves; `bodies` names all that lack a density
+      if (p.property === 'density' && Array.isArray(p.bodies) && p.bodies.length) {
+        const who = p.bodies.join(', '), mats = [...new Set(p.bodies.map(b => (doc?.bodies ?? []).find(x => x.body === b)?.material).filter(Boolean))];
+        const names = mats.map(id => { const n = (doc?.materials ?? []).find(x => x.id === id)?.name; return n ? `${id} (${n})` : id; }).join(', ');
+        return pair(`This study has a gravity or acceleration, so it weighs every body it solves, and ${who} ${p.bodies.length === 1 ? 'has' : 'have'} no density${names ? ` (material ${names})` : ''}. Enter the density under Materials, or leave the body out under Bodies solved.`,
+          `이 스터디에는 중력이나 가속도가 있어 푸는 모든 바디의 무게를 재는데, ${who}에 밀도가 없습니다${names ? `(재료 ${names})` : ''}. 재료에서 밀도를 입력하거나, 푸는 바디에서 그 바디를 빼세요.`, false);
       }
       const [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
       const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';

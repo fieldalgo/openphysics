@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_structure3d_correction.py": 57.0,
+   "tests/galerkin/test_elasticity3d_correction.py": 0.4
+  }
+ }
+}

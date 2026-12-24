@@ -270,6 +270,9 @@ struct Piece {
     /// For a kept contact piece, when the request asks for the pairs (`Sizing::contact_pairs`): the place
     /// in the contact's `faces` of the pair of faces it lies on.
     pair: Option<usize>,
+    /// For a kept piece of a measured contact ([`super::Contact::measured`]) with a free-form face on either side: the
+    /// other body and its face there.
+    partner: Option<(usize, usize)>,
     /// Its surface when it is not planar.
     surf: Option<Surf>,
     /// +1 when the surface's own normal points out of the body, -1 when the reverse.
@@ -309,8 +312,9 @@ pub fn first_chord(sizing: &Sizing, size: f64) -> f64 {
 /// points: the points of the kernel's tessellation at `chord` (cad_document_v16.md section 11, a torus the kernel
 /// fits loosely). The kernel takes a spline for a torus when circles through its points agree within 1e-4 of the body's
 /// size (NIST CTC-02 AP242 e2: 0.117 mm, its torus 0.131 mm off the face at a patch corner); such a face is sampled on
-/// its spline, as a free-form face, not on that torus. The body is tessellated only when it has a candidate.
-pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashSet<usize> {
+/// its spline, as a free-form face, not on that torus. The body is tessellated only when it has a candidate. Each with the
+/// largest such distance (mm).
+pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashMap<usize, f64> {
     use kernel::{FaceSurface as S, FaceSurfaceKind as K};
     let tori: HashMap<usize, Surf> = (0..body.face_count())
         .filter(|&f| kernel::face_label(body, f) == kernel::FaceLabel::Spline)
@@ -320,22 +324,19 @@ pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashSet<usize> {
         })
         .collect();
     if tori.is_empty() {
-        return HashSet::new();
+        return HashMap::new();
     }
-    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(chord)) else { return HashSet::new() };
-    let mut loose = HashSet::new();
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(chord)) else { return HashMap::new() };
+    let mut loose = HashMap::new();
     for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
         let f = f as usize;
         let Some(torus) = tori.get(&f) else { continue };
-        if loose.contains(&f) {
-            continue;
-        }
-        let far = t.iter().any(|&k| {
+        for &k in t {
             let q = mesh.positions[k as usize];
-            torus.project(&[], q).is_some_and(|(foot, _)| len(foot - q) > tol)
-        });
-        if far {
-            loose.insert(f);
+            if let Some(far) = torus.project(&[], q).map(|(foot, _)| len(foot - q)).filter(|&far| far > tol) {
+                let largest = loose.entry(f).or_insert(far);
+                *largest = far.max(*largest);
+            }
         }
     }
     loose
@@ -696,6 +697,11 @@ impl Sampler {
             let Some(s) = (0..3).find(|&s| key(tri[s], tri[(s + 1) % 3]) == k) else { continue };
             let (x, y, z) = (tri[s], tri[(s + 1) % 3], tri[(s + 2) % 3]);
             self.drop_tri(t);
+            // `m` welded to the triangle's third corner: the triangle has no area, and its two other sides are the two
+            // the split makes. It goes, where splitting it would leave two triangles with a repeated corner.
+            if z == m {
+                continue;
+            }
             self.add_tri([x, m, z], piece);
             self.add_tri([m, y, z], piece);
         }
@@ -1648,6 +1654,106 @@ fn misnamed(faces: &[usize], shared: &std::collections::BTreeSet<(usize, usize, 
     touching.symmetric_difference(shared).next().map(|&(i, f, _)| (i, f, Some(UNSHARED)))
 }
 
+/// The cause of an [`Unsampled`] face of a measured contact ([`super::Contact::measured`]) with a point farther from the
+/// other body's face than [`super::contact_limit`] (contract version 16 section 6.3, `contact`, cause `distance`).
+pub const APART: &str = "distance";
+
+/// The distance within which the PLC takes two points for one.
+pub(super) fn merge_distance(bodies: &[&kernel::Body]) -> f64 {
+    (bodies.iter().map(|b| b.size()).fold(0., f64::max) * 1e-9).max(1e-9)
+}
+
+/// The cause of an [`Unsampled`] measured contact round which a body's facets do not close (contract version 16 section 6.3,
+/// `contact`, cause `rim`).
+pub const RIM: &str = "rim";
+
+/// How far apart the open sides of a body's facets (`owned_facets`) run: the largest distance from the middle of one to the
+/// nearest that runs against it, as the side that should close it does. `None` where every side is used once each way, so
+/// that the facets close.
+fn open_rim(list: &[(usize, f64)], facets: &[Vec<Vec<u32>>], points: &[Vec3]) -> Option<f64> {
+    let mut uses: std::collections::BTreeMap<(u32, u32), i32> = std::collections::BTreeMap::new();
+    for &(f, sign) in list {
+        for ring in &facets[f] {
+            for (k, &a) in ring.iter().enumerate() {
+                let b = ring[(k + 1) % ring.len()];
+                *uses.entry(key(a, b)).or_default() += if (a < b) == (sign > 0.) { 1 } else { -1 };
+            }
+        }
+    }
+    // each open side in the direction its facet uses it
+    let at = |v: u32| points[v as usize];
+    let open: Vec<(Vec3, Vec3)> = uses.into_iter().filter(|&(_, n)| n != 0).map(|((a, b), n)| if n > 0 { (at(a), at(b)) } else { (at(b), at(a)) }).collect();
+    if open.is_empty() {
+        return None;
+    }
+    let to = |p: Vec3, (a, b): (Vec3, Vec3)| {
+        let along = b - a;
+        len(a + along * (dot(p - a, along) / dot(along, along)).clamp(0., 1.) - p)
+    };
+    let nearest = open.iter().map(|&(a, b)| {
+        let against = open.iter().filter(|&&(c, d)| dot(b - a, d - c) < -0.5 * len(b - a) * len(d - c));
+        against.map(|&side| to((a + b) / 2., side)).fold(f64::INFINITY, f64::min)
+    });
+    Some(nearest.filter(|d| d.is_finite()).fold(0., f64::max))
+}
+
+/// How far apart face `one` and face `other` (body, face) are at each of `points`: from the point's foot on the one surface
+/// to its foot on the other. A point on an edge can lie off both faces alike (an imported file's edges do, by up to its
+/// tolerance), and its feet are then one point if the surfaces are one; between two surfaces, however near the middle, its
+/// feet are as far apart as they are. The feet are the kernel's on the faces' whole surfaces.
+///
+/// Beside one of the surfaces, a hair past the side of its domain, a point has no foot there: a point of the rim, where two
+/// edges that are one may lie as far apart as the bodies' edges are uncertain. The nearest points of the two faces, on
+/// their rims, are taken there, and count as one within the larger edge tolerance.
+fn surfaces_apart(bodies: &[&kernel::Body], one: (usize, usize), other: (usize, usize), points: &[Vec3]) -> Result<Vec<f64>, String> {
+    let feet = |(k, f): (usize, usize)| -> Result<Vec<Option<Vec3>>, String> {
+        let form = bodies[k].ops_body().ok_or("a contact face cannot be measured")?;
+        let (ops, order) = &*form;
+        let id = solidcore_ops::order::face(order, f).map_err(|e| e.to_string())?;
+        let at: Vec<solidcore::Point3> = points.iter().map(|p| solidcore::Point3::new(p.x, p.y, p.z)).collect();
+        // a list of none or one point each: the answer has to be one the kernel's session can carry
+        let found: Vec<Vec<[f64; 3]>> = solidcore_ops::session::with_body("contact feet", ops, |k, b| {
+            let feet = solidcore::query::face_surface_feet(k, b, id, &at)?;
+            Ok(feet.into_iter().map(|f| f.into_iter().map(|f| [f.point.x, f.point.y, f.point.z]).collect()).collect())
+        })
+        .map_err(|e| format!("a contact face cannot be measured: {e}"))?;
+        Ok(found.into_iter().map(|f| f.first().map(|q| Vec3::new(q[0], q[1], q[2]))).collect())
+    };
+    let uncertain = bodies[one.0].ray_tolerance().max(bodies[other.0].ray_tolerance());
+    points
+        .iter()
+        .zip(feet(one)?.into_iter().zip(feet(other)?))
+        .map(|(&p, feet)| match feet {
+            (Some(a), Some(b)) => Ok(len(a - b)),
+            _ => {
+                let away = len(super::onto_face(bodies[one.0], one.1, p)? - super::onto_face(bodies[other.0], other.1, p)?);
+                Ok(if away <= uncertain { 0. } else { away })
+            }
+        })
+        .collect()
+}
+
+/// The first measured contact piece whose face is not the other body's, and the largest distance between the two
+/// ([`surfaces_apart`]): at its triangles' corners, and with `between` also at their centres, moved onto the piece's face.
+/// That the points lie on the faces themselves, not beyond their trims, is what the contact's equal areas say.
+fn apart(s: &Sampler, bodies: &[&kernel::Body], between: bool) -> Result<Option<Unsampled>, String> {
+    let limit = super::contact_limit(bodies);
+    for (piece, p) in s.pieces.iter().enumerate() {
+        let Some(partner) = p.partner else { continue };
+        let tris: Vec<[u32; 3]> = (0..s.tris.len()).filter(|&t| s.alive[t] && s.tri_piece[t] == piece).map(|t| s.tris[t]).collect();
+        let corners: std::collections::BTreeSet<u32> = tris.iter().flatten().copied().collect();
+        let mut points: Vec<Vec3> = corners.into_iter().map(|v| s.p(v)).collect();
+        if let (true, Some(surf)) = (between, p.surf) {
+            points.extend(tris.iter().filter_map(|t| surf.project(&s.cuts, (s.p(t[0]) + s.p(t[1]) + s.p(t[2])) / 3.)).map(|(q, _)| q));
+        }
+        let far = surfaces_apart(bodies, p.face, partner, &points)?.into_iter().fold(0., f64::max);
+        if far > limit {
+            return Ok(Some(Unsampled(p.face.0, p.face.1, Some(APART), Some(OffSurface { distance: far, edge_faces: vec![p.face, partner] }))));
+        }
+    }
+    Ok(None)
+}
+
 /// The place in its contact's `faces` (`pairs`, by the two bodies) of the pair that a piece of face `own` (body, face) lies
 /// on with body `j`, the piece's point being `p`: the only pair that has the face, else that of the other body's face at
 /// the point ([`faces_at`], as the contact's own pieces were named), or the only one of the pairs' faces the point lies
@@ -1872,6 +1978,12 @@ fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], t
         // the kernel is not asked: its first question about a face costs up to 0.3 s on an imported part
         return points.iter().enumerate().map(|(f, p)| p.map(|_| f)).collect();
     }
+    faces_under(cut, body, points, tol)
+}
+
+/// The face of `body` that each face of `cut` lies on at its point: [`faces_at`]'s, or, where that is on another surface
+/// than the face of `cut` (a tangent neighbour, at distance 0 too), the one face of `body` on its surface there.
+pub(super) fn faces_under(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
     let mut found = faces_at(body, points, tol);
     for (f, p) in points.iter().enumerate() {
         let Some(p) = *p else { continue };
@@ -1892,9 +2004,9 @@ fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], t
 const TOGETHER_FROM: usize = 64;
 
 /// `body` imprinted with each group of `together` joined as one tool, then with each other body of `tools` in turn, and
-/// whether any of them cut it. `together` lists positions of `tools` pairwise apart (`apart_groups`).
-fn imprinted_in_turn(body: &kernel::Body, bodies: &[&kernel::Body], tools: &[usize], together: &[Vec<usize>]) -> Result<(kernel::Body, bool), String> {
-    let (mut cut, mut imprinted) = (body.clone(), false);
+/// whether any of them cut it, or any did `before`. `together` lists positions of `tools` pairwise apart (`apart_groups`).
+fn imprinted_in_turn((body, before): (&kernel::Body, bool), bodies: &[&kernel::Body], tools: &[usize], together: &[Vec<usize>]) -> Result<(kernel::Body, bool), String> {
+    let (mut cut, mut imprinted) = (body.clone(), before);
     let mut by = |tool: &kernel::Body| -> Result<(), String> {
         let tool = tool.smlib().map_err(|e| e.to_string())?;
         if let Some(next) = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())? {
@@ -1939,10 +2051,16 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
     // on a plate: 9 s): from `TOGETHER_FROM` neighbours on, those apart from one another cut as one tool.
     let tools: Vec<usize> = neighbours.iter().copied().filter(|j| !whole.contains(j)).collect();
     let together = if tools.len() < TOGETHER_FROM { Vec::new() } else { super::apart_groups(bodies, &tools) };
-    let (cut, imprinted) = match imprinted_in_turn(body, bodies, &tools, &together) {
-        // a kernel failure on a joined tool: one tool after another decides
-        Err(_) if !together.is_empty() => imprinted_in_turn(body, bodies, &tools, &[]),
-        done => done,
+    // The first of them cut the body when its contact was found: that body is taken as it was made then, with its faces'
+    // points where no other tool cuts it.
+    let first = tools.first().filter(|_| together.is_empty()).and_then(|&j| meeting.imprints.get(&(i, j)));
+    let (cut, imprinted) = match first {
+        Some(first) => imprinted_in_turn((&first.cut, first.made), bodies, &tools[1..], &[]),
+        None => match imprinted_in_turn((body, false), bodies, &tools, &together) {
+            // a kernel failure on a joined tool: one tool after another decides
+            Err(_) if !together.is_empty() => imprinted_in_turn((body, false), bodies, &tools, &[]),
+            done => done,
+        },
     }?;
     // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
     // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
@@ -1954,7 +2072,11 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .collect();
     // A body cut here, or one that touches nothing, was asked nothing yet; one whose contacts came from its construction
     // was asked about every face.
-    let found = if imprinted || neighbours.is_empty() { super::face_points_normals_apart(&cut, true) } else { super::face_points_normals(&cut, true) }?;
+    let found = match first.filter(|_| tools.len() == 1) {
+        Some(first) => first.points.clone(),
+        None if imprinted || neighbours.is_empty() => super::face_points_normals_apart(&cut, true)?,
+        None => super::face_points_normals(&cut, true)?,
+    };
     let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
     // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
     // each point; one call per point made the body's kernel form again each time).
@@ -2270,6 +2392,8 @@ struct Prepared {
     shared: std::collections::BTreeSet<(usize, usize, usize)>,
     /// Each contact's pairs of faces ([`super::Contact::pairs`]), by its two bodies.
     pairs: std::collections::BTreeMap<(usize, usize), Vec<(usize, usize)>>,
+    /// The measured contacts ([`super::Contact::measured`]), by their two bodies.
+    measured: std::collections::BTreeSet<(usize, usize)>,
 }
 
 impl Prepared {
@@ -2286,7 +2410,8 @@ impl Prepared {
             .flat_map(|c| c.pieces_a.iter().map(|p| (c.a, p.face, c.b)).chain(c.pieces_b.iter().map(|p| (c.b, p.face, c.a))))
             .collect();
         let pairs = meeting.contacts.iter().map(|c| ((c.a, c.b), c.pairs())).collect();
-        Prepared { cuts, against, shared, pairs }
+        let measured = meeting.contacts.iter().filter(|c| c.measured).map(|c| (c.a, c.b)).collect();
+        Prepared { cuts, against, shared, pairs, measured }
     }
 }
 
@@ -2412,7 +2537,7 @@ fn build_with(
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
-        pool: Pool::new((size * 1e-9).max(1e-9)),
+        pool: Pool::new(merge_distance(bodies)),
         cuts: Vec::new(),
         sizing,
         lines: Vec::new(),
@@ -2461,10 +2586,12 @@ fn build_with(
     // that order is the answer, as when the bodies were cut one after another.
     let mut against = pre.against.clone().into_iter();
     let mut cuts = pre.cuts.clone().into_iter();
+    // The samples of edges on contact pieces so far, by cell ([`contact_sample`]).
+    let mut contact_samples = ContactSamples { cell: (size * 1e-6).max(1e-6), grid: HashMap::new() };
     for (i, body) in bodies.iter().enumerate() {
         let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
         // the faces the kernel reads as tori that lie off them by more than the curve tolerance: sampled on their splines
-        let loose = s.sizing.tolerance.map_or_else(HashSet::new, |tol| loose_tori(&cut, tol, chord));
+        let loose = s.sizing.tolerance.map_or_else(HashMap::new, |tol| loose_tori(&cut, tol, chord));
         let against = against.next().expect("one for each body");
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
         // the face's normal at its point, asked of the kernel only where the search did not ask it already
@@ -2482,8 +2609,8 @@ fn build_with(
                 };
             };
             let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
-            let surf = if loose.contains(&f) { Some(Surf::Other { body: i, face: f }) } else { Surf::of(&cut, i, f) };
-            if loose.contains(&f) {
+            let surf = if loose.contains_key(&f) { Some(Surf::Other { body: i, face: f }) } else { Surf::of(&cut, i, f) };
+            if loose.contains_key(&f) {
                 loose_pieces.insert((i, original));
             }
             let outward = match normals[f] {
@@ -2522,14 +2649,19 @@ fn build_with(
             }
             pieces.push(s.pieces.len());
             let level = if surf.is_none() { level(&cut, f) } else { None };
-            let pair = match contact.filter(|_| kept && sizing.contact_pairs) {
+            let measured = contact.is_some_and(|j| pre.measured.contains(&(i, j)));
+            let pair = match contact.filter(|_| kept && (sizing.contact_pairs || measured)) {
                 Some(j) => match pair_at(&pre.pairs, bodies, (i, original), j, p, (size * 1e-6).max(1e-6)) {
                     Some(at) => Some(at),
                     None => return Ok(Err(Unsampled(i, original, Some(UNSHARED), None))),
                 },
                 None => None,
             };
-            s.pieces.push(Piece { tag, face: (i, original), pair, surf, sense, kept, level, lattice: None });
+            let partner = match (contact, pair) {
+                (Some(j), Some(at)) if measured => Some((j, pre.pairs[&(i, j)][at].1)).filter(|&(j, g)| super::super::faces::freeform(bodies[i], original) || super::super::faces::freeform(bodies[j], g)),
+                _ => None,
+            };
+            s.pieces.push(Piece { tag, face: (i, original), pair, partner, surf, sense, kept, level, lattice: None });
         }
         // The first samples, welded into the shared pool.
         let mesh = cut.mesh(&kernel::MeshTolerance::chord(chord)).map_err(|e| e.to_string())?;
@@ -2551,9 +2683,40 @@ fn build_with(
             let Some(curve) = cut.edge_curve(e) else { return Ok(Err(Unsampled(i, s.pieces[pieces[0]].face.1, None, None))) };
             let ends = topo.edge_vertices(e).ok_or("Missing CAD edge")?;
             let start = cut.vertex_point(ends[0] as usize).ok_or("Missing CAD vertex")?;
-            let mut line: Vec<u32> = poly.iter().map(|q| s.pool.at(*q)).collect();
+            // An edge of a contact piece: the two bodies compute the edge each on its own, and their samples of it can lie
+            // farther apart than the pool welds (a plate cut by a part, and that part: up to 5.8e-5 mm, edge tolerances
+            // 2e-5 mm). Two such samples left apart give the faces on both a row of needle triangles between them; a
+            // sample that is another body's sample of the same edge, within the edges' tolerances, is that sample
+            // ([`contact_sample`]).
+            let tolerance = cut.edge_tolerance(e).unwrap_or(0.);
+            let on_contact = faces_of_edge.get(e).into_iter().flatten().any(|&g| pieces.get(g).is_some_and(|&p| s.pieces[p].tag.starts_with('~') || !s.pieces[p].kept));
+            let mut line: Vec<u32> = Vec::with_capacity(poly.len());
+            // the kernel's points taken for another body's samples, and those samples
+            let mut taken: Vec<(Vec3, u32)> = Vec::new();
+            for (k, q) in poly.iter().enumerate() {
+                let spacing = [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter_map(|j| poly.get(j)).map(|n| len(*n - *q)).fold(f64::INFINITY, f64::min);
+                let v = match s.pool.find(*q) {
+                    Some(v) => v,
+                    None if on_contact => match contact_sample(&contact_samples, &s, *q, i, tolerance, spacing) {
+                        Some(v) => {
+                            taken.push((*q, v));
+                            v
+                        }
+                        None => s.pool.at(*q),
+                    },
+                    None => s.pool.at(*q),
+                };
+                line.push(v);
+            }
             line.dedup();
-            if line.first() != Some(&s.pool.at(start)) {
+            // the edge's start as its samples have it: another body's sample where the kernel's point was taken for one.
+            // The pool, asked for the kernel's point, would add a vertex beside that sample and turn the line the wrong
+            // way (NIST STC-07 e3 with a block cut by its copy: a corner twice, 5.9e-7 mm apart, an open rim)
+            let first = match taken.iter().find(|(p, _)| len(*p - start) <= s.pool.tol) {
+                Some(&(_, v)) => v,
+                None => s.pool.at(start),
+            };
+            if line.first() != Some(&first) {
                 line.reverse();
             }
             let face = first_face.get(e).copied().flatten().map(|f| s.pieces[pieces[f]].face).unwrap_or((i, 0));
@@ -2572,6 +2735,12 @@ fn build_with(
             let l = s.lines.len();
             for w in line.windows(2) {
                 s.segs.entry(key(w[0], w[1])).or_default().push(l);
+            }
+            if on_contact {
+                for &v in &line {
+                    let at = contact_samples.at(s.pool.points[v as usize]);
+                    contact_samples.grid.entry(at).or_default().push(ContactSample { vertex: v, body: i, line: l, tolerance });
+                }
             }
             s.lines.push(line);
             s.curves.push(kind);
@@ -2993,6 +3162,11 @@ fn build_with(
     }
     if let Some((k, f, cause)) = misnamed(&bodies.iter().map(|b| b.face_count()).collect::<Vec<_>>(), &pre.shared, &named) {
         return Ok(Err(Unsampled(k, f, cause, None)));
+    }
+    // The faces of a contact that were not made by one operation, before their edges share samples (which they could not
+    // where they lie apart), at the first samples and between them.
+    if let Some(u) = apart(&s, bodies, true)? {
+        return Ok(Err(u));
     }
     // Coincident edges share samples; then every segment is refined, and shared again.
     // Flat quads of locked triangles are split, and refined and shared again, until none is left.
@@ -3454,6 +3628,10 @@ fn build_with(
             }
         }
     }
+    // and at every point the contact has now
+    if let Some(u) = apart(&s, bodies, false)? {
+        return Ok(Err(u));
+    }
     // Curved pieces: their triangles, locked, and the largest deviation of each tag.
     // Each sampled tag's largest deviation and its number of triangles (version 7 section 8: a
     // face's triangle count can be compared with its area / (0.433 size²)).
@@ -3660,6 +3838,13 @@ fn build_with(
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
     let owned = owned_facets(&tags, ids);
+    // The faces of a measured contact may be one surface and its two rims still not one line: the facets of a body then do
+    // not close there.
+    for &(i, j) in &pre.measured {
+        if let Some(distance) = [i, j].into_iter().find_map(|k| open_rim(&owned[k], &facets, &s.pool.points)) {
+            return Ok(Err(Unsampled(i, 0, Some(RIM), Some(OffSurface { distance, edge_faces: vec![(i, 0), (j, 0)] }))));
+        }
+    }
     let (points, h) = (&s.pool.points, s.sizing.h);
     let seeds = super::each_at_once(bodies.len(), |i| seed(bodies[i], &owned[i], &facets, points, h));
     for (i, sd) in seeds.into_iter().enumerate() {
@@ -4218,6 +4403,35 @@ mod tests {
     use solidcraft_kernel as kernel;
 
     #[test]
+    fn a_rim_of_two_lines_is_open_by_their_distance() {
+        // a unit square with a square lid on it whose one side runs 0.01 from the square's
+        let points: Vec<Vec3> = [(0., 0.), (1., 0.), (1., 1.), (0., 1.), (1., 1.01), (0., 1.01)].map(|(x, y)| Vec3::new(x, y, 0.)).to_vec();
+        let closed = [vec![vec![0, 1, 2, 3]], vec![vec![0, 1, 2, 3]]];
+        assert_eq!(super::open_rim(&[(0, 1.), (1, -1.)], &closed, &points), None);
+        let open = [vec![vec![0, 1, 2, 3]], vec![vec![0, 1, 4, 5]]];
+        let far = super::open_rim(&[(0, 1.), (1, -1.)], &open, &points).expect("open");
+        assert!((far - 0.01).abs() < 1e-12, "{far}");
+    }
+
+    #[test]
+    fn a_point_half_way_between_two_surfaces_measures_their_gap() {
+        // two boxes 1e-5 mm apart, their facing planes at z = 1 and z = 1 + 1e-5
+        let gap = 1e-5;
+        let low = kernel::box_solid(Vec3::new(0., 0., 0.), Vec3::new(4., 4., 1.)).expect("a box");
+        let high = kernel::box_solid(Vec3::new(0., 0., 1. + gap), Vec3::new(4., 4., 2.)).expect("a box");
+        let bodies = [&low, &high, &low];
+        let at = |body: &kernel::Body, z: f64| (0..6).find(|&f| matches!(body.face_normal_at(f, Vec3::new(2., 2., z)), Ok(Some(_)))).expect("a face");
+        let (top, foot) = ((0, at(&low, 1.)), (1, at(&high, 1. + gap)));
+        let points = [1., 1. + gap / 2., 1. + gap].map(|z| Vec3::new(2., 1., z));
+        for far in super::surfaces_apart(&bodies, top, foot, &points).expect("measured") {
+            assert!((far - gap).abs() < 1e-12, "{far:e}");
+        }
+        // off both faces alike, when the two are one surface: nothing between them
+        let off = [Vec3::new(2., 1., 1. + 3e-4), Vec3::new(1., 3., 1. - 5e-5)];
+        assert!(super::surfaces_apart(&bodies, top, (2, top.1), &off).expect("measured").iter().all(|&far| far < 1e-15));
+    }
+
+    #[test]
     fn a_sampling_again_starts_only_with_1_1_times_the_longest_sampling_left() {
         use std::time::Duration;
         let took = Duration::from_secs(10);
@@ -4323,6 +4537,9 @@ mod tests {
         let flat = kernel::box_solid(Vec3::new(0., -2., 0.), Vec3::new(10., 2., 3.)).expect("a box");
         let body = union(&union(&flat, &round(0.)), &round(10.));
         let n = body.face_count();
+        // the same faces on another body, in an order of its own: the walls of the hole the plate leaves in a block
+        let around = kernel::box_solid(Vec3::new(-5., -5., 0.), Vec3::new(15., 5., 3.)).expect("a box");
+        let hole = kernel::boolean(&around, &body, kernel::api::BoolOp::Cut).expect("the cut").expect("a hole");
         let edges = [Vec3::new(0., 2., 1.5), Vec3::new(0., -2., 1.5), Vec3::new(10., 2., 1.5), Vec3::new(10., -2., 1.5)];
         let mut neighbours = 0;
         for p in edges {
@@ -4334,6 +4551,12 @@ mod tests {
             for imprinted in [false, true] {
                 let own = super::originals(&body, &body, &points, 1e-5, imprinted);
                 assert!((0..n).all(|f| own[f] == points[f].map(|_| f)), "{p:?} {imprinted} {own:?}");
+            }
+            // and the face of the other body that a contact pairs it with
+            let other = super::faces_under(&body, &hole, &points, 1e-5);
+            for f in (0..n).filter(|&f| points[f].is_some()) {
+                let g = other[f].expect("a wall of the hole");
+                assert_eq!(super::super::same_surface(&body, f, &hole, g, 1e-5), Some(true), "{p:?} {f} {g}");
             }
         }
         // the nearest face alone, as before, names one of the two after the other at each edge
@@ -4358,6 +4581,25 @@ mod tests {
         assert!(part.paired == [true] && air.paired == [true]);
         assert_eq!(part.on_boundary[0].iter().filter(|&&on| on).count(), 6);
         assert_eq!(air.on_boundary[0].iter().filter(|&&on| on).count(), 6);
+    }
+
+    #[test]
+    fn the_imprint_a_contact_was_found_with_is_the_one_the_sampling_makes() {
+        // a block and a small one standing on it, whose outline cuts the block's top
+        let low = kernel::box_solid(Vec3::new(0., 0., 0.), Vec3::new(20., 10., 5.)).expect("a box");
+        let high = kernel::box_solid(Vec3::new(4., 3., 5.), Vec3::new(9., 7., 8.)).expect("a box");
+        let post = kernel::cylinder(Vec3::new(15., 5., 5.), Vec3::new(0., 0., 1.), 2., 3.).expect("a cylinder");
+        for bodies in [&[&low, &high][..], &[&low, &high, &post][..]] {
+            let kept = super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts"));
+            assert_eq!(kept.imprints.len(), 2 * (bodies.len() - 1));
+            let again = super::Meeting { imprints: Default::default(), ..super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts")) };
+            for i in 0..bodies.len() {
+                let of = |m: &super::Meeting| super::cut_with_neighbours(bodies, m, i, 1e-5).unwrap_or_else(|e| panic!("{e}"));
+                let (one, two) = (of(&kept), of(&again));
+                assert_eq!(one.cut.face_count(), if i == 0 { 6 + bodies.len() - 1 } else { bodies[i].face_count() });
+                assert_eq!(format!("{:?}", (&one.found, &one.originals, &one.on_boundary)), format!("{:?}", (&two.found, &two.originals, &two.on_boundary)));
+            }
+        }
     }
 
     #[test]
@@ -4386,4 +4628,54 @@ mod tests {
             kernel::Body::from_record(one).unwrap_or_else(|e| panic!("face {face} reversed: {e}"));
         }
     }
+}
+
+/// A sample of an edge of a contact piece: its vertex, body, line and the edge's tolerance.
+struct ContactSample {
+    vertex: u32,
+    body: usize,
+    line: usize,
+    tolerance: f64,
+}
+
+/// The samples of edges of contact pieces, by cells `4 * cell` wide; `cell`, 1e-6 x size, bounds how far apart two
+/// samples taken for one may lie.
+struct ContactSamples {
+    cell: f64,
+    grid: HashMap<[i64; 3], Vec<ContactSample>>,
+}
+
+impl ContactSamples {
+    fn at(&self, p: Vec3) -> [i64; 3] {
+        let k = 1. / (4. * self.cell);
+        [(p.x * k).floor() as i64, (p.y * k).floor() as i64, (p.z * k).floor() as i64]
+    }
+}
+
+/// The sample, by another body than `body`, of the same edge of a contact piece as point `q` (on an edge of tolerance
+/// `tolerance`, its neighbours `spacing` away): the nearest one such that `q` lies within the two edges' tolerances of
+/// that sample's edge, and the sample within the smaller of 1e-6 x size and 1e-3 x `spacing` of `q`. `None` where there
+/// is none, so a thin step or gap, which leaves `q` off the other edge by more than the tolerances, keeps its two edges
+/// apart.
+fn contact_sample(samples: &ContactSamples, s: &Sampler, q: Vec3, body: usize, tolerance: f64, spacing: f64) -> Option<u32> {
+    let reach = samples.cell.min(1e-3 * spacing);
+    let c = samples.at(q);
+    let mut best: Option<(f64, u32)> = None;
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            for dz in -1..=1 {
+                for x in samples.grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
+                    let d = len(s.pool.points[x.vertex as usize] - q);
+                    if x.body == body || d > reach || best.is_some_and(|(e, w)| (e, w) <= (d, x.vertex)) {
+                        continue;
+                    }
+                    let Some(on) = s.curves[x.line].project(&s.cuts, q) else { continue };
+                    if len(on - q) <= tolerance + x.tolerance {
+                        best = Some((d, x.vertex));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, v)| v)
 }

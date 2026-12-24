@@ -141,29 +141,3 @@ def test_unresolved_pair_error_identifies_panel_indices(monkeypatch):
     monkeypatch.setattr(module,"_block",unresolved)
     with pytest.raises(ValueError,match="linear panel pair 0/0: reference refinement unresolved"):
         assemble()
-
-
-def test_a_mixed_pair_is_integrated_once_for_all_its_mirror_images(monkeypatch):
-    # The matrix must not depend on which image came first: each one, integrated directly, agrees to the last bit.
-    import galerkin.laplace_corner_linear_assembly as module
-    integrate=module.power_panel_linear_constant_log_partitioned;calls=[]
-    monkeypatch.setattr(module,"power_panel_linear_constant_log_partitioned",lambda *v:calls.append(v) or integrate(*v))
-    rng=np.random.default_rng(3)
-    for case in range(40):
-        a,b=rng.normal(size=(2,2));offset=4*rng.normal(size=2);p=float(rng.choice([1.,2/3,.55]))
-        if case%4==0:a[case//4%2]=0.
-        kept={};calls.clear()
-        for signs in ((1,1),(-1,1),(1,-1),(-1,-1)):
-            image=[np.array(signs)*vector for vector in (a,b,offset)]
-            direct=integrate(*image,p);coarse,fine=module._mixed(*image,p,kept)
-            assert fine.tobytes()==direct.mean_log_distance.tobytes()
-            assert coarse.tobytes()==direct.coarse_mean_log_distance.tobytes()
-        assert len(kept)==len(calls)==1
-
-
-def test_an_assembly_is_the_same_when_no_pair_is_kept(monkeypatch):
-    import galerkin.laplace_corner_linear_assembly as module
-    kept=assemble(TRIANGLE)
-    monkeypatch.setattr(module,"KEPT_BLOCKS",0)       # every new pair empties the dictionary first
-    again=assemble(TRIANGLE)
-    assert kept.matrix.tobytes()==again.matrix.tobytes() and kept.coarse_matrix.tobytes()==again.coarse_matrix.tobytes()

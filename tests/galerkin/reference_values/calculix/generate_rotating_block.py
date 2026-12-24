@@ -11,13 +11,15 @@ apt-get install calculix-ccx):
 
     python generate_rotating_block.py OUTPUT.json [--product-commit SHA]
 
-The output is a complete openphysics.reference-values/1 record.
+The output is a complete openphysics.reference-values/1 record. CalculiX runs on one thread: 2.21 on several does not
+repeat itself on these decks, and some of its frequencies are then wrong by up to several kHz without a message.
 """
 import argparse
 import datetime
 import hashlib
 import itertools
 import json
+import os
 import platform
 import subprocess
 import tempfile
@@ -27,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 SCHEMA = "openphysics.reference-values/1"
+ONE_THREAD = {"OMP_NUM_THREADS": "1", "CCX_NPROC_EQUATION_SOLVER": "1", "CCX_NPROC_STIFFNESS": "1"}
 CONSUMER = "tests/galerkin/test_crosscheck_calculix_rotating_modes3d.py"
 HERE = "tests/galerkin/reference_values/calculix"
 SIZE, CELLS = (0.12, 0.018, 0.012), (16, 3, 2)
@@ -111,7 +114,8 @@ def tables(text):
 def run(deck):
     with tempfile.TemporaryDirectory() as folder:
         Path(folder, "block.inp").write_text(deck, encoding="ascii")
-        subprocess.run(["ccx", "-i", "block"], cwd=folder, check=True, capture_output=True, timeout=300)
+        subprocess.run(["ccx", "-i", "block"], cwd=folder, check=True, capture_output=True, timeout=300,
+                       env={**os.environ, **ONE_THREAD})
         return tables(Path(folder, "block.dat").read_text())
 
 
@@ -186,8 +190,7 @@ def build(product_commit):
         "environment": {"python": platform.python_version(), "numpy": np.__version__, "os": platform.system(),
                         "cpu": platform.machine(), "dtype": "float64", "backend/device": "cpu"},
         "cost": {"compile_s": None, "compute_s": None, "wall_time_s": round(wall, 2), "peak_rss_mb": None,
-                 "threads": None, "not_measured": ["compile time", "compute time apart from wall time", "peak memory",
-                                                   "threads"]},
+                 "threads": 1, "not_measured": ["compile time", "compute time apart from wall time", "peak memory"]},
         "inputs": inputs,
         "matched": ["mesh, material, supports, axis, speed, consistent mass and quadratic tetrahedra"],
         "not_matched": ["CalculiX's perturbation steps vibrate about the deformed block; galerkin about the undeformed "
@@ -203,8 +206,7 @@ def build(product_commit):
         "consumers": [CONSUMER], "provenance_status": "complete",
         "not_recorded": {"cost.compile_s": "distribution binary; source: generator",
                          "cost.compute_s": "only the wall time was recorded; source: generator",
-                         "cost.peak_rss_mb": "not measured; source: generator",
-                         "cost.threads": "left at the default and not logged; source: generator"},
+                         "cost.peak_rss_mb": "not measured; source: generator"},
         "regeneration": [],
     }
 

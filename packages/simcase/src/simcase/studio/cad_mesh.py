@@ -17,7 +17,7 @@ from decimal import Decimal
 import numpy as np
 
 from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
-from . import cad_replay, mesh3d_jobs
+from . import cad_near, cad_replay, mesh3d_jobs
 
 ADAPTER_VERSION = 4
 REL_TOL = 1e-6
@@ -174,39 +174,12 @@ class Plc:
 
 
 def point_triangle_distance(x, tri):
-    """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3)."""
+    """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3), by every triangle."""
     best = np.full(len(x), np.inf)
-    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
-    ab, ac = b - a, c - a
-    for lo in range(0, len(x), max(1, 2_000_000 // max(1, len(tri)))):
-        p = x[lo:lo + max(1, 2_000_000 // max(1, len(tri)))][:, None, :]
-        ap = p - a
-        d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
-        bp = p - b
-        d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
-        cp = p - c
-        d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
-        va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
-        denom = va + vb + vc
-        with np.errstate(divide="ignore", invalid="ignore"):
-            v = np.where(denom != 0, vb / denom, 0.0)
-            w = np.where(denom != 0, vc / denom, 0.0)
-        q = a + v[..., None] * ab + w[..., None] * ac                      # inside the face
-        # Ericson's regions, from the corners outward; each test overrides the face projection.
-        def edge(t, start, direction):
-            return start + np.clip(t, 0, 1)[..., None] * direction
-        with np.errstate(divide="ignore", invalid="ignore"):
-            on_ab = (vc <= 0) & (d1 >= 0) & (d3 <= 0)
-            q = np.where(on_ab[..., None], edge(d1 / np.where(d1 - d3 != 0, d1 - d3, 1), a, ab), q)
-            on_ac = (vb <= 0) & (d2 >= 0) & (d6 <= 0)
-            q = np.where(on_ac[..., None], edge(d2 / np.where(d2 - d6 != 0, d2 - d6, 1), a, ac), q)
-            on_bc = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0)
-            t = (d4 - d3) / np.where((d4 - d3) + (d5 - d6) != 0, (d4 - d3) + (d5 - d6), 1)
-            q = np.where(on_bc[..., None], edge(t, b, c - b), q)
-        q = np.where(((d1 <= 0) & (d2 <= 0))[..., None], a, q)
-        q = np.where(((d3 >= 0) & (d4 <= d3))[..., None], b, q)
-        q = np.where(((d6 >= 0) & (d5 <= d6))[..., None], c, q)
-        best[lo:lo + len(p)] = np.sqrt(((p - q) ** 2).sum(-1)).min(axis=1)
+    step = max(1, 2_000_000 // max(1, len(tri)))
+    for lo in range(0, len(x), step):
+        best[lo:lo + step] = cad_near.distances(cad_near.columns(x[lo:lo + step][:, None, :]),
+                                                *(cad_near.columns(tri[:, k]) for k in range(3))).min(axis=1)
     return best
 
 
@@ -232,6 +205,7 @@ class SizeField:
                 tri = np.concatenate(tri)
                 if len(tri):
                     self.faces.append((float(c["size"]) * scale, tri))
+        self._near = None
         self.smallest = min([self.h, *self.body_cap.values(), *(s for s, _ in self.faces)])
 
     def body_size(self, body):
@@ -239,9 +213,14 @@ class SizeField:
 
     def faces_at(self, x_mm):
         """min over mesh_size faces of (size_f + d / 2) at each point, inf without such faces."""
+        if self._near is None:
+            # faces of one size are one surface: size + d / 2 does not fall as d grows, so the least d gives the least term
+            self._near = [(size, cad_near.Nearest(np.concatenate([tri for s, tri in self.faces if s == size]),
+                                             cad_replay.stop_if_cancelled))
+                          for size in dict.fromkeys(s for s, _ in self.faces)]
         out = np.full(len(x_mm), np.inf)
-        for size, tri in self.faces:
-            out = np.minimum(out, size + point_triangle_distance(x_mm, tri) / 2)
+        for size, nearest in self._near:
+            out = np.minimum(out, size + nearest(x_mm) / 2)
         return out
 
     def at(self, x_mm, body):
@@ -579,7 +558,7 @@ def volume_tetrahedra(plc, sizes):
     return sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
 
 
-def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
+def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT, parts=None):
     """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies, with the
     size in a wall thinner than about the size taken as THIN_SIZE times the wall's thickness
     (cad_document_v8.md section 7, thin_wall_excess), plus the surface grading of cad_stage7c.md
@@ -592,19 +571,50 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     (the field changes by at most half the distance), and counted for the body that holds its centre.
     The surface grading also counts the fine triangles of such a face, so for each body the larger of
     its two excesses is added, not their sum: base + sum over b of max(6.3 E_b, K G_b). The excesses
-    are never negative, so the integration stops as soon as the total passes ``limit``."""
-    base = volume_tetrahedra(plc, sizes)
-    # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
-    if base <= limit:
-        base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
-    if base > limit:
-        return base
+    are never negative, so the integration stops as soon as the total passes ``limit``. ``parts``, a dict, is given
+    what ``count_tetrahedra`` found."""
+    found = count_tetrahedra(plc, sizes, limit)
+    if parts is not None:
+        parts.update(found)
+    return found["estimate"]
+
+
+def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
+    """``estimate_tetrahedra`` with its parts: ``{estimate, volume, fixed, graded, graded_share, whole}``. ``volume``
+    is the volume term, ``graded`` the surface grading of the bodies (K G_b summed), counted in full even where the
+    count stops (it is one pass over the triangles), and ``fixed`` the rest: the volume term, the thin walls and the
+    mesh_size faces' excess. ``graded_share`` is ``graded`` over the count with it (the curved surfaces' share,
+    cad_document_v16.md section 21). ``whole`` is False when the count stopped part way past ``limit``: ``estimate``
+    is then a lower bound, and ``fixed`` is not given (None)."""
+    volume = volume_tetrahedra(plc, sizes)
     grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+    graded = sum(grading.values())
+
+    def stopped(counted):
+        # the grading is not in a count that stopped before it was added
+        return dict(volume=volume, fixed=None, graded=graded, whole=False, estimate=counted,
+                    graded_share=graded / (counted + graded) if counted + graded > 0 else 0.0)
+
+    base = volume
+    # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
+    if base > limit:
+        return stopped(base)
+    base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
+    if base > limit:
+        return stopped(base)
     if not sizes.faces:
-        return base + sum(grading.values())
+        total = base + graded
+        return dict(volume=volume, estimate=total, fixed=base, graded=graded, whole=True,
+                    graded_share=graded / total if total > 0 else 0.0)
     excess = _face_excess(plc, sizes, lambda e: base + sum(max(TETRAHEDRA_PER_VOLUME * e[b], grading[b])
                                                            for b in plc.bodies), limit)
-    return base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+    total = base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+    # each body's grading is in the total where it is larger than its faces' excess
+    share = sum(g for b, g in grading.items() if g >= TETRAHEDRA_PER_VOLUME * excess[b]) / total if total > 0 else 0.0
+    if total > limit:                                    # _face_excess may have stopped part way
+        return dict(volume=volume, fixed=None, graded=graded, whole=False, estimate=total, graded_share=share)
+    return dict(volume=volume, estimate=total, fixed=base + sum(TETRAHEDRA_PER_VOLUME * excess[b] for b in plc.bodies),
+                graded=graded, whole=True, graded_share=share)
 
 
 def body_shares(plc, sizes):
@@ -620,6 +630,12 @@ def body_shares(plc, sizes):
     return {b: share[b] + max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies}
 
 
+def _inside(plc, body):
+    """``winding_inside`` for the boundary of ``body``, by the triangles a ray meets."""
+    rows, surface = np.concatenate([plc.triangles[i] for i in plc.body_facets[body]]), plc.body_triangles(body)
+    return cad_near.Inside(plc.points, np.asarray(rows, dtype=np.int64), lambda x: winding_inside(x, surface))
+
+
 def _face_excess(plc, sizes, total, limit):
     """Each body's excess integral of (1 / size³ - 1 / s_b³) near the mesh_size faces (``estimate_tetrahedra``),
     on an octree; stops once ``total(excess)`` passes ``limit``."""
@@ -628,7 +644,7 @@ def _face_excess(plc, sizes, total, limit):
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
     edge = float((hi - lo).max())
     centres = (lo + edge / 2)[None, :]
-    surfaces = {b: plc.body_triangles(b) for b in plc.bodies}
+    inside_of = {b: _inside(plc, b) for b in plc.bodies}
     excess = dict.fromkeys(plc.bodies, 0.0)
     while len(centres):
         half_diag = edge * math.sqrt(3) / 2
@@ -644,14 +660,16 @@ def _face_excess(plc, sizes, total, limit):
         if len(leaves):
             # the 2 x 2 x 2 Gauss points of each leaf, which integrate the convex 1 / size³ closely
             gauss = (np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / (2 * math.sqrt(3))))
+            within = {b: inside_of[b](leaves) for b in plc.bodies}
+            used = np.logical_or.reduce(list(within.values()))          # only a leaf inside a body counts
+            leaves, within = leaves[used], {b: inside[used] for b, inside in within.items()}
             s_face = sizes.faces_at((leaves[:, None, :] + gauss[None]).reshape(-1, 3)).reshape(len(leaves), 8)
             for b in plc.bodies:
                 s_b = sizes.body_size(b)
-                active = s_face.min(axis=1) < s_b
+                active = (s_face.min(axis=1) < s_b) & within[b]
                 if not active.any():
                     continue
-                inside = winding_inside(leaves[active], surfaces[b])
-                term = (1 / np.minimum(s_face[active][inside], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
+                term = (1 / np.minimum(s_face[active], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
                 excess[b] += float(edge ** 3 * term.sum())
             if total(excess) > limit:
                 break
@@ -1390,6 +1408,42 @@ def split_kinds(kinds):
     return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
 
 
+#: where the count before meshing stops (estimate_tetrahedra's default): past it, it is not whole
+COUNT_STOP = DEFAULT_ELEMENT_COUNT_LIMIT
+#: cad_document_v16.md section 21: the curve tolerance the worker builds the PLC at when a run gives none (0.1 mm, or h
+#: where that is smaller: tools/studio_cad/plc.rs DEFAULT_CURVE_TOLERANCE_MM)
+DEFAULT_CURVE_TOLERANCE_MM = 0.1
+
+
+def _curved_factor(prepared):
+    """A curved study's (version 16 section 17) edges' mesh has more tetrahedra than the straight one's."""
+    if "edge_points" in prepared["solid"]["plc"]:
+        from . import cad_limits
+        return cad_limits.CURVED_TETRAHEDRA
+    return 1.0
+
+
+def resolved_curve_tolerance(settings):
+    """The curve tolerance the worker builds the PLC at: the run's, else DEFAULT_CURVE_TOLERANCE_MM or h."""
+    return settings.get("curve_tolerance_mm", min(DEFAULT_CURVE_TOLERANCE_MM, settings["h_mm"]))
+
+
+def limit_counts(prepared, counted):
+    """The keys cad_document_v16.md section 21 adds to CAD_MESH_LIMIT ``elements``: the counts behind the estimate
+    (before a curved study's factor), whether the count is whole, the curved surfaces' share of it, and the run's
+    target size and curve tolerance."""
+    settings = prepared["settings"]
+    return dict(tetrahedra=math.ceil(counted["estimate"]), volume_tetrahedra=math.ceil(counted["volume"]),
+                whole=bool(counted.get("whole", False)), h_mm=settings["h_mm"],
+                curve_tolerance_mm=resolved_curve_tolerance(settings), **_share_key(counted))
+
+
+def _share_key(counted):
+    """``{graded_share}``, the curved surfaces' share of the count rounded to three digits, when it was counted."""
+    share = counted.get("graded_share")
+    return {} if share is None else {"graded_share": round(float(share), 3)}
+
+
 def limits_before_meshing(prepared, solve=None, listed=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
@@ -1402,33 +1456,33 @@ def limits_before_meshing(prepared, solve=None, listed=None):
         try:
             plc = _plc_of(prepared)
             sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
-            counted = dict(estimate=estimate_tetrahedra(plc, sizes), volume=volume_tetrahedra(plc, sizes))
+            counted = {}
+            estimate_tetrahedra(plc, sizes, COUNT_STOP, counted)
         except ValueError as exc:
             return None, _refused("CAD_MESH", str(exc))
         if counted["estimate"] <= DEFAULT_ELEMENT_COUNT_LIMIT:  # above it the count stops part way
             _keep_counts(key, **counted)
-    estimate = counted["estimate"]
-    if "edge_points" in prepared["solid"]["plc"]:
-        # a curved study (version 16 section 17): its edges' mesh has more tetrahedra than the straight one
-        from . import cad_limits
-        estimate *= cad_limits.CURVED_TETRAHEDRA
+    estimate = counted["estimate"] * _curved_factor(prepared)
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
         # a whole count of tetrahedra (cad_document_v12.md section 8); the limit is whole, so the verdict is that of
-        # the unrounded estimate
+        # the unrounded estimate; the keys of cad_document_v16.md section 21 follow
         return None, _refused("CAD_MESH_LIMIT", "Estimated tetrahedron count exceeds the Studio limit.",
-                              reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
+                              reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT,
+                              **limit_counts(prepared, counted))
     if solve is not None:
         from . import cad_limits
         if listed is None:
-            refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
+            refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"], **_share_key(counted))
         else:
             # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole model, the elastic solve
             # on the listed bodies' share
             kinds, steps = solve
             heat, structure = split_kinds(kinds)
             share, volume = listed_share(prepared, listed)
-            refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"]) if heat
-                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume)
+            refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"],
+                                                         **_share_key(counted)) if heat
+                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume,
+                                                                       **_share_key(counted))
         if refusal:
             return None, refusal
     return estimate, None
@@ -1440,7 +1494,10 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     element check (cad_document_v12.md section 8). ``fresh`` (a run asked to reuse nothing, cad_stage7d2.md
     section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
-    estimate, refusal = limits_before_meshing(prepared, solve, listed)
+    try:
+        estimate, refusal = limits_before_meshing(prepared, solve, listed)
+    except cad_replay.Cancelled:                             # the run was cancelled while the elements were counted
+        return cad_replay.cancelled()
     if refusal:
         return refusal
     key, versions = mesh_key(prepared)
@@ -1457,7 +1514,8 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     try:
         started = time.perf_counter()
         # Spawn with the same package search path even when running Studio directly from a checkout.
-        # registered under the request's task (cad_replay.run_process), so that Stop ends meshing too
+        # registered under the request's task, or held by its run (cad_replay.run_process), so that Stop and Cancel
+        # end meshing too
         job = cad_replay.run_process([sys.executable, "-m", __spec__.name], timeout=180,
                                      input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
                                      env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})

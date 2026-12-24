@@ -12,7 +12,8 @@ import math
 import numpy as np
 
 from .laplace_corner import (
-    constant_segment_logs as _constant_segment_logs,
+    constant_linear_segment_log as _constant_linear_segment_log,
+    constant_segment_log as _constant_segment_log,
     frozen as _frozen,
     graded_power_rule as _graded_power_rule,
     power as _power,
@@ -58,8 +59,7 @@ def _partition(first, second, offset):
     return np.asarray(graded)
 
 
-def _measure(exponent, cuts, order):
-    """Nodes, physical weights and zero-mass weights on the cuts, and the error of their two analytic masses."""
+def _integrate(first, second, offset, exponent, cuts, order, source_length):
     points, weights = [], []
     for left, right in itertools.pairwise(cuts):
         span = right - left
@@ -71,36 +71,29 @@ def _measure(exponent, cuts, order):
             nodes, physical = _graded_power_rule(1.0, order)
             parameter = left + span * nodes
             physical = physical * exponent * parameter**(exponent - 1) * span
-        points.append(parameter)
-        weights.append(physical)
-    u, weights = np.concatenate(points), np.concatenate(weights)
+        points.extend(parameter)
+        weights.extend(physical)
+    u, weights = np.asarray(points), np.asarray(weights)
     p = exponent
     zero_mass = weights * math.sqrt(p * (p + 2)) * ((p + 1) / p * u - 1)
-    mass_error = max(abs(math.fsum(weights.tolist()) - 1), abs(math.fsum(zero_mass.tolist())))
+    mass_error = max(abs(math.fsum(weights) - 1), abs(math.fsum(zero_mass)))
     if not np.isfinite(weights).all() or mass_error > 1e-12:
         raise ValueError("partitioned target mass is unresolved")
-    return u, weights, zero_mass, mass_error
-
-
-def _potentials(first, second, offset, points):
-    """The potentials of the source's two modes, at the parameters ``points`` of the target and at its start."""
     direction = complex(*second)
-    delta = offset - points[:, None] * first
-    z = np.concatenate([[complex(*offset) / direction], (delta[:, 0] + 1j * delta[:, 1]) / direction])
+    anchor = complex(*offset) / direction
+    anchor0 = float(_constant_segment_log(anchor))
+    anchor1 = float(_constant_linear_segment_log(anchor))
+    delta = offset - u[:, None] * first
+    z = (delta[:, 0] + 1j * delta[:, 1]) / direction
     if not np.isfinite(z).all():
         raise ValueError("partitioned source coordinates are unrepresentable")
-    potentials = _constant_segment_logs(z)
-    return potentials[:, 1:], potentials[:, 0].tolist()
-
-
-def _integrate(measure, potentials, anchors, order, source_length):
-    _, weights, zero_mass, mass_error = measure
-    (constant, linear), (anchor0, anchor1) = potentials, anchors
+    constant = _constant_segment_log(z)
+    linear = _constant_linear_segment_log(z)
     value = np.array([
-        [math.log(source_length) + math.fsum((weights * constant).tolist()),
-         math.sqrt(3) * math.fsum((weights * linear).tolist())],
-        [math.fsum((zero_mass * (constant - anchor0)).tolist()),
-         math.sqrt(3) * math.fsum((zero_mass * (linear - anchor1)).tolist())],
+        [math.log(source_length) + math.fsum(weights * constant),
+         math.sqrt(3) * math.fsum(weights * linear)],
+        [math.fsum(zero_mass * (constant - anchor0)),
+         math.sqrt(3) * math.fsum(zero_mass * (linear - anchor1))],
     ])
     return value, mass_error
 
@@ -162,13 +155,8 @@ def power_panel_linear_constant_log_partitioned(first, second, offset, exponent)
     if not np.any(a) or not np.any(b):
         raise ValueError("normalized directions are unrepresentable")
     cuts = _partition(a, b, o)
-    # Both orders take their potentials from one call: most pairs have about two hundred points, so few that the
-    # calls took most of the time of an assembly.
-    measure0, measure1 = _measure(p, cuts, 64), _measure(p, cuts, 128)
-    potentials, anchors = _potentials(a, b, o, np.concatenate([measure0[0], measure1[0]]))
-    middle = len(measure0[0])
-    coarse, mass0 = _integrate(measure0, potentials[:, :middle], anchors, 64, lb)
-    fine, mass1 = _integrate(measure1, potentials[:, middle:], anchors, 128, lb)
+    coarse, mass0 = _integrate(a, b, o, p, cuts, 64, lb)
+    fine, mass1 = _integrate(a, b, o, p, cuts, 128, lb)
     if (not np.isfinite(coarse).all() or not np.isfinite(fine).all()
             or np.any(abs(fine - coarse) > 1e-12 * np.maximum(1, abs(fine)))):
         raise ValueError("partitioned power-constant quadrature did not converge")

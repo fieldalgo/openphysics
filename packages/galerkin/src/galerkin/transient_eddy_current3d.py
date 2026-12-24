@@ -31,8 +31,10 @@ BDF2's first difference does not span the jump at t = 0+). dA/dt in E, the curre
 is the scheme's own difference quotient. The work of the sources, ``source_work``, is the running sum over steps and
 ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral of the port voltage (its step
 coefficients applied to psi): V_k dt on a backward-Euler step, the flux-linkage increment plus the resistive part for
-a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is factorized once (sparse LU), and only the current one is held. Displacement current is absent;
-sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
+a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is
+factorized once (sparse LU; without driven circuits and from a certain mesh size on, in the nested-dissection order
+of core.dissection), and only the current one is held. Displacement current is absent; sigma and mu_r are real,
+linear and constant per tetrahedron. NumPy and SciPy only.
 """
 from __future__ import annotations
 
@@ -47,14 +49,17 @@ from scipy.sparse.linalg import splu
 from . import _magnetostatics3d_common as _common
 from . import _mesh_holes3d
 from ._coincident_faces3d import warn_coincident_boundary_faces
+from ._magnetostatics3d_common import check_driven_metal as _check_driven_metal
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
 from ._magnetostatics3d_common import region_mask as _region_mask
 from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
+from ._pivot_check import clearly_regular as _clearly_regular
 from .core.backend import is_live
 from .core.checks import real_array, uniform_step
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -66,6 +71,22 @@ __all__ = ["TransientEddyCurrent3DConvergenceError", "TransientEddyCurrent3DResu
            "solve_transient_eddy_current_3d"]
 
 _SCHEMES = ("bdf2", "backward_euler")
+
+#: A symmetric step matrix is factored in a nested-dissection order when the mesh has at least this many layers of
+#: unknown edges and this many couplings in a section (``core.dissection.cross_section``). Below, making the order
+#: takes longer than it saves. Set on 20 meshes and judged on 14 others, flat, long and graded cells among them: none
+#: above lost time, and none below would have gained 0.4 s in one factorization.
+DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
+
+
+def _same(a, b):
+    """Whether two CSC matrices store the same entries and values."""
+    return all(np.array_equal(getattr(a, part), getattr(b, part)) for part in ("indptr", "indices", "data"))
+
+
+def _dissects(matrix, points):
+    layers, couplings = cross_section(matrix, points)
+    return layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
@@ -424,8 +445,8 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     gauge = _gauge(space, walls, tree, merged_edges=merged)
     wall_nodes = np.unique(walls) if len(gauge.wall_edges) else np.zeros(0, dtype=int)
 
-    potentials = []
-    for c in conductors:
+    potentials, driven = [], {}
+    for k, c in enumerate(conductors):
         if not isinstance(c, Conductor):
             raise TypeError("conductors must be galerkin.eddy_current3d.Conductor(regions, terminals) entries")
         mask = _region_mask(mesh, c.regions)
@@ -434,8 +455,11 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         for f in c.terminals:
             if not np.isin(np.unique(np.asarray(f, dtype=int)), wall_nodes).all():
                 raise ValueError("a driven conductor's terminals must lie on flux walls")
+        driven[f"conductor {k} (region {c.regions!r})"] = (mask, c.terminals)
         _, info = conduction_current_density(mesh, c.regions, current=1.0, terminals=c.terminals)
         potentials.append(info["potential"])
+    if driven:
+        _check_driven_metal(mesh, sigma, walls, driven)
     n, m = len(conductors), len(stranded)
     phi = np.stack(potentials, axis=1) if potentials else np.zeros((mesh.num_nodes, 0))
     d = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]          # (E, n): grad phi0 as edge dofs
@@ -482,6 +506,23 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     Md = M @ d                                                     # (E, n)
     G = d.T @ Md                                                   # (n, n) DC conductance matrix
 
+    symmetric = not cc and not kv        # else the circuit rows make the matrix unsymmetric
+    midpoints = space.mesh.nodes[space.edges[cot]].mean(axis=1)
+    order = []                           # made once: every step and Newton matrix has the same pattern
+
+    def factorized(system):
+        """The LU of a step or Newton matrix: in the nested-dissection order of ``core.dissection`` with diagonal
+        pivots preferred when it is symmetric and the mesh large enough to gain by it, otherwise, and when that
+        factor fails its checks, in SuperLU's minimum-degree order with partial pivoting."""
+        if symmetric and _dissects(system, midpoints):
+            if not order:
+                order.append(nested_dissection(system, midpoints))
+            lu = dissected_factor(splu, system, midpoints, order=order[0], accepted=_clearly_regular)
+            if lu is not None:
+                return lu
+        return splu(system, permc_spec="MMD_AT_PLUS_A")
+
+    tangent = []                         # the last Newton matrix and its LU
     lus = {}
 
     def factor(c):
@@ -503,7 +544,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         system = sp.bmat(rows, format="csc") if (cc or kv) else Scc.tocsc()
         if not np.all(np.isfinite(system.data)):
             raise ValueError("transient eddy-current step matrix exceeds floating-point range")
-        lu = splu(system, permc_spec="MMD_AT_PLUS_A")
+        lu = factorized(system)
         lus[c] = (S, lu, system)
         return lus[c]
 
@@ -564,8 +605,12 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             rows = [[b for b, keep in zip(r, (True, bool(cc), bool(kv))) if keep] for r in rows]
             system = sp.bmat(rows, format="csc") if (cc or kv) else Tc.tocsc()
             rhs = np.concatenate([-grad[cot], np.zeros(len(cc) + len(kv))])
-            lu = splu(system, permc_spec="MMD_AT_PLUS_A")
-            return _mesh_holes3d.checked(system, lu.solve(rhs), rhs)[:len(cot)]
+            # a step starts from the last state of the step before, whose tangent was factored last: with the same
+            # step coefficient its first tangent is that one, and in a steady state so is every other
+            if not tangent or not _same(tangent[0], system):
+                tangent.clear()                          # released before the next one is built: at most one is held
+                tangent.extend((system, factorized(system)))
+            return _mesh_holes3d.checked(system, tangent[1].solve(rhs), rhs)[:len(cot)]
 
         y = start.copy()
         y[we] = x[we]

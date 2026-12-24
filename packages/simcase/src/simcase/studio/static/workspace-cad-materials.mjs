@@ -272,6 +272,15 @@ const idText=text=>el('span',{translate:false},text);
  * physmat picker's loader, t => reply of GET /api/model3d/cad/materials; fetch by default), amounts (record => the
  * reply of POST /api/model3d/cad/amounts, for a run whose amounts were not answered with it; null: not asked).
  */
+/** The study edit that sets a too-stiff run's study to second order (version 16 section 20), as a click handler, or
+ * null: without the physics operations, without stiff_cells, or when the model's study is gone, not structural or
+ * thermo-structural, or already at second order. */
+function secondOrderOf(doc,r,ops,apply){
+ const s=(doc?.studies??[]).find(x=>x.id===r?.study);
+ if(!r?.stiff_cells||!ops?.editStudy||!s||!['structural','thermo_structural'].includes(s.kind)||s.element_order===2)return null;
+ return ()=>{let next;try{next=ops.editStudy(doc,s.id,{element_order:2});}catch{return;}
+  apply(next,{en:`Solve study ${s.name} at second order`,ko:`스터디 ${s.name}을(를) 2차로 풀기`});};
+}
 export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined,amounts=null,render=()=>{}}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
@@ -286,7 +295,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  };
  state.tables??=new Set();
  root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t),library}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts,render,selection,reply}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts,render,selection,reply,secondOrder:r=>secondOrderOf(doc,r,ops,apply)}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -511,7 +520,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null,render=()=>{},selection=null,reply=null}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null,render=()=>{},selection=null,reply=null,secondOrder=()=>null}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -595,7 +604,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
     // version 16 section 18.2: the model's contact pairs, while the run's geometry is the current model's
     contacts:st.differs.includes('geometry')?null:reply?.contacts??null,
     // version 16 section 17: a face left straight is shown in the model, which takes the Graphics view back
-    onFaces:selection?faces=>{selection.faces=faces;releaseCentre('structure');render();}:null});}
+    onFaces:selection?faces=>{selection.faces=faces;releaseCentre('structure');render();}:null,
+    // version 16 section 20: a run too stiff at first order offers its study, while still at first order, second order
+    toSecondOrder:secondOrder(r)});}
    // stage 8 (item 9): a map is drawn in the centre view, under a header naming the run
    else mountStudyResults(d,r,state.studyResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});
    // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain

@@ -18,12 +18,12 @@ use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{OffSurface, Sizing, UNSHARED, Unsampled, set_time_limit};
+pub use sample::{APART, OffSurface, RIM, Sizing, UNSHARED, Unsampled, set_time_limit};
 
 /// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
-/// [`sample::loose_tori`]), for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
+/// [`sample::loose_tori`]), each with how far its torus lies off it, for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
 /// chord the sampling uses, so the contact rule and the sampling agree. Empty for a body in no contact.
-pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting) -> Vec<std::collections::HashSet<usize>> {
+pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting) -> Vec<std::collections::HashMap<usize, f64>> {
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let chord = sample::first_chord(sizing, size);
     let touching: std::collections::HashSet<usize> = meeting.contacts.iter().flat_map(|c| [c.a, c.b]).collect();
@@ -35,6 +35,24 @@ pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting)
             _ => Default::default(),
         })
         .collect()
+}
+
+/// The refusal of the first contact of `meeting` with a piece on a face of `loose` ([`loose_faces`]) at a curve tolerance
+/// (mm), but of those `one_operation` made; it names the contact's face farthest from its torus.
+pub fn on_loose_torus(
+    ids: &[&str],
+    name: &dyn Fn(usize, usize) -> String,
+    meeting: &Meeting,
+    loose: &[std::collections::HashMap<usize, f64>],
+    tolerance: Option<f64>,
+    one_operation: &dyn Fn(&Contact) -> bool,
+) -> Option<Error> {
+    meeting.contacts.iter().filter(|c| !one_operation(c)).find_map(|c| {
+        let pieces = c.pieces_a.iter().map(|p| (c.a, p.face)).chain(c.pieces_b.iter().map(|p| (c.b, p.face)));
+        let (k, face, distance) = pieces.filter_map(|(k, f)| Some((k, f, *loose[k].get(&f)?))).max_by(|x, y| x.2.total_cmp(&y.2).then((y.0, y.1).cmp(&(x.0, x.1))))?;
+        let why = Mismatch::LooseTorus { face: name(k, face), distance, tolerance: tolerance? };
+        Some(contact_refused([ids[c.a], ids[c.b]], Some(why)))
+    })
 }
 
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
@@ -166,6 +184,81 @@ pub struct Contact {
     /// the region with a piece is covered whole by the pieces on it (their areas to 10⁻⁶ of its own), so each face
     /// with a piece in this contact is covered whole and its exposed area is 0, whichever integral measured it.
     pub from_construction: bool,
+    /// A face on either side is free-form and the two were not made by one operation ([`Meeting::measure`]): the
+    /// sampling measures how far the contact's points lie from the other body's face, and refuses it beyond
+    /// [`contact_limit`].
+    pub measured: bool,
+}
+
+/// How far (mm) a point of a contact on independent free-form faces may lie from the other body's face: half the
+/// distance within which the PLC takes two points for one (1e-9 of the largest body, at least 1e-9 mm), so that the
+/// samples of both bodies on one edge always become one point.
+pub fn contact_limit(bodies: &[&kernel::Body]) -> f64 {
+    sample::merge_distance(bodies) / 2.
+}
+
+/// Why a contact on independent free-form faces is not meshed (version 16 section 6.3): `params` of the `contact`
+/// refusal besides the bodies.
+pub enum Mismatch {
+    /// The two bodies' pieces add up to these areas (mm2), which differ by more than 1e-6 of the larger.
+    Area([f64; 2]),
+    /// A point of the contact lies this far (mm) from the other body's face, beyond this limit; the two faces, by reference.
+    Distance { distance: f64, limit: f64, faces: [String; 2] },
+    /// The two rims of the contact are not one line, and run up to this far (mm) apart.
+    Rim(f64),
+    /// The kernel failed to find where the two bodies' faces meet.
+    Kernel,
+    /// The contact lies on this face, a spline the kernel reads as a torus up to this far (mm) off it, more than the curve
+    /// tolerance ([`loose_faces`]).
+    LooseTorus { face: String, distance: f64, tolerance: f64 },
+}
+
+/// The refusal of a contact between two `bodies`: that the worker cannot compute its area, or, with `why`, that its two
+/// sides are not the same surface.
+pub fn contact_refused(bodies: [&str; 2], why: Option<Mismatch>) -> Error {
+    let mut params = json!({"reason": "contact", "bodies": bodies});
+    let message = match why {
+        None => "The contact area of two bodies cannot be computed.".to_string(),
+        Some(Mismatch::Kernel) => {
+            params["cause"] = json!("kernel");
+            "The contact area of two bodies cannot be computed: the kernel failed to find where their faces meet.".to_string()
+        }
+        Some(Mismatch::LooseTorus { face, distance, tolerance }) => {
+            params["cause"] = json!("loose_torus");
+            params["face"] = json!(face);
+            params["distance_mm"] = json!(distance);
+            params["tolerance_mm"] = json!(tolerance);
+            format!("Two bodies touch on face {face}, a free-form face the kernel reads as a torus {distance:.1e} mm off it, more than the curve tolerance of {tolerance} mm.")
+        }
+        Some(Mismatch::Area(areas)) => {
+            params["cause"] = json!("area");
+            params["areas_mm2"] = json!(areas);
+            format!("Two bodies touch on free-form faces that do not match: the contact has {} mm2 on one and {} mm2 on the other.", areas[0], areas[1])
+        }
+        Some(Mismatch::Distance { distance, limit, faces }) => {
+            params["cause"] = json!("distance");
+            params["distance_mm"] = json!(distance);
+            params["limit_mm"] = json!(limit);
+            params["faces"] = json!(faces);
+            format!("Two bodies touch on free-form faces that do not match: they lie up to {distance:.1e} mm apart, and at most {limit:.1e} mm can be meshed.")
+        }
+        Some(Mismatch::Rim(distance)) => {
+            params["cause"] = json!("rim");
+            params["distance_mm"] = json!(distance);
+            format!("Two bodies touch on a free-form face whose edge is not one line on both: the two run up to {distance:.1e} mm apart.")
+        }
+    };
+    Error::coded("CAD_MESH_UNSUPPORTED", message).with_params(params)
+}
+
+/// The refusal of a measured contact ([`Contact::measured`]) that the sampling found not to match, for `cause` [`APART`] or [`RIM`].
+pub fn off_partner(bodies: &[&kernel::Body], ids: &[&str], name: &dyn Fn(usize, usize) -> String, cause: &str, off: &OffSurface) -> Error {
+    let [(i, f), (j, g)] = off.edge_faces[..] else { return contact_refused(["", ""], None) };
+    if cause == RIM {
+        return contact_refused([ids[i], ids[j]], Some(Mismatch::Rim(off.distance)));
+    }
+    let faces = [name(i, f), name(j, g)];
+    contact_refused([ids[i], ids[j]], Some(Mismatch::Distance { distance: off.distance, limit: contact_limit(bodies), faces }))
 }
 
 /// What the worker finds between the bodies of a model.
@@ -174,7 +267,23 @@ pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
+    /// Each imprint that found a contact, by the body and the tool it was imprinted with ([`Imprinted`]): what the
+    /// sampling starts from, instead of making it again. Only of a model of at most [`KEPT_PAIRS`] pairs.
+    pub imprints: std::collections::BTreeMap<(usize, usize), Imprinted>,
 }
+
+/// A body imprinted with one other: its faces cut at the contact outlines, whether any was cut, and each face's point with
+/// the normal there ([`face_points_normals`]).
+#[derive(Debug)]
+pub struct Imprinted {
+    pub cut: kernel::Body,
+    pub made: bool,
+    pub points: Vec<Option<(Vec3, Option<Vec3>)>>,
+}
+
+/// The most pairs of bodies whose imprints are kept until the sampling: each holds a copy of its body, and a model of many
+/// pairs is of small bodies, whose imprints cost little.
+const KEPT_PAIRS: usize = 16;
 
 impl Contact {
     /// The pairs of faces it lies on (the first body's face, the second's), each once and in order: the reply's
@@ -188,6 +297,24 @@ impl Contact {
 }
 
 impl Meeting {
+    /// Marks the contacts with a free-form face on either side as measured, but those `one_operation` made; the first whose
+    /// two sides do not have the same area is returned with its areas.
+    pub fn measure(&mut self, bodies: &[&kernel::Body], one_operation: &dyn Fn(&Contact) -> bool) -> Option<(usize, [f64; 2])> {
+        let freeform = |k: usize, pieces: &[Piece]| pieces.iter().any(|p| super::faces::freeform(bodies[k], p.face));
+        for (at, c) in self.contacts.iter_mut().enumerate() {
+            if c.area.is_none() || !(freeform(c.a, &c.pieces_a) || freeform(c.b, &c.pieces_b)) || one_operation(c) {
+                continue;
+            }
+            c.measured = true;
+            let sum = |pieces: &[Piece]| pieces.iter().map(|p| p.area).sum::<f64>();
+            let areas = [sum(&c.pieces_a), sum(&c.pieces_b)];
+            if (areas[0] - areas[1]).abs() > 1e-6 * areas[0].max(areas[1]) {
+                return Some((at, areas));
+            }
+        }
+        None
+    }
+
     /// The contact that face `face` of body `k` lies in, else the first of that body: whose pair a refusal of the face
     /// for its contact names (`UNSHARED`).
     pub fn contact_at(&self, k: usize, face: usize) -> Option<&Contact> {
@@ -432,9 +559,12 @@ pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
 /// The pieces of `a`'s faces that lie on `b`'s boundary facing `b`: imprint `a` with `b`, then
 /// classify an interior point of each piece against `b`. When the faces coincide completely
 /// SMLib's imprint cuts nothing and returns no body; the faces of `a` itself are classified.
-fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Piece>, String> {
+///
+/// With `keep`, the imprinted body is given to it when it has a piece.
+fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool, keep: Option<&(dyn Fn(Imprinted) + Sync)>) -> Result<Vec<Piece>, String> {
     let (sa, sb) = (a.smlib().map_err(|e| e.to_string())?, b.smlib().map_err(|e| e.to_string())?);
     let cut = sa.imprint(&sb).map_err(|e| e.to_string())?;
+    let made = cut.is_some();
     let cut = match cut {
         Some(cut) => kernel::body_from_smlib(&cut).map_err(|e| e.to_string())?,
         None => a.clone(),
@@ -448,16 +578,20 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Pi
     let tol = (a.size().max(b.size()) * 1e-6).max(1e-6);
     let touching: Vec<(usize, Vec3, Option<Vec3>)> =
         at.into_iter().zip(classes).filter(|(_, class)| matches!(class, kernel::PointClass::OnBoundary)).map(|(x, _)| x).collect();
-    let spots: Vec<Vec3> = touching.iter().map(|(_, p, _)| *p).collect();
     // The face each point lies on, by sample.rs's rule: among the faces within `tol`, the nearest by
     // the distance from its exact surface, then the kernel's distance, then order. The kernel reads a
     // distance below its own tolerance as 0, so the nearest by the kernel's distance alone named a
-    // piece of NIST CTC-05's torus face 4480 after its neighbour 4448 (version 9 section 7).
-    let spots: Vec<Option<Vec3>> = spots.into_iter().map(Some).collect();
-    let (faces_a, faces_b) = (sample::faces_at(a, &spots, tol), sample::faces_at(b, &spots, tol));
+    // piece of NIST CTC-05's torus face 4480 after its neighbour 4448 (version 9 section 7). A point on
+    // the edge with a tangent neighbour is on both; the piece's own surface says which it is, as in the
+    // sampling (NIST FTC-07 AP242 e2: torus face 5442, listed after its neighbour, was then refused).
+    let mut spots = vec![None; cut.face_count()];
+    for &(f, p, _) in &touching {
+        spots[f] = Some(p);
+    }
+    let (faces_a, faces_b) = (sample::faces_under(&cut, a, &spots, tol), sample::faces_under(&cut, b, &spots, tol));
     let mut out = Vec::new();
-    for (((f, p, found), face), other) in touching.into_iter().zip(faces_a).zip(faces_b) {
-        let (Some(face), Some(other)) = (face, other) else {
+    for (f, p, found) in touching {
+        let (Some(face), Some(other)) = (faces_a[f], faces_b[f]) else {
             return Err(format!("a contact piece at {p} lies on no face"));
         };
         let na = match found {
@@ -473,6 +607,9 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Pi
         let area = cut.face_area(f).map_err(|e| e.to_string())?.ok_or("a contact piece has no area")?;
         let patch = if with_patch { Some(patch(&cut, f, na.expect("checked above"), &mut mesh)?) } else { None };
         out.push(Piece { face, other, area, patch });
+    }
+    if let (Some(keep), false) = (keep, out.is_empty()) {
+        keep(Imprinted { cut, made, points });
     }
     Ok(out)
 }
@@ -514,7 +651,14 @@ fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Bo
     }
     // The face each point lies on, on `a` and on its tool, by sample.rs's rule as in `pieces`: `a`'s
     // faces asked once for each tolerance the tools give.
-    let mut faces_a: Vec<Vec<Option<usize>>> = vec![Vec::new(); tools.len()];
+    let spots = |ks: &[usize]| {
+        let mut spots = vec![None; cut.face_count()];
+        for (f, p, _) in ks.iter().flat_map(|&k| &by_tool[k]) {
+            spots[*f] = Some(*p);
+        }
+        spots
+    };
+    let mut faces_a: Vec<Option<usize>> = vec![None; cut.face_count()];
     let mut asked: Vec<(f64, Vec<usize>)> = Vec::new();
     for (k, &tol) in tols.iter().enumerate() {
         if by_tool[k].is_empty() {
@@ -526,21 +670,18 @@ fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Bo
         }
     }
     for (tol, ks) in asked {
-        let spots: Vec<Option<Vec3>> = ks.iter().flat_map(|&k| by_tool[k].iter().map(|x| Some(x.1))).collect();
-        let mut found = sample::faces_at(a, &spots, tol).into_iter();
-        for &k in &ks {
-            faces_a[k] = found.by_ref().take(by_tool[k].len()).collect();
+        for (f, face) in sample::faces_under(&cut, a, &spots(&ks), tol).into_iter().enumerate().filter(|(_, face)| face.is_some()) {
+            faces_a[f] = face;
         }
     }
     let mut mesh = None;
     let mut out = Vec::with_capacity(tools.len());
-    for (k, touching) in by_tool.into_iter().enumerate() {
+    for (k, touching) in by_tool.iter().enumerate() {
         let b = tools[k];
-        let spots: Vec<Option<Vec3>> = touching.iter().map(|x| Some(x.1)).collect();
-        let faces_b = sample::faces_at(b, &spots, tols[k]);
+        let faces_b = sample::faces_under(&cut, b, &spots(&[k]), tols[k]);
         let mut found = Vec::new();
-        for (((f, p, normal), face), other) in touching.into_iter().zip(std::mem::take(&mut faces_a[k])).zip(faces_b) {
-            let (Some(face), Some(other)) = (face, other) else {
+        for &(f, p, normal) in touching {
+            let (Some(face), Some(other)) = (faces_a[f], faces_b[f]) else {
                 return Err(format!("a contact piece at {p} lies on no face"));
             };
             let na = match normal {
@@ -729,7 +870,7 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
         if !pa.is_empty() {
             let area = pa.iter().map(|p| p.area).sum();
-            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true });
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true, measured: false });
         }
     }
     own_surfaces(bodies, r, &own, &on_body, &mut mapped, &mut out);
@@ -924,12 +1065,18 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
         std::thread::Result<Result<Vec<Piece>, String>>,
         std::thread::Result<Result<Vec<Piece>, String>>,
     );
+    let imprints = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let keeping = pairs.len() <= KEPT_PAIRS;
+    let keep = |of: (usize, usize), made: Imprinted| {
+        imprints.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(of, made);
+    };
     let ask = |k: usize, ga: Option<Vec<Piece>>, gb: Option<Vec<Piece>>, cleared: bool| -> Answer {
         let (i, j) = pairs[k];
         let (a, b) = (bodies[i], bodies[j]);
+        let (keep_a, keep_b) = (|made: Imprinted| keep((i, j), made), |made: Imprinted| keep((j, i), made));
         std::thread::scope(|s| {
-            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false)));
-            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true)));
+            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false, keeping.then_some(&keep_b))));
+            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true, keeping.then_some(&keep_a))));
             let common = (!cleared).then(|| kernel::boolean(a, b, BoolOp::Intersect));
             let pa = pa.map_or_else(|| Ok(Ok(ga.expect("from its group"))), |h| h.join());
             let pb = pb.map_or_else(|| Ok(Ok(gb.expect("from its group"))), |h| h.join());
@@ -1019,11 +1166,12 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Ok((pa, pb)) => {
                 let area = pa.iter().map(|p| p.area).sum();
                 let whole = whole_faces(bodies[i], &pa, bodies[j], &pb);
-                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false });
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false, measured: false });
             }
-            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false }),
+            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false, measured: false }),
         }
     }
+    found.imprints = imprints.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
     Ok(found)
 }
 

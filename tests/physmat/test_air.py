@@ -244,6 +244,8 @@ def test_the_density_extrapolates_on_request_but_never_to_nothing():
     assert loose.property("density", temperature=400.0) == loose.optical.density(400.0 - 273.15)
     with pytest.raises(OutOfRange, match="no positive density at 1 K"):
         loose.property("density", temperature=1.0)
+    with pytest.raises(ValueError, match="-5 K is below absolute zero"):
+        loose.property("density", temperature=-5.0)
     with pytest.raises(ValueError, match="exceeds the total pressure"):
         ciddor_air(293.15, relative_humidity=0.5, strict=False).property("density", temperature=500.0)
 

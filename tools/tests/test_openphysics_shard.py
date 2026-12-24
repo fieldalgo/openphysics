@@ -317,58 +317,6 @@ def test_files_that_need_much_memory_run_alone_or_one_at_a_time():
     assert plan == shard.assign_lanes(units[::-1], seconds, 4, 2, (alone, single))
 
 
-def test_files_that_share_a_solve_run_in_one_process(tmp_path):
-    seconds = {f"t/test_{k}.py": 10.0 for k in range(9)}
-    group = ["t/test_1.py", "t/test_4.py", "t/test_7.py"]
-    units, joined, stands = shard.join_files(set(seconds), seconds, [group])
-    assert units == set(seconds) - set(group[1:]) and joined[group[0]] == 30.0
-    assert stands == {"t/test_4.py": "t/test_1.py", "t/test_7.py": "t/test_1.py"}
-    # one that needs much memory, or is split or not collected, stays where its own rule puts it
-    assert shard.join_files(set(seconds), seconds, [group], {"t/test_1.py"})[2] == {"t/test_7.py": "t/test_4.py"}
-    assert shard.join_files(set(seconds) - set(group[1:]), seconds, [group])[2] == {}
-    for change in ({"why": ""}, {"files": group[:1]}, {"files": group[::-1]}):
-        path = tmp_path / "split.json"
-        path.write_text(json.dumps({"files": {}, "same_process": {"g": {"files": group, "why": "x", **change}}}), encoding="utf-8")
-        with pytest.raises(ValueError, match="same_process g"):
-            shard.load_same_process(path)
-    twice = {name: {"files": group, "why": "x"} for name in "ab"}
-    path.write_text(json.dumps({"files": {}, "same_process": twice}), encoding="utf-8")
-    with pytest.raises(ValueError, match="two same_process groups"):
-        shard.load_same_process(path)
-
-
-def test_the_stored_same_process_groups_name_whole_files_of_the_suite():
-    # a file that is split, or has a memory rule of its own, would not stay with the others
-    heavy, seconds = set().union(*shard.load_memory_files()), shard.load_durations()
-    for group in shard.load_same_process():
-        assert all((ROOT / file).is_file() for file in group) and not heavy & set(group)
-        assert not shard.split_large_files(set(group), seconds, shard.load_slow_tests()[0], shard.load_split_files(), ROOT)[1]
-
-
-@pytest.mark.parametrize("processes", [1, 2])
-def test_a_same_process_group_runs_in_one_part(tmp_path, processes):
-    plugin = split_suite(tmp_path, {})
-    group = ["t/test_cached.py", "t/test_fix.py", "t/test_small.py"]
-    (plugin / "split_files.json").write_text(json.dumps(
-        {"files": {}, "same_process": {"g": {"files": group, "why": "x"}}}), encoding="utf-8")
-    (plugin / "memory_files.json").write_text(json.dumps(
-        {"alone_from_mb": 7000, "one_at_a_time_from_mb": 3000, "peak_mb": {}}), encoding="utf-8")
-    every = node_ids(collect_fast(tmp_path, plugin).stdout)
-    _, parts = split_parts(tmp_path, plugin, 3 * processes, *(("--processes", "2") if processes == 2 else ()))
-    assert sorted(sum(parts, [])) == sorted(every)
-    assert len({k for k, part in enumerate(parts) for test in part if test.split("::")[0] in group}) == 1
-
-
-def test_a_group_listed_with_its_shared_work_many_times_does_not_crowd_out_the_others(tmp_path):
-    (tmp_path / "t").mkdir()
-    (tmp_path / "t/test_a.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
-    slow = {"t/test_a.py::test_x": 700.0, "t/test_a.py::test_y": 690.0, "t/test_a.py::test_z": 600.0, "t/test_a.py::test_own": 280.0}
-    seconds, split, _ = shard.split_large_files({"t/test_a.py"}, {"t/test_a.py": 1000.0}, slow,
-                                                {"t/test_a.py": ([{"test_x", "test_y", "test_z"}], set(), 1)}, tmp_path)
-    assert seconds["t/test_a.py::group 0"] == pytest.approx(720.0) and seconds["t/test_a.py::test_own"] == pytest.approx(280.0)
-    assert set(split) == {"t/test_a.py"}
-
-
 def test_the_stored_memory_list_names_files_of_the_suite(tmp_path):
     alone, single = shard.load_memory_files()
     assert alone and single and not alone & single
@@ -493,9 +441,7 @@ def test_no_table_names_a_file_twice():
 def test_the_stored_pieces_can_be_read():
     for path in sorted(PLUGIN_DIR.glob("added/*.json")):
         for table, keys in shard.read_piece(path).items():
-            names = {name for key, names in keys.items() if key not in ("removed", "same_process") for name in names}
-            names.update(name for group in keys.get("same_process", {}).values() for name in group["files"])
-            missing = sorted(name for name in names if not (ROOT / name.split("::")[0]).is_file())
+            missing = sorted({name for key, names in keys.items() if key != "removed" for name in names if not (ROOT / name.split("::")[0]).is_file()})
             if missing:  # no failure: another change may have renamed the file after this piece was checked
                 warnings.warn(f"{path.name}, {table}: no such test file, correct or remove it: {missing}")
 
@@ -760,6 +706,32 @@ def test_the_mean_times_of_fast_runs_replace_the_old_ones(tmp_path):
     assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
 
 
+def test_full_runs_correct_the_listed_times_and_leave_the_others(tmp_path):
+    (tmp_path / "test_a.py").write_text("", encoding="utf-8")
+    (tmp_path / "test_b.py").write_text("", encoding="utf-8")
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({"limit_seconds": 30, "listed_below_the_limit": {}, "tests": {
+        "test_a.py::test_far": 100.0, "test_a.py::test_near": 100.0, "test_a.py::test_now_short": 60.0},
+        "other_tests_seconds": {"test_a.py": 40.0}}), encoding="utf-8")
+    durations.write_text(json.dumps({"seconds": {"test_a.py": 900.0, "test_b.py": 50.0}}), encoding="utf-8")
+
+    def run(**cases):
+        body = "".join(f'<testcase classname="{name[:6]}" name="{name[7:]}" time="{t}"/>' for name, t in cases.items())
+        (tmp_path / "run").mkdir(exist_ok=True)
+        (tmp_path / "run" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+        return shard.set_main_times([tmp_path / "run"], slow, durations, root=tmp_path)
+
+    # 130 s is within what runners differ; the quick test and the file without a listed test keep their times
+    assert run(test_a_test_far=200.0, test_a_test_near=130.0, test_a_test_now_short=2.0, test_a_test_quick=1.0,
+               test_b_test_quick=500.0) == {"test_a.py::test_far": (100.0, 200.0), "test_a.py": (900.0, 333.0)}
+    data = json.loads(slow.read_text(encoding="utf-8"))
+    assert data["tests"] == {"test_a.py::test_far": 200.0, "test_a.py::test_near": 100.0, "test_a.py::test_now_short": 60.0}
+    assert data["other_tests_seconds"] == {"test_a.py": 40.0}
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {"test_a.py": 333.0, "test_b.py": 50.0}
+    with pytest.raises(SystemExit, match="no full runs of main"):
+        run(test_a_test_quick=1.0)
+
+
 def cad_suite(tree):
     """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
     plugin = tree / "plugin"
@@ -974,3 +946,21 @@ def test_a_group_may_name_single_cases():
     units = shard.split_units("t/test_a.py", tests, [{"test_x[False]", "test_y"}, {"test_z"}])
     assert units == {tests[0]: "t/test_a.py::group 0", tests[1]: tests[1], tests[2]: "t/test_a.py::group 0",
                      tests[3]: "t/test_a.py::group 1", tests[4]: "t/test_a.py::group 1"}
+
+
+def test_no_test_starts_after_the_time_is_up_and_the_run_says_which_were_left_out(tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    (tmp_path / "test_a.py").write_text(
+        "import time, pytest\n@pytest.fixture(scope='module')\ndef held():\n    yield\n    print('given back')\n"
+        "def test_long(held):\n    time.sleep(1.5)\ndef test_late(held):\n    assert False\n", encoding="utf-8")
+    (tmp_path / "test_b.py").write_text("def test_late():\n    assert False\n", encoding="utf-8")
+
+    def run(*more):
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                               *more], cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT / "tools" / "shards")},
+                              capture_output=True, text=True)
+    stopped = run("--stop-after", "1")
+    assert stopped.returncode == 0 and "1 passed" in stopped.stdout and "given back" in stopped.stdout
+    assert "stopped after 1 s: 2 tests of 2 files were not run here (test_a.py, test_b.py)" in stopped.stdout
+    full = run("--stop-after", "60")
+    assert full.returncode == 1 and "2 failed, 1 passed" in full.stdout and "stopped after" not in full.stdout

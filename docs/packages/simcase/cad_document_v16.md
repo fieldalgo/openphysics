@@ -10,7 +10,7 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
-study's bodies (section 18) is built. This page is the contract for stage 8 of Studio CAD, its
+study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -1014,11 +1014,37 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 **Contacts on free-form surfaces (amends version 6 section 8).** Version 6 refuses a contact piece on a
 surface of kind `other` with `CAD_MESH_UNSUPPORTED` `contact`. Version 16 allows it where both faces come
 from one operation, so that they are the same surface by construction: an enclosure's inner faces against
-the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Two
-independent free-form faces (the bodies of an assembly, separate imports, a body built against an imported
-one) stay refused as in version 6. A face sampled on its spline although the kernel gives it as a torus (section
-11) counts as a surface of kind `other` here: a contact piece on it between two independent bodies is refused
-`contact`. A mesh with such a piece settles within 16 rounds instead of version 6's
+the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Any other
+pair (separate imports, a hole cut with a copy of the part that stands in it, the bodies of an assembly) is measured,
+and meshed only where its two faces are the same surface:
+
+- the pieces of the contact found on the two bodies add up to the same area, to 1e-6 of the larger;
+- at every point of the contact's mesh the two surfaces are one: the point's foot on the one and its foot on the other
+  are at most half the distance apart within which the PLC takes two points for one, that is 5e-10 of the largest
+  body's bounding-box diagonal and at least 5e-10 mm (1.4e-8 mm for a block of 20 x 20 x 4 mm). A point that lies off
+  both alike, as the edges of an imported file do, has its two feet in one place. At the rim, where a point lies beside
+  one of the surfaces, the bodies' edge tolerances decide instead. The first samples are measured at the middle of each
+  triangle too;
+- the rim of the contact is one line: the surface mesh of each body closes round it.
+
+A pair that fails is refused with `CAD_MESH_UNSUPPORTED`, `params` `{"reason": "contact", "bodies", "cause"}`: `cause`
+`"area"` with `areas_mm2`, one per body, `"distance"` with `distance_mm` (the largest found on that face), `limit_mm`
+and `faces`, the reference of each body's face, or `"rim"` with `distance_mm`, how far apart the two lines run. The first body's triangles then serve both bodies, as on every contact.
+How the faces are written does not matter: two of different degree, or split into different patches, may be one surface.
+A face sampled on its spline although the kernel gives it as a torus (section 11) counts as a surface of kind `other`, and
+a contact piece on it between two independent bodies is not measured but refused `contact`, with `cause`
+`"loose_torus"`, `face`, `distance_mm` (how far the torus lies off that face, the largest of the contact's faces) and
+`tolerance_mm`, the request's curve tolerance: a larger one, above that distance, samples the face on its torus.
+
+Where the kernel fails to imprint one body of a part on the other, or gives a piece of their contact no face, the pair is
+refused `contact` with `cause` `"kernel"` and the two bodies. A region made by an enclosure or a cavity takes its
+contacts from its construction where that accounts for them, so it does not need that imprint.
+
+This does not close a gap. Free-form faces that agree only to 1e-6 mm or worse, as in files written with few digits, are
+not one surface: faces apart by that much are not found as a contact and `gap` refuses them, faces that press into each
+other are an `overlap`, and between the limit above and about 1e-6 mm the refusal can also be `surface`. Cylinders and
+planes are more forgiving (about 1e-5 mm in a part), because the kernel knows two of them for one. A
+mesh with a contact piece on a free-form surface settles within 16 rounds instead of version 6's
 8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
 8, and a face still changing after its rounds is `surface`, as before.
 
@@ -1083,7 +1109,7 @@ work.
 | `CAD_WORKER` | gains `stopped` (section 4.7) |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) and `no_triangle` (section 11) |
 | `CAD_ELEMENT_ORDER` (new) | `heat_study`, `tables`, `meshes` (section 15.3) |
-| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6) |
+| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6); `CAD_MESH_LIMIT` `elements` gains the keys of section 21 |
 | `CAD_STRUCTURE` | gains `unsolved` (section 15.6) |
 
 **Gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of each other
@@ -1605,7 +1631,19 @@ to the bit:
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
   work scales). The ratios are measured on the registered order 2 cases before they are wired; if a
   ratio exceeds 10⁻⁹ there, the threshold comes back to the coordinator with the measurements, and it is
-  not changed here.
+  not changed here. At order 1 a run may be corrected once before it is refused: a solution whose force or
+  work check fails is solved again with galerkin's correction against the residual of its element stresses
+  (`correction=True`: the second solve order 2 takes, which it skips where the imbalance is already below 10⁻¹³ of
+  the load, above; an order 2 solution that then fails is refused, not corrected again), every value and field is
+  taken from the corrected solution,
+  and the same checks are made at the same 10⁻⁹; a run that still fails is refused with `CAD_STRUCTURE`
+  `balance` as before. A solution that passes is not solved again and keeps its bits, and the record adds no
+  key. Thin parts and nearly incompressible ones need it: a cantilever 50 × 10 × 1 mm at Poisson's ratio 0.49,
+  h 0.5 and 0.4 mm, left 1.35·10⁻⁹ and 1.93·10⁻⁹ of the work (the residual of one factorization, about
+  10⁻⁸ of the load where |K||u|/|f| is 5·10⁷), and the corrected solutions about 10⁻¹⁵; the same plate at 0.3 left
+  3.09·10⁻⁹ under its own weight alone at h 0.5 mm, and 1.27·10⁻⁹ heated by 100 K through its thickness at
+  h 0.25 mm. How far a first solution's rounding goes depends on the machine's BLAS kernel, so a run may be corrected
+  on one machine and not on another; both answers pass the same checks.
 - **Summary.** The run's summary (`cadRecordSummary` and `cad_sweep.record_summary`) echoes `element_order`
   as its first pair, `["element_order", n]` without a unit, when the run's study in the record's `document`
   has the key: a written 1 echoes 1, an absent key echoes nothing, so the summaries of existing runs do not
@@ -1630,7 +1668,8 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   `{"reason", "estimate", "limit", "element_order", "tetrahedra", "volume_tetrahedra"}` (`tetrahedra` the
   expected tetrahedra e rounded up, `volume_tetrahedra` the estimate's volume term 6.3 Σ V_b / s_b³ at the
   target sizes rounded up; where the first is much larger than the second, thin walls, graded surfaces or local
-  sizes set the mesh, and a larger mesh size barely lowers the unknowns), and after meshing with `CAD_RESULT_LIMIT` `reason`
+  sizes set the mesh, and a larger mesh size barely lowers the unknowns; the reply's `graded_share` of section 21
+  says whether those are curved surfaces or thin walls, which a larger size does lower), and after meshing with `CAD_RESULT_LIMIT` `reason`
   `unknowns` when the counted unknowns exceed it. The number is provisional: it is the engine's bound, and
   the user has not decided it.
 - **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
@@ -2081,3 +2120,269 @@ conductivity.
 3. `CAD_STUDY_BODIES` is a new code, for a condition that spans listed and unlisted bodies. The coordinator kept
    it over a new reason of `CAD_CONDITION_INTERFACE`, which today speaks of contacts only.
 4. A sweep cannot sweep `bodies`. A study per list serves where several lists are wanted.
+
+## 19. Self-weight and a uniform acceleration
+
+**Status: built.** The readers (Studio's and the worker's) take the key and give its refusals, the server solves it at
+element order 1, 2 and curved, in thermal and coupled studies, and writes the record of section 19.5, and Studio's study
+panel sets the vector and shows the weights; the cases of section 19.7 are wired. The user decided on 2026-12-24 to build a load from the bodies' own mass: a
+structural study may carry one acceleration vector, and every body it solves takes the body force of its density
+times that vector. Not in this section: rotation (a centrifugal load), an acceleration that varies in time, and
+the weight of bodies a study leaves out carried as point masses (section 19.3).
+
+### 19.1 The key
+
+A `structural` or `thermo_structural` study takes an optional `acceleration_m_s2`, a list of three finite
+numbers in m/s² in the model's axes, after `bodies` (section 18.1) and before `mesh` (version 15 section 5). Each
+solved body takes the body force `f = ρ a` in N/m³, `ρ` its material's `density` and `a` the vector, at every
+point of the body. Earth's gravity along the model's −z axis is therefore `[0, 0, -9.80665]`. The key is a vector of
+acceleration rather than a gravity switch, so one key serves gravity, a steady linear acceleration and both together;
+Studio offers gravity as a button that writes that vector.
+
+**The sign.** The vector is the acceleration the field gives a free body, not the part's own motion. A part that
+is itself accelerated by `a` (on a vehicle that brakes, a rotor's run-up taken as steady, a part on a shaker) is
+loaded, in a frame that moves with it, as by the field `−a`: write `−a`, plus gravity where it acts. A part on a
+lift that accelerates upward at 2 m/s² takes `[0, 0, -11.80665]`.
+
+**The zero vector.** `[0, 0, 0]` means what no key means. The canonical form is no key: writers leave it out,
+readers accept `[0, 0, 0]` (`-0` included) and solve it as without the key, and its record is the record of the
+study without the key apart from the embedded document. Every document without the key reads, runs and records
+as before, to the bit.
+
+A sweep (version 12) solves every point of a swept study that carries the key with the same vector;
+`acceleration_m_s2` is not a swept parameter. The key is in the elastic solve's reuse key (stage 7d2 section 5)
+and not in the mesh key: two runs that differ only in the vector share the mesh and the heat.
+
+Refusals, in the reader, with S the path `/studies/<i>`: `CAD_SCHEMA` at `S/acceleration_m_s2` for the key on
+another study kind (`transient_heat`, `electric`, `joule`, `sweep`), on a document of version 15 or earlier (an
+unknown key there, as before), the key out of order, or a value that is not a list of three finite numbers
+(a boolean is not a number).
+
+### 19.2 Materials
+
+Every solved body (with `bodies`, the listed ones) needs `density` on its material, as version 10 states it
+(positive, kg/m³). One that lacks it is refused at the check, before meshing, never taken as 0:
+`CAD_MATERIAL_PROPERTY` with `params` `{"body", "material", "property": "density", "bodies"}`, `body` and
+`material` the first such body in the model's order and its material, as version 10's params give one body, and
+`bodies` every solved body without a density, in the model's order, so that one run shows every material to fix. It comes after the elastic properties in
+version 11 section 9's order (`young_modulus`, `poisson_ratio`, `thermal_expansion`, then `density`). A body a
+study leaves out needs no density. A zero vector needs no density.
+
+### 19.3 Listed bodies
+
+With `bodies` (section 18), only the listed bodies' weight is applied: a left-out body has no strain in the
+study, and its weight does not reach the listed bodies through a contact, as its contact is free (section 18.2).
+A part that rests on a left-out support therefore does not carry the support's weight, and a part hung from a
+left-out frame is not loaded by the frame. The record's per-body weights name the listed bodies only (section
+19.5), and Studio says, beside the study's bodies and with the result, that the weight of the bodies left out
+is not applied. Carrying a left-out body's weight as a load on the faces it shares would need that body's support, which
+the study does not solve.
+
+### 19.4 The solve
+
+- **Element orders.** At element order 1, 2 and 2 with `"element_shape": "curved"` (sections 15 and 17), and in
+  `thermo_structural` studies (with their own heat or a named `heat` study) and in the coupled thermo-elastic
+  study (section 18.4, version 14 section 9), where the body force is constant in time and is applied at every
+  step. The weight acts from the start: the loop's first elastic solve, at the initial temperature, already
+  carries it, so the record at t = 0 holds the sag under the weight, and a thermal movement is the change from
+  that record, not the displacement itself. The weight's strain does not change in time and adds no
+  thermoelastic heat.
+- **Nodal loads.** The load is the consistent one, `F_i = ∫ ρ a N_i dV` over the solved tetrahedra, with the
+  material's density on each. On four-node tetrahedra each vertex takes `ρ a V / 4`. On straight ten-node
+  tetrahedra each vertex takes `−ρ a V / 20` and each edge node `ρ a V / 5`: a vertex's share is negative, which
+  is right, and the loads sum to `ρ a V`. On curved ten-node tetrahedra the integral takes the element's
+  Jacobian: its entries are linear, its determinant of degree 3, so a shape function times the determinant is of
+  degree 5, and galerkin integrates it exactly (each shape function against the determinant's cubic form), so the
+  loads, node by node, are exact and sum to `ρ a` times the curved element's volume.
+- **The scales.** Every check whose scale reads the load includes the body force: the iteration's stopping test
+  (relative to the right-hand side, the body force included), the order 2 refinement's `1e-13 of the load`
+  (section 15.5), and the record's force and work checks (version 11 section 10), whose force scale gains the
+  sum over the solved bodies of `|weight_n|`. A study whose only load is its weight is therefore never measured
+  against a scale of zero or one taken from the surface loads alone.
+- **Rigid motion.** The rule of `CAD_STRUCTURE_ANCHOR` is unchanged: a body force does not hold a body.
+- **Size.** Nothing bounds the vector's size, as nothing bounds a force or a pressure. A vector entered in
+  mm/s² by mistake is 1000 times too large; the record's total `weight_n`, in N, shows it: compare it with the
+  part's known weight (its mass times g), which Studio shows beside the result.
+
+### 19.5 Records
+
+Only a study with a nonzero vector adds keys, so every other record is unchanged to the bit:
+
+- `values.weight_n` right after `loads_n`: the total applied body force `[x, y, z]` in N, the sum of the bodies'
+  weights;
+- in `values.bodies`, each body's `weight_n` right after `volume_mm3`: `ρ a` times the volume of the body's
+  solved elements (the mesh's volume, the curved one for curved elements), in N, which is the sum of that
+  body's nodal loads;
+- `force_balance_n` is the sum of the reactions, the loads and `weight_n`, zero up to the solver's precision
+  (version 11 section 10 said "no body forces in this version"); with no other load, the reactions sum to
+  `−weight_n`;
+- `load_work_j` holds the body force's nodal loads in `f_applied`, so that it still equals `stress_work_j`;
+- in a `thermo_structural` record, the two keys are under `values.structure`.
+
+A record reader may refuse a record unless `weight_n` is present exactly with a nonzero vector, each body's
+`weight_n` is its density times the vector times its volume within 1e-12 of the largest, the total is their sum,
+and `force_balance_n` passes the check with the weight in the scale.
+
+The estimate does not change: the vector adds no unknowns.
+
+### 19.6 Refusal codes
+
+| Code | Reasons |
+|---|---|
+| `CAD_SCHEMA` | at `S/acceleration_m_s2` (section 19.1) |
+| `CAD_MATERIAL_PROPERTY` | `property` `density`, with `bodies` (section 19.2) |
+
+### 19.7 Registered cases
+
+Steel, `E` 200 GPa, `ρ` 7 800 kg/m³, `g` 9.80665 m/s², and `ν` 0 in SW1 to SW6. Each test writes its answer by
+hand. A roller is exact only with `ν` 0: with `ν` ≠ 0 the exact field's `u_z` varies by `ν ρ g (x² + y²) / (2E)`
+over the held face, which a roller holds flat, so no face support makes the hanging bar's closed form hold.
+
+- **SW1**: a hanging bar 10 × 10 × 100 mm, z up, its top face on a roller (`u_z = 0`) and rollers on x = 0 and
+  y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), every other stress 0,
+  `u_z = ρ g (z² − L²) / (2E)`, the free end moves by `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is
+  `ρ g L` = 7 649 Pa. Exact at element order 2 (the displacement is quadratic); at order 1 the error falls at
+  order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0. Registered, not met at
+  order 1: between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24, not at least 1.8 (8.25e-4,
+  2.23e-4 and 9.47e-5 of the free end's movement at 5, 2.5 and 1.25 mm); at 0.625 mm, measured after the result,
+  2.58e-5, order 1.88 from 1.25 mm, so the 1.25 mm mesh's largest error is the outlier.
+- **SW1b**: the same bar with `ν` 0.3, confined: rollers on x = 0, x = a, y = 0, y = b and the top, so the strain
+  is uniaxial. With `M = E (1 − ν) / ((1 + ν)(1 − 2ν))`: `σ_zz = ρ g z`, `σ_xx = σ_yy = ν / (1 − ν) ρ g z`,
+  `u_z = ρ g (z² − L²) / (2M)`, the lateral displacement 0. Exact at element order 2.
+- **SW2**: at order 1 and 2, the reactions sum to `ρ g V` within 1e-12 relative, and `weight_n` equals it.
+- **SW3**: SW1's bar listed, with a steel block bonded under its free end and left out: the listed bar's stress
+  and displacement are SW1's exactly, and `weight_n` is `ρ g V_bar`.
+- **SW4**: two listed bars of different density stacked and bonded, hanging: the stress is `ρ₂ g z` in the lower
+  bar and `ρ₂ g L₂ + ρ₁ g (z − L₂)` in the upper, the free end's movement the sum of the two; exact at order 2.
+- **SW5**: units and sign: SW1 with `[0, 0, -2g]` (a lift accelerating upward at g) gives twice SW1's values;
+  `[0, 0, 0]` gives the record without the key; a body without `density` is refused with `bodies`.
+- **SW6**: `thermo_structural`: SW1 with uniform heating, the free expansion `α ΔT` added to SW1's displacement;
+  and the coupled thermo-elastic study, the weight constant at every step.
+- **SW7**: a comparison with an independent tool on a case without a closed answer, the bar's top clamped and
+  `ν` 0.3: a stored value from CalculiX on the same geometry, run with one
+  thread (`OMP_NUM_THREADS=1`, `CCX_NPROC_EQUATION_SOLVER=1`), whose results can differ silently with more.
+- **SW8**: a study whose only load is its weight reaches the iteration's stop and passes the record's checks at
+  order 1 and 2, on a mesh large enough to iterate.
+
+### 19.8 Who changes what
+
+| Part | Changes |
+|---|---|
+| Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 19.1) |
+| galerkin | a body force per tetrahedron at order 1 and 2, curved included |
+| Server | the density refusal, the nodal loads, the scales, the record (sections 19.2 to 19.5) |
+| Studio | the study panel's vector (a gravity button writing `[0, 0, -9.80665]`, the sign rule in words), the note on left-out bodies, the record reader |
+| Acceptance | the cases of section 19.7 |
+
+## 20. A first-order structure that is too stiff
+
+**Status: built in the server and the record's reader; Studio does not show it yet.** Linear tetrahedra bend too little on a coarse mesh, and a run said nothing about it. The solution
+itself shows it: its stress jumps between neighbouring tetrahedra. This section puts the estimate made from those jumps
+([`linear_cell_stiffness`](../galerkin/elasticity3d.md)) into the record. It changes no value, field or refusal.
+
+### 20.1 The key
+
+The record gains the optional top-level key `stiff_cells`, right after `versions`, or right after
+`unconfirmed_contacts` when the record has that key too:
+
+`{"bodies": ["body1"], "ratio": 0.27, "of": "deflection", "poisson_ratio": 0.3}`
+
+| Key | Meaning |
+|---|---|
+| `bodies` | the bodies of the one connected part that is the stiffest, in the record's body order; bonded bodies are one part |
+| `ratio` | `1 − e / U`, at least 0 and below 1: `U` is the elastic energy of the run's stress, constant in each tetrahedron, and `e` the elastic energy of its difference from the same stress averaged at the nodes, within each material |
+| `of` | what the ratio compares, below |
+| `poisson_ratio` | the largest Poisson's ratio among `bodies` |
+
+- `"deflection"`, where only given loads act: forces, pressures and self-weight (section 19). `ratio` estimates **the run's
+  deflection over the true one**, the deflection being the displacement averaged with the loads as weights, so the ratio
+  is that of the work the loads do (`load_work_j`). With one uniform force or pressure it is the mean displacement of the
+  loaded face along the load; with the weight alone, the mean displacement along the acceleration, by mass. A ratio of
+  0.27 says that the true part moves about 1 / 0.27 = 3.7 times as far on that average.
+- `"energy"`, where a temperature strains the structure or a prescribed displacement is not zero: `ratio` estimates **the
+  true elastic energy over the run's**. The run's energy is then the larger one, and a deflection may be off by another
+  factor.
+
+`ratio` is an estimate. On the CAD models measured (section 20.3) it was within 0.03 of the ratio against second-order
+elements where that ratio is above 0.8, and up to 0.16 away below.
+
+### 20.2 When it is written
+
+- Only for a `structural` study, or a `thermo_structural` study without `coupling.thermoelastic`, solved with first-order
+  elements, on one mesh or several, over all bodies or a listed few. A study with a temperature table on `young_modulus`
+  is not estimated, since the estimate takes one modulus per body.
+- Only when the stiffest part's ratio is below `LEAST_RATIO` = 0.9, or below `LEAST_RATIO_THERE` = 0.95 when its largest
+  Poisson's ratio is at least `NEARLY_INCOMPRESSIBLE` = 0.45: the constants of simcase's `W-P1-LOCKING`. The first keeps a
+  bar in tension (0.99) and a mounting bracket (0.93, true 0.95) silent and reports every measured model whose true ratio is
+  below 0.85. The second is stricter because the estimate is too mild near incompressibility: at 0.49 a thin cantilever
+  whose true ratio is 0.11 was estimated at 0.25.
+- Not for a part that expands freely: its stress must exceed `FREE_EXPANSION` = 10⁻³ of `E α ΔT`.
+- Otherwise the record has no such key and stays as it is to the byte. An empty or `null` value is never written.
+- A sweep's record has none; run the point's study alone to see it.
+
+**No `stiff_cells` does not mean that the result is accurate.** A part 5 to 15 % too stiff may go unreported (a public test
+part 6 % too stiff did), and the estimate sees neither a coarse curved face nor a stress peak that the mesh misses.
+
+Like `unconfirmed_contacts`, the key is not part of what the record means: comparison, reproduction and the reuse keys
+ignore it, because it is computed from values and inputs the record already holds and says how far to trust them, not what
+they are. Readers accept it or its absence, and refuse a malformed one or one in another place. A Studio from before this
+section does not read a record that has the key.
+
+### 20.3 Registered cases
+
+The true ratio is the first-order result over that of curved second-order elements at the same size.
+
+| Case | Size (mm) | True | Estimate | Written |
+|---|---|---|---|---|
+| cantilever 50 × 10 × 1 mm, force at the end | 1 / 0.5 | 0.314 / 0.643 | 0.286 / 0.606 | yes |
+| cantilever 50 × 10 × 5 mm, force at the end | 5 / 2.5 / 1.25 | 0.374 / 0.659 / 0.876 | 0.403 / 0.642 / 0.874 | yes |
+| bar 50 × 10 × 5 mm in tension | 5 / 2.5 | 0.994 / 0.997 | 0.996 / 0.998 | no |
+| plate 50 × 50 × 1 mm held on its sides, pressure | 2 / 1 | 0.267 / 0.344 | 0.221 / 0.312 | yes |
+| two bonded strips 40 × 5 × 1 mm, force at the end | 1 / 0.5 | 0.586 / 0.847 | 0.583 / 0.834 | yes |
+| the same strips heated by 100 K (`energy`) | 1 / 0.5 | 0.563 / 0.772 | 0.725 / 0.802 | yes |
+| one listed body of two, 40 × 5 × 1 mm | 1 / 0.5 | 0.326 / 0.637 | 0.315 / 0.604 | yes |
+| the thin cantilever under its weight alone | 1 / 0.5 | 0.321 / 0.645 | 0.297 / 0.609 | yes |
+| the thick cantilever under its weight alone | 5 / 2.5 | 0.382 / 0.652 | 0.432 / 0.642 | yes |
+| the bonded strips, two densities, their weight alone | 1 / 0.5 | 0.585 / 0.847 | 0.585 / 0.835 | yes |
+| the bar hanging under its weight | 5 / 2.5 | 0.982 / 0.992 | 0.989 / 0.995 | no |
+| the thin cantilever, a force, a pressure and its weight | 1 / 0.5 | 0.309 / 0.641 | 0.280 / 0.604 | yes |
+| the thin cantilever at Poisson's ratio 0.49 | 1 | 0.110 | 0.252 | yes |
+| NIST FTC-09 / FTC-10, bent | diagonal / 20 | 0.266 / 0.759 | 0.236 / 0.767 | yes |
+| NIST FTC-11, bent | diagonal / 20 | 0.937 | 0.949 | no |
+
+Under a body force the true stress varies inside an element, which a constant stress cannot follow; the rows with the
+weight show no bias from it. The estimate took at most 0.4 s, on 188,111 tetrahedra, against 18.8 s for the structure's own solve.
+
+## 21. The counts in the element-limit refusal
+
+**Status: built in the server and Studio.** A run refused with `CAD_MESH_LIMIT` `reason` `elements` said how far
+the estimate passed the limit, and nothing about why. This section adds keys to that refusal. Its code and present
+keys (`reason`, `estimate`, `limit`) are unchanged, and no other refusal changes.
+
+| Key | Meaning |
+|---|---|
+| `tetrahedra` | the expected tetrahedra e of version 12 section 8, rounded up, before the factor of a curved study (section 15.6, 1.11) |
+| `volume_tetrahedra` | e's volume term 6.3 Σ V_b / s_b³, rounded up, as in section 15.6 |
+| `whole` | `false` when the count stopped once it passed the limit: `estimate` and `tetrahedra` are then lower bounds |
+| `h_mm` | the run's target size |
+| `curve_tolerance_mm` | the curve tolerance the PLC was built at: the run's, else the worker's default, 0.1 mm or h where h is smaller |
+| `graded_share` | the curved surfaces' share of the count, rounded to 3 digits: the surface grading K Σ G_b over the count with it, counted in full even where the count stops |
+
+The count stops in three places, each once the total has passed the limit: after the volume term, after the thin
+walls (version 8 section 7), and inside the integral near `mesh_size` faces. A count that reaches the end is whole.
+
+Studio says **at least** for a count that is not whole. Small features set the count where `tetrahedra` is at least
+twice `volume_tetrahedra`. They are curved surfaces where `graded_share` is at least 0.2 (Studio's `TOLERANCE_SHARE`,
+the one place it is set): there Studio says that a larger mesh size changes little and that a larger curve
+tolerance helps. Below 0.2, thin walls or local mesh sizes set the count, which a larger size can lower. A flat
+600 × 600 × 1 mm plate at h 3 mm has 688,276 tetrahedra or more with a share of 0.007, the same count at tolerances
+0.1, 0.2 and 0.4 mm, and 168,286 at h 6 mm. Studio then gives the plain sentence: use a larger size, or larger body
+and face mesh sizes. The 21 public parts measured have shares of 0.22 to 0.79, so a curved part can fall just under
+the line. It then reads the plain sentence and is not told that a larger curve tolerance would help. The same rule
+applies to the `unknowns` refusal of section 15.6, which carries `graded_share` too. Before, both said "a larger
+mesh size changes little" for any count at least twice the volume term, which was wrong for thin walls.
+With curved surfaces setting the count, Studio gives twice the present tolerance as an example, if that is at most the target size, and names the cost: small
+fillets get fewer pieces, so a peak stress in them reads lower. Where the target sizes set the count, it says to
+use a larger size. It gives no number for either setting. The reply carries no advised value: on three parts a
+setting advised by the estimate failed to mesh, as the mesh had 1.25 to 1.39 times the estimate's tetrahedra
+([workspace guide](workspace.md)).

@@ -2984,8 +2984,8 @@ try {
     const en = result.en ?? {}, ko = result.ko ?? {};
     const range = t => { const m = (t ?? '').match(/(\d[\d.]*)–(\d[\d.]*) K/); return m ? [Number(m[1]), Number(m[2])] : null; };
     check('HE Estimate size beside Run steady heat, with no study: the steady heat run\'s tetrahedra, nodes, memory and time against the limits, in English and Korean',
-      /^About [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 600,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\.$/.test(en.estimate ?? '')
-      && /^사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 600,000개, [\d,]+ MB, [\d,]+초\)\.$/.test(ko.estimate ?? ''),
+      /^Up to about [\d,]+ tetrahedra, [\d,]+ nodes, [\d,]+ MB and [\d,]+ s \(limits 600,000 tetrahedra, [\d,]+ MB, [\d,]+ s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\.$/.test(en.estimate ?? '')
+      && /^많아야 사면체 약 [\d,]+개, 절점 [\d,]+개, [\d,]+ MB, [\d,]+초\(한도 사면체 600,000개, [\d,]+ MB, [\d,]+초\)\. 실행이 늦게 거부되지 않도록 넉넉히 잡은 수치이며, 실제 실행은 대개 이보다 적게 듭니다\.$/.test(ko.estimate ?? ''),
       {en: en.estimate, ko: ko.estimate, mesh: en.mesh});
     check('CP the customer\'s path: an imported plate cleaned up, in an air region, with materials, 300 K outside, meshed and run, in English and Korean',
       result.made && /^Imported 1 solid from cp-plate\.step into the new model cp-plate: body3\./.test(en.imported?.message ?? '')
@@ -3637,7 +3637,7 @@ try {
       /Second-order elements: about [\d,]+ unknowns/.test(en.fits?.text ?? '') && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.fits.text) && en.fits.button === null
       && en.over?.refused === 'true' && /unknowns/.test(en.over.text) && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.over.text) && en.over.button === 'Solve at first order'
       && en.after?.order === '1' && en.after.button === false
-      && en.again?.refused === 'false' && !/At first order/.test(en.again.text) && /^About [\d,]+ tetrahedra/.test(en.again.text)
+      && en.again?.refused === 'false' && !/At first order/.test(en.again.text) && /^Up to about [\d,]+ tetrahedra/.test(en.again.text)
       && /1차이면 약 [\d,]+ MB, [\d,.]+초입니다\.$/.test(ko.over?.text ?? '') && ko.over.button === '1차로 풀기' && ko.after?.order === '1',
       result);
   }
@@ -3933,6 +3933,216 @@ try {
       && /^Entries not applied to .+ were dropped, because the study changed \(an undo or another edit\)\. Enter them again if they are still wanted\.$/.test(en.undone?.note ?? '')
       && ko.meshed?.name === 'Not yet' && ko.meshed?.unapplied === true && /적용하지 않은 입력을 버렸습니다/.test(ko.undone?.note ?? ''),
       sk);
+  }
+
+  // ---- SW: a structural study's self-weight (version 16 section 19): a steel bar 10 × 10 × 100 mm hung from its top
+  // face on rollers (ν = 0, so the hand values are exact): weight ρ·g·V = 0.7649187 N and the bottom's drop
+  // ρ·g·L²/(2E) = 1.9123e-6 mm, which second-order elements hold exactly (a quadratic displacement); and two blocks
+  // without densities where the study lists one: only the listed body is named, before the run and in its refusal ----
+  {
+    const bar = JSON.parse(await readFile(new URL('../../tests/simcase/cad10_hanging_bar.json', import.meta.url), 'utf8'));
+    const blocks = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const light = {...blocks, materials: blocks.materials.map(({density, ...m}) => m),
+      studies: blocks.studies.map(s => s.id === 'study99' ? {...s, bodies: ['body3']} : s)};
+    const sw = {};
+    const open = async (lang, doc) => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const records = [];
+      tab.on('response', async r => { if (/\/api\/model3d\/cad\/runs\/[^/]+$/.test(r.url())) { try { const j = await r.json(); if (j?.record) records.push(j.record); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sw.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {});
+      return {tab, records};
+    };
+    for (const lang of ['en', 'ko']) {
+      // the bar: gravity in one click, second order, Apply, Run
+      {
+        const {tab, records} = await open(lang, bar);
+        await tab.click('#cad-study-gravity').catch(() => {});
+        await tab.selectOption('#cad-study-order', '2').catch(() => {});
+        await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+        const written = await tab.evaluate(() => document.getElementById('cad-study-acceleration-on')?.checked);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 300000}).catch(() => {}); await tab.waitForTimeout(1000);
+        const r = records.at(-1), v = r?.values?.structure ?? r?.values;
+        sw[lang] = {written, weight: v?.weight_n ?? null, body: (b => Array.isArray(b) ? b.map(x => [x.body, x]) : Object.entries(b ?? {}))(v?.bodies ?? r?.bodies).map(([k, x]) => [k, x?.weight_n, x?.max_displacement_mm]),
+          lines: await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-weight')].map(p => [p.dataset.key ?? '', p.textContent])),
+          status: await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '')};
+        if (lang === 'en') { await tab.evaluate(() => document.querySelector('#cad-results .cad-structure-weight')?.scrollIntoView()); await tab.screenshot({path: join(out, 'sw-hanging-bar.png')}); }
+        await tab.close();
+      }
+      // two blocks without densities, the study listing body3: the note and the run's refusal name body3 alone
+      {
+        const {tab} = await open(lang, light);
+        await tab.click('#cad-study-gravity').catch(() => {}); await tab.waitForTimeout(300);
+        const note = await tab.evaluate(() => [...document.querySelectorAll('#cad-study-acceleration-notes p[data-note="density"]')].map(p => p.textContent));
+        await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForFunction(() => /density|밀도/.test(document.getElementById('cad-study-run-status')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+        sw[lang].light = {note, refusal: await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '')};
+        await tab.close();
+      }
+    }
+    const W = 7800 * 9.80665 * 1e-5, DROP = 7800 * 9.80665 * 0.1 * 0.1 / (2 * 2e11) * 1e3;
+    const near = (x, want, rel) => Number.isFinite(x) && Math.abs(x - want) <= rel * Math.abs(want);
+    const en = sw.en ?? {}, ko = sw.ko ?? {}, [b] = en.body ?? [];
+    check('SW the hanging steel bar under gravity: weight 0.7649187 N in the record (whole and for its one body) to 1e-9, the bottom drops ρgL²/(2E) = 1.9123e-6 mm to 1e-3 at second order, and the result says the weight, in English and Korean',
+      en.written === true && Array.isArray(en.weight) && en.weight[0] === 0 && en.weight[1] === 0 && near(-en.weight[2], W, 1e-9)
+      && en.body?.length === 1 && b[0] === 'body3' && near(-(b[1]?.[2]), W, 1e-9) && near(b[2], DROP, 1e-3)
+      && /^Weight of the solved bodies under \(0, 0, −9\.807\) m\/s²: \(0, 0, −0\.76\d*\) N · 0\.76\d* N\./.test(en.lines?.[0]?.[1] ?? '')
+      && /^푼 바디의 무게\(\(0, 0, −9\.807\) m\/s²\)/.test(ko.lines?.[0]?.[1] ?? ''),
+      {en: {weight: en.weight, body: en.body, lines: en.lines, status: en.status}, ko: {lines: ko.lines}, W, DROP});
+    check('SW two blocks without a density, the study listing body3: the note before the run (its Korean once, before its button) and the run\'s refusal name body3 and not body6, in English and Korean',
+      en.light?.note?.length === 1 && /body3/.test(en.light.note[0]) && !/body6/.test(en.light.note[0])
+      && /body3/.test(en.light?.refusal ?? '') && !/body6/.test(en.light?.refusal ?? '') && /density/.test(en.light?.refusal ?? '')
+      && ko.light?.note?.length === 1 && (ko.light.note[0].match(/밀도가 없습니다/g) ?? []).length === 1 && / Material 0 열기$/.test(ko.light.note[0])
+      && /body3/.test(ko.light?.refusal ?? '') && !/body6/.test(ko.light?.refusal ?? '') && /밀도/.test(ko.light?.refusal ?? ''),
+      {en: en.light, ko: ko.light});
+  }
+
+  // ---- EA: the element-limit refusal's words (version 16 section 21): a bar at 0.3 mm is "at least" over the limit, and
+  // the target size sets its count, so a larger size, without a number ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad10_hanging_bar.json', import.meta.url), 'utf8'));
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'ea.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-mesh-form [name=mesh-size-mm]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '0.3').catch(() => {});
+    await tab.click('#cad-mesh-generate').catch(() => {});
+    await tab.waitForFunction(() => /element limit/.test(document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+    const ea = await tab.evaluate(() => ({status: document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? null,
+      stats: !!document.getElementById('cad-mesh-stats')}));
+    await tab.screenshot({path: join(out, 'ea-element-limit.png')});
+    await tab.close();
+    check('EA a bar at 0.3 mm is refused as at least over the element limit, with a larger size and no number',
+      ea.status === 'The mesh would exceed the element limit (at least 2,333,334 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
+      && ea.stats === false, ea);
+  }
+  // ---- GK: a study's gravity with its bodies washed out: the arrow drawn, and Gravity with an unticked body kept in the
+  // form across Generate mesh, then applied (version 16 sections 18 and 19) ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'gk.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+    await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+    // the canvas pixels of the arrow's colour (#b91c1c), read from a screenshot of the canvas; the view's triad has a few
+    // red pixels of its own (its x axis), so the arrow is counted against the model drawn without it
+    const red = async () => { const png = await (await tab.$('#cad-canvas'))?.screenshot().catch(() => null); if (!png) return -1;
+      return tab.evaluate(async b64 => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 60 && d[i + 2] < 60) n++; return n; }, png.toString('base64')); };
+    const form = () => tab.evaluate(() => ({ticked: [...document.querySelectorAll('#cad-study-bodies input[data-body]')].map(x => x.checked),
+      gravity: document.getElementById('cad-study-acceleration-on')?.checked ?? null, direction: document.getElementById('cad-study-acceleration-direction')?.value ?? null,
+      unapplied: !(document.getElementById('cad-study-unapplied')?.hidden ?? true), surface: document.getElementById('cad-canvas')?.dataset.surface ?? null}));
+    const gk = {before: await red()};
+    await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+    await tab.click('#cad-study-gravity').catch(() => {}); await tab.waitForTimeout(600);
+    gk.entered = {...await form(), red: await red()};
+    await tab.click('#cad-mesh-generate').catch(() => {});
+    await tab.waitForFunction(() => document.getElementById('cad-canvas')?.dataset.surface === 'mesh', null, {timeout: 120000}).catch(() => {});
+    await tab.waitForTimeout(1200);
+    gk.meshed = {...await form(), red: await red()};
+    await tab.screenshot({path: join(out, 'gk-gravity-kept.png')});
+    await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(3000);
+    gk.applied = await form();
+    await tab.close();
+    check('GK Gravity with a body unticked: the arrow is drawn over the model, and after Generate mesh the form still has the gravity (−Z) and the unticked box, not yet applied, with the arrow in the mesh view; Apply writes them',
+      gk.before >= 0 && gk.before < 100 && gk.entered.gravity === true && gk.entered.red > gk.before + 500 && JSON.stringify(gk.entered.ticked) === '[true,false]'
+      && gk.meshed.surface === 'mesh' && gk.meshed.gravity === true && gk.meshed.direction === '-z' && JSON.stringify(gk.meshed.ticked) === '[true,false]'
+      && gk.meshed.unapplied === true && gk.meshed.red > gk.before + 500
+      && gk.applied.gravity === true && JSON.stringify(gk.applied.ticked) === '[true,false]' && gk.applied.unapplied === false,
+      gk);
+  }
+
+  // ---- SC: a first-order run too stiff on its mesh (version 16 section 20): the thin plate bent at 2 mm says that it bends
+  // too little and about how far it really bends, beside the displacement, and Solve at second order sets the study ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad11_stiff_plate.json', import.meta.url), 'utf8'));
+    const sc = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const records = [];
+      tab.on('response', async r => { if (/\/api\/model3d\/cad\/runs\/[^/]+$/.test(r.url())) { try { const j = await r.json(); if (j?.record) records.push(j.record); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sc.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {});
+      await tab.waitForTimeout(800);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 180000}).catch(() => {}); await tab.waitForTimeout(1000);
+      const r = records.at(-1);
+      sc[lang] = {stiff: r?.stiff_cells ?? null,
+        note: await tab.evaluate(() => { const d = document.querySelector('#cad-results .cad-structure-stiff'); return d ? {of: d.dataset.of, text: d.querySelector('p')?.textContent ?? '', button: d.querySelector('button')?.textContent ?? null} : null; }),
+        cell: await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-results table')].find(t => /Bodies|바디/.test(t.querySelector('caption')?.textContent ?? ''))?.querySelectorAll('tr')[1]?.children[1]?.textContent ?? null)};
+      if (lang === 'en') { await tab.evaluate(() => document.querySelector('#cad-results .cad-structure-stiff')?.scrollIntoView()); await tab.screenshot({path: join(out, 'sc-stiff.png')}); }
+      await tab.click('#cad-results .cad-structure-second-order').catch(() => {}); await tab.waitForTimeout(2500);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      sc[lang].order = await tab.evaluate(() => document.getElementById('cad-study-order')?.value ?? null);
+      sc[lang].after = await tab.evaluate(() => !!document.querySelector('#cad-results .cad-structure-second-order'));
+      await tab.close();
+    }
+    const en = sc.en ?? {}, ko = sc.ko ?? {}, f = en.stiff?.ratio > 0 ? Number((1 / en.stiff.ratio).toPrecision(2)) : null;
+    check('SC the thin plate bent at first order on a 2 mm mesh: its record says it is too stiff (deflection); the result says beside the displacement that it bends too little, about 1 / ratio times as far, with the advice, and Solve at second order sets the study to second order, in English and Korean',
+      en.stiff?.of === 'deflection' && JSON.stringify(en.stiff.bodies) === '["body3"]' && en.stiff.ratio < 0.85
+      && en.note?.of === 'deflection' && en.note.text === `First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about ${f} times as far (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.`
+      && en.note.button === 'Solve at second order' && / \(bends too little\)$/.test(en.cell ?? '')
+      && en.order === '2' && en.after === false
+      && /^이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다\. body3은\(는\) 실제로 약 [\d.]+배만큼 휩니다/.test(ko.note?.text ?? '') && ko.note?.button === '2차로 풀기'
+      && / \(덜 휨\)$/.test(ko.cell ?? '') && ko.order === '2',
+      sc);
+  }
+
+  // ---- SE: a heated first-order structure too stiff on its mesh (version 16 section 20, of "energy"): the plate fixed at
+  // one end and held at 300 K and 400 K on two side faces says its stresses and displacements may be off, never that it
+  // bends too little ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad11_stiff_heated.json', import.meta.url), 'utf8'));
+    const se = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const records = [];
+      tab.on('response', async r => { if (/\/api\/model3d\/cad\/runs\/[^/]+$/.test(r.url())) { try { const j = await r.json(); if (j?.record) records.push(j.record); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'se.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {});
+      await tab.waitForTimeout(800);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 180000}).catch(() => {}); await tab.waitForTimeout(1000);
+      se[lang] = {stiff: records.at(-1)?.stiff_cells ?? null,
+        note: await tab.evaluate(() => { const d = document.querySelector('#cad-results .cad-structure-stiff'); return d ? {of: d.dataset.of, text: d.querySelector('p')?.textContent ?? '', button: d.querySelector('button')?.textContent ?? null} : null; }),
+        cell: await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-results table')].find(t => /Bodies|바디/.test(t.querySelector('caption')?.textContent ?? ''))?.querySelectorAll('tr')[1]?.children[1]?.textContent ?? null)};
+      await tab.close();
+    }
+    const en = se.en ?? {}, ko = se.ko ?? {};
+    check('SE the heated plate at first order on a 2 mm mesh: its record says it is too stiff of "energy"; the result says that its stresses and displacements may be off, with the advice and Solve at second order, and nothing of a deflection, in English and Korean',
+      en.stiff?.of === 'energy' && JSON.stringify(en.stiff.bodies) === '["body3"]'
+      && en.note?.of === 'energy' && en.note.text === 'First-order elements are too stiff on this mesh in body3, so the stresses and displacements of this result may be off (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.'
+      && en.note.button === 'Solve at second order' && !/bends too little/.test(en.cell ?? 'x') && /^[\d.]+ (mm|µm)$/.test(en.cell ?? '')
+      && /^이 메시에서는 body3의 1차 요소가 너무 뻣뻣해, 이 결과의 응력과 변위가 틀릴 수 있습니다/.test(ko.note?.text ?? '') && !/휩니다/.test(ko.note?.text ?? 'x') && !/덜 휨/.test(ko.cell ?? 'x'),
+      se);
   }
 
   // ---- L: Korean from data-cad-ko ----

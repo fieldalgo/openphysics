@@ -65,6 +65,14 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
   once (sparse LU), which gives two factorizations at most; the backward-Euler one is released before
   BDF2's is built, so one is held at a time.
+- **Factorization order.** Without circuit rows (no conductor driven by a current, no coil driven by a voltage) the step
+  matrix and the Newton matrix of saturable iron are symmetric. From a certain mesh size on (about 5 cells through the
+  thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the cells are counted along each
+  axis, whatever their shape) they are factored with diagonal
+  pivots in a nested-dissection order made once from the mesh positions. A factor with a rounding-sized pivot, or with a
+  backward error above 1e-10 on a check solve, is made again in SuperLU's minimum-degree order with partial pivoting. That is
+  also the factor of smaller, thinner and circuit-driven cases, whose results are bit-for-bit those before 2026-12-23. The others
+  changed by rounding: at most 1.7e-11 of the largest value in the tests.
 
 Displacement current is neglected. `sigma` and `mu_r` are real, linear and constant per tetrahedron.
 
@@ -209,7 +217,8 @@ Each step minimises a convex functional of a over the cotree:
 The circuit unknowns are eliminated into it: a voltage-driven coil adds (c/2R)(b·a)², and a current-driven conductor's
 voltage is eliminated through its DC conductance. Newton starts from the previous step. Its matrix is the consistent
 tangent K0 + c M_σ + V curlᵀ[ν I + (dH/dB − ν) b̂b̂ᵀ] curl, bordered by the circuit rows as in the linear engine and
-factorised at every iterate. Its step is damped by magnetostatics3d's Armijo line search on the functional. Newton
+factorised at every iterate, except when it is the matrix just
+factorised: a step starts from the last state of the step before. Its step is damped by magnetostatics3d's Armijo line search on the functional. Newton
 stops by magnetostatics3d's rule: the free residual and the correction both ≤ 1e-10. It also stops when the free
 residual is ≤ 1e-13. The residual is a max norm over the cotree, divided by the largest of the step's load, its
 σ-mass history term and the magnetic force, so the test keeps its meaning when the drive passes through zero. The

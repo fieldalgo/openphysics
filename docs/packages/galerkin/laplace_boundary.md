@@ -757,9 +757,7 @@ and explicitly partitioned mixed blocks preserve physical weights. Reversing
 a unit-power source endpoint flips its linear mode; nonunit singularities are
 not reversed. There is no failure-triggered retry of the old mixed method.
 Both pair directions are evaluated, and raw reciprocity/refinement retain
-1e-10 checks before any caller's symmetry averaging. Within one assembly, equal
-mixed pairs and their mirror images in the coordinate axes are integrated once;
-the matrices are the same to the last bit as when every pair is integrated. Outputs and the geometry
+1e-10 checks before any caller's symmetry averaging. Outputs and the geometry
 snapshot are immutable. Even16..512 edge subdivisions still give n-6 physical
 panels per edge, but this dense method admits at most512 physical panels
 (1024 density modes) and refuses excess before allocation.

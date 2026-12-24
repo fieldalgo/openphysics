@@ -40,6 +40,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
 
+- **Item** ([Discretization](../packages/galerkin/acoustics3d.md#discretization)): The largest measured differences, relative to the largest pressure, are 8.2e-11 in the tests, except the narrow ducts of R3-C5 on their finest meshes at 1 kHz: 1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1. The criterion registered for the change, 1e-10, is **registered, not met** there. Those meshes sit on the rounding floor of the previous solve (below): against an iteratively refined solution the previous one is off by 1.0e-9, 2.1e-10 and 3.8e-10, the new one by 3.1e-11, 1.4e-11 and 5.5e-12.
+  - **Cause:** "Those meshes sit on the rounding floor of the previous solve"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1"
 - **Item** ([Validation](../packages/galerkin/acoustics3d.md#validation)): Criterion: (b) tube 1 × 0.1 × 0.1 m, f = 343 Hz, Z = ρc, 2ρc, ρc(0.5 + 0.5i); Reference: p = A e^{ikx} + B e^{−ikx}; Threshold: nodal L2 order P1 2 ± 0.2 (N 80 → 160), P2 ≥ 2.7 (N 40 → 80); Result: **not met**: P1 1.12, 1.41, 1.18; P2 2.50, 2.57, 2.47
   - **Cause:** "That variation decays only as h, so it caps the observed order of (b) and the P2 ratios of (d)."
   - **Next action:** not documented
@@ -785,6 +789,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "builder is far cheaper than the check"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %"
+- **Item** ([Factorization order](../packages/galerkin/eddy_current_3d.md#factorization-order)): The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9: the criterion registered for the change, 1e-10, is **registered, not met** there. Against an iteratively refined solution the previous factor is off by up to 7.7e-10 in the potential and 2.7e-9 in the flux density, the new one by 2.4e-10 and 9.6e-10.
+  - **Cause:** "close to the static problem that has no solution there"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
@@ -1767,6 +1775,22 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [piezoelectric3d.md](../packages/galerkin/piezoelectric3d.md)
 
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Error of displacement, potential and charge; Criterion: `<= 1e-6`; Measured: **registered, not met**: the 3832 accepted solves with a reference were within 1.9e-7 (127 more had none), but 4 of 2299 in an independent review were 1.1e-6 to 2.9e-6 off. The charge was judged on shorted electrodes; an open one has none. Where the parts of an electrode's charge nearly cancel, compare it with the sum of their sizes: against the small total it can be 0.3 % off. Before, 816 of the same displacements were more than 1 % off
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "`<= 1e-6`"
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Solves of the existing tests; Criterion: none corrected; Measured: **registered, not met**: 9 of 1982, whose measured correction was 1.1e-8 to 2.0e-7, at a thousandth of the resonance
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "none corrected"
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: those refusals
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "same decision"
+- **Item** ([Formulation](../packages/galerkin/piezoelectric3d.md#formulation)): The criterion registered for the change, a difference of at most 1e-10 between the two factors, is **registered, not met** on seven of the 28 meshes it was judged on, all thin plates. Their stiffness is ill-conditioned, so the former solution is not accurate to 1e-10 either (except on the second mesh, barely): the errors below are against an iteratively refined solution, for a right-hand side sin(1 + 1.3 k), relative to the largest entry. Neither factor is the better one throughout.
+  - **Cause:** "Their stiffness is ill-conditioned"
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "a difference of at most 1e-10 between the two factors"
 - **Item** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): Row: S2; Case: quadratic patch with constant body force and free charge; Criterion: P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6`; Measured: P2 met (`7.4e-14`); P1 control (b) `0.23` met; **(a) `1.8e-16`, not met** (see below)
   - **Cause:** "The `3 × 2 × 2` Kuhn mesh has two interior vertices, and the constant-coefficient P1 stencil of this translation-invariant mesh reproduces the quadratic field there."
   - **Next action:** not documented
@@ -2726,6 +2750,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the low nominal order is a pre-asymptotic mesh-density effect, not a geometric floor"
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
+
+### [cad_document_v16.md](../packages/simcase/cad_document_v16.md)
+
+- **Item** ([19.7 Registered cases](../packages/simcase/cad_document_v16.md#197-registered-cases)): - **SW1**: a hanging bar 10 × 10 × 100 mm, z up, its top face on a roller (`u_z = 0`) and rollers on x = 0 and y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), every other stress 0, `u_z = ρ g (z² − L²) / (2E)`, the free end moves by `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is `ρ g L` = 7 649 Pa. Exact at element order 2 (the displacement is quadratic); at order 1 the error falls at order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0. Registered, not met at order 1: between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24, not at least 1.8 (8.25e-4, 2.23e-4 and 9.47e-5 of the free end's movement at 5, 2.5 and 1.25 mm); at 0.625 mm, measured after the result, 2.58e-5, order 1.88 from 1.25 mm, so the 1.25 mm mesh's largest error is the outlier.
+  - **Cause:** "the 1.25 mm mesh's largest error is the outlier"
+  - **Next action:** not documented
+  - **Impact:** CAD document version 16: imports, clean-up for analysis and regions: not established: "between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24"
 
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 

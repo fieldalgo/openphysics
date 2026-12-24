@@ -23,7 +23,7 @@ from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 from .core import p1csr
-from .core.solve import DEFAULT_ORDERING, spd_factor
+from .core.solve import DEFAULT_ORDERING, factored, spd_factor
 
 
 def splu(operator, **options):
@@ -31,7 +31,7 @@ def splu(operator, **options):
     definite matrix (``core.solve.spd_options``: a symmetric ordering, no pivoting), retried with SciPy's
     default ordering and pivoting if exactly singular (``core.solve.spd_factor``). The one place this
     module factors, so that a caller can watch or replace it."""
-    return _scipy_splu(operator, **options) if options else spd_factor(_scipy_splu, operator)
+    return factored(_scipy_splu, operator, **options) if options else spd_factor(_scipy_splu, operator)
 from .core.tets import refuse_subnormal_volumes, tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
@@ -415,6 +415,19 @@ def load_vector(value, label, complex_amplitude=False):
     return vector
 
 
+def body_force_rows(value, count, label="body_force_density", complex_amplitude=False):
+    """A constant body force (3,) as ``load_vector`` gives it, or one per tetrahedron (count, 3) in N/m^3, broadcast
+    to (count, 1, 3) against a tetrahedron's nodes; a (3,) value keeps its shape (3,), so its loads are those of
+    a constant vector to the bit."""
+    if complex_amplitude or np.ndim(value) != 2:
+        return load_vector(value, label, complex_amplitude)
+    rows = real_array(value, label)
+    if rows.shape != (count, 3):
+        raise ValueError(f"{label} must be a Cartesian vector of three components or one per tetrahedron "
+                         f"({count}, 3), got {rows.shape}")
+    return rows[:, None, :]
+
+
 def traction_geometry(mesh, tag):
     if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
         raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
@@ -485,7 +498,7 @@ def callable_traction_load(nodes, tets, faces, field, *, quadratic):
 def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
     force = np.zeros((mesh.num_nodes, 3), dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
-        body = load_vector(body_force_density, "body_force_density", complex_amplitude)
+        body = body_force_rows(body_force_density, len(mesh.tets), complex_amplitude=complex_amplitude)
         np.add.at(force, mesh.tets, volumes[:, None, None] * body / 4)
     if traction is None:
         return force
@@ -630,8 +643,10 @@ class ElasticEquilibrium:
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                  interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
-                 direct_fallback=True):
+                 direct_fallback=True, correction=False):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+        if not isinstance(correction, bool):
+            raise TypeError("correction must be True or False")
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
         self.direct_fallback = direct_fallback_option(direct_fallback)
@@ -648,7 +663,7 @@ class ElasticEquilibrium:
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction)
         self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
-        self._prepare(mesh, prescribed_displacement, geometry)
+        self._prepare(mesh, prescribed_displacement, geometry, refine_unbonded=correction)
 
     def _prepare(self, mesh, prescribed_displacement, geometry, *, refine_unbonded=False):
         """Condense ties, lift prescribed motions, and factor the supported system once."""

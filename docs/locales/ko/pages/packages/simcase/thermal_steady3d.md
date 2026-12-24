@@ -127,11 +127,16 @@ result.save("out/")                               # summary.json, fields.npz, mo
   `thermoelasticity3d.solve_thermoelasticity_3d`로 푼 뒤 힘 평형과 일 `Σ (f_applied + f_reaction) · u =
   Σ V_e σ_e : ε_e`를 각 척도의 1e-9로 검사합니다. 척도는 반력과 하중, 그리고 두 일이며, 각각에 열 변형률이 만드는
   내력과 일을 더합니다(자유 열팽창에도 척도가 있도록). 열 변형률 없이 정확한 일이 0인 해(지지가 바디를 강체로
-  옮기는 경우)는 척도가 없어 반올림 때문에 거부됩니다. 실패하면 `balance_error`를 가진 `ValueError`를 던집니다. `(solution, solver_version)`을 돌려주며 해는 galerkin의 `Elasticity3DResult`입니다.
+  옮기는 경우)는 척도가 없습니다. 보정으로 정확한 강체 운동이 되면 통과하고(아래), 보정으로도 정확해지지 않는 강체 운동은 여전히 반올림 때문에 거부됩니다. 어느 검사든 실패한 해는 galerkin의 `correction=True`로 한 번 더 풀고 같은 한도로 다시 검사하며, 모든 장을 보정한 해에서 가져옵니다. 통과한 해는 다시 풀지 않습니다. 보정한 해도 실패하면 `balance_error`를 가진 `ValueError`를 던집니다. `LinearElastic3D`도 풀이마다 같이 하며, 보정한 연산자는 그것이 필요한 첫 풀이에서 만듭니다. `(solution, solver_version)`을 돌려주며 해는 galerkin의 `Elasticity3DResult`입니다.
   Studio의 CAD 구조 경로가 이 함수로 풉니다(CAD 문서 버전 11). `preconditioner`(기본값 `"diagonal"`)는
   [galerkin의 것](../galerkin/elasticity3d.md#대각으로-수렴하지-않을-때만-amg-diagonal_then_amg)입니다.
   `simcase.one_solve_preconditioner(free)`는 Studio의 CAD 구조가 한 번만 푸는 문제에 쓰는 값을 줍니다.
   PyAMG가 있고 자유 미지수가 `AMG_FROM_FREE`(262,116개) 이상이면 `"diagonal_then_amg"`, 아니면 `"diagonal"`입니다.
+- `simcase.too_stiff_bodies(mesh, stress, young, poisson, displacement, plane=None, scale=0.0)`는 선형 메시에서 이어진
+  덩어리 가운데 해 자체의 응력이 요소가 너무 뻣뻣하다고 말하는 것을, 가장 뻣뻣한 것부터 galerkin의
+  `LinearCellStiffness`로 줍니다. 비가 0.9보다, 푸아송 비 0.45부터는 0.95보다 작은 덩어리이며 `W-P1-LOCKING`의 한계와
+  같습니다. 응력이 `scale`(Pa, 가열된 덩어리의 `E α ΔT`)의 1e-3배보다 작은 덩어리는 자유롭게 팽창하는 것이어서 뺍니다.
+  Studio의 CAD 구조는 첫째를 기록합니다([`stiff_cells`](cad_document_v16.md#20-너무-뻣뻣한-1차-구조)).
 - `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)`는 그런
   탄성 문제 하나를 여러 온도에서 풉니다. `solve(temperature, stress_free_temperature,
   linear_expansion_coefficient, thermal_strain=None)`는 같은 인수의 `solve_linear_elastic3d`와 바이트까지 같은
