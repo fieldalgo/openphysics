@@ -229,6 +229,9 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 | `mach_number` | 1 | (K, T) |
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
+| `step_time` | s | (스텝,) 각 스텝의 끝 |
+| `step_boundary_force_per_depth` | N/m | (스텝, B, 2) 스텝의 시작에서 각 태그로 운동량이 빠져나가는 속도. 벽에서는 기체가 벽에 주는 힘 |
+| `step_boundary_normal_momentum_flux` | Pa | (스텝, B) 그 법선 성분을 태그의 길이로 나눈 값. 미끄럼 벽에서는 평균 압력 |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
 | `wall_edge_midpoints` | m | (W, 2) NoSlipWall 모서리 |
 | `wall_traction` | Pa | (K, W, 2) 기체가 벽에 주는 면적당 힘, 압력과 점성 |

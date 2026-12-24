@@ -618,6 +618,37 @@ def _check_short_end_time(doc, p, path, g, R, states, end):
 STEADY_LIMIT = 0.03
 
 
+def wall_changes(solved, walls, window) -> dict:
+    """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]) at the end, each with its value a
+    ``window`` (s) before and its range since}, for the ``walls``."""
+    last = np.flatnonzero(solved.step_time >= solved.step_time[-1] - window)
+    out = {}
+    for j, tag in enumerate(solved.boundary_tags):
+        if tag in walls:
+            pressure, force = solved.step_boundary_normal_momentum_flux[last, j], solved.step_boundary_force_per_depth[last, j]
+            out[tag] = {"pressure": float(pressure[-1]), "pressure_before": float(pressure[0]), "pressure_range": float(np.ptp(pressure)),
+                        "force": force[-1].tolist(), "force_before": force[0].tolist(), "force_range": np.ptp(force, axis=0).tolist()}
+    return out
+
+
+def _still_moving(changes, window) -> str:
+    """The wall whose pressure or force changed the most over the ``window``, in words with numbers."""
+    def share(c):
+        return max(c["pressure_range"] / abs(c["pressure"]), max(c["force_range"]) / math.hypot(*c["force"]))
+    changes = {t: c for t, c in changes.items() if c["pressure"] and math.hypot(*c["force"])}
+    if not changes:
+        return ""
+    tag = max(changes, key=lambda t: share(changes[t]))
+    c = changes[tag]
+    parts = [f"the mean pressure on wall {tag!r} went from {c['pressure_before']:.4g} to {c['pressure']:.4g} Pa"]
+    size = math.hypot(*c["force"])
+    for axis in (0, 1):
+        if abs(c["force"][axis]) > 0.01 * size:
+            parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {'xy'[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} N per metre of depth")
+    return (f" In the last {window:.3g} s {', '.join(parts[:-1])}{' and ' if len(parts) > 1 else ''}{parts[-1]} (a range of up to "
+            f"{100 * share(c):.2g} %); what is left to change can be several times that.")
+
+
 def _check_steady(doc, path, solved, mesh):
     """``W-NOT-STEADY`` in a single study: the largest d(rho)/dt of the last eighth of the steps, over one transit of the domain's
     length at the last speed, against the last density (area-weighted RMS each)."""
@@ -633,10 +664,13 @@ def _check_steady(doc, path, solved, mesh):
     share = float(residual[-max(1, len(residual) // 8):].max()) * transit / density
     if share > STEADY_LIMIT:
         end = float(solved.time[-1])
+        entry = doc.si["physics"][path.split(".")[1]]
+        window = min(transit, end / 2)
+        moving = _still_moving(wall_changes(solved, entry.get("slip_wall") or (), window), window)
         _note(doc, "W-NOT-STEADY", f"{path}.end_time",
               f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {100 * share:.2g} % while the "
-              f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one and its velocity and pressure "
-              f"can be off by as much or several times more. Give a longer end_time and compare; {2 * max(end, 4 * transit):.2g} s is often enough. A flow that sheds "
+              f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one."
+              f"{moving} Give a longer end_time and compare; {2 * max(end, 4 * transit):.2g} s is often enough. A flow that sheds "
               "vortices or oscillates never becomes steady: use a transient study", run_time=True)
 
 
