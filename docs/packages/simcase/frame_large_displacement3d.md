@@ -282,6 +282,12 @@ a step, or arc length uses `max_steps` before its stop condition, the run **rais
 
 When the run stops before any limit point is placed, `E-PATH-STOPPED` is given alone.
 
+**Progress, and a path ended by the caller.** `run(doc, on_event=callback)` calls `callback` with
+`{"event": "state_converged", "state": k, "load_factor": λ}` after each converged state (k = 1, 2, ...). The path
+is the same with or without it. A non-empty string the callback returns ends the path after that state: the run
+raises `E-PATH-STOPPED` as above, with that string as the reason, and the engine's `stop_reason` is `"caller"`.
+On the last state of a path the return value is ignored. See [run's progress events](overview.md#from-python).
+
 ## Validation
 
 Registered before the implementation, with amendment 1. Linux x86_64, Python 3.12.3, NumPy 2.5.4, one thread, the

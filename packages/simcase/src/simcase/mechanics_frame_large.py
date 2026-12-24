@@ -412,7 +412,27 @@ def _target(doc, kw, solved):
     return {"value": steps, "unit": "1", "condition": "max_steps"}, f"max_steps {steps}"
 
 
-def run_frame_large(doc, verbose=True):
+def _state_events(on_event):
+    """The engine's ``on_state`` for ``run``'s ``on_event``: one ``state_converged`` event per converged state; a
+    non-empty str the callback returns ends the path there (``stop``, its words, says so). None without on_event."""
+    if on_event is None:
+        return None, None
+    stop = []
+
+    def on_state(index, load_factor):
+        from .runner import _EventError
+        try:
+            words = on_event({"event": "state_converged", "state": int(index), "load_factor": float(load_factor)})
+        except Exception as exc:
+            raise _EventError() from exc
+        if isinstance(words, str) and words:
+            stop.append(words)
+            return words
+        return None
+    return on_state, stop
+
+
+def run_frame_large(doc, verbose=True, on_event=None):
     doc.validate()
     doc = doc.copy()
     doc.validate()
@@ -424,10 +444,14 @@ def run_frame_large(doc, verbose=True):
     t_build = time.perf_counter() - t0
     t0 = time.perf_counter()
     stopped = None
+    on_state, stop = _state_events(on_event)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)     # the result carries them; they become diagnostics
-            solved = _engine()(model.nodes, model.members, **kw)
+            if on_state is None:
+                solved = _engine()(model.nodes, model.members, **kw)
+            else:
+                solved = _engine()(model.nodes, model.members, on_state=on_state, **kw)
     except FrameNonlinearError as exc:
         solved = exc.path
         where, reason = mf.translate_refusal(str(exc), model, path)
@@ -440,6 +464,8 @@ def run_frame_large(doc, verbose=True):
         raise mf._refused_solve(exc, model, path, TYPE) from exc
     arc = kw.get("arc_length") or {}
     given = "stop_load_factor" in arc or "stop_displacement" in arc
+    if stopped is None and solved.stop_reason == "caller":                   # on_event asked to end the path
+        stopped = [float(solved.load_factor[-1]), None, stop[-1]]
     if stopped is None and solved.stop_reason == "max_steps" and given:      # out of steps before the target
         steps = int(arc.get("max_steps", 100))
         stopped = [float(solved.load_factor[-1]), None, f"max_steps ({steps}) reached before the stop condition"]
@@ -1177,5 +1203,5 @@ KIND = register(PhysicsKind(
     validate=validate_frame_large, run=run_frame_large, summary=summary_frame_large,
     result_types=(FrameLargeRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for the frame types",
-    slots=all_slots(), forms_03=frozenset({"frame"})))
+    slots=all_slots(), forms_03=frozenset({"frame"}), accepts_on_event=True))
 KINDS = (KIND,)

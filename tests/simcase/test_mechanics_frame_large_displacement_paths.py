@@ -196,6 +196,43 @@ def test_l5_the_partial_saves_every_file(stop, tmp_path):
     assert json.loads((out / "summary.json").read_text(encoding="utf-8"))["complete"] is False
 
 
+# ------------------------------------------------------------------------------------------- progress events
+
+LEE_LOAD = {"control": "load", "load_factors": {"values": [0.25, 0.5, 0.75, 1.0]}}
+
+
+def test_run_sends_one_event_per_converged_state_and_the_result_is_the_same():
+    plain = run(Document.from_dict(cases.lee(path=LEE_LOAD)), verbose=False)
+    events = []
+    r = run(Document.from_dict(cases.lee(path=LEE_LOAD)), verbose=False, on_event=events.append)
+    assert events == [{"event": "state_converged", "state": k, "load_factor": float(v)}
+                      for k, v in enumerate(r.solved.load_factor) if k > 0]
+    assert_bit_identical(r, plain.solved)
+
+
+def test_words_from_on_event_stop_the_path_with_the_states_so_far():
+    words = "stopped by the caller after 2 states"
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(cases.lee(path=LEE_LOAD)), verbose=False,
+            on_event=lambda e: words if e["state"] == 2 else None)
+    stop = err.value
+    assert stop.code == "E-PATH-STOPPED" and stop.path == "physics.frame.path.load_factors"
+    assert words in str(stop) and stop.partial.summary()["stopped"]["reason"] == words
+    assert stop.partial.solved.stop_reason == "caller" and len(stop.partial.solved.load_factor) == 3
+    full = run(Document.from_dict(cases.lee(path=LEE_LOAD)), verbose=False)
+    assert np.array_equal(stop.partial.solved.displacement, full.solved.displacement[:3])
+
+
+def test_an_exception_of_on_event_ends_the_run_with_that_exception():
+    class Mine(ValueError):
+        pass
+
+    def boom(event):
+        raise Mine("from the callback")
+    with pytest.raises(Mine, match="from the callback"):
+        run(Document.from_dict(cases.lee(path=LEE_LOAD)), verbose=False, on_event=boom)
+
+
 def _cli(*args):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
