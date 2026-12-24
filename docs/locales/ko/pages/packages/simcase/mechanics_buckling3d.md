@@ -47,7 +47,7 @@ result.buckling_displacement       # (2, N, 3), 모드마다 max |u| = 1로 맞�
 result.summary()["modes"]          # [{"index": 1, "load_factor": {"value": ..., "unit": "1"}, ...}, ...]
 ```
 
-**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 기둥 두께에 요소가 4개이고 하중 배수가 19 % 높습니다([한계](#한계)). 3.3 mm로 줄이면 약 8초에 4.505로 9.6 % 높고 경고가 없으며, `element_order: 2`가 더 낫습니다.
+예제는 10절점 사면체(`element_order: 2`)에서 풉니다. 이 키를 빼면 선형 요소가 굽힘에 지나치게 뻣뻣하고, 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)).
 
 ## 키
 

@@ -55,7 +55,7 @@ result.displacement                       # (N, 3) m, combined peaks, relative t
 result.base_shear                         # (3,) N
 ```
 
-**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the beam; at 7 mm it still has fewer than 6 and takes over 30 s.
+The example runs on ten-node tetrahedra (`element_order: 2`). Without that key its linear elements are too stiff in bending, and the run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 
 The spectrum values are for illustration only.
 The run takes about 4 s on ten-node tetrahedra ([element

@@ -49,7 +49,7 @@ result.buckling_displacement       # (2, N, 3), each mode scaled to max |u| = 1
 result.summary()["modes"]          # [{"index": 1, "load_factor": {"value": ..., "unit": "1"}, ...}, ...]
 ```
 
-**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 4 elements across the column, and its load factors are 19 % high ([Limitations](#limitations)); 3.3 mm gives 4.505 without the warning, 9.6 % high, in about 8 s, and `element_order: 2` is better still.
+The example runs on ten-node tetrahedra (`element_order: 2`). Without that key its linear elements are too stiff in bending, and the run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 
 ## Keys
 

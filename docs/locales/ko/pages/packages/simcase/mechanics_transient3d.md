@@ -42,7 +42,7 @@ result.maximum_displacement_magnitude   # (81,) m, 시각마다 절점 가운데
 result.external_work                    # (81,) J; kinetic_energy, strain_energy, dissipated_energy도
 ```
 
-**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 판 두께에 요소가 2개이고, 6개로 줄이면 이 종류의 크기 한도를 넘습니다.
+예제는 10절점 사면체(`element_order: 2`)에서 풉니다. 이 키를 빼면 선형 요소가 굽힘에 지나치게 뻣뻣하고, 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)).
 
 ## 키
 
