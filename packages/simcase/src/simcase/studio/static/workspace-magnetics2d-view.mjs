@@ -202,7 +202,7 @@ export function createMagnetics2dView(ctx){
   show(){shown=true;ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),
+  saveSession,document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(doc,records),
  };
 }

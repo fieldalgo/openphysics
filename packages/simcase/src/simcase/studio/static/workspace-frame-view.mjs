@@ -437,7 +437,7 @@ export function createFrameView(ctx){
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;view?.dispose();view=null;},
   renderPage,run,setLanguage,
-  document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };
 }
