@@ -52,7 +52,8 @@ def test_a_study_run_is_estimated_from_the_calibrated_model(name):
     assert out["counted"] == math.ceil(expected) and out["margin"] == cad_limits.ESTIMATE_FACTOR == 1.86
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))
     assert out["time_s"] == math.ceil(cad_limits.time_s(kinds, t, steps) * 10 - 1e-9) / 10
-    assert out["limits"] == {"tetrahedra": 600000, "memory_mb": 8192.0, "time_s": 900}
+    # cad_document_v16.md section 24: a heat or electric run's mesh limit
+    assert out["limits"] == {"tetrahedra": 900000, "memory_mb": 8192.0, "time_s": 900}
 
 
 def test_the_estimate_bounds_the_mesh_of_the_run():
@@ -80,14 +81,16 @@ def test_the_steady_heat_run_without_a_study():
 
 def test_the_refusals_before_meshing_come_in_order(monkeypatch):
     doc, study, h = record_case("electric")
-    small = cad_study.estimate(doc, study, h / 60)
+    # section 24: an electric run is refused before meshing past 1.5 x 900,000 (h / 60 counts about 1,083,000)
+    small = cad_study.estimate(doc, study, h / 70)
     assert small["code"] == "CAD_MESH_LIMIT" and small["params"]["reason"] == "elements", small
-    assert small["params"]["limit"] == 600000 and small["params"]["estimate"] > 600000
+    assert small["params"]["limit"] == 900000 and small["params"]["estimate_limit"] == 1350000
+    assert small["params"]["estimate"] > 1350000
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "100")
     tight = cad_study.estimate(doc, study, h)
     assert tight["code"] == "CAD_MESH_LIMIT" and tight["params"]["reason"] == "memory", tight
     assert tight["params"]["limit"] == 100.0 and tight["params"]["estimate"] > 100.0
-    both = cad_study.estimate(doc, study, h / 60)                              # over both: elements first
+    both = cad_study.estimate(doc, study, h / 70)                              # over both: elements first
     assert both["params"]["reason"] == "elements"
 
 
@@ -146,9 +149,9 @@ def test_a_refusals_estimate_is_the_routes_value(monkeypatch):
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"]))
     assert cad_study.estimate(doc, study, h)["ok"] is True
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE)
-    elements = cad_study.estimate(doc, study, h / 60)["params"]
+    elements = cad_study.estimate(doc, study, h / 70)["params"]       # over 1.5 x 900,000 (section 24)
     assert elements["reason"] == "elements" and isinstance(elements["estimate"], int)
-    checked = cad_study.check(doc, study, h / 60)
+    checked = cad_study.check(doc, study, h / 70)
     plc = cad_mesh.Plc(checked["prepared"]["solid"])
-    expected = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(checked["model"], plc, h / 60))
-    assert elements["estimate"] == math.ceil(expected) and expected > 600000
+    expected = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(checked["model"], plc, h / 70))
+    assert elements["estimate"] == math.ceil(expected) and expected > 1350000

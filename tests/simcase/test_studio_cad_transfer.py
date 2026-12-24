@@ -463,13 +463,16 @@ def test_the_element_limit_reads_each_auxiliary_meshs_expected_count(native, mon
     assert accepted["ok"], accepted
     actual = next(m["tetrahedra"] for m in accepted["record"]["meshes"] if part in m["parts"])
 
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.ceil(aux) - 1)     # own < limit < aux
+    # the auxiliary mesh solves heat or electricity only, so it has the heat and electric limit (v16 section 24);
+    # the allowance before meshing is set to 1 so that the estimate is compared with the limit itself
+    monkeypatch.setattr(cad_mesh, "BEFORE_MESHING_ALLOWANCE", 1.0)
+    monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", math.ceil(aux) - 1)     # own < limit < aux
     for reply in (cad_study.estimate(doc, "study99", 2.0, None), go(doc)):
         assert reply.get("code") == "CAD_MESH_LIMIT", reply
         assert reply["params"]["reason"] == "elements" and reply["params"]["estimate"] == math.ceil(aux)
 
     limit = max(math.ceil(aux), actual) + 1                  # over the expected and the real count
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", limit)
+    monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", limit)
     estimate = cad_study.estimate(doc, "study99", 2.0, None)
     assert estimate["ok"], estimate
     reported = next(m["tetrahedra"] for m in estimate["meshes"] if part in m["parts"])
