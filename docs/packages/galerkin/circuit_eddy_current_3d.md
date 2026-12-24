@@ -48,11 +48,14 @@ solid conductor:  i = G v + d^T M_sigma dA/dt,         d the edge values of grad
 
 Every time derivative is the same difference quotient, so a step is one linear system for field and circuit.
 
-**Two rules of its own.**
+**Three rules of its own.**
 
 - **A coil's own `resistance` must be 0.** Put a `Resistor` in series with its `FieldBranch`.
 - **Conductors that share a node are refused.** They are one body, and its conductance is no longer one number per conductor. The engine without a
   circuit accepts them.
+- **A current source cannot drive a conductor whose current has no way back.** Between flux walls that nothing joins, the currents of the
+  conductors and coils add up to zero ([the way back of a conductor's current](eddy_current_3d.md#the-way-back-of-a-conductors-current)). When the current sources
+  allow no currents that satisfy this and Kirchhoff's current law, the solve is refused. A voltage source is accepted: the current is then 0.
 
 A conducting body that is not named among the `conductors` carries its eddy currents and needs no branch. It may have a hole, like a ring.
 Where such a body touches a wall that varies in time, the wall sets its electric field: it is not an insulated body there.

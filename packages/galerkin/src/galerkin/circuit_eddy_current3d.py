@@ -30,7 +30,7 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.sparse.linalg import LinearOperator, cg, splu
 
-from . import _conductor_gradients, _mesh_holes3d
+from . import _conductor_gradients, _mesh_holes3d, _return_path
 from . import circuit_eddy_current as _circuit
 from . import transient_eddy_current3d as _engine
 from ._coincident_faces3d import warn_coincident_boundary_faces
@@ -46,6 +46,7 @@ from .eddy_current3d import Conductor, StrandedCoil
 from .edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
 from .magnetostatics3d import compatibility_residual, conduction_current_density
 from .mesh3d import Mesh3D
+from .transient_eddy_current import signal_function
 
 __all__ = ["CircuitEddyCurrent3DResult", "CircuitFieldSolveError", "ConductorPotentialWarning", "solve_circuit_eddy_current_3d"]
 
@@ -205,6 +206,35 @@ class _Field3D(_circuit.FixedField):
         return super().finish(c, start, k, drive)
 
 
+def _refuse_forced_currents(system, ways, coils, times):
+    """Refuse current sources that drive a conductor which has no way back (galerkin._return_path): the laws of the circuit's
+    nodes and of the flux walls together leave no currents."""
+    sources = [e for e in system.elements if isinstance(e, _circuit.CurrentSource)]
+    if not sources or not ways.one_way:
+        return
+    others = [e.name for e in system.elements if not isinstance(e, _circuit.CurrentSource)]
+    nodes = len(system.nodes)
+    laws = np.zeros((nodes + len(ways.leaving), len(others)))
+    for k, name in enumerate(others):
+        laws[:nodes, k] = system.incidence[name][:nodes]
+    for table, names in ((ways.leaving, ways.names), (ways.crossing, coils)):
+        for j, name in enumerate(names):
+            laws[nodes:, others.index(name)] = table[:, j]
+    forced = np.zeros((len(laws), len(sources)))
+    for k, e in enumerate(sources):
+        forced[:nodes, k] = system.incidence[e.name][:nodes]
+    left = forced - laws @ np.linalg.lstsq(laws, forced, rcond=None)[0]         # what no currents of the others can take up
+    left[np.abs(left) < 1e-9] = 0.0
+    if not np.any(left):
+        return
+    signals = [signal_function(e.current, f"current of {e.name!r}") for e in sources]
+    for at in times[1:]:
+        values = np.array([float(signal(at)) for signal in signals])
+        if np.max(np.abs(left @ values)) > _return_path.BALANCE*np.max(np.abs(values), initial=0.0):
+            raise ValueError(f"at t = {at:.6g} s the current source {' and '.join(repr(e.name) for e in sources)} asks for a "
+                             f"current without a solution: {_return_path.words([repr(n) for n in ways.one_way])}")
+
+
 # -- inputs --------------------------------------------------------------------------------------------------------
 
 def _named(value, name, kind):
@@ -341,6 +371,9 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     system = _circuit.CircuitSystem(circuit, branches, lambda load, scale: _Field3D(
         stiffness, mass, edges, load, scale, held, 1.0/dt, factorizations, reaction, gradient_part,
         np.array([e.name in coils for e in circuit.elements if isinstance(e, _circuit.FieldBranch)])))
+    _refuse_forced_currents(system, _return_path.Walls(mesh, sigma, walls, {
+        name: (region_mask(mesh, conductor.regions), conductor.terminals) for name, conductor in conductors.items()},
+        space.edges, np.stack(list(loads.values()), axis=1) if loads else None), list(loads), t)
     a, rate, x, volts, amps, record = _circuit.march_circuit(system, t, dt, scheme)
 
     gradient_part.warn(mesh, sigma, 3)

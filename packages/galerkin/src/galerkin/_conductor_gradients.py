@@ -172,9 +172,10 @@ class Steps(Gradients):
     ``d_j^T M E = -I_j`` for a conductor driven by the current ``I_j``: no term of ``K``, whatever the iron, and one of the coils
     ``b`` only where these run between flux walls (``coil_flow``). The unknowns ``c phi`` and the voltages' change have one
     symmetric positive definite matrix for every ``c``. The current of such a coil on a voltage ``V_c = R I_c - b^T (hist - c x)``
-    changes with them, and is eliminated from it."""
+    changes with them, and is eliminated from it. ``shared`` holds
+    the common part of voltages that have none (_return_path) at 0."""
 
-    def __init__(self, space, mass, free, unit, current_driven, loads, voltage_driven, resistance):
+    def __init__(self, space, mass, free, unit, current_driven, loads, voltage_driven, resistance, shared=0.0):
         super().__init__(space, mass, free)
         self.free, self.mass, self.magnitude, self.unit, self.driven = free, mass, abs(mass), unit, list(current_driven)
         full = sp.coo_array((np.ones(len(free)), (free, np.arange(len(free)))), shape=(space.num_edges, len(free))).tocsr()
@@ -186,8 +187,9 @@ class Steps(Gradients):
         self.rows = [list(voltage_driven).index(k) for k in self.across]
         basis = sp.hstack([full @ self.gradient, sp.csr_array(unit[:, self.driven])], format="csr")
         self.basis_test, self.basis_size = basis.T.tocsr(), abs(basis).T.tocsr()
-        ports = self.voltage[:, self.driven]
+        ports = self.voltage[:, self.driven].copy()
         n = len(self.kept)
+        ports[n:] += shared
         if self.across:
             through = sp.csr_array(self.coils[:, self.across])
             self.matrix = (self.matrix + through @ sp.diags_array(1/resistance[self.across]) @ through.T).tocsc()

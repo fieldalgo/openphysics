@@ -72,9 +72,18 @@ default `"direct"` factors the cotree block with SuperLU ([factorization order](
 `ImportError` that names `solver="hx-pcg"` and the extra.
 
 Refused: `omega < 0` (`omega = 0` only as the steady problem of [moving conductors](#moving-conductors)); `sigma < 0`, complex or a mapping; a driven conductor with a terminal on, or sharing nodes with, the metal of another; undriven metal in contact with a driven conductor that meets a flux wall; a driven conductor with a non-conducting
-tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where
+tetrahedron or terminals off the flux walls; a driven conductor whose current has no way back (below); a stranded current density that does not vanish where
 `sigma > 0` (to 1e-9 of its largest value) or is not divergence free on the mesh (compatibility above
 1e-10); a negative or non-finite DC resistance; no excitation.
+
+### The way back of a conductor's current
+
+On an exterior face that is no flux wall, n × H = 0, so by Ampère's law no net current crosses a cut through the model that only such
+faces bound. A conductor between two flux walls therefore needs something that leads its current back. That is a flux wall that joins the two (a
+side of the box, a wall the conductor touches elsewhere), or other metal between them that is not in `conductors`. Without either no
+impedance exists, and the solve is refused with the conductor's name. Before, a post between `z0` and `z1` with every side left natural got
+7.8e8 Ω, where its DC resistance is 2.5e-5 Ω. Walls count as joined when they share a node. The [transient engine](transient_eddy_current_3d.md)
+and the [circuit coupling](circuit_eddy_current_3d.md) apply the same rule to the currents that are prescribed.
 
 ## Validation
 

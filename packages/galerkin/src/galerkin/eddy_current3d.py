@@ -46,7 +46,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.constants import mu_0
 
-from . import _mesh_holes3d
+from . import _mesh_holes3d, _return_path
 from . import _eddy3d_motion
 from ._coincident_faces3d import CoincidentBoundaryFacesWarning  # noqa: F401  (re-exported)
 from ._coincident_faces3d import warn_coincident_boundary_faces
@@ -281,6 +281,10 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         potentials.append(info["potential"])
     if driven:
         _check_driven_metal(mesh, sigma, walls, driven)
+        one_way = _return_path.Walls(mesh, sigma, walls, driven).one_way
+        if one_way:
+            raise ValueError("no impedance exists: "
+                             + _return_path.words(one_way, "model the return conductor as metal without an entry in conductors"))
     phi = np.stack(potentials, axis=1) if potentials else np.zeros((mesh.num_nodes, 0))
     d = (phi[space.edges[:, 1]] - phi[space.edges[:, 0]])        # (E, n): grad phi0 as edge dofs
 

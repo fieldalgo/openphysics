@@ -109,6 +109,10 @@ Refused with a named error:
 - a `backward_euler_steps` that is not an integer, or outside 1 to the number of steps;
 - a coil current density that does not vanish where `sigma > 0`, or that is not divergence free on the mesh;
 - conductor terminals off the walls;
+- currents prescribed for conductors between flux walls that nothing joins, when they do not add up to zero at some step: no solution
+  exists ([the way back of a conductor's current](eddy_current_3d.md#the-way-back-of-a-conductors-current)). Opposite currents in a pair are solved,
+  and only the difference of their voltages has a value: their common part is given as 0. A conductor or coil on a voltage, or metal
+  without a name, takes the current that is left. If the way back is only a coil on a prescribed current, drive one of the two by its voltage;
 - negative or non-finite conductivity;
 - complex or ill-shaped wall values, unknown port indices and text for a quantity;
 - a coil that links a void shaped like a ring which no flux wall and no conductor closes, even when it carries no current:
