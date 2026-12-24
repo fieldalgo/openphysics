@@ -1,0 +1,130 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_lithium_ion.py": 19.5,
+   "tests/galerkin/test_lithium_ion_convergence.py": 28.8,
+   "tests/galerkin/test_lithium_ion_result_surface.py": 0.2,
+   "tests/galerkin/test_lithium_ion_studies.py": 2334.0,
+   "tests/galerkin/test_reference_lithium_ion.py": 638.8
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_lithium_ion_convergence.py::test_v11_default_mesh_radial_and_time_pairs": 10.4,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_criteria": 0.0,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_p4_the_documentation_example_gives_no_warning": 9.6,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S10]": 1.0,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S11]": 245.1,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S1]": 2.9,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S2]": 2.8,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S3]": 3.6,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S4]": 18.5,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S5]": 103.9,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S6]": 88.4,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S7]": 456.7,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S8]": 232.3,
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S9]": 378.1,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v10b_full": 2.6,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v11_r_and_the_default_radial_mesh": 191.7,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v11_t": 65.0,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v11_x": 333.8,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[area]": 0.5,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[ocv-sign]": 0.0,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[planar]": 7.7,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[radius-um]": 2.0,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_full_gap_slope_and_the_lambda_1e4_voltage_and_particles": 123.4,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v4_full": 13.5,
+   "tests/galerkin/test_lithium_ion_studies.py::test_v5_v6_full": 50.8,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_a_cut_off_step_left_on_the_grid": 18.7,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[activity]": 9.1,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[area]": 0.2,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[bruggeman]": 9.1,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[radius-mesh]": 9.6,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[solid-bruggeman]": 8.7,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[storage]": 8.6,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[transference-mass]": 10.4,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[transference-potential]": 9.7,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_full[c05]": 260.0,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_full[c1]": 117.5,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_full[c1_lambda10]": 118.4,
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_full[c2]": 49.9
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_lithium_ion.py": 19.5,
+   "tests/galerkin/test_lithium_ion_convergence.py": 18.4,
+   "tests/galerkin/test_lithium_ion_result_surface.py": 0.2,
+   "tests/galerkin/test_reference_lithium_ion.py": 8.8
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_lithium_ion_convergence.py::test_v11_default_mesh_radial_and_time_pairs": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_criteria": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_p4_the_documentation_example_gives_no_warning": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S10]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S1]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S2]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S3]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_a1_step_case[S4]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_v10b_full": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[area]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[ocv-sign]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[planar]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_v3_catches_sign_radius_area_and_planar_faults[radius-um]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_lithium_ion_studies.py::test_v4_full": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_a_cut_off_step_left_on_the_grid": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[activity]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[area]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[bruggeman]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[radius-mesh]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[solid-bruggeman]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[storage]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[transference-mass]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)",
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_catches_the_injections[transference-potential]": "a full-size study of its validation check, run with the other slow cases of that check (several share one module's runs)"
+  },
+  "left_sharing_work": {
+   "tests/galerkin/test_reference_lithium_ion.py::test_v12_default_1c_discharge_against_pybamm": 8.8,
+   "tests/galerkin/test_reference_lithium_ion.py::test_the_record_is_the_one_its_generator_wrote": 0.0
+  }
+ },
+ "split_files": {
+  "files": {
+   "tests/galerkin/test_lithium_ion_studies.py": {
+    "split": true,
+    "why": "the V11 x and V11 r tests read the same level-4, n_r 40 run and V11 r and the default radial mesh read the same five runs, and test_a1_criteria reads the eleven step cases' results: each stays with the tests that fill its cache; the sphere's roots are a quick cache any part makes itself",
+    "together": [
+     [
+      "test_v11_x",
+      "test_v11_r_and_the_default_radial_mesh"
+     ],
+     [
+      "test_a1_step_case[S1]",
+      "test_a1_step_case[S2]",
+      "test_a1_step_case[S3]",
+      "test_a1_step_case[S4]",
+      "test_a1_step_case[S5]",
+      "test_a1_step_case[S6]",
+      "test_a1_step_case[S7]",
+      "test_a1_step_case[S8]",
+      "test_a1_step_case[S9]",
+      "test_a1_step_case[S10]",
+      "test_a1_step_case[S11]",
+      "test_a1_criteria"
+     ]
+    ],
+    "shares": [
+     "cache test_lithium_ion_studies.py:v11_run",
+     "cache test_lithium_ion_studies.py:step_case",
+     "cache lithium_ion_cases.py:sphere_roots"
+    ]
+   },
+   "tests/galerkin/test_reference_lithium_ion.py": {
+    "split": true,
+    "why": "the module fixture only reads the stored record (well under a second) and the sphere's roots are a quick cache; every V12 run is solved by its own test",
+    "together": [],
+    "shares": [
+     "fixture ref",
+     "cache lithium_ion_cases.py:sphere_roots"
+    ]
+   }
+  }
+ }
+}
