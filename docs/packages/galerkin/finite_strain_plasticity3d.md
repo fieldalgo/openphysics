@@ -176,6 +176,11 @@ e = ½ ln(FᵀF), the integral of (tr e − its element mean)²/3 over that of e
 with one element and below 0.05 with three. Above `SOFT_VOLUME_CHANGE` (0.06, chosen after the measurement) use at least 3 elements
 through the thickness. With curved faces give the result's `geometry_nodes` as `nodes`.
 
+A bar one element thick also moves sideways when it is only pulled, by up to 0.57 of its largest displacement (alternating diagonals,
+Poisson ratio 0.45), and neither this measure (at most 0.056 there) nor the warning of documents sees it. **Registered, not met:** a
+warning for it was to catch 95 % of the wrong answers with at most 5 % false ones; the best of three candidates caught 80 % of 231 on bars 3
+and 5 times as long as thick, so there is none.
+
 ## Limits
 
 - Linear isotropic hardening only. No kinematic hardening: the small-strain Prager back stress has

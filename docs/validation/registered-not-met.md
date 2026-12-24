@@ -1107,6 +1107,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "so it is rounding, not convergence"
   - **Next action:** not documented
   - **Impact:** 3D finite-strain J2 (von Mises) plasticity: not established: "F1 differs (above)"
+- **Item** ([Coarse meshes in bending](../packages/galerkin/finite_strain_plasticity3d.md#coarse-meshes-in-bending)): A bar one element thick also moves sideways when it is only pulled, by up to 0.57 of its largest displacement (alternating diagonals, Poisson ratio 0.45), and neither this measure (at most 0.056 there) nor the warning of documents sees it. **Registered, not met:** a warning for it was to catch 95 % of the wrong answers with at most 5 % false ones; the best of three candidates caught 80 % of 231 on bars 3 and 5 times as long as thick, so there is none.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D finite-strain J2 (von Mises) plasticity: not established: "the best of three candidates caught 80 % of 231"
 
 ### [fracture2d.md](../packages/galerkin/fracture2d.md)
 
