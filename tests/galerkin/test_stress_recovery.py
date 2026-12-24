@@ -391,3 +391,20 @@ def test_the_expansion_of_a_cell():
     assert recovered_cell_expansion(mesh, solve(mesh, **even), **even)[:3] == pytest.approx(1e-5, rel=1e-9)
     with pytest.raises(ValueError, match="one stress per cell"):
         recovered_cell_expansion(octant_cell(2, .5), coarse, **FREE)
+
+
+def test_an_even_strain_that_hides_a_bending():
+    """A stiff layer stretched evenly on a soft plate that bends: the plate has 1 % of the energy, so only ``uneven_ratio`` shows it."""
+    mesh = box_mesh(8.0, 1.0, 1.0, 16, 2, 4)
+    x, z = mesh.nodes[mesh.tets].mean(axis=1)[:, [0, 2]].T
+    layered = Mesh3D(mesh.nodes, mesh.tets, regions=(z < 0.5).astype(int), region_names=["layer", "plate"])
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = np.where(z < 0.5, z - 0.25, 10.0)
+    one = linear_cell_stiffness(layered, stress=stress, youngs_modulus={"layer": 100.0, "plate": 1.0}, poisson_ratio=0.3)[0]
+    assert one.deflection_ratio > 0.98 and one.uneven_ratio < 0.8
+    plate = np.flatnonzero(z < 0.5)
+    alone = linear_cell_stiffness(Mesh3D(mesh.nodes, mesh.tets[plate]), stress=stress[plate], youngs_modulus=1.0, poisson_ratio=0.3)[0]
+    assert one.uneven_ratio == pytest.approx(alone.deflection_ratio, rel=1e-6) and alone.uneven_ratio == pytest.approx(alone.deflection_ratio, rel=1e-6)
+    stress[:, 0, 0] = np.where(z < 0.5, 1.0, 10.0)
+    even = linear_cell_stiffness(layered, stress=stress, youngs_modulus={"layer": 100.0, "plate": 1.0}, poisson_ratio=0.3)[0]
+    assert even.uneven_ratio == 1.0

@@ -23,7 +23,8 @@ stiffest.deflection_ratio                                                   # 0.
 On a `Mesh3D` give the (T, 3, 3) stress and no `plane`. Isotropic materials as numbers or `{region name: value}`;
 on a `Mesh3D` an `elasticity_tensor`, a (6, 6) matrix or `{region name: matrix}`, takes the place of the two constants.
 Every connected body gets its own `LinearCellStiffness` (ratio, cells, root mean square stress, largest Poisson ratio, held
-share), the stiffest first. Pass the `displacement` too when a body may move without strain: its stress is then only rounding, and
+share and
+[uneven ratio](#an-even-strain-that-hides-the-rest)), the stiffest first. Pass the `displacement` too when a body may move without strain: its stress is then only rounding, and
 its ratio 1.
 
 Give `held_nodes`, a boolean per node, where nodes have every displacement component prescribed. The strain of a cell with only such
@@ -46,6 +47,18 @@ It has no fitted constant. What it is a ratio of depends on what drives the solu
 | loads | computed / true deflection at the loads |
 | prescribed displacements only | true / computed reaction, so the reaction is 1/ratio times too large |
 | thermal strain | true / computed elastic energy of the stress; the deflection is usually closer |
+
+### An even strain that hides the rest
+
+A voltage stretches a piezoelectric layer evenly, with 95 to 99 % of the energy of a strip whose passive plate is soft. The bending that
+matters is in the rest, and the `ratio` stays above 0.98 with a deflection 0.6 of the true one. `uneven_ratio` leaves the even part out: it is
+1 − e/(U − Ū), with Ū the energy of each region's mean stress.
+
+It sees one more error. **A strip that should only stretch turns sideways** on linear tetrahedra, from its clamped end on, most of all where every
+cell is cut in the same direction. On such a mesh a bar
+8 × 1 × 1 mm of PZT-4 under 100 V gets 96 nm longer, and its end moves 132, 72, 28 and 9 nm sideways with 1, 2, 4 and 8 elements through the
+thickness; on the mirrored mesh it moves the other way. Only the piezoelectric kinds use the number, with a limit of 0.86
+([what was measured](../simcase/piezoelectric_static3d.md#limits)).
 
 ## Validation
 

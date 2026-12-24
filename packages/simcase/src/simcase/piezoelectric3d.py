@@ -406,6 +406,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"physics.{name}: the piezoelectric solve is not finite; check the material tensors and the loads",
                 f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
+    if quadratic is None:
+        _note_stiff_cells(doc, mesh, solid, kwargs["elasticity_tensor"])
     result = Piezoelectric3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                       axes, quadratic)
     i = result.maximum_displacement_node
@@ -418,6 +420,35 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         print("\n".join(printed))
     result.summary()
     return result
+
+
+#: the estimated part of the true strain energy below which linear tetrahedra are reported: a voltage strains most of a
+#: bonded pair of layers evenly, which hides up to four fifths of the error of its bending
+LEAST_STRAIN_RATIO = 0.96
+#: the same without the even strain of each layer: what it hides is a bending, or the sideways motion of a strip that a mesh cut in one direction adds
+LEAST_UNEVEN_RATIO = 0.86
+#: the part of the strain energy in the jumps below which that ratio is one of two small numbers and says nothing
+LEAST_JUMPS = 5e-4
+
+
+def _note_stiff_cells(doc, mesh, solid, elasticity_tensor):
+    """``W-P1-LOCKING`` when the strain jumps so much between linear tetrahedra that they are too stiff. The stress c^E strain is judged and
+    not the stress itself, which a voltage leaves near zero where the material is free to follow it."""
+    from galerkin.stress_recovery import linear_cell_stiffness
+
+    from . import _small_strain, _stiff_cells
+    tensors = np.stack([np.asarray(elasticity_tensor.get(name, np.eye(6)), dtype=float) for name in mesh.region_names])
+    stress = np.einsum("tij,tj->ti", tensors[np.asarray(mesh.regions)], np.asarray(solid.strain, dtype=float))
+    bodies = linear_cell_stiffness(mesh, stress=_tensor9(stress).reshape(-1, 3, 3), elasticity_tensor=elasticity_tensor,
+                                   displacement=solid.displacement)
+    whole = bodies[0].deflection_ratio
+    uneven = min((body.uneven_ratio for body in bodies if 1 - body.deflection_ratio > LEAST_JUMPS), default=1.0)
+    if whole < LEAST_STRAIN_RATIO or uneven < LEAST_UNEVEN_RATIO:
+        hidden = f", and about {100*(1 - uneven):.0f} % without the even strain of each layer" if uneven < LEAST_UNEVEN_RATIO else ""
+        _small_strain.add(doc, _stiff_cells.CODE, "mesh.element_size", (
+            f"the strain jumps between neighbouring linear tetrahedra are large: they are too stiff. The strain energy is about "
+            f"{100*(1 - whole):.0f} % off{hidden}. A bending can come out that much too small or more, and a strip that should only "
+            "stretch can turn sideways. Use element_order 2, or a smaller element size, at least 8 elements through a thickness that bends"))
 
 
 def _tensor9(voigt_stress):
