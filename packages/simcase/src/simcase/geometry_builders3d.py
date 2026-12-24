@@ -367,6 +367,10 @@ def mesh(comp: Component, ho: Handoff, info):
                                            ho.cylinder_rings == "aligned"))
     from .geometry_engine3d import sliver_warnings
     result.diagnostics.extend(sliver_warnings(raw, ho.cylinder_rings))
+    from . import curved_volume
+    parts = [(surfaces[i][0], surfaces[i][1], i, tuple(_m(comp.features[i].data[k]) for k in ("cx", "cy", "cz")
+                                                       if k in comp.features[i].data), _m(comp.features[i].data["r"])) for i in curved]
+    result.diagnostics.extend(curved_volume.notes(comp, parts, provenance, nodes))
     return result
 
 
