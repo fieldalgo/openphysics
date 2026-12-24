@@ -71,8 +71,8 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   step starts from `2 x^n - x^{n-1}` (`x^0` in the first step) with the new level's prescribed values and the last
   pressure, takes at least one Newton solve and at most 10 (up to 5 more while the floored residual is at the tolerance and
   the residual in the rows' own scale still falls by more than half per solve), and stops at the normalized residual
-  `newton_tolerance` (default 1e-10). The factorization is the steady engine's (SuperLU with COLAMD, one
-  refinement step). With `stabilization="none"` the Jacobian is exact (check T5).
+  `newton_tolerance` (default 1e-10). The factorization is the steady engine's
+  ([Newton](buoyant_flow.md#discretization-and-solve), one refinement step). With `stabilization="none"` the Jacobian is exact (check T5).
 - **The residual scale and its floor.** Each group of rows (a fluid part's momentum rows, its continuity rows, the
   free temperature rows) has max|r| over its largest row scale, the sum |A||x| + |b| of the row's terms at the
   iterate; the heat rows are measured from the mean prescribed temperature, else the mean convection ambient, else
