@@ -155,6 +155,9 @@ def test_c_the_direct_cost_warning(monkeypatch):
     assert digest(warned) == digest(plain)
     seconds, gib = flow3d.direct_cost(flow3d.NAVIER_STOKES, 73_834)
     assert (seconds, gib) == (988.0, 4.70)
+    for unknowns, took, peak in ((76_542, 48.5, 1.87), (216_024, 467.9, 8.21)):       # measured, the slip-wall box
+        seconds, gib = flow3d.direct_cost(flow3d.STOKES, unknowns)
+        assert abs(seconds / took - 1) < 0.05 and abs(gib / peak - 1) < 0.05
 
 
 def test_r_a_minres_that_does_not_converge_is_e_domain(monkeypatch):

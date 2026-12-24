@@ -81,11 +81,13 @@ ASSUMED_MACHINE = "a 15 GiB, 4-vCPU Xeon at 2.1 GHz, one BLAS thread"
 MEMORY_SHARE = 0.75
 #: R1: from this many unknowns a direct solve gets W-DIRECT-SOLVE-COST
 DIRECT_COST_UNKNOWNS = 60_000
-#: R1: the direct solve's cost laws, fitted to the compact cube of the registration's table (the worse shape):
-#: (seconds, GiB, memory exponent) at DIRECT_COST_REFERENCE unknowns, time exponent DIRECT_TIME_EXPONENT
+#: R1: the direct solve's cost laws, fitted to a compact cube (the worse shape):
+#: (seconds, time exponent, GiB, memory exponent) at DIRECT_COST_REFERENCE unknowns. Stokes: fitted to
+#: galerkin's nested-dissection order on a box with slip side walls (48.5 s and 1.87 GiB at 76,542 unknowns, 468 s and
+#: 8.21 GiB at 216,024), the slower of the two cubes measured
 DIRECT_COST_REFERENCE = 73_834
-DIRECT_TIME_EXPONENT = 2.45
-DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), TRANSIENT3D: (988.0, 4.70, 1.57)}
+DIRECT_COST = {STOKES: (45.0, 2.2, 1.8, 1.43), NAVIER_STOKES: (988.0, 2.45, 4.70, 1.57),
+               TRANSIENT3D: (988.0, 2.45, 4.70, 1.57)}
 #: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
 MAXIMUM_RELATIVE_TOLERANCE = 1e-6
 #: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
@@ -151,9 +153,9 @@ def machine_memory():
 
 def direct_cost(kind, unknowns, steps=1):
     """``(seconds, GiB)`` the registration's laws estimate for the direct solve (steps solves when transient)."""
-    seconds, gib, memory_exponent = DIRECT_COST[kind]
+    seconds, time_exponent, gib, memory_exponent = DIRECT_COST[kind]
     ratio = unknowns / DIRECT_COST_REFERENCE
-    return seconds * ratio ** DIRECT_TIME_EXPONENT * steps, gib * ratio ** memory_exponent
+    return seconds * ratio ** time_exponent * steps, gib * ratio ** memory_exponent
 
 
 def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None):

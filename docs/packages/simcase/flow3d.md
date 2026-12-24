@@ -161,8 +161,9 @@ iterative solvers are validated up to Re 100.
   memory and the exact line `"solver": "…"` to add. The estimate is "about", from laws fitted on the machine above,
   and is for a compact body: a thin or elongated one is usually cheaper. On a mesh with cells stretched beyond 4:1
   the warning gives no iterative advice, since the iterative solvers are not validated there.
-  At 73,834 unknowns the laws give 193 s for Stokes and 988 s for Navier–Stokes, with a time exponent of 2.45. The
-  last measured Stokes pair gives 2.67, so estimates above about 95,000 unknowns are low.
+  At 73,834 unknowns the laws give 45 s for Stokes (time exponent 2.2) and 988 s for Navier–Stokes (2.45). The
+  Stokes law follows a box with slip side walls, the slowest shape measured. The cube with no-slip walls took 38 s
+  at 73,834 unknowns and 238 s at 205,229, where the law gives 427 s.
 - **`W-ITERATIVE-STRETCHED-CELLS`:** with an iterative solver, a mesh in which some tetrahedron's longest edge is
   more than 4 times its shortest gets this warning. Thin layers on the extrude route are the usual case. The
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
@@ -175,14 +176,17 @@ iterative solvers are validated up to Re 100.
 ### Times and memory
 
 Measured at this release's base on the machine above, the probes' duct (1 × 1 × 8 mm) and cube (1 mm). Each cell
-gives the solve time in seconds and the peak memory in GiB.
+gives the solve time in seconds and the peak memory in GiB. The Stokes direct cells from 73,834 unknowns were measured
+again on 2026-12-24, on 4 vCPUs with 15 GiB, after galerkin's large Stokes solves changed to a
+[nested-dissection order](../galerkin/stokes3d.md). Before that the cube took 193 s and 4.28 GiB, and the longest duct
+did not finish in 30 minutes.
 
 | Shape, tets | Unknowns | Stokes direct | `"minres-amg"` | NS direct | `"gmres"` |
 |---|---|---|---|---|---|
 | duct, 6,144 | 29,628 | 2.7, 0.47 | 2.3, 0.23 | 44, 0.88 | 25, 0.69 |
-| cube, 15,744 | 73,834 | 193, 4.28 | 6.7, 0.40 | 988, 4.70 | 115, 1.50 |
-| duct, 21,024 | 101,426 | 57, 2.52 | 12, 0.47 | 461, 3.87 | 114, 1.89 |
-| duct, 49,152 | 220,340 | above 30 min | 36, 1.05 | above 30 min | 436, 4.24 |
+| cube, 15,744 | 73,834 | 38, 1.59 | 6.7, 0.40 | 988, 4.70 | 115, 1.50 |
+| duct, 21,024 | 101,426 | 32, 1.73 | 12, 0.47 | 461, 3.87 | 114, 1.89 |
+| duct, 49,152 | 220,340 | 207, 5.51 | 36, 1.05 | above 30 min | 436, 4.24 |
 | cube, 123,624 | 546,512 | above the limit | 97, 2.54 | above the limit | 1,630, 10.2 |
 
 - The iterative counts depend on galerkin's preconditioner and may change with it.
