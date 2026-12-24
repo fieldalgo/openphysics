@@ -51,6 +51,7 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
                                    refuse_two_conditions as _refuse_two_conditions, vector2 as _vector2)
 # the shared pieces under the names this module had (the tests of the steady engine replace or reuse them here)
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
+from ._buoyant_flow_stop import Settled
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResult
@@ -67,6 +68,9 @@ __all__ = ["BuoyantFlowConvergenceError", "BuoyantFlowResult", "solve_buoyant_fl
 NEWTON_ITERATIONS = 30            # per continuation step
 STALL_AFTER, STALL_DROP = 10, 1e-3  # a step stops early when, after 10 iterations, the residual has not fallen 1e3-fold
 CONTINUATION_STEPS = 8            # default largest number of gravity steps
+#: what a failure advises a Python caller (simcase.buoyant2d replaces it: a document takes other names)
+ADVICE = ("; raise continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or "
+          "the flow may have no steady solution here")
 
 
 class BuoyantFlowConvergenceError(RuntimeError):
@@ -443,6 +447,8 @@ class _VariableCoupled(_Coupled):
         absolute_u = [np.append(absolute_b[self.velocity_slice(part)][part.free_u], m) if m else
                       absolute_b[self.velocity_slice(part)][part.free_u] for part, (m, _c) in zip(self.parts, least)]
         absolute_p = [np.append(np.abs(f[3]), c) if c else np.abs(f[3]) for f, (_m, c) in zip(flows, least)]
+        self.terms = np.concatenate([f[1] + absolute_b[self.velocity_slice(part)][part.free_u]
+                                     for part, f in zip(self.parts, flows)] + [f[3] for f in flows] + [absolute_t])
         tolerance = max(self.tolerance, FACTOR * float(np.finfo(float).eps))
         groups = []
         for f, a_u, a_p in zip(flows, absolute_u, absolute_p):
@@ -573,19 +579,29 @@ def _newton(system, state, s, iterations):
     def at_its_rounding():
         # the floor's test, and the residual at the rounding of its terms (not only within the floor's FACTOR eps)
         return norm <= TOLERANCE and system.rounding_multiple <= STOP_NOISE
-    stop = None
+    stop, lu, settled = None, None, Settled(system)
+    system.shortfall = ""
+
+    def converged():
+        # the velocity and the temperature too, at full gravity (a smaller fraction is only the next one's start)
+        return s != 1.0 or lu is None or settled(lu, vector, (u, pressure, temperature, len(history), stop))
     for it in range(iterations):
         stop = rounding_stop(own, TOLERANCE, at_its_rounding())
         if stop is not None:                      # the floor accepts a stalled iteration at rounding only
-            break
+            if converged():
+                break
+            stop = None
+            if settled.idle:
+                break
         if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
             break                                                  # stalled: the caller ramps gravity instead
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
-            lu = splu(J, permc_spec="COLAMD")
+            factors = splu(J, permc_spec="COLAMD")
         except RuntimeError:
             break
+        lu = factors
         step = lu.solve(-vector)
         step += lu.solve(-vector - J @ step)                       # one refinement step
         u, pressure, multiplier, temperature = system.advance(u, pressure, multiplier, temperature, step)
@@ -593,8 +609,17 @@ def _newton(system, state, s, iterations):
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
         history.append(norm)
         own.append(system.own_norm)
-    if stop is None:                              # no iteration left (or none possible): the same test, stall included;
+    if stop is None and not settled.idle:         # no iteration left (or none possible): the same test, stall included;
         stop = rounding_stop(own, TOLERANCE, at_its_rounding())   # a state still falling is not at rounding
+        if stop is not None and not converged():
+            stop = None
+    if stop is None and settled.best is not None:
+        if settled.usable:                        # the best state that met the residual's test (later solves dropped)
+            u, pressure, temperature, count, stop = settled.best
+            norm, vector = system.residual(u, pressure, multiplier, temperature, s)
+            del history[count:]
+        else:
+            system.shortfall = settled.shortfall
     system.stopped_at_rounding = stop == STOP_ROUNDING
     system.stop_rounding_multiple = system.rounding_multiple if system.stopped_at_rounding else 0.0
     return (u, pressure, multiplier, temperature), history, stop is not None
@@ -633,7 +658,8 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     continuation_steps: the largest number of gravity steps (default 8): Newton is tried at full gravity first, then
         from g/2^(n-1) upward, each step started from the last; newton_iterations per step (default 30).
 
-    Raises BuoyantFlowConvergenceError when no path reaches the normalized residual 1e-10 at full gravity (and when
+    Raises BuoyantFlowConvergenceError when no path reaches the normalized residual 1e-10 and a converged velocity
+    and temperature (galerkin._buoyant_flow_stop) at full gravity (and when
     a law refuses an iterate, with the law's refusal as its cause, or a step stays outside a law's range after the
     halvings), and ValueError for invalid input.
     """
@@ -775,9 +801,8 @@ def _solved(system, start, steps_limit, newton_iterations):
         error = BuoyantFlowConvergenceError(
             f"Newton did not reach the normalized residual {TOLERANCE:g} at full gravity: the largest fraction of g "
             f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
-            f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}; raise "
-            "continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or the "
-            "flow may have no steady solution here"
+            f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}"
+            + (f"; {system.shortfall}" if system.shortfall else "") + ADVICE
             + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
                if getattr(system, "at_rounding", False) else "") + _halving_note(system), reached, path[-1][2], path)
         error.last = _last_iterate(system, last)

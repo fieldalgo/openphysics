@@ -113,3 +113,18 @@ def test_edge_and_outline_terminal_checks():
                        sinks=[Sink("load", edge((0, 20e-3), (10e-3, 20e-3)), 1.0)])
     with pytest.raises(RuntimeError, match="received no boundary edges"):
         plane.solve()
+
+
+def test_a_short_contact_is_taken_far_from_the_origin():
+    """Two points are the same only when they are equal: 10 um at 1 m, or 1 um at 0.1 m, is a contact."""
+    def resistance(at, unit):
+        x, y = at + unit * np.array([0, 20, 20, 20, 20, 0]), at + unit * np.array([0, 0, 5, 6, 10, 10])
+        outline = np.column_stack([x, y])
+        plane = PowerPlane(outline, 35e-6, sources=[Source("vrm", edge(outline[5], outline[0]), 1.0)],
+                           sinks=[Sink("load", edge(outline[2], outline[3]), 1e-3)])
+        return plane.solve().resistance("load")
+    expected = resistance(0.0, 1e-3)                                       # the resistance does not depend on size or place
+    assert resistance(1.0, 1e-5) == pytest.approx(expected, rel=1e-3)
+    assert resistance(0.1, 1e-6) == pytest.approx(expected, rel=1e-3)
+    with pytest.raises(ValueError, match="two distinct finite"):
+        edge((1.0, 1.0), (1.0, 1.0))

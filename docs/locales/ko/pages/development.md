@@ -237,7 +237,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `linux-py312-tests` | Ubuntu 24.04, job 스물다섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, job 세 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
 | `installed-tests` | Ubuntu 24.04, job 스물여덟 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 스물여덟 부분으로 동시에 실행 |
-| `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
+| `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행. pull request에서는 Haswell job이 바뀐 곳에 가장 가까운 빠른 시험도 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | Studio 3D 페이지의 고정 온도 면과 이름 붙은 선택을, 고정된 Playwright로 Chromium에서 로컬 Studio에 대고 확인(`tools/studio_browser/model3d_faces_browser.mjs`)하고, 이어서 3D 모델 빌더, 열, 브라우저 복구 검사(`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`)를 각각 자기 Studio에 대고 실행(아래 Studio 3D 면 브라우저 검사) |
@@ -249,7 +249,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `electrostatics3d-gates` | Ubuntu 24.04; main push와 수동 dispatch에서만 | 세분화에 따른 면 근사 구의 3D 정전기: `OPENPHYSICS_ELECTROSTATICS3D_GATES=1`로 `tests/galerkin/test_electrostatics3d_main.py`의 EC3와 EC4(b), meshloom 중첩 구를 h = 0.1~0.035 m로(노드 최대 72,258개; 로컬 단일 스레드 207초, 최대 1.91 GiB); pull request는 `tests/galerkin/test_electrostatics3d.py`를 실행([3D 정전기](packages/galerkin/electrostatics_3d.md#검증)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main push와 수동 dispatch에서만 | Studio 3D 메시 작업의 검사 W8: `OPENPHYSICS_STUDIO_W8=1`로 `tests/simcase/test_studio_mesh3d_job.py`를 실제 Studio 서버에 대고 실행(추정 약 73초, 사면체 272,109개인 작업을 시작 3초 뒤 취소, 취소 2초 뒤 자식이 없고 남긴 것이 없으며 서버 RSS가 50 MB 안), W8-run, T1의 TH7(`tests/simcase/test_studio_heat3d_transient_cancel.py`: 풀이 3초 만에 취소하는 3D 과도 실행), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 검사](packages/simcase/studio_3d.md#검사)) |
 | `studio-stress3d-caps` | Ubuntu 24.04; main push와 수동 dispatch에서만 | 엔진 한도 안의 Studio 열응력 실행의 절대 상한 S1: `OPENPHYSICS_STUDIO_STRESS_CAPS=1`로 `tests/simcase/test_studio_stress3d_caps.py`를 경우마다 새 프로세스 하나에서 `POST /api/model3d/run`으로 실행(9.5 µm의 카드 1과 경계의 정육면체(meshloom 경로 0.32 mm, extrude 경로 0.37 mm), 각각 Studio가 돌리는 그대로와 반복을 끈 채; 각각 최대 메모리 4,096 MiB 이하, 1,800초 안, 2026-12-06 재기 전 등록; pull request는 경우 목록만 확인), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 고체 역학](packages/simcase/studio_3d.md#고체-역학열응력)) |
-| `galerkin-order-gates` | Ubuntu 24.04; main push와 수동 dispatch에서만; 한도 180분 | pull request 부분에 넣기엔 긴 galerkin 등록 차수 시험. 각각 스위치가 있을 때만 정의됨: 2D 과도 Navier–Stokes의 공간 차수, `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes_solver.py`의 `test_spatial_orders_with_dt_tied_to_h`(`n = 8 ... 64`, 8~181 단계; 로컬 한 코어 약 7분, 거의 전부 `n = 64`); 그리고 `k(T)`와 복사를 함께 쓰는 과도 3D 열의 등록 재시도 B2′ 전 단계 행, `OPENPHYSICS_RADIATION3D_KT_GATES=1`로 `tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py`의 `test_b2_prime_uniform_refinement_all_levels`(가장 고운 단계 로컬 한 코어 약 460 s); 그리고 3D 과도 Navier–Stokes의 쌍 `4 → 8` 공간·벽 힘 차수, `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes3d.py`의 `test_w1_w7_orders_on_the_pair_4_to_8`(로컬 한 코어 264 s). meshloom 없이 checkout에서 실행하고, 단계가 `NODES`에 node id를 적고 정확히 그것들이 돌았는지 확인. pull request는 소스·설치 부분에서 파일들의 다른 시험을 실행([2D 과도 Navier–Stokes](packages/galerkin/transient_navier_stokes.md#검증), [열복사](packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)) |
+| `galerkin-order-gates` | Ubuntu 24.04; main push와 수동 dispatch에서만; 한도 180분 | pull request 부분에 넣기엔 긴 galerkin 등록 차수 시험. 각각 스위치가 있을 때만 정의됨: 2D 과도 Navier–Stokes의 공간 차수, `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes_solver.py`의 `test_spatial_orders_with_dt_tied_to_h`(`n = 8 ... 64`, 8~181 단계; 로컬 한 코어 약 7분, 거의 전부 `n = 64`); 그리고 `k(T)`와 복사를 함께 쓰는 과도 3D 열의 등록 재시도 B2′ 전 단계 행, `OPENPHYSICS_RADIATION3D_KT_GATES=1`로 `tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py`의 `test_b2_prime_uniform_refinement_all_levels`(가장 고운 단계 로컬 한 코어 약 460 s); 그리고 3D 과도 Navier–Stokes의 쌍 `4 → 8` 공간·벽 힘 차수, `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1`로 `tests/galerkin/test_transient_navier_stokes3d.py`의 `test_w1_w7_orders_on_the_pair_4_to_8`(로컬 한 코어 264 s); 그리고 적응 2D 탄성의 등록된 수렴 속도, `OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1`로 `tests/galerkin/test_adaptive_elasticity_rates.py`의 큰 시험 여섯(합쳐서 10분). 넷씩 함께 돕니다. meshloom 없이 checkout에서 실행하고, 단계가 `NODES`에 node id를 적고 정확히 그것들이 돌았는지 확인. pull request는 소스·설치 부분에서 파일들의 다른 시험을 실행([2D 과도 Navier–Stokes](packages/galerkin/transient_navier_stokes.md#검증), [열복사](packages/galerkin/thermal_radiation.md#열전도율-모델과-함께-쓰는-과도-3d)) |
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; 수동 실행에서만 | 브랜치에 대해 `main-only.yml`의 job을 `validate.yml`의 나머지 없이 돌리고 gate `main-only-gate`; 같은 head SHA의 green pull request 실행과 함께일 때에만 증거(아래 참조) |
 
 필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 모든 job, 설치 플랫폼 job 아홉 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
@@ -401,7 +401,7 @@ CPU에 따라 44~70분, 네 부분으로는 2026-11-21에 10~21분 걸렸습니�
 45409971229(2026-11-24, 수집한 모든 파일이 들어 있음)의 표 기준으로 여덟 부분의 한 부분은 시험 약 21.5분과
 준비 약 3분이었습니다. 경계·코너 패널 시험이 들어온 뒤(2026-11-25) 표 합계가 약 378분이고, 고르게 나눈 열두 부분도
 러너 속도 차이로 시험 21~42분이 걸려 CI는 표 기준 약 24분씩 열여섯 부분으로 돌렸고, 2026-12-02부터는 소스 시험과 설치 시험 모두 표 기준 21.7분씩 열여덟 부분으로 돌립니다(아래). EPYC 7763 러너에서는
-코너 harmonic 풀이가 약 2.3배 느려 시험 job 제한은 60분이었고, 2026-12-10부터는 90분입니다. 등록된 MINRES 반복·메모리 시험(`tests/galerkin/test_stokes3d_minres.py`)이 로컬 한 스레드에서 40분 걸렸고, 이 시험이 든 설치 부분이 러너에서 60분 안에 끝나지 않았기 때문입니다(run 48649842429, 7부분). 이 제한은 멈춘 실행을 끊기 위한 것입니다. 표에 없는 파일은 얼마나 오래 걸리든
+코너 harmonic 풀이가 약 2.3배 느려 시험 job 제한은 60분이었고, 2026-12-10부터는 90분입니다. 등록된 MINRES 반복·메모리 시험(`tests/galerkin/test_stokes3d_minres.py`)이 로컬 한 스레드에서 40분 걸렸고, 이 시험이 든 설치 부분이 러너에서 60분 안에 끝나지 않았기 때문입니다(run 48649842429, 7부분). 이 제한은 멈춘 실행을 끊기 위한 것입니다. 거기서 끊긴 job은 로그를 잃을 수 있으므로, 설치 부분은 75분에 스스로 시험을 멈추고 프로세스마다 돌던 시험과 멈춘 위치를 찍습니다. 표에 없는 파일은 얼마나 오래 걸리든
 중앙값(몇 초)으로 세므로, 파일을 더하면 완전한 실행의 `source-tests-*.xml`로 표를 다시 만드십시오(CI에서 약 3분 걸리는
 `test_studio_closed_target.py`가 표에 없이 더해진 뒤 main의 실행 45415835896에서 느린 러너의 5번째 부분이 제한에
 닿았습니다). 2026-12-03부터 표는 2026-12-01~03의 main 완전 실행 여덟 번과, 그 마지막 다섯 실행에 처음 들어오거나 바뀐 파일을 위한
@@ -472,15 +472,14 @@ gh workflow run validate.yml --ref <branch>
 파일은 통째로 남고 모든 로그 끝에 이름이 나옵니다(`kept whole, … min`). 12분 이상 걸리는 파일에 아무도 살펴보지 않은 공유가
 있으면 시험이 실패합니다.
 
-**pull request에서는 부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 pull
-request에서는 소스와 CAD 부분마다 pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`). 무거운 시험을
-모두 돌리는 `main`은 부분마다 프로세스 하나를 유지합니다.
+**부분마다 프로세스 둘.** 러너에는 가상 CPU가 네 개 있고 시험은 대부분 하나만 씁니다. 그래서 소스, CAD, 설치 부분마다
+pytest 프로세스 둘을 함께 돌립니다(`.github/actions/source-tests/run.sh`, `tools/run_installed_tests.py --processes 2`).
 러너의 메모리는 16 GB이고 어떤 파일은 그 대부분을 씁니다. 그래서 한 러너의 시험을 세 몫으로 나눕니다. 첫 몫이 혼자 돌고,
-그다음 나머지 두 몫이 함께 돕니다. `tools/shards/memory_files.json`에 3 GB 이상 쓰는 파일과 잰 최댓값이 있습니다. 7.5 GB
+그다음 나머지 두 몫이 함께 돕니다. `tools/shards/memory_files.json`에 3 GB 이상 쓰는 파일과 잰 최댓값이 있습니다. 7 GB
 이상인 파일은 첫 몫에서, 나머지는 둘째 몫에서만 돕니다. 그래서 pull request 하나가 여러 개를 함께 바꿔도 둘이 나란히 돌지
 않습니다. 목록에 있어도 바뀌지 않은 파일은 빠른 시험만 돌므로 혼자 돌 필요가 없습니다. 배정은 전처럼 시험이 시작되기 전에
 정해지고 모든 시험은 한 번씩 돕니다. 소스 부분은 시험마다 잰 최댓값을 artifact의 `source-tests-memory-of-<몫>.jsonl`에
-남깁니다. 새 시험이 3 GB 이상 쓰면 그 파일만 따로 재서 목록에 넣으십시오. 프로세스는 앞 시험의 메모리를 쥐고 있기 때문입니다.
+남깁니다. 새 시험이 3 GB 이상 쓰면 그 파일만 따로 재서 자기 조각의 `memory_files`, `peak_mb`에 넣으십시오(아래). 프로세스는 앞 시험의 메모리를 쥐고 있기 때문입니다.
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
@@ -503,24 +502,48 @@ python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --fast-r
 풀이가 하나씩 옮겨 가지 않도록 한꺼번에 뺍니다. 캐시로 함께 쓰는 풀이는 실행마다 시험 하나씩 옮겨 가므로, 바뀐
 파일을 `--fast`로 다시 돌려 30초 걸리는 시험이 없을 때까지 되풀이합니다.
 
-시험을 더하는 pull request의 실행이 끝나면, 그 시험이 있는 checkout에서 실행 결과를 목록과 새 파일의 시간표에 더하고,
-차이를 읽은 뒤 다음 변경과 함께 커밋합니다.
+**변경은 표에 줄을 더하지 않고 조각을 더합니다.** `durations.json`이나 `slow_tests.json`에 저마다 줄을 더하던 변경들은
+`main`이 움직일 때마다 충돌했습니다. 이제 시험을 더하거나 이름을 바꾸거나 없애는 변경은 자기 파일 하나,
+`tools/shards/added/<topic>.json`을 씁니다. 이름은 가지 이름을 따르고, 어느 표든 필요한 항목만 적습니다.
+
+```json
+{"durations": {"seconds": {"tests/x/test_new.py": 40.0}},
+ "slow_tests": {"tests": {"tests/x/test_new.py::test_long": 90.0},
+                "other_tests_seconds": {"tests/x/test_new.py": 5.0},
+                "removed": {"tests": ["tests/x/test_new.py::test_old_name"]}}}
+```
+
+각 부분은 표와 모든 조각을 합쳐 읽습니다. 조각이 표보다 앞서고, 두 조각이 겹치면 더 큰 시간이나 메모리를 씁니다. 한 파일을
+나누는 법을 두 조각이 다르게 적었거나 모르는 칸, 시간이 아닌 값을 적었으면 그 조각의 이름을 대고 멈춥니다. 없어진 시험 파일의 항목은 무시합니다. 시험을 더하는
+pull request의 실행이 끝나면, 그 시험이 있는 checkout에서 실행 결과를 조각에 쓰고, 읽은 뒤 커밋합니다.
 
 ```bash
-python tools/shards/refresh_from_runs.py <run id>
+python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```
+
+`--piece` 없이 돌리면 모든 조각을 표로 옮기고 표에 씁니다. 이것은 관리 작업이므로 최신 `main` 위의 커밋 하나로 따로 하고, 숫자가
+어느 실행에서 왔는지 커밋 메시지에 적습니다.
 
 목록에 있는 시험과 module·session fixture나 캐시를 함께 쓰면서 pull request에 남는 시험은 거기서 그 일을 직접 합니다.
 혼자 남은 새 시험 하나가 그 파일의 기둥을 다시 풀어 198초 걸린 일이 있습니다. 그래서 `slow_tests.json`에 이런 시험과 그
 시간을 적고(`left_sharing_work`), 저장소 규칙에 든 `tools/tests/test_slow_list_sharing.py`가 빠진 것이 있으면 실패합니다.
-그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py`). 함께 쓰는 일을 혼자 하게 될
+그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py --piece <topic>`). 함께 쓰는 일을 혼자 하게 될
 시험은 목록에 들어가고, 나머지는 기록되어 다음 갱신 때 시간이 채워집니다. 시간을 손으로 적지 않습니다.
 
-기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. `tests`에 시간을,
+시간표가 맞아야 부분들의 길이가 고릅니다. 가끔, 또는 pull request의 한 부분이 다른 부분보다 훨씬 오래 돌 때, 최근
+실행들로 시간을 다시 정하십시오. 러너의 CPU가 서로 다르므로 다섯 실행 이상이 필요합니다.
+
+```bash
+python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
+```
+
+기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. 조각의 `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
 
 45초 이상인 시험을 더합니다(한 실행이 느린 러너에서 돌았을 수 있어 기준의 1.5배로 봅니다). 풀이를 함께 쓰는 시험은 그
 풀이가 300초 이상일 때만 한꺼번에 뺍니다. 그 전까지 새 시험은 아무리 느려도 모든 pull request에서 돕니다.
+그런 시험을 돌린 부분은 실행 요약에 그 이름과, 실행이 끝난 뒤 돌릴 명령을 적습니다. 검사를 실패로 만들지는 않습니다.
+그 시험을 들여오는 pull request에도 알리므로 병합 전에 목록에 넣으십시오. 그러지 않으면 그때부터 다른 모든 pull request가 그 시험을 돌립니다.
 
 2026-12-04에는 main 실행 47311713729와 47315648180의 소스 18개와 설치 18개 부분에서 파일별 시간을
 갱신했습니다. 두 번째 소스 실행의 680개 파일 중 64개에는 그전까지 중앙값을 사용했습니다.
@@ -1309,8 +1332,8 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 대기열은 그대로입니다. `validate.yml`은 여전히 Ubuntu에서만 작업기를 빌드하고 CAD 사례를
 돌립니다. 두 워크플로 모두 작업기 바로 뒤에 작업기의 Rust 단위 시험(`build.py --test`)을 빌드해
 돌립니다. `validate.yml`에서는 캐시 키가 같은 소스를 덮으므로 작업기를 다시 빌드할 때만 돌립니다. 그때는
-고정된 SolidCraft checkout과 그 빌드를 `tools/studio_cad/build.py`를 키로 하는 둘째 캐시에서 다시 쓰므로, 그 파일이 바뀌지
-않았으면 작업기 자신의 소스만 컴파일합니다.
+고정된 SolidCraft checkout과 그 빌드를, `tools/studio_cad/build.py`가 부르는 cargo 명령(리비전, 잠금 파일, 인자, 도구 판)을
+키로 하는 둘째 캐시에서 다시 쓰므로, 그 명령이 바뀌지 않았으면 작업기 자신의 소스만 컴파일합니다.
 
 ## 결과 읽기
 
@@ -1352,7 +1375,11 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
   설정합니다. 그러지 않으면 OpenBLAS 0.3.34가 AVX-512 AMD 러너(Zen 4/5)에서 커널을
   강제해도 GEMM 블로킹을 키워 Haswell 커널이 죽습니다
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
-  고정한 numpy에 수정된 OpenBLAS가 들어오면 지웁니다
+  pull request에서는 Haswell job이 빠른 시험을 4분쯤 더 돌립니다. `tools/shards/kernel_tests.py`가
+  바뀐 시험 파일을 먼저, 그다음 바뀐 모듈과 이름이 맞거나 그것을 import하는 파일을 빨리 끝나는
+  것부터 고릅니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
+  받았으므로 시험이 어느 쪽을 만나는지는 우연입니다.
+  고정한 numpy에 수정된 OpenBLAS가 들어오면 L2 설정을 지웁니다
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). 로컬 재현:
 
   ```bash

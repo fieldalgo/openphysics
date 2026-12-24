@@ -8,7 +8,10 @@ of its public modules).
 The panel-pair loop of an identical geometry is assembled once per process and
 then copied from a small bounded cache; ``set_harmonic_assembly_cache_limits``,
 ``clear_harmonic_assembly_cache`` and ``harmonic_assembly_cache_info`` bound,
-empty and report it.
+empty and report it. While it is on, the blocks of single panel pairs are kept
+too, so conductors in another order, or in the mirrored place, are not
+integrated again. While it is off, that holds within one assembly only. The
+matrices are bit-identical either way.
 """
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -24,6 +27,7 @@ from .laplace_corner_harmonic_interactions import (
     power_panel_harmonic_shared_vertex_log as vertex,
     power_panel_harmonic_separated_log as separated,
     power_panel_harmonic_constant_log_partitioned as mixed,
+    kept_blocks as _kept_blocks,
 )
 from .laplace_corner_assembly import offsets as _offsets
 from .laplace_corner_geometry import (
@@ -64,6 +68,10 @@ def _block(g,i,j,p,q,image=False):
 HARMONIC_ASSEMBLY_CACHE_ENTRIES = 4
 HARMONIC_ASSEMBLY_CACHE_BYTES = 4 * (2 * (2 * 512) ** 2 * 8 + 72 * 512)
 _cache = OrderedDict()
+# The panel-pair blocks of laplace_corner_harmonic_interactions.kept_blocks: at most 2**16 of about 890 bytes, 58 MB
+# (measured), beside the matrices and not in ``nbytes``. Between assemblies they stay only below the byte limit.
+_pair_blocks = {}
+PAIR_BLOCK_BYTES = 900
 _cache_lock = threading.Lock()
 _cache_state = {'entry_limit': HARMONIC_ASSEMBLY_CACHE_ENTRIES,
                     'byte_limit': HARMONIC_ASSEMBLY_CACHE_BYTES, 'nbytes': 0, 'hits': 0, 'misses': 0}
@@ -92,6 +100,12 @@ def _cache_trim():
         state["nbytes"] -= _cache.popitem(last=False)[1][3]
 
 
+def _trim_pair_blocks():
+    state = _cache_state
+    if not state["entry_limit"] or len(_pair_blocks) * PAIR_BLOCK_BYTES > state["byte_limit"]:
+        _pair_blocks.clear()
+
+
 def harmonic_assembly_cache_info():
     """Return the entries and bytes held, both limits, and the hits and misses so far.
 
@@ -106,6 +120,7 @@ def clear_harmonic_assembly_cache():
     """Forget every kept harmonic assembly and release its memory; limits are unchanged."""
     with _cache_lock:
         _cache.clear()
+        _pair_blocks.clear()
         _cache_state["nbytes"] = 0
 
 
@@ -115,7 +130,8 @@ def set_harmonic_assembly_cache_limits(*, entries=None, max_bytes=None):
     ``entries`` and ``max_bytes`` are non-negative integers; None leaves a limit
     as it is. The defaults are ``HARMONIC_ASSEMBLY_CACHE_ENTRIES`` (4) and
     ``HARMONIC_ASSEMBLY_CACHE_BYTES`` (67 256 320, four 512-panel assemblies). Zero for either turns reuse off:
-    nothing is kept or looked up and every call assembles. Lowering a limit
+    nothing is kept from one call to the next, the panel-pair blocks are dropped too, and every call assembles. Within
+    one call equal and mirrored panel pairs are still integrated once. Lowering a limit
     drops the least recently used entries at once. An assembly larger than
     ``max_bytes`` is never kept. Returns the resulting
     ``HarmonicAssemblyCacheInfo``.
@@ -130,6 +146,7 @@ def set_harmonic_assembly_cache_limits(*, entries=None, max_bytes=None):
     with _cache_lock:
         _cache_state.update(limits)
         _cache_trim()
+        _trim_pair_blocks()
         return _cache_info()
 
 
@@ -158,6 +175,14 @@ def _assemble(geometry):
     """Return writable coarse and fine matrices, reusing an identical earlier assembly."""
     with _cache_lock:
         active = _cache_state["entry_limit"] > 0 and _cache_state["byte_limit"] > 0
+    with _kept_blocks(_pair_blocks if active else {}):
+        result = _assemble_or_copy(geometry, active)
+    with _cache_lock:
+        _trim_pair_blocks()
+    return result
+
+
+def _assemble_or_copy(geometry, active):
     key = _cache_key(geometry) if active else None
     if key is None:
         return _assemble_pairs(geometry)

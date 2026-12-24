@@ -25,6 +25,7 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {reload} from './reload.mjs';
 import {perCard, rowCounts, START_CARDS} from './start_cards.mjs';
 import {fileURLToPath} from 'node:url';
 import {servedOriginLine} from './served_origin.mjs';
@@ -171,7 +172,7 @@ try {
   const sandbox = process.getuid?.() === 0 ? ['--no-sandbox'] : [];
   // the launch alone is retried once when the DevTools endpoint does not answer (browser_launch.mjs)
   const {target, port: debugPort} = await launchBrowser({launch: (command, argv, attempt) => launch(command, argv, attempt === 1 ? 'browser' : 'browser-' + attempt), command: chrome, freePort, report,
-    argv: (port, attempt) => ['--headless=new', '--disable-gpu', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
+    argv: (port, attempt) => ['--headless=new', '--disable-gpu', '--enable-unsafe-swiftshader', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
       '--remote-debugging-port=' + port, '--user-data-dir=' + join(profile, 'attempt-' + attempt), '--window-size=1440,900', 'about:blank']});
   const page = new Page(target.webSocketDebuggerUrl); await page.ready;
   await page.call('Runtime.enable'); await page.call('Page.enable'); await page.call('DOM.enable'); await page.call('Accessibility.enable');
@@ -476,7 +477,7 @@ try {
   assert.equal(await page.eval("!!document.querySelector('dialog[open]')"), false, 'no question');
   assert.equal(await page.exists('[data-mp-node="results:check"]'), true, 'run 2 is still there');
   // the template as shipped, in a fresh tab: a reload, then its card (runs 1 and 2 stay in browser recovery)
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page after a reload');
   await page.click('[data-template=heated-waveguide]');
   await page.until("/^Heated silicon waveguide ready\\./.test(document.getElementById('file-status').textContent)", 'template opened again');

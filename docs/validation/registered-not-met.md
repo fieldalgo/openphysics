@@ -190,6 +190,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged"
   - **Next action:** "Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12."
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "which leaves its own solution 1.6e-9 from converged"
+- **Item** ([Convergence of the velocity and the temperature](../packages/galerkin/buoyant_flow.md#convergence-of-the-velocity-and-the-temperature)): Check: V2: more solves per Newton run; Threshold: at most 2; Before: ; Now: 5 of 200 steady runs took more (3, 3, 3, 4 and 21), and 3 of 507 transient steps (3, 3 and 4): registered, not met (see below)
+  - **Cause:** "The bound was set from the first look, where two solves were enough."
+  - **Next action:** "It is kept, and the iteration limit bounds the cost."
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "at most 2"
+- **Item** ([Convergence of the velocity and the temperature](../packages/galerkin/buoyant_flow.md#convergence-of-the-velocity-and-the-temperature)): - **V2, registered, not met.** Four of the five steady runs stopped 3e-3 to 3e-6 off before and needed the third or fourth solve to reach 1e-8. In the fifth, a slit of 1.6e-5, the factorization is so inaccurate that the residual rises above 1e-10 again after most solves, and only a state that meets it is judged. The bound was set from the first look, where two solves were enough. It is kept, and the iteration limit bounds the cost.
+  - **Cause:** "The bound was set from the first look, where two solves were enough."
+  - **Next action:** "It is kept, and the iteration limit bounds the cost."
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "needed the third or fourth solve to reach 1e-8"
 - **Item** ([Separate fluid parts](../packages/galerkin/buoyant_flow.md#separate-fluid-parts)): Check: P4; Case: heat through the three layers, Ra 1e4; Threshold: balance ≤ 1e-10; hot = cold within it; the pane's heat (its region's balance) within 1e-10 of the hot wall's; Measured: balance 9.2e-14, hot = cold to that; pane −9.6e-5: registered, not met (see below)
   - **Cause:** "The Taylor–Hood velocity is divergence-free against P1 functions only (4e-16 here), and the gap's P2 temperature is not P1."
   - **Next action:** "Post hoc, the pane's heat equals the hot wall's less gap 1's advective rows to 1e-10."
@@ -2462,6 +2470,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
+
+### [em_driven3d.md](../packages/simcase/em_driven3d.md)
+
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by more than 0.05 without the warning"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by 0.01 or less with it; Threshold: ≤ 5 %; Measured: **not met**: 5 of 50
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by 0.01 or less with it"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): 53 of the 58 warned guides solved again at the size to try (the other 5 were refused, `E-MESH-COUNT`); Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 3 still warn, the largest error is 0.105
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 

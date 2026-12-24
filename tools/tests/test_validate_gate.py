@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -207,7 +208,7 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
         call = job["steps"][-1]
         assert call["uses"] == "./.github/actions/source-tests" and "if" not in call
         assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad,
-                                "processes": "${{ github.event_name == 'pull_request' && 2 || 1 }}"}
+                                "processes": "2"}
         assert name in jobs[GATE]["needs"] and "continue-on-error" not in job
     # Only the parts whose tests run the worker wait for it, and only they get it.
     assert jobs["linux-py312-cad-tests"]["needs"] == "cad-worker" and "needs" not in jobs["linux-py312-tests"]
@@ -266,7 +267,7 @@ def test_ubuntu_packages_come_from_the_one_action():
                                             for step in job.get("steps", [])), file
         users[file.stem] = {name for name, job in load(file).get("jobs", {}).items() for step in job.get("steps", [])
                             if step.get("uses") == "./.github/actions/gmsh-libraries"}
-    assert users["validate"] == {"linux-py312", "installed-tests", "studio-3d-faces-browser"}
+    assert users["validate"] == {"linux-py312", "blas-kernels", "installed-tests", "studio-3d-faces-browser"}
     assert users["latest-deps"] and users["python-versions"] and users["python-full-suite"]
     assert "./.github/actions/gmsh-libraries" in [step.get("uses") for step in action("source-tests")]
     gmsh, = action("gmsh-libraries")
@@ -283,14 +284,16 @@ def test_ubuntu_packages_come_from_the_one_action():
 
 def test_the_jobs_with_the_whole_environment_reuse_meshlooms_kernel():
     jobs = load()["jobs"]
-    for steps in (jobs["linux-py312"]["steps"], jobs["studio-3d-faces-browser"]["steps"], action("source-tests")):
+    # blas-kernels runs the tests nearest to a change, and those of a 3D document fail without the kernel
+    for steps in (jobs["linux-py312"]["steps"], jobs["blas-kernels"]["steps"], jobs["studio-3d-faces-browser"]["steps"],
+                  action("source-tests")):
         assert [step.get("uses") for step in steps].count("./.github/actions/meshloom") == 1
         assert "-e packages/meshloom" not in "".join(step.get("run", "") for step in steps)
 
 
 def test_the_solidcraft_cache_follows_the_pinned_build():
-    # The checkout with its build is reused only for the same build.py (revision, flags) and toolchain, and
-    # only when the worker itself has to be rebuilt.
+    # The checkout with its build is reused only for the same cargo command (revision, lockfile, flags) and
+    # toolchain, and only when the worker itself has to be rebuilt.
     build = (ROOT / "tools" / "studio_cad" / "build.py").read_text(encoding="utf-8")
     pin = re.search(r'pin = "\+([\d.]+)"', build).group(1)
     steps = action("cad-worker")
@@ -299,12 +302,40 @@ def test_the_solidcraft_cache_follows_the_pinned_build():
     for step in caches.values():
         assert f"-rust{pin}-" in step["with"]["key"] and "restore-keys" not in step["with"]
     assert "hashFiles('tools/studio_cad/**')" in caches["cache"]["with"]["key"]
-    assert "hashFiles('tools/studio_cad/build.py')" in caches["solidcraft"]["with"]["key"]
+    assert caches["solidcraft"]["with"]["key"].endswith("-${{ steps.needed.outputs.key }}")
+    needed = next(step for step in steps if step.get("id") == "needed")
+    assert "solidcraft_key.py tools/studio_cad/build.py" in needed["run"]
     rebuild = "steps.cache.outputs.cache-hit != 'true'"
-    assert caches["solidcraft"]["if"] == rebuild
+    assert caches["solidcraft"]["if"] == needed["if"] == rebuild
     for step in steps:
         if "studio_cad/build" in step.get("run", "") and "Fetch" not in step["name"]:
             assert step["if"] == rebuild, step["name"]
+
+
+def test_the_key_of_the_solidcraft_build_changes_only_with_its_cargo_command(tmp_path):
+    script = ROOT / "tools" / "studio_cad" / "solidcraft_key.py"
+    text = (ROOT / "tools" / "studio_cad" / "build.py").read_text(encoding="utf-8")
+
+    def key(old="", new=""):
+        assert old in text
+        path = tmp_path / "build.py"
+        path.write_text(text.replace(old, new) if old else text + new, encoding="utf-8")
+        return subprocess.run([sys.executable, script, path, tmp_path / "solidcraft"],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    now = key()
+    assert now.returncode == 0 and re.fullmatch(r"[0-9a-f]{64}\n", now.stdout), now.stderr
+    # the worker's own rustc call and a comment leave it; revision, lockfile, flags, toolchain and crates do not
+    for old, new in (("", "# a comment\n"), ('"opt-level=2"', '"opt-level=3"')):
+        assert key(old, new).stdout == now.stdout, new
+    revision, lock = (re.search(rf'^{name} = "(\w+)"', text, re.M).group(1) for name in ("REVISION", "LOCK"))
+    changed = [key(*pair).stdout for pair in (
+        (revision, "0" * 40), (lock, "0" * 40), ('.join(remap)', '.join([*remap, "-Cdebuginfo=0"])'),
+        ('pin = "+', 'pin = "+9'), ('"solidcraft-kernel",', '"solidcraft-kernel", "--release",'))]
+    assert len({now.stdout, *changed}) == 6 and "" not in changed
+    # a command it does not know stops the job instead of naming a build after half of the command
+    unknown = key('pin = "+', 'subprocess.run(["cmake"])\n    pin = "+')
+    assert unknown.returncode != 0 and "cmake" in unknown.stderr
 
 
 def test_the_meshloom_build_is_reused_only_for_the_same_sources():

@@ -14,7 +14,7 @@
    "shares": [
     "fixture cavity_1e4"
    ],
-   "why": "none of its slow tests uses the cavity of the module fixture (cavity_1e4); the tests that do stay together"
+   "why": "none of its slow tests uses the cavity of the module fixture (cavity_1e4); the tests that do stay together cavity_1e4 is one solve that only the scaling checks b6 and one injection read; they are not listed and stay together with the rest, and the listed tests solve their own"
   },
   "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
    "split": false,
@@ -68,6 +68,20 @@
   "tests/galerkin/test_rans_flat_plate.py": {
    "split": false,
    "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
+  },
+  "tests/galerkin/test_rans_unit_invariance.py": {
+   "split": true,
+   "why": "the tests of a density compare with one shared solve at density 1, about as long as their own; those of the units L, T and M share another base solve and stay together",
+   "together": [
+    [
+     "test_u1_powers_of_two_are_bit_identical",
+     "test_u2_powers_of_ten_regression_pins"
+    ]
+   ],
+   "shares": [
+    "fixture unit_base",
+    "cache test_rans_unit_invariance.py:m1"
+   ]
   },
   "tests/galerkin/test_stokes3d.py": {
    "split": true,
@@ -143,6 +157,29 @@
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
    "shares": [
     "cache test_optimize.py:cantilever"
+   ]
+  },
+  "tests/simcase/test_units_closure.py": {
+   "split": true,
+   "why": "each example is run by its own test, about 110 of them",
+   "rest": 3
+  },
+  "tools/tests/test_examples_smoke.py": {
+   "split": true,
+   "why": "each example runs in a process of its own; only a script that reads what another one saved needs that one first, and runs it itself. Those pairs whose first script is long stay together",
+   "together": [
+    [
+     "test_example_runs[galerkin/cavity_modes.py]",
+     "test_example_runs[galerkin/visualize_cavity.py]"
+    ],
+    [
+     "test_example_runs[galerkin/fiber_modes.py]",
+     "test_example_runs[galerkin/visualize_fiber.py]"
+    ]
+   ],
+   "rest": 6,
+   "shares": [
+    "fixture workspace"
    ]
   }
  }

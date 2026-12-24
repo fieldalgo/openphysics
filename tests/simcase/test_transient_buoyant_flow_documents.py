@@ -1074,3 +1074,17 @@ def test_kind_the_examples_give_the_values_on_the_page(name, expected):
     assert got["left"] == pytest.approx(expected["left"], rel=1e-5)
     assert got["maximum_speed"] == pytest.approx(expected["maximum_speed"], rel=1e-3)
     assert got["complete"] and got["cpu"] < 10
+
+
+def test_a_velocity_profile_is_not_read_as_a_time_table():
+    """A profile's points and values run along the boundary; only its mean could be a series, which is refused."""
+    def refused(value):
+        return kind._refuse_03(with_(CAVITY, "physics.convection.flow.prescribed_velocity.left", value))
+    table = {"profile": "table", "position": [["0 mm", "0 mm"], ["0 mm", "9 mm"], ["0 mm", "20 mm"]],
+             "values": [["0 m/s", "0 m/s"], ["0.1 m/s", "0 m/s"], ["0 m/s", "0 m/s"]]}
+    assert refused(table) is None
+    assert refused({"profile": "fully_developed", "mean_velocity": ["0.1 m/s", "0 m/s"]}) is None
+    waveform = {"waveform": "table", "time": {"unit": "s", "values": [0, 1]}, "values": {"unit": "m/s", "values": [0, 1]}}
+    for mean in ({"unit": "m/s", "values": [[0, 0], [0.1, 0]]}, {"x": waveform, "y": "0 m/s"}):
+        path, text = refused({"profile": "fully_developed", "mean_velocity": mean})
+        assert path == "physics.convection.flow.prescribed_velocity.left.mean_velocity" and "constant in time" in text

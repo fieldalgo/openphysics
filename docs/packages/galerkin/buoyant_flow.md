@@ -102,6 +102,15 @@ result.relative_energy_balance, result.continuation, result.warnings
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;
   a convection-only case is then the same at 300 K as at 0 K to 1e-15. A Newton that stalls with every residual
   at the rounding level of its terms says so in its error.
+- **Convergence of the velocity and the temperature.** Where the pressure's terms are far larger than the others, as
+  when a flow is pushed through a long thin channel, the normalized residual is met before convection is balanced.
+  Newton therefore also estimates, with its last factorization, the error the state leaves, and goes on until it is
+  below 1e-8 of each fluid part's largest speed and of the temperature's range. A larger estimate ends the iteration
+  only where it no longer halves and is no larger than what roundings of the rows' terms do to the solution, or where the speed
+  or the range is itself only that rounding. When the solves run out, or three in a row gain nothing, the best state
+  is returned if its estimate is at most 1e-4; otherwise the error says that the velocity or the temperature is not
+  converged. The smaller fractions of a gravity ramp are not judged. See
+  [the checks](#convergence-of-the-velocity-and-the-temperature).
 - **Start.** Newton starts from the prescribed velocities at rest, zero pressure, and every free temperature at
   the mean of the prescribed temperatures in its connected component. A component with none starts at the mean
   ambient temperature of its convection conditions. A start at 0 K would put a false layer of the full temperature
@@ -283,6 +292,27 @@ Notes:
   1e-10 was tighter than the comparison's own solver.
 - **Departures.** The Ra 1e6 ladder is 1/16, 1/32, 1/64: 1/64 took 277 s and 1/128 would exceed the registered 10
   minutes. B2's order is not informative (nodal exactness); the post hoc L2 row is reported, not judged.
+
+### Convergence of the velocity and the temperature
+
+Registered before the code (2026-12-23), after a first look at other meshes of the same kinds. The cases are 40 random
+meshes each of a widening channel, a narrowing channel, chambers joined by slits, an obstacle and a body force
+(channels down to 1e-5 of their width), steady and transient. The reference is the same discrete system after six more Newton solves, where those had
+settled to 1e-9. `tests/galerkin/test_buoyant_flow_velocity_converged.py` holds a smaller set.
+
+| Check | Threshold | Before | Now |
+|---|---|---|---|
+| V1: steady, velocity and temperature | within 1e-7 | 21 of 200 further off, the worst 3.1e-3 | the worst 9.4e-9 |
+| V1: transient (4 steps) | within 1e-7 | 38 of 200 further off, the worst 1.2e-5 | the worst 3.4e-8 |
+| V1: flows solved before | none refused | | none |
+| V2: more solves per Newton run | at most 2 | | 5 of 200 steady runs took more (3, 3, 3, 4 and 21), and 3 of 507 transient steps (3, 3 and 4): registered, not met (see below) |
+| V3: runs with as many solves as before | the same bits | | the same bits |
+| V5: time, a cavity of 8 × 8 cells (median of 5, twice) | at most 10 % more | transient (30 steps) 3.70 and 3.65 s; steady 0.30 and 0.29 s | 3.75 and 3.75 s; 0.29 and 0.30 s |
+
+- **V2, registered, not met.** Four of the five steady runs stopped 3e-3 to 3e-6 off before and needed the third or fourth solve to reach
+  1e-8. In the fifth, a slit of 1.6e-5, the factorization is so inaccurate that the residual rises above 1e-10
+  again after most solves, and only a state that meets it is judged. The bound was set from the first look, where two
+  solves were enough. It is kept, and the iteration limit bounds the cost.
 
 ### Separate fluid parts
 

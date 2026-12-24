@@ -267,7 +267,7 @@ not run it. Its jobs run in parallel:
 | `linux-py312-tests` | Ubuntu 24.04, twenty-five jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, three jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
 | `installed-tests` | Ubuntu 24.04, twenty-eight jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in twenty-eight time-balanced parts run at the same time |
-| `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
+| `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels; on a pull request the Haswell job also runs the fast tests nearest to the change |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`), then the 3D model builder, heat and browser recovery checks (`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`), each against its own Studio (Studio 3D faces browser check, below) |
@@ -279,7 +279,7 @@ not run it. Its jobs run in parallel:
 | `electrostatics3d-gates` | Ubuntu 24.04; main pushes and manual dispatch only | 3D electrostatics on faceted spheres under refinement: EC3 and EC4(b) of `tests/galerkin/test_electrostatics3d_main.py` with `OPENPHYSICS_ELECTROSTATICS3D_GATES=1`, meshloom's nested spheres at h = 0.1 to 0.035 m (up to 72,258 nodes; 207 s single-threaded and a peak of 1.91 GiB locally); pull requests run `tests/galerkin/test_electrostatics3d.py` ([3D electrostatics](packages/galerkin/electrostatics_3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 73 s, 272,109 tetrahedra, cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), W8-run, and T1's TH7 (`tests/simcase/test_studio_heat3d_transient_cancel.py`: a 3D transient run cancelled 3 s into its solve), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
 | `studio-stress3d-caps` | Ubuntu 24.04; main pushes and manual dispatch only | The absolute caps S1 on a Studio thermal stress run under the engine's bound: `tests/simcase/test_studio_stress3d_caps.py` with `OPENPHYSICS_STUDIO_STRESS_CAPS=1` through `POST /api/model3d/run` in one fresh process per case (card 1 at 9.5 µm and the bound's cube on the meshloom route at 0.32 mm and the extrude route at 0.37 mm, each as Studio runs it and with the iteration off; each must peak at 4,096 MiB or less and finish within 1,800 s, registered 2026-12-06 before measuring; pull requests check only the list of cases), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, solid mechanics](packages/simcase/studio_3d.md#solid-mechanics-thermal-stress)) |
-| `galerkin-order-gates` | Ubuntu 24.04; main pushes and manual dispatch only; 180-minute limit | Registered galerkin order tests too long for a pull request part, each defined only when its switch is set: the spatial orders of 2D transient Navier–Stokes, `test_spatial_orders_with_dt_tied_to_h` of `tests/galerkin/test_transient_navier_stokes_solver.py` with `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1` (`n = 8 ... 64`, 8 to 181 steps; about 7 min on one core locally, `n = 64` almost all of it); and the all-levels row of the registered B2′ retry of transient 3D heat with `k(T)` and radiation, `test_b2_prime_uniform_refinement_all_levels` of `tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py` with `OPENPHYSICS_RADIATION3D_KT_GATES=1` (finest level about 460 s on one core locally); and the spatial and wall-force orders of 3D transient Navier–Stokes on the pair `4 → 8`, `test_w1_w7_orders_on_the_pair_4_to_8` of `tests/galerkin/test_transient_navier_stokes3d.py` with `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1` (264 s on one core locally). Run from the checkout, without meshloom; the step lists its node ids in `NODES` and checks that exactly those ran. Pull requests run the files' other tests in the source and installed parts ([2D transient Navier–Stokes](packages/galerkin/transient_navier_stokes.md#validation), [thermal radiation](packages/galerkin/thermal_radiation.md#transient-3d-with-a-conductivity-model)) |
+| `galerkin-order-gates` | Ubuntu 24.04; main pushes and manual dispatch only; 180-minute limit | Registered galerkin order tests too long for a pull request part, each defined only when its switch is set: the spatial orders of 2D transient Navier–Stokes, `test_spatial_orders_with_dt_tied_to_h` of `tests/galerkin/test_transient_navier_stokes_solver.py` with `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1` (`n = 8 ... 64`, 8 to 181 steps; about 7 min on one core locally, `n = 64` almost all of it); and the all-levels row of the registered B2′ retry of transient 3D heat with `k(T)` and radiation, `test_b2_prime_uniform_refinement_all_levels` of `tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py` with `OPENPHYSICS_RADIATION3D_KT_GATES=1` (finest level about 460 s on one core locally); and the spatial and wall-force orders of 3D transient Navier–Stokes on the pair `4 → 8`, `test_w1_w7_orders_on_the_pair_4_to_8` of `tests/galerkin/test_transient_navier_stokes3d.py` with `OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1` (264 s on one core locally); and the registered rates of adaptive 2D elasticity, the six heavy rows of `tests/galerkin/test_adaptive_elasticity_rates.py` with `OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1` (10 min together). Four run at once. Run from the checkout, without meshloom; the step lists its node ids in `NODES` and checks that exactly those ran. Pull requests run the files' other tests in the source and installed parts ([2D transient Navier–Stokes](packages/galerkin/transient_navier_stokes.md#validation), [thermal radiation](packages/galerkin/thermal_radiation.md#transient-3d-with-a-conductivity-model)) |
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; manual dispatch only | The jobs of `main-only.yml` for a branch, without the rest of `validate.yml`, and the gate `main-only-gate`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all six parts
@@ -463,7 +463,7 @@ boundary- and corner-panel tests (2026-11-25) the table sums to about 378 minute
 balanced parts still ran 21 to 42 minutes of tests because runner speed varies, so CI runs
 sixteen parts of about 24 minutes by the table, and from 2026-12-02 eighteen parts of 21.7 minutes
 by the table (below) for the source and installed tests. On an EPYC 7763 runner the corner-harmonic
-solves run about 2.3 times slower, so the test jobs' limit was 60 minutes, and since 2026-12-10 it is 90 minutes: the registered MINRES iteration and memory test (`tests/galerkin/test_stokes3d_minres.py`) took 40 minutes on one thread locally, and the installed part that ran it did not finish within 60 minutes on a runner (run 48649842429, part 7). The limit only stops hung runs. A file missing from the table is counted as the
+solves run about 2.3 times slower, so the test jobs' limit was 60 minutes, and since 2026-12-10 it is 90 minutes: the registered MINRES iteration and memory test (`tests/galerkin/test_stokes3d_minres.py`) took 40 minutes on one thread locally, and the installed part that ran it did not finish within 60 minutes on a runner (run 48649842429, part 7). The limit only stops hung runs. A job stopped there can lose its log, so an installed part stops its tests after 75 minutes itself and prints the test each process was in and where it stood. A file missing from the table is counted as the
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
@@ -565,16 +565,16 @@ sharing itself: a new fixture or cache that no entry names under `shares` keeps 
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
 
-**Two processes per part on pull requests.** A runner has four virtual CPUs and most tests use one, so on a
-pull request each source and CAD part runs two pytest processes at once (`.github/actions/source-tests/run.sh`).
-`main`, which runs every heavy test, keeps one process per part. A runner has 16 GB of memory and some files need most of it, so
+**Two processes per part.** A runner has four virtual CPUs and most tests use one, so each source, CAD and
+installed part runs two pytest processes at once (`.github/actions/source-tests/run.sh`,
+`tools/run_installed_tests.py --processes 2`). A runner has 16 GB of memory and some files need most of it, so
 its tests are three shares: the first runs alone, then the other two at the same time. `tools/shards/memory_files.json`
-lists the files that need 3 GB or more, with the peak measured. Files from 7.5 GB run in first shares; the others
+lists the files that need 3 GB or more, with the peak measured. Files from 7 GB run in first shares; the others
 run in second shares, so no two of them ever run at once, also when one pull request changes several of them. A
 listed file that did not change runs only its fast tests and does not need to be alone. The
 assignment is still fixed before any test starts, and every test runs once. Each source part writes the peak of every
 test to `source-tests-memory-of-<share>.jsonl` in its artifact. When a new test needs 3 GB or more, measure its file by itself,
-since a process keeps memory of the tests before, and add the peak to the list:
+since a process keeps memory of the tests before, and add the peak to the list, in your change's own piece of the tables (`memory_files`, `peak_mb`; below):
 
 ```bash
 PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
@@ -600,26 +600,51 @@ session fixture as a test now at least ten times as slow; they are left out as o
 would otherwise move to them one by one. A solve shared through a cache moves by one test per run: run
 the changed files again with `--fast` until no test in them takes 30 seconds.
 
-When a pull request that adds tests has run, add what its run shows to the list and to the weights of new
-files, from a checkout that has those tests, then read the diff and commit it with the next change:
+**A change adds a piece, not lines of the tables.** Changes that each added lines to `durations.json` or `slow_tests.json`
+conflicted every time `main` moved. A change that adds, renames or removes tests writes one file of its own instead,
+`tools/shards/added/<topic>.json`, named after its branch, with the entries it needs of any table:
+
+```json
+{"durations": {"seconds": {"tests/x/test_new.py": 40.0}},
+ "slow_tests": {"tests": {"tests/x/test_new.py::test_long": 90.0},
+                "other_tests_seconds": {"tests/x/test_new.py": 5.0},
+                "removed": {"tests": ["tests/x/test_new.py::test_old_name"]}}}
+```
+
+The parts read the tables with all pieces: a piece goes before the table, and of two pieces the larger time or memory
+counts. Two pieces that say otherwise how to split one file, an unknown key or a value that is no time stop the run with the name of
+the piece; an entry of a test file that is gone is ignored. When a pull request that adds tests has run, write what its run shows to the piece, from a checkout that has
+those tests, then read it and commit it:
 
 ```bash
-python tools/shards/refresh_from_runs.py <run id>
+python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```
+
+Without `--piece` the script moves all pieces into the tables and writes there. That is maintenance, in a commit of its
+own on the newest `main`, whose message says which runs the numbers came from.
 
 A test that shares a module or session fixture or a cache with a listed test, but still runs on pull requests,
 does that work itself there: a new one that was alone in this solved its file's columns again and took 198 s.
 `slow_tests.json` therefore records these tests with their times (`left_sharing_work`), and
 `tools/tests/test_slow_list_sharing.py`, among the repository's rules, fails when one is missing. Run the same
-command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
+command without a run id, `python tools/shards/refresh_from_runs.py --piece <topic>`: a test that would do the shared work
 alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
 
+The parts stay even only while the times are right. From time to time, or when one part of a pull request runs much
+longer than the others, set them from the newest runs, five or more because the runners' processors differ:
+
+```bash
+python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
+```
+
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
-give its time in `tests` and the reason in `listed_below_the_limit`. Rebuilding the list keeps these entries.
+give its time in `tests` and the reason in `listed_below_the_limit` of the piece. Rebuilding the list keeps these entries.
 
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
-every pull request, however slow it is.
+every pull request, however slow it is; a part that ran such a test names it in the run's summary, with the
+command to run after that run ends. This does not fail the check. The pull request that brings the test is told too: list it
+before merging, or every other pull request runs it from then on.
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
 of main runs 47311713729 and 47315648180. Of the 680 files in the latter source run, 64 had
@@ -1632,7 +1657,8 @@ so the main validation queue is unchanged. `validate.yml` still builds the worke
 and runs the CAD cases on Ubuntu only. Both workflows also build and run the worker's Rust unit tests
 (`build.py --test`) right after the worker; in `validate.yml` only when the worker is rebuilt, since the
 cache key covers the same sources. A rebuild there reuses the pinned SolidCraft checkout with its build from a second
-cache, keyed by `tools/studio_cad/build.py`, so it compiles only the worker's own sources unless that file changed.
+cache, keyed by the cargo command that `tools/studio_cad/build.py` runs (revision, lockfile, flags, toolchain), so it
+compiles only the worker's own sources unless that command changed.
 
 ## Reading results
 
@@ -1681,7 +1707,11 @@ differ for the same commit, pins and seeds, even with one thread.
   AVX-512 AMD runners (Zen 4/5) even under a forced kernel, which crashes the
   Haswell kernel
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
-  Remove it once the pinned numpy bundles a fixed OpenBLAS
+  On a pull request the Haswell job then runs about four minutes of fast tests more, chosen by
+  `tools/shards/kernel_tests.py`: the changed test files, then the files named after a changed
+  module or importing it, the quickest first. In eight runs of 2026-12-23, 26 % of the test jobs
+  got the Haswell kernel and the others SkylakeX, so which of the two a test meets is chance.
+  Remove the L2 setting once the pinned numpy bundles a fixed OpenBLAS
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). To reproduce locally:
 
   ```bash

@@ -73,7 +73,8 @@ layer.summary()["relative_species_balance"]
   `reference_concentration`. 화학종을 키로 씁니다. Nernst–Planck에서는 Σ z ν가 `electrons`와 같아야 합니다.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: 모든 화학종. Nernst–Planck에서는
   1e-12까지 전기적으로 중성이어야 합니다.
-- `prescribed_concentration`(지지 전해질 모드만)과 `inward_species_flux`.
+- `prescribed_concentration`(지지 전해질 모드만)과 `inward_species_flux`. 이름들이 함께 갖는 메시 변에서 한 화학종은 농도 하나만 받고, 농도가
+  지정된 곳에서는 유속을 받지 않습니다.
 - `initial_concentration: {species: c}`: 과도 해석에서 필수. 없으면 엔진은 첫 bulk 경계의 값에서 시작하는데,
   그것은 키 순서에 달려 있습니다.
 - `porous_media: {region: {porosity, effective_transport_factor}}`: 반응 없는 다공성 영역(분리막).

@@ -998,13 +998,16 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
-    # W-LOW-MACH-HEAT-BALANCE of galerkin.low_mach_buoyant_flow (an energy balance above 1e-3 on a coarse mesh): 187
-    # and 100 until then.
-    # W-LOW-MACH-GAS-DENSITY of the same (an ideal-gas density outside 0.01 to 100 kg/m^3): 188 and 101 until then.
-    assert len(codes) == 189
+    # I-LAYER-CLIPPED (a 3d component of one layers feature whose domain cuts a layer or leaves it out): 145 and 28
+    # until then.
+    # W-WAVELENGTH-MESH of em.driven3d (elements too long for the wavelength): 188 and 100 until then.
+    # W-LOW-MACH-HEAT-BALANCE of galerkin.low_mach_buoyant_flow (an energy balance above 1e-3 on a coarse mesh): 189
+    # and 101 until then.
+    # W-LOW-MACH-GAS-DENSITY of the same (an ideal-gas density outside 0.01 to 100 kg/m^3): 190 and 102 until then.
+    assert len(codes) == 191
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 102
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 103
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

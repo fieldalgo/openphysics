@@ -19,7 +19,8 @@ record) is evaluated at a temperature by ``physmat``'s table rule and is refused
 extrapolated or clamped.
 
 Scope: one ``3d`` component holding exactly one ``layers`` feature whose layers are slabs (each names a
-``material``); the footprint is the component's domain rectangle. Footprint layers, other features, ``2d``
+``material``); the footprint is the component's domain rectangle, and the
+layers are clipped to its height as the mesh is. Footprint layers, other features, ``2d``
 components and void layers are refused (``E-CONTRACT``). Refusals are ``StackError`` (a ``CodedError``: ``code``,
 ``path``): ``E-KEY-UNKNOWN`` (layer or property name), ``E-PROPERTY-MISSING``, ``E-KEY-MISSING`` (a table read
 without a temperature), ``E-DOMAIN`` (a temperature outside a table, NaN or not above 0 K),
@@ -239,8 +240,11 @@ def read_stack(document, component: str | None = None) -> Stack:
                          f"(found {', '.join(f.type for f in comp.features) or 'none'})",
                          path=f"{where}.features", code="E-CONTRACT")
     feature = comp.features[0]
-    z = feature.data["z0"]
-    layers = []
+    from .geometry_document import clipped_layers
+    kept, below, above = clipped_layers(comp)
+    if below or above:
+        raise StackError(f"component {component!r}: its background fills height that the layers leave; the stack reads "
+                         "the layers alone: end the domain where they end", path=f"{where}.domain", code="E-CONTRACT")
     for i, lay in enumerate(feature.data["layers"]):
         lp = f"{where}.features[0].layers[{i}]"
         if "footprint" in lay:
@@ -249,9 +253,7 @@ def read_stack(document, component: str | None = None) -> Stack:
         if lay.get("material") is None:
             raise StackError(f"layer {lay['name']!r} is void; the stack reads layers of a material",
                              path=f"{lp}.material", code="E-CONTRACT")
-        z1 = z + lay["thickness"]
-        layers.append(StackLayer(lay["name"], lay["material"], _metres(z), _metres(z1), _metres(lay["thickness"])))
-        z = z1
+    layers = [StackLayer(lay["name"], lay["material"], _metres(a), _metres(b), _metres(b - a)) for a, b, lay in kept]
     d = comp.domain
     footprint = ((_metres(d["xmin"]), _metres(d["xmax"])), (_metres(d["ymin"]), _metres(d["ymax"])))
     return Stack(doc, component, tuple(layers), footprint)

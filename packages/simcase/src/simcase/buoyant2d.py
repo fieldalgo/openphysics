@@ -401,6 +401,8 @@ class Prepared:
     corner_points_taken_from: dict
     split: int
     mesh_seconds: float
+    #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
+    requested_flow: dict = field(default_factory=dict)
 
     @property
     def heat_kwargs(self):
@@ -446,7 +448,7 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
     # the interface first, so it keeps the points it shares; the engine adds the interface wall itself
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
     prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
-    prescribed, taken, _flow = flow2d.boundary_values(fluid_mesh, prescribed)
+    prescribed, taken, requested = flow2d.boundary_values(fluid_mesh, prescribed)
     prescribed.pop(INTERFACE, None)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
@@ -473,7 +475,8 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
               **heat, "stabilization": p.get("stabilization", "supg"),
               "continuation_steps": int(p.get("load_step_count", LOAD_STEPS)),
               "newton_iterations": int(p.get("iteration_limit", ITERATIONS))}
-    return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds)
+    return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds,
+                    requested)
 
 
 def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
@@ -609,11 +612,18 @@ def inflow_advice(entering):
             "flow so that the fluid leaves there")
 
 
+def document_failure(text):
+    """The engine's failure without its advice, which names what a document does not take, and in the document's names."""
+    from galerkin.buoyant_flow import ADVICE
+    return text.replace(ADVICE, "").replace("continuation_steps", "load_step_count")
+
+
 def continuation_refusal(exc, path, prep=None):
     at = f"{path}.load_step_count"
     advice = inflow_advice(inflow_without_temperature(prep, getattr(exc, "last", None))) if prep is not None else ""
     error = ContinuationStoppedError(
-        f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {exc}. In the document: "
+        f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {document_failure(str(exc))}. "
+        "In the document: "
         + (advice if advice else "raise load_step_count or iteration_limit, or the flow may have no steady laminar "
            "solution here"),
         path=at, code="E-CONTINUATION-STOPPED")
@@ -721,6 +731,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not reference_temperature nor a "
                                     "value you chose"))
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(), f"{path}.flow")
         imbalance = float(engine.relative_energy_balance)
         if imbalance > ENERGY_BALANCE_LIMIT:
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
@@ -905,6 +916,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                                   for t, v in flows.items()}
         out["volumetric_flow_rate_per_depth"] = {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                  for t, v in flows.items()}
+        out["prescribed_flow"] = flow2d.flow_rate_values(self.prescribed_flow(flows))
         balance = self.energy_balance(self.boundary_flows())
         out["energy_balance"] = {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
                                  "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),

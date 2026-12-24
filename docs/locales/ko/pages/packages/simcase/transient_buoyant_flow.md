@@ -108,6 +108,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `W-HEAT-DEFECT` | 엔진의 `heat balance` 경고: 어떤 걸음에서 경계를 지나 저장된 열이 가장 큰 열 항의 1e-3보다 많이 어긋남(발산 열 결손 −∫ρc T div u와 Newton 잔차) | `study.time` |
 | `W-NEWTON-RESIDUAL` | 엔진의 `Newton's residual` 경고: 자유 온도 행이 가장 큰 열 항의 1e-3보다 많이 남김 | `study.time` |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고; 내용은 메시지에 있고 실행은 성공함 | `physics.<n>` |
+| `W-PRESCRIBED-FLOW` | 첫 시각 뒤의 마지막 출력 시각에서, 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 벽이나 고체 옆 입구의 요소가 너무 적기 때문([정상 종류와 같음](buoyant_flow.md#진단과-오류)) | `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
 | `I-LIBRARY-TEMPERATURE` | 정상 상태 종류와 같음(라이브러리 고체의 밀도와 비열에도) | `materials.<m>` |
 | `I-UNUSED-PROPERTY` | 고체의 재료가 열용량을 가져오지 않는 키를 줌(`volumetric_heat_capacity` 옆의 `mass_density`, 또는 `quasi_static_solids`에 있는 고체의 `mass_density`) | `materials.<m>` |
@@ -136,7 +137,8 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 - `last_instant`: 마지막 저장 시각에서 정상 상태 종류의 요약: 시각, `maximum_speed`, `temperature_by_region`,
   `inward_heat_rate_per_depth`, 배치 규칙을 따르는 `nusselt_number_by_part`와 `nusselt_number_note`(실행이 정상
   상태가 아닌 동안에는 뜨거운 벽이 받는 열과 차가운 벽이 내놓는 열이 달라 이 수는 빠짐),
-  `outward_enthalpy_flow_per_depth`, `volumetric_flow_rate_per_depth`;
+  `outward_enthalpy_flow_per_depth`, `volumetric_flow_rate_per_depth`, 첫 시각 뒤에는 `prescribed_flow`(입구마다 유량의 `requested`와
+  `actual`);
 - 유체 영역마다 걸음 중 가장 큰 `rayleigh_number`; `fluid_parts`, `material_values`, `pressure_note`;
 - `time_step`, `step_count`, `steps_computed`, `saved_times`, `largest_relative_heat_defect`(값, 걸음, 시각),
   `run_estimate`, `complete`, 부분 결과에는 `stopped_at_step`;

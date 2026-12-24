@@ -36,6 +36,7 @@ from scipy.spatial import cKDTree
 from . import _electrostatics_p2 as _p2
 from . import _transient_flow as _flow
 from ._buoyant_flow_common import CoupledSystem, flow_warnings, refuse_two_conditions, vector2
+from ._buoyant_flow_stop import SETTLED, Settled
 from ._conjugate_heat_common import exterior_mask, local_edges, source_values, tag_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STALL_RATIO, STOP_NOISE, STOP_ROUNDING, rounding_stop
@@ -54,6 +55,12 @@ NEWTON_STEPS = _flow.NEWTON_STEPS   # Newton solves per time step, at most (at l
 #: one still falls clearly (by more than STALL_RATIO per solve): the floor does not end a falling step for want of
 #: solves. A step still falling then is not at rounding and is refused as unconverged
 ROUNDING_EXTRA_STEPS = 5
+#: what two warnings advise a Python caller (simcase.transient_buoyant2d replaces them: a document takes neither
+#: newton_tolerance nor an initial velocity)
+JUMP_ADVICE = ("Restart at the jump: end the run at its instant and start a new run there from the last level "
+               "(initial_temperature=result.temperature[-1], initial_velocity=result.velocity[-1]: one level, so "
+               "backward Euler, then BDF2)")
+DEFECT_ADVICE = "refine the mesh for the first, lower newton_tolerance for the second"
 MATCH = 1e-12                     # equal temperatures of a dof named by two tags, relative
 CONTINUE = 1e-12                  # a continued run's first instant and step against the earlier run's, relative to dt
 HEAT_DEFECT = 1e-3                # relative_heat_defect above this at some step: warned
@@ -1042,22 +1049,33 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
     or without it first; the iterates are the same either way."""
     norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
     history, own = [norm], [system.own_norm]     # own: the residuals in the rows' own scale (no rounding floor)
+    # the velocity and the temperature too; a looser newton_tolerance than the default loosens this alike
+    settled = Settled(system, max(SETTLED, SETTLED / TOLERANCE * tolerance))
+    met = None                                   # the residual's test, where the state judged last meets it
 
     def stop():
         """rounding_stop after a solve: the floor accepts a stalled iteration at the rounding of its terms only (the
         floor's test, and the residual within STOP_NOISE eps of its terms), never a falling one."""
         own.append(system.own_norm)
         at_rounding = norm <= tolerance and system.rounding_multiple <= STOP_NOISE
-        done = rounding_stop(own, tolerance, at_rounding)
-        if done == STOP_ROUNDING:                 # the largest over the steps, for the resolution warning
+        return rounding_stop(own, tolerance, at_rounding)
+
+    def finished():
+        """Whether the state ends the step: its residual's test is met and its velocity and temperature are settled."""
+        return met is not None and settled(lu, vector, (u, pressure, temperature, len(history), met))
+
+    def end(u, pressure, temperature):
+        if met == STOP_ROUNDING:                  # the largest over the steps, for the resolution warning
             system.stop_rounding_multiple = max(getattr(system, "stop_rounding_multiple", 0.0),
                                                 system.rounding_multiple)
-        return done
+        return u, pressure, temperature, history, met
 
     def more():
         """Whether another solve is taken: up to NEWTON_STEPS, then up to ROUNDING_EXTRA_STEPS more while the floored
         residual is at the tolerance and the own-scale one still falls clearly (no solve left is no rounding stop)."""
         solves = len(history) - 1
+        if settled.idle:
+            return False
         return solves < NEWTON_STEPS or (solves < NEWTON_STEPS + ROUNDING_EXTRA_STEPS and norm <= tolerance
                                          and own[-1] <= STALL_RATIO * own[-2])
     while more():
@@ -1073,16 +1091,25 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
         if len(history) < expected:
             norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
             history.append(norm)
-            done = stop()
-            if done is not None:
-                return u, pressure, temperature, history, done
+            met = stop()
+            if finished():
+                return end(u, pressure, temperature)
             continue
         norm, vector = system.residual(u, pressure, 0.0, temperature, 1.0)
         history.append(norm)
-        done = stop()
-        if done is not None:
-            return u, pressure, temperature, history, done
+        met = stop()
+        if finished():
+            return end(u, pressure, temperature)
         norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
+    if settled.usable:                           # the best state that met the residual's test (later solves dropped)
+        u, pressure, temperature, count, met = settled.best
+        norm, vector = system.residual(u, pressure, 0.0, temperature, 1.0)
+        del history[count:]
+        return end(u, pressure, temperature)
+    if settled.best is not None:
+        raise TransientBuoyantFlowConvergenceError(
+            f"time step {step} (t = {tn:.6g} s): {settled.shortfall} after {len(history) - 1} solve(s); a smaller time "
+            "step may help", step, time=tn, history=history)
     raise TransientBuoyantFlowConvergenceError(
         f"time step {step} (t = {tn:.6g} s): Newton did not reach the normalized residual {tolerance:g} in "
         f"{len(history) - 1} solve(s) (residuals {', '.join(f'{r:.3e}' for r in history)}); "
@@ -1109,9 +1136,7 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
                        for reached, where, size in jumps[:3]) + (f" and {len(jumps) - 3} more" if len(jumps) > 3 else "")
         warnings.append(
             f"time-dependent inputs jump: {at}. BDF2 across a discontinuity of the prescribed values or loads is first "
-            "order in time from there on (the error halves, not quarters, with dt). Restart at the jump: end the run "
-            "at its instant and start a new run there from the last level (initial_temperature=result.temperature[-1], "
-            "initial_velocity=result.velocity[-1]: one level, so backward Euler, then BDF2)")
+            "order in time from there on (the error halves, not quarters, with dt). " + JUMP_ADVICE)
     worst = int(np.argmax(series["heat_defect_warned"])) if series["heat_defect_warned"] else 0
     if series["heat_defect_warned"] and series["heat_defect_warned"][worst] > HEAT_DEFECT:
         warnings.append(
@@ -1119,7 +1144,7 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
             f"and stored misses {series['heat_defect'][worst]:.3g} of the largest heat term (above {HEAT_DEFECT:g}): "
             f"the divergence defect -int rho_c T div u is {series['defect'][worst]:.3e} W/m and the free temperature "
             f"rows' residual {series['residual'][worst]:.3e} W/m. relative_energy_balance holds both and closes "
-            "anyway; refine the mesh for the first, lower newton_tolerance for the second")
+            "anyway; " + DEFECT_ADVICE)
     worst = int(np.argmax(series["free_gross_warned"])) if series["free_gross_warned"] else 0
     if series["free_gross_warned"] and series["free_gross_warned"][worst] > HEAT_DEFECT:
         warnings.append(
