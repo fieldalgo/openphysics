@@ -76,7 +76,7 @@
 
 ## 움직이는 골격
 
-기본으로 흡음재의 골격은 멈춰 있고, 재료에 `frame_mass_density`가 있으면 공기와 함께 떠다닙니다. 평면 [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) 문서에서는 골격에 강성도 줄 수 있습니다. 그러면 골격이 공진하고, 진동하는 벽을 따라가고, 필름을 떠받칩니다
+기본으로 흡음재의 골격은 멈춰 있고, 재료에 `frame_mass_density`가 있으면 공기와 함께 떠다닙니다. 평면과 축대칭 [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) 문서에서는 골격에 강성도 줄 수 있습니다. 그러면 골격이 공진하고, 진동하는 벽을 따라가고, 필름을 떠받칩니다
 ([언제 중요한가](../galerkin/porous_acoustics.md#골격이-중요할-때), [모델](../galerkin/moving_frame.md)). [`bonded_film_absorber.json`](../../../../../../examples/simcase/bonded_film_absorber.json)은 표면에 필름을 붙인 단단한 폼 50 mm입니다.
 
 ```json
@@ -103,7 +103,7 @@
 
 - `moving`에는 `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `frame_youngs_modulus`가 1 kPa–10 MPa를 벗어나면 `W-MAGNITUDE`가 나옵니다. 다공성 재료의 `youngs_modulus`는 거절합니다.
 - 결과에 `porous_dissipation_per_depth`의 일부인 `frame_dissipation_per_depth`와, 저장 필드의 `frame_displacement`(움직이는 골격이 없는 곳은 nan)가 더해집니다.
-- 축대칭과 3D 문서는 `moving`을 거부하고, 움직이는 골격 위의 판과 스크린도 거부합니다.
+- 축대칭 문서에서 축은 `frame_mounting`에 적지 않습니다. 3D 문서는 `moving`을 거부하고, 움직이는 골격 위의 판과 스크린도 거부합니다.
 
 ## 경고와 거절
 

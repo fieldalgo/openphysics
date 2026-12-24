@@ -835,6 +835,7 @@
     "tests/refsol/test_transient_heat_robin_reference.py": 0.9,
     "tests/refsol/test_view_factors_2d.py": 22.9,
     "tests/refsol/test_wall_loss_reference.py": 0.0,
+    "tests/galerkin/test_moving_frame_round.py": 8.0,
     "tests/simcase/test_acoustic_bands.py": 7.0,
     "tests/simcase/test_studio_acoustic_bands.py": 10.0,
     "tests/simcase/test_acoustic_screens.py": 8.0,

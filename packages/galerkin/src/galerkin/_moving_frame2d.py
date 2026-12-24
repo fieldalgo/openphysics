@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The moving frame of a porous absorber in the planar boundary-layer solve: Biot's equations in the frame's displacement u and the
+"""The moving frame of a porous absorber in the boundary-layer solve, planar (x, y) or axisymmetric (r, z): Biot's equations in the frame's displacement u and the
 pore pressure p (Atalla, Panneton and Debergue, J. Acoust. Soc. Am. 104, 1444, 1998).
 
 exp(-i omega t); S(u) the frame's stress in vacuum, rho and K the fluid of the same pores in a frame at rest:
@@ -10,11 +10,17 @@ exp(-i omega t); S(u) the frame's stress in vacuum, rho and K the fluid of the s
 W the total displacement (1 - phi) u + phi U. The weak form, int S(u):eps(v) - omega^2 r u.v - g (grad p.v + u.grad q) +
 grad p.grad q / (omega^2 rho) - p q / K, is symmetric, and its natural conditions are S n = 0 and W.n continuous: a face towards
 gas, another porous region or a pressure needs nothing. Here it is multiplied by rho0 omega^2, as ``_thermoviscous2d.solve_layer``
-writes the pressure, whose own blocks already hold rho and K. Package-private."""
+writes the pressure, whose own blocks already hold rho and K. In (r, z) the weights hold 2 pi r, the strain has the hoop part u_r / r,
+and u_r = 0 on the axis. Package-private."""
 import numpy as np
 import scipy.sparse as sp
 
-from ._thermoviscous2d import TRACE, assemble, energy, volume, work
+from ._thermoviscous2d import TRACE, assemble, energy, hoop_mass, volume, work
+
+
+def hoop(b, cells, grad, w, phi, points):
+    """(int phi_i phi_j / r^2, int phi_i d_d phi_j / r) over ``cells`` of an axisymmetric mesh, the parts of the strain u_r / r."""
+    return hoop_mass(b)[cells], np.einsum("tq,qi,tqjd->tdij", w / points[cells][..., 0], phi, grad, optimize=True)
 
 
 class Frames:
@@ -32,16 +38,25 @@ class Frames:
         self.number[self.dofs] = np.arange(len(self.dofs))
         self.size = m = len(self.dofs)
         local, w2 = local.reshape(-1, 6), gas.omega ** 2
-        grad, w, phi, _psi, _points = volume(b)
+        grad, w, phi, _psi, points = volume(b)
         grad, w = grad[t], w[t]
         mass = np.einsum("tq,qi,qj->tij", w, phi, phi, optimize=True)
         full = np.einsum("tq,tqic,tqjd->tcdij", w, grad, grad, optimize=True)     # int d_c phi_i d_d phi_j
         trace = full[:, 0, 0] + full[:, 1, 1]
 
+        around = hoop(b, t, grad, w, phi, points) if b.axisymmetric else None
+
         def stress(lam, n):
             """int S(u):eps(v) with Lame's constants per triangle."""
-            return sp.bmat([[assemble(local, local, n[:, None, None] * (np.swapaxes(full[:, c, d], 1, 2) + (trace if c == d else 0.0))
-                                       + lam[:, None, None] * full[:, c, d], (m, m)) for d in (0, 1)] for c in (0, 1)], format="csr")
+            lam, n = lam[:, None, None], n[:, None, None]
+            parts = [[n * (np.swapaxes(full[:, c, d], 1, 2) + (trace if c == d else 0.0)) + lam * full[:, c, d] for d in (0, 1)] for c in (0, 1)]
+            if around is not None:                                       # eps = u_r / r around the axis, and its share of div u
+                squared, mixed = around
+                parts[0][0] = parts[0][0] + (lam + 2 * n) * squared
+                for d in (0, 1):
+                    parts[0][d] = parts[0][d] + lam * mixed[:, d]
+                    parts[d][0] = parts[d][0] + lam * np.swapaxes(mixed[:, d], 1, 2)
+            return sp.bmat([[assemble(local, local, parts[c][d], (m, m)) for d in (0, 1)] for c in (0, 1)], format="csr")
 
         def moved(value):
             """int value u.v."""
@@ -63,6 +78,8 @@ class Frames:
             self.own, self.coupling = self.own - w2 * density * skin, self.coupling - pull
             self.stiffness += w2 * density * skin.diagonal()
         self.held, self.value = np.zeros(2 * m, dtype=bool), np.zeros(2 * m, dtype=complex)
+        if b.axisymmetric:
+            self.held[:m] = b.on_axis[self.dofs]                         # u_r = 0 there
         for index, shift, slides in held:
             self._hold(index, shift, slides)
 

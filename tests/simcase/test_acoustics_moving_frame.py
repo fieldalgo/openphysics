@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``"frame": "moving"``, ``frame_mounting`` and ``bonded_sheets`` in planar ``acoustics.thermoviscous2d`` documents: the gates D1, D5 to
+"""``"frame": "moving"``, ``frame_mounting`` and ``bonded_sheets`` in ``acoustics.thermoviscous2d`` documents: the gates D1, D5 to
 D11 and D13 registered before the code was written. Reference: Biot's displacement form (tests/_support/moving_frame_reference.py)."""
 import json
 from pathlib import Path
@@ -129,6 +129,46 @@ def test_d13_a_corner_that_is_glued_or_slides():
     assert np.linalg.norm(a - b) > 1e-3 * np.linalg.norm(a)
 
 
+# ---- A8 round tubes ---------------------------------------------------------------------------------------------
+
+def tube(changes=None):
+    """The foam with its film at the end of a tube of 20 mm radius, the axis along z."""
+    return edited(film(), {"geometry.components.tube.dimension": "axisymmetric", "geometry.components.tube.depth": None,
+                           "geometry.components.tube.domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 100},
+                           "geometry.components.tube.features.0": {"name": "lining", "type": "rect", "x": 0, "y": 50, "w": 20, "h": 50, "material": "foam"},
+                           f"{SOUND}.prescribed_acoustic_pressure": {"bottom": "1 Pa"}, f"{SOUND}.slip_walls": ["right", "top"], f"{SOUND}.absorption": {"at": "bottom"},
+                           MOUNT: {"top": "bonded", "right": "sliding"}, **(changes or {})})
+
+
+@pytest.mark.parametrize("sheet", [None, 0.5])
+def test_a8_a_round_tube_against_the_closed_form_and_the_engine(sheet):
+    tree = tube() if sheet else tube({SHEET: None})
+    result = solve(tree)
+    mesh = kind.thermoviscous2d_mesh(Document.from_dict(tree))[0]
+    clean = Mesh(mesh.nodes, mesh.triangles, {}, {**mesh.boundary_edges, **(mesh.selection_edges or {})}, mesh.regions, mesh.region_names)
+    assert result.field_specs()["frame_displacement"]["components"] == ["r", "z"]
+    for j, row in enumerate(result.summary()["frequencies"]):
+        f = row["frequency"]["value"]
+        assert row["sound_absorption_coefficient"]["value"] == pytest.approx(closed(f, sheet), abs=1e-3)
+        direct = solve_boundary_layer_acoustics(clean, **{**AIR.arguments(True), "frequency": f}, coordinate_system="axisymmetric",
+                                                prescribed_acoustic_pressure={"bottom": 1.0}, slip_walls=("right", "top"), porous_regions={"lining": MOVING},
+                                                bonded_walls=("top",), sliding_walls=("right",), surface_mass_density=sheet and {"face": sheet})
+        assert direct.acoustic_pressure.tobytes() == result.acoustic_pressure[j].tobytes()
+        assert direct.frame_displacement.tobytes() == result.arrays()["frame_displacement"][j].tobytes()
+        assert row["frame_dissipation"] == {"value": direct.frame_dissipation, "unit": "W"} and "frame_dissipation_per_depth" not in row
+
+
+def test_a8_a_plug_glued_to_its_tube_and_the_axis():
+    glued, sliding = (solve(tube({SHEET: None, f"{MOUNT}.right": how})).summary()["frequencies"][1]["sound_absorption_coefficient"]["value"] for how in ("bonded", "sliding"))
+    assert abs(glued - sliding) > 0.05
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(tube({f"{MOUNT}.axis": "sliding"})).validate()
+    assert caught.value.path == f"{MOUNT}.axis" and "axis" in str(caught.value)
+    with pytest.raises(DocumentError, match="'right'") as caught:                       # the axis is not among the walls that are missing
+        Document.from_dict(tube({MOUNT: {"top": "bonded"}})).validate()
+    assert caught.value.path == MOUNT and "axis" not in str(caught.value)
+
+
 # ---- D6 rigid and limp written out -------------------------------------------------------------------------------
 
 def test_d6_the_frames_that_were_there():
@@ -175,8 +215,6 @@ def test_d9_units():
     ({SHEET: None, f"{SOUND}.acoustic_screens": {"face": {"surface_mass_density": "0.5 kg/m^2"}}}, "E-CONTRACT", f"{SOUND}.acoustic_screens.face", "goes into bonded_sheets"),
     ({f"{SOUND}.wall_model": "resolved"}, "E-CONTRACT", f"{SOUND}.porous_regions", "boundary_layer"),
     ({f"{SOUND}.slip_walls": ["bottom", "top"], f"{SOUND}.specific_acoustic_impedance": {"right": "400 Pa s/m"}}, "E-CONTRACT", f"{MOUNT}.right", "the frame is free"),
-    ({"geometry.components.tube.dimension": "axisymmetric", "geometry.components.tube.depth": None, f"{SOUND}.prescribed_acoustic_pressure": {"bottom": "1 Pa"},
-      f"{SOUND}.slip_walls": ["top", "right"], f"{SOUND}.absorption": None}, "E-CONTRACT", f"{LINING}.frame", "planar"),
 ])
 def test_d10_refusals(changes, code, path, text):
     with pytest.raises(DocumentError) as caught:
