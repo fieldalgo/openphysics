@@ -701,28 +701,71 @@ def _check_short_end_time(doc, p, path, g, R, states, end):
 
 #: the share of the density that may still change in one transit at the end of a single (steady) study
 STEADY_LIMIT = 0.03
+#: the RMS Mach number up to which the gas is at rest, its speed rounding: it crosses the domain in no time worth the name
+AT_REST = 1e-6
 
 
-def _check_steady(doc, path, solved, mesh):
-    """``W-NOT-STEADY`` in a single study: the largest d(rho)/dt of the last eighth of the steps, over one transit of the domain's
-    length at the last speed, against the last density (area-weighted RMS each)."""
-    if doc.si["study"].get("type") == "transient":
-        return
+def wall_changes(solved, walls, window, mesh) -> dict:
+    """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]) at the end, each with its value a
+    ``window`` (s) before and its range since, and the wall's length (m)}, for the ``walls``."""
+    last = np.flatnonzero(solved.step_time >= solved.step_time[-1] - window)
+    out = {}
+    for j, tag in enumerate(solved.boundary_tags):
+        if tag in walls:
+            length = float(np.linalg.norm(np.diff(mesh.nodes[mesh.boundary_edges[tag]], axis=1)[:, 0], axis=1).sum())
+            pressure, force = solved.boundary_pressure_integral_per_depth[last, j] / length, solved.boundary_force_per_depth[last, j]
+            out[tag] = {"pressure": float(pressure[-1]), "pressure_before": float(pressure[0]), "pressure_range": float(np.ptp(pressure)),
+                        "force": force[-1].tolist(), "force_before": force[0].tolist(), "force_range": np.ptp(force, axis=0).tolist(),
+                        "length": length}
+    return out
+
+
+def percent(share) -> str:
+    """``share`` in percent, two digits below 100 and whole numbers above."""
+    return f"{100 * share:.0f}" if 100 * share >= 99.5 else f"{100 * share:.2g}"
+
+
+def _still_moving(changes, window) -> str:
+    """The wall whose pressure or force changed the most over the ``window``, in words with numbers. The force's change counts against
+    the pressure times the wall's length: the force itself can cancel to nothing, as on two facing walls of one name."""
+    def share(c):
+        return max(c["pressure_range"], max(c["force_range"]) / c["length"]) / abs(c["pressure"])
+    changes = {t: c for t, c in changes.items() if c["pressure"]}
+    if not changes:
+        return ""
+    tag = max(changes, key=lambda t: share(changes[t]))
+    c = changes[tag]
+    parts = [f"the mean pressure on wall {tag!r} went from {c['pressure_before']:.4g} to {c['pressure']:.4g} Pa"]
+    size = math.hypot(*c["force"])
+    for axis in (0, 1):
+        if abs(c["force"][axis]) > 0.01 * size:
+            parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {'xy'[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} N per metre of depth")
+    return (f" In the last {window:.3g} s {', '.join(parts[:-1])}{' and ' if len(parts) > 1 else ''}{parts[-1]} (a range of up to "
+            f"{percent(share(c))} % of the pressure, or of the pressure times the wall's length); what is left to change can be several times that.")
+
+
+def _still_changing(doc, path, solved, mesh) -> str:
+    """What the inside of a single study says of its steadiness, "" when it is steady: the largest d(rho)/dt of the last eighth of the
+    steps, over one transit of the domain's length at the last speed, against the last density (area-weighted RMS each). The measures
+    of ``CompressibleRunResult.steady_state`` see the boundaries only."""
     residual = np.asarray(solved.density_residual, dtype=float)
     area = np.asarray(mesh.areas(), dtype=float)
     rms = lambda values: math.sqrt(float(np.sum(area * values)) / float(np.sum(area)))     # noqa: E731
     speed, density = rms(np.sum(np.asarray(solved.velocity[-1]) ** 2, axis=1)), rms(np.asarray(solved.density[-1]) ** 2)
-    if not len(residual) or not speed > 0:
-        return
+    if not len(residual) or not rms(np.asarray(solved.mach_number[-1]) ** 2) > AT_REST:
+        return ""
     transit = _domain_length(doc) / speed
     share = float(residual[-max(1, len(residual) // 8):].max()) * transit / density
-    if share > STEADY_LIMIT:
-        end = float(solved.time[-1])
-        _note(doc, "W-NOT-STEADY", f"{path}.end_time",
-              f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {100 * share:.2g} % while the "
-              f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one and its velocity and pressure "
-              f"can be off by as much or several times more. Give a longer end_time and compare; {2 * max(end, 4 * transit):.2g} s is often enough. A flow that sheds "
-              "vortices or oscillates never becomes steady: use a transient study", run_time=True)
+    if not share > STEADY_LIMIT:
+        return ""
+    end = float(solved.time[-1])
+    entry = doc.si["physics"][path.split(".")[1]]
+    window = min(transit, end / 2)
+    moving = _still_moving(wall_changes(solved, entry.get("slip_wall") or (), window, mesh), window)
+    return (f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {percent(share)} % while the "
+            f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one."
+            f"{moving} Give a longer end_time and compare; {2 * max(end, 4 * transit):.2g} s is often enough. A flow that sheds "
+            "vortices or oscillates never becomes steady: use a transient study")
 
 
 def _star_pressure(left, right, g):
@@ -1107,7 +1150,6 @@ def run(doc, verbose=True):
                                                         "subsonic_outflow", tag),
               f"the engine at the end of the run: {text}; the shock's place is then not the physical one",
               run_time=True)
-    _check_steady(doc, path, solved, mesh)
     steady = doc.si["study"].get("type") != "transient"
     last = misuse_in_last_tenth(solved) if steady else misuse_in_last_interval(solved)
     result = CompressibleRunResult(doc, mesh, region_materials, kwargs, solved, cost,
@@ -1135,8 +1177,12 @@ def run(doc, verbose=True):
                       run_time=True)
     if steady:
         m = result.steady_state()
-        if m["settled"] is not True:
-            _note(doc, "W-NOT-STEADY", f"{path}.end_time", m["words"], run_time=True)
+        words = [] if m["settled"] is True else [m["words"]]
+        inside = _still_changing(doc, path, solved, mesh)
+        if inside:
+            words.append(inside if words else f"the boundaries have settled, but {inside}")
+        if words:
+            _note(doc, "W-NOT-STEADY", f"{path}.end_time", ". ".join(w[0].upper() + w[1:] if k else w for k, w in enumerate(words)), run_time=True)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
