@@ -42,7 +42,7 @@ def _fields(cls):
 @pytest.mark.parametrize("cls", (*RESULTS, SteadyElectric3DResult))
 def test_fields_are_registry_or_structural_names_and_units_are_canonical(cls, rules):
     registry_fields = []
-    for name in _fields(cls):
+    for name in (f for f in _fields(cls) if not f.startswith("_")):              # private: SteadyElectric3DResult._solver_path
         structural = api_scan.structural_entry(name, cls.__module__, rules)
         quantity = rules.registry.get(name)
         assert structural is not None or quantity is not None, f"{cls.__name__}.{name}"

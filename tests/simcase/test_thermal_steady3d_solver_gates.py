@@ -124,7 +124,7 @@ def observed(mesh, keywords):
     patch = pytest.MonkeyPatch()
     iterate, direct = spd.iterate_dirichlet, thermal3d._solve_dirichlet
 
-    def iteration(K, f, dirichlet, *, correction_limit):
+    def iteration(K, f, dirichlet, *, correction_limit, counts=None):
         record["system"] = (K, f, dict(dirichlet))
         record["iterations_called"] += 1
         record["increment"] = iterate(K, f, dirichlet, correction_limit=correction_limit, counts=record["counts"])
