@@ -176,12 +176,74 @@ def viscous_step_factor(p) -> float:
     return math.sqrt(1.0 + c * c) - c
 
 
+#: a front is a step's when the load stays beside it for more than this many times as long as it takes
+HOLD = 2.0
+
+
+def quickest_front(times, values) -> float:
+    """The shortest time (s) in which the size of a piecewise linear history passes between a tenth and nine tenths of
+    its largest value, up or down, from zero before times[0], beside a stretch above nine tenths that is more than
+    HOLD times as long; inf without such a front. (A sine stays there 0.9 and a smooth pulse 0.7 times as long as its
+    front takes, so an oscillation has none.)"""
+    t, v = np.asarray(times, dtype=float), np.asarray(values, dtype=float)
+    t, v = np.concatenate([t[:1], t]), np.concatenate([[0.0], v])
+    turn = np.flatnonzero(v[:-1] * v[1:] < 0)              # the size of a history that changes sign has a corner at zero
+    t = np.insert(t, turn + 1, t[turn] + (t[turn + 1] - t[turn]) * v[turn] / (v[turn] - v[turn + 1]))
+    v = np.abs(np.insert(v, turn + 1, 0.0))
+    if not v.max() > 0:
+        return math.inf
+    v = v / v.max()
+    crossed = []                                           # (level, time), in order; the history starts from zero
+    for a, b, start, end in zip(v[:-1], v[1:], t[:-1], t[1:]):
+        for level in (0.1, 0.9) if b > a else (0.9, 0.1):
+            if min(a, b) < level <= max(a, b):
+                crossed.append((level, start + (end - start) * (level - a) / (b - a)))
+    best, k = math.inf, 0
+    while k < len(crossed):
+        if crossed[k][0] == 0.1:
+            k += 1
+            continue
+        up, down = crossed[k][1], crossed[k + 1][1] if k + 1 < len(crossed) else t[-1]       # above nine tenths
+        fronts = [up - crossed[k - 1][1]] if crossed[k - 1][0] == 0.1 else []
+        if k + 2 < len(crossed) and crossed[k + 2][0] == 0.1:
+            fronts.append(crossed[k + 2][1] - down)
+        best = min([best] + [f for f in fronts if down - up > HOLD * f])
+        k += 2
+    return float(best)
+
+
+def sudden_traction(doc, mesh) -> bool:
+    """Whether a traction comes on or goes off (``quickest_front``) in less than a bar wave, sqrt(E/rho), takes along
+    the longest edge of the mesh's tetrahedra."""
+    _name, p, _path = _entry(doc)
+    x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)]
+    edges = np.max([np.linalg.norm(x[:, a] - x[:, b], axis=1) for a in range(4) for b in range(a)], axis=0)
+    regions, table, materials = np.asarray(mesh.regions), t3._region_materials(doc, mesh), doc.si["materials"]
+    window = max(edges[regions == i].max(initial=0.0) * math.sqrt(float(materials[table[r]]["mass_density"])
+                                                                  / float(materials[table[r]]["youngs_modulus"]))
+                 for i, r in enumerate(mesh.region_names))
+    times = output_times(doc)
+    for value in (p.get("traction") or {}).values():
+        if not np.any(_load_components(value)):
+            continue
+        factor = value["factor"] if _is_load(value) else 1.0
+        if isinstance(factor, dict) and factor["waveform"] == "sine":       # one period, or what the run holds of it
+            t = np.linspace(times[0], min(times[-1], times[0] + 1.0 / float(factor["frequency"])), 257)
+            v = [waveform(factor)(s) for s in t]
+        else:
+            t, v = _drive_points(factor, times[0], times[-1])
+        if quickest_front(t, v) < window:
+            return True
+    return False
+
+
 def sends_step(doc, mesh, built, largest, step) -> bool:
-    """Whether the document sends a step front into the body: a rigid contact, or a support or prescribed motion whose
+    """Whether the document sends a step front into the body: a rigid contact, a sudden traction
+    (``sudden_traction``), or a support or prescribed motion whose
     velocity at time[0] differs from the initial velocity of its nodes by more than STEP_SHARE of the run's largest
     speed. (Regions that share nodes start at one velocity, so an initial velocity alone sends none.)"""
     _name, p, _path = _entry(doc)
-    if p.get("contact"):
+    if p.get("contact") or sudden_traction(doc, mesh):
         return True
     held, driven = motion_inputs(doc, mesh, built)[:2]
     start = initial_state(doc, mesh, "initial_velocity")

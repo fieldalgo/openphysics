@@ -178,3 +178,34 @@ def test_the_plastic_shock_warning_says_whether_the_viscosity_is_on(value, on):
     found = [d.message for d in result.doc.diagnostics if d.code == "W-EXPLICIT-PLASTIC-SHOCK"]
     assert len(found) == 1
     assert ("does not remove it" in found[0]) is on and ("Without artificial_viscosity" in found[0]) is not on
+
+
+def test_the_quickest_front_of_a_history():
+    front = ex.quickest_front
+    assert front([0, 9], [3, 3]) == 0.0                                          # on from the start
+    assert front([0, 1, 9], [0, -2, -2]) == pytest.approx(0.8)                   # a ramp: its middle eight tenths
+    assert front([0, 9, 20, 21, 30], [0, 2, 2, 0, 0]) == pytest.approx(0.8)      # it goes off faster than it came on
+    assert front([0, 1, 2, 9], [0, 0.5, 1, 1]) == pytest.approx(1.6)             # a point on the way does not end it
+    assert front([0, 4, 5, 9], [0, 1, -1, -1]) == pytest.approx(0.4)             # through zero to the other side
+    t = np.linspace(0, 3, 3001)
+    assert front(t, np.sin(2 * np.pi * t)) == front(t[:1001], 0.5 - 0.5 * np.cos(2 * np.pi * t[:1001])) == np.inf
+    assert front([0, 1, 2], [0, 1, 0]) == np.inf                                 # they come and go without staying
+    assert front([0, 9], [0, 0]) == np.inf
+
+
+@pytest.mark.parametrize("factor, noted", [
+    (None, True), ([[0, 0.2, 12], [0, 1, 1]], True), ([[0, 6, 12], [0, 1, 1]], False), ("slow sine", False),
+    ([[0, 6, 9, 9.2, 12], [0, 1, 1, 0, 0]], True)], ids=["constant", "sudden", "ramp", "sine", "let go"])
+def test_a_sudden_traction_has_the_note_and_a_slow_one_not(factor, noted):
+    """A wave takes about 0.8 us along the longest edge of the 2 mm elements."""
+    tree = bar(contact=False)
+    entry = tree["physics"]["impact"]
+    entry.pop("supports")
+    entry.pop("initial_velocity")
+    load = ["0 Pa", "0 Pa", "1 MPa"]
+    if factor == "slow sine":
+        load = {"value": load, "factor": {"waveform": "sine", "amplitude": 1, "frequency": "50 kHz"}}
+    elif factor is not None:
+        load = {"value": load, "factor": {"waveform": "table", "time": {"unit": "us", "values": factor[0]}, "values": {"values": factor[1]}}}
+    entry["traction"] = {"z0": load}
+    assert ("maximum_velocity_note" in run(tree).summary()) is noted

@@ -1468,7 +1468,8 @@ Post hoc, after the first review:
   10 % off were reported, and 3 of the 16 within 3 %; two of those three arrived late, with the right peak.
   In 36 random blocks of 8 to 14 elements a side, loaded on one face along its normal, across it or slanted and compared with elements of
   half the size, 13 of the 17 whose peak differed by more than 10 % were reported, and 1 of the 7 within 3 %. The 4 not reported (by 11 to
-  25 %) all had a load with sudden edges; none with a smooth pulse or a few cycles was missed.
+  25 %) all had a load with sudden edges: the middle frequency follows the length of a load, not how fast it comes on. None with a smooth pulse or a few cycles was missed. A
+  `mechanics.explicit_dynamics3d` document says of such a load that [its front rings](../simcase/mechanics_explicit3d.md#step-fronts-ring).
   **Registered criterion not met:** at most 10 % of the bars right within 3 % were to be reported, and none of the blocks off by more
   than 10 % missed.
   A steady load, however suddenly applied, is not reported, though its front is smeared all the same. Impacts, initial velocities, moving

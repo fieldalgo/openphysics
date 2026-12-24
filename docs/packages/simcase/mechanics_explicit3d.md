@@ -364,12 +364,18 @@ momentum, is the quantity to use.
 
 ### Step fronts ring
 
-An impact, a body thrown onto its own support and a motion that starts at full speed send a velocity step into the
+An impact, a body thrown onto its own support, a motion that starts at full speed and a traction that comes on at once send a velocity step into the
 body. On any mesh the front of that step rings, so **the largest speed and the largest stress are too high, and
 smaller elements do not help**. `maximum_velocity` carries this, and `maximum_velocity_note` beside it says so when the
-document has a rigid contact, or a support or prescribed motion whose velocity at time[0] differs from the initial
+document has a rigid contact, a sudden traction, or a support or prescribed motion whose velocity at time[0] differs from the initial
 velocity. With `j2_plasticity`, `pressure_note` says the same of the largest pressure. The kind gives no other stress; one taken from
-the displacements carries it too. A traction that starts at once rings as well and is not named.
+the displacements carries it too.
+
+A traction is sudden when it passes between a tenth and nine tenths of its largest value, on or off, in less time than a bar wave
+√(E/ρ) takes along the longest element edge, and stays above nine tenths for more than twice that long. (Without this
+last condition 7 of 12 bursts were named on a first sample.) In 36 new random bars with smooth pulses, bursts of three cycles and ramps that hold, none of the 24 pulses and bursts was named, and all 7 ramps named were 25
+to 28 % too high. **Slower ramps ring too and are not named**: with that passage over 2.1 to 4.8 elements the largest speed was still 11 to
+23 % too high, and 3 % over 9.4 elements.
 
 Elastic bars two elements thick against the exact one-dimensional solution (samples and measures registered before
 measuring; engine runs on regular meshes):
