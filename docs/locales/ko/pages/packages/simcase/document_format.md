@@ -220,6 +220,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-MESH-UNJOINED`, `W-MESH-UNJOINED` | 메시 파일의 물체들이 절점을 함께 쓰지 않고 맞닿음: 거부하며, `"unjoined": "intended"`이면 경고([맞닿은 물체](mesh_file.md#맞닿거나-겹친-물체)) |
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
+| `W-SELECTION-VOID` | 선택이나 `boundary_tags`의 `{"between": [A, "exterior"]}`가 빈 공간에 닿은 A의 바깥 면(2D는 변)을 빼놓음. 뺀 몫과, 그 면까지 고르는 선택을 알려 줌([선택 규칙](geometry_document.md#선택자-규칙동결)). `accept`는 구성 요소에 적음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
 | `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)). 상변화 실행 뒤: 다른 단계로 다시 푼 결과가 상이 바뀐 부피의 최댓값의 2 %보다 더 다름. 메시지가 어림값, 그 시각, 단계 수를 줌([시간 단계 점검](thermal_phase_change3d.md#시간-단계-점검)) |
