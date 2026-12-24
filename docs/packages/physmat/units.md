@@ -303,7 +303,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d`, `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of
-`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d` and `em.cavity3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
+`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d` and `em.cavity3d`, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`, `W-ABSORPTION-PLANE-WAVE` and `W-BAND-RESOLUTION` of `acoustics.pressure3d` and
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,
