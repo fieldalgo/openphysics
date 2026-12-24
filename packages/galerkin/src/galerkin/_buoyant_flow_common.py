@@ -160,6 +160,12 @@ def diagonal(blocks):
 
 # -- the coupled system ----------------------------------------------------------------------
 
+def basis_products(values):
+    """(Q, I * I) the products phi_i phi_j of the basis values (Q, I): ``f @ basis_products(phi)`` integrates f phi_i phi_j
+    with f's weights in it, one matrix product for all elements."""
+    return (values[:, :, None] * values[:, None, :]).reshape(len(values), -1)
+
+
 class CoupledSystem:
     """The residual and Jacobian of the coupled (u, p, T) system for a fraction ``s`` of gravity."""
 
@@ -476,15 +482,17 @@ class CoupledSystem:
         (``self.mass_t``, int rho_c phi_i phi_j), the right-hand side M_T (h - c anchor), and the SUPG strong
         residual rho_c (c T - h)."""
         u_local = self._velocity_local(u)
-        u_q = np.einsum("qi,tic->tqc", self.phi, u_local)
-        stream = np.einsum("tqc,tqjc->tqj", u_q, self.dphi)                       # u . grad phi_j
+        u_q = self.phi @ u_local                                                  # (T, Q, 2)
+        stream = np.matmul(self.dphi, u_q[..., None])[..., 0]                     # u . grad phi_j
         T_local = temperature[self.cells]
-        dT = np.einsum("tqjd,tj->tqd", self.dphi, T_local)                         # grad T
+        dT = np.matmul(T_local[:, None, None, :], self.dphi)[:, :, 0]              # grad T
         lap_T = np.einsum("tj,tj->t", self.lap, T_local)                           # Laplacian of T (constant)
         rc = self.rho_c
-        advection = np.einsum("t,tq,qi,tqj->tij", rc, self.w, self.phi, stream)
+        w_rc = rc[:, None] * self.w
+        advection = np.matmul(np.swapaxes(w_rc[..., None] * self.phi, 1, 2), stream)
         # d/du of int rho_c phi_i (u . grad T): component c, column N_j (u's P2 basis = phi)
-        d_adv = [np.einsum("t,tq,qi,qj,tq->tij", rc, self.w, self.phi, self.phi, dT[..., c]) for c in range(2)]
+        products = basis_products(self.phi)
+        d_adv = [((w_rc * dT[..., c]) @ products).reshape(-1, 6, 6) for c in range(2)]
         if self.stabilization == "supg":
             centroid = _p2.basis(np.full((1, 3), 1.0 / 3.0))[0]
             u_c = np.einsum("i,tic->tc", centroid, u_local)
@@ -493,17 +501,19 @@ class CoupledSystem:
             h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
             tau = supg_tau(speed, h_stream, rc, self.k, 2)                             # lagged: not differentiated
             operator = rc[:, None, None] * stream - (self.k[:, None] * self.lap)[:, None, :]
-            supg_load = np.einsum("t,tq,tqi,tq->ti", tau, self.w, stream, self.q)
+            w_tau = tau[:, None] * self.w
+            streamed = np.swapaxes(w_tau[..., None] * stream, 1, 2)                    # (T, 6, Q)
+            supg_load = np.matmul(streamed, self.q[..., None])[..., 0]
             strong = rc[:, None] * np.einsum("tqc,tqc->tq", u_q, dT) - (self.k * lap_T)[:, None] - self.q  # (T, Q)
             if time_term is not None:                      # rho_c (c T - h) in the strong residual
                 c, h, anchor = time_term
-                h_q = np.einsum("qi,ti->tq", self.phi, h[self.cells])
+                h_q = h[self.cells] @ self.phi.T
                 operator = operator + c * rc[:, None, None] * self.phi[None]
-                supg_load = supg_load + np.einsum("t,tq,tqi,tq->ti", tau * rc, self.w, stream, h_q - c * anchor)
-                strong = strong + rc[:, None] * (c * np.einsum("qi,ti->tq", self.phi, T_local) - h_q)
-            supg = np.einsum("t,tq,tqi,tqj->tij", tau, self.w, stream, operator)
-            d_supg = [np.einsum("t,tq,qj,tqi,tq->tij", tau, self.w, self.phi, self.dphi[..., c], strong)
-                      + np.einsum("t,tq,tqi,qj,tq->tij", tau * rc, self.w, stream, self.phi, dT[..., c])
+                supg_load = supg_load + np.matmul(streamed, (rc[:, None] * (h_q - c * anchor))[..., None])[..., 0]
+                strong = strong + rc[:, None] * (c * (T_local @ self.phi.T) - h_q)
+            supg = np.matmul(streamed, operator)
+            d_supg = [np.matmul(np.swapaxes((w_tau * strong)[..., None] * self.dphi[..., c]
+                                            + (w_tau * rc[:, None] * dT[..., c])[..., None] * stream, 1, 2), self.phi)
                       for c in range(2)]
         else:
             supg = np.zeros_like(advection)
@@ -528,13 +538,13 @@ class CoupledSystem:
         for part in self.parts:
             fl = part.flow
             n_u = 2 * fl.n2
-            T_q = np.einsum("qi,ti->tq", fl.p2_values, temperature[part.cells_t])                 # (Tf, Q)
+            T_q = temperature[part.cells_t] @ fl.p2_values.T                                      # (Tf, Q)
             coeff = -fl.rho * self.beta[part.triangles]                                           # (Tf,)
             load = np.zeros(n_u)
             rows, cols, vals = [], [], []
-            mass = np.einsum("tq,qi,qj->tij", fl.weights, fl.p2_values, fl.p2_values)
+            mass = (fl.weights @ basis_products(fl.p2_values)).reshape(-1, 6, 6)
             for c in range(2):
-                local = np.einsum("t,tq,qi,tq->ti", coeff * g[c], fl.weights, fl.p2_values, T_q - self.t_ref)
+                local = ((coeff * g[c])[:, None] * fl.weights * (T_q - self.t_ref)) @ fl.p2_values
                 load += np.bincount((fl.space.cells + c * fl.n2).ravel(), weights=local.ravel(), minlength=n_u)
                 rows.append(np.repeat(fl.space.cells + c * fl.n2, 6, axis=1).ravel())
                 cols.append(np.tile(part.cells_t, (1, 6)).ravel())

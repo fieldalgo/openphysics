@@ -356,16 +356,16 @@ class _TransientCoupled(CoupledSystem):
         held = self.H @ np.full(self.n_t, anchor)
         residual = A_T @ (temperature - anchor) - (rhs - held)
         whole = self.P @ u
-        u_q = np.einsum("qi,tic->tqc", self.phi, np.stack([whole[:self.n_t], whole[self.n_t:]], axis=-1)[self.cells])
-        grad_t = np.einsum("tqjd,tj->tqd", self.dphi, temperature[self.cells])
-        advective = float(np.einsum("t,tq,tqc,tqc->", self.rho_c, self.w, u_q, grad_t))
+        u_local = np.stack([whole[:self.n_t], whole[self.n_t:]], axis=-1)[self.cells]             # (T, 6, 2)
+        t_local = temperature[self.cells]
+        grad_t = np.matmul(t_local[:, None, None, :], self.dphi)[:, :, 0]
+        w_rc = self.rho_c[:, None] * self.w
+        advective = float(np.sum(w_rc * np.sum((self.phi @ u_local) * grad_t, axis=-1)))
         # its part that is not a boundary enthalpy flow: -int rho_c T div u (Taylor–Hood's u is divergence-free only
         # against P1, so this is not zero). The quadrature is exact for it, so the rest, int rho_c u . grad T +
         # int rho_c T div u, is the boundary integral of rho_c T u . n (interior edges cancel: u and T are continuous)
-        divergence = np.einsum("tqjc,tjc->tq", self.dphi,
-                               np.stack([whole[:self.n_t], whole[self.n_t:]], axis=-1)[self.cells])
-        defect = -float(np.einsum("t,tq,qi,ti,tq->", self.rho_c, self.w, self.phi, temperature[self.cells],
-                                  divergence))
+        divergence = np.matmul(self.dphi.reshape(len(t_local), len(self.phi), 12), u_local.reshape(-1, 12, 1))[..., 0]
+        defect = -float(np.sum(w_rc * (t_local @ self.phi.T) * divergence))
         stored = self.mass_t @ (self.coefficient * temperature - self.history_t)
         storage, gross = float(np.sum(stored)), float(np.sum(np.abs(stored))) / 2
         per_dof = self.H @ temperature - self.Bc
