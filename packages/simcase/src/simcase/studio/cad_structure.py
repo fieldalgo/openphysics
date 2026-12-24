@@ -467,7 +467,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: element_order_refusal(model, solid, study, heat, several_meshes),
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
-              lambda: capacity_refusal(model, solid, study, heat),
+              lambda: capacity_refusal(model, elastic, study, heat),   # section 18.4: the listed bodies only
               lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies")),
               lambda: symmetry_refusal(model, solid, axes)):
         refusal = c()
