@@ -67,6 +67,11 @@ The limit is 360,000 displacement unknowns. Above 140,000 the system is solved b
 
 Otherwise `available` is false and `reason` says why. The authors' range is wider: it includes a > c and a/c ≤ 0.2, which are not built in.
 
+**Bending: do not judge a deep crack by the published equation.** The same authors give an equation for bending (NASA TP-1578, 1979, equation (2)), which is not built in. For a/t ≥ 0.6 it reads low against their own
+finite-element results in the same report (table I): by up to 6.5 % of the largest K of the case, which is up to 16 % of the K at the place (a/c = 0.4, a/t = 0.8) and more where K is nearly 0. The 5 % that they state is of that largest K. This solver agrees with
+their finite elements in bending within 3.6 % of the largest K (a/c 0.4 and 0.6, a/t 0.6 and 0.8, c/b = 0.2; a/c 0.4 with a/t 0.8 on one mesh only). At a/t = 0.74, a/c = 0.36 it therefore lies up to 17 % above the equation, more on finer meshes (14, 16, 17 %), and
+more in a narrower plate: 8, 14 and 21 % at c/b = 0.1, 0.2 and 0.4. A plate held at one end and bent by a load across the other has a K 2 to 3 % below that of pure bending. Not compared: a/c = 0.2.
+
 **Warnings.** Each of these is a diagnostic of the document, in the log and in the summary. `simcase run --strict` stops at it with exit code 3, and a reason under
 `accept` in the physics entry acknowledges it.
 
