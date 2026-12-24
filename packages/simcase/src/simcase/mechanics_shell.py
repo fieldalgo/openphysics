@@ -704,8 +704,8 @@ def _note_thick(doc, p, path, kw):
         doc.diagnostics.append(Diagnostic(
             "W-PLATE-THICK", f"{path}.thickness" if "thickness" in p else path,
             f"the plate is {thickness:.4g} m thick and only {min(spans):.4g} m long across from a held side: plate theory is for "
-            f"plates thinner than about {THICKNESS_LIMIT:g} of that length, so the deflection and the stress are not to be "
-            "relied on. Check thickness and geometry.length_unit; a body this thick is a 3D one (mechanics.elasticity3d)"))
+            f"plates thinner than about {THICKNESS_LIMIT:g} of that length, so the deflection and the stress can be off by tens "
+            "of per cent. Check thickness and geometry.length_unit; a body this thick is a 3D one (mechanics.elasticity3d)"))
 
 
 def _membrane_stiffness(kw):

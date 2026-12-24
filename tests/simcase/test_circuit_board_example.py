@@ -88,6 +88,6 @@ def test_a_thin_grid_may_be_factored_where_a_cube_may_not():
     def may(*cells):
         return hexahedra._size(int(np.prod([2 * n + 1 for n in cells])), 2, False, [[n] for n in cells])
     assert may(52, 35, 2) and may(150, 7, 4) and may(17, 16, 12)
-    assert not may(22, 22, 9) and not may(20, 20, 20) and not may(80, 60, 4)      # the first took 4.54 GiB
+    assert not may(22, 22, 9) and not may(20, 20, 20) and not may(54, 42, 4)      # the first took 4.54 GiB
     with pytest.raises(DocumentError, match="the limit is 73,000"):
         hexahedra._size(nodes, 2, True, blocks.cuts)                             # frequencies keep the bound
