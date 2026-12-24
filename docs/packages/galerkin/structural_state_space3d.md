@@ -64,8 +64,8 @@ the interfaces held. The static response is that of the full mesh.
 - `frequency_limit` is a third of the lowest such mode left out. Requests above it give a `StateSpaceRangeWarning`, and
   so do inputs that change by more than half their range within 1/(2π `frequency_limit`), in any number of steps, or have more than a tenth of their root mean square above it, and histories shorter than a fifth of a period of it.
   **These rules do not bound the error**: 9.9 % of an input on a resonance that the model leaves out gives an error of 81 % at 0.1 % damping.
-- `estimated_relative_error` compares with full solves at five frequencies, with the damping of the model: the resonances whose
-  error matters most. **It is measured there; it is not a bound.** With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
+- `estimated_relative_error` compares with full solves at five or six frequencies, with the damping of the model: the resonances whose
+  error matters most, and always the lowest one. **It is measured there; it is an order of magnitude and not a bound**: at a checked resonance a review found it 2.5 times too small. With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
   not kept (at most 6e-5 in the cases below). **That was checked for a ratio of 2 % only**: at a ratio of 0.5, a review found an estimate of 1e-6 where the
   model was 1e-3 off. A joined model has no estimate.
 - A load or an output point that supports hold in its direction does nothing: a `NoEffectWarning` names it, and its error is 0.
@@ -129,8 +129,26 @@ reduction and in the full solves of the estimate, which are corrected with it. A
 The last four columns compare with the same formulation in 80-bit arithmetic. The criteria for the strips (static 1e-4, 1e-3 and 3e-3 at 1, 2 and 4 m; estimate 1e-3 at 1 m, 3 % and
 1 % at 2 m) were chosen after the study; that of the L (2e-3) before it was run. All are met.
 
-**At 4 m the estimate is far too large**: the full solve that it compares with no longer settles at the first resonance. A model with a higher limit may not be
-checked there, so that its estimate is small (1.4e-5 with 21 modes) although the model is as accurate as before. The strip of 8 m is refused. Building takes 1.14 times as long with 28,431 components (criterion 1.3).
+**At 4 m the estimate is far too large**: the full solve that it compares with no longer settles at the first resonance. The strip of 8 m is refused.
+
+**A stiff body on a soft support** behaves in the same way, and it need not be slender. The differences remove the rounding of a translation, not that of a rotation. Strip of
+200 × 40 × 1 mm on a pad 10 mm long, or two 40 mm cubes joined by a blade 20 mm long; rigid tip, 4 modes:
+
+| Case | Damping | Error | Estimate without the lowest resonance | now |
+|---|---|---|---|---|
+| Pad of 2 MPa | mass-proportional, 0.05 % at the first mode | 2.2 % | 0.47 % | 72 % |
+| Pad of 7 MPa | 0.1 % | 0.18 % | 2.2e-5 | 56 % |
+| Pad of 3 MPa | 0.1 % | 0.21 % | 3.8e-5 | 80 % |
+| Blade of 0.1 mm | 0.1 % | 0.040 % | 8.8e-7 | 0.053 % |
+| Blade of 0.04 mm | 0.1 % | 0.40 % | 5.3e-8 | 33 % |
+
+Until 2026-12-23 the lowest resonance was checked only when it was among the five worst, so some of these errors were silent. A warning here is often a false alarm, but not always. With
+much softer supports the model itself fails: a review measured a response 1.1 % off on a pad of 70 kPa, and a static response about 100 % off on 700 Pa.
+
+**Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5.
+The estimate is relative to the largest response, which is at that resonance and was not seen before.
+
+Building takes 1.14 times as long with 28,431 components (criterion 1.3), and 1.12 times that when a sixth frequency is checked (criterion 1.25).
 
 **Registered, not met:** the responses of the shipped example `state_space_arm` were to stay within 1e-9 of those before this change. One differs by 1.2e-9 at the first resonance.
 The earlier result is itself 1.1e-9 away from the 80-bit one, the new one 2.9e-10.

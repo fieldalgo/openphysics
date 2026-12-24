@@ -517,7 +517,8 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
         residual = (forces @ shapes - (mass @ shapes) * squares[zeros:][usable])[free]
         shift = np.sum(residual * held.solve(residual), axis=0) / natural[usable] / damping[usable]
         worst = natural[usable][np.argsort(shift)[::-1][:CHECKS]]
-        omega = np.sort(np.concatenate([worst, omega[len(worst):]]))
+        # Rounding acts on the stiffness, so its relative effect is largest at the lowest one, which that residual need not show.
+        omega = np.unique(np.concatenate([worst, omega[len(worst):], natural[:1]]))
     # (K + dynamic M) times 1 / scale. A ratio per mode is taken at the frequency itself, which is right at a resonance.
     scale = 1 - 1j * omega * beta
     dynamic = -(omega ** 2 * (1 + 2j * (modal_damping_ratio or 0.0)) + 1j * omega * alpha) / scale
