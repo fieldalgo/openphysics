@@ -10,7 +10,8 @@ whose geometry, boundary names, ``supports`` ({boundary: "fixed" | "roller"}), `
 ``load_factors``. The names of the 2D kind ``mechanics.phase_field_fracture2d`` are kept wherever the meaning is the
 same: ``crack_density`` AT1 or AT2, ``split``, ``length_scale``, ``critical_energy_release_rate`` in
 ``materials.<m>`` and the optional engine keys. ``initial_cracks`` are planar convex polygons: the damage is held at
-1 on every node within the longest edge of the tetrahedra a polygon crosses, so every crossed tetrahedron is broken.
+1 on every node within the longest edge r of the tetrahedra a polygon crosses, each edge inside the body moved in by
+r first (so the held crack is as large as written); the tetrahedra the held part crosses are broken.
 
 Before the solve, once the mesh is known, the kind estimates the bytes of the saved ``fields.npz`` and of the
 engine's in-memory histories (``I-PHASE-FIELD-STORAGE``, ``W-PHASE-FIELD-STORAGE`` above a quarter of
@@ -494,15 +495,79 @@ def _uncovered(nodes, tets, crossed, centre, basis, q):
     return None if held.all() else points[np.flatnonzero(~held)[0]]
 
 
+#: the points along a polygon edge that decide whether it lies on the body's boundary or on another initial crack
+EDGE_SAMPLES = (0.1, 0.3, 0.5, 0.7, 0.9)
+#: a point offset this fraction of the shortest crossed tetrahedron's longest edge out of an edge, in the crack's
+#: plane, lies outside the meshed body when the edge lies on the body's boundary
+EDGE_OFFSET = 1e-4
+
+
+def _inside_mesh(points, nodes, tets):
+    """Whether each point (P, 3) lies in a tetrahedron of ``tets``."""
+    corners = nodes[tets]
+    inside = np.zeros(len(points), dtype=bool)
+    lo, hi = corners.min(axis=1), corners.max(axis=1)
+    for start in range(0, len(tets), 4096):
+        c, l_, h_ = corners[start:start + 4096], lo[start:start + 4096], hi[start:start + 4096]
+        for k in np.flatnonzero(~inside):
+            near = np.flatnonzero(np.all((points[k] >= l_ - 1e-12) & (points[k] <= h_ + 1e-12), axis=1))
+            if not len(near):
+                continue
+            cc = c[near]
+            inv = np.linalg.inv(np.stack([cc[:, 1] - cc[:, 0], cc[:, 2] - cc[:, 0], cc[:, 3] - cc[:, 0]], axis=-1))
+            lam = np.einsum("tij,tj->ti", inv, points[k] - cc[:, 0])
+            if ((lam >= -1e-9).all(axis=1) & (lam.sum(axis=1) <= 1 + 1e-9)).any():
+                inside[k] = True
+    return inside
+
+
+def _half_plane(poly, a, normal, offset):
+    """The convex polygon ``poly`` (m, 2) cut to the points p with (p - a) . normal >= offset."""
+    side = (poly - a) @ normal - offset
+    kept = []
+    for i in range(len(poly)):
+        j = (i + 1) % len(poly)
+        if side[i] >= 0:
+            kept.append(poly[i])
+        if (side[i] >= 0) != (side[j] >= 0):
+            kept.append(poly[i] + (poly[j] - poly[i]) * (side[i] / (side[i] - side[j])))
+    return np.array(kept).reshape(-1, 2)
+
+
+def _inner_edges(nodes, tets, centre, basis, q, others, h):
+    """Per edge of the polygon (q[k] to q[k + 1], counter-clockwise), whether it lies inside the body: not on the
+    body's boundary (a point just outside it in the crack's plane is outside the mesh) and not on another initial
+    crack (a joint: ``others`` are the other polygons' (centre, normal, basis, q))."""
+    u, v = basis
+    out = []
+    for k in range(len(q)):
+        a, b = q[k], q[(k + 1) % len(q)]
+        e = b - a
+        outward = np.array([e[1], -e[0]]) / float(np.linalg.norm(e))
+        flat = np.array([a + t * e for t in EDGE_SAMPLES])
+        on_line = centre + flat[:, :1] * u + flat[:, 1:] * v
+        shifted = flat + EDGE_OFFSET * h * outward
+        outside = centre + shifted[:, :1] * u + shifted[:, 1:] * v
+        boundary = not _inside_mesh(outside, nodes, tets).any()
+        scale = float(np.ptp(nodes, axis=0).max())
+        joint = any(bool(np.all(polygon_distance(on_line, *other) <= 1e-9 * scale)) for other in others)
+        out.append(not boundary and not joint)
+    return out
+
+
 def crack_hold(doc, mesh):
-    """``({node: 1.0}, [per crack: {"hold_radius", "held_nodes", "crossed_tetrahedra"}])``: the damage the initial
-    cracks hold: every node within the longest edge of the crossed tetrahedra of the polygon. A polygon that leaves
-    the meshed body (crosses a void or runs outside) is refused (E-DOMAIN)."""
+    """``({node: 1.0}, [per crack: {"hold_radius", "held_nodes", "crossed_tetrahedra", "inner_edges_moved"}])``: the
+    damage the initial cracks hold. The hold radius r is the longest edge of the tetrahedra the polygon crosses. The
+    hold reaches r past the polygon, so each edge inside the body is first moved in by r within the crack's plane
+    (the held crack is as large as written); an edge on the body's boundary or on another initial crack (a joint)
+    stays. Every node within r of that polygon is held. A polygon that leaves the meshed body (crosses a void or
+    runs outside), or that the moved edges leave no area of, is refused (E-DOMAIN)."""
     name, p, path = _entry(doc)
     nodes = np.asarray(mesh.nodes, dtype=float)
     tets = np.asarray(mesh.tets, dtype=np.int64)
-    held, report = {}, []
-    for i, crack in enumerate(p.get("initial_cracks") or []):
+    cracks = p.get("initial_cracks") or []
+    planes = []
+    for i, crack in enumerate(cracks):
         at = f"{path}.initial_cracks[{i}]"
         crossed, (centre, normal, basis, q, _size) = crossed_tetrahedra(nodes, tets, crack["polygon"])
         gap = _uncovered(nodes, tets, crossed, centre, basis, q)
@@ -510,11 +575,33 @@ def crack_hold(doc, mesh):
             _refuse(f"{at}: the polygon leaves the meshed body near ({gap[0]:.6g} m, {gap[1]:.6g} m, {gap[2]:.6g} m) "
                     "(it crosses a void or runs outside the component); a crack lies in the material, its edges "
                     "may touch the boundary", at, "E-DOMAIN")
-        radius = float(longest_edges(nodes, tets[crossed]).max())
-        close = np.flatnonzero(polygon_distance(nodes, centre, normal, basis, q) <= radius * (1 + 1e-12))
+        planes.append((crossed, centre, normal, basis, q))
+    held, report = {}, []
+    for i, (crossed, centre, normal, basis, q) in enumerate(planes):
+        at = f"{path}.initial_cracks[{i}]"
+        lengths = longest_edges(nodes, tets[crossed])
+        radius = float(lengths.max())
+        others = [(c, n, b, w) for j, (_t, c, n, b, w) in enumerate(planes) if j != i]
+        inner = _inner_edges(nodes, tets, centre, basis, q, others, float(lengths.min()))
+        shrunk = q
+        for k in np.flatnonzero(inner):
+            a, b = q[k], q[(k + 1) % len(q)]
+            e = b - a
+            shrunk = _half_plane(shrunk, a, np.array([-e[1], e[0]]) / float(np.linalg.norm(e)), radius)
+            if len(shrunk) < 3:
+                break
+        size = float(np.ptp(q, axis=0).max())
+        if len(shrunk) < 3 or _area(shrunk) <= (CRACK_TOLERANCE * size) ** 2:
+            _refuse(f"{at}: the polygon has no area left when its {sum(inner)} edge(s) inside the body are each moved "
+                    f"in by its hold radius r = {radius:.6g} m (the hold reaches r past them); it must reach more "
+                    f"than {radius:.6g} m in from each such edge, more than {2 * radius:.6g} m across between two "
+                    "opposite ones; refine the mesh along it (r is the longest edge of the tetrahedra it crosses)",
+                    at, "E-DOMAIN")
+        close = np.flatnonzero(polygon_distance(nodes, centre, normal, basis, shrunk) <= radius * (1 + 1e-12))
         for n in close:
             held[int(n)] = 1.0
-        report.append({"hold_radius": radius, "held_nodes": int(len(close)), "crossed_tetrahedra": int(len(crossed))})
+        report.append({"hold_radius": radius, "held_nodes": int(len(close)), "crossed_tetrahedra": int(len(crossed)),
+                       "inner_edges_moved": int(sum(inner))})
     return dict(sorted(held.items())), report
 
 
@@ -1058,6 +1145,7 @@ class Fracture3DRunResult:
         out["initial_cracks"] = [
             {"polygon": [ta(v, "position") for v in c["polygon"]], "hold_radius": vo(r["hold_radius"], "length"),
              "held_nodes": r["held_nodes"], "crossed_tetrahedra": r["crossed_tetrahedra"],
+             "inner_edges_moved": r["inner_edges_moved"],
              "held_band_toughness": vo(gc * held_band_toughness(p["crack_density"], p["length_scale"],
                                                                 r["hold_radius"]), "critical_energy_release_rate")}
             for c, r in zip(p.get("initial_cracks") or [], report)]

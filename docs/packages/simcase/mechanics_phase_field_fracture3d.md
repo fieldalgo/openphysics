@@ -98,13 +98,17 @@ A polygon becomes held damage. Before meshing, each polygon is checked: 3 to 16 
 an area, its vertices within 1e-9 of its size of one plane, and convex in the order given (`E-DOMAIN` at
 `physics.<name>.initial_cracks[i].polygon`). After meshing, every tetrahedron whose section by the polygon's plane
 overlaps the polygon in a positive area is found, and its longest edge r is taken (the largest over the crossed
-tetrahedra). The damage is held at 1, from the first load factor, on every node within r of the polygon. A node of
-a crossed tetrahedron lies within that tetrahedron's longest edge of the polygon, so every crossed tetrahedron is
-broken on all its nodes. A polygon that leaves the meshed body (it crosses a void or runs outside) is refused
-(`E-DOMAIN` at `physics.<name>.initial_cracks[i]`); its edges may lie on the boundary.
+tetrahedra). The hold reaches r past the polygon, so each edge that lies inside the body is first moved in by r,
+within the crack's plane: the held crack is as large as written. An edge on the body's boundary stays, and so does
+an edge on another initial crack (a joint: a crack written in two pieces holds like one). The damage is held at 1,
+from the first load factor, on every node within r of that polygon, so every tetrahedron the held part crosses is
+broken on all its nodes; the tetrahedra between it and the written edge are not. A polygon that the moved edges
+leave no area of is refused (`E-DOMAIN` at `physics.<name>.initial_cracks[i]`; the message names the size it
+needs, more than r in from each such edge), as is one that leaves the meshed body (it crosses a void or runs
+outside); its edges may lie on the boundary.
 
 The band is one to two elements on each side of the polygon. Its energy is reported, not hidden: per crack the
-summary gives `hold_radius`, `held_nodes`, `crossed_tetrahedra` and `held_band_toughness`, the surface energy per
+summary gives `hold_radius`, `held_nodes`, `crossed_tetrahedra`, `inner_edges_moved` and `held_band_toughness`, the surface energy per
 area of a band of half-width r with the optimal profile outside it, Gc (1 + 2 r / (c_w l)) (c_w = 2 for AT2, 8/3
 for AT1). In the example r = 0.080 mm and the band's toughness is 11.2 N/m against Gc = 8 N/m (1.40 times).
 `fields.npz` holds the `initial_damage` (1 on the held nodes).
@@ -218,7 +222,7 @@ Criteria were registered before the implementation (2026-12-23). Tests:
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
-| S1 | the example against `solve_phase_field_fracture_3d` called by the test with its own arguments: held nodes found another way (the tetrahedra containing a grid of 2,562 points just above and below the polygon, and the rectangle's own distance formula), supports and loads by boundary tag; also on the mesh read back from `fields.npz` | SHA-256 of every array equal | equal; every crossed tetrahedron d = 1 at every step |
+| S1 | the example against `solve_phase_field_fracture_3d` called by the test with its own arguments: held nodes found another way (the tetrahedra containing a grid of 2,562 points just above and below the polygon, and the rectangle's own distance formula), supports and loads by boundary tag; also on the mesh read back from `fields.npz` | SHA-256 of every array equal | equal; every tetrahedron the held part crosses d = 1 at every step |
 | S2 | the same body in mm and in m (3,072 tetrahedra, one factor) | ≤ 1e-10 relative (damage absolute) | identical tetrahedra; nodes, displacements, damage and reactions within 1e-10 |
 | S3 | the homogeneous bar of the engine's T2 as a document (AT1 and AT2, ν = 0, k = 0, rollers on three faces), 70 factors with unloading and reloading: the stress from the reaction on `right` | ≤ 1e-8 relative (the engine's floor near zero stress) | met; `W-LENGTH-SCALE` and `W-STRENGTH` reported (the bar is smaller than 4 l and passes its strength) |
 | S4 | the edge-cracked slab (1 × 2 × 0.1 mm, a = 0.3 mm, l = 0.06 mm, l/a = 0.2, uz = 0 on both faces; meshloom route, 0.02 mm in a box 0.12 mm tall along the crack line, 0.1 mm elsewhere: 16,178 tetrahedra) in one step to 0.8 and 1.3 of the Griffith displacement U_c = U √(Gc / J(U)) of a sharp notch on the 2D section (`galerkin.fracture.crack_tip_integrals`, 100 × 200 grid, U_c = 0.6845 µm), split `"none"`; front = the largest x of a node with d ≥ 0.9 outside the held band | advance < 2 l at 0.8, ≥ 2 l at 1.3, both models | AT2: −4.68 l at 0.8 (one such node, at the crack mouth: x = 0.019 mm, y = 0.042 mm on z = 0), 11.67 l at 1.3 (through the ligament); AT1: 0 at 0.8 (no such node), 11.67 l at 1.3; 296 s in all (slow-marked) |
@@ -229,8 +233,8 @@ Criteria were registered before the implementation (2026-12-23). Tests:
 
 Fault injections, each applied to the module and reverted, against the pull-request selection of the test file:
 (I1) l read in the component unit without conversion: 7 tests fail (S1, S2, S3, the coarse-mesh refusal, the
-stopped path); (I2) the hold radius halved: 1 (S1 against the engine; the direct check that every crossed
-tetrahedron has d = 1 still passes on the example's structured mesh); (I3) the load factors applied twice: 5 (S1, S3,
+stopped path); (I2) the hold radius halved: 1 (S1 against the engine; the direct check that every tetrahedron the
+held part crosses has d = 1 still passes on the example's structured mesh; measured before the review A repair); (I3) the load factors applied twice: 5 (S1, S3,
 the engine-warning steps, the stopped path); (I4) the convergence error swallowed: 1 (the stopped path); (I5) the
 history bytes counted for one step: 3 (S6 for `"damage"` and `"all"`, the table check); (I6) the split ignored: 2
 (S1 and the confined cube); (I7) the cost warning threshold read as 500,000: 1 (the 50,000-tetrahedra warning).
@@ -242,13 +246,37 @@ more Newton solves per staggered iteration than the table's case without a crack
 5 staggered iterations, against 18 with the volumetric–deviatoric split and 7 with `"none"`). The table is the engine page's, so the estimate is reported as it is and not fitted to these
 meshes; it is meant for the meshes the warning is about, above 50,000 tetrahedra.
 
+### Review A: the initial crack held as large as written
+
+Before this repair every node within r of the written polygon was held, so the held crack reached r past its edge
+inside the body. On the shipped example with split `"none"` and the top raised 2 nm in one step, the review
+measured (front written at 0.3 mm):
+
+| Element size | Held to x, before → after | Top reaction, before → after | After / nothing held past the front (review) |
+|---|---|---|---|
+| 0.09 mm (6,144 tetrahedra) | 0.375 → 0.298 mm | 4.15 → 4.82 mN | 4.82 / 4.82 mN |
+| 0.07 mm (12,288, shipped) | 0.344 → 0.289 mm | 4.37 → 4.85 mN | 4.85 / 4.85 mN |
+| 0.05 mm (24,576) | 0.344 → 0.289 mm | 4.41 → 4.88 mN | 4.88 / 4.80 mN |
+
+The reaction was 14, 10 and 8 % low; the coarse and the shipped mesh now agree within 0.5 % (5 % before). The
+gate, coarse within 2 % of the shipped mesh, was set after the review's measurement (post hoc) and is met
+(`test_a_the_reaction_of_the_held_crack_agrees_on_two_meshes`). Also checked: no held node past the written front
+and a held node within r of it; the crack written as two pieces (x = 0 to 0.15 mm and 0.15 to 0.3 mm) holds the
+same nodes as one, its joint edge not moved; a crack 0.05 mm long on the shipped mesh is refused by the size it
+needs.
+
+The stored values this moves (old → new): the S4 slab's onset steps 55 → 61 staggered iterations (AT2 at 1.3) and
+46 → 50 (AT1 at 1.3), so the practical-size note's "46 to 55" is now "50 to 61"; its held nodes 454 → 398; the example's held nodes 90 → 75. S4's
+fronts (AT2 −4.68 l at 0.8 and 11.67 l at 1.3; AT1 0 and 11.67 l), the example's r = 0.080 mm and band toughness
+11.2 N/m, its mesh, the S6 sizes and the cost ratios (the example 2.0, the slab 1.7 to 2.1) are unchanged.
+
 ## Limitations
 
 - The engine's limits apply ([3D phase-field fracture](../galerkin/phase_field_fracture3d.md)): quasi-static, small
   strain, P1 tetrahedra, alternate minimisation only (no over-relaxed scheme), no adaptive refinement; the open
   items of its validation (T1, T5, T7(b)) stay open here.
 - At most 200,000 tetrahedra in a document. A step in which a crack starts can take hundreds to thousands of
-  staggered iterations (the engine page; the S4 slab's took 46 to 55), so at 50,000 to 200,000 tetrahedra it can
+  staggered iterations (the engine page; the S4 slab's took 50 to 61), so at 50,000 to 200,000 tetrahedra it can
   take hours on one thread.
 - One material per component; planar convex initial cracks only (a disc as a polygon of up to 16 vertices; no
   curved or branched cracks); loads proportional to one load factor (no moving boundary field); no history-field
