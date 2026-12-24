@@ -642,6 +642,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
 
+### [duct_heat.md](../packages/galerkin/duct_heat.md)
+
+- **Item** ([The entry](../packages/galerkin/duct_heat.md#the-entry)): Gate: E9; Check: The same falls as Pe grows from 20 over 50 to 200: **registered, not met**; Measured: 5.4e-4, 2.9e-3, 2.6e-4; Limit: falling
+  - **Cause:** "at Pe 20 the temperature is already developed one diameter behind the inlet, and conduction along the duct does not change a developed profile; at Pe 50 it is still developing there."
+  - **Next action:** not documented
+  - **Impact:** Heat in liquid-metal flow: not established: "The same falls as Pe grows from 20 over 50 to 200"
+
 ### [eddy_current.md](../packages/galerkin/eddy_current.md)
 
 - **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.

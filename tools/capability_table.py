@@ -368,7 +368,7 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Liquid-metal duct flow in a magnetic field", "자기장 속 액체금속의 관로 유동", ("mhd_duct",),
         ("flow.mhd_duct2d",),
         "2D", "steady", "linear", G + "mhd_duct.md#validation"),
-    Row("fluids", "Developed temperature in a liquid-metal duct", "액체금속 관로의 발달 온도", ("duct_heat",), (),
+    Row("fluids", "Temperature in a liquid-metal duct", "액체금속 관로의 온도", ("duct_heat",), (),
         "2D", "steady", "linear", G + "duct_heat.md#validation"),
     Row("fluids", "Liquid-metal flow in a magnetic field", "자기장 속 액체금속 유동", ("mhd",), ("flow.mhd2d",),
         "2D", "steady", "nonlinear", G + "mhd.md#validation"),
