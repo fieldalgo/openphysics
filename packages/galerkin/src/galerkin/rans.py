@@ -319,6 +319,7 @@ class _Problem:
         self._exterior()
         # wall distance at the quadrature points and the dofs
         self.wall_tags = tuple(wall_tags)
+        self.wall_distance_function = wall_distance_fn
         if wall_distance_fn is not None:
             if not callable(wall_distance_fn):
                 raise ValueError("wall_distance must be a callable (x, y) -> distance")
@@ -529,6 +530,16 @@ class _Problem:
             totals[points] = (net, absolute, squares)
         net, absolute, squares = totals[5]
         return net, absolute, 4 * np.finfo(float).eps * np.sqrt(squares), abs(net - totals[3][0])
+
+    def refuse_net_flux(self):
+        """ValueError where the held velocities of an enclosed domain carry a net flux."""
+        # the gauge's multiplier would take up any defect of the held boundary flux and remove the mass silently
+        net, absolute, rounding, quadrature = self.held_flux()
+        if abs(net) > max(1e-12 * absolute, rounding, quadrature, np.finfo(float).tiny):
+            raise ValueError("with velocity held on every boundary edge (at least its normal part) the held velocities "
+                             f"must carry zero net flux (they carry {net:.3e} m^2/s per metre of depth of "
+                             f"{absolute:.3e} through the boundary): incompressible flow has nowhere to go; leave an "
+                             "outlet natural or give it the velocity that balances the inflow")
 
     def _edge_dofs(self, k):
         a, b = self.exterior[k]
@@ -788,6 +799,200 @@ def _positive(value, name):
 
 
 
+def _march(problem, x, held, *, label, max_steps, stokes_start):
+    """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
+    velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
+    problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones."""
+    n1, n2, rho = problem.n1, problem.n2, problem.rho
+    size = len(x)
+    base = size - (1 if problem.gauge else 0)
+    scalars = tuple(range(2 * n2 + n1, base, n2))
+    free = np.ones(size, dtype=bool)
+    free[held] = False
+    flow_rows = np.zeros(size, dtype=bool)
+    flow_rows[:2 * n2 + n1] = True
+    if problem.gauge:
+        flow_rows[-1] = True
+    dofs = problem.dof_map()
+    edofs = problem.cip_dofs
+    edge_width, width = edofs.shape[1], dofs.shape[1]
+    edge_rows = np.repeat(edofs, edge_width, axis=1).ravel()
+    edge_cols = np.tile(edofs, (1, edge_width)).ravel()
+    cell_rows = np.repeat(dofs, width, axis=1).ravel()
+    cell_cols = np.tile(dofs, (1, width)).ravel()
+    mass = problem.element_mass()
+    cells = problem.space.cells
+    mrows = np.repeat(cells, 6, axis=1).ravel()
+    mcols = np.tile(cells, (1, 6)).ravel()
+    mean = problem.mean
+    prange = np.arange(n1) + 2 * n2
+
+    def assemble(xv):
+        L = xv[dofs]
+        Re, mag = problem.residual(L, magnitude=True)
+        R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
+        scale = np.bincount(dofs.ravel(), weights=mag.ravel(), minlength=size)
+        if _CIP_GAMMA:
+            Ce = problem.cip_residual(xv[edofs])
+            R += np.bincount(edofs.ravel(), weights=Ce.ravel(), minlength=size)
+            scale += np.bincount(edofs.ravel(), weights=np.abs(Ce).ravel(), minlength=size)
+        if problem.gauge:
+            lam = xv[-1]
+            R[prange] += lam * mean
+            scale[prange] += abs(lam) * mean
+            R[-1] = mean @ xv[prange]
+            scale[-1] = mean @ np.abs(xv[prange])
+        return R, scale
+
+    # each block of equations against its own largest term: the momentum rows (N), the continuity rows (m^2/s per
+    # metre of depth), the gauge row and the scalar rows have different units, so one scale over the flow rows let a
+    # change of units end the iteration early (the laminar air plate in mm-tonne-s: 3 steps, c_f 34 times too large)
+    continuity_rows = np.zeros(size, dtype=bool)
+    continuity_rows[prange] = True
+    gauge_row = np.zeros(size, dtype=bool)
+    if problem.gauge:
+        gauge_row[-1] = True
+    momentum_rows = flow_rows & ~continuity_rows & ~gauge_row
+    # the gauge row is linear in p, so every Newton step meets it to rounding; its own scale (the mean of |p|) is 0
+    # for a zero pressure, so it is left out of the stopping test
+    scalar_rows = [np.zeros(size, dtype=bool) for _start in scalars]
+    for rows, begin in zip(scalar_rows, scalars):
+        rows[begin:begin + n2] = True
+    parts = [part for part in (momentum_rows & free, continuity_rows & free, *(rows & free for rows in scalar_rows))
+             if np.any(part)]
+    momentum_free = np.zeros(size, dtype=bool)
+    momentum_free[:2 * n2] = True
+    momentum_free &= free
+    control_scale = []
+
+    def normalized(R, scale):
+        return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
+                    for part in parts), default=0.0)
+
+    def control_norm(R, scale):
+        # the step control uses the momentum residual over the momentum rows' largest term at the first assembly,
+        # held fixed: it grows with a diverging state, which the self-normalized residual (bounded by 1) does not
+        # show, and it does not depend on the units. Chosen after measurement (post hoc): the plain 2-norm of all
+        # rows summed different units, and a combination of the three blocks' norms took 37 to 140 steps on the
+        # flat plate M1 depending on the CPU kernel; the momentum block alone takes the old 26 and 34
+        if not control_scale:
+            control_scale.append(max(float(np.max(scale[momentum_free])), np.finfo(float).tiny))
+        return float(np.linalg.norm(R[momentum_free])) / control_scale[0]
+
+    # the blocks of unknowns and of equations: u, v, p (with continuity), each scalar, and the gauge
+    blocks = np.zeros(size, dtype=int)
+    blocks[n2:2 * n2], blocks[2 * n2:2 * n2 + n1] = 1, 2
+    for k, begin in enumerate(scalars):
+        blocks[begin:begin + n2] = 3 + k
+    if problem.gauge:
+        blocks[-1] = 3 + len(scalars)
+    n_blocks = int(blocks.max()) + 1
+
+    def factor_solve(J, rhs, rows):
+        """Solve J dx = rhs with powers of two that take the units out: each block of equations times 2^r_b and each
+        block of unknowns times 2^c_b, from the largest entries of the blocks that always carry the coupling (the
+        velocity diagonal blocks, the pressure gradient, the divergence, the scalars' diagonal blocks, the gauge, and
+        the dependence on each scalar where it is significant), then each row divided by the power of two nearest its
+        largest entry. A change of units by powers of two multiplies every entry of a block pair by the same power of
+        two, so the scaled system, its pivoting and its rounding are the same and the step maps exactly. The step is
+        the same in exact arithmetic for any units."""
+        J = J.tocoo()
+        on = rows[J.row] & (J.data != 0)
+        peak = np.zeros((n_blocks, n_blocks))
+        np.maximum.at(peak, (blocks[J.row[on]], blocks[J.col[on]]), np.abs(J.data[on]))
+
+        def lg(a, b):
+            return float(np.round(np.log2(peak[a, b]))) if peak[a, b] > 0 else 0.0
+        U, V, P, G = 0, 1, 2, 3 + len(scalars)
+        r, c = np.zeros(n_blocks), np.zeros(n_blocks)                   # log2 factors; c_u = 0
+        r[U], r[V] = -lg(U, U), -lg(V, V)
+        c[V] = -lg(V, V) - r[V]
+        c[P] = -lg(U, P) - r[U]
+        r[P] = -lg(P, U) - c[U]
+        for T in range(3, 3 + len(scalars)):
+            # against the momentum, or else against an earlier scalar, where the coupling is significant
+            for A in (U, *range(3, T)):
+                if peak[A, T] * peak[T, A] > 1e-30 * peak[A, A] * peak[T, T]:     # invariant under a change of units
+                    c[T] = -lg(A, T) - r[A]
+                    break
+            r[T] = -lg(T, T) - c[T]
+        if problem.gauge:
+            r[G], c[G] = -lg(G, P) - c[P], -lg(P, G) - r[P]
+        r, c = np.exp2(r)[blocks], np.exp2(c)[blocks]
+        S = (sp.diags(r) @ J.tocsr() @ sp.diags(c)).tocsr()
+        rowmax = abs(S).max(axis=1).toarray().ravel()
+        rowmax = np.exp2(np.round(np.log2(np.where(rowmax > 0, rowmax, 1.0))))
+        return c * splu((sp.diags(1.0 / rowmax) @ S).tocsc()).solve(rhs * r / rowmax)
+
+    def gauge_matrix():
+        return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
+                                                             np.concatenate([np.full(n1, size - 1), prange]))),
+                             (size, size))
+
+    def constrained(J, rows):
+        keep = np.ones(size)
+        keep[rows] = 0.0
+        return (sp.diags(keep) @ J + sp.csr_matrix((np.ones(len(rows)), (rows, rows)), (size, size))).tocsc()
+
+    if stokes_start:
+        # the Stokes flow with the boundary velocities (the scalars held): a divergence-free starting velocity
+        L = x[dofs]
+        Re = problem.residual(L, stokes=True)
+        R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
+        J = sp.csr_matrix((problem.jacobian(L, stokes=True).ravel(), (cell_rows, cell_cols)), (size, size))
+        if problem.gauge:
+            J = J + gauge_matrix()
+            R[prange] += x[-1] * mean
+            R[-1] = mean @ x[prange]
+        frozen = np.union1d(held, np.arange(2 * n2 + n1, base))
+        rhs = -R
+        rhs[frozen] = 0.0
+        x = x + factor_solve(constrained(J, frozen), rhs, ~np.isin(np.arange(size), frozen))
+
+    history = []
+    cfl = _CFL_START
+    previous, saved = None, None
+    for step in range(max_steps + 1):
+        R, scale = assemble(x)
+        res = normalized(R, scale)
+        control = control_norm(R, scale)
+        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
+            if saved is None:
+                raise RansConvergenceError(f"the {label} residual is not finite at step {step}", history + [res])
+            history.append(res)
+            x = saved.copy()
+            cfl = max(cfl / 10.0, _CFL_FLOOR)
+            R, scale = assemble(x)
+            res, control = normalized(R, scale), previous
+        else:
+            history.append(res)
+            if previous is not None:
+                cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
+            previous, saved = control, x.copy()
+        if res <= _TOLERANCE:
+            break
+        if step == max_steps:
+            raise RansConvergenceError(f"the {label} iteration did not reach {_TOLERANCE:g} in {max_steps} steps "
+                                       f"(last residual {res:.3e})", history)
+        Je = problem.jacobian(x[dofs])
+        J = sp.csr_matrix((Je.ravel(), (cell_rows, cell_cols)), (size, size))
+        if _CIP_GAMMA:
+            J = J + sp.csr_matrix((problem.cip_jacobian(x[edofs]).ravel(), (edge_rows, edge_cols)), (size, size))
+        if problem.gauge:
+            J = J + gauge_matrix()
+        dt = problem.local_dt(x, cfl)
+        local = mass / dt[:, None, None]
+        begins = (0, n2, *scalars)
+        pseudo = sp.csr_matrix((np.concatenate([(rho if k < 2 else 1.0) * local.ravel() for k in range(len(begins))]),
+                                (np.concatenate([mrows + begin for begin in begins]),
+                                 np.concatenate([mcols + begin for begin in begins]))), (size, size))
+        J = constrained((J + pseudo).tocsr(), held)
+        rhs = -R
+        rhs[held] = 0.0
+        x = x + factor_solve(J, rhs, free)
+    return x, history
+
+
 def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity=None,
                                    prescribed_spalart_allmaras_working_variable=None, body_force_density=None, spalart_allmaras_source=None,
                                    wall_distance=None, initial_velocity=None, initial_spalart_allmaras_working_variable=None,
@@ -835,13 +1040,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                       "for example 3 nu",
                       RansInflowWarning, stacklevel=2)
     if problem.gauge:
-        # the gauge's multiplier would take up any defect of the held boundary flux and remove the mass silently
-        net, absolute, rounding, quadrature = problem.held_flux()
-        if abs(net) > max(1e-12 * absolute, rounding, quadrature, np.finfo(float).tiny):
-            raise ValueError("with velocity held on every boundary edge (at least its normal part) the held velocities "
-                             f"must carry zero net flux (they carry {net:.3e} m^2/s per metre of depth of "
-                             f"{absolute:.3e} through the boundary): incompressible flow has nowhere to go; leave an "
-                             "outlet natural or give it the velocity that balances the inflow")
+        problem.refuse_net_flux()
     n1, n2 = problem.n1, problem.n2
     base = 3 * n2 + n1
     size = base + (1 if problem.gauge else 0)
@@ -854,177 +1053,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                                          "initial_spalart_allmaras_working_variable") if initial_spalart_allmaras_working_variable is not None else nt0)
     held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_nt + 2 * n2 + n1])
     x[held] = np.concatenate([*problem.held_u_values, problem.held_nt_values])
-    free = np.ones(size, dtype=bool)
-    free[held] = False
-    flow_rows = np.zeros(size, dtype=bool)
-    flow_rows[:2 * n2 + n1] = True
-    if problem.gauge:
-        flow_rows[-1] = True
-    dofs = problem.dof_map()
-    edofs = problem.cip_dofs
-    rows36 = np.repeat(edofs, 36, axis=1).ravel()
-    cols36 = np.tile(edofs, (1, 36)).ravel()
-    rows21 = np.repeat(dofs, 21, axis=1).ravel()
-    cols21 = np.tile(dofs, (1, 21)).ravel()
-    mass = problem.element_mass()
-    cells = problem.space.cells
-    mrows = np.repeat(cells, 6, axis=1).ravel()
-    mcols = np.tile(cells, (1, 6)).ravel()
-    mean = problem.mean
-    prange = np.arange(n1) + 2 * n2
-
-    def assemble(xv):
-        L = xv[dofs]
-        Re, mag = problem.residual(L, magnitude=True)
-        R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
-        scale = np.bincount(dofs.ravel(), weights=mag.ravel(), minlength=size)
-        if _CIP_GAMMA:
-            Ce = problem.cip_residual(xv[edofs])
-            R += np.bincount(edofs.ravel(), weights=Ce.ravel(), minlength=size)
-            scale += np.bincount(edofs.ravel(), weights=np.abs(Ce).ravel(), minlength=size)
-        if problem.gauge:
-            lam = xv[-1]
-            R[prange] += lam * mean
-            scale[prange] += abs(lam) * mean
-            R[-1] = mean @ xv[prange]
-            scale[-1] = mean @ np.abs(xv[prange])
-        return R, scale
-
-    # each block of equations against its own largest term: the momentum rows (N), the continuity rows (m^2/s per
-    # metre of depth), the gauge row and the nt rows have different units, so one scale over the flow rows let a
-    # change of units end the iteration early (the laminar air plate in mm-tonne-s: 3 steps, c_f 34 times too large)
-    continuity_rows = np.zeros(size, dtype=bool)
-    continuity_rows[prange] = True
-    gauge_row = np.zeros(size, dtype=bool)
-    if problem.gauge:
-        gauge_row[-1] = True
-    momentum_rows = flow_rows & ~continuity_rows & ~gauge_row
-    # the gauge row is linear in p, so every Newton step meets it to rounding; its own scale (the mean of |p|) is 0
-    # for a zero pressure, so it is left out of the stopping test
-    parts = [part for part in (momentum_rows & free, continuity_rows & free, ~flow_rows & free) if np.any(part)]
-    momentum_free = np.zeros(size, dtype=bool)
-    momentum_free[:2 * n2] = True
-    momentum_free &= free
-    control_scale = []
-
-    def normalized(R, scale):
-        return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
-                    for part in parts), default=0.0)
-
-    def control_norm(R, scale):
-        # the step control uses the momentum residual over the momentum rows' largest term at the first assembly,
-        # held fixed: it grows with a diverging state, which the self-normalized residual (bounded by 1) does not
-        # show, and it does not depend on the units. Chosen after measurement (post hoc): the plain 2-norm of all
-        # rows summed different units, and a combination of the three blocks' norms took 37 to 140 steps on the
-        # flat plate M1 depending on the CPU kernel; the momentum block alone takes the old 26 and 34
-        if not control_scale:
-            control_scale.append(max(float(np.max(scale[momentum_free])), np.finfo(float).tiny))
-        return float(np.linalg.norm(R[momentum_free])) / control_scale[0]
-
-    # the blocks of unknowns and of equations: u, v, p (with continuity), nt, and the gauge
-    blocks = np.zeros(size, dtype=int)
-    blocks[n2:2 * n2], blocks[2 * n2:2 * n2 + n1], blocks[2 * n2 + n1:base] = 1, 2, 3
-    if problem.gauge:
-        blocks[-1] = 4
-    n_blocks = int(blocks.max()) + 1
-
-    def factor_solve(J, rhs, rows):
-        """Solve J dx = rhs with powers of two that take the units out: each block of equations times 2^r_b and each
-        block of unknowns times 2^c_b, from the largest entries of the blocks that always carry the coupling (the
-        velocity diagonal blocks, the pressure gradient, the divergence, the nt diagonal block, the gauge, and the
-        momentum's dependence on nt where it is significant), then each row divided by the power of two nearest its
-        largest entry. A change of units by powers of two multiplies every entry of a block pair by the same power of
-        two, so the scaled system, its pivoting and its rounding are the same and the step maps exactly. The step is
-        the same in exact arithmetic for any units."""
-        J = J.tocoo()
-        on = rows[J.row] & (J.data != 0)
-        peak = np.zeros((n_blocks, n_blocks))
-        np.maximum.at(peak, (blocks[J.row[on]], blocks[J.col[on]]), np.abs(J.data[on]))
-
-        def lg(a, b):
-            return float(np.round(np.log2(peak[a, b]))) if peak[a, b] > 0 else 0.0
-        U, V, P, T, G = 0, 1, 2, 3, 4
-        r, c = np.zeros(n_blocks), np.zeros(n_blocks)                   # log2 factors; c_u = 0
-        r[U], r[V] = -lg(U, U), -lg(V, V)
-        c[V] = -lg(V, V) - r[V]
-        c[P] = -lg(U, P) - r[U]
-        r[P] = -lg(P, U) - c[U]
-        coupled = peak[U, T] * peak[T, U] > 1e-30 * peak[U, U] * peak[T, T]   # invariant under a change of units
-        c[T] = -lg(U, T) - r[U] if coupled else 0.0
-        r[T] = -lg(T, T) - c[T]
-        if problem.gauge:
-            r[G], c[G] = -lg(G, P) - c[P], -lg(P, G) - r[P]
-        r, c = np.exp2(r)[blocks], np.exp2(c)[blocks]
-        S = (sp.diags(r) @ J.tocsr() @ sp.diags(c)).tocsr()
-        rowmax = abs(S).max(axis=1).toarray().ravel()
-        rowmax = np.exp2(np.round(np.log2(np.where(rowmax > 0, rowmax, 1.0))))
-        return c * splu((sp.diags(1.0 / rowmax) @ S).tocsc()).solve(rhs * r / rowmax)
-
-    def gauge_matrix():
-        return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
-                                                             np.concatenate([np.full(n1, size - 1), prange]))),
-                             (size, size))
-
-    def constrained(J, rows):
-        keep = np.ones(size)
-        keep[rows] = 0.0
-        return (sp.diags(keep) @ J + sp.csr_matrix((np.ones(len(rows)), (rows, rows)), (size, size))).tocsc()
-
-    if initial_velocity is None:
-        # the Stokes flow with the boundary velocities (nt held): a divergence-free starting velocity
-        L = x[dofs]
-        Re = problem.residual(L, stokes=True)
-        R = np.bincount(dofs.ravel(), weights=Re.ravel(), minlength=size)
-        J = sp.csr_matrix((problem.jacobian(L, stokes=True).ravel(), (rows21, cols21)), (size, size))
-        if problem.gauge:
-            J = J + gauge_matrix()
-            R[prange] += x[-1] * mean
-            R[-1] = mean @ x[prange]
-        frozen = np.union1d(held, np.arange(2 * n2 + n1, base))
-        rhs = -R
-        rhs[frozen] = 0.0
-        x = x + factor_solve(constrained(J, frozen), rhs, ~np.isin(np.arange(size), frozen))
-
-    history = []
-    cfl = _CFL_START
-    previous, saved = None, None
-    for step in range(max_steps + 1):
-        R, scale = assemble(x)
-        res = normalized(R, scale)
-        control = control_norm(R, scale)
-        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
-            if saved is None:
-                raise RansConvergenceError(f"the RANS-SA residual is not finite at step {step}", history + [res])
-            history.append(res)
-            x = saved.copy()
-            cfl = max(cfl / 10.0, _CFL_FLOOR)
-            R, scale = assemble(x)
-            res, control = normalized(R, scale), previous
-        else:
-            history.append(res)
-            if previous is not None:
-                cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
-            previous, saved = control, x.copy()
-        if res <= _TOLERANCE:
-            break
-        if step == max_steps:
-            raise RansConvergenceError(f"the RANS-SA iteration did not reach {_TOLERANCE:g} in {max_steps} steps "
-                                       f"(last residual {res:.3e})", history)
-        Je = problem.jacobian(x[dofs])
-        J = sp.csr_matrix((Je.ravel(), (rows21, cols21)), (size, size))
-        if _CIP_GAMMA:
-            J = J + sp.csr_matrix((problem.cip_jacobian(x[edofs]).ravel(), (rows36, cols36)), (size, size))
-        if problem.gauge:
-            J = J + gauge_matrix()
-        dt = problem.local_dt(x, cfl)
-        local = mass / dt[:, None, None]
-        pseudo = sp.csr_matrix((np.concatenate([rho * local.ravel(), rho * local.ravel(), local.ravel()]),
-                                (np.concatenate([mrows, mrows + n2, mrows + 2 * n2 + n1]),
-                                 np.concatenate([mcols, mcols + n2, mcols + 2 * n2 + n1]))), (size, size))
-        J = constrained((J + pseudo).tocsr(), held)
-        rhs = -R
-        rhs[held] = 0.0
-        x = x + factor_solve(J, rhs, free)
+    x, history = _march(problem, x, held, label="RANS-SA", max_steps=max_steps, stokes_start=initial_velocity is None)
     u = x[:2 * n2]
     velocity = np.stack([u[:n2], u[n2:]], axis=1)
     pressure = x[2 * n2:2 * n2 + n1]

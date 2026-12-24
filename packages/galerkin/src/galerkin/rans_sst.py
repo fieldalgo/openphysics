@@ -1,8 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The terms of Menter's k-omega SST model (1994, form "SSTm") at points, for a 2D incompressible RANS solver.
+"""Steady 2D incompressible RANS with Menter's k-omega SST model (1994, form "SSTm"), per metre of depth.
 
-Model terms only: this module has no solver yet and nothing here is a validated flow prediction.
+Experimental: for verification and method development only (docs/packages/galerkin/rans_sst.md).
 
 Reference: F. R. Menter, AIAA Journal 32(8), 1994, as stated by the NASA Turbulence Modeling Resource. In the form
 SSTm the production is P = nu_t S^2 with S^2 = 2 S_ij S_ij, and 2k/3 is left out of the momentum equation, so the
@@ -15,10 +15,23 @@ omega -> 6 nu/(beta_1 y^2) is g -> sqrt(beta_1/(6 nu)) y. With D = nu + sigma_om
     u.grad g = div(D grad g) - 3 D |grad g|^2/g + beta/(2 g) - gamma g^3 S^2/2
                + 2 (1 - F1) sigma_omega2 g^2 grad k.grad g.
 """
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
+import warnings
 
 import numpy as np
+
+from . import _p2_geometry as _p2
+from . import rans as _rans
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from .core.checks import readonly_copy
+from .core.quadrature import triangle_symmetric_rule
+from .mesh import Mesh
+from .rans import RansConvergenceError, RansExperimentalWarning, RansResolutionWarning
+
+__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansKOmegaSstResult", "RansResolutionWarning",
+           "SstTerms", "solve_rans_k_omega_sst_2d", "sst_terms"]
 
 BETA_STAR, KAPPA, A1 = 0.09, 0.41, 0.31
 SIGMA_K1, SIGMA_K2 = 0.85, 1.0
@@ -101,3 +114,419 @@ def sst_terms(k, g, k_gradient, g_gradient, strain_rate, vorticity, distance, vi
                 - 0.5 * gamma * gp ** 3 * strain_rate ** 2 + 2.0 * (1.0 - f1) * SIGMA_W2 * gp ** 2 * dot)
     return SstTerms(nu_t, production, BETA_STAR * k * omega, blend(SIGMA_K1, SIGMA_K2), sigma_omega, beta, gamma,
                     f1, f2, g_source, active)
+
+
+# ----------------------------------------------------------------------------- the discrete problem
+
+def _sum_tensors(gradient):
+    """(S, |Omega|) of a velocity gradient [component, derivative]; S = sqrt(2 S_ij S_ij), 0 without a complex slope."""
+    ux, uy, vx, vy = gradient[..., 0, 0], gradient[..., 0, 1], gradient[..., 1, 0], gradient[..., 1, 1]
+    square = 2.0 * (ux ** 2 + vy ** 2) + (uy + vx) ** 2
+    omega = vx - uy
+    still = np.real(square) <= 0
+    return np.where(still, 0.0, np.sqrt(np.where(still, 1.0, square))), np.where(np.real(omega) >= 0, omega, -omega)
+
+
+def _largest(values):
+    """(T, 1) the entry of ``values`` (T, 6) of the largest size, made positive; it keeps its complex part."""
+    pick = np.argmax(np.abs(np.real(values)), axis=1)
+    top = values[np.arange(len(values)), pick]
+    top = np.where(np.real(top) >= 0, top, -top)
+    return np.where(np.real(top) > 0, top, np.finfo(float).tiny)[:, None]
+
+
+class _SstProblem(_rans._Problem):
+    """The geometry and the velocity conditions of the Spalart-Allmaras problem with two scalars, k and g."""
+
+    def __init__(self, mesh, rho, mu, prescribed_velocity, held_k, held_g, wall_tags, wall_distance, force, k_source, g_source):
+        super().__init__(mesh, rho, mu, prescribed_velocity, held_k, wall_tags, wall_distance, force, k_source)
+        self.held_k, self.held_k_values = self.held_nt, self.held_nt_values
+        walls = {tag: 0.0 for tag in self.wall_tags}
+        self.held_g, self.held_g_values = self._held_scalar({**walls, **held_g}, first=walls)
+        self.g_source = (None if g_source is None else
+                         _rans._field_values(g_source, self.points[..., 0], self.points[..., 1], (), "g_source"))
+        # (Q, Q', 2) in barycentric slopes: the gradient of the P2 projection on a triangle of values at its points
+        bary, weights = triangle_symmetric_rule(6)
+        N = self.N
+        project = np.linalg.solve(np.einsum("q,qi,qj->ij", weights, N, N), (weights[:, None] * N).T)      # (6, Q')
+        self._projected = np.stack([np.einsum("qi,ij->qj", d, project) for d in _barycentric_slopes(bary)], axis=-1)
+        self._edges()
+
+    def _held_scalar(self, table, first):
+        held = {}
+        for tag, value in table.items():
+            idx, _e = self.tag_edges(tag, "wall_tags" if tag in first else "prescribed_specific_dissipation_rate")
+            dofs = sorted({d for k in idx.tolist() for d in self._edge_dofs(k)})
+            values = _rans._field_values(value, self.coords[dofs, 0], self.coords[dofs, 1], (),
+                                         f"prescribed_specific_dissipation_rate[{tag!r}]")
+            for dof, v in zip(dofs, values.tolist()):
+                if dof in held and tag not in first and abs(held[dof] - v) > 1e-12 * max(abs(v), abs(held[dof])):
+                    raise ValueError(f"prescribed_specific_dissipation_rate gives the point {self.coords[dof].tolist()} "
+                                     "two values")
+                held.setdefault(dof, v)
+        return np.array(sorted(held), dtype=int), np.array([held[d] for d in sorted(held)])
+
+    def _edges(self):
+        """The full gradients of both triangles' bases at the edge points, their wall distance and the 48 unknowns."""
+        gs = np.array([0.5 - np.sqrt(0.15), 0.5, 0.5 + np.sqrt(0.15)])
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        t, cells, n1, n2 = self.t, self.space.cells, self.n1, self.n2
+        left, right = self.cip_tri.T
+        shared = np.array([[v for v in t[a] if v in t[b]] for a, b in zip(left, right)]).reshape(-1, 2)
+        shared.sort(axis=1)
+        self.edge_gradient = []
+        for tri in (left, right):
+            lam = np.zeros((len(tri), 3, 3))
+            at = np.arange(len(tri))[:, None], np.arange(3)[None, :]
+            lam[at[0], at[1], np.argmax(t[tri] == shared[:, [0]], axis=1)[:, None]] = 1.0 - gs[None, :]
+            lam[at[0], at[1], np.argmax(t[tri] == shared[:, [1]], axis=1)[:, None]] = gs[None, :]
+            g = self.lam_grad[tri]
+            vert = [(4 * lam[:, :, i] - 1)[..., None] * g[:, None, i, :] for i in range(3)]
+            edge = [4 * (lam[:, :, j][..., None] * g[:, None, i, :] + lam[:, :, i][..., None] * g[:, None, j, :])
+                    for i, j in _p2.LOCAL_EDGES]
+            self.edge_gradient.append(np.stack(vert + edge, axis=2))                       # (E, 3, 6, 2)
+        points = nodes[shared[:, 0]][:, None] * (1 - gs)[None, :, None] + nodes[shared[:, 1]][:, None] * gs[None, :, None]
+        self.edge_distance = self.distance_at(points)
+        fields = (0, n2, 2 * n2 + n1, 3 * n2 + n1)
+        self.cip_dofs = np.concatenate([np.concatenate([cells[tri] + f for f in fields], axis=1)
+                                        for tri in (left, right)], axis=1)                 # (E, 48)
+
+    def distance_at(self, points):
+        if self.wall_distance_function is not None:
+            return _rans._field_values(self.wall_distance_function, points[..., 0], points[..., 1], (), "wall_distance")
+        segments = _rans._wall_segments(self.mesh, self.wall_tags)
+        return _rans._distance_to_segments(points.reshape(-1, 2), segments).reshape(points.shape[:-1])
+
+    def dof_map(self):
+        """(T, 27) global unknowns of each element: u (6), v (6), p (3), k (6), g (6)."""
+        n1, n2, c = self.n1, self.n2, self.space.cells
+        return np.concatenate([c, c + n2, self.t + 2 * n2, c + 2 * n2 + n1, c + 3 * n2 + n1], axis=1)
+
+    def slope(self, values):
+        """(T, Q, 2) the gradient of the P2 projection, triangle by triangle, of ``values`` (T, Q)."""
+        return np.einsum("qpa,tad,tp->tqd", self._projected, self.lam_grad, values, optimize=True)
+
+    def point_terms(self, L):
+        """The fields, their gradients and the model terms at the quadrature points."""
+        U = np.stack([L[:, 0:6], L[:, 6:12]], axis=-1)
+        gu = np.einsum("tqid,tic->tqcd", self.G, U)
+        k, g = (np.einsum("qi,ti->tq", self.N, L[:, a:a + 6]) for a in (15, 21))
+        gk, gg = (np.einsum("tqid,ti->tqd", self.G, L[:, a:a + 6]) for a in (15, 21))
+        S, vorticity = _sum_tensors(gu)
+        return U, gu, k, g, gk, gg, S, sst_terms(k, g, gk, gg, S, vorticity, self.dq, self.nu, _largest(L[:, 21:27]))
+
+    def residual(self, L, magnitude=False, stokes=False):
+        """Element residuals (T, 27) for local unknowns L (T, 27), as ``rans._Problem.residual``."""
+        rho, mu, nu = self.rho, self.mu, self.nu
+        N, G, H, W = self.N, self.G, self.H, self.w
+        U, gu, k, g, gk, gg, S, m = self.point_terms(L)
+        pc = L[:, 12:15]
+        w = np.einsum("qi,tic->tqc", N, U)
+        hu = np.einsum("tide,tic->tcde", H, U)
+        p = np.einsum("qa,ta->tq", self.P1, pc)
+        gp = np.einsum("tad,ta->td", self.lam_grad, pc)
+        nu_t = 0 * k if stokes else m.eddy_viscosity
+        mu_eff, rho_c = mu + rho * nu_t, 0.0 if stokes else rho
+        div = gu[..., 0, 0] + gu[..., 1, 1]
+        laplace = hu[:, :, 0, 0] + hu[:, :, 1, 1] + hu[:, 0, :, 0] + hu[:, 1, :, 1]
+        sym = gu + np.swapaxes(gu, -1, -2)
+        conv = np.einsum("tqd,tqcd->tqc", w, gu)
+        strong = (rho_c * conv - mu_eff[..., None] * laplace[:, None, :]
+                  - rho * np.einsum("tqd,tqcd->tqc", self.slope(nu_t), sym) + gp[:, None, :])
+        if self.force is not None:
+            strong = strong - self.force
+        test = np.einsum("tqd,tqid->tqi", w, G)
+        tau = self.tau(w, mu_eff / rho) * (0.0 if stokes else 1.0)
+        m_terms = [np.einsum("tq,qi,tqc->tic", W * rho_c, N, conv),
+                   np.einsum("tq,tqcd,tqid->tic", W * mu_eff, sym, G),
+                   -np.einsum("tq,tq,tqic->tic", W, p, G),
+                   np.einsum("tq,tqi,tqc->tic", W * tau, test, strong)]
+        if self.force is not None:
+            m_terms.append(-np.einsum("tq,qi,tqc->tic", W, N, self.force))
+        continuity = -np.einsum("tq,qa,tq->ta", W, self.P1, div)
+        omega = 1.0 / _larger(g, _G_FLOOR * _largest(L[:, 21:27])) ** 2
+        rates = (BETA_STAR * omega, 0.5 * m.beta * omega)
+        scalars = []
+        for a, gradient, sigma, right, source, rate in (
+                (15, gk, m.sigma_k, (m.k_production, -m.k_destruction), self.source, rates[0]),
+                (21, gg, m.sigma_omega, (m.g_source,), self.g_source, rates[1])):
+            if source is not None:
+                right = (*right, source)
+            D = nu + sigma * nu_t
+            convected = np.einsum("tqd,tqd->tq", w, gradient)
+            curved = np.einsum("tidd,ti->t", H, L[:, a:a + 6])
+            strong_scalar = (convected - D * curved[:, None] - np.einsum("tqd,tqd->tq", self.slope(D), gradient) - sum(right))
+            tau = self.tau(w, D, rate)
+            scalars.append([np.einsum("tq,qi,tq->ti", W, N, convected), *(-np.einsum("tq,qi,tq->ti", W, N, r) for r in right),
+                            np.einsum("tq,tqid,tqd->ti", W * D, G, gradient),
+                            np.einsum("tq,tqi,tq->ti", W * tau, test, strong_scalar)])
+        momentum = sum(m_terms)
+        out = np.concatenate([momentum[..., 0], momentum[..., 1], continuity, sum(scalars[0]), sum(scalars[1])], axis=1)
+        if not magnitude:
+            return out
+        am = sum(np.abs(t) for t in m_terms)
+        speed = np.sqrt(np.abs(np.einsum("tqc,tqc->tq", w, w)))
+        ac = np.einsum("tq,qa,tq,t->ta", W, self.P1, speed, np.sqrt(np.abs(np.trace(self.metric, axis1=1, axis2=2))))
+        return out, np.concatenate([am[..., 0], am[..., 1], ac, *(sum(np.abs(t) for t in terms) for terms in scalars)], axis=1)
+
+    def jacobian(self, L, stokes=False):
+        """(T, 27, 27) exact element Jacobians by complex-step differentiation."""
+        J = np.empty((L.shape[0], 27, 27))
+        base = L.astype(complex)
+        for j in range(27):
+            Lc = base.copy()
+            Lc[:, j] += 1j * _rans._STEP
+            J[:, :, j] = self.residual(Lc, stokes=stokes).imag / _rans._STEP
+        return J
+
+    def cip_residual(self, Le):
+        """Edge residuals (E, 48) of gamma int_e c D h_perp [d_n phi][d_n psi] for phi = u, v, k, g, as the
+        Spalart-Allmaras engine's: D is the field's own diffusivity, at the mean of both sides' gradients, and c = rho
+        for u and v."""
+        dA, dB = self.cip_dn
+        sides = Le[:, :24], Le[:, 24:]
+        mean = [sum(0.5 * np.einsum("eqid,ei->eqd", G, L[:, a:a + 6]) for G, L in zip(self.edge_gradient, sides))
+                for a in (0, 6, 12, 18)]
+        k, g = (np.einsum("eqi,ei->eq", self.cip_basis_a, sides[0][:, a:a + 6]) for a in (12, 18))
+        S, vorticity = _sum_tensors(np.stack(mean[:2], axis=-2))
+        scale = _largest(np.concatenate([sides[0][:, 18:24], sides[1][:, 18:24]], axis=1))
+        m = sst_terms(k, g, mean[2], mean[3], S, vorticity, self.edge_distance, self.nu, scale)
+        weight = (_rans._CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :]
+        flow = self.rho * (self.nu + m.eddy_viscosity)
+        diffusivities = (flow, flow, self.nu + m.sigma_k * m.eddy_viscosity, self.nu + m.sigma_omega * m.eddy_viscosity)
+        partsA, partsB = [], []
+        for f, D in enumerate(diffusivities):
+            jump = (np.einsum("eqi,ei->eq", dA, sides[0][:, 6 * f:6 * f + 6])
+                    - np.einsum("eqi,ei->eq", dB, sides[1][:, 6 * f:6 * f + 6]))
+            partsA.append(np.einsum("eq,eq,eqi->ei", weight * D, jump, dA))
+            partsB.append(-np.einsum("eq,eq,eqi->ei", weight * D, jump, dB))
+        return np.concatenate(partsA + partsB, axis=1)
+
+    def cip_jacobian(self, Le):
+        J = np.empty((Le.shape[0], 48, 48))
+        base = Le.astype(complex)
+        for j in range(48):
+            Lc = base.copy()
+            Lc[:, j] += 1j * _rans._STEP
+            J[:, :, j] = self.cip_residual(Lc).imag / _rans._STEP
+        return J
+
+    def local_dt(self, x, cfl):
+        """Pseudo time step per element (T,): cfl over the sum of the local rates, with beta* omega for the turbulence."""
+        L = x[self.dof_map()]
+        U, gu, _k, g, _gk, _gg, _S, m = self.point_terms(L)
+        w = np.einsum("qi,tic->tqc", self.N, U)
+        speed = np.sqrt(np.einsum("tqc,tqc->tq", w, w)).max(axis=1)
+        shear = np.sqrt(np.einsum("tqcd,tqcd->tq", gu, gu)).max(axis=1)
+        floor = _G_FLOOR * _largest(L[:, 21:27])
+        turbulent = (BETA_STAR / np.maximum(g, floor) ** 2).min(axis=1)
+        rate = speed / self.h + (self.nu + m.eddy_viscosity).max(axis=1) / self.h_min ** 2 + shear + turbulent
+        return cfl / (rate + np.finfo(float).tiny)
+
+
+def _barycentric_slopes(bary):
+    """Three (Q, 6): the derivatives of the P2 basis along each barycentric coordinate."""
+    out = np.zeros((3, len(bary), 6))
+    for i in range(3):
+        out[i, :, i] = 4 * bary[:, i] - 1
+    for e, (i, j) in enumerate(_p2.LOCAL_EDGES):
+        out[i, :, 3 + e] += 4 * bary[:, j]
+        out[j, :, 3 + e] += 4 * bary[:, i]
+    return out
+
+
+# ----------------------------------------------------------------------------- the solver
+
+EXPERIMENTAL_NOTE = ("galerkin.rans_sst is experimental: use it for verification and method development, not for engineering "
+                     "results (docs/packages/galerkin/rans_sst.md#validation)")
+
+
+@dataclass(frozen=True, eq=False)
+class RansKOmegaSstResult(ResultSurface):
+    """A steady RANS flow with the k-omega SST model (SSTm), per metre of depth.
+
+    At the P2 degrees of freedom (the nodes, then the midpoints of ``edges``): velocity (N + E, 2) m/s,
+    turbulent_kinetic_energy k m^2/s^2, inverse_root_dissipation_rate g = omega^(-1/2) s^(1/2) (the solved unknown, 0 on a
+    wall), specific_dissipation_rate omega 1/s (infinite on a wall), eddy_viscosity Pa s (the area mean of the adjacent
+    triangles' projections) and wall_distance m. **pressure (N,) Pa is p + (2/3) rho k**: the SSTm form leaves 2k/3 out of
+    the momentum equation. The wall quantities, residual_history and iteration_count are those of
+    ``galerkin.rans.RansSpalartAllmarasResult``. minimum_k_ratio is the smallest over the largest k and minimum_g_ratio the
+    smallest g over the largest of its triangle, both at the quadrature points; floor_active_points counts the points where
+    the floor of g was in use, which must be none.
+    """
+    mesh: Mesh
+    edges: np.ndarray
+    velocity: np.ndarray
+    pressure: np.ndarray
+    turbulent_kinetic_energy: np.ndarray
+    inverse_root_dissipation_rate: np.ndarray
+    specific_dissipation_rate: np.ndarray
+    eddy_viscosity: np.ndarray
+    wall_distance: np.ndarray
+    wall_points: dict
+    wall_shear_stress: dict
+    skin_friction_coefficient: dict
+    wall_y_plus: dict
+    minimum_k_ratio: float
+    minimum_g_ratio: float
+    floor_active_points: int
+    residual_history: tuple
+    iteration_count: int
+
+    BASIS = "planar"
+    UNITS = MappingProxyType({
+        "velocity": "m/s", "pressure": "Pa", "turbulent_kinetic_energy": "m^2/s^2", "inverse_root_dissipation_rate": "s^(1/2)",
+        "specific_dissipation_rate": "1/s", "eddy_viscosity": "Pa s", "wall_distance": "m", "wall_points": "m",
+        "wall_shear_stress": "Pa", "skin_friction_coefficient": "1", "wall_y_plus": "1", "minimum_k_ratio": "1",
+        "minimum_g_ratio": "1", "floor_active_points": "1", "iteration_count": "1"})
+
+    def evaluate(self, points):
+        """{"velocity": (M, 2), "pressure": (M,), "turbulent_kinetic_energy": (M,), "inverse_root_dissipation_rate": (M,)}
+        at points (M, 2) in the mesh; a point outside every triangle raises ValueError."""
+        tri, bary = _rans._locate(self.mesh, np.asarray(points, dtype=float).reshape(-1, 2))
+        cells, basis = _p2.space(self.mesh).cells[tri], _p2.basis(bary)
+        return {"velocity": np.einsum("mi,mic->mc", basis, self.velocity[cells]),
+                "pressure": np.einsum("mi,mi->m", bary, self.pressure[np.asarray(self.mesh.triangles)[tri]]),
+                **{name: np.einsum("mi,mi->m", basis, getattr(self, name)[cells])
+                   for name in ("turbulent_kinetic_energy", "inverse_root_dissipation_rate")}}
+
+
+def _inverse_root(value, name):
+    """omega (1/s) as g = omega^(-1/2), with its refusals."""
+    def convert(omega):
+        omega = np.asarray(omega, dtype=float)
+        if not np.all(np.isfinite(omega) & (omega > 0)):
+            raise ValueError(f"{name} must be > 0 (1/s)")
+        return omega ** -0.5
+    return (lambda x, y: convert(value(x, y))) if callable(value) else float(convert(value))
+
+
+def solve_rans_k_omega_sst_2d(mesh, *, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity=None,
+                              prescribed_turbulent_kinetic_energy=None, prescribed_specific_dissipation_rate=None,
+                              body_force_density=None, wall_distance=None, initial_velocity=None,
+                              initial_turbulent_kinetic_energy=None, initial_specific_dissipation_rate=None,
+                              characteristic_velocity=None, max_steps=_rans._MAX_STEPS):
+    """Steady 2D RANS with Menter's k-omega SST model (1994, SSTm); returns a :class:`RansKOmegaSstResult`.
+
+    Experimental: use for verification and method development only. mesh, mass_density, dynamic_viscosity, wall_tags,
+    prescribed_velocity, body_force_density, wall_distance, initial_velocity, characteristic_velocity and max_steps are those of
+    ``galerkin.rans.solve_rans_spalart_allmaras_2d``. On the walls u = k = 0 and omega is infinite; the solved unknown
+    omega^(-1/2) is 0 there, so no wall value depends on the mesh.
+
+    prescribed_turbulent_kinetic_energy {tag: value or callable} (m^2/s^2, >= 0) and prescribed_specific_dissipation_rate
+    {tag: value or callable} (1/s, > 0) are both needed on every tag through which the velocity enters. Other boundaries
+    are natural. initial_turbulent_kinetic_energy and initial_specific_dissipation_rate (constants or callables) start
+    the iteration, by default from the largest prescribed k and the smallest prescribed omega; without prescribed values
+    they must be given. Raises RansConvergenceError when the normalized residual does not reach 1e-8 in ``max_steps``.
+    """
+    warnings.warn(EXPERIMENTAL_NOTE, RansExperimentalWarning, stacklevel=2)
+    return _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity, prescribed_turbulent_kinetic_energy,
+                  prescribed_specific_dissipation_rate, body_force_density, wall_distance, initial_velocity,
+                  initial_turbulent_kinetic_energy, initial_specific_dissipation_rate, characteristic_velocity, max_steps)
+
+
+def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity, prescribed_k, prescribed_omega, force,
+           wall_distance, initial_velocity, initial_k, initial_omega, characteristic_velocity, max_steps, *, k_source=None,
+           g_source=None, start=None, stacklevel=3):
+    """The solve; ``k_source`` (m^2/s^3) and ``g_source`` (s^(-1/2)) are for manufactured solutions, and ``start`` for a
+    result on a coarser mesh to start from."""
+    for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity)):
+        refuse_text(name, value)
+    rho, mu = _rans._positive(mass_density, "mass_density"), _rans._positive(dynamic_viscosity, "dynamic_viscosity")
+    if characteristic_velocity is not None:
+        characteristic_velocity = _rans._positive(characteristic_velocity, "characteristic_velocity")
+    tables = {"prescribed_velocity": prescribed_velocity, "prescribed_turbulent_kinetic_energy": prescribed_k,
+              "prescribed_specific_dissipation_rate": prescribed_omega}
+    for name, table in tables.items():
+        refuse_tagged_text(name, table)
+        if table is not None and not hasattr(table, "items"):
+            raise ValueError(f"{name} must map boundary tags to values")
+        for tag in table or {}:
+            if tag not in getattr(mesh, "boundary_edges", {tag: None}):
+                raise ValueError(f"{name} tag {tag!r} is not a tag of mesh.boundary_edges")
+    held_k, held_omega = dict(prescribed_k or {}), dict(prescribed_omega or {})
+    wall_tags = (wall_tags,) if isinstance(wall_tags, str) else tuple(wall_tags)
+    if not wall_tags and wall_distance is None:
+        raise ValueError("wall_tags must name at least one boundary_edges tag (or give a wall_distance callable)")
+    for tag in wall_tags:
+        if tag in held_k or tag in held_omega:
+            raise ValueError(f"{tag!r} is a wall: k is 0 and omega infinite there, give it no other value")
+    held_g = {tag: _inverse_root(value, f"prescribed_specific_dissipation_rate[{tag!r}]") if k_source is None else value
+              for tag, value in held_omega.items()}
+    problem = _SstProblem(mesh, rho, mu, prescribed_velocity, held_k, held_g, wall_tags, wall_distance, force, k_source, g_source)
+    if len(problem.held_k_values) and np.any(problem.held_k_values < 0):
+        raise ValueError("prescribed_turbulent_kinetic_energy must be >= 0")
+    entering = problem.inflow_without_nt({tag: 0 for tag in held_k if tag in held_omega})
+    if entering:
+        raise ValueError(f"the velocity enters through {sorted(entering)}: give prescribed_turbulent_kinetic_energy and "
+                         "prescribed_specific_dissipation_rate there")
+    if problem.gauge:
+        problem.refuse_net_flux()
+    n1, n2 = problem.n1, problem.n2
+    base = 4 * n2 + n1
+    x = np.zeros(base + (1 if problem.gauge else 0))
+    X, Y = problem.coords.T
+    k_part, g_part = slice(2 * n2 + n1, 3 * n2 + n1), slice(3 * n2 + n1, base)
+    if start is not None:
+        old = start.evaluate(problem.coords)
+        x[:n2], x[n2:2 * n2] = old["velocity"].T
+        x[2 * n2:2 * n2 + n1] = old["pressure"][:n1]
+        x[k_part], x[g_part] = np.maximum(old["turbulent_kinetic_energy"], 0.0), old["inverse_root_dissipation_rate"]
+    else:
+        if initial_velocity is not None:
+            v0 = _rans._field_values(initial_velocity, X, Y, (2,), "initial_velocity")
+            x[:n2], x[n2:2 * n2] = v0[:, 0], v0[:, 1]
+        for given, held, part, name in ((initial_k, held_k, k_part, "initial_turbulent_kinetic_energy"),
+                                        (initial_omega, held_omega, g_part, "initial_specific_dissipation_rate")):
+            if given is None and not held:
+                raise ValueError(f"give {name}: no boundary prescribes a value to start from")
+        x[k_part] = (float(np.max(problem.held_k_values)) if initial_k is None else
+                     _rans._field_values(initial_k, X, Y, (), "initial_turbulent_kinetic_energy"))
+        x[g_part] = (float(np.max(problem.held_g_values)) if initial_omega is None else
+                     _rans._field_values(_inverse_root(initial_omega, "initial_specific_dissipation_rate"), X, Y, (),
+                                         "initial_specific_dissipation_rate"))
+        if np.any(x[k_part] < 0):
+            raise ValueError("initial_turbulent_kinetic_energy must be >= 0")
+    held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_k + 2 * n2 + n1,
+                           problem.held_g + 3 * n2 + n1])
+    x[held] = np.concatenate([*problem.held_u_values, problem.held_k_values, problem.held_g_values])
+    x, history = _rans._march(problem, x, held, label="RANS-SST", max_steps=max_steps,
+                              stokes_start=initial_velocity is None and start is None)
+    return _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel + 1)
+
+
+def _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel):
+    n1, n2, rho = problem.n1, problem.n2, problem.rho
+    L = x[problem.dof_map()]
+    _U, _gu, k_points, g_points, _gk, _gg, _S, m = problem.point_terms(L)
+    k, g = x[2 * n2 + n1:3 * n2 + n1], x[3 * n2 + n1:4 * n2 + n1]
+    # the triangles' P2 projections of nu_t at their six nodes, averaged by area
+    bary, weights = triangle_symmetric_rule(6)
+    N = problem.N
+    nodal = m.eddy_viscosity @ np.linalg.solve(np.einsum("q,qi,qj->ij", weights, N, N), (weights[:, None] * N).T).T
+    cells, area = problem.space.cells, np.repeat(problem.area[:, None], 6, axis=1)
+    nu_t = (np.bincount(cells.ravel(), (area * nodal).ravel(), n2) / np.bincount(cells.ravel(), area.ravel(), n2))
+    active = int(np.count_nonzero(m.floor_active))
+    if active:
+        warnings.warn(f"the converged solution uses the floor of omega^(-1/2) at {active} quadrature points: it is not a "
+                      "solution of the model there; refine the mesh", RansResolutionWarning, stacklevel=stacklevel)
+    points, shear, cf = _rans._wall_shear(problem, x[:2 * n2], wall_tags, rho, characteristic_velocity)
+    y_plus = _rans._wall_y_plus(problem, shear, wall_tags)
+    largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
+    if largest > _rans.WALL_Y_PLUS_LIMIT:
+        warnings.warn(f"the first wall vertex lies at y+ up to {largest:.3g}, above {_rans.WALL_Y_PLUS_LIMIT:g}: the wall is "
+                      "resolved, not modelled; refine the mesh at the wall (wall_y_plus gives y+ per wall edge)",
+                      RansResolutionWarning, stacklevel=stacklevel)
+    with np.errstate(divide="ignore"):
+        omega = np.where(g > 0, 1.0 / np.where(g > 0, g, 1.0) ** 2, np.inf)
+    peak = float(np.max(k_points))
+    return RansKOmegaSstResult(
+        mesh=problem.mesh, edges=readonly_copy(problem.space.edges),
+        velocity=readonly_copy(np.stack([x[:n2], x[n2:2 * n2]], axis=1)), pressure=readonly_copy(x[2 * n2:2 * n2 + n1]),
+        turbulent_kinetic_energy=readonly_copy(k), inverse_root_dissipation_rate=readonly_copy(g),
+        specific_dissipation_rate=readonly_copy(omega), eddy_viscosity=readonly_copy(rho * nu_t),
+        wall_distance=readonly_copy(problem.dofs_distance), wall_points=MappingProxyType(points),
+        wall_shear_stress=MappingProxyType(shear), skin_friction_coefficient=MappingProxyType(cf),
+        wall_y_plus=MappingProxyType(y_plus), minimum_k_ratio=float(np.min(k_points)) / peak if peak > 0 else 0.0,
+        minimum_g_ratio=float(np.min(g_points / _largest(L[:, 21:27]))), floor_active_points=active,
+        residual_history=tuple(history), iteration_count=len(history) - 1)
