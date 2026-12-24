@@ -1966,7 +1966,7 @@ impl Features {
         sketches: &Sketches,
         conditions: &[FixedTemperature],
         pending: Vec<(usize, usize, &Unresolved)>,
-        sizes: &[(String, f64)],
+        sizes: &[plc::FaceSize],
         requests: Option<Vec<plc::Request>>,
     ) -> Result<Vec<Result<Value, Error>>, Error> {
         let bodies: Vec<(&str, &Solid)> =
