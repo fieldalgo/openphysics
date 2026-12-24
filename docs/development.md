@@ -1637,7 +1637,7 @@ distributions list the 3.13 and 3.14 classifiers. What was checked is the full t
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
 builds the optional Studio CAD worker with `tools/studio_cad/build.py` from the
 pinned SolidCraft commit on `macos-15` (arm64) and `windows-2022`, then runs
-seventy-five CAD tests there: a steady heat run and a save and reopen
+221 CAD tests there, among them a steady heat run and a save and reopen
 (stage 4, `H2`, `B4`), a steady Joule heat run (stage 6a, `EJ2`), an elastic and
 a thermoelastic run (stage 6b, `EL1`, `TE2`), a STEP round trip and a document
 save (stage 5a, `R2`, `V2`), an electric sweep and an MSH export (stage 6c,
@@ -1648,8 +1648,10 @@ absolute 16.75 s, stage 7c) and `LM5` (the F = 400 model), the stage 7c contact 
 `TR7` and `TR8` of `test_cad_transfer_runner.py` (an interpolation, a conservative projection, nodes outside the
 source mesh within the limit, the `CAD_TRANSFER` refusal, version 14 records to the bit), the 172 broken STEP and
 IGES files of `test_studio_cad_broken_files.py` (4 tests, against the answers recorded on Linux), the unit and size
-tests of the import (`test_studio_cad_step_units.py`, 18; `test_studio_cad_import_extent.py`, 5), and
-`studio_cad_worker_v8.cjs`. A skipped or
+tests of the import (`test_studio_cad_step_units.py`, 18; `test_studio_cad_import_extent.py`, 5), CAD runs and
+their cancel (`test_studio_cad_runs.py`, 32: the mesher and each solve end at once and the next run starts), the pruned
+distance to sized faces (`test_studio_cad_near.py`, 16, to the last bit), a run's `stiff_cells`
+(`test_studio_cad_stiff_cells.py`, 7), and `studio_cad_worker_v8.cjs`. A skipped or
 missing case fails the job. It runs on manual dispatch and on `main` pushes that
 change the worker, the Studio server, meshloom or the CAD cases. Like the canary
 it is **not** part of the required `tests` check and has no concurrency group,
