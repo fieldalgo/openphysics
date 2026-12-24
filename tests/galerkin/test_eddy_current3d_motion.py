@@ -7,6 +7,7 @@ import warnings
 
 import numpy as np
 import pytest
+from galerkin import eddy_current3d as ed
 from galerkin._eddy3d_motion import (
     Motion,
     MovingConductorBoundaryWarning,
@@ -358,6 +359,28 @@ def test_time_harmonic_power_identity_with_a_coil(v):
     P, F = r.body_loss[0, 0], r.lorentz_force[0, :, 0]
     assert abs(supplied - (P + F @ np.asarray(v))) <= 1e-10 * P
     assert r.dissipated_power[0] == pytest.approx(P, rel=1e-12)
+
+
+@pytest.mark.parametrize("frequency", [0.0, 300.0])
+def test_a_moving_system_takes_the_minimum_degree_order_with_the_answer_of_the_default(monkeypatch, frequency):
+    mesh, sigma, coil = plate_and_coil()
+    orders, factor = [], ed.spla.splu
+
+    def spy(matrix, **options):
+        orders.append(options["permc_spec"])
+        return factor(matrix, **options)
+    monkeypatch.setattr(ed.spla, "splu", spy)
+
+    def solve():
+        return solve_eddy_current_3d(mesh, angular_frequency=frequency, electrical_conductivity=sigma, flux_walls=WALLS,
+                                     stranded_coils=[coil], motion=[Translation("body", (2.0, 0.0, 0.0))])
+    now = solve()
+    monkeypatch.setattr(ed, "MOTION_ORDERING", "COLAMD")
+    before = solve()
+    assert orders[-1] == "COLAMD" and "MMD_AT_PLUS_A" in orders[:-1]
+    for name in ("magnetic_flux_density", "body_loss", "lorentz_force"):
+        a, b = getattr(now, name), getattr(before, name)
+        assert np.abs(a - b).max() <= 1e-10 * np.abs(b).max(), name
 
 
 def test_steady_without_motion_is_magnetostatics():

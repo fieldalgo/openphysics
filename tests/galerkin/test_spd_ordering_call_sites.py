@@ -165,8 +165,9 @@ def test_an_exactly_singular_factor_without_pivoting_is_retried_with_the_default
 
 #: Calls that take SuperLU's symmetric ordering without its symmetric mode, by module. They pivot partially, for unsymmetric
 #: matrices or as the way back from a factor that failed. Where this repository's tests make such factors, the mode saved at
-#: most a sixth of the entries (measured 2026-12-24), but for small systems of transient_eddy_current3d.
-PIVOTING = {"_frame_second_order", "_maxwell3d_pml", "_stokes3d_iterative", "contact3d", "material_cavity",
+#: most a sixth of the entries (measured 2026-12-24), but for small systems of transient_eddy_current3d. The moving conductors of
+#: eddy_current3d are not symmetric, and the mode saves them nothing (14.0 million entries either way).
+PIVOTING = {"_frame_second_order", "_maxwell3d_pml", "_stokes3d_iterative", "contact3d", "eddy_current3d", "material_cavity",
             "phase_field_fracture2d", "piezoelectric3d", "species_transport", "transient_eddy_current3d"}
 
 
