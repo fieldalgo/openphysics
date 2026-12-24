@@ -545,16 +545,20 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool, keep: Option<&(d
     let tol = (a.size().max(b.size()) * 1e-6).max(1e-6);
     let touching: Vec<(usize, Vec3, Option<Vec3>)> =
         at.into_iter().zip(classes).filter(|(_, class)| matches!(class, kernel::PointClass::OnBoundary)).map(|(x, _)| x).collect();
-    let spots: Vec<Vec3> = touching.iter().map(|(_, p, _)| *p).collect();
     // The face each point lies on, by sample.rs's rule: among the faces within `tol`, the nearest by
     // the distance from its exact surface, then the kernel's distance, then order. The kernel reads a
     // distance below its own tolerance as 0, so the nearest by the kernel's distance alone named a
-    // piece of NIST CTC-05's torus face 4480 after its neighbour 4448 (version 9 section 7).
-    let spots: Vec<Option<Vec3>> = spots.into_iter().map(Some).collect();
-    let (faces_a, faces_b) = (sample::faces_at(a, &spots, tol), sample::faces_at(b, &spots, tol));
+    // piece of NIST CTC-05's torus face 4480 after its neighbour 4448 (version 9 section 7). A point on
+    // the edge with a tangent neighbour is on both; the piece's own surface says which it is, as in the
+    // sampling (NIST FTC-07 AP242 e2: torus face 5442, listed after its neighbour, was then refused).
+    let mut spots = vec![None; cut.face_count()];
+    for &(f, p, _) in &touching {
+        spots[f] = Some(p);
+    }
+    let (faces_a, faces_b) = (sample::faces_under(&cut, a, &spots, tol), sample::faces_under(&cut, b, &spots, tol));
     let mut out = Vec::new();
-    for (((f, p, found), face), other) in touching.into_iter().zip(faces_a).zip(faces_b) {
-        let (Some(face), Some(other)) = (face, other) else {
+    for (f, p, found) in touching {
+        let (Some(face), Some(other)) = (faces_a[f], faces_b[f]) else {
             return Err(format!("a contact piece at {p} lies on no face"));
         };
         let na = match found {
@@ -614,7 +618,14 @@ fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Bo
     }
     // The face each point lies on, on `a` and on its tool, by sample.rs's rule as in `pieces`: `a`'s
     // faces asked once for each tolerance the tools give.
-    let mut faces_a: Vec<Vec<Option<usize>>> = vec![Vec::new(); tools.len()];
+    let spots = |ks: &[usize]| {
+        let mut spots = vec![None; cut.face_count()];
+        for (f, p, _) in ks.iter().flat_map(|&k| &by_tool[k]) {
+            spots[*f] = Some(*p);
+        }
+        spots
+    };
+    let mut faces_a: Vec<Option<usize>> = vec![None; cut.face_count()];
     let mut asked: Vec<(f64, Vec<usize>)> = Vec::new();
     for (k, &tol) in tols.iter().enumerate() {
         if by_tool[k].is_empty() {
@@ -626,21 +637,18 @@ fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Bo
         }
     }
     for (tol, ks) in asked {
-        let spots: Vec<Option<Vec3>> = ks.iter().flat_map(|&k| by_tool[k].iter().map(|x| Some(x.1))).collect();
-        let mut found = sample::faces_at(a, &spots, tol).into_iter();
-        for &k in &ks {
-            faces_a[k] = found.by_ref().take(by_tool[k].len()).collect();
+        for (f, face) in sample::faces_under(&cut, a, &spots(&ks), tol).into_iter().enumerate().filter(|(_, face)| face.is_some()) {
+            faces_a[f] = face;
         }
     }
     let mut mesh = None;
     let mut out = Vec::with_capacity(tools.len());
-    for (k, touching) in by_tool.into_iter().enumerate() {
+    for (k, touching) in by_tool.iter().enumerate() {
         let b = tools[k];
-        let spots: Vec<Option<Vec3>> = touching.iter().map(|x| Some(x.1)).collect();
-        let faces_b = sample::faces_at(b, &spots, tols[k]);
+        let faces_b = sample::faces_under(&cut, b, &spots(&[k]), tols[k]);
         let mut found = Vec::new();
-        for (((f, p, normal), face), other) in touching.into_iter().zip(std::mem::take(&mut faces_a[k])).zip(faces_b) {
-            let (Some(face), Some(other)) = (face, other) else {
+        for &(f, p, normal) in touching {
+            let (Some(face), Some(other)) = (faces_a[f], faces_b[f]) else {
                 return Err(format!("a contact piece at {p} lies on no face"));
             };
             let na = match normal {
