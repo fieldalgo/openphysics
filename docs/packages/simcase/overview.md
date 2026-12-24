@@ -756,7 +756,8 @@ with one field per frequency or mode is written as `<name>_frequency_<k>` or `<n
 `_imag`, under exp(−iωt). A transient result gives one stored time, `time_index`, default the last.
 Values of ports, conductors, coils and regions, such as an impedance matrix or a power, are not
 fields on the mesh and stay in `fields.npz` and `summary.json`. The paths of
-`em.charged_particles3d` and `em.rays3d` are lines and are refused with that reason.
+`em.charged_particles3d` and `em.rays3d` are lines and are refused with that reason. The files were
+checked by reading them back with meshio and comparing every array with `fields.npz`, not in ParaView.
 
 For a transient heat result, `em.transient_eddy3d` or `em.transient_electroquasistatic3d`,
 `simcase.export.export_time_series("out/fields.npz", "out/paraview")` writes

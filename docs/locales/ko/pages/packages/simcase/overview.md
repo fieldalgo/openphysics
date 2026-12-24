@@ -438,7 +438,8 @@ study 지점이 여럿인 결과는 여기서 거절하고 `export_sweep`으로 
 exp(−iωt)의 `_real`과 `_imag` 둘로 나눠 씁니다. 과도 결과는 저장된 시각 하나(`time_index`, 기본은
 마지막)를 씁니다. 임피던스 행렬이나 전력처럼 포트·도체·코일·영역마다 하나인 값은 메시 위의 장이
 아니므로 `fields.npz`와 `summary.json`에 남습니다. `em.charged_particles3d`와 `em.rays3d`의 경로는
-선이라서 그 까닭을 밝혀 거절합니다.
+선이라서 그 까닭을 밝혀 거절합니다. 이 파일들은 meshio로 되읽어 모든 배열을 `fields.npz`와 견주어
+확인했고, ParaView에서 열어 보지는 않았습니다.
 
 과도 열전도 결과, `em.transient_eddy3d`, `em.transient_electroquasistatic3d`는
 `simcase.export.export_time_series("out/fields.npz", "out/paraview")`로 저장된 모든 시각을
