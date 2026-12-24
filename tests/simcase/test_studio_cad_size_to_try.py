@@ -4,7 +4,7 @@
 
 The count route, for a count over the limit, counts larger sizes afresh and names the first whose count times the
 margin is within the limit; asked again at that size, the route answers within it. Where curved surfaces or small
-features set the count, no size is named. The mesher's own cap after meshing and the memory refusal carry the
+features set the count, no size is named but a larger curve tolerance, counted too, whose sampled faces a run accepts. The mesher's own cap after meshing and the memory refusal carry the
 elements refusal's counts.
 
 The search's logic is tested with a stand-in count; the counts themselves need the CAD worker and the compiled
@@ -251,3 +251,103 @@ def test_the_memory_refusal_carries_the_counts(native, monkeypatch):
     assert p["whole"] is True and p["h_mm"] == 2.0 and p["curve_tolerance_mm"] == 0.2 and "graded_share" in p
     # the memory estimate in MB stays the refusal's own
     assert p["estimate"] > 100
+
+
+CURVED = dict(graded_share=0.46, curve_tolerance_mm=0.1)
+
+
+def sound_counts(monkeypatch, answer, took=None):
+    """A stand-in for a tolerance's own count: ``answer(tolerance)``, None where a face's triangles are too flat."""
+    asked = []
+
+    def count(doc, h, tolerance):
+        asked.append(tolerance)
+        if took is not None:
+            took[0] += 15.0
+        return answer(tolerance)
+    monkeypatch.setattr(cad_mesh, "_count_sound", count)
+    return asked
+
+
+def tolerance(found_, limit, tried=None, **more):
+    return cad_mesh.tolerance_to_try({}, found_, MARGIN, limit, {} if tried is None else tried, **more)
+
+
+def test_the_first_tolerance_is_where_the_count_would_meet_the_limit_at_the_margin(monkeypatch):
+    # 0.1 (983,717 x 1.86 / 600,000)^(1 / 0.85) = 0.3713
+    first = 0.1 * (983717 * MARGIN / 600000) ** (1 / 0.85)
+    asked = sound_counts(monkeypatch, lambda t: 305016)
+    got = tolerance(found(58.4, 983717, 1123, **CURVED), 600000)
+    assert math.isclose(first, 0.3713, rel_tol=1e-3) and asked == [0.38]
+    assert got == {"curve_tolerance_mm": 0.38, "tolerance_estimate": 305016}
+
+
+def test_a_flat_tolerance_is_never_named_and_one_between_is_counted(monkeypatch):
+    # as NIST CTC-04: from 0.21 mm on one face is sampled flatter than 15 degrees, and no sound tolerance fits at the margin
+    counts = {0.15: 428638, 0.18: 344092}
+    asked = sound_counts(monkeypatch, lambda t: None if t >= 0.21 else counts[t])
+    got = tolerance(found(46.8, 596921, 810, **CURVED), 600000)
+    assert asked == [0.21, 0.15, 0.18]                                     # 0.1 and 0.21, then 0.15 and 0.21: their geometric mean
+    assert got == {"curve_tolerance_mm": 0.18, "tolerance_estimate": 344092}     # within the limit itself, not at the margin
+    assert 344092 * MARGIN > 600000
+    # every tolerance flat: nothing is named
+    asked.clear()
+    monkeypatch.setattr(cad_mesh, "_count_sound", lambda doc, h, t: None)
+    assert tolerance(found(46.8, 596921, 810, **CURVED), 600000) == {}
+
+
+def test_no_tolerance_over_the_limit_past_the_size_or_where_it_would_not_help(monkeypatch):
+    asked = sound_counts(monkeypatch, lambda t: 700000)
+    assert tolerance(found(46.8, 900000, 810, **CURVED), 600000) == {} and len(asked) == cad_mesh.SIZE_TRIES
+    # at most the target size
+    asked = sound_counts(monkeypatch, lambda t: 300000)
+    assert tolerance(found(0.2, 900000, 810, **CURVED), 600000) == {"curve_tolerance_mm": 0.2, "tolerance_estimate": 300000}
+    asked.clear()
+    # thin walls or the size set the count, or it fits at the margin already
+    assert tolerance(found(46.8, 900000, 810, graded_share=0.05, curve_tolerance_mm=0.1), 600000) == {}
+    assert tolerance(found(46.8, 900000, 800000, **CURVED), 600000) == {}
+    assert tolerance(found(46.8, 300000, 810, **CURVED), 600000) == {} and asked == []
+
+
+def test_no_tolerance_is_started_after_the_search_time(monkeypatch):
+    now = [10.0]
+    asked = sound_counts(monkeypatch, lambda t: 500000, took=now)
+    got = tolerance(found(46.8, 900000, 810, **CURVED), 600000, started=0.0, clock=lambda: now[0])
+    assert len(asked) == 1 and got["tolerance_estimate"] == 500000          # the first started at 10 s, a second would at 25 s
+    now[0], tried = 25.0, {}
+    asked.clear()
+    assert tolerance(found(46.8, 900000, 810, **CURVED), 600000, tried, started=0.0, clock=lambda: now[0]) == {} == tried
+    assert asked == []
+
+
+def test_the_route_names_a_tolerance_for_each_limit_and_counts_each_once(monkeypatch):
+    # over both limits: 0.24 mm for heat and electric runs (900,000 at the margin) and 0.38 for a structure
+    counts = {0.24: 451714, 0.38: 305016}
+    asked = sound_counts(monkeypatch, counts.__getitem__)
+    first = dict(found(58.4, 983717, 1123, limit=900000, **CURVED), structure_limit=600000)
+    monkeypatch.setattr(cad_mesh, "_count", lambda doc, h, t: dict(first))
+    got = cad_mesh.count({}, 58.4)
+    assert asked == [0.24, 0.38]
+    assert (got["suggested_curve_tolerance_mm"], got["suggested_tolerance_estimate"]) == (0.24, 451714)
+    assert (got["suggested_structure_curve_tolerance_mm"], got["suggested_structure_tolerance_estimate"]) == (0.38, 305016)
+    # one tolerance for both is given once
+    first.update(estimate=1600000, tetrahedra=1600000)
+    asked.clear()
+    monkeypatch.setattr(cad_mesh, "_count_sound", lambda doc, h, t: asked.append(t) or 200000)
+    first.update(limit=600000)
+    got = cad_mesh.count({}, 58.4)
+    assert len(asked) == 1 and "suggested_structure_curve_tolerance_mm" not in got
+
+
+def test_the_tolerance_named_is_counted_the_same_when_asked_again(native):
+    """A 60 x 40 x 5 mm plate with thirty holes of 1 mm: the holes set the count at 8 mm. The count at the margin is brought
+    over the limit by lowering the limits, not by a large model."""
+    from test_studio_cad_curved import plate
+    doc, _ = plate([(3 + 6 * i, 4 + 8 * j, 1, "through") for i in range(10) for j in range(5)], [], [])
+    first = cad_mesh._count(doc, 8.0, 0.02)
+    assert first["ok"] and first["tetrahedra"] >= 2 * first["volume_tetrahedra"] and first["graded_share"] >= 0.2, first
+    limit = math.ceil(first["estimate"] * 1.2)                             # within the limit, over it at the margin
+    got = cad_mesh.tolerance_to_try(doc, first, MARGIN, limit, {}, started=0.0, clock=lambda: 0.0)
+    assert got and got["curve_tolerance_mm"] > 0.02, (first, got)
+    again = cad_mesh._count(doc, 8.0, got["curve_tolerance_mm"])
+    assert again["estimate"] == got["tolerance_estimate"] <= limit and again["estimate"] < first["estimate"]
