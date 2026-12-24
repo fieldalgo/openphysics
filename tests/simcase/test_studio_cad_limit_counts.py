@@ -138,7 +138,7 @@ def test_the_count_route_counts_without_meshing(native, monkeypatch):
     meshed = []
     monkeypatch.setattr(cad_mesh, "mesh", lambda *a, **k: meshed.append(a) or pytest.fail("count meshed"))
     within = cad_mesh.count(copy.deepcopy(doc), 2.0)
-    assert within["ok"] and within["whole"] is True and within["margin"] == cad_mesh.MESH_OVER_ESTIMATE
+    assert within["ok"] and within["whole"] is True and within["margin"] == cad_limits.ESTIMATE_FACTOR == 1.86
     assert within["limit"] == cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT and within["estimate"] == within["tetrahedra"]
     assert within["h_mm"] == 2.0 and within["curve_tolerance_mm"] == 0.1
     expected, _ = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))
@@ -151,3 +151,12 @@ def test_the_count_route_counts_without_meshing(native, monkeypatch):
     assert set(over) == set(within) and not meshed
     # a refusal before the count is the route's answer
     assert cad_mesh.count(copy.deepcopy(doc), -1.0)["code"] == "CAD_MESH_SIZE"
+
+
+def test_the_count_route_counts_again_when_the_kept_counts_are_gone(native, monkeypatch):
+    doc = dict(D.CASES["box_in_box"](), version=7, materials=[], bodies=[], interfaces=[], files=[])
+    kept = cad_mesh.count(copy.deepcopy(doc), 2.0)
+    cad_mesh._counts.clear()
+    monkeypatch.setattr(cad_mesh, "_counted", lambda key: {})          # pushed out by other requests between the reads
+    again = cad_mesh.count(copy.deepcopy(doc), 2.0)
+    assert again == kept

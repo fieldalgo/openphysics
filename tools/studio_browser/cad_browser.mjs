@@ -4023,11 +4023,11 @@ try {
     await tab.screenshot({path: join(out, 'ea-element-limit.png')});
     await tab.close();
     check('EA a bar at 0.3 mm is refused as at least over the element limit, with a larger size and no number',
-      ea.status === 'The mesh would exceed the element limit (at least 2,333,334 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
+      ea.status === 'The mesh would exceed the element limit (at least 2,333,334 tetrahedra counted, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
       && ea.stats === false, ea);
   }
   // ---- CN: Count tetrahedra (version 16 section 21.2): the bar counted at three sizes without meshing; over the limit is
-  // refused ("at least"), near it may still be refused at the margin, and well under it is expected to pass ----
+  // refused ("at least"), near it may still exceed the element limit at the margin, and well under it is expected to fit it ----
   {
     const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad10_hanging_bar.json', import.meta.url), 'utf8'));
     const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -4050,10 +4050,10 @@ try {
     cn.stale = await tab.evaluate(() => document.getElementById('cad-mesh-count-result')?.textContent ?? null);
     cn.asked = asked.slice(); cn.stats = await tab.evaluate(() => !!document.getElementById('cad-mesh-stats'));
     await tab.close();
-    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.49 mm may still be refused at the 1.39 margin, 0.6 mm expected to pass; a changed size takes the line away',
-      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: at least 2,333,334 tetrahedra, over the limit of 600,000\. The mesh would be refused\.$/.test(cn.over.text ?? '')
-      && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: about [\d,]+ tetrahedra, limit 600,000\. The mesh may still be refused: a mesh has had up to 1\.39 times its estimate, about [\d,]+ here\.$/.test(cn.near.text ?? '')
-      && cn.under.verdict === 'pass' && /^At 0\.6 mm, curve tolerance 0\.1 mm: about [\d,]+ tetrahedra, limit 600,000\. Expected to pass: /.test(cn.under.text ?? '')
+    check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.49 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
+      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 2,333,334 tetrahedra, over the limit of 600,000\. The mesh would be refused\.$/.test(cn.over.text ?? '')
+      && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. The mesh may still exceed the element limit: a mesh can have up to 1\.86 times its count, about [\d,]+ here\.$/.test(cn.near.text ?? '')
+      && cn.under.verdict === 'fits' && /^At 0\.6 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. Expected to fit the element limit: /.test(cn.under.text ?? '')
       && cn.stale === '' && JSON.stringify(cn.asked) === '["count","count","count"]' && cn.stats === false,
       cn);
   }
