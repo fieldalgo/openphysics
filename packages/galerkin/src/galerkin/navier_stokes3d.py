@@ -95,8 +95,9 @@ def _iterate(system, initial_velocity, krylov=None):
         try:
             u, pressure, multiplier, count = krylov.solve(matrix, rhs, eta)
         except _krylov.LinearStall as exc:
-            advice = _krylov.stall_advice(system.problem.mesh, "use solver=\"direct\" or raise the Reynolds number "
-                                                                "gradually through initial_velocity")
+            advice = _krylov.stall_advice(system.problem.mesh, _krylov.stall_remedies(
+                krylov.velocity_block, bool(np.any(system.density > 0)),
+                "raise the Reynolds number gradually through initial_velocity"))
             raise NavierStokesConvergenceError(
                 f"the iterative linear solve did not converge: {exc}; {advice}", history) from exc
         iterations.append(count)
@@ -145,9 +146,11 @@ def _iterate(system, initial_velocity, krylov=None):
                 f"Newton stagnated: {_STAGNATION[0]} consecutive steps each reduced the residual by less than "
                 f"{_STAGNATION[1]} (last normalized residual {r:.3e})", history)
     if r > _TOLERANCE:
+        hint = ("; a Reynolds-number continuation through initial_velocity may help"
+                if np.any(system.density > 0) else "")                  # rho = 0: Stokes flow, no Reynolds number
         raise NavierStokesConvergenceError(
             f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps (normalized residual "
-            f"{r:.3e} > {_TOLERANCE:g}); a Reynolds-number continuation through initial_velocity may help", history)
+            f"{r:.3e} > {_TOLERANCE:g}){hint}", history)
     return u, pressure, history
 
 
@@ -171,7 +174,8 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         Reynolds number grows). Refused with "direct".
     velocity_block: with "gmres", the velocity-block preconditioner: None (the default, one smoothed-aggregation
         V-cycle) or "two_level" (a P2 -> P1 two-level cycle: two block Gauss-Seidel sweeps, a coarse correction on the
-        vertex velocities by one V-cycle, two sweeps back; flexible GMRES outside). Refused with "direct".
+        vertex velocities by one V-cycle, two sweeps back; flexible GMRES outside), advised up to a cell Reynolds
+        number rho U h / mu of about 12.5, above which the V-cycle held up better. Refused with "direct".
 
     Returns a NavierStokes3DResult. Raises galerkin.navier_stokes.NavierStokesConvergenceError when Picard then
     Newton do not reach a normalized residual of 1e-10, or when a "gmres" linear solve does not reach its tolerance

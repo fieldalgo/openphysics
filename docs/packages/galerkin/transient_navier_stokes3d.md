@@ -44,7 +44,7 @@ As a document: [transient flow documents (`flow.transient_navier_stokes3d`)](../
 | `prescribed_velocity`, `traction`, `body_force_density` | as in [`solve_stokes_3d`](stokes3d.md), but every callback takes `(points, t)`. Constants stay constant in time. The prescribed components must be the same at every instant; with velocity prescribed on the whole boundary, every instant must carry zero net flux ([what counts as zero](stokes.md#inputs)). |
 | `solver` | `"direct"` (the default): sparse LU, up to 300,000 unknowns. `"gmres"`: block-preconditioned GMRES, up to 470,799 unknowns; needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. |
 | `schur_complement` | With `"gmres"` only: `"lsc"` (the default when `None`) or `"pressure_mass"`. Refused with `"direct"`. |
-| `velocity_block` | With `"gmres"` only: `None` (the default, one smoothed-aggregation V-cycle) or `"two_level"` (a P2 → P1 two-level cycle with flexible GMRES outside), as in [steady flow](navier_stokes3d.md#velocity-block-two_level); on the K and TB cases it matches the direct solve within 7.9e-12 with 9.1 against 15.4 and 19.3 against 27.6 mean iterations. Refused with `"direct"`. |
+| `velocity_block` | With `"gmres"` only: `None` (the default, one smoothed-aggregation V-cycle) or `"two_level"` (a P2 → P1 two-level cycle with flexible GMRES outside), as in [steady flow](navier_stokes3d.md#velocity-block-two_level); on the K and TB cases it matches the direct solve within 7.9e-12 with 9.1 against 15.4 and 19.3 against 27.6 mean iterations. Advised only up to a cell Reynolds number `rho U h / mu` of about 12.5: on a duct started at 18.8 it stopped at step 2 where the V-cycle converged ([Inertia](navier_stokes3d.md#velocity-block-two_level)). Refused with `"direct"`. |
 
 ## Results
 
@@ -87,9 +87,9 @@ smoothed-aggregation V-cycle on the whole velocity block and a block upper-trian
 (velocity and pressure; for a step's first solve, the start velocity with the previous step's pressure, zero before
 the first step) and stops at the relative residual `max(1e-12, min(1e-4, 1e-2 r))` of that correction system, where
 `r` is the normalized residual of the iterate (inexact Newton). A solve that does not reach it in 1,000 iterations
-raises `TransientNavierStokes3DConvergenceError` for that step. Its advice names `solver="direct"`. When some
-tetrahedron's longest edge is more than 4 times its shortest, it states the stretched cells instead of suggesting a
-smaller time step. The result agrees with the direct solve's to about
+raises `TransientNavierStokes3DConvergenceError` for that step. Its advice names `solver="direct"`, also
+`velocity_block=None` after a `"two_level"` solve, and a smaller time step when some mass density is positive. When
+some tetrahedron's longest edge is more than 4 times its shortest, it states the stretched cells instead. The result agrees with the direct solve's to about
 `1e-9` of the pressure scale or better (see Validation). Systems above 470,799 unknowns, the largest size measured within
 13 GiB and one hour, are refused.
 
