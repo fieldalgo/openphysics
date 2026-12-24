@@ -119,9 +119,9 @@ The document changes none of this: it returns the engine's arrays bit for bit (C
 - Look at `relative_energy_imbalance` before using a result: a large value means steps too large for the work integral or a
   solution that left the loading path. A small value does not show that the path was followed; a run in smaller steps does. A mixed-mode load, such as one arm alone, leaves up to 1 % here (D2).
 - One interface, straight edges, small displacements, isotropic linear elastic regions, P1 triangles, zero supports.
-- The interface must resolve the process zone; the summary gives the longest interface edge and the process zone length. With fewer than two
-  elements across the softening zone the run can stop or, rarely, return another equilibrium ([engine limits](../galerkin/cohesive_zone2d.md#limits)): use
-  smaller interface elements, not smaller load steps.
+- The interface must resolve the process zone; the summary gives the longest interface edge and the process zone length. With few
+  elements across the softening zone the force saws and the run can stop ([engine limits](../galerkin/cohesive_zone2d.md#limits)): divide the path into
+  more load steps to get past a stop, and use smaller interface elements for the accuracy.
 - D1's finer level and D2's 1 mm paths take minutes and run only with `OPENPHYSICS_COHESIVE2D_FULL=1`; of the
   paths to 3 mm only the one at 0.5 mm is a test (slow).
 - No independent tool was compared: none with this cohesive formulation under a permissive license was found for the
