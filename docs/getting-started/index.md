@@ -11,6 +11,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 
 - [The first 15 minutes](first-15-minutes.md): install from the repository, run a heat model, open it in Studio
 - [What OpenPhysics can solve](../capabilities.md)
+- [When your problem is only partly covered](partly-covered.md): turbulent pipes, enclosures, heat sinks, lenses
 - [OpenPhysics](../overview.md)
 - [OpenPhysics architecture](../architecture.md)
 
