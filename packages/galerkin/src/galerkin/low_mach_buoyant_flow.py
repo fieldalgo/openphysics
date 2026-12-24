@@ -66,6 +66,7 @@ CONTINUATION_STEPS = 8            # default largest number of gravity steps
 MACH_LIMIT = 0.1                  # the largest Mach number |u| / sqrt(gamma R T) of a part above this: warned
 HYDROSTATIC_LIMIT = 1e-2          # rho g H / P_k of a part above this: warned
 VALIDATED_EPSILON = 0.6           # (T_max - T_min) / (T_max + T_min) over a part above this: warned
+HEAT_BALANCE = 1e-3               # relative_energy_balance above this: warned (the mesh does not resolve the flow)
 OPEN = "open boundaries are not supported by the low-Mach solver yet"
 
 
@@ -1174,6 +1175,13 @@ def _result(system, u, pressure, unknowns, temperature, history, path, steps_lim
             warnings.append(f"beyond the validated range: (T_max - T_min) / (T_max + T_min) over {label} is "
                             f"{epsilon:.3g} (above {VALIDATED_EPSILON:g}, the largest validated); the result is "
                             "solved but not checked against a reference there")
+    if balance > HEAT_BALANCE:
+        warnings.append(f"heat balance: the heat crossing the boundary misses {balance:.3g} of the largest heat term "
+                        f"(above {HEAT_BALANCE:g}). The Taylor–Hood velocity is divergence-free against P1 functions "
+                        "only, and its defect -int T div(rho c_p u) is "
+                        f"{float(heat.velocity_divergence_heat_rate_per_depth):.3e} W/m; on so coarse a mesh the "
+                        "flow, the heat rates and P_k carry errors of that size or more: refine the mesh, grading it "
+                        "towards the walls")
     system.at_part_means(unknowns, T_solved)
     common, rayleigh = _common.flow_warnings(system, T_solved, velocity_whole)
     warnings += [w for w in common if not w.startswith("non-Boussinesq")]   # the density is not Boussinesq here
