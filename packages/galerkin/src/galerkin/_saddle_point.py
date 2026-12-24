@@ -200,9 +200,10 @@ class Elimination:
     def pivoted(self):
         """Says that a solve took partial pivoting instead, which is slower and needs more memory. Called once, after
         ``failed`` was set and the solution with pivoting was accepted."""
-        warnings.warn("the fast factorization of the flow's linear system failed its residual check; partial pivoting "
-                      "gave the result and is used for the rest of this solve. It is as accurate, but takes several times "
-                      "longer and more memory on large meshes", RuntimeWarning, stacklevel=3)
+        warnings.warn("the fast factorization of the flow's linear system gave a solution whose residual or estimated error "
+                      "is too large; partial pivoting gave the result and is used for the rest of this solve. It takes "
+                      "several times longer and more memory on large meshes. Where the viscosities differ much, its "
+                      "estimated error can be as large", RuntimeWarning, stacklevel=3)
 
 
 def balanced(matrix, x, b, sizes):
