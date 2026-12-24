@@ -8,7 +8,8 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin.duct_buoyancy import OwnHeatWarning, SymmetricOnlyWarning, solve_buoyant_mhd_duct
+from galerkin.duct_buoyancy import (NearCriticalHeatingWarning, OwnHeatWarning, SymmetricOnlyWarning,
+                                    solve_buoyant_mhd_duct)
 from galerkin.duct_heat import solve_duct_heat
 from galerkin.mesh import Mesh
 from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
@@ -42,7 +43,7 @@ def section(kind, ha):
     return (tensor(half[0], y), ("left",), ()) if kind == "half" else (tensor(x, y), (), ())
 
 
-def solve(kind, ha, parameter, **change):
+def solve(kind, ha, parameter, named=SymmetricOnlyWarning, **change):
     """``parameter`` L = rho g beta q a^3/(k mu U) with the mean velocity U = 1, > 0 for heated flow upwards."""
     mesh, symmetry, floating = section(kind, ha)
     heated = [side for side in ("left", "right", "bottom", "top") if side not in symmetry]
@@ -53,7 +54,7 @@ def solve(kind, ha, parameter, **change):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = solve_buoyant_mhd_duct(mesh, **{**given, **change})
-    return result, [w.message for w in caught if isinstance(w.message, SymmetricOnlyWarning)]
+    return result, [w.message for w in caught if isinstance(w.message, named)]
 
 
 def numbers(result):
@@ -109,6 +110,25 @@ def test_b14_too_much_heating_is_refused_with_what_is_admissible(kind, critical,
         result, (message,) = solve(kind, 0, 100)[0], solve(kind, 0, 2*whole)[1]
         assert message.share == pytest.approx(2, rel=1e-3) and "not the one that occurs" in str(message)
         assert result.critical_heating_share == result.whole_critical_heating_share == 0
+
+
+@pytest.mark.parametrize("kind, share, heated", [
+    ("plates", 0.45, {"top": 2.0}), ("plates", 0.7, {"top": 2.0}), ("plates", 0.9, {"top": 2.0}),
+    ("plates", 0.98, {"top": 1.0, "bottom": 1.0}), ("half plates", 0.9, {"top": 1.0})])
+def test_near_the_critical_heating_an_unevenness_is_enlarged_and_named(kind, share, heated):
+    """Found by a review: one heated wall gave 1,140 K at 0.9 of the critical heating without a word."""
+    critical = 312.159                                                          # of the whole width, Ha 10
+    result, seen = solve(kind, 10, -share*critical, NearCriticalHeatingWarning, inward_heat_flux=heated)
+    assert result.whole_critical_heating_share == pytest.approx(share, rel=1e-3)
+    assert [w.share for w in seen] == ([result.whole_critical_heating_share] if share > 0.5 else [])
+    if share > 0.5:
+        assert f"about {1/(1-result.whole_critical_heating_share):.3g} times" in str(seen[0])
+    if heated == {"top": 2.0}:                             # the uneven part, half the difference of the walls
+        def uneven(one):
+            return (one.heat.wall_temperature_rise["top"]-one.heat.wall_temperature_rise["bottom"])/2
+        without = solve(kind, 10, 0.0, inward_heat_flux=heated)[0]
+        # the part of it that has the shape of the critical flow, three quarters at the walls, grows as 1/(1 - share)
+        assert (uneven(result)/uneven(without)-1)*(1-share)/share == pytest.approx(0.75, abs=0.03)
 
 
 def test_b16_without_gravity_it_is_the_forced_flow():
