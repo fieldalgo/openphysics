@@ -217,9 +217,10 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
     cases.
   - **A body that spins in a field across its axis errs far more.** v × B then points through a disc, and the
     potential of the charge that cancels it is bilinear, which linear elements cannot follow inside the thickness.
-    A copper disc 10 mm thick (r 60 mm) spinning slowly in 1 mT across its axis had its loss +285 % with one
-    element through its thickness, +74 % with two and +31 % with three, against an exact series of the slow
-    limit; it needs about 8 elements through to be within 5 %. A cylinder of r 60 mm and 60 mm long with 15 mm
+    With one element through its thickness the loss can be up to about three to four times the right one, and it
+    depends on the cell width too. A copper disc 10 mm thick (r 60 mm) spinning slowly in 1 mT across its axis had
+    its loss +285 % with one element through, +74 % with two and +31 % with three, against an exact series of the
+    slow limit; it needs about 8 elements through to be within 5 %. A cylinder of r 60 mm and 60 mm long with 15 mm
     cells (about 4.5 elements) was +15 %. `W-MOVING-THIN` quotes these numbers for such a body.
   - **The potential's estimate.** For a body in `applied_flux_density` alone, after the solve, a quadratic potential
     on the body alone is fitted to the discrete current. The exact current is orthogonal to every such gradient,
@@ -230,7 +231,12 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
       and none at or below 4 % warned from γ.
     - It holds the potential's part of the error only, not the error of the field per element or of a faceted
       surface, so a small γ does not mean a small error. The 5 % is a choice.
-    - Under coils it is not used: there it was about half the true error.
+    - Under coils it is not used: there it was about half the true error. The count rule alone then is silent from
+      two elements on, where a 10 mm plate under a coil was +16.3 % with two and +8.2 % with three.
+    - It is for the shape that is meshed: flat faces make a coarse round body smaller, so the estimate without the
+      potential's error can lie below a round body's loss.
+  - **Ties.** The count n is rounded to two decimals before it is compared with 2: a mesh made for two elements
+    through (1.995 to 2.004 by the median) does not warn.
   - **The cure costs memory.** About 6 elements through a 10 mm disc of r 60 mm (1.67 mm cells) did not fit in
     15 GB.
   - **The rotating-sphere example** carries this warning, acknowledged. Its −0.61 % from the closed-form round sphere
@@ -240,7 +246,7 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
     without the warning, and +8.2 % with three: elements as thick as the coil–plate gap are too coarse, whatever
     their count.
   - **It also warns where the error is small.** A 2 mm aluminium plate with one element was +3.8 %. On the meshloom
-    route, a size of half the thickness gives a count of 1.99 and warns at +0.5 % to +3.5 %.
+    route, a size of half the thickness gives a count of 1.987 to 1.998 by the median; it warned at +0.5 % to +3.5 % until the count was rounded (below), and now warns from 1.994 down.
   - **Other kinds.** With one element through a thin conductor, none of these warns, and how much their answers
     change was not measured:
 
