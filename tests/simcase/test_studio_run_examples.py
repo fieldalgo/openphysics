@@ -35,7 +35,8 @@ SAID = {"multiphysics": ("This workspace does not run ",
                          "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
                          "This view runs one point. "),
         "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
-        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",)}
+        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",
+                    "physics.sound.perforated_plates: Studio does not show the pressure on both sides of a perforated plate yet. ")}
 
 
 @pytest.fixture(scope="module")
@@ -94,6 +95,23 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
     mesh = client.get(f"{url}/result").json()["mesh"]
     assert mesh["triangles"] and len(mesh["regions"]) == len(mesh["triangles"])
     assert mesh["region_names"] and set(mesh["regions"]) <= set(range(len(mesh["region_names"])))
+
+
+@pytest.mark.parametrize("key", ["perforated_plates", "acoustic_screens", "bonded_sheets"])
+def test_the_3d_page_says_before_the_mesh_that_it_does_not_show_a_thin_layer(key):
+    """The pressure has two values on such a face, and the page's surface one node: the run would end without its record."""
+    from simcase.studio import acoustics3d_runs, heat3d_runs
+    from test_acoustics_moving_frame_3d import FILM, SHEET, tube
+    if key == "bonded_sheets":
+        doc = tube({SHEET: FILM})
+    else:
+        doc = json.loads((HERE.parents[1] / "examples" / "simcase" / "perforated_tube_3d.json").read_text(encoding="utf-8"))
+        if key == "acoustic_screens":
+            (plate,) = doc["physics"]["sound"].pop("perforated_plates").values()
+            doc["physics"]["sound"][key] = {"cloth": {"between": plate["between"], "specific_acoustic_impedance": "400 Pa s/m"}}
+    with pytest.raises(heat3d_runs.Refused, match="on both sides of a") as refused:
+        acoustics3d_runs.read(doc, heat3d_runs.Refused)
+    assert refused.value.extra["path"] == f"physics.sound.{key}" and refused.value.status == 400
 
 
 def test_heat_on_named_regions_keeps_their_names(client, routes):

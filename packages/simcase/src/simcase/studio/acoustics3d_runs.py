@@ -6,7 +6,8 @@ The kind's answers module (``run_kinds.RunKind.answers``). It has no temperature
 menu of the document's frequencies (``MODES = True``): a field answer is of one frequency (``mode``, 1 to the
 frequency count, in the document's order; the first when none is named).
 
-- Reading: the engine's reader, in the engine's words and path (``wave3d_common.read``).
+- Reading: the engine's reader, in the engine's words and path (``wave3d_common.read``); a document with a plate, a
+  screen or a bonded sheet is refused (``read``).
 - Mesh check: ``simcase.check_acoustics3d`` on a kept mesh (the size bound, every condition's faces).
 - Solving: ``simcase.solve_acoustics3d`` on a server thread; a resonance of the lossless cavity is refused at
   the solve, in the engine's words, at ``physics.<name>.frequency``.
@@ -49,7 +50,21 @@ MODE_WORDS = "frequency: 1 to {count}"
 EXPORTS = ()
 NO_SUCH_EXPORT = "no such export: cut.csv, surface.csv or run.json"
 
-read = w.read
+#: what a 3D page would show wrong: the pressure jumps across these faces, and the page's surface holds each of their nodes once
+THIN_LAYERS = {"perforated_plates": "a perforated plate", "acoustic_screens": "a screen", "bonded_sheets": "a bonded sheet"}
+NO_THIN_LAYER = "{path}: Studio does not show the pressure on both sides of {what} yet. Run the document with simcase run."
+
+
+def read(doc: dict, refused) -> None:
+    """The engine's reading (``wave3d_common.read``), then the refusal of the layers this page cannot show."""
+    w.read(doc, refused)
+    for name, physics in doc["physics"].items():
+        for key, what in THIN_LAYERS.items():
+            if physics.get(key):
+                path = f"physics.{name}.{key}"
+                raise refused(400, NO_THIN_LAYER.format(path=path, what=what), code="E-CONTRACT", path=path)
+
+
 studio_words = w.studio_words
 
 
