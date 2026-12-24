@@ -239,7 +239,7 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
             f"{body} (radius {radius:.4g} m) {'have' if many else 'has'} {100 * loss:.3g} % less volume in the mesh than "
             f"drawn: its surface is made of {'curved' if rounded else 'flat'} faces about as long as the elements beside it. "
             + ("The body around it is larger by as much. " if void else what.format(answer=f"{100 * factor * loss:.2g}", volume=f"{100 * loss:.2g}")
-               if what else "Heat, charge and mass summed over it are short by as much. ") +
+               if what else "Heat, charge and mass summed over it are short by as much, and a body that surrounds it is larger by that volume. ") +
             f"An element size of {enough(kind, radius, rounded, limit, prism):.2g} m there (mesh.element_size, or element_size of a "
             f"region beside {'it, not of the hole itself' if void else 'the surface'}) keeps the lost volume below {100 * limit:.2g} %")))
     for index, loss, radius, (bending, section), size in tubes:
