@@ -3940,8 +3940,9 @@ def test_star_import_gives_the_public_names():
     # submodules assembly, mode_overlap, pml and waveguide, which the top-level imports no longer bind (37).
     # L3 commit 11b adds the 10 public mode names and binds assembly, mode_overlap and waveguide again
     # (mode_coordinates too, which is not listed: its name is a kernel's).
-    # Axisymmetric electrostatics, the quadratic solid mesh and the curved one each add one public type.
-    assert len(names) == 53 and {
+    # Axisymmetric electrostatics, the quadratic solid mesh and the curved one each add one public type; so does
+    # RoundSurfaceWarning, the warning of a mesh file.
+    assert len(names) == 54 and {
         "Mesh", "QuadraticMesh3D", "CurvedMesh3D", "AxisymmetricElectrostaticsResult", "EdgeSpace", "EdgeSpace3D", "core", "edge", "waveguide"
     } <= names
     assert PUBLIC_MODE_NAMES <= names and "mode_coordinates" not in names
