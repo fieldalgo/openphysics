@@ -826,7 +826,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Three-dimensional small-strain elasticity: not established: "the preregistered weak-scaling criterion, at most 1.6 from 16^3 to 48^3, is **not met**"
-- **Item** ([Rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): Linear tetrahedra were never refused. The criterion that nothing up to 3000 is refused is **registered, not met** at a Poisson ratio of 0.49 (it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not met** beyond the lengths of the table. An earlier version of this page gave 5000 as the reliable length; that was wrong: at 5000, 54 of 192 solves on second-order cells were refused, and the accepted ones were up to 6.0e-5 off.
+- **Item** ([Rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): Linear tetrahedra were never refused. The criterion that nothing up to 3000 is refused is **registered, not met** at a Poisson ratio of 0.49 and, with more than one cell across, below it too (with one cell across it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not met** beyond the lengths of the table. An earlier version of this page gave 5000 as the reliable length; that was wrong: at 5000, 54 of 192 solves on second-order cells were refused, and the accepted ones were up to 6.0e-5 off.
   - **Cause:** "Where the correction settles depends on the factor, hence on the unit and the processor, and on the Poisson ratio."
   - **Next action:** not documented
   - **Impact:** Three-dimensional small-strain elasticity: not established: "nothing up to 3000 is refused"
@@ -2531,6 +2531,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** "Give the damping, or move the frequency."
   - **Impact:** Forced vibration of a supported 3D solid: not established: "no error more than 10 times its estimate"
+- **Item** ([On ten-node tetrahedra and against the solver before](../packages/galerkin/structural_harmonic3d.md#on-ten-node-tetrahedra-and-against-the-solver-before)): - **registered, not met**: at most 10 % more time for a frequency without a correction. At 5,535 unknowns it took 10 to 21 % more, at 14,739 on linear tetrahedra 8 to 9 %, at 10,125 on ten-node ones it was within the scatter of 3 %: the added solve and element forces are a smaller part of a larger factorization.
+  - **Cause:** "the added solve and element forces are a smaller part of a larger factorization"
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "at most 10 % more time for a frequency without a correction"
 
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 
@@ -2568,6 +2572,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [structural_transient3d.md](../packages/galerkin/structural_transient3d.md)
 
+- **Item** ([Too few time steps](../packages/galerkin/structural_transient3d.md#too-few-time-steps)): - **registered, not met**: at most 5 % of the histories off by more than 20 % stay silent. In an independent check on bodies in which several modes mix (angles, plates held on two edges, a bar with a heavy tip, frames; step loads, releases and initial velocities) 67 of 962 did (7 %), under step loads 20 of 273, off by up to 33 %. None of 170 within 10 % was told. The estimate has one period for the whole motion.
+  - **Cause:** "The estimate has one period for the whole motion."
+  - **Next action:** "Halve it once and compare."
+  - **Impact:** Transient structural response in 3D: not established: "at most 5 % of the histories off by more than 20 % stay silent"
 - **Item** ([Slender bodies](../packages/galerkin/structural_transient3d.md#slender-bodies)): Check: Estimate; Criterion: no error above 1e-12 is more than 10 times it; Measured: **registered, not met**: one of 329 corrected paths, an error of 2.0e-12 with an estimate of 1.9e-13
   - **Cause:** not documented
   - **Next action:** not documented
