@@ -143,8 +143,12 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
 - **A patch of one or a few nodes carries a force that can be far off either way.** The same sphere at 1 mm gave 0.45 and 0.89 N on a box mesh, by the facets of the sphere,
   and 4.61 N on a Gmsh mesh. A `CoarseContactWarning` says so, unless one of the warnings above has, when the patch is fewer than 3 slave nodes across: none of its nodes has only
   active neighbours on the slave surface (a symmetry plane is no edge of the patch, and gaps of one node are bridged), and such patches carry more than half of the force.
-  On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force; the first two are
-  reported. Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
+  It also says so when the patch that carries most of the force has fewer than 3 elements from its middle to its edge.
+  On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force.
+- **The largest pressure needs more elements than the force.** A `ContactPressureWarning` says that the force is right and the largest
+  pressure is not: 3 to 6 elements from the middle of the patch to its edge (the largest pressure was 1.2 to 1.6 times Hertz's; at Poisson's ratios of 0.45 and 0.49 up to 2.4 times, with a force up to 12 % too high), or a largest
+  pressure more than 12 % above the average around its node, when neighbouring nodes alternate near a Poisson's ratio of 0.5.
+  Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a

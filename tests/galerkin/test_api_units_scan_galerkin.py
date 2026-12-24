@@ -3306,7 +3306,8 @@ MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: 
 MOVED_HELPERS["core.solve"] = ["spd_splu"]                       # likewise
 NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["mode_coordinates"]}
 # names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
-ADDED = {"p2_space": ("galerkin._p2_geometry", "space")}
+ADDED = {"p2_space": ("galerkin._p2_geometry", "space"),
+         "patch_elements": ("galerkin._contact_patch", "patch_elements")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}

@@ -58,7 +58,7 @@ from .core.checks import contains_live, one_of, real_array
 from .core.constraints import vector_dirichlet
 from .core.triangles import triangle_geometry, vector_strain
 from .mesh import Mesh
-from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
+from ._contact_patch import CoarseContactWarning, ContactPressureWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
 from ._mechanics_kernels import (PLANES, body_load as _body_load, constitutive as _constitutive,
                                  element_materials as _element_materials, stress_of as _stress_of,
                                  vector_stiffness as _vector_stiffness)
@@ -71,7 +71,7 @@ __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2D
            "LargeSlidingContact2DResult", "solve_large_sliding_contact_2d",
            "LargeSlidingFrictionalContactStep2DResult", "LargeSlidingFrictionalContact2DResult",
            "solve_large_sliding_frictional_contact_2d", "MissedContactError", "MissedContactWarning",
-           "CoarseContactWarning"]
+           "CoarseContactWarning", "ContactPressureWarning"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -320,6 +320,7 @@ def _judge(check, step, d, pairs, u, free, active, multiplier, current=False):
         part = slice(start, start + int(keep.sum()))
         start = part.stop
         check.add(index, step, nodes=pr["nodes"][keep], active=active[part], force=multiplier[part]*pr["weight"][keep],
+                  pressure=multiplier[part], points=d["systems"][pr["si"]]["p"], facets=np.asarray(pr["edges"]),
                   edges=np.asarray(pr["edges"]), shortest=float(pr["_length"].min()),
                   least_gap=lambda pr=pr, given=given: _least_gap(
                       pr, d["systems"], d["offsets"], u, free, given["rigid"], current))

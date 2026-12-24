@@ -1024,9 +1024,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 191 and 104 until then.
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 141 and 65 until then.
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
-    assert len(codes) == 196
+    # W-CONTACT-PRESSURE of mechanics.contact2d and contact3d (enough elements for the force, not for the pressure): 196 and 108.
+    assert len(codes) == 197
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 108
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 109
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

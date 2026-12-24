@@ -441,7 +441,8 @@ def test_a_load_factor_without_contact_gives_the_warning():
     again.data["physics"]["indent"]["load_factors"] = {"values": [1.0]}
     second = run(again, verbose=False)
     assert isinstance(second.doc.diagnostics, DiagnosticList)
-    assert not [d for d in second.doc.diagnostics if d.code.startswith("W-CONTACT")]
+    # nothing of the first run is left; the second patch has 2.8 elements to its edge, and says so
+    assert [d.code for d in second.doc.diagnostics if d.code.startswith("W-CONTACT")] == ["W-CONTACT-COARSE"]
 
 
 # ----------------------------------------------------------------------------- saved files, helpers

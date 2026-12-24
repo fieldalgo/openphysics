@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin.contact2d import (CoarseContactWarning, ContactLoadStep2D, ContactPair2D, ElasticBody2D, MissedContactError,
+from galerkin.contact2d import (CoarseContactWarning, ContactPressureWarning, ContactLoadStep2D, ContactPair2D, ElasticBody2D, MissedContactError,
                                 MissedContactWarning, RigidSurface2D, solve_frictional_contact_2d,
                                 solve_frictionless_contact_2d, solve_large_sliding_contact_2d,
                                 solve_large_sliding_frictional_contact_2d)
@@ -66,9 +66,11 @@ def test_two_nodes_are_reported_and_a_resolved_or_open_contact_is_silent():
     with pytest.warns(CoarseContactWarning, match="2 active nodes") as caught:             # hardly any overlap is left
         press(.25 * MM)
     assert len(caught) == 1
+    with pytest.warns(ContactPressureWarning, match="about 5 elements|about 4 elements"):
+        assert press(.1 * MM)[0] == pytest.approx(2884, rel=0.02)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert press(.1 * MM)[0] == pytest.approx(2884, rel=0.02)
+        assert press(.05 * MM)[0] == pytest.approx(2884, rel=0.005)
         assert press(2 * MM, .5 * UM, gap=1 * UM)[0] == 0
 
 
