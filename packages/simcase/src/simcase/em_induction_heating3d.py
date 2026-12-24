@@ -33,7 +33,7 @@ from .coils3d import (COIL_KEYS, COIL_LEAK, COIL_TYPES, check_coil, coil_current
                       count, winding_field)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
-from .skin_depth import exact_volumes, loss_error, warn_skin_depth
+from .skin_depth import loss_error, warn_skin_depth
 
 TYPE = "em.induction_heating3d"
 KIND_NAME = "em_induction_heating3d"
@@ -333,7 +333,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = InductionHeating3DRunResult(doc, mesh, solved, currents, sigma, route, hkw, by_key,
                                          {"mesh": t_mesh, "solve": t_solve}, built)
     warn_skin_depth(doc, mesh, sigma, ekw["relative_permeability"], ekw["angular_frequency"], solved.loss_density,
-                    loss_error(eddy, currents, sigma, ekw["relative_permeability"], exact_volumes(built)))
+                    loss_error(eddy, currents, sigma, ekw["relative_permeability"]))
     temperature = np.asarray(solved.thermal.temperature)
     from . import convection_corner
     convection_corner.flag(doc, hmesh, hkw, temperature)

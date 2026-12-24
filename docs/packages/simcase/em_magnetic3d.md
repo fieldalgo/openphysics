@@ -140,25 +140,25 @@ loss of a sphere was up to 0.40 low and that of a block up to 0.24 high in silen
 `em.induction_heating3d` also estimate the error of the loss from the field they have found, and warn with the same code above 0.05:
 
 ```text
-( |Re j omega int nu e_B . e_B dV| + |int sigma e_E . e_E dV| ) / Re(I^T Z I) + 5/3 sum over regions of (share of the loss) |V_mesh / V - 1|
+( |Re j omega int nu e_B . e_B dV| + |int sigma e_E . e_E dV| ) / Re(I^T Z I)
 ```
 
 I^T Z I is a quadratic functional of the field, so its error is that functional of the field's error e, taken as the difference between the field
-of a tetrahedron and its averages at the nodes over the same material. The second part is the volume that the facets of a curved body cut off (a coarse
-sphere lacks 0.13 of it); V is known where the document's geometry has cylinders or spheres and simcase meshes it. The factor 5/3 is that of a small
-body at low frequency. The size to try is never below a quarter of the present one; where it would need more tetrahedra than a mesh may have, the message says
+of a tetrahedron and its averages at the nodes over the same material. The volume that the facets
+of a curved body cut off is not in it, as a ball can turn with its field without any error of the field: `W-CURVED-VOLUME` reports that, above 1.2 % for a
+sphere and 1 % for a cylinder. The size to try is never below a quarter of the present one; where it would need more tetrahedra than a mesh may have, the message says
 so and points to [`em.eddy_current_axisymmetric`](em_axisymmetric.md) or to a part cut at the planes of symmetry, as this kind has no second-order elements.
 
-| Judged on 146 new documents: plates and tubes against closed forms, square bars, spheres in a coil and blocks under a coil against fine solves | Threshold | Measured |
+| Judged on 139 new documents with both warnings: plates and tubes against closed forms, square bars, spheres in a coil and blocks under a coil against fine solves | Threshold | Measured |
 |---|---|---|
-| loss off by more than 0.05 without the warning | none | 0 of 63 |
-| within 0.02 with it | ≤ 10 % | 4 of 44 |
-| 90 warned documents solved again as told, at most twice: off by more than 0.05 without the warning | none | **not met**: 1 of 77, a block 0.065 and 0.138 off against the finest solve and its extrapolation |
-| warned documents that still warn after two | ≤ 15 % | 13 of 90, 12 of them spheres |
+| loss off by more than 0.05 without a warning | none | 0 of 57 (8 spheres by `W-CURVED-VOLUME` alone) |
+| within 0.02 with one | ≤ 10 % | 1 of 44 |
+| 87 warned documents solved again at the smaller size told, at most twice: off by more than 0.05 without a warning | none | **not met**: 1 of 69, a block 0.067 and 0.159 off against the finest solve and its extrapolation |
+| warned documents that do not end within two | ≤ 15 % | **not met**: 18 of 87, 13 of them spheres, most of them iron |
 
 The limit 0.05 was chosen on 168 documents of an independent review, where q alone was silent for 51 of 83 wrong ones, 33 of them spheres and 18
 blocks. An iron sphere can need 20,000 to 30,000 tetrahedra and more, and its fine solves still differ by 0.1: compare two meshes there. Tubes that carry
-a current themselves were not judged, as the documents of that sample were refused.
+a current themselves were not judged.
 
 [`em.transient_eddy3d`](em_transient_eddy3d.md) is judged by q alone: **no warning there does not mean that the mesh is fine enough.** The warning speaks of
 loss and resistance: of 14 square bars whose inductance was off by more than 0.05, 6 were silent. A `bh_model` counts with relative permeability 1, and drives other than sines are not judged.
