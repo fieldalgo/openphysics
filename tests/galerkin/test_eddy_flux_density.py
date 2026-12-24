@@ -1,0 +1,62 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The flux density of 3D transient eddy currents where the vector potential is almost only a gradient in the conductors.
+
+Registered before the code. A post on a voltage that nothing leads back carries no current: its potential grows with time as a
+gradient without a flux density, and the field is that of the coil beside it alone."""
+import warnings
+
+import magnetostatics3d_cases as g3
+import numpy as np
+import pytest
+from galerkin import _conductor_gradients
+from galerkin.eddy_current3d import Conductor, StrandedCoil
+from galerkin.magnetostatics3d import curl_current_density
+from galerkin.mesh3d import Mesh3D
+from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
+
+
+@pytest.fixture(scope="module")
+def run():
+    base = g3.toroid_mesh(7)
+    x, y, _ = base.nodes[base.tets].mean(axis=1).T
+    mesh = Mesh3D(base.nodes, base.tets, regions=((abs(x + .2) < .1) & (abs(y) < .1)).astype(int), region_names=["air", "p"],
+                  tagged_faces=base.tagged_faces)
+    ring = curl_current_density(mesh, lambda p: np.stack([0*p[:, 0], 0*p[:, 0], np.clip(1 - np.maximum(
+        abs(p[:, 0] - .3), abs(p[:, 1]))/.15, 0, 1)], axis=1))
+    post = Conductor("p", (g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1")))
+
+    def solve(voltage, **more):
+        return solve_transient_eddy_current_3d(
+            mesh, time=np.linspace(0, 3e3, 4), electrical_conductivity=np.where(mesh.regions == 1, 1.0, 0.0),
+            flux_walls=["z0", "z1"], conductors=[post], conductor_voltage={0: voltage}, stranded_coils=[StrandedCoil(ring)],
+            coil_current={0: 1.0}, **more)
+    return solve
+
+
+def off(got, want):
+    return np.max(np.abs(got - want))/np.max(np.abs(want))
+
+
+@pytest.mark.parametrize("scheme", ["bdf2", "backward_euler"])
+def test_the_gradient_of_a_voltage_does_not_reach_the_flux_density(run, scheme, monkeypatch):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        alone = run(0.0, time_integration=scheme)
+    with warnings.catch_warnings(record=True) as seen:                        # what is left of E beside 1 kV/m is rounding, and said to be
+        warnings.simplefilter("always")
+        beside = run(1e3, time_integration=scheme)
+    assert [str(w.message).split(" cannot")[0].count("rounding") for w in seen] == [2] and "flux density" not in str(seen[0].message)
+    assert off(beside.magnetic_flux_density[1:], alone.magnetic_flux_density[1:]) < 1e-9
+    assert beside.magnetic_energy[1:] == pytest.approx(alone.magnetic_energy[1:], rel=1e-9)
+    monkeypatch.setattr(_conductor_gradients, "_AGAIN", np.inf)                                   # as the potential gives it
+    with pytest.warns(_conductor_gradients.ConductorPotentialWarning, match="flux density and the magnetic energy can be wrong"):
+        lost = run(1e3, time_integration=scheme)
+    assert off(lost.magnetic_flux_density[1:], alone.magnetic_flux_density[1:]) > 1e-6
+    for name in ("vector_potential", "electric_field", "conductor_current", "coil_voltage"):
+        assert np.array_equal(getattr(lost, name), getattr(beside, name))
+
+
+def test_what_was_right_is_not_computed_again(run, monkeypatch):
+    monkeypatch.setattr(_conductor_gradients, "Density", None)
+    assert np.any(run(0.0).magnetic_flux_density)

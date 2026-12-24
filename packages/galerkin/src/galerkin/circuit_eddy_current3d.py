@@ -383,8 +383,11 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     joule = np.einsum("se,se->s", e, (mass @ e.T).T)
     g, volume = tet_gradients(mesh)
     curl = curls(g, space.signs)
-    density = np.einsum("ste,ted->std", a[:, space.tet_edges], curl)
-    _conductor_gradients.warn_rounding(a, system.model.summed[space.tet_edges], curl, density, 3)
+    density, rounding = _conductor_gradients.flux_density(
+        a, e, system.model.summed, 1.5/dt, lambda k: sum((load*amps[name][k] for name, load in loads.items()), np.zeros(a.shape[1])),
+        space.tet_edges, curl, lambda: _conductor_gradients.Density(
+            gradient_part, stiffness, mass, edges, system.model._factor(1.0/dt).lu.lu.solve, space.tet_edges, curl))
+    _conductor_gradients.warn_rounding(a, system.model.summed, rounding, 3)
     energy = 0.5*np.einsum("std,std,t->s", density, density, nu*volume)   # a^T K a would cancel where a is mostly a gradient
     return CircuitEddyCurrent3DResult(
         mesh=mesh, space=space, gauge=gauge, time=readonly_copy(t), vector_potential=readonly_copy(a),

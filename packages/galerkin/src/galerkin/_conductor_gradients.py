@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import LinearOperator, cg, splu
 
 from . import _mesh_holes3d
 from .core.solve import spd_factor
@@ -28,6 +28,10 @@ _PRODUCT = 8
 SUM_ROUNDING = 1e-9
 #: and over the largest flux density
 FLUX_ROUNDING = 1e-6
+#: and above which the flux density is computed again without the gradients (``Density``)
+_AGAIN = 1e-9
+#: the same of the electric field in the conductors, and of the voltages of the coils, which nothing else would tell
+_FIELD_ROUNDING, _VOLTAGE_ROUNDING = 1e-6, 1e-7
 #: gradients this much larger than the solution they are taken out of leave their rounding in the rest of it
 _LARGE = 1e3
 
@@ -111,6 +115,7 @@ class Gradients:
         self.block, self.size = block, abs(block)
         self.test, self.test_size = self.gradient.T.tocsr(), abs(self.gradient).T.tocsr()
         self.matrix, self.lu = conductance[self.kept][:, self.kept].tocsc(), None
+        self.nodal = self.matrix
         self.unresolved = 0.0
 
     def flow(self, load):
@@ -240,6 +245,34 @@ class Steps(Gradients):
         self.unresolved = max(self.unresolved, self._off(c, x, history, voltage, current, amps, volts)[2])
         return x, voltage, amps
 
+    def warn_rounding(self, c, a, e, conducting, voltage, driven, level):
+        """Say when the terms that the electric field ``e`` on the ``conducting`` edges, or the ``voltage`` of the coils, is summed
+        from are so much larger that their rounding shows; ``c``: the largest coefficient of a step,
+        ``driven``: how far the equations of the coils on a voltage are off, of their terms."""
+        eps, n = np.finfo(float).eps, len(self.kept)
+        summed = [3*c*np.max(np.abs(v)) + np.max(np.abs(w)) for v, w in zip(a, e)]
+        largest = max((np.max(np.abs(w[conducting]), initial=0.0) for w in e), default=0.0)
+        field = 0.0
+        if n and largest and eps*max(summed) > 1e-4*_FIELD_ROUNDING*largest:
+            lu, signs = spd_factor(splu, self.nodal), np.random.default_rng(0).choice([-1.0, 1.0], n)
+            for v, w in zip(a, e):                              # the potentials that currents of the size of the rounding drive
+                left = signs*(self.basis_size[:n] @ (self.magnitude @ (3*c*np.abs(v) + np.abs(w))))
+                field = max(field, eps*float(np.max(np.abs(self.gradient @ lu.solve(left))))/largest)
+        size = np.max(np.abs(voltage), initial=0.0)
+        linked = eps*c*max(np.max(np.abs(v)) for v in a)*np.max(np.abs(self.loads).sum(axis=0), initial=0.0)
+        told = []
+        if field > _FIELD_ROUNDING:
+            told.append(f"the electric field in the conductors (rounding {field:.1g} of the largest)")
+        if size and linked > _VOLTAGE_ROUNDING*size:
+            told.append(f"the voltages of the coils (rounding {linked/size:.1g} of the largest)")
+        if driven > _VOLTAGE_ROUNDING:
+            told.append(f"the currents of the coils on a voltage (their equations are off by {driven:.1g} of their terms)")
+        if told:
+            warnings.warn(
+                f"{' and '.join(told)} cannot be computed to more digits: what they are left from is far larger, as in a conductor "
+                "whose current has no way back, or beside one that a large voltage drives. The Joule power and the currents that they "
+                "decide can be as wrong", ConductorPotentialWarning, stacklevel=level)
+
     def clean(self, residual):
         """As ``Gradients.clean``, of the rows of the edges, the current-driven conductors and the voltage-driven coils."""
         n, inner = len(self.free), len(self.kept)
@@ -270,22 +303,103 @@ def contrast(mesh, sigma):
         return float(np.max(high[held]/low[held]))
 
 
-def warn_rounding(potential, summed, curl, density, level):
-    """Say when the rounding of the terms that the ``potential`` is summed from (``summed``, on the edges of each tetrahedron, as
-    ``curl``) reaches the potential or the flux ``density``."""
-    eps = np.finfo(float).eps
-    largest, field = np.max(np.abs(potential), initial=0.0), np.max(np.abs(density), initial=0.0)
-    lost = eps*np.max(summed, initial=0.0)
+class Density:
+    """The flux density of states whose potential is almost only a gradient in the conductors, as after long steps under a voltage.
+
+    The gradient grows with time and has no curl, and its rounding hides the rest. The electric field ``e`` does not grow, and with
+    the currents of the coils it is the source of the flux: ``K y = M e + b I_c``, without ``c``. ``y`` is solved for by conjugate
+    gradients, from the potential without its gradients. ``solve`` applies the factor of the matrix of a step, which is close to
+    ``K`` on all but the gradients where the steps are long."""
+
+    def __init__(self, gradients, stiffness, mass, free, solve, tet_edges, curl):
+        self.gradients, self.mass, self.free, self.solve, self.tet_edges, self.curl = gradients, mass, free, solve, tet_edges, curl
+        self.rows = stiffness[free].tocsr()
+        self.block = self.rows[:, free]
+        self.lu = spd_factor(splu, gradients.nodal) if len(gradients.kept) else None
+
+    def _plain(self, x):
+        """``x`` without its gradients in the conductors."""
+        g = self.gradients
+        for _ in range(2 if self.lu else 0):
+            x = x - g.gradient @ self.lu.solve(g.test @ (g.block @ x))
+        return x
+
+    def _consistent(self, load):
+        """``load`` without what the gradients see of it, which no ``K y`` has."""
+        g = self.gradients
+        return load - g.block @ (g.gradient @ self.lu.solve(g.test @ load)) if self.lu else load
+
+    def _change(self, left):
+        """``y`` of ``K y = left``, to a few digits."""
+        left = self._consistent(left)
+        if not np.any(left):
+            return np.zeros(len(left))
+        inverse = LinearOperator(self.block.shape, lambda r: self._plain(self.solve(self._consistent(np.ravel(r)))), dtype=float)
+        return self._plain(cg(self.block, left, rtol=1e-6, atol=0.0, maxiter=30, M=inverse)[0])
+
+    def flux(self, y):
+        return np.einsum("te,ted->td", y[self.tet_edges], self.curl)
+
+    def _size(self, change):
+        whole = np.zeros(self.rows.shape[1])
+        whole[self.free] = change
+        return float(np.max(np.abs(self.flux(whole))))
+
+    def __call__(self, a, e, load, terms):
+        """``(B, what rounding may have changed of it)``; ``load``: the coils' ``b I_c``, ``terms``: the magnitudes of the terms
+        ``e`` is summed from."""
+        y, free = a.copy(), self.free
+        y[free] = self._plain(a[free])
+        source, change = (self.mass @ e + load)[free], np.inf
+        for _ in range(5):
+            step = self._change(source - self.rows @ y)
+            size = self._size(step)
+            if not size < 0.5*change:
+                break
+            y[free] += step
+            change = size
+        # what stays is the rounding of the product with K, seen in the last change, and that of the sources
+        signs = np.random.default_rng(0).choice([-1.0, 1.0], len(free))
+        noise = signs*np.finfo(float).eps*(abs(self.mass) @ terms + np.abs(load))[free]
+        return self.flux(y), change + self._size(self._change(noise))
+
+
+def flux_density(a, e, summed, c, load, tet_edges, curl, again):
+    """``(B, lost)`` of the states ``a``: their curls, but where the rounding of the potential reaches these what ``again()``, a
+    ``Density``, makes of the sources (as they are where it is None); ``lost``: the largest part of the largest that may be rounding.
+    ``summed``: the terms the potential is summed from, ``c``: the largest coefficient of a step, ``load(k)``: the coils' ``b I_c``."""
+    flux = np.einsum("ste,ted->std", a[:, tet_edges], curl)
+    eps, size, solver = np.finfo(float).eps, np.array([np.max(np.abs(v)) for v in a]), None
+    whole = eps*np.max(np.einsum("te,ted->td", summed[tet_edges], np.abs(curl)), initial=0.0)
+    lost = whole*size/max(np.max(size, initial=0.0), np.finfo(float).tiny)
+    done = np.zeros(len(a), dtype=bool)
+    while again is not None:
+        due = np.flatnonzero(~done & (lost > _AGAIN*np.max(np.abs(flux), initial=0.0)))
+        if not len(due):
+            break
+        solver = solver or again()
+        for k in due:
+            better, left = solver(a[k], e[k], load(k), 3*c*np.abs(a[k]) + np.abs(e[k]))
+            if left < lost[k]:
+                flux[k], lost[k] = better, left
+            done[k] = True
+    largest = np.max(np.abs(flux), initial=0.0)
+    return flux, float(np.max(lost, initial=0.0)/largest) if largest else (np.inf if np.any(lost) else 0.0)
+
+
+def warn_rounding(potential, summed, rounding, level):
+    """Say when the rounding of the terms that the ``potential`` is ``summed`` from reaches it, or that of the flux density, the part
+    ``rounding`` of the largest, is not small."""
+    largest, lost = np.max(np.abs(potential), initial=0.0), np.finfo(float).eps*np.max(summed, initial=0.0)
     if lost > SUM_ROUNDING*largest:
         warnings.warn(
             f"the fields of the branches nearly cancel, as those of coils that lead each other's current back beside a poor conductor: "
             f"their rounding is {lost/largest if largest else np.inf:.1g} of the vector potential, and the potential, the electric "
             "field, the voltages and the Joule power can be wrong by up to a thousand times that. Give coils in series as one coil "
             "with the sum of their current densities", ConductorPotentialWarning, stacklevel=level)
-    rounding = eps*np.max(np.einsum("te,ted->td", summed, np.abs(curl)), initial=0.0)
-    if rounding > FLUX_ROUNDING*field:
+    if rounding > FLUX_ROUNDING:
         warnings.warn(
             f"the vector potential is almost only a gradient in the conductors, as after long steps under a voltage, and its rounding is "
-            f"{rounding/field if field else np.inf:.1g} of the largest flux density: the flux density and the magnetic energy "
+            f"{rounding:.1g} of the largest flux density: the flux density and the magnetic energy "
             "can be wrong by up to a thousand times that. Take shorter steps, or conductors of one conductivity",
             ConductorPotentialWarning, stacklevel=level)
