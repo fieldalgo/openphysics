@@ -49,13 +49,14 @@ python -m simcase optimize spec.json --strict     # 모델이나 실행에 인�
 
 - **변수의 `path`**는 [`sweep_point`](sweep_point.md)가 받는 것이다. 버전 1 형상 매개변수
   (`geometry.parameters.<이름>.value`)나 physics 항목의 양 하나(`physics.heat1.thermal_conductivity`)다.
+  경계 이름 아래의 양도 점까지 그대로 적는다(`physics.heat1.prescribed_temperature.via.z1`).
   평면 형상 블록의 치수(`geometry.domain.xmax`)와 재료 값(`materials.<이름>.<속성>`)은 이름을 밝혀
   거부한다. 치수에는 버전 1 매개변수를 주거나, 값을 physics 항목에 쓴다.
 - **범위와 `start`**는 한 단위로 쓴, 잎의 양에 맞는 양 문자열이다(`"1 mm"`, `"0.05 m"`). 두 범위 모두
   필요하고 유한해야 한다. `start`의 기본값은 문서 자신의 값이고, 범위 안에 있어야 한다. 설계점은
   범위의 단위로, reader가 정확한 값으로 다시 읽는 가장 짧은 문자열로 쓴다.
 - **결과 경로**는 실행 `summary.json`의 점 구분 경로이며, 그 항목은 스칼라 하나 `{"value", "unit"}`
-  (단위 없는 값이면 맨 숫자)이다. 예: `maximum_temperature`, `balance.maximum_displacement`. 범위와
+  (단위 없는 값이면 맨 숫자)이다. 예: `maximum_temperature`, `balance.maximum_displacement`, `balance.inward_current.via.z1`. 범위와
   목표는 그 항목의 양에 맞는 단위의 양 문자열이다. 한 단위가 값이 다른 양 여럿에 맞으면(`degC` 같은
   offset 단위) `"quantity"`로 양을 밝힌다.
 - **목표(target)** 목적은 ((값 − 목표) / |목표|)²를 최소화한다.
