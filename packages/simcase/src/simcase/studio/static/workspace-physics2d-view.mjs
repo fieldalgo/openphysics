@@ -153,6 +153,12 @@ export function ivSvg(h,{width=360,height=180,at=null}={}){
    xs.map((xv,k)=>[xv,...drawn.map(s=>{const p=s.points[k];return !p?null:p.below||!(Math.abs(p.current)>p.scale)?W.below_rounding_short:p.current;})]));
 }
 
+/** The one-third octave band values of a spectrum's series, one table each; '' without bands. */
+export function bandTables(h){
+ return (h?.series??[]).filter(s=>s.bands?.length).map(s=>`<h4>${esc(words('bands_title',{name:s.name}))}</h4><div class="p2d-table"><table class="mag-values" data-p2d-bands="${esc(s.name)}"><thead><tr><th scope="col">${esc(W.band)}</th><th scope="col">${esc(s.unit&&s.unit!=='1'?s.unit:W.value??'Value')}</th><th scope="col">${esc(W.band_note)}</th></tr></thead><tbody>${
+  s.bands.map(b=>`<tr><th scope="row">${esc(String(b.nominal))}</th><td>${b.value===null?'—':esc(String(sig(b.value,4)))}</td><td>${esc(b.note)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+}
+
 /** S18: a history over frequency, one small graph per series (each its own linear y axis and unit), a null a gap in
  * the line and a mark at the bottom; the shown frequency marked. */
 export function spectrumSvg(h,{width=360,height=120,at=null}={}){
@@ -167,6 +173,7 @@ export function spectrumSvg(h,{width=360,height=120,at=null}={}){
   const label=`${s.name}: `+s.points.map(([f,v])=>`${sig(f,4)} ${h.x.unit} ${v===null?words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}):`${sig(v,4)}${unit}`}`).join(', ');
   return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" data-p2d-spectrum="${esc(s.name)}">`+
    runs.map(r=>`<polyline fill="none" stroke="${colour}" stroke-width="1.5" points="${r.map(([f,v])=>`${x(f).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
+   (s.bands??[]).filter(b=>b.value!==null).map(b=>`<line x1="${x(Math.max(b.lower,lo)).toFixed(1)}" x2="${x(Math.min(b.upper,hi)).toFixed(1)}" y1="${y(b.value).toFixed(1)}" y2="${y(b.value).toFixed(1)}" stroke="#111827" stroke-width="2"${b.note?' stroke-dasharray="4 3"':''} data-p2d-band="${b.nominal}"><title>${esc(`${b.nominal} Hz: ${sig(b.value,4)}${unit}${b.note?` (${b.note})`:''}`)}</title></line>`).join('')+
    s.points.map(([f,v],i)=>v===null?`<circle cx="${x(f).toFixed(1)}" cy="${bottom}" r="3" fill="#9ca3af" data-p2d-spectrum-gap="${i}"><title>${esc(words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}))}</title></circle>`:
     `<circle cx="${x(f).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="${colour}" data-p2d-spectrum-point="${i}"><title>${esc(`${sig(f,4)} ${h.x.unit}: ${sig(v)}${unit}`)}</title></circle>`).join('')+
    (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
@@ -494,7 +501,7 @@ export function createPhysics2dView(ctx){
   for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
    html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
+  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}${bandTables(h)}`;
   else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
   else if(h?.series){   // S20: every history against time, one under the other, from all instants or the shown one
    const from=historyFrom!==null&&count>1?axisAt(whole,historyFrom)?.value??null:null,at=axisAt(whole,instant)?.value??null;

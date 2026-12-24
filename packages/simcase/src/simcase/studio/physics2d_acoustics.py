@@ -21,6 +21,8 @@ is refused at the type row in named words: it stays Python and the command line.
 - The balance (S19): input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens), its closure;
   above CLOSURE_BOUND a warning. Perforated plates are shown read-only (their dissipation, transfer impedance and hole
   velocity per frequency); the page does not edit them.
+- The one-third octave band values of the transmission loss and the absorption, where the document asks for them: steps in
+  their graph and a table, each with what ``simcase.band_average`` says of it.
 - The history over frequency (S18): the transmission loss, the absorption coefficient, the porous dissipation, and the
   losses in the perforated plates, the screens and the moving frame where the document has them.
 
@@ -110,6 +112,9 @@ def _entry(document):
 
 def frequencies(entry) -> list:
     f = entry["frequency"]
+    if isinstance(f, dict) and "bands" in f:
+        b = f["bands"]
+        return simcase.band_frequencies(b["from"], b["to"], b["frequencies_per_band"])
     values = f["values"] if isinstance(f, dict) else f
     return [float(v) for v in (values if isinstance(values, (list, tuple)) else [values])]
 
@@ -373,6 +378,19 @@ def _warnings(s, path, balances):
     return out
 
 
+def _band(row, unit):
+    """One band as the page shows it: its nominal frequency, edges, value and what is to be said about it."""
+    note = row.get("reason") or {"unresolved": "unresolved", "not judged": "not judged"}.get(row["resolution"], "")
+    if note == "unresolved":
+        words, fitted = "" if unit in ("1", None) else f" {unit}", row.get("fitted_value")
+        note += (f": about {_v(fitted):.4g}{words} with what lies between the frequencies" if fitted is not None else
+                 ": what it would be with more frequencies is not known")
+        if row.get("advised_frequencies_per_band"):
+            note += f"; solve again with about {row['advised_frequencies_per_band']} frequencies per band and look again"
+    return {"nominal": row["nominal_frequency"]["value"], "lower": row["lower_edge"]["value"], "upper": row["upper_edge"]["value"],
+            "value": _v(row["value"]), "note": note}
+
+
 def record(result) -> dict:
     a = result.arrays()
     s = result.summary()
@@ -442,6 +460,12 @@ def record(result) -> dict:
         lost = [_powers(r, axisymmetric)[key] for r in rows_by_frequency]
         if lost[0] is not None:
             series.append({"name": title, "unit": "W" if axisymmetric else "W/m", "values": lost})
+    held = s.get("bands") or {}
+    for item in series:
+        rows_of = held.get("transmission_loss" if item["name"] == "Transmission loss" else "sound_absorption_coefficient" if
+                           item["name"].startswith("Sound absorption") else "")
+        if rows_of:
+            item["bands"] = [_band(r, item["unit"]) for r in rows_of]
     boundary = {t: b64(np.asarray(e, dtype=int).reshape(-1, 2), "u4") for t, e in sorted(result.mesh.boundary_edges.items())}
     return {"mesh": {"nodes": b64(x, "f8"), "node_count": int(n), "triangles": b64(tris, "u4"),
                      "triangle_count": int(len(tris)), "edges": b64(edges, "u4"), "edge_count": int(len(edges)),

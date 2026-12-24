@@ -21,6 +21,7 @@
 //      typed values alone; each choice shows its own fields, Tab reaches every one of them and each has a label; the run's
 //      absorption coefficient is the shipped example's; |u| reads metres in the foam and no value in the gas; Remove says
 //      what goes and takes the absorber out.
+//  B19 one-third octave bands typed in the frequency row, run: ten steps in the graph and ten rows in the table, as recorded.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=14,15 runs a subset.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -30,7 +31,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-acoustics-browser';
-const only = (process.env.B || '14,15,16,17,18').split(',');
+const only = (process.env.B || '14,15,16,17,18,19').split(',');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 let failed = false;
@@ -243,6 +244,32 @@ async function b18(browser, v) {
   await page.close();
 }
 
+/** One-third octave bands: typed in the frequency row of the lined duct with its plate, run, read from graph and table. */
+async function b19(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  await openType(page, 'acoustics.thermoviscous2d', 'Acoustics (boundary-layer losses)');
+  await selectRow(page, 'frequency');
+  const form = '[data-ac-frequency]', visible = () => page.$$eval(`${form} [name]`, els => els.filter(e => e.offsetParent !== null && !e.disabled).map(e => e.name));
+  const d = {list: await visible()};
+  await page.selectOption(`${form} select[name="by"]`, 'bands'); d.bands = await visible();
+  await page.selectOption(`${form} select[name="from"]`, '250'); await page.selectOption(`${form} select[name="to"]`, '2000');
+  await page.fill(`${form} input[name="frequencies_per_band"]`, '4'); await page.click(`${form} button[type="submit"]`); await settle(page, 1000);
+  d.row = await page.textContent('[data-p2d-select="frequency"]');
+  await runAndWait(page);
+  const series = seen.records.at(-1).history.series.find(s => s.name === 'Transmission loss');
+  d.table = await page.$$eval('[data-p2d-bands="Transmission loss"] tbody tr', rs => rs.map(r => [...r.children].map(c => c.textContent)));
+  d.steps = await page.$$eval('[data-p2d-spectrum="Transmission loss"] [data-p2d-band]', ls => ls.length);
+  d.noScroll = await noScroll(page);
+  await page.locator('[data-p2d-bands]').scrollIntoViewIfNeeded();
+  await page.screenshot({path: join(out, `b19-${v.name}.png`), fullPage: true});
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = d.list.join() === 'by,list,unit' && d.bands.join() === 'by,from,to,frequencies_per_band' && /250 to 2000 Hz in one-third octave bands, 4/.test(d.row) &&
+    d.table.length === 10 && d.steps === 10 && d.table.every(([b, x], i) => Number(b) === series.bands[i].nominal && Number(x) === Number(series.bands[i].value.toPrecision(4))) &&
+    d.noScroll && !errors(seen, csp).length;
+  record(`B19 one-third octave bands ${v.name}`, ok, {...d, errors: errors(seen, csp)});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   for (const v of VIEWPORTS) {
@@ -251,6 +278,7 @@ try {
     if (only.includes('16')) await b16(browser, v);
     if (only.includes('17')) await b17(browser, v);
     if (only.includes('18')) await b18(browser, v);
+    if (only.includes('19')) await b19(browser, v);
   }
 } finally {
   await browser.close();

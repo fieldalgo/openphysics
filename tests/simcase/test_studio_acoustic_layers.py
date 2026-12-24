@@ -196,9 +196,10 @@ def test_u7_the_reader_takes_a_screen_at_every_free_place_and_at_no_taken_one(na
         if place["held"]:
             component["selections"]["again"] = component["selections"][new]
             new = "again"
-        sound(d).setdefault("acoustic_screens", {})[new] = dict(CLOTH)
+        sound(d).setdefault("acoustic_screens", {})[new] = dict(CLOTH, **({"frame_contact": "bonded"} if moves & set(place["between"]) else {}))
         refusal = accepted(d)
-        free = place["held"] is None and not moves & set(place["between"])
+        on = moves & set(place["between"]) and set(place["between"]) <= set(sound(doc)["porous_regions"])      # one absorber on another
+        free = place["held"] is None and not on
         assert (refusal is None) == free, (place, refusal)
         assert refusal is None or refusal.path.startswith(("physics.sound.acoustic_screens.", "physics.sound.bonded_sheets."))
 
@@ -453,11 +454,41 @@ def test_u7_the_page_offers_the_free_places_and_no_taken_one():
     assert [v for v, _t in form["fields"][0]["options"]] == ["", "absorber"] and "split the region in the document first" in ask("form", doc, "add_layer")["text"]
     less = without(doc, "perforated_plates", "acoustic_screens", "bonded_sheets")
     offered = [json.loads(v)["between"] for v, _text in fields(less, "add_layer")["place"]["options"] if v]
-    assert offered == [["background", "middle"], ["middle", "rear"]]                              # not the face of the moving frame
+    onto = [p for p in simcase.acoustic_places(less)["places"] if A.moving_regions(sound(less)) & set(p["between"])]
+    assert len(onto) == 1 and offered == [p["between"] for p in simcase.acoustic_places(less)["places"]]      # the face of the moving frame too
     one = apply(less, "add_layer", {"what": "screen", "place": place(less, "middle", "rear"), "specific_acoustic_impedance": "400 Pa s/m"})
-    assert [json.loads(v)["between"] for v, _text in fields(one, "add_layer")["place"]["options"] if v] == [["background", "middle"]]
+    assert [json.loads(v)["between"] for v, _text in fields(one, "add_layer")["place"]["options"] if v] == [b for b in offered if b != ["middle", "rear"]]
     two = apply(one, "add_layer", {"what": "screen", "place": place(one, "background", "middle"), "surface_mass_density": "0.2 kg/m^2"})
     assert list(sound(two)["acoustic_screens"]) == ["screen", "screen_2"] and accepted(two) is None
+
+
+def test_u12_a_cloth_and_a_plate_on_a_frame_that_moves():
+    """The face of a moving frame takes both once the form is told how they sit on it; nothing is chosen for the user."""
+    doc = without(EVERYTHING(), "perforated_plates", "acoustic_screens", "bonded_sheets")
+    (region,) = A.moving_regions(sound(doc))
+    (at,) = [p for p in simcase.acoustic_places(doc)["places"] if region in p["between"]]
+    where = place(doc, *at["between"])
+    cloth = {"what": "screen", "place": where, "specific_acoustic_impedance": "400 Pa s/m"}
+    assert "cloth_contact" in shows(doc, "add_layer", {"what": "screen", "place": where}) and "cloth_contact" not in shows(
+        doc, "add_layer", {"what": "screen", "place": place(doc, "middle", "rear")})
+    assert "how the screen sits on the frame" in ask("submit", doc, "add_layer", fill=cloth)["error"]
+    assert "needs its flow resistance" in ask("submit", doc, "add_layer", fill={
+        "what": "screen", "place": where, "surface_mass_density": "0.2 kg/m^2", "cloth_contact": "bonded"})["error"]
+    got = apply(doc, "add_layer", {**cloth, "cloth_contact": "bonded"})
+    ((name, screen),) = sound(got)["acoustic_screens"].items()
+    assert screen == {"specific_acoustic_impedance": "400 Pa s/m", "frame_contact": "bonded"} and accepted(got) is None
+    assert ask("submit", got, f"screen.{name}")["doc"] == got
+    plate = {"what": "plate", "place": where, "hole_diameter": "3 mm", "plate_thickness": "1 mm", "open_area_ratio": "0.05", "hole_ends": "computed_sharp_edges"}
+    shown = shows(doc, "add_layer", {"what": "plate", "place": where})
+    assert "frame_contact" in shown and "porous_contact" not in shown
+    for how in ("bonded", "gap"):
+        got = apply(doc, "add_layer", {**plate, "frame_contact": how})
+        ((name, one),) = sound(got)["perforated_plates"].items()
+        assert one["frame_contact"] == how and "porous_contact" not in one and accepted(got) is None
+        assert ask("submit", got, f"plate.{name}")["doc"] == got
+        still = apply(got, f"porous.{region}", {"frame": "limp"})                              # the frame no longer has a stiffness
+        ((_name, one),) = sound(still)["perforated_plates"].items()
+        assert one["porous_contact"] is (how == "bonded") and "frame_contact" not in one and accepted(still) is None
 
 
 def test_u7_a_selection_the_geometry_has_is_used_by_its_name():
@@ -655,3 +686,25 @@ def test_u9_remove_gives_the_region_back_its_gas():
     both = apply(DRAWN(), "porous.upper", {"frame": "moving", "wall:upper:right": "bonded", "wall:upper:top": "sliding"})
     left = ask("remove", both, "porous.lower")["doc"]
     assert sound(left)["frame_mounting"] == {"right": "bonded", "top": "sliding"} and accepted(left) is None
+
+
+def test_a8_a_round_tube_takes_a_moving_foam_on_the_page_too():
+    """The same clicks in an axisymmetric document; the page asks for the wall and the end, not for the axis."""
+    d = bare_tube()
+    (tube,), e = d["geometry"]["components"].values(), sound(d)
+    tube.update(dimension="axisymmetric", domain={"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 100})
+    tube.pop("depth", None)
+    tube["features"][0].update(x=0, y=50, w=20, h=50)
+    e.update(prescribed_acoustic_pressure={"bottom": "1 Pa"}, slip_walls=["right", "top"], absorption={"at": "bottom"})
+    face = "film:lining::background|lining"
+    fill = {k: v for k, v in built().items() if ":" not in k} | {"wall:lining:right": "sliding", "wall:lining:top": "bonded", face: "0.5 kg/m^2"}
+    assert {name for name in shows(d, "add_layer", fill) if ":" in name} == {"wall:lining:right", "wall:lining:top", face}
+    got = apply(d, "add_layer", fill)
+    assert accepted(got) is None
+    read = A.read(got)
+    rec = record(A.solve(read, A.mesh(read)))
+    values = {label: v for label, v, _unit in rec["steps"]["values"][1]}
+    assert values["Of which in the moving frame over the revolution"] > 0 and rec["steps"]["balance"][1]["ratio"] <= A.CLOSURE_BOUND
+    assert rec["mesh"]["coordinates"] == ["r", "z"] and page({"action": "check_record", "record": rec}) == {"ok": True}
+    assert abs(
+        values["Sound absorption coefficient at bottom"] - 0.9624) < 1e-3
