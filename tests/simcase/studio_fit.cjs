@@ -206,3 +206,16 @@ test('S3 reader: a strict fit that finished and refused keeps its refusal beside
  assert.match(M.words('strict'),/finish the fit, then refuse/);
  assert.match(M.STRINGS.ko.strict_refused,/[\uac00-\ud7a3]/);
 });
+
+test('S3b reader: the selected record shows its own strict refusal and the list marks it; a session keeps it',()=>{
+ const refused=record(),plain=record();
+ refused.strict_refusal={detail:'data: the fit finished, then strict refused its unacknowledged warnings: W-FIT-CORRELATED at data (the fit): …',code:'E-FIT-STRICT',path:'data'};
+ assert.equal(M.runLabel(refused,0),`1: ${M.statusWords(refused.fit.status)}, refused by strict`);
+ assert.equal(M.runLabel(plain,1),`2: ${M.statusWords(plain.fit.status)}`);
+ assert.deepEqual(M.strictLines(plain),[]);
+ assert.deepEqual(M.strictLines(refused),[refused.strict_refusal.detail,M.words('refused_at',{path:'data'}),'E-FIT-STRICT']);
+ const back=M.readSession(M.writeSession({document:refused.document,spec:refused.spec,csvText:refused.csv_text,runs:[refused,plain]}));
+ assert.deepEqual(back.runs.map(M.strictLines),[M.strictLines(refused),[]]);
+ assert.deepEqual(back.runs.map(M.runLabel),[M.runLabel(refused,0),M.runLabel(plain,1)]);
+ try{M.setLanguage('ko');assert.match(M.runLabel(refused,0),/엄격이 거부함$/);}finally{M.setLanguage('en');}
+});

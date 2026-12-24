@@ -28,7 +28,9 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/fit
 4. **Settings:** the level, forward or central differences, the number of starts (at most 4) and the most runs per
    start (at most 400; by default the fit's 100 (n + 1), at most 400). **Strict** finishes the fit, then refuses a
    warning that nobody acknowledged (`fit(..., strict=True)`, `E-FIT-STRICT`). The record keeps the finished
-   result with the refusal as `strict_refusal`, and the page shows the refusal beside the result. The spec the page
+   result with the refusal as `strict_refusal`. Whenever that record is selected (after the fit, from the list of
+   fits, or in a reopened session), the page shows the refusal beside the result, and the list marks it
+   ("1: converged, refused by strict"). The spec the page
    sends then carries `"strict": true`, which the page takes out before the fit.
 5. **Fit.** Every edit is checked by the fit's own checks before a run; a refusal names the fit's path, its words
    and, for a CSV row, the CSV line (the row's line in the file, blank lines counted). One fit runs at a time, in a child process, serially;

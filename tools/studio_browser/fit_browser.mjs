@@ -23,6 +23,9 @@
 //       W-FIT-CORRELATED; the page shows the sentence and the sentence that only positive correlation is tested, as
 //       correlationLines gives them from the record, the mark beside every interval in English and in Korean, no
 //       console error, no CSP violation, no horizontal scroll at 390 (FIT_BROWSER_ONLY=correlated runs only these).
+//  S3c  at 1440 × 900 (fit amendment 6c, R3): the wiggle slab fitted with Strict ticked (refused by strict for
+//       W-FIT-CORRELATED), then without; choosing fit 1 again shows its refusal and the list marks it, fit 2 shows
+//       none; the same after the session is written and reopened (FIT_BROWSER_ONLY=strict runs only these).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -297,8 +300,64 @@ async function correlatedCheck(browser, viewport, tag) {
   await page.close();
 }
 
+async function strictCheck(browser) {
+  const {page, seen} = await openPage(browser, {width: 1440, height: 900});
+  await page.evaluate(async values => {
+    const x = window.fitPage.state.examples.find(e => e.id === 'slab'), doc = JSON.parse(JSON.stringify(x.document));
+    doc.results.derived[0].points = values.map((_, i) => [`${i + 1} mm`, '1 mm']);
+    const csv = 'name,value,unit,sigma\n' + values.map((v, i) => `T${i},${v},K,0.05`).join('\n') + '\n';
+    await window.fitPage.open(doc, {title: 'slab-wiggle', spec: x.spec, csvText: csv});
+  }, WIGGLE);
+  await waitReady(page);
+  const runnable = () => page.waitForFunction(() => !document.getElementById('run').disabled, null, {timeout: 30000});
+  await page.check('#strict');
+  await runnable();
+  const first = await runFit(page);
+  await page.uncheck('#strict');
+  await runnable();
+  const second = await runFit(page);
+  const shown = () => page.evaluate(() => ({box: !document.getElementById('strict-refusal').hidden,
+    lines: [...document.querySelectorAll('[data-fit-strict-line]')].map(s => s.textContent),
+    options: [...document.querySelectorAll('#runs option')].map(o => o.textContent)}));
+  await page.selectOption('#runs', '0');
+  const one = await shown();
+  await page.selectOption('#runs', '1');
+  const two = await shown();
+  await page.selectOption('#runs', '0');
+  const back = await shown();
+  const want = await page.evaluate(() => window.fitPage.model.strictLines(window.fitPage.state.records[0]));
+  check('S3c: fit 1 refused by strict, fit 2 not', !!first.strict_refusal && !second.strict_refusal &&
+    first.strict_refusal.code === 'E-FIT-STRICT', {first: first.strict_refusal, second: second.strict_refusal ?? null});
+  check('S3c: choosing fit 1 again shows its refusal; fit 2 shows none; the list marks fit 1',
+    one.box && JSON.stringify(one.lines) === JSON.stringify(want) && !two.box && back.box &&
+    /, refused by strict$/.test(one.options[0]) && !/refused by strict/.test(one.options[1]), {one, two, back});
+  await page.evaluate(async () => {
+    const st = window.fitPage.state, M = window.fitPage.model;
+    const text = M.writeSession({document: st.doc, spec: null, csvText: st.csvText, runs: st.records});
+    const s = M.readSession(text);
+    await window.fitPage.open(s.document, {spec: s.spec, csvText: s.csvText, runs: s.runs});
+  });
+  await page.selectOption('#runs', '0');
+  const reopened = await shown();
+  await page.selectOption('#runs', '1');
+  const reopenedTwo = await shown();
+  await page.screenshot({path: join(out, 'strict-1440.png'), fullPage: true});
+  check('S3c: after the session is written and reopened, the same', reopened.box &&
+    JSON.stringify(reopened.lines) === JSON.stringify(want) && !reopenedTwo.box &&
+    /, refused by strict$/.test(reopened.options[0]), {reopened, reopenedTwo});
+  const policy = await page.evaluate(() => ({csp: window.__csp.slice(),
+    styled: [...document.querySelectorAll('[style]')].filter(e => e.getAttribute('style')).map(e => e.id || e.tagName)}));
+  check('S3c: no console error, no CSP violation, no inline style', seen.console.length === 0 && seen.pageErrors.length === 0 &&
+    policy.csp.length === 0 && policy.styled.length === 0, {seen, ...policy});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
+  if (process.env.FIT_BROWSER_ONLY === 'strict') {       // only the checks of the strict refusal (R3)
+    await strictCheck(browser);
+    throw null;
+  }
   if (process.env.FIT_BROWSER_ONLY === 'correlated') {   // only the checks of correlated residuals
     await correlatedCheck(browser, {width: 1440, height: 900}, '1440');
     await correlatedCheck(browser, {width: 390, height: 844}, '390');
@@ -331,6 +390,7 @@ try {
   await leftOutCheck(browser, {width: 390, height: 844}, '390');
   await correlatedCheck(browser, {width: 1440, height: 900}, '1440');
   await correlatedCheck(browser, {width: 390, height: 844}, '390');
+  await strictCheck(browser);
 } catch (e) {
   if (e !== null) check('the browser run completed', false, {error: String(e && e.stack || e)});
 } finally {
