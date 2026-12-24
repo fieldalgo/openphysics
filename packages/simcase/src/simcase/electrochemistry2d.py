@@ -270,6 +270,8 @@ def validate(doc) -> None:
         _check_reaction(pe["reaction"], f"{path}.porous_electrodes.{region}.reaction", p, species, transport)
     if tertiary:
         _check_tertiary_values(doc, p, path, species, transport)
+        for at, rx in _reactions(p, path):
+            _note_reaction(doc, name, rx, at, transport)
 
 
 def _check_study(doc, type_name):
@@ -435,6 +437,75 @@ def _check_reaction(rx, at, p, species, transport):
                     "conserved by the reaction)", f"{at}.stoichiometry")
 
 
+def _reactions(p, path):
+    """``(path, reaction)`` of every electrode and porous electrode reaction, in the document's order."""
+    out = [(f"{path}.electrodes.{tag}", rx) for tag, rx in (p.get("electrodes") or {}).items()]
+    out += [(f"{path}.porous_electrodes.{region}.reaction", pe["reaction"])
+            for region, pe in (p.get("porous_electrodes") or {}).items()]
+    return out
+
+
+#: the sign convention of ``stoichiometry``, in the words of the warnings that refer to it
+SIGN_CONVENTION = ("nu is the moles of the species produced per n electrons of the anodic (oxidation) reaction: a "
+                   "species that the cathodic reaction consumes (Cu in Cu2+ + 2e -> Cu) has nu = +1, and one that it "
+                   "produces has a negative nu")
+
+
+def _note(doc, entry, code, at, words):
+    """A document warning at ``at``, once, acknowledged when the physics block's ``accept`` names its code."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    found = Diagnostic(code, at, words)
+    reason = ((doc.data.get("physics") or {}).get(entry, {}).get("accept") or {}).get(code)
+    if reason is not None:
+        found = acknowledge(found, reason)
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
+def _note_reaction(doc, entry, rx, at, transport):
+    """The warnings of a tertiary reaction that runs but is probably not the one meant: it names no species (it moves
+    nothing: W-REACTION-NO-SPECIES), its current depends on no concentration (no reaction order, or linear kinetics:
+    W-REACTION-CONCENTRATION-INDEPENDENT), or, in the supporting-electrolyte mode, a species' stoichiometric sign is
+    the opposite of its order's (W-STOICHIOMETRY-SIGN). Nernst-Planck already refuses a sign that breaks
+    sum z nu = n for charged species."""
+    nu = {nm: float(v) for nm, v in (rx.get("stoichiometry") or {}).items()}
+    anodic = {nm: float(v) for nm, v in (rx.get("anodic_orders") or {}).items()}
+    cathodic = {nm: float(v) for nm, v in (rx.get("cathodic_orders") or {}).items()}
+    if not any(nu.values()):
+        _note(doc, entry, "W-REACTION-NO-SPECIES", at,
+              f"{at}: the reaction names no species in stoichiometry (or every nu is 0), so its current moves no "
+              "species: no concentration changes at the electrode and the current never reaches a limit; give "
+              f"stoichiometry ({SIGN_CONVENTION})")
+    if rx.get("kinetics") == "linear":
+        _note(doc, entry, "W-REACTION-CONCENTRATION-INDEPENDENT", at,
+              f"{at}: linear kinetics take no reaction orders, so the current depends on no concentration (it does "
+              "not fall as the reacting species is depleted); use butler-volmer kinetics with anodic_orders or "
+              "cathodic_orders for a current limited by transport")
+    elif not any(anodic.values()) and not any(cathodic.values()):
+        _note(doc, entry, "W-REACTION-CONCENTRATION-INDEPENDENT", at,
+              f"{at}: the reaction has no anodic_orders or cathodic_orders, so its current depends on no "
+              "concentration (it does not fall as the reacting species is depleted, and no limiting current "
+              "exists); give the order of each reacting species, with its reference_concentration")
+    if transport != "supporting-electrolyte" or not any(nu.values()):
+        return
+    wrong = []
+    for nm in sorted(set(cathodic) | set(anodic)):
+        v = nu.get(nm, 0.0)
+        if cathodic.get(nm, 0.0) > 0 and not v > 0:
+            wrong.append(f"{nm} has cathodic order {cathodic[nm]:g} and nu = {v:g} (a reactant of the cathodic "
+                         "reaction has nu > 0)")
+        if anodic.get(nm, 0.0) > 0 and not v < 0:
+            wrong.append(f"{nm} has anodic order {anodic[nm]:g} and nu = {v:g} (a reactant of the anodic reaction "
+                         "has nu < 0)")
+    if wrong:
+        _note(doc, entry, "W-STOICHIOMETRY-SIGN", at,
+              f"{at}: " + "; ".join(wrong) + f". {SIGN_CONVENTION}. With the opposite sign a cathode makes the "
+              "species it consumes, the concentration rises instead of falling and the current is too large. A "
+              "product that speeds up its own reaction has these signs on purpose: then acknowledge this with "
+              '"accept"')
+
+
 def _check_tertiary_values(doc, p, path, species, transport):
     transient = doc.si["study"].get("type") == "transient"
     bulk = p.get("bulk") or {}
@@ -580,8 +651,14 @@ RESTARTED_HALVES = ("The first step stopped from the initial state (each porous 
 SMALLER_STEPS = ("Next step: take smaller steps throughout the study, or refine the steps where the current changes (a "
                  "small first step alone does not help when the next step is long)")
 #: the next step of each reason the engine gives for a stop
+#: the next step of a restarted first step at a clearly negative concentration: a second solution of the step, or a
+#: reaction whose stoichiometric sign makes it consume a species it should produce
+NEGATIVE_STEPS = ("Next step: check the sign of each stoichiometric number (nu is the moles produced per n electrons "
+                  "of anodic reaction; a reaction of the opposite sign consumes a species it should produce); if the "
+                  "signs are right, take smaller steps throughout the study, or refine the steps where the current "
+                  "changes (a small first step alone does not help when the next step is long)")
 NEXT_STEPS = {
-    "negative-concentration": SMALLER_STEPS,
+    "negative-concentration": NEGATIVE_STEPS,
     "step-halving": SMALLER_STEPS,
     "rounding": ("Next step: measure the potentials from a nearby level (an equilibrium potential and its collector "
                  "lowered together), or ask for a larger current"),
@@ -733,6 +810,20 @@ def species_balance(kwargs, state, mesh=None, previous=None, dt=None) -> dict:
     return out
 
 
+def reaction_summary(doc) -> dict:
+    """``{boundary or porous region: {...}}`` of a tertiary document's reactions as the engine takes them: the
+    electron number and whether it is the default (1), the stoichiometric numbers and the reaction orders."""
+    _name, p, path = common.entry(doc)
+    defaulted = {d["path"] for d in doc.defaults_applied}
+    out = {}
+    for at, rx in _reactions(p, path):
+        key = at.split(".")[-2] if at.endswith(".reaction") else at.split(".")[-1]
+        out[key] = {"electrons": int(rx.get("electrons", 1)), "electrons_defaulted": f"{at}.electrons" in defaulted,
+                    **{k: {nm: float(v) for nm, v in (rx.get(k) or {}).items()}
+                       for k in ("stoichiometry", "anodic_orders", "cathodic_orders")}}
+    return out
+
+
 def distribution(kwargs) -> str:
     """The distribution a run computes: primary, secondary or tertiary (with its transport)."""
     if "species" in kwargs:
@@ -845,12 +936,22 @@ class Electrochemistry2DRunResult:
                 steps = ("; or the time step may have several solutions: take smaller steps"
                          if value < -ec.NEGATIVE_STEP * largest else "")
                 found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"physics.{name}.species.{nm}",
-                                   f"the solved concentration of {nm!r} falls to {value:.6g} mol/m^3 (below zero); P1 "
-                                   "transport without upwinding can undershoot: refine the mesh where the potential "
-                                   f"or the concentration changes fast{steps}")
+                                   f"the solved concentration of {nm!r} falls to {value:.6g} mol/m^3 (below zero). "
+                                   "Possible causes: P1 transport without upwinding can undershoot: refine the mesh "
+                                   "where the potential or the concentration changes fast; "
+                                   f"{self._sign_cause()}{steps}")
                 found = found if reason is None else acknowledge(found, reason)
                 self.doc.diagnostics.append(found)
                 self.diagnostics.append(found)
+
+    def _sign_cause(self):
+        """The words of the other cause of a negative concentration: a stoichiometric number of the opposite sign
+        (the reaction consumes a species it should produce), naming W-STOICHIOMETRY-SIGN where it was raised."""
+        signs = [d.path for d in self.doc.diagnostics if d.code == "W-STOICHIOMETRY-SIGN"]
+        return ("a reaction's stoichiometric number may have the opposite sign, so that the reaction consumes a "
+                "species it should produce: " + (f"W-STOICHIOMETRY-SIGN was raised at {', '.join(signs)}, check it "
+                                                  if signs else "check the sign of each stoichiometric number ")
+                + "(nu is the moles produced per n electrons of anodic reaction)")
 
     def flag_restart(self):
         """I-FIRST-STEP-RESTARTED when the engine solved the first time step from the steady start after it stopped
@@ -1009,6 +1110,7 @@ class Electrochemistry2DRunResult:
                "other_boundaries": "insulated (no current, no species flux)"}
         if "species" in self.solver_arguments:
             out["species"] = [s.name for s in self.solver_arguments["species"]]
+            out["reactions"] = reaction_summary(doc)
         return out
 
     def summary(self) -> dict:
@@ -1137,6 +1239,13 @@ def summary_text(doc) -> str:
     for key in ("porous_electrodes", "porous_media"):
         if p.get(key):
             lines.append(f"  {key}: " + ", ".join(p[key]))
+    if type_name == TERTIARY:
+        for key, r in reaction_summary(doc).items():
+            nu = ", ".join(f"{nm} {v:+g}" for nm, v in r["stoichiometry"].items()) or "none"
+            orders = "; ".join(f"{k.split('_')[0]} orders " + ", ".join(f"{nm} {v:g}" for nm, v in r[k].items())
+                               for k in ("anodic_orders", "cathodic_orders") if r[k]) or "no reaction orders"
+            lines.append(f"  reaction {key}: n = {r['electrons']}" + (" (default)" if r["electrons_defaulted"] else "")
+                         + f", nu (per n electrons of anodic reaction) {nu}; {orders}")
     lines.append("  other boundaries insulated (no current, no species flux)")
     lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
     lines.append("  output: potentials (V), concentrations (mol/m^3), current per boundary (A/m, totals over depth), "

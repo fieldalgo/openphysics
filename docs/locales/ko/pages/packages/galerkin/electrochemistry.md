@@ -119,7 +119,7 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
     않습니다. 생성물이 제 반응을 빠르게 하는 반응 속도는 한 단계에 해를 둘 줄 수 있고, 그중 하나는 0 아래 농도와 반대 부호의
     전류를 가집니다. 받아들인 단계마다 판정합니다. 가장 큰 초기 농도의 −1e-3배(`NEGATIVE_STEP`)보다 작은 농도는 뚜렷이
     음입니다. 다시 시작한 첫 단계에서는 멈춤입니다(`ElectrochemistryConvergenceError`, `reason = "negative-concentration"`:
-    시간 단계를 줄이라는 뜻). 다른 단계에서는 `UserWarning`입니다("the step may have several solutions; take smaller steps").
+    시간 단계를 줄이라는 뜻). 다른 단계에서는 `UserWarning`입니다("the step may have several solutions; take smaller steps; or a stoichiometric number has the opposite sign, so that a reaction consumes a species it should produce: check its sign", 화학량론 계수의 부호가 반대여서 반응이 만들어야 할 화학종을 소비할 수도 있다는 뜻).
     환원 M + 2e → P의 음극 차수가 M 1, P 1인 다공 전극은 첫 단계 10 s에서 다시 시작해 P −3.84 mol/m³, 음극 집전체인데
     +7.4e-4 A/m에 닿았습니다. 100단계로는 −0.0586 A/m을 줍니다. 이 규칙이 둘째 해를 모두 잡지는 않습니다. 집전체가 U보다
     0.4 V 낮을 때 같은 전지는 P가 −0.008 mol/m³에 그친 채 양의 전류에 닿았고, 이는 문턱보다 위입니다.

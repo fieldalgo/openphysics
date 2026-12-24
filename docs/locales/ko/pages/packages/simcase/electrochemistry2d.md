@@ -70,7 +70,35 @@ layer.summary()["relative_species_balance"]
 - `eliminated_species`: Nernst–Planck에서 필수. 전기적 중성이 이 화학종을 풀고, 적힌 위치와 상관없이 엔진에
   마지막으로 넘어갑니다(엔진은 마지막 화학종을 소거하며, 여기서는 JSON 키 순서가 물리를 나르지 않습니다).
 - 각 반응에: `electrons`(기본값 1), `stoichiometry`, `anodic_orders`, `cathodic_orders`,
-  `reference_concentration`. 화학종을 키로 씁니다. Nernst–Planck에서는 Σ z ν가 `electrons`와 같아야 합니다.
+  `reference_concentration`. 화학종을 키로 씁니다. Nernst–Planck에서는 Σ z ν가 `electrons`와 같아야 합니다. 요약의
+  `reactions`는 엔진이 받는 대로 반응마다 값을 줍니다. `electrons`를 빼먹은 반응에는 `electrons_defaulted`가 true입니다
+  (`simcase summary`는 "n = 1 (default)"로 찍습니다).
+
+**`stoichiometry`의 부호.** ν_j는 **산화(양극) 반응에서 n 전자당 생성되는** 화학종 j의 몰 수입니다. 전해질로
+들어가는 j의 유속은 ν_j i_n/(n F)이고, i_n은 양극 방향이 양수입니다. 따라서 환원 반응이 소비하는 화학종의 ν는 양수,
+환원 반응이 만드는 화학종의 ν는 음수입니다. 구리 석출 Cu²⁺ + 2e⁻ → Cu를 양극 방향 Cu → Cu²⁺ + 2e⁻로 쓰면 다음과 같습니다:
+
+```json
+"left": {"kinetics": "butler-volmer", "exchange_current_density": "10 A/m^2", "electrode_potential": "-0.03 V",
+         "electrons": 2, "stoichiometry": {"Cu": 1}, "cathodic_orders": {"Cu": 1},
+         "reference_concentration": {"Cu": "100 mol/m^3"}}
+```
+
+이 음극에서 i_n < 0이므로 Cu는 전해질을 떠나고(ν i_n/(n F) < 0), 그곳에서 고갈됩니다. `"Cu": -1`로 쓰면 음극이
+소비해야 할 구리를 만듭니다. 2 mm 셀(100 mol/m³, D 7.2e-10 m²/s)에서 Cu는 82로 떨어져야 할 곳에서 126 mol/m³까지
+올랐고, 전류는 64 % 컸습니다.
+
+**돌기는 하지만 의도한 것이 아닐 반응.** 아래는 반응의 경로(`physics.<entry>.electrodes.<boundary>` 또는
+`physics.<entry>.porous_electrodes.<region>.reaction`)에 붙는 경고이며, `"accept"`로 받습니다. 그렇지 않으면
+`simcase validate --strict`가 거부합니다.
+- `W-STOICHIOMETRY-SIGN`(지지 전해질 모드). 양의 환원 차수를 가진 화학종의 ν ≤ 0이거나, 양의 산화 차수를 가진
+  화학종의 ν ≥ 0입니다. 거부가 아니라 경고인 까닭은, 제 반응을 빠르게 하는 생성물은 일부러 이런 부호를 갖기
+  때문입니다. Nernst–Planck에서는 Σ z ν = n이 하전 화학종 하나의 틀린 부호를 이미 거부합니다.
+- `W-REACTION-NO-SPECIES`. 반응이 `stoichiometry`에 화학종을 적지 않았거나 모든 ν가 0입니다. 그 전류는 화학종을
+  옮기지 않으므로 아무것도 고갈되지 않고 한계에 이르지 않습니다. 위 셀에서는 0.0176 대신 0.0222 A/m가
+  나왔습니다.
+- `W-REACTION-CONCENTRATION-INDEPENDENT`. 반응에 `anodic_orders`도 `cathodic_orders`도 없거나, 선형 운동론입니다.
+  그 전류는 어떤 농도에도 의존하지 않고 한계 전류가 없습니다. 위 셀에서는 0.0222 A/m가 나왔습니다.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: 모든 화학종. Nernst–Planck에서는
   1e-12까지 전기적으로 중성이어야 합니다.
 - `prescribed_concentration`(지지 전해질 모드만)과 `inward_species_flux`. 이름들이 함께 갖는 메시 변에서 한 화학종은 농도 하나만 받고, 농도가
@@ -87,7 +115,8 @@ layer.summary()["relative_species_balance"]
 **스터디.**
 - 2차: `{"type": "single"}`.
 - 3차: `{"type": "single"}`(정상), 또는 `{"type": "transient", "time": ...}`(`initial_concentration`에서
-  출발해 그 시각들에서 후진 Euler). 정상 3차 해석에는 bulk 경계가 필요합니다. 닫힌 셀에는 정상 해가 없습니다.
+  출발해 그 시각들에서 후진 Euler). 과도 해석은 따로 있는 형식이 아니라 `electrochemistry.tertiary2d`의 스터디입니다.
+  정상 3차 해석에는 bulk 경계가 필요합니다. 닫힌 셀에는 정상 해가 없습니다.
 
 **단위.**
 - **농도:** mol/m^3 또는 `mmol/cm^3`. `mmol/cm^3`는 mol/L와 같으며, physmat에는 리터 기호가 없습니다.
@@ -117,9 +146,17 @@ layer.summary()["relative_species_balance"]
 - `inward_current_per_depth()`;
 - `units`: 각 필드와 수의 단위.
 
-`fields.npz`에는 메시, `electric_potential`, `electrode_potential`(다공성 전극), `concentration`(화학종 × 절점,
-요약의 `species` 순서)이 있습니다. 과도 해석은 `time`을 더하고, 각 필드의 맨 앞에 시간 축이 붙습니다(상태 0은
-초기 상태).
+`fields.npz`는 `"results": {"save_fields": true}`일 때만 기록합니다. 메시, `electric_potential`,
+`electrode_potential`(다공성 전극), `concentration`(화학종 × 절점, 요약의 `species` 순서)이 들어 있습니다. 과도 해석은
+`time`을 더하고, 각 필드의 맨 앞에 시간 축이 붙습니다(상태 0은 초기 상태).
+
+시간에 따른 전류는 `save_fields`와 상관없이 `summary.json`에 있습니다. `steps`에는 첫 시각 뒤의 해석 시각마다
+항목이 하나씩 있고, 각 항목은 그 `time`과 그 상태의 전류·균형·농도를 담습니다. 맨 위의 수는 마지막 시각의 것입니다:
+
+```python
+steps = result.summary()["steps"]
+[(s["time"]["value"], s["inward_current_per_depth"]["left"]["value"]) for s in steps]
+```
 
 **요약이 경계와 영역마다 주는 것:**
 - **전류.** 깊이당 유입 전류와 `depth`에 대한 합계. 전해질로 들어가면 양수이며, 전극의 양극 전류가 양수입니다.
@@ -130,9 +167,15 @@ layer.summary()["relative_species_balance"]
   - 과도: 마지막 단계의 |Δ∫ε c − Δt Σ 속도| / ∫ε c. `steps`에는 단계마다의 값.
 - **과전압.** `maximum_overpotential`: 각 운동론 전극 절점(η = V_e − φ − U)과 각 다공성 전극 절점
   (η = φ₁ − φ − U)에서 가장 큰 |η|. 기준 농도에서 엔진의 활성화 과전압이며, 농도 과전압이 아닙니다.
-- **농도.** 화학종마다 최솟값과 최댓값. 0보다 작아지면 `W-NEGATIVE-CONCENTRATION`을 더합니다. 업윈딩 없는 P1
-  수송은 아래로 넘칠 수 있습니다(메시를 촘촘히). 시간에 따른 실행에서 0보다 뚜렷이 작으면(가장 큰 초기 농도의 −1e-3배 아래)
-  그 시간 단계에 해가 여럿일 수 있어, 경고에 시간 단계를 줄이라는 말이 붙습니다. 그때 엔진도 `UserWarning`을 냅니다.
+- **농도.** 화학종마다 최솟값과 최댓값. 0보다 작아지면 `W-NEGATIVE-CONCENTRATION`을 더하고, 가능한 두 원인을
+  적습니다:
+  - 업윈딩 없는 P1 수송은 아래로 넘칠 수 있으니 메시를 촘촘히 합니다;
+  - 화학량론 계수의 부호가 반대여서 반응이 만들어야 할 화학종을 소비할 수 있으니 부호를 확인합니다.
+    `W-STOICHIOMETRY-SIGN`이 났다면 경고가 그 경로를 적습니다.
+
+  시간에 따른 실행에서 0보다 뚜렷이 작으면(가장 큰 초기 농도의 −1e-3배 아래) 그 시간 단계에 해가 여럿일 수도 있어,
+  경고에 시간 단계를 줄이라는 말이 붙습니다. 그때 엔진도 `UserWarning`을 냅니다. 다시 시작한 첫 단계가 뚜렷이 음인 농도에
+  닿아 거부할 때는 먼저 부호를 확인한 다음 시간 단계를 줄이라고 말합니다.
   physics 블록이 `"accept": {"W-NEGATIVE-CONCENTRATION": "<이유>"}`로 승인하지 않으면
   `simcase run --strict`는 3으로 끝납니다(결과는 기록됨).
 - **분포:** 1차, 2차, 또는 수송 방식과 함께 3차.

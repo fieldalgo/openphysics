@@ -1689,7 +1689,8 @@ def _judge_step(asm, u, largest, t, restarted, first):
     import warnings
     warnings.warn(f"the step to t = {t:.6g} s reached a negative concentration of {name} ({value:.4g} mol/m^3, below "
                   f"-{NEGATIVE_STEP:g} times the largest initial concentration): the step may have several solutions; "
-                  "take smaller steps", UserWarning, stacklevel=3)
+                  "take smaller steps; or a stoichiometric number has the opposite sign, so that a reaction consumes "
+                  "a species it should produce: check its sign", UserWarning, stacklevel=3)
 
 
 #: a step is also judged against two half steps where a species fell below its start (of the run for the first step,

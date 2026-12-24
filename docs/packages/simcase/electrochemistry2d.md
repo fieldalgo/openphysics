@@ -75,7 +75,37 @@ region the effective conductivity there.
   given it last whatever its written place (the engine eliminates its last species, and the order of JSON keys
   carries no physics here).
 - In each reaction: `electrons` (default 1), `stoichiometry`, `anodic_orders`, `cathodic_orders` and
-  `reference_concentration`, keyed by species. With Nernst–Planck, Σ z ν must equal `electrons`.
+  `reference_concentration`, keyed by species. With Nernst–Planck, Σ z ν must equal `electrons`. The summary's
+  `reactions` gives each reaction as the engine takes it, with `electrons_defaulted` true where `electrons` was left
+  out (and `simcase summary` prints "n = 1 (default)").
+
+**The sign of `stoichiometry`.** ν_j is the number of moles of species j **produced per n electrons of the anodic
+(oxidation) reaction**, and the flux of j into the electrolyte is ν_j i_n/(n F), with i_n positive anodic. A species
+that the cathodic reaction consumes therefore has ν > 0, and one that it produces has ν < 0. For copper deposition,
+Cu²⁺ + 2e⁻ → Cu, written in the anodic direction Cu → Cu²⁺ + 2e⁻:
+
+```json
+"left": {"kinetics": "butler-volmer", "exchange_current_density": "10 A/m^2", "electrode_potential": "-0.03 V",
+         "electrons": 2, "stoichiometry": {"Cu": 1}, "cathodic_orders": {"Cu": 1},
+         "reference_concentration": {"Cu": "100 mol/m^3"}}
+```
+
+At this cathode i_n < 0, so Cu leaves the electrolyte (ν i_n/(n F) < 0) and is depleted there. Written with
+`"Cu": -1`, the cathode makes the copper it consumes. In a 2 mm cell (100 mol/m³, D 7.2e-10 m²/s) Cu then rose to
+126 mol/m³ where it should fall to 82, and the current was 64 % too large.
+
+**Reactions that run but are probably not the ones meant.** These are warnings at the reaction's path
+(`physics.<entry>.electrodes.<boundary>` or `physics.<entry>.porous_electrodes.<region>.reaction`), taken by
+`"accept"`. `simcase validate --strict` refuses them otherwise.
+- `W-STOICHIOMETRY-SIGN` (supporting-electrolyte mode). A species with a positive cathodic order has ν ≤ 0, or one
+  with a positive anodic order has ν ≥ 0. It is a warning, not a refusal: a product that speeds up its own
+  reaction has these signs on purpose. With Nernst–Planck, Σ z ν = n already refuses a wrong sign of a single
+  charged species.
+- `W-REACTION-NO-SPECIES`. The reaction names no species in `stoichiometry`, or every ν is 0. Its current moves no
+  species, so nothing depletes and no limit is reached. In the cell above that gave 0.0222 A/m instead of 0.0176.
+- `W-REACTION-CONCENTRATION-INDEPENDENT`. The reaction has no `anodic_orders` or `cathodic_orders`, or linear
+  kinetics. Its current depends on no concentration and has no limiting current. In the cell above that gave
+  0.0222 A/m.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: every species. With Nernst–Planck
   it must be electroneutral to 1e-12.
 - `prescribed_concentration` (supporting mode only) and `inward_species_flux`. On shared mesh edges a species takes one concentration, and no
@@ -92,7 +122,8 @@ condition".
 **Study.**
 - Secondary: `{"type": "single"}`.
 - Tertiary: `{"type": "single"}` (steady), or `{"type": "transient", "time": ...}` (backward Euler at those times,
-  from `initial_concentration`). A steady tertiary run needs a bulk boundary: a closed cell has no steady solution.
+  from `initial_concentration`). A transient run is a study of `electrochemistry.tertiary2d`, not a type of its own.
+  A steady tertiary run needs a bulk boundary: a closed cell has no steady solution.
 
 **Units.**
 - **Concentration:** mol/m^3 or `mmol/cm^3`. `mmol/cm^3` equals mol/L; physmat has no litre symbol.
@@ -122,9 +153,18 @@ time; `solved.states` holds every time) give:
 - `inward_current_per_depth()`;
 - `units`, the unit of each field and number.
 
-`fields.npz` holds the mesh, `electric_potential`, `electrode_potential` (porous electrodes) and `concentration`
-(species × nodes, in the summary's `species` order). A transient run adds `time`, and each field gains a leading
-time axis (state 0 is the initial state).
+`fields.npz` is written only with `"results": {"save_fields": true}`. It holds the mesh, `electric_potential`,
+`electrode_potential` (porous electrodes) and `concentration` (species × nodes, in the summary's `species` order). A
+transient run adds `time`, and each field gains a leading time axis (state 0 is the initial state).
+
+The current against time is in `summary.json` whatever `save_fields` says. `steps` holds one entry per study time
+after the first, each with its `time` and that state's currents, balances and concentrations; the top-level numbers
+are those of the last time:
+
+```python
+steps = result.summary()["steps"]
+[(s["time"]["value"], s["inward_current_per_depth"]["left"]["value"]) for s in steps]
+```
 
 **The summary gives, per boundary and region:**
 - **Currents.** The inward current per depth and its total over `depth`, positive entering the electrolyte: an
@@ -137,9 +177,15 @@ time axis (state 0 is the initial state).
   (η = V_e − φ − U) and of each porous electrode (η = φ₁ − φ − U). This is the engine's activation overpotential at
   the reference concentrations, not a concentration overpotential.
 - **Concentrations.** The minimum and maximum of each species. `W-NEGATIVE-CONCENTRATION` is added when one falls
-  below zero: P1 transport without upwinding can undershoot (refine the mesh). In a transient run that falls clearly
-  below zero (below −1e-3 times the largest initial concentration), the time step may have several solutions, and the
-  warning adds: take smaller steps. The engine then also raises a `UserWarning`. `simcase run --strict` then exits 3
+  below zero, and names both possible causes:
+  - P1 transport without upwinding can undershoot: refine the mesh;
+  - a stoichiometric number has the opposite sign, so a reaction consumes a species it should produce: check the
+    sign. The warning names `W-STOICHIOMETRY-SIGN`'s path where that was raised.
+
+  In a transient run that falls clearly below zero (below −1e-3 times the largest initial concentration), the time
+  step may also have several solutions, and the warning adds: take smaller steps. The engine then also raises a
+  `UserWarning`. The refusal of a restarted first step at a clearly negative concentration says to check the signs
+  first, then to take smaller steps. `simcase run --strict` exits 3 on the warning
   (the results are written) unless the physics block acknowledges it with
   `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}`.
 - **The distribution:** primary, secondary or tertiary with its transport.

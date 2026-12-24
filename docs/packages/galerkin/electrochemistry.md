@@ -133,7 +133,8 @@ the outward normals).
     a concentration below −1e-3 (`NEGATIVE_STEP`) times the largest initial concentration is clearly negative. On a
     restarted first step that is a stop (`ElectrochemistryConvergenceError` with `reason = "negative-concentration"`:
     take smaller steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
-    smaller steps"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
+    smaller steps; or a stoichiometric number has the opposite sign, so that a reaction consumes a species it should
+    produce: check its sign"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
     step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
     The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
     current with P only at −0.008 mol/m³, above the threshold.
