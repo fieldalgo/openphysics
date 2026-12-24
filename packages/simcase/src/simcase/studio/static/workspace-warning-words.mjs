@@ -23,6 +23,7 @@ export const KOREAN=Object.freeze({
  "W-CELL-PECLET-UNSTABILIZED":"안정화 없이 셀 Péclet 수가 1을 넘음: 해가 진동할 수 있음.",
  "W-CELLS-ACROSS":"3D 흐름의 메시가 통로를 막거나, 가로지르는 셀이나 자유 속도 절점이 너무 적음: 그 유량이나 압력 강하가 크게 틀릴 수 있음.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
+ "W-CHARGE-NOT-JUDGED":"정전 용량 행렬 없이 반복으로 푼 정전기 해석에서, 일부 도체의 전하에 메시가 충분한지 판단하지 않음.",
  "W-CHARGE-REVERSAL":"시간 걸음이 물질의 이완 시간에 비해 길어, 그곳에서 이완하는 전하의 부호가 풀이에서 뒤집힘.",
  "W-CHARGE-TIME-STEP":"시간 걸음을 모두 반으로 나누면 전하나 전류가 크게 달라짐. 가장 큰 값의 약 3 %보다 많이 틀림.",
  "W-CLOSE-MODES":"고유 진동수가 서로 가까운데 SRSS가 그 최댓값을 서로 무관하다고 보고 더함. CQC로는 가장 큰 값이 적잖이 달라짐.",
