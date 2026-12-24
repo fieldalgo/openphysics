@@ -51,11 +51,15 @@ def _along_the_sides(points):
     return points @ np.stack([sides[best], normals[best]], axis=1)
 
 
-def nested_dissection(matrix, points, groups=None):
+def nested_dissection(matrix, points, groups=None, last=None):
     """The order (N,) in which to eliminate the unknowns: ``matrix[order][:, order]`` is factored as it stands.
 
     matrix: square and sparse with a symmetric pattern; only the pattern is read. points: (N, 3) positions.
     groups: (N,) integers, equal for unknowns that sit at one point and are kept together (None: each alone).
+    last: (N,) booleans, true for the unknowns eliminated after all others of their part (a separator, or a part that
+    is not split further): the pressures of a saddle point, whose diagonal is zero until velocities beside them are gone.
+    One with fewer than half of the others it is coupled to gone by then waits for the part where the last of them goes:
+    a pressure cut off from its velocities by separators would have no pivot.
     The planes are normal to the coordinate axes, or to the body's own (``along_the_body``), and chosen in coordinates
     rounded to 1e-9 of the extent, so rounding does not move them."""
     points = np.asarray(points, dtype=float)
@@ -85,7 +89,20 @@ def nested_dissection(matrix, points, groups=None):
             stack.extend(halves)
     rank = np.empty(count, dtype=int)
     rank[np.concatenate(parts[::-1])] = np.arange(count)
-    return np.argsort(rank[group], kind="stable")
+    if last is None:
+        return np.argsort(rank[group], kind="stable")
+    part = np.empty(count, dtype=int)
+    part[np.concatenate(parts[::-1])] = np.repeat(np.arange(len(parts)), [len(p) for p in parts[::-1]])
+    part = part[group]
+    rows = matrix.tocsr()[last].tocoo()
+    unknown, others = np.flatnonzero(last), ~last[rows.col]
+    row, reached = rows.row[others], part[rows.col[others]]
+    gone = np.bincount(row, weights=reached <= part[unknown[row]], minlength=len(unknown))
+    waits = 2 * gone < np.bincount(row, minlength=len(unknown))
+    final = part[unknown]
+    np.maximum.at(final, row, reached)
+    part[unknown[waits]] = final[waits]
+    return np.lexsort((rank[group], last, part))
 
 
 def _split(graph, position, part):
