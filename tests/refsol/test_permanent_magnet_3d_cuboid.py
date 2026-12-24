@@ -33,6 +33,7 @@ import random
 import mpmath as mp
 import numpy as np
 import pytest
+from mpmath import libmp
 
 from refsol import permanent_magnet_3d as pm
 
@@ -287,18 +288,34 @@ def coulomb_field(x, lo, hi, m, panels, order):
 
 
 def mp_coulomb_field(p, lo, hi, m, dps):
-    """H from the face charges by mpmath 2D quadrature of the bare Coulomb kernel (no closed form)."""
+    """H from the face charges by mpmath 2D quadrature of the bare Coulomb kernel (no closed form).
+
+    The three components of a face are quadratures over the same nodes, so (x - y, |x - y|^3) at a node is worked out
+    once, in the arithmetic under mpmath's numbers (``mpmath.libmp``, rounded as ``mpf`` rounds: the same digits as
+    d[comp] / sqrt(d.d)**3 written with ``mpf``, in half the time)."""
     with mp.workdps(dps):
         h = [mp.mpf(0)] * 3
         x = [mp.mpf(float(v)) for v in p]
         for k, z, sigma in pm._faces(lo, hi, m):
             pp, qq = (k + 1) % 3, (k + 2) % 3
+            normal, seen = (x[k] - mp.mpf(float(z)))._mpf_, {}
+
+            def distance(u, v, k=k, pp=pp, qq=qq, normal=normal, seen=seen):
+                node = u._mpf_, v._mpf_
+                if node not in seen:
+                    rounding = mp.mp._prec_rounding
+                    d = [normal] * 3
+                    d[pp] = libmp.mpf_sub(x[pp]._mpf_, node[0], *rounding)
+                    d[qq] = libmp.mpf_sub(x[qq]._mpf_, node[1], *rounding)
+                    a, b, c = (libmp.mpf_pow_int(e, 2, *rounding) for e in d)
+                    r = libmp.mpf_sqrt(libmp.mpf_add(libmp.mpf_add(a, b, *rounding), c, *rounding), *rounding)
+                    seen[node] = d, libmp.mpf_pow_int(r, 3, *rounding)
+                return seen[node]
+
             for comp in range(3):
-                def f(u, v, comp=comp, k=k, z=z, pp=pp, qq=qq):
-                    y = [0, 0, 0]
-                    y[pp], y[qq], y[k] = u, v, mp.mpf(float(z))
-                    d = [x[i] - y[i] for i in range(3)]
-                    return d[comp] / mp.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) ** 3
+                def f(u, v, comp=comp, distance=distance):
+                    d, cube = distance(u, v)
+                    return mp.make_mpf(libmp.mpf_div(d[comp], cube, *mp.mp._prec_rounding))
                 h[comp] += mp.mpf(float(sigma)) / (4 * mp.pi) * mp.quad(f, [float(lo[pp]), float(hi[pp])],
                                                                         [float(lo[qq]), float(hi[qq])])
         return np.array([float(v) for v in h]), h
