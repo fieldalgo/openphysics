@@ -362,7 +362,7 @@ def _body_system(index, body, plane):
                              "a body held only through contact is not supported in this first stage") from exc
         raise
     return dict(p=p, t=t, b=b, dofs=dofs, d=d, k=k, load=load, fixed=fixed, values=values,
-                e_max=float(np.max(e)))
+                e_max=float(np.max(e)), e_min=float(np.min(e)))
 
 
 def _pair(index, pair, bodies, systems):
@@ -1653,6 +1653,8 @@ NEWTON_TOLERANCE = 1e-12
 #: the largest round-off floor at which a finite-strain step may stop (with a last update at most this fraction of
 #: its scale), as the large-sliding 3D solvers
 FLOOR_LIMIT = 1e-9
+#: the largest error of the pressure, as a fraction of it, that the last digit of the coordinates may leave (attempt)
+GAP_ROUND_OFF = 1e-6
 #: the shortest step length of the finite-strain backtracking line search
 LINE_SEARCH_FLOOR = 2.0 ** -8
 #: halvings of one load step of a finite-strain solve before ContactConvergenceError
@@ -1912,6 +1914,8 @@ class _FiniteStrain2D:
         self.mu = (np.concatenate([np.full(c, v) for c, v in zip(counts, mu_pair)]) if self.frictional
                    else np.zeros(self.m))
         self.c = max(s["e_max"] for s in self.systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+        #: the smallest Young's modulus of the bodies over the largest
+        self.softest = min(s["e_min"] for s in self.systems) / max(s["e_max"] for s in self.systems)
         #: whether the round-off of the forces counts the displacement at its full size (see rounded)
         self.full_round_off = False
 
@@ -2162,12 +2166,12 @@ class _FiniteStrain2D:
     def floor(self, noise, rows, scale_l, geo):
         """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u| + |contact force|) of each free
         row over that row's force scale (at most ROW_FLOOR by the scale's construction), and eps c max|x| max(weight)
-        over the multiplier scale (x relative to the slave body)."""
+        over the multiplier scale (x relative to the slave body): the floors of the forces and of the contact conditions."""
         eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
         fu = eps * float(np.max(np.where(rows > 0, noise / np.where(rows > 0, rows, 1.0), 0.0), initial=0.0))
         extent = max((float(np.abs(q[2]).max(initial=0.0)) for q in geo["pieces"]), default=0.0)
         fc = eps * self.c * extent * float(geo["weight"].max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
-        return max(fu, fc)
+        return fu, fc
 
     def merit(self, u, f, shift, ubar, shift_bar, lam_n, lam_t, prev, scale_u, scale_m):
         """The merit (scaled residual norm) at a trial iterate; inf for a non-positive J or a folded master."""
@@ -2294,19 +2298,31 @@ class _FiniteStrain2D:
             scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
                           np.finfo(float).tiny)
             with np.errstate(over="ignore", divide="ignore"):
-                r = max(float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
-                                     initial=0.0)),
-                        max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
-            floor = self.floor(noise, rows, scale_l, geo)
+                parts = (float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
+                                      initial=0.0)),
+                         max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
+            r, floors = max(parts), self.floor(noise, rows, scale_l, geo)
+            if self.full_round_off:
+                # Each part against its own floor. That of the contact conditions, the last digit of the coordinates times
+                # c, passes FLOOR_LIMIT for a stiff body under a small pressure. The pressure this digit causes is that
+                # of the softest body, which gives way: it may be up to GAP_ROUND_OFF of the pressure.
+                loose = floors[1] * self.softest
+                allowed = max(FLOOR_LIMIT, loose) if loose <= GAP_ROUND_OFF else FLOOR_LIMIT
+                floors = (floors[0], floors[1] if floors[1] <= FLOOR_LIMIT or loose <= GAP_ROUND_OFF else 0.0)
+                at_rest = all(p <= max(v, NEWTON_TOLERANCE) for p, v in zip(parts, floors))
+                floor = max(floors)
+            else:
+                floor, allowed = max(floors), FLOOR_LIMIT
+                at_rest = r <= floor <= FLOOR_LIMIT
             residuals.append(r)
             history.append(tuple(s.copy() for s in state))
             repeated = prev_sets is not None and all(np.array_equal(a, b) for a, b in zip(state, prev_sets))
             if repeated and r <= NEWTON_TOLERANCE:
                 break
-            if repeated and r <= floor <= FLOOR_LIMIT:
+            if repeated and at_rest:
                 dev = float(np.abs(self.deviation(u)).max(initial=0.0))
-                if (last_update[0] <= FLOOR_LIMIT * max(dev, np.finfo(float).tiny)
-                        and last_update[1] <= FLOOR_LIMIT * scale_l):
+                if (last_update[0] <= allowed * max(dev, np.finfo(float).tiny)
+                        and last_update[1] <= allowed * scale_l):
                     at_floor = True
                     break
             if iteration == MAX_ITERATIONS:
