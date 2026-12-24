@@ -476,6 +476,18 @@ jobs:
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+      # The tests nearest to a change (the last step) may mesh with Gmsh or with meshloom's compiled kernel, as in the
+      # source parts; the fixed list below needs neither.
+      - name: Install Gmsh system libraries
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
+      - name: Install the Rust toolchain
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install meshloom with its compiled kernel, from the cache when no file of the package changed
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        uses: ./.github/actions/meshloom
       - name: Confirm the forced OpenBLAS kernel and record the CPU
         run: python tools/report_numeric_runtime.py --expect-core "${{ matrix.core }}"
       - name: Numerically sensitive tracking, eigenspace, cavity, acoustics, fiber reference and semiconductor tests
