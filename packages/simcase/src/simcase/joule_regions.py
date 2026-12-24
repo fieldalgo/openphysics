@@ -105,6 +105,8 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
         raise ValueError('Joule calculation inputs changed during the solve')
     electric, heat = coupled.electrical, coupled.thermal
     fixed, held = electric_kwargs['dirichlet'], heat_kwargs['dirichlet']
+    from . import edge_curvature
+    edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature, electric.joule_power_density)
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held)
     balance = electric_balance(electric, fixed, mesh)
     balance['outward_current_per_depth'] = outward_terminal_currents(electric, fixed_by,

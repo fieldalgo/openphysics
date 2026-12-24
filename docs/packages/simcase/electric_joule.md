@@ -507,6 +507,41 @@ as one JSON object on stderr: `status: "failed"`, `reason`, for a Newton solve
 `null`, and `nonfinite_temperature_count`. It creates **no success output directory**.
 Redirect stderr to retain a failed run. It never returns partial success.
 
+## Meshes too coarse for the heat of the current
+
+The heat of the current bends the temperature between the nodes, and a linear element is straight. Two elements along a bar
+between two cold ends carried up to 20 % too much current, and in 3D the peak rise was up to 25 % off, without a word. The steady
+Joule documents (`joule.steady2d`, `joule.temperature2d` and [`joule.steady3d`](joule_steady3d.md)) now warn after the solve:
+
+- **`W-SOURCE-RESOLUTION`** at `physics.<name>.prescribed_electric_potential`: along some element edge the temperature bends by more
+  than 1.5 % of the temperature span (ambient temperatures of convection included). The bend is found by solving the heat balance once
+  more for the middle of every edge, with the nodes kept. The message gives it and the element size to use.
+- **`W-CONDUCTIVITY-RESOLUTION`** at the `electrical_conductivity`: each element takes σ at its mean temperature, which puts the
+  current off by an estimated 2 % or more. It appears where the temperature changes much across the current, also with little heat.
+
+The result is returned as it is. `physics.<name>.accept`, such as `{"W-SOURCE-RESOLUTION": "<reason>"}`, acknowledges a warning, so that
+`run --strict` passes it. `joule.transient3d` and coupled documents are not checked.
+
+The gates were registered before the code (2026-12-24). The error is the larger of the largest temperature error anywhere, inside the
+elements too, over the span, and the relative error of the current. The cases are random: one to three layers along or across the
+current, a resistivity that rises, falls or stays, fixed temperatures and convection, rectangles, 2D regions and 3D layers, against a
+one-dimensional solve that shares no code with the engine. The rule was chosen on 600 other cases.
+
+| Gate | Cases | Measured |
+|---|---|---|
+| At most 5 % of the errors above 5 % give no warning | 539 layered cases | 0 of 126: met |
+| The same | 93 conductors with a neck, against meshes four or more times finer | 1 of 38, an error of 5.1 %: met |
+| At most 1 % of the errors below 1 % warn | the same two sets | 0 of 284 and 0 of 5: met |
+| The advised size removes the warning and leaves less than 5 %, in 95 % | 140 warned cases in 2D, 61 in 3D | 138 and 58: met |
+| Stored fields unchanged | 81 of the cases, 33 of them warned | bit for bit: met |
+| No shipped example warns | the three Joule examples | met |
+| At most 5 % more time | 2D and 3D, up to 196,608 tetrahedra | 0.4 to 2.8 %, but up to 35 % in 3D with constant conductivities where the warning is near or given: **registered, not met** |
+
+**Close to thermal runaway the warnings are not enough.** With a resistivity that falls with temperature a small error grows through the
+heat it makes. Ten more cases of the first set lay just above the voltage at which no steady state exists; the solve gave one all the
+same, and six of the ten had no warning, one of them with 24 elements through the layers. Halve the elements and compare when the
+current rises steeply with the voltage.
+
 ## Validation and limits
 
 The adapter is checked against direct Python calls; separate 1D resistor and

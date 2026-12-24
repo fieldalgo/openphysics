@@ -54,7 +54,7 @@ MODEL_KEYS = ("initial_temperature", "iteration")
 #: the values of ``joule.steady3d`` ``iteration.method`` (galerkin.temperature_joule_heating.METHODS); absent
 #: means ``"picard"``
 ITERATION_METHODS = ("picard", "newton")
-STEADY_KEYS = ALLOWED_KEYS | set(MODEL_KEYS)
+STEADY_KEYS = ALLOWED_KEYS | set(MODEL_KEYS) | {"accept"}
 CURRENT_SIGN = "inward_current: the current into the model through each fixed-potential key, positive into the model"
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
@@ -142,7 +142,9 @@ def _entry_slots(kind):
                    "E-KEY-UNKNOWN"),
            refused("inward_current", f"a terminal total is not supported; {insulating}", "E-KEY-UNKNOWN")]
     if kind == PHYSICS:            # with a conductivity model only (validate_joule3d checks which)
-        out += [q("initial_temperature", "initial_temperature"), obj("iteration"),
+        # reasons for warnings the solve raises (diagnostics.add_late)
+        out += [{"pattern": f"{p}.accept", "kind": "accept"},
+                q("initial_temperature", "initial_temperature"), obj("iteration"),
                 {**q("iteration.relaxation_factor", "relaxation_factor"), "forms": ["BD", "AV"], "default": 0.5,
                  "default_reason": "dimensionless default: the Picard relaxation (joule.temperature2d's)"},
                 q("iteration.temperature_tolerance", "temperature_tolerance", required=True),
@@ -721,6 +723,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
+    from . import conductivity_resolution, edge_curvature
+    edge_curvature.flag(doc, mesh, hkw, heat.temperature, electric.joule_power_density)
+    conductivity_resolution.flag_electrical(doc, mesh, ekw["electrical_conductivity"], electric.electric_field, heat.temperature,
+                                            t3._region_materials(doc, mesh))
     result = Joule3DRunResult(doc, mesh, electric, heat, route, ekw, hkw, by_key, terminals,
                               {"mesh": t_mesh, "solve": t_solve}, built, nonlinear)
     balance = result.balance()

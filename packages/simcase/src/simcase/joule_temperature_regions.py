@@ -226,6 +226,10 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
     coupled = nonlinear.coupled
     electric, heat = coupled.electrical, coupled.thermal
     fixed, held = kwargs['prescribed_electric_potential'], kwargs['prescribed_temperature']
+    from . import conductivity_resolution, edge_curvature
+    edge_curvature.flag(doc, mesh, kwargs, heat.temperature, electric.joule_power_density)
+    conductivity_resolution.flag_electrical(doc, mesh, kwargs['electrical_conductivity'], electric.electric_field, heat.temperature,
+                                            region_materials)
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held,
                            evaluated=nonlinear.evaluation_temperature)
     balance = electric_balance(electric, fixed, mesh)
