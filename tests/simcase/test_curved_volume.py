@@ -52,7 +52,7 @@ def test_the_loss_is_measured_and_the_advised_size_is_enough(kind, material, bes
         if notes:
             text = notes[0].message
             assert float(re.search(r"(\S+) % less", text)[1]) == pytest.approx(100 * loss, abs=0.1)
-            assert ("the hole 'body'" in text) == (material is None)
+            assert ("the hole 'body'" in text) == ("not of the hole itself" in text) == (material is None)
     advised = float(re.search(r"size of (\S+) m", measured(document(kind, 4, material, beside))[1][0].message)[1])
     loss, notes, _route = measured(document(kind, f"{advised * 1e3:.6g}", material, beside))
     assert 0 < loss <= 0.02 and not notes
