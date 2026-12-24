@@ -30,6 +30,8 @@
     {"module": "galerkin.phase_change", "class": "PhaseChangeHeatResult", "reason": "returned by solve_phase_change_heat"},
     {"module": "galerkin.phase_change", "class": "PhaseChangeRegionsHeatResult", "reason": "returned by solve_phase_change_heat_regions"},
     {"module": "galerkin.phase_change", "class": "PhaseChangeConvergenceError", "reason": "raised by solve_phase_change_heat when a step does not converge"},
+    {"module": "galerkin.phase_change3d", "class": "PhaseChange3DResult", "reason": "returned by solve_phase_change_heat_3d"},
+    {"module": "galerkin.phase_change3d", "class": "PhaseChange3DConvergenceError", "reason": "raised by solve_phase_change_heat_3d when a step does not converge"},
     {"module": "galerkin.electric", "class": "SteadyElectricResult", "reason": "returned by solve_steady_electric"},
     {"module": "galerkin.electric3d", "class": "SteadyElectric3DResult", "reason": "returned by solve_steady_electric_3d"},
     {"module": "galerkin.electrostatics", "class": "ElectrostaticsResult", "reason": "returned by solve_electrostatics (cartesian)"},

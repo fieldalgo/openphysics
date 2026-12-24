@@ -14,6 +14,7 @@
       "galerkin.transient_thermoelectric3d",
       "galerkin.transient_heat",
       "galerkin.phase_change",
+      "galerkin.phase_change3d",
       "galerkin.electric",
       "galerkin.electric3d",
       "galerkin.electrostatics",
