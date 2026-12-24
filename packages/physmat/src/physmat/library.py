@@ -63,8 +63,9 @@ _add(Material("vacuum", Constant(1.0, 0.0, "vacuum"), "definition", aliases=("ai
 
 def _density_property(model: air.CiddorAir, conditions: str) -> Property:
     """The BIPM 1981/91 moist-air density of ``model`` as a Property of temperature in kelvin, at the
-    model's pressure, humidity and CO2 (``conditions`` names them for the source)."""
-    return Property(lambda T: model.density(np.asarray(T, dtype=float) - 273.15), "kg/m^3",
+    model's pressure, humidity and CO2 (``conditions`` names them for the source), refused outside the
+    equation's stated temperatures."""
+    return Property(model.density_law(), "kg/m^3",
                     "BIPM 1981/91 moist-air density equation (R. S. Davis, Metrologia 29, 67 (1992)) "
                     f"at {conditions}")
 

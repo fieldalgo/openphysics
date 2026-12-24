@@ -47,6 +47,7 @@ STANDARD_PRESSURE_PA = 101325.0
 STANDARD_CO2_PPM = 450.0
 RANGE_UM = (0.3, 1.69)
 VALID_TEMPERATURE_C = (-40.0, 100.0)
+VALID_TEMPERATURE_K = (233.15, 373.15)                                # the same in kelvin
 VALID_PRESSURE_PA = (80.0e3, 120.0e3)
 VALID_HUMIDITY = (0.0, 1.0)
 VALID_CO2_PPM = (0.0, 2000.0)
@@ -240,6 +241,10 @@ class CiddorAir(Dispersion):
         t = self.temperature_c if temperature_c is None else temperature_c
         return density(t, self.pressure_pa, self.humidity, self.co2_ppm, self.vapour_pressure_pa)
 
+    def density_law(self) -> "AirDensity":
+        """The density against temperature in kelvin, refused where the equations do not hold."""
+        return AirDensity(self)
+
     def refractivity(self, wavelength_um, strict: bool = True) -> np.ndarray:
         """n - 1 at full double precision."""
         wl = np.asarray(wavelength_um, dtype=float)
@@ -250,3 +255,40 @@ class CiddorAir(Dispersion):
 
     def _index(self, wl):
         return (1.0 + self.refractivity(wl, strict=False)).astype(complex)
+
+
+@dataclass(frozen=True)
+class AirDensity:
+    """The BIPM 1981/91 density (kg/m^3) of ``model``'s air against temperature in kelvin, at the model's pressure,
+    humidity and CO2.
+
+    A temperature outside ``range_k``, the stated -40 to +100 C, raises ``OutOfRange``, as the refractive index does, and
+    so does one at which the model's water vapour pressure is above saturation. A model built with ``strict=False``
+    extrapolates and has the range (0, inf); a density that is not positive is refused there too, because the equation has
+    then left the gas it describes. A NaN raises ``ValueError``.
+    """
+    model: CiddorAir
+
+    @property
+    def range_k(self) -> tuple[float, float]:
+        """The temperatures the density answers for, K."""
+        return VALID_TEMPERATURE_K if self.model.strict else (0.0, float("inf"))
+
+    def __call__(self, temperature):
+        T = np.asarray(temperature, dtype=float)
+        if np.any(np.isnan(T)):
+            raise ValueError("air density: temperature is NaN")
+        lo, hi = self.range_k
+        if np.any(T < lo) or np.any(T > hi):
+            outside = T[(T < lo) | (T > hi)]
+            raise OutOfRange(f"air density: temperature {float(outside.flat[0]):g} K outside [{lo:g}, {hi:g}] K, the stated "
+                             "validity of the equation (-40 to +100 degC)")
+        t, m = T - 273.15, self.model
+        # the range is judged in kelvin above: -40 and 100 C are not exact differences in floating point
+        _check_conditions(np.clip(t, *VALID_TEMPERATURE_C) if m.strict else t, m.pressure_pa, m.humidity, m.co2_ppm,
+                          m.vapour_pressure_pa, m.strict)
+        rho = m.density(t)
+        if not np.all(rho > 0):
+            bad = float(T[~(rho > 0)].flat[0])
+            raise OutOfRange(f"air density: the equation gives no positive density at {bad:g} K")
+        return rho

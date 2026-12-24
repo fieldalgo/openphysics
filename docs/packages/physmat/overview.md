@@ -778,7 +778,9 @@ under laboratory conditions (NIST estimates about 2e-8 at k = 2, up to 1e-7 at t
 extremes). Wavelengths outside the range raise `OutOfRange`; conditions outside
 the ranges raise when the material is built unless `strict=False`, which
 extrapolates the formulas. The density `Property` is the BIPM equation at the
-material's pressure, humidity and CO2 as a function of temperature in kelvin.
+material's pressure, humidity and CO2 as a function of temperature in kelvin. It
+raises `OutOfRange` outside 233.15–373.15 K, and extrapolates only for a material
+built with `strict=False`.
 The humidity model uses Ciddor's Davis (1992) saturation vapour pressure over
 water; below 0 °C NIST uses a different, over-ice formula, so humid sub-zero air
 differs at the 1e-9 level.
