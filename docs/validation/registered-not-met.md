@@ -1775,6 +1775,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [piezoelectric3d.md](../packages/galerkin/piezoelectric3d.md)
 
+- **Item** ([Formulation](../packages/galerkin/piezoelectric3d.md#formulation)): The criterion registered for the change, a difference of at most 1e-10 between the two factors, is **registered, not met** on seven of the 28 meshes it was judged on, all thin plates. Their stiffness is ill-conditioned, so the former solution is not accurate to 1e-10 either (except on the second mesh, barely): the errors below are against an iteratively refined solution, for a right-hand side sin(1 + 1.3 k), relative to the largest entry. Neither factor is the better one throughout.
+  - **Cause:** "Their stiffness is ill-conditioned"
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "a difference of at most 1e-10 between the two factors"
 - **Item** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): Row: S2; Case: quadratic patch with constant body force and free charge; Criterion: P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6`; Measured: P2 met (`7.4e-14`); P1 control (b) `0.23` met; **(a) `1.8e-16`, not met** (see below)
   - **Cause:** "The `3 × 2 × 2` Kuhn mesh has two interior vertices, and the constant-coefficient P1 stencil of this translation-invariant mesh reproduces the quadratic field there."
   - **Next action:** not documented
