@@ -218,31 +218,12 @@ def tagged_mesh(doc, mesh, built, names, path):
     return out, tags
 
 
-def _check_faces_once(doc, mesh, built, ports, absorbing, path):
-    """Refuse (``E-CONTRACT`` at the later name) two names of ``ports`` and ``absorbing`` that share a mesh face, such as a
-    face tag and a selection of the same boundary."""
-    from . import thermal3d_natural
-    given = [(name, f"{path}.{key}[{i}]") for key, names in (("ports", ports), ("absorbing", absorbing))
-             for i, name in enumerate(names)]
-    seen = []
-    for name, where in given:
-        faces = mesh.tagged_faces[name] if name in mesh.tagged_faces else thermal3d_natural.selection_faces(
-            doc, mesh, built, name)
-        keys = thermal3d_natural.face_keys(faces)
-        other = next((o for o, k in seen if k & keys), None)
-        if other is not None:
-            _refuse(f"{where}: {name!r} and {other!r} share mesh faces; give each face one port or absorbing condition",
-                    where)
-        seen.append((name, keys))
-
-
 def solver_call(doc, mesh, built):
     """``(its mesh, the keyword arguments of scattering_matrix_3d, {name: tag})`` of a validated document on
     its mesh. Nothing is solved."""
     from . import thermal3d as t3
     _name, p, path = entry(doc)
     ports, absorbing = _names(p, "ports"), _names(p, "absorbing")
-    _check_faces_once(doc, mesh, built, ports, absorbing, path)
     mesh, tags = tagged_mesh(doc, mesh, built, ports + absorbing, f"{path}.ports")
     table = t3._region_materials(doc, mesh)
     local = doc.si["materials"]
