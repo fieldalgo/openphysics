@@ -57,6 +57,7 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
   current and 107 for a voltage or an electric field. With t = 2π/steps, `bdf2` makes the induced field t²/3 and its loss 2t²/3 too large (4 % at 25). Backward Euler turns
   a coil's voltage by t/2 and takes up to 0.9 t/2 of the loss, 7 % at 40 steps; under a voltage through a resistance the current is off as well, and the loss by up to
   0.8 t, 8 % at 63 steps. `bdf2` needs far fewer steps.
+  A voltage that nearly cancels, as that of a wire with a given current beside one driven by an electric field, can be further off: 0.054 and 0.256 were seen in 120 documents.
 - `W-WAVEFORM-SAMPLING`, after the solve: a coil switched onto a constant voltage through a resistance has between 25 and 95 % of its final current after the
   first step. With n steps per time constant L/R that part is 1/(1 + n). Below 3 steps the rise is not followed; far below one step the current has settled as it should.
 - `W-SKIN-DEPTH` (`mesh.element_size`): a conducting region has less than one element per skin depth at its surface, at the highest sine frequency
