@@ -85,7 +85,11 @@ class Preload:
         slope = np.einsum("tqaj,tai->tqij", gradients, self.displacement[mesh.tets])
         strain = (slope + slope.swapaxes(-1, -2)) / 2
         self._warn_large(slope, strain)
-        strain = strain - np.multiply.outer(thermal, np.eye(3)) if temperature is not None else strain
+        # The stress that a free expansion takes away again: what is left of it is rounding, to be judged by this size.
+        self.cancelled = None
+        if temperature is not None:
+            self.cancelled = buckling3d.geometric_stiffness(mesh, np.multiply.outer((3 * lame + 2 * shear)[:, None] * np.abs(thermal), np.eye(3)))
+            strain = strain - np.multiply.outer(thermal, np.eye(3))
         trace = np.trace(strain, axis1=-2, axis2=-1)
         sigma = np.multiply.outer(lame[:, None] * trace, np.eye(3)) + 2 * shear[:, None, None, None] * strain
         if not np.isfinite(sigma).all():
@@ -130,7 +134,8 @@ class Preload:
         if not motions.shape[1]:
             return motions
         force = _cyclic3d.adjoint(basis) @ (matrix @ motions)
-        size = np.linalg.norm(abs(basis).T @ (abs(matrix) @ np.abs(motions)), axis=0).max()
+        gross = abs(matrix) if self.cancelled is None else abs(matrix) + abs(self.cancelled)
+        size = np.linalg.norm(abs(basis).T @ (gross @ np.abs(motions)), axis=0).max()
         if not size > 0:
             return motions
         _, singular, vh = np.linalg.svd(force / size)

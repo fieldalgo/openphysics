@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Natural frequencies of a wheel under centrifugal, thermal and other cyclic preload, from one sector
 (docs/packages/galerkin/cyclic_symmetry3d.md#vibration-under-a-preload). Gates C1 to C9, registered on 2026-12-24 before the code."""
+import gc
 import warnings
+import weakref
 
 import cyclic_cases as C
 import numpy as np
@@ -10,7 +12,7 @@ import pytest
 from scipy import integrate, linalg
 from scipy.spatial.transform import Rotation
 
-from galerkin import _cyclic3d, cyclic_symmetry3d
+from galerkin import _cyclic3d, _pencil3d, cyclic_symmetry3d
 from galerkin.cyclic_symmetry3d import (CoriolisWarning, NearBucklingWarning, WheelLoad3D, solve_cyclic_elasticity_3d,
                                         solve_cyclic_modes_3d)
 from galerkin.mesh3d import Mesh3D
@@ -368,3 +370,38 @@ def test_static_supports_of_their_own():
     fixed = quiet(solve_cyclic_modes_3d, sector, **wheel.geometry, **UNIT, prescribed_displacement=held, **hot).frequency
     np.testing.assert_allclose(loose, rest, rtol=1e-9)
     assert np.all(fixed[:, 0] < rest[:, 0] * (1 - 1e-4))
+
+
+@pytest.mark.parametrize("held", [(), (2,)], ids=["free", "roller"])
+@pytest.mark.parametrize("quadratic", [False, True])
+def test_an_even_temperature_does_nothing_to_a_wheel_that_may_expand(held, quadratic):
+    """Its stress is a remainder of rounding, which was once taken for a load on the rigid motions, and the wheel for buckled."""
+    wheel = C.Wheel(6, [0.3, 0.65, 1.0], 3, [0.0, 0.2], cells=lambda i, j: i < 1 or j == 1)
+    mesh = QuadraticMesh3D(wheel.sector) if quadratic else wheel.sector
+    fixed = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 2] == 0) for c in held}
+    data = dict(**wheel.geometry, **UNIT, prescribed_displacement=fixed, mode_count=8 if held == () else 5)
+    cold = quiet(solve_cyclic_modes_3d, mesh, **data)
+    for rise in (1e-3, 500.0):
+        hot = quiet(solve_cyclic_modes_3d, mesh, **data, temperature=np.full(mesh.num_nodes, 300.0 + rise), **HOT)
+        assert np.array_equal(hot.rigid_mode_count, cold.rigid_mode_count) and cold.rigid_mode_count[0] == (2 if held == () else 1)
+        np.testing.assert_allclose(hot.frequency, cold.frequency, rtol=1e-8)
+
+
+def test_no_factor_outlives_the_search_for_complex_modes(monkeypatch):
+    """SciPy's complex search leaves reference cycles, which once kept the factor of every index until the collector ran: 12.7 GB with 14,151 nodes."""
+    kept, factorize = [], _pencil3d.factorize
+
+    def watched(matrix):
+        solve, negative = factorize(matrix)
+        kept.append(weakref.ref(solve))
+        return solve, negative
+    monkeypatch.setattr(_pencil3d, "factorize", watched)
+    wheel = C.Wheel(5, np.linspace(0.4, 1, 6), 6, [0, 0.1, 0.2, 0.3])
+    gc.collect()
+    gc.disable()
+    try:
+        solve_cyclic_modes_3d(wheel.sector, **wheel.geometry, **UNIT, harmonic_indices=[1, 2], mode_count=3)
+        alive = sum(ref() is not None for ref in kept)
+    finally:
+        gc.enable()
+    assert len(kept) >= 4 and alive == 0
