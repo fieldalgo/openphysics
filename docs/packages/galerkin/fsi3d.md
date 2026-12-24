@@ -137,6 +137,30 @@ moved. A gate that fails is marked in bold in the verdict column, with its numbe
 | Q, Couette and Poiseuille: the exact flow u = U y/H + G y(H − y) in a duct over a solid floor (prescribed inflow, moving lid, slip sides, the exact traction on the outflow) | every interface nodal force within 1e-10 of the largest exact consistent nodal load | 7.2e-15, at the 40 edge nodes 5.1e-15 (before the fix: 0.53 at the edge nodes, 7.2e-15 at the others) | met |
 | the outflow's mesh with `(None, 0, 0)` (gate C's section, soft layer E = 1e3 Pa) | the outflow vertices keep x | kept (before: moved by up to 1.8e-5 m for a solid motion of 8.2e-4 m; the velocity changed by 6.3e-5 of its largest value, the inflow pressure by 5e-6) | met |
 
+**B, a compliant layer with roller ends against 1D lubrication.** Gate C's section (channel 1 m × 0.1 m over a layer
+0.1 m thick, E = 1e4 Pa, ν 0.3, ρ = μ = 1, mean inflow 0.01 m/s, parabolic inflow, open outflow, no-slip top; ny 4 in
+the fluid and 2 in the solid), extruded one layer, with the layer's ends on rollers (u_x = 0, u_z = 0 on the front and
+back) instead of clamped and its base clamped. Reference: 1D lubrication with the wall moved by the confined
+compression of the layer, dp/dx = −12 μ q / h(x)³, h = H + p t/(λ + 2μ), p(L) = 0, u_y = −p t/(λ + 2μ). Registered
+with the edge-node load, before its runs: the largest interface |u_y| within 1.5 % of lubrication (the value at
+x = 0). The parabolic inflow is negative below the floor, where the inflow's edge node moves with the layer, so every
+first run failed in coupling iteration 1; the inflow profile was clipped to zero below the floor (max(profile, 0)).
+Max |u_y| over lubrication, before and after the edge-node load:
+
+| nx | before | after | verdict |
+|---|---|---|---|
+| 28 | 0.977 | 0.985 | met |
+| 56 | 0.975 | 0.984 | **registered, not met** (1.63 %) |
+| 112 | 0.975 | 0.983 | **registered, not met** (1.67 %) |
+
+- u_y at x = 0.5 m is 0.992 of lubrication at every nx, before and after.
+- With clamped ends (as gate C) the results are unchanged to every digit by the edge-node load: the edge nodes are
+  held there.
+- An independent check reported 1.81, 1.46 and 1.24 before the fix; these numbers were not reproduced, and the
+  differences of setup are not known.
+- The likely cause of the remaining 1.6 % is the 1D model's end: a roller end is not a symmetry plane for the flow.
+  This was not determined.
+
 Every benchmark below bends a plate or a bar. A bending load acts through its resultant and its moment, which Tᵀ
 keeps, while a pressure that squeezes a body acts through its distribution over each face; that is why S, B and
 B-soft did not show the fault of Tᵀ, and P and C do.
