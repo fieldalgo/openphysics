@@ -90,6 +90,7 @@
   "tests/simcase/test_studio_cad_sampling_cache.py",
   "tests/simcase/test_studio_cad_second_solve_skipped.py",
   "tests/simcase/test_studio_cad_self_weight.py",
+  "tests/simcase/test_studio_cad_size_to_try.py",
   "tests/simcase/test_studio_cad_small_hole.py",
   "tests/simcase/test_studio_cad_sphere_caps.py",
   "tests/simcase/test_studio_cad_sphere_lattice.py",

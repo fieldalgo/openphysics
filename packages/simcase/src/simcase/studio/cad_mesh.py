@@ -1484,8 +1484,26 @@ def limits_before_meshing(prepared, solve=None, listed=None):
                        else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume,
                                                                        **_share_key(counted))
         if refusal:
+            if (refusal.get("params") or {}).get("reason") == "memory":
+                # cad_document_v16.md section 21: the memory refusal carries the elements refusal's counts, which say
+                # whether a larger size or the curve tolerance lowers the count the memory comes from
+                refusal = dict(refusal, params=dict(limit_counts(prepared, counted), **refusal["params"]))
             return None, refusal
     return estimate, None
+
+
+def after_meshing_counts(result, prepared, estimate):
+    """cad_document_v16.md section 21: the mesher's own cap (CAD_MESH_LIMIT with no params, the mesh having passed
+    DEFAULT_ELEMENT_COUNT_LIMIT although its count was within it) gains the elements refusal's keys: ``reason``
+    ``elements``, ``after_meshing`` true, the count before meshing as ``estimate``, the ``limit`` and ``limit_counts``.
+    Any other answer, or one whose counts are no longer kept, is returned as it is."""
+    if result.get("ok") or result.get("code") != "CAD_MESH_LIMIT" or result.get("params"):
+        return result
+    counted = _counted(_counts_key(prepared))
+    if "estimate" not in counted:
+        return result
+    return dict(result, params=dict(reason="elements", after_meshing=True, estimate=math.ceil(estimate),
+                                    limit=DEFAULT_ELEMENT_COUNT_LIMIT, **limit_counts(prepared, counted)))
 
 
 def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
@@ -1524,7 +1542,7 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
             log = result.pop("log", None)
             if log:
                 logging.getLogger(__name__).warning("CAD meshing %s: %s", result.get("params"), log)
-            return result
+            return after_meshing_counts(result, prepared, estimate)
         seconds = round(time.perf_counter() - started, 3)
         with _lock:
             _cache.pop(key, None)
@@ -1548,7 +1566,58 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/count`` (cad_document_v16.md section 21.2): the count before meshing at these settings,
     with nothing meshed: ``{ok, estimate, limit, margin}`` and the keys of ``limit_counts``, the count over the limit
     included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap). ``margin`` is
-    ``cad_limits.ESTIMATE_FACTOR``, the largest ratio of a mesh's tetrahedra to its estimate measured."""
+    ``cad_limits.ESTIMATE_FACTOR``, the largest ratio of a mesh's tetrahedra to its estimate measured. A count over the
+    limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin."""
+    from . import cad_limits
+    found = _count(doc, h_mm, curve_tolerance_mm)
+    if found.get("ok") and found["estimate"] > found["limit"]:
+        found.update(size_to_try(doc, found, curve_tolerance_mm, cad_limits.ESTIMATE_FACTOR))
+    return found
+
+
+#: cad_document_v16.md section 21.2: the count route counts at most this many larger sizes for one to try, and each
+#: after the first is this many times the one before it
+SIZE_TRIES = 3
+SIZE_STEP = 1.25
+#: cad_document_v16.md section 21: curved surfaces set a count that is at least FEATURE_BOUND times its volume term
+#: and of which they hold at least CURVED_SHARE (the screen's FEATURE_BOUND and TOLERANCE_SHARE); a larger size then
+#: changes little and the curve tolerance is the remedy, so no size is searched for
+FEATURE_BOUND = 2
+CURVED_SHARE = 0.2
+
+
+def _two_digits_up(h):
+    """``h`` rounded up to two significant digits (a size a user can type)."""
+    unit = 10.0 ** (math.floor(math.log10(h)) - 1)
+    return float(f"{math.ceil(h / unit - 1e-9) * unit:.{max(0, -int(math.floor(math.log10(unit))))}f}")
+
+
+def size_to_try(doc, found, curve_tolerance_mm, margin):
+    """``{suggested_h_mm, suggested_estimate}`` for a count over its limit (cad_document_v16.md section 21.2), or {}:
+    a larger target size, at the same curve tolerance, whose own count times ``margin`` is within the limit, with that
+    count. The first size tried is the one at which the count, taken to go as 1 / h³ as its volume term does, would be
+    the limit over ``margin``; each size is counted afresh, as the route counts it (the worker samples the surfaces
+    at each size, and thin walls, mesh_size faces and curved surfaces do not go as 1 / h³), and each that does not fit
+    is followed by one SIZE_STEP times larger, SIZE_TRIES sizes at most. None is searched for where curved surfaces
+    set the count (section 21's rule: FEATURE_BOUND, CURVED_SHARE), and none is given where no size tried fits."""
+    h, estimate = found["h_mm"], found["estimate"]
+    if (found["tetrahedra"] >= FEATURE_BOUND * found["volume_tetrahedra"]
+            and found.get("graded_share", 0.0) >= CURVED_SHARE):
+        return {}
+    size = h * (estimate * margin / found["limit"]) ** (1 / 3)
+    for _ in range(SIZE_TRIES):
+        size = _two_digits_up(max(size, h))
+        counted = _count(doc, size, curve_tolerance_mm)
+        if not counted.get("ok"):
+            return {}
+        if counted["estimate"] * margin <= counted["limit"]:
+            return dict(suggested_h_mm=size, suggested_estimate=counted["estimate"])
+        size *= SIZE_STEP
+    return {}
+
+
+def _count(doc, h_mm, curve_tolerance_mm):
+    """The count route's answer without a size to try."""
     from . import cad_limits
     prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
     if refusal:
