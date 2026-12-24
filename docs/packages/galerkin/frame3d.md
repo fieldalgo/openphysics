@@ -407,12 +407,14 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     diagonal (`perm_r == perm_c`; it does not where the diagonal is exactly zero), no pivot is zero or not finite,
     the largest entry of U is at most 1e8 times the tangent's, and a random right-hand side solves to a backward
     error of 1e-10. These checks catch pivot growth and a bad solve; they are not a proof. Otherwise (and when
-    SuperLU reports that factor exactly singular) the count is verified by Lanczos (`"lanczos"`): λ_min of K_s
+    SuperLU reports that factor exactly singular) the count is taken by Lanczos (`"lanczos"`): λ_min of K_s
     (`eigsh`, smallest algebraic), then the eigenvalues nearest zero (shift and invert at 0) in sets of 12, 24, 48,
-    … until the most negative one found reaches λ_min (to 1e-8) and a positive one is found; all the negative
-    eigenvalues are then among them. A count that cannot be verified that way (the eigensolver does not converge,
-    or n − 2 eigenvalues do not reach λ_min) stops the solve with `FrameNonlinearError` naming the state; no
-    count is guessed. When an eigenvector found (by Lanczos, or by four steps of inverse iteration with the LDLᵀ)
+    … until the most negative one found reaches λ_min (to 1e-8) and a positive one is found. That is not a proof:
+    ARPACK can miss a copy of a repeated eigenvalue, and symmetric frames have repeated eigenvalues, so this count
+    can be too small (on matrices of 2 to 5 equal blocks, a review found it wrong in 88 of 1,293; the diagonal-pivot
+    LDLᵀ above takes such matrices, and was right on all 6,098 of that review's cases). When that stopping test
+    does not hold (the eigensolver does not converge, or n − 2 eigenvalues do not reach λ_min) the solve stops with
+    `FrameNonlinearError` naming the state. When an eigenvector found (by Lanczos, or by four steps of inverse iteration with the LDLᵀ)
     gives ‖K_s v‖ ≤ 1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue
     nearest zero), the tangent is singular to rounding: the state is critical (`near_singular`), its count -1
     with `negative_eigenvalue_count_determined` False, and the critical points are found from the sign of det K
