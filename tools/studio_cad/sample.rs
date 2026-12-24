@@ -4391,7 +4391,26 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
         }
         let revived = before.iter().zip(&after).any(|(b, a)| b.is_none() && a.is_some());
         let turned = before.iter().zip(&after).any(|(b, a)| matches!((b, a), (Some(b), Some(a)) if a != b && dot(normal(*a), normal(*b)) <= 0.));
+        // diagnostic (not for landing): OPENPHYSICS_CAD_CROWD_TEST=1 writes each crowd and the checks it failed
+        let diag = std::env::var("OPENPHYSICS_CAD_CROWD_TEST").is_ok_and(|v| v == "1");
+        let note = |why: &str| {
+            if diag {
+                let q = positions[r as usize];
+                eprintln!("crowd at ({:.6}, {:.6}, {:.6}) of {} points, {} triangles: {why}", q.x, q.y, q.z, members.len() + 1, tris.len());
+            }
+        };
         if joined.len() < images.len() || revived || turned {
+            let mut why = Vec::new();
+            if joined.len() < images.len() {
+                why.push(format!("not joined ({} of {})", joined.len(), images.len()));
+            }
+            if revived {
+                why.push("revived".to_string());
+            }
+            if turned {
+                why.push("turned".to_string());
+            }
+            note(&format!("refused: {}", why.join(", ")));
             continue;
         }
         let mut delta: HashMap<(u32, u32), i64> = HashMap::new();
@@ -4409,8 +4428,17 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
             f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1))
         });
         if !closed {
+            if diag {
+                let bad: Vec<String> = delta.keys().filter(|&&(u, w)| {
+                    let (f0, b0) = (count((u, w)), count((w, u)));
+                    let (f1, b1) = (f0 + delta.get(&(u, w)).unwrap_or(&0), b0 + delta.get(&(w, u)).unwrap_or(&0));
+                    !(f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1)))
+                }).map(|&(u, w)| format!("{u}-{w} {}/{} -> {}/{}", count((u, w)), count((w, u)), count((u, w)) + delta.get(&(u, w)).unwrap_or(&0), count((w, u)) + delta.get(&(w, u)).unwrap_or(&0))).take(4).collect();
+                note(&format!("refused: not closed ({})", bad.join("; ")));
+            }
             continue;
         }
+        note("merged");
         for (e, d) in delta {
             *edges.entry(e).or_default() += d;
         }
