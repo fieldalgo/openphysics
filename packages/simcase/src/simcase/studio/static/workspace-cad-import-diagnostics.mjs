@@ -28,8 +28,8 @@ const PATTERNS=[
    ko:'셸이 닫히지 않아 안쪽이 없으므로 바디가 될 수 없습니다.'})},
  {re:/^solid (?:'([^']*)'|#(\d+)): needs repair before it can be modelled: .*?(\d+) failed tests?/,
   note:m=>({kind:'needs_repair',severity:'repair',values:{failed:num(m[3])},
-   en:`The kernel's check fails ${m[3]} test${m[3]==='1'?'':'s'}; the import snaps vertices and repairs gaps up to 0.001 mm, and is refused if the solid is still invalid.`,
-   ko:`커널 검사 ${m[3]}개를 통과하지 못합니다. 가져올 때 꼭짓점을 맞추고 0.001 mm까지의 틈을 고치며, 그래도 유효하지 않으면 거절됩니다.`})},
+   en:`The CAD kernel's check fails ${m[3]} test${m[3]==='1'?'':'s'}. Imported as it is, the import first moves corners onto their edges and closes gaps up to 0.001 mm, and is refused if the solid still fails; a repair offered beside it goes further and says what it changes.`,
+   ko:`CAD 커널 검사 ${m[3]}개를 통과하지 못합니다. 그대로 가져오면 먼저 꼭짓점을 모서리 위로 옮기고 0.001 mm까지의 틈을 닫으며, 그래도 통과하지 못하면 거절됩니다. 옆에 권하는 수리는 그보다 더 고치며 무엇을 바꾸는지 말합니다.`})},
  {re:/^solid (?:'([^']*)'|#(\d+)): (\d+) seam edges added to faces that wind around their surface$/,
   note:m=>({kind:'seams_added',severity:'info',values:{edges:num(m[3])},
    en:`${m[3]} seam edge${m[3]==='1'?'':'s'} added where faces wrap around a cylinder, cone or torus; the shape is unchanged.`,
@@ -62,8 +62,8 @@ const CODED={
  open_body:()=>({...OPEN}),
  imported_as_surfaces:()=>({...OPEN}),
  needs_repair:()=>({kind:'needs_repair',severity:'repair',
-  en:"The kernel's check fails this solid; the import snaps vertices and repairs gaps up to 0.001 mm, and is refused if the solid is still invalid.",
-  ko:'커널 검사가 이 솔리드를 통과시키지 않습니다. 가져올 때 꼭짓점을 맞추고 0.001 mm까지의 틈을 고치며, 그래도 유효하지 않으면 거절됩니다.'}),
+  en:"The CAD kernel's check fails this solid. Imported as it is, the import first moves corners onto their edges and closes gaps up to 0.001 mm, and is refused if the solid still fails; a repair offered beside it goes further and says what it changes.",
+  ko:'CAD 커널 검사가 이 솔리드를 통과시키지 않습니다. 그대로 가져오면 먼저 꼭짓점을 모서리 위로 옮기고 0.001 mm까지의 틈을 닫으며, 그래도 통과하지 못하면 거절됩니다. 옆에 권하는 수리는 그보다 더 고치며 무엇을 바꾸는지 말합니다.'}),
  face_left_out:v=>Number.isFinite(v.faces)?{kind:'face_left_out',severity:'check',values:{faces:v.faces},
   en:`${v.faces} face${v.faces===1?'':'s'} of the file could not be read and ${v.faces===1?'was':'were'} left out.`,
   ko:`파일의 면 ${v.faces}개를 읽지 못해 뺐습니다.`}
@@ -222,8 +222,8 @@ export function diagnoseReply(reply){
    ko:'다듬은 곡면을 꿰매 만든 솔리드입니다. 면 번호는 파일의 항목이 아니라 커널 번역의 번호라, 파일이 바뀌면 번호가 달라질 수 있습니다.'});
   if(r.mergeable>0)r.notes.push({kind:'mergeable',severity:'info',values:{faces:r.mergeable},
    // a fact only: joining faces (merge_faces) is not in this version (cad_document_v16.md section 5.3)
-   en:`${r.mergeable} face${r.mergeable===1?' lies':'s lie'} on one surface with a neighbour.`,
-   ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다.`});
+   en:`${r.mergeable} face${r.mergeable===1?' continues':'s continue'} a neighbouring face on the same surface (the file splits one surface into several faces); this does not stop the import.`,
+   ko:`면 ${r.mergeable}개가 같은 곡면 위의 이웃 면을 이어 갑니다(파일이 한 곡면을 여러 면으로 나눔). 가져오기를 막지는 않습니다.`});
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
   // a solid that needs repair (an unreliable measure) is never counted as repaired on import; "repaired"
   // names section 4.5's `repaired` issue (edges split at a pole, faces turned, gaps covered)
@@ -262,7 +262,7 @@ export function summaryWords(s){
   const k=[s.surface_models?`곡면 모델 ${s.surface_models}개`:'',s.open_solids?`열린 솔리드 ${s.open_solids}개`:''].filter(Boolean);
   en.push(`${s.open} open (${e.join(', ')})`);ko.push(`열림 ${s.open}개(${k.join(', ')})`);}
  else if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
- if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face':'faces'} on one surface with a neighbour`);ko.push(`이웃과 같은 곡면 위의 면 ${s.mergeable}개`);}
+ if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face splits':'faces split'} a surface with a neighbour`);ko.push(`이웃과 한 곡면을 나눈 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
 }
 
