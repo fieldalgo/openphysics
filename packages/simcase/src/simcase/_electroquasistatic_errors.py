@@ -35,7 +35,6 @@ class _Estimate:
         self.conductors = {n: np.asarray(ids) for n, (ids, _v) in result.solver_arguments["conductors"].items()}
         held = np.unique(np.concatenate(list(self.conductors.values())))
         self.free = np.setdiff1d(np.arange(len(self.x)), held)
-        self.local = np.einsum("mad,mbd->mab", self.gradient, self.gradient) * self.measure[:, None, None]
 
     def table(self, values) -> np.ndarray:
         """(M,) the elements' values of ``{region: value}``."""
@@ -46,14 +45,26 @@ class _Estimate:
 
     def off(self, field):
         """(M, corners, axes) the nodal average of ``field`` in each region less ``field``."""
-        out = np.empty((*self.cells.shape, field.shape[1]), dtype=field.dtype)
+        return self.less(self.averages(field), field)
+
+    def averages(self, field):
+        """[(N, axes) the nodal average of ``field`` in a region, 0 away from it] of every region."""
+        out = []
         for i in range(len(self.names)):
             mine = self.regions == i
             t, w = self.cells[mine], self.measure[mine]
             total, share = np.zeros((len(self.x), field.shape[1]), dtype=field.dtype), np.zeros(len(self.x))
             np.add.at(total, t, (field[mine] * w[:, None])[:, None, :])
             np.add.at(share, t, w[:, None])
-            out[mine] = total[t] / share[t][:, :, None] - field[mine][:, None, :]
+            out.append(np.divide(total, share[:, None], out=np.zeros_like(total), where=share[:, None] > 0))
+        return out
+
+    def less(self, averages, field):
+        """(M, corners, axes) the ``averages`` less ``field``."""
+        out = np.empty((*self.cells.shape, field.shape[1]), dtype=field.dtype)
+        for i, average in enumerate(averages):
+            mine = self.regions == i
+            out[mine] = average[self.cells[mine]] - field[mine][:, None, :]
         return out
 
     def product(self, one, other, weight):
@@ -71,7 +82,8 @@ class _Estimate:
         from scipy.sparse.linalg import splu
         n, corners = len(self.x), self.cells.shape[1]
         rows, columns = np.repeat(self.cells, corners, axis=1).ravel(), np.tile(self.cells, corners).ravel()
-        k = sp.csc_matrix(((self.local * weight[:, None, None]).ravel(), (rows, columns)), (n, n))
+        local = np.einsum("mad,mbd->mab", self.gradient, self.gradient) * self.measure[:, None, None]
+        k = sp.csc_matrix(((local * weight[:, None, None]).ravel(), (rows, columns)), (n, n))
         # a part of the model that touches no conductor floats: one of its nodes is held too
         parts, label = connected_components(k, directed=False)
         loose = np.setdiff1d(np.arange(parts), label[np.concatenate(list(self.conductors.values()))])
@@ -217,9 +229,9 @@ def electrostatic_mesh_errors(result, alone) -> dict:
     """``{"charge" | "capacitance" | "energy": (the largest estimated relative error, what it is of, the region that adds most to it,
     that region's share)}`` of an ``em.electrostatics3d`` result.
 
-    ``alone(name)`` is the potential (N,) with one conductor at 1 V and the others at 0 V, from the factor of the solve; None after an
-    iteration that factored nothing, and then the energy alone is judged. The energy of the mesh is too large by the energy of
-    the error itself."""
+    ``alone(name)`` is the potential (N,) with one conductor at 1 V and the others at 0 V, by the factor or the iteration of the
+    solve; None: the energy alone is judged. The energy of the mesh is too large by the energy of the error itself. What is kept of
+    each conductor is of the nodes' size, as an array of the elements for each would take more memory than the solve."""
     from scipy.constants import epsilon_0
     e, found = _Estimate(result), {}
     weight = epsilon_0 * e.table(result.solver_arguments["relative_permittivity"])
@@ -232,19 +244,26 @@ def electrostatic_mesh_errors(result, alone) -> dict:
     if alone is None:
         return found
     *others, last = e.conductors
-    smooth, rest = {}, np.zeros_like(off)
+    kept, rest = {}, np.zeros(len(e.x))
     for n in others:
-        smooth[n] = e.off(e.field(alone(n)))
-        rest -= smooth[n]
-    smooth[last] = rest                         # all of them at 1 V make no field
-    row = {n: (float(result.solved.charge[n]), e.product(off, smooth[n], weight)) for n in e.conductors}
+        potential = alone(n)
+        kept[n] = potential, e.averages(e.field(potential))
+        rest -= potential
+    kept[last] = rest, e.averages(e.field(rest))            # all of them at 1 V make no field
+
+    def smooth(name):
+        potential, averages = kept[name]
+        return e.less(averages, e.field(potential))
+    row = {n: (float(result.solved.charge[n]), e.product(off, smooth(n), weight)) for n in e.conductors}
+    del off
     _worst(found, "charge", [(part, f"the charge of {n!r}", error) for part, n, error in _currents(row, 0.0)], "", e.names)
     names, matrix = result.matrix_conductors, result.capacitance_matrix
     parts = []
     for i, a in enumerate(names):
+        one = smooth(a)
         for j, b in enumerate(names[i:], i):
             if abs(matrix[i, j]) > SMALL * np.sqrt(abs(matrix[i, i] * matrix[j, j])):
-                error = e.product(smooth[a], smooth[b], weight)
+                error = e.product(one, one if a == b else smooth(b), weight)
                 parts.append((_size(error) / abs(matrix[i, j]), f"the capacitance matrix's entry {a!r}, {b!r}", error))
     _worst(found, "capacitance", parts, "", e.names)
     return found

@@ -363,7 +363,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,
                                        {"mesh": t_mesh, "solve": time.perf_counter() - t0}, faces)
     result.matrix_fell_back = fallen
-    _flag_mesh(doc, result, factor if factor.factorizations else None)
+    _flag_mesh(doc, result, factor)
     del factor
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
@@ -381,17 +381,29 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 
 def _flag_mesh(doc, result, factor):
-    """``W-FIELD-RESOLUTION``, as the electroquasistatic documents give it. ``factor``: the solve's, or None where it factored nothing."""
+    """``W-FIELD-RESOLUTION``, as the electroquasistatic documents give it. ``factor``: what the solve shares, its factor or the hierarchy
+    of its iteration. Where one more solve for each conductor cannot be had, the energy alone is judged, and the summary says so."""
     from galerkin.electrostatics3d import solve_electrostatics_3d
     from ._electroquasistatic_errors import electrostatic_mesh_errors
     from .em_electroquasistatic2d import _flag_field
     held = {n: ids for n, (ids, _v) in result.solver_arguments["conductors"].items()}
+    how = {} if factor.factorizations else {"solver": "amg-pcg", "direct_fallback": False}
+    missed = []
 
     def alone(name):
         return np.asarray(solve_electrostatics_3d(result.mesh, **{
             **result.solver_arguments, "conductors": {n: (ids, float(n == name)) for n, ids in held.items()}},
-            shared_factor=factor).electric_potential)
-    _flag_field(doc, result, lambda found: electrostatic_mesh_errors(found, None if factor is None else alone))
+            **how, shared_factor=factor).electric_potential)
+
+    def estimate(found):
+        try:
+            return electrostatic_mesh_errors(found, alone)
+        except (ValueError, MemoryError) as exc:                    # ValueError: the iteration was not accepted
+            missed.append(f"{type(exc).__name__}: {exc}")
+        return electrostatic_mesh_errors(found, None)
+    _flag_field(doc, result, estimate)
+    if missed:
+        result.field_error_of = f"{result.field_error_of}; charges and capacitances were not judged ({missed[0]})"
 
 
 # ----------------------------------------------------------------------------- results
