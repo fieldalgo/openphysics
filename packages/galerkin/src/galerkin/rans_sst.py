@@ -46,7 +46,6 @@ CONSTANTS = MappingProxyType({
     "gamma_1": float(GAMMA_1), "gamma_2": float(GAMMA_2), "production_limit": PRODUCTION_LIMIT})
 
 _G_FLOOR = 1e-3                 # the floor of g where the model divides by it, relative to the element's largest |g|
-_CONS, _GRADDIV, _CM, _CS, _CIPC = 0.0, 0.0, 1.0, 1.0, 0.0
 _CFL_FACTOR = 1.5               # the pseudo time step grows by this factor where the momentum residual stays the same
 _ARGUMENT_CAP = 10.0            # tanh(x^2) and tanh(x^4) are 1 to rounding beyond it
 
@@ -235,8 +234,6 @@ class _SstProblem(_rans._Problem):
         laplace = hu[:, :, 0, 0] + hu[:, :, 1, 1] + hu[:, 0, :, 0] + hu[:, 1, :, 1]
         sym = gu + np.swapaxes(gu, -1, -2)
         conv = np.einsum("tqd,tqcd->tqc", w, gu)
-        if _CONS: conv = conv + _CONS * div[..., None] * w
-        conv = conv * _CM
         strong = (rho_c * conv - mu_eff[..., None] * laplace[:, None, :]
                   - rho * np.einsum("tqd,tqcd->tqc", self.slope(nu_t), sym) + gp[:, None, :])
         if self.force is not None:
@@ -249,9 +246,6 @@ class _SstProblem(_rans._Problem):
                    np.einsum("tq,tqi,tqc->tic", W * tau, test, strong)]
         if self.force is not None:
             m_terms.append(-np.einsum("tq,qi,tqc->tic", W, N, self.force))
-        if _GRADDIV and not stokes:
-            trace = np.trace(self.metric, axis1=1, axis2=2)[:, None]
-            m_terms.append(np.einsum("tq,tq,tqic->tic", W * _GRADDIV * rho / (tau * trace), div, G))
         continuity = -np.einsum("tq,qa,tq->ta", W, self.P1, div)
         omega = 1.0 / _larger(g, _G_FLOOR * _largest(L[:, 21:27])) ** 2
         rates = (BETA_STAR * omega, 0.5 * m.beta * omega)
@@ -263,8 +257,6 @@ class _SstProblem(_rans._Problem):
                 right = (*right, source)
             D = nu + sigma * nu_t
             convected = np.einsum("tqd,tqd->tq", w, gradient)
-            convected = convected * _CS
-            if _CONS: convected = convected + _CONS * div * (k if a == 15 else g)
             curved = np.einsum("tidd,ti->t", H, L[:, a:a + 6])
             strong_scalar = (convected - D * curved[:, None] - np.einsum("tqd,tqd->tq", self.slope(D), gradient) - sum(right))
             tau = self.tau(w, D, rate)
@@ -306,11 +298,6 @@ class _SstProblem(_rans._Problem):
         flow = self.rho * (self.nu + m.eddy_viscosity)
         diffusivities = (flow, flow, self.nu + m.sigma_k * m.eddy_viscosity, self.nu + m.sigma_omega * m.eddy_viscosity)
         partsA, partsB = [], []
-        if _CIPC:
-            un = sum(np.einsum("eqi,ei->eq", self.cip_basis_a, sides[0][:, 6 * c:6 * c + 6]) * self.cip_normal[:, [c]] for c in (0, 1))
-            un = np.where(np.real(un) >= 0, un, -un)
-            carried = _CIPC / _rans._CIP_GAMMA * self.cip_height[:, None] * un
-            diffusivities = tuple(D + (self.rho if f < 2 else 1.0) * carried for f, D in enumerate(diffusivities))
         for f, D in enumerate(diffusivities):
             jump = (np.einsum("eqi,ei->eq", dA, sides[0][:, 6 * f:6 * f + 6])
                     - np.einsum("eqi,ei->eq", dB, sides[1][:, 6 * f:6 * f + 6]))
