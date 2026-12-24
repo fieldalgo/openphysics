@@ -435,10 +435,11 @@ def run(mesh, inputs, el, report, kept, lifted, whole=None):
     path = solved[0].solver_path
     if path is not None and solved[0].refinement == "skipped":
         path = dict(path, refinement="skipped")
-    from .cad_structure import listed_record
-    return listed_record(dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
-                              mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
-                              solver=None if path is None else dict(path)), mesh, inputs)
+    from .cad_structure import _with_flat_maxima, listed_record
+    result = dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
+                  mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
+                  solver=None if path is None else dict(path))
+    return listed_record(_with_flat_maxima(result, mesh, vm), mesh, inputs)
 
 
 def preconditioner():

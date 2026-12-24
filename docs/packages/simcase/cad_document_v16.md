@@ -2386,3 +2386,64 @@ fillets get fewer pieces, so a peak stress in them reads lower. Where the target
 use a larger size. It gives no number for either setting. The reply carries no advised value: on three parts a
 setting advised by the estimate failed to mesh, as the mesh had 1.25 to 1.39 times the estimate's tetrahedra
 ([workspace guide](workspace.md)).
+
+## 22. A largest stress in a near-flat element
+
+**Status: built in the server, the record's reader and the summary; Studio does not show it yet.** A mesh can hold a few
+almost flat tetrahedra. The stress in such an element cannot be trusted, and since `max_von_mises_pa` is the largest single
+tetrahedron's mean, one of them can set a body's largest stress: on a public test part 23.7 MPa, where the sound elements
+reach 3.0 MPa. This section says so in the record. It changes no value, field or refusal.
+
+### 22.1 The key
+
+The record gains the optional top-level key `flat_maxima`. The optional notes follow `versions` in the order
+`unconfirmed_contacts`, `stiff_cells`, `flat_maxima`, each only when present; `transfers` comes after them.
+
+`{"shape_limit": 0.05, "bodies": {"body3": {"shape": 0.023, "elements": 12, "max_von_mises_without_flat_pa": 931600.0}}}`
+
+| Key | Meaning |
+|---|---|
+| `shape_limit` | the shape below which an element is near-flat, `FLAT_SHAPE` |
+| `bodies` | the bodies whose `max_von_mises_pa` sits in a near-flat element, in the record's body order; no other body is named |
+| `shape` | the shape of that element |
+| `elements` | how many of the body's elements are near-flat |
+| `max_von_mises_without_flat_pa` | the largest von Mises stress over the body's other elements, a value of `field.von_mises_pa` to the bit; left out when all the body's elements are near-flat |
+
+The **shape** of a tetrahedron is `6√2 V / L³`, `V` its volume and `L` its longest edge: 1 for a regular one, 0 for a flat one. An
+element on curved edges (section 17) is taken as the straight one through its four corners, so one that is squeezed only by its
+curved edges is not seen.
+
+`max_von_mises_without_flat_pa` is **the largest without near-flat elements, not the right value**. On finer meshes of two parts
+the largest stress fell below it. To check a largest stress, solve again with a smaller mesh size. At a sharp inner corner it
+may keep growing.
+
+### 22.2 When it is written
+
+- For a body whose largest von Mises stress falls by at least `FLAT_DROP` = 1 % when its elements of a shape below `FLAT_SHAPE` = 0.05 are
+  left out. Near-flat elements that do not hold the largest stress write nothing. Both constants are provisional.
+- For `structural` and `thermo_structural` studies of either element order, on straight or curved edges. On several meshes
+  it is of the structure's mesh, with listed bodies of those, and in an assembly of each instance's body by its record name.
+  Under `coupling.thermoelastic` over a transient heat study it is of the load time, as the values are, not of the saved times.
+- Otherwise the record has no such key and stays as it is to the byte. An empty or `null` value is never written.
+
+**No `flat_maxima` does not mean that the largest stress is right.** Not covered:
+
+- `min_principal_pa` and `max_principal_pa`, which such an element can set in the same way;
+- `max_von_mises_nodal_pa` of a curved study, in which a near-flat element counts as much as any other at its nodes;
+- the exports: VTU and XDMF hold every element's stress, near-flat ones too.
+
+The surface colours average by volume and hardly see such an element.
+
+Like `stiff_cells`, the key is not part of what the record means: comparison, reproduction and the reuse keys ignore it. Readers
+accept it or its absence, and refuse a malformed one or one in another place. A Studio from before this section does not read
+a record that has the key.
+
+### 22.3 The summary, its table and a sweep's
+
+The summary (version 12 section 10) of a record with the key ends with `max_von_mises_without_flat_pa`, then
+`bodies/<body>/max_von_mises_without_flat_pa` for each noted body that has the value. The first is the largest over the whole model,
+the noted bodies taken without their near-flat elements; it is there only when it is below the summary's `max_von_mises_pa` and
+every noted body has the value. No other line changes, and without the key the summary and its CSV are as before to the byte.
+
+A sweep's record has no such key, but its points' summaries have these lines. The sweep's CSV then has the columns, with an empty
+cell for a point without them.
