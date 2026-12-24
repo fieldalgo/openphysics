@@ -182,7 +182,10 @@ node (h_e the longest edge).
   Not caught:
   - Spectral is 11 to 19 % low on a pressed half-width crack, a pressed and sheared crack and a pressed oblique crack.
     The oblique one warns locking.
-  - Spectral is 9 % high on a half-open rocking crack, without a warning.
+  - For through cracks, the reference was checked against a frictionless contact solution (`galerkin.contact2d`, the
+    two halves touching). Sheared and pressed, contact equals the intact plate within 0.2 to 1.7 %. On a half-open
+    rocking crack it is 5.6 % above intact, and spectral is within 3 % of it. Partial cracks have no contact reference
+    here, since `contact2d` does not take self-contact.
   - Volumetric-deviatoric carries a small pressing force (−46 against 23 N/m) across an opened and slid crack without
     a warning.
   - Wrongly flagged: on irregular meshes, open and sliding cracks are called "pressed shut", because single kinked
