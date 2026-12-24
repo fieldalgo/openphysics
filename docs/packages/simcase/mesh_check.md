@@ -28,7 +28,7 @@ document types take it, as rectangles (`mesh.subdivision_count`) and as [region 
 - **The second mesh of a region document** is its own mesh with every triangle split in four. A new node on a circle or an arc goes
   onto it; every other boundary stays as meshed. Meshing again with half the size would not do: a small circle keeps its
   [least number of sides](thermal_regions2d.md#mesh-and-solve), so the triangles at its peak stay, and the peak looks settled when it is not. Above
-  `mesh.element_count_limit`, or a caller's own mesh limits, the document is refused at `results.mesh_check` (`E-MESH-COUNT`).
+  `mesh.element_count_limit`, or a caller's own mesh limits, the mesh is not checked: the document keeps its result and `W-MESH-CHANGE` says why.
 - **The results do not change.** They are those of the document's own mesh, to the bit.
 - **Temperature**: the largest change at the vertices both grids share, over the temperature range of the problem: from the lowest to
   the highest of the solution, the prescribed temperatures and the ambient temperatures that exchange heat. Kelvin values are never

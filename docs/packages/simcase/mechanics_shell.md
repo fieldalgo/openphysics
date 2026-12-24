@@ -259,7 +259,7 @@ In 326 random curved shells it passed over none that was more than 5 % off and d
 | `not_compared` | the second grid would take more than 10 minutes, or its solve failed, for example for want of memory; the statement says which | nothing was compared, with the same warning |
 | `rounding` | the largest displacement is below 1e-10 of what the loads would give | no displacement to compare, for example a flat laminate clamped in its plane and heated evenly; no warning |
 
-- A warning names the next grid to try, with its estimated time and memory, or says that its solve would take more than 32 GB and names no grid to try.
+- A warning names the next grid to try, with its estimated time and memory, or says that its solve would take more than 32 GB and names no grid to try. The 32 GB is a chosen number, not a measured one: more than most desktops have.
 - **The named grid can differ from one machine or run to another**, since the time the search may take depends on how fast the solves are (the same document
   got 100 × 80 and 110 × 88 cells). The verdict does not depend on it, up to the 10-minute limit.
 - **A point force on a shell:** as on a [thick plate](#plates-estimated-in-every-run), the deflection right under it has no finite value and grows slowly with every finer mesh. Read the

@@ -64,6 +64,8 @@ MOST_MEGABYTES = 32_000.0
 #: What a second solve can fail with; the document's own result, finished before it, is kept. SuperLU raises SystemError for some
 #: allocations that fail.
 FAILURES = (ValueError, MemoryError, RuntimeError, SystemError)
+#: The kinds of ``RuntimeError`` that a fault in the program raises, and no solve.
+FAULTS = (NotImplementedError, RecursionError)
 
 
 def failure(exc) -> str:
@@ -103,6 +105,8 @@ class Clock:
         start = time.perf_counter()
         try:
             found = solve(cells)
+        except FAULTS:
+            raise
         except FAILURES as exc:
             self.failed = failure(exc) if self.failed is None else self.failed
             self.spent += time.perf_counter() - start

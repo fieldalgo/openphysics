@@ -293,12 +293,26 @@ def test_studio_refuses_the_key_on_heat_documents():
 def test_a_second_solve_that_fails_keeps_the_result(monkeypatch, make):
     plain = solved(make([4, 4], check=False))
 
+    second = rectangle_mesh_check._second
+
     def fails(*_a):
         raise MemoryError("8 GB")
-    monkeypatch.setattr(rectangle_mesh_check, "_second", fails)
+    monkeypatch.setattr(rectangle_mesh_check, "_second", lambda _solve, *args: second(fails, *args))
     result = solved(make([4, 4]))
     entry, (warning,) = result.summary()["mesh_check"], [d for d in result.doc.diagnostics if d.code == "W-MESH-CHANGE"]
     assert entry == {"checked": False, "verdict": "not_compared", "statement": warning.message}
     assert warning.path == "mesh.subdivision_count"
     assert warning.message == "the mesh was not checked: the second solve failed: not enough memory (8 GB)"
     assert all(np.array_equal(value, fields(result)[key]) for key, value in fields(plain).items())
+
+
+@pytest.mark.parametrize("fault", [NotImplementedError("later"), RecursionError(), KeyError("x")])
+def test_a_fault_in_the_program_is_no_failed_solve(monkeypatch, fault):
+    """Neither is an error of the comparison itself, which comes after both solves."""
+    def fails(*_a, **_k):
+        raise fault
+    with pytest.raises(type(fault)):
+        rectangle_mesh_check._second(fails)
+    monkeypatch.setattr(rectangle_mesh_check, "compare", lambda *a, **k: fails() if isinstance(fault, KeyError) else int("no number"))
+    with pytest.raises(KeyError if isinstance(fault, KeyError) else ValueError):
+        solved(elastic((4, 4), **SHEAR))

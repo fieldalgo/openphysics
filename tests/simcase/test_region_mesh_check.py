@@ -394,9 +394,9 @@ def test_g13_refusals():
     d = copy.deepcopy(HOLE)
     n = len(build_region_mesh_03(read(d))[0].triangles)
     d["mesh"]["element_count_limit"] = 4 * n - 1
-    with pytest.raises(DocumentError, match=f"the {n} triangles split in four, is above the limit of {4 * n - 1}") as err:
-        solved(d)
-    assert (err.value.path, err.value.code) == ("results.mesh_check", "E-MESH-COUNT")
+    entry = check(d)                             # registered as a refusal; it came after the document's own solve, which was lost until 2026-12-24
+    assert entry["verdict"] == "not_compared"
+    assert f"the {n} triangles split in four, is above the limit of {4 * n - 1} triangles" in entry["statement"]
     d["mesh"]["element_count_limit"] = 4 * n
     assert check(d)["second_triangles"] == 4 * n
     axis = copy.deepcopy(HEAT)
@@ -463,9 +463,11 @@ def test_a_second_solve_that_fails_keeps_the_result(monkeypatch):
     d = copy.deepcopy(HOLE)
     plain = solved({**d, "results": {}})
 
+    second = rectangle_mesh_check._second
+
     def fails(*_a):
         raise MemoryError()
-    monkeypatch.setattr(rectangle_mesh_check, "_second", fails)
+    monkeypatch.setattr(rectangle_mesh_check, "_second", lambda _solve, *args: second(fails, *args))
     result = solved(d)
     entry, (warning,) = result.summary()["mesh_check"], warned(result, "W-MESH-CHANGE")
     assert entry == {"checked": False, "verdict": "not_compared", "statement": warning["message"]}

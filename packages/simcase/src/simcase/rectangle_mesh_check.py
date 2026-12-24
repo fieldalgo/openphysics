@@ -405,14 +405,17 @@ def compare(doc, own: Solved, other: Solved, meshes: Meshes, same, seconds: floa
 
 
 def _second(solve, *args):
-    """``(result, seconds)`` of the second solve, its ``ValueError`` refused at the key."""
+    """``(result, seconds)`` of the second solve; what it fails with is refused at the key."""
     start = time.perf_counter()
     try:
         return solve(*args), time.perf_counter() - start
-    except DocumentError:
+    except shared.FAULTS:
         raise
-    except ValueError as exc:
-        raise DocumentError(f"{KEY}: the second solve failed: {exc}", path=KEY, code="E-CONTRACT") from exc
+    except shared.FAILURES as exc:
+        if isinstance(exc, DocumentError) and exc.path == KEY:
+            raise
+        raise DocumentError(f"{KEY}: the second solve failed: {shared.failure(exc)}", path=KEY,
+                            code=exc.code if isinstance(exc, DocumentError) else "E-CONTRACT") from exc
 
 
 @dataclass(frozen=True)
@@ -430,13 +433,14 @@ class NotCompared:
 
 def or_not_compared(doc, check, where="mesh.element_size"):
     """``check()``, or the ``NotCompared`` of why it could not be made, with ``W-MESH-CHANGE`` at ``where``: what it refuses at
-    ``results.mesh_check``, or what its second solve failed with. The document's own solve is finished and stays."""
+    ``results.mesh_check``, a second solve that failed among it (``_second``). The document's own solve is finished and stays."""
     from physmat.units import Diagnostic
     try:
         return check()
-    except shared.FAILURES as exc:
-        told = isinstance(exc, DocumentError) and exc.path == KEY
-        kept = NotCompared(str(exc).removeprefix(f"{KEY}: ") if told else f"the second solve failed: {shared.failure(exc)}")
+    except DocumentError as exc:
+        if exc.path != KEY:
+            raise
+        kept = NotCompared(str(exc).removeprefix(f"{KEY}: "))
     doc.diagnostics.append(Diagnostic("W-MESH-CHANGE", where, kept.statement()))
     return kept
 
@@ -479,25 +483,25 @@ def _run(doc, own: Solved, solve, grid, inputs, crack_steps, kind_limit) -> Fiel
 
 
 def run_regions(doc, own: Solved, solve, *, inputs=None, limits=None) -> FieldCheck | NotCompared:
-    """The check of a solved region document: ``solve(document, mesh) -> Solved`` on its mesh split in four. One above a limit is refused."""
+    """The check of a solved region document: ``solve(document, mesh) -> Solved`` on its mesh split in four, or why there is none."""
     from .listed_points import region_complex
     from .mesh_split import document_circles, split_mesh
     n = len(own.mesh.triangles)
     most = int(doc.si["mesh"].get("element_count_limit") or 600000)
     if limits is not None and limits.max_triangles is not None:
         most = min(most, limits.max_triangles)
-    if 4 * n > most:
-        _refuse(f"its second mesh, the {n} triangles split in four, is above the limit of {most} triangles. Use a larger "
-                "mesh.element_size or mesh.element_count_limit, or remove mesh_check", "E-MESH-COUNT")
-    fine = split_mesh(own.mesh, document_circles(region_complex(doc)))
-    if limits is not None and limits.max_nodes is not None and len(fine.nodes) > limits.max_nodes:
-        _refuse(f"its second mesh has {len(fine.nodes)} nodes, above the limit of {limits.max_nodes}; remove mesh_check", "E-MESH-COUNT")
     tree = copy.deepcopy(doc.data)
     tree["results"].pop("mesh_check")
     again = type(doc).from_dict(tree)
     again.validate()
 
     def check():
+        if 4 * n > most:
+            _refuse(f"its second mesh, the {n} triangles split in four, is above the limit of {most} triangles. Use a larger "
+                    "mesh.element_size or mesh.element_count_limit", "E-MESH-COUNT")
+        fine = split_mesh(own.mesh, document_circles(region_complex(doc)))
+        if limits is not None and limits.max_nodes is not None and len(fine.nodes) > limits.max_nodes:
+            _refuse(f"its second mesh has {len(fine.nodes)} nodes, above the limit of {limits.max_nodes}", "E-MESH-COUNT")
         other, seconds = _second(solve, again, fine)
         size, unit = float(doc.si["mesh"]["element_size"]) / 2, region_unit(doc)
         scale = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}[unit]
