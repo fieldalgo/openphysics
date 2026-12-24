@@ -158,7 +158,7 @@ cache holds the imports, when there is no cache, or to show a document of import
 import is refused by the request itself, in the same words. Of two requests at once on the same imports the second waits for the
 first to read them. An import that alone takes longer than the limit is still
 stopped (`CAD_WORKER` `timeout`). Stopping the request, and `CAD_BUSY`, are as for one worker.
-The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
+The cache holds at most 1 GiB: the files written longest ago are removed first (since version 16, first of all those of replays past half of it: [version 16 section 10](cad_document_v16.md)). A directory that cannot be
 written, or a full disk, only means reading again.
 From version 16 the cache also holds the results of `defeature` features
 ([version 16 section 5.2](cad_document_v16.md)); no result depends on those either.
