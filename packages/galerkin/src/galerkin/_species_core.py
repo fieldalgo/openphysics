@@ -970,7 +970,6 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
         return SpeciesTransportConvergenceError(text + probe.explain(t), history)
     t = float(times[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
-    span = float(times[-1] - times[0])
     for start, output in zip(times[:-1], times[1:]):
         # an adaptive step is at most time_step_limit, by default max_step_share of its output interval (unbounded
         # without refinements); a fixed run takes equal steps of at most time_step_limit between consecutive output
@@ -984,9 +983,11 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
             first, pieces = t, 1
             if time_stepping == "fixed" and limit is not None:
                 pieces = max(1, int(np.ceil((target - t) / limit * (1 - 1e-12))))
-            # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
-            # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
-            while target - t > 1e-14 * max(abs(target), span):
+            # an interval ends within 4 ulp of its output time. The test was once target * (1 - 1e-14), which is above
+            # a negative target (the loop never ended for times below 0; independent review), then 1e-14 of the run's
+            # span, which skipped a short interval in a long run (time = [0, 1e-3, 1, 1e12]: the first interval was
+            # never stepped; review, 2026-12-23)
+            while target - t > 4 * np.spacing(max(abs(target), abs(t))):
                 if time_stepping == "fixed":
                     taken = int(round((t - first) * pieces / (target - first)))
                     h_step = target - t if taken >= pieces - 1 else (target - first) / pieces
@@ -1051,6 +1052,8 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                 sizes.append(h_step)
                 if probe.active:
                     probe.step_accepted(t, h_step)
+                # a step to the output time lands on it: t + (target - t) can miss it by one ulp, and the loop would
+                # then take a micro-step
                 t = float(target) if h_step >= target - t else t + h_step
                 c = c_new
                 totals = info["balance"] if totals is None else add_balance(totals, info["balance"])
