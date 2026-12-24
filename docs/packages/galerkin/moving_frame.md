@@ -3,7 +3,7 @@
 [한국어](../../locales/ko/pages/packages/galerkin/moving_frame.md)
 
 The [equivalent fluids](porous_acoustics.md) hold the frame of a foam still, or let it drift with the air. `galerkin.porous_acoustics.MovingFrame` gives it stiffness and mass: the frame can ring, follow a vibrating wall and
-carry a film that is glued to it. It goes into `porous_regions` of the planar [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md), beside gas and beside regions with a rigid or limp frame.
+carry a film that is glued to it. It goes into `porous_regions` of [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md), beside gas and beside regions with a rigid or limp frame, in planar meshes and in round ones (r, z).
 
 **When it is worth it:** for stiff foams near the frame's resonance, for films and sheets bonded to an absorber, and for panels that vibrate under one. For a bare soft wool at rest the limp frame is within 0.01 to 0.03 of it
 ([table](porous_acoustics.md#when-the-frame-matters)). It asks for three numbers a data sheet seldom has: Young's modulus, Poisson's ratio and loss factor of the frame.
@@ -57,7 +57,8 @@ for name, material, mounting in (
 - **Every wall a moving frame touches must be in `bonded_walls` or `sliding_walls`**; one left out is refused by name. There is no default, since the mounting decides whether the frame can ring. The tags come beside whatever condition the wall has for the gas.
 - Towards gas, another porous region, a pressure or an impedance the frame is free, and p and the total flow are continuous. **A rigid or limp region beside it does not hold the frame.** Two moving frames that touch are bonded to each other.
 - A layer that stands off its wall is drawn with the gap.
-- Refused: axisymmetric and 3D solves, an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
+- In a round mesh the axis needs no entry: the frame moves along it alone. `frame_displacement` is then (u_r, u_z) and the loss `frame_dissipation` in W.
+- Refused: 3D solves, an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
 - `PorousMaterialWarning` comes when an edge is longer than 1/|k| of the slowest wave in the frame. That is the shear wave, far shorter than sound: at 1000 Hz 12 mm in the fibrous material below, 343 mm in air. A Young's modulus given in kPa or MPa asks for a very fine mesh, and the message says so.
 - `PorousMaterialWarning` also comes when ρ₁/(1 − φ) is above 10⁴ kg/m³, more than any usual solid: `frame_mass_density` is the **bulk** density of the dry foam. With the solid's 1100 kg/m³ in place of 46 the example would absorb 0.589, not 0.285.
 
@@ -69,14 +70,15 @@ Biot's theory for grains much stiffer than the frame, in the frame's displacemen
 
 - ∇·S(u) + ω²r u + g∇p = 0 and ∇·W + p/K = 0, with the total displacement W = ∇p/(ω²ρ) − g u;
 - S the frame's stress in vacuum; ρ and K those of the same pores in a frame at rest;
-- ρ₂₂ = φ²ρ, ρ₁₂ = φρ₀ − ρ₂₂, ρ₁₁ = ρ₁ − ρ₁₂; r = ρ₁₁ − ρ₁₂²/ρ₂₂ and g = φρ₁₂/ρ₂₂ − (1 − φ).
+- ρ₂₂ = φ²ρ, ρ₁₂ = φρ₀ − ρ₂₂, ρ₁₁ = ρ₁ − ρ₁₂; r = ρ₁₁ − ρ₁₂²/ρ₂₂ and g = φρ₁₂/ρ₂₂ − (1 − φ);
+- in a round mesh the strain has the hoop part u_r / r, and u_r = 0 on the axis.
 
 Quadratic elements for u and p. Under a sheet of mass m per area the gas, the frame and the pore air have one normal displacement, and the frame carries the pressure difference and −ω²m u.
 
 ## What the model leaves out
 
 - **The numbers of the frame are uncertain.** For the stiff foam at its resonance, E 20 to 25 % off moves the absorption by 0.06; half or twice the loss factor by −0.07 and +0.10. E measured at 5 Hz is not E at 1000 Hz: foams stiffen with frequency. Give the values for the frequency you solve.
-- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid, no axisymmetric or 3D form. JSON documents take it by [`"frame": "moving"`](../simcase/acoustics_porous_regions.md#a-frame-that-moves).
+- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid, no 3D form. JSON documents take it by [`"frame": "moving"`](../simcase/acoustics_porous_regions.md#a-frame-that-moves).
 - **No measurement of such a layer was compared.** The reference is Biot's older form in two displacements, written separately with none of the solver's coefficients. An error in Biot's theory or in the pore formulas, which both use, would not show. Doutres and others report that 20 mm of the two
   materials on a vibrating wall ring around 200 and 1000 Hz; the reference gives 222 and 1033 Hz.
 
@@ -99,5 +101,18 @@ The criteria were fixed before the code was written. Fibrous (58 kg/m³, 17 kPa)
 
 V6 on elements of 4 mm is 1.1e-3 for the stiff foam at 1000 Hz, above the threshold; the difference halves with the element size. Sixteen errors put into the code (among them the sign of g, a missing coupling mass, a wall that moves the pores only, a sheet without half its mass, a bonded wall that slides) each fail a check.
 A bare layer at rest cannot show the sign of g in its impedance: the film, the vibrating wall and the displacement do.
+
+Round meshes, the same materials. The closed form of the round mode J₀(kr) with J₁(kR) = 0 is that of the planar cross mode at the same k:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| A1 plane wave in a tube, bare and with a film: impedance; displacement of the face | 5e-3; 1e-2 | 1.5e-5; 5.6e-4 |
+| A2 the round mode, which strains the frame around the axis: impedance; displacement | 1e-2; 1e-2 | 4.7e-4; 2.4e-3 |
+| A3 order of A2 | ≥ 3 | 3.92 to 4.03 |
+| A4 a thin ring, 1000 times as wide as its section, against the planar solve; glued walls | 5e-3 | 1.1e-3 |
+| A5 power balance; loss in the frame against its strain energy, computed apart | 1e-10; 1e-8 | met; 1.1e-9 |
+| A6 a foam plug glued to its tube, 4 mm elements against half the size (L2) | 1e-2 | 8.7e-4 |
+
+The plane wave alone would not do: without the part (u_r / r)² of the strain energy it stays right in both materials, and without the whole of u_r / r it stays right in the fibrous one. The round mode shows both.
 
 Literature: M. A. Biot, *J. Acoust. Soc. Am.* **28**, 168, 1956; N. Atalla, R. Panneton, P. Debergue, *J. Acoust. Soc. Am.* **104**, 1444, 1998.

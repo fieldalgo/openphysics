@@ -79,7 +79,7 @@ def _frame_slots(p, refused):
     """The slots of the mounting of a moving frame and of the sheets glued to it; ``refused`` in 3D."""
     if refused:
         return [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message":
-                 "the 3D solver has no moving frame; planar acoustics.thermoviscous2d has"} for key in ("frame_mounting", "bonded_sheets")]
+                 "the 3D solver has no moving frame; acoustics.thermoviscous2d has"} for key in ("frame_mounting", "bonded_sheets")]
     return [{"pattern": f"{p}.frame_mounting", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.frame_mounting.*", "kind": "enum", "values": list(MOUNTINGS)},
             {"pattern": f"{p}.bonded_sheets", "kind": "structural", "forms": ["OBJECT"]},
@@ -162,7 +162,7 @@ def _check_frame(doc, entry, region, record, at, where, solid):
     if frame in ("limp", "moving") and entry["model"] == MODELS[0]:
         _refuse(f"{MODELS[0]} knows the flow resistivity alone; a frame that moves needs {MODELS[1]}", f"{where}.frame")
     if frame == "moving" and solid:
-        _refuse("the 3D solver has no moving frame; planar acoustics.thermoviscous2d has", f"{where}.frame")
+        _refuse("the 3D solver has no moving frame; acoustics.thermoviscous2d has", f"{where}.frame")
     for key in {"limp": ("frame_mass_density",), "moving": ("frame_mass_density", *FRAME_PROPERTIES)}.get(frame, ()):
         if key not in record:
             _refuse(f'"frame": "{frame}" of region {region!r} needs {key}', f"{at}.{key}", "E-PROPERTY-MISSING")

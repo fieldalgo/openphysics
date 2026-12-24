@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Porous absorbers whose frame moves in planar ``acoustics.thermoviscous2d`` documents: how the frame sits on its walls
+"""Porous absorbers whose frame moves in ``acoustics.thermoviscous2d`` documents: how the frame sits on its walls
 (``frame_mounting``), airtight sheets glued to it (``bonded_sheets``), and the results. The regions, with ``"frame": "moving"``, are in
 ``_porous_absorbers``; the equations are ``galerkin.porous_acoustics.MovingFrame``'s."""
 import math
@@ -17,7 +17,7 @@ def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(f"{path}: {message}", path=path, code=code)
 
 
-def validate(h, p, path, axisymmetric, layers):
+def validate(h, p, path, layers):
     """Every check before meshing. ``h`` is the region hand-off, ``layers`` the plates and screens of the document."""
     from .em_axisymmetric import boundary_choices, check_boundary_name, interior_selections
     regions = moving(p)
@@ -26,14 +26,12 @@ def validate(h, p, path, axisymmetric, layers):
             if p.get(key):
                 _refuse('belongs to a region of porous_regions with "frame": "moving", and there is none', f"{path}.{key}")
         return
-    if axisymmetric:
-        _refuse("a moving frame is solved in a planar component (dimension 2d) only", f"{path}.porous_regions.{sorted(regions)[0]}.frame")
     rc, inside = h.complex(), interior_selections(h)
     allowed, axis = boundary_choices(h)
     exterior = set(rc.exterior_curves())
     beside = lambda i: {rc.cells[k].region for k in (rc.curves[i].left, rc.curves[i].right) if k is not None and k >= 0}
     of = lambda name: set(rc.selections[name][1]) if name in rc.selections else {i for i in exterior if rc.curves[i].tag == name}
-    touched = {i for i in exterior if beside(i) & regions}
+    touched = {i for i in exterior if beside(i) & regions and (axis is None or rc.curves[i].tag != axis)}     # the axis needs nothing
     open_ends = {i: name for key in ("prescribed_acoustic_pressure", "specific_acoustic_impedance") for name in p.get(key) or {} for i in of(name)}
     owner = {}
     for name in p.get("frame_mounting") or {}:
