@@ -1,0 +1,161 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "calculix_hanging_bar",
+ "physics": "static linear elasticity under self-weight: a bar hanging from a clamped top, Poisson's ratio 0.3",
+ "comparison": "different-discretization",
+ "role": "independent finite element reference for the CAD path's self-weight (cad_document_v16.md SW7)",
+ "references": [
+  {
+   "tool": "calculix-ccx",
+   "version": "2.21",
+   "build": "Ubuntu package calculix-ccx 2.21-1",
+   "modified": {
+    "value": false,
+    "description": "distribution binary, not changed by us"
+   },
+   "license": "GPL-2.0-or-later",
+   "source": "http://www.calculix.de",
+   "install": {
+    "kind": "system-package",
+    "command": "apt-get install calculix-ccx",
+    "lock": "none: a system package; its version is in build"
+   },
+   "settings": {
+    "steps": "*STATIC with *DLOAD GRAV",
+    "threads": "one (OMP_NUM_THREADS=1, CCX_NPROC_EQUATION_SOLVER=1)"
+   },
+   "discretization": {
+    "kind": "C3D10, Kuhn tetrahedra on n x n x 10n cells, n in [2, 4, 8]"
+   },
+   "arrays": [
+    "*"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics code imported; mesh, supports and loads written here"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/simcase/reference_values/calculix/generate_hanging_bar.py",
+  "sha256": "307b31c1a585a17092bb640b0965664f883759600206d4fa21767cee5b065a86",
+  "command": "python generate_hanging_bar.py OUTPUT.json --product-commit SHA",
+  "product_commit": "6a048e86954930e55823308159ab1621c2f9faff",
+  "clean": false
+ },
+ "generated_utc": "2026-12-24T06:05:47Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 19.91,
+  "peak_rss_mb": null,
+  "threads": 1,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory"
+  ]
+ },
+ "inputs": {
+  "size_m": [
+   0.01,
+   0.01,
+   0.1
+  ],
+  "levels_cells_across": [
+   2,
+   4,
+   8
+  ],
+  "youngs_modulus_Pa": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "density_kg_m3": 7800.0,
+  "gravity_m_s2": [
+   0.0,
+   0.0,
+   -9.80665
+  ],
+  "points_m": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.01,
+    0.01,
+    0.0
+   ]
+  ],
+  "columns": "u_z at the two points, then the mean u_z over the free end z = 0; one row per level",
+  "supports": "all three components held on z = L",
+  "threads": {
+   "OMP_NUM_THREADS": "1",
+   "CCX_NPROC_EQUATION_SOLVER": "1"
+  },
+  "deck_sha256": {
+   "2": "6a6efe8704a814b9503e2bc9098643c9487bb75011f0da5cd58c13ccffe93e5e",
+   "4": "c61389a3104e6349f97aa3c5a9a94282eff019512b67f6f7b7f3fec0640c4614",
+   "8": "61f6f730e0324bca9fb1d9c841c6785e4de2c839cfb217e7835135e2ac6dc7d8"
+  }
+ },
+ "matched": [
+  "geometry, material, supports, gravity and quadratic tetrahedra; the mesh is not the CAD path's"
+ ],
+ "not_matched": [
+  "the CAD path meshes the bar with its own mesher, so the comparison is against CalculiX's converged values, not on the same mesh",
+  "CalculiX's reaction totals leave out the loads applied at the held nodes, so the reaction is not compared"
+ ],
+ "reference_self_check": [
+  "the .dat file prints seven significant digits; the levels converge slowly towards the finest (the clamp's edges are singular), so the finest's own error is read from the last two levels' difference"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "more than one thread"
+ ],
+ "values": [
+  {
+   "name": "u_z_at_points",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    3,
+    3
+   ],
+   "data": [
+    -1.895945e-09,
+    -1.896032e-09,
+    -1.8979006666666666e-09,
+    -1.897468e-09,
+    -1.898413e-09,
+    -1.8998529791666667e-09,
+    -1.89844e-09,
+    -1.898968e-09,
+    -1.900616156250003e-09
+   ]
+  }
+ ],
+ "values_sha256": "d1a31dd08e2e3dd51591f6f58eeb1e750e1b11a4f621f2c0bbe792162d90f5c4",
+ "content_sha256": "384fae580715f71b313b4bba2f90eaa53b367dcdf1aaf9d49fb487f0a886f303",
+ "consumers": [
+  "tests/simcase/test_crosscheck_calculix_hanging_bar.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "distribution binary; source: generator",
+  "cost.compute_s": "only the wall time was recorded; source: generator",
+  "cost.peak_rss_mb": "not measured; source: generator"
+ },
+ "regeneration": []
+}

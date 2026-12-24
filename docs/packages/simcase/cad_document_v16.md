@@ -2198,7 +2198,10 @@ over the held face, which a roller holds flat, so no face support makes the hang
   y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), every other stress 0,
   `u_z = ρ g (z² − L²) / (2E)`, the free end moves by `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is
   `ρ g L` = 7 649 Pa. Exact at element order 2 (the displacement is quadratic); at order 1 the error falls at
-  order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0.
+  order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0. Registered, not met at
+  order 1: between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24, not at least 1.8 (8.25e-4,
+  2.23e-4 and 9.47e-5 of the free end's movement at 5, 2.5 and 1.25 mm); at 0.625 mm, measured after the result,
+  2.58e-5, order 1.88 from 1.25 mm, so the 1.25 mm mesh's largest error is the outlier.
 - **SW1b**: the same bar with `ν` 0.3, confined: rollers on x = 0, x = a, y = 0, y = b and the top, so the strain
   is uniaxial. With `M = E (1 − ν) / ((1 + ν)(1 − 2ν))`: `σ_zz = ρ g z`, `σ_xx = σ_yy = ν / (1 − ν) ρ g z`,
   `u_z = ρ g (z² − L²) / (2M)`, the lateral displacement 0. Exact at element order 2.
