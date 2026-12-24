@@ -354,6 +354,17 @@ The heavy tier: B at n_x = 256 (B1–B4), C2 at 64 (C2a–C2d), S at 32 and 64 (
   plane of R2 at 100 and 200 cells).
 - The consistent mass is offered only without latent heat (for comparison with transient heat).
 - Meshes from the CAD meshing routes are accepted, but only `box_mesh` and the mapped octant are validated.
+  On other meshes the P1 stiffness can have positive off-diagonal entries (dihedral angles above 90°), and the
+  scheme is then not monotone: in an independent review a one-phase melting bar on meshloom meshes (238 to 1,935
+  nodes) fell 0.2 to 0.6 K below its coldest given temperature, with the front within 0.4 %; on flat cells
+  (aspect 10, inner nodes moved by 0.3 of a cell) 3.0 K below, the front 4.1 % off and up to 264 iterations per
+  step. Nothing warns about it; check the minimum and maximum temperatures against the given ones.
+- **The first half cell's heat is in the start.** A node at a prescribed temperature at t = 0 starts at that
+  temperature's enthalpy, so the half cell next to a hot wall is already molten in `stored_heat[0]`, and the heat
+  taken up, `stored_heat[-1] - stored_heat[0]` (and the injected heat), converges in first order only. In the same
+  review a melting bar took up 20.2, 10.9, 2.8 and 1.4 % too little heat at 5, 10, 40 and 80 cells across it, while
+  its front was within 1.6 % at 5 cells and 0.1 % from 10 cells on. For the heat a store takes up, count the
+  initial enthalpy of the prescribed nodes' cells, or refine at the wall.
 - Not carried over from `transient_heat3d`: thermal contact conductance, `interval_iteration`, callable or
   per-tetrahedron sources, `ThermalConductivityModel`. No P2 tetrahedra, adaptive steps, JAX or PyTorch inputs.
 - The Newton iteration is the 2D engine's, with its [known failure modes](phase_change.md#the-conduction-sum-and-the-newton-failures):
