@@ -116,8 +116,9 @@ A key of another shape is refused naming the shape that takes it (`E-KEY-UNKNOWN
 
 A split member's interior nodes are named `<member>#1` … `<member>#(n−1)` and follow the document nodes in the
 result arrays; its releases go on its first part's start and its last part's end. A node that lies on a member it
-is not an end of is reported, not refused: `I-NODE-ON-MEMBER` names the node and the member (the member does not
-connect to it).
+is not an end of is reported, not refused: `W-NODE-ON-MEMBER` names the node and the member (the member does not
+connect to it and passes it no force). To join them, end the member at the node and start another there; where two
+members only cross, accept the warning.
 
 ## Materials
 
@@ -135,7 +136,7 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 
 | Key | Types | Meaning |
 |---|---|---|
-| `accept` | all | `{"W-FRAME-SUBDIVISION": "reason"}`: acknowledges a warning of this page |
+| `accept` | all | `{"W-NODE-ON-MEMBER": "reason"}`: acknowledges a warning of this page |
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
 | `accept` | all | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), which `mechanics.frame3d` can give. A member above its Euler load turns little and gets no warning: use `mechanics.frame_buckling3d` |
 | `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
