@@ -211,6 +211,8 @@ grid section says (region heat example: 595 against 597 nodes, maximum and mean
 temperature within 6e-4 and 4e-4 of the temperature rise; waveguide examples:
 effective indices within 2e-6 to 1.6e-4).
 
+A piece of a region that is left out as a sliver is reported as `W-PIECE-DROPPED`, and a whole shape as `W-SHAPE-DROPPED`.
+
 ### `mesh.controls`
 
 The contract's optional `mesh.controls` list is read for a version 1 document

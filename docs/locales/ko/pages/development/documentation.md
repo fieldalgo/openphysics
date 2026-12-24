@@ -67,8 +67,9 @@ python tools/check_registered_not_met.py --check
 
 ## 경고 코드
 
-새 경고 코드를 더하면 두 언어의 [실행에 경고가 나왔을 때](../guide/warnings.md)에 한 줄씩 더합니다. 코드, `quantities.json`의 문장, 할 일을
-적습니다. 필수 CI가 검사합니다. 문장이 바뀌었거나, 합치면서 양쪽 줄을 모두 남긴 뒤에는 다음을 실행합니다.
+[실행에 경고가 나왔을 때](../guide/warnings.md)가 경고 코드의 유일한 목록입니다. 새 코드는 두 언어에 한 줄씩 더합니다. 코드, `quantities.json`의
+문장, 할 일, 그리고 그 코드를 설명하는 절로 가는 링크를 적습니다. 링크한 쪽에는 그 코드가 있어야 합니다. `document_format.md`의 표에는 더하지 마세요.
+그 표에는 다른 쪽에 설명이 없는 경고만 둡니다. 필수 CI가 검사합니다. 문장이 바뀌었거나, 합치면서 양쪽 줄을 모두 남긴 뒤에는 다음을 실행합니다.
 
 ```sh
 python tools/warning_guide.py --write
