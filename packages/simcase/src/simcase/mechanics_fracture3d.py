@@ -17,8 +17,8 @@ engine's in-memory histories (``I-PHASE-FIELD-STORAGE``, ``W-PHASE-FIELD-STORAGE
 ``maximum_saved_bytes``, ``E-PHASE-FIELD-STORAGE`` above it or above the engine's ``HISTORY_LIMIT_BYTES``) and the
 run cost from the engine page's measured table (``I-PHASE-FIELD-COST``, ``W-PHASE-FIELD-COST`` above
 ``WARN_TETRAHEDRA`` tetrahedra or an onset step estimated above ``WARN_ONSET_SECONDS``). Every warning the engine
-raises becomes a document diagnostic (``W-RESOLUTION``, ``W-LOAD-STEP``, ``W-LENGTH-SCALE``, ``W-STRENGTH``, ``W-POISSON``, else
-``W-PHASE-FIELD-ENGINE``); a step that does not converge is ``E-PATH-STOPPED`` with the converged steps kept
+raises becomes a document diagnostic (``W-RESOLUTION``, ``W-LOAD-STEP``, ``W-CRACK-CLOSING``, ``W-BAND-LOCKING``,
+``W-LENGTH-SCALE``, ``W-STRENGTH``, ``W-POISSON``, else ``W-PHASE-FIELD-ENGINE``); a step that does not converge is ``E-PATH-STOPPED`` with the converged steps kept
 (``error.partial``). See docs/packages/simcase/mechanics_phase_field_fracture3d.md.
 """
 
@@ -724,14 +724,35 @@ def prepare(doc, mesh, route, built):
 _FACTOR = re.compile(r"^load factor (?P<s>[^:]+):")
 
 
+#: the engine's once-per-run warnings that become one diagnostic per run naming all their steps (the steps of a run
+#: that stopped and of its converged part again are one set): class name -> (code, the key it is at, words)
+_PER_RUN = {
+    "PhaseFieldLoadStepWarning": ("W-LOAD-STEP", "load_factors",
+                                  "at load steps {steps} the crack grew by more than 2 length_scale in one step while "
+                                  "the load rose by more than 10 %; the crack path and area then depend on the load "
+                                  "step: add load factors there (the engine warned: {text})"),
+    "PhaseFieldCrackClosureWarning": ("W-CRACK-CLOSING", "split",
+                                      "at load steps {steps} a crack is pressed shut and the split drops at least 1 % "
+                                      "of the strain energy near it as lost contact; the reaction there is too low "
+                                      "(the engine warned: {text})"),
+    "PhaseFieldBandLockingWarning": ("W-BAND-LOCKING", "split",
+                                     "at load steps {steps} the broken band carries a traction a frictionless crack "
+                                     "cannot (it slides, or it is open), at least 1 % of the strain energy near it; "
+                                     "the reaction there is too large (the engine warned: {text})")}
+
+
 def engine_warnings(doc, caught, factors):
     """Every warning the engine raised as a document diagnostic, one per code and step (the first message kept):
     PhaseFieldResolutionWarning as W-RESOLUTION at the load factors, one per step it lists (``step_indices``, or a
-    message that starts with its load factor); PhaseFieldLoadStepWarning as one W-LOAD-STEP at the load factors
-    naming its steps, as the 2D kind gives it; the length-scale UserWarning as W-LENGTH-SCALE and
+    message that starts with its load factor); PhaseFieldLoadStepWarning as one W-LOAD-STEP at the load factors and
+    PhaseFieldCrackClosureWarning and PhaseFieldBandLockingWarning as one W-CRACK-CLOSING and one W-BAND-LOCKING at
+    the split, each naming all its steps, as the 2D kind gives them; the length-scale warning as W-LENGTH-SCALE and
     PhaseFieldStrengthWarning as W-STRENGTH at the length scale; the near-incompressible UserWarning as W-POISSON at
-    the material's poisson_ratio; any other as W-PHASE-FIELD-ENGINE at the physics entry."""
-    from galerkin.phase_field_fracture3d import (PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning,
+    the material's poisson_ratio; any other as W-PHASE-FIELD-ENGINE at the physics entry. None is passed on, so
+    the run's generic collector (``simcase.engine_warnings``) gives none of them again as W-ENGINE."""
+    from galerkin.phase_field_fracture2d import PhaseFieldLengthScaleWarning
+    from galerkin.phase_field_fracture3d import (PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning,
+                                                 PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning,
                                                  PhaseFieldStrengthWarning)
     name, p, path = _entry(doc)
     add = _adder(doc)
@@ -744,19 +765,29 @@ def engine_warnings(doc, caught, factors):
         if (code, step) not in seen:
             seen.add((code, step))
             add(code, where, words)
-    for w in caught:
-        text = str(w.message)
+
+    def steps_of(w):
         steps = getattr(w.message, "step_indices", None)
         if steps is None:
-            found = _FACTOR.match(text)
+            found = _FACTOR.match(str(w.message))
             step = first.get(found.group("s")) if found else None
             steps = [] if step is None else [step]
-        steps = [int(k) for k in steps]
-        if issubclass(w.category, PhaseFieldLoadStepWarning):
-            once("W-LOAD-STEP", tuple(steps), f"{path}.load_factors",
-                 f"at load steps {steps} the crack grew by more than 2 length_scale in one step while the load rose by "
-                 f"more than 10 %; the crack path and area then depend on the load step: add load factors there (the "
-                 f"engine warned: {text})")
+        return [int(k) for k in steps]
+    per_run = (PhaseFieldLoadStepWarning, PhaseFieldCrackClosureWarning, PhaseFieldBandLockingWarning)
+    together = {}
+    for w in caught:
+        for category in per_run:
+            if issubclass(w.category, category):
+                held = together.setdefault(category.__name__, [set(), str(w.message)])
+                held[0].update(steps_of(w))
+    for w in caught:
+        text = str(w.message)
+        steps = steps_of(w)
+        group = next((c.__name__ for c in per_run if issubclass(w.category, c)), None)
+        if group is not None:
+            code, key, words = _PER_RUN[group]
+            all_steps, first_text = together[group]
+            once(code, None, f"{path}.{key}", words.format(steps=sorted(all_steps), text=first_text))
             continue
         if issubclass(w.category, PhaseFieldResolutionWarning):
             for step in steps or [None]:
@@ -765,7 +796,7 @@ def engine_warnings(doc, caught, factors):
             continue
         if issubclass(w.category, PhaseFieldStrengthWarning):
             code, where = "W-STRENGTH", f"{path}.length_scale"
-        elif text.startswith("length_scale "):
+        elif issubclass(w.category, PhaseFieldLengthScaleWarning) or text.startswith("length_scale "):
             code, where = "W-LENGTH-SCALE", f"{path}.length_scale"
         elif text.startswith("poisson_ratio "):
             code, where = "W-POISSON", f"materials.{material_name(doc)}.poisson_ratio"
