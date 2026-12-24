@@ -184,17 +184,17 @@ def enterable(diagonal) -> bool:
     return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
-def pcg(A, diagonal, b, maxiter, apply=None, budget=None):
+def pcg(A, diagonal, b, maxiter, apply=None, budget=None, rtol=None):
     """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
 
     ``apply``, when given, is used as the preconditioner instead (``z = apply(r)``).
 
-    Converged when the recursively updated residual has ``||r||_2 <= CG_RTOL ||b||_2``. Not converged
+    Converged when the recursively updated residual has ``||r||_2 <= rtol ||b||_2`` (None: CG_RTOL). Not converged
     when ``maxiter`` is reached, when a number is not finite, or when ``r . z`` or ``p . A p`` is not
     positive (the matrix is then not positive definite to working precision). With ``budget`` (``TimeBudget``),
     also not converged once ``budget.over()``, checked every ``DEADLINE_CHECK_EVERY`` iterations."""
     x = np.zeros(len(b))
-    target = CG_RTOL * float(np.linalg.norm(b))
+    target = (CG_RTOL if rtol is None else rtol) * float(np.linalg.norm(b))
     r = b.copy()
     if not np.isfinite(target) or (target == 0.0 and np.any(b)):
         return x, False, 0                         # the norm overflowed, or underflowed to zero: not a solve

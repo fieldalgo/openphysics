@@ -49,6 +49,9 @@ matrices these assembly functions place, for galerkin's own modules.
 - plates and shells: ``plate_mesh_error(mesh, result, inputs)``, the mesh's error estimated from a finished solve
   and ``plate_output_error(mesh, result, inputs)``, what a plate's values at vertices and centroids lose (``mesh_error``
   and ``output_error`` of the package-private ``galerkin._plate_mesh_error``);
+- electrostatics in space: ``conductors_alone(shared_factor, conductors, rtol=, iterations=)``, the potentials of each conductor
+  alone from what a solve left in its shared factor, for an estimate of its mesh error (the package-private
+  ``galerkin._electrostatics3d_shared``);
 - frames: ``frame_moments_lack(result)``, what the axial forces add to the members' largest bending moments;
   ``linear_frame_is_enough(result)`` and ``second_order_frame(result)``, the test of a
   linear static frame answer against equilibrium on the deformed frame (``linear_is_enough`` and ``second_order``
@@ -113,6 +116,7 @@ from ._p2_geometry import space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._frame_second_order import linear_is_enough as linear_frame_is_enough, moments as frame_moments_lack, second_order as second_order_frame
 from ._contact_patch import patch_elements
+from ._electrostatics3d_shared import conductors_alone
 from ._plate_mesh_error import mesh_error as plate_mesh_error, output_error as plate_output_error
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
@@ -144,7 +148,7 @@ __all__ = [
     # contact: the elements across a patch
     "patch_elements",
     # plates and shells: the mesh error estimated from a solve
-    "plate_mesh_error", "plate_output_error",
+    "conductors_alone", "plate_mesh_error", "plate_output_error",
     # moving-mesh solves
     "solve_steady_heat_moving", "solve_transient_heat_moving", "solve_steady_electric_moving",
     "solve_elasticity_moving", "solve_thermoelasticity_moving", "solve_steady_thermoelasticity_moving",

@@ -74,6 +74,26 @@ def _setup(K, fixed, cache):
     return cache[key]
 
 
+def loose(fixed, values, cache, rtol, most):
+    """``(V, iterations)`` of ``K V = 0`` with the ``values`` at the nodes ``fixed`` (sorted), iterated to the relative residual ``rtol``
+    with the hierarchy a solve left in ``cache``: for an estimate, not for a result. V is None without a hierarchy and when
+    ``most`` iterations are not enough."""
+    kept = cache.get(fixed.tobytes())
+    if kept is None:
+        return None, 0
+    free, A, diagonal, exponent, apply, _levels, to_held = kept
+    out = np.zeros(len(free) + len(fixed))
+    out[fixed] = values
+    right = -(to_held @ values)
+    largest = float(np.max(np.abs(right), initial=0.0))
+    if largest == 0.0:
+        return out, 0
+    shift = _spd_solve.exponent(largest)
+    x, converged, used = _spd_solve.pcg(A, diagonal, np.ldexp(right, -shift), most, apply, rtol=rtol)
+    out[free] = np.ldexp(x, shift - exponent)
+    return (out if converged else None), used
+
+
 def solve(K, load, held, cache, parts):
     """``(increment, correction, info)`` of ``K V = load`` with ``V = held`` ({(node,): value}); both arrays are None
     when the iteration is not accepted, and ``info["reason"]`` then says why. ``parts``: the connected

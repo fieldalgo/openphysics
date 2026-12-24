@@ -1,14 +1,18 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """``W-FIELD-RESOLUTION`` of ``em.electrostatics3d``: the error that the mesh leaves in charges, capacitances and energy."""
+from collections import UserDict
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from galerkin.electrostatics3d import capacitance_matrix_3d, solve_electrostatics_3d
+from galerkin.electrostatics3d import ElectrostaticFactor3D, capacitance_matrix_3d, solve_electrostatics_3d
+from galerkin.kernels import conductors_alone
 from galerkin.mesh3d import box_mesh
 from simcase import Document, run
+from simcase import em_electrostatics3d as kind
+from simcase import _electroquasistatic_errors as errors
 from simcase._electroquasistatic_errors import electrostatic_mesh_errors
 
 CODE = "W-FIELD-RESOLUTION"
@@ -24,9 +28,8 @@ def solved(n, scale=1.0, lift=0.0):
     result = solve_electrostatics_3d(mesh, relative_permittivity=eps, conductors=held)
     matrix = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"pad": held["pad"][0]}, ground=held["top"][0])
 
-    def alone(name):
-        return np.asarray(solve_electrostatics_3d(mesh, relative_permittivity=eps, conductors={
-            n: (ids, float(n == name)) for n, (ids, _v) in held.items()}).electric_potential)
+    alone = {name: np.asarray(solve_electrostatics_3d(mesh, relative_permittivity=eps, conductors={
+        n: (ids, float(n == name)) for n, (ids, _v) in held.items()}).electric_potential) for name in held}
     look = SimpleNamespace(node_coordinates=np.asarray(mesh.nodes), cells=np.asarray(mesh.tets), _measure=mesh.volumes, mesh=mesh,
                            solver_arguments={"conductors": held, "relative_permittivity": eps}, solved=result, matrix_conductors=["pad"],
                            electric_potential=np.asarray(result.electric_potential), stored_energy=result.stored_energy,
@@ -49,10 +52,23 @@ def test_a_flat_electrode_is_told_at_any_size(scale):
     assert found["energy"][0] == pytest.approx(found["charge"][0], rel=1e-6)
 
 
-def test_without_a_conductor_alone_the_energy_is_judged_alone():
+def test_what_has_no_conductor_alone_is_not_judged():
     look, alone = solved(6)
     both = electrostatic_mesh_errors(look, alone)
-    assert electrostatic_mesh_errors(look, None) == {"energy": both["energy"]}
+    assert set(both) == {"energy", "charge", "capacitance"}
+    assert electrostatic_mesh_errors(look, {}) == {"energy": pytest.approx(both["energy"])}
+    assert electrostatic_mesh_errors(look, {"top": alone["top"]})["charge"][1] == "the charge of 'top'"
+
+
+def test_the_products_of_all_potentials_at_once_are_those_of_each_two():
+    look, alone = solved(5)
+    e = errors._Estimate(look)
+    weight, potentials = np.linspace(1.0, 3.0, len(e.cells)), [look.electric_potential, *alone.values()]
+    each = [e.off(e.field(v)) for v in potentials]
+    apart = np.array([[e.product(a, b, weight) for b in each] for a in each])
+    for block in (7, 20_000):
+        together = e.products(potentials, weight, block=block)
+        assert together == pytest.approx(np.moveaxis(apart, 2, 0), rel=1e-10, abs=1e-12 * np.abs(apart).max())
 
 
 def ball(size, **entry):
@@ -87,30 +103,62 @@ def iterated():
     if not meshloom.kernel_available():
         pytest.skip("meshloom's compiled kernel is not built in this environment")
     pytest.importorskip("pyamg")
-    return lambda **entry: run(Document.from_dict(ball(0.8, capacitance_matrix={"ground": ["x0"]}, **entry)), verbose=False)
+    return lambda **entry: run(Document.from_dict(ball(0.8, capacitance_matrix={"ground": ["x0", "x1", "y0", "y1", "z0", "z1"]},
+                                                    **entry)), verbose=False)
 
 
-def test_after_an_iteration_charges_and_capacitances_are_judged_too(iterated):
-    direct = iterated()
+def test_after_an_iteration_charges_and_capacitances_are_judged_too(iterated, monkeypatch):
+    from galerkin import _spd_solve
+    direct, counted, pcg = iterated(), [], _spd_solve.pcg
+
+    def counting(*args, **kwargs):
+        counted.append(kwargs.get("rtol"))
+        return pcg(*args, **kwargs)
+    monkeypatch.setattr(_spd_solve, "pcg", counting)
+    monkeypatch.setattr(kind, "SHARE", 10.0)
     result = iterated(solver="amg-pcg")
     assert result.solver_report["path"] == "amg-pcg" and not result.matrix_fell_back
     assert result.field_error_of == direct.field_error_of and "energy" not in result.field_error_of
-    assert result.field_error == pytest.approx(direct.field_error, rel=1e-6)
+    assert result.field_error == pytest.approx(direct.field_error, rel=0.05)
+    # the ball's column is the matrix's, five of the six walls are iterated loosely, the last is the rest
+    assert counted.count(kind.LOOSE) == 5 and set(counted) == {None, kind.LOOSE}
 
 
-@pytest.mark.parametrize("error", [ValueError("not accepted"), MemoryError("no room")])
-def test_what_could_not_be_judged_is_said_and_the_result_stands(iterated, monkeypatch, error):
-    from simcase import _electroquasistatic_errors as errors
-    judge = errors.electrostatic_mesh_errors
+def test_what_the_budget_leaves_out_is_said(iterated, monkeypatch):
+    monkeypatch.setattr(kind, "SHARE", 0.0)
+    said = iterated(solver="amg-pcg").summary()["estimated_mesh_error_of"]
+    assert said.endswith("not judged, to save time: the charge of 'x0', 'x1', 'y0', 'y1', 'z0', 'z1'")
+    assert "not judged" not in iterated().field_error_of                       # a factor serves all
 
-    def without(found, alone):
-        if alone is not None:
-            raise error
-        return judge(found, None)
-    monkeypatch.setattr(errors, "electrostatic_mesh_errors", without)
+
+def test_a_check_without_memory_leaves_the_result(iterated, monkeypatch):
+    def full(*_args):
+        raise MemoryError("no room")
+    monkeypatch.setattr(errors, "electrostatic_mesh_errors", full)
     result = iterated()
-    said = result.summary()["estimated_mesh_error_of"]
-    assert said.startswith("the stored energy; charges and capacitances were not judged") and str(error) in said
-    monkeypatch.setattr(errors, "electrostatic_mesh_errors", lambda *_: (_ for _ in ()).throw(MemoryError("no room")))
-    result = iterated()
-    assert result.field_error_of.startswith("not estimated: MemoryError") and result.stored_energy > 0
+    assert result.field_error_of == "not estimated: MemoryError: no room" and result.stored_energy > 0
+
+
+@pytest.mark.parametrize("solver", ["direct", "amg-pcg"])
+def test_conductors_alone_from_what_a_solve_left(solver):
+    if solver == "amg-pcg":
+        pytest.importorskip("pyamg")
+    mesh = box_mesh(1.0, 1.0, 1.0, 6, 6, 6)
+    x = np.asarray(mesh.nodes)
+    held = {"low": np.flatnonzero(x[:, 2] < 1e-9), "high": np.flatnonzero(x[:, 2] > 1 - 1e-9),
+            "pin": np.flatnonzero(np.abs(x - [0.5, 0.5, 0.5]).max(axis=1) < 0.2)}
+    given, factor = {"relative_permittivity": 2.0, "solver": solver, "direct_fallback": True}, ElectrostaticFactor3D()
+    solve_electrostatics_3d(mesh, conductors={n: (ids, 1.0) for n, ids in held.items()}, shared_factor=factor, **given)
+    want = {name: np.asarray(solve_electrostatics_3d(mesh, conductors={n: (ids, float(n == name)) for n, ids in held.items()},
+                                                    **given).electric_potential) for name in held}
+
+    def check(iterations, names, used):
+        got, took = conductors_alone(factor, held, rtol=1e-10, iterations=iterations)
+        assert set(got) == names and (took > 0) == used
+        for name in names:
+            assert got[name] == pytest.approx(want[name], abs=1e-8)
+    check(1000, set(held), solver == "amg-pcg")
+    if solver == "amg-pcg":
+        check(0, set(), False)
+    capacitance_matrix_3d(mesh, conductors=UserDict((n, held[n]) for n in ("low", "pin")), ground=held["high"], shared_factor=factor, **given)
+    check(0, set(held), False)                                   # both columns of the matrix, and the rest
