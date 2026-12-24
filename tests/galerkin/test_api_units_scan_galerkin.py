@@ -3697,6 +3697,8 @@ NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["m
 ADDED = {"p2_space": ("galerkin._p2_geometry", "space"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
          "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
+         "plate_mesh_error": ("galerkin._plate_mesh_error", "mesh_error"),
+         "plate_output_error": ("galerkin._plate_mesh_error", "output_error"),
          "second_order_frame": ("galerkin._frame_second_order", "second_order"),
          "patch_elements": ("galerkin._contact_patch", "patch_elements")}
 

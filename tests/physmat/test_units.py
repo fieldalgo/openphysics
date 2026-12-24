@@ -1127,9 +1127,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CLOSE-MODES of mechanics.response_spectrum3d (SRSS of close natural frequencies) and W-FATIGUE-SIGN of
     # results.fatigue (an equivalent stress that misses a part of the range): 271 and 176 until then.
     # W-RIGID-MODES of mechanics.response_spectrum3d (rigid modes combined as unrelated): 273 and 178 until then.
-    assert len(codes) == 275
+    # W-PLATE-MESH of mechanics.plate2d (a mesh too coarse, or cells too long, for the answer): 266 and 171 until then.
+    assert len(codes) == 276
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 179
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 180
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -3111,6 +3111,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
 
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Plates: estimated in every run](../packages/simcase/mechanics_shell.md#plates-estimated-in-every-run)): - **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule missed 1 of 66 plates with mixed supports, warned about 2 of 22 good ones and advised too little for 2 of 85. The rule was changed after seeing this, and once more after new plates (1 of 55 missed, 3 of 72 counts short); the numbers above are the last rule's on further new plates, where the advised count still fell short once. 29 plates whose reference had not settled were left out.
+  - **Cause:** not documented
+  - **Next action:** "A thicker plate with free edges deserves a second look with a finer mesh."
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "the advised count still fell short once"
+- **Item** ([Plates: estimated in every run](../packages/simcase/mechanics_shell.md#plates-estimated-in-every-run)): - **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
+  - **Cause:** "the parts of the deflection from the load and from the temperature may cancel"
+  - **Next action:** "Solve such a plate again on twice the cells."
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "Of 43 laminates with a temperature change or gradient that were more than 5 % off it missed 5"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35

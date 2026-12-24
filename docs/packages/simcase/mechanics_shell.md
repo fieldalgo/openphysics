@@ -138,7 +138,38 @@ reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`gal
 
 ## Is the mesh fine enough?
 
-One mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
+### Plates: estimated in every run
+
+A plate's answer is too soft on a coarse mesh, and most of all on cells that are much longer than wide: a strip whose cells were
+14 times as long as wide came out 41 % too flexible. `mechanics.plate2d` estimates that error from the solution, without solving again, and
+warns `W-PLATE-MESH` when it is above 3 % of the deflection or the moments. The message says how far off which value is and gives a
+`mesh.subdivision_count` that is enough; finding that count solves finer meshes, only when there is something to warn about.
+Results do not change, `--strict` stops at the warning and `accept` lets it through.
+
+- **What is estimated:** the element takes the shear strain from the rotation's edge averages and the deflection as linear on a
+  triangle; what these two leave out, times the shear force and the load, is the error of the load's work. A further term is the layer
+  along free edges of a thick plate that the mesh does not resolve. For the largest deflection the check adds how far its peak lies
+  between the vertices, and for the moments what their values at the centroids lose.
+- **What it stands for:** the largest deflection, and the bending moments over the whole plate (the root of the integral of their
+  squares). It says nothing about the peak moment at a corner or under a point force, which grows with every finer mesh, or about large
+  deflections.
+- **How well it does:** on random plates that were not used to choose the rule, all 102 whose answer was more than 5 % off were warned about, and
+  none of the 160 that were within 1 %. The largest error left without a warning was 3.4 %. The advised count gave values within 2 % and no
+  further warning for all but one of 143 plates, whose deflection was 2.2 % off; in an earlier set one plate, its peak beside the thin layer of a
+  free edge, was left 3.3 % off. A thicker plate with free edges deserves a second look with a finer mesh.
+- **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule
+  missed 1 of 66 plates with mixed supports, warned about 2 of 22 good ones and advised too little for 2 of 85. The rule was changed after seeing
+  this, and once more after new plates (1 of 55 missed, 3 of 72 counts short); the numbers above are the last rule's on further new plates, where
+  the advised count still fell short once. 29 plates whose reference had not settled were left out.
+- **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a
+  temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised
+  count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
+- **Not for curved shells.** Their error comes from the flat facets and from edge layers, which the estimate does not see: of 40 curved shells
+  that were more than 5 % off it missed 27. For those use the check below.
+
+### A second grid: `results.mesh_check`
+
+For a curved shell one mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
 `"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
 **changed**. It is off by default; a curved shell that runs without it says so in the summary and the log.
 The check finds coarse grids in the cases below, but **its 5 % limit is not validated**: the gates registered for it had too few
