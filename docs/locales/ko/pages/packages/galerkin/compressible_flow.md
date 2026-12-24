@@ -113,6 +113,13 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 **`SubsonicInflow`에서 기체가 되밀 때**(모서리를 지나 밖으로 움직여 전압·전온도에 맞는 유입 속력이 없을 때) 유입 속력을
 0으로 자르고 그 모서리-단계를 `clipped_inflow_edge_stages`에 셉니다.
 
+**충격파가 `SupersonicInflow`에 닿을 때**(유입을 삼키지 못하는 덕트, 또는 충격파를 상류로 미는 배압) 고정한 상태는 더 이상 상류의
+흐름이 아닙니다. 모서리의 Riemann 문제가 충격파를 영역 밖에 두고, 유입 옆의 기체는 아음속이 됩니다. 지정 상태는 법선 Mach 1
+이상으로 들어오는데 안쪽의 재구성 상태는 그렇지 않은 모든 모서리-단계를 `shocked_inflow_edge_stages`에 세고, 실행 끝에 경고하며,
+`shocked_inflow_edges_at_end_by_tag`는 태그마다 최종 상태에서 조건을 못 지키는 모서리(각 모서리 옆 셀로)와 지정 상태가 초음속으로
+들어오는 모서리 수를 줍니다. 지정 상태가 초음속으로 지나지 않는 모서리(흐름을 따라가는 원거리 변)는 세지 않으므로, 그런 변에 닿는
+충격파는 보이지 않습니다.
+
 **초음속 기체가 닿는 `SubsonicOutflow`**는 그 압력이 안쪽 상태의 수직 충격파 압력 `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`보다
 클 때만 압력을 적용합니다. 그때 유령 상태는 영역 안을 향하는 세기 `pb/p` 충격파 뒤의 상태(Rankine–Hugoniot 관계)라서,
 모서리의 Riemann 문제가 바로 그 충격파가 되고 충격파는 제 속도로 거슬러 올라갑니다. 마하 2 통로에서 수직 충격파 압력의 1.1배이면
@@ -236,7 +243,8 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 | `wall_traction` | Pa | (K, W, 2) 기체가 벽에 주는 면적당 힘, 압력과 점성 |
 | `wall_shear_stress` | Pa | (K, W) 기체 쪽 `mu du_t/dn`, `t = (-n_y, n_x)`, `n`은 바깥 법선(아래쪽 벽이면 t = +x) |
 | `inward_heat_flux` | W/m^2 | (K, W) 벽에서 기체로 들어가는 열유속 |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages`, `velocity_inflow_backflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages`, `shocked_inflow_edge_stages`, `velocity_inflow_backflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
+| `shocked_inflow_edges_at_end_by_tag` | — | 각 `SupersonicInflow`의 {태그: (최종 상태에서 조건을 못 지키는 모서리, 초음속으로 들어오는 모서리)} |
 | `misuse_edge_stages_by_tag` | — | 같은 네 계수를 경계 태그별로, {계수 이름: {태그: 모서리-단계}}; 없는 태그는 뺌 |
 | `misuse_edge_stages_by_tag_at_times` | — | (K,) 같은 것을 처음부터 누적해 `time`의 각 시각마다(마지막 구간의 변화로 오용이 아직 계속되는지 보임) |
 

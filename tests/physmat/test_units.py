@@ -1210,9 +1210,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
     # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 274 and 179 until then.
-    assert len(codes) == 345
+    # W-INFLOW-SHOCKED of flow.compressible2d (a shock reached a supersonic inflow): 276 and 180 until then.
+    assert len(codes) == 346
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 236
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 237
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 47
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
