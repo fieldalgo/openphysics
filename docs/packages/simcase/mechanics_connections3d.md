@@ -335,6 +335,9 @@ multiplies the tetrahedra by about 6 instead of 8, the same case gives 1.42 and 
 ## Limits
 
 - No contact, separation, friction or thread. No stress stiffening: preload does not change a stiffness or a frequency.
+- Displacements are small. The run estimates how far large-deformation theory would take the deflection and warns `W-SMALL-STRAIN` above about 10 %, for
+  the tightening of the bolts and for what the loads add to the tightened body: a tight bolt can hold a thin part much straighter than linear theory says. Springs are taken as
+  linear, along fixed directions ([method and accuracy](../galerkin/large_deflection.md#links-springs-and-bolts)). Frequencies are not judged.
 - A bolt keeps its adjustment. Loosening, creep and the preload that heat adds or takes are not modelled.
 - Linear tetrahedra only.
 - Springs act along x, y and z. A link's point cannot be moved by a given amount.

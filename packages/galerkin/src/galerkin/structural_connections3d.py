@@ -275,7 +275,7 @@ def _prescribed_points(value, links):
     return held
 
 
-def _system(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, links, prescribed_points, springs,
+def connected_system(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, links, prescribed_points, springs,
             pretension_sections, bonded_interfaces, force=None, moment=None, body_force_density=None, traction=None):
     """The checked operator and the loads on its points."""
     _elasticity3d.refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density,
@@ -313,7 +313,7 @@ def solve_connected_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescr
     ``adjustment=first.pretension_sections[name].adjustment`` with the service loads. The model has no contact.
     Anything that can move without strain or spring energy is refused with ``ValueError``.
     """
-    system, loads = _system(
+    system, loads = connected_system(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, links=links, prescribed_points=prescribed_points,
         springs=springs, pretension_sections=pretension_sections, bonded_interfaces=bonded_interfaces,
@@ -343,7 +343,7 @@ def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densit
     refuse_text("mass_density", mass_density)
     refuse_text("mode_count", mode_count)
     count = positive_integer(mode_count, "mode_count")
-    system, _ = _system(
+    system, _ = connected_system(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, links=links, prescribed_points=prescribed_points,
         springs=springs, pretension_sections=None, bonded_interfaces=bonded_interfaces)
