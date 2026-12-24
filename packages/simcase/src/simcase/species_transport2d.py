@@ -791,6 +791,10 @@ def run(doc, verbose=True):
     if flow is not None:
         timings["flow"] = flow.seconds
     result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
+    from . import species_resolution
+    for note in (species_resolution.layer_note(result, path), *species_resolution.range_notes(result, path)):
+        if note is not None:
+            _note(doc, note.code, note.path, note.message)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
