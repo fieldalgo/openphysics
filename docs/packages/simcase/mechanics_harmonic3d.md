@@ -88,7 +88,7 @@ Boundaries of other shapes than a box carry the feature's name: the face of an e
 resonance, its amplitude and the spacing that shows the peak: as the warning `W-RESONANCE-SKIPPED` from 5 frequencies on, a sweep, and
 as the note `I-RESONANCE-SKIPPED` for 3 or 4 chosen ones; both at `physics.<name>.frequency`. The example of this page gets the note: at
 417 Hz, between its 100 and 500 Hz, the plate moves 0.645 mm, 17 times the largest amplitude it lists. The results do not
-change. The search takes about as long as two frequencies (`timing.wall_time.resonance_check`), so with 2 it is not made, and the log
+change. The search takes about as long as two frequencies, on a small mesh of linear tetrahedra up to seven (`timing.wall_time.resonance_check`), so with 2 it is not made, and the log
 says so. How it was judged: [a resonance between the frequencies](../galerkin/structural_harmonic3d.md#a-resonance-between-the-frequencies).
 
 [`mechanics.modes3d`](mechanics_modes3d.md) gives the natural frequencies; use `element_order: 2` there for a part that
