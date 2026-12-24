@@ -1190,9 +1190,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-NOT-STEADY of flow.compressible2d (a single study whose flow still changes at end_time): 312 and 214 until then.
     # W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS of fsi.steady2d (too few cells in the solid or the fluid): 312 and 214 until then.
     # I-FSI-BALANCED-LOAD of fsi.steady2d (loads on a solid's sides that almost cancel): 314 and 39 until then.
-    assert len(codes) == 341
+    # W-GEOMETRY-GAP (a very thin strip between two shapes of a 2D component): 341 and 238 until then.
+    assert len(codes) == 342
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 238
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 239
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
