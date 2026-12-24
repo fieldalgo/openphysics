@@ -50,6 +50,21 @@ now refused that were solved correctly before, and 5 on each are solved that wer
 problems lie at it, and rounding decides on which side. Where both answer, the largest errors are the same. Next action: none
 planned.
 
+### Solving by iteration
+
+`preconditioner="diagonal"` or `"amg"` solves a system of more than 10,000 free potentials by conjugate gradients, with the
+[acceptance test](thermal3d.md#optional-amg-preconditioner) of the steady heat solve: a correction on the recomputed residual of at most 1e-10 of the largest
+potential difference. When it is not accepted, or the free residual or the power balance refuses its result, the system is
+factorized and that decides, with the same refusals as without the argument. `"amg"` needs PyAMG (`pip install "galerkin[amg]"`). `solver_path` of
+the result says what was done. `None`, the default, factorizes at every size.
+
+On 27 problems of 17,000 to 46,000 nodes (conductivity ratios up to 1e12 in series and side by side, layers down to 1/400 of the thickness, a via, a 40:1 wire,
+conductors without a terminal) both iterations solve what the factorization solves, with potentials within 1e-10 of the voltage and currents
+within 9e-11. A conductor without a terminal in a medium 1e6 times poorer is solved by both where the factorization is refused; other such
+conductors from 1e6 on are refused by all three.
+
+### Terminal currents and power
+
 The solver sums reactions from the assembled stiffness matrix at each terminal.
 The supplied power is Σ Vₖ Iₖ, computed relative to a voltage datum per connected
 component to avoid cancellation under a common voltage shift. A terminal away
