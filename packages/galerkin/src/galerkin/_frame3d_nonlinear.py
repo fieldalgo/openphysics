@@ -1167,10 +1167,11 @@ def _state_distance(system, a, b, scale):
 
 
 class _Returns:
-    """R4 of an arc-length path: after each converged state i, the earliest earlier state j with d(i, j) ≤
+    """R4 of an arc-length path: the first converged state i that has an earlier state j with d(i, j) ≤
     DOUBLE_BACK_RADIUS ds_i, i − j ≥ DOUBLE_BACK_GAP and some state k between them with d(k, j) ≥ DOUBLE_BACK_LEAVE
-    ds_i (ds_i = ‖u_i − u_{i−1}‖, the arc length of the step that reached i). Candidates are first those with
-    |λ_i − λ_j| ‖K₀⁻¹q‖ ≤ DOUBLE_BACK_RADIUS ds_i. Found at most once per path; it uses no factorization."""
+    ds_i (ds_i = ‖u_i − u_{i−1}‖, the arc length of the step that reached i); of those j the nearest to i is named
+    (the earliest on a tie). Candidates are first those with |λ_i − λ_j| ‖K₀⁻¹q‖ ≤ DOUBLE_BACK_RADIUS ds_i. Found at
+    most once per path; it uses no factorization."""
 
     def __init__(self, scale):
         self.scale = scale
@@ -1190,19 +1191,22 @@ class _Returns:
         if not radius > 0:
             return None
         early = self.lam[:i - DOUBLE_BACK_GAP + 1]
+        best = None
         for j in np.flatnonzero(np.abs(early - c.load_factor) * self.scale <= radius):
             j = int(j)
             b = records[j]
             close = _state_distance(system, c, b, self.scale)
-            if close > radius:
+            if close > radius or (best is not None and close >= best[2]):
                 continue
             far = 0.0
             for k in range(j + 1, i):
                 far = max(far, _state_distance(system, records[k], b, self.scale))
                 if far >= DOUBLE_BACK_LEAVE * ds:
-                    self.found = (i, j, close, far, ds)
-                    return self.found
-        return None
+                    best = (i, j, close, far, ds)
+                    break
+        if best is not None:
+            self.found = best
+        return best
 
 
 def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
