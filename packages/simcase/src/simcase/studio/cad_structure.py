@@ -70,13 +70,14 @@ def reads(study, heat):
 def interface_refusal(doc, solid, bodies=None):
     """CAD_CONDITION_INTERFACE: a structural condition on a face with no exposed part. For a study listing
     ``bodies`` (cad_document_v16.md section 18.2), with the worker's contact pairs, a face with no exposed part is
-    exposed for the study when every pair it lies in is with a left-out body."""
+    covered for the study only when every pair it lies in is with a listed body: one that a left-out body covers in
+    part is exposed there, and the condition acts on that part."""
     faces = cad_mesh.faces_of_solid(solid)
     for c in _structural(doc):
         for face in c.get("faces", []):
             entry = faces.get(face)
             if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) == 0 \
-                    and not covered_only_by_left_out(solid, face, bodies):
+                    and not touches_left_out(solid, face, bodies):
                 return _refused("CAD_CONDITION_INTERFACE", f"Face {face} lies wholly in a contact between bodies; "
                                 "a structural condition needs an exposed face.", face=face, condition=c.get("id"))
     return None
@@ -306,15 +307,6 @@ def touches_left_out(solid, face, bodies):
     if solid is None or bodies is None or not has_pairs(solid):
         return False
     return _pairs_with(solid, face, bodies)[1] > 0
-
-
-def covered_only_by_left_out(solid, face, bodies):
-    """With the contact pairs, every pair ``face`` lies in is with a left-out body (section 18.2: decided by the pairs,
-    never by comparing areas)."""
-    if bodies is None or not has_pairs(solid):
-        return False
-    listed, left_out = _pairs_with(solid, face, bodies)
-    return left_out > 0 and listed == 0
 
 
 def uncounted_refusal(doc, solid, study):
