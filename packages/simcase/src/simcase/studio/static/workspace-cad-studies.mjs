@@ -597,9 +597,6 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
      p.append(' ',go);}
     accelNote.append(p);
    }
-   // section 18: while this study's form is open the model view washes out the bodies it leaves out, ticked off or not
-   // yet applied; every body ticked changes nothing
-   onLook(studyLook(doc,d));
    if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats,shapes)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
