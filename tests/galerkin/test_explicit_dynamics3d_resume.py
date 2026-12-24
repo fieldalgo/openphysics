@@ -177,6 +177,22 @@ def _global_pull(x, t):
     return np.tile([0.0, 0.0, PULL], (len(x), 1))
 
 
+def _helper():
+    return PULL
+
+
+def _helper_pull(x, t):
+    """A load that reads PULL through a helper of this module."""
+    return np.tile([0.0, 0.0, _helper()], (len(x), 1))
+
+
+class _GlobalPull:
+    """A callable object whose __call__ reads PULL."""
+
+    def __call__(self, x, t):
+        return np.tile([0.0, 0.0, PULL], (len(x), 1))
+
+
 class _Pull:
     def __init__(self, value):
         self.value = value
@@ -230,11 +246,13 @@ def test_a_file_of_a_run_that_differs_only_inside_the_mesh_or_a_load_is_refused(
         second()(_checkpoint=(path, 0.0))
 
 
-def test_a_file_is_refused_when_a_module_level_number_a_load_reads_changed(tmp_path, monkeypatch):
-    """The load reads PULL by name; the recheck of the review found 1e4 then 2e4 accepted (0.811e-4 m against
-    1.437e-4)."""
+@pytest.mark.parametrize("load", [_global_pull, _helper_pull, _GlobalPull()],
+                         ids=["read by the load", "read by a helper", "read by a callable object's __call__"])
+def test_a_file_is_refused_when_a_module_level_number_a_load_reads_changed(tmp_path, monkeypatch, load):
+    """The load reads PULL; the rechecks of the review found 1e4 then 2e4 accepted (0.811e-4 m against 1.437e-4),
+    first read by the load, then through a helper and through a callable object."""
     path = tmp_path/"resume.pkl"
-    _interrupted(_bar(pull=_global_pull), path, 30)
+    _interrupted(_bar(pull=load), path, 30)
     path.unlink()
     count = [0]
 
@@ -243,10 +261,10 @@ def test_a_file_is_refused_when_a_module_level_number_a_load_reads_changed(tmp_p
         if count[0] == 30:
             raise _Stop
     with pytest.raises(_Stop):
-        _bar(pull=_global_pull)(_checkpoint=(path, 0.0), _hook=stop)
+        _bar(pull=load)(_checkpoint=(path, 0.0), _hook=stop)
     monkeypatch.setattr(sys.modules[__name__], "PULL", 2e4)
     with pytest.raises(_explicit_resume.ResumeMismatchError, match="another engine version, machine or run"):
-        _bar(pull=_global_pull)(_checkpoint=(path, 0.0))
+        _bar(pull=load)(_checkpoint=(path, 0.0))
 
 
 def test_a_resumed_run_gives_again_the_warnings_of_its_first_part(tmp_path):
