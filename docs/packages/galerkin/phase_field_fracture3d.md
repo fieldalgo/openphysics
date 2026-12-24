@@ -249,6 +249,13 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
   locking (0.024 of the energy near the crack) at 0.92 of the intact reaction: a false alarm, since its reaction
   is below the intact one (registered, not met). Volumetric-deviatoric keeps no traction across the opened and
   slid crack here (tr ε > 0 in the open band), unlike the irregular planar mesh.
+
+  A crack that opens a little and then slides is not modelled faithfully by any split here: the partly damaged
+  tetrahedra beside the broken band keep their undegraded compressive energy, so a normal force remains across the
+  open crack, −1.08 N (pressing) with spectral on the block above opened 100 nm and slid 300 nm, 0.16 of the intact
+  block's reaction pulled 100 nm (the planar page measured 2247 N/m on a crack opened 1 µm and slid 3 µm; how much of
+  the 3D force comes from the flanks and how much from the broken band itself was not separated). A contact model on
+  a real crack face, with the crack as a boundary, is the alternative where that force matters.
 - A split does not release all shear across a crack: a block sheared purely across a through crack (6,144
   tetrahedra, two node layers at d = 1) keeps 54 % of its intact shear stiffness with the spectral split, and 2e-5
   with volumetric-deviatoric and none.
