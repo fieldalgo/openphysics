@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_mechanics_contact3d_large_sliding.py": 88.7,
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py": 94.8,
    "tests/simcase/test_studio_friction_model3d.py": 94.4,
    "tests/simcase/test_studio_run_examples.py": 203.9,
    "tests/simcase/test_units_closure.py": 343.9,
@@ -15,7 +15,7 @@
    "tests/simcase/test_studio_friction_model3d.py::test_k7_the_step_view_shows_every_row_of_a_large_sliding_path[frictional]": 8.8
   },
   "other_tests_seconds": {
-   "tests/simcase/test_mechanics_contact3d_large_sliding.py": 33.1,
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py": 39.2,
    "tests/simcase/test_studio_friction_model3d.py": 85.6,
    "tests/simcase/test_studio_run_examples.py": 159.8,
    "tests/simcase/test_units_closure.py": 344.3,
