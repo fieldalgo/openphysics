@@ -17,6 +17,7 @@ Method (a bucket search, as in the contact literature):
   surfaces, with boxes of about one cell, the candidates per box are bounded and the total is about linear.
   A graded surface, whose largest box sets the cell, puts more points in a cell; ``cell`` can then be given
   smaller (boxes then span more cells, which the search handles, at the cost of more lookups).
+- Memory: the candidates are tested ``CANDIDATES`` at a time, so their number costs time and not memory.
 
 Everything is vectorised with NumPy: no Python loop over points or boxes. The result is sorted by (box, point),
 so it does not depend on the order of the cells or on the sort's tie breaking.
@@ -27,6 +28,9 @@ from __future__ import annotations
 import numpy as np
 
 __all__ = ["boxes_of_triangles", "brute_force_pairs", "points_in_boxes"]
+
+#: candidate pairs tested at once, about 0.1 GB: one table of all of them took 7 GB for two graded balls
+CANDIDATES = 2**20
 
 
 def _checked(name, value, columns):
@@ -134,13 +138,21 @@ def points_in_boxes(points, lo, hi, *, cell=None, count=False):
     n = stop - start
     if not n.sum():
         return (empty, empty, 0) if count else (empty, empty)
-    # expand every (cell, point in that cell) candidate, then test it against its box exactly
-    which = np.repeat(np.arange(len(cells)), n)
-    rank = np.arange(int(n.sum())) - np.repeat(np.concatenate([[0], np.cumsum(n)[:-1]]), n)
-    point = order[start[which] + rank]
-    box = box_of_cell[which]
-    keep = np.all((p[point] >= lo[box]) & (p[point] <= hi[box]), axis=1)
-    box, point = box[keep], point[keep]
+    # expand every (cell, point in that cell) candidate, then test it against its box exactly; about CANDIDATES at a time,
+    # as a mesh much finer in one place puts most points into a few cells of the largest box's size
+    through = np.cumsum(n)
+    cuts = np.unique(np.searchsorted(through, np.arange(CANDIDATES, int(through[-1]), CANDIDATES), side="left") + 1)
+    boxes, found = [], []
+    for part in np.split(np.arange(len(cells)), cuts):
+        m = n[part]
+        which = np.repeat(part, m)
+        rank = np.arange(len(which)) - np.repeat(np.cumsum(m) - m, m)
+        point = order[start[which] + rank]
+        box = box_of_cell[which]
+        keep = np.all((p[point] >= lo[box]) & (p[point] <= hi[box]), axis=1)
+        boxes.append(box[keep])
+        found.append(point[keep])
+    box, point = np.concatenate(boxes), np.concatenate(found)
     # a point is in exactly one cell, and a box's cells are distinct, so no pair repeats; sort for determinism
     order2 = np.lexsort((point, box))
     out = box[order2].astype(np.int64), point[order2].astype(np.int64)

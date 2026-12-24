@@ -9,6 +9,7 @@ registration is not asserted before that registration is approved).
 """
 
 import time
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -122,6 +123,28 @@ def test_the_result_does_not_depend_on_the_input_order():
     box2, point2 = cs.points_in_boxes(points[pp], lo[pb], hi[pb])
     pairs = {(int(b), int(p)) for b, p in zip(box, point)}
     assert {(int(pb[b]), int(pp[p])) for b, p in zip(box2, point2)} == pairs
+
+
+def test_a_crowded_cell_costs_time_and_not_memory(monkeypatch):
+    # one box far larger than the others sets the cell, and every point lies in it: nine million candidates, whose one
+    # table took 0.77 GB. The pairs are those of brute force, whatever the size of a piece
+    rng = np.random.default_rng(12)
+    points = rng.uniform(0, 1e-3, (3000, 3))
+    lo, hi = _random_boxes(rng, 3000, 3e-4)
+    lo, hi = np.vstack([lo*1e-3, [[-0.5]*3]]), np.vstack([lo*1e-3 + (hi - lo), [[0.5]*3]])
+    tracemalloc.start()
+    try:
+        box, point, tested = cs.points_in_boxes(points, lo, hi, count=True)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert tested > 8_000_000 and peak < 0.25e9
+    expected = cs.brute_force_pairs(points, lo, hi)
+    assert np.sum(expected[0] < 3000) > 1000              # pairs of the small boxes
+    for size in (cs.CANDIDATES, 100_000, 10**9):
+        monkeypatch.setattr(cs, "CANDIDATES", size)
+        for got, want in zip(cs.points_in_boxes(points, lo, hi), expected):
+            np.testing.assert_array_equal(got, want)
 
 
 def _surface_case(n):
