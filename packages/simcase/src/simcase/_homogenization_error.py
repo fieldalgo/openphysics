@@ -30,6 +30,8 @@ ORDER = 1.5
 #: flat faces that lie this share of a gap away from the curve, between materials this far apart, leave the gap unresolved
 GAP_SHARE = 0.07
 GAP_CONTRAST = 10.0
+#: a part of the estimate above this is told although the other part takes it away: neither is exact enough for that
+PART = 0.10
 #: from this Poisson ratio on, the message says that the advised size may not do
 STIFF_POISSON = 0.45
 _ROUND = 1e-6
@@ -308,9 +310,10 @@ def worst_value(tensor, error, order, elastic) -> tuple:
 LEAST_EXPANSION = 0.1
 
 
-def thermal_values(result, given, curved) -> dict:
+def thermal_values(result, given, curved, own=None) -> dict:
     """``{name: share}`` for what a 3D elastic cell gives beside its stiffness, the conductivity and the free expansion of
-    ``result.conductivity`` and ``result.expansion``. ``curved``: see ``curved_features``."""
+    ``result.conductivity`` and ``result.expansion``. ``curved``: see ``curved_features``.
+    ``own``: a dict that takes the same without the part of the flat faces."""
     from galerkin.stress_recovery import recovered_cell_expansion, recovered_cell_tensor
     materials, mesh, out = result.doc.si["materials"], result.mesh, {}
     value = lambda key: {region: float(materials[m][key]) for region, m in result.region_materials.items()}
@@ -323,19 +326,23 @@ def thermal_values(result, given, curved) -> dict:
         tensor = np.asarray(conductivity.thermal_conductivity, dtype=float)
         error = tensor - recovered_cell_tensor(mesh, conductivity, thermal_conductivity=k)
         out.update(_off(tensor, error + flow, "xyz", False))
+        if own is not None:
+            own.update(_off(tensor, error, "xyz", False))
     if expansion is not None:
         alpha = given["linear_expansion_coefficient"]
         found = np.asarray(expansion.linear_expansion_coefficient, dtype=float)
         left = recovered_cell_expansion(mesh, (result.solution, expansion), linear_expansion_coefficient=alpha,
                                         **{k: given[k] for k in ("youngs_modulus", "poisson_ratio")})
-        left = left[:3] - growth
         least = LEAST_EXPANSION * max(abs(a) for a in alpha.values())
-        out.update({f"linear expansion along {'xyz'[i]}": float((found[i] - left[i]) / max(abs(left[i]), least, 1e-300)) for i in range(3)})
+        for into, true in ((out, left[:3] - growth), (own, left[:3])):
+            if into is not None:
+                into.update({f"linear expansion along {'xyz'[i]}": float((found[i] - true[i]) / max(abs(true[i]), least, 1e-300)) for i in range(3)})
     return out
 
 
 def warn(doc, result, element_size, order, given) -> None:
-    """Append ``W-CELL-MESH`` when an effective value is estimated further off than ``LIMIT``, or a gap is left unresolved.
+    """Append ``W-CELL-MESH`` when an effective value is estimated further off than ``LIMIT``, one of its two parts further than ``PART``,
+    or a gap is left unresolved.
     ``element_size`` in metres; ``order``: the tensor's component names; ``given``: see ``estimate``."""
     from physmat.units import Diagnostic
     from ._moisture_resolution import _length
@@ -343,8 +350,13 @@ def warn(doc, result, element_size, order, given) -> None:
     solution, shape, gap = estimate(result, doc.component, 1e-12, mirrored, given)
     tensor, what = np.asarray(result.tensor), "stiffness" if result.elastic else "conductivity"
     name, off = worst_value(tensor, solution + shape, order, result.elastic)
-    flat = off - _off(tensor, solution, order, result.elastic)[name]
-    thermal = thermal_values(result, given, curved_features(doc.component, 1e-12, mirrored))
+    alone = _off(tensor, solution, order, result.elastic)                      # what the linear elements do, without the flat faces
+    flat = off - alone[name]
+    thermal = thermal_values(result, given, curved_features(doc.component, 1e-12, mirrored), alone)
+    whole = {**_off(tensor, solution + shape, order, result.elastic), **thermal}
+    parts = {k: max(abs(alone[k]), abs(whole[k] - alone[k])) for k in whole}
+    most_of = max(parts, key=parts.get)
+    most = parts[most_of]
     other = max(thermal, key=lambda k: abs(thermal[k]), default=None)
     if other is not None and abs(thermal[other]) > abs(off):
         name, off, flat = other, thermal[other], 0.0
@@ -365,3 +377,9 @@ def warn(doc, result, element_size, order, given) -> None:
             f"the gap of {_length(gap)} between two curved surfaces is not resolved: the flat faces of the mesh lie "
             f"{100 * GAP_SHARE:.0f} % of it or more away from the curves, and the materials differ {GAP_CONTRAST:.0f} times or "
             f"more. The effective {what} can be off by 5 % to tens of per cent. Use a smaller element_size and compare two sizes"))
+    elif most > PART:
+        doc.diagnostics.append(Diagnostic(CODE, "mesh.element_size",
+            f"the elements are large for this cell: by estimate two errors of the {most_of}, of about {100 * most:.2g} % each, nearly cancel. "
+            f"Linear elements make it too {'high' if alone[most_of] > 0 else 'low'}, and flat faces that stand for the curved surfaces too "
+            f"{'low' if alone[most_of] > 0 else 'high'}. The estimates are not exact enough to rely on that. Try an element_size of about "
+            f"{_length(element_size * (AIM / most) ** (1 / ORDER))}, and run again"))

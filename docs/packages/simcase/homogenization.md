@@ -291,8 +291,11 @@ The slivers were added to the expansion after that (post hoc) and judged on 60 n
 | arrays unchanged | not measured | bit for bit in 3 |
 | at most 5 % of the time of runs of over 1 s | not measured | **registered, not met**: 0.4 s of runs of 2.2 and 2.4 s, 15 and 16 %; 6 % of 13 s |
 
-With different stiffnesses the same criterion is not decided: of 16 round cells 12 had a reference, and none of these was more than 10 % off. The other four, cylinders
-softer than their surroundings, were 7 to 17 % off by a rough reference and told, with the size stated as 0.3 to 0.7 of that.
+With stiffnesses 0.01 to 100 times apart an independent review judged 106 round cells (one sphere, two spheres or a cylinder) against second-order elements whose edge nodes lie on the surfaces: of 44 more than 10 %
+off 43 were told, of 38 between 5 and 10 % 36. One warning came at an error below 2 %, but only 6 cells had one. Shear stiffness was not compared.
+**The two parts can cancel**: too few elements make a cell too stiff, and the flat faces of a stiff sphere too soft. The warning therefore also comes when either part is above 10 % although both together stay
+within 3 %. Of 400 random round cells this adds 3 warnings, and of 300 with stiff spheres on few elements 20. In the 22 of them with a reference the largest error was 3 to 21 %, never within 2 %; for two small spheres the reference is rough, and one error grew from 4 to 10 % on a finer one.
+The time goes to three estimates, one each for the stiffness, the conductivity and the expansion: their averages of stress and flux are nearly half of it. Next is to average once and to look for the faces once.
 
 The references of spheres are themselves drawn with flat faces, so the true errors there are somewhat larger than judged.
 

@@ -4199,8 +4199,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "at most 5 % more solve time"
 - **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: at most 5 % of the time of runs of over 1 s; 18 cells, before: not measured; 60 round cells, after: **registered, not met**: 0.4 s of runs of 2.2 and 2.4 s, 15 and 16 %; 6 % of 13 s
-  - **Cause:** not documented
-  - **Next action:** not documented
+  - **Cause:** "three estimates, one each for the stiffness, the conductivity and the expansion"
+  - **Next action:** "Next is to average once and to look for the faces once"
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "at most 5 % of the time of runs of over 1 s"
 - **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
   - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
