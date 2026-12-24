@@ -1,0 +1,97 @@
+{
+ "openphysics": "0.3",
+ "name": "long_store_3",
+ "geometry": {
+  "version": 1,
+  "components": {
+   "store": {
+    "dimension": "3d",
+    "length_unit": "mm",
+    "domain": {
+     "xmin": 0,
+     "xmax": 160,
+     "ymin": 0,
+     "ymax": 40,
+     "zmin": 0,
+     "zmax": 40
+    },
+    "background": {
+     "material": "wax"
+    },
+    "features": []
+   }
+  }
+ },
+ "materials": {
+  "wax": {
+   "source": "illustrative values for a generic paraffin wax (not measured data): rho~850 kg/m3, cp~2.0-2.2 kJ/(kg K), L~200 kJ/kg",
+   "phase_change": {
+    "solid": {
+     "thermal_conductivity": "0.24 W/(m K)",
+     "volumetric_heat_capacity": "1.8e6 J/(m^3 K)"
+    },
+    "liquid": {
+     "thermal_conductivity": "0.15 W/(m K)",
+     "volumetric_heat_capacity": "1.7e6 J/(m^3 K)"
+    },
+    "volumetric_latent_heat": "1.7e8 J/m^3",
+    "solidus_temperature": "325 K",
+    "liquidus_temperature": "329 K"
+   }
+  }
+ },
+ "physics": {
+  "pc": {
+   "type": "thermal.phase_change3d",
+   "initial_temperature": "295 K",
+   "prescribed_temperature": {
+    "x0": {
+     "unit": "K",
+     "values": [
+      295.0,
+      343.0,
+      343.0,
+      343.0
+     ]
+    }
+   },
+   "convection": {
+    "x1": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "y0": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "y1": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "z0": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "z1": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    }
+   }
+  }
+ },
+ "study": {
+  "type": "transient",
+  "time": {
+   "unit": "s",
+   "values": [
+    0.0,
+    3600.0,
+    7200.0,
+    10800.0
+   ]
+  }
+ },
+ "mesh": {
+  "element_size": "4 mm"
+ }
+}
