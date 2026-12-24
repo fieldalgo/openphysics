@@ -15,6 +15,8 @@ DEPENDENT = 1e-10
 FAST = 0.1
 #: cells per block of ``share_above``
 BLOCK = 2 ** 16
+#: entries of the factors of a cube with n equations and r entries per row, over n^(4/3) r^(1/2): measured 5 to 6 at 9,000 to 30,000 equations
+COMPACT_FILL = 6.0
 
 
 def face_tag(value):
@@ -119,8 +121,23 @@ def check_records(value, what, kinds, hint=""):
 
 
 def factor(matrix):
-    """LU of a matrix whose symmetric real part is positive definite: diagonal pivots are safe and keep the fill low."""
-    return splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    """LU of a matrix whose symmetric real part is positive definite: diagonal pivots are safe and keep the fill low.
+
+    MemoryError with the size when it does not fit.
+    """
+    matrix = matrix.tocsc()
+    try:
+        return splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except (MemoryError, SystemError) as failure:
+        # SuperLU reports a failed allocation as "gstrf was called with invalid arguments".
+        if isinstance(failure, SystemError) and "gstrf" not in str(failure):
+            raise
+        size = matrix.shape[0]
+        # Entries of the factors of cubes (measured); a value and a 4-byte index each.
+        needed = COMPACT_FILL * size ** (4 / 3) * np.sqrt(matrix.nnz / size) * (matrix.dtype.itemsize + 4)
+        raise MemoryError(f"not enough memory to factor the {size:,} equations of this mesh: for a compact body of that size the factors take very "
+                          f"roughly {needed / 2 ** 30:.1f} GiB, for a thin or slender one less. Use fewer cells, or cut the body at its symmetry "
+                          "planes") from failure
 
 
 def extend(basis, block, capacity):
