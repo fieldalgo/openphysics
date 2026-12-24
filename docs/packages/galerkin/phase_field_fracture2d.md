@@ -329,7 +329,8 @@ may be high); staggered iterations summed over the steps:
 | Case | Triangles | Steps (solves) | Staggered iterations | Wall time | Per iteration |
 |---|---|---|---|---|---|
 | G2b, c = l/4, AT2, the default scheme | 5,120 | 200 | 368 | 21.7 s | 0.06 s |
-| the shipped document example, 7 load factors past the peak | 7,534 | 7 | 761 | 372 s | 0.49 s |
+| the shipped document example, 10 load factors past the peak | 3,280 | 10 | 498 | 34.5 s | 0.07 s |
+| the example before 2026-12-24 (1 × 2 mm plate, 7 factors) | 7,534 | 7 | 761 | 372 s | 0.49 s |
 | the example before 2026-12-23 (l = 0.06 mm, 3 factors) | 3,024 | 3 | 70 | 9.9 s | 0.14 s |
 | the edge-cracked plate at 0.9 U_c (l/a = 0.1), one step | 22,876 | 1 | 17 | 4.8 s | 0.28 s |
 | the same at 0.96 U_c, one step | 22,876 | 1 | 935 | 305 s | 0.33 s |
