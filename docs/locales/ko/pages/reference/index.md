@@ -104,6 +104,7 @@
 - [정적 하중을 받는 3D 구성 요소의 고유진동수(`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md)
 - [도는 3D 구성 요소의 진동(`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md)
 - [한 조각으로 푸는 바퀴의 고유진동수(`mechanics.cyclic_modes3d`)](../packages/simcase/mechanics_cyclic3d.md)
+- [한 조각으로 푸는 바퀴의 정적 응력(`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads)
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md)
 - [3D 구성 요소의 위상 최적화(`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md)
 - [2D 구성 요소의 위상 최적화(`mechanics.topology2d`)](../packages/simcase/mechanics_topology2d.md)
