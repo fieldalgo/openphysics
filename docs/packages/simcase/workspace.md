@@ -683,13 +683,13 @@ difference.
 | 827-9999-907 | 5.56 × 5.56 × 25.27 | 1.32 | 2,649 | x | 0.239384 | 0.260018 | 7.9 % |
 | nist_ftc_11_asme1_rb | 63 × 63 × 3 | 4.46 | 10,387 | x (in the disc's plane) | 4.08069e-6 | 4.35857e-6 | 6.4 % |
 | nist_ftc_09_asme1_rd | 190.5 × 3.04 × 279.4 | 16.91 | 36,459 | y (through the plate) | 1.95171 | 7.31399 | 73.3 % |
-| nist_ftc_10_asme1_rb | 158 × 31 × 75 | 8.88 | 127,487 | y | 0.125087 | 0.163945 | 23.7 % |
+| nist_ftc_10_asme1_rb | 158 × 31 × 75 | 8.88 | 127,487 | y | 0.125087 | 0.164010 | 23.7 % |
 | nist_ctc_01_asme1_rd | 800 × 450 × 150 | 46.50 | 144,549 | z | 0.0900153 | 0.114204 | 21.2 % |
 
 These are the differences between the two orders, not errors against an exact solution: on 827-9999-907, for one,
 the second-order value is itself 2.8 % above the reference, because its circles are meshed as polygons. Studio's first-
 order values are shown. The second-order values of the last three meshes are from CalculiX 2.21 (C3D10) on the same
-nodes. Studio now solves ftc_09 at second order, by factorization, and agrees with that value to 1e-7; the bending of
+nodes, on one thread; galerkin's iteration on ftc_10's mesh agrees to 3e-8. Studio now solves ftc_09 at second order, by factorization, and agrees with that value to 1e-7; the bending of
 ftc_10 and ctc_01 (about 630,000 and 730,000 unknowns) stops at the run's time limit of 900 s. ftc_11 is a thin disc pushed in its own plane, not a
 bending part.
 
