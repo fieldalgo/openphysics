@@ -41,7 +41,7 @@ whole = modes.wheel()                            # merged mesh of all sectors an
   (m) takes the low face to the high one, and the solid lies between them in that sense.
 - Nodes must match within 1e-9 of the wheel's diameter, and the triangles must be the same. Other meshes are refused with the
   distance found. The faces may be curved.
-- Each side may be a tuple of tags. If other exterior faces also lie exactly on the next sector, they stay open like a slit, and an
+- Each side may be a tuple of tags. If other exterior faces also touch the next sector, whether or not the meshes match there, they stay open like a slit, and an
   `OpenCutWarning` names them: usually a part of the cut was left out.
 - A sector may reach the axis. Every node on the axis must then belong to both cut faces.
 - The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D`. Linear tetrahedra lock in bending; the modes give a

@@ -465,7 +465,7 @@ def test_a_forgotten_cut_warns_and_a_named_detail_does_not(pulled, plate):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         # Held, loaded and named faces are not forgotten ones.
-        assert solve_submodel_elasticity_3d(mesh, **call, detail_faces="rest").free_faces_inside == ()
+        assert solve_submodel_elasticity_3d(mesh, **call, detail_faces="rest").free_faces_inside == ("rest",)
         solve_submodel_elasticity_3d(piece, cut_faces="x1", global_mesh=bar, global_result=result, **STEEL, prescribed_displacement={
             key: 1e8 / 200e9 * 0.3 for key in supports})
     with pytest.raises(ValueError, match="detail_faces must be exterior face tags"):
@@ -498,3 +498,26 @@ def test_a_cut_through_a_crack_names_the_crack(pulled):
     piece = shifted(box_mesh(0.5, 0.5, 0.25, 6, 6, 3), [0.2, 0.25, 0.0])
     with pytest.warns(SubmodelCutWarning, match="as at a crack or an open joint"):
         solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1", "y0", "y1"), global_mesh=cracked, global_result=result, **ELASTIC)
+
+
+def test_a_forgotten_cut_called_a_detail_stays_visible():
+    """Biaxial tension; the piece is cut on two sides, but one cut is listed as a detail. The difference stays below the usual limit of 0.3."""
+    whole = QuadraticMesh3D(box_mesh(6.0, 6.0, THICK, 4, 4, 1))
+    held = {(n, 2): 0.0 for n in range(whole.num_nodes)}
+    held.update({(int(n), 0): 0.0 for n in whole.boundary["x0"]})
+    held.update({(int(n), 1): 0.0 for n in whole.boundary["y0"]})
+    coarse = solve_elasticity_3d(whole, **ELASTIC, prescribed_displacement=held, traction={"x1": (1.0, 0.0, 0.0), "y1": (0.0, 0.45, 0.0)})
+    grid = box_mesh(3.0, 3.0, THICK, 6, 6, 1)
+    piece = QuadraticMesh3D(grid)
+    supports = symmetric(piece)
+    call = dict(global_mesh=whole, global_result=coarse, prescribed_displacement=supports, **ELASTIC)
+    with pytest.warns(SubmodelCutWarning, match="exceeds 0.25 on"):
+        wrong = solve_submodel_elasticity_3d(piece, cut_faces="x1", detail_faces="y1", **call)
+    print("difference", wrong.total.relative_traction_difference)
+    assert wrong.total.relative_traction_difference < 0.3
+    assert wrong.free_faces_inside == ("y1",) and wrong.detail_faces == ("y1",)
+    assert "Free faces inside the global body, declared as a detail that it lacks: 'y1'" in wrong.summary()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        right = solve_submodel_elasticity_3d(piece, cut_faces=("x1", "y1"), **call)
+    assert right.free_faces_inside == () and "Free faces" not in right.summary()

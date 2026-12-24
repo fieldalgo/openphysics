@@ -411,6 +411,35 @@ def test_a12_position_axis_and_numbering_do_not_matter(quadratic):
     assert error <= 1e-9 and spectrum <= 1e-9 and np.array_equal(fa.rigid_mode_count, fb.rigid_mode_count)
 
 
+@pytest.mark.parametrize("gap,warns", [(0.0, True), (1e-6, True), (0.02, False)])
+def test_an_open_part_whose_nodes_do_not_match_warns_and_a_real_slit_does_not(gap, warns):
+    """The nodes of the left-out part of one side are moved in the cut plane (``gap`` 0 and 1e-6 m), or the part is a slit 0.02 rad wide."""
+    count, levels = 6, np.linspace(0.1, 0.2, 5)
+    wheel = C.Wheel(count, levels, 3, [0.0, 0.02, 0.04])
+    mesh, nodes = wheel.sector, wheel.sector.nodes.copy()
+    r, theta = radius(mesh), np.arctan2(nodes[:, 1], nodes[:, 0])
+    tags = {tag: faces for tag, faces in mesh.tagged_faces.items() if tag not in ("low", "high")}
+    for side in ("low", "high"):
+        faces = mesh.tagged_faces[side]
+        far = r[faces].mean(axis=1) > 0.15
+        tags.update({f"{side}_in": faces[~far], f"{side}_out": faces[far]})
+    top = np.isin(np.arange(mesh.num_nodes), np.unique(tags["high_out"])) & (r > 0.15 + 1e-9)
+    if gap == 0.02:
+        turn = theta[top] - gap
+        nodes[top, 0], nodes[top, 1] = r[top] * np.cos(turn), r[top] * np.sin(turn)
+    else:
+        # Every face of that part has a moved node, so none lies exactly on its partner.
+        nodes[top, :2] *= 1 - gap / r[top, None]
+    parts = Mesh3D(nodes, mesh.tets, tagged_faces=tags)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_cyclic_modes_3d(QuadraticMesh3D(parts), **{**wheel.geometry, "cut_faces": ("low_in", "high_in")}, **UNIT,
+                              prescribed_displacement={}, harmonic_indices=[2], mode_count=1)
+    found = [str(w.message) for w in caught if w.category is OpenCutWarning]
+    assert bool(found) == warns, found
+    assert not warns or "'low_out', 'high_out'" in found[0]
+
+
 def test_an_open_part_of_the_cut_warns_and_several_tags_close_it():
     """Found by the review: with a part of the cut left out, the wheel has slits there; the solve was silent."""
     wheel = small_wheel(5, False)
