@@ -153,7 +153,7 @@ class Problem:
     def evaluate(self, x, kept=None):
         """(C, dC/dx, rho, u) for design x; ``kept`` as in ``state``."""
         rho = self.filter @ x
-        u = self.state(rho, kept)
+        u = self.state(rho) if kept is None else self.state(rho, kept)
         compliance = float(self.load @ u)
         ue = u[self.dofs]
         energy = np.einsum("ti,tij,tj->t", ue, self.k1, ue)
