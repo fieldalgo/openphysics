@@ -19,6 +19,9 @@ from galerkin.core import threads as _parallel
 from galerkin.laplace_corner import (power_panel_self_log,power_panel_shared_vertex_log,
     power_panel_separated_log,power_panel_constant_log)
 
+# Rows of a half-space matrix formed together: few, so that the work arrays stay in the processor's cache.
+ROWS=8
+
 def _offsets(g,ii,jj,image=False):
     ii,jj=np.atleast_1d(ii),np.atleast_1d(jj);ii,jj=np.broadcast_arrays(ii,jj)
     sign=np.array([1.,-1.]) if image else np.ones(2)
@@ -47,8 +50,10 @@ def _relative_displacements(g,sl):
 def _constant_halves(a,g,orders,near_pairs=True):
     """Constant-panel half-space matrices for several Gauss orders in one pass.
 
-    Each order's matrix is the single-order formula evaluated operation for operation;
-    the orders share the compensated relative displacements and the near-pair mask.
+    The orders share the compensated relative displacements and the near-pair mask. The Gauss
+    points come in mirrored pairs of equal weight, so the four points (u, t), (1-u, t), (u, 1-t),
+    (1-u, 1-t) take one logarithm: log1p(x) + log1p(y) = log1p(x + y + x y), whose argument
+    adds positive terms only and so keeps the relative precision of a small one.
     With ``near_pairs=False`` the near entries keep the far-field formula's placeholder
     (distance 1); only callers that overwrite every near entry may ask for that.
     """
@@ -59,10 +64,10 @@ def _constant_halves(a,g,orders,near_pairs=True):
     # Form compensated relative displacements before quadrature motion.
     # Binary input coordinates are retained without snapping.
     def rows(first):
-        # One fixed 128-row block for every order; blocks are independent (worker threads).
-        last=min(first+128,len(a));sl=slice(first,last)
+        # One fixed block of ROWS rows for every order; blocks are independent (worker threads).
+        last=min(first+ROWS,len(a));sl=slice(first,last)
         relative=_relative_displacements(g,sl);mask=near[sl]
-        dx,dy,term=(np.empty((last-first,len(a))) for _ in range(3))
+        dx,dy,term,joined=(np.empty((last-first,len(a))) for _ in range(4))
         blocks=[]
         for nodes,weights in rules:
             block=np.zeros((last-first,len(a)));points=(nodes+1)/2
@@ -70,17 +75,23 @@ def _constant_halves(a,g,orders,near_pairs=True):
             moved_x=[relative[:,:,0]+t*v[None,:,0] for t in points]
             moved_y=[relative[:,:,1]+t*v[None,:,1] for t in points]
             source_y=[a[:,1]+t*v[:,1] for t in points]
-            for u,wu in zip(points,weights/2):
-                scaled=4*(a[sl,1]+u*v[sl,1])[:,None];ux=u*v[sl,None,0];uy=u*v[sl,None,1]
-                for k,wt in enumerate(weights/2):
-                    np.subtract(moved_x[k],ux,out=dx);np.subtract(moved_y[k],uy,out=dy)
-                    np.multiply(dx,dx,out=dx);np.multiply(dy,dy,out=dy);np.add(dx,dy,out=dx)
-                    dx[mask]=1.
-                    np.multiply(scaled,source_y[k][None,:],out=term);np.divide(term,dx,out=term)
-                    np.log1p(term,out=term);term*=wu*wt*.5;block+=term
+            targets=[(4*(a[sl,1]+u*v[sl,1])[:,None],u*v[sl,None,0],u*v[sl,None,1]) for u in points]
+            count=len(points)
+            for i in range((count+1)//2):
+                for k in range((count+1)//2):
+                    joined.fill(0.)
+                    for m in {i,count-1-i}:
+                        scaled,ux,uy=targets[m]
+                        for n in {k,count-1-k}:
+                            np.subtract(moved_x[n],ux,out=dx);np.subtract(moved_y[n],uy,out=dy)
+                            np.multiply(dx,dx,out=dx);np.multiply(dy,dy,out=dy);np.add(dx,dy,out=dx)
+                            dx[mask]=1.
+                            np.multiply(scaled,source_y[n][None,:],out=term);np.divide(term,dx,out=term)
+                            np.multiply(joined,term,out=dx);joined+=term;joined+=dx
+                    np.log1p(joined,out=joined);joined*=weights[i]*weights[k]/8;block+=joined
             blocks.append(block)
         return sl,blocks
-    for sl,blocks in _parallel.ordered_map(rows,range(0,len(a),128)):
+    for sl,blocks in _parallel.ordered_map(rows,range(0,len(a),ROWS)):
         for value,block in zip(values,blocks):
             value[sl]=block
     if near_pairs:
