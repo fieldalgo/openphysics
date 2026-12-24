@@ -151,6 +151,7 @@ DOCUMENTS = {
     "mhd2d": lambda: examples.EXAMPLES["mhd_pump2d"],
     "mhd3d": lambda: examples.EXAMPLES["mhd_magnet_exit3d"],
     "tracing3d": lambda: copy.deepcopy(examples.EXAMPLES["tracing_electron_gap"]),
+    "elastohydrodynamic_contact": lambda: examples.EXAMPLES["ehl_roller_on_flat"],
 }
 
 

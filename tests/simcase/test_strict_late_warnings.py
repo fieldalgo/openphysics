@@ -513,7 +513,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "CreepLayerWarning": "creep in 3D: no document type",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
         "EdgeCrossingWarning": "contact between deformable bodies in explicit dynamics: no document type",
-        "ElastohydrodynamicWarning": "elastohydrodynamic lubrication: no document type",
+        "ElastohydrodynamicWarning": "the kind gives it one of its codes by its topic",
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
