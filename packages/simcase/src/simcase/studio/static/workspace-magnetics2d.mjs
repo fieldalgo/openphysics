@@ -7,6 +7,7 @@
 // machine's rotor nodes are in the rotor's frame and are drawn turned by rotor_angle (S4). The setters change
 // values only: shapes are edited in the document.
 
+import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-magnetics2d-run-v1';
 export const EDDY='em.transient_eddy2d',MACHINE='em.rotating_machine2d',STATIC='em.rotating_machine_static2d';
 export const TYPES=Object.freeze([EDDY,MACHINE,STATIC]);
@@ -89,7 +90,7 @@ export function quantity(raw,kind,what,{sign='any',unit=null}={}){
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be positive.`);
  if(sign==='nonnegative'&&v<0)fail(`${what[0].toUpperCase()+what.slice(1)} must not be negative.`);
- return {text:`${m[1]} ${u}`,si:v*units[u]};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
 }
 const plainNumber=(raw,what,{positive=false}={})=>{
  const v=typeof raw==='number'?raw:Number(String(raw??'').trim());
