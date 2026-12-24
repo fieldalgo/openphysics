@@ -60,8 +60,11 @@ Rohwer 1988). One material gives 5/6 of the sum, to the bit.
 - **How good it is:** 800 random stacks on simple supports, up to 0.2 of the span thick, against a harmonic solution of 3D elasticity:
   sandwiches with a core down to 1e-5 of the skins, unsymmetric stacks, cross-ply, honeycomb cores, angle-ply. On the 676 whose skins
   hardly bend on their own (D_own π²/(A_s L²) below 0.05, D_own the plies' stiffness about their own middles) the deflection was
-  within 3.4 % and the frequency within 3.1 %, and the buckling load of all but one of 179 symmetric ones within 5 %, that one 10 %.
+  within 3.4 % and the frequency within 3.1 %. In a second sample, of an independent review, the deflection was up to 6.9 % off.
   5/6 left deflections up to 98 % too small there.
+- **Buckling:** where the in-plane force stays below 95 % of the shear stiffness, the load of 268 random symmetric stacks was never more than 4 %
+  too low. Above that it is, in sandwiches by 29 % in the median. Skins that wrinkle in waves of a few of their thicknesses are not in the
+  theory: 13 of 421 buckled more than 10 % below its load ([simcase](../simcase/mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers)).
 - **Where first-order theory ends:** with a very soft core the skins bend each on its own and carry a part of the shear. The theory is
   then too flexible, by about the part `galerkin.kernels.layer_shear_effect` gives as `beyond`. Above 5 % solve a body
   ([3D elasticity](elasticity3d.md)). Neither does the theory know a core that is squeezed: on thick plates of unsymmetric soft plies

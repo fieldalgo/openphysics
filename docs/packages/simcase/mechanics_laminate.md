@@ -128,19 +128,26 @@ soft core takes the shear**, so 5/6 makes the panel far too stiff. A panel of 1 
 foam (70 MPa), simply supported under 1 kPa, sags by 0.192 mm; 5/6 gives 0.109 mm.
 
 Every plate and shell document with layers is checked after its solve: static, natural frequencies and buckling. Where the shear may
-matter it is solved once more with the shear stiffness that the [equilibrium of the
+matter it is solved once more, and before a warning up to three times more, with the shear stiffness that the [equilibrium of the
 layers](../galerkin/laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies) gives. If the largest deflection, a frequency or a
 load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which `shear_correction_factor` to write. Results do not change.
 
 - **Write the factor for this document only.** It belongs to these layers and, when they are not alike along x and y, to this load.
 - **"Plate theory is off by ..., solve it as a body":** the core is so soft that the skins bend each on their own. No factor
-  mends that. Solve it with [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
-- **A factor in the document is taken as meant**, 5/6 too. Then only the point above is checked. This is also how to acknowledge the
+  mends that. Solve it with [`mechanics.elasticity3d`](mechanics_elasticity3d.md), `mechanics.modes3d` or `mechanics.buckling3d`.
+- **"Plate theory gives too low a load":** the core shears so easily that the theory's buckling load comes down to the shear
+  stiffness, in waves ever shorter, where a real plate keeps longer ones and carries more, often by tens of percent. It is told when the
+  in-plane force reaches 95 % of the shear stiffness. The error is on the safe side.
+- **Not told, and not on the safe side: skins that wrinkle.** Thin skins on a soft core can buckle in waves of a few skin
+  thicknesses, which plate theory does not have. Of 421 random symmetric stacks 13 buckled so at a load more than 10 % below the theory's,
+  the worst at 0.38 of it, nearly all with a honeycomb core. Check the stress in the skins against their wrinkling stress, or solve
+  with `mechanics.buckling3d` and cells that resolve such waves.
+- **A factor in the document is taken as meant**, 5/6 too. Then only the two limits of plate theory ("off by", "too low a load") are checked. This is also how to acknowledge the
   warning in the types without `accept`.
-- **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 77 whose answer was more than 10 %
-  off were warned about and none of the 76 within 2.5 %. The named factor, written in, came within 3 % of the layers' own stiffness for 65
-  of 66; one frequency of a honeycomb panel, whose core is not alike along x and y, stayed 3.7 % too high, as the message said. The first
-  rule, an estimate without the second solve, had missed 2 of 86, both with free edges, and was changed after seeing that.
+- **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 93 whose answer was
+  more than 10 % off were warned about and none of the 61 within 2.5 %, against plate theory with the layers' own stiffness. The named
+  factor, written in, came within 3 % of that for 75 of 76; one was 3.3 % off, as its message said. The rule was changed twice after
+  samples: a first one, without the second solve, had missed 2 of 86, and a review found the loads that are too low.
 - **Not checked:** the damage path of [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md); in a ply-discount study only the undamaged shell is.
 
 ## Validation
