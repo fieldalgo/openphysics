@@ -555,7 +555,7 @@ Energy of the T1 toroid with the μ_r = 50 core and its gradient with respect to
 | n = 28 (94,080) | 26 → 6.7 s, 1,736 → 757 MiB | 164 → 35 s, 2,558 → 2,057 MiB | 101 → 19 s, 2,310 → 1,801 MiB |
 
 The results of the larger meshes changed by rounding: by at most 3.5e-11 of the largest value in the tests, and their
-derivatives by at most 2.4e-12 of the largest input-scaled one, except for a permeability ratio of 1e6 on the T1
+derivatives there by at most 2.4e-12 of the largest input-scaled one, except for a permeability ratio of 1e6 on the T1
 toroid. There the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7: the criterion registered for
 the change, 1e-10, is **registered, not met** there. That block is ill-conditioned, so neither factor reaches 1e-10.
 Against an iteratively refined solution (residuals in extended precision):
@@ -564,6 +564,11 @@ Against an iteratively refined solution (residuals in extended precision):
 |---|---|---|---|---|
 | breadth-first | 4.9e-10 | 1.4e-9 | 2.0e-9 | 8.3e-9 |
 | depth-first | 5.7e-7 | 3.2e-7 | 3.1e-7 | 1.3e-7 |
+
+The derivatives pass 1e-10 earlier. On a box of 14³ cells the gradient of a weighted sum of B changed by 3.6e-13,
+3.0e-12, 6.7e-11 and 6.2e-10 (input-scaled) at permeability ratios of 1e2, 1e3, 1e4 and 1e5. On meshes of this size
+the peak memory of a gradient can also grow a little: by 9 % for four gradients in a row on that box, by 2.5 % for the
+JAX gradient on the n = 14 toroid.
 
 ## Size limits
 
