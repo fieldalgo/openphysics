@@ -15,7 +15,7 @@ from scipy.spatial.transform import Rotation
 import cyclic_cases as C
 from galerkin import _cyclic3d, _elasticity3d, _pencil3d, buckling3d
 from galerkin._quadratic_bulk3d import QuadraticBulk
-from galerkin.cyclic_symmetry3d import (OpenCutWarning, WheelHeatLoad3D, WheelLoad3D, solve_cyclic_elasticity_3d, solve_cyclic_modes_3d,
+from galerkin.cyclic_symmetry3d import (NoLoadWarning, OpenCutWarning, WheelHeatLoad3D, WheelLoad3D, solve_cyclic_elasticity_3d, solve_cyclic_modes_3d,
                                         solve_cyclic_steady_heat_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -465,6 +465,18 @@ def test_an_open_part_of_the_cut_warns_and_several_tags_close_it():
 
 
 # ---- A13: refusals --------------------------------------------------------------------------------------------------
+
+def test_a_static_solve_without_a_load_says_so():
+    wheel = small_wheel(6, False)
+    mesh = wheel.sector
+    data = dict(cut_faces=("low", "high"), sector_count=6, rotation_axis=(0, 0, 1), position=(0, 0, 0), youngs_modulus=1.0, poisson_ratio=0.3,
+                prescribed_displacement=held_bore(mesh, 0.4))
+    with pytest.warns(NoLoadWarning, match="every displacement and stress is zero"):
+        assert not solve_cyclic_elasticity_3d(mesh, **data).displacement.any()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", NoLoadWarning)
+        solve_cyclic_elasticity_3d(mesh, body_force_density=(0.0, 0.0, 1.0), **data)
+
 
 def test_a13_refusals_name_the_cause():
     wheel = small_wheel(5, False)

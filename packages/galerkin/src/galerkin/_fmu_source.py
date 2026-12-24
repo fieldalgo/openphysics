@@ -228,8 +228,9 @@ fmi3Status fmi3SetFloat64(fmi3Instance instance, const fmi3ValueReference valueR
     for (i = 0; i < nValueReferences; i++) {
         size_t r = valueReferences[i];
         if (r < 1 || r > INPUTS) return fail(m, "fmi3SetFloat64: only inputs can be set");
-        m->u[r - 1] = values[i];
+        if (!(fabs(values[i]) <= 1e300)) return fail(m, "fmi3SetFloat64: an input is not a finite number; none was set");
     }
+    for (i = 0; i < nValueReferences; i++) m->u[valueReferences[i] - 1] = values[i];
     return fmi3OK;
 }
 
@@ -244,6 +245,8 @@ fmi3Status fmi3DoStep(fmi3Instance instance, fmi3Float64 currentCommunicationPoi
     if (earlyReturn) *earlyReturn = fmi3False;
     if (lastSuccessfulTime) *lastSuccessfulTime = m->time;
     if (m->failed || !(communicationStepSize > 0)) return fail(m, "fmi3DoStep: the step size must be positive");
+    if (!(fabs(currentCommunicationPoint - m->time) <= 1e-9 * (fabs(m->time) + communicationStepSize)))
+        return fail(m, "fmi3DoStep: the step must start at the time that the unit has reached; reset the unit to start again");
     advance(m, communicationStepSize);
     for (n = 0; n < STATES; n++) {
         if (!(fabs(m->x[n]) <= 1e300)) {
