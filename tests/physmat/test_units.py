@@ -981,10 +981,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 147 and 71 until then.
     # W-LIMIT-POINT-CONTRADICTED of the same kind (an arc-length path whose own states contradict its placed limit
     # points, L3): 148 and 72 until then.
-    assert len(codes) == 149
+    # I-PATH-CLOSED-LOOP of the same kind (a return of an arc-length path confirmed with half the step as a closed
+    # loop of the equilibrium path): 149 codes and 24 infos until then.
+    assert len(codes) == 150
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 73
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

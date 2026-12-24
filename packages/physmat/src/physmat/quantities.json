@@ -324,6 +324,7 @@
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
   "I-CHECKED-AT-RUN": {"severity": "info", "en": "A condition that depends on the mesh is checked when the document runs, not by validate.", "ko": "메시에 달린 조건은 validate가 아니라 문서를 실행할 때 확인함.", "raised_by": ["simcase.validate"]},
+  "I-PATH-CLOSED-LOOP": {"severity": "info", "en": "An arc-length path came back to an earlier state, and a rerun with half the step came back there too with the same negative-eigenvalue count: the path closes on itself, confirmed with half the step (not proved); a closed loop of the equilibrium path.", "ko": "호장법 경로가 앞 상태로 돌아왔고, 걸음을 반으로 줄인 재계산도 같은 음의 고유값 수로 그곳에 돌아옴: 경로가 스스로 닫히며 반 걸음으로 확인됨(증명은 아님). 평형 경로의 닫힌 고리.", "raised_by": ["simcase.mechanics_frame_large"]},
   "I-NODE-ON-MEMBER": {"severity": "info", "en": "A frame node lies on a member that it is not an end of: the member does not connect to it.", "ko": "골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음."},
   "I-DATUM-ASSUMED": {"severity": "info", "en": "A library datum is assumed.", "ko": "라이브러리 기준 조건을 가정함."},
   "I-DATUM-EXTRAPOLATED": {"severity": "info", "en": "A datum is extrapolated.", "ko": "기준 조건을 외삽함."},

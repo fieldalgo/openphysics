@@ -332,7 +332,8 @@ bracket), `W-FRAME-ENGINE` (any other warning of the frame engine, its text word
 on an unstable state, or one whose stability was not determined) and `W-PATH-BRANCH-UNSURE` (an arc-length step at
 the minimum arc length that fails the branch-continuity test), `W-PATH-DOUBLED-BACK` (an arc-length state that came
 back to an earlier state of its path after leaving it) and `W-LIMIT-POINT-CONTRADICTED` (an arc-length path whose own
-states contradict its placed limit points): 149 codes. Its record adds
+states contradict its placed limit points), and the info `I-PATH-CLOSED-LOOP` (a return of an arc-length path that a
+rerun with half the step confirms as a closed loop): 150 codes. Its record adds
 `negative_eigenvalue_count` (unit `1`, a result; −1 where not determined).
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
