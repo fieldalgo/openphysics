@@ -382,7 +382,7 @@ def test_the_result_saves_like_thermal_steady3d(tmp_path):
 
 def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_reports_it():
     """The three layers at 0.8 mm: the 0.5 mm core gets about 1 element through it. The run's diagnostics
-    are the reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry."""
+    are the reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry, then what the solve says of it."""
     data = layered()
     steady = copy.deepcopy(data)
     steady["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}}
@@ -395,7 +395,8 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
         "to add elements through it"]
     read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
     got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
-    assert got == read + thin
+    assert got[:-1] == read + thin
+    assert got[-1][0] == "W-SOURCE-RESOLUTION" and "in region 'core'" in got[-1][2]     # the core's heat, 5 % of the span off
 
 
 # ----------------------------------------------------------------------------- balance-check refusals
