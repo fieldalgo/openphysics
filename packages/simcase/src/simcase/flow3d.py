@@ -47,7 +47,7 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, wall_leaks
+from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, velocity_jump_note, wall_leaks
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -840,6 +840,11 @@ def _finish(doc, mesh, route, built, t0, verbose):
                              {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of, memory,
                              boundary_values(quadratic, document_velocities(doc, tag_of))[2])
     result.flag_prescribed_flow()
+    named = {tag: name for name, tag in tag_of.items()}
+    note = velocity_jump_note({named[t]: {named[u]: n for u, n in others.items()} for t, others in taken.items()},
+                              _entry(doc)[1]["prescribed_velocity"], f"{_entry(doc)[2]}.prescribed_velocity")
+    if note is not None and note not in list(doc.diagnostics):
+        doc.diagnostics.append(note)
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
