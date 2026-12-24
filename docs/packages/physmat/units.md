@@ -296,7 +296,7 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
 `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), `E-LOOP-DIVERGED` of multiphysics
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
-`I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
+`I-THIN-LAYER`, `I-MESH-GRADING-CAPPED` and `I-MESH-CONDUCTOR-EDGES` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `W-STEP-ERROR-ESTIMATE`, `W-LAYER-UNRESOLVED`, `W-STOICHIOMETRY-SIGN`, `W-REACTION-NO-SPECIES`, `W-REACTION-CONCENTRATION-INDEPENDENT`, `W-ELECTRONS-MISMATCH` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
@@ -304,7 +304,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW` and `W-PRESSURE-UNCERTAIN` of the flow documents,
 `W-CRACK-GRID` and `W-CRACK-FACES-OVERLAP` of the edge crack of `mechanics.elasticity2d`,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` of `thermal.transient2d` and `thermal.transient3d` (the second also of `results.fatigue`), `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` of `thermal.steady2d` and `thermal.steady3d`, `W-INFLOW-NO-INLET` of
-`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `em.cavity3d` and the 3D acoustic documents, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d` and `em.tm0_axisymmetric`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
+`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `em.cavity3d` and the 3D acoustic documents, `W-EDGE-ORDER` of `em.driven3d`, `W-MOVING-AXIAL-FIELD` of `em.moving_conductor3d`, `W-PORT-NEAR` of `em.driven3d` and `em.tm0_axisymmetric`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`, `W-ABSORPTION-PLANE-WAVE` and `W-BAND-RESOLUTION` of `acoustics.pressure3d` and
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,

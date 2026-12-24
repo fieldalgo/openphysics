@@ -297,8 +297,9 @@ EXAMPLES.update(piezo_thickness_resonator=PIEZO_THICKNESS_RESONATOR,
 from .em_magnetic3d_examples import EDDY_CURRENT_COAXIAL_LINE, MAGNETOSTATICS_IRON_ROD_IN_SOLENOID
 EXAMPLES.update(magnetostatics_iron_rod_in_solenoid=MAGNETOSTATICS_IRON_ROD_IN_SOLENOID,
                 eddy_current_coaxial_line=EDDY_CURRENT_COAXIAL_LINE)
-from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB
-EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB)
+from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB, EM_DRIVEN3D_INDUCTIVE_WINDOW
+EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB,
+                em_driven3d_inductive_window=EM_DRIVEN3D_INDUCTIVE_WINDOW)
 from .mechanics_shell_examples import (PLATE_ANGLE_PLY_CLAMPED, PLATE_LAMINATE_RESERVE, PLATE_MINDLIN_SQUARE,
                                        SHELL_CROSS_PLY_PANEL, SHELL_LAMINATE_CYLINDER, SHELL_PLY_DISCOUNT_PANEL,
                                        SHELL_SCORDELIS_LO_ROOF)
