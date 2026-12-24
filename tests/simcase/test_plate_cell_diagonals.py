@@ -15,9 +15,9 @@ from galerkin.laminated_plate import OrthotropicPly, solve_laminated_plate
 from galerkin.mesh import Mesh, parametric_shell_mesh, rectangle_mesh
 from galerkin.mindlin_plate import solve_mindlin_plate
 from simcase import Document, DocumentError, run
-from tests._support.plate_shell_cases import full
-from tests._support.plate_shell_references import isotropic_plate, pressed_plate, ritz_square
-from tests.simcase.test_mechanics_shell import POINTS_U, POINTS_W, S2_U, S2_W
+from plate_shell_cases import full
+from plate_shell_references import isotropic_plate, pressed_plate, ritz_square
+from test_mechanics_shell import POINTS_U, POINTS_W, S2_U, S2_W
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 GRIDS = ("one_direction", "alternating")
