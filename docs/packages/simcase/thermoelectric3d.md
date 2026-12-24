@@ -202,6 +202,32 @@ leg on the extrude route, one thread:
 Property tables, contacts and compact shapes were not measured; a shape closer to a cube than this slender leg can need
 more memory for the same mesh. A transient solves such a system several times per interval.
 
+## No steady state
+
+Where the heat of the current grows with the temperature (a resistivity that rises under a given current, or falls under a voltage; a
+thermal conductivity that falls), the steady states end at some current or voltage. Linear elements lose the temperature rise between
+their nodes, so their own end lies higher: a leg whose resistivity rises as e^(βθ) was answered up to 1.40 times its largest current
+with 2 elements along it, 1.10 times with 3, 1.05 with 4 and 1.01 with 8, without a word.
+
+**`W-THERMAL-RUNAWAY`** at `physics.<name>.inward_current`, or `prescribed_electric_potential`, now says so after a steady solve when the
+end on the document's own mesh is near compared with the share of the rise that one element hides. It does not decide whether a steady
+state exists: halve the elements along the current and see whether the solve still answers. The result is returned as it is, and
+`accept` acknowledges the warning. Transients are not checked.
+
+The gates were registered before the code (2026-12-24), for random legs: a constant, rising or falling σ(T) and k(T), S of either sign or
+0, some with a copper plate or one insulated end, 2 to 12 elements along the leg, a given current or voltage. Their largest drive is that
+of 32 elements. The constant of the rule was chosen on 231 legs and judged on 316 others.
+
+| Gate | Measured |
+|---|---|
+| At most 5 % of the answers beyond the largest drive give no warning | 0 of 20: met |
+| At most 5 % of the answers at 0.9 of it or less warn | 8 of 42: **registered, not met**; in 6 of the 8 the highest rise was 10 to 23 % off |
+| Stored fields unchanged | one leg, bit for bit: met |
+| No shipped example warns | met |
+| At most 25 % more time | 33 to 60 % where the check runs, under 5 % elsewhere: **registered, not met** |
+
+Between 0.9 and 1 of the largest drive, which was not judged, 19 of 59 warned.
+
 ## Refusals
 
 By name, with a code and a path. Before meshing: no fixed potential; a potential and a current on one face; a resistor
@@ -256,6 +282,7 @@ late, and the two contact conductances swapped.
 - One resistor, one current history shape (steps), constant heat capacity, no volumetric heat source, no radiation.
 - A contact covers a whole interface, has constant conductances and no Seebeck coefficient of its own.
 - The properties are isotropic and depend on temperature only.
+- A coarse mesh can answer a current that has no steady state; `W-THERMAL-RUNAWAY` [tells of it](#no-steady-state).
 - A converged state is one solution. Near the largest current a second, hotter one can exist; `initial_temperature`
   decides which is found.
 - physmat has no thermoelectric material values. Give your own with their source.
