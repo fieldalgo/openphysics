@@ -77,7 +77,14 @@ of nodes below zero.
 - **Newton:** full Newton with the analytic Jacobian of every term, `splu` on the free unknowns and an Armijo line
   search. Each species has its own residual scale, `max(|J| |c| + |G(0)|)` over its rows, fixed for the iteration.
   The solve stops when every species' scaled residual is at most 1e-10, and raises `SpeciesTransportConvergenceError`
-  with the history after 50 iterations. Because each species is divided by its own scale, a change of concentration
+  with the history after 50 iterations. **A steady solve must also balance** (since 2026-12-24): the residuals of a species' free rows,
+  summed without their signs, may be at most `STEADY_UNBALANCED` (1e-5) of the largest of its inflow, production and source, or what rounding does to
+  them; otherwise further Newton steps are taken, until `BALANCE_PATIENCE` (8) in a row have not halved it (4 was the most that any of 2,570
+  strips needed; ended at the first, solves that start far off were refused). The rows of a very flat element are so large that they alone set the scale: on
+  a strip 2e-4 wide whose first column is 5e-10 long, the start itself met 1e-10 and came back with an inflow of 1e-13 where the reaction
+  consumed 4.5e-4. On 2,000 random strips, 70 % of them with an element 1e-9 to 1e-4 long, the returned inflow and production are within 7e-6 of
+  the same system solved on, and none is refused (registered: 1e-4); before, 118 were off by more than 1e-4, 11 by more than 5 % and 4 were
+  refused. 842 documents on meshes made by simcase keep their bits, in the same time. Because each species is divided by its own scale, a change of concentration
   unit gives the same iterates (tested to 3e-16 for a factor 1e6). A steady solve starts from each species at the mean
   of its prescribed values, otherwise its bulk value, otherwise, for a species that constant fluxes reach, at the
   diffusion level q l / D (l the square root of the area). A species fed only by a source or by the volume reactions
@@ -260,7 +267,8 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   any of its species (closed A ⇌ B: A + B). Either is a `ValueError` naming the species. After the solve, a species
   whose balance closure exceeds `STEADY_CLOSURE_LIMIT` (1e-2; a converged closure is the sum of the residual rows, 1.2e-6 on a 405-node strip) of the largest balance term is refused
   (`SpeciesTransportConvergenceError`). The comparison uses the largest production, source or diffusive inflow of any
-  species (not the advective terms, which grow with a drifted level), but at least D c of the data. Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
+  species (not the advective terms, which grow with a drifted level), but at least what rounding does to the rows for concentrations up to those of the
+  data (until 2026-12-24 a hundredth of D c, far above any flow of a thin strip). Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
   2026-12-23). A transient solve is not affected: its initial state sets the levels.
 - **Tags that share edges.** Two tags on the same mesh edges (a side and a selection that lies on it) may not both
   give one species a condition, nor both carry surface reactions (`ValueError`). Advective inflows and the inflow
