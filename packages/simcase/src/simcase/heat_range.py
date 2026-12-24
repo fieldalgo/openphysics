@@ -32,12 +32,14 @@ def _limits(p, temperature):
 
 
 def diffusivities(materials, material_of, mesh):
-    """(E,) k / (rho c) of each element, m^2/s; a temperature table by its smallest k (which asks for the longest step)."""
+    """(E,) k / (rho c) of each element, m^2/s; a temperature table, or a k that depends on the direction,
+    by its smallest k (which asks for the longest step)."""
+    from .source_resolution import smallest
     from .thermal_conductivity_table import is_table, table_arrays
 
     def of(record):
         k = record["thermal_conductivity"]
-        return (float(np.min(table_arrays(k)[1])) if is_table(k) else float(k)) / float(record["volumetric_heat_capacity"])
+        return (float(np.min(table_arrays(k)[1])) if is_table(k) else smallest(k)) / float(record["volumetric_heat_capacity"])
     by_region = np.array([of(materials[material_of[name]]) if name in material_of else np.nan for name in mesh.region_names])
     return by_region[np.asarray(mesh.regions, dtype=int)]
 
