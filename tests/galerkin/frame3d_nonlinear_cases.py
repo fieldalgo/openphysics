@@ -181,3 +181,52 @@ def right_angle_frame(per_member, leg=240.0):
     members = [Member(k, k + 1, section=sec, youngs_modulus=e, shear_modulus=g, orientation=(0.0, 0.0, 1.0))
                for k in range(2 * n)]
     return nodes, members, {0: "clamped"}, dict(force={2 * n: (0.0, -1.0, 0.0)}), 2 * n
+
+
+# ------------------------------------------------------------------------------------------- a space grid (sparse tangents)
+
+def space_grid(bays, storeys, parts=4, load=1.0e6, lateral=1e-3):
+    """A space frame of ``bays`` × ``bays`` bays (4 m along x, 4.6 m along y) and ``storeys`` storeys of 3.5 m: steel
+    columns and beams of a 200 × 300 mm rectangle (E = 210 GPa, ν = 0.3), each member split in ``parts`` elements,
+    clamped at the ground, a dead load of ``load`` N down at every top node with ``lateral`` of it along x. Returns
+    the model and the free-unknown count."""
+    from galerkin.frame3d import rectangle_section
+    e, nu = 2.1e11, 0.3
+    sec = rectangle_section(width=0.2, height=0.3, poisson_ratio=nu)
+    g = e / (2.0 * (1.0 + nu))
+    grid = {}
+    nodes = []
+    for k in range(storeys + 1):
+        for i in range(bays + 1):
+            for j in range(bays + 1):
+                grid[i, j, k] = len(nodes)
+                nodes.append((4.0 * i, 4.6 * j, 3.5 * k))
+    members = []
+
+    def member(a, b, orientation):
+        start = grid[a]
+        xa, xb = np.array(nodes[grid[a]]), np.array(nodes[grid[b]])
+        for p in range(1, parts + 1):
+            if p < parts:
+                end = len(nodes)
+                nodes.append(tuple(xa + (xb - xa) * p / parts))
+            else:
+                end = grid[b]
+            members.append(Member(start, end, section=sec, youngs_modulus=e, shear_modulus=g,
+                                  orientation=orientation))
+            start = end
+
+    for k in range(storeys + 1):
+        for i in range(bays + 1):
+            for j in range(bays + 1):
+                if k < storeys:
+                    member((i, j, k), (i, j, k + 1), (1.0, 0.0, 0.0))
+                if k > 0 and i < bays:
+                    member((i, j, k), (i + 1, j, k), (0.0, 0.0, 1.0))
+                if k > 0 and j < bays:
+                    member((i, j, k), (i, j + 1, k), (0.0, 0.0, 1.0))
+    ground = [grid[i, j, 0] for i in range(bays + 1) for j in range(bays + 1)]
+    top = [grid[i, j, storeys] for i in range(bays + 1) for j in range(bays + 1)]
+    held = {a: "clamped" for a in ground}
+    force = {a: (lateral * load, 0.0, -load) for a in top}
+    return np.array(nodes), members, held, dict(force=force), 6 * (len(nodes) - len(ground))
