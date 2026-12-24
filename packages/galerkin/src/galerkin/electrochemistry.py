@@ -1928,8 +1928,10 @@ def _estimate_words(estimates, t, is_first):
              f"{100 * STEP_ERROR_THRESHOLD:g} %): the step does not resolve the current")
     if is_first:
         words += ("; a first step after a jump (a potential or concentration step at the start) is always wrong by "
-                  "about this much, and later steps carry the error until it decays: grade the times (a small first "
-                  "step, then growing steps) and do not read the first steps' currents")
+                  "about this much, and later steps carry the error until it decays: grade the times, steps growing "
+                  "by at most a factor of 1.2 (on a limiting-current cell a factor of 2 left about 13 % and 1.2 about "
+                  "3 %), and do not read the first steps' currents; the cells at the electrode must be smaller than "
+                  "sqrt(D dt) of the first step, so the first step is no shorter than h^2/D for cells of size h")
     else:
         words += "; take smaller steps here, and later steps carry the error until it decays"
     warnings.warn(words, StepErrorEstimateWarning, stacklevel=3)
