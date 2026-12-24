@@ -107,8 +107,14 @@ iterations per free node were measured, and 2890 in one step of a 400-cell ice s
 its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
 (a ValueError) with `time_index`, `time`, `history` and `reason`. A step can meet the residual target with the
 residual's sum still outside the balance tolerance, for example one that starts at a near-steady state. Such a step
-iterates on. If its residual reaches the rounding floor while the balance still fails, it is refused with a reason of
-its own that names the balance. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
+iterates on. If its residual reaches the rounding floor while the balance still fails, the step first shifts every
+free node by one temperature, found by a secant, so that the sum balances, and keeps the shift only if the rows still
+round at their floor; otherwise it is refused with a reason of its own that names the balance. The shift is for a
+body near its ambient with a small h L/k: its rows round at eps k |T - T_s| per edge (the Kirchhoff variable counts
+from the solidus), above a uniform error's part of each row, while the edge terms cancel exactly in the sum. Bodies
+of steel, copper (5 mm) and silicon (0.5 mm) far below their melting range, cooled for 60 time constants, were
+refused after some 47 to 60 before it, in the one-material and the region solves (shifts of 2e-12 to 4e-9 K); with
+it they and two bodies over 200 time constants run through. Other bodies and meshes are not covered by these cases. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
 1e-4 W/m³ with steps of 1 s. They are now solved to 1e-7 W/m³, with a temperature rise within 1.2e-6 of the rise at
 1 W/m³ per source. Smaller sources can still be refused. Conduction and convection are computed from temperature
 differences, so a body at one temperature with nothing applied does not drift; before, its rounding left heat rates

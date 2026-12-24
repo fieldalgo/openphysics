@@ -558,6 +558,28 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             level = float((abs_Hc @ (np.abs(T) + abs(float(T0[0])) + abs(law.Ts) + abs(law.Tl)) + np.abs(B)).sum())
         return _balance_kept(imbalance, bound, rounding(scale[0], H, H_old, dt).sum(), level, BALANCE_TOLERANCE)
 
+    def level_out(H, H_old, dt, R, scale, storage, conv):
+        """The step's state shifted by one temperature on every free node so that its summed imbalance vanishes, or
+        None. At its ambient a body with a small h L/k keeps a uniform error that its rows cannot see: they round at
+        eps k |T - T_s| per edge (the Kirchhoff variable counts from the solidus), above the error's own part of each
+        row, while the edge terms cancel exactly in the sum. The shift is found by a secant through a probe of 1e-6
+        K and is kept only if the shifted rows still round at their floor (``at_floor``, at most FLOOR_TARGET): it
+        is then a solution of the rows as good as before, whose sum now balances."""
+        imbalance, _ = balance(R, scale, storage, conv)
+        _, dT = law.temperature(H)
+        unit = np.zeros(n)
+        unit[free] = 1.0 / dT[free]                    # the enthalpy of 1 K
+        probe = 1e-6
+        R1, scale1, storage1, conv1, *_ = residual(H + probe * unit, H_old, dt)
+        moved, _ = balance(R1, scale1, storage1, conv1)
+        if not np.isfinite(moved) or moved == imbalance:
+            return None
+        shifted = H - imbalance * probe / (moved - imbalance) * unit
+        R2, scale2, storage2, conv2, *_ = residual(shifted, H_old, dt)
+        if not (normalized(R2, scale2) <= FLOOR_TARGET and at_floor(R2, scale2)):
+            return None
+        return shifted, R2, scale2, storage2, conv2
+
     def balanced(R, scale, storage, conv, H, H_old, dt):
         imbalance, bound = balance(R, scale, storage, conv)
         return kept(imbalance, bound, scale, H, H_old, dt)
@@ -607,7 +629,12 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             if not accepted:
                 if rounding_stop(norms, RESIDUAL_TARGET, r <= FLOOR_TARGET and at_floor(R, scale), last=True) is not None:
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
-                        unbalanced(i, R, scale, storage, conv, r, norms)
+                        levelled = level_out(H, H_old, dt, R, scale, storage, conv)
+                        if levelled is not None:
+                            H, R, scale, storage, conv = levelled
+                            r = normalized(R, scale)
+                        if not balanced(R, scale, storage, conv, H, H_old, dt):
+                            unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = RELAXATION_STEPS    # globalize: a few relaxation steps, then Newton again
                 iterations -= 1

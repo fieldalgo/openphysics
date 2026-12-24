@@ -639,6 +639,30 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
             level = float((abs_Hc @ (np.abs(T) + abs(T_common) + reference) + np.abs(B)).sum())
         return balance_kept(imbalance, bound, rounding(scale[0], H, H_old, dt).sum(), level, balance_tolerance)
 
+    def level_out(H, H_old, T_old, dt, R, scale, storage, conv):
+        """The step's state shifted by one temperature on every free node so that its summed imbalance vanishes, or
+        None: the one-material solve's ``level_out`` (galerkin.phase_change), kept only if the shifted rows still
+        round at their floor."""
+        imbalance, _ = balance(R, scale, storage, conv)
+        _, dT = node.temperature(H)
+        unit = np.zeros(n)
+        unit[free] = 1.0 / dT[free]                    # the enthalpy of 1 K
+        probe = 1e-6
+        trial = H + probe * unit
+        if not admissible(node.temperature(trial)[0]):
+            return None
+        R1, scale1, storage1, conv1, *_ = residual(trial, H_old, T_old, dt)
+        moved, _ = balance(R1, scale1, storage1, conv1)
+        if not np.isfinite(moved) or moved == imbalance:
+            return None
+        shifted = H - imbalance * probe / (moved - imbalance) * unit
+        if not admissible(node.temperature(shifted)[0]):
+            return None
+        R2, scale2, storage2, conv2, *_ = residual(shifted, H_old, T_old, dt)
+        if not (normalized(R2, scale2) <= FLOOR and at_floor(R2, scale2)):
+            return None
+        return shifted, R2, scale2, storage2, conv2
+
     def balanced(R, scale, storage, conv, H, H_old, dt):
         imbalance, bound = balance(R, scale, storage, conv)
         return kept(imbalance, bound, scale, H, H_old, dt)
@@ -699,7 +723,12 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
             if not accepted:
                 if rounding_stop(norms, TARGET, r <= FLOOR and at_floor(R, scale), last=True) is not None:
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
-                        unbalanced(i, R, scale, storage, conv, r, norms)
+                        levelled = level_out(H, H_old, T_old, dt, R, scale, storage, conv)
+                        if levelled is not None:
+                            H, R, scale, storage, conv = levelled
+                            r = normalized(R, scale)
+                        if not balanced(R, scale, storage, conv, H, H_old, dt):
+                            unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = relaxation_steps
                 iterations -= 1
