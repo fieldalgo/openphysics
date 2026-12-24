@@ -363,6 +363,19 @@ To enable the native worker, check out SolidCraft v0.55.0 at `021f71592a29056834
 
 Under **Volume mesh**, enter the target element size in millimetres and choose **Generate tetrahedra**. The mesh fills every body of the model, curved faces and faces with holes included (version 6 and later; the first version of this panel took one body whose faces were all planar, each bounded by one loop, and refused any other model with `CAD_MESH_UNSUPPORTED` and the reason `bodies`, `curved` or `inner_loop`). An unresolved condition is refused first (`CAD_UNRESOLVED`). A steady heat run refuses in the same order, and only then asks for a fixed temperature (`CAD_HEAT_ANCHOR`). The refusal leaves the model editable and savable. A face without a reference, such as a cap merged by a join, is meshed and solved as an insulated face under an internal tag that is never shown as a face name or saved. Click its boundary triangles to inspect the same named face and fixed temperature. **Show CAD solid** returns to the original view. After editing geometry, generate the mesh again. The server keeps its four most recently used CAD meshes. Geometry, boundary names, size and kernel or adapter versions determine reuse. Temperature edits can reuse the geometry. The target size and generated mesh belong to the current session view.
 
+### The size chosen from the part
+
+A new part's size field starts at 2 mm. When the first body arrives (an import, the first extrude, or a saved
+document opened without a run), Studio sets the field to the diagonal of the box around the bodies / 20, to three
+significant digits, in millimetres whatever the document's length unit, and says so beside the field, for example
+"46.5 mm, chosen from the part's size (diagonal / 20); type your own to change it". The note goes once a value is typed.
+A size typed before the first body, the size of a document's latest run when the document is opened (even 2 mm), and
+bodies that arrive later leave the field as it is. Undoing back to no body lets the next first body choose again
+while the field still holds the chosen value. The mesh form, **Count tetrahedra** and a study's run all read this one
+field. Diagonal / 20 is a start, not a judgement of the part: a small part gets a finer mesh than 2 mm, and a large
+thin plate gets a size larger than its thickness, which a bending result needs smaller; the count and the refusals say
+when a size does not fit.
+
 `POST /api/model3d/cad/mesh` takes `doc` and `h_mm`. The reply includes signed-volume statistics, the summed mesh area and CAD area of each boundary, and a `volume_mesh`. Its base64 little-endian arrays store absolute `nodes_m` (float64 XYZ in metres), zero-based `tetrahedra` (uint32 quadruples), `regions` (uint32 indices into `region_names`), and outward `boundary_faces` (uint32 triples keyed by CAD face name). Every exterior triangle must belong to exactly one face. Each tetrahedron must have positive volume. Total volume and the area of each named boundary must agree with the CAD kernel within relative tolerance 10⁻⁶.
 
 ### Sketches and sketch planes
