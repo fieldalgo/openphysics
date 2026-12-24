@@ -110,6 +110,7 @@ def test_the_frozen_table_equals_its_generator():
                               "mhd_duct2d": ["flow.mhd_duct2d"], "mhd2d": ["flow.mhd2d"],
                               "mhd3d": ["flow.mhd3d"],
                               "tracing3d": ["em.charged_particles3d", "em.rays3d", "flow.particles3d"],
+                              "elastohydrodynamic_contact": ["mechanics.elastohydrodynamic_contact"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d",
                                                         "mechanics.finite_strain_plasticity3d",
                                                         "mechanics.hyperelasticity3d", "mechanics.plasticity3d"],

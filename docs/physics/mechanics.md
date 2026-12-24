@@ -143,6 +143,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - Fluid–structure interaction as a document, 2D steady and transient: [fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
 - Liquid metal in a magnetic field as a document: [liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - Liquid metal through the end of a magnet in 3D, as a document: [3D liquid-metal duct (`flow.mhd3d`)](../packages/simcase/mhd3d.md)
+- The oil film of a ball or roller contact as a document: [lubricated contact documents (`mechanics.elastohydrodynamic_contact`)](../packages/simcase/elastohydrodynamic_contact.md)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
 - [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md); as a document: [3D particle and ray tracing documents (`flow.particles3d`)](../packages/simcase/tracing3d.md)
 - [Two-dimensional plane-strain piezoelectricity](../packages/galerkin/piezoelectric.md)
