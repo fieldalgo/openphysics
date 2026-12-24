@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``W-MATERIAL-PAIR``: properties that no real material has together (docs/packages/simcase/document_format.md)."""
+"""``W-MATERIAL-PAIR``: properties that no ordinary uniform material has together (docs/packages/simcase/document_format.md)."""
 
 import copy
 import json
@@ -48,7 +48,7 @@ def test_a_steel_with_a_wrong_unit_is_told_with_the_value_that_mends_it(key, sli
 
 def test_the_message_gives_the_speed_and_both_ways_to_mend_it():
     d, = found(bar(mass_density="7.8 kg/m^3"))
-    assert "is 160100 m/s; real materials have 5 to 25000 m/s." in d.message
+    assert "is 160100 m/s; ordinary uniform materials have 5 to 25000 m/s." in d.message
     assert "Is mass_density 7800 kg/m^3 or youngs_modulus 2e+08 Pa meant?" in d.message
 
 
@@ -152,6 +152,20 @@ def test_the_thermal_combinations_are_left_out_of_a_cryogenic_document():
     assert mp.broken(r) and not mp.broken(r, thermal=False)
     steel_at_4_kelvin = record(s=2e6, k=0.28)
     assert mp.broken(steel_at_4_kelvin) and not mp.broken(steel_at_4_kelvin, thermal=False)
+
+
+def test_cold_vapour_is_no_slip():
+    helium_at_5_kelvin = record(G=11.7, nu=1.4e-6)
+    assert mp.broken(helium_at_5_kelvin) and not mp.broken(helium_at_5_kelvin, thermal=False)
+    assert mp.broken(record(G=998, nu=1e-6), thermal=False)                      # a liquid is judged in the cold too
+
+
+def test_the_message_allows_for_a_material_that_stands_for_several():
+    """A winding taken as one material conducts current along the wires and little heat across them: right, and outside the band."""
+    winding = record(s=3e7, k=0.8)
+    text = mp._message(winding, mp.broken(winding), [])
+    assert "ordinary uniform materials have 5e-07 to 0.002 V^2/K" in text
+    assert "can be right for a homogenized winding, a filled polymer, a foam, a plasma" in text and '"accept"' in text
 
 
 def test_a_cold_temperature_in_the_document_switches_them_off():
