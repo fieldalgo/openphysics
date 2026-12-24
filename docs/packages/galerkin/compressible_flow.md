@@ -573,6 +573,10 @@ amendment 4 holds: a relaxed pressure outlet is the next registration (before an
   Couette flow is within 0.23 % (two tests). How fast a ripple decays on thin cells against its exact rate is
   not measured.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
+- A restart is a slightly different scheme. The limiter's reference scales are the largest density and pressure of
+  the initial state and of the inflow conditions, so a run started from a saved state rebuilds them from that
+  state: from a converged 10° wedge at M 2, 2,000 explicit steps moved the answer by 1.1e-2 of its scales (5.1e-12
+  with the first run's scales held; measured with a study patch, not an option of the solver).
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).
 - No low-Mach correction: the scheme's pressure error grows as the Mach number falls. A run whose final state has
