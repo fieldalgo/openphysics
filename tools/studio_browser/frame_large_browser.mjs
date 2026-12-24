@@ -45,6 +45,7 @@ function grid(nx, ny, levels, kind, parts) {
 
 async function openPage(browser) {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  page.on('dialog', d => d.accept());   // another document may take the place of an edited one
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
