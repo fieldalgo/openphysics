@@ -199,4 +199,4 @@ def record_body(result, asked=None, record_bytes=RECORD_BYTES) -> dict:
                    **{k: b64(a[k][kept], "f4") for k in TRIANGLE}},
         "units": {k: summary["field_units"].get(k) for k in (*TRIANGLE, "displacement", "support_force", "support_moment")},
         "laminate_axis": None if axis is None else b64(axis, "f8"),
-        "warnings": warnings}
+        **({"warnings": warnings} if warnings else {})}

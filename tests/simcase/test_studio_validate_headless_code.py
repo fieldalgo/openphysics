@@ -28,7 +28,6 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "compressible_wedge_oblique_shock": "flow.compressible2d", "mhd_duct_thick_walls": "flow.mhd_duct2d",
             "mhd_pump2d": "flow.mhd2d", "mhd_magnet_exit3d": "flow.mhd3d",
             "mhd_duct_heat_entry": "thermal.mhd_duct2d",
-            "shell_roof_snap_through": "mechanics.shell_large_displacement3d",
             "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d",
             "rotating_overhung_rotor": "mechanics.rotating_modes3d",
             "rotating_blade_oblique": "mechanics.rotating_modes3d",

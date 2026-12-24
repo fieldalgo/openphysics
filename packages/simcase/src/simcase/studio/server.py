@@ -682,7 +682,6 @@ def _headless_thermal_type(doc):
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d", "flow.richards2d", "flow.compressible2d",
                                     "em.electrostatic_actuation2d",
-                                    "mechanics.shell_large_displacement3d",
                                     "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
                                     "em.transient_electroquasistatic3d", "em.electroquasistatic3d")), None)
 
