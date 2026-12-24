@@ -1967,6 +1967,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mhd.md](../packages/galerkin/mhd.md)
 
+- **Item** ([API and units](../packages/galerkin/mhd.md#api-and-units)): In 633 random boxes in fields that vary, each solved in two units, the two answers of the 581 that both returned are within 0.5 % of each other. Of the 52 refused in at least one unit, 43 had differed by more than 1 %. None should have agreed within 1e-4, but one did (0.9e-4): registered, not met. A flow close to the limit can be refused in one unit and solved in another (14 of the 52).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "None should have agreed within 1e-4"
 - **Item** ([API and units](../packages/galerkin/mhd.md#api-and-units)): Inertia is not counted. **With `mass_density` above 0, a flow that only a weak current holds can have several steady states**, and the one returned can depend on rounding. Of 626 accepted flows, each solved three times in different units, 9 such flows gave different answers or none, where all three should agree within 1e-3: registered, not met. With `mass_density=0` each of them has one answer. Compare such a result with that one, or start from another `initial_velocity`. In 3 of 541 refused flows the inertia of the fluid that leaves would have set the answer.
   - **Cause:** "a flow that only a weak current holds can have several steady states"
   - **Next action:** "Compare such a result with that one, or start from another `initial_velocity`."

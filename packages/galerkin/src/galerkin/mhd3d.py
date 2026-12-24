@@ -278,9 +278,9 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
                               walls=walls if conducting else [], source=source, wall_source=wall_source)
     layers = _layers(mesh, faces, setup, magnetic_flux_density, conductivity)
     warn_walls(electric, stacklevel=3)
-    refuse_unopposed_motion(flow, electric, mesh.nodes, np.arange(3*mesh.num_nodes).reshape(-1, 3))
+    loose = refuse_unopposed_motion(flow, electric, mesh.nodes, np.arange(3*mesh.num_nodes).reshape(-1, 3))
     try:
-        solution = solve_coupled(flow, electric, initial_velocity=initial_velocity)
+        solution = solve_coupled(flow, electric, initial_velocity=initial_velocity, loose=loose)
     except (ValueError, MhdConvergenceError):
         warn_layers(layers, stacklevel=3)
         raise
