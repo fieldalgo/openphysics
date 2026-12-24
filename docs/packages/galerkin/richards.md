@@ -60,7 +60,7 @@ van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
 | `soil` | One soil, or `{region name: soil}` matching `mesh.region_names` exactly. A node on a soil interface stores each side's water with that side's law. |
 | `gravity_direction` | Required: a `(2,)` unit vector (to 1e-12), for example `(0, -1)` when y is up, or `(0, 0)` for no gravity. |
 | `time` | `solve_richards` only: increasing instants in s (at least two). Each interval is one backward-Euler step. |
-| `initial_pressure_head` | m: a scalar, `(N,)` at the nodes, or a callback `(points)`. For `solve_steady_richards` it is the guess (default: the mean prescribed head, 0 without one). |
+| `initial_pressure_head` | m: a scalar, `(N,)` at the nodes, or a callback `(points)`. For `solve_steady_richards` it is the guess (default: the mean prescribed and held head; where only free drainage sets the level, the unit-gradient state, [below](#free-drainage-default-guess); else 0). |
 | `prescribed_pressure_head` | `{tag of mesh.boundary_edges: m or callback (points[, t])}`, held at the tag's nodes at the end of every step. |
 | `inward_volumetric_flux` | `{tag: m/s, a callback (points, outward_normals[, t]), or an object with integral(points, outward_normals, t0, t1)}`, positive into the body. An outward flux that drives a node of its edges below `EVAPORATION_HEAD_LIMIT` = −150 m raises `RichardsConvergenceError` (the soil cannot supply it; amendment 3). Each step takes the flux's **mean over the step**: exact through `integral` when the object has it, else 3-point Gauss–Legendre in time for a callback of `t` (exact for polynomials of degree 5 or less within a step); a constant or a callback without `t` is taken as it is. It is applied whatever `h` becomes: ponding is not modelled (the infiltration warning below). `max_flux_tag_head` reports the largest head on each such tag. |
 | `free_drainage` | Tags with `grad h . n = 0`: the outward flux is `K(h) g_hat . n`, integrated with the nodal `K`. A tag with an edge facing against gravity is refused. |
@@ -231,6 +231,11 @@ saturation (`h = 0` everywhere): from `CLOSED_FULL_FRACTION` = 99 % on it says `
 (post hoc: rain above `K_s` into a closed column failed with only the iteration count). A steady refusal with a flux
 tag that takes water out adds that the soil may not be able to supply that evaporation (post hoc, review 6: 3 mm/day
 out of a 1 m silt column over a water table, above the 1D limit of 1 to 1.5 mm/day, read like a solver setting).
+Where only free drainage sets the level and more water enters than every soil carries by gravity (the net inflow
+over `Σ (ĝ·n) L` of the free-drainage edges above the largest `K_s`, no atmospheric tag), no steady state exists:
+`solve_steady_richards: no steady state: more water enters … than the soil carries by gravity …`, before Newton.
+A steady refusal from the free-drainage default guess whose state lies within 0.05 m of saturation in a soil with
+`n < 2` and no air entry says so and advises `air_entry_head` or `solve_richards` from a drier state.
 Every other refusal is a plain `ValueError`.
 
 ## Numerics
@@ -438,6 +443,30 @@ numbers of the two papers (AE10) is not registered, because neither was read.
 **The dry end (post hoc).** AE1 found that amendment 3's exact evaluation of `1 − Se^(1/m)`, as
 `n log a − log1p(a^n)`, cancels for a dry soil (`a >> 1`): 1.3e-10 relative in K at h = −100 m for the Celia soil.
 It is now `−log1p(a^(−n))` for `a > 1`, within 4e-16 of a 50-digit K from h = −0.01 to −1e4 m.
+
+### Free-drainage default guess
+
+Registered before the code, with the review's amendment (`tests/galerkin/test_richards_drainage_guess.py`, 3 s on one
+thread). Before it, `solve_steady_richards` started at `h = 0` where only free drainage sets the level, where a
+saturated soil gives Newton no derivative of `K`: 25 of 25 columns of five Carsel–Parrish soils under 0.001 to 0.9
+`K_s` were refused. The default now applies with a free-drainage tag and no prescribed head, seepage face or water
+level. Let `Q` be the net prescribed inflow, outward fluxes included, plus the positive part of each atmospheric
+potential, and `D = Σ (ĝ·n) L` over the free-drainage edges. If `Q > 0` and `D > 0`, each node starts at the head
+where `K = q̄ = Q/D` in its soil: the unit-gradient state, exact for a uniform column. A soil that `q̄` reaches starts
+at `K = DRAINAGE_GUESS_CAP K_s` (0.99), never at 0. Where soils meet, the node takes the smaller head. Otherwise the
+old default stays.
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| G1 | 21 columns (every soil at 0.001–0.5 `K_s`, sand at 0.9) against `K(h*) = q` by the test's own inversion | ≤ 1e-10 m | ≤ 6.8e-14 m (20–26 iterations) | met |
+| G2, G2b | the 4 columns at 0.9 `K_s` with `n < 2`; `solve_richards` from −1 m as advised (loam) | refused with the advice; ≤ 1e-9 m | refused with the advice; 2.7e-16 m | met |
+| G3–G5, G10, G11 | tilted gravity, layered columns, atmospheric rain, rain on 20 % of the top, a clay loam block below `q̄` | ≤ 1e-9 m of the run from −1 m; balance ≤ 1e-12 | ≤ 7.8e-16 m; ≤ 5.7e-14 | met |
+| G6, G7, G7b | a seepage face; `Q = 0` and `Q < 0`; drainage on side faces only (`D = 0`) | the old default, bit for bit | bit for bit | met |
+| G12 | `q̄` above every `K_s`, no atmospheric tag | refused before Newton | refused | met |
+
+The four near-saturated columns stay refused from every guess: this is the limit of `n < 2` soils at saturation. As
+the refusal advises, `air_entry_head = −0.02 m` or a transient run reaches them. In a probe made before the code,
+`solve_richards` reached three of the four as given and all four with −0.02 m.
 
 ### Fault injections
 
