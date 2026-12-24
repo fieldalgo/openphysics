@@ -69,6 +69,7 @@ use exp(+iωt).
 | `adiabatic_walls` (tags) | rigid no-slip walls without heat flux; the second model keeps the viscous part of its condition only |
 | `porous_regions` {region: material}, second model | sound absorbers in mesh regions; a wall beside one is plain rigid ([porous absorbers](porous_acoustics.md)) |
 | `interior_impedances` {tag of edges inside the mesh: plate or Z}, second model | a thin layer across which the pressure jumps, p1 − p2 = Z v_n ([perforated plates](perforated_plates.md)) |
+| `bonded_walls`, `sliding_walls` (tags), `bonded_sheets` {tag of edges inside the mesh: kg/m²}, second model, planar | how a `MovingFrame` of `porous_regions` sits on its walls, and airtight sheets glued to it ([moving frame](moving_frame.md)) |
 
 - A tag takes one condition, and two tags with a condition may not share an edge. At a corner a drive shares with a no-slip wall it keeps its component along the
   wall, so a piston delivers its full volume velocity; the component into the wall is stopped. A drive wins over a slip wall. The delivered flow is

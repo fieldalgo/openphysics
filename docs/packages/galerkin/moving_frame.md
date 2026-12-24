@@ -1,0 +1,102 @@
+# Porous absorbers whose frame moves
+
+[한국어](../../locales/ko/pages/packages/galerkin/moving_frame.md)
+
+The [equivalent fluids](porous_acoustics.md) hold the frame of a foam still, or let it drift with the air. `galerkin.porous_acoustics.MovingFrame` gives it stiffness and mass: the frame can ring, follow a vibrating wall and
+carry a film that is glued to it. It goes into `porous_regions` of the planar [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md), beside gas and beside regions with a rigid or limp frame.
+
+**When it is worth it:** for stiff foams near the frame's resonance, for films and sheets bonded to an absorber, and for panels that vibrate under one. For a bare soft wool at rest the limp frame is within 0.01 to 0.03 of it
+([table](porous_acoustics.md#when-the-frame-matters)). It asks for three numbers a data sheet seldom has: Young's modulus, Poisson's ratio and loss factor of the frame.
+
+## Example
+
+50 mm of a stiff foam behind 10 mm of air, at 367 Hz, where its frame rings. The test suite runs this code.
+
+```python
+import numpy as np
+from galerkin.mesh import Mesh, rectangle_mesh
+from galerkin.porous_acoustics import JohnsonChampouxAllard, MovingFrame
+from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics
+
+gas = dict(dynamic_viscosity=1.814e-5, thermal_conductivity=0.02587, specific_heat_capacity=1006.0, ambient_temperature=293.15)
+air = dict(mass_density=1.2043, speed_of_sound=343.2)
+pores = JohnsonChampouxAllard(porosity=0.97, airflow_resistivity=57e3, tortuosity=1.54, viscous_characteristic_length=24.6e-6,
+                              thermal_characteristic_length=73.8e-6, **gas)
+foam = MovingFrame(absorber=pores, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
+
+mesh = rectangle_mesh(60e-3, 6e-3, 24, 2)
+centre = mesh.nodes[mesh.triangles].mean(axis=1)
+sides = {f"{side}:{part}": np.array([e for e in edges.tolist() if (mesh.nodes[e, 0].mean() > 10e-3) == (part == "foam")])
+         for side, edges in mesh.boundary_edges.items() if side in ("bottom", "top") for part in ("air", "foam")}
+face = np.flatnonzero(np.abs(mesh.nodes[:, 0] - 10e-3) < 1e-9)
+face = face[np.argsort(mesh.nodes[face, 1])]
+tags = {"left": mesh.boundary_edges["left"], "right": mesh.boundary_edges["right"], **sides, "face": np.column_stack([face[:-1], face[1:]])}
+mesh = Mesh(mesh.nodes, mesh.triangles, {}, tags, regions=(centre[:, 0] > 10e-3).astype(int), region_names=["air", "foam"])
+
+zc = air["mass_density"] * air["speed_of_sound"]
+for name, material, mounting in (
+        ("frame at rest", pores, {}),
+        ("moving frame", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"))),
+        ("with a film of 0.5 kg/m^2 glued on", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"),
+                                                          bonded_sheets={"face": 0.5}))):
+    result = solve_boundary_layer_acoustics(mesh, frequency=367.0, **air, **gas, outward_normal_velocity={"left": -1e-3},
+                                            slip_walls=("bottom:air", "top:air"), porous_regions={"foam": material}, **mounting)
+    z = result.acoustic_pressure[:len(result.mesh.nodes)][result.mesh.nodes[:, 0] == 0].mean() / 1e-3
+    print(f"{name}: absorbed share {1 - abs((z - zc) / (z + zc)) ** 2:.3f}")                  # 0.580, 0.285, 0.962
+```
+
+## Input
+
+| Argument | Meaning |
+|---|---|
+| `MovingFrame(*, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: the `JohnsonChampouxAllard` of the pores, without a `frame_mass_density` of its own; then the bulk density of the dry frame (kg/m³), E (Pa), ν (0 to 0.45) and η (0 to 1; the moduli are E(1 − iη)). No defaults |
+| `bonded_walls` (tags) | walls the frame is glued to. It follows their `outward_normal_velocity`, and does not slide |
+| `sliding_walls` (tags) | the frame follows along the normal only; parallel to an axis. A symmetry line slides |
+| `bonded_sheets` {tag of edges inside the mesh: kg/m²} | an airtight limp sheet glued to the face towards the gas: film, foil, thin heavy layer |
+
+- **Every wall a moving frame touches must be in `bonded_walls` or `sliding_walls`**; one left out is refused by name. There is no default, since the mounting decides whether the frame can ring. The tags come beside whatever condition the wall has for the gas.
+- Towards gas, another porous region, a pressure or an impedance the frame is free, and p and the total flow are continuous. **A rigid or limp region beside it does not hold the frame.** Two moving frames that touch are bonded to each other.
+- A layer that stands off its wall is drawn with the gap.
+- Refused: axisymmetric and 3D solves, an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
+- `PorousMaterialWarning` comes when an edge is longer than 1/|k| of the slowest wave in the frame. That is the shear wave, far shorter than sound: at 1000 Hz 12 mm in the fibrous material below, 343 mm in air.
+
+The result has `frame_displacement` (m, complex, on the nodes and then the edge midpoints as the pressure; nan where no frame moves) and `frame_dissipation_per_depth` (W/m), the part of `porous_dissipation_per_depth` that is lost in the frame's own stress.
+
+## Equations
+
+Biot's theory for grains much stiffer than the frame, in the frame's displacement u and the pore pressure p (Atalla, Panneton and Debergue 1998), exp(−iωt):
+
+- ∇·S(u) + ω²r u + g∇p = 0 and ∇·W + p/K = 0, with the total displacement W = ∇p/(ω²ρ) − g u;
+- S the frame's stress in vacuum; ρ and K those of the same pores in a frame at rest;
+- ρ₂₂ = φ²ρ, ρ₁₂ = φρ₀ − ρ₂₂, ρ₁₁ = ρ₁ − ρ₁₂; r = ρ₁₁ − ρ₁₂²/ρ₂₂ and g = φρ₁₂/ρ₂₂ − (1 − φ).
+
+Quadratic elements for u and p. Under a sheet of mass m per area the gas, the frame and the pore air have one normal displacement, and the frame carries the pressure difference and −ω²m u.
+
+## What the model leaves out
+
+- **The numbers of the frame are uncertain.** For the stiff foam at its resonance, E 20 to 25 % off moves the absorption by 0.06; half or twice the loss factor by −0.07 and +0.10. E measured at 5 Hz is not E at 1000 Hz: foams stiffen with frequency. Give the values for the frequency you solve.
+- Isotropic frame; glass wool and rock wool are softer across their layers. No frame bonded to an elastic solid, no axisymmetric or 3D form, no JSON documents.
+- **No measurement of such a layer was compared.** The reference is Biot's older form in two displacements, written separately with none of the solver's coefficients. An error in Biot's theory or in the pore formulas, which both use, would not show. Doutres and others report that 20 mm of the two
+  materials on a vibrating wall ring around 200 and 1000 Hz; the reference gives 222 and 1033 Hz.
+
+## Validation
+
+The criteria were fixed before the code was written. Fibrous (58 kg/m³, 17 kPa) and stiff (46 kg/m³, 214 kPa) are the materials of [Doutres and others](https://arxiv.org/abs/0810.3126), 20 and 50 mm thick, five frequencies from 100 to 3000 Hz.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| V1 bare layer: impedance at its face; displacement of the face, with its sign | 5e-3; 1e-2 | 1.4e-6; 1.6e-4 |
+| V2 a cross mode of a duct 40 mm high, which shears the frame: its impedance | 1e-2 | 4.6e-4 |
+| V3 film of 0.1 and 0.5 kg/m²: impedance; displacement; under the cross mode | 5e-3; 1e-2; 5e-3 | 3.3e-5; 2.0e-4; 3.5e-4 |
+| V4 a wall that vibrates: sound power at a ρc end | 5e-3 | 6.4e-5 |
+| V5 order of V2 under halving | ≥ 3 | 3.93 to 4.02 |
+| V6 E × 10⁻⁶ against the limp region; ρ₁ × 10⁶ against the rigid one (foam block in a corner, 2 mm elements) | 1e-3 | 5.6e-4; 3.1e-8 |
+| V7 power balance; loss in the frame against its strain energy, computed apart | 1e-10; 1e-8 | met; 6e-15 |
+| V8 the foam block, 4 mm elements against half the size (L2) | 1e-2 | 5.2e-4 |
+| V9 without a moving frame nothing changes | identical bytes | identical |
+| V10 refusals and warnings | exact | all |
+
+V6 on elements of 4 mm is 1.1e-3 for the stiff foam at 1000 Hz, above the threshold; the difference halves with the element size. Sixteen errors put into the code (among them the sign of g, a missing coupling mass, a wall that moves the pores only, a sheet without half its mass, a bonded wall that slides) each fail a check.
+A bare layer at rest cannot show the sign of g in its impedance: the film, the vibrating wall and the displacement do.
+
+Literature: M. A. Biot, *J. Acoust. Soc. Am.* **28**, 168, 1956; N. Atalla, R. Panneton, P. Debergue, *J. Acoust. Soc. Am.* **104**, 1444, 1998.

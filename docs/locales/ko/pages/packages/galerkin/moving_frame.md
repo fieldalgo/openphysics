@@ -1,0 +1,102 @@
+# 골격이 움직이는 다공성 흡음재
+
+[English](../../../../../packages/galerkin/moving_frame.md)
+
+[등가 유체](porous_acoustics.md)는 폼의 골격을 멈춰 두거나 공기를 따라 떠다니게 둡니다. `galerkin.porous_acoustics.MovingFrame`은 골격에 강성과 질량을 줍니다. 그러면 골격이 공진하고, 진동하는 벽을 따라가고, 붙여 놓은 필름을 떠받칠 수 있습니다.
+평면 [`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md)의 `porous_regions`에 넣으며, 기체나 강체·무른 골격 영역과 나란히 둘 수 있습니다.
+
+**쓸모 있는 경우:** 골격 공진 근처의 단단한 폼, 흡음재에 붙인 필름과 시트, 흡음재를 얹은 채 진동하는 패널입니다. 멈춰 있는 부드러운 맨 섬유재라면 무른 골격과의 차이가 0.01–0.03입니다([표](porous_acoustics.md#골격이-중요할-때)).
+자료표에 잘 나오지 않는 골격의 영률, 푸아송 비, 손실 계수가 필요합니다.
+
+## 예제
+
+공기 10 mm 뒤에 놓인 단단한 폼 50 mm, 골격이 공진하는 367 Hz입니다. 테스트가 이 코드를 실행합니다.
+
+```python
+import numpy as np
+from galerkin.mesh import Mesh, rectangle_mesh
+from galerkin.porous_acoustics import JohnsonChampouxAllard, MovingFrame
+from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics
+
+gas = dict(dynamic_viscosity=1.814e-5, thermal_conductivity=0.02587, specific_heat_capacity=1006.0, ambient_temperature=293.15)
+air = dict(mass_density=1.2043, speed_of_sound=343.2)
+pores = JohnsonChampouxAllard(porosity=0.97, airflow_resistivity=57e3, tortuosity=1.54, viscous_characteristic_length=24.6e-6,
+                              thermal_characteristic_length=73.8e-6, **gas)
+foam = MovingFrame(absorber=pores, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
+
+mesh = rectangle_mesh(60e-3, 6e-3, 24, 2)
+centre = mesh.nodes[mesh.triangles].mean(axis=1)
+sides = {f"{side}:{part}": np.array([e for e in edges.tolist() if (mesh.nodes[e, 0].mean() > 10e-3) == (part == "foam")])
+         for side, edges in mesh.boundary_edges.items() if side in ("bottom", "top") for part in ("air", "foam")}
+face = np.flatnonzero(np.abs(mesh.nodes[:, 0] - 10e-3) < 1e-9)
+face = face[np.argsort(mesh.nodes[face, 1])]
+tags = {"left": mesh.boundary_edges["left"], "right": mesh.boundary_edges["right"], **sides, "face": np.column_stack([face[:-1], face[1:]])}
+mesh = Mesh(mesh.nodes, mesh.triangles, {}, tags, regions=(centre[:, 0] > 10e-3).astype(int), region_names=["air", "foam"])
+
+zc = air["mass_density"] * air["speed_of_sound"]
+for name, material, mounting in (
+        ("frame at rest", pores, {}),
+        ("moving frame", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"))),
+        ("with a film of 0.5 kg/m^2 glued on", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"),
+                                                          bonded_sheets={"face": 0.5}))):
+    result = solve_boundary_layer_acoustics(mesh, frequency=367.0, **air, **gas, outward_normal_velocity={"left": -1e-3},
+                                            slip_walls=("bottom:air", "top:air"), porous_regions={"foam": material}, **mounting)
+    z = result.acoustic_pressure[:len(result.mesh.nodes)][result.mesh.nodes[:, 0] == 0].mean() / 1e-3
+    print(f"{name}: absorbed share {1 - abs((z - zc) / (z + zc)) ** 2:.3f}")                  # 0.580, 0.285, 0.962
+```
+
+## 입력
+
+| 인자 | 뜻 |
+|---|---|
+| `MovingFrame(*, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: 기공의 `JohnsonChampouxAllard`(자체 `frame_mass_density` 없이). 이어서 마른 골격의 겉보기 밀도(kg/m³), E(Pa), ν(0–0.45), η(0–1, 탄성 계수는 E(1 − iη)). 기본값은 없습니다 |
+| `bonded_walls`(태그) | 골격이 접착된 벽. 골격은 벽의 `outward_normal_velocity`를 따라가고 미끄러지지 않습니다 |
+| `sliding_walls`(태그) | 골격이 법선 방향으로만 벽을 따라갑니다. 축에 평행해야 합니다. 대칭선은 미끄러지는 벽입니다 |
+| `bonded_sheets` {메시 안 변의 태그: kg/m²} | 기체 쪽 면에 접착된, 공기가 통하지 않는 부드러운 시트: 필름, 포일, 얇고 무거운 층 |
+
+- **움직이는 골격이 닿는 벽은 모두 `bonded_walls`나 `sliding_walls`에 있어야 합니다.** 빠진 벽은 이름을 들어 거부합니다. 골격이 공진할 수 있는지는 장착 방식이 정하므로 기본값을 두지 않았습니다. 이 태그는 그 벽의 기체 쪽 조건과 따로 줍니다.
+- 기체, 다른 다공성 영역, 압력, 임피던스 쪽에서는 골격이 자유롭고 p와 전체 유량이 이어집니다. **옆에 있는 강체이거나 무른 영역은 골격을 붙들지 않습니다.** 맞닿은 두 움직이는 골격은 서로 접착됩니다.
+- 벽에서 떨어진 층은 틈까지 그립니다.
+- 거부하는 것: 축대칭과 3D 풀이, 움직이는 골격 위의 내부 임피던스나 타공판, 반대쪽이 기체가 아닌 시트, 기체보다 가벼운 골격.
+- 변이 골격에서 가장 느린 파동의 1/|k|보다 길면 `PorousMaterialWarning`이 나옵니다. 가장 느린 것은 전단파이고 소리보다 훨씬 짧습니다. 1000 Hz에서 아래 섬유재는 12 mm, 공기는 343 mm입니다.
+
+결과에는 `frame_displacement`(m, 복소수, 압력처럼 절점 다음에 변 중점 순서이며 움직이는 골격이 없는 곳은 nan)와 `frame_dissipation_per_depth`(W/m)가 있습니다. 뒤엣것은 `porous_dissipation_per_depth` 가운데 골격 자체의 응력에서 잃는 몫입니다.
+
+## 식
+
+알갱이가 골격보다 훨씬 단단할 때의 Biot 이론을 골격 변위 u와 기공 압력 p로 씁니다(Atalla, Panneton, Debergue 1998), exp(−iωt):
+
+- ∇·S(u) + ω²r u + g∇p = 0, ∇·W + p/K = 0, 전체 변위 W = ∇p/(ω²ρ) − g u;
+- S는 진공에서의 골격 응력, ρ와 K는 골격이 멈춘 같은 기공의 값;
+- ρ₂₂ = φ²ρ, ρ₁₂ = φρ₀ − ρ₂₂, ρ₁₁ = ρ₁ − ρ₁₂; r = ρ₁₁ − ρ₁₂²/ρ₂₂, g = φρ₁₂/ρ₂₂ − (1 − φ).
+
+u와 p 모두 2차 요소입니다. 면적당 질량 m인 시트 아래에서는 기체, 골격, 기공 공기의 법선 변위가 같고, 골격이 압력 차이와 −ω²m u를 받습니다.
+
+## 모델이 다루지 않는 것
+
+- **골격의 값은 불확실합니다.** 단단한 폼의 공진에서 E가 20–25 % 틀리면 흡음률이 0.06 움직이고, 손실 계수가 절반이거나 두 배이면 −0.07과 +0.10입니다. 5 Hz에서 잰 E는 1000 Hz의 E가 아닙니다. 폼은 주파수가 오르면 뻣뻣해집니다. 푸는 주파수의 값을 주십시오.
+- 골격은 등방성입니다. 유리면과 암면은 층을 가로지르는 방향이 더 무릅니다. 탄성체에 접착된 골격, 축대칭과 3D, JSON 문서는 없습니다.
+- **이런 층을 잰 측정과는 비교하지 않았습니다.** 기준은 두 변위로 쓴 Biot의 옛 형태이고, 솔버의 계수를 하나도 쓰지 않고 따로 썼습니다. 둘이 함께 쓰는 Biot 이론이나 기공 식의 오류는 드러나지 않습니다. Doutres 등은 진동하는 벽 위의 두 재료 20 mm가 200 Hz와 1000 Hz 근처에서 공진한다고
+  보고했고, 기준 해는 222 Hz와 1033 Hz입니다.
+
+## 검증
+
+기준은 코드를 쓰기 전에 정했습니다. 섬유재(58 kg/m³, 17 kPa)와 단단한 폼(46 kg/m³, 214 kPa)은 [Doutres 등](https://arxiv.org/abs/0810.3126)의 재료이고 두께 20 mm와 50 mm, 100–3000 Hz의 다섯 주파수입니다.
+
+| 확인 | 한도 | 측정 |
+|---|---|---|
+| V1 맨 층: 표면 임피던스; 부호를 포함한 표면 변위 | 5e-3; 1e-2 | 1.4e-6; 1.6e-4 |
+| V2 골격을 전단하는, 높이 40 mm 덕트의 가로 모드: 임피던스 | 1e-2 | 4.6e-4 |
+| V3 0.1과 0.5 kg/m² 필름: 임피던스; 변위; 가로 모드 아래 | 5e-3; 1e-2; 5e-3 | 3.3e-5; 2.0e-4; 3.5e-4 |
+| V4 진동하는 벽: ρc 끝의 음향 파워 | 5e-3 | 6.4e-5 |
+| V5 요소를 반으로 줄일 때 V2의 차수 | ≥ 3 | 3.93–4.02 |
+| V6 E × 10⁻⁶과 무른 골격 영역; ρ₁ × 10⁶과 강체 영역(모서리의 폼 블록, 2 mm 요소) | 1e-3 | 5.6e-4; 3.1e-8 |
+| V7 파워 수지; 골격 손실과 따로 계산한 변형 에너지 | 1e-10; 1e-8 | 충족; 6e-15 |
+| V8 폼 블록, 4 mm 요소와 그 절반 크기(L2) | 1e-2 | 5.2e-4 |
+| V9 움직이는 골격이 없으면 그대로 | 바이트 동일 | 동일 |
+| V10 거부와 경고 | 정확히 | 모두 |
+
+V6은 4 mm 요소에서 1000 Hz의 단단한 폼이 1.1e-3으로 한도를 넘습니다. 차이는 요소 크기와 함께 절반으로 줍니다. 코드에 넣은 오류 열여섯 가지(g의 부호, 빠진 연성 질량, 기공만 움직이는 벽, 질량이 절반인 시트, 미끄러지는 접착 벽 등)는 저마다 어느 확인에선가 걸립니다.
+멈춰 있는 맨 층의 임피던스로는 g의 부호를 알 수 없습니다. 필름, 진동하는 벽, 변위가 그것을 드러냅니다.
+
+문헌: M. A. Biot, *J. Acoust. Soc. Am.* **28**, 168, 1956; N. Atalla, R. Panneton, P. Debergue, *J. Acoust. Soc. Am.* **104**, 1444, 1998.
