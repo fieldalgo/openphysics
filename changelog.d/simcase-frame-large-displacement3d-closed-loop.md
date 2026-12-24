@@ -2,8 +2,8 @@
 
 ## English
 
-- simcase: **`mechanics.frame_large_displacement3d` tells a closed loop from a path that doubled back.** When the engine's rerun with half the step confirms a return of an arc-length path (the same negative-eigenvalue count, the rerun back at the same state), the kind gives `I-PATH-CLOSED-LOOP` (info) at `physics.<e>.path`: "the path closes on itself at state i (back at state j): confirmed with half the step; a closed loop of the equilibrium path", with the rerun's cost. Otherwise `W-PATH-DOUBLED-BACK` stands and says why the rerun did not confirm it. The rerun's line is in the run's log. [Large-displacement frames](docs/packages/simcase/frame_large_displacement3d.md).
+- simcase: **`mechanics.frame_large_displacement3d` says what a rerun with half the step found after a doubling back.** `W-PATH-DOUBLED-BACK` is always given when the engine's doubling-back test fires, and ends with the rerun's outcome and cost: it came back too (the path may be a closed loop of the equilibrium path; this does not prove it), it did not and why, or no rerun was made because the negative-eigenvalue counts of the two states differ. The rerun's line is in the run's log. [Large-displacement frames](docs/packages/simcase/frame_large_displacement3d.md).
 
 ## 한국어
 
-- simcase: **`mechanics.frame_large_displacement3d`가 닫힌 고리와 되돌아간 경로를 가립니다.** 엔진이 걸음을 반으로 줄여 다시 푼 경로가 호장법 경로의 돌아옴을 확인하면(같은 음의 고유값 수, 다시 푼 경로도 같은 상태로 돌아옴), 이 종류는 `physics.<e>.path`에 `I-PATH-CLOSED-LOOP`(정보)를 다시 풀기의 비용과 함께 냅니다: "the path closes on itself at state i (back at state j): confirmed with half the step; a closed loop of the equilibrium path". 그렇지 않으면 `W-PATH-DOUBLED-BACK`이 남고 다시 풀기가 왜 확인하지 못했는지 말합니다. 다시 풀기의 줄은 실행 기록에 있습니다. [대변위 골조](packages/simcase/frame_large_displacement3d.md).
+- simcase: **`mechanics.frame_large_displacement3d`가 되돌아감 뒤에 반 걸음으로 다시 푼 경로가 찾은 것을 말합니다.** 엔진의 되돌아감 검사가 걸리면 `W-PATH-DOUBLED-BACK`이 언제나 나오며, 다시 풀기의 결과와 비용으로 끝납니다: 다시 푼 경로도 돌아옴(평형 경로의 닫힌 고리일 수 있으나 증명은 아님), 돌아오지 않음과 그 까닭, 또는 두 상태의 음의 고유값 수가 달라 다시 풀지 않음. 다시 풀기의 줄은 실행 기록에 있습니다. [대변위 골조](packages/simcase/frame_large_displacement3d.md).
