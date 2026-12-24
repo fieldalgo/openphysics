@@ -151,6 +151,8 @@ beforehand:
   column plus a fan's pressure is right as it is and can accept the warning: the run cannot tell the two apart, and
   it still warns after the traction fix.
 - The summary keeps the numbers whether it warns or not: `open_boundary_reference`.
+- Openings that are not flat across g get no credit for a column their tractions hold (one traction value cannot
+  hold it along an opening with height), so such a document is warned all the same.
 - A wrong reference can stop the solve before any warning: a room 60 × 100 mm with a low and a high side vent at
   293.15 K and a floor at 20 W/m², 5 mm cells, runs at T_ref 293.15 K and stops at 303.15 K at 0 g. Where the open
   boundaries span a height and those with a prescribed temperature state one other than `reference_temperature`,

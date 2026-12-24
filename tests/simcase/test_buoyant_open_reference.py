@@ -407,7 +407,7 @@ def test_a_temperature_mismatch_below_one_percent_of_the_buoyancy_is_quiet_and_k
 
 @pytest.mark.parametrize("name", [n for n, tree in examples.EXAMPLES.items()
                                   if any("buoyant" in str(p.get("type")) for p in tree["physics"].values())])
-# the steady examples run in seconds; the transient ones are listed with the slow tests
+# the steady cavity runs in seconds by default; the glazing and the transient ones are listed with the slow tests
 def test_every_shipped_buoyant_example_is_quiet(name):
     # all closed: no traction, so the rule does not apply; as shipped
     result = run(examples.EXAMPLES[name])
