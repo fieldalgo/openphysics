@@ -49,6 +49,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |
 | `physics.<name>.heat_source_density` | W/m³. 키는 [thermal.steady3d](thermal_steady3d.md#키)와 같습니다 |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, 예: `["1 s", "3 s"]`, t_on < t_off. 두 끝은 모두 study 시각이어야 합니다. 창 안의 구간에서만 열원이 켜집니다. 없으면 항상 켜져 있습니다 |
+| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-TIME-STEP`과 `W-TRANSIENT-OVERSHOOT` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
 | `physics.<name>.radiation` | `{경계 이름: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε는 [0, 1]의 단위 없는 수, T_∞ > 0 K, 상수. 면이 면적당 ε σ (T⁴ − T_∞⁴)를 잃습니다([복사](#복사)) |

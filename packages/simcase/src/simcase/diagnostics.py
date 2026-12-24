@@ -139,6 +139,16 @@ def acknowledge(diagnostic: Diagnostic, reason: str) -> Diagnostic:
     return dataclasses.replace(diagnostic, acknowledged=reason)
 
 
+def add_late(doc, diagnostic: Diagnostic) -> None:
+    """Append a warning a solve raised to ``doc`` unless it holds it, acknowledged where the ``accept`` of its physics
+    entry gives a reason for the code."""
+    entry = next(iter((doc.data.get("physics") or {}).values()), None)
+    reason = (entry.get("accept") or {}).get(diagnostic.code) if isinstance(entry, dict) else None
+    diagnostic = diagnostic if reason is None else acknowledge(diagnostic, reason)
+    if diagnostic not in list(doc.diagnostics):
+        doc.diagnostics.append(diagnostic)
+
+
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
 _LEADING_PATH = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]|\["[^"]*"\])*):\s')
 
