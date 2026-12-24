@@ -676,8 +676,8 @@ def _frozen_problem(steps, mu, k, u, lam_n, lam_t3, xbar, prev_shift):
                 if stick[j]:
                     rows.append(sl[j])
                 else:
-                    t = lt[j] - eng.c * sl[j]
-                    rho = eng.mu[j] * (ln[j] - eng.c * g["gap"][j])
+                    t = lt[j] - eng.c[j] * sl[j]
+                    rho = eng.mu[j] * (ln[j] - eng.c[j] * g["gap"][j])
                     rows.append(turns[int(j)] @ (lt[j] - rho * t / np.linalg.norm(t)))
             parts.append(np.concatenate(rows))
         return np.concatenate(parts)
