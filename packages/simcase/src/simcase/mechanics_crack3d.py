@@ -555,7 +555,6 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
         result.warnings.append(f"at {sum(map(bool, told))} of the {len(told)} other crack sizes solved for the growth: "
                                f"{first}")
     if result.growth is not None:
-        result.warnings += result.growth.warnings
         result.timings["solve"] += result.growth.seconds
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03

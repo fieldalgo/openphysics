@@ -167,13 +167,15 @@ def test_the_estimate_leaves_out_every_other_depth():
     a = np.array([0.2, 0.3, 0.45, 0.65, 0.8])
     found = sl.path_and_life(EQUATION, a, 0.2, RATIO, law(), None)
     assert np.array_equal(found["crack_length"], a)                                    # no step had to be shortened
-    keep = [0, 2, 4]
-    near = sl.NearPath(a[keep], *(found[k][keep] for k in ("surface_half_length", "deepest_stress_intensity_factor",
-                                                           "surface_stress_intensity_factor")),
-                       found["sensitivity_depth"], found["sensitivity"])
-    _a, half, life, _where = sl.integrate(near, a, 0.2, RATIO, 3.0, law(), None)
-    assert found["others"]["every other depth"] == life.repeats_to_end != found["life"].repeats_to_end
-    assert found["half_length_change"] == abs(half[-1] / found["path_surface_half_length"][-1] - 1) > 0
+    change = []
+    for name, keep in zip(sl.EVERY_OTHER, ([0, 2, 4], [0, 1, 3, 4]), strict=True):
+        near = sl.NearPath(a[keep], *(found[k][keep] for k in ("surface_half_length", "deepest_stress_intensity_factor",
+                                                               "surface_stress_intensity_factor")),
+                           found["sensitivity_depth"], found["sensitivity"])
+        _a, half, life, _where = sl.integrate(near, a, 0.2, RATIO, 3.0, law(), None)
+        assert found["others"][name] == life.repeats_to_end != found["life"].repeats_to_end
+        change.append(abs(half[-1] / found["path_surface_half_length"][-1] - 1))
+    assert found["half_length_change"] == max(change) > 0 and found["ends_alike"]
 
 
 def test_too_many_steps_are_refused(monkeypatch):
@@ -450,12 +452,18 @@ def test_ends_that_grow_at_other_rates_and_mixed_modes_are_refused(monkeypatch):
 
 def test_a_large_estimate_is_warned_about(one_solve):
     g = copy.copy(one_solve.growth)
-    assert g.warnings == [] or g.interval_estimate > sl.ESTIMATE_WARNED
-    g.others = {**g.others, "every other depth": 1.02 * g.life.repeats_to_end}
-    told, = g.warnings
-    assert "changes by 2 %" in told and "crack_length_count" in told
-    g.others, g.half_length_change = {**g.others, "every other depth": g.life.repeats_to_end}, 0.02
-    assert "the half length by 2 %" in g.warnings[0]
+    n = g.life.repeats_to_end
+    g.ends_alike, g.half_length_change = True, 0.0
+    for name in sl.EVERY_OTHER:                                                 # either half of the depths
+        g.others = {**g.others, **dict.fromkeys(sl.EVERY_OTHER, n), name: 1.02 * n}
+        told, = g.warnings
+        assert "life changes by 2 %" in told and "crack_length_count" in told
+    g.others = {**g.others, **dict.fromkeys(sl.EVERY_OTHER, n)}
+    assert g.warnings == []
+    g.half_length_change = 0.02
+    assert "the half length changes by 2 %" in g.warnings[0]
+    g.half_length_change, g.ends_alike = 0.0, False
+    assert "ends in another way" in g.warnings[0] and "ends in another way" in g.lines()[-1]
 
 
 def test_lengths_scale_out_of_the_path():
