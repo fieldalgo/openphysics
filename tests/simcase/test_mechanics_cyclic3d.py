@@ -386,6 +386,8 @@ def test_the_summary_and_the_saved_arrays(tmp_path):
     assert rest["harmonic_indices"][0]["modes"][0]["coriolis_shift"] is None and set(fast["harmonic_indices"][1]["modes"][0]["coriolis_shift"]) == {
         "phase_with_rotation", "phase_against_rotation"}
     assert summary["cut"]["start_degrees"] == pytest.approx(0, abs=1e-9)
+    corners = result.mesh.nodes[np.unique(result.mesh.tagged_faces["cut_low"])]
+    assert summary["cut"]["cells_along_radius"] == np.count_nonzero(corners[:, 2] == 0) - 1
     assert summary["cut"]["area"]["value"] == pytest.approx(0.030 * 0.014, rel=1e-9)
     sector = 0.5 * math.sin(math.radians(20)) * (0.05 ** 2 - 0.02 ** 2) * 2 * 0.014                 # two chords of 20 degrees
     blade = summary["mass"]["sector"]["value"] / D.DENSITY - sector

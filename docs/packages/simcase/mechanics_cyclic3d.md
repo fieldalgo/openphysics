@@ -240,7 +240,7 @@ values in these arrays. `simcase.solve_cyclic_elasticity3d(document, mesh)` solv
 Frequencies fall towards the exact ones as the mesh is refined. The cells matter most along the radius: with ten-node tetrahedra, clamped
 discs with a radius of 10 to 50 thicknesses and cells of 5 to 20 mm on a radius of 100 mm were 0.2 to 3.5 % too stiff in frequency and up to
 6 % off in the buckling temperature. With only three or four cells along the radius the errors were 9 to 22 % and 18 to 46 %, and
-**no warning tells**. With `element_order: 1` such discs were 2 to 78 times too stiff; `W-P1-LOCKING` came each time.
+**no warning tells**; `cut.cells_along_radius` in the summary counts them. With `element_order: 1` such discs were 2 to 78 times too stiff; `W-P1-LOCKING` came each time.
 
 The example fan with all five indices at one speed, ten-node tetrahedra, one BLAS thread, Linux container; memory is the peak of the process:
 

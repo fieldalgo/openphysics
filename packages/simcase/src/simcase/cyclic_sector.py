@@ -137,7 +137,7 @@ def find_cut(rc, stack, comp, axis, count, sense, path) -> Cut:
     for start, _r0, _r1 in sorted(radial["low"], key=lambda row: -row[2]):
         if fits(start) and any(abs(_turned(t, start + pitch)) <= ANGLE for t, *_r in radial["high"]):
             return Cut(start, count, sense, axis)
-    _explain(comp, axis, angles, radial, count, sense, pitch, where)
+    _explain(comp, axis, outline, angles, radial, count, sense, pitch, where)
 
 
 def _trimmed(footprint, cut, reach, tip=0.0):
@@ -221,7 +221,26 @@ def _nearest(rc, curve, axis) -> float:
     return float(np.hypot(*(points[0] + t * d)))
 
 
-def _explain(comp, axis, angles, radial, count, sense, pitch, where):
+def _nearest_miss(comp, axis, outline, start, pitch, sense) -> str:
+    """Of the straight edges with one end on a cut plane, the one whose other end misses it least, as words with that corner."""
+    scale, best = float(Fraction(UNIT_PM) / comp.pm_per_unit), None
+    for curve, points, _left, _right in outline:
+        if curve.kind != "line":
+            continue
+        for plane in (start, start + pitch):
+            u = np.array([math.cos(plane), sense * math.sin(plane)])
+            along, off = points @ u, np.abs(points[:, 0] * u[1] - points[:, 1] * u[0])
+            for here, there in ((0, 1), (1, 0)):
+                if along.min() > 0 and off[here] <= 2 * ANGLE * along[here] and off[there] > 2 * ANGLE * along[there] and (
+                        best is None or off[there] < best[0]):
+                    best = float(off[there]), points[there] + axis
+    if best is None:
+        return ""
+    x, y = best[1] * scale
+    return f". The corner [{x:.10g}, {y:.10g}] {comp.length_unit} misses such a plane by {best[0] * scale:.3g} {comp.length_unit}"
+
+
+def _explain(comp, axis, outline, angles, radial, count, sense, pitch, where):
     """Say why no pair of planes 360/N apart encloses the solid."""
     ordered = np.sort(angles % (2 * math.pi))
     gaps = np.diff(np.r_[ordered, ordered[0] + 2 * math.pi])
@@ -235,7 +254,7 @@ def _explain(comp, axis, angles, radial, count, sense, pitch, where):
                 "solve it from Python on a mesh of your own (galerkin.cyclic_symmetry3d)", where)
     if abs(span - pitch) <= ANGLE:
         _refuse("the solid touches a cut plane only at points: both planes, at the start and at the end of the sector, must hold a straight edge "
-                "of the footprint, where the next sector joins", where)
+                f"of the footprint, where the next sector joins{_nearest_miss(comp, axis, outline, start, pitch, sense)}", where)
     lows = [(r1, t) for t, _r0, r1 in radial["low"] if abs(_turned(t, start)) <= ANGLE]
     advice = ""
     if lows:
