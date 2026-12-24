@@ -468,7 +468,7 @@ def test_a_mode_that_never_passes_the_kinematic_check_ends_inexact(monkeypatch):
     "inexact_mechanism", and a warning that checks the state before calling λ a lower bound (forced on C1, whose λ
     stays exact and whose state is in equilibrium)."""
     import galerkin.frame3d as f3
-    monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp: None)
+    monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp, bending=0.0: None)
     nodes, members = line_beam(4.0, 2)
     with pytest.warns(RuntimeWarning, match="not an exact mechanism"):
         r = solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
@@ -481,7 +481,7 @@ def test_max_events_is_a_stop_even_after_a_failed_mode(monkeypatch):
     """Reaching max_events is cycling: a stop with the partial result, never a "mechanism" ending, also when a mode
     of that λ failed the kinematic check."""
     import galerkin.frame3d as f3
-    monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp: None)
+    monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp, bending=0.0: None)
     nodes, members = line_beam(4.0, 2)
     with pytest.raises(FramePlasticError, match="max_events") as info:
         solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
