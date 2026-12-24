@@ -25,7 +25,7 @@ FEEDBACK = 0.5
 OUTSIDE = 0.1
 #: the quadratic elements are used where linear ones put the end nearer than this many times what an element can hide of the
 #: temperature rise, plus this much
-HIDDEN, SPARE = 5.0, 0.03
+HIDDEN, SPARE = 3.0, 0.01
 #: ... or where an element can hide more than this share of the rise
 MOST_HIDDEN = 0.2
 #: tetrahedra above which the quadratic elements take too much memory, and the linear ones alone are judged
