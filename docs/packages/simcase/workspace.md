@@ -856,6 +856,16 @@ times the count, the safety factor used here, is within the limit; otherwise the
 still exceed it. Meshing time, mesh quality and the run's memory are checked only when it runs. The count waits on the CAD worker
 like a mesh, and can be stopped.
 
+A count over the limit names a size to try where a larger one fits: the server counts up to three larger sizes and
+names the first whose count is within the limit even at 1.86 times
+([section 21.3](cad_document_v16.md#213-a-size-to-try-the-meshers-cap-and-the-memory-refusal)), and **Use N mm**
+types it into the size field. On NIST CTC-01 at 2 mm it names 8.3 mm, counted at 255,412 tetrahedra; the search adds
+a few seconds there, and up to three counts of the worker on a large part. Where curved surfaces set the count, no
+size is named, as a larger size changes little: the line names a larger curve tolerance instead, twice the present
+one, as the element-limit refusal does. *May still exceed* gets the same hint and says that generating the mesh
+tells for sure. The mesher's own refusal after meshing and the memory refusal of a run or an estimate follow the
+same rule, so they no longer say "use a larger size" where only the curve tolerance or a clean-up lowers the count.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so

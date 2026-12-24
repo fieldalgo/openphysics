@@ -78,7 +78,11 @@ export function createCadMeshControls(){
   countButton.textContent=counting?word('Counting…','세는 중…'):word('Count tetrahedra','사면체 세기');
   const countLine=document.createElement('p');countLine.id='cad-mesh-count-result';countLine.setAttribute('role','status');
   if(counted){countLine.textContent=word(counted.en,counted.ko);if(counted.verdict)countLine.dataset.verdict=counted.verdict;}
-  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;
+  // version 16 section 21.3: a size the count found within the limit at its margin, typed into the field by a click
+  const useSize=counted?.suggest>0?document.createElement('button'):null;
+  if(useSize){useSize.type='button';useSize.id='cad-mesh-count-use';useSize.textContent=word(`Use ${counted.suggest} mm`,`${counted.suggest} mm 쓰기`);
+   useSize.onclick=()=>{input.value=String(counted.suggest);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};}
+  const stale=()=>{if(counted||counting){countTicket++;counted=null;counting=false;countLine.textContent='';delete countLine.dataset.verdict;useSize?.remove();
    countButton.disabled=busy;countButton.textContent=word('Count tetrahedra','사면체 세기');}};
   countButton.onclick=async()=>{
    const blocked=meshBlock(doc);
@@ -125,7 +129,7 @@ export function createCadMeshControls(){
     const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;error=stopped?word(stopped.en,stopped.ko):e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
-  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine);inspector.append(form);
+  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine,...(useSize?[useSize]:[]));inspector.append(form);
   const show=error&&select?refusalFacesButton(errorFaces,select,word):null;if(show){show.id='cad-mesh-refusal-faces';form.append(show);}
   if(!result)return null;
   const {stats,reused}=result;
