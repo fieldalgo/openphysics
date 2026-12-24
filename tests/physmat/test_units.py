@@ -1024,17 +1024,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 191 and 104 until then.
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 141 and 65 until then.
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
-    # W-FRAME-SUBDIVISION of the frame documents (too few parts for the modes asked for): 187 and 100 until then.
-    # W-FRAME-SUBDIVISION and W-FRAME-LARGE-DISPLACEMENT of the frame documents (too few parts for the modes asked
-    # for; a linear answer the deformed frame changes): 187 and 100 until then.
-    # W-FRAME-SUBDIVISION, W-FRAME-LARGE-DISPLACEMENT and W-NODE-ON-MEMBER of the frame documents (too few parts for
-    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 187 and
-    # 100 until then.
+    # W-FRAME-SUBDIVISION and W-NODE-ON-MEMBER of the frame documents (too few parts for the modes asked for; a node on
+    # a member it does not join): 196 and 108 until then.
     # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 189 and
     # 101 until then.
-    assert len(codes) == 199
+    assert len(codes) == 198
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 111
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 110
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

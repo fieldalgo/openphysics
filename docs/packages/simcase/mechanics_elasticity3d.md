@@ -178,7 +178,8 @@ the theory it was solved with. Results do not change.
 | Types | Reported when |
 |---|---|
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d` (at its largest deflection) | 1 % of the volume turns by more than 0.3 rad or strains by more than 5 % |
-| `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
+| `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
+| `mechanics.frame3d` | equilibrium on the deformed frame changes a displacement, a member's deflection or the force that moves a support by more than a few per cent, or the loads are above the buckling load ([its own test](frame3d.md#what-a-run-says-about-its-own-answer)) |
 | `mechanics.plate2d` with a temperature | also a deflection above half the thickness |
 | `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d`, `mechanics.shell3d` and `mechanics.plate2d` without a temperature | also when large-deformation theory would change the deflection by more than about 10 % |
 
@@ -187,7 +188,7 @@ deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMAL
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation.
 
 **No warning is not a proof against buckling.** A column above its buckling load is reported only when a side load bends it
-enough, and in `mechanics.frame3d` only when it turns by more than 0.3 rad. Use [`mechanics.buckling3d`](mechanics_buckling3d.md) or
+enough, except in `mechanics.frame3d`, which tests it. Use [`mechanics.buckling3d`](mechanics_buckling3d.md) or
 [`mechanics.frame_buckling3d`](frame3d.md).
 
 **A thin body whose ends cannot move in** stretches as it bends, at rotations far below the bound: a strip 20 times as long as thick,
