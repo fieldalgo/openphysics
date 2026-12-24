@@ -134,7 +134,7 @@ temperature; the advice is that of the last instant.
 | `W-NEWTON-RESIDUAL` | the engine's `Newton's residual` warning: the free temperature rows leave more than 1e-3 of the largest heat term | `study.time` |
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here; its text is in the message and the run succeeds | `physics.<n>` |
 | `W-PRESCRIBED-FLOW` | at the last output instant after the first: the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`, because it has too few elements beside a wall or a solid ([as in the steady kind](buoyant_flow.md#diagnostics-and-errors)) | `physics.<n>.flow.prescribed_velocity.<name>` |
-| `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature, judged at every output instant (the message lists them) | `physics.<n>.flow` |
+| `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature (judged on the names with a flow condition, as the steady kind), judged at every output instant (the message lists them) | `physics.<n>.flow` |
 | `W-OPEN-REFERENCE` | the open boundaries of a fluid part span a height along g and the fluid enters at a temperature other than `reference_temperature`, judged at every output instant (the message lists them; [open boundaries](#open-boundaries-and-the-reference-temperature)) | `physics.<n>.reference_temperature` |
 | `I-LIBRARY-TEMPERATURE` | as the steady kind (also for a library solid's density and specific heat) | `materials.<m>` |
 | `I-UNUSED-PROPERTY` | a solid's material gives keys its heat capacity is not taken from (`mass_density` beside `volumetric_heat_capacity`, or `mass_density` on a solid in `quasi_static_solids`) | `materials.<m>` |

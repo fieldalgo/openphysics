@@ -140,7 +140,7 @@ T_ref는 압력만 바꿉니다.
 | `W-TURBULENCE-LIKELY` | 유체 영역의 Rayleigh 추정이 1e8을 넘음(엔진의 경고) |
 | `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함(중력을 1% 기울여도 정지 상태); 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow.solve_buoyant_flow`를 풀고, 이어 `initial=` |
 | `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음(300 K 벽 사이 대략 1e-7 K부터): 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음(옆에서 데운 공기 정사각형에서 잼; 벽 열유속이나 체적 열원이 있으면 더 큼); `prescribed_temperature`에서 |
-| `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님 |
+| `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴: 자연 조건이 주는 온도를 가져오며 `reference_temperature`가 아님. 유동 조건(견인력이나 지정 속도)을 준 이름의, 지정 온도가 덮지 않는 변에서 판정: 팬 입구나 두 열림을 둘러싼 형상의 옆변은 그 선택들로 판정 |
 | `W-OPEN-REFERENCE` | 유체 부분의 열린 경계가 g 방향 높이에 걸쳐 있고 유체가 `reference_temperature`와 다른 온도로 들어옴: 그 사이의 바깥 유체 정수압 차이가 빠짐. 메시지가 그 값을 Pa로, 쓸 고침을 알림([열린 경계](#열린-경계와-기준-온도)); `physics.<n>.reference_temperature`에서 |
 | `W-PRESCRIBED-FLOW` | 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못함(두 고체 사이의 덕트를 요소 하나가 가로지르면 3분의 1을 잃음); `mesh.element_size`를 줄이세요. 위치는 `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |

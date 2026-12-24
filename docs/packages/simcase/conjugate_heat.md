@@ -78,7 +78,10 @@ an inlet beside a wall carries the flow rate it prescribes).
 A boundary through which fluid enters needs a `prescribed_temperature`, under its own name or that of a selection which holds it; a document whose inlet has none is refused
 before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
 enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
-inflow, and the mixing-cup temperature is taken on the net flow.
+inflow, and the mixing-cup temperature is taken on the net flow. It is judged on the names the document gives a flow
+condition (a traction or a prescribed velocity), on their edges that no prescribed temperature covers: a geometry side
+around an inlet's selection is judged through that selection, not as an outlet of its own (in 3D a name is judged as
+a whole).
 
 `W-PRESCRIBED-FLOW`: the solved flow rate through an inlet is more than 1 % off that of its
 `prescribed_velocity`. Its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it

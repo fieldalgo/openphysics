@@ -593,17 +593,17 @@ class _IterateView:
 
 
 def inflow_without_temperature(prep, last):
-    """``{tag: share}``: the fluid borders without a prescribed temperature through which fluid enters in ``last``
+    """``{tag: share}``: the flow boundaries without a prescribed temperature through which fluid enters in ``last``
     (an engine's iterate on the fluid sub-mesh, with velocity, velocity_edges and pressure), by the rule of
     W-BACKFLOW-TEMPERATURE: an inflow above BACKFLOW_FLOOR of the largest boundary throughput."""
     if last is None:
         return {}
-    flows = heat2d.flow_boundary_values(_IterateView(prep.fluid_mesh, last),
-                                        {r: 1.0 for r in prep.fluid_mesh.region_names})
-    prescribed = set(prep.kwargs["prescribed_temperature"])
+    view = _IterateView(prep.fluid_mesh, last)
+    flows = heat2d.flow_boundary_values(view, {r: 1.0 for r in prep.fluid_mesh.region_names})
     floor = heat2d.ConjugateRunResult.floor(flows)
-    return {tag: v["inflow"] / (v["inflow"] + v["outflow"]) for tag, v in flows.items()
-            if tag != INTERFACE and tag not in prescribed and v["inflow"] > floor}
+    names = (set(prep.kwargs["traction"] or {}) | set(prep.kwargs["prescribed_velocity"])) - {INTERFACE}
+    named = heat2d.named_edge_flows(view, names, set(prep.kwargs["prescribed_temperature"]))
+    return {tag: v["inflow"] / (v["inflow"] + v["outflow"]) for tag, v in named.items() if v["inflow"] > floor}
 
 
 def inflow_advice(entering):

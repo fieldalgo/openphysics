@@ -105,6 +105,10 @@ def short(t_ref, size="2.5 mm"):
     return tree
 
 
+def codes(result):
+    return [d.code for d in result.warnings]
+
+
 def found(result):
     return [d for d in result.warnings if d.code == "W-OPEN-REFERENCE"]
 
@@ -213,9 +217,9 @@ def test_openings_that_state_different_temperatures_get_no_single_reference_and_
     assert entry["several_outside_temperatures"] is True and entry["warned"] is True
 
 
-def fan_box(t_ref):
-    """The vertical channel with a fan in the middle of its left wall (y 90 to 110 mm) blowing air in at 350 K and
-    60 mm/s; the bottom and the top open with 293.15 K stated there, no wall heating, 2.5 mm cells. The air leaves
+def fan_box(t_ref, fan=("60 mm/s", "350 K")):
+    """The vertical channel with a fan in the middle of its left wall (y 90 to 110 mm) blowing air in (by default at
+    60 mm/s and 350 K); the bottom and the top open with 293.15 K stated there, no wall heating, 2.5 mm cells. The air leaves
     through both openings."""
     tree = channel(t_ref, "2.5 mm")
     comp = tree["geometry"]["components"]["channel"]
@@ -225,11 +229,18 @@ def fan_box(t_ref):
                           "wall_up": {"boundary": "up.left"}}
     p = tree["physics"]["convection"]
     p["flow"] = {"prescribed_velocity": {"wall_low": WALLS, "wall_up": WALLS, "right": WALLS,
-                                         "fan": ["60 mm/s", "0 m/s"]},
+                                         "fan": [fan[0], "0 m/s"]},
                  "traction": {"bottom": OPEN, "top": OPEN}}
-    p["prescribed_temperature"] = {"fan": "350 K", "bottom": "293.15 K", "top": "293.15 K"}
+    p["prescribed_temperature"] = {"fan": fan[1], "bottom": "293.15 K", "top": "293.15 K"}
     p.pop("inward_heat_flux")
     return tree
+
+
+def test_fast_a_fan_inlet_in_a_side_is_no_backflow():
+    # W-BACKFLOW-TEMPERATURE blamed the side tag 'left' for the air the fan blows in through its selection
+    result = run(fan_box(293.15, ("30 mm/s", "300 K")))
+    assert flow_out(result, "fan") < 0
+    assert "W-BACKFLOW-TEMPERATURE" not in codes(result) and not found(result), codes(result)
 
 
 def test_the_outside_temperature_an_opening_states_comes_before_a_hot_inlet():
@@ -247,10 +258,14 @@ def test_fast_a_horizontal_channel_on_2_mm_warns_and_only_the_reference_is_advis
     # post hoc: the registered horizontal channel on 2 mm cells
     tree = horizontal(303.15)
     tree["mesh"]["element_size"] = "2 mm"
-    (warning,) = found(run(tree))
+    result = run(tree)
+    (warning,) = found(result)
     text = warning.message
     assert "the fluid entering through 'left' is at 293.15 K" in text and "spans 0.01 m along g" in text, text
     assert "flow.traction" not in text and fixes(text)[0] == "293.15 K", text
+    # air comes back in through the open outlet, which has no temperature: a real backflow, still warned
+    (back,) = [d for d in result.warnings if d.code == "W-BACKFLOW-TEMPERATURE"]
+    assert "fluid enters through 'right'" in back.message, back.message
 
 
 def test_a_horizontal_channel_with_its_outlet_in_a_vertical_face_warns_and_only_the_reference_is_advised():
@@ -267,10 +282,12 @@ def test_a_horizontal_channel_with_its_outlet_in_a_vertical_face_warns_and_only_
 
 # ---------------------------------------------------------------------------------------------- quiet
 
-def test_fast_openings_at_one_height_in_a_horizontal_face_are_quiet():
-    # post hoc: one solve of the case below, away from the openings' temperature
+def test_fast_openings_at_one_height_in_a_horizontal_face_are_quiet_and_their_side_tag_is_no_backflow():
+    # post hoc: one solve of the case below, away from the openings' temperature. W-BACKFLOW-TEMPERATURE blamed the
+    # side tag 'top' around the two openings, which both have a temperature
     result = run(two_top_openings(303.15))
     assert not found(result) and result.summary()["open_boundary_reference"] == []
+    assert "W-BACKFLOW-TEMPERATURE" not in codes(result), codes(result)
 
 
 def test_openings_at_one_height_in_a_horizontal_face_are_quiet_and_the_flow_does_not_move():
@@ -324,8 +341,12 @@ def last_flow(result, tag="top"):
 
 def test_fast_in_time_a_short_open_channel_warns():
     # post hoc: the short channel, 2 steps of 0.25 s
-    (warning,) = found(run(in_time(short(303.15), steps=2, dt=0.25)))
+    result = run(in_time(short(303.15), steps=2, dt=0.25))
+    (warning,) = found(result)
     assert warning.path == "physics.convection.reference_temperature"
+    # the air falls in through the open top, which has no temperature: a real backflow, still warned
+    (back,) = [d for d in result.warnings if d.code == "W-BACKFLOW-TEMPERATURE"]
+    assert "fluid enters through 'top'" in back.message, back.message
     assert "at t = 0.25, 0.5 s" in warning.message and fixes(warning.message)[0] == "293.15 K", warning.message
 
 
