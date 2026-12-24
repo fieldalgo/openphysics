@@ -108,6 +108,10 @@ of the unknowns. "gmres" on a fluid mesh whose edge ratio exceeds 4 warns before
 moved fluid tetrahedron below 0.3 of its reference volume warns (`UserWarning`, `SQUEEZE_WARNING`).
 
 `region_submesh_3d(mesh, region)` extracts one region with its tags and an "interface" tag (wound out of the region).
+`momentum_residual_3d(flow, *, mass_density, dynamic_viscosity)` gives the momentum residual at the P2 nodes and
+∫ρ(u·∇)u dx by the same quadrature (the pieces of the momentum balance F4), `traction_load_3d(flow, traction)` the
+consistent load of a traction, and `edge_ratio_3d(mesh)` the largest edge ratio of a tetrahedron, the measure of the
+"gmres" warning (`EDGE_RATIO_LIMIT`, 4).
 
 ## Results
 

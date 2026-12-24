@@ -451,3 +451,21 @@ def test_on_iteration_reports_every_iteration_and_changes_nothing():
     assert np.asarray(done[-1]["interface_displacement"]).shape[1] == 3
     with pytest.raises(ValueError, match="on_iteration"):
         _solve(on_iteration=3)
+
+
+def test_the_public_balance_helpers(coupled):
+    """momentum_residual_3d sums to the convective integral and gives fluid_boundary_force_3d's force on a tag;
+    traction_load_3d is the solver's load; edge_ratio_3d is the measure of the "gmres" warning."""
+    flow = coupled.flow
+    residual, convective = fsi3d.momentum_residual_3d(flow, mass_density=RHO, dynamic_viscosity=MU)
+    assert np.allclose(residual.sum(axis=0), convective, rtol=0, atol=1e-12 * max(np.abs(residual).max(), 1e-300))
+    nodes = np.unique(np.asarray(flow.mesh.tagged_faces["interface"]))
+    force = fsi3d.fluid_boundary_force_3d(flow, ["interface"], mass_density=RHO, dynamic_viscosity=MU)
+    assert np.asarray(force).tobytes() == (-residual[nodes].sum(axis=0)).tobytes()
+    load = fsi3d.traction_load_3d(flow, {"outflow": (0.0, 0.0, -2.0)})
+    corners = np.asarray(flow.mesh.nodes)[np.asarray(flow.mesh.tagged_faces["outflow"])[:, :3]]
+    area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
+    assert load.shape == residual.shape and abs(load[:, 2].sum() + 2.0 * area) <= 1e-12 * area
+    assert fsi3d.edge_ratio_3d(c3.small_channel()) <= fsi3d.EDGE_RATIO_LIMIT
+    with pytest.raises(ValueError):
+        fsi3d.momentum_residual_3d(coupled, mass_density=RHO, dynamic_viscosity=MU)
