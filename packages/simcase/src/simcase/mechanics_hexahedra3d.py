@@ -27,7 +27,8 @@ FACTORED_MEMORY = 3.0
 
 
 def _factored_memory(unknowns, cuts) -> float:
-    """GiB, an estimate from above of the peak memory of a factored static solve at ``element_order`` 2. The factors grow with
+    """GiB, an estimate of the peak memory of a factored static solve at ``element_order`` 2; measured peaks were up to a fifth
+    higher, for blocks and thick bars, which the limit of 3 for a machine of 4 allows for. The factors grow with
     the smallest cross-section of the grid, so a board or a bar needs much less than the cube of the bounds above (fitted to
     four shapes, checked on others: docs/packages/simcase/mechanics_elasticity3d.md, "Hexahedra")."""
     across = sorted(2 * int(np.sum(c)) + 1 for c in cuts)
@@ -514,7 +515,8 @@ def solve_thermoelastic(doc, verbose):
     result.support_faces, result.heat_faces = faces, heat_faces
     result.conductivity = np.array([heat_kwargs["thermal_conductivity"][r] for r in grid.linear.region_names])
     result.field_layout = grid3.layout("thermoelastic3d", order)
-    from .thermal import hottest_lines, in_celsius
+    from .thermal import hottest_lines, in_celsius, source_lines
     return _finish(result, [doc.summary(), f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K"
                             + in_celsius(doc, temperature), *hottest_lines(doc, result.hottest_by_region()),
+                            *source_lines(grid.linear, grid.linear.hexes, heat_kwargs.get("heat_source_density")),
                             _solid_line(result)], verbose)

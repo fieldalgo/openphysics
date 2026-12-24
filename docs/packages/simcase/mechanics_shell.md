@@ -108,7 +108,8 @@ A panel of 1 m × 1 m, 1 mm aluminium on both sides of 30 mm foam, simply suppor
 | foam of 70 MPa | 0.0161 | 0.193 mm | 0.109 mm |
 | foam of 20 MPa | 0.00466 | 0.406 mm | 0.109 mm |
 
-An exact 3D solution gives 0.192 and 0.406 mm. Laminates of plies with similar stiffness, such as carbon plies, do not need this.
+An exact 3D solution gives 0.192 and 0.406 mm. The formula leaves out the bending of each face by itself, so thick faces on a very soft core come out too
+soft. It is good to about 5 % while 2 E_f t_f³ / (12 (1 − ν²)) · (π²/a² + π²/b²) is below 0.04 G_c d² / t_c, for faces of E_f and t_f on a panel a × b. Laminates of plies with similar stiffness, such as carbon plies, do not need this.
 
 ## Keys
 

@@ -6,6 +6,8 @@
 - `simcase` `thermal.steady3d` and `mechanics.thermoelastic3d`: the report and the summary give the highest temperature of each region, `maximum_temperature_by_region`.
 - `physmat`: `corner_stress`, the array that runs on hexahedra save, is a registered name.
 - `meshine`: `generate` warns when a region of the domain gets no triangle because one that was added before covers it. Such a region vanished without a word.
+- `simcase`: 3D heat runs print the watts that each region makes. A box that reaches outside the domain of a 3D component is named with `I-SHAPE-CLIPPED`; on hexahedra one that did so in x or y stopped the run with a `KeyError`.
+- `simcase`: the refusal of too many tetrahedra names the grid of hexahedra for a body of boxes.
 
 ## 한국어
 
@@ -13,3 +15,5 @@
 - `simcase` `thermal.steady3d`와 `mechanics.thermoelastic3d`: 영역마다의 가장 높은 온도 `maximum_temperature_by_region`을 실행 글과 요약에 냅니다.
 - `physmat`: 육면체 실행이 저장하는 배열 `corner_stress`를 등록부의 이름으로 올렸습니다.
 - `meshine`: 먼저 더한 영역에 덮여 삼각형이 하나도 없는 영역이 있으면 `generate`가 경고합니다. 전에는 그런 영역이 말없이 사라졌습니다.
+- `simcase`: 3D 열 실행이 영역마다 내는 와트를 찍습니다. 3D 구성 요소의 도메인 밖으로 나간 상자는 `I-SHAPE-CLIPPED`로 알립니다. 육면체에서는 x나 y로 나간 상자가 `KeyError`로 실행을 멈췄습니다.
+- `simcase`: 사면체가 너무 많다는 거부가 상자로 된 물체에는 육면체 격자를 알려 줍니다.
