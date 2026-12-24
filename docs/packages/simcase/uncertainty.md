@@ -240,6 +240,56 @@ the previous file or none, never half of one.
   log enter the inverse distribution functions (without AVX-512: lognormal and truncated normal samples, by at most
   8.3e-16 in the test's design); the tests hold them within 1e-12 there.
 
+## The surrogate: the delta method
+
+`"surrogate": {"method": "delta"}` (optional `"step": h`, a number in (0, 2], default 1) adds a first-order
+propagation that costs a few runs instead of thousands. With a `design` both run; without one only the surrogate
+runs, and Sobol indices, Morris screening and exceedance are refused, since they need samples.
+
+- **Points.** The centre x0 is the inputs' means (each family's closed form). Each input i is stepped to x0 ± h σ_i,
+  and each output gets two more points along its own linearized direction, x0 ± h δ with δ_i = J_i σ_i² / SD_lin.
+  That makes 2d + 1 + 2 per output runs. With one input that direction is the input's axis, so its points are
+  reused and the surrogate takes 3 runs. The plan counts these runs as at most `surrogate`. Each point is an ordinary
+  sample, recorded in `samples.jsonl` as part `surrogate` with its `role`, and resume covers it.
+- **Estimates.** J_i = (f(+) − f(−)) / (2 h σ_i); the mean is f(x0), with no second-order correction; the variance
+  is Σ J_i² σ_i²; the share of input i is J_i² σ_i² / Σ J_k² σ_k². The interval is f(x0) ± z σ, the central interval
+  at `confidence` **if the output is normal**, an assumption and not an estimate.
+- **Refused** (withheld with the words, no moments):
+  - a step outside the input's open support: a lognormal with h σ ≥ mean, a uniform for h ≥ √3, or a bounded family
+    stepped past a bound;
+  - a failed surrogate run (listed in `failures`);
+  - an output that does not vary at the points, by main's round-off rule.
+- **Flagged.** The curvature ratio along a direction is r = |f(+) + f(−) − 2 f(x0)| / (2 h SD_lin), taken along each
+  input and along the output's direction; a zero numerator gives 0. When max r > 0.1 the surrogate is flagged.
+  - The flag adds the code `W-UNCERTAINTY-SURROGATE` and the sentence "the delta method's mean and standard
+    deviation are first-order: the output curves within ±h σ of the inputs (curvature ratio … along …, above 0.1);
+    its mean is biased and its spread can be off; sample the inputs".
+  - `--strict` exits 3 on the flag, and it cannot be acknowledged.
+  - For one normal input and y = a x + b x², r = |b σ / a|, and at r = 0.1 the delta SD is low by 1 % and its mean
+    biased by 0.1 SD. The direction's ratio catches an interaction along the output's own direction, which no axis
+    step sees (Y = X1 X2 + X1 + X2: r = 0.354).
+- **Against the samples.** With both, `surrogate_check` gives each output's SD ratio and mean shift in sampling SDs.
+  - The mean disagrees when the sampling interval of the mean excludes the delta mean and the shift exceeds
+    0.1 √d SD, the bias the flag allows.
+  - The SD disagrees when its interval excludes the delta SD and the two differ by more than 5 %.
+  - Either adds "the delta method disagrees with the samples: …" and the same code. Nothing switches from one method
+    to the other by itself.
+
+## Ranking
+
+`ranking` orders the inputs of each output: by share for the delta method, and by the first-order Sobol index S_i
+for the samples. Two neighbours whose S_i intervals overlap, or whose shares agree within 1e-9, are marked "not
+separated". When both methods ran and rank two separated inputs in opposite orders, the report says "the surrogate
+and the samples rank … and … differently". The report lists, for example, "y: x1 0.76, x2 0.19, x3 0.05 (first-order
+shares, delta method)".
+
+## Studio
+
+Studio's read-only page `/uncertainty` opens an `uncertainty.json` (v1 or v2) in the browser, in English or Korean.
+- It shows each output's statistics with their intervals, and the delta method's beside them.
+- It shows the flag, refusal and check sentences, and the ranking as bars with their intervals and "not separated".
+- It runs nothing, stores nothing and connects to nothing: it reads the record's numbers and only formats them.
+
 ## Validation
 
 Pre-registered thresholds, measured on Linux with OpenBLAS's SkylakeX and Haswell kernels (one
@@ -285,12 +335,47 @@ Tests: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
 (T1–T11, registered with their thresholds before the code, T7–T11 at review; SkylakeX and Haswell alike), and the material cases of `test_sweep_point.py`. SALib is not a
 dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its values.
 
+### The surrogate and the ranking
+
+The gates were registered with their thresholds before the code: the registration and amendment 1 of the
+uncertainty-propagation study. They were measured under SkylakeX and Haswell at one thread; "both" means the two
+kernels gave the same verdict. The tests are in `tests/simcase/test_uncertainty_surrogate.py` and
+`tests/simcase/studio_uncertainty.cjs`.
+
+| Gate | Check | Threshold | Measured (both kernels) |
+|---|---|---|---|
+| P1 | linear Y = 3 X1 − 2 X2 + 0.5 X3 + 1.5 X4 − X5 + 7, one input of each family | delta mean, SD, shares, J against the exact values: 1e-9 | met; 13 runs |
+| P1i | the delta interval against μ ± z σ | 1e-9 | met |
+| P2 | X1 X2 / X3, lognormal (s 0.1, 0.2, 0.15): sampling against the lognormal moments, Sobol N = 4096, R = 8 | ≤ 0.5 % and within 3 SE | mean 1.5e-5, SD 2.8e-4: met (N = 1024, R = 4: ≤ 1 %, met) |
+| P2d | the same, delta method | flagged; its numbers at their closed-form values | flagged by the output's direction (r 0.1054; r_3 0.0852); SD 0.9745 of the exact, mean bias −0.081 SD: met |
+| P3 | exp(X), X ~ N(0, 0.5²) | mean 1, SD sinh 0.5, r tanh 0.25, flagged | met; 3 runs |
+| P3s | the same, sampling; the check | ≤ 0.5 % at N = 4096, R = 8; ≤ 2 % at N = 512, R = 4; "disagrees" on both | N = 4096: mean 4.6e-5, SD 3.3e-4, met; N = 512: mean met, **SD 0.0263, registered, not met**; disagrees on mean and std: met |
+| P3c, P3x, P3y | X² refused; X1 X2 + X1 + X2 flagged by the direction alone (r 0.354); X1 + X2 X3 not flagged, SD 1 (blind spot) | as stated | met |
+| P4 | slab, q normal (1e5, 5e3) W/m² | mean 1e-9, SD 1e-9 T_max / SD = 3.2e-7 | met |
+| P4b | slab, q and k lognormal, sampling Sobol N = 1024, R = 4 | mean ≤ 0.01 σ, SD ≤ 2 % | mean −2e-4 σ, SD −9e-4: met |
+| P4c | the same, delta method | its closed-form numbers within 1.42e-7; not flagged; q first | met; SD 0.9970 of the exact, mean bias −0.022 SD |
+| P5 | 200 random quadratic models | unflagged: delta SD within 10 % of the exact | 76 flagged; worst unflagged 8.1 %: met |
+| P6 | delta against samples where not flagged: P1, P4b, 20 unflagged P5 models | no "disagrees" | P1 and P4b none; **P5 seed 16 disagrees on the SD (ratio 0.920), registered, not met** |
+| P7, P7t, P7g | 4 X1 + 2 X2 + X3; a tie; the g-function | shares 1e-9, S_i within 0.01, order; "not separated"; G3's order | met |
+| P8 | 200 random linear models | 1e-9 | met |
+| P9–P14 | failed runs, the support, units, reproducibility, the stored v1 record (sha256 `5475a6da…`), resume, strict | as stated | met |
+| P15 | node tests; `uncertainty_browser.mjs` at 1440 and 390 | as stated | 6 pass; 10 PASS, 0 FAIL |
+
+P3s, why the SD misses 2 % at N = 512, R = 4: the estimate's random error at that size, 0.0263 with the registered seed; at N = 4096, R = 8 it is 3.3e-4.
+
+P6, why one unflagged model disagrees: P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see, so the delta SD is 0.920 of the samples' while every curvature ratio stays below 0.1.
+
 ## Limits
 
 - **Inputs.** Inputs are independent. Inputs are scalar: no tables, models, library materials or
   categorical inputs.
-- **Methods.** No second-order Sobol indices, no surrogate models, no adaptive sampling.
+- **Methods.** No second-order Sobol indices, no adaptive sampling. The only surrogate is the first-order delta
+  method.
+- **The delta method's blind spot.** An interaction orthogonal to the gradient and to every axis step is not seen.
+  For Y = X1 + X2 X3 with standard normal inputs, J = (1, 0, 0) and every ratio is 0: the surrogate is not flagged,
+  and its SD is 1 against the true √2 (registered as gate P3y).
+- **Correlation.** Correlated inputs are refused, for sampling and for the surrogate alike.
 - **Running.** Samples run one at a time in this process, or in worker processes on one machine with
   `workers`. There are no remote or cluster workers.
 - **Statistics.** Statistics are of the summary values only, not of fields.
-- **Studio.** Studio does not run these specs yet.
+- **Studio.** Studio shows a saved record (`/uncertainty`) and does not run these specs.
