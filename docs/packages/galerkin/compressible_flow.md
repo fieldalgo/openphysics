@@ -229,6 +229,32 @@ two coefficients is 1 in size, so sound is damped only by the scheme, and the lo
 round trip. VI2 below measures +1. **`SubsonicMassFluxInflow` reflects with `(1 − gamma M)/(1 + gamma M)`** at a
 fixed temperature (0.754 at M 0.1, 0.408 at M 0.3; VI2b measures them), so a box with it loses sound at its ends.
 
+### Axisymmetric flow
+
+`coordinate_system="axisymmetric"` (the argument [`galerkin.stokes`](stokes.md) and `galerkin.navier_stokes` share)
+solves the Euler equations in (r, z) = (x, y) of the mesh, r ≥ 0, without swirl. The scheme is the planar one; only
+the geometric weights change, per radian:
+
+- the cell volume is r̄ A (r̄ the centroid's r) and the face area r_mid ds (r at the edge midpoint), both exact on
+  straight-sided triangles;
+- the radial momentum equation gains the hoop-pressure source p A, which cancels the r-weighted pressure flux of a
+  uniform state exactly (∮ p n_r r ds = p A), so a uniform state at rest or in axial motion stays uniform to rounding
+  on any mesh, cells touching the axis included;
+- edges on r = 0 carry no flux (their face area is zero) and take no condition; a tag that holds axis edges is
+  refused, and so is a triangle with all three vertices on the axis;
+- the time step is the planar one.
+
+The result is `CompressibleFlowAxisymmetricResult`, whose totals are **over the full revolution**: `boundary_impulse`
+(N s), and per step `boundary_mass_flow` (kg/s), `boundary_force` (N) and `boundary_pressure_integral` (N), in place of
+the `_per_depth` records. Their r components are zero (the radial momentum flux cancels over a turn).
+`density_residual` is volume-weighted. A `transport_model` is refused: the viscous terms are planar.
+
+Checked (axisymmetric registration): **R1 met**, a uniform state at rest, at Mach 0.5 and at Mach 2 changes by at
+most 1.7e-14 over 442 steps on an unstructured mesh touching the axis; with the source removed the change is of order
+1e3, and with its sign flipped the run stops at a non-positive state. **R7 met**: every planar output is bitwise
+equal to the code before. The totals equal ρ w π R², (ρ w² + p) π R² and p π R² of a uniform pipe to 1e-12. The
+nozzle, cone, blast and axis cases (R2–R6) are judged in the study and reported here when measured.
+
 ## Inputs
 
 | Argument | Meaning |
