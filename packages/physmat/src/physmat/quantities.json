@@ -1013,6 +1013,17 @@
    "places": ["result"],
    "description": {"en": "Time at the end of each time step of an explicit run (output).", "ko": "양해법 실행의 각 시간 걸음 끝 시각(출력)."}
   },
+  "step_signal_speed": {
+   "dimension": {"L": 1, "T": -1},
+   "unit": "m/s",
+   "menu": ["m/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Largest flow speed plus sound speed over the cells at the start of each time step (output).", "ko": "각 시간 걸음 시작에서 셀들의 유속 더하기 음속 중 가장 큰 값(출력)."}
+  },
   "boundary_mass_flow_per_depth": {
    "dimension": {"M": 1, "L": -1, "T": -1},
    "unit": "kg/(s m)",
