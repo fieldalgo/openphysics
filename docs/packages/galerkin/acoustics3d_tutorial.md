@@ -78,7 +78,7 @@ only on the area ratio. To get more loss, change `CHAMBER` or `PIPE` instead.
   [model](acoustics3d.md#narrow-tubes-and-slits-viscous-and-thermal-losses).
 - **Rigid walls.** A thin metal shell vibrates and radiates sound.
 - **The outlet condition suits plane waves only.** That holds here, because the narrow pipe carries nothing else
-  below about 8.6 kHz.
+  below about 8.6 kHz. Above that the solver [warns](wave_cells.md#the-impedance-ρc-at-the-end-of-a-duct).
 - **Mesh for the wavelength.** Keep several second-order elements per wavelength at the highest frequency.
 - The contract page records registered criteria that this engine missed, with their numbers, among them
   convergence orders on tube meshes. Read [its validation](acoustics3d.md#validation) and
