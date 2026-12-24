@@ -1562,7 +1562,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [mesh3d_format.md](../packages/galerkin/mesh3d_format.md)
 
 - **Item** ([Round surfaces in a mesh file](../packages/galerkin/mesh3d_format.md#round-surfaces-in-a-mesh-file)): Check: the estimate from the angles, true loss 0.5 to 13 % (15 meshes); Bound: within 25 %; Result: 14 of 15 within 19 %; **registered, not met** on the coarsest cone: 5.8 % for 11.2 %
-  - **Cause:** "Where neighbouring faces of a coarse mesh turn by more than 40° the estimate takes the bend for an edge"
+  - **Cause:** "Where neighbouring faces of a coarse mesh turn by more than 39° the estimate takes the bend for an edge"
   - **Next action:** not documented
   - **Impact:** Tetrahedral mesh format shared by the 3D solvers: not established: "the estimate from the angles, true loss 0.5 to 13 % (15 meshes)"
 
