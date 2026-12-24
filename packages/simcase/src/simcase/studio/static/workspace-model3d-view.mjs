@@ -11,7 +11,7 @@
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
 import {pendingForms,formLabel,pendingWords,keepTyped} from './workspace-pending-edits.mjs';
-import {drawPanel} from './workspace-keep-field.mjs';
+import {drawPanel,focusAfterAnswer} from './workspace-keep-field.mjs';
 import {acceptanceKeeper,REASON_DROPPED} from './workspace-accepted.mjs';
 import {ask,SILENT} from './workspace-patience.mjs';
 import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
@@ -1832,7 +1832,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(heat.epoch!==epoch){ctx.request(`/api/model3d/runs/${encodeURIComponent(body.run)}/cancel`,{}).catch(()=>{});return;}   // it was not named yet when stopRun ran
   heat.starting=false;heat.run={id:body.run,document:JSON.parse(JSON.stringify(target)),replace};heat.failure=null;
   heat.status={status:'running',step:body.reused?'solve':'mesh',elapsed_s:0,expected_s:body.estimate.seconds};
-  ctx.render();pollRun(body.run);(document===null||confirmed)&&globalThis.document.getElementById('m3-run-cancel')?.focus();
+  ctx.render();pollRun(body.run);if(document===null||confirmed)focusAfterAnswer(globalThis.document.getElementById('m3-run-cancel'));
  }
  function pollRun(id){
   clearTimeout(heat.timer);
@@ -1886,7 +1886,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(body.cancelled===false&&runStatus(body.status).record){await runDone(run.id);return;}   // done or stopped meanwhile
   if(body.cancelled===false){pollRun(run.id);return;}
   heat.run=null;heat.status={status:'cancelled'};lastNotice={text:body.message||'Run cancelled; nothing kept.',undo:false};
-  ctx.render();globalThis.document.getElementById('m3-run')?.focus();
+  ctx.render();focusAfterAnswer(globalThis.document.getElementById('m3-run'));
  }
  async function probeAt(point,when=null){
   const i=heat.shown,id=heat.live[i];if(i===null||!id)return;
