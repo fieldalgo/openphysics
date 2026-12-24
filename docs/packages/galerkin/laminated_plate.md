@@ -45,6 +45,31 @@ A_s = k Σ Q̄ₛ,ₖ (zₖ₊₁ − zₖ),
 with Q̄ the rotated plane-stress stiffness, Q̄ₛ the rotated (G13, G23) and k one shear
 correction factor for the whole section (the usual first-order shear deformation choice).
 
+### Shear stiffness from the equilibrium of the plies
+
+k = 5/6 is right for one material through the thickness. **Stiff skins on a soft core carry nearly all of Σ Q̄ₛ t and nearly none
+of the shear**: 1 mm of aluminium on each side of 30 mm of foam (70 MPa) has 1/50 of the shear stiffness that 5/6 gives, and a panel
+1 m square sags by 0.192 mm in place of 0.109 mm. `shear_correction_factor=None` takes the stiffness from the plies instead, in every
+solver of laminates (static, frequencies, buckling; plates and shells), and
+`equilibrium_shear_stiffness(layers)` returns it (N/m, 2 × 2).
+
+Without an in-plane force the stress of a moment is known at every height. Equilibrium with ∂M_xx/∂x = Q_x and ∂M_yy/∂y = Q_y, the other
+derivatives of M taken as zero, turns it into the shear stress F(z) Q, and A_s⁻¹ = ∫ Fᵀ Q̄ₛ⁻¹ F dz has its energy (Whitney 1973,
+Rohwer 1988). One material gives 5/6 of the sum, to the bit.
+
+- **How good it is:** 800 random stacks on simple supports, up to 0.2 of the span thick, against a harmonic solution of 3D elasticity:
+  sandwiches with a core down to 1e-5 of the skins, unsymmetric stacks, cross-ply, honeycomb cores, angle-ply. On the 676 whose skins
+  hardly bend on their own (D_own π²/(A_s L²) below 0.05, D_own the plies' stiffness about their own middles) the deflection was
+  within 3.4 % and the frequency within 3.1 %, and the buckling load of all but one of 179 symmetric ones within 5 %, that one 10 %.
+  5/6 left deflections up to 98 % too small there.
+- **Where first-order theory ends:** with a very soft core the skins bend each on its own and carry a part of the shear. The theory is
+  then too flexible, by about the part `galerkin.kernels.layer_shear_effect` gives as `beyond`. Above 5 % solve a body
+  ([3D elasticity](elasticity3d.md)). Neither does the theory know a core that is squeezed: on thick plates of unsymmetric soft plies
+  that made up to 9 % under a sine load.
+- **Registered, not met:** for angle-ply the result depends a little on the axes. Turning a stack and its axes together was to
+  turn A_s to 1e-12; the entries differ by 5 % (median) and at most 19 %, because which derivatives of M vanish is an assumption
+  about the axes. The deflections stayed within 3.1 % of 3D elasticity either way. Stacks of isotropic plies are not affected.
+
 ## Model
 
 In-plane displacement u_a(z) = u_a − z β_a; membrane strain ε⁰ = sym ∇u, curvature
@@ -62,7 +87,7 @@ engineering shear).
 | Keyword | Meaning |
 |---|---|
 | `layers` | the plies, bottom to top |
-| `shear_correction_factor` | k, default 5/6 |
+| `shear_correction_factor` | k, default 5/6; `None` for the shear stiffness from the [equilibrium of the plies](#shear-stiffness-from-the-equilibrium-of-the-plies) |
 | `gauge_pressure`, `force` | as in the Mindlin plate: pressure on the top face (q = −p along +z) and point forces along +z |
 | `temperature_change` | K at the reference surface: a scalar or `callable(points) -> (Q,)`. With a temperature every ply needs its `linear_expansion_coefficient`; give 0 for one that does not expand |
 | `temperature_gradient` | K/m through the thickness, dT/dz: a scalar or a callable |
