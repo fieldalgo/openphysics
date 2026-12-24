@@ -18,6 +18,7 @@ from .core.checks import readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
+from ._saddle_point import refuse_free_motion
 from ._public import refuse_text
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
@@ -404,6 +405,11 @@ class Stokes:
                       for tag, value in self.axial_reactions(reaction).items()]
         _pressure_error.warn(solver, found, _pressure_error.uncertain_forces(forces), stacklevel=stacklevel + 1)
         return readonly_copy(_pressure_error.largest(pressures))
+
+    def refuse_free_motion(self):
+        """ValueError when the held velocities do not make a steady flow unique."""
+        refuse_free_motion(np.repeat(self.coords[self.fixed], 2, axis=0), np.tile([0, 1], len(self.fixed)),
+                           self.axisymmetric)
 
     def enclosed(self):
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural
