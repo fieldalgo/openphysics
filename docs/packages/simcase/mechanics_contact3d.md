@@ -341,7 +341,8 @@ The warning `W-CONTACT-SURFACE-EDGE`: criteria registered before its implementat
 post hoc: a node the row has in contact counts as on the continuation (the registered distance test, below −10⁻⁹ of the
 extent, flagged nodes in contact by the sign of round-off: 32 of the 74 at the last row of E1a where all 74 touch); and
 the registered sphere case, a sphere dragged with the reach fault, cannot warn (the cap moves with the sphere and the
-contact stays over its cells), so the sphere branch is checked on its geometry.
+contact stays over its cells), so the sphere branch is checked on its geometry. No document has yet made the
+warning fire on a sphere; its sphere branch is checked on geometry alone.
 
 | | Check | Criterion | Measured |
 |---|---|---|---|

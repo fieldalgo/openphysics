@@ -1426,13 +1426,19 @@ def _edge_notes(doc, path, mesh, rigid, rows, slave_nodes, large):
         if not found:
             continue
         where = f"{path}.contact.{pair}"
-        listed = ", ".join(f"{k} ({n} of {len(ids)} nodes, {100 * n / len(ids):.0f} %)" for k, n in found)
+        if len(rows) == 1:                          # one solve, no load path: no rows to name
+            n = found[0][1]
+            listed = f"{n} of {len(ids)} nodes ({100 * n / len(ids):.0f} %)"
+            at = ":"
+        else:
+            listed = ", ".join(f"{k} ({n} of {len(ids)} nodes, {100 * n / len(ids):.0f} %)" for k, n in found)
+            at = " at rows"
         if large:
-            text = (f"{where}: the slave goes beside the {shape.replace('_', ' ')} at rows {listed}: behind "
+            text = (f"{where}: the slave goes beside the {shape.replace('_', ' ')}{at} {listed}: behind "
                     "where the surface would go on, outside its facets; the force there is missing (the surface's "
                     "edge is not a real edge), and the force of the whole pair is not reliable in these rows")
         else:
-            text = (f"{where}: the slave is beside the {shape.replace('_', ' ')} at rows {listed}: behind "
+            text = (f"{where}: the slave is beside the {shape.replace('_', ' ')}{at} {listed}: behind "
                     "where the surface would go on, outside its facets; small sliding pairs the surfaces in the "
                     "reference, so the result is that of a surface without an edge")
         note = Diagnostic(EDGE_WARNING, where, text)
