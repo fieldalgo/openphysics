@@ -21,3 +21,15 @@ test('at least the stopped count, over the limit, and a larger size or curve tol
 test('without the numbers the advice stays',()=>{
  assert.equal(say({}).en,"The model's surfaces need more triangles than the CAD worker samples. Use a larger size or a larger curve tolerance. The model itself is valid; you can keep editing and saving it.");
 });
+
+test('refused before sampling for mesh_size conditions: names them, at least N, and only their sizes as the cure',()=>{
+ const t=say({triangles:48367980,limit:300000,conditions:['ms3']});
+ assert.equal(t.en,"Mesh size condition ms3 is too small for its curved faces: they would need at least 48,367,980 triangles, over the CAD worker's limit of 300,000. Make that condition's size larger; the run's mesh size and curve tolerance do not change it. The model itself is valid; you can keep editing and saving it.");
+ assert.equal(t.ko,'메시 크기 조건 ms3이(가) 곡면에 비해 너무 작습니다: 그 면에 삼각형이 적어도 48,367,980개 필요해 CAD 작업기의 한도 300,000개를 넘습니다. 그 조건의 크기를 키우세요. 실행의 메시 크기와 곡선 허용오차로는 바뀌지 않습니다. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.');
+ assert.doesNotMatch(t.en,/sampling stops|Use a larger size/);
+ const two=say({triangles:1.7e13,limit:300000,conditions:['ms3','ms7']});
+ assert.ok(two.en.startsWith('Mesh size conditions ms3, ms7 are too small for their curved faces: they would need at least 17,000,000,000,000 triangles'));
+ assert.ok(two.en.includes("Make those conditions' sizes larger"));
+ // an empty list is the sampling path's reply
+ assert.ok(say({triangles:314496,limit:300000,conditions:[]}).en.includes('the sampling stops once it passes the limit'));
+});
