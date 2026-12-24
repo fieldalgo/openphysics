@@ -1267,7 +1267,8 @@ class Electrochemistry2DRunResult:
                 f"of {', '.join(species)}), while the concentration there changed by more than "
                 f"{100 * LAYER_DEPLETION:g} %: the diffusion layer lies inside the first cells, so the currents "
                 f"before about t* = {star:.1g} s are made wrong by the mesh (the step-doubling estimate does not "
-                "see this). The currents after t* are resolved: a run that starts with small steps is spoiled only "
+                "see this). The currents after t* are resolved by the mesh (the time steps can still leave an error "
+                "there; see W-STEP-ERROR-ESTIMATE): a run that starts with small steps is spoiled only "
                 f"in its early currents. Read the currents from t* on, or refine the mesh at the electrode below "
                 f"{LAYER_RESOLUTION:g} sqrt(D t1) for the first time t1 wanted (the cells must be smaller than "
                 "sqrt(D dt) of the first step)")

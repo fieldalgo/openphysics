@@ -114,7 +114,8 @@ At this cathode i_n < 0, so Cu leaves the electrolyte (ν i_n/(n F) < 0) and is 
   honest exception: acknowledge it with `accept`.
 
 Signs are checked only for species with a reaction order, and through Σ z ν for charged species. A neutral product
-written with the wrong sign is not seen.
+written with the wrong sign is not seen. A `reference_concentration` given in the wrong unit is not checked either.
+1000 times too small, it made the current 6.5 times too high in one measured case.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: every species. With Nernst–Planck
   it must be electroneutral to 1e-12.
 - `prescribed_concentration` (supporting mode only) and `inward_species_flux`. On shared mesh edges a species takes one concentration, and no
@@ -290,8 +291,9 @@ electrode is unresolved when both hold:
 - a species of the reaction has changed there by more than 3 % of its largest initial concentration.
 
 The warning names the electrode, the last unresolved time and t* = h²/D_min, with one significant digit. The
-currents before t* are made wrong by the mesh. The currents after it are resolved: a run that starts with small
-steps is spoiled only in its early currents. Read the currents from t* on, or refine the mesh at the electrode.
+currents before t* are made wrong by the mesh. The currents after it are resolved by the mesh: a run that starts
+with small steps is spoiled only in its early currents. The time steps can still leave an error after t*: with
+steps growing by a factor of 2, the currents stay 12 to 13 % off, so the step warning stays relevant there. Read the currents from t* on, or refine the mesh at the electrode.
 It needs no extra solve. A run that ends before the surface concentration has moved by 3 % is not judged; its
 current can still be wrong.
 

@@ -69,7 +69,7 @@ def test_a_first_step_too_short_for_the_mesh_warns_with_its_bound():
     h, d, _nodes, _species = kind.electrode_cells(result.solver_arguments, result.mesh)["left"]
     star = (h / kind.LAYER_RESOLUTION) ** 2 / d
     assert f"before about t* = {star:.1g} s are made wrong by the mesh" in found.message, found.message
-    assert "The currents after t* are resolved" in found.message
+    assert "The currents after t* are resolved by the mesh (the time steps can still leave an error" in found.message
     assert re.search(r"the cells at 'left' \(\S+ m across\)", found.message), found.message
     last = float(re.search(r"the last at t = (\S+) s", found.message).group(1))
     assert h / math.sqrt(d * last) > kind.LAYER_RESOLUTION
