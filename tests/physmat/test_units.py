@@ -1084,9 +1084,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-LOW-MACH-HEAT-BALANCE of galerkin.low_mach_buoyant_flow (an energy balance above 1e-3 on a coarse mesh): 187
     # and 136 until then.
-    assert len(codes) == 241
+    # and 100 until then.
+    # W-LOW-MACH-GAS-DENSITY of the same (an ideal-gas density outside 0.01 to 100 kg/m^3): 227 and 137 until then.
+    assert len(codes) == 242
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 150
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 151
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
