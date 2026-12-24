@@ -24,8 +24,8 @@ from ._dynamic_stiffness import SYMMETRIC_ORDERING
 from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import finite_scalar, positive_integer, real_array
 
-__all__ = ["DesignSpectrum", "ResponseSpectrum3DResult", "cqc_correlation", "combine_modal_responses",
-           "solve_response_spectrum_3d"]
+__all__ = ["CombinationChecks", "DesignSpectrum", "ResponseSpectrum3DResult", "combination_checks", "cqc_correlation",
+           "combine_modal_responses", "next_natural_frequency", "solve_response_spectrum_3d"]
 
 COMBINATIONS = ("srss", "cqc")
 
@@ -197,12 +197,31 @@ def _largest_change(new, old):
     return change
 
 
-def combination_checks(response, *, spectrum):
+def next_natural_frequency(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, mode_count):
+    """The natural frequency (Hz) of the mode after the lowest ``mode_count``, of the solid and supports of
+    ``solve_response_spectrum_3d``; None when there is no further mode."""
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("mode_count", mode_count)):
+        refuse_text(name, value)
+    count = positive_integer(mode_count, "mode_count")
+    accepts(mesh, "the response spectrum analysis")
+    solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
+    _fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    if count >= free.size:
+        return None
+    values, _vectors = _structural_eigen.lowest_modes(solid.stiffness.tocsr()[free][:, free], solid.mass.tocsr()[free][:, free],
+                                                      count + 1)
+    return float(np.sqrt(values[-1]) / (2 * np.pi))
+
+
+def combination_checks(response, *, spectrum, frequency=None):
     """``CombinationChecks`` of a ``ResponseSpectrum3DResult`` and the ``DesignSpectrum`` it was solved with.
 
-    - Missing mass: the modes left out all lie above the highest mode found. Where the spectrum is higher there than the
-      zero-period acceleration a0, their response can be larger than the correction by that factor (upper bound).
-      Only with a0 > 0.
+    - Missing mass: the modes left out all lie above the highest mode found, or from ``frequency`` (Hz) on, that of the next
+      mode, when it is given (``next_natural_frequency``). Where the spectrum is higher there than the zero-period acceleration a0, their
+      response can be larger than the correction by that factor (upper bound). Within 5 % of a0 they move with the base,
+      which is what the correction assumes. Only with a0 > 0.
     - Close modes: SRSS against CQC of the same modes. Only for an SRSS result.
     - Rigid range: modes above which the spectrum stays within 5 % of a0 (of the last breakpoint when a0 is absent or 0
       and the spectrum ends flat) move with the base and together, so their responses and the missing mass add with their
@@ -226,8 +245,12 @@ def combination_checks(response, *, spectrum):
 
     missing = None
     if a0:
-        factor = highest_from(float(response.natural_frequency[-1])) / a0
-        if factor > 1:
+        first = float(response.natural_frequency[-1])
+        if frequency is not None:
+            refuse_text("frequency", frequency)
+            first = max(first, finite_scalar(frequency, "frequency"))
+        factor = highest_from(min(first, float(knots[-1]))) / a0
+        if factor > _RIGID_FACTOR:
             missing = _largest_change([np.sqrt(c ** 2 + (factor ** 2 - 1) * r ** 2) for c, r in zip(combined, rest)], combined)
         else:
             missing = 0.0

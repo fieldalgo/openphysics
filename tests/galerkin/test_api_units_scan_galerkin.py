@@ -938,6 +938,31 @@ def _cqc_correlation():
     return cqc_correlation, dict(frequency=[1., 2.], modal_damping_ratio=.05)
 
 
+def _response_spectrum():
+    import numpy as np
+    from galerkin.mesh3d import box_mesh
+    from galerkin.response_spectrum3d import DesignSpectrum, solve_response_spectrum_3d
+    mesh = box_mesh(1., .5, .5, 2, 1, 1)
+    solid = dict(youngs_modulus=200e9, poisson_ratio=.3, mass_density=7800.,
+                 prescribed_displacement={(int(n), c): 0. for n in mesh.boundary["x0"] for c in range(3)}, mode_count=1)
+    spectrum = DesignSpectrum(modal_damping_ratio=.05, frequency=[1e-3, 1e9], spectral_acceleration=[1., 1.])
+    response = solve_response_spectrum_3d(mesh, **solid, excitation_direction=np.array([0., 0., 1.]), spectrum=spectrum,
+                                          zero_period_acceleration=1.)
+    return mesh, solid, spectrum, response
+
+
+def _combination_checks():
+    from galerkin.response_spectrum3d import combination_checks
+    _mesh, _solid, spectrum, response = _response_spectrum()
+    return combination_checks, dict(response=response, spectrum=spectrum, frequency=1e4)
+
+
+def _next_natural_frequency():
+    from galerkin.response_spectrum3d import next_natural_frequency
+    mesh, solid, _spectrum, _response = _response_spectrum()
+    return next_natural_frequency, dict(mesh=mesh, **solid)
+
+
 def _combine_modal_responses():
     from galerkin.response_spectrum3d import combine_modal_responses
     return combine_modal_responses, dict(values=[1., -2.], frequency=[1., 2.], modal_damping_ratio=.05,
@@ -3256,7 +3281,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # response spectrum analysis (2026-12-20): the design spectrum, its lookup, CQC and the 3D solve
                 "galerkin.response_spectrum3d:DesignSpectrum": _design_spectrum,
                 "galerkin.response_spectrum3d:DesignSpectrum.spectral_acceleration_at": _design_spectrum_at,
+                "galerkin.response_spectrum3d:combination_checks": _combination_checks,
                 "galerkin.response_spectrum3d:cqc_correlation": _cqc_correlation,
+                "galerkin.response_spectrum3d:next_natural_frequency": _next_natural_frequency,
                 "galerkin.response_spectrum3d:combine_modal_responses": _combine_modal_responses,
                 "galerkin.response_spectrum3d:solve_response_spectrum_3d": _response_spectrum_3d,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
