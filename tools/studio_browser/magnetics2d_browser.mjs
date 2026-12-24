@@ -47,6 +47,7 @@ const CASES = [
 
 async function openPage(browser, viewport) {
   const page = await browser.newPage({viewport, acceptDownloads: true});
+  page.on('dialog', d => d.accept());   // another document may take the place of an edited one
   const seen = {console: [], pageErrors: []};
   page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
   page.on('pageerror', e => seen.pageErrors.push(String(e)));
