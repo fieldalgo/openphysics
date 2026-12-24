@@ -150,8 +150,8 @@ def edited_and_refused(client, before, row, values):
 def test_o1_a_master_behind_the_slave_is_refused_at_its_pair_row(client):
     doc = two_blocks(slave="top", master="bottom")        # the lid's top against the base's bottom, 5.5 mm behind it
     e = refused(client, doc)
-    assert (e["code"], e["path"]) == ("E-CONTRACT", "physics.pair.contact"), e
-    assert e["detail"].startswith("physics.pair.contact: the contact solve failed: contact pair 0: the master lies "
+    assert (e["code"], e["path"]) == ("E-CONTRACT", "physics.pair.contact.face"), e      # the kind names the pair
+    assert e["detail"].startswith("physics.pair.contact.face: the contact solve failed: contact pair 'face': the master lies "
                                   "behind the slave (reference gap -0.0055 m"), e
     assert "deeper than half the slave body's thickness 0.0025 m there" in e["detail"]
     assert e["detail"].endswith("a master must face the slave's outward side")
@@ -218,7 +218,8 @@ def test_o4_a_mirrored_pair_is_redundant_at_the_contact_entry(client):
     doc["physics"]["pair"]["contact"]["mirror"] = {"slave": "lower_face", "master": "upper_face"}
     e = refused(client, doc)
     assert (e["code"], e["path"]) == ("E-CONTRACT", "physics.pair.contact"), e
-    assert e["detail"] == f"physics.pair.contact: the contact solve failed: {UNSETTLED_REDUNDANT}"
+    assert e["detail"] == (f"physics.pair.contact: the contact solve failed: {UNSETTLED_REDUNDANT} "
+                           "(among the pairs 'face', 'mirror')")
     at_row(doc, e, "entry")                               # two pairs, and the path names neither
 
 
@@ -229,8 +230,8 @@ def test_o4_the_pair_form_holding_a_contact_node_is_refused_on_the_converged_set
     assert status["status"] == "done", status
     doc, e = edited_and_refused(client, before, "contact.floor", {"Point (x, y)": "0 mm, 0 mm"})
     assert doc == held_on_line()
-    assert (e["code"], e["path"]) == ("E-CONTRACT", "physics.press.contact"), e
-    assert e["detail"] == f"physics.press.contact: the contact solve failed: {REDUNDANT}"
+    assert (e["code"], e["path"]) == ("E-CONTRACT", "physics.press.contact.floor"), e    # the kind names the pair
+    assert e["detail"] == f"physics.press.contact.floor: the contact solve failed: {REDUNDANT}"
     assert "an active slave node held in its normal by prescribed displacements" in e["detail"]
     at_row(doc, e, "contact.floor")
 
