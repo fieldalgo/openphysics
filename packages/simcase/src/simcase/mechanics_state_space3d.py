@@ -157,6 +157,21 @@ def check_size(nodes) -> None:
                    "cut the body at its symmetry planes", "mesh.element_size", "E-MESH-COUNT")
 
 
+def _loads_off_supports(doc, mesh, built, p, path) -> None:
+    """Refuse a traction that shares faces with a support of another name: names alone do not show that."""
+    faces = {key: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, key)) for key in p["supports"]}
+    for key, record in p["inputs"].items():
+        name = record.get("boundary")
+        if name is None:
+            continue
+        mine = thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, name))
+        for support, held in faces.items():
+            if support != name and mine & held:
+                ssd.refuse(f"{len(mine & held)} of the {len(mine)} faces of {name} belong to the support {support} "
+                           f"({p['supports'][support]}); use names that do not overlap, or the same name for both on a roller",
+                           f"{path}.inputs.{key}.boundary")
+
+
 def solver_inputs(doc, mesh, built, route):
     """``(solver mesh, engine mesh, keyword arguments of reduce_structure_3d without mode_count, {(node, component): 0} of
     the body with its interfaces held)`` of a validated document on its mesh."""
@@ -167,6 +182,7 @@ def solver_inputs(doc, mesh, built, route):
     named = {f"{path}.{group}.{key}.boundary": record["boundary"] for group in ("interfaces", "inputs")
              for key, record in p[group].items() if "boundary" in record}
     solver_mesh = ssd.tagged_mesh(doc, mesh, built, named)
+    _loads_off_supports(doc, mesh, built, p, path)
     second = int(p["element_order"]) == 2
     engine_mesh = QuadraticMesh3D(solver_mesh) if second else solver_mesh
     check_size(int(engine_mesh.num_nodes))
