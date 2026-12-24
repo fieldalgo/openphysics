@@ -84,6 +84,7 @@ DOCUMENTS = {
     "topology2d": lambda: examples.EXAMPLES["topology_cantilever2d"],
     "cohesive2d": lambda: examples.EXAMPLES["cohesive_double_cantilever_beam"],
     "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
+    "thermal.transient_conjugate2d": lambda: examples.EXAMPLES["transient_conjugate_channel"],
     "em.transient_electroquasistatic2d": lambda: examples.EXAMPLES["em_charging_two_layer_insulation"],
     "em.electroquasistatic2d": lambda: examples.EXAMPLES["em_lossy_bead_axisymmetric"],
     "em.transient_electroquasistatic3d": lambda: examples.EXAMPLES["em_charging_layered_plate3d"],
