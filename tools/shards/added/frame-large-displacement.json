@@ -15,15 +15,12 @@
  },
  "slow_tests": {
   "tests": {
-   "tests/galerkin/test_frame3d_nonlinear_stability.py::test_g12_lee_frame_upper_limit_converges": 20.9,
    "tests/simcase/test_mechanics_frame_large_displacement_stability.py::test_under_load_control_every_arch_that_ends_unstable_warns_w_critical_point_passed": 25.2
   },
   "other_tests_seconds": {
-   "tests/galerkin/test_frame3d_nonlinear_stability.py": 15.7,
    "tests/simcase/test_mechanics_frame_large_displacement_stability.py": 3.3
   },
   "listed_below_the_limit": {
-   "tests/galerkin/test_frame3d_nonlinear_stability.py::test_g12_lee_frame_upper_limit_converges": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
    "tests/simcase/test_mechanics_frame_large_displacement_stability.py::test_under_load_control_every_arch_that_ends_unstable_warns_w_critical_point_passed": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
   }
  }
