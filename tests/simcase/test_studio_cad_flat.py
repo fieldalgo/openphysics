@@ -139,11 +139,15 @@ def test_random_rings_on_a_face_always_take_an_inner_node():
     assert done > 200
 
 
-def test_a_flat_tetrahedron_with_a_node_inside_its_triangle_is_left_for_refusal(monkeypatch):
+def test_a_flat_tetrahedron_with_a_node_inside_its_triangle_goes_when_that_node_may_move(monkeypatch):
+    """No diagonals cross there. The node moves off the triangle; on a facet it may not, and the mesh is left for refusal."""
     nodes = [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.0, 1.0, 0.0), (1.0, 1.0, 1.0), (1.0, 1.0, -1.0)]
     cells = oriented(nodes, [(0, 1, 2, 5), (0, 1, 3, 4), (1, 2, 3, 4), (0, 2, 3, 4), (0, 1, 2, 3)])
     monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
-    assert cad_flat.remove(nodes, cells, [0] * 5, [], flat) is None
+    out = cad_flat.remove(nodes, cells, [0] * 5, [], flat)
+    assert out[3] == {"flips": 0, "nodes": 0, "moved": 1} and out[0][3][2] > 0.1
+    check(nodes, cells, out, may_move=[3], regions_before=[0] * 5, least=1e-3)
+    assert cad_flat.remove(nodes, cells, [0] * 5, [(0, 1, 3), (1, 2, 3), (0, 2, 3), (0, 1, 2)], flat) is None
 
 
 def test_nodes_in_a_row_beside_a_face_are_moved_off_it(monkeypatch):
