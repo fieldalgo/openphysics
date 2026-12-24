@@ -126,9 +126,31 @@ def test_after_an_iteration_charges_and_capacitances_are_judged_too(iterated, mo
 
 def test_what_the_budget_leaves_out_is_said(iterated, monkeypatch):
     monkeypatch.setattr(kind, "SHARE", 0.0)
-    said = iterated(solver="amg-pcg").summary()["estimated_mesh_error_of"]
-    assert said.endswith("not judged, to save time: the charge of 'x0', 'x1', 'y0', 'y1', 'z0', 'z1'")
-    assert "not judged" not in iterated().field_error_of                       # a factor serves all
+    summary = iterated(solver="amg-pcg").summary()
+    note, = [d for d in summary["diagnostics"] if d["code"] == "W-CHARGE-NOT-JUDGED"]
+    said = summary["estimated_mesh_error_of"].partition("not judged, to save time: the charge of ")[2]
+    assert set(said.split(", ")) == {repr(w) for w in ("x0", "x1", "y0", "y1", "z0", "z1")} and said in note["message"]
+    assert "physics.p.capacitance_matrix" in note["message"]
+    result = iterated()                                                        # a factor serves all
+    assert "not judged" not in result.field_error_of
+    assert "W-CHARGE-NOT-JUDGED" not in {d["code"] for d in result.summary()["diagnostics"]}
+
+
+def test_the_smallest_charges_are_judged_first(iterated, monkeypatch):
+    """Their relative errors are the largest. A charge that is not judged in any case is not named."""
+    from galerkin import kernels
+    asked = []
+
+    def nothing(factor, held, **options):
+        asked.append(list(held))
+        return {}, 0
+    monkeypatch.setattr(kernels, "conductors_alone", nothing)
+    volts = {"ball": "1 V", "x0": "0.1 V", "x1": "0 V", "y0": "0 V", "y1": "0 V", "z0": "0 V", "z1": "0.9 V"}
+    result = iterated(solver="amg-pcg", prescribed_electric_potential=volts)
+    charge = {n: abs(q) for n, q in result.charge.items()}
+    big = [n for n in sorted(charge, key=charge.get) if charge[n] > 0.005 * max(charge.values())]
+    assert asked == [big + [n for n in sorted(charge, key=charge.get) if n not in big]]
+    assert result.field_error_of.endswith(", ".join(map(repr, big)))
 
 
 def test_a_check_without_memory_leaves_the_result(iterated, monkeypatch):

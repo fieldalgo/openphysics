@@ -106,7 +106,7 @@ conductor at 1 V.
   their kind are not judged, nor is the field at a point.
 - **What it costs:** each conductor alone at 1 V, taken from the columns of a requested matrix, or solved with the factor at hand. The check took 0.04 to 0.6 times as long as a direct solve.
 - **After an iteration** (`"solver": "amg-pcg"`) without a matrix, the conductors are iterated once more each, to a residual of 1e-2 only, in a third of the solve's iterations at most. That was enough for two and three conductors besides the
-  ground. With seven, only the first four and the energy were judged: `estimated_mesh_error_of` then ends in `not judged, to save time:` and the names. **Ask for the `capacitance_matrix`**, and all are judged. The check took 0.09 to 0.24 times
+  ground. With seven, three or four and the energy were judged, depending on the mesh. The smallest charges come first, as their relative errors are the largest. **`W-CHARGE-NOT-JUDGED`** then names the others, and `--strict` ends with 3: **ask for the `capacitance_matrix`**, and all are judged. The check took 0.09 to 0.24 times
   as long as a solve with a matrix and 0.36 to 0.53 times as long as one without, from 17,000 to 210,000 nodes.
 - The potential, charges and matrix are the same to the last bit as without the check, and they stand when it runs out of memory; `estimated_mesh_error_of` then says that nothing was estimated.
 
