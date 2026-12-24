@@ -215,7 +215,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "release_names", "boundary_names", "refraction_count", "facet_normal_count", "path_offsets",
               # em.electrostatic_actuation2d: which points of its curve are stable and how many motions are not; its mode shapes
               # (per unit mass per depth, a scale without a meaning)
-              "curve_stable", "curve_unstable_modes", "mode_shape"}
+              "curve_stable", "curve_unstable_modes", "mode_shape",
+              # flow.richards2d: 0 flux, 1 ponded, -1 limited at an atmospheric node
+              "atmospheric_state"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
