@@ -1580,6 +1580,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
     _stiff_cells.note(doc, mesh, solid, kwargs, "mesh.element_size",
+                      "second-order tetrahedra in Python (galerkin's QuadraticMesh3D)" if "elasticity_tensor" in kwargs else
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))

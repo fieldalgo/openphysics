@@ -20,7 +20,8 @@ stiffest = linear_cell_stiffness(mesh, stress=result.stress, youngs_modulus=200e
 stiffest.deflection_ratio                                                   # 0.51: about half the true deflection
 ```
 
-On a `Mesh3D` give the (T, 3, 3) stress and no `plane`. Isotropic materials only, as numbers or `{region name: value}`.
+On a `Mesh3D` give the (T, 3, 3) stress and no `plane`. Isotropic materials as numbers or `{region name: value}`;
+on a `Mesh3D` an `elasticity_tensor`, a (6, 6) matrix or `{region name: matrix}`, takes the place of the two constants.
 Every connected body gets its own `LinearCellStiffness` (ratio, cells, root mean square stress, largest Poisson ratio), the
 stiffest first. Pass the `displacement` too when a body may move without strain: its stress is then only rounding, and
 its ratio 1.
@@ -71,8 +72,30 @@ document on linear cells reports `W-P1-LOCKING` after the solve when the ratio o
 gives the percentage and names second-order cells or a finer mesh as the remedy; for a Poisson ratio of 0.45 or more it adds
 that the material is nearly incompressible. `mechanics.contact2d` does the same for each of its bodies, at the step with the largest stress;
 there only a finer mesh helps. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
-that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra, nor a
-3D document with an orthotropic material: compare two meshes there.
+that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra.
+
+A 3D document with an orthotropic material takes the stricter limit, 0.95, throughout. `mechanics.hygrothermal3d` on linear cells
+is judged at the study time with the largest stress among those whose [moisture uptake](../simcase/moisture3d.md#keys) the mesh
+resolves; at the others `W-EXPOSURE-MESH` says that a bending can come out too small.
+
+The orthotropic rule was chosen on 40 random blocks and 24 bars. Criteria were then fixed and judged on others (2026-12-24): 80 blocks with
+turned material axes, pressed, sheared or heated between held faces, 2 to 5 cells along the shortest side, against cells a third as
+long; 54 bars, 1 to 6 cells through, against ten-node tetrahedra on the same mesh (6 more were too large for that); 60 swelling
+strips, isotropic and orthotropic, against `element_order` 2.
+
+| Criterion | Measured |
+|---|---|
+| more than 10 % off without a word: at most 2 %, none above 20 % | 2 of 127, 10.0 and 11.9 %, sheared blocks with `poisson_ratio` near its bound. In 22 of the 60 swelling strips only `W-EXPOSURE-MESH` speaks |
+| more than 5 % off without a word: at most 15 % | 6 of 154 |
+| a warning where the error is below 2 %: at most 5 % | 0 of 23 |
+| the stated shortfall is within 0.5 to 2 times the true one in at least 85 % (blocks under load and bars) | 62 of 64 |
+| no warning on uniform strain | 0 of 60 documents, `poisson_ratio` up to 1e-6 of its bound |
+| isotropic documents: estimates and warnings; all arrays and summaries | unchanged, bit for bit in 48 documents |
+| no new warning on the shipped examples and the pages' own | none |
+| at most 5 % more solve time | 0.5 to 1.3 % (8,000 to 26,000 nodes) |
+
+Blocks are judged against finer linear cells, which are too stiff themselves, so their true errors are larger. Near the bound of
+`poisson_ratio` linear cells stay too stiff on much finer meshes, and the message says so.
 
 ## Limits
 
