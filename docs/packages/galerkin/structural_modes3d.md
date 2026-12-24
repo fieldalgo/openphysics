@@ -36,7 +36,9 @@ $$b = |u|^T (\varepsilon\,|K|\,|u| + |r|) / (2\lambda), \qquad r = Ku - \lambda 
 
 **The estimate does not contain the error of the mesh.** Linear tetrahedra are far too stiff in bending: a clamped bar 300 times longer than thick, with 300 cells
 along it, gives 1.91 times the true frequency, and one 1000 times longer, with 80 cells, 12.9 times. The solve then gives a `LockingWarning` with the approximate
-size of the error, taken from the stress jumps between elements (above 20 % of the strain energy, a frequency roughly 12 % too high). For modes other
+size of the error, taken from the stress jumps between elements (above 15 % of the strain energy, a frequency roughly 8 % too high). In 75 parts of uneven
+thickness and short thick bars, whose references two second-order meshes agreed on within 1.5 %, all 60 with one of the first three frequencies more than
+10 % too high were reported, and 4 of the 10 between 5 and 10 %. **Below that nothing is said**: compare two meshes. For modes other
 than bending the true error can be larger than it says. **Nearly incompressible solids lock harder still**: a rubber bar with a Poisson ratio of 0.499 came back at 3.4 times its
 frequency, and a finer mesh hardly helps. The warning then names the pressure jumps and gives no size. **For slender bodies use `solve_prestressed_modes_3d` without a load on a `QuadraticMesh3D`**, as in the table below.
 

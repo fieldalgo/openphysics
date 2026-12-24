@@ -32,8 +32,8 @@ ROUNDING_LIMIT, ROUNDING_NOTICE = 0.1, 0.01
 FIRST_RESIDUAL = 1e-6
 #: ... a repaired one needs this residual relative to |K| |v|
 RESIDUAL = 1e-10
-#: part of a mode's strain energy in the stress jumps of linear tetrahedra above which a result warns: a frequency about 12 % too high
-LOCKING = 0.2
+#: part of a mode's strain energy in the stress jumps of linear tetrahedra above which a result warns: a frequency about 8 % too high
+LOCKING = 0.15
 #: the same part for a static answer: about how much too small its motion is, within 0.09 in 12 of the 13 cases it was chosen on
 STATIC_LOCKING = 0.1
 #: ... and the same part with Poisson's ratio at most ``CAPPED``, which keeps the pressure jumps of nearly incompressible solids
