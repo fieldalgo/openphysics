@@ -68,6 +68,10 @@ MAXIMUM_PATH_WORK = 250.0
 MAXIMUM_PATH_SIZE = 2_500_000
 #: and the facets of every master on their own (measured up to 37,472; the review of amendment 2)
 MAXIMUM_PATH_FACETS = 100_000
+#: the body-pair term of the work: the faces of both sides of a body pair / (2 BODY_PAIR_FACES) per row (measured on two
+#: blocks of equal meshes 5.9 to 8.4 ms per slave face and Newton iteration beyond the U^1.5 term; a coarse slave on a
+#: master four times finer cost 0.74 s against the 2.8 s this term gives)
+BODY_PAIR_FACES = 120.0
 #: the most contact pairs one document gives
 MAXIMUM_CONTACT_PAIRS = 16
 #: displacement unknowns of a contact document: the engine factors the free stiffness of every body once and keeps a
@@ -319,7 +323,10 @@ def _slots_contact():
                 obj("load_path"), q("load_path.load_factor", "load_path_factor", ("SL", "TA")),
                 obj("load_path.translation"),
                 {"pattern": f"{p}.load_path.translation.*", "kind": "structural", "forms": ["LIST"]},
-                q("load_path.translation.*[]", "displacement", ("SL",))] + rigid
+                q("load_path.translation.*[]", "displacement", ("SL",)),
+                obj("load_path.prescribed_displacement"),
+                {"pattern": f"{p}.load_path.prescribed_displacement.*", "kind": "structural", "forms": ["LIST"]},
+                q("load_path.prescribed_displacement.*[]", "displacement", ("SL",))] + rigid
     return _rows(CONTACT, extra, {key: f"{CONTACT} takes it from materials.<m>" for key in ELASTIC_KEYS}
                  | {"element_order": f"{CONTACT} solves on linear tetrahedra; element_order 2 is not taken",
                     "load_steps": f"{CONTACT} takes no load path as load_steps; with friction, give load_factors",
@@ -598,8 +605,9 @@ def _validate_contact_path(p, path, pairs):
                     f"{path}.{key}")
     table = p.get("load_path") or {}
     for key in table:
-        if key not in ("load_factor", "translation"):
-            _refuse(f"{path}.load_path.{key}: not a column of the load path; expected load_factor or translation",
+        if key not in ("load_factor", "translation", "prescribed_displacement"):
+            _refuse(f"{path}.load_path.{key}: not a column of the load path; expected load_factor, translation or "
+                    "prescribed_displacement",
                     f"{path}.load_path.{key}", "E-KEY-UNKNOWN")
     factors, translation = steps_table(p)
     where = f"{path}.load_path.load_factor" if table.get("load_factor") is not None else f"{path}.load_factors"
@@ -607,6 +615,27 @@ def _validate_contact_path(p, path, pairs):
         _refuse(f"{where}: give 1 to {MAXIMUM_LOAD_FACTORS} rows", where, "E-DOMAIN")
     if not all(np.isfinite(factors)):
         _refuse(f"{where}: every load factor must be finite", where, "E-DOMAIN")
+    prescribed = p.get("prescribed_displacement") or {}
+    for key, rows in path_columns(p).items():
+        at = f"{path}.load_path.prescribed_displacement.{key}"
+        if not large:
+            _refuse(f"{at}: a per-row prescribed displacement needs sliding \"large\": small sliding pairs the surfaces "
+                    "once, in the reference, however far the rows move a body", at)
+        if key not in prescribed:
+            _refuse(f"{at}: {key!r} is not in prescribed_displacement; name it there with the components it holds "
+                    "(their values 0) and give its values per row here", at, "E-SELECTION-UNKNOWN")
+        comps = [c for c in COMPONENTS if c in prescribed[key]]
+        for c in comps:
+            if float(prescribed[key][c]) != 0.0:
+                _refuse(f"{path}.prescribed_displacement.{key}.{c}: the column load_path.prescribed_displacement."
+                        f"{key} replaces this value: write 0", f"{path}.prescribed_displacement.{key}.{c}")
+        if len(rows) != len(factors):
+            _refuse(f"{at}: {len(rows)} rows, but the load path has {len(factors)}; every column has one value per "
+                    "row", at, "E-DOMAIN")
+        for k, row in enumerate(rows):
+            if len(row) != len(comps) or not all(np.isfinite(row)):
+                _refuse(f"{at}[{k}]: a row gives one finite length per component {key!r} holds ({', '.join(comps)})",
+                        f"{at}[{k}]", "E-DOMAIN")
     for pair, rows in translation.items():
         at = f"{path}.load_path.translation.{pair}"
         if pair not in pairs:
@@ -642,7 +671,10 @@ def steps_table(p) -> tuple:
         return _as_list(table["load_factor"]), translation
     if p.get("load_factors") is not None:
         return load_factors(p), translation
-    return [1.0] * (len(next(iter(translation.values()))) if translation else 1), translation
+    columns = (table.get("prescribed_displacement") or {})
+    count = (len(next(iter(translation.values()))) if translation else
+             len(next(iter(columns.values()))) if columns else 1)
+    return [1.0] * count, translation
 
 
 def _as_list(value):
@@ -1097,20 +1129,17 @@ def _body_of(bodies, nodes):
     return {owner[int(n)] for n in np.unique(nodes)}
 
 
-def _reach(slave_nodes, rows, moves, margin):
-    """Where the slave's nodes can be relative to a rigid surface over a large-sliding path: for each row (s, t), the
-    nodes moved by s times each extreme of the body's prescribed displacements (``moves`` (k, 3)) and back by the
-    surface's translation t, then every point grown by ``margin`` along each axis."""
-    cloud = [slave_nodes]
-    for s, t in rows:
-        for d in moves:
-            cloud.append(slave_nodes + s * d - np.asarray(t, float))
+def _reach(slave_nodes, shifts, margin):
+    """Where the slave's nodes can be relative to a rigid surface over a large-sliding path: the nodes, and the nodes
+    moved by each of ``shifts`` (per row, each extreme of the slave body's held displacements at that row less the
+    surface's motion at that row), every point grown by ``margin`` along each axis."""
+    cloud = [slave_nodes] + [slave_nodes + np.asarray(d, float) for d in shifts]
     cloud = np.concatenate(cloud)
     grown = [cloud + sign * margin * np.eye(3)[k] for k in range(3) for sign in (-1.0, 1.0)]
     return np.concatenate([cloud] + grown)
 
 
-def _check_path_cost(path, unknowns, facets, rows):
+def _check_path_cost(path, unknowns, facets, rows, body_slaves=0):
     """Refuse a large-sliding run over the bounds of amendment 2, before the solve: the facets of every master, the
     result's size, then the work. Within MAXIMUM_LOAD_FACTORS rows the size is crossed only where the work is too
     (U R > 2.5e6 needs a work of at least 2.5 sqrt(U) > 250); it is checked first so that its words name what is too
@@ -1124,13 +1153,56 @@ def _check_path_cost(path, unknowns, facets, rows):
                 f"large-sliding path is {MAXIMUM_PATH_SIZE:,} (every field is kept at every row: about 166 bytes per "
                 f"unknown and row saved, as much again in memory), so at most {MAXIMUM_PATH_SIZE // unknowns} row(s) "
                 "pass. Use fewer rows or a larger mesh.element_size", path, "E-MESH-COUNT")
-    per_row = unknowns ** 1.5 / 1e6 + facets / 1e4
+    per_row = unknowns ** 1.5 / 1e6 + facets / 1e4 + body_slaves / BODY_PAIR_FACES
     if rows * per_row > MAXIMUM_PATH_WORK:
-        _refuse(f"{path}: {rows} row(s) x ({unknowns:,} displacement unknowns^1.5 / 1e6 + {facets:,} master facets / 1e4) "
-                f"= {rows * per_row:.4g}; the work limit of a large-sliding path is {MAXIMUM_PATH_WORK:g} (about the "
+        pair_term = (f" + {2 * body_slaves:,.0f} faces of body pairs / {2 * BODY_PAIR_FACES:g}" if body_slaves else "")
+        _refuse(f"{path}: {rows} row(s) x ({unknowns:,} displacement unknowns^1.5 / 1e6 + {facets:,} master facets / 1e4"
+                f"{pair_term}) = {rows * per_row:.4g}; the work limit of a large-sliding path is {MAXIMUM_PATH_WORK:g} (about the "
                 "seconds of one Newton iteration of every row at one thread; a row takes 3 to 5), so at most "
                 f"{int(MAXIMUM_PATH_WORK // per_row)} row(s) pass. Use fewer rows, a larger mesh.element_size or a "
                 "smaller rigid sphere", path, "E-MESH-COUNT")
+
+
+def path_columns(p) -> dict:
+    """``{key: [(values of its held components) per row]}``: the table's ``prescribed_displacement`` columns."""
+    table = (p.get("load_path") or {}).get("prescribed_displacement") or {}
+    return {key: [tuple(float(v) for v in row) for row in rows] for key, rows in table.items()}
+
+
+def _column_values(doc, mesh, built, p, path, axes, rows):
+    """``{(node, component): [m per row]}`` of the nodes the columns hold; a node one component of which a column
+    holds and another name (or a support) holds too is refused where their values differ at a row."""
+    columns = path_columns(p)
+    if not columns:
+        return {}
+    prescribed = p.get("prescribed_displacement") or {}
+    holders = {}
+    for key, comps in axes.items():
+        nodes = np.unique(thermal3d_natural.selection_faces(doc, mesh, built, key)).tolist()
+        for i, c in enumerate(comps):
+            if key in columns:
+                values = [float(row[i]) for row in columns[key]]
+            elif key in prescribed:
+                values = [float(s_) * float(prescribed[key][COMPONENTS[c]]) for s_, _t in rows]
+            else:
+                values = [0.0] * len(rows)                    # a support
+            for node in nodes:
+                holders.setdefault((node, c), []).append((key, values))
+    out = {}
+    for pair, held in holders.items():
+        mine = [(key, v) for key, v in held if key in columns]
+        if not mine:
+            continue
+        first_key, first = mine[0]
+        for key, values in held:
+            for k, (a, b) in enumerate(zip(first, values)):
+                if a != b:
+                    where = f"{path}.load_path.prescribed_displacement.{first_key}"
+                    _refuse(f"{where}: at row {k} it sets the {COMPONENTS[pair[1]]} displacement of a node that "
+                            f"{key!r} also holds, to {a:.12g} m against {b:.12g} m; names that meet must agree in "
+                            "every row", where)
+        out[pair] = first
+    return out
 
 
 def contact_rows(p):
@@ -1162,6 +1234,7 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
     bodies = contact_bodies(mesh)
     body_nodes = [set(nodes_k.tolist()) for _t, nodes_k in bodies]
     large = rows is not None and sliding(p) == "large"
+    column_values = _column_values(doc, mesh, built, p, path, axes, rows) if large else {}
     extent = max(float(np.ptp(np.asarray(mesh.nodes), axis=0).max()), np.finfo(float).tiny)
     surfaces, rigid, pairs = {}, {}, []
     spacing = SPHERE_SPACING * float(doc.si["mesh"]["element_size"])
@@ -1189,20 +1262,26 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
         reach = slave_nodes
         if large and (entry.get("rigid_plane") is not None or entry.get("rigid_sphere") is not None):
             k_slave = _body_of(bodies, surfaces[(pair, "slave")]).pop()
-            held_nodes = [n_ for (n_, _c) in fixed if n_ in body_nodes[k_slave]]
-            vectors = np.zeros((len(held_nodes), 3))
-            for i, n_ in enumerate(held_nodes):
-                for c in range(3):
-                    vectors[i, c] = fixed.get((n_, c), 0.0)
-            moves = (np.array([vectors.min(axis=0), vectors.max(axis=0)]) if len(vectors) else np.zeros((1, 3)))
+            mine = [key for key in fixed if key[0] in body_nodes[k_slave]]
+            held_nodes = sorted({n_ for n_, _c in mine})
+            index_ = {n_: i for i, n_ in enumerate(held_nodes)}
             # the surface's motion in a row: the table's translation, else its own displacement times the row's
             # factor (as at() moves it)
             shape_ = "rigid_plane" if entry.get("rigid_plane") is not None else "rigid_sphere"
             own = entry[shape_].get("displacement")
             own = np.zeros(3) if own is None else np.array([float(v) for v in own])
-            reach = _reach(slave_nodes, [(r_s, np.asarray(r_t[pair], dtype=float) if pair in r_t else r_s * own)
-                                         for r_s, r_t in rows], moves,
-                           RIGID_MARGIN * float(doc.si["mesh"]["element_size"]))
+            shifts = []
+            for k_row, (r_s, r_t) in enumerate(rows):
+                # the slave body's held displacements at this row: the factor times the document's, the column's as
+                # they are (as at() holds them)
+                vectors = np.zeros((len(held_nodes), 3))
+                for key in mine:
+                    value = column_values[key][k_row] if key in column_values else r_s * fixed[key]
+                    vectors[index_[key[0]], key[1]] = value
+                motion = np.asarray(r_t[pair], dtype=float) if pair in r_t else r_s * own
+                for d_ in ((vectors.min(axis=0), vectors.max(axis=0)) if len(vectors) else (np.zeros(3),)):
+                    shifts.append(d_ - motion)
+            reach = _reach(slave_nodes, shifts, RIGID_MARGIN * float(doc.si["mesh"]["element_size"]))
         if entry.get("rigid_plane") is not None:
             nodes, tri = rigid_plane(reach, entry["rigid_plane"])
             if large:
@@ -1275,9 +1354,13 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
     for (node, comp), value in fixed.items():
         k = body_of_node[node]
         held[k][(int(node_maps[k][node]), comp)] = value
+    column_local = [{} for _ in bodies]                          # the columns' values per row, in each body's numbers
+    for (node, comp), values in column_values.items():
+        k = body_of_node[node]
+        column_local[k][(int(node_maps[k][node]), comp)] = values
     body = _body_force(p)
 
-    def at(s, shift=None):
+    def at(s, shift=None, row=None):
         """The bodies and pairs at load factor s; None is the document's loads as written (the frictionless run).
         ``shift`` {pair: translation} is the rigid surfaces' absolute translation of a row of the load path."""
         scale = (lambda v: v) if s is None else (lambda v: s * v)
@@ -1286,8 +1369,9 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
             mine = {tag: t if s is None else [s * v for v in t] for tag, t in traction.items()
                     if tag in sub.tagged_faces}
             elastic.append(ElasticBody3D(sub, youngs_modulus=m["youngs_modulus"], poisson_ratio=m["poisson_ratio"],
-                                         prescribed_displacement={key: scale(v) for key, v in
-                                                                  sorted(held[k].items())},
+                                         prescribed_displacement={key: (column_local[k][key][row] if row is not None
+                                                                        and key in column_local[k] else scale(v))
+                                                                  for key, v in sorted(held[k].items())},
                                          body_force_density=None if body is None else [scale(v) for v in body],
                                          traction=mine or None))
         contact_pairs = []
@@ -1314,9 +1398,13 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
     if large:
         facets = sum(len(tri) for _n, tri, _s in rigid.values()) + sum(
             len(faces) for (_pair, role), faces in surfaces.items() if role == "master")
-        _check_path_cost(path, 3 * mesh.num_nodes, facets, len(rows))
+        # the faces of both sides of every body pair: the search grows with the master's faces too (a coarse slave
+        # on a fine master costs more than its slave faces alone say)
+        body_slaves = sum(len(surfaces[(q_, "slave")]) + len(surfaces[(q_, "master")]) for q_ in p["contact"]
+                          if (q_, "master") in surfaces) / 2
+        _check_path_cost(path, 3 * mesh.num_nodes, facets, len(rows), body_slaves)
     if rows is not None:
-        steps = [ContactLoadStep3D(*at(float(s_), shift)) for s_, shift in rows]
+        steps = [ContactLoadStep3D(*at(float(s_), shift, k_)) for k_, (s_, shift) in enumerate(rows)]
     else:
         steps = [ContactLoadStep3D(*at(float(s_))) for s_ in factors]
     return bodies, steps, list(steps[0].contact_pairs), fixed, by_key, axes, rigid, load_mesh
@@ -1359,12 +1447,21 @@ def _contact_solve(doc, path, solve):
     from ._contact_checks import solve_contact
     from .diagnostics import acknowledge, forget
     from physmat.units import Diagnostic
+    from galerkin.contact3d import ContactConvergenceError
     forget(doc, "W-CONTACT-MISSED", "W-CONTACT-COARSE", ROTATION_WARNING, EDGE_WARNING)   # of an earlier run
-    solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
     accepted = (doc.data["physics"][path.split(".", 1)[1]].get("accept")) or {}
-    for note in notes:
-        found = Diagnostic(*note)
-        doc.diagnostics.append(found if accepted.get(found.code) is None else acknowledge(found, accepted[found.code]))
+
+    def note_all(notes):
+        for note in notes:
+            found = Diagnostic(*note)
+            doc.diagnostics.append(found if accepted.get(found.code) is None else
+                                   acknowledge(found, accepted[found.code]))
+    try:
+        solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
+    except ContactConvergenceError as exc:
+        note_all(getattr(exc, "notes", ()))                # the warnings of a converged part
+        raise
+    note_all(notes)
     return solved
 
 
@@ -1579,6 +1676,29 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+def _path_result(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built, factors, rows, steps):
+    """The result of a large-sliding path, or of its converged rows (``solved`` then has fewer steps), with the
+    surface-edge check of those rows."""
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    n = len(solved.steps)
+    moved = {pair: np.array([rows[k][1].get(pair, np.zeros(3)) for k in range(n)], dtype=float)
+             for pair in p["contact"]}
+    slave_nodes = {}
+    for pair, pr in zip(p["contact"], pairs):
+        k = int(pr.slave[0])
+        local = np.unique(np.asarray(steps[0].bodies[k].mesh.tagged_faces[pr.slave[1]], dtype=int))
+        slave_nodes[pair] = bodies[k][1][local]
+    result = ContactPath3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built,
+                                    factors[:n], moved, slave_nodes)
+    if rigid:
+        names = list(p["contact"])
+        _edge_notes(doc, path, mesh, rigid, [(h.displacement, {q: _motion(pr) for q, pr in zip(names, st.contact_pairs)},
+                                              _active(bodies, pairs, e.contact, names))
+                                             for h, st, e in zip(result.history, steps, solved.steps)], slave_nodes, True)
+    return result
+
+
 def path_rows(factors, translation) -> list:
     """[(load factor, {pair: absolute rigid translation})] per row of the path."""
     return [(float(f), {pair: np.asarray(rows[k], dtype=float) for pair, rows in translation.items()})
@@ -1611,11 +1731,31 @@ def _solve_large(doc, mesh, route, built, t_mesh, verbose):
         raise
     except ContactConvergenceError as exc:
         found = re.match(r"step (\d+)", str(exc))
-        at = (f" at row {int(found.group(1))} (load factor {factors[int(found.group(1))]:.12g})" if found else "")
-        _refuse(f"{path}.contact: the large-sliding contact solve does not settle{at} ({exc}); the run gives no "
-                "result, not even the rows before it; a long row of the path, a surface much coarser than the other "
-                "or a contact that jumps across a facet causes this: add rows or refine the mesh",
-                f"{path}.contact", "E-DOMAIN")
+        row = int(found.group(1)) if found else None
+        at = f" at row {row} (load factor {factors[row]:.12g})" if found else ""
+        if getattr(exc, "result", None) is None:
+            _refuse(f"{path}.contact: the large-sliding contact solve does not settle{at} ({exc}); no row settled, so "
+                    "the run gives no result; a long row of the path, a surface much coarser than the other, a "
+                    "contact that jumps across a facet or two bodies of very different stiffness (a ratio above about "
+                    "1e3) causes this: add rows (press in several), refine the mesh, or bring the stiffnesses closer",
+                    f"{path}.contact", "E-DOMAIN")
+        partial = _path_result(doc, mesh, exc.result, bodies, pairs, rigid, route, by_key, axes,
+                               {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, factors, rows, steps)
+        stop = PathStoppedError(
+            f"{path}.contact: the path stopped{at} ({exc}); the converged rows 0 to {row - 1} are kept with this error "
+            "(error.partial; simcase run saves them); a long row of the path, a surface much coarser than the other, "
+            "a contact that jumps across a facet or two bodies of very different stiffness (a ratio above about 1e3) "
+            "causes this: add rows (a shorter step per row), refine the mesh, or bring the stiffnesses closer",
+            path=f"{path}.contact", code="E-PATH-STOPPED")
+        from .thermal import log_lines_03
+        printed = [doc.summary(), f"rows {row} of {len(factors)} converged; stopped{at}: {exc}"]
+        partial.log = log_lines_03(doc, printed)
+        if verbose:
+            print("\n".join(printed))
+        partial.stopped = (row, len(factors))                 # the row that did not settle, of how many
+        partial.summary()
+        stop.partial = partial
+        raise stop from exc
     except ValueError as exc:
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
@@ -1623,20 +1763,8 @@ def _solve_large(doc, mesh, route, built, t_mesh, verbose):
         raise DocumentError(f"{path}.contact: the contact solve failed: {text}", path=f"{path}.contact",
                             code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
-    moved = {pair: np.array([rows[k][1].get(pair, np.zeros(3)) for k in range(len(rows))], dtype=float)
-             for pair in p["contact"]}
-    slave_nodes = {}
-    for pair, pr in zip(p["contact"], pairs):
-        k = int(pr.slave[0])
-        local = np.unique(np.asarray(steps[0].bodies[k].mesh.tagged_faces[pr.slave[1]], dtype=int))
-        slave_nodes[pair] = bodies[k][1][local]
-    result = ContactPath3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
-                                    {"mesh": t_mesh, "solve": t_solve}, built, factors, moved, slave_nodes)
-    if rigid:
-        names = list(p["contact"])
-        _edge_notes(doc, path, mesh, rigid, [(h.displacement, {q: _motion(pr) for q, pr in zip(names, st.contact_pairs)},
-                                              _active(bodies, pairs, e.contact, names))
-                                             for h, st, e in zip(result.history, steps, solved.steps)], slave_nodes, True)
+    result = _path_result(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
+                          {"mesh": t_mesh, "solve": t_solve}, built, factors, rows, steps)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
             _refuse(nonfinite, path, "E-DOMAIN")
@@ -2167,6 +2295,9 @@ class ContactPath3DRunResult(Contact3DRunResult):
     ``LargeSlidingFrictionalContact3DResult`` (as ``engine``), every row of the path mapped back to the mesh
     (``history``; ``solid`` is the last row), the rows' load factors and each pair's rigid translation per row."""
 
+    #: (row, rows) of a path that stopped at that row: the result is then of the rows before it
+    stopped = None
+
     def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built, factors,
                  translations, slave_nodes):
         self.history = [_Mapped(mesh, step, bodies) for step in solved.steps]
@@ -2259,6 +2390,9 @@ class ContactPath3DRunResult(Contact3DRunResult):
                             for tets, _nodes in self.bodies]
         result["sliding"] = "large"
         result["load_factors"] = list(self.factors)
+        if self.stopped is not None:                       # only a stopped path says so; a complete one is unchanged
+            result["complete"] = False
+            result["stopped"] = {"row": int(self.stopped[0]), "rows": int(self.stopped[1])}
         self._solid_summary(result, arrays)
         del result["maximum_residual_force"]
         s = self.solid

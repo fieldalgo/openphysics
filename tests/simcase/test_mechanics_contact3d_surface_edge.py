@@ -93,8 +93,7 @@ def test_e1a_small_sliding_off_the_plane_warns_at_the_rows_counted_here():
 
 def test_e1b_large_sliding_with_the_old_reach_fault_warns_where_the_force_falls(monkeypatch):
     original = kind._reach
-    monkeypatch.setattr(kind, "_reach", lambda slave, rows, moves, margin: original(
-        slave, [(s, np.zeros(3)) for s, _t in rows], moves, margin))
+    monkeypatch.setattr(kind, "_reach", lambda slave, shifts, margin: original(slave, [np.zeros(3)], margin))
     result = run(Document.from_dict(carried("large", ["-18 mm", "0 mm", "0.003 mm"])), verbose=False)
     force = [float(s.contact[0].contact_force[2]) for s in result.engine.steps]
     complete = [6.61 * (k + 1) for k in range(5)]

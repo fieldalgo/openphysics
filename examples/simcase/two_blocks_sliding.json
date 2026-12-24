@@ -1,0 +1,22 @@
+{
+  "openphysics": "0.3",
+  "name": "Block pressed and slid over a wider elastic block",
+  "geometry": {"version": 1, "components": {"c": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": -2.5, "xmax": 17.5, "ymin": -2.5, "ymax": 12.5, "zmin": 0, "zmax": 10.2},
+    "background": {"material": null},
+    "features": [
+      {"name": "lower", "type": "box", "xmin": -2.5, "xmax": 17.5, "ymin": -2.5, "ymax": 12.5, "zmin": 0, "zmax": 5, "material": "base"},
+      {"name": "upper", "type": "box", "xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 5.2, "zmax": 10.2, "material": "slider"}]}}},
+  "materials": {"base": {"youngs_modulus": "1 GPa", "poisson_ratio": 0.3},
+                "slider": {"youngs_modulus": "3 GPa", "poisson_ratio": 0.2}},
+  "physics": {"slide": {"type": "mechanics.contact3d",
+    "sliding": "large",
+    "friction_coefficient": 0.3,
+    "supports": {"lower.z0": "fixed"},
+    "prescribed_displacement": {"upper.z1": {"x": "0 mm", "y": "0 mm", "z": "0 mm"}},
+    "contact": {"face": {"slave": "upper.z0", "master": "lower.z1"}},
+    "load_path": {"prescribed_displacement": {"upper.z1": [
+      ["0 mm", "0 mm", "-0.25 mm"], ["2 mm", "0 mm", "-0.25 mm"], ["4 mm", "0 mm", "-0.25 mm"]]}}}},
+  "mesh": {"element_size": "2.5 mm"}
+}
