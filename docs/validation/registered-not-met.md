@@ -3805,6 +3805,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Integrating the path again on the solved K was added after S3 missed its threshold with Heun's method alone"
   - **Impact:** Fatigue life of a crack in a box (`results.crack_growth`): not established: "the same with Heun's method alone, as registered"
 
+### [document_format.md](../packages/simcase/document_format.md)
+
+- **Item** ([Properties that do not go together](../packages/simcase/document_format.md#properties-that-do-not-go-together)): Criterion: real materials told without need; Gate: ≤ 1 %; First list, 294 materials: 9, **3.1 %, not met**; After one amendment, new list of 461: 3, 0.65 %
+  - **Cause:** "The amendment freed the strength of rubbers, very light solids and Kevlar"
+  - **Next action:** "After one amendment, new list of 461"
+  - **Impact:** Document format 0.3: the exact reader, the slot table and diagnostics: not established: "real materials told without need"
+
 ### [elastohydrodynamic_contact.md](../packages/simcase/elastohydrodynamic_contact.md)
 
 - **Item** ([Measured disks](../packages/simcase/elastohydrodynamic_contact.md#measured-disks)): Gate: M1, smallest film with heat over the measured one, rolling, 1.0 GPa, 65 and 90 °C, three speeds; Bound: 0.6 to 1.4 at all 6; Result: **registered, not met**: 1.24, 1.52, 1.36; 1.17, 1.32, 1.25
@@ -3815,13 +3822,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the solver stopped at the four points at 65 °C"
   - **Next action:** "the solver was changed"
   - **Impact:** Lubricated contact documents (`mechanics.elastohydrodynamic_contact`): not established: "M3, sliding part of the friction with heat"
-
-### [document_format.md](../packages/simcase/document_format.md)
-
-- **Item** ([Properties that do not go together](../packages/simcase/document_format.md#properties-that-do-not-go-together)): Criterion: real materials told without need; Gate: ≤ 1 %; First list, 294 materials: 9, **3.1 %, not met**; After one amendment, new list of 461: 3, 0.65 %
-  - **Cause:** "The amendment freed the strength of rubbers, very light solids and Kevlar"
-  - **Next action:** "After one amendment, new list of 461"
-  - **Impact:** Document format 0.3: the exact reader, the slot table and diagnostics: not established: "real materials told without need"
 
 ### [electric_joule.md](../packages/simcase/electric_joule.md)
 
