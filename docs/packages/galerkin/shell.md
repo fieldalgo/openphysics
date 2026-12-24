@@ -94,6 +94,10 @@ Where two edges meet, a component has one value. If a mapping is involved, two d
 **Shells that meet.** Two sheets may meet in a fold, which is an ordinary edge of the mesh. Three or more at one edge (a
 T-joint) are refused by name. All triangles have the same `layers`, so a ply that ends inside the shell cannot be given.
 
+A midpoint moves along the normal only with its edge's two ends. Where a support holds a part of that normal, the held
+components and this tie together lock a shift within the shell's plane. The support then takes, of what the shell pulls there, the held
+components of the part along that shift; the rest goes to the two ends in halves. A shared corner counts it at its first entry.
+
 ## Method
 
 Per triangle: the Mindlin plate's Durán–Liberman type bending element (β P2, w P1 at the
