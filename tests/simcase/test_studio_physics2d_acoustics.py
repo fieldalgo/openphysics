@@ -370,7 +370,7 @@ def test_w_an_acknowledged_warning_is_listed_with_its_reason(client):
     doc = _duct_warned()
     status, rec, _s = solved(client, doc)
     (w,) = [w for w in rec["warnings"] if w["code"] == "W-POROUS-MESH"]
-    assert w["message"].endswith("(acknowledged: coarse on purpose)")
+    assert w["acknowledged"] == "coarse on purpose"                 # the run's warnings as every page keeps them
     assert "coarse on purpose" in page({"action": "settings", "doc": doc, "row": "porous.lining"})
 
 
