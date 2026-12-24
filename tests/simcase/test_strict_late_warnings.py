@@ -112,8 +112,9 @@ def sliver_document():
     return tree
 
 
-#: flow.richards2d, flow.compressible2d, em.moving_conductor3d, mechanics.laminate_damage2d, the spectrum types and
-#: the fatigue results have the same check, by name, in their own test files
+#: flow.richards2d, flow.compressible2d, em.moving_conductor3d, mechanics.laminate_damage2d,
+#: mechanics.phase_field_fracture3d, the spectrum types and the fatigue results have the same check, by name, in their
+#: own test files
 #: kind -> (a document whose run raises the code after the check before the solve, the code)
 CASES = {
     "thermal.conjugate_heat2d": (conjugate_document, "W-CELL-PECLET-UNSTABILIZED"),
