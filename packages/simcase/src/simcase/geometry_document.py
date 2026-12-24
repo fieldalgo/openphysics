@@ -971,7 +971,7 @@ def _clipped_boxes(comp: "Component", path: str) -> list:
                                  f"{_in_unit(comp, d[a + 'min'], d[a + 'max'])}" for a in beyond)
             out.append(Diagnostic("I-SHAPE-CLIPPED", f"{path}.features[{i}]",
                                   f"box {f.name!r} reaches outside the domain, which {'leaves it out' if gone else 'cuts it'}: it has "
-                                  f"{where}. Make the domain as large as the body"))
+                                  f"{where}. Make the domain as large as the body" + _held_behind(f, d)))
     return out
 
 
@@ -989,6 +989,16 @@ def _clipped_notes(comp: "Component", path: str) -> list:
                                   f"{_in_unit(comp, d['zmin'], d['zmax'])}."))
         z = top
     return out
+
+
+def _held_behind(f, d) -> str:
+    """What becomes of a condition on a face of box ``f`` that lies on a side of the domain ``d`` with the box outside of it."""
+    faces = [f"{a}{side}" for a in "xyz" for side, at, own in (("0", "max", "min"), ("1", "min", "max")) if f.data[a + own] == d[a + at]]
+    flush = all(f.data[a + "min"] < d[a + "max"] and f.data[a + "max"] > d[a + "min"] for a in "xyz" if a not in {n[0] for n in faces})
+    if not faces or not flush:
+        return ""
+    names = " and ".join(repr(f"{f.name}.{n}") for n in faces)
+    return f". A condition on {names} holds the body behind it, on the domain's side, not the box"
 
 
 def _in_unit(comp: "Component", *lengths) -> str:
