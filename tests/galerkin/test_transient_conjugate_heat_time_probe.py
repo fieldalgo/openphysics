@@ -205,3 +205,83 @@ def test_breakpoints_and_the_step_bound_are_checked():
         strip(time_step=1.0)
     r = strip(time_stepping="fixed", breakpoint_times=[250.0, 2000.0])
     assert r.accepted_steps == 11 and r.time_step_limit.tolist() == [100.0] * 10
+
+
+# --- GJ (amendment 1, addenda 5 and 5b): jumps that the probe's two quadratures agree on ---------------------------
+
+H = 12.5
+HELD_OUT = {
+    0.1: [0.7028, 0.6172, 0.5390, 0.0581, 0.3418, 0.6843, 0.3028, 0.0023, 0.9064, 0.4419, 0.0597, 0.5101, 0.0960,
+          0.7842, 0.2730, 0.4779, 0.4521, 0.4375, 0.1994, 0.3661],
+    0.55: [0.8659, 0.1471, 0.4184, 0.2303, 0.7382, 0.0011, 0.7215, 0.4355, 0.0935, 0.7243, 0.4502, 0.1206, 0.6497,
+           0.0246, 0.0035, 0.3598, 0.4798, 0.5534, 0.7044, 0.9493],
+    2.3: [0.9932, 0.3674, 0.9443, 0.4500, 0.9933, 0.8624, 0.9517, 0.2474, 0.4770, 0.9335, 0.1493, 0.4556, 0.4646,
+          0.8618, 0.3979, 0.0313, 0.4611, 0.3680, 0.8241, 0.2853],
+    "double": [0.0176, 0.3882, 0.8554, 0.6864, 0.0583, 0.1700, 0.2182, 0.5951, 0.6641, 0.4586, 0.8722, 0.5294,
+               0.6157, 0.3357, 0.5015, 0.6514, 0.1879, 0.0050, 0.8309, 0.0538]}
+
+
+def delivered(kind, on):
+    """The run and the heat delivered by a load of 1 while ``on(t)``: a flux on "right" (W/m^2) or a source (W/m^3),
+    per unit of the edge or the area; and whether it gave a LoadResolutionWarning."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        if kind == "flux":
+            r = strip(inward_heat_flux={"right": lambda t: 1.0 if on(t) else 0.0})
+            heat = -r.outward_prescribed_heat_per_depth / 0.0025
+        else:
+            r = strip(heat_source_density=lambda p, t: np.full(len(p), 1.0 if on(t) else 0.0))
+            heat = r.generated_heat_per_depth / VOLUME
+    return heat, any(issubclass(w.category, LoadResolutionWarning) for w in caught)
+
+
+def silent_errors(kind, runs):
+    """``(L - heat) / L`` of the runs that gave no LoadResolutionWarning; ``runs`` is ``[(on, L)]``."""
+    out = []
+    for on, length in runs:
+        heat, warned = delivered(kind, on)
+        if not warned:
+            out.append((length - heat) / length)
+    return np.array(out)
+
+
+# measured: the largest silent shortfall and excess of each set (relative), 48-50 of the 50 runs silent
+GJ = {("flux", 0.3): (0.07412, 0.1107), ("flux", 1.0): (0.03641, 0.03859), ("flux", 3.6): (0.02778, 0.01597),
+      ("source", 0.3): (0.05695, 0.128), ("source", 1.0): (0.04788, 0.0624), ("source", 3.6): (0.02778, 0.02133)}
+
+
+@pytest.mark.parametrize("kind, share", list(GJ))
+def test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for(kind, share):
+    """GJ, registered, not met: a pulse of 1 for ``share`` h (h = 12.5 s) starting at 50 positions within the step
+    [400, 412.5] s. A jump between the samples 0.2842 and 0.4281 of a step, where the samples' integral and the
+    scheme's agree within 1e-2, is accepted silently, off by up to 0.0745 of the step. Gate: the largest silent
+    shortfall below 1e-2. Measured (recorded here, not a gate): up to 7.4 % short and 12.8 % in excess."""
+    runs = [(lambda t, a=400.0 + H * (j + 0.5) / 50: a <= t <= a + share * H, share * H) for j in range(50)]
+    errors = silent_errors(kind, runs)
+    short, excess = GJ[(kind, share)]
+    assert errors.size >= 48
+    assert errors.max() == pytest.approx(short, rel=1e-2) and -errors.min() == pytest.approx(excess, rel=1e-2)
+
+
+# measured on the held-out set: (largest silent shortfall, largest silent |error|, pulses missed whole)
+HELD = {("flux", 0.1): (1.0, 1.0, 5), ("flux", 0.55): (0.009287, 0.04904, 0), ("flux", 2.3): (0.02833, 0.02833, 0),
+        ("flux", "double"): (0.2096, 0.2096, 0), ("source", 0.1): (1.0, 1.0, 5),
+        ("source", 0.55): (0.09091, 0.09091, 0), ("source", 2.3): (0.02833, 0.02833, 0),
+        ("source", "double"): (0.05695, 0.07114, 0)}
+
+
+@pytest.mark.parametrize("kind, length", list(HELD))
+def test_gj_held_out_jumps(kind, length):
+    """GJ's held-out set (addendum 5b, seeded 20261224, 20 phases each), registered, not met: pulses of 0.1, 0.55 and
+    2.3 h and a double pulse (on for 0.2 h, off 0.25 h, on 0.15 h). A pulse of 0.1 h, shorter than a gap between the
+    samples, is missed whole when it falls in one (5 of 20); the double pulse was up to 21 % short. Samples inside one
+    step cannot tell every pattern of jumps from a smooth curve: declare jumps with breakpoint_times."""
+    def on(a):
+        if length == "double":
+            return lambda t: a <= t <= a + 0.2 * H or a + 0.45 * H <= t <= a + 0.6 * H
+        return lambda t: a <= t <= a + length * H
+    total = 0.35 * H if length == "double" else length * H
+    errors = silent_errors(kind, [(on(400.0 + p * H), total) for p in HELD_OUT[length]])
+    short, largest, missed = HELD[(kind, length)]
+    assert errors.size >= 19 and int(np.sum(errors == 1.0)) == missed
+    assert errors.max() == pytest.approx(short, rel=1e-2) and np.abs(errors).max() == pytest.approx(largest, rel=1e-2)

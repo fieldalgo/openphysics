@@ -133,6 +133,8 @@ before the probe every pulse below delivered 0):
 | P5 | 13 runs with data constant in time: the G1b wall (adaptive P1 and P2, fixed with backward Euler and with a bound), the G3r velocity per region, the plates (fixed and adaptive), the G2 chip, the room, the insulated body, a strip under convection and a channel with SUPG | the same to the bit; the default bound equal to `time_step` = 1/8 of the interval before | equal digests: met; a source, a flux and a prescribed temperature given as constant callables equal the numbers to the bit |
 | Regions | two regions of the strip, `1000` W/m³ steady in the right and `9` W/m³ for 513 to 518 s in the left | the pulse's heat within `1e-2` | −9.83e-3, 11 steps cut: met; without regions in the mesh it is not seen (0 J/m of it, the limit below) |
 | A | an insulated box, hourly outputs over a day, a source of 1 from 9:00 and for 9:00 to 10:00 | equal to the run with breakpoints to `1e-9`, both within `1e-9` of exact, no warning | equal to the bit: met |
+| GJ | a flux of 1 W/m² on the right edge and a source of 1 W/m³, each on for 0.3, 1 and 3.6 h (`h` = 12.5 s), starting at 50 positions within one step | the largest shortfall of a run without a `LoadResolutionWarning` below `1e-2` | **registered, not met**: up to 7.4 % short (flux, 0.3 h) and 12.8 % in excess (source, 0.3 h); 3.6 h: 2.8 % short |
+| GJ | held out: pulses of 0.1, 0.55 and 2.3 h and a double pulse (on 0.2 h, off 0.25 h, on 0.15 h), 20 seeded phases each, both loads | the same | **registered, not met**: 0.1 h: 5 of 20 missed whole, without a warning; the double pulse up to 21 % short (flux); 0.55 h up to 9.1 %, 2.3 h up to 2.8 % |
 
 Tests: `tests/galerkin/test_transient_conjugate_heat_time_probe.py`.
 
@@ -140,6 +142,14 @@ Tests: `tests/galerkin/test_transient_conjugate_heat_time_probe.py`.
 whose stage times resolve the source to `1e-2` of its scale, and the error control bounds the temperature, not the
 delivered heat (with a 1 s bound the amount is within 2.0e-6). Next action: give a smaller `time_step_limit` when
 the delivered heat must be within a tolerance.
+
+**Cause of GJ.** The probe compares two quadratures of the datum, and samples inside one step cannot tell every
+pattern of jumps from a smooth curve: a jump between the samples at 0.2842 and 0.4281 of a step, where the samples'
+integral and the scheme's agree within `1e-2`, is not cut for, although both miss it by up to 0.0745 of the step; with
+several jumps in a step, or a pulse shorter than a gap between the samples, the same happens elsewhere. These numbers
+are what an undeclared jump can cost in this engine without a warning (a pulse that the temperature feels is found by
+the error control as well: the same 45 s flux pulse of `1e4` W/m² is within 3.8e-8). Next action: declare the jumps in
+the data: give their switching times as `breakpoint_times`.
 
 Stated limits:
 
@@ -149,9 +159,9 @@ Stated limits:
 - The scale is per region: a small pulse beside a large steady load in the same region is judged against the
   large one.
 - The probe compares two quadratures of the datum. A jump that falls where they agree (about a third into a step,
-  between the third and fourth samples) is not cut for, although both miss it by up to a tenth of the step: a 45 s
-  flux pulse of 1 W/m² delivered 2.8 % too little, without a warning. A pulse that the temperature feels is found by
-  the error control as well (the same pulse of `1e4` W/m²: within 3.8e-8). Breakpoints remove it.
+  between the third and fourth samples) is not cut for, although both miss it by up to 0.0745 of the step: a 45 s
+  flux pulse of 1 W/m² delivered 2.8 % too little, without a warning, and GJ above measured up to 21 % short and
+  12.8 % in excess. Breakpoints remove it.
 - The probe calls a callable more often than the steps alone (eight samples and the stage times of every judged
   step, and more where it halves a step), and out of order within a step: a callable that keeps a history gets
   calls out of order.
