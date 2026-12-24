@@ -215,7 +215,8 @@ class SizeField:
         """min over mesh_size faces of (size_f + d / 2) at each point, inf without such faces."""
         if self._near is None:
             # faces of one size are one surface: size + d / 2 does not fall as d grows, so the least d gives the least term
-            self._near = [(size, cad_near.Nearest(np.concatenate([tri for s, tri in self.faces if s == size])))
+            self._near = [(size, cad_near.Nearest(np.concatenate([tri for s, tri in self.faces if s == size]),
+                                             cad_replay.stop_if_cancelled))
                           for size in dict.fromkeys(s for s, _ in self.faces)]
         out = np.full(len(x_mm), np.inf)
         for size, nearest in self._near:
@@ -1426,7 +1427,10 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     element check (cad_document_v12.md section 8). ``fresh`` (a run asked to reuse nothing, cad_stage7d2.md
     section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
-    estimate, refusal = limits_before_meshing(prepared, solve, listed)
+    try:
+        estimate, refusal = limits_before_meshing(prepared, solve, listed)
+    except cad_replay.Cancelled:                             # the run was cancelled while the elements were counted
+        return cad_replay.cancelled()
     if refusal:
         return refusal
     key, versions = mesh_key(prepared)
@@ -1443,7 +1447,8 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     try:
         started = time.perf_counter()
         # Spawn with the same package search path even when running Studio directly from a checkout.
-        # registered under the request's task (cad_replay.run_process), so that Stop ends meshing too
+        # registered under the request's task, or held by its run (cad_replay.run_process), so that Stop and Cancel
+        # end meshing too
         job = cad_replay.run_process([sys.executable, "-m", __spec__.name], timeout=180,
                                      input=json.dumps([solid, _size_inputs(doc), settings, key]).encode(),
                                      env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})

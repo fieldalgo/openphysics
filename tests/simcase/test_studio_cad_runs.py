@@ -12,6 +12,7 @@ is free again afterwards.
 The tests need the CAD worker and the compiled mesher; without them they are skipped, not
 passed.
 """
+import sys
 import threading
 import time
 
@@ -299,3 +300,86 @@ def test_an_error_in_a_study_the_reader_accepts_is_not_hidden(monkeypatch):
     monkeypatch.setattr(cad_replay, "replay", lambda doc: {"ok": True})
     with pytest.raises(KeyError, match="a defect of ours"):
         cad_study.check(document("plate", POTENTIALS, dict(kind="electric")), "study99", 1)
+
+
+#: a run without a study (steady heat), a structure at order 1 and 2, and a sweep of the structure's force
+CANCELLED_WHILE_IT_RUNS = {
+    "steady heat": lambda: {"doc": document("plate", FIXED, dict(kind="electric"))},
+    "structural": lambda: {"doc": structure_document(AXIAL + PULL, dict(kind="structural")), "study": "study99"},
+    "structural, order 2": lambda: {"doc": dict(structure_document(AXIAL + PULL, dict(kind="structural", element_order=2)), version=16),
+                                    "study": "study99"},
+    "sweep of steady heat": lambda: {"doc": swept(document("plate", FIXED, dict(kind="electric"))), "study": "study98"},
+    "sweep of a structure": lambda: {"doc": swept(structure_document(AXIAL + PULL, dict(kind="structural")), study="study99"),
+                                     "study": "study98"},
+}
+
+
+def swept(doc, **base):
+    """``doc`` with a sweep of its first material's conductivity; without ``study`` its points are steady heat runs."""
+    doc = dict(doc, version=max(12, doc["version"]))
+    sweep = dict(id="study98", name="S", kind="sweep", **base,
+                 parameter=dict(kind="material", material=doc["materials"][0]["id"], key="thermal_conductivity"), values=[10.0, 20.0])
+    return dict(doc, studies=doc["studies"] + [sweep])
+
+
+@pytest.mark.parametrize("module", ["cad_mesh", "solve"])
+@pytest.mark.parametrize("kind", CANCELLED_WHILE_IT_RUNS)
+def test_cancel_ends_the_runs_process_and_the_next_run_starts(client, monkeypatch, kind, module):
+    """The mesher, and a steady heat solve, went on to their end (up to 180 s) after a cancel, and every run asked for
+    meanwhile was refused CAD_HEAT_BUSY. The process is held at its first step here, so only a kill ends it."""
+    from simcase.studio import cad_replay
+    module = {"cad_mesh": "cad_mesh", "solve": "cad_heat" if "steady heat" in kind else "cad_runs"}[module]
+    held, popen, other = [], cad_replay.subprocess.Popen, cad_replay.subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(600)"])
+
+    def start(args, **more):
+        if isinstance(args, list) and args[1:] == ["-m", f"simcase.studio.{module}"] and not held:
+            held.append(popen([sys.executable, "-c", "import time; time.sleep(600)"], **more))
+            return held[0]
+        return popen(args, **more)
+    monkeypatch.setattr(cad_replay.subprocess, "Popen", start)
+    body = {**CANCELLED_WHILE_IT_RUNS[kind](), "h_mm": 2}
+    try:
+        reply = client.post(URL, json=body).json()
+        assert reply["ok"], reply
+        end = time.monotonic() + 60
+        while not held and time.monotonic() < end:
+            time.sleep(0.02)
+        assert held, client.get(f"{URL}/{reply['run']}").json()
+        assert client.post(URL, json=body).json()["code"] == "CAD_HEAT_BUSY"
+        begun = time.monotonic()
+        client.post(f"{URL}/{reply['run']}/cancel")
+        assert held[0].poll() is not None and time.monotonic() - begun < 5
+        assert client.get(f"{URL}/{reply['run']}").json()["code"] == "CAD_RUN_CANCELLED"
+        again = client.post(URL, json=body).json()          # at once
+        assert again["ok"], again
+        assert other.poll() is None                          # a process the run did not start is left alone
+        final = wait(client, again["run"])[0]
+        assert final["status"] == "done", final
+    finally:
+        for process in held + [other]:
+            process.kill()
+            process.wait()
+
+
+def test_cancel_stops_the_count_before_meshing(client, monkeypatch):
+    """The count of a model with sized faces runs in the server; it went on to its end after a cancel."""
+    from simcase.studio import cad_mesh, cad_near, model3d_api
+    doc = document("plate", FIXED, dict(kind="electric"))
+    doc["conditions"] = doc["conditions"] + [dict(id="bc96", kind="mesh_size", size=0.5, faces=[START], unresolved=[])]
+    counting, go, asked, some = threading.Event(), threading.Event(), [], cad_near.Nearest._some
+
+    def held(self, x):
+        asked.append(len(x))
+        counting.set()
+        assert go.wait(60)
+        return some(self, x)
+    monkeypatch.setattr(cad_near.Nearest, "_some", held)
+    run = client.post(URL, json={"doc": doc, "h_mm": 2}).json()["run"]
+    try:
+        assert counting.wait(60), client.get(f"{URL}/{run}").json()
+        assert client.post(f"{URL}/{run}/cancel").json()["code"] == "CAD_RUN_CANCELLED"
+    finally:
+        go.set()
+    assert model3d_api.cad_run_jobs().runs[run].ended.wait(30)
+    assert len(asked) == 1 and not cad_mesh._cache

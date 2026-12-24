@@ -410,7 +410,6 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
 | The memory cap on Windows and macOS | No passing record there yet: in the reporting platform run on main `0250f06ee` (run 50744409773) one memory-cap test failed on macOS and two on Windows, and the rest were skipped. macOS has no backstop; Windows' backstop (3 × the limit plus 64 MB plus 512 MB of commit) is provisional. |
 | A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's limit, 60 s since stage 8; a slower machine may still reach `CAD_WORKER` `timeout`. |
-| Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |
 
 ## Known limits at the close of the CAD work
 
