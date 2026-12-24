@@ -17,7 +17,7 @@ from ._mechanics_kernels import PLANES
 from ._public import refuse_text
 from .core.checks import one_of
 
-__all__ = ["LinearCellStiffness", "design_stiffness", "linear_cell_stiffness", "recovered_cell_tensor"]
+__all__ = ["LinearCellStiffness", "design_stiffness", "linear_cell_stiffness", "recovered_cell_expansion", "recovered_cell_tensor"]
 
 #: a stress below this part of the largest one, or of E times displacement/size, is rounding
 ROUNDING = 1e-9
@@ -270,6 +270,36 @@ def recovered_cell_tensor(mesh, result, *, thermal_conductivity=None, youngs_mod
         metric = np.where(np.arange(len(tensor)) < dim, 1.0, 2.0)
     kind = first + 1j*second
     _, material = np.unique(kind, return_inverse=True) if np.any(kind != kind[:1]) else (None, np.zeros(count, dtype=np.int64))
+    return tensor - _pair_energies(mesh, cells, field, material, first, second, metric)
+
+
+def recovered_cell_expansion(mesh, result, *, youngs_modulus, poisson_ratio, linear_expansion_coefficient):
+    """The effective linear expansion coefficient (6,) of a periodic 3D cell with the estimated error of its linear cells taken off, 1/K.
+
+    mesh, result: the cell and the pair that ``homogenize_elasticity_and_expansion`` gave for it, or the results of ``homogenize_elasticity``
+    and ``homogenize_thermal_expansion``; the material values are those of that call. The error is C^-1 times the energies of the stress jumps,
+    each unit load paired with the free heated cell, with averages and limits as in ``recovered_cell_tensor``.
+    """
+    given = {"youngs_modulus": youngs_modulus, "poisson_ratio": poisson_ratio, "linear_expansion_coefficient": linear_expansion_coefficient}
+    for name, value in given.items():
+        refuse_text(name, value)
+    result, free = result
+    cells = np.asarray(mesh.tets, dtype=np.int64)
+    young, poisson, alpha = (_per_cell(mesh, value, name, len(cells)) for name, value in given.items())
+    field = np.concatenate([np.asarray(result.stress, dtype=float), np.asarray(free.stress, dtype=float)[None]])
+    if field.shape != (7, len(cells), 6):
+        raise ValueError("result must be the two solutions on this mesh: one stress per cell, for six loads and for the free cell")
+    _, material = np.unique(np.column_stack([young, poisson, alpha]), axis=0, return_inverse=True)        # the free stress jumps where alpha does
+    error = _pair_energies(mesh, cells, field, material.reshape(-1), (1 + poisson)/young, poisson/young, np.array([1.0]*3 + [2.0]*3))
+    tensor = np.asarray(result.elasticity_tensor, dtype=float)
+    return np.asarray(free.linear_expansion_coefficient, dtype=float) + np.linalg.solve(tensor - error[:6, :6], error[:6, 6])
+
+
+def _pair_energies(mesh, cells, field, material, first, second, metric):
+    """Per volume of the cell, the energy of the jumps of every pair of the fields (loads, cells, components): the difference of each from its
+    averages at the nodes, taken within a material and across the sides of the cell. Energy density: first s.s - second tr(s)^2."""
+    solid, x, count = hasattr(mesh, "tets"), np.asarray(mesh.nodes, dtype=float), len(cells)
+    corners, dim, (loads, _, components) = cells.shape[1], x.shape[1], field.shape
     corner = x[cells]
     a, b = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
     size = np.abs(np.einsum("ti,ti->t", np.cross(a, b), corner[:, 3] - corner[:, 0]) if solid else a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])
@@ -279,19 +309,19 @@ def recovered_cell_tensor(mesh, result, *, thermal_conductivity=None, youngs_mod
     rows = (int(material.max(initial=0)) + 1)*len(x)
     gather = csr_array((np.repeat(size, corners), (node.ravel(), np.repeat(np.arange(count), corners))), shape=(rows, count))
     weight = np.maximum(gather.sum(axis=1), np.finfo(float).tiny)[:, None]
-    averaged = (gather @ field.transpose(1, 0, 2).reshape(count, -1)/weight).reshape(rows, len(tensor), -1).swapaxes(0, 1)
-    error, loads, step = np.zeros_like(tensor), len(tensor), BLOCK//16                       # small enough for the cache
-    jumps = np.empty((loads, min(step, count), corners + 1, loads))                          # (load, cell, corner and their sum, component)
+    averaged = (gather @ field.transpose(1, 0, 2).reshape(count, -1)/weight).reshape(rows, loads, components).swapaxes(0, 1)
+    error, step = np.zeros((loads, loads)), BLOCK//16                       # small enough for the cache
+    jumps = np.empty((loads, min(step, count), corners + 1, components))                          # (load, cell, corner and their sum, component)
     for start in range(0, count, step):
         block = slice(start, min(start + step, count))
         here = jumps[:, :block.stop - start]
         np.subtract(averaged[:, node[block]], field[:, block, None], out=here[:, :, :corners])
         np.sum(here[:, :, :corners], axis=2, out=here[:, :, corners])
         share = size[block]/(corners*(corners + 1))
-        if not heat:
+        if np.any(second[block]):
             trace = here[..., :dim].sum(axis=3)
             error -= (trace*(share*second[block])[:, None]).reshape(loads, -1) @ trace.reshape(loads, -1).T
         here *= np.sqrt(share*first[block])[:, None, None]*np.sqrt(metric)
         whole = here.reshape(loads, -1)
         error += whole @ whole.T
-    return tensor - error
+    return error

@@ -256,8 +256,9 @@ def flag_iteration_limit(doc, path, result, limit, tolerance) -> None:
 
 
 #: W-P1-LOCKING below this estimated ratio of the computed to the true compliance (``galerkin.stress_recovery.design_stiffness``):
-#: the true error is about twice the estimated one
-LEAST_DESIGN_STIFFNESS = 0.96
+#: the true error is about twice the estimated one. Of 300 random designs 57 were more than 10 % off, all below this; none of 167
+#: within 5 % was
+LEAST_DESIGN_STIFFNESS = 0.9625
 #: W-DESIGN-UNIFORM when no filtered density is farther than this from the volume fraction
 UNIFORM_DESIGN = 0.2
 

@@ -9,7 +9,7 @@ from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.mesh3d import Mesh3D, box_mesh
-from galerkin.stress_recovery import design_stiffness, linear_cell_stiffness, recovered_cell_tensor
+from galerkin.stress_recovery import design_stiffness, linear_cell_stiffness, recovered_cell_expansion, recovered_cell_tensor
 
 
 def cantilever(cells, nu=.3, plane="stress", length=10.0, load=(0.0, -1.0)):
@@ -361,3 +361,33 @@ def test_layers_have_no_error_and_a_wrong_call_is_refused():
         recovered_cell_tensor(mesh, r, thermal_conductivity=1.0)
     with pytest.raises(ValueError, match="solution on this mesh"):
         recovered_cell_tensor(box_mesh(1.0, 1.0, 1.0, 1, 1, 1), r, youngs_modulus=1.0, poisson_ratio=.3)
+
+
+def octant_cell(count, wall=.25):
+    """An eighth of a cell with a corner box of ``wall`` of its width, mirrored to the whole cell."""
+    from galerkin.homogenization import mirror_octant_cell
+    mesh = box_mesh(1.0, 1.0, 1.0, count, count, count)
+    inside = (mesh.nodes[mesh.tets].mean(axis=1) < wall).all(axis=1)
+    return mirror_octant_cell(Mesh3D(mesh.nodes, mesh.tets, regions=inside.astype(int), region_names=["filling", "corner"],
+                                     tagged_faces=mesh.tagged_faces))
+
+
+FREE = {"youngs_modulus": {"filling": 1.0, "corner": 100.0}, "poisson_ratio": {"filling": .3, "corner": .2},
+        "linear_expansion_coefficient": {"filling": 1e-5, "corner": 1e-6}}
+
+
+def test_the_expansion_of_a_cell():
+    """What the estimate adds is the error against a mesh 1.5 times as fine and what that leaves by its order, within a factor of two."""
+    homogenization = pytest.importorskip("galerkin.homogenization")
+    if not hasattr(homogenization, "homogenize_elasticity_and_expansion"):
+        pytest.skip("this galerkin gives no expansion of a cell")
+    solve = homogenization.homogenize_elasticity_and_expansion
+    read = lambda pair: np.asarray(pair[1].linear_expansion_coefficient)                                   # noqa: E731
+    coarse, mesh = solve(octant_cell(4, .5), **FREE), octant_cell(4, .5)
+    left, fine = recovered_cell_expansion(mesh, coarse, **FREE), read(solve(octant_cell(6, .5), **FREE))
+    off = (left - read(coarse))[:3]/((fine - read(coarse))[:3]*9/5)
+    assert (off > .5).all() and (off < 2).all()
+    even = {**FREE, "linear_expansion_coefficient": 1e-5}
+    assert recovered_cell_expansion(mesh, solve(mesh, **even), **even)[:3] == pytest.approx(1e-5, rel=1e-9)
+    with pytest.raises(ValueError, match="one stress per cell"):
+        recovered_cell_expansion(octant_cell(2, .5), coarse, **FREE)

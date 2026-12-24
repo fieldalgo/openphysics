@@ -192,7 +192,7 @@
 | 3D 적응 선형 탄성(P1 사면체, 잔차 오차 추정, Dörfler 표시, Kuhn 메시의 newest-vertex bisection) | `galerkin.adaptive_elasticity3d.solve_elasticity_adaptive_3d` | [계약, 검증, 한계](adaptive_elasticity3d.md) | — |
 | 3D 적응 정상 열(P1 사면체, 잔차 오차 추정, Dörfler 표시, Kuhn 메시의 newest-vertex bisection) | `galerkin.adaptive3d.solve_steady_heat_adaptive_3d`, `kuhn_mesh` | [계약, 검증, 한계](adaptive3d.md) | — |
 | 해의 응력으로 보는 1차 삼각형·사면체의 지나친 뻣뻣함(굽힘, 거의 비압축성) | `galerkin.stress_recovery.linear_cell_stiffness` | [추정, 검증, 한계](stress_recovery.md) | — |
-| 강성이 고르지 않은 설계에서의 같은 추정, 그리고 1차 셀의 추정 오차를 뺀 유효 텐서 | `galerkin.stress_recovery.design_stiffness`, `recovered_cell_tensor` | [설계](stress_recovery.md#강성이-고르지-않은-설계), [주기 셀](stress_recovery.md#주기-셀) | — |
+| 강성이 고르지 않은 설계에서의 같은 추정, 그리고 1차 셀의 추정 오차를 뺀 유효 텐서 | `galerkin.stress_recovery.design_stiffness`, `recovered_cell_tensor`, `recovered_cell_expansion` | [설계](stress_recovery.md#강성이-고르지-않은-설계), [주기 셀](stress_recovery.md#주기-셀) | — |
 | 소성 하중 경로에서 선형 사면체가 잠기는 정도 | `galerkin.plastic_locking.estimate_plastic_locking` | [방법, 검증, 한계](plastic_locking.md) | — |
 | 하중 계수가 적어서 소성 풀이가 틀리는 정도 | `galerkin.plastic_steps.estimate_load_step_error` | [방법, 검증, 한계](plastic_steps.md) | — |
 | 큰 변형 이론이 선형 해의 처짐을 바꾸는 정도(늘어남, 아치, 뒤집힘) | `galerkin.large_deflection.estimate_large_deflection` | [방법, 검증, 한계](large_deflection.md) | — |

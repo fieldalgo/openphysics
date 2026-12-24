@@ -232,3 +232,19 @@ def test_the_warning_changes_no_array(monkeypatch, data):
     assert said and not none and before.arrays().keys() == after.arrays().keys()
     for name, value in before.arrays().items():
         assert np.array_equal(value, after.arrays()[name]), name
+
+
+def test_an_elastic_cell_is_judged_by_its_conductivity_and_expansion_too():
+    """A stiffness that hardly varies, beside a conductivity that varies 1,000 times."""
+    from simcase import homogenization
+    if not hasattr(homogenization, "THERMAL_KEYS"):
+        pytest.skip("this simcase gives no thermal values of an elastic cell")
+    box = {"type": "box", **{f"{a}{e}": v for a in "xyz" for e, v in (("min", 0), ("max", 8))}}
+    d = cell(4, box, (3, .3), (3, .3), kind="mechanics.homogenization3d", form="mirrored_octant")
+    assert solve(d)[1] == []
+    for name, k in (("i", 1000), ("m", 1)):
+        d["materials"][name].update(thermal_conductivity=f"{k} W/(m K)", linear_expansion_coefficient="1e-5 1/K")
+    result, [said] = solve(d)
+    assert "the effective conductivity in (" in said.message and "too high" in said.message
+    exact = np.diag(solve({**d, "mesh": {"element_size": "2 um"}})[0].conductivity.thermal_conductivity)
+    assert max(np.diag(result.conductivity.thermal_conductivity)/exact) > 1.02
