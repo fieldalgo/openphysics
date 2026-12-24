@@ -221,7 +221,7 @@ try {
     const words = await page.evaluate(() => document.body.innerText);
     const marked = await page.evaluate(() => !!document.querySelector('[data-m3-node="mesh"].problem, [data-m3-node="mesh"] .problem, [data-m3-node="mesh"][aria-invalid="true"]'));
     await page.screenshot({path: join(out, 'refused.png')});
-    const ok = /12,624 tetrahedra after the corner split; Studio solves 3D flow on at most 10,000/.test(words) && /about [\d.]+ mm/.test(words)
+    const ok = /12,624 tetrahedra after the corner split; Studio solves 3D flow on at most 10,000/.test(words) && /A mesh\.element_size of [\d.]+ mm fits/.test(words)
       && /The Python API \(simcase\.run, simcase\.solve_flow3d\) and the command line have no such bound/.test(words);
     record('R bound', ok && !seen.pageErrors.length, {atCheck: before, marked, excerpt: (words.match(/mesh\.element_size: the mesh has[^\n]*/) || [''])[0]});
     const ns = await example('flow_duct_navier_stokes3d');
