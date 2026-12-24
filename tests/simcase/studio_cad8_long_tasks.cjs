@@ -9,9 +9,9 @@ const base=pathToFileURL(path.join(__dirname,'../../packages/simcase/src/simcase
 let T,K;
 test.before(async()=>{T=await import(base+'workspace-cad-task.mjs');K=await import(base+'workspace-cad-ko.mjs');});
 
-test('the four CAD requests that wait on the worker are known by route; others are not',()=>{
+test('the CAD requests that wait on the worker are known by route; others are not',()=>{
  assert.deepEqual(['/api/model3d/cad/replay','/api/model3d/cad/step-list','/api/model3d/cad/step-export','/api/model3d/cad/mesh','/api/model3d/cad/heat','/api/model3d/check']
-  .map(T.cadTaskKind),['replay','list','export','mesh',null,null]);
+  .map(T.cadTaskKind),['replay','list','export','mesh','heat',null]);
 });
 
 test('the limit is the server\'s: 60 s plus 3 s per MiB, and for a mesh the same then 180 s of meshing',()=>{
