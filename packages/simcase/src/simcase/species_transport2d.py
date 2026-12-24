@@ -67,9 +67,6 @@ FLOW_MODELS = ("flow.navier_stokes2d", "flow.stokes2d")
 FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
 FLOW_MATERIAL_KEYS = {"flow.navier_stokes2d": ("dynamic_viscosity", "mass_density"),
                       "flow.stokes2d": ("dynamic_viscosity",)}
-#: how far outside the range it cannot leave a solved concentration may lie, relative to that range's width, before
-#: ``W-CONCENTRATION-OVERSHOOT``
-OVERSHOOT_LIMIT = 0.05
 #: (total order, place) -> the registry quantity a rate constant of that order is read as
 RATE_QUANTITIES = {(0, "volume"): "zeroth_order_rate_constant", (1, "volume"): "first_order_rate_constant",
                    (2, "volume"): "second_order_rate_constant", (3, "volume"): "third_order_rate_constant",
@@ -794,7 +791,9 @@ def run(doc, verbose=True):
     if flow is not None:
         timings["flow"] = flow.seconds
     result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
-    overshooting = result.overshooting()
+    from . import species_resolution
+    ranges = species_resolution.range_notes(result, path)
+    above = {n.path.removeprefix(f"{path}.species.") for n in ranges if " above the highest " in n.message}
     for w in caught:
         if issubclass(w.category, st.InflowWithoutInletValueWarning):
             problem_tags = _warned_tags(str(w.message))
@@ -804,16 +803,14 @@ def run(doc, verbose=True):
             # a warning without a code is lost for ``run --strict``: it is W-NEGATIVE-CONCENTRATION at each species
             for nm in _negative_species(str(w.message)):
                 _note(doc, "W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}",
-                      _without_rise(str(w.message), overshooting))
+                      _without_rise(str(w.message), above))
         elif issubclass(w.category, st.CellPecletWarning):
             _note(doc, "W-CELL-PECLET-UNSTABILIZED", f"{path}.stabilization", str(w.message))
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     result.flag_prescribed_inflow()
-    result.flag_overshoot()
     _flag_concentration_jump(doc, mesh)
-    from . import species_resolution
-    for note in (species_resolution.layer_note(result, path), *species_resolution.range_notes(result, path)):
+    for note in (species_resolution.layer_note(result, path), *ranges):
         if note is not None:
             _note(doc, note.code, note.path, note.message)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -822,12 +819,12 @@ def run(doc, verbose=True):
     return result
 
 
-def _without_rise(message, overshooting):
+def _without_rise(message, above):
     """The engine's negative-concentration ``message`` without the clause "it also rises to ..., above the largest
-    value given for it, ..." in the part of each species of ``overshooting``: one finding, one warning, and
-    ``W-CONCENTRATION-OVERSHOOT`` tells that rise."""
+    value given for it, ..." in the part of each species of ``above``: one finding, one warning, and
+    ``W-CONCENTRATION-RANGE`` tells that rise."""
     import re
-    for nm in overshooting:
+    for nm in above:
         message = re.sub(rf"('{re.escape(nm)}' to -(?:(?!; and ').)*?); it also rises to [^;]*?, above the largest "
                          r"value given for it, [-+0-9.e]+", r"\1", message)
     return message
@@ -938,57 +935,6 @@ class SpeciesRunResult:
                           f"it shares with {others} holds the concentration given there, and one node cannot hold two "
                           "values; the difference falls with the element size, so use a smaller element_size, or give "
                           "both inlets one concentration at the corner")
-
-    def concentration_range(self, nm):
-        """``(least, greatest)`` of the concentrations given for species ``nm`` (prescribed, bulk and initial), which
-        its exact solution cannot leave; None where it can, because a reaction takes part or a diffusive flux is
-        prescribed, or where nothing is given."""
-        kw = self.solver_arguments
-        reactions = [*kw["reactions"], *(rx for rxs in (kw["surface_reactions"] or {}).values() for rx in rxs)]
-        if any(rx.stoichiometry.get(nm) for rx in reactions) \
-                or any(per.get(nm) for per in (kw["inward_species_flux"] or {}).values()):
-            return None
-        given = [per[nm] for per in (kw["prescribed_concentration"] or {}).values() if nm in per]
-        given += [per[nm].bulk_concentration for per in (kw["mass_transfer"] or {}).values() if nm in per]
-        if self.transient:
-            given.append(kw["initial_concentration"][nm])
-        return (min(given), max(given)) if given else None
-
-    def overshooting(self) -> set:
-        """The species that ``flag_overshoot`` tells."""
-        return {nm for nm, _value, _worst, _k, _bounds in self._overshoots()}
-
-    def _overshoots(self):
-        """``(name, value, worst, k, (low, high))`` of each species outside ``concentration_range`` by more than
-        ``OVERSHOOT_LIMIT`` of its width (of the largest value, where all are equal), at the worst output ``k``."""
-        states = self.solved.states if self.transient else (self.solved,)
-        found = []
-        for nm in self.species:
-            bounds = self.concentration_range(nm)
-            if bounds is None:
-                continue
-            low, high = bounds
-            scale = high - low or abs(high)
-            worst, value, k = max((off, float(c), k) for k, s in enumerate(states)
-                                  for v in (np.asarray(s.concentration[nm]),)
-                                  for off, c in ((v.max() - high, v.max()), (low - v.min(), v.min())))
-            if worst > OVERSHOOT_LIMIT * scale:
-                found.append((nm, value, worst, k, bounds))
-        return found
-
-    def flag_overshoot(self):
-        """``W-CONCENTRATION-OVERSHOOT`` at a species whose solved concentration lies outside ``concentration_range`` by
-        more than ``OVERSHOOT_LIMIT`` of its width (of the largest value, where all are equal), at the worst time."""
-        path = common.entry(self.doc)[2]
-        for nm, value, worst, k, (low, high) in self._overshoots():
-            when = f" at {float(self.solved.time[k]):.6g} s" if self.transient else ""
-            told = told_apart(value, low, high)
-            _note(self.doc, "W-CONCENTRATION-OVERSHOOT", f"{path}.species.{nm}",
-                  f"the solved concentration of {nm} reaches {told[0]} mol/m^3{when}, {worst:.3g} mol/m^3 outside "
-                  f"the {told[1]} to {told[2]} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
-                  "reaction: the mesh is too coarse where the concentration changes fast, as beside a corner of an "
-                  "inlet and a wall. Use a smaller element_size there"
-                  + ("" if self.solver_arguments["stabilization"] == "supg" else ', and stabilization "supg"'))
 
     def result_lines(self) -> list:
         f = self.final

@@ -1489,7 +1489,6 @@
     "tests/simcase/test_solid_mesh_check.py": 51.9,
     "tests/simcase/test_species_transport2d.py": 24.3,
     "tests/simcase/test_species_transport2d_corners.py": 6.2,
-    "tests/simcase/test_species_transport2d_overshoot.py": 1.2,
     "tests/simcase/test_split_regions.py": 0.1,
     "tests/simcase/test_stack.py": 0.3,
     "tests/simcase/test_stage_domain.py": 2.8,
