@@ -142,6 +142,8 @@ def flat_plate():
 
 def test_the_size_to_try_asked_again_is_within_the_limit(native, monkeypatch):
     # a limit under the plate's count at 3 mm, whatever the count's own terms give it
+    # the search's stop by the clock has its own test above: on a busy machine it would leave no size to ask again
+    monkeypatch.setattr(cad_mesh, "SEARCH_S", math.inf)
     within = cad_mesh.count(flat_plate(), 3.0)
     monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(within["estimate"] * 0.8))
     cad_mesh._counts.clear()
