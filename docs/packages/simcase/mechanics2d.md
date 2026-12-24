@@ -311,19 +311,20 @@ region documents refuse it. [More on cell diagonals](../galerkin/mesh_diagonals.
 
 ### Grids too coarse for the crack
 
-**A grid that is too coarse gives a K_I that is, nearly always, too low**, and J twice as far. The run estimates by how much and
-warns with `W-CRACK-GRID` at `mesh.subdivision_count` when the estimate is above 4.2 %. It names a grid that should bring the error
-below 5 %; where that is above 200,000 triangles it says so. The solve and its numbers are the same with and without the warning.
+**A grid that is too coarse gives a K_I or a K_II that is off**, and J twice as far. K_I is nearly always too low. The run estimates
+both errors, for any load, as parts of the tip's K, √(K_I² + K_II²), and warns with `W-CRACK-GRID` at `mesh.subdivision_count` when one is
+above 4.5 %. It names a grid that should bring both below 5 %; where that is above 200,000 triangles it says so. The solve and its numbers
+are the same with and without the warning.
 
-**This was judged only for a strip pulled at its ends.** An independent review tried other loads (shear, mixed loads, tractions on
-the long sides, pressure, bending): of 172 results more than 5 % off, 27 had no warning, among them 12 of 15 with a traction on a
-side, one of them 32 % low. There the parts of the load nearly cancel in K_I and not in the energy that the estimate compares
-with. **With any load but a plain pull, double the grid and compare**, warning or not. The named grid was not enough in 5 of 170
-cases, two of them still 21 and 23 % off. K_I was too high in 2 of 194. The warning says nothing about the error of K_II.
+On 470 new documents with nine loads, none of the 308 that were more than 5 % off passed without the warning, and in all 75 cases solved
+on the named grid both errors were within 5 % ([validation](#validation-of-the-crack-tip-values)).
 
-- The estimate is the energy of the difference between each triangle's stress and its nodal average, over the energy of the
-  stress, in the disc around the tip that reaches the mouth or the far side, whichever is nearer. A factor fitted to closed-form
-  cases is added in plane strain, where these triangles become too stiff as `poisson_ratio` nears 0.5.
+- The size of an error beside the tip's K is what counts. A small K_II beside a large K_I may be off by much of its own value, without a warning.
+- K_I and K_II are linear in the displacement, so the error of each is the energy product of two errors: that of the solution, and that of
+  the solution loaded by the functional that gives K. Each is taken from the nodal average of the stress
+  ([more](../galerkin/fracture2d.md#is-the-mesh-fine-enough)). The warning uses 1.5 times the sum over the triangles and 0.4 times the sum of
+  their sizes, both fitted to finer grids. This takes about half as long again as the solve.
+- The reference of the other loads was the same document on finer grids, extrapolated.
 - As a rule of thumb, count the cells in the crack and in the width ahead of it. With fewer than 8 in either, 329 of 336
   cases were more than 5 % off. In plane strain at a `poisson_ratio` of 0.49 or more even 25 are not enough.
   There `"cell_diagonals": "alternating"` helps most: at a `poisson_ratio` of 0.49 and 20 cells across it took a K_I that was 22 % too low to 7 %.
@@ -368,20 +369,24 @@ and the strip turned a quarter with a crack from the bottom give the left crack'
 The uniform grid limits the accuracy: K_I converges at about first order in the grid spacing, so
 1 % needs a spacing near a/100 or below.
 
-**The coarse-grid warning** (2026-12-24). The rule was chosen on 391 random documents and judged on 640 others, with criteria
-registered first: 6 to 180 cells across, crack 0.05 to 0.85 of the width from any side, height 3 to 5 widths, cells 0.4 to 3 times
-as high as wide, `poisson_ratio` 0 to 0.499, both planes, against Tada's equation.
+**The coarse-grid warning** (2026-12-24). The rule was chosen on 740 random documents and judged on new ones, with criteria registered
+first. The 470 documents with nine loads (end pull, end shear, both, a traction on the long side across from the crack, pressure on it,
+bending, sums of two, an end moved along or across the crack) are 6 to 160 cells across and are compared with the same document on finer grids,
+extrapolated. The 450 strips pulled at their ends are compared with Tada's equation. In both, the crack is 0.05 to 0.85 of the width, the
+cells are 0.4 to 3 times as high as wide, and `poisson_ratio` is 0 to 0.499, in both planes.
 
 | Criterion | Measured |
 |---|---|
-| no error above 5 % without the warning | none of 539, all pulled at the ends; the largest unwarned error is 4.6 % |
-| at most 5 % warnings among errors below 1 % | 0 of 1 (the limit of 200,000 triangles leaves hardly any); 0 of 32 between 1 and 2.5 %, 9 of 34 between 2.5 and 4 % |
-| the named grid gives at most 5 % | 66 of 66, worst 4.1 %; for 193 of 579 warnings it is above the limit |
+| no error of K_I or K_II above 5 % without the warning | none of 308 with the nine loads; none of 386 of the pulled strips |
+| at most 5 % warnings among documents within 1 % | **registered, not met**: 2 of 29 are warned |
+| the named grid brings both within 5 % | 75 of 75 |
 | arrays and summary unchanged | bit for bit in 40 documents |
-| no warning on this page's own cases where they are within 5 % | **registered, not met**: a/b = 0.25 at n = 32 is 4.7 and 4.8 % off and warns |
+| added time at most that of the solve | 3.3 s beside 6.3 s at 192,000 triangles |
+| no warning on this page's own cases where they are within 5 % | **registered, not met**: a/b = 0.25 at n = 32, 4.7 and 4.8 % off, and a/b = 0.5 at n = 32 with alternating diagonals, 4.7 % off, warn |
 
-The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass. The validation above now shows that case from
-n = 64 on, where nothing warns. Next: estimate the errors of K_I and K_II themselves, for any load.
+The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass. The validation above therefore shows that case from
+n = 64 on, where nothing warns. Between 1 and 2.5 % off, 11 of 39 are warned, and between 2.5 and 5 %, 68 of 85. All needless warnings below
+2.5 % are on 2 to 7 cells with an end that is moved, where the errors cancel by luck. Next: nothing is planned; there the grid is in fact too coarse to trust.
 
 **The overlap warning** (2026-12-24), against the same rule on a grid 4 times finer, criteria registered first. The first sample has 440 documents with nine
 loads, 202 of them overlapping. The second has 120,000 sums of four unit tractions on 60 geometries; in half of them the load was turned so that K_I is

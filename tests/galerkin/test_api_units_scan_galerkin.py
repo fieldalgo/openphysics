@@ -2773,6 +2773,14 @@ def _kuhn_mesh():
     return kuhn_mesh, dict(cells=np.array([[0, 0, 0]]), element_size=0.5, position=(0.0, 0.0, 0.0))
 
 
+def _crack_tip_error_estimate():
+    from galerkin.fracture import crack_tip_error_estimate
+    given = {k: v for k, v in _crack_tip_integrals()[1].items() if k not in ("body_force_density", "traction")}
+    nodes = given["mesh"].nodes
+    held = {(int(n), c): 1e-6 * nodes[n, 1] * (c == 1) for n in given["mesh"].boundary["outer"] for c in (0, 1)}
+    return crack_tip_error_estimate, dict(given, prescribed_displacement=held)
+
+
 def _crack_tip_integrals():
     import numpy as np
     from galerkin.elasticity import solve_elasticity
@@ -3049,6 +3057,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,
                 "galerkin.coupling.transfer3d:plan_transfer": _plan_transfer,
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
+                "galerkin.fracture:crack_tip_error_estimate": _crack_tip_error_estimate,
                 # adaptive 2D heat (2026-12-15)
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
                 # adaptive 2D elasticity (2026-12-23)
