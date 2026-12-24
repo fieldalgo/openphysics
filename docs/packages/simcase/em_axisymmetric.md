@@ -93,6 +93,7 @@ inner conductor and `right` the outer one; both are conducting walls because the
 | `open_boundary` | The boundary name of an arc of a sphere centred on the axis (axis to axis), or of a hemisphere from the axis to the plane through its centre, outside which space is homogeneous and unbounded. Optional. |
 | `magnetic_walls` | Boundary names with n × H = 0 (a magnetic wall or symmetry plane). Optional. |
 | `reference_impedance.<port>` | A real reference impedance (`"50 Ohm"`) of a coaxial port; the others keep their Z0. Optional. |
+| `accept` | `{"W-PORT-NEAR": reason}`: acknowledges the warning below, so that `run --strict` passes it. Optional. |
 | `materials.<m>.relative_permittivity`, `relative_permeability` | A number or `{re, im}` with Re > 0 and Im ≥ 0 (loss under exp(−iωt)); default 1. |
 | `materials.<m>.electrical_conductivity` | σ ≥ 0 in S/m, default `0 S/m`; it adds iσ/ω to the permittivity. |
 
@@ -111,6 +112,21 @@ reference impedance, on coaxial ports; unit-power Hankel waves on radial ports);
 (F, P) 1/m; `incident_power`, `radiated_power` (through the open boundary) and `joule_power` (F, P) W;
 with fields saved (the default), `magnetic_field` (F, P, M) H_φ in A/m and `electric_field` (F, P, M, 2)
 (E_r, E_z) in V/m at the triangle centroids, for each driven port.
+
+**Is a port far enough from a discontinuity?** A port knows only its TEM mode and is a magnetic wall to the others. Modes above
+TEM from a step or a dielectric that reach it are thrown back, and the solve converges to a wrong S: 0.84 off with the ports
+0.1 mm from a step of the outer radius from 0.5 to 1.0 mm on a 0.2 mm wire at 180 GHz, 0.94 of the cutoff, on every mesh. A run
+measures five higher modes on each port and warns with `W-PORT-NEAR` (at `physics.<name>.ports`; `--strict` ends with 3) when
+the solver's `higher_mode_error` adds up to more than 0.03 at some frequency, with the length of line to add at each port.
+
+| Judged on 150 random coaxial steps against mode matching (ports 0.05 to 3 gaps away, 0.05 to 0.95 of the cutoff) | Threshold | Measured |
+|---|---|---|
+| S off by more than 0.05 without the warning | none | 0 of 33 (the largest error was 0.56) |
+| off by 0.01 or less with it | ≤ 5 % | 1 of 71 |
+| 61 warned steps solved again with the lengths to try | no warning, off by ≤ 0.05 | **not met**: 4 still warn, 1 is 0.065 off |
+
+The one still off is a matter of its mesh, 0.074 off with the ports 4 gaps farther away. The lengths assume that the
+discontinuity sends out the same modes when the port moves; solve again, and a warning that stays names what is left.
 
 **Files:** `summary.json` (result format `simcase-em-tm0-axisymmetric-result/1`), `log.txt`,
 `model.json`, `fields.npz` (mesh, frequencies, every quantity above, described by the summary's `field_units`
