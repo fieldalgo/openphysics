@@ -606,6 +606,13 @@ derivation.
   so that the rounding of its measured gap does not depend on where the part lies.
   Of 42 public parts at their registered sizes, 37 are byte-identical, five change (CTC-03 e2, ap203 and two rc
   files, STC-10 e2) and none is newly refused.
+- **Planes flush to a hair (stage 13).** Planar faces normal to one axis that share points and whose coordinates lie within
+  the PLC's welding tolerance of each other are one plane: all their vertices take the coordinate of the first of them.
+  Before, the shared points took the last face's coordinate, and the others were then not exactly in one plane and were
+  given as locked triangles of their own vertices. Measured on a plate 60 × 40 × 20 mm with a hole of radius 6 and a pin
+  of that circle extruded 20 mm as a second body, whose tops the kernel puts at 20 and 19.999999999999993: the plate's
+  top was 22 triangles at every size (smallest angle 1.5 degrees), its mesh at h 4 2,999 tetrahedra with a worst mean
+  ratio of 0.055; now one facet, 6,543 tetrahedra and 0.441, as a pin 5 mm longer (6,839 and 0.441).
 - **Flat tetrahedra in thin layers.** **(stage 8)** The two faces of a thin wall carry the same lattice, so many groups
   of four samples lie exactly in one plane, and the mesher can leave a tetrahedron on such a group: V / h³ of 1e-16 to
   1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
