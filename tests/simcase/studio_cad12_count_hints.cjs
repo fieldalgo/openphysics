@@ -35,7 +35,7 @@ test('a count over the limit names the size the server counted, with a button va
 test('over the limit with curved surfaces setting it: the tolerance, and no size',()=>{
  const t=K.cadMeshCount(count({estimate:630405,...curved}));
  assert.equal(t.verdict,'refused');assert.equal(t.suggest,undefined);
- assert.ok(t.en.endsWith(`The mesh would be refused. Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about 1,077 tetrahedra, with them about 630,405, so a larger mesh size changes little.${TOL}`));
+ assert.ok(t.en.endsWith(`The mesh would be refused. Small features (holes, fillets, thin walls) make the mesh fine: at the target size alone it would have about 1,077 tetrahedra, with them about 630,405, so a larger mesh size changes little.${TOL}`));
  assert.ok(!/Try \d/.test(t.en));
  // neither a size nor the tolerance where the server found no size and the rule names none
  assert.ok(K.cadMeshCount(count({estimate:700000,tetrahedra:700000,volume_tetrahedra:600000,graded_share:0.1})).en.endsWith('The mesh would be refused.'));
@@ -56,7 +56,7 @@ test('may still exceed: the same hint, and that meshing tells',()=>{
 test('the mesher\'s own cap: what passed, what was counted, and the same remedy',()=>{
  const p={reason:'elements',after_meshing:true,estimate:480001,limit:600000,whole:true,h_mm:20,curve_tolerance_mm:0.1,tetrahedra:480001,volume_tetrahedra:1000,graded_share:0.71};
  const t=K.cadRefusal({code:'CAD_MESH_LIMIT',params:p});
- assert.equal(t.en,`The mesh exceeded the element limit (limit 600,000 tetrahedra; about 480,001 were counted before meshing). Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about 1,000 tetrahedra, with them about 480,001, so a larger mesh size changes little.${TOL} Or remove small features (Clean-up and regions › Remove small features).`);
+ assert.equal(t.en,`The mesh exceeded the element limit (limit 600,000 tetrahedra; about 480,001 were counted before meshing). Small features (holes, fillets, thin walls) make the mesh fine: at the target size alone it would have about 1,000 tetrahedra, with them about 480,001, so a larger mesh size changes little.${TOL} Or remove small features (Clean-up and regions › Remove small features).`);
  assert.match(t.ko,/^메시가 요소 한도를 넘었습니다\(한도 600,000개\. 메시 전에는 사면체를 약 480,001개로 셌습니다\)\./);
  // the volume term set it: a larger size
  const v=K.cadRefusal({code:'CAD_MESH_LIMIT',params:{...p,volume_tetrahedra:400000,graded_share:0.1}});
