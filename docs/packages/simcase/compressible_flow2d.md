@@ -164,6 +164,16 @@ W2 = (0.9 T, T] (T = `end_time`), against S, the largest boundary mass flow in W
 | `force_drift` | the largest change of a boundary's mean force, over F | 1e-2 |
 | `force_amplitude` | the largest range of a boundary's force magnitude inside W2, over F | 2e-2 |
 
+**A run shorter than 10 acoustic transits is not judged.** With t_a = L / (|u| + a)_max (L the domain's longer
+side; the largest |u| + a of the initial and inflow states), a single study needs `end_time` ≥ 10 t_a (five acoustic
+round trips) before the measures decide; a shorter one is `W-NOT-STEADY` "not judged … march to at least …", with
+the measures reported and `steady_state.settled` null. `steady_state.signal_speed_ratio` compares the run's largest
+|u| + c with the assumed one; above 2 the words say that t_a was too long by that factor. The rule was added after
+a closed shock tube ended at 0.28 t_a, before its waves had reached the end walls, gave no warning.
+
+**Limit:** the windows are tenths of the run. At 10–20 transits a tenth is shorter than one acoustic round trip, so
+a slow slosh whose period is near 2 t_a can pass the range measure (a closed box at 12 t_a did, registered, not met).
+
 Any measure above its limit is `W-NOT-STEADY`: march longer, or the flow is unsteady (a slow resonance whose window
 means agree is caught by the ranges). The mass measures count only the boundaries gas can cross, and are null in a
 closed domain; with fewer than two steps in either window the measures are null and the warning says so.
