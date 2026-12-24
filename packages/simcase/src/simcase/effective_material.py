@@ -212,6 +212,16 @@ def _checked(kind, tensor, summary, where):
     return tensor
 
 
+def _library_note(text: str) -> str:
+    """What to do instead when ``text`` names a library material: this command does not read the library."""
+    from .materials import LIBRARY_PREFIX, library_names
+    name = text.removeprefix(LIBRARY_PREFIX)
+    if name not in library_names():
+        return ""
+    return (f'. "{name}" is a material of the physmat library: a document names it as "{LIBRARY_PREFIX}{name}", or '
+            "copies its numbers into a record of its own where its physics takes no library material")
+
+
 def _folder(path):
     """``(kind, tensor, summary)`` of a saved results folder."""
     folder = Path(path)
@@ -219,7 +229,7 @@ def _folder(path):
         summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise HomogenizedMaterialError(f"{folder}: no readable summary.json; give the results folder of a 3D "
-                                       "homogenization document") from exc
+                                       "homogenization document" + _library_note(str(path))) from exc
     kind = _kind(summary.get("physics_type") if isinstance(summary, dict) else None, folder)
     try:
         with np.load(folder / "fields.npz", allow_pickle=False) as fields:
@@ -293,6 +303,16 @@ def add_material(tree, name, material) -> dict:
         raise HomogenizedMaterialError(f"materials.{name}: the document has a material of that name; choose another"
                                        if name else "give the material a name")
     return {**tree, "materials": {**materials, name: material}}
+
+
+def document_problems(path) -> list[str]:
+    """Why the document file ``path`` is refused, one line per error; empty when it is accepted."""
+    from . import Document, DocumentError
+    try:
+        Document.load(Path(path)).validate()
+    except DocumentError as exc:
+        return [str(exc)]
+    return []
 
 
 def write_with_material(model, name, material, out) -> Path:

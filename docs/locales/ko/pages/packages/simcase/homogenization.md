@@ -83,11 +83,37 @@ print("G_yz, G_xz, G_xy", 1 / np.diag(S)[3:] / 1e9, "GPa")
 
 3D 셀의 결과는 다른 문서에서 그 미세구조를 대신할 수 있습니다. `simcase material`은 결과를 `materials` 항목으로 출력하거나, 그 항목을 더한 문서 사본을 씁니다.
 
+아래를 `board.json`으로 저장합니다. 위층이 문서에 아직 없는 재료 `build_up`을 가리키므로 이대로는 거부됩니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Board of build-up on a core, pulled",
+  "geometry": {"version": 1, "components": {"board": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 4, "zmin": 0, "zmax": 2},
+    "background": {"material": null},
+    "features": [
+      {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "core", "thickness": 1, "material": "core"},
+        {"name": "build_up", "thickness": 1, "material": "build_up"}]}]}}},
+  "materials": {
+    "core": {"youngs_modulus": "24 GPa", "poisson_ratio": 0.2}},
+  "physics": {"load": {"type": "mechanics.elasticity3d",
+    "supports": {"left": "fixed"},
+    "traction": {"right": ["1 MPa", "0 MPa", "0 MPa"]}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
 ```sh
 python -m simcase run examples/simcase/homogenization_layer_stack.json -o stack
 python -m simcase material stack
 python -m simcase material stack --into board.json --name build_up -o board_with_stack.json
+python -m simcase run board_with_stack.json -o board
 ```
+
+세 번째 명령이 그 이름의 재료를 채우고, 마지막 명령이 풉니다. 최대 변위는 0.572 µm입니다. 문서의 영역이 새 이름을 아직 쓰지 않으면 영역의 `material`을 그 이름으로 바꾸십시오. 사본이 그대로는 거부되는 문서여도 명령은 사본을 쓰고 이유를 알려 줍니다.
 
 Python에서는 `simcase.homogenized_material("stack")`이나 실행 결과를 넣은 호출이 `material`(항목), `physics_type`, `deviation`을 가진 객체를 줍니다. 항목에는 숫자가 그대로 들어가고 `source`가 어떤 셀인지 적습니다. 문서가 결과 폴더를 가리키지는 않습니다. 이미 있는 파일은 덮어쓰지 않습니다.
 
