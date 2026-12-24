@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// What lowers a count (cad_document_v16.md sections 21 and 21.3), worded by one rule wherever a count is given: the
+// What lowers a count (cad_document_v16.md sections 21 and 21.4), worded by one rule wherever a count is given: the
 // count before meshing names a size the server counted within the limit at the margin, or the curve tolerance where
 // curved surfaces set the count; "may still exceed" takes the same hint and says meshing tells; the mesher's own cap
 // and the memory refusal carry the count's keys and are worded as the elements refusal is. No size is named that the
@@ -76,4 +76,13 @@ test('the memory refusal: the same rule on the count it carries',()=>{
  // without the counts (an older server): as before
  assert.equal(K.cadRefusal({code:'CAD_MESH_LIMIT',params:{reason:'memory',estimate:10025,limit:8192}}).en,
   'Solving this model would need more memory than the server allows for one run (about 10,025 MB, limit 8,192 MB). Use a larger size, or larger body and face mesh sizes.');
+});
+
+test('the count\'s longest wait in the status bar takes in the search for a size',async()=>{
+ const T=await import(root+'workspace-cad-task.mjs');
+ assert.equal(T.cadTaskLimit('count',0),80);assert.equal(T.cadTaskLimit('replay',0),60);
+ // the server's own figure (cad_mesh.SEARCH_S)
+ const server=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../packages/simcase/src/simcase/studio/cad_mesh.py'),'utf8');
+ assert.ok(server.includes(`SEARCH_S = ${T.SEARCH_S}.0`));
+ assert.match(T.cadTaskLine('count',{},12.4,T.cadTaskLimit('count',0)).en,/up to 80 s for this model/);
 });
