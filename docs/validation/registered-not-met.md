@@ -3158,7 +3158,7 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [em_driven3d.md](../packages/simcase/em_driven3d.md)
 
 - **Item** ([Metal inside the guide](../packages/simcase/em_driven3d.md#metal-inside-the-guide)): - Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2.
-  - **Cause:** "The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there."; "An obstacle sends out decaying modes, and a port absorbs what is left of them."
+  - **Cause:** "The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there."
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "Lossless metal should keep the power, |S11|² + |S21|² = 1."
 - **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
