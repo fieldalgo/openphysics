@@ -2463,11 +2463,11 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa; Measured: +4.2, +4.5, +4.3, +4.8, +2.9 %; Verdict: **registered, not met**; *Post hoc*: +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside
   - **Cause:** "The registered meshes were too coarse inside the bodies."
-  - **Next action:** "The shipped documents have the finer mesh, and no change of the software follows."
+  - **Next action:** "The shipped documents have 2048 sides and the finer inside, and no change of the software follows."
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N6: pressure between two cylinders at five places within 3 %"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N7: roller on a block, peak pressure within 3 % of 3585 MPa and half-width within 0.31 mm of 6.21 mm; Measured: 4028 MPa, +12.3 %; 5.82 mm; Verdict: **registered, not met**; *Post hoc*: 3634 MPa, +1.4 %; 5.97 mm with a finer mesh inside
   - **Cause:** "The registered meshes were too coarse inside the bodies."
-  - **Next action:** "The shipped documents have the finer mesh, and no change of the software follows."
+  - **Next action:** "The shipped documents have 2048 sides and the finer inside, and no change of the software follows."
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N7: roller on a block, peak pressure within 3 % of 3585 MPa"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N9: elastic bar behind a cylinder, FSI1 of Turek and Hron, `fsi.steady2d`: displacements, drag and lift within 5, 3, 1.5 and 5 %; Measured: +3.5, −15.8, −3.4, −15.2 %, with the inlet moved 2.3 m upstream; Verdict: **registered, not met**; *Post hoc*: −0.2, +1.3, −0.01, +0.4 % with the parabola held where the benchmark holds it, through the Python interface, on a coarser mesh
   - **Cause:** "The registered document was not the benchmark."
