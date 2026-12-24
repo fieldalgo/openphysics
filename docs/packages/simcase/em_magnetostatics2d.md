@@ -57,8 +57,8 @@ boundary natural).
 
 A constant `relative_permeability` holds to any flux density; real iron does not. Where a region with a constant permeability of 100 or more is above
 2 T in 1 % or more of its volume, the run adds **`W-SATURATION`** at `materials.<m>.relative_permeability`, with that share, the largest flux density and its place, and the
-mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves) does the same. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
-`em.magnetostatics3d` (`bh_model`) or `galerkin.magnetostatics.solve_magnetostatics` (`magnetic_material`).
+mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves) and [`em.transient_eddy3d`](em_transient_eddy3d.md#saturable-iron) do the same. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
+`galerkin.magnetostatics.solve_magnetostatics` (`magnetic_material`), or `em.magnetostatics3d` with one coil or conductor (`bh_model`).
 
 The limit comes from figure 21 of NBS Monograph 47 (Sanford and Cooter, 1962): up to 15.9 kA/m soft iron, cast steel and cast irons stay below 2 T, so that B/(μ0 H) is below 100 there. Only
 the iron-cobalt alloy keeps more: it reaches 2 T at 4 kA/m.
@@ -74,6 +74,9 @@ read from that figure. The mesher refused 14 of them:
 
 - **Limit: no warning does not mean that the iron is unsaturated.** Of 69 documents whose linkage was more than 5 % from soft iron's, 54 were warned. The other 15 had less than 1 % of the iron above 2 T; many steels are saturated well below that.
 - **Limit: iron-cobalt.** With the curve of that alloy, 2 of the 55 warned documents had a linkage and a largest flux density within 5 % of the constant's.
+
+An independent review (2026-12-24) with 155 other planar and axisymmetric documents, among them narrow necks and pot cores, found 1 needless warning in 103 and 7 of 52 silent documents more than 5 % from a soft
+iron that bends at about 1.5 T. No random sample was run in 3D.
 
 ## Shared nodes: the order of `prescribed_magnetic_vector_potential` decides
 

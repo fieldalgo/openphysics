@@ -291,8 +291,8 @@ def _flag_saturation(result):
         result.magnetic_flux_density, result.solver_arguments["relative_permeability"],
         area * centers[:, 0] if result.axisymmetric else area, centers, mesh.regions, list(mesh.region_names),
         result.region_materials, axes=("r", "z") if result.axisymmetric else ("x", "y"),
-        advice="This document takes no B-H curve: em.magnetostatics3d does (bh_model), and so does "
-               "galerkin.magnetostatics.solve_magnetostatics (magnetic_material)"))
+        advice="This document takes no B-H curve: galerkin.magnetostatics.solve_magnetostatics does (magnetic_material), and so "
+               "does em.magnetostatics3d with one coil or conductor (bh_model)"))
 
 
 # ----------------------------------------------------------------------------- results
