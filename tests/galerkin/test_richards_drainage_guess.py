@@ -5,8 +5,9 @@ the lab study openphysics-galerkin-richards2d, free-drainage-guess.md, with its 
 
 - G1: columns of five Carsel-Parrish soils under an inward flux over free drainage converge from the default guess to
   the uniform unit-gradient head h* (K(h*) = q), computed here by the test's own inversion of the soil law, to 1e-10 m.
-- G2: the four near-saturated columns (n < 2 at 0.9 Ks) are refused, naming air_entry_head and solve_richards;
-  G2b: solve_richards from -1 m, as the refusal advises, reaches h* of the loam case.
+- G2: the four near-saturated columns (n < 2 at 0.9 Ks) were refused, naming air_entry_head and solve_richards; since
+  the near-saturation map of Newton's step (post hoc) the silt loam, clay loam and clay columns reach h* to 1e-10 m,
+  as in G1, and the loam one is still refused (its head updates grow to 1e3 m: not the stall the map removes); G2b: solve_richards from -1 m, as the refusal advises, reaches h* of the loam case.
 - G3-G5, G10, G11: tilted gravity, layered columns, an atmospheric rain, rain on part of the top and a clay loam block
   converge from the default guess to within 1e-9 m of the run from an explicit -1 m guess.
 - G6, G7, G7b: with a seepage face, without net inflow or without a projected drained length (D = 0) the default is the
@@ -83,12 +84,21 @@ def test_g1_columns_converge_from_the_default_guess(name, fraction, record_prope
     assert error <= 1e-10
 
 
-@pytest.mark.parametrize("name", ["loam", "siltloam", "clayloam", "clay"])
+@pytest.mark.parametrize("name", ["loam"])
 def test_g2_near_saturation_is_refused_with_what_to_do(name):
     with pytest.raises(RichardsConvergenceError) as info:
         steady(column(), soil(name), inward_volumetric_flux={"top": 0.9 * SOILS[name][4]}, free_drainage=("bottom",))
     text = str(info.value)
     assert "within 0.05 m of saturation" in text and "air_entry_head" in text and "solve_richards" in text, text
+
+
+@pytest.mark.parametrize("name", ["siltloam", "clayloam", "clay"])
+def test_g2_the_steepest_soils_now_reach_the_unit_gradient_head(name, record_property):
+    q = 0.9 * SOILS[name][4]
+    r = steady(column(), soil(name), inward_volumetric_flux={"top": q}, free_drainage=("bottom",))
+    error = float(np.max(np.abs(np.asarray(r.pressure_head) - unit_gradient_head(name, q))))
+    report(record_property, f"g2[{name}]", {"max_error_m": error, "iterations": int(r.iterations)})
+    assert error <= 1e-10
 
 
 def test_g2b_the_transient_route_reaches_the_steady_state(record_property):

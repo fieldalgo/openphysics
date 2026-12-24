@@ -589,7 +589,8 @@ names are `crest` and `slope`, tagged by `boundary_tags`.
 The engine's ([limits](../galerkin/richards.md#limits)): 2D planar, isotropic scalar `K`, no hysteresis or air entry;
 elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non-obtuse meshes in the tested regime;
 no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
-dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
+dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3; since the engine's
+near-saturation step the review's clay runs complete). The type's own: rain is
 a prescribed flux under `rainfall_rate`; an outward flux is refused below −150 m (`atmospheric_boundary` is the
 switching form); no sources; a prescribed head is one value along its name (`water_level_elevation` is the water-level
 form); per metre of depth; headless. Atmospheric names: no surface storage and no run-on; rain is per horizontal area
