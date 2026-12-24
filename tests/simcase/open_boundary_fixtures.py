@@ -18,8 +18,10 @@ from __future__ import annotations
 import copy
 import functools
 import json
+import multiprocessing
 import shutil
 import subprocess
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -103,6 +105,27 @@ def solve(d):
     chosen = {c["candidate"]: c for c in point["candidates"]}
     fraction = [chosen[i]["physical_l2_fraction"] for i in point["selected_candidates"]]
     return r.effective_index[0], r.propagation_loss()[0] / 100, np.asarray(fraction), point["candidates"]
+
+
+def two_at_a_time(function, arguments):
+    """[function(a) for a in arguments], in two processes: the meshes of a convergence study do not depend on each
+    other. Each process solves with the caller's thread settings. Give the largest first. ``function`` belongs to
+    this module, which the processes import by name."""
+    with ProcessPoolExecutor(2, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return list(pool.map(function, arguments))
+
+
+def loss_of(d):
+    """The losses of the document's modes in dB/cm."""
+    return solve(d)[1]
+
+
+def group_index_of(d):
+    """(group index, effective index) of the first mode, and the reasons of the method."""
+    d = copy.deepcopy(d)
+    d["results"] = {**d.get("results", {}), "plots": False}
+    r = run(Document.from_dict(d), False)
+    return complex(r.group_index()[0, 0]), complex(r.effective_index[0, 0]), r.group_index_method["reasons"]
 
 
 def silicon_and_silica():
