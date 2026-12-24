@@ -35,7 +35,7 @@ def test_the_path_is_known_to_be_direct_up_to_10_000_free_unknowns():
     below, above = 10_000 / 3.0, 10_003 / 3.0
     assert cad_limits.kept_known(below) and not cad_limits.kept_known(above)
     v14 = 2.2 + 6 * (once - 2.2)
-    rest = once - 2.2 - 0.282 * t / 1000.0
+    rest = once - 2.2 - 0.379 * t / 1000.0
     assert cad_study._coupled_time(once, 6, 10, t, below) == pytest.approx(2.2 + 6 * rest + kept(t, below, 60))
     assert cad_study._coupled_time(once, 6, 10, t, above) == pytest.approx(v14)
     assert cad_study._coupled_time(once, 6, 200, t, above) == pytest.approx(v14)
@@ -43,7 +43,7 @@ def test_the_path_is_known_to_be_direct_up_to_10_000_free_unknowns():
 
 
 def plate(steps=10, e=None, iterations=None):
-    heat = dict(te.HEAT, time=dict(end_s=10.0, steps=steps, save_every=1))
+    heat = dict(te.HEAT, time=dict(end_s=10.0, steps=steps, save_every=max(1, steps // 200)))
     coupling = dict(thermoelastic=True, **({"iterations": iterations} if iterations is not None else {}))
     study = dict(kind="thermo_structural", reference_kelvin=300.0, heat="study98", coupling=coupling)
     material = dict(te.SYNTHETIC, **({"young_modulus": e} if e is not None else {}))
@@ -62,19 +62,19 @@ def _sizes(doc, h):
 
 
 def test_where_the_path_is_known_to_be_direct_the_kept_model_lowers_the_time(native):
-    """h 2 (3N 1 530): the typical time counts 6 iterations in each of 10 intervals, 60 structure solves, and
-    the worst 50 per interval, 500; version 14 gives 8.0 and 50.0 s."""
+    """h 2 (3N 1 981): the typical time counts 6 iterations in each of 10 intervals, 60 structure solves, and
+    the worst 50 per interval, 500; version 14's rule gives 10.7 and 72.9 s."""
     doc = plate()
     out = cad_study.estimate(doc, "study99", 2.0)
     t, n, once = _sizes(doc, 2.0)
     assert 3 * n <= 10_000
-    rest = once - 2.2 - 0.282 * t / 1000.0
-    assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 60)) == 5.6, out
-    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 500)) == 30.0, out
-    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (8.0, 50.0)
+    rest = once - 2.2 - 0.379 * t / 1000.0
+    assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 60)) == 6.6, out
+    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 500)) == 38.1, out
+    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (10.7, 72.9)
 
 
-@pytest.mark.parametrize("h, typical", [(1.0, 48.1), (0.5, 369.0), (0.325, 1337.6), (0.25, 2936.1)])
+@pytest.mark.parametrize("h, typical", [(1.0, 56.0), (0.5, 375.3), (0.325, 1288.8), (0.25, 2760.9)])
 def test_where_the_path_is_not_known_the_time_is_version_14s(native, h, typical):
     doc = plate()
     out = cad_study.estimate(doc, "study99", h)
@@ -85,16 +85,16 @@ def test_where_the_path_is_not_known_the_time_is_version_14s(native, h, typical)
 
 
 def test_many_intervals_on_a_direct_path_can_exceed_version_14(native):
-    """h 1.3 (3N 5 571) with 200 heat steps: 1 200 typical and 10 000 worst structure solves, whose
+    """h 1.3 (3N 6 162) with 400 heat steps: 2 400 typical and 20 000 worst structure solves, whose
     back-substitutions add up past version 12's structural term times the count per interval."""
-    doc = plate(steps=200)
+    doc = plate(steps=400)
     out = cad_study.estimate(doc, "study99", 1.3)
     t, n, once = _sizes(doc, 1.3)
     assert 3 * n <= 10_000
-    rest = once - 2.2 - 0.282 * t / 1000.0
-    assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 1200)) == 29.5, out
-    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 10_000)) == 227.9, out
-    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (29.2, 226.8)
+    rest = once - 2.2 - 0.379 * t / 1000.0
+    assert out["time_s"] == tenths(2.2 + 6 * rest + kept(t, n, 2400)) == 50.2, out
+    assert out["coupling"]["time_worst_s"] == tenths(2.2 + 50 * rest + kept(t, n, 20_000)) == 400.1, out
+    assert (tenths(2.2 + 6 * (once - 2.2)), tenths(2.2 + 50 * (once - 2.2))) == (42.4, 336.5)
 
 
 def test_a_table_on_e_keeps_version_14s_rule(native):
@@ -130,7 +130,7 @@ def test_on_two_meshes_the_structure_part_is_the_structure_meshs(native):
         sizes[part] = cad_limits.before_meshing(estimate)
     (th, nh), (ts, ns) = sizes["heat"], sizes["structure"]
     once = cad_limits.time_s(["transient_heat"], th, 10) + cad_limits.time_s(["structural"], ts, 10)
-    rest = once - 2 * 2.2 - 0.282 * ts / 1000.0
+    rest = once - 2 * 2.2 - 0.379 * ts / 1000.0
     assert 3 * ns <= 10_000                                       # the structure's own path is known: direct
     assert out["time_s"] == tenths(2 * 2.2 + 6 * rest + kept(ts, ns, 60)), out
 
@@ -166,7 +166,7 @@ def test_a_study_that_iterates_less_than_the_typical_count_is_typically_its_wors
     t, n, once = _sizes(doc, h)
     assert (out["coupling"]["iterations"], out["coupling"]["iterations_worst"]) == (3, 3), out
     if 3 * n <= 10_000:
-        expected = 2.2 + 3 * (once - 2.2 - 0.282 * t / 1000.0) + kept(t, n, 30)
+        expected = 2.2 + 3 * (once - 2.2 - 0.379 * t / 1000.0) + kept(t, n, 30)
     else:
         expected = 2.2 + 3 * (once - 2.2)
     assert out["time_s"] == out["coupling"]["time_worst_s"] == tenths(expected), out
