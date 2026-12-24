@@ -90,6 +90,8 @@ The same warning is given when more than 10 % of the melting material melts or f
 crosses the whole range: a layer behind a wall melted from 4 to 40 % in one step, 57 % in the result, without a word. The summary's `phase_step` gives both shares.
 Registered on 719 random strips and layered walls against separately written finite volumes: all 4 melted shares more than 10 % off were
 warned, and 29 of the 30 more than 5 % off (gate: at most 10 % missed).
+The share is of the whole material, so a thin layer that has just begun to melt can be wrong without a word: in an independent review 10 of the 20
+runs whose front was more than 10 % off had no warning, the worst 43 % off. For the early front, halve the first steps and compare.
 
 **The temperature of a heated wall lags.** A wall under a flux, a convection or a source stays at the melting temperature until its first node is fully melted,
 while the real wall warms from the start. The lag is up to about q h/(2 k), k that of the new phase and h the element: 12.7 K with 2 mm
