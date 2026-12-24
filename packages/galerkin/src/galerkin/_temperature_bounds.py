@@ -281,7 +281,7 @@ def _boundary_elements(geometry):
         mid = p[edges].mean(axis=1)
         normal *= np.sign(np.sum(normal * (mid - centroid), axis=1))[:, None]
         return edges, normal
-    raise ValueError("3D boundary elements come from the mesh's outward boundary faces")
+    raise ValueError("3D boundary elements come from the mesh's boundary faces (_bending_3d)")
 
 
 def bending(geometry, faces, h, ambient, temperature):
@@ -391,7 +391,10 @@ def _skip(reason):
             "causes": (), "cell_numbers": {}, "bending": {}, "warnings": (), "excess": 0.0, "tolerance": None}
 
 
-def _constant_pairs(mapping):
+def _constant_pairs(mapping, times=None):
+    """{tag: (coefficient, ambient)} with constant coefficients; an ambient may also be a callback of time when the
+    solve is transient (``times`` given), evaluated at the stored times: then (coefficient, (values...)). None when a
+    value is any other callback."""
     if not mapping:
         return {}
     if not isinstance(mapping, Mapping):
@@ -402,10 +405,25 @@ def _constant_pairs(mapping):
             a, b = pair[0], pair[1]
         except (TypeError, IndexError, KeyError):
             return None
-        if not (_is_number(a) and _is_number(b)):
+        if not _is_number(a):
             return None
-        out[tag] = (float(a), float(b))
+        if _is_number(b):
+            out[tag] = (float(a), float(b))
+        elif callable(b) and times is not None:
+            try:
+                values = tuple(float(b(float(t))) for t in np.asarray(times, dtype=float))
+            except Exception:                                    # not a callback of time alone
+                return None
+            if not all(np.isfinite(values)):
+                return None
+            out[tag] = (float(a), values if len(set(values)) > 1 else values[0])
+        else:
+            return None
     return out
+
+
+def _ambients(value):
+    return list(value) if isinstance(value, tuple) else [value]
 
 
 def _zero(value):
@@ -419,15 +437,15 @@ def _zero(value):
 
 
 def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiation, conductivity, source, flux,
-             start=None, transient=False, unsupported=None):
+             start=None, transient=False, unsupported=None, times=None):
     """The record ``temperature_bounds`` and the warnings to issue [(kind, text)]."""
     if unsupported:
         return _skip(unsupported), []
     T = temperature
     if not _numeric_array(T):
         return _skip("the temperature is not a NumPy array (JAX or PyTorch values are not checked)"), []
-    conv = _constant_pairs(convection)
-    rad = _constant_pairs(radiation)
+    conv = _constant_pairs(convection, times)
+    rad = _constant_pairs(radiation, times)
     if conv is None or rad is None:
         return _skip("a convection or radiation value is a callback"), []
     if not (conv or rad):
@@ -555,12 +573,14 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
             if entries is None or entries:
                 count = "" if entries is None else f" ({entries} positive off-diagonal entries on those faces)"
                 issued.append(("bounds", f"{HEAT_FINDING} No temperature bound applies to this solve (a heat source "
-                               f"or an inward flux), and it may overshoot{count}. Causes that apply: {reasons()}. {ADVICE}"))
+                               f"or an inward flux), and it may overshoot{count}. Causes that apply: {reasons()}. "
+                               f"{ADVICE}"))
                 record["positive_face_entries"] = entries
     else:
         record["reason"] = "a prescribed temperature is a callback: no bound to check"
     if geometry.order == 1 and not geometry.quadratic and geometry.kind != "hex":
         for tag, (h, ambient) in conv.items():
+            ambient = _ambients(ambient)[-1]                     # the last stored time
             faces = face_sets[tag]
             if not h or not len(faces):
                 continue
@@ -578,7 +598,8 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
 
 def _given(held, conv, rad, start):
     """The temperatures the bound is the range of: prescribed, ambient and (transient) start."""
-    given = [*held, *(a for _, a in conv.values()), *(a for _, a in rad.values())]
+    given = [*held, *(v for _, a in conv.values() for v in _ambients(a)),
+             *(v for _, a in rad.values() for v in _ambients(a))]
     if start is not None:
         s = np.asarray(start, dtype=float)
         given += [float(s.min()), float(s.max())]
@@ -679,7 +700,7 @@ def transient_2d(result, args, kwargs):
                 prescribed=kwargs.get("dirichlet"), convection=kwargs.get("convection"),
                 radiation=kwargs.get("radiation"), conductivity=kwargs.get("conductivity"),
                 source=kwargs.get("heat_source", 0.0), flux=kwargs.get("outward_flux"),
-                start=kwargs.get("initial_temperature_k"), transient=True,
+                start=kwargs.get("initial_temperature_k"), transient=True, times=kwargs.get("time_s"),
                 unsupported=_unsupported(kwargs, ("motion",)))
 
 
@@ -698,7 +719,7 @@ def transient_3d(result, args, kwargs):
                 prescribed=kwargs.get("prescribed_temperature"), convection=kwargs.get("convection"),
                 radiation=kwargs.get("radiation"), conductivity=kwargs.get("thermal_conductivity"),
                 source=kwargs.get("heat_source_density"), flux=kwargs.get("inward_heat_flux"),
-                start=kwargs.get("initial_temperature"), transient=True,
+                start=kwargs.get("initial_temperature"), transient=True, times=kwargs.get("time"),
                 unsupported=_unsupported(kwargs, ("thermal_contact_conductance", "interval_iteration")))
 
 
