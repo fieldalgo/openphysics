@@ -249,7 +249,7 @@ reaches a limit point at load factor λ_c (< 1) ..."). 경로가 나중에 λ = 
 **자기 앞 상태로 돌아오는 호장법 경로: `W-PATH-DOUBLED-BACK`**, `physics.<e>.path`에서. 엔진은 수렴한 호장법 상태 i마다,
 3 상태 이상 앞이면서 상태 i에서 0.25 ds_i 안에 있는 앞 상태 j를 찾습니다(ds_i는 i에 이른 단계의 호장). 그 사이에 경로가
 j에서 5 ds_i 이상 떠났어야 합니다. 거리는 엔진의 변위와 하중 계수의 척도 노름입니다((u, λ ‖K₀⁻¹q‖) 평면, 회전에는
-평균 요소 길이를 곱함). 그런 j 가운데 가장 이른 것을 경로마다 한 번 이름 짓습니다: "state i came back within … m of
+평균 요소 길이를 곱함). 그런 j 가운데 가장 가까운 것을 경로마다 한 번 이름 짓습니다: "state i came back within … m of
 state j at load factor λ_j after leaving it …: the path may have doubled back onto a branch it already followed, or
 the equilibrium path may be a closed loop; check with a smaller path.arc_length.maximum"(경로가 이미 따라간 가지로
 되돌아갔거나 평형 경로가 닫힌 고리일 수 있으니 더 작은 `maximum`으로 확인하라는 뜻). 이 검사는 수렴한 상태만 읽습니다:
@@ -257,7 +257,7 @@ the equilibrium path may be a closed loop; check with a smaller path.arc_length.
 
 - **잡는 것.** 기본 호장의 시험 아치(현 20개, 10 kN, 상태 100개)는 상태 11 다음에 극한점을 두고, λ ≈ −0.48까지
   내려간 뒤 반대 방향으로 기울며 다시 올라가, 상태 84에서 상태 10과 0.6 mm 떨어진 곳에 이르고, 그 뒤 자기의 내려가는
-  가지를 되짚습니다. 상태 84에서 경고하며, 0.25 ds(여기서 9 mm) 안의 가장 이른 상태인 상태 5를 이름 짓습니다.
+  가지를 되짚습니다. 상태 84에서 경고하며, 0.25 ds(여기서 9 mm) 안의 상태 가운데 가장 가까운 상태 10을 이름 짓습니다.
   `maximum` 5 mm의 경로는 돌아오지 않으며(상태 1500개) 경고하지 않습니다.
 - **잡지 못하는 것.** 자기 상태로 돌아오지 않고 다른 안정 가지로 옮겨 가는 경로(`W-PATH-END-UNSTABLE`은 끝이 불안정할
   때만 그것을 잡음), 그리고 모든 앞 상태에서 0.25 ds보다 멀리 머무는 귀환. 경로의 첫 귀환만 보고합니다.
