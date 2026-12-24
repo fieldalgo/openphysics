@@ -136,15 +136,15 @@ def test_refusals():
         solve_elasticity_adaptive_3d(None, **good)
 
 
-@pytest.mark.skipif(not HEAVY, reason="registered long run: set OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1")
-def test_b_edge_rates_and_index(record_property):
-    adaptive, uniform = cases.run(200_000, preconditioner="amg"), cases.run(200_000, uniform=True, preconditioner="amg")
-    slopes = {name: cases.fit_slope([r["N"] for r in cases.window(rows)], [r["error"] for r in cases.window(rows)])
-              for name, rows in (("adaptive", adaptive), ("uniform", uniform))}
-    record_property("summary", slopes)
-    record_property("rows", {"adaptive": adaptive, "uniform": uniform})
-    assert slopes["adaptive"] <= -0.30 and -0.22 <= slopes["uniform"] <= -0.14, slopes
-    for rows in (adaptive, uniform):
-        assert all(0.5 <= r["index"] <= 20 for r in rows if r["N"] >= 1000)
-        index = [r["index"] for r in cases.window(rows)]
-        assert max(index) <= 2*min(index), index
+if HEAVY:                                                # the registered long run
+    def test_b_edge_rates_and_index(record_property):
+        adaptive, uniform = cases.run(200_000, preconditioner="amg"), cases.run(200_000, uniform=True, preconditioner="amg")
+        slopes = {name: cases.fit_slope([r["N"] for r in cases.window(rows)], [r["error"] for r in cases.window(rows)])
+                  for name, rows in (("adaptive", adaptive), ("uniform", uniform))}
+        record_property("summary", slopes)
+        record_property("rows", {"adaptive": adaptive, "uniform": uniform})
+        assert slopes["adaptive"] <= -0.30 and -0.22 <= slopes["uniform"] <= -0.14, slopes
+        for rows in (adaptive, uniform):
+            assert all(0.5 <= r["index"] <= 20 for r in rows if r["N"] >= 1000)
+            index = [r["index"] for r in cases.window(rows)]
+            assert max(index) <= 2*min(index), index
