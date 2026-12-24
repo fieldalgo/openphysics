@@ -653,11 +653,12 @@ python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run
 ```
 
 The listed tests run on `main` only, so full runs of `main` correct their times and those of whole files. Every test runs
-there in a source part and in an installed one, on two runners, which differ by up to 1.7 times. The script estimates how slow
-each was from the tests they have in common and takes that out. It replaces a value that is missing or off by more than 10 %:
+there in a source part, and most also in an installed one, on runners that differ by up to 1.7 times. The script estimates how
+slow each was from the tests they have in common and takes that out. Give it several runs: it averages them, and of a test whose time
+changed by more than half it counts only the runs since. It replaces a value that is missing or off by more than 10 %:
 
 ```bash
-python tools/shards/refresh_from_runs.py --main <run id of main>
+python tools/shards/refresh_from_runs.py --main <run ids of main>
 ```
 
 Do not give such a run without `--main`: there the listed tests do the work the others of their file share.
