@@ -2947,7 +2947,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
     # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 833 and 1093 until then.
     assert units.quantity("corner_frequency").places == ("result",)
-    assert len(units._ENTRIES) == 860 and len(names) == 860
+    # the atmospheric boundary and the water level of galerkin.richards add the role words critical_ and ponding_ of
+    # pressure_head, the direction word potential_inward_ of volumetric_flux and the role word water_level_ of height
+    # (no new base): 806 and 1064 until then.
+    for name in ("critical_pressure_head", "ponding_pressure_head", "potential_inward_volumetric_flux"):
+    assert units.quantity("potential_inward_volumetric_flux").rank == ("scalar",)
+    assert units.quantity("water_level_height").places == ("document", "api")
+    assert len(units._ENTRIES) == 860 and len(names) == 864
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
