@@ -164,6 +164,52 @@ def test_a_conductor_that_no_terminal_touches(ratio, monkeypatch):
     assert len(calls) == count                                  # and an accepted solution is not touched
 
 
+def _three_layers(ratio, ends):
+    """A bar of three equal layers in series, 1 S/m the poorest: (mesh, conductivity, exact current density)."""
+    mesh = box_mesh(1., 1., 1., 6, 6, 6)
+    layer = np.minimum((3*mesh.nodes[mesh.tets].mean(axis=1)[:, 0]).astype(int), 2)
+    sigma = np.array([ratio, 1., ratio] if ends == "good" else [1., ratio, ratio])
+    return mesh, sigma[layer], 5/np.sum(1/(3*sigma))
+
+
+@pytest.mark.parametrize("ends", ["good", "one poor"])
+@pytest.mark.parametrize("ratio", [1e10, 1e14, 1e18, 1e26])
+def test_the_current_density_inside_a_good_conductor(ratio, ends, monkeypatch):
+    """In layers in series it is the same everywhere. The rounding of the potential made it in the good ones, up to 1e4 times
+    too large, while the terminal currents and the power were right."""
+    mesh, sigma, exact = _three_layers(ratio, ends)
+    result = _solve(mesh, sigma)
+    assert np.max(np.abs(result.current_density - [exact, 0., 0.])) <= 1e-12*exact
+    assert result.inward_current["x0"] == pytest.approx(exact, rel=1e-12, abs=0)
+    if ratio > 1e20:
+        return                                                                              # refused without the correction
+    monkeypatch.setattr(electric3d, "_node_currents", lambda *a: 0.)                        # what the check is for
+    unchecked = _solve(mesh, sigma)
+    assert unchecked.inward_current["x0"] == pytest.approx(exact, rel=1e-9, abs=0)
+    assert np.max(np.abs(unchecked.current_density - [exact, 0., 0.])) > 1e-9*exact
+
+
+def test_a_thin_good_layer_is_not_refused():
+    """Large gradients that cancel in thin elements round the element vectors, not the currents along the edges."""
+    mesh = box_mesh(1., 1., 1., 6, 4, 3)
+    x = mesh.nodes[:, 0]
+    layer = (np.minimum(x[mesh.tets].min(axis=1), 1) > 0.49) & (x[mesh.tets].max(axis=1) < 0.68)
+    x[x > 0.51] -= 1/6*(1 - 1e-6)
+    sigma = np.where(layer, 1e7, 1.)
+    length = np.ptp(x)
+    exact = 5/(length - 1/6*1e-6*(1 - 1e-7))
+    result = _solve(mesh, sigma)
+    assert np.max(np.abs(result.current_density - [exact, 0., 0.])) <= 1e-7*exact
+    assert result.inward_current["x0"] == pytest.approx(exact, rel=1e-9, abs=0)
+
+
+def test_the_current_density_is_refused_when_it_cannot_be_corrected(monkeypatch):
+    mesh, sigma, _ = _three_layers(1e14, "good")
+    monkeypatch.setattr(electric3d, "_corrected", lambda *a: None)
+    with pytest.raises(ValueError, match="net current at the nodes"):
+        _solve(mesh, sigma)
+
+
 @pytest.mark.parametrize("ratio", [1e16, 1e300])
 def test_a_nearly_loose_conductor_is_refused(ratio):
     """A conductor without a terminal in a medium that is far poorer: no factor resolves its potential."""

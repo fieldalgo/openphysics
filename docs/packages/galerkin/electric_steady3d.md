@@ -47,15 +47,18 @@ count.
 Inside a good conductor in a poor medium the potential differences are smaller than the rounding of the potential, and a current or a
 power computed from the potential loses its digits. When the free residual or the power balance refuses such a solution, it is corrected with the
 same factor from the residual of the potential differences. The corrections are kept apart from the potential, and the field, the currents and the
-power come from the differences of all of them. A solution that is not refused is returned as it is.
+power come from the differences of all of them. A solution that passes the checks is returned as it is.
 
 A cube, two cubes and a plate inside a cube of 6, 12 and 18 elements an edge are solved up to a conductivity ratio of 1e12, with potentials and
-terminal currents within 1e-10 of a reference in extended precision and the current density in the conductor within 2e-9. At 1e13, 11 of
-the 12 are solved, at 1e14 6, and from 1e15 on they are refused, as the corrections then no longer lower the residual. Of 1,600 random boxes with ratios up to 1e14, 24 are refused instead of 284.
+terminal currents within 1e-10 of a reference in extended precision and the current density in the conductor within 2e-9. At 1e13 all
+12 are solved, at 1e14 11 and at 1e15 7; from 1e16 on they are refused, as the corrections then no longer lower the residual. Of 3,000 random problems, with layers as thin as 1e-6 of the
+others and ratios up to 1e16, 149 are refused.
 
-The current density inside a good conductor can still be wrong where nothing is refused, when the conductor carries too small a part of
-the power for the balance to see it: by more than 1e-6 in 19 and by more than 10 % in 3 of 931 other random boxes that were solved without a correction,
-with ratios up to 1e14. Their terminal currents and power were right.
+The current density inside a good conductor can be lost where the potential, the terminal currents and the power are right, when that conductor carries
+too small a part of the power for the balance to see it. So the net current of the elements is also computed at every node that no terminal holds. Where it
+exceeds 1e-10 of the largest sum of magnitudes at a node, the solution is corrected in the same way. Until 2026-12-24 this error went unsaid: of 1,998 random boxes with ratios
+up to 1e14, 45 had a current density wrong by more than 1e-6, 6 by more than 10 % and the worst by a factor of 4, and in layers in series it reached a factor of 200. Now the boxes are within
+2e-10 of the reference and the 3,000 problems within 1e-7. In three equal layers in series, where the exact current density is known, it is within 1e-12 at a ratio of 1e26.
 
 ### Solving by iteration
 
