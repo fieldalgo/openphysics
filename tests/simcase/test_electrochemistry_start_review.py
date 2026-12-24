@@ -69,8 +69,11 @@ def test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused(u):
     e = caught.value
     assert e.code == "E-SOLVE-STOPPED", (e.code, str(e))
     assert "from the zero-overpotential start it converged to a clearly negative concentration" in str(e), str(e)
-    assert str(e).endswith("Next step: take smaller steps throughout the study, or refine the steps where the current "
-                           "changes (a small first step alone does not help when the next step is long)"), str(e)
+    assert str(e).endswith("Next step: check the sign of each stoichiometric number (nu is the moles produced per n "
+                           "electrons of anodic reaction; a reaction of the opposite sign consumes a species it should "
+                           "produce); if the signs are right, take smaller steps throughout the study, or refine the "
+                           "steps where the current changes (a small first step alone does not help when the next step "
+                           "is long)"), str(e)
     assert "closer to 0" not in str(e), str(e)
 
 
