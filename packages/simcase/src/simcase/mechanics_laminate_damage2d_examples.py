@@ -44,7 +44,9 @@ LAMINATE_DAMAGE_STRIP = {'openphysics': '0.3',
                                                          'use',
                                  'W-CRACK-MESH-LINES': 'the strip is pulled across its fibres, where a crack that '
                                                        'crosses the mesh lines costs what it should',
-                                 'W-LAMINATE-ENGINE': "the engine's own note that the method is experimental"}}},
+                                 'W-LAMINATE-ENGINE': {'CrackBandExperimentalWarning': "the engine's own note that the "
+                                                                                       'method is experimental',
+                                                       'with fewer than 28 teeth': 'accepted with W-TOOTH-COUNT'}}}},
  'mesh': {'element_size': '0.5 mm'},
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}
@@ -102,7 +104,9 @@ LAMINATE_DAMAGE_OPEN_HOLE = {'openphysics': '0.3',
                                                          'force',
                                  'W-CRACK-MESH-LINES': 'one mesh cannot follow both fibre directions of a cross-ply',
                                  'W-ULTIMATE-NOT-REACHED': 'step_limit 60 keeps the example short',
-                                 'W-LAMINATE-ENGINE': "the engine's own note that the method is experimental"}}},
+                                 'W-LAMINATE-ENGINE': {'CrackBandExperimentalWarning': "the engine's own note that the "
+                                                                                       'method is experimental',
+                                                       'with fewer than 28 teeth': 'accepted with W-TOOTH-COUNT'}}}},
  'mesh': {'element_size': '0.5 mm'},
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}

@@ -386,7 +386,8 @@ def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it
     del tree["physics"]["pull"]["accept"]
     raised = CODES - {"W-CRACKS-SIDE-BY-SIDE"} | {
         d.code for d in run(tree).doc.diagnostics if d.severity == "warning"}
-    accepted = {code: f"reason for {code}" for code in raised}
+    engine = dict.fromkeys(("CrackBandExperimentalWarning", "with fewer than 28 teeth", "are too large to soften"), "reason for W-LAMINATE-ENGINE")
+    accepted = {code: engine if code == "W-LAMINATE-ENGINE" else f"reason for {code}" for code in raised}
     one_left = {code: reason for code, reason in accepted.items() if code != "W-ULTIMATE-NOT-REACHED"}
     for name, accept, code in (("plain", None, 3), ("accepted", accepted, 0), ("one", one_left, 3)):
         path = tmp_path/f"{name}.json"
@@ -397,7 +398,7 @@ def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it
         for found in raised:
             assert (f"{found}" in stderr.split("refused under --strict")[-1]) == (code == 3 and found not in (accept or {})), found
     saved = json.loads((tmp_path/"accepted"/"summary.json").read_text())["diagnostics"]
-    assert all(d["acknowledged"] == accepted[d["code"]] for d in saved if d["severity"] == "warning")
+    assert all(d["acknowledged"] == f"reason for {d['code']}" for d in saved if d["severity"] == "warning")
 
 
 def test_the_examples_accept_what_they_raise(solved):
