@@ -555,7 +555,8 @@ gh workflow run validate.yml --ref <branch>
 **Large files are split by test.** A test file that takes more than five minutes in a run no longer goes to
 one part as a whole: each of its tests listed in `slow_tests.json` is assigned on its own, and the rest of
 the file together, so a pull request that changes such a file does not wait for one part to run all of it. Every
-test still runs in exactly one part. A file whose tests share work (a module or session fixture that several
+test still runs in exactly one part. The installed parts split the same files since 2026-12-24: whole, the longest took 29 minutes
+by the table, where a part has 24. There a part also checks that exactly its own tests of a split file gave results. A file whose tests share work (a module or session fixture that several
 tests use, a cache, or a module-level container that functions fill, also in the test modules it imports)
 stays whole, because each part would repeat the work. `tools/shards/split_files.json` records the files
 somebody has looked at: whether to split them, which tests, or single cases of a test, to keep together, and why. An entry may also divide the tests
