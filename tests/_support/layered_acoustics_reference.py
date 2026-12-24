@@ -82,3 +82,47 @@ def strip_without_modes(f, width, angle, fluid, thickness, cells):
     admittance = -1j / (w * rho) * np.linalg.solve(cos.T, (square @ sin).T).T            # v = Y p
     p = np.linalg.solve(one + radiation @ admittance, 2 * np.exp(1j * k * np.sin(angle) * x))
     return 0.5 * h * np.real(p.conj() @ (admittance @ p)) / (width * np.cos(angle) / (2 * Z0))
+
+
+def _entering(layers, f, t):
+    """v_n / p at the front on a hard wall at the tangential wavenumbers ``t``; ``layers`` from the front: (fluid, thickness), or a sheet's Z."""
+    y = np.zeros_like(t, dtype=complex)
+    for one in reversed(layers):
+        if isinstance(one, tuple):
+            (rho, bulk), w = one[0], 2 * np.pi * f
+            q = np.sqrt(w * w * rho / bulk - t * t + 0j)
+            z, tangent = w * rho / q, np.tan(q * one[1])
+            y = (y - 1j * tangent / z) / (1 - 1j * z * tangent * y)
+        else:
+            y = y / (1 + one * y)
+    return y
+
+
+def rectangle_by_collocation(layers, f, width, length, angle, azimuth, count):
+    """Absorption of a flush sample over the incident power, without modal radiation integrals: p = 2 p_in + i w rho int G v dS with v = Y p at the
+    midpoints of ``count`` by ``count`` cells. The self cell of G is closed, near cells have 8 by 8 points, Y acts through a cosine transform.
+    Written by the independent reviewer of galerkin.layered_acoustics (2026-12-24), from the equation alone."""
+    k, n = 2 * np.pi * f / C, count
+    x, y = (np.arange(n) + 0.5) * width / n, (np.arange(n) + 0.5) * length / n
+    px, py = (a.ravel() for a in np.meshgrid(x, y, indexing="ij"))
+    cx, cy = np.cos(np.outer(np.arange(n), np.pi * x / width)), np.cos(np.outer(np.arange(n), np.pi * y / length))
+    weight = np.where(np.arange(n) == 0, 1, 2) / n
+    t = np.hypot((np.arange(n) * np.pi / width)[:, None], np.arange(n) * np.pi / length).ravel()
+    entering = (np.kron(cx.T * weight, cy.T * weight) * _entering(layers, f, t)) @ np.kron(cx, cy)
+    hx, hy = width / n, length / n
+    dx, dy = px[:, None] - px, py[:, None] - py
+    far = np.hypot(dx, dy)
+    np.fill_diagonal(far, 1.0)
+    green = np.exp(1j * k * far) / (2 * np.pi * far) * hx * hy
+    a, b = hx / 2, hy / 2
+    np.fill_diagonal(green, 4 * (a * np.arcsinh(b / a) + b * np.arcsinh(a / b)) / (2 * np.pi) + 1j * k * hx * hy / (2 * np.pi))
+    near = (abs(dx) < 3.5 * hx) & (abs(dy) < 3.5 * hy)
+    np.fill_diagonal(near, False)
+    i, j = np.nonzero(near)
+    sx, sy = (q.ravel() for q in np.meshgrid(((np.arange(8) + 0.5) / 8 - 0.5) * hx, ((np.arange(8) + 0.5) / 8 - 0.5) * hy))
+    r = np.hypot(dx[i, j][:, None] + sx, dy[i, j][:, None] + sy)
+    green[i, j] = (np.exp(1j * k * r) / (2 * np.pi * r)).mean(axis=1) * hx * hy
+    arriving = np.exp(1j * k * np.sin(angle) * (np.cos(azimuth) * px + np.sin(azimuth) * py))
+    p = np.linalg.solve(np.eye(n * n) - 2j * np.pi * f * RHO * green @ entering, 2 * arriving)
+    v = entering @ p
+    return 0.5 * np.sum(p.real * v.real + p.imag * v.imag) * hx * hy / (width * length * np.cos(angle) / (2 * Z0))
