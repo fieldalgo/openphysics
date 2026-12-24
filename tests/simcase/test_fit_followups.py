@@ -301,15 +301,15 @@ def test_c3_each_kind_accepts_the_same_documents_with_a_plain_name():
         Document.from_dict(doc).validate()
 
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+ROOT = Path(__file__).resolve().parents[2]
 CSV_PAGES = ("em_axisymmetric", "em_driven3d", "mechanics_harmonic3d", "mechanics_transient3d", "semiconductor2d",
              "studio_3d")
 
 
 @pytest.mark.parametrize("page", CSV_PAGES)
 def test_c5_the_csv_pages_say_to_import_names_as_text(page):
-    en = (DOCS / "packages" / "simcase" / f"{page}.md").read_text(encoding="utf-8")
-    ko = (DOCS / "locales" / "ko" / "pages" / "packages" / "simcase" / f"{page}.md").read_text(encoding="utf-8")
+    en = (ROOT / f"docs/packages/simcase/{page}.md").read_text(encoding="utf-8")
+    ko = (ROOT / f"docs/locales/ko/pages/packages/simcase/{page}.md").read_text(encoding="utf-8")
     assert "import the name column as text" in en and "E-NAME-FORMULA" in en
     assert "이름 열은 텍스트로 가져오세요" in ko and "E-NAME-FORMULA" in ko
     for text in (en, ko):
