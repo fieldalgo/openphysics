@@ -1592,13 +1592,29 @@ def _prescribed(mapping, name, n):
     return out
 
 
-def _motions(name, histories, moved):
+def _held_along(points, faces, keys):
+    """[(N,), ...] per component c: the share of a motion in c that is along the faces whose nodes are all prescribed in c, at every
+    node (0 without such a face), and the mean of it over those faces' nodes (0 without any)."""
+    shares, means = [], []
+    for c in range(3):
+        held = np.zeros(len(points), dtype=bool)
+        held[[k//3 for k in keys if k % 3 == c]] = True
+        mine = faces[held[faces].all(axis=1)]
+        shares.append(_wave_resolution.along(points, mine)[:, c, c])
+        means.append(float(shares[c][np.unique(mine)].mean()) if len(mine) else 0.0)
+    return shares, means
+
+
+def _motions(name, histories, moved, points, faces):
     """The prescribed motions as ``_wave_resolution.report`` takes them: up to MOTIONS of them, spread over the keys."""
     keys = sorted(histories)
     if not keys:
         return []
-    chosen = [histories[keys[i]] for i in np.unique(np.linspace(0, len(keys) - 1, MOTIONS).round().astype(int))]
-    return [(name, lambda t: [history(t) for history in chosen], moved)]
+    picked = [keys[i] for i in np.unique(np.linspace(0, len(keys) - 1, MOTIONS).round().astype(int))]
+    chosen = [histories[k] for k in picked]
+    shares = _held_along(points, faces, keys)[0]
+    share = np.array([shares[k % 3][k//3] for k in picked])
+    return [(name, lambda t: [history(t) for history in chosen], moved, lambda t, v: float(share @ v**2/max(v @ v, 1e-300)))]
 
 
 class _Loads:
@@ -1606,9 +1622,10 @@ class _Loads:
     face nodes times A/3 per face node (both on the reference configuration)."""
 
     def __init__(self, mesh, body, body_force_density, traction):
-        self.terms, self.names = [], []
+        self.terms, self.names, self.along = [], [], []
         if body_force_density is not None:
             self.names.append("body_force_density")
+            self.along.append(None)
             weights = np.zeros(mesh.num_nodes)
             np.add.at(weights, mesh.tets, np.repeat(body.volumes[:, None]/4, 4, axis=1))
             nodes = np.flatnonzero(weights > 0)
@@ -1620,16 +1637,27 @@ class _Loads:
             for tag, value in traction.items():
                 faces, area = _elasticity3d.traction_geometry(mesh, tag)
                 self.names.append(f"traction[{tag!r}]")
+                self.along.append(faces)
                 weights = np.zeros(mesh.num_nodes)
                 np.add.at(weights, faces, np.repeat(area[:, None]/3, 3, axis=1))
                 nodes = np.flatnonzero(weights > 0)
                 self.terms.append((nodes, weights[nodes], _field_history(value, f"traction[{tag!r}]",
                                                                          mesh.nodes[nodes])))
 
-    def drives(self):
-        """``(name, its resultant as a function of time, False)`` of every load, as ``_wave_resolution.report`` takes them."""
-        return [(name, lambda t, weights=weights, history=history: np.sum(weights[:, None]*history(t), axis=0), False)
-                for name, (_, weights, history) in zip(self.names, self.terms)]
+    def drives(self, points, held):
+        """``(name, its resultant as a function of time, False, its share along its faces)`` of every load, as
+        ``_wave_resolution.report`` takes them; a body force counts against ``held``, the share per component of the held faces."""
+        out = []
+        for name, faces, (nodes, weights, history) in zip(self.names, self.along, self.terms):
+            if faces is None:
+                def side(t, v):
+                    return float(np.asarray(held) @ v**2/max(v @ v, 1e-300))
+            else:
+                def side(t, v, weights=weights, history=history, part=_wave_resolution.along(points, faces)[nodes]):
+                    f = np.broadcast_to(history(t), (len(weights), 3))
+                    return float(weights @ np.einsum("ni,nij,nj->n", f, part, f)/max(weights @ np.sum(f*f, axis=1), 1e-300))
+            out.append((name, lambda t, weights=weights, history=history: np.sum(weights[:, None]*history(t), axis=0), False, side))
+        return out
 
     def __call__(self, t, n):
         out = np.zeros((n, 3))
@@ -2512,9 +2540,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         k = int(np.argmax(record["w"]))
         if record["w"][k] > ELASTIC_PART*acc["scale_max"]:
             _structural_eigen.warn_large_motion_locking(mesh, record["u"][k], record["time"][k], youngs_modulus, poisson_ratio)
-    drives = loads.drives() + _motions("prescribed_displacement", pd, True) + _motions("prescribed_velocity", pv, False)
-    if drives:
+    if loads.terms or pd or pv:
+        faces = _wave_resolution.exterior_faces(mesh.tets)
+        drives = loads.drives(mesh.nodes, _held_along(mesh.nodes, faces, [*pd, *pv])[1])
+        drives += _motions("prescribed_displacement", pd, True, mesh.nodes, faces)
+        drives += _motions("prescribed_velocity", pv, False, mesh.nodes, faces)
         young = body.shear*(3*body.lame + 2*body.shear)/(body.lame + body.shear)
         _wave_resolution.report(drives, (float(times[0]), float(times[-1])), steps[0], _wave_resolution.region_waves(
-            mesh.nodes, mesh.tets, body.volumes, 0 if mesh.regions is None else mesh.regions, young, body.density), stacklevel=4)
+            mesh.nodes, mesh.tets, body.volumes, 0 if mesh.regions is None else mesh.regions, young, body.shear, body.density), stacklevel=4)
     return result()

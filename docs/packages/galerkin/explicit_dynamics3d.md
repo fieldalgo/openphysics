@@ -1462,9 +1462,15 @@ Post hoc, after the first review:
   spreads and its peak falls: in a bar of 200 elements a smooth pulse 6, 10 and 16 elements long kept 0.52, 0.78 and 0.97 of its peak, and
   one that enters a slower material becomes shorter there. A run gives a `WavelengthWarning` when a wave of the middle frequency of a
   load or a prescribed motion (half of the spectral energy of its history lies above it) falls behind by more than 0.05 rad on one way
-  through the body, (k h)²/24 · k L summed over the regions. In 40 random bars of one or two materials all 16 whose peak was more than
+  through the body, (k h)²/24 · k L summed over the regions. The wave speed is that of a bar, √(E/ρ). It is the slower shear speed
+  √(G/ρ) when more than a tenth of the drive's square is along the face it acts on (a body force: along the held faces), about 18° from
+  the normal. In 40 random bars of one or two materials all 16 whose peak was more than
   10 % off were reported, and 3 of the 16 within 3 %; two of those three arrived late, with the right peak.
-  **Registered criterion not met:** at most 10 % of the bars right within 3 % were to be reported.
+  In 36 random blocks of 8 to 14 elements a side, loaded on one face along its normal, across it or slanted and compared with elements of
+  half the size, 13 of the 17 whose peak differed by more than 10 % were reported, and 1 of the 7 within 3 %. The 4 not reported (by 11 to
+  25 %) all had a load with sudden edges; none with a smooth pulse or a few cycles was missed.
+  **Registered criterion not met:** at most 10 % of the bars right within 3 % were to be reported, and none of the blocks off by more
+  than 10 % missed.
   A steady load, however suddenly applied, is not reported, though its front is smeared all the same. Impacts, initial velocities, moving
   rigid surfaces and later reflections are not looked at: there, compare two meshes.
 - **Strain-energy rounding at small strain.** The energy functions of `hyperelasticity3d` are reused

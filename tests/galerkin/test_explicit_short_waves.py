@@ -66,9 +66,9 @@ def test_a_steady_or_slow_load_is_not_reported(history):
 def test_one_value_for_the_whole_mesh_is_one_per_tetrahedron():
     mesh = box_mesh(4.0, 1.0, 1.0, 4, 1, 1)
     whole = np.full(len(mesh.tets), 1/6)
-    one = wr.region_waves(mesh.nodes, mesh.tets, whole, 0, 4.0, [1.0])
-    assert np.array_equal(one, wr.region_waves(mesh.nodes, mesh.tets, whole, 0*whole, 4.0 + 0*whole, 1.0 + 0*whole))
-    assert one[:, 0] == pytest.approx([2.0, 1.0, 4.0])
+    one = wr.region_waves(mesh.nodes, mesh.tets, whole, 0, 4.0, 2.25, [1.0])
+    assert np.array_equal(one, wr.region_waves(mesh.nodes, mesh.tets, whole, 0*whole, 4.0 + 0*whole, 2.25 + 0*whole, 1.0 + 0*whole))
+    assert one[:, 0] == pytest.approx([2.0, 1.5, 1.0, 4.0])
 
 
 def test_a_mesh_without_regions_runs():
@@ -98,3 +98,44 @@ def test_the_phase_lag_is_that_of_the_lumped_bar():
     omega = 2*math.sin(k*h/2)/h
     exact = way*(k - omega)
     assert wr.phase_lag(k/(2*math.pi), np.array([1.0]), np.array([h]), np.array([way]))[0] == pytest.approx(exact, rel=0.02)
+
+
+def sent(direction, drive="traction", length=7.0):
+    """The wavelength warnings of a block of 12 x 4 x 4 unit cells (E = rho = 1, nu = 0.3), a pulse on its face x0 along ``direction``."""
+    mesh = box_mesh(12.0, 4.0, 4.0, 12, 4, 4)
+    d, history = 1e-5*np.asarray(direction, dtype=float), pulse(length)
+    near = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))
+    held = {(int(k), c): 0.0 for k in near for c in range(3)}
+    given = {
+        "traction": lambda: dict(traction={"x0": lambda x, t: np.tile(history(t)*d, (len(x), 1))}),
+        "velocity": lambda: dict(prescribed_velocity={(int(k), c): lambda t, c=c: history(t)*d[c] for k in near for c in range(3)}),
+        "body force": lambda: dict(prescribed_displacement=held, body_force_density=lambda x, t: np.tile(history(t)*d, (len(x), 1))),
+    }[drive]()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_explicit_dynamics_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, mass_density=1.0, time=[0.0, 15.0, 30.0], **given)
+    return [str(w.message) for w in caught if w.category is WavelengthWarning]
+
+
+@pytest.mark.parametrize("drive", ["traction", "velocity", "body force"])
+def test_a_drive_along_its_face_is_judged_by_the_shear_speed(drive):
+    """The shear speed is 0.62 of the bar speed: the same pulse is that much shorter, and falls behind 4.2 times as much."""
+    aside = sent((0, 1, 0), drive)
+    assert len(aside) == 1 and "shear wave" in aside[0]
+    assert not sent((1, 0, 0), drive)
+
+
+def test_a_slanted_drive_is_judged_by_the_shear_speed_and_an_almost_normal_one_is_not():
+    assert sent((1, 1, 0)) and sent((1, 0.4, 0))                # 45 and 22 degrees from the normal
+    assert not sent((1, 0.2, 0))                                # 11 degrees: 4 % of its square
+
+
+def test_the_part_along_faces():
+    """Of the corner of a box the faces x0 and y0 have equal areas here, so a vector along x is half along them."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    faces = wr.exterior_faces(mesh.tets)
+    assert len(faces) == 12
+    x0 = faces[np.isclose(mesh.nodes[faces][:, :, 0], 0.0).all(axis=1)]
+    part = wr.along(mesh.nodes, x0)
+    on = np.unique(x0)
+    assert np.allclose(part[on], np.diag([0.0, 1.0, 1.0])) and not part[np.setdiff1d(np.arange(8), on)].any()
