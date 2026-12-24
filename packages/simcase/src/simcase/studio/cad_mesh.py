@@ -1544,16 +1544,12 @@ def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
         jobs.release_slot(owner)
 
 
-#: cad_document_v16.md section 21.2: the most a mesh has had over the estimate's tetrahedra on the parts measured (a
-#: 200 x 200 x 2 mm board with 400 packages 1.39, NIST CTC-04 1.25, a 10 x 10 x 100 mm bar 0.81). A count is expected to
-#: pass only when this many times it is within the limit; the one place this margin is set
-MESH_OVER_ESTIMATE = 1.39
-
-
 def count(doc, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/count`` (cad_document_v16.md section 21.2): the count before meshing at these settings,
     with nothing meshed: ``{ok, estimate, limit, margin}`` and the keys of ``limit_counts``, the count over the limit
-    included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap)."""
+    included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap). ``margin`` is
+    ``cad_limits.ESTIMATE_FACTOR``, the largest ratio of a mesh's tetrahedra to its estimate measured."""
+    from . import cad_limits
     prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
     if refusal:
         return refusal
@@ -1564,9 +1560,14 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
             return refusal
         found = {k: v for k, v in params.items() if k != "reason"}
     else:
-        found = dict(estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT,
-                     **limit_counts(prepared, _counted(_counts_key(prepared))))
-    return dict(ok=True, margin=MESH_OVER_ESTIMATE, **found)
+        # the counts kept by limits_before_meshing, read once; counted again if other requests have pushed them out
+        counted = _counted(_counts_key(prepared))
+        if "estimate" not in counted:
+            plc = _plc_of(prepared)
+            counted = {}
+            estimate_tetrahedra(plc, SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"]), COUNT_STOP, counted)
+        found = dict(estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT, **limit_counts(prepared, counted))
+    return dict(ok=True, margin=cad_limits.ESTIMATE_FACTOR, **found)
 
 
 def generate(doc, h_mm=None, curve_tolerance_mm=None, *, jobs):

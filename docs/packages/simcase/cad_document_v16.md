@@ -2375,8 +2375,9 @@ Studio says **at least** for a count that is not whole. Small features set the c
 twice `volume_tetrahedra`. They are curved surfaces where `graded_share` is at least 0.2 (Studio's `TOLERANCE_SHARE`,
 the one place it is set): there Studio says that a larger mesh size changes little and that a larger curve
 tolerance helps. Below 0.2, thin walls or local mesh sizes set the count, which a larger size can lower. A flat
-600 × 600 × 1 mm plate at h 3 mm has 688,276 tetrahedra or more with a share of 0.007, the same count at tolerances
-0.1, 0.2 and 0.4 mm, and 168,286 at h 6 mm. Studio then gives the plain sentence: use a larger size, or larger body
+600 × 600 × 1 mm plate at h 3 mm counts 688,276 tetrahedra or more with a share of 0.007, the same count at tolerances
+0.1, 0.2 and 0.4 mm, and counts 168,286 at h 6 mm, where its mesh has 72,848. These are counts, not meshes: on such
+a plate the mesh has fewer tetrahedra than the count. Studio then gives the plain sentence: use a larger size, or larger body
 and face mesh sizes. The 21 public parts measured have shares of 0.22 to 0.79, so a curved part can fall just under
 the line. It then reads the plain sentence and is not told that a larger curve tolerance would help. The same rule
 applies to the `unknowns` refusal of section 15.6, which carries `graded_share` too. Before, both said "a larger
@@ -2395,10 +2396,14 @@ the table above, also when the count is over the limit. A refusal that comes bef
 `CAD_MESH_SIZE`, `CAD_MESH`, a gap) is its answer. Like a mesh, it waits on the worker's replay at the given curve
 tolerance, so it can take tens of seconds on a large file and can be stopped.
 
-`margin` is the most a mesh has had over the estimate's tetrahedra on the parts measured: 1.39, on the board of
-the guide (CTC-04 1.25, the bar 0.81). It is set in one place, `cad_mesh.MESH_OVER_ESTIMATE`, and replaced when a
-better estimate or more parts are measured. Studio's mesh form has **Count tetrahedra** beside **Generate
-tetrahedra**. It shows the count at the fields' settings: **about** N, or **at least** N for a count that stopped.
-Over the limit, the mesh would be refused. Within it at `margin` times the count, it is expected to pass.
-Otherwise it may still be refused, and the line gives the count at the margin. A field changed since takes the
-line away.
+`margin` is `cad_limits.ESTIMATE_FACTOR`, 1.86: the largest ratio of a mesh's tetrahedra to the estimate's
+measured, which the memory estimate of version 12 section 8 already uses. The parts of the guide had 0.81 (the
+bar), 1.25 (CTC-04) and 1.39 (the board); plates about as thick as the size and very small meshes, of a few
+thousand tetrahedra, come closest to it or pass it. No new constant is set: when a better estimate is measured,
+`ESTIMATE_FACTOR` is measured again. Studio's mesh form has **Count tetrahedra** beside **Generate tetrahedra**. It
+shows the count at the fields' settings: **about** N counted, or **at least** N for a count that stopped. Over the
+limit, the mesh would be refused. Within it at `margin` times the count, it is expected to fit the element limit;
+that says nothing of the mesher's time, the mesh's quality or a run's memory, which are checked when it runs.
+Otherwise it may still exceed the element limit, and the line gives the count at the margin. A field changed since
+takes the line away. A curved study's run multiplies its count by section 17's factor; this route counts for the
+mesh route, which has none.
