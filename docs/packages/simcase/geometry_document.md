@@ -192,6 +192,8 @@ chosen separately. The grid is fixed and documents cannot change it.
 4. **Rounding, once.** A result that is not an integer is rounded half-to-even to
    the nearest pm, at reading time only. Each rounding is reported with its JSON
    path, the written value and the displacement. Nothing is rounded again later.
+   The far side of a rect (`x + w`, `y + h`) and the top of a trapezoid (`y + h`) are what is rounded, and the stored `w` or `h` is
+   the distance to it (amended 2026-12-24): sides written at one place are at one pm. With all on the grid nothing differs.
 
 **Defining values** are a feature's own fields after expression evaluation, for
 example:
@@ -1166,3 +1168,4 @@ listed here too.
 - 2026-11-27: The status lines and the consumers table name
   `simcase.geometry_engine3d`, which takes boxes and slab layers through meshloom
   (slice 1 of stage 5; not frozen sections).
+- 2026-12-24: Amendment to "Internal grid", rule 4: the far side of a rect and the top of a trapezoid are rounded once, from the exact sum. `x` and `w` rounded each on its own left strips of 1 pm between shapes that end at one place, with more than six decimals in µm. No document on the grid changes.
