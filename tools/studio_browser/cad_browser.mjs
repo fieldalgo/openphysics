@@ -4088,6 +4088,41 @@ try {
       sc);
   }
 
+  // ---- SE: a heated first-order structure too stiff on its mesh (version 16 section 20, of "energy"): the plate fixed at
+  // one end and held at 300 K and 400 K on two side faces says its stresses and displacements may be off, never that it
+  // bends too little ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad11_stiff_heated.json', import.meta.url), 'utf8'));
+    const se = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const records = [];
+      tab.on('response', async r => { if (/\/api\/model3d\/cad\/runs\/[^/]+$/.test(r.url())) { try { const j = await r.json(); if (j?.record) records.push(j.record); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'se.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {});
+      await tab.waitForTimeout(800);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 180000}).catch(() => {}); await tab.waitForTimeout(1000);
+      se[lang] = {stiff: records.at(-1)?.stiff_cells ?? null,
+        note: await tab.evaluate(() => { const d = document.querySelector('#cad-results .cad-structure-stiff'); return d ? {of: d.dataset.of, text: d.querySelector('p')?.textContent ?? '', button: d.querySelector('button')?.textContent ?? null} : null; }),
+        cell: await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-results table')].find(t => /Bodies|바디/.test(t.querySelector('caption')?.textContent ?? ''))?.querySelectorAll('tr')[1]?.children[1]?.textContent ?? null)};
+      await tab.close();
+    }
+    const en = se.en ?? {}, ko = se.ko ?? {};
+    check('SE the heated plate at first order on a 2 mm mesh: its record says it is too stiff of "energy"; the result says that its stresses and displacements may be off, with the advice and Solve at second order, and nothing of a deflection, in English and Korean',
+      en.stiff?.of === 'energy' && JSON.stringify(en.stiff.bodies) === '["body3"]'
+      && en.note?.of === 'energy' && en.note.text === 'First-order elements are too stiff on this mesh in body3, so the stresses and displacements of this result may be off (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.'
+      && en.note.button === 'Solve at second order' && !/bends too little/.test(en.cell ?? 'x') && /^[\d.]+ (mm|µm)$/.test(en.cell ?? '')
+      && /^이 메시에서는 body3의 1차 요소가 너무 뻣뻣해, 이 결과의 응력과 변위가 틀릴 수 있습니다/.test(ko.note?.text ?? '') && !/휩니다/.test(ko.note?.text ?? 'x') && !/덜 휨/.test(ko.cell ?? 'x'),
+      se);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
