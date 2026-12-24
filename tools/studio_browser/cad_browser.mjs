@@ -2343,9 +2343,9 @@ try {
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
     check('SO an open solid says what is missing and the estimated sewing gap; a repaired solid shows its colour, layer and reader text, in English and Korean',
-      result.made && en.lifted?.summary === '1 solid · 0 can be imported · 1 open (1 open solid)' && en.lifted.pickable === false
+      result.made && en.lifted?.summary === '1 solid · 1 can be imported (1 after a repair) · 1 open (1 open solid)' && en.lifted.pickable === false
       && en.lifted.open === 'Open solid: the file gives a solid whose shell does not close: 8 free edges in 2 loops (60 mm, 60 mm), the largest gap 0.05 mm. Sewing at a gap of about 0.05 mm looks likely to close it (an estimate). If it does not close, the import is refused. It cannot be imported as it is.'
-      && ko.lifted?.summary === '솔리드 1개 · 가져올 수 있음 0개 · 열림 1개(열린 솔리드 1개)'
+      && ko.lifted?.summary === '솔리드 1개 · 가져올 수 있음 1개(1개는 수리한 뒤) · 열림 1개(열린 솔리드 1개)'
       && ko.lifted.open === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 8개, 고리 2개 60 mm·60 mm, 가장 큰 틈 0.05 mm). 꿰매기 틈 약 0.05 mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다. 이대로는 가져올 수 없습니다.'
       && en.nist01?.summary === '1 solid · 1 can be imported · 1 repaired on import' && en.nist01.status === '⟳ Repaired on import'
       && en.nist01.shown === 'Colour #98aaaf · layer 1' && en.nist01.swatch === 'rgb(152, 170, 175)'
