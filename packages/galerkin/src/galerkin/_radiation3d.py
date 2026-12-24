@@ -140,13 +140,13 @@ def surface_radiation_3d(mesh, exterior_faces, prescribed, radiation):
 
 
 def solve_steady_radiating(mesh, radiating, *, stiffness, k, load, prescribed, samples, labels, offsets,
-                           anchored, balance_tolerance, residual_tolerance, local=True):
+                           anchored, balance_tolerance, residual_tolerance, own_faces=True):
     """The steady radiating solve on one reference temperature per connected component.
 
     Returns (temperature, heat_flux, reaction, residual, outward, convective, radiative,
     balance_error, fixed, newton_residuals). A component without prescribed temperature or
     positive convection is anchored at the ambient of its first radiating face. Direct sparse
-    solves; Newton from the solution linearized at the ambient temperature. ``local``: whether every
+    solves; Newton from the solution linearized at the ambient temperature. ``own_faces``: whether every
     face term acts on its own face alone, so that the tangents are symmetric positive definite and are
     factored with a symmetric ordering without pivoting (``core.solve.spd_factor``); the radiation
     exchanged in an enclosure couples the faces and is not symmetric.
@@ -175,7 +175,7 @@ def solve_steady_radiating(mesh, radiating, *, stiffness, k, load, prescribed, s
         out = np.zeros(n)
         if len(free):
             block = matrix[free][:, free].tocsc()
-            out[free] = (spd_factor(splu, block) if local else splu(block)).solve(right[free])
+            out[free] = (spd_factor(splu, block) if own_faces else splu(block)).solve(right[free])
         return out
 
     linear_matrix, linear_load = radiating.linearized()
