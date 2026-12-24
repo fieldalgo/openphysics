@@ -200,13 +200,13 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
         "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "cohesive3d",
         "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d", "crack3d", 
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mechanics_shell_modes", "mhd3d", "thermal.transient_buoyant2d",
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d", "thermal.transient_buoyant2d",
         "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d", "laminate_damage2d", "em.modes2d",
         "elastohydrodynamic_contact", "phase_field_fracture3d",
         "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d",
         "em.electroquasistatic2d", "em.transient_electroquasistatic3d", "em.electroquasistatic3d",
         "thermal_phase_change3d",
-        "cyclic_wheel3d", "cyclic_wheel_static3d", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d"]
+        "cyclic_wheel3d", "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
     assert isinstance(run(doc, verbose=False), _EchoResult)

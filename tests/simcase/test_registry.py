@@ -80,8 +80,6 @@ BUILTIN = {
     "mhd_duct2d": {"flow.mhd_duct2d"},
     "mhd2d": {"flow.mhd2d"},
     "mhd3d": {"flow.mhd3d"},
-    "mechanics_shell_modes": {"mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
-                              "mechanics.shell_buckling3d"},
     "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
     "em.moving_conductor3d": {"em.moving_conductor3d"},
     "thermal.state_space3d": {"thermal.state_space3d"},
@@ -99,6 +97,8 @@ BUILTIN = {
     "thermal_phase_change3d": {"thermal.phase_change3d"},
     "cyclic_wheel3d": {"mechanics.cyclic_modes3d"},
     "cyclic_wheel_static3d": {"mechanics.cyclic_elasticity3d"},
+    "mechanics_shell_modes": {"mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
+                              "mechanics.shell_buckling3d"},
     "shell_large_displacement3d": {"mechanics.shell_large_displacement3d"},
     "mhd_duct_heat2d": {"thermal.mhd_duct2d"},
     "thermal.low_mach_buoyant2d": {"thermal.low_mach_buoyant2d"},
@@ -236,13 +236,13 @@ def test_stage_refusals_keep_their_messages():
         "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "cohesive3d",
         "em.eddy_current2d", "em.induction_heating_axisymmetric", "richards2d", "crack3d",
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mechanics_shell_modes", "mhd3d",
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
         "laminate_damage2d", "elastohydrodynamic_contact", "phase_field_fracture3d",
         "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
-        "cyclic_wheel_static3d", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d"]
+        "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
