@@ -87,7 +87,8 @@ its limit: lengthen the duct.
 **The 3D part is that between the two reported planes. In a short duct it is less than that of the magnet's end.** The currents along the duct
 reach about as far as the duct is wide, and with inertia the flow behind the magnet forms its profile over a far longer distance. The summary
 therefore gives next to the 3D part, as `three_dimensional_beyond`, about how much more of it lies beyond the planes: at each plane the
-pressure gradient above the developed one, times a decay length R.
+pressure gradient above the developed one, times a decay length R. **It is a warning sign, not a correction: do not add it to the 3D part.** Where much was missing it was
+mostly 1 to 4 times too large.
 
 - R = 0.75 W for the currents, W the **larger** half width of the full duct.
 - With inertia, at the outflow end, R = 1/(1/(0.0178 Re D) + Ha mu/(rho U H²)) if that is larger, with Ha of the field there: 1 m for the lithium of the
