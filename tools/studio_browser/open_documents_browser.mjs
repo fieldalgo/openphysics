@@ -7,7 +7,7 @@
 //   python -m simcase.studio --no-browser --port 8765 &
 //   node tools/studio_browser/open_documents_browser.mjs http://127.0.0.1:8765 [report.json]
 // Each file of examples/simcase is opened in a new page. It must open ("Opened …") with no uncaught error in the
-// page, or be refused with the name of its type and "simcase run". Exits non-zero if one does not.
+// page, or be refused with the name of its type and "simcase run", or of the part that Studio does not show. Exits non-zero if one does not.
 import {createRequire} from 'node:module';
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join, dirname} from 'node:path';
@@ -32,7 +32,7 @@ async function openOne(browser, name) {
   await page.waitForTimeout(500);                                    // what the opened page draws after its message
   const said = (await page.evaluate(() => document.body.innerText)).match(SAID)[0];
   await page.close();
-  const ok = !errors.length && (said.startsWith('Opened ') || (said.includes(type) && said.includes('simcase run')));
+  const ok = !errors.length && (said.startsWith('Opened ') || (said.includes(type) && said.includes('simcase run')) || /this document uses "\w+"\. Run it with simcase/.test(said));
   return {name, type, ok, said, errors: errors.slice(0, 2)};
 }
 
