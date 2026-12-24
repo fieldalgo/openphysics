@@ -245,7 +245,7 @@ def solve(lifted, el, temperature=None):
     solution, version = solve_linear_elastic3d_p2(
         lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
         traction=el.traction, direct_fallback=lifted.factor_check["fits"], preconditioner=preconditioner(),
-        time_limit_s=_time_limit_s(), **thermal)
+        time_limit_s=_time_limit_s(), **thermal, **el.body)
     u = np.asarray(solution.displacement, dtype=float)
     work, force, twork = integrals(lifted, u, shear, lame, theta)
     thermal_force = math.fsum(force) if force is not None else 0.0
@@ -352,9 +352,17 @@ def structure_values(lifted, inputs, el, solved, load_time):
         if inputs["kind"] == "structural":
             entry["strain_energy_j"] = math.fsum(0.5 * work[mine])
         per_body[b] = entry
+    weights, weight = el.weigh(np.abs(lifted.body_vol))
+    if weights is not None:
+        # cad_document_v16.md section 19.5: each body's weight right after its volume, the total after the loads,
+        # and the balance with the weight in it
+        per_body = {b: dict(volume_mm3=e["volume_mm3"], weight_n=weights[b],
+                            **{k: v for k, v in e.items() if k != "volume_mm3"}) for b, e in per_body.items()}
     structure = dict(reactions_n={k: [float(x) for x in v] for k, v in reactions.items()}, loads_n=el.loads_n,
+                     **(dict(weight_n=weight) if weight is not None else {}),
                      force_balance_n=[math.fsum([*(r[i] for r in reactions.values()),
-                                                 *(l[i] for l in el.loads_n.values())]) for i in range(3)])
+                                                 *(l[i] for l in el.loads_n.values()),
+                                                 *([weight[i]] if weight is not None else [])]) for i in range(3)])
     if inputs["kind"] == "thermo_structural":
         structure.update(load_time_s=load_time, thermal_force_n=thermal_force, thermal_work_j=thermal_work)
     structure.update(overlaps=overlaps(lifted, u, inputs["heat"]["contacts"]), bodies=per_body,
