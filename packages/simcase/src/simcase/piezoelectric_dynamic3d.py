@@ -338,27 +338,22 @@ def element_order(doc) -> int:
 
 def _tagged_inputs(doc, mesh, built, names):
     """``(mesh with a face tag for every name, {name: tag})``: a name that is a face tag of the mesh is that tag; any
-    other is added as its own tag (its faces taken out of the tags they overlap), on a shallow copy. A name whose
-    faces another added name takes away is refused: name shared faces by one boundary."""
+    other is added as its own tag (its faces taken out of the tags they overlap), on a shallow copy. Two names that
+    share a face are refused, at the second: name shared faces by one boundary."""
     name, _p = next(iter(doc.si["physics"].items()))
-    extra, tags = {}, {}
+    extra, tags, owner = {}, {}, {}
     for key, where in names.items():
         faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
         if not len(faces):
             _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        keys = thermal3d_natural.face_keys(faces)
+        other = next((owner[f] for f in keys if f in owner), None)
+        if other is not None:
+            _refuse(f"{where}: {key!r} shares mesh faces with {other!r}; name the shared faces by one boundary (split the "
+                    "selections so that they do not overlap, and give a shared part its conditions under one name)", where)
+        owner.update(dict.fromkeys(keys, key))
         tags[key] = m3._tag(doc, mesh, built, key, extra)
-    if not extra:
-        return mesh, tags
-    out = copy.copy(mesh)
-    out.tagged_faces = m3._retagged(mesh.tagged_faces, extra)
-    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
-    for key, tag in tags.items():
-        want = thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, key))
-        have = thermal3d_natural.face_keys(out.tagged_faces.get(tag, np.zeros((0, 3), dtype=int)))
-        if want != have:
-            _refuse(f"{names[key]}: {key!r} shares faces with another boundary this document names; name the shared "
-                    "faces by one boundary", names[key])
-    return out, tags
+    return m3.with_face_tags(mesh, extra), tags
 
 
 def _support_values(doc, mesh, built, tags):

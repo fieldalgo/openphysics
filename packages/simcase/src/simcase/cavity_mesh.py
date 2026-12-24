@@ -183,10 +183,14 @@ def check_size(mesh, which, magnetic_tags=()):
 
 def tagged_mesh(doc, mesh, built, names):
     """``(mesh, {name: tag})``: a name that is a face tag keeps it; any other name's triangles go under
-    ``selection:<name>`` on a shallow copy, taken out of the tags they overlap."""
+    ``selection:<name>`` on a shallow copy, taken out of the tags they overlap. A face that two of the names hold
+    stays with the first (a face tag before a selection), and a name left with no face has the tag of that one."""
     from . import thermal3d_natural
     from .mechanics3d import with_face_tags
-    extra, tags = {}, {}
+    extra, tags, owner = {}, {}, {}
+    for name in names:
+        if name in mesh.tagged_faces:
+            owner.update(dict.fromkeys(thermal3d_natural.face_keys(mesh.tagged_faces[name]), name))
     for name in names:
         if name in mesh.tagged_faces:
             tags[name] = name
@@ -194,22 +198,29 @@ def tagged_mesh(doc, mesh, built, names):
         faces = thermal3d_natural.selection_faces(doc, mesh, built, name)
         if not len(faces):
             _refuse("selects no mesh face", f"physics.{_entry(doc)[0]}.boundary", "E-SELECTION-UNKNOWN")
+        rows = [tuple(f) for f in np.sort(np.asarray(faces, dtype=int), axis=1).tolist()]
+        own = np.array([f not in owner for f in rows])
+        if not own.any():
+            tags[name] = owner[rows[0]]
+            continue
         tags[name] = f"selection:{name}"
-        extra[tags[name]] = faces
+        extra[tags[name]] = faces if own.all() else np.asarray(faces)[own]
+        owner.update({f: tags[name] for f, mine in zip(rows, own) if mine})
     return with_face_tags(mesh, extra), tags
 
 
-def _refuse_shared_walls(doc, mesh, built, names, path):
-    """Refuse two wall names that share a mesh face: each gives that face its own conductivity."""
+def _refuse_shared_walls(doc, mesh, built, conductivity, path):
+    """Refuse two names of ``conductivity`` ({name: S/m}) that share a mesh face and give it different values."""
     from . import thermal3d_natural
     owner = {}
-    for name in names:
+    for name, value in conductivity.items():
         where = f"{path}.boundary.electrical_conductivity.{name}"
         keys = thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, name))
-        other = next((owner[f] for f in keys if f in owner), None)
+        other = next((owner[f] for f in keys if f in owner and conductivity[owner[f]] != value), None)
         if other is not None:
             _refuse(f"{where}: {name!r} shares mesh faces with {other!r}; give each face one conductivity", where)
-        owner.update(dict.fromkeys(keys, name))
+        for f in keys:
+            owner.setdefault(f, name)
 
 
 def solver_call(doc, mesh, built):
@@ -221,9 +232,9 @@ def solver_call(doc, mesh, built):
     _name, p, path = _entry(doc)
     magnetic = list(p.get("magnetic_walls") or [])
     sigma = None if p["boundary"] == "pec" else p["boundary"]["electrical_conductivity"]
-    walls = list(sigma) if isinstance(sigma, dict) else []
+    walls = sigma if isinstance(sigma, dict) else {}
     _refuse_shared_walls(doc, mesh, built, walls, path)
-    named = magnetic + walls
+    named = magnetic + list(walls)
     mesh, tags = tagged_mesh(doc, mesh, built, named)
     common = {"mode_count": int(p["mode_count"]), "target_frequency": float(p["target_frequency"])}
     if not material_solver(doc):
