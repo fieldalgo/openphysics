@@ -51,6 +51,11 @@ const GROW_LAYERS: usize = 3;
 /// step can move it out. It is taken only when nothing else works.
 const NEAR: f64 = 1e-6;
 
+/// A moved point is put within this fraction of the distance from its old place to the sector's
+/// nearest vertex of another vertex only when no other place is found: refinement would split
+/// every tetrahedron on the short edge between the two, each new point nearer to it.
+const APART: f64 = 1.0 / 64.0;
+
 /// Tetrahedra a cavity may open for one point.
 const CARVE_MAX: usize = 64;
 
@@ -468,6 +473,7 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
             }).collect()
         };
         let mut found = None;
+        let mut close = None; // the first place that sees the sector beside another vertex (APART)
         'search: for (d, lim) in dirs.iter().zip(&limits) {
             let mut lams: Vec<f64> = STEPS.to_vec();
             if lim.is_finite() {
@@ -481,7 +487,9 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                 let apex = g.push(SPoint::vol(p));
                 let ok = bnd.iter().all(|f| g.orient3d([f[0], f[1], f[2], apex]) > 0);
                 let sp = g.pop_s().unwrap();
-                if ok {
+                if ok && beside(g, &bnd, &p, size) {
+                    close.get_or_insert(sp);
+                } else if ok {
                     found = Some(sp);
                     break 'search;
                 }
@@ -500,12 +508,15 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                 let apex = g.push(SPoint::vol(p));
                 let ok = bnd.iter().all(|f| g.orient3d([f[0], f[1], f[2], apex]) > 0);
                 let sp = g.pop_s().unwrap();
-                if ok {
+                if ok && beside(g, &bnd, &p, size) {
+                    close.get_or_insert(sp);
+                } else if ok {
                     found = Some(sp);
                     break;
                 }
             }
         }
+        found = found.or(close);
         // a sector whose boundary has faces in one plane with s (a flat tetrahedron beside it) can
         // only be seen from within rounding of s: look further before taking such a point
         let near = |g: &mut MixedPoints, sp: SPoint| {
@@ -522,6 +533,7 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
             }
         }
         let mut extra: Vec<usize> = Vec::new();
+        let mut close = None; // as above, in a grown sector
         if found.is_none() {
             // grow the sector by layers of tetrahedra across faces that are neither through s
             // nor subfacets, and look for a kernel point of the larger region
@@ -564,8 +576,12 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                     let ok = gb.iter().all(|f| g.orient3d([f[0], f[1], f[2], apex]) > 0);
                     let sp = g.pop_s().unwrap();
                     if ok && !near(g, sp) {
-                        found = Some(sp);
-                        break;
+                        if beside(g, &gb, &p, size) {
+                            close.get_or_insert_with(|| (sp, region.clone(), gb.clone()));
+                        } else {
+                            found = Some(sp);
+                            break;
+                        }
                     }
                 }
                 if found.is_some() {
@@ -574,6 +590,15 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                     break;
                 }
             }
+        }
+        if let (None, Some(grown)) = (found, close) {
+            // a cavity opened for a point elsewhere, before the place beside another vertex
+            let carved = carve(g, m, sub_of, s, members, &in_star, &taken, &patch_part, p0, &dirs, size, read)
+                .filter(|(sp, _, b)| !beside(g, b, &sp.p, size));
+            let (sp, region, b) = carved.unwrap_or(grown);
+            found = Some(sp);
+            extra = region.into_iter().filter(|r| !in_star.contains(r)).collect();
+            bnd = b;
         }
         let _ = &link_part;
         let sp = match found {
@@ -861,12 +886,22 @@ fn grown_boundary(m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, region: &[usiz
     Some(out)
 }
 
+/// Whether `p` lies beside a vertex of the boundary `bnd`: within APART of `size`.
+fn beside(g: &MixedPoints, bnd: &[[u32; 3]], p: &P3, size: f64) -> bool {
+    let v = g.view();
+    bnd.iter().flatten().any(|&w| {
+        let q = v.rounded(v.from_id(w));
+        ((q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2) + (q[2] - p[2]).powi(2)).sqrt() < APART * size
+    })
+}
+
 /// A cavity grown for a given point: a face of the sector's boundary the point does not see
 /// is opened, and the tetrahedron behind it joins, until the point sees every face. A subfacet,
 /// a face at s and a tetrahedron another sector took stay closed. Growth by whole layers opens
 /// faces a point sees already, and then no point sees all of the larger boundary. The points
 /// tried are those of the sector's own search, also farther out, and the centroids of the
-/// tetrahedra around it; the one whose smallest tetrahedron is largest is taken.
+/// tetrahedra around it; the one whose smallest tetrahedron is largest is taken, one beside a
+/// vertex (APART) only when no other sees its boundary.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s: u32, members: &[usize], in_star: &HashSet<usize>,
          taken: &HashSet<usize>, patch_part: &[[u32; 3]], p0: P3, dirs: &[P3], size: f64, read: &mut Vec<usize>)
@@ -890,7 +925,7 @@ fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s:
             [0, 1, 2].map(|k| 0.25 * (q[0][k] + q[1][k] + q[2][k] + q[3][k]))
         }));
     }
-    let mut best: Option<(f64, SPoint, Vec<usize>, Vec<[u32; 3]>)> = None;
+    let mut best: Option<((bool, f64), SPoint, Vec<usize>, Vec<[u32; 3]>)> = None;
     for p in cands {
         if ((p[0] - p0[0]).powi(2) + (p[1] - p0[1]).powi(2) + (p[2] - p0[2]).powi(2)).sqrt() < NEAR * size {
             continue;
@@ -908,8 +943,9 @@ fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s:
         });
         let sp = g.pop_s().unwrap();
         if let (Some((region, b)), Some(vol)) = (opened, vol) {
-            if best.as_ref().is_none_or(|x| vol > x.0) {
-                best = Some((vol, sp, region, b));
+            let rank = (!beside(g, &b, &p, size), vol);
+            if best.as_ref().is_none_or(|x| rank > x.0) {
+                best = Some((rank, sp, region, b));
             }
         }
     }
