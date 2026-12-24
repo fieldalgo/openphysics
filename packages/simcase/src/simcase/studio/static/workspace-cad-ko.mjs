@@ -1128,9 +1128,11 @@ export function assemblyRefusalText({code, params = {}} = {}) {
 
 /**
  * The words of a count before meshing (POST /api/model3d/cad/count, version 16 section 21.2): {verdict, en, ko},
- * verdict 'refused' (over the limit, or a count that stopped past it), 'pass' (within the limit even at the margin
- * times the count, the most a mesh has had over the estimate) or 'maybe' (within the limit, but not at the margin).
- * The margin is the reply's (cad_mesh.MESH_OVER_ESTIMATE), not set here. Null for a reply without a count.
+ * verdict 'refused' (counted over the limit, or a count that stopped past it), 'fits' (within the element limit even
+ * at the margin times the count, the largest ratio of a mesh's tetrahedra to its count measured) or 'maybe' (within
+ * the limit, but not at the margin). The count is the estimate's, not a mesh's; 'fits' is said of the element limit
+ * only, not of meshing time, mesh quality or a run's memory. The margin is the reply's (cad_limits.ESTIMATE_FACTOR),
+ * not set here. Null for a reply without a count.
  */
 export function cadMeshCount(r = {}) {
   const ok = x => Number.isFinite(x) && x > 0;
@@ -1141,14 +1143,14 @@ export function cadMeshCount(r = {}) {
     `${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, 곡선 허용오차 ${mm(r.curve_tolerance_mm)} mm` : ''}에서: `] : ['', ''];
   const margin = ok(r.margin) ? r.margin : 1;
   if (r.whole === false || r.estimate > r.limit)
-    return {verdict: 'refused', en: `${at[0]}${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.`,
-      ko: `${at[1]}사면체가 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.`};
+    return {verdict: 'refused', en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.`,
+      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.`};
   const most = Math.ceil(r.estimate * margin);
   if (most <= r.limit)
-    return {verdict: 'pass', en: `${at[0]}about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to pass: even ${mm(margin)} times this, the most a mesh has had over its estimate, is within the limit.`,
-      ko: `${at[1]}사면체 약 ${nk(r.estimate)}개, 한도 ${nk(r.limit)}개. 통과할 것으로 봅니다: 메시가 추정보다 가장 많았던 ${mm(margin)}배를 해도 한도 안입니다.`};
-  return {verdict: 'maybe', en: `${at[0]}about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still be refused: a mesh has had up to ${mm(margin)} times its estimate, about ${n(most)} here.`,
-    ko: `${at[1]}사면체 약 ${nk(r.estimate)}개, 한도 ${nk(r.limit)}개. 그래도 메시가 거부될 수 있습니다: 메시는 추정의 ${mm(margin)}배까지 나온 적이 있고, 여기서는 약 ${nk(most)}개입니다.`};
+    return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the most a mesh has had over its count, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
+      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 메시가 센 수보다 가장 많았던 ${mm(margin)}배를 해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
+  return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: a mesh can have up to ${mm(margin)} times its count, about ${n(most)} here.`,
+    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 메시는 센 수의 ${mm(margin)}배까지 될 수 있고, 여기서는 약 ${nk(most)}개입니다.`};
 }
 
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
@@ -1623,8 +1625,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // measured on three parts, is an example, not a promise), at the cost of fewer pieces round small fillets
       const count = !has ? ['', '']
         : p.whole === false
-          ? [` (at least ${n(p.estimate)} tetrahedra, limit ${n(p.limit)}; the count stops once it passes the limit)`,
-            `(사면체가 적어도 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개; 한도를 넘으면 더 세지 않습니다)`]
+          ? [` (at least ${n(p.estimate)} tetrahedra counted, limit ${n(p.limit)}; the count stops once it passes the limit)`,
+            `(사면체를 적어도 ${nk(p.estimate)}개로 셈, 한도 ${nk(p.limit)}개; 한도를 넘으면 더 세지 않습니다)`]
           : [` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})`, `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)`];
       const tol = Number.isFinite(p.curve_tolerance_mm) && p.curve_tolerance_mm > 0 ? p.curve_tolerance_mm : null;
       if (held && tol !== null) {
