@@ -22,6 +22,7 @@ def splu(matrix, **options):
 
 from .core.factor_notes import note as _note
 
+from ._elimination import Elimination
 from ._heat_kernels import source_load_3d as _source_load_3d
 from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
@@ -694,6 +695,11 @@ def free_residual_failed(residual, scale):
     return bool(np.max(np.abs(residual), initial=0.) > 1e-10 * max(scale, np.finfo(float).tiny))
 
 
+#: An interval system without contact is factored by nested dissection (``_elimination``) from this many couplings in a
+#: section on.
+DISSECTION_COUPLINGS = 21000
+
+
 class RefinedSolve:
     """An LU solve followed by one refinement solve against the matrix itself.
 
@@ -724,6 +730,14 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     if contact is not None:
         contact = TransientContact(contact, mass, initial, free, fixed, np.max(steps))
 
+    dissected = Elimination(mesh.nodes[free], DISSECTION_COUPLINGS)
+
+    def step_factor(matrix):
+        """The factor of the symmetric positive definite M / dt + K: by nested dissection on a large mesh, else with
+        a symmetric ordering; no partial pivoting."""
+        lu = dissected(splu, matrix)
+        return splu(matrix) if lu is None else lu
+
     def build(dt):
         matrix = (mass_free / dt + stiffness_free).tocsc()
         weak = None
@@ -732,8 +746,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            # M / dt + K is symmetric positive definite without contact: a symmetric ordering, no pivoting
-            lu = (_note(splu(matrix) if contact is None else splu(matrix, permc_spec=DEFAULT_ORDERING))
+            lu = (_note(step_factor(matrix) if contact is None else splu(matrix, permc_spec=DEFAULT_ORDERING))
                   if matrix.shape[0] else None)
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
