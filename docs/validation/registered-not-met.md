@@ -1871,6 +1871,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [magnetostatics.md](../packages/galerkin/magnetostatics.md)
 
+- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer that was right moves by more than 1e-9. Of the 3,057 that were right to 1 %, 664 moved more.
+  - **Cause:** "The 664 were themselves farther than 1e-9 from the reference"
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics: not established: "no answer that was right moves by more than 1e-9"
+- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer ends farther from the reference than before. 5 of the 3,057 did, the largest from 4.3e-5 to 4.6e-5, all at ratios above 7e6.
+  - **Cause:** "only the constant taken off `A` changed their rounding"
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics: not established: "no answer ends farther from the reference than before"
 - **Item** ([Force validation](../packages/galerkin/magnetostatics.md#force-validation)): Case: F3 magnet over a `mu = inf` plane (natural boundary, image); Measured (finest error; last two orders; Richardson): `4.2e-5`; 2.00/2.00; `4.6e-8`; shells `2.0e-7` (difference at the meshes' noise: order clause not met, reported)
   - **Cause:** "difference at the meshes' noise"
   - **Next action:** not documented
@@ -3180,6 +3188,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
+- **Item** ([API and SI units](../packages/galerkin/thermal3d.md#api-and-si-units)): - Registered, not met: the correction changes the flux alone. With the iteration, 5 of 783 answers changed their temperatures too.
+  - **Cause:** "In those 5 the iteration did not accept the correction and the direct solve followed"
+  - **Next action:** not documented
+  - **Impact:** Steady heat conduction on tetrahedral meshes: not established: "the correction changes the flux alone"
 - **Item** ([Iteration for the ten-node solve](../packages/galerkin/thermal3d.md#iteration-for-the-ten-node-solve)): `tests/galerkin/test_thermal3d_p2_g3prime.py` holds the registered balance gate G3': the iterated result's `relative_conservation_residual` is at most max(1e-11, 2 B_ex), B_ex being that of the same call with every system answered by the exact solution of the assembled system (the balance error's floor is the rounding of the free residual rates). CI runs Q1 (the harmonic field) and Q2 (two solids, conductivity ratio 1e8) at n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 ratio 1e4 and 1e8 at n = 14 and 18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by 1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is 7.46e-15); it is not asserted.
   - **Cause:** not documented
   - **Next action:** not documented
