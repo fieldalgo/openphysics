@@ -41,6 +41,8 @@ whole = modes.wheel()                            # merged mesh of all sectors an
   (m) takes the low face to the high one, and the solid lies between them in that sense.
 - Nodes must match within 1e-9 of the wheel's diameter, and the triangles must be the same. Other meshes are refused with the
   distance found. The faces may be curved.
+- Each side may be a tuple of tags. If other exterior faces also lie exactly on the next sector, they stay open like a slit, and an
+  `OpenCutWarning` names them: usually a part of the cut was left out.
 - A sector may reach the axis. Every node on the axis must then belong to both cut faces.
 - The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D`. Linear tetrahedra lock in bending.
 
@@ -117,6 +119,7 @@ frequency was never needed, even with 24 identical blocks in one sector; its tes
 - Heat conduction has constant conductivity: no radiation, natural convection or thermal contact.
 - Linear elasticity, small displacements, no damping. The modes are those of the wheel at rest, without stress stiffening, spin
   softening or gyroscopic terms. The static solve omits spin softening.
+- No thermal strain.
 - No contact, bonds or links inside a sector, no hexahedra, and no cut faces with different meshes.
 - Parts of a sector that share no node are refused in modes, with the number of extra rigid motions. Two parts that share only
   nodes along a straight line form a hinge and are refused too.
