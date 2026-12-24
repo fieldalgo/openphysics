@@ -1382,7 +1382,7 @@ def richards2d_mesh(doc):
         doc = Document.from_dict(doc)
     doc.validate()
     mesh, region_materials, seconds = build_mesh(doc)
-    check_after_meshing(doc, mesh)
+    check_after_meshing(doc, mesh, region_materials)
     return mesh, region_materials, seconds
 
 
