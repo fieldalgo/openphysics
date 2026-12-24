@@ -1032,7 +1032,7 @@ instances of part definitions, each placed by a rigid motion and positioned by `
 `concentric` constraints, with materials, conditions and contacts per instance.
 
 **Instances and constraints.** An assembly opens with its panels in place of the feature tree, its placed
-bodies in the 3D view (a pick names the instance and the face), and the bodies list showing each
+bodies in the 3D view (a pick names the instance and the face; the face list names each face's instance first, by its name, such as *left · Face 166 · plane at z = 5 mm*), and the bodies list showing each
 instance body with its part's settings overridden by its own. The inspector lists its instances (name or ID, part,
 placement in words, and the other instances that share the part) with *Add instance* of a part and
 *Delete*. The selected instance's placement is edited as a translation in the model's unit and a turn
