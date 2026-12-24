@@ -18,6 +18,7 @@ of the finite-strain 2D contact piece).
   L1 (the small-strain limit, CM and Hertz); C at every step of these runs; the refusals and the step halving.
 """
 import warnings
+from functools import partial
 
 import numpy as np
 import pytest
@@ -946,6 +947,41 @@ def test_an_inverting_step_is_halved_then_refused():
     with pytest.raises(ContactConvergenceError, match="after 4 halvings") as info:
         solve_finite_strain_contact_2d([ContactLoadStep2D([body], [ContactPair2D((0, "top"), far)])])
     assert "non-positive J" in str(info.value)
+
+
+@pytest.mark.parametrize("mu", [None, 0.3])
+def test_the_body_that_is_moved_does_not_decide_whether_a_step_settles(mu):
+    """A block with a rounded top or bottom on another: pushed down, pushed up, and both carried far while they approach.
+    The strains are those of one problem, so the answers are one. Until 2026-12-24 the iteration of a stiff body that
+    travels converged and then never stopped: its round-off floor left the body's translation out. With friction a path
+    that settles after a needless halving keeps its answer, and other sub-steps slip a little differently (2e-6 here)."""
+    lower, upper = _block(0.0, 1.0, 12, 6), _block(0.0, 1.0, 14, 6)
+    upper.nodes[:, 1] += (1 - upper.nodes[:, 1]) * (upper.nodes[:, 0] - upper.nodes[:, 0].mean()) ** 2 / 20 + 1.0
+    solve = solve_finite_strain_contact_2d if mu is None else partial(solve_finite_strain_frictional_contact_2d, friction_coefficient=mu)
+
+    def run(down, up, carried):
+        steps = []
+        for part in (0.5, 1.0):
+            held = {(int(i), d): part * (carried[d] + (up if d else 0.0)) for i in lower.boundary["bottom"] for d in (0, 1)}
+            moved = {(int(i), d): part * (carried[d] - (down if d else 0.0)) for i in upper.boundary["top"] for d in (0, 1)}
+            steps.append(ContactLoadStep2D(
+                [ElasticBody2D(lower, youngs_modulus=1e9, poisson_ratio=0.2, prescribed_displacement=held),
+                 ElasticBody2D(upper, youngs_modulus=2e10, poisson_ratio=0.4, prescribed_displacement=moved)],
+                [ContactPair2D((1, "bottom"), (0, "top"))]))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            if mu is not None:
+                warnings.simplefilter("ignore", C.ContactStepHalvingWarning)
+            result = solve(steps)
+        last = result.steps[-1]
+        return last.contact[0].contact_pressure, max(s.residual_floor for s in result.steps)
+    push = 2e-3
+    pressure, _ = run(push, 0.0, (0.0, 0.0))
+    assert pressure.max() > 1e5
+    for case in ((0.0, push, (0.0, 0.0)), (push / 2, push / 2, (0.0, 0.0)), (push, 0.0, (3.0, -2.0))):
+        other, floor = run(*case)
+        assert floor <= 1.0001e-10
+        np.testing.assert_allclose(other, pressure, rtol=0, atol=(1e-7 if mu is None else 1e-5) * pressure.max())
 
 
 def _small_contact_force_step(ratio, a=1.3):

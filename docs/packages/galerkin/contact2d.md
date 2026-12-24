@@ -1009,7 +1009,11 @@ result.doubtful_steps        # large steps whose two-sub-step answer differs
   floor (at most 1e-9). Each free force row is scaled by the largest of its load,
   contact force and absolute internal force Σ_e A |P| |∇N|, at least 1e-3 of the
   largest row scale and at least its own round-off over 1e-10; so a contact force
-  10⁻⁶ of the bulk stress elsewhere is not measured against that stress. Each step
+  10⁻⁶ of the bulk stress elsewhere is not measured against that stress. The round-off
+  is ε(|K| |u| + ...). It is first taken with each body's mean displacement left out of
+  u. That is too small for a stiff body that travels, whose iteration then converges and
+  never stops; where all halvings fail, the step and the rest of the path are solved
+  with the full u ([measured](#a-body-that-travels)). Each step
   starts from a contact-free predictor through the bulk tangent, each body's mean
   prescribed increment applied as a translation. The stress P is formed from F − I
   without cancellation, so small strains keep their precision. A step that fails is
@@ -1023,6 +1027,27 @@ result.doubtful_steps        # large steps whose two-sub-step answer differs
   `first_piola_kirchhoff_stress`, `cauchy_stress` (with σ_zz), `deformation_gradient`
   and `jacobian`. Also per step: `residual_history`, `step_lengths`, `halvings`,
   `residual_floor` and `stopped_at_floor`.
+
+#### A body that travels
+
+A stored displacement is rounded at its full size, the common translation of its body
+included. Cylinders on blocks (60 random ones, both elastic, the upper body pushed down)
+showed what follows when the round-off estimate leaves that out: 22 stopped with
+`ContactConvergenceError` although their sets had settled and their scaled residual
+stayed at 1.1e-12 to 5.1e-11 for the rest of the 50 iterations. Of these 22, 16 solved
+when the lower body was pushed up instead. With the full displacement, against criteria
+registered on 2026-12-24 before the change:
+
+| Check | Limit | Measured |
+|---|---|---|
+| Answers of before (the 60 contacts on three meshes, the pair exchanged, pushed from below) | every array, iteration count and list identical | GSAME of GSAME |
+| Paths that stopped before, of the same sets | all answer | GSTOP of GSTOP |
+| Pushed down against pushed up, 60 pairs | force and largest pressure within 1e-7 | 7e-14 |
+| 60 new contacts, both bodies carried by up to 20 times the approach, every second one with friction 0.3 | at least 57 answer; force within 1e-6 of the same contact not carried | 60 (3 before); 5e-15 without friction |
+| Displacements of an accepted answer changed at random by 1e-6 of the body's deformation | the residual is above the floor | at least 1e7 times the floor |
+
+A path that settles with the first estimate keeps its answer to the bit, needless
+halvings included; with friction those change the slip a little (2e-6 in one test).
 
 ### Limits of finite strain
 
