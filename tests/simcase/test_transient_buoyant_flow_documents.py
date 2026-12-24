@@ -638,15 +638,16 @@ def test_u11_the_estimate_is_stated_before_the_solve(cavity):
     assert pressure == cavity.field("pressure").shape[1]
 
 
-@pytest.mark.slow  # a 32 x 32 cavity of 50 steps (about 300 s here)
+@pytest.mark.slow
 def test_u11_the_estimate_and_the_measured_time_of_a_32_by_32_cavity_are_recorded():
     """U11 on a 32 x 32 cavity of 50 steps. Its registered bound, the estimate within a factor of 3 of the measured
     time, is registered, not met: measured 305 s and 295 s against the estimated 96.8 s (ratios 3.15 and 3.05,
     2026-12-23, the second on an otherwise idle machine; a third run measured 241.9 s, ratio 2.50). That item is recorded in the documentation's register of
     criteria not met, with the bound, the case and the ratios, and not asserted here; the estimate's model is not
     changed by it. This test asserts what is met: the estimate's form (the model of ESTIMATE_*, stated before the
-    solve) and that the measured time is recorded in the result and its summary."""
-    times = [round(k * 0.05, 10) for k in range(51)]
+    solve) and that the measured time is recorded in the result and its summary. Both hold at any size, so it runs 10 of the 50
+    steps."""
+    times = [round(k * 0.05, 10) for k in range(11)]
     tree = with_(with_(CAVITY, "mesh.element_size", "0.625 mm"), "study.time", {"unit": "s", "values": times})
     tree = with_(tree, "results.output_times", None)
     result = run(tree)
@@ -654,8 +655,8 @@ def test_u11_the_estimate_and_the_measured_time_of_a_32_by_32_cavity_are_recorde
     per_step = kind.ESTIMATE_STEP_SECONDS * (n / kind.ESTIMATE_UNKNOWNS) ** kind.ESTIMATE_TIME_EXPONENT
     memory = (kind.ESTIMATE_PEAK_BYTES * (n / kind.ESTIMATE_UNKNOWNS) ** kind.ESTIMATE_MEMORY_EXPONENT
               + 8.0 * 4 * n * 2)                                 # two saved instants: the first and the last
-    assert (e["unknowns"], e["steps"]) == (n, 50)
-    assert e["step_seconds"] == per_step and e["wall_time"] == 50 * per_step and e["peak_memory"] == memory, e
+    assert (e["unknowns"], e["steps"]) == (n, 10)
+    assert e["step_seconds"] == per_step and e["wall_time"] == 10 * per_step and e["peak_memory"] == memory, e
     (note,) = [d for d in result.doc.diagnostics if d.code == "I-RUN-ESTIMATE"]
     assert note.message == kind._estimate_text(e) and f"estimated {e['wall_time']:.3g} s" in note.message
     measured, estimated = result.timings["solve"], e["wall_time"]
@@ -663,7 +664,7 @@ def test_u11_the_estimate_and_the_measured_time_of_a_32_by_32_cavity_are_recorde
     assert measured > 0 and summary["timing"]["wall_time"]["solve"]["value"] == measured
     assert summary["run_estimate"]["wall_time"]["value"] == estimated
     solves = result.series("newton_solves")
-    print(f"U11: {e['unknowns']} unknowns, 50 steps: estimated {estimated:.1f} s, measured {measured:.1f} s (ratio "
+    print(f"U11: {e['unknowns']} unknowns, 10 steps: estimated {estimated:.1f} s, measured {measured:.1f} s (ratio "
           f"{measured / estimated:.2f}; registered within 3, not met at 3.15 and 3.05); Newton solves per step "
           f"{solves.mean():.2f} ({int(solves.min())} to {int(solves.max())})")
 
