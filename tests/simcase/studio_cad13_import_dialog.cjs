@@ -18,7 +18,7 @@ test('the schema line has no numbers',()=>{
 test('solids made importable by a choice in their row are counted, and the choice named',()=>{
  const base={solids:3,importable:0,open:2,repair:0,uncertain:0,acceptable:1,sheets:0,surface_models:2,open_solids:0,mergeable:35};
  assert.equal(D.summaryWords({...base,offered:{count:1,repair:true,accept:true}}).en,
-  '3 solids · 1 can be imported (1 after a repair or by accepting it as read) · 1 fails only the kernel\'s strict check (can be accepted) · 2 open (2 surface models) · 35 faces on one surface with a neighbour');
+  '3 solids · 1 can be imported (1 after a repair or by accepting it as read) · 1 fails only the kernel\'s strict check (can be accepted) · 2 open (2 surface models) · 35 faces split a surface with a neighbour');
  assert.equal(D.summaryWords({...base,offered:{count:1,repair:true,accept:true}}).ko.split(' · ')[1],'가져올 수 있음 1개(1개는 수리하거나 읽은 그대로 받아들인 뒤)');
  assert.equal(D.summaryWords({...base,acceptable:0,open_solids:1,surface_models:0,open:1,mergeable:0,solids:1,offered:{count:1,repair:true,accept:false}}).en,
   '1 solid · 1 can be imported (1 after a repair) · 1 open (1 open solid)');
