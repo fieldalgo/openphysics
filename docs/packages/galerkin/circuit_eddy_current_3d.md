@@ -68,7 +68,7 @@ residual of 1e-3, or the run stops with `CircuitFieldSolveError`; sound models s
 **Poor conductors and slow steps.** The part of A that is a gradient inside a conductor has no flux density; only the conductivity term of the equations fixes it, and
 that term can be smaller than the rounding of the rest. It decides the electric field and the Joule power there. After every solve the net current into each node of the
 conductors is therefore checked by itself, and where it is off by more than 1e-10 of its terms this part is solved for alone. If that does not reach
-1e-10, a `ConductorPotentialWarning` says how far it got; currents and flux densities are not affected. On the 1,687 of 1,817 random problems that it solves,
+1e-10, a `ConductorPotentialWarning` says how far it got. On the 1,687 of 1,817 random problems that it solves,
 with conductivities from 1e-12 to 1e12 S/m and steps from 1e-12 to 1e9 s, the vector potential of all but three was within 1e-6 of a reference in extended precision. Those three were
 within 2e-5, with a relative permeability of 1e8 or more on elements whose sizes differ by 1e4.
 
@@ -76,7 +76,10 @@ Very poor conductors can still be refused, `factorizations="one"` much sooner th
 
 **Limits.** `magnetic_energy` is formed from A, so it loses digits where the gradient part of A is much the largest. A solid conductor whose conductivity varies inside it,
 under a steady voltage for thousands of time constants, does that: in 4 of 265 random problems the energy was wrong by 14 % or more, and could be negative. Currents
-and flux densities were right to 2e-4 there. With conductivities that differ by 1e8 between elements, the flux density of one problem was lost as well. The vector potential
+and flux densities were right to 2e-4 there. The flux density is lost as well where the gradient part is larger still: its rounding then exceeds what the rest leaves. A `ConductorPotentialWarning` says so when
+that rounding is above 1e-6 of the largest flux density. Coils that lead each other's current back beside a poor conductor
+are told too: each branch is solved for alone, and their fields then nearly cancel. Give such coils as one coil with the sum of their current densities. On 2,000 further random problems, with coils from wall to
+wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused, and every flux density more than 1e-3 off was told. The vector potential
 kept 7 digits up to that ratio and 5 up to 1e12. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
 
 ## Inputs

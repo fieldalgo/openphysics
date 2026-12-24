@@ -60,6 +60,12 @@ _TRIAL = (1e-10, 500)
 _GRADIENT = 1e-10
 #: and what of a coil's load at a node is rounding, of the largest sum of its terms at one
 _ROUNDING = 1e-10
+#: the rounding of a product of the matrix and a solution, in units of the sum of its terms
+_PRODUCT = 8
+#: the rounding of the vector potential over the largest flux density above which the flux density is not given without a word
+_FLUX_ROUNDING = 1e-6
+#: and of the terms the vector potential is summed from, over the potential
+_SUM_ROUNDING = 1e-9
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False,
           "holes": True, "residual": True, "local_scale": False}
@@ -107,23 +113,44 @@ class CircuitEddyCurrent3DResult:
 
 # -- the field -----------------------------------------------------------------------------------------------------
 
-def _checked(matrix, x, b, c, solved=None):
-    """x if matrix @ x = b to the residual limit of galerkin._mesh_holes3d, or ``solved``, which x only corrects, meets it: a
-    large gradient in x times the matrix has a rounding that is no error of the fields."""
+def _checked(matrix, x, b, c, corrected=False):
+    """x if matrix @ x = b to the residual limit of galerkin._mesh_holes3d. A solution ``corrected`` by a gradient may miss it by
+    the rounding of ``matrix @ x`` besides: the gradient has no curl, but one far larger than the rest is rounded there."""
     if not INJECT["residual"]:
         return x
-    if solved is not None and solved is not x:
-        try:
-            _mesh_holes3d.checked(matrix, solved, b)
+    if corrected and np.all(np.isfinite(x)):
+        left, size = np.linalg.norm(matrix @ x - b, axis=0), np.linalg.norm(b, axis=0)
+        rounding = _PRODUCT*np.finfo(float).eps*np.linalg.norm(abs(matrix) @ np.abs(x), axis=0)
+        if np.all(left <= _mesh_holes3d.RESIDUAL*size + rounding):
             return x
-        except ValueError:
-            pass
     return _mesh_holes3d.checked(matrix, x, b, CircuitFieldSolveError,
                                  f"the field system of the step coefficient {c:.6g} 1/s")
 
 
 class ConductorPotentialWarning(UserWarning):
-    """The electric field in a conductor could not be computed to its digits; currents and flux densities are not affected."""
+    """The electric field in a conductor, or the flux density beside a potential that is almost only a gradient there, could not
+    be computed to its digits."""
+
+
+def _warn_rounding(potential, summed, curl, density):
+    """Say when the rounding of the terms that the ``potential`` is summed from (``summed``, on the edges of each tetrahedron, as
+    ``curl``) reaches the potential or the flux ``density``."""
+    eps = np.finfo(float).eps
+    largest, field = np.max(np.abs(potential), initial=0.0), np.max(np.abs(density), initial=0.0)
+    lost = eps*np.max(summed, initial=0.0)
+    if lost > _SUM_ROUNDING*largest:
+        warnings.warn(
+            f"the fields of the branches nearly cancel, as those of coils that lead each other's current back beside a poor conductor: "
+            f"their rounding is {lost/largest if largest else np.inf:.1g} of the vector potential, and the potential, the electric "
+            "field, the voltages and the Joule power can be wrong by up to a thousand times that. Give coils in series as one coil "
+            "with the sum of their current densities", ConductorPotentialWarning, stacklevel=3)
+    rounding = eps*np.max(np.einsum("te,ted->td", summed, np.abs(curl)), initial=0.0)
+    if rounding > _FLUX_ROUNDING*field:
+        warnings.warn(
+            f"the vector potential is almost only a gradient in the conductors, as after long steps under a voltage, and its rounding is "
+            f"{rounding/field if field else np.inf:.1g} of the largest flux density: the flux density and the magnetic energy "
+            "can be wrong by up to a thousand times that. Take shorter steps, or conductors of one conductivity",
+            ConductorPotentialWarning, stacklevel=3)
 
 
 class _Gradients:
@@ -192,7 +219,8 @@ class _Factorized:
     def solve(self, b, gradient_load):
         """``gradient_load``: ``G^T b`` without the terms that are 0 but for rounding (``_Gradients``)."""
         solved = self.lu.solve(b)
-        return _checked(self.matrix, self.gradients.corrected(self.c, solved, gradient_load), b, self.c, solved)
+        x = self.gradients.corrected(self.c, solved, gradient_load)
+        return _checked(self.matrix, x, b, self.c, x is not solved)
 
 
 class _Preconditioned:
@@ -224,7 +252,7 @@ class _Preconditioned:
                 f"a relative residual of {left:.3g} (needed: {self.tolerance:g}); use factorizations='two', a "
                 "different step, or a mesh without extreme element sizes")
         solved, x = x, self.gradients.corrected(self.c, x, gradient_load)
-        return x if INJECT["unchecked"] else _checked(self.matrix, x, b, self.c, solved)
+        return x if INJECT["unchecked"] else _checked(self.matrix, x, b, self.c, x is not solved)
 
 
 class _Field3D(_circuit.FixedField):
@@ -232,7 +260,7 @@ class _Field3D(_circuit.FixedField):
 
     def __init__(self, stiffness, mass, cotree, load, scale, held, base, factorizations, reaction, gradients, coil):
         super().__init__(stiffness, mass, cotree, load, scale, 1.0, held)
-        self.reaction, self.gradients = reaction, gradients
+        self.reaction, self.gradients, self.summed = reaction, gradients, np.zeros(stiffness.shape[0])
         # The current of a stranded coil flows outside the conductors: what its load has of their gradients is rounding, but
         # where the coil runs from one flux wall to another and the conductors between these walls lead its current back.
         drive = reaction*load[cotree]
@@ -271,6 +299,13 @@ class _Field3D(_circuit.FixedField):
         load = self.gradients.test @ (driven - c*(self.mass @ start))[self.free]          # K start is 0 against gradients
         start[self.free] = factor.lu.solve((driven - factor.kc @ start)[self.free], load)
         return start, self.scale*(self.load.T @ (c*start - history))
+
+    def finish(self, c, start, k, drive):
+        # what the potential is summed from: coils that lead each other back have responses that cancel
+        terms = np.abs(start)
+        terms[self.free] += np.abs(self._factor(c).response) @ np.abs(drive)
+        self.summed = np.maximum(self.summed, terms)
+        return super().finish(c, start, k, drive)
 
 
 # -- inputs --------------------------------------------------------------------------------------------------------
@@ -414,7 +449,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     if gradient_part.unresolved > _GRADIENT:
         warnings.warn(f"the electric field in the conductors is only good to about {gradient_part.unresolved:.2g} of itself, and the "
                       "vector potential and the Joule power with it: their conductivity spans too many decades, or the mesh has "
-                      "extreme element sizes. Currents and flux densities are not affected",
+                      "extreme element sizes",
                       ConductorPotentialWarning, stacklevel=2)
 
     e = -rate
@@ -423,7 +458,9 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     joule = np.einsum("se,se->s", e, (mass @ e.T).T)
     energy = 0.5*np.einsum("se,se->s", a, (stiffness @ a.T).T)
     g, _ = tet_gradients(mesh)
-    density = np.einsum("ste,ted->std", a[:, space.tet_edges], curls(g, space.signs))
+    curl = curls(g, space.signs)
+    density = np.einsum("ste,ted->std", a[:, space.tet_edges], curl)
+    _warn_rounding(a, system.model.summed[space.tet_edges], curl, density)
     return CircuitEddyCurrent3DResult(
         mesh=mesh, space=space, gauge=gauge, time=readonly_copy(t), vector_potential=readonly_copy(a),
         electric_field=readonly_copy(e), magnetic_flux_density=readonly_copy(density), joule_power=readonly_copy(joule),
