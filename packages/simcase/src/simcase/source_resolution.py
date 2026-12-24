@@ -55,6 +55,18 @@ def bends(mesh, conductivity, source, temperature):
     return out
 
 
+def ambients(entry):
+    """The ambient temperatures, K, of a physics entry's convection, natural convection, radiation and enclosure radiation
+    entries, but for those that carry no heat (a coefficient or emissivity of 0)."""
+    found = []
+    for tags in entry.values():
+        for given in tags.values() if isinstance(tags, Mapping) else ():
+            if isinstance(given, Mapping) and isinstance(given.get("ambient_temperature"), (int, float)) \
+                    and given.get("heat_transfer_coefficient", 1.0) != 0 and given.get("emissivity", 1.0) != 0:
+                found.append(float(given["ambient_temperature"]))
+    return found
+
+
 def flag(doc, mesh, arguments, temperature):
     """Add the warning to ``doc`` for a solve's galerkin ``arguments`` and its nodal ``temperature`` (N,)."""
     source = arguments.get("heat_source_density")
@@ -62,13 +74,13 @@ def flag(doc, mesh, arguments, temperature):
         return
     temperature = np.asarray(temperature, dtype=float)
     bend = bends(mesh, arguments["thermal_conductivity"], source, temperature)
-    around = [float(ambient) for _h, ambient in (arguments.get("convection") or {}).values()]
+    name, entry = next(iter(doc.si["physics"].items()))
+    around = ambients(entry)
     span = max([float(temperature.max()), *around]) - min([float(temperature.min()), *around])
     worst = int(np.argmax(bend))
     if not np.isfinite(bend[worst]) or not bend[worst] > BEND_LIMIT * span:
         return
     from physmat.units import Diagnostic
-    name, entry = next(iter(doc.si["physics"].items()))
     regions = getattr(mesh, "region_names", None)
     region = regions[int(mesh.regions[worst])] if regions else None
     path = f"physics.{name}.heat_source_density"
