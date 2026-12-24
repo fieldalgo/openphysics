@@ -195,6 +195,12 @@ node (h_e the longest edge).
     - "none" and volumetric-deviatoric, opened 0.5 µm and slid 2 µm at a larger jitter. Reading "closed" over the band (a mean over 2 l) removed this, but silenced a pressed oblique crack at
     4 % of its reaction, so it is not used.
 
+  A crack that opens a little and then slides is not modelled faithfully by any split here. The partly damaged
+  triangles beside the broken band keep their undegraded compressive energy, so a normal force remains across the
+  open crack: 2247 N/m with "none" and residual_stiffness 1e-4, on a crack opened 1 µm and slid 3 µm. A directional
+  split in the band itself, tried as a study, still left 2536 to 2888 N/m there. A contact model on a real crack face
+  (`galerkin.contact2d`, with the crack as a boundary) is the alternative where that force matters.
+
   The rule was chosen before these cases.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
   stiffness): the message names `residual_stiffness`, and the converged steps are kept. With split `"spectral"`
