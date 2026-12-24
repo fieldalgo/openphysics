@@ -457,6 +457,8 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Solutes in variably saturated soils: advection, dispersion, sorption, decay",
         "변포화 토양의 용질: 이류, 분산, 흡착, 붕괴", ("richards_solute",), (), "2D", "transient", "linear",
         G + "richards_solute.md#validation"),
+    Row("fluids", "Variably saturated flow in soils (Richards equation)", "토양의 변포화 유동(Richards 방정식)",
+        ("richards3d",), (), "3D", "steady, transient", "nonlinear", G + "richards3d.md#validation"),
     Row("fluids", "Thin-film flow (Reynolds): bearings, gas films, squeeze films", "얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막",
         ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
     Row("fluids", "Elastohydrodynamic lubrication: line contacts, also with heat, and point contacts", "탄성유체윤활: 선접촉(열 포함)과 점접촉",
