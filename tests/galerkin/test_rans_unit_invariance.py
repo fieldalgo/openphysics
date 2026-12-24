@@ -67,11 +67,14 @@ def _scaled(L=1.0, T=1.0, M=1.0):
     base = rc.plate_mesh(1)
     mesh = Mesh(base.nodes * L, base.triangles, base.boundary, base.boundary_edges)
     nu, rho, U = NU * L * L / T, M / L ** 3, L / T
-    result = solve_rans_spalart_allmaras_2d(
-        mesh, mass_density=rho, dynamic_viscosity=rho * nu, wall_tags=("plate",),
-        prescribed_velocity={"inflow": (U, 0.0), "symmetry": (None, 0.0)},
-        prescribed_spalart_allmaras_working_variable={"inflow": 3 * nu}, initial_velocity=(U, 0.0),
-        characteristic_velocity=U)
+    if L == T == 1.0:                   # another mass unit is another density: the call m1 makes, made once
+        result = m1(rho)
+    else:
+        result = solve_rans_spalart_allmaras_2d(
+            mesh, mass_density=rho, dynamic_viscosity=rho * nu, wall_tags=("plate",),
+            prescribed_velocity={"inflow": (U, 0.0), "symmetry": (None, 0.0)},
+            prescribed_spalart_allmaras_working_variable={"inflow": 3 * nu}, initial_velocity=(U, 0.0),
+            characteristic_velocity=U)
     return dict(steps=result.iteration_count, velocity=result.velocity * (T / L),
                 nt=result.spalart_allmaras_working_variable * (T / (L * L)), pressure=result.pressure * (L * T * T / M),
                 cf=np.asarray(result.skin_friction_coefficient["plate"]))
@@ -147,7 +150,7 @@ def test_u1_mass_unit(density, record_property):
 @pytest.mark.slow
 @pytest.mark.parametrize("density", [1e-3, 1e3, 2.0 ** -10, 2.0 ** 10], ids=["k=1e-3", "k=1e3", "k=2^-10", "k=2^10"])
 def test_u1_mass_unit_more_scales(density, record_property):
-    diffs = _relative(_solve(1, density), m1(1.0), density)
+    diffs = _relative(m1(density), m1(1.0), density)
     record_property("relative_differences", diffs)
     record_property("registered_met", all(v <= REGISTERED for v in diffs.values()))
     assert all(v <= REGRESSION for v in diffs.values()), diffs
