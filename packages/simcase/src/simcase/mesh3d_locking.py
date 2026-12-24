@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import warnings
 
 LINEAR, QUADRATIC = "W-P1-LOCKING", "W-P2-THIN-PLATE"
+#: galerkin's words of a nearly incompressible body: a smaller element_size is then no advice
+FINER_HELPS_LITTLE = "more cells help little"
 
 
 def reported(solve):
@@ -39,8 +42,35 @@ def from_solver(doc, instead=None):
            "Parts that a bolt or a rigid link joins count as one body where that is worse")
 
 
-def report(doc, found, instead=None, note=None) -> None:
-    """Append the warning for the first of ``found``, galerkin's ``slender_solids``; nothing when it is empty."""
+@contextlib.contextmanager
+def with_solution(doc, mesh, fixed, where, instead):
+    """``warn`` around a solve that judges linear tetrahedra by its own result too (galerkin's ``LockingWarning``): one
+    ``W-P1-LOCKING`` for both, at ``mesh.element_size``, with what each found. When the shape of the body gives none, the solver's
+    stands at ``where`` as ``_stiff_cells.engine_locking`` writes it. A solve that fails leaves the finding on the shape."""
+    from galerkin.slender_solid3d import slender_solids
+
+    from ._stiff_cells import engine_locking
+    found = slender_solids(mesh, prescribed_displacement=fixed)
+    if not found or found[0].element_order != 1:                      # the solvers judge ten-node tetrahedra by their shape only
+        report(doc, found, instead)
+        with engine_locking(doc, where):
+            yield
+        return
+    told = []
+    try:
+        with warnings.catch_warnings(record=True) as told:
+            warnings.simplefilter("always")
+            yield
+    finally:
+        texts = [str(w.message) for w in told if w.category.__name__ == "LockingWarning"]
+        report(doc, found, instead, measured=list(dict.fromkeys(texts)))
+        for w in told:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+
+
+def report(doc, found, instead=None, note=None, measured=()) -> None:
+    """Append the warning for the first of ``found``, galerkin's ``slender_solids``; nothing when it is empty. ``measured``: the
+    texts of the solver's ``LockingWarning`` of the same solve, whose findings join the message."""
     from galerkin.slender_solid3d import MIN_ACROSS
     from physmat.units import Diagnostic
 
@@ -67,8 +97,13 @@ def report(doc, found, instead=None, note=None) -> None:
         said += (f", on elements of about {length(solid.element_extent)}{others}; ten-node tetrahedra this long are too "
                  "stiff in a thin plate held on its sides: deflections come out 8 to 18 % too small at 1.9 times the advised size "
                  "and 22 to 37 % at 2.7 times")
-    said += f". Use a mesh.element_size of at most {length(solid.advised_extent)}" + (f", or {instead}" if instead else "")
-    said += ". A body that does not bend is not affected" + (f". {note}" if note else "")
+    if measured:                                                      # their advice is this message's own
+        said += ". Judged by the solution too: " + "; ".join(text.split(" Use a QuadraticMesh3D")[0].rstrip(". ") for text in measured)
+    if any(FINER_HELPS_LITTLE in text for text in measured):
+        said += f". {instead[0].upper()}{instead[1:]}"
+    else:
+        said += f". Use a mesh.element_size of at most {length(solid.advised_extent)}" + (f", or {instead}" if instead else "")
+    said += ("" if measured else ". A body that does not bend is not affected") + (f". {note}" if note else "")
     name = next(iter(doc.si["physics"]))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(code)
     diagnostic = Diagnostic(code, "mesh.element_size", said)

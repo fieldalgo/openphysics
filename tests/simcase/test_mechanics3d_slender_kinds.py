@@ -86,9 +86,9 @@ def solve(data):
 
 
 def found(result):
-    """What the check of the mesh said before the solve. The estimates from the solution have the same code and other words
-    (test_stiff_cells_diagnostic.py, test_dynamic_locking_diagnostic.py)."""
-    return [d for d in result.doc.diagnostics if d.code in (P1, P2) and d.path == "mesh.element_size" and "stress jumps" not in d.message]
+    """What the check of the mesh said, with the solution's estimate in the same warning where the kind has one
+    (test_dynamic_locking_diagnostic.py). An estimate alone has the same code and other words (test_stiff_cells_diagnostic.py)."""
+    return [d for d in result.doc.diagnostics if d.code in (P1, P2) and d.path == "mesh.element_size" and "thick along" in d.message]
 
 
 @pytest.mark.parametrize("kind", FIRST_ORDER)
@@ -100,6 +100,7 @@ def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatc
     accepted, = found(solve(document(kind, accept={P1: "checked by hand"})))
     assert accepted.acknowledged == "checked by hand"
     monkeypatch.setattr(mesh3d_locking, "warn", lambda *args, **more: None)
+    monkeypatch.setattr("galerkin.slender_solid3d.slender_solids", lambda *args, **more: [])
     plain = solve(document(kind))
     assert not found(plain)
     a, b = warned.arrays(), plain.arrays()

@@ -2711,7 +2711,6 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     if quadratic is not None:              # every ten-node dof of a support's faces (stage-1 lifting)
         fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
-    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed, "use element_order 2" if quadratic is None else THIN_PLATE)
     _check_mode_count(doc, mesh, fixed, quadratic)
     kwargs = buckling_inputs(doc, mesh, fixed)
     thermal = buckling_thermal(doc)
@@ -2730,7 +2729,8 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = (f"{path}: the buckling solve is not finite; check youngs_modulus, the traction, the gauge_pressure "
                  "and the body_force_density")
     try:
-        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+        with mesh3d_locking.with_solution(doc, mesh if quadratic is None else quadratic, fixed, f"{path}.element_order",
+                                          "use element_order 2" if quadratic is None else THIN_PLATE):
             buckling = solve_linear_buckling_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
@@ -3121,15 +3121,14 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     _check_harmonic_size(doc, mesh, quadratic)
     fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
-    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
-                        "use element_order 2" if quadratic is None else THIN_PLATE)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = (f"{path}: the harmonic solve is not finite; check the materials, the loads, the frequencies and "
                  "the damping")
     try:
-        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+        with mesh3d_locking.with_solution(doc, mesh if quadratic is None else quadratic, fixed, f"{path}.element_order",
+                                          "use element_order 2" if quadratic is None else THIN_PLATE):
             response = solve_structural_harmonic_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
@@ -3519,15 +3518,14 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     _check_transient_size(doc, mesh, quadratic)
     fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
-    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
-                        "use element_order 2" if quadratic is None else THIN_PLATE)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            with mesh3d_locking.with_solution(doc, mesh if quadratic is None else quadratic, fixed, f"{path}.element_order",
+                                              "use element_order 2" if quadratic is None else THIN_PLATE):
                 history = solve_structural_transient_3d(solve_mesh, traction=traction or None, **kwargs)
     except ValueError as exc:
         text = str(exc)
