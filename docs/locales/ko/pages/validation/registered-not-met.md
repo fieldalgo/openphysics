@@ -3764,9 +3764,9 @@
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 
 - **항목** ([검증](../packages/simcase/piezoelectric_static3d.md#검증)): 행: E2d; 확인: 너비와 두께가 같고 길이가 두께의 20배인 바이모프가 아래 보 공식의 3 % 안; 결과: **등록, 미충족**: 0.90; 공식의 고른 전기장이 성립하면 0.996
-  - **원인:** TODO
-  - **다음 조치:** TODO
-  - **영향:** TODO
+  - **원인:** "공식은 층마다 전기장이 고르다고 보는데"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 지지된 3D 구성 요소의 정적 압전 (`piezoelectric.static3d`): 확립되지 않음: "아래 보 공식의 3 % 안"
 
 ### [porous2d.md](../packages/simcase/porous2d.md)
 

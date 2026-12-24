@@ -3703,9 +3703,9 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 
 - **Item** ([Validation](../packages/simcase/piezoelectric_static3d.md#validation)): Row: E2d; Check: a bimorph as wide as it is thick, 20 thicknesses long, within 3 % of the beam formula below; Result: **registered, not met**: 0.90; 0.996 where the formula's even field holds
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "the formula takes the field as even through each layer"
+  - **Next action:** not documented
+  - **Impact:** Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`): not established: "within 3 % of the beam formula below"
 
 ### [porous2d.md](../packages/simcase/porous2d.md)
 

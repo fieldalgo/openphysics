@@ -31,13 +31,15 @@ class LinearCellStiffness:
     that linear cells hold; ``cells`` are its cell indices; ``stress`` is the root mean square of its stress (Pa);
     ``largest_poisson_ratio`` that of its materials, NaN with an ``elasticity_tensor``. ``held_share`` is the part of its elastic
     energy in cells with every node in ``held_nodes``, 1 when all its cells are: the ratio leaves them out and says nothing of
-    them."""
+    them. ``uneven_ratio`` is the ratio of the body with the energy of each region's mean stress left out: it falls far below
+    ``deflection_ratio`` where most of the energy strains one layer evenly and hides the error of the rest."""
 
     deflection_ratio: float
     cells: np.ndarray
     stress: float
     largest_poisson_ratio: float
     held_share: float = 0.0
+    uneven_ratio: float = 1.0
 
 
 def _per_cell(mesh, value, name, count):
@@ -171,6 +173,19 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
         held[block] = size[block]/stiff[block]*energy(s, block)
         square[block] = np.sum(s[:, :normal]**2, axis=1) + 2*np.sum(s[:, normal:]**2, axis=1)
 
+    def uneven(mine, whole):
+        """``uneven_ratio`` of a body's cells. By region and not by material: two layers of one stiffness poled against each other are strained
+        evenly, each its own way."""
+        rest = whole
+        for number in np.unique(layer[mine]):
+            here = mine[layer[mine] == number]
+            share = size[here]
+            total = sum(share[k:k + BLOCK] @ components(here[k:k + BLOCK]) for k in range(0, len(here), BLOCK))
+            rest -= float(energy(total[None]/share.sum(), here[:1])[0])*share.sum()/stiff[here[0]]
+        return float(max(0.0, 1 - error[mine].sum()/rest)) if rest > ROUNDING*whole else 1.0
+
+    regions = getattr(mesh, "regions", None)
+    layer = material if regions is None else np.asarray(regions)
     links = coo_array((np.ones(cells[:, 1:].size, dtype=np.int8), (np.repeat(cells[:, 0], corners - 1), cells[:, 1:].ravel())),
                       shape=(len(x),)*2)
     body = connected_components(links, directed=False)[1][cells[:, 0]]
@@ -188,8 +203,9 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
             nodes = np.unique(cells[mine])
             least = max(least, young[mine].max()*np.linalg.norm(np.asarray(displacement, dtype=float)[nodes], axis=1).max()
                         / np.linalg.norm(np.ptp(x[nodes], axis=0)))
-        ratio = float(max(0.0, 1 - error[solved].sum()/whole)) if whole > 0 and rms > ROUNDING*least else 1.0
-        found.append(LinearCellStiffness(ratio, mine, rms, float(poisson[mine].max()), share))
+        judged = whole > 0 and rms > ROUNDING*least
+        deflection = float(max(0.0, 1 - error[solved].sum()/whole)) if judged else 1.0
+        found.append(LinearCellStiffness(deflection, mine, rms, float(poisson[mine].max()), share, uneven(solved, whole) if judged else 1.0))
     return sorted(found, key=lambda one: one.deflection_ratio)
 
 
