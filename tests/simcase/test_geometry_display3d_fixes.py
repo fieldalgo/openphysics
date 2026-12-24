@@ -446,10 +446,25 @@ def _orient2(a, b, p):
     return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
 
 
+def _strictly_inside(p, polygon):
+    """Whether the point p of doubles is strictly left of every edge of the polygon (n, 2), exactly: in doubles where the sign is
+    certain (Shewchuk's first error bound of the orientation determinant), in fractions on the edges where it is not."""
+    from fractions import Fraction as F
+    a, b = polygon, np.roll(polygon, -1, axis=0)
+    left = (b[:, 0] - a[:, 0]) * (p[1] - a[:, 1])
+    right = (b[:, 1] - a[:, 1]) * (p[0] - a[:, 0])
+    value, unsure = left - right, 3.4e-16 * (np.abs(left) + np.abs(right))
+    if np.any(value < -unsure):
+        return False
+    exact = [F(float(x)) for x in p]
+    return all(_orient2([F(float(x)) for x in a[j]], [F(float(x)) for x in b[j]], exact) > 0
+               for j in np.flatnonzero(value <= unsure))
+
+
 def nested_violations(D):
     """(inner ring vertices not strictly inside the outer polygon, ring vertices off their circle beyond
     1e-12 l) over every planar face that holds both circles and every cylinder side."""
-    out_bad, off = 0, 0
+    off = 0
     sides = [f for f in D.faces if f.shape == "cylinder"]
     rings = {}
     for f in sides:
@@ -458,12 +473,7 @@ def nested_violations(D):
         rings[(cx, cy, r)] = ring
         off += int(np.sum(np.abs(np.hypot(ring[:, 0] - cx, ring[:, 1] - cy) - r) > 1e-12 * D.length))
     (ko, outer), (ki, inner) = sorted(rings.items(), key=lambda kv: -kv[0][2])
-    from fractions import Fraction as F
-    poly = [(F(p[0]), F(p[1])) for p in outer]
-    for p in inner:
-        q = (F(p[0]), F(p[1]))
-        if not all(_orient2(poly[j], poly[(j + 1) % len(poly)], q) > 0 for j in range(len(poly))):
-            out_bad += 1
+    out_bad = sum(not _strictly_inside(p, outer) for p in inner)
     return out_bad, off
 
 
@@ -750,7 +760,6 @@ def test_n1_a_pair_whose_nesting_rounds_away_in_floats_is_refused_in_build_s_wor
 
 def nested_violations_named(D, big, small):
     """(inner ring vertices of ``small`` not strictly inside ``big``'s polygon, ring vertices off their circle)."""
-    from fractions import Fraction as F
     rings, off = {}, 0
     for f in D.faces:
         if f.shape != "cylinder":
@@ -760,12 +769,7 @@ def nested_violations_named(D, big, small):
         off += int(np.sum(np.abs(np.hypot(ring[:, 0] - cx, ring[:, 1] - cy) - r) > 1e-12 * D.length))
         for nm in f.names:
             rings.setdefault(nm.split(".")[0], ring)
-    poly = [(F(p[0]), F(p[1])) for p in rings[big]]
-    bad = 0
-    for p in rings[small]:
-        q = (F(p[0]), F(p[1]))
-        bad += not all(_orient2(poly[j], poly[(j + 1) % len(poly)], q) > 0 for j in range(len(poly)))
-    return bad, off
+    return sum(not _strictly_inside(p, rings[big]) for p in rings[small]), off
 
 
 def n1_cases():
