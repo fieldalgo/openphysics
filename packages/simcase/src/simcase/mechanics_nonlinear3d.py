@@ -1191,7 +1191,13 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
                 for c in range(3):
                     vectors[i, c] = fixed.get((n_, c), 0.0)
             moves = (np.array([vectors.min(axis=0), vectors.max(axis=0)]) if len(vectors) else np.zeros((1, 3)))
-            reach = _reach(slave_nodes, [(r_s, r_t.get(pair, np.zeros(3))) for r_s, r_t in rows], moves,
+            # the surface's motion in a row: the table's translation, else its own displacement times the row's
+            # factor (as at() moves it)
+            shape_ = "rigid_plane" if entry.get("rigid_plane") is not None else "rigid_sphere"
+            own = entry[shape_].get("displacement")
+            own = np.zeros(3) if own is None else np.array([float(v) for v in own])
+            reach = _reach(slave_nodes, [(r_s, np.asarray(r_t[pair], dtype=float) if pair in r_t else r_s * own)
+                                         for r_s, r_t in rows], moves,
                            RIGID_MARGIN * float(doc.si["mesh"]["element_size"]))
         if entry.get("rigid_plane") is not None:
             nodes, tri = rigid_plane(reach, entry["rigid_plane"])

@@ -197,7 +197,8 @@ small-sliding run.
 
 **Rigid surfaces over the path.** For `sliding: "large"` the rigid plane and the grid of a sphere's cap cover the
 slave's reach over the whole path: its nodes, each row's nodes moved by the row's factor times each extreme of the
-slave body's prescribed displacements and back by the row's translation, all grown by two element sizes along ±x,
+slave body's prescribed displacements and back by the surface's motion in the row (the table's translation, else the
+row's factor times the surface's own `displacement`), all grown by two element sizes along ±x,
 ±y and ±z. The plane is then the square of [Bodies and surfaces](#bodies-and-surfaces) over those points, and the cap
 the grid over their rectangle; small sliding keeps the facets over the slave alone. A rigid plane whose normal points
 away from the slave's faces (none of them faces it) is refused with `E-CONTRACT` at
@@ -299,7 +300,7 @@ same day. Tests: `tests/simcase/test_mechanics_contact3d.py` (48 tests, about 19
 
 Large sliding: criteria registered before its implementation (2026-12-24, with two amendments: the reach of the
 rigid surfaces, the result formats and the cost bound). Tests: `tests/simcase/test_mechanics_contact3d_large_sliding.py`
-(17 tests, about 88 s at one thread, 33 s without the two listed as slow) and K7 in
+(18 tests, about 94 s at one thread, 39 s without the two listed as slow) and K7 in
 `tests/simcase/test_studio_friction_model3d.py`.
 
 | | Check | Criterion | Measured |
@@ -313,6 +314,7 @@ rigid surfaces, the result formats and the cost bound). Tests: `tests/simcase/te
 | K7 | Studio: the example, and the same without friction, run through the route; every row's force and translation in the values; rows 1 and 5 drawn as the result's; the page's step table has the force and translation columns | equal | met |
 | K8 | at most 60 s added to the default pytest | ≤ 60 s | about 51 s (the strip, the dragged sphere and K7 with friction in `tools/shards/added/simcase-contact3d-large-sliding.json`) |
 | K9 | a block carried three widths over a plane that presses it by 3 µm: the same normal force in every row; a sphere (R 10 mm) dragged 5 mm across a held block against the engine with a cap written in the test over the whole path, and no active node within a grid spacing of the edge of the kind's cap | ≤ 1e-9; SHA-256 equal | 3.4e-14; equal, none |
+| K9b | post hoc (code review): a plane carried 18 mm under a held block, written as the table's translation and as its own `displacement` along factors 0.2 to 1 | the same force in every row, ≤ 1e-9; every node paired | met; it fails without the fix (the own displacement was left out of the reach, and the contact was lost at the fourth row without a diagnostic) |
 | K10 | injected faults: the translation scaled by the factor; the rows shifted by one; the plane not extended; the names of two pairs' warnings swapped | each fails a test | 3, 6, 3 and 1 tests fail |
 | — | the cost bound: one row past the work bound is refused before the solve; the size bound's words | code and path | met |
 
@@ -342,8 +344,8 @@ sizes took 1.8, 4.3 and 28.6 s and at most 780 MiB. H1 has little power at h = a
   bends far is not modelled (`W-CONTACT-ROTATION` says when); the Newton iteration is not globally convergent, and a
   row that does not settle ends the run without the rows before it. Rigid surfaces only translate (no rotation), and
   their extent is fixed before the solve from the path, not from the solved motion: a body that the contact itself
-  carries further than its prescribed displacements and the translations can leave the surface (the result's
-  `contact_paired` shows it). The checks through the document are uniform states on a rigid plane and the bit-for-bit
+  carries further than its prescribed displacements and the translations can leave the surface. No warning says so:
+  its force falls without a diagnostic, and only the result's `contact_paired` shows it. The checks through the document are uniform states on a rigid plane and the bit-for-bit
   agreement with the engine; curved contact under large frictional sliding is checked only in the engine.
 - With friction, the engine's limits also apply ([Coulomb friction](../galerkin/contact3d.md#coulomb-friction)): one
   coefficient for stick and slip, Coulomb per node, a Newton iteration that is not globally convergent (a step that
