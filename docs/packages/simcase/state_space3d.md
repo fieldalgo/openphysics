@@ -44,6 +44,7 @@ from the initial one.
 | `physics.<n>.time_range` | required: `[shortest, longest]`, the times after a change of an input at which the response matters, such as `["1 s", "10000 s"]` |
 | `physics.<n>.initial_temperature` | required: one temperature |
 | `physics.<n>.relative_tolerance` | allowed estimated error of the reduction, default 0.01 |
+| `physics.<n>.accept` | `{"W-NO-EFFECT": reason}`: acknowledges the warning that an input changes nothing or an output cannot change, because every node it acts on has a fixed temperature |
 | `results.model_files` | any of `"npz"`, `"mat"`, `"fmu"`; default `["npz"]`. The `.npz` archive is always written |
 
 | Input `type` | Unit | Its keys |
