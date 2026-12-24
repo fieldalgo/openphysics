@@ -369,7 +369,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     const prep=prepPreviewDetails(preview,reply,word,{
      onKeep:keepFailed,
      onConfirm:checked=>{preview.confirmed=checked;ctx.render();}});
-    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed);ok.onclick=applyPreview;
+    const ok=document.createElement('button');ok.type='button';ok.id='cad-preview-apply';ok.textContent=word('Apply','적용');ok.disabled=!preview.reply||(prep.needsConfirm&&!preview.confirmed)||prep.unchanged===true;ok.onclick=applyPreview;
     const no=document.createElement('button');no.type='button';no.id='cad-preview-cancel';no.textContent=word('Cancel','취소');no.onclick=()=>{shapeState.preview=null;ctx.render();};
     bar.append(text,' ',ok,' ',no);host.insertBefore(bar,canvas);
     if(prep.node)host.insertBefore(prep.node,canvas);

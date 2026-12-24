@@ -227,6 +227,31 @@ export function surveyRows(survey,sizes,keep=[]){
  });
 }
 
+/** A size at least `x` that a user can read: `x` to three significant digits, rounded up. */
+function threeDigitsUp(x){
+ const unit=10**(Math.floor(Math.log10(x))-2),v=Math.ceil(x/unit-1e-9)*unit;
+ return Number(v.toPrecision(3));
+}
+
+/**
+ * Where the form's sizes remove no group of a survey: the smallest group not kept, with the size that removes it
+ * ({row, field, mm}: the field of its kind and its size rounded up to three digits), offered as a click that fills
+ * that field; null where a group is removed, or none is left to offer.
+ */
+export function smallestToOffer(rows){
+ if(!rows.length||rows.some(r=>r.removed))return null;
+ const open=rows.filter(r=>!r.kept&&Number.isFinite(r.size_mm)&&r.size_mm>0&&SURVEY_SIZE[r.kind]);
+ if(!open.length)return null;
+ const row=open.reduce((a,b)=>b.size_mm<a.size_mm?b:a);
+ return {row,field:SURVEY_SIZE[row.kind],mm:threeDigitsUp(row.size_mm)};
+}
+
+/** Whether a preview leaves its body as it was: the same faces, volume and area (within 1e-9). */
+export function bodyUnchanged(change){
+ const same=([b,a],tol)=>b!==null&&a!==null&&(b===a||Math.abs(a-b)<=tol*Math.max(Math.abs(a),Math.abs(b)));
+ return !!change&&same(change.faces,0)&&same(change.volume,1e-9)&&same(change.area,1e-9);
+}
+
 /** The display faces (indices of the model reply's display faces) of the rows to remove, for the view to light. */
 export function surveyFaces(display,rows){
  const at=new Map();
@@ -323,6 +348,20 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
   const removed=rows.filter(r=>r.removed).length;
   surveyBox.append(el('p',{id:'cad-defeature-survey-count'},word(`At these sizes ${removed} of ${rows.length} group${rows.length===1?'':'s'} would be removed (lit in the view). The preview shows what the removal does.`,
    `이 크기로는 묶음 ${rows.length}개 중 ${removed}개를 지웁니다(보기에서 강조). 지운 결과는 미리보기가 보여 줍니다.`)));
+  // nothing removed: say so, and offer the smallest group's size as a click that fills its field (never filled itself)
+  const offer=smallestToOffer(rows);
+  if(!removed){
+   const line=el('p',{id:'cad-defeature-nothing'},word('Nothing is removed at these sizes.','이 크기로는 아무것도 지우지 않습니다.'));
+   if(offer&&ops){
+    const what={hole:['hole diameter','구멍 지름'],fillet:['fillet radius','필렛 반지름'],chamfer:['chamfer width','모따기 너비']}[offer.row.kind];
+    const use=el('button',{type:'button',id:'cad-defeature-smallest',dataset:{field:offer.field,mm:String(offer.mm)}},
+     word(`Use ${offer.mm} mm, the smallest ${what[0]}`,`가장 작은 ${what[1]} ${offer.mm} mm 쓰기`));
+    use.onclick=()=>{const input={holes_mm:holes,fillets_mm:fillets,chamfers_mm:chamfers}[offer.field];input.value=String(offer.mm);
+     input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+    line.append(' ',use);
+   }
+   surveyBox.append(line);
+  }
   const list=el('ul',{id:'cad-defeature-survey-groups','aria-label':word('Holes, fillets and chamfers found','찾은 구멍, 필렛, 모따기')});
   for(const r of rows){
    const keep=el('input',{type:'checkbox',checked:r.kept,disabled:!r.keepable||!ops});keep.dataset.group=String(r.group);
@@ -534,6 +573,9 @@ export function prepPreviewDetails(preview,reply,word,{onKeep=null,onConfirm=nul
     ...(g.keepable?[]:[' ',el('span',{className:'muted'},word('(no face reference to keep it by)','(남길 면 참조가 없음)'))])));
   }
   const removed=groups.filter(g=>!g.kept).length;
+  // a removal that leaves the body as it was records nothing worth applying: Apply is off and the bar says why
+  if(bodyUnchanged(change))node.append(el('p',{id:'cad-prep-unchanged'},word('Nothing is removed at these sizes: the body is unchanged, so there is nothing to apply.',
+   '이 크기로는 아무것도 지우지 않습니다. 바디가 그대로이므로 적용할 것이 없습니다.')));
   node.append(el('p',{id:'cad-prep-groups-summary'},groups.length?word(`${groups.length} group${groups.length===1?'':'s'} found · ${removed} removed · ${groups.length-removed} kept`,`찾은 묶음 ${groups.length}개 · 지움 ${removed}개 · 남김 ${groups.length-removed}개`)
    :word('No hole, fillet or chamfer of these sizes was found; the feature changes nothing.','이 크기의 구멍, 필렛, 모따기를 찾지 못했습니다. 형상은 아무것도 바꾸지 않습니다.')));
   if(groups.length)node.append(list);
@@ -545,5 +587,5 @@ export function prepPreviewDetails(preview,reply,word,{onKeep=null,onConfirm=nul
   const pct=change.change>0?` (${fmt(change.change*100)} %)`:'';
   node.append(el('p',{className:'cad-prep-confirm'},el('label',{},box,' ',word(`I have checked this change${pct}; apply it.`,`이 변화${pct}를 확인했습니다. 적용합니다.`))));
  }
- return {node,needsConfirm};
+ return {node,needsConfirm,unchanged:cmd.op==='defeature'&&bodyUnchanged(change)};
 }
