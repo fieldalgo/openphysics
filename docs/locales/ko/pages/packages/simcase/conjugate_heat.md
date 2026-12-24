@@ -77,8 +77,9 @@ s["energy_balance"]["relative_energy_balance"]
 그 경계의 유입 몫과 함께 `W-BACKFLOW-TEMPERATURE`를 경고하고, 혼합 평균 온도는 순유량으로 잡습니다.
 
 `W-PRESCRIBED-FLOW`: 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다릅니다.
-입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못한 것입니다(2D 덕트를 요소 하나가 가로지르면 3분의 1을,
-3D 덕트는 그보다 많이 잃음). `mesh.element_size`를 줄이세요. 요약의 `prescribed_flow`가 밖으로 나가는 유량의 `requested`와 `actual`을 줍니다.
+입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못한 것입니다(2D 덕트를 요소 하나가 가로지르면 3분의 1을, 3D 덕트는 43 %까지 잃음).
+`mesh.element_size`를 줄이세요. 3D에서는 `flow.prescribed_velocity`에서 입구를 벽보다 먼저 쓰면 모서리까지 제 속도를 가져 잃지 않습니다. 벽이 그 속도와 나란할 때만 그렇게 하세요.
+그렇지 않으면 유체가 벽을 지납니다. 요약의 `prescribed_flow`가 밖으로 나가는 유량의 `requested`와 `actual`을 줍니다.
 [`flow.stokes2d`](flow2d.md), [`flow.stokes3d`](flow3d.md)와 같습니다.
 
 이름을 밝혀 거부(`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`, `turbulence`,
