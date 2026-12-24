@@ -660,7 +660,8 @@ def noisy(acknowledged):
     expected = [("I-PM-ROUNDING", MAIN+"features[2].r"), ("W-PM-ROUNDING", MAIN+"domain.xmax"),
                 ("I-UNUSED-PROPERTY", "materials.steel.thermal_conductivity"), ("W-MAGNITUDE", where),
                 ("W-GAUGE-ATMOSPHERIC", R+"gauge_pressure.inner"),
-                ("I-DEFAULT-BOUNDARY", R+"traction.right"), ("I-DEFAULT-BOUNDARY", R+"traction.top")]
+                ("I-DEFAULT-BOUNDARY", R+"traction.right"), ("I-DEFAULT-BOUNDARY", R+"traction.top"),
+                ("I-REGION-COVERED", MAIN+"features[0]")]                     # the first shape is as large as the domain
     return data, sorted(expected)
 
 
