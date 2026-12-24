@@ -116,6 +116,14 @@ the steps' source, storage and enthalpy outflow and of the walls' heat by bounda
 message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
 its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel).
 
+With `time_stepping` `"fixed"` (TR-BDF2) the steps are one per output interval and nothing controls their error.
+When the steps' embedded error estimates add up to more than 2.5 % of the run's temperature range at the outputs,
+`W-TIME-STEP` says that some outputs, most likely the first ones after a change, are off by more than 2.5 % of the
+range, and advises `"adaptive"` (the default), which lands on every output time; `fixed_step_error_share` in the
+summary is that sum over the range. The sum is an indicator, not a bound: it can warn where every output is within
+2.5 %, and the end of a run can be right while its first outputs are not. Adaptive runs are not judged (their steps
+are the error control), nor backward Euler (it has no embedded estimate), nor a run whose range is zero.
+
 The kind solves laminar flow only. Above a Reynolds number of 2300 it returns the result with `W-LAMINAR-LIMIT`
 (either flow model). 2300 is the pipe's number; flow between plates usually turns turbulent at a higher one, so the
 warning errs on the early side for a channel. A fluid that is not one straight channel (a block, a step) gets no
@@ -163,6 +171,7 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | TC2 the same, as first registered | every judged step ≤ 1e-9 of its largest term | **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding) |
 | TC2 the review's channel with 1 W/m² (net terms about 1e-8 of the gross) | still warns | met |
 | TC2 water at rest at one temperature | nothing judged, `null`, no warning | met |
+| TC8 K9's slab in one fixed step to 10 s (own); the review's plate in fixed steps of 100 s (post hoc); the K1 channel in fixed steps (own) | the fixed runs warn `W-TIME-STEP`; the same documents with adaptive steps do not, and the slab is within 2.5 % of the 20 K step of the series at 10 s | met: the slab's sum 132 % of its range, 12.3 % off the series, adaptive 2.6e-5; the plate's sum 114 %, 23.97 K for 21.44 K at 100 s; the K1 channel's sum 26 %, its worst output 11.8 % of the range off the adaptive run |
 | TC7 the review's hot plate with outputs 0 and 20 s against 0, 0.5, 1, 2, 5, 10, 20 s (post hoc); a fixed run with an output at every step (own) | the peaks over the steps agree to 1 % of the rise and lie above the outputs' largest; with every step an output, the extremes are those of the outputs bit for bit | met: the plastic blocks 392.585 and 392.673 K at 1 ms (392.586 and 392.672 K), the outputs 301.4 and 304.8 K; bit for bit |
 | TC6 the review's hot plate with 1 W/m² into the floor (post hoc); the engine's coarse front with ±1 W/m² and ±1e6 W/m³ (own) | the side a flux cannot explain is judged as without it, to 1e-3; an inward flux excuses the side above, an outward the side below | met: 4.277595 and 4.277596 K below, warned (silent before); the front's sides as registered |
 | TC4 the review's hot plate (copper at 400 K under water at 300 K, outputs 0 and 0.1 s), accepted or not; a heat capacity typed in kJ with P1 (registered after the review, with its change) | the engine's `W-TEMPERATURE-EXCURSION` and `W-HEAT-CAPACITY-RANGE` in `warnings` with the kind's own; accepted, in `acknowledged_warnings` only | met; before, `warnings` held the kind's notes only |

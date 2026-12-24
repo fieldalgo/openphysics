@@ -401,6 +401,15 @@ class TransientConjugateRunResult:
         return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
                 "reynolds_number": float(fluid["mass_density"]) * speed * diameter / float(fluid["dynamic_viscosity"])}
 
+    def time_error(self):
+        """A fixed TR-BDF2 run's summed embedded error estimate over its temperature range at the outputs, or None
+        (adaptive steps are the error control; backward Euler has no estimate; a range of 0)."""
+        h = self.heat
+        if self.prepared.heat_kwargs["time_stepping"] != "fixed" or h.step_error_estimate is None:
+            return None
+        span = float(np.ptp(np.asarray(h.temperature)))
+        return float(np.sum(h.step_error_estimate)) / span if span > 0 else None
+
     def run_scale(self) -> float:
         """The run's one scale of the inlet warnings: the largest of the steps' source, storage and enthalpy outflow,
         and of the walls' heat by boundary name at the output times (as the steady kind's largest_heat_rate: the
@@ -544,6 +553,14 @@ class TransientConjugateRunResult:
                                     f"{duct['hydraulic_diameter']:.4g} m), above {flow2d.LAMINAR_LIMIT:g}, where the real "
                                     "flow is usually turbulent: the laminar flow solved here and the heat it carries may "
                                     "not be the real ones (a turbulent flow mixes faster and cools the walls more)"))
+        from .time_step_error import ERROR_LIMIT
+        share = self.time_error()
+        if share is not None and share > ERROR_LIMIT:
+            notes.append(Diagnostic("W-TIME-STEP", f"{path}.time_stepping",
+                                    f"the fixed steps' error estimates add up to {100 * share:.3g} % of the temperature "
+                                    f"range: some outputs, most likely the first ones after a change, are off by more "
+                                    f"than {100 * ERROR_LIMIT:g} % of the range. Use time_stepping \"adaptive\" (the "
+                                    "default), which controls the error and lands on every output time"))
         balance = self.energy_balance()
         over = [v for v in (balance["run"], balance["largest_step"]) if v is not None and v > steady.ENERGY_BALANCE_LIMIT]
         if over:
@@ -693,6 +710,7 @@ class TransientConjugateRunResult:
                        "minimum": vo(e[2], "temperature"), "minimum_time": vo(e[3], "time")}
                    for r, e in h.temperature_extremes_by_region.items()},
                "temperature_excursion": vo(float(h.temperature_excursion), "temperature"),
+               "fixed_step_error_share": self.time_error(),
                "initial_prescribed_mismatch": vo(float(h.initial_prescribed_mismatch), "temperature"),
                "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                   for t, v in flows.items() if t != INTERFACE},

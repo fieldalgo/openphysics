@@ -54,6 +54,7 @@ A callable is read by its positional signature, which must be unambiguous: the f
 | `exterior_enthalpy_outflow_rate_per_depth` | the net enthalpy `int rho_c T u . n` leaving through the exterior edges per step, W/m, the heat that leaves with the flow: the steady engine's `exterior_enthalpy_outflow_per_depth` by the same quadrature, averaged over the step with the weights of the step balance (TR-BDF2's three stages; the end of a backward Euler step) |
 | `temperature_extremes_by_region` | {region name: (largest K, its time s, smallest K, its time s)} over the end state of every accepted step and the outputs, at the dofs of the region's cells (a dof two regions share counts to both) |
 | `excursion_above_data`, `excursion_below_data` | the two sides of `temperature_excursion`, K |
+| `step_error_estimate` | each accepted TR-BDF2 step's embedded error estimate, its largest over the free dofs, K, fixed steps too; `None` for backward Euler |
 | `balance_gross_scale_per_depth` | the larger of each step's gross enthalpy through the exterior (`int rho_c \|T u . n\|`) and its stored heat at absolute temperature over the step, W/m: the scale at which the net balance terms are rounded |
 | `reaction_heat_rate_at_output` | (Nt, n) the heat each prescribed dof puts in, W/m, averaged over the step that ends at each output time; zero at the first time and at the free dofs |
 | `balance_closure_per_depth` | storage − (generated + reaction − prescribed − convective − advective) per step, W/m: the solve's residual |
