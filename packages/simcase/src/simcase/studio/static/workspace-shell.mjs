@@ -38,7 +38,8 @@ export const STRINGS=Object.freeze({
   plies_only:'Plies only: a shell result has no mid-surface strain.',frame_note:'Shell forces and moments per width are in each facet\'s frame (e1, e2).',
   estimate:'Solving {triangles} triangles takes {time} (estimated from runs on one machine).',too_many:'{triangles} triangles: Studio solves at most {max}.',
   add_ply:'Add ply',remove_ply:'Remove ply',move_up:'Move up',move_down:'Move down',add_force:'Add point force',remove_force:'Remove',
-  free:'free',deflection:'Deflection w',displacement:'Displacement',rotation_field:'Rotation',curvature:'Curvature',strain:'Mid-surface strain',
+  free:'free',held_value:'value',held_values_note:'A ticked component is held at zero. Give it a value to move the side by that much, such as -0.2 mm or 5 deg.',
+  held_displacement:'Held displacement',held_rotation:'Held rotation',deflection:'Deflection w',displacement:'Displacement',rotation_field:'Rotation',curvature:'Curvature',strain:'Mid-surface strain',
   membrane_force_per_width:'Membrane force per width',moment_per_width:'Moment per width',shear_force_per_width:'Shear force per width',
   transverse_shear_strain:'Transverse shear strain',applied_force:'Applied force',reaction_force:'Reaction force',
   stale:'The document has changed since Run {n}. This result is of the values before the change.',
@@ -62,7 +63,8 @@ export const STRINGS=Object.freeze({
   plies_only:'플라이만: 셸 결과에는 중앙면 변형률이 없습니다.',frame_note:'셸의 폭당 힘과 모멘트는 각 면의 좌표계(e1, e2) 성분입니다.',
   estimate:'삼각형 {triangles}개를 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',too_many:'삼각형 {triangles}개: Studio는 최대 {max}개를 풉니다.',
   add_ply:'플라이 추가',remove_ply:'플라이 삭제',move_up:'위로',move_down:'아래로',add_force:'집중력 추가',remove_force:'삭제',
-  free:'자유',deflection:'처짐 w',displacement:'변위',rotation_field:'회전',curvature:'곡률',strain:'중앙면 변형률',
+  free:'자유',held_value:'값',held_values_note:'표시한 성분은 0으로 고정합니다. 값을 주면 그 변을 그만큼 움직입니다. 예: -0.2 mm, 5 deg.',
+  held_displacement:'고정한 변의 변위',held_rotation:'고정한 변의 회전',deflection:'처짐 w',displacement:'변위',rotation_field:'회전',curvature:'곡률',strain:'중앙면 변형률',
   membrane_force_per_width:'폭당 막력',moment_per_width:'폭당 모멘트',shear_force_per_width:'폭당 전단력',
   transverse_shear_strain:'횡전단 변형률',applied_force:'가한 힘',reaction_force:'반력',
   stale:'Run {n} 뒤에 문서가 바뀌었습니다. 이 결과는 바뀌기 전 값의 것입니다.',
@@ -89,8 +91,8 @@ export function entryOf(doc){
  if(!isObject(e)||!TYPES.includes(e.type))fail(`Plates and shells runs ${TYPES.join(' and ')}; this entry's type is ${JSON.stringify(e?.type)}.`);
  const newer=LAMINATE_KEYS.find(k=>k in e)??(isObject(doc.study)&&doc.study.type==='ply_discount'?'ply_discount':null);
  if(newer)fail(`Studio does not show named laminates or ply failure yet: this document uses ${JSON.stringify(newer)}. Run it with simcase; the file is unchanged.`);
- const valued=isObject(e.held)?Object.keys(e.held).find(side=>isObject(e.held[side])):undefined;
- if(valued!==undefined)fail(`Studio does not show values on held sides yet: held.${valued} of this document has them. Run it with simcase; the file is unchanged.`);
+ for(const [side,held] of Object.entries(isObject(e.held)?e.held:{}))for(const [c,v] of Object.entries(isObject(held)?held:{}))
+  if(typeof v!=='string')fail(`Studio shows a held value as a number with its unit, such as "0.1 mm": held.${side}.${c} of this document is ${JSON.stringify(v)}. Run it with simcase; the file is unchanged.`);
  return {name,e,path:`physics.${name}`};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
@@ -99,6 +101,7 @@ export const layered=doc=>Array.isArray(entryOf(doc).e.layers);
 
 export const UNITS=Object.freeze({
  length:{m:1,cm:1e-2,mm:1e-3,um:1e-6},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},pressure:{Pa:1,kPa:1e3,MPa:1e6},
+ held_displacement:{m:1,mm:1e-3,um:1e-6,nm:1e-9,pm:1e-12,in:0.0254,mil:2.54e-5},held_rotation:{rad:1,deg:Math.PI/180,mrad:1e-3,urad:1e-6},
  force:{N:1,mN:1e-3,kN:1e3},angle:{deg:Math.PI/180,rad:1},temperature_change:{K:1},
  temperature_gradient:{'K/m':1,'K/mm':1e3},expansion:{'1/K':1,'ppm/K':1e-6}});
 /** each quantity key of a physics entry: its unit kind and sign rule */
@@ -273,8 +276,13 @@ export function setMembraneSupport(doc,side,value){
  (e.membrane_supports??={})[side]=value;
  e.membrane_supports=Object.fromEntries(SIDES.filter(s=>s in e.membrane_supports).map(s=>[s,e.membrane_supports[s]]));return out;
 }
-/** A shell side's held components: ['clamped'] or distinct components of ux..rz; [] frees the side. */
-export function setHeld(doc,side,list){
+const heldKind=c=>c.startsWith('r')?'held_rotation':'held_displacement';
+/** The components a shell side holds, and the texts of their values ({} for a side held at zero by a list). */
+export const heldOf=(doc,side)=>{const held=entryOf(doc).e.held?.[side]??[];
+ return Array.isArray(held)?{components:held,values:{}}:{components:Object.keys(held),values:held};};
+/** A shell side's held components: ['clamped'] or distinct components of ux..rz; [] frees the side. `values`: {component:
+ * text} of those moved to a value; with one, the side is written with values and the others get a zero with its unit. */
+export function setHeld(doc,side,list,values={}){
  const out=copy(doc),{e}=entryOf(out);sideOf(side);
  if(e.type!==SHELL)fail('A plate takes supports per side.');
  const v=(list||[]).map(String);
@@ -282,8 +290,18 @@ export function setHeld(doc,side,list){
  if(v.includes('clamped')&&v.length>1)fail('A side is clamped or holds components, not both.');
  if(!v.includes('clamped')){const bad=v.find(c=>!COMPONENTS.includes(c));if(bad)fail(`${bad} is not a component (${COMPONENTS.join(', ')}).`);}
  if(new Set(v).size!==v.length)fail('Each held component once.');
- const ordered=v.includes('clamped')?['clamped']:COMPONENTS.filter(c=>v.includes(c));
- (e.held??={})[side]=ordered;
+ const ordered=v.includes('clamped')?['clamped']:COMPONENTS.filter(c=>v.includes(c)),before=heldOf(doc,side).values;
+ const given=Object.entries(values).filter(([,t])=>String(t??'').trim()!=='');
+ const stray=given.find(([c])=>!ordered.includes(c));
+ if(stray)fail(ordered[0]==='clamped'?`A clamped side has no values: hold its components one by one to give ${stray[0]} a value.`:`Tick ${stray[0]} on the side ${side} to hold it at ${stray[1]}, or remove the value.`);
+ const zero=c=>heldKind(c)==='held_rotation'?'0 deg':'0 mm';
+ const text=(c,t)=>{                                       // without a unit 0.5 could mean metres or millimetres: only 0 is clear
+  if(t===before[c])return t;
+  const m=QNUM.exec(String(t));
+  if(m&&m[2]===undefined){if(Number(m[1])===0)return zero(c);fail(`Write the unit of ${c} of the side ${side} with its value, such as ${c.startsWith('r')?'5 deg':'0.1 mm'}.`);}
+  return quantity(t,heldKind(c),`${c} of the side ${side}`).text;};
+ const texts=Object.fromEntries(given.map(([c,t])=>[c,text(c,t)]));
+ (e.held??={})[side]=given.length?Object.fromEntries(ordered.map(c=>[c,texts[c]??zero(c)])):ordered;
  e.held=Object.fromEntries(SIDES.filter(s=>s in e.held).map(s=>[s,e.held[s]]));return out;
 }
 /** A shell's traction [x, y, z] (pressures); null removes it. */
@@ -349,6 +367,7 @@ export function switchUnits(doc,kind,unit){
  else if(kind==='pressure'){at(e,'gauge_pressure');at(e,'traction');}
  else if(kind==='force'){for(const p of e.point_forces??[])at(p,'force');}
  else if(kind==='angle'){for(const l of e.layers??[])at(l,'rotation');}
+ else if(kind==='held_displacement'||kind==='held_rotation'){for(const held of Object.values(e.held??{}))if(isObject(held))for(const c of Object.keys(held))if(heldKind(c)===kind)at(held,c);}
  else if(kind==='temperature_gradient')at(e,'temperature_gradient');
  else if(kind==='temperature_change')at(e,'temperature_change');
  else if(kind==='expansion'){for(const m of Object.values(out.materials||{})){if(m.orthotropic)at(m.orthotropic,'linear_expansion_coefficient');else at(m,'linear_expansion_coefficient');}}
@@ -375,7 +394,7 @@ export function treeRows(doc,refused=null){
  if(e.type===PLATE){
   rows.push(['supports',W.supports,SIDES.map(s=>`${s} ${e.supports?.[s]??W.free}`).join(', ')+mark(`${path}.supports`)]);
   if(Array.isArray(e.layers))rows.push(['membrane',W.membrane_supports,SIDES.map(s=>`${s} ${e.membrane_supports?.[s]??W.free}`).join(', ')+mark(`${path}.membrane_supports`)]);
- }else rows.push(['held',W.held,SIDES.map(s=>`${s} ${(e.held?.[s]||[W.free]).join('/')}`).join(', ')+mark(`${path}.held`)]);
+ }else rows.push(['held',W.held,SIDES.map(s=>{const {components,values}=heldOf(doc,s);return `${s} ${components.map(c=>c in values?`${c} = ${values[c]}`:c).join('/')||W.free}`;}).join(', ')+mark(`${path}.held`)]);
  const loads=[];
  if(e.gauge_pressure)loads.push(`${W.gauge_pressure} ${e.gauge_pressure}`);
  if(e.traction)loads.push(`${W.traction} [${e.traction.join(', ')}]`);

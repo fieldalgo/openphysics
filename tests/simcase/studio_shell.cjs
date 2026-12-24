@@ -42,6 +42,7 @@ test('P1: each setter and its inverse give the document back byte for byte',()=>
  same(s1,d=>M.setSurface(d,'sphere','0.1 m'),d=>M.setSurface(d,'cylinder','0.1 m'),'surface');
  same(s1,d=>M.setMaterialAxis(d,['0','1','0']),d=>M.setMaterialAxis(d,['1','0.5','0']),'axis');
  same(s2,d=>M.setHeld(d,'top',['ux']),d=>M.setHeld(d,'top',[]),'held');
+ same(s2,d=>M.setHeld(d,'left',['uy','uz'],{uy:'0.1 mm'}),d=>M.setHeld(d,'left',['uy','uz'],{uy:'',uz:''}),'a held value');
  same(s2,d=>M.setTraction(d,['1 Pa','0 Pa','0 Pa']),d=>M.setTraction(d,['0 Pa','0 Pa','-90 Pa']),'traction');
  same(s2,d=>M.setLengthUnit(d,'mm'),d=>M.setLengthUnit(d,'m'),'length unit');
  // a unit switch and its inverse give the same SI values (the P4 solves are in test_studio_shell.py)
@@ -116,11 +117,24 @@ test('laminate documents: a named laminate, failure output or the ply-discount s
  assert.equal(M.entryOf(example('plate_angle_ply_clamped')).e.type,'mechanics.plate2d');
 });
 
-test('a shell whose held sides have values is refused by name, not shown as free',()=>{
- const doc=example('shell_scordelis_lo_roof'),e=Object.values(doc.physics)[0],side=Object.keys(e.held)[0];
- assert.equal(M.entryOf(doc).e.type,'mechanics.shell3d');
- e.held[side]={ux:'0.1 mm'};
- assert.throws(()=>M.entryOf(doc),new RegExp(`values on held sides yet: held.${side} of this document has them`));
+test('held sides with values: shown, edited, switched in unit, and never changed by an Apply that changes nothing',()=>{
+ const doc=example('shell_scordelis_lo_roof'),e=Object.values(doc.physics)[0];
+ e.held.left={ux:'-0.20 mm',uz:'0 in',ry:'5e0 mrad'};
+ const text=M.documentText(doc),held=d=>Object.values(d.physics)[0].held;
+ assert.deepEqual(M.heldOf(doc,'left'),{components:['ux','uz','ry'],values:e.held.left});
+ assert.deepEqual(M.heldOf(doc,'top'),{components:[],values:{}});
+ assert.match(M.treeRows(doc).find(r=>r[0]==='held')[2],/left ux = -0\.20 mm\/uz = 0 in\/ry = 5e0 mrad, right ux\/ry\/rz/);
+ const again=M.SIDES.reduce((d,s)=>{const h=M.heldOf(d,s);return M.setHeld(d,s,h.components,h.values);},doc);
+ assert.equal(M.documentText(again),text);
+ assert.deepEqual(held(M.setHeld(doc,'left',['ux','uy','rx'],{ux:'1 mm'})).left,{ux:'1 mm',uy:'0 mm',rx:'0 deg'});
+ assert.deepEqual(held(M.setHeld(doc,'left',['ux','uy'],{})).left,['ux','uy']);
+ assert.deepEqual(held(M.setHeld(doc,'left',['ux','ry'],{ux:'0',ry:'0.0'})).left,{ux:'0 mm',ry:'0 deg'});
+ assert.deepEqual(held(M.switchUnits(M.switchUnits(doc,'held_displacement','um'),'held_rotation','rad')).left,{ux:'-200 um',uz:'0 um',ry:'0.005 rad'});
+ for(const [f,re] of [[()=>M.setHeld(doc,'left',['ux'],{uy:'1 mm'}),/Tick uy on the side left/],[()=>M.setHeld(doc,'left',['clamped'],{ux:'1 mm'}),/clamped side has no values/],
+  [()=>M.setHeld(doc,'left',['ux'],{ux:'0.5'}),/Write the unit of ux of the side left with its value, such as 0.1 mm/],
+  [()=>M.setHeld(doc,'left',['ux'],{ux:'1 cm'}),/cm is not a unit of ux of the side left/],[()=>M.setHeld(doc,'left',['ry'],{ry:'1 mm'}),/mm is not a unit of ry/]])assert.throws(f,re);
+ assert.equal(M.documentText(doc),text);
+ e.held.left={ux:{value:1,unit:'mm'}};assert.throws(()=>M.entryOf(doc),/held\.left\.ux of this document is/);
 });
 
 test('the record helpers: fields, components and the A1 facet are the record\'s own',()=>{
