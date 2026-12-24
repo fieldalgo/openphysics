@@ -86,8 +86,9 @@ Modes above the band still follow the base, as a spring does. The run also warns
 displacement or stress by more than an estimated 4 %, for example when the body is shaken along its axis and its axial mode is not among
 the modes. That bar moved and strained almost not at all, without a word, before this check (2026-12-24). The estimate adds
 their static response to the modes found, amplified as a mode at the highest frequency found would be; the result
-itself stays without it. The absence of the warning does not show convergence near the supports, where stress and
-acceleration converge slowly: repeat with more modes.
+itself stays without it. The absence of the warning does not show convergence near the supports or in a light part of the body, where stress and
+acceleration converge slowly. For an acceleration ask modes up to 1.5 times the last breakpoint; for the stress of a light part repeat with more
+modes ([measurements](../galerkin/random_vibration3d.md#limitations)).
 
 Loads, a design spectrum and `response_nodes` are refused by name.
 

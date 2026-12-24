@@ -88,7 +88,19 @@ The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shak
 
 - One uniform translational base input in one direction. Rotational, multi-axis correlated and multi-point inputs are not modelled.
 - Damping acts on the relative motion. Mass-proportional damping of the absolute motion, and nonproportional damping, are not modelled.
-- Only the retained modes respond. No residual-mass or static correction is applied; `missing_mode_change` estimates what it would change, with the static response amplified as a mode at the highest frequency found would be. Absolute acceleration and stress near the supports converge slowly with `mode_count`, so check the effective-mass sum.
+- Only the retained modes respond. No residual-mass or static correction is applied; `missing_mode_change` estimates what it would change, with the static response amplified as a mode at the highest frequency found would be. Absolute acceleration and stress near the supports converge slowly with `mode_count`; the effective-mass sum does not show it.
+- **What it misses in a part of the body.** `missing_mode_change` looks at the largest displacement and stress of the whole body. 1080 random small bodies
+  with a light or slender part were solved with all the modes of their mesh and with fewer (2026-12-24, linear tetrahedra). Among the runs
+  it does not flag (at most 4 %, with the highest mode above the band):
+
+  | Modes up to | runs | an acceleration off by more than 10 % | the largest stress of a part off by more than 10 % |
+  |---|---|---|---|
+  | the end of the band | 970 | 56, up to 40 %, most near the supports | 12, up to 32 % |
+  | 1.5 times it | 993 | 1, 11 % | 16, up to 80 % |
+  | 2 times it | 1005 | 0, none above 5 % | 13, up to 38 % |
+
+  The largest stress of the whole body was off by at most 12 %. **For an acceleration ask modes up to 1.5 times the end of the band.** For the stress in a
+  light part compare two mode counts there; such a part counts here when its stress is at least 5 % of the largest.
 - With the consistent mass, the nodes next to the supports keep an absolute acceleration $-(M_{ff}^{-1}M_{fc}r_c)$ at high frequency, even with every mode. This P1 artifact shrinks under mesh refinement. For the same reason, Miles' acceleration form $\sqrt{\pi f_nQW/2}$ is not used as a check of a finite element node.
 - Stress PSDs are given per component. A von Mises RMS is not a linear response and is not given. Peak factors, zero-crossing rates and fatigue are not provided.
 - The model is linear, small-strain elasticity about an unstressed configuration. Gaussian statistics are assumed only when you interpret RMS values as standard deviations.
