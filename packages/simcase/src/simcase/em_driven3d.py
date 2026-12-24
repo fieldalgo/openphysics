@@ -233,7 +233,7 @@ def solver_call(doc, mesh, built):
     permittivity = next(iter(values.values())) if len(set(values.values())) == 1 else values
     kwargs = {"frequency": float(p["frequency"]), "relative_permittivity": permittivity,
               "port_faces": [tags[n] for n in ports], "absorbing_faces": [tags[n] for n in absorbing] or None,
-              "element_order": int(p.get("element_order", 1))}
+              "element_order": int(p.get("element_order", 1)), "higher_modes": True}
     return mesh, kwargs, tags
 
 

@@ -120,7 +120,8 @@ class ScatteringMatrix3DResult(ResultSurface):
     higher_mode_error: (P, P), an estimate of what port q adds to the error of S by absorbing its higher modes with the TE10
     constant, for unit incidence at port d: sum over the modes of cutoff wavenumber up to 5.5 pi / a of
     |gamma - beta| / (2 beta) times the mode's power norm over that of TE10. A port far from every discontinuity has 0 but
-    for the mesh; above about 0.03 move the port away.
+    for the mesh; above about 0.03 move the port away. With ``higher_modes=True``, which absorbs those modes by their own
+    constants, the sum is over the ones left out, up to 8 pi / a.
     """
 
     scattering_parameter: np.ndarray
@@ -250,19 +251,21 @@ def _mode_vector(space, port):
     return out
 
 
-#: the higher modes that ``higher_mode_error`` counts: cutoff wavenumber up to this many pi / a
+#: the higher modes that ``higher_mode_error`` counts, or that the ports absorb: cutoff wavenumber up to this many pi / a
 _HIGHER_MODE_CUTOFF = 5.5
+#: and with ``higher_modes=True`` those that ``higher_mode_error`` still counts, up to this many
+_REMAINING_MODE_CUTOFF = 8.0
 
 
-def _higher_modes(port, k0):
-    """``(TE or TM, m, n, gamma)`` of the port's modes above TE10 up to ``_HIGHER_MODE_CUTOFF``: n x curl E = -i gamma E_t for
-    the outgoing mode, gamma = beta_mn (TE) or k0^2 / beta_mn (TM), Im beta_mn > 0 below cutoff."""
-    limit = _HIGHER_MODE_CUTOFF * np.pi / port.a
+def _higher_modes(port, k0, above=0.0, limit=_HIGHER_MODE_CUTOFF):
+    """``(TE or TM, m, n, gamma)`` of the port's modes other than TE10 of cutoff wavenumber above ``above`` and up to ``limit``
+    in pi / a: n x curl E = -i gamma E_t for the outgoing mode, gamma = beta_mn (TE) or k0^2 / beta_mn (TM), Im beta_mn > 0
+    below cutoff."""
     out = []
-    for m in range(int(_HIGHER_MODE_CUTOFF) + 1):
-        for n in range(int(_HIGHER_MODE_CUTOFF * port.b / port.a) + 1):
+    for m in range(int(limit) + 1):
+        for n in range(int(limit * port.b / port.a) + 1):
             cutoff = np.pi * np.hypot(m / port.a, n / port.b)
-            if (m, n) in ((0, 0), (1, 0)) or cutoff > limit:
+            if (m, n) in ((0, 0), (1, 0)) or not above < cutoff * port.a / np.pi <= limit:
                 continue
             beta = np.sqrt(k0 ** 2 - cutoff ** 2 + 0j)
             out.append(("TE", m, n, beta))
@@ -291,6 +294,25 @@ def _higher_mode_vectors(space, port, order, modes):
         local += np.einsum("fq,fqe->fe", weight * q * across, values[..., port.axis_short])
         out[:, k] = np.bincount(ids.ravel(), local.ravel(), size) / norm
     return out
+
+
+class _HigherModeFactor:
+    """The factored system with the ports' higher modes absorbed by their own constants: A - i sum (gamma - beta) l l^T, a
+    low-rank change that needs the factor of A and one solve for each mode, no new factorization."""
+
+    def __init__(self, lu, space, geometry, betas, k0, order, free):
+        vectors, change = [], []
+        for port, beta in zip(geometry, betas):
+            higher = _higher_modes(port, k0)
+            vectors.append(_higher_mode_vectors(space, port, order, higher)[free])
+            change.extend(-1j * (gamma - beta) for _kind, _m, _n, gamma in higher)
+        self.lu, self.vectors = lu, np.hstack(vectors)
+        self.solved = lu.solve(self.vectors.astype(complex))
+        self.small = np.diag(1.0 / np.array(change)) + self.vectors.T @ self.solved
+
+    def solve(self, load):
+        x = self.lu.solve(load)
+        return x - self.solved @ np.linalg.solve(self.small, self.vectors.T @ x)
 
 
 def _face_keys(faces, n):
@@ -446,11 +468,16 @@ def _solver(solver, relative_tolerance, order):
 
 
 def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order, solver="direct",
-           relative_tolerance=1e-10, pml=None):
+           relative_tolerance=1e-10, pml=None, higher_modes=False):
     order = _element_order(element_order)
     tolerance = _solver(solver, relative_tolerance, order)
     if pml is not None and solver == "gmres":
         raise ValueError("pml is not offered with solver='gmres' (its preconditioner is built without the layer); "
+                         "use solver='direct'")
+    if not isinstance(higher_modes, (bool, np.bool_)):
+        raise TypeError("higher_modes must be a bool")
+    if higher_modes and solver == "gmres":
+        raise ValueError("higher_modes is not offered with solver='gmres' (each mode would be one more solve); "
                          "use solver='direct'")
     k0, eps, ports, absorbing, geometry, betas = _validate(mesh, frequency, relative_permittivity, port_faces,
                                                            absorbing_faces)
@@ -467,6 +494,8 @@ def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, 
                                                layer)
         else:
             space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer)
+    if higher_modes:
+        lu = _HigherModeFactor(lu, _EdgeSpace3D(mesh) if order == 1 else space, geometry, betas, k0, order, free)
     return order, space, ports, geometry, betas, modes, free, lu
 
 
@@ -484,7 +513,7 @@ def _solve_port(num_dofs, geometry, betas, modes, free, lu, d):
 
 def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittivity, port_faces, driven_port,
                                           absorbing_faces=None, element_order=1, solver="direct",
-                                          relative_tolerance=1e-10, pml=None):
+                                          relative_tolerance=1e-10, pml=None, higher_modes=False):
     """Electric field driven by the TE10 mode of unit amplitude incident at ``driven_port`` (exp(-i omega t)).
 
     frequency (Hz, > 0, inside every port's single-mode band); relative_permittivity: a real or complex
@@ -497,11 +526,13 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
     ||b - A x|| <= relative_tolerance ||b||, refused otherwise. pml: an optional ``PMLBox`` (the class of
     ``galerkin.acoustics3d``): a Cartesian perfectly matched layer whose tetrahedra must be vacuum and whose outer
     faces are perfect conductors; ports and absorbing faces must lie in its inner box; solver="direct" only.
+    higher_modes: False (the default) absorbs every mode at a port with the constant of TE10, so that a port must be far from
+    every discontinuity; True absorbs each mode of cutoff wavenumber up to 5.5 pi / a with its own; solver="direct" only.
     Returns a TimeHarmonicElectricField3DResult.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
-                                                                   solver, relative_tolerance, pml)
+                                                                   solver, relative_tolerance, pml, higher_modes)
     if not isinstance(driven_port, str):
         raise TypeError("driven_port must be an exterior face tag (a str)")
     if driven_port not in ports:
@@ -519,7 +550,7 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
 
 
 def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None,
-                         element_order=1, solver="direct", relative_tolerance=1e-10, pml=None):
+                         element_order=1, solver="direct", relative_tolerance=1e-10, pml=None, higher_modes=False):
     """The (P, P) scattering matrix of the ports, one factorization (or, with solver="gmres", one GMRES solve per
     drive) driven from each port in turn.
 
@@ -529,14 +560,15 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
-                                                                   solver, relative_tolerance, pml)
+                                                                   solver, relative_tolerance, pml, higher_modes)
     size = space if order == 1 else space.num_dofs
     solved = [_solve_port(size, geometry, betas, modes, free, lu, d) for d in range(len(ports))]
     matrix = np.column_stack([s for _x, s in solved])
     edges, k0 = (_EdgeSpace3D(mesh) if order == 1 else space), 2.0 * np.pi * float(frequency) / _C0
     error = np.zeros((len(ports), len(ports)))
     for q, (port, beta) in enumerate(zip(geometry, betas)):
-        higher = _higher_modes(port, k0)
+        higher = (_higher_modes(port, k0, _HIGHER_MODE_CUTOFF, _REMAINING_MODE_CUTOFF) if higher_modes else
+                  _higher_modes(port, k0))
         vectors = _higher_mode_vectors(edges, port, order, higher)
         weight = np.array([abs(gamma - beta) / (2.0 * beta) for _kind, _m, _n, gamma in higher])
         for d, (x, _s) in enumerate(solved):
