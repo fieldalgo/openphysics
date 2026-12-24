@@ -86,6 +86,7 @@ missing). A material that gives `youngs_modulus` or `poisson_ratio` is a solid a
 | `physics.<name>.specific_acoustic_impedance` | pressure | `{boundary: Z > 0}`, Z = p / v_n; Z = ρc absorbs a wave leaving along the normal |
 | `physics.<name>.frequency` | pressure | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once; or [one-third octave bands](acoustic_bands.md) |
 | `physics.<name>.mode_count` | modes | required: 1 to 100, fewer than the free nodes |
+| `physics.<name>.accept` | both | `{"W-WAVELENGTH-MESH": "reason"}`: acknowledges the warning of [cells too large for the waves](../galerkin/wave_cells.md) |
 | `mesh.element_size` | both | required |
 
 Every exterior face without a condition is rigid (v_n = 0). Values are real and constant per boundary

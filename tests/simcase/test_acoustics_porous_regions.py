@@ -638,7 +638,8 @@ def test_accept_on_absorption_and_on_a_porous_region_acknowledges_their_warnings
     late = {d.code: d.path for d in plain.doc.diagnostics if d.severity == "warning"}
     assert {"W-ABSORPTION-PLANE-WAVE", "W-POROUS-MESH"} <= set(late)
     accepted = edited(tree, {f"{SOUND}.absorption.accept": {"W-ABSORPTION-PLANE-WAVE": "above the cut-on on purpose"},
-                             f"{P3}.accept": {"W-POROUS-MESH": "a coarse check of the route"}})
+                             f"{P3}.accept": {"W-POROUS-MESH": "a coarse check of the route"},
+                             f"{SOUND}.accept": {"W-WAVELENGTH-MESH": "the gas beside it is as coarse"}})
     result = solve(accepted)
     reasons = {d.code: d.acknowledged for d in result.doc.diagnostics if d.severity == "warning"}
     assert reasons["W-ABSORPTION-PLANE-WAVE"] == "above the cut-on on purpose"

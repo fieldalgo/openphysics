@@ -23,7 +23,7 @@ from porous_reference import MM, Foam, corner_block, extruded, layered_box, laye
 from thermoviscous_meshes import grid_mesh  # noqa: E402
 from thermoviscous_reference import Air  # noqa: E402
 import galerkin.acoustics3d  # noqa: E402
-from galerkin.acoustics3d import NarrowDuct, PMLBox, solve_acoustic_pressure_3d  # noqa: E402
+from galerkin.acoustics3d import AcousticCellsWarning, NarrowDuct, PMLBox, solve_acoustic_pressure_3d  # noqa: E402
 from galerkin.mesh import Mesh  # noqa: E402
 from galerkin.mesh3d import Mesh3D, box_mesh  # noqa: E402
 from galerkin.perforated_plates import (PerforatedPlate, PerforatedPlateWarning,  # noqa: E402
@@ -830,6 +830,7 @@ def test_g13_warnings():
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             solve(mesh, {tag: layer}, **drive)
+        caught = [w for w in caught if not issubclass(w.category, AcousticCellsWarning)]      # the 5 m box has cells of three wavelengths
         assert all(issubclass(w.category, PerforatedPlateWarning) and w.filename == __file__ for w in caught)
         return [str(w.message) for w in caught]
 
