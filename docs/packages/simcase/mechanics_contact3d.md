@@ -171,7 +171,9 @@ and 22 Newton iterations; the 49 of the third step is near the engine's limit of
 The summary adds `bodies` (the regions of each body), `force_imbalance` (the sum of applied, reaction and contact
 forces) and, per pair, the slave and master, the slave and master bodies, the rigid triangle count,
 `contact_force`, `contact_area` (galerkin's: the paired area where p_h > 0), `maximum_contact_pressure`,
-`multiplier_nodes` and `active_nodes`; then `active_set_iterations` and `complementarity_residual` (N m).
+`multiplier_nodes` and `active_nodes`; then `active_set_iterations` and `complementarity_residual` (N m). `rounding` has
+`checked` false, and the printed report says so: the contact solves do not estimate the
+[rounding of slender bodies](../galerkin/contact3d.md#limits).
 
 The example: 1,305 nodes, 6,144 tetrahedra, 7 active nodes after 3 active-set iterations, 1.8 s (one thread); the
 quarter's contact force 9.478 N, the bodies balanced to 4 × 10⁻¹⁴ N.

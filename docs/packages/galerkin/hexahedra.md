@@ -319,6 +319,14 @@ time. This is a record, not an acceptance criterion.
   at 0.4999. 27-node cells are exact there: use them on warped meshes.
 - 8-node frequencies of flat warped cells are too high: 7.9 % for a plate 20 times as long as thick with 16 × 16 × 8 cells on a
   quarter, against 0.02 % for 27-node cells with the same unknowns.
+- The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender
+  bodies](elasticity3d.md#rounding-in-slender-bodies)): bars 3000 times as long as thick keep the ratio to beam theory
+  they have at 1000 within 5e-5 (Poisson ratio 0). Double precision ends at a length that depends on the cells, the supports,
+  the unit, the processor and the Poisson ratio. In one sample of random lengths with six OpenBLAS kernels ([a second one](elasticity3d.md#rounding-in-slender-bodies)
+  has shorter ones) the shortest bar of 27-node cells refused was 4187 times as long as thick at a Poisson ratio of 0 to 0.45 and 2787 at 0.49; of 8-node cells, 8878 at 0, 7474
+  at 0.3, 5966 at 0.45 and 3995 at 0.49. For 27-node cells at 0.49 the criterion that nothing up to 3000 is refused is
+  **registered, not met**, and beyond these lengths so is the criterion that metres and millimetres are decided alike.
+  Accepted answers were up to 6.6e-5 off.
 - **Frequencies of very slender or thin bodies are refused**, however well they are supported: "structural eigenpair residual
   exceeds 1e-6". Bars 100 times as long as thick were solved and bars of 200 refused; plates of 100 were solved and plates of 300
   refused. The residual is measured against forces that are much smaller than the stiffness there, so rounding alone fails it.
