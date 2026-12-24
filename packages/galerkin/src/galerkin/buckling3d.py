@@ -27,6 +27,7 @@ from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
+from ._stress_level import stress_level
 from .core.checks import positive_integer
 from .core.eigen import arpack_rng
 from .core.solve import spd_options
@@ -147,6 +148,22 @@ class NoPositive(ValueError):
     """No positive theta among the largest |theta| searched: the words of the refusal and the depth."""
 
 
+def _stress_limit(mesh, sigma, youngs_modulus, poisson_ratio):
+    """(load factor at which the prestress reaches Young's modulus, the words for the region where most of it does).
+
+    The prestress is measured by ``stress_level`` of its largest principal stress over the modulus of the element."""
+    linear = mesh if isinstance(mesh, Mesh3D) else mesh.linear_mesh
+    young = _elasticity3d.elastic_moduli(linear, youngs_modulus, poisson_ratio)[0]
+    volumes = _elasticity3d.element_geometry(linear)[1][:, None] * (RULE14[1] if sigma.shape[1] > 1 else np.ones(1))
+    ratio = np.max(np.abs(np.linalg.eigvalsh(sigma)), axis=2) / np.broadcast_to(young, len(sigma))[:, None]
+    level = stress_level(ratio, volumes)
+    where, names = "", linear.region_names
+    if names is not None and len(names) > 1:
+        share = np.bincount(np.asarray(linear.regions), np.sum(np.where(ratio >= level, ratio * volumes, 0.0), axis=1), len(names))
+        where = f" in region {names[int(np.argmax(share))]!r}"
+    return 1 / level, where
+
+
 def _definite(matrix):
     """The LU of a sparse symmetric matrix with diagonal pivots if it is positive definite, else None (Sylvester: the
     pivots have the signs of the eigenvalues; for a definite matrix the factorization needs no pivoting)."""
@@ -250,8 +267,8 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     ``solve_thermoelasticity_3d``. The prestress is solved with ``prestress_displacement`` (default:
     ``prescribed_displacement``); the buckling problem with the zero values of ``prescribed_displacement``.
     A load factor multiplies every given load. Only positive load factors are returned (a negative one is
-    a positive one of the reversed load). A solid whose lowest factor would take the largest principal prestress beyond
-    ``youngs_modulus`` does not buckle: linear elasticity ends long before. Refused: that, a zero prestress (before any
+    a positive one of the reversed load). Beyond the load at which the prestress reaches ``youngs_modulus`` linear buckling
+    has no meaning, so a solid whose lowest factor is larger is refused (``_stress_level.stress_level`` measures it). Refused: that, a zero prestress (before any
     eigensolve), and fewer positive load factors than ``mode_count`` (theta = 1/lambda within ``ZERO_THETA`` of the
     largest |theta| counts as zero).
     """
@@ -283,19 +300,16 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
     # Tension on a held face leaves compression beside it, so the discrete pencil often has positive factors at stresses of
     # many times Young's modulus. They follow the mesh, not the solid.
-    young = _elasticity3d.elastic_moduli(mesh if isinstance(mesh, Mesh3D) else mesh.linear_mesh, youngs_modulus,
-                                         poisson_ratio)[0]
-    limit = float(1 / np.max(np.max(np.abs(np.linalg.eigvalsh(sigma)), axis=(1, 2)) / young))
+    limit, where = _stress_limit(mesh, sigma, youngs_modulus, poisson_ratio)
     try:
         theta, vectors = largest_theta(-ksigma, stiffness, count, limit)
     except NoPositive:
-        raise ValueError(f"no positive load factor: the prestress does not compress any mode before its largest principal "
-                         f"stress reaches Young's modulus, at {limit:.4g} times the loads") from None
+        raise ValueError(f"no positive load factor up to {limit:.3g}, the load at which the prestress{where} reaches Young's "
+                         "modulus: linear buckling has no meaning beyond it, and a larger factor of the discrete equations is "
+                         "not returned") from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off
     # leaves them as tiny theta of either sign, so theta within 1e-10 of the largest |theta| counts as zero.
     positive = int(np.sum(theta > ZERO_THETA * np.max(np.abs(theta))))
-    if positive == 0:
-        raise ValueError("no positive load factor: the prestress does not compress any mode")
     if positive < count:
         raise ValueError(f"only {positive} positive load factor(s) found, fewer than mode_count = {count}")
     theta, vectors = theta[:count], vectors[:, :count]

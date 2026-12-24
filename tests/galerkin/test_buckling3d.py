@@ -134,7 +134,7 @@ def test_a_zero_load_is_refused_before_the_eigensolve(monkeypatch):
 def test_tension_has_no_positive_load_factor():
     mesh = column(False)
     pinned, pre = supports(mesh)
-    with pytest.raises(ValueError, match="no positive load factor: the prestress does not compress any mode"):
+    with pytest.raises(ValueError, match="no positive load factor up to "):
         solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned,
                                  prestress_displacement=pre,
                                  traction={k: tuple(-x for x in v) for k, v in TRACTION.items()})
@@ -186,7 +186,7 @@ def test_tension_on_a_large_pencil_is_refused_by_the_words_not_by_arpack():
     mesh = column(True, n=2, cells=20)     # P2, about 3000 free components: the ARPACK path
     pinned, pre = supports(mesh)
     assert 3 * mesh.num_nodes - len(pinned) > 96
-    with pytest.raises(ValueError, match="^no positive load factor: the prestress does not compress any mode"):
+    with pytest.raises(ValueError, match="^no positive load factor up to "):
         solve_linear_buckling_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=pinned,
                                  prestress_displacement=pre,
                                  traction={k: tuple(-x for x in v) for k, v in TRACTION.items()})
