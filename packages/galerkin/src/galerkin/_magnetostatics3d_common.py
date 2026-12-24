@@ -16,7 +16,9 @@ import scipy.sparse as sp
 from scipy.constants import mu_0
 from scipy.sparse.csgraph import breadth_first_order, connected_components, depth_first_order
 
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .core.checks import real_array
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.spaces import TET_LOCAL_EDGES, EdgeSpace3D, edge_ids
 from .core.tets import tet_gradients
 from .mesh3d import Mesh3D
@@ -317,3 +319,30 @@ def line_search(a, step, *, slope, current, relative, count, energy, free_residu
         fraction *= 0.5
     raise ValueError(f"the line search found no decrease of the energy or the free residual after "
                      f"{halvings} halvings at Newton iteration {count}")
+
+
+# -- the factor of the cotree block --------------------------------------------------------------
+
+#: The cotree block is factored in a nested-dissection order when the mesh has at least this many layers of edges and
+#: this many couplings in a section (``core.dissection.cross_section``): the limits of transient_eddy_current3d, whose
+#: step matrices have the same pattern.
+DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
+
+
+def elimination_order(matrix, points):
+    """The nested-dissection order of the cotree block's unknowns at the edge midpoints ``points``; None on a small,
+    thin or slender mesh, where making it takes longer than it saves. Only the pattern of ``matrix`` is read."""
+    layers, couplings = cross_section(matrix, points)
+    if layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS:
+        return nested_dissection(matrix, points)
+    return None
+
+
+def cotree_factor(factor, matrix, order):
+    """``factor`` (SciPy's ``splu``) of the symmetric positive definite cotree block in ``order``; without one, and
+    when that factor fails its checks, in SuperLU's minimum-degree order without pivoting."""
+    if order is not None:
+        lu = dissected_factor(factor, matrix, None, order=order, accepted=_pivots_accepted)
+        if lu is not None:
+            return lu
+    return factor(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})

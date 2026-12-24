@@ -1520,6 +1520,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
+- **Item** ([Factorization order](../packages/galerkin/magnetostatics_3d.md#factorization-order)): The results of the larger meshes changed by rounding: by at most 3.5e-11 of the largest value in the tests, and their derivatives by at most 2.4e-12 of the largest input-scaled one, except for a permeability ratio of 1e6 on the T1 toroid. There the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. That block is ill-conditioned, so neither factor reaches 1e-10. Against an iteratively refined solution (residuals in extended precision):
+  - **Cause:** "That block is ill-conditioned, so neither factor reaches 1e-10"
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7"
 
 ### [maxwell3d.md](../packages/galerkin/maxwell3d.md)
 
