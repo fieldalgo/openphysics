@@ -1173,9 +1173,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-THERMAL-RUNAWAY of the steady Joule documents (no steady state at the voltage or current): 281 and 185 until then.
     # W-REGION-COVERED, I-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than, or as large as, its domain): 312, 214
     # and 39 until then.
-    assert len(codes) == 315
+    # W-PLATE-THICK of mechanics.plate2d (a plate too thick for the length between its held sides): 315 and 215 until then.
+    assert len(codes) == 316
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 215
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 216
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 41
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3210,7 +3211,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
     # initial_stress of galerkin.electrostatic_actuation3d: 794 and 1070 until then.
     assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
-    assert len(units._ENTRIES) == 916 and len(names) == 1221
+    # The stress at the corners of a hexahedron (corner_stress of simcase's hexahedra) is a role word, "corner", with its
+    # nine components: 1221 until then.
+    assert units.quantity("corner_stress").unit == "Pa" and "document" not in units.quantity("corner_stress").places
+    assert len(units._ENTRIES) == 916 and len(names) == 1231
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3341,7 +3345,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative",
-                                        "curve", "unbiased", "region", "interface", "interface_positive",
+                                        "curve", "unbiased", "corner", "region", "interface", "interface_positive",
                                         "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
