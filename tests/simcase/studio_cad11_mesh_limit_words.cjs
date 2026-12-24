@@ -24,8 +24,8 @@ test('twice the tolerance past the target size is not named',()=>{
 
 test('the size sets the count: a larger size, no number; a count that stopped is at least',()=>{
  const t=say({estimate:1049226,tetrahedra:1049226,volume_tetrahedra:1049226,whole:false,h_mm:0.97,curve_tolerance_mm:0.1});
- assert.equal(t.en,'The mesh would exceed the element limit (at least 1,049,226 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.');
- assert.equal(t.ko,'메시가 요소 한도를 넘습니다(사면체가 적어도 1,049,226개, 한도 600,000개; 한도를 넘으면 더 세지 않습니다). 크기나 바디·면의 메시 크기를 키우세요.');
+ assert.equal(t.en,'The mesh would exceed the element limit (at least 1,049,226 tetrahedra counted, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.');
+ assert.equal(t.ko,'메시가 요소 한도를 넘습니다(사면체를 적어도 1,049,226개로 셈, 한도 600,000개; 한도를 넘으면 더 세지 않습니다). 크기나 바디·면의 메시 크기를 키우세요.');
  assert.doesNotMatch(t.en+t.ko,/허용오차|tolerance/);
 });
 
@@ -39,7 +39,7 @@ test('a flat thin plate: the thin walls set the count, so neither "a larger size
  // the server's refusal for a flat 600 x 600 x 1 mm plate at h 3 mm (graded_share 0.007): a larger size does lower it
  const p={estimate:688276,tetrahedra:688276,volume_tetrahedra:84000,whole:false,h_mm:3,curve_tolerance_mm:0.1,graded_share:0.007};
  const t=say(p);
- assert.equal(t.en,'The mesh would exceed the element limit (at least 688,276 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.');
+ assert.equal(t.en,'The mesh would exceed the element limit (at least 688,276 tetrahedra counted, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.');
  assert.doesNotMatch(t.en+t.ko,/changes little|tolerance|허용오차|거의 바뀌지/);
  // just under the line reads the same; at it, the curved surfaces' words
  assert.equal(K.TOLERANCE_SHARE,0.2);
