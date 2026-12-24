@@ -90,15 +90,17 @@ conductances `D = diag(sigma S_k)`, the discrete problem (`exp(+i omega t)`) is
 Eliminating `A` gives the admittance `Y = D - i omega Q^T (K + i omega M)^-1 Q` and `E = Y^-1 I`,
 so the impedance is `Z = Y^-1`: complex symmetric (reciprocal) because `K` and `M` are. With a
 return conductor and only natural boundaries, `Y` has the constant field `E_k = c` in its null
-space (a constant shift of `A`); fixing the return conductor's `E` at 0 gives the loop
-impedances as the inverse of `Y` without its row and column. At 0 Hz `E_k = I_k / (sigma S_k)` and
+space (a constant shift of `A`), and the return conductor's `E` is 0. That constant is `R I / (i omega)`: it has no field, but at a low
+frequency it is so large that its rounding would hide the field. So one node of the return conductor is held at 0 in the solve, `B`, `J`, the
+loss, the energy and the impedance are taken from that solution, and the constant is added only to the returned `A` and `E`. `L'` is
+`Re(A_k^H K A_l)` there, not `Im Z / omega`. At 0 Hz `E_k = I_k / (sigma S_k)` and
 `A` solves the magnetostatic problem of uniform current (with one gauge node in the return
 conductor when there are no walls). Its sparse factor is made once per call and used for the impedance and for
 both parts of the field, with the same answers bit for bit as factoring each time; it is released before any
 frequency above 0 Hz is factored.
 
 The loss is integrated from the local field `E_k - i omega A` with the consistent P1 mass
-form, and the energy from `A^H K A`; both equal the impedance forms
+form, and the energy element by element from `|grad A|^2`, which a constant in `A` does not disturb; both equal the impedance forms
 `Re(I^H Z I)/2` and `I^H L I / 4` exactly in the discrete problem, which is checked.
 `B` and the element-mean `J` are post-processed per element.
 
@@ -208,6 +210,7 @@ and at 0 Hz):
 | Check | Criterion | Measured |
 |---|---|---|
 | loss `1/2 int |J|^2/sigma` vs `Re(I^H Z I)/2`; energy `1/4 int nu |grad A|^2` vs `I^H L I/4` | `<= 1e-10` | pass |
+| return conductor, 300 random two-conductor and 60 four-conductor problems, `omega mu sigma w^2` from 1e-9 to 1e6: energy, `L'`, `R'`, loss, `B`, `A`, `E` against a 300-bit solution of the same equations | `<= 1e-6` | `9.2e-10` |
 | reciprocity `max|Z - Z^T| / max|Z|` | `<= 1e-12` | pass |
 | eigenvalues of `R'` `>= -1e-12 max|Z|`, of `L'` `>= 0`; recovered currents | `<= 1e-12` | pass |
 | E4 0 Hz `R' = 1/(sigma S)` (polygon area `S`) | `<= 1e-12` | pass |

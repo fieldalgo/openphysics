@@ -142,6 +142,26 @@ def _frequencies(value, *, scalar):
 _SYMMETRIC_ORDER = 10_000
 
 
+def field_energy(problem, a):
+    """``1/2 int nu |grad a|^2`` per metre of real nodal values ``a`` (..., nodes), summed element by element.
+
+    A constant has no field, but ``a^T K a`` leaves its rounding: with a return conductor at a low frequency, a flux
+    wall at a large value or an applied field far from the origin the constant is much the largest part of ``a``.
+    So each element takes the differences to its first node, and no term is negative."""
+    nu = 1.0/(mu_0*problem.mu_r)
+    if problem.space is None:
+        p = problem.mesh.nodes[problem.t]
+        u, v = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+        rise = a[..., problem.t[:, 1:]] - a[..., problem.t[:, :1]]
+        along = rise[..., 0]*v[:, 1] - rise[..., 1]*u[:, 1]                       # 2 area d/dx, then - 2 area d/dy
+        across = rise[..., 0]*v[:, 0] - rise[..., 1]*u[:, 0]
+        return np.sum(nu/(8*problem.area)*(along**2 + across**2), axis=-1)
+    cells = problem.space.cells
+    rise = a[..., cells[:, 1:]] - a[..., cells[:, :1]]
+    slope = np.einsum("...ti,tqid->...tqd", rise, problem.basis_gradients[:, :, 1:])
+    return 0.5*np.einsum("t,tq,...tqd,...tqd->...", nu, problem.weights, slope, slope)
+
+
 class Problem:
     """The checked geometry, materials, conductors and assembled matrices of one setup."""
 
@@ -269,6 +289,12 @@ class Problem:
 
     # -- the solve, kernel convention exp(+i omega t) ----------------------------------
 
+    def _operator(self, omega):
+        operator = (self.stiffness + 1j * omega * self.mass)[self.free][:, self.free].tocsc()
+        if not np.all(np.isfinite(operator.data)):
+            raise ValueError("eddy-current operator exceeds floating-point range")
+        return operator
+
     def _dc_potential(self, e):
         """Nodal A for longitudinal fields ``e`` (n_c, m) at 0 Hz: ``K A = Q e`` with the gauge."""
         k = self.stiffness
@@ -276,8 +302,7 @@ class Problem:
         if len(self.fixed):
             keep = self.free
         else:   # natural boundary only: hold one node of the return conductor at 0 (the gauge)
-            gauge = self.t[self.labels == self.reference][0, 0]
-            keep = np.setdiff1d(np.arange(n), [gauge])
+            keep = np.setdiff1d(np.arange(n), [self._gauge_node()])
         rhs = self.load @ e
         out = np.zeros((n, e.shape[1]))
         # a 0 Hz solve factors this block up to three times (the impedance, then the real and imaginary
@@ -302,9 +327,13 @@ class Problem:
             return resistance + 0j, resistance, inductance, None
         free = self.free
         self._dc_factor.release()
-        operator = (self.stiffness + 1j * omega * self.mass)[free][:, free].tocsc()
-        if not np.all(np.isfinite(operator.data)):
-            raise ValueError("eddy-current operator exceeds floating-point range")
+        operator = self._operator(omega)
+        if self.reference is not None:
+            field, inside = self._loops(omega, operator)
+            z = inside[s] - inside[self.reference]
+            inductance = field.real.T @ (self.stiffness @ field.real) + field.imag.T @ (self.stiffness @ field.imag)
+            inductance = (inductance + inductance.T)/2
+            return z.real + 1j*omega*inductance, z.real.copy(), inductance, None
         q = self.load[free]
         order = "MMD_AT_PLUS_A" if operator.shape[0] >= _SYMMETRIC_ORDER else "COLAMD"
         x = splu(operator, permc_spec=order).solve(np.ascontiguousarray(q.astype(complex)))
@@ -312,10 +341,35 @@ class Problem:
         z = np.linalg.inv(admittance[np.ix_(s, s)])
         return z, z.real.copy(), z.imag / omega, x
 
+    def _gauge_node(self):
+        """The node held at 0 where every exterior boundary is natural: one of the return conductor."""
+        return self.t[self.labels == self.reference][0, 0]
+
+    def _loops(self, omega, operator):
+        """Unit loop currents through the return conductor: (A' (nodes, n_s), e' (n_c, n_s)).
+
+        A constant c in A has no field and moves the ``e_k`` of every conductor by ``i omega c``. With e = 0 in the return conductor c is
+        its ``R I/(i omega)``, at a low frequency so large that the rounding of A hides the field. So A' is solved with 0 at one node, whose
+        equation holds once the currents sum to 0, and A = A' + c, e = e' + i omega c."""
+        keep = np.setdiff1d(np.arange(operator.shape[0]), [self._gauge_node()])
+        response = np.zeros(self.load.shape, dtype=complex)                                   # A' of a unit e' per conductor
+        response[keep] = splu(operator[keep][:, keep].tocsc()).solve(np.ascontiguousarray(self.load[keep].astype(complex)))
+        incidence = np.zeros((len(self.names), len(self.signals)))
+        incidence[self.signals, np.arange(len(self.signals))] = 1.0
+        incidence[self.reference] = -1.0
+        inside = np.linalg.solve(np.diag(self.conductance) - 1j*omega*(self.load.T @ response), incidence.astype(complex))
+        return response @ inside, inside
+
     def fields(self, omega, loop_current):
-        """Nodal A, conductor fields E and recovered currents for loop currents (exp(+i omega t))."""
+        """Nodal A, conductor fields E and recovered currents for loop currents (exp(+i omega t)). With a return conductor above 0 Hz
+        these are the A' and e' of ``_loops``, which give the same B, J, loss and energy; ``with_constant`` makes A and E of them."""
         s = self.signals
         n_c, n = len(self.names), self.stiffness.shape[0]
+        if omega > 0 and self.reference is not None:
+            self._dc_factor.release()
+            field, inside = self._loops(omega, self._operator(omega))
+            a, e = field @ loop_current, inside @ loop_current
+            return a, e, self.conductance*e - 1j*omega*(self.load.T @ a)
         z, _r, _l, unit = self.impedance(omega)
         e = np.zeros(n_c, dtype=complex)
         e[s] = z @ loop_current
@@ -331,6 +385,13 @@ class Problem:
             a[self.free] = unit @ e
         recovered = self.conductance * e - 1j * omega * (self.load.T @ a)
         return a, e, recovered
+
+    def with_constant(self, omega, a, e):
+        """The A and E of ``fields`` with 0 for E in the return conductor."""
+        if omega == 0 or self.reference is None:
+            return a, e
+        e, own = e - e[self.reference], e[self.reference]
+        return a + 1j*own/omega, e
 
     def post(self, omega, a, e):
         """Element B, element-mean J, time-averaged loss and magnetic energy (exp(+i omega t))."""
@@ -351,8 +412,7 @@ class Problem:
         squares = np.sum(local.real ** 2 + local.imag ** 2, axis=1)
         sums = local.sum(axis=1)
         loss = 0.5 * np.sum(self.sigma * self.area / 12 * (squares + sums.real ** 2 + sums.imag ** 2))
-        k = self.stiffness
-        energy = 0.25 * (a.real @ (k @ a.real) + a.imag @ (k @ a.imag))
+        energy = 0.5*(field_energy(self, a.real) + field_energy(self, a.imag))
         return b, j, float(loss), float(energy)
 
     def _p2_post(self, omega, a, e):
@@ -366,8 +426,7 @@ class Problem:
         values[metal] = e[self.labels[metal], None] - 1j*omega*(at[metal] @ phi.T)
         j = self.sigma*np.sum(w*values, axis=1)/self.measure
         loss = 0.5*np.sum(self.sigma*np.sum(w*(values.real**2 + values.imag**2), axis=1))
-        k = self.stiffness
-        energy = 0.25*(a.real @ (k @ a.real) + a.imag @ (k @ a.imag))
+        energy = 0.5*(field_energy(self, a.real) + field_energy(self, a.imag))
         return b, j, float(loss), float(energy)
 
 
@@ -495,6 +554,7 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
     else:
         a, e, recovered = _applied.solve_planar(problem, omega, loop, applied)
     b, j, loss, energy = problem.post(omega, a, e)
+    a, e = problem.with_constant(omega, a, e)
     frozen = lambda value: readonly_copy(to_public(value))   # noqa: E731
     return EddyCurrentResult(
         _snapshot(mesh), f, frozen(a[:len(mesh.nodes)]), frozen(b), frozen(j),
