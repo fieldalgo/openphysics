@@ -140,6 +140,7 @@ def _iterate(system, initial_velocity, krylov=None):
     for _ in range(_PICARD_STEPS):
         if r <= _TOLERANCE and initial_velocity is None:                     # only the velocity is left: Newton's part
             break
+        system.factors = ()                                                  # their memory is free for the assembly
         u_next, pressure, multiplier = solve(A + system.oseen(u), load, _forcing(r))
         update = np.max(np.abs(u_next - u))/max(np.max(np.abs(u_next)), np.finfo(float).tiny)
         u = u_next
@@ -154,6 +155,7 @@ def _iterate(system, initial_velocity, krylov=None):
             break
         if step == _NEWTON_STEPS:
             break
+        system.factors = ()
         C = system.oseen(u)
         jacobian = A + C + system.newton_part(u) if INJECT["newton_part"] else A + C
         rhs = load + C @ u if INJECT["newton_part"] else load
