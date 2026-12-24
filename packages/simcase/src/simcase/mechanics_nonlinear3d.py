@@ -1144,10 +1144,10 @@ def check_contact3d(document, mesh) -> None:
 
 def _contact_solve(doc, path, solve):
     """``solve()``, with what galerkin says about the contact patches in the document's diagnostics."""
-    from ._contact_checks import solve_contact
+    from ._contact_checks import CODES, solve_contact
     from .diagnostics import acknowledge, forget
     from physmat.units import Diagnostic
-    forget(doc, "W-CONTACT-MISSED", "W-CONTACT-COARSE")                 # of an earlier run of this document
+    forget(doc, *CODES)                                                 # of an earlier run of this document
     solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
     accepted = (doc.data["physics"][path.split(".", 1)[1]].get("accept")) or {}
     for note in notes:
@@ -1184,7 +1184,7 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
                             code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
     result = Contact3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
-                                {"mesh": t_mesh, "solve": t_solve}, built)
+                                {"mesh": t_mesh, "solve": t_solve}, built, elastic)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
             _refuse(nonfinite, path, "E-DOMAIN")
@@ -1231,7 +1231,7 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
                             code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
     result = FrictionalContact3DRunResult(doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes,
-                                          {"mesh": t_mesh, "solve": t_solve}, built, factors)
+                                          {"mesh": t_mesh, "solve": t_solve}, built, factors, steps[-1].bodies)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in result.arrays().values()):
             _refuse(nonfinite, path, "E-DOMAIN")
@@ -1567,10 +1567,11 @@ class Contact3DRunResult(_NonlinearResult):
     result_format = RESULT_FORMAT_CONTACT
     field_layout = FIELD_LAYOUT_CONTACT
 
-    def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built=None):
+    def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built=None, elastic=None):
         self._base(doc, mesh, _Mapped(mesh, solved, bodies), route, by_key, axes, timings, built, None)
         self.engine = solved
         self.bodies = bodies
+        self.elastic = elastic                      # galerkin's bodies of the last step
         self.pairs = pairs
         self.rigid = rigid
 
@@ -1604,6 +1605,7 @@ class Contact3DRunResult(_NonlinearResult):
         return out
 
     def summary(self) -> dict:
+        from ._contact_checks import elements_to_edge
         from . import results_common
         vo, ta = results_common.value_object, results_common.tagged_array
         arrays = self.arrays()
@@ -1632,7 +1634,9 @@ class Contact3DRunResult(_NonlinearResult):
             item.update({"contact_force": ta(np.asarray(c.contact_force, dtype=float), "contact_force"),
                          "contact_area": vo(float(c.contact_area), "contact_area"),
                          "maximum_contact_pressure": vo(float(pressure.max(initial=0.0)), "maximum_contact_pressure"),
-                         "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(len(c.active))})
+                         "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(len(c.active)),
+                         "elements_to_edge": None if self.elastic is None else elements_to_edge(
+                             self.elastic[pr.slave[0]], pr.slave[1], c)})
             pairs[pair] = item
         result["contact"] = pairs
         result["active_set_iterations"] = int(self.engine.iterations)
@@ -1649,11 +1653,13 @@ class FrictionalContact3DRunResult(Contact3DRunResult):
     result_format = RESULT_FORMAT_FRICTION
     field_layout = FIELD_LAYOUT_FRICTION
 
-    def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built, factors):
+    def __init__(self, doc, mesh, solved, bodies, pairs, rigid, route, by_key, axes, timings, built, factors,
+                 elastic=None):
         self.history = [_Mapped(mesh, step, bodies) for step in solved.steps]
         self._base(doc, mesh, self.history[-1], route, by_key, axes, timings, built, None)
         self.engine = solved
         self.bodies = bodies
+        self.elastic = elastic                      # galerkin's bodies of the last step
         self.pairs = pairs
         self.rigid = rigid
         self.factors = [float(f) for f in factors]
@@ -1702,6 +1708,7 @@ class FrictionalContact3DRunResult(Contact3DRunResult):
         return out
 
     def summary(self) -> dict:
+        from ._contact_checks import elements_to_edge
         from . import results_common
         vo, ta = results_common.value_object, results_common.tagged_array
         arrays = self.arrays()
@@ -1739,6 +1746,8 @@ class FrictionalContact3DRunResult(Contact3DRunResult):
                          "maximum_tangential_traction": vo(float(traction.max(initial=0.0)),
                                                            "maximum_contact_pressure"),
                          "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(np.count_nonzero(state > 0)),
+                         "elements_to_edge": None if self.elastic is None else elements_to_edge(
+                             self.elastic[pr.slave[0]], pr.slave[1], c),
                          "stick_nodes": int(np.count_nonzero(state == 1)),
                          "slip_nodes": int(np.count_nonzero(state == 2))})
             pairs[pair] = item
