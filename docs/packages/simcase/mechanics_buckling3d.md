@@ -103,6 +103,9 @@ integrated exactly for the quadratic prestress. The modes hold every ten-node do
 `mesh.quadratic_nodes`. The size bound is the ten-node factored bound, 76,000 unknowns, since the eigensolve
 factors. Absent or `1`, a document runs as before, to the bit.
 
+At order 1 the run reports `W-P1-LOCKING` when a mode's linear tetrahedra are too stiff: the body then buckles below the load computed,
+up to 3.9 times below in columns with one element through the thickness ([estimate and limits](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff)).
+
 ## Supports and run
 
 The supports, their refusals, the rigid-motion rule and the load checks (a load on a component a

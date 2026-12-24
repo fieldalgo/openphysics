@@ -12,7 +12,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
 
-from . import _elasticity3d
+from . import _elasticity3d, _structural_eigen
 from ._dynamic_stiffness import SYMMETRIC_ORDERING
 from ._public import ResultSurface, refuse_text
 from ._rigid_motion3d import RigidCoordinates
@@ -456,6 +456,10 @@ def solve_structural_transient_3d(
     steps = pace.steps()
     if steps is not None and steps < STEPS_PER_PERIOD:
         warnings.warn(FewStepsWarning(steps), stacklevel=2)
+    if not system.solid.quadratic:
+        most = int(np.argmax(outputs["strain_energy"]))
+        _structural_eigen.warn_locking(mesh, outputs["displacement"][most:most + 1], youngs_modulus, poisson_ratio, loads=True,
+                                       limit=_structural_eigen.RESPONSE_ERROR)          # its periods are too short as well
     for array in outputs.values():
         array.flags.writeable = False
     return StructuralTransient3DResult(sample_indices=indices,

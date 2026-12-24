@@ -303,6 +303,7 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     full = np.zeros((count, 3 * mesh.num_nodes))
     full[:, free] = vectors.T
     shapes = full.reshape(count, mesh.num_nodes, 3)
+    _structural_eigen.warn_locking(mesh, shapes, youngs_modulus, poisson_ratio)
     modal_displacement = shapes * coordinate[:, None, None]
     modal_stress = np.empty((count, mesh.num_tets, 3, 3))
     for i in range(count):

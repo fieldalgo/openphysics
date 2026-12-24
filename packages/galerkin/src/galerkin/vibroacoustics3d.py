@@ -31,7 +31,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import eigs, splu
 
-from . import _elasticity3d
+from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import bulk_stiffness as _p2_elastic_stiffness
 from ._tetra_materials import refuse_live_3d, region_property
@@ -390,6 +390,7 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
     displacement = np.zeros((count, n, 3), dtype=complex)
     acoustic_pressure = np.zeros((count, n), dtype=complex)
     relative = np.zeros(count)
+    energy, work = np.zeros((count, 2)), np.zeros(count)
 
     def balanced(omega, hz):
         """(system, left, right): the coupled matrix and the diagonals that scale its rows and unknowns to order one.
@@ -454,9 +455,21 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
         relative[j] = np.linalg.norm(residual) / denominator if denominator else 0.0
         if not np.isfinite(relative[j]) or relative[j] > 1e-8:
             raise ValueError(f"vibro-acoustic residual exceeds 1e-8 at {hz:g} Hz")
-        displacement[j].ravel()[u_free] = x[:u_free.size]
+        motion = x[:u_free.size]
+        spring = blocks["kss"] @ motion
+        energy[j] = motion.real @ spring.real, motion.imag @ spring.imag
+        work[j] = abs(motion @ ((1 - 1j*omega*beta)*spring - (omega**2 + 1j*omega*alpha)*(blocks["mss"] @ motion)))
+        displacement[j].ravel()[u_free] = motion
         acoustic_pressure[j, p_free] = x[u_free.size:]
         acoustic_pressure[j, p_known] = known
+    if quad is None:                              # the fluid's displacement is no strain: next to no stiffness there
+        solid_names = {linear.region_names[k] for k in np.unique(np.asarray(linear.regions)[solid])}
+        inside = {name: name in solid_names for name in linear.region_names}
+        young, poisson = (value if isinstance(value, Mapping) else dict.fromkeys(solid_names, value) for value in (youngs_modulus, poisson_ratio))
+        none = 1e-20*min(float(young[name]) for name in solid_names)
+        _structural_eigen.warn_response_locking(frequencies, *_structural_eigen.response_error(
+            linear, displacement, {name: young[name] if solid_ else none for name, solid_ in inside.items()},
+            {name: poisson[name] if solid_ else 0.0 for name, solid_ in inside.items()}, energy, work))
     for array in (frequencies, displacement, acoustic_pressure, relative):
         array.flags.writeable = False
     return Vibroacoustic3DResult(frequency=frequencies, displacement=displacement,

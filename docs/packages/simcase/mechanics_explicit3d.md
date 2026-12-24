@@ -229,6 +229,11 @@ The engine's own contact warnings reach the document at its paths:
   when a rigid surface moves farther in one step than the shortest edge of its faces and can pass nodes without a
   force.
 
+- **`W-P1-LOCKING`** at `mesh.element_size`, when the linear tetrahedra are too stiff: a bar with one element through its thickness bent about
+  a third of the true amount. Use at least 8 elements through a thickness that bends
+  ([when it is judged](../galerkin/explicit_dynamics3d.md#limits)). `explicit_sphere_indentation.json` accepts it: its force is about 6 %
+  above that of elements of half the size.
+
 Before the solve, with `j2_plasticity`, **`W-EXPLICIT-PLASTIC-SHOCK`**: a velocity step above the Hugoniot elastic
 limit's particle velocity. The engine has no artificial viscosity, so behind a plastic shock the ringing of the
 central difference is locked into `equivalent_plastic_strain`, and the energy balance does not show it (Limitations).
