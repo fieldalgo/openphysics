@@ -555,17 +555,22 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
   // each insulated face stays listed under the table, folded (batch 13: a part's hundreds of insulated rows came first)
   const held=rows.faces.filter(r=>r.condition),open=rows.faces.filter(r=>!r.condition);
   const sum=open.reduce((a,r)=>a+r.w,0);
-  const faceRows=[...held.map(r=>[faceCell(r.face),idText(r.condition),w(r.w)]),
+  // the walk of batch 13: a condition by its kind first, its id after it ("convection (bc8)"), not the id alone
+  const kindById=new Map(rows.conditions.map(c=>[c.condition,c.kind]));
+  const conditionCell=id=>{const found=((current.record.document??doc).conditions??[]).find(c=>c.id===id);
+   const k=kindById.get(id)??(found?kindOf(found):null);const [en,ko]=k?kindWords(k):[null,null];
+   return en?el('span',{},word(en,ko),' (',idText(id),')'):idText(id);};
+  const faceRows=[...held.map(r=>[faceCell(r.face),conditionCell(r.condition),w(r.w)]),
    ...(open.length?[[word(`${open.length} insulated face${open.length===1?'':'s'}`,`단열 면 ${open.length}개`),word('insulated','단열'),w(sum)]]:[])];
   const faceKeys=[...held.map(r=>({face:r.face})),...(open.length?[{insulated:String(open.length)}]:[])];
   const openList=open.length?el('details',{id:'cad-results-insulated'},el('summary',{},word(`The ${open.length} insulated face${open.length===1?'':'s'}`,`단열 면 ${open.length}개`)),
    el('ul',{},...open.map(r=>el('li',{dataset:{face:r.face}},faceCell(r.face),` · ${w(r.w)}`)))):null;
   box.append(
-   table(word('Faces: heat out of the solid','면: 입체 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],faceRows,faceKeys),
+   table(word('Faces: heat out of the model','면: 모델 밖으로 나가는 열'),[word('Face','면'),word('Condition','조건'),word('Heat rate','열유량')],faceRows,faceKeys),
    ...(openList?[openList]:[]),
    table(word('Conditions','조건'),[word('Condition','조건'),word('Kind','종류'),word('Value','값'),word('Heat rate','열유량')],
     rows.conditions.map(r=>{const [en,ko]=kindWords(r.kind);return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
-   table(word('Interfaces: heat from the first body to the second','경계면: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
+   table(word('Touching bodies: heat from the first body into the second','맞닿은 바디: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
     rows.interfaces.map(r=>[idText(r.bodies.join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
      r.flux_w_m2===null?'—':`${Number(r.flux_w_m2.toPrecision(6))} W/m²`])),
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
