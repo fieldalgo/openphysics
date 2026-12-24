@@ -3358,7 +3358,10 @@ Checks: `tests/simcase/test_studio_physics2d_richards.py` (with the export at ev
 `tests/simcase/test_studio_physics2d_export.py`, `tests/simcase/test_richards2d_exports.py`, the shell's node tests and `tools/studio_browser/physics2d_richards_browser.mjs` (the example, a soil edit, rain without gravity, the
 resolution check, at 1440 and 390 pixels wide). Not on the page: editing time tables, steady continuation options beyond
 what the document writes, the seepage nodes as marks on the map (the shell draws node marks for contact only), and the
-second solve's cost in the shared confirmation's own words (it is in the settings).
+second solve's cost in the shared confirmation's own words (it is in the settings), and the kind's atmospheric
+boundaries and water levels (`atmospheric_boundary`, `water_level_elevation`): the page refuses a document with
+either at the type row, before meshing (nothing solved, nothing recorded), in words that say these conditions run from
+the command line and Python and that the page does not show them yet.
 
 ## 3D frames
 

@@ -18,7 +18,9 @@ check's second solve included.
 - The history: the cumulative inflow per name and the stored water against time.
 - Fields are kept at evenly spaced instants (``steps.fields_at``) when all do not fit the shell's 8 MB record; rows,
   values and the balance at every instant. ``bound`` refuses before the solve only a mesh whose one instant does not
-  fit, and a resolution check whose refined mesh would exceed the page's triangle bound.
+  fit, and a resolution check whose refined mesh would exceed the page's triangle bound. ``read`` refuses, before
+  meshing and at the type row, a document with ``atmospheric_boundary`` or ``water_level_elevation`` (``NOT_SHOWN``):
+  those conditions run from the command line and Python; the page does not show them yet.
 - ``EXPORT``: the field export's table (``physics2d_export``): every array of the run at full precision, at every
   instant, as VTU or CSV.
 - ``check_extra``: the estimated triangles and time (the dated bound note of the page's registration), counting the
@@ -32,7 +34,7 @@ import math
 import numpy as np
 
 import simcase
-from simcase import Document
+from simcase import Document, DocumentError
 
 from .physics2d_runs import b64
 
@@ -64,9 +66,19 @@ CONDITION_WORDS = {"rainfall_rate": "rain", "inward_volumetric_flux": "inward fl
                    "prescribed_pressure_head": "prescribed head", "seepage_face": "seepage face",
                    "free_drainage": "free drainage"}
 REFUSED_ELSEWHERE = "; the document still runs in full from Python and the command line"
+#: the kind's conditions the page does not show yet: a document with either key in its physics entry is refused at
+#: the type row before meshing (nothing solved, nothing recorded); the page's words carry the same sentence (EN, KO)
+NOT_SHOWN_KEYS = ("atmospheric_boundary", "water_level_elevation")
+NOT_SHOWN = ("This document has an atmospheric boundary (atmospheric_boundary) or a water level "
+             "(water_level_elevation): these conditions run from the command line and Python (simcase.run); "
+             "Studio's 2D page does not show them yet.")
 
 
 def read(doc: dict) -> Document:
+    name, e = next(iter(doc["physics"].items()))
+    held = [k for k in NOT_SHOWN_KEYS if k in e]
+    if held:
+        raise DocumentError(NOT_SHOWN, path=f"physics.{name}.{held[0]}", code="E-CONTRACT")
     d = Document.from_dict(doc)
     d.validate()
     return d
