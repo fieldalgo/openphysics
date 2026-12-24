@@ -1083,8 +1083,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-LOW-MACH-HEAT-BALANCE of galerkin.low_mach_buoyant_flow (an energy balance above 1e-3 on a coarse mesh): 187
+    # W-LOW-MACH-HEAT-BALANCE of galerkin.low_mach_buoyant_flow (an energy balance above 1e-3 on a coarse mesh): 226
     # and 136 until then.
-    # and 100 until then.
     # W-LOW-MACH-GAS-DENSITY of the same (an ideal-gas density outside 0.01 to 100 kg/m^3): 227 and 137 until then.
     assert len(codes) == 242
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
@@ -2953,12 +2953,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "document" not in units.quantity(name).places and units.quantity(name).unit == unit, name
     assert units.quantity("modal_electric_potential").unit == "V"
     # galerkin.low_mach_buoyant_flow adds thermodynamic_pressure (Pa; api, result) and the role word fill, which names
-    # its fill state fill_absolute_pressure and fill_temperature (api): 798 and 1054 until then.
+    # its fill state fill_absolute_pressure and fill_temperature (api): 826 and 1084 until then.
     assert units.quantity("thermodynamic_pressure").unit == "Pa"
     assert units.quantity("thermodynamic_pressure").places == ("api", "result")
     for name, base in (("fill_absolute_pressure", "absolute_pressure"), ("fill_temperature", "temperature")):
         assert units.quantity(name).unit == units.quantity(base).unit and "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 846 and len(names) == 9999
+    assert len(units._ENTRIES) == 846 and len(names) == 846
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
