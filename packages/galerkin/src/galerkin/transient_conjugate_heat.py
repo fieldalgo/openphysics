@@ -54,7 +54,8 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      velocity_values as _velocity, from_flow_result as _from_flow_result,
                                      advected_regions as _advected_regions,
-                                     advected_regions_message as _advected_regions_message)
+                                     advected_regions_message as _advected_regions_message,
+                                     on_a_submesh as _on_a_submesh)
 from .conjugate_heat import AdvectedRegionsWarning
 
 __all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "LoadResolutionWarning", "TransientConjugateHeatResult",
@@ -232,7 +233,7 @@ class _System:
         self._sources = self._read_velocity(velocity)
         self.velocity_of_time = any(kind != "frozen" for _mask, kind, _data in self._sources)
         self.u_fixed = None if self.velocity_of_time else self._combine(self.start)
-        if not isinstance(velocity, Mapping):
+        if not isinstance(velocity, Mapping) and not _on_a_submesh(velocity, len(t)):
             moved = _advected_regions(mesh, self.u_fixed if self.u_fixed is not None else self._combine(self.start),
                                       self.rho_c > 0)
             if len(moved) > 1:
