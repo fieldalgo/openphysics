@@ -1551,6 +1551,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met**"
 
+### [mesh3d_format.md](../packages/galerkin/mesh3d_format.md)
+
+- **Item** ([Round surfaces in a mesh file](../packages/galerkin/mesh3d_format.md#round-surfaces-in-a-mesh-file)): Check: the estimate from the angles, true loss 0.5 to 13 % (15 meshes); Bound: within 25 %; Result: 14 of 15 within 19 %; **registered, not met** on the coarsest cone: 5.8 % for 11.2 %
+  - **Cause:** "Where neighbouring faces of a coarse mesh turn by more than 40° the estimate takes the bend for an edge"
+  - **Next action:** not documented
+  - **Impact:** Tetrahedral mesh format shared by the 3D solvers: not established: "the estimate from the angles, true loss 0.5 to 13 % (15 meshes)"
+
 ### [mhd.md](../packages/galerkin/mhd.md)
 
 - **Item** ([Validation](../packages/galerkin/mhd.md#validation)): Gate: F2; Case: Hartmann flow, Ha 10 and 100, spanwise field found or zero: largest error of the velocity over its maximum; Measured: **1.2e-3 to 1.6e-3, NOT MET** on the registered mesh; 1.8e-4 to 3.2e-4 refined once; Limit: 1e-3

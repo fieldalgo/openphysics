@@ -36,7 +36,8 @@ its node order; an inward one is reversed), ``boundary_nodes`` the nodes of
 each tag and the interfaces between regions. A tetrahedron with negative orientation (exact
 ``orient3d``) has its last two nodes swapped; one with zero volume is refused. A boundary face must be
 an exterior face of the tetrahedra. Nodes are kept in file order and none is dropped, so a file with
-nodes no element uses gives a mesh that ``meshine.check`` refuses for orphan nodes.
+nodes no element uses gives a mesh that ``meshine.check`` refuses for orphan nodes. The three readers warn
+(``galerkin.RoundSurfaceWarning``) when the flat faces cut off over 2 % of a region, if they stand for a round surface.
 
 Refused by name with ``ValueError``: other element types (``C3D10``, ``C3D8R``, ``CHEXA``, a 10-node
 ``CTETRA``, ...), ``*INCLUDE``, ``*PART``, ``*ASSEMBLY`` and ``*INSTANCE`` (export a flat input instead),
@@ -162,6 +163,7 @@ def _oriented(nodes, tets, where):
 def _mesh(nodes, tets, regions, names, tag_sets, where):
     """``TetMesh`` with each tag's faces (node triples, any winding) wound outward from their tetrahedron."""
     from meshine import TetMesh
+    from galerkin.round_surfaces import check_round_surfaces
     from meshine.mesh3d import interface_faces
     outward = _outward()
     exterior = _exterior(tets)
@@ -183,6 +185,7 @@ def _mesh(nodes, tets, regions, names, tag_sets, where):
     mesh = TetMesh(nodes=np.asarray(nodes, dtype=float).reshape(-1, 3), tetrahedra=tets,
                    regions=np.asarray(regions, dtype=np.int64), region_names=list(names), boundary_faces=faces)
     mesh.interfaces = interface_faces(mesh)
+    check_round_surfaces(mesh.nodes, mesh.tetrahedra, mesh.regions, mesh.region_names, where=where, stacklevel=4)
     return mesh
 
 
