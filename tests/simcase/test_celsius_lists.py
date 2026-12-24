@@ -397,11 +397,33 @@ def test_c1e_no_other_temperature_at_250_k_gives_no_warning_from_the_shared_rule
 
 @pytest.mark.parametrize("slot, kind, build, form", SLOTS, ids=IDS)
 def test_c1f_a_scalar_at_70_k_beside_a_list_element_at_300_k_warns_at_the_scalar(slot, kind, build, form):
-    numbers = {"axis": [50, 300], "range": [50, 300], "prescribed": [200, 300]}[form]
+    numbers = {"axis": [200, 300], "range": [200, 300], "prescribed": [200, 300]}[form]   # an axis wholly >= 150 K
     tree, _path, scalar = build(written(form, numbers), "70 K", "200 K", True)
-    assert refusals(tree) == []
+    refused = {c for c, _p in refusals(tree)}
+    # a kind that refuses a temperature outside its valid range may refuse the 70 K scalar beside [200, 300] K
+    assert refused <= ({"E-OUTSIDE-VALID"} if kind in REFUSE_OUTSIDE and form != "prescribed" else set())
     got = warnings(tree)
     assert [p for p, _m in got] == [scalar], got
+
+
+def test_c1i_a_cryogenic_document_beside_a_table_that_reaches_room_temperature_gives_none():
+    """An axis or valid range counts for the 250 K only when all its points are at or above 150 K: a copper-like
+    k(T) axis from 4 K to 300 K beside walls at 77 K and 20 K, and a joule.temperature2d document at 77 K throughout
+    with a valid range of 20 to 300 K, give no warning; a table of 250 to 500 K beside a 25 K wall still warns there."""
+    tree, _path, _scalar = k_steady3d(written("axis", [4, 20, 77, 150, 300]), "77 K", "20 K", True)
+    assert warnings(tree) == []
+    tree, _path, _scalar = joule_physics(written("range", [20, 300]), "77 K", "77 K", True)
+    assert warnings(tree) == []
+    tree, _path, scalar = k_steady3d(written("axis", [250, 300, 400, 500]), "25 K", "300 K", False)
+    got = warnings(tree)
+    assert [p for p, _m in got] == [scalar], got
+
+
+def test_c1_a_list_in_mk_gives_no_degc_suggestion():
+    tree, path, _scalar = k_steady3d(written("axis", CELSIUS["axis"], "mK"), "300 K", "300 K", False)
+    r = resolve_tree(copy.deepcopy(tree))
+    found = [d for d in r.diagnostics if d.code == CODE and d.path == path]
+    assert len(found) == 1 and not found[0].suggestions
 
 
 #: three tables that start below 150 K and reach room temperature, over the temperature range of the material named

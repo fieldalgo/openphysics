@@ -19,7 +19,8 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
   another one of the document is at least 250 K. A list of temperatures (a tagged array, a short
-  list or a ``valid`` range) counts element by element for the 250 K, and gives one warning at its
+  list or a ``valid`` range) counts for the 250 K (a prescribed list element by element, a table's
+  axis or ``valid`` range only when all its points are at or above 150 K), and gives one warning at its
   path, naming its elements below 150 K: a list of prescribed temperatures when any element is
   below 150 K, a table's temperature axis (``temperature`` of a k(T), sigma(T) or Seebeck table,
   and the ``valid.temperature`` ranges) only when every point is, so a cryogenic table that
@@ -493,7 +494,7 @@ def _celsius_as_kelvin(result) -> list[Diagnostic]:
              if c.value is not None and units.quantity(c.quantity).unit == "K"
              and units.quantity(c.quantity).kind == "absolute"]
     lists = list(getattr(result, "temperature_lists", {}).items())
-    elements = [c.value for _p, t in lists for _label, c in t.elements if c.value is not None]
+    elements = [v for _p, t in lists for v in _evidence(t)]
     if not any(v >= _ROOM_FROM for v in [c.value for _p, c in temps] + elements):
         return []
     owned = _kind_owned_celsius(result)
@@ -510,6 +511,16 @@ def _celsius_as_kelvin(result) -> list[Diagnostic]:
             continue
         out += _celsius_list(path, t)
     return out
+
+
+def _evidence(t) -> list:
+    """The values of a list that count for "another temperature of at least 250 K": each element of a prescribed
+    list; the points of a table axis or valid range only when all of them are at or above 150 K (a table that reaches
+    down to 4 K is no evidence that a 77 K value is a slip)."""
+    values = [c.value for _label, c in t.elements if c.value is not None]
+    if t.quantity in _PRESCRIBED_LISTS:
+        return values
+    return values if values and all(v >= _CELSIUS_BELOW for v in values) else []
 
 
 def _low(c) -> bool:
@@ -530,7 +541,8 @@ def _celsius_list(path: str, t) -> list[Diagnostic]:
         head = f"{len(low)} of the {len(t.elements)} values are below 150 K ({named})"
     return [Diagnostic("W-CELSIUS-AS-KELVIN", path, (
         f"{head}, while another temperature of this document is at least 250 K: a list in degC written in K? "
-        "If degC is meant, write the list in degC."), suggestions=_in_celsius(t))]
+        "If degC is meant, write the list in degC."),
+        suggestions=() if any(c.unit_text == "mK" for _label, c in low) else _in_celsius(t))]
 
 
 def _in_celsius(t) -> tuple[Suggestion, ...]:
