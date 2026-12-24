@@ -181,6 +181,12 @@ unit (W, J, m³: totals over the body, no "per depth").
 - Per time (Nt,): `stored_heat` (J); per region (Nt, R): `latent_heat`, `sensible_heat` (J) and `melted_volume` (m³).
 - `heat_flux(time_index)` computes the (T, 3) W/m² flux, −grad of each tetrahedron's own region Kirchhoff
   interpolant, at a stored time. It is not stored: per stored time it would be 144 MB at 1e6 nodes.
+- `temperature_bounds`, a read-only mapping: `lower` and `upper` (K, the range of the start, prescribed and ambient
+  temperatures), `lower_checked` and `upper_checked` (a side is checked only when no source or flux of that sign
+  adds or removes heat), `minimum` and `maximum` (K, over every time) with `minimum_at` and `maximum_at`
+  ((node, time index)), and `causes`, the known causes of an excursion that apply to the run (`"obtuse"`,
+  `"convection"`, `"consistent mass"`). An excursion on a checked side issues `PhaseChange3DBoundWarning`
+  ([bound warning](#bound-warning)).
 
 On every step storage = generated + reaction − prescribed − convective − radiative, summed over the nodes.
 
@@ -291,6 +297,30 @@ Each injected error must be caught by the gate named.
 **Causes.** (d): G1's registered order is below 1.5 with and without the injection, so it does not separate them.
 (i): the convection summands of E3 cover the rounding without the radiation ones.
 
+### Bound warning
+
+After a solve the engine compares every nodal temperature, stored or not, with the range of the start, prescribed
+and ambient temperatures (prescribed values as the solve sampled them, at the requested times). A side is checked only
+when no source or inward flux of that sign adds or removes heat. An excursion beyond 1e-9 of the run's temperature
+scale issues one `PhaseChange3DBoundWarning`; its text names the causes that apply to the run: obtuse dihedral angles
+(a positive off-diagonal stiffness entry), convection with h Δx/k > 1 (the consistent face mass) and
+`lumped_mass=False`. The result is unchanged; `temperature_bounds` holds the bounds, the checked sides, the extremes
+and the causes. The checks were registered before the code (a 40 × 8 × 8 mm water-like bar in 2 mm cells, melting
+at 273.15 K, unless stated).
+
+| Check | Case | Expected | Measured | Verdict |
+|---|---|---|---|---|
+| W1 | interior nodes moved by up to 0.3 of a cell, one-phase melting from a wall 20 K above melting, solid 1 mK below, Δt = 5 s | warning, lower side, obtuse named | 1.31 K below; obtuse | met |
+| W2 | the same bar on the plain `box_mesh` | no warning, no cause | 0 K beyond either bound | met |
+| W3 | insulated uniform body with a positive source, heated above every given temperature | upper side not checked, no warning | not checked, no warning | met |
+| W4 | the other 3D cases of the default and slow tiers (A, C, E, G, R, S at 8 and 16) | no warning | none, except S at n = 16: 1.5e-3 K above 273.1501 K, obtuse (7,269 positive entries) | **registered, not met** for S at 16; met elsewhere |
+| W5 | W1 with an inward flux of −100 W/m² on x1 | lower side not checked, no warning | not checked, no warning | met |
+| W6 | plain `box_mesh`, x0 at 293.15 K, convection h = 5000 W/(m² K) at 393.15 K on y1 (h Δx/k = 25.7) | warning, upper side, convection named | 22.7 K above the ambient; convection on 'y1' | met |
+| W7 | plain `box_mesh`, no latent heat, `lumped_mass=False`, a 20 K step at x0, steps of 0.5 s | warning, lower side, consistent mass named | 0.78 K below the start | met |
+
+**Causes.** W4 on S at 16: the mapped octant is not a Kuhn mesh; it has positive off-diagonal stiffness entries, and
+the warning reports the excursion as registered.
+
 ### T0 pre-flight
 
 Two steps of the H case (a paraffin-like PCM below z = 0.05 m and a steel-like inert solid above, x0 at 330 K,
@@ -358,7 +388,14 @@ The heavy tier: B at n_x = 256 (B1–B4), C2 at 64 (C2a–C2d), S at 32 and 64 (
   scheme is then not monotone: in an independent review a one-phase melting bar on meshloom meshes (238 to 1,935
   nodes) fell 0.2 to 0.6 K below its coldest given temperature, with the front within 0.4 %; on flat cells
   (aspect 10, inner nodes moved by 0.3 of a cell) 3.0 K below, the front 4.1 % off and up to 264 iterations per
-  step. Nothing warns about it; check the minimum and maximum temperatures against the given ones.
+  step. Such an excursion is reported by `PhaseChange3DBoundWarning` ([bound warning](#bound-warning)); the mapped
+  octant itself has positive entries and S at n = 16 rises 1.5e-3 K above its bound.
+- **Strong convection breaks the bounds on any mesh.** The convection face mass is consistent, h A/12 (1 + δ_ij),
+  with positive off-diagonal entries: where h Δx/k is well above 1 the surface overshoots. In an independent review
+  a bar on a plain `box_mesh` (h = 5000 W/(m² K), h Δx/k = 50) rose 36 K above the hottest given temperature on a
+  100 K range; W6 measures 22.7 K at h Δx/k = 25.7. The warning names it; refine at the face. Lumping the face mass
+  is a change of the engine, not made here. The consistent mass (`lumped_mass=False`) also undershoots after a step
+  change (W7: 0.78 K).
 - **The first half cell's heat is in the start.** A node at a prescribed temperature at t = 0 starts at that
   temperature's enthalpy, so the half cell next to a hot wall is already molten in `stored_heat[0]`, and the heat
   taken up, `stored_heat[-1] - stored_heat[0]` (and the injected heat), converges in first order only. In the same

@@ -530,6 +530,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "PairResolutionWarning": "as EdgeCrossingWarning",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
         "PerforatedPlateWarning": "the kinds give it their own codes, W-PERFORATED-PLATE-RANGE and -RIM",
+        "PhaseChange3DBoundWarning": "galerkin.phase_change3d: no document kind runs it yet",
         "PhaseFieldBandLockingWarning": "the kind gives it its own code, W-BAND-LOCKING",
         "PhaseFieldCrackClosureWarning": "the kind gives it its own code, W-CRACK-CLOSING",
         "PhaseFieldLoadStepWarning": "the kind gives it its own code, W-LOAD-STEP",
