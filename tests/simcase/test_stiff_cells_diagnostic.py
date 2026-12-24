@@ -70,12 +70,12 @@ def test_the_limit_is_stricter_near_incompressibility():
                             materials={"steel": {"youngs_modulus": "10 MPa", "poisson_ratio": nu}})
     [found] = locking(cube(0.49))
     assert "come out at least " in found.message
-    [found] = locking(cube(0.3))                          # its bulge at the rough base is 11 % too small, its height 1 %
+    [found] = locking(cube(0.3))                          # at most 3 % of the largest displacement off; its bulge at the rough base is 11 % too small
     assert "come out at least " not in found.message and "of the energy of the uneven part of the strain" in found.message
 
 
 @pytest.mark.parametrize("change, warned", [
-    (dict(cells=[10, 1]), True), (dict(cells=[40, 4]), True), (dict(cells=[80, 8]), False),
+    (dict(cells=[10, 1]), True), (dict(cells=[40, 4]), True), (dict(cells=[80, 8]), True), (dict(cells=[100, 10]), False),
     (dict(cells=[80, 8], nu=0.49, plane="strain"), True), (dict(cells=[20, 2], traction=("1 MPa", "0 MPa")), False)])
 def test_a_plane_bar(change, warned):
     found = locking(plate(**change))
@@ -229,6 +229,15 @@ def test_a_bending_hidden_in_a_pull_is_reported():
     # A pull alone is right, and so is a finer mesh.
     assert not locking(bar("20 MPa", "0 MPa", "0 MPa")) and not locking(plate([20, 2], traction=("60 MPa", "0 MPa")))
     assert not locking(plate([200, 20], traction=("60 MPa", "1 MPa")))
+
+
+def test_a_plate_pushed_in_its_plane_is_told_that_it_can_be_much_more_wrong():
+    """Held at both ends and pushed sideways on its top, a plate with a rib moves mostly out of its plane, 0.46 of the true amount, with next to
+    no energy: the ratio of the whole is 0.945."""
+    boxes = {"plate": (0, 26, 0, 21, 2, 3), "rib": (0, 26, 6, 8, 0, 2)}
+    [found] = locking(solid(boxes, {"plate.x0": "fixed", "plate.x1": "fixed"}, {"plate.z1": ["0 MPa", "0.1 MPa", "0 MPa"]}, "0.8 mm"))
+    assert "of the elastic energy of a body" in found.message and "can be much more wrong" in found.message
+    assert "Deflections come out" not in found.message
 
 
 def test_a_bent_orthotropic_bar_is_reported():

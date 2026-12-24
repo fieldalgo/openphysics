@@ -198,9 +198,9 @@ def test_the_warning_separates_the_errors_on_cases_it_was_not_tuned_on(case, acr
     static = solve(data)
     error = float(np.abs(static.displacement[:, 2]).max()) / deflection - 1
     print(f"{case}, {across} across: deflection {error:+.1%}")
-    # the solved stress judges (stress_recovery): about 10 % off is where it starts
-    assert len(warnings_of(static)) == 1 if error < -0.12 else len(warnings_of(static)) <= 1
-    assert (error < -0.05) if across <= 4 else (abs(error) < 0.12 and not warnings_of(static))
+    # the solved stress judges (stress_recovery): about 4 % off is where it starts since its limit is 0.96, about 10 % before 2026-12-24
+    assert len(warnings_of(static)) == 1 if error < -0.055 else len(warnings_of(static)) <= 1
+    assert (error < -0.05) if across <= 4 else abs(error) < 0.12
     if 3 * static.mesh.num_nodes > 60_000:
         return                                          # an eigenvalue solve of a minute; the mesh and verdict are the same
     modes = solve(document(MODES, 1 / across, dims, layers=layers, supports=supports))
