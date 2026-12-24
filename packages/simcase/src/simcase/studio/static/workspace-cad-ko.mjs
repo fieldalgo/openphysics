@@ -337,6 +337,7 @@ const labels = new Map(Object.entries({
   'The SolidCore worker could not return a valid body.': 'SolidCore CAD 작업기가 유효한 입체를 만들지 못했습니다.',
   'The installed CAD worker gives no points for curved edges.': '설치된 CAD 작업기가 휘어진 모서리의 점을 주지 않습니다.',
   'face_geometry is true or false.': 'face_geometry는 true 또는 false입니다.',
+  'h_list is 1 to 16 sizes in mm, for a mesh, in place of h_mm.': 'h_list는 메시에서 h_mm 대신 쓰는 1~16개의 크기(mm)입니다.',
   'A defeature survey names a body by its ID: 1 to 64 letters, digits, _, . or -.':
    '정리할 형상 찾기는 바디를 ID로 지정합니다: 1~64자의 영문자, 숫자, _, . 또는 -.',
 }));
