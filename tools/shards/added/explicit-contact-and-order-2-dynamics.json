@@ -4,13 +4,28 @@
    "tests/galerkin/test_explicit_contact_pairs.py": 0.6,
    "tests/galerkin/test_explicit_dynamics3d_bulk_viscosity.py": 44.6,
    "tests/galerkin/test_explicit_dynamics3d_pairs.py": 24.1,
-   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py": 211.5,
-   "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 633.6,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py": 174.6,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 674.5,
    "tests/galerkin/test_structural_harmonic3d_p2.py": 5.7,
    "tests/galerkin/test_structural_time_and_base_p2.py": 1.0,
-   "tests/simcase/test_element_order_2_dynamics3d.py": 27.0,
+   "tests/simcase/test_element_order_2_dynamics3d.py": 76.4,
    "tests/simcase/test_mechanics_explicit3d_contact_checks.py": 31.3,
    "tests/simcase/test_mechanics_modes3d_order_2.py": 6.5
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py::test_d1_two_identical_bars_exchange_their_velocities": 55.2,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py::test_d4_the_patch_test_with_unlike_meshes_as_a_stated_limit": 56.4,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py::test_d6_friction_between_deformable_blocks": 50.2,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py::test_d17_the_block_tips_over_the_edge_like_a_rigid_block[a]": 430.5,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py::test_d17_the_block_tips_over_the_edge_like_a_rigid_block[b]": 243.9,
+   "tests/simcase/test_element_order_2_dynamics3d.py::test_e1_the_example_is_converged_within_5_percent[transient_plate-sizes1]": 34.4
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py": 12.8,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 0.1,
+   "tests/simcase/test_element_order_2_dynamics3d.py": 42.0
   }
  }
 }
