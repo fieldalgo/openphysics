@@ -23,10 +23,10 @@ async function get(url){const reply=await fetch(url,{credentials:'same-origin'})
  if(!reply.ok){const e=new Error(answer.detail||`HTTP ${reply.status}`);e.body=answer;throw e;}return answer;}
 
 function say(text){$('status').textContent=text;}
-function showRefusal(e){
+function showRefusal(e,label='refused'){
  state.refusal=e;const box=$('refusal');
  if(!e){box.hidden=true;box.textContent='';return;}
- box.hidden=false;box.innerHTML=`<strong>${esc(M.words('refused'))}</strong> `+M.refusalLines(e).map(l=>`<span data-fit-refusal-line>${esc(l)}</span>`).join(' · ');
+ box.hidden=false;box.innerHTML=`<strong>${esc(M.words(label))}</strong> `+M.refusalLines(e).map(l=>`<span data-fit-refusal-line>${esc(l)}</span>`).join(' · ');
 }
 function applyWords(){
  document.documentElement.lang=M.language();
@@ -128,7 +128,9 @@ async function track(idOf){
   const record=await get(`/api/fit/runs/${encodeURIComponent(id)}/record`);
   M.checkRecord(record);
   if(state.running.owner!==state.docToken){say(M.words('fit_other_document',{status:M.statusWords(record.fit.status)}));return;}
-  showRefusal(null);                        // a refusal shown before (a busy server, say) no longer stands
+  // a refusal shown before (a busy server, say) no longer stands; a strict refusal of this finished fit is shown
+  const strict=M.strictRefusal(record);
+  strict?showRefusal(strict,'strict_refused'):showRefusal(null);
   state.records.push(record);if(state.records.length>M.MAX_RUNS)state.records.shift();
   state.viewed=state.records.length-1;
   say(M.words('fit_done',{n:state.records.length,status:M.statusWords(record.fit.status),runs:record.fit.evaluations,seconds:M.formatNumber(record.seconds).text}));

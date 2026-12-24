@@ -141,6 +141,8 @@ row per frequency and port pair: `frequency_hz, port_out, port_in, magnitude, ph
 every number written with `repr`, so reading it back gives the same floats.
 `simcase.em_driven3d.read_scattering_json` and `read_scattering_csv` read them.
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 **Field layout `em-driven3d-centroid-v1`:** with saved fields, `simcase.export.export_fields` writes a VTU
 of the tetrahedra with cell data `E_re_<port>` and `E_im_<port>` per driven port (V/m at centroids,
 exp(−iωt)). Its FieldData block holds the units and the conventions: the time convention, the element

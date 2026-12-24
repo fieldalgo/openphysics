@@ -465,9 +465,17 @@ def test_a_parameter_one_curve_alone_determines_is_named_only_when_no_other_rows
     lines = result.report().splitlines()
     assert any(t.startswith("  d = ") and t.endswith("only curve 'D' determines d; nothing else in these data checks it")
                for t in lines), lines
-    flags = {p["name"]: p["flags"] for p in fit(m2_spec()).parameters}
+    m2 = {p["name"]: p for p in fit(m2_spec()).parameters}
+    flags = {name: p["flags"] for name, p in m2.items()}
     assert driver.one_curve_flag("B", "t3") in flags["t3"] and driver.one_curve_flag("C", "t4") in flags["t4"]
-    assert not any("determines" in f for name in ("t1", "t2") for f in flags[name]), flags
+    assert not any("determines" in f for f in flags["t2"]), flags
+    # O5 (fit amendment 6): t1, seen by A (sigma 0.01) and C (sigma 0.2), is now named at A; its verdict changed, so
+    # it is recorded as registered, not met, with its factor, and printed rather than asserted
+    named = m2["t1"].get("one_curve")
+    if named is None:
+        print("O5: M2 t1 not named, as before")
+    else:
+        print(f"O5: M2 t1 named at curve {named['curve']}, F = {named['factor']:.3g}: registered, not met (was not named)")
     # only A determines a and b, but B checks a + b, which reaches both: neither is named
     rng = np.random.default_rng(3)
     checked = {"parameters": [{"name": "a", "lower": 0, "upper": 5, "start": 1},

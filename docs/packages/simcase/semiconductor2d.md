@@ -23,6 +23,8 @@ diode.summary()["contacts"]["anode"]["below_rounding"]
 diode.save("out/diode")                       # summary.json, fields.npz and iv.csv
 ```
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 Shipped examples:
 - [`semiconductor_pn_diode.json`](../../../examples/simcase/semiconductor_pn_diode.json): an abrupt silicon pn
   diode, 2 µm × 0.1 µm, 1e16 cm⁻³ on both sides, with SRH. The anode is swept over −0.5, 0, 0.2, 0.4 and 0.6 V.

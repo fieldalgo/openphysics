@@ -132,6 +132,8 @@ c는 포트에서 그 모드의 크기, gamma는 그 모드의 상수, beta는 T
 `frequency_hz, port_out, port_in, magnitude, phase_degrees, re, im`입니다. 모든 수는 `repr`로 써서 다시 읽으면
 같은 부동소수가 됩니다. `simcase.em_driven3d.read_scattering_json`과 `read_scattering_csv`가 읽습니다.
 
+"=", "@", 탭, 캐리지 리턴으로 시작하는 이름은 거부합니다(`E-NAME-FORMULA`). 스프레드시트가 그런 칸을 수식으로 읽기 때문입니다. CSV에는 모든 이름을 적힌 그대로 씁니다. 이름은 "+"나 "-"로 시작할 수 있으며(`+x`, `-x face`), 스프레드시트가 이것도 수식으로 읽을 수 있습니다: 이름 열은 텍스트로 가져오세요.
+
 **장 배치 `em-driven3d-centroid-v1`:** 장을 저장했다면 `simcase.export.export_fields`가 사면체의 VTU를
 쓰고, 구동 포트마다 셀 데이터 `E_re_<port>`와 `E_im_<port>`(무게중심의 V/m, exp(−iωt))를 둡니다. FieldData
 블록에는 단위와 규약(시간 규약, 요소 차수, 포트 순서)이 들어갑니다.

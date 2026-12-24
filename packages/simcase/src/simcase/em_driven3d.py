@@ -178,7 +178,9 @@ def validate(doc) -> None:
             if boundary in seen:
                 _refuse(f"{path}.{key}[{i}]: {boundary!r} is listed twice", f"{path}.{key}[{i}]")
             seen.add(boundary)
+    from ._csv_names import check
     for i, boundary in enumerate(ports):
+        check(boundary, f"{path}.ports[{i}]")
         if not _PORT_NAME.fullmatch(boundary):
             _refuse(f"{path}.ports[{i}]: {boundary!r} names a VTU array of the driven field (E_re_<port>); use "
                     "letters, digits, \"_\", \"-\" and \".\" only", f"{path}.ports[{i}]")

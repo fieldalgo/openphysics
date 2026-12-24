@@ -77,7 +77,9 @@ def _coils(doc, h, p, path, names):
     materials = {r["name"]: r["material"] for r in h.regions()}
     materials["background"] = h.background.get("material")
     owner, out = {}, {}
+    from ._csv_names import check
     for coil, spec in coils.items():
+        check(coil, f"{path}.coils.{coil}")
         at = f"{path}.coils.{coil}"
         region = spec["region"]
         if region not in names:

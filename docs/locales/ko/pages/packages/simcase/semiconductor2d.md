@@ -22,6 +22,8 @@ diode.summary()["contacts"]["anode"]["below_rounding"]
 diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
 ```
 
+"=", "@", 탭, 캐리지 리턴으로 시작하는 이름은 거부합니다(`E-NAME-FORMULA`). 스프레드시트가 그런 칸을 수식으로 읽기 때문입니다. CSV에는 모든 이름을 적힌 그대로 씁니다. 이름은 "+"나 "-"로 시작할 수 있으며(`+x`, `-x face`), 스프레드시트가 이것도 수식으로 읽을 수 있습니다: 이름 열은 텍스트로 가져오세요.
+
 제공되는 예제:
 - [`semiconductor_pn_diode.json`](../../../../../../examples/simcase/semiconductor_pn_diode.json): 2 µm × 0.1 µm의
   계단형 실리콘 pn 다이오드. 양쪽 모두 1e16 cm⁻³이고 SRH가 있습니다. 양극은 −0.5, 0, 0.2, 0.4, 0.6 V로 훑습니다.

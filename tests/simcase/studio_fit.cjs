@@ -152,3 +152,11 @@ test('F23 reader: an unacknowledged warning of the last run is named beside ever
  assert.equal(M.specOf({parameters:[],strict:true}).strict,true);
  assert.equal('strict' in M.specOf({parameters:[]}),false);
 });
+
+test('S3 reader: a strict fit that finished and refused keeps its refusal beside the result',()=>{
+ assert.equal(M.strictRefusal({}),null);
+ const r={strict_refusal:{detail:'materials.m.nu: the fit finished, then strict refused its unacknowledged warnings: W-MAGNITUDE at materials.m.nu (12 runs)',code:'E-FIT-STRICT',path:'materials.m.nu'}};
+ assert.deepEqual(M.refusalLines(M.strictRefusal(r)),[r.strict_refusal.detail,M.words('refused_at',{path:'materials.m.nu'}),'E-FIT-STRICT']);
+ assert.match(M.words('strict'),/finish the fit, then refuse/);
+ assert.match(M.STRINGS.ko.strict_refused,/[\uac00-\ud7a3]/);
+});

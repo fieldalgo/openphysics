@@ -173,6 +173,8 @@ it is written also with `"save_fields": false`. The time convention is exp(âˆ’iÏ
 phase it exceeds the largest |u(t)| over a period: in a review's bar at 840 Hz it was 7.02e-6 m against 6.22e-6 m, 13 % more,
 on the safe side.
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 A point inside a face is no node until the geometry puts a corner there: the nearest node moves with every mesh size, so
 the refusal names another node each time. Make the point a corner of the geometry, for instance where a layer boundary
 and a feature boundary cross on the face, since every corner of the geometry is a node.
