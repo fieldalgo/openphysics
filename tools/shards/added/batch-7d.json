@@ -3,6 +3,7 @@
   "seconds": {
    "tests/galerkin/test_prestressed_harmonic3d.py": 220.0,
    "tests/simcase/test_crosscheck_skfem_prestressed_modes3d_documents.py": 4.8,
+   "tests/simcase/test_engine_warnings_threads.py": 1.0,
    "tests/simcase/test_mechanics_prestressed_modes3d.py": 45.6,
    "tests/simcase/test_preview_mesh2d.py": 13.0,
    "tests/simcase/test_studio_directions.py": 3.6,
@@ -15,8 +16,21 @@
    "tests/simcase/test_studio_prestressed_modes3d.py": 35.6,
    "tests/simcase/test_studio_rotating_modes3d.py": 44.6,
    "tests/simcase/test_studio_study_step3d.py": 12.6,
-   "tests/simcase/test_studio_thermoelectric3d.py": 58.0,
-   "tests/simcase/test_engine_warnings_threads.py": 1.0
+   "tests/simcase/test_studio_thermoelectric3d.py": 58.0
+  },
+  "longest_test": {
+   "tests/simcase/test_studio_physics2d_solids.py": 6.6,
+   "tests/simcase/test_studio_prestressed_modes3d.py": 11.4,
+   "tests/simcase/test_studio_rotating_modes3d.py": 6.7,
+   "tests/simcase/test_studio_thermoelectric3d.py": 10.0
+  }
+ },
+ "slow_tests": {
+  "removed": {
+   "left_sharing_work": [
+    "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10b_post_hoc_cylinder_c1_symmetric_record",
+    "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v6c_coarse_cylinder_regression"
+   ]
   }
  }
 }

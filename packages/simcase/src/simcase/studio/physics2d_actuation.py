@@ -18,7 +18,7 @@ import simcase
 from simcase import DocumentError
 
 from . import physics2d_solids as solids
-from .physics2d_runs import RECORD_BYTES, b64
+from .physics2d_child import RECORD_BYTES, b64
 
 ID = "actuation2d"
 TITLE = "Electrostatic actuation"
