@@ -364,8 +364,8 @@ def test_one_factorization_is_held_at_a_time(monkeypatch, kw, factorizations):
             self.lu = lu
             live[0] += 1
 
-        def solve(self, rhs):
-            return self.lu.solve(rhs)
+        def solve(self, rhs, trans="N"):
+            return self.lu.solve(rhs, trans=trans)
 
         def __del__(self):
             live[0] -= 1

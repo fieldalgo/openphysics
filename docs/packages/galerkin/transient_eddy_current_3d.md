@@ -65,14 +65,15 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
   once (sparse LU), which gives two factorizations at most; the backward-Euler one is released before
   BDF2's is built, so one is held at a time.
-- **Factorization order.** Without circuit rows (no conductor driven by a current, no coil driven by a voltage) the step
-  matrix and the Newton matrix of saturable iron are symmetric. From a certain mesh size on (about 5 cells through the
-  thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the cells are counted along each
-  axis, whatever their shape) they are factored with diagonal
-  pivots in a nested-dissection order made once from the mesh positions. A factor with a rounding-sized pivot, or with a
-  backward error above 1e-10 on a check solve, is made again in SuperLU's minimum-degree order with partial pivoting. That is
-  also the factor of smaller, thinner and circuit-driven cases, whose results are bit-for-bit those before 2026-12-23. The others
-  changed by rounding: at most 1.7e-11 of the largest value in the tests.
+- **Factorization order.** The step matrix and the Newton matrix of saturable iron are positive definite on the edges. A
+  conductor driven by a current or a coil driven by a voltage adds a row and a column, which are scaled to the edges' size
+  and leave a positive pivot. The matrices are therefore factored with diagonal pivots. From a certain mesh size on (about
+  5 cells through the thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the
+  cells are counted along each axis, whatever their shape) the order is a nested dissection made once from the mesh
+  positions, with the circuit unknowns last; on smaller and thinner meshes it is SuperLU's minimum-degree order. A factor
+  with a rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in the minimum-degree
+  order with partial pivoting, which factored small and circuit-driven cases until 2026-12-24. A voltage-driven coil around
+  a block, with 23,384 cotree unknowns, factors in 0.53 s instead of 13 s. Results changed by rounding.
 
 Displacement current is neglected. `sigma` and `mu_r` are real, linear and constant per tetrahedron.
 

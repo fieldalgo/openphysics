@@ -59,7 +59,8 @@ from ._magnetostatics3d_common import wall_faces as _wall_faces
 from ._pivot_check import clearly_regular as _clearly_regular
 from .core.backend import is_live
 from .core.checks import real_array, uniform_step
-from .core.dissection import cross_section, dissected_factor, nested_dissection
+from .core.dissection import OrderedFactor, backward_error, cross_section, dissected_factor, nested_dissection
+from .core.solve import factored, spd_options
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -87,6 +88,54 @@ def _same(a, b):
 def _dissects(matrix, points):
     layers, couplings = cross_section(matrix, points)
     return layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS
+
+
+class _BorderScaled:
+    """The factor of a matrix from that of the matrix with its circuit rows and columns scaled."""
+
+    def __init__(self, lu, rows, columns):
+        self.lu, self.rows, self.columns = lu, rows, columns
+
+    def solve(self, b):
+        return self.columns * self.lu.solve(self.rows * b)
+
+
+def _border_scales(system, edges):
+    """(row, column) scales that bring the entries by which the circuit unknowns, those after the first ``edges``, couple
+    to the edges to the size of the edge block's diagonal. In SI units a coil's resistance can lie many decades below an edge's
+    entry, which the checks of a factor would take for a singular system."""
+    size = np.max(np.abs(system.diagonal()[:edges]), initial=0.0)
+    scales = []
+    for part in (system.tocsr()[edges:, :edges], system[:edges, edges:].T):
+        largest = abs(part).max(axis=1).toarray().ravel()
+        scales.append(np.append(np.ones(edges), size / np.where(largest > 0, largest, size)))
+    return scales
+
+
+def _diagonal_factor(system, edges, order=None):
+    """The LU of a step or Newton matrix, whose first ``edges`` unknowns are edges and the others circuit unknowns, with
+    its diagonal as the pivots, in ``order`` or else in SuperLU's minimum-degree order. None when the system is nearly
+    singular, a pivot is at rounding level or a check solve has a backward error above 1e-10.
+
+    The edge block S is positive definite, and what a circuit row keeps once the edges are eliminated is positive: a
+    coil's resistance and c b^T S^-1 b add up, and a conductor's G - c d^T M S^-1 M d is positive because S holds c M. So
+    no pivot needs to be exchanged, in any order."""
+    options = spd_options()
+    scales = _border_scales(system, edges) if edges < system.shape[0] else None
+    if scales:
+        system = (sp.diags(scales[0]) @ system @ sp.diags(scales[1])).tocsc()
+    try:
+        if order is None:
+            lu = factored(splu, system, **options)
+        else:
+            options["permc_spec"] = "NATURAL"
+            lu = OrderedFactor(factored(splu, system[order][:, order].tocsc(), **options), order)
+    except RuntimeError:
+        return None
+    if not _clearly_regular(system, lu) or backward_error(system, lu) > 1e-10:
+        return None
+    return _BorderScaled(lu, *scales) if scales else lu
+
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
@@ -511,16 +560,18 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     order = []                           # made once: every step and Newton matrix has the same pattern
 
     def factorized(system):
-        """The LU of a step or Newton matrix: in the nested-dissection order of ``core.dissection`` with diagonal
-        pivots preferred when it is symmetric and the mesh large enough to gain by it, otherwise, and when that
-        factor fails its checks, in SuperLU's minimum-degree order with partial pivoting."""
-        if symmetric and _dissects(system, midpoints):
+        """The LU of a step or Newton matrix with its diagonal as the pivots: in the nested-dissection order of
+        ``core.dissection``, the circuit rows last, when the mesh is large enough to gain by it, otherwise in SuperLU's
+        minimum-degree order. When that factor fails its checks, the one with partial pivoting."""
+        edges = system if symmetric else system[:len(cot), :len(cot)]
+        if _dissects(edges, midpoints):
             if not order:
-                order.append(nested_dissection(system, midpoints))
-            lu = dissected_factor(splu, system, midpoints, order=order[0], accepted=_clearly_regular)
-            if lu is not None:
-                return lu
-        return splu(system, permc_spec="MMD_AT_PLUS_A")
+                order.append(np.append(nested_dissection(edges, midpoints), np.arange(len(cot), system.shape[0])))
+            lu = (dissected_factor(splu, system, midpoints, order=order[0], accepted=_clearly_regular) if symmetric
+                  else _diagonal_factor(system, len(cot), order[0]))
+        else:
+            lu = _diagonal_factor(system, len(cot))
+        return splu(system, permc_spec="MMD_AT_PLUS_A") if lu is None else lu
 
     tangent = []                         # the last Newton matrix and its LU
     lus = {}
