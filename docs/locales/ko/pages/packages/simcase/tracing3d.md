@@ -40,7 +40,9 @@
 
 이것은 `examples/simcase/tracing_electron_gap.json`입니다. 한쪽 판 바로 위에서 정지 상태로 놓은 전자 16개가 반대쪽 판에서
 멈춥니다. `tracing_proton_cyclotron.json`은 균일 자기장에서 양성자 하나를 돌리고, `tracing_settling_duct.json`은
-Stokes 유동에 실려 덕트를 지나는 유리구를 가라앉힙니다. `tracing_glass_ball_rays.json`은 유리구로 평행 광선을 모읍니다.
+Stokes 유동에 실려 덕트를 지나는 유리구를 가라앉힙니다. 유리구의 밀도가 물의 2.5배뿐이라, 부가 질량(유리구 질량의 20 %)을 뺐다는 `W-TRACE-LIMITED`가 나오며
+파일은 이유를 적어 받아들입니다(`accept`는 그 실행의 모든 `W-TRACE-LIMITED`에 걸리므로, 문서를 바꾸면 다시 읽으십시오). 부가 질량을 넣으면 유리구가 56 µs 대신
+67 µs 만에 반응하는데 떨어지는 데는 1.0~1.5초가 걸립니다. 그래서 도착 시각은 0.01 % 미만, 경로는 최대 0.11 µm만 달라집니다. `tracing_glass_ball_rays.json`은 유리구로 평행 광선을 모읍니다.
 
 ```sh
 simcase run examples/simcase/tracing_electron_gap.json -o gap

@@ -41,7 +41,10 @@ same mesh, and then traces.
 
 This is `examples/simcase/tracing_electron_gap.json`: 16 electrons released at rest above one plate, stopped at the
 other. `tracing_proton_cyclotron.json` turns a proton in a uniform magnetic field, and
-`tracing_settling_duct.json` lets glass beads settle while a Stokes flow carries them along a duct. `tracing_glass_ball_rays.json` focuses parallel rays with
+`tracing_settling_duct.json` lets glass beads settle while a Stokes flow carries them along a duct. The beads are only 2.5 times as dense
+as the water, so a `W-TRACE-LIMITED` says that their added mass (20 % of their own) is left out; the file accepts it with its reason
+(an `accept` covers every `W-TRACE-LIMITED` of a run, so read them again after a change). With the added
+mass the beads respond in 67 µs instead of 56 µs, and fall for 1.0 to 1.5 s: their arrival times change by under 0.01 % and their paths by up to 0.11 µm. `tracing_glass_ball_rays.json` focuses parallel rays with
 a glass ball.
 
 ```sh
