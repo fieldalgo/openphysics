@@ -4455,7 +4455,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
-- **Item** ([A shelf: the supports decide the answer](../packages/simcase/mechanics_shell.md#a-shelf-the-supports-decide-the-answer)): - **How far off a thick plate is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered, not met: of 200 random plates below the limit, on four supported sides under a sine load, one was 16 % off exact 3D elasticity (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. From a thickness equal to the span on, all of 200 were 18 % or more off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
+- **Item** ([A shelf: the supports decide the answer](../packages/simcase/mechanics_shell.md#a-shelf-the-supports-decide-the-answer)): - **How far off a thick plate of one material is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered, not met: of 200 random plates below the limit, on four supported sides under a sine load, one was 16 % off exact 3D elasticity (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. From a thickness equal to the span on, all of 200 were 18 % or more off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
   - **Cause:** not documented
   - **Next action:** "Solve a plate near the limit as a body, with `mechanics.elasticity3d`."
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "one was 16 % off exact 3D elasticity"
