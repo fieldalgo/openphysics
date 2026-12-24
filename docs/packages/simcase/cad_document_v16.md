@@ -1014,11 +1014,31 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 **Contacts on free-form surfaces (amends version 6 section 8).** Version 6 refuses a contact piece on a
 surface of kind `other` with `CAD_MESH_UNSUPPORTED` `contact`. Version 16 allows it where both faces come
 from one operation, so that they are the same surface by construction: an enclosure's inner faces against
-the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Two
-independent free-form faces (the bodies of an assembly, separate imports, a body built against an imported
-one) stay refused as in version 6. A face sampled on its spline although the kernel gives it as a torus (section
-11) counts as a surface of kind `other` here: a contact piece on it between two independent bodies is refused
-`contact`. A mesh with such a piece settles within 16 rounds instead of version 6's
+the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Any other
+pair (separate imports, a hole cut with a copy of the part that stands in it, the bodies of an assembly) is measured,
+and meshed only where its two faces are the same surface:
+
+- the pieces of the contact found on the two bodies add up to the same area, to 1e-6 of the larger;
+- at every point of the contact's mesh the two surfaces are one: the point's foot on the one and its foot on the other
+  are at most half the distance apart within which the PLC takes two points for one, that is 5e-10 of the largest
+  body's bounding-box diagonal and at least 5e-10 mm (1.4e-8 mm for a block of 20 x 20 x 4 mm). A point that lies off
+  both alike, as the edges of an imported file do, has its two feet in one place. At the rim, where a point lies beside
+  one of the surfaces, the bodies' edge tolerances decide instead. The first samples are measured at the middle of each
+  triangle too;
+- the rim of the contact is one line: the surface mesh of each body closes round it.
+
+A pair that fails is refused with `CAD_MESH_UNSUPPORTED`, `params` `{"reason": "contact", "bodies", "cause"}`: `cause`
+`"area"` with `areas_mm2`, one per body, `"distance"` with `distance_mm` (the largest found on that face), `limit_mm`
+and `faces`, the reference of each body's face, or `"rim"` with `distance_mm`, how far apart the two lines run. The first body's triangles then serve both bodies, as on every contact.
+How the faces are written does not matter: two of different degree, or split into different patches, may be one surface.
+A face sampled on its spline although the kernel gives it as a torus (section 11) counts as a surface of kind `other`, and
+a contact piece on it between two independent bodies is not measured but refused `contact`, without a `cause`.
+
+This does not close a gap. Free-form faces that agree only to 1e-6 mm or worse, as in files written with few digits, are
+not one surface: faces apart by that much are not found as a contact and `gap` refuses them, faces that press into each
+other are an `overlap`, and between the limit above and about 1e-6 mm the refusal can also be `surface`. Cylinders and
+planes are more forgiving (about 1e-5 mm in a part), because the kernel knows two of them for one. A
+mesh with a contact piece on a free-form surface settles within 16 rounds instead of version 6's
 8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
 8, and a face still changing after its rounds is `surface`, as before.
 

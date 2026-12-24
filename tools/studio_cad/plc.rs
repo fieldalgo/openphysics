@@ -18,7 +18,7 @@ use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{OffSurface, Sizing, UNSHARED, Unsampled, set_time_limit};
+pub use sample::{APART, OffSurface, RIM, Sizing, UNSHARED, Unsampled, set_time_limit};
 
 /// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
 /// [`sample::loose_tori`]), for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
@@ -166,6 +166,65 @@ pub struct Contact {
     /// the region with a piece is covered whole by the pieces on it (their areas to 10⁻⁶ of its own), so each face
     /// with a piece in this contact is covered whole and its exposed area is 0, whichever integral measured it.
     pub from_construction: bool,
+    /// A face on either side is free-form and the two were not made by one operation ([`Meeting::measure`]): the
+    /// sampling measures how far the contact's points lie from the other body's face, and refuses it beyond
+    /// [`contact_limit`].
+    pub measured: bool,
+}
+
+/// How far (mm) a point of a contact on independent free-form faces may lie from the other body's face: half the
+/// distance within which the PLC takes two points for one (1e-9 of the largest body, at least 1e-9 mm), so that the
+/// samples of both bodies on one edge always become one point.
+pub fn contact_limit(bodies: &[&kernel::Body]) -> f64 {
+    sample::merge_distance(bodies) / 2.
+}
+
+/// Why a contact on independent free-form faces is not meshed (version 16 section 6.3): `params` of the `contact`
+/// refusal besides the bodies.
+pub enum Mismatch {
+    /// The two bodies' pieces add up to these areas (mm2), which differ by more than 1e-6 of the larger.
+    Area([f64; 2]),
+    /// A point of the contact lies this far (mm) from the other body's face, beyond this limit; the two faces, by reference.
+    Distance { distance: f64, limit: f64, faces: [String; 2] },
+    /// The two rims of the contact are not one line, and run up to this far (mm) apart.
+    Rim(f64),
+}
+
+/// The refusal of a contact between two `bodies`: that the worker cannot compute its area, or, with `why`, that its two
+/// sides are not the same surface.
+pub fn contact_refused(bodies: [&str; 2], why: Option<Mismatch>) -> Error {
+    let mut params = json!({"reason": "contact", "bodies": bodies});
+    let message = match why {
+        None => "The contact area of two bodies cannot be computed.".to_string(),
+        Some(Mismatch::Area(areas)) => {
+            params["cause"] = json!("area");
+            params["areas_mm2"] = json!(areas);
+            format!("Two bodies touch on free-form faces that do not match: the contact has {} mm2 on one and {} mm2 on the other.", areas[0], areas[1])
+        }
+        Some(Mismatch::Distance { distance, limit, faces }) => {
+            params["cause"] = json!("distance");
+            params["distance_mm"] = json!(distance);
+            params["limit_mm"] = json!(limit);
+            params["faces"] = json!(faces);
+            format!("Two bodies touch on free-form faces that do not match: they lie up to {distance:.1e} mm apart, and at most {limit:.1e} mm can be meshed.")
+        }
+        Some(Mismatch::Rim(distance)) => {
+            params["cause"] = json!("rim");
+            params["distance_mm"] = json!(distance);
+            format!("Two bodies touch on a free-form face whose edge is not one line on both: the two run up to {distance:.1e} mm apart.")
+        }
+    };
+    Error::coded("CAD_MESH_UNSUPPORTED", message).with_params(params)
+}
+
+/// The refusal of a measured contact ([`Contact::measured`]) that the sampling found not to match, for `cause` [`APART`] or [`RIM`].
+pub fn off_partner(bodies: &[&kernel::Body], ids: &[&str], name: &dyn Fn(usize, usize) -> String, cause: &str, off: &OffSurface) -> Error {
+    let [(i, f), (j, g)] = off.edge_faces[..] else { return contact_refused(["", ""], None) };
+    if cause == RIM {
+        return contact_refused([ids[i], ids[j]], Some(Mismatch::Rim(off.distance)));
+    }
+    let faces = [name(i, f), name(j, g)];
+    contact_refused([ids[i], ids[j]], Some(Mismatch::Distance { distance: off.distance, limit: contact_limit(bodies), faces }))
 }
 
 /// What the worker finds between the bodies of a model.
@@ -188,6 +247,24 @@ impl Contact {
 }
 
 impl Meeting {
+    /// Marks the contacts with a free-form face on either side as measured, but those `one_operation` made; the first whose
+    /// two sides do not have the same area is returned with its areas.
+    pub fn measure(&mut self, bodies: &[&kernel::Body], one_operation: &dyn Fn(&Contact) -> bool) -> Option<(usize, [f64; 2])> {
+        let freeform = |k: usize, pieces: &[Piece]| pieces.iter().any(|p| super::faces::freeform(bodies[k], p.face));
+        for (at, c) in self.contacts.iter_mut().enumerate() {
+            if c.area.is_none() || !(freeform(c.a, &c.pieces_a) || freeform(c.b, &c.pieces_b)) || one_operation(c) {
+                continue;
+            }
+            c.measured = true;
+            let sum = |pieces: &[Piece]| pieces.iter().map(|p| p.area).sum::<f64>();
+            let areas = [sum(&c.pieces_a), sum(&c.pieces_b)];
+            if (areas[0] - areas[1]).abs() > 1e-6 * areas[0].max(areas[1]) {
+                return Some((at, areas));
+            }
+        }
+        None
+    }
+
     /// The contact that face `face` of body `k` lies in, else the first of that body: whose pair a refusal of the face
     /// for its contact names (`UNSHARED`).
     pub fn contact_at(&self, k: usize, face: usize) -> Option<&Contact> {
@@ -729,7 +806,7 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
         if !pa.is_empty() {
             let area = pa.iter().map(|p| p.area).sum();
-            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true });
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true, measured: false });
         }
     }
     own_surfaces(bodies, r, &own, &on_body, &mut mapped, &mut out);
@@ -1019,9 +1096,9 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Ok((pa, pb)) => {
                 let area = pa.iter().map(|p| p.area).sum();
                 let whole = whole_faces(bodies[i], &pa, bodies[j], &pb);
-                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false });
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false, measured: false });
             }
-            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false }),
+            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false, measured: false }),
         }
     }
     Ok(found)

@@ -809,13 +809,31 @@ const ELECTRIC_REASONS = {
   anchor: p => [`${(p.bodies ?? []).length ? list(p.bodies) : 'a group of conducting bodies'} ${(p.bodies ?? []).length === 1 ? 'has' : 'have'} no face with a fixed potential, so the potential is not determined; add a potential (0 V for ground) to one of their faces`,
     `${(p.bodies ?? []).length ? list(p.bodies) : '전기가 통하는 바디 묶음'}에는 고정 전위가 있는 면이 없어 전위가 정해지지 않습니다. 면 하나에 전위(접지는 0 V)를 주세요`],
 };
+// cad_document_v16.md section 6.3: two bodies touch on free-form faces that are not the same surface. By how much says whether
+// the difference is in the file; the usual cure is a hole cut with the part itself.
+function unlikeFaces(p) {
+  const bodies = (p.bodies ?? []).map(String), b = bodies.join(' and '), bk = bodies.join('와(과) ');
+  const mm = x => String(Number(Number(x).toPrecision(2)));
+  const cure = ['Cut one body with the other, or export both from the same model with all digits', '한 바디를 다른 바디로 잘라 내거나, 두 바디를 같은 모델에서 모든 자릿수로 내보내세요'];
+  if (p.cause === 'area') {
+    const [one, two] = (p.areas_mm2 ?? []).map(x => String(Number(Number(x).toPrecision(9))));
+    return [`${b} touch on free-form faces that do not match: the contact measures ${one} mm² on one and ${two} mm² on the other. ${cure[0]}`,
+      `${bk}이(가) 닿는 자유 곡면이 서로 맞지 않습니다: 접촉 넓이가 한쪽은 ${one} mm², 다른 쪽은 ${two} mm²입니다. ${cure[1]}`];
+  }
+  if (p.cause === 'rim')
+    return [`${b} touch on a free-form face whose edge is not one line on both: the two run up to ${mm(p.distance_mm)} mm apart. It comes from the edges of the imported file or from the cut, and no mesh size changes it. Move the cut a little, or cut where no other face crosses the free-form one`,
+      `${bk}이(가) 닿는 자유 곡면의 가장자리가 두 바디에서 한 선이 아닙니다: 두 선이 최대 ${mm(p.distance_mm)} mm 떨어져 있습니다. 가져온 파일의 모서리나 자른 자리에서 생기며, 메시 크기를 바꿔도 달라지지 않습니다. 자르는 자리를 조금 옮기거나, 다른 면이 자유 곡면을 가로지르지 않는 곳에서 자르세요`];
+  return [`${b} touch on free-form faces that do not match: they lie up to ${mm(p.distance_mm)} mm apart, and only up to ${mm(p.limit_mm)} mm can be meshed. ${cure[0]}`,
+    `${bk}이(가) 닿는 자유 곡면이 서로 맞지 않습니다: 최대 ${mm(p.distance_mm)} mm 떨어져 있는데, ${mm(p.limit_mm)} mm까지만 메시로 만들 수 있습니다. ${cure[1]}`];
+}
 const V6_MESH_REASONS = {
   // version 13: between instances, params.instances names them, and moving an instance clears it
   overlap: p => (p.instances ?? []).length
     ? [`the volumes of ${list(p.bodies ?? [])} overlap. Move instance ${list(p.instances)} apart, or change their constraints`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 인스턴스 ${list(p.instances)}을(를) 떼어 놓거나 구속을 바꾸세요`]
     : [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
   // version 13 (section 7): a thin penetration between placed bodies is also refused as contact
-  contact: p => (p.bodies ?? []).some(b => String(b).includes(':'))
+  contact: p => ['distance', 'area', 'rim'].includes(p.cause) ? unlikeFaces(p)
+    : (p.bodies ?? []).some(b => String(b).includes(':'))
     ? [`${list(p.bodies ?? [])} press into each other by a hair (more than 1e-8 mm, less than 1e-4 mm), which the kernel cannot mesh as a contact. Let their faces touch exactly (a mate with offset 0) or move them apart`, `${list(p.bodies ?? [])}이(가) 아주 조금(1e-8 mm 초과, 1e-4 mm 미만) 파고들어 커널이 접촉으로 메시를 만들 수 없습니다. 면이 정확히 닿게 하거나(offset 0인 맞댐) 떼어 놓으세요`]
     : [`the contact area of ${list(p.bodies ?? [])} cannot be computed`, `${list(p.bodies ?? [])}의 맞닿은 면적을 계산할 수 없습니다`],
   surface: p => {

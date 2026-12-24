@@ -1989,7 +1989,7 @@ impl Features {
         // section 5). A face's `?<body>/<n>` tag is its position in its body's face table.
         let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
         let ids: Vec<&str> = bodies.iter().map(|(b, _)| *b).collect();
-        let meeting = plc::meeting(&kernels, &self.made_from_positions(&bodies))?;
+        let mut meeting = plc::meeting(&kernels, &self.made_from_positions(&bodies))?;
         let name = |body: usize, face: usize| -> String {
             let n = tables[body].iter().position(|f| f.index == face);
             match n.and_then(|n| tables[body][n].reference.clone()) {
@@ -2013,21 +2013,19 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.")
                     .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})));
             }
-            // A contact on a free-form surface is meshed only between a region body and a body it was cut
-            // from (version 16 section 6.3; coordinator decision of 2026-12-22, option (a)): the two faces are
-            // one surface, made by one kernel operation. Two independent free-form faces stay refused.
+            // A contact on a free-form surface (version 16 section 6.3): between a region body and a body it was cut from
+            // the two faces are one surface, made by one kernel operation. Any other pair is measured, and refused where
+            // its two faces are not the same.
             let one_operation = |c: &plc::Contact| {
                 let made = |r: &str, o: &str| self.regions.get(r).is_some_and(|from| from.iter().any(|b| b == o));
                 made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
             };
-            let other = |c: &plc::Contact| {
-                (c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
-                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face)))
-                    && !one_operation(c)
-            };
-            if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
-                return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
-                    .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
+            if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
+                return Err(plc::contact_refused([ids[c.a], ids[c.b]], None));
+            }
+            if let Some((at, areas)) = meeting.measure(&kernels, &one_operation) {
+                let c = &meeting.contacts[at];
+                return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Area(areas))));
             }
             let refuse = |face: String, cause: Option<&str>, off: Option<plc::OffSurface>| {
                 let mut params = json!({"reason":"surface","face":face});
@@ -2054,8 +2052,7 @@ impl Features {
                             && !one_operation(c)
                     };
                     if let Some(c) = meeting.contacts.iter().find(|c| on_loose(c)) {
-                        return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
-                            .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
+                        return Err(plc::contact_refused([ids[c.a], ids[c.b]], None));
                     }
                     match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                         Ok(built) => {
@@ -2064,6 +2061,8 @@ impl Features {
                             reply["plc"] = built;
                             Ok(reply)
                         }
+                        // a contact on free-form faces that are not the same
+                        Err(plc::Unsampled(_, _, Some(cause @ (plc::APART | plc::RIM)), Some(off))) => Err(plc::off_partner(&kernels, &ids, &name, cause, &off)),
                         // the sampling and the contacts above do not agree on a shared face
                         Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
                             let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);

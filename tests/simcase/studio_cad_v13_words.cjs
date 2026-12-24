@@ -54,6 +54,19 @@ test('overlap and thin contact between instances',()=>{
  assert.match(R('CAD_MESH_UNSUPPORTED',{reason:'contact',bodies:['body3','body5']}).en,/contact area of body3, body5 cannot be computed/,'as before');
 });
 
+test('free-form faces in contact that are not one surface: by how much, in a part and in an assembly',()=>{
+ for(const bodies of [['body3','body13'],['inst3:body3','inst4:body3']]){
+  const d=both(R('CAD_MESH_UNSUPPORTED',{reason:'contact',bodies,cause:'distance',distance_mm:2.1413561751134777e-8,limit_mm:1.4282856857085701e-8,faces:['a','b']}),'distance');
+  assert.match(d.en,/touch on free-form faces that do not match: they lie up to 2\.1e-8 mm apart, and only up to 1\.4e-8 mm can be meshed\./);
+  assert.match(d.ko,/최대 2\.1e-8 mm 떨어져 있는데, 1\.4e-8 mm까지만/);
+  const a=both(R('CAD_MESH_UNSUPPORTED',{reason:'contact',bodies,cause:'area',areas_mm2:[56.593542450894915,56.5]}),'area');
+  const m=both(R('CAD_MESH_UNSUPPORTED',{reason:'contact',bodies,cause:'rim',distance_mm:0.000412}),'rim');
+  assert.match(m.en,/edge is not one line on both: the two run up to 0\.00041 mm apart/);
+  assert.match(m.ko,/최대 0\.00041 mm 떨어져/);
+  assert.match(a.en,/measures 56\.5935425 mm² on one and 56\.5 mm² on the other/);
+ }
+});
+
 test('paths of instances, constraints and part definitions; the notice of an edit',()=>{
  assert.deepEqual(K.cadPathSubject(doc,'/instances/1/placement/rotation/angle'),{en:'instance inst4 (Left heater)',ko:'인스턴스 inst4(Left heater)'});
  assert.deepEqual(K.cadPathSubject(doc,'/constraints/1/faces'),{en:'assembly constraint ac7',ko:'조립 구속 ac7'});
