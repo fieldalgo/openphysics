@@ -1083,9 +1083,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-CRACK-GRID of the edge crack of mechanics.elasticity2d (a grid too coarse for its K_I): 240 and 149 until then.
-    assert len(codes) == 241
+    # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
+    assert len(codes) == 242
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 150
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 151
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
