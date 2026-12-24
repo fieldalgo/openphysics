@@ -146,10 +146,17 @@ export function nodalAverageText(record,shown,barMax){
  if(!peaks.length||!Number.isFinite(barMax))return null;
  const peak=Math.max(...peaks);
  if(!(peak>barMax*(1+1e-6)))return null;
- // version 16 section 22: where the table's largest value sits in a nearly flat element, the spreading of a peak is not
- // why the colours are lower; the warning is said instead
+ // version 16 section 22: where the table's largest value sits in a nearly flat element, that element is the first reason
+ // the colours are lower; the value without such elements is still one tetrahedron's mean, which the nodes' averaging
+ // spreads, so where it is above the colours' top that is said too
  const flat=flatMaximaText(record),holder=(shown??Object.keys(bodies)).find(b=>bodies[b]?.max_von_mises_pa===peak);
- if(flat&&holder&&Object.hasOwn(flat.bodies,holder))return {en:flat.en,ko:flat.ko};
+ if(flat&&holder&&Object.hasOwn(flat.bodies,holder)){
+  const w=flat.bodies[holder].without,first=[`The table's largest value, ${stressText(peak)}, sits in a nearly flat element (see the note by the Bodies table).`,
+   `표의 최댓값 ${stressText(peak)}은(는) 거의 납작한 요소에 있습니다(바디 표 옆의 알림).`];
+  if(!(Number.isFinite(w)&&w>barMax*(1+1e-6)))return {en:first[0],ko:first[1]};
+  return {en:`${first[0]} Without those it is ${stressText(w)}, still one tetrahedron's mean; the colours average the tetrahedra around each surface node, so their top is lower (${stressText(barMax)}).`,
+   ko:`${first[1]} 그것을 뺀 ${stressText(w)}도 사면체 하나의 평균이고, 색은 표면 절점마다 둘레 사면체를 평균하므로 색의 최댓값이 더 낮습니다(${stressText(barMax)}).`};
+ }
  return {en:`The table's largest von Mises stress, ${stressText(peak)}, is one tetrahedron's mean; the colours average the tetrahedra around each surface node, which spreads such a peak, so their top is lower (${stressText(barMax)}).`,
   ko:`표의 최대 폰 미제스 응력 ${stressText(peak)}은(는) 사면체 하나의 평균입니다. 색은 표면 절점마다 둘레 사면체를 평균하므로 그런 최댓값이 퍼져 색의 최댓값이 더 낮습니다(${stressText(barMax)}).`};
 }
@@ -314,6 +321,12 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
  * deflection. Both name the bodies and advise second-order elements or a finer mesh. No key gives no words: its
  * absence is no proof of accuracy (the guide says so).
  */
+/** Version 16 section 22.4: the advice that ends the note of a largest stress in a nearly flat element; the one place it
+ * is set. Half the size can keep the same flat element where the curve tolerance sets the triangles there, so the
+ * tolerance follows. */
+export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'Solve again with a smaller mesh size to check; if this note stays, make the curve tolerance smaller too.',
+ ko:'메시 크기를 줄여 다시 풀어 확인하세요. 이 안내가 그대로면 곡선 허용 오차도 줄이세요.'});
+
 /**
  * Version 16 section 22: the bodies whose largest von Mises stress sits in a nearly flat element (the record's
  * flat_maxima), {bodies: {body: {without}}, en, ko}, or null. The shown largest value stays; beside it the largest
@@ -334,7 +347,7 @@ export function flatMaximaText(record){
   ko.push(`${b}의 최댓값 ${peak}이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다).${without[1]}`);
  }
  return {bodies:Object.fromEntries(names.map(b=>[b,{without:noted[b]?.max_von_mises_without_flat_pa??null}])),
-  en:`${en.join(' ')} Solve again with a smaller mesh size to check.`,ko:`${ko.join(' ')} 메시 크기를 줄여 다시 풀어 확인하세요.`};
+  en:`${en.join(' ')} ${FLAT_MAXIMA_ADVICE.en}`,ko:`${ko.join(' ')} ${FLAT_MAXIMA_ADVICE.ko}`};
 }
 
 export function stiffCellsText(record){
