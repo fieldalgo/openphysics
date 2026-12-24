@@ -78,7 +78,8 @@
       },
       "heat_source_density": {
         "background": "1e6 W/m^3"
-      }
+      },
+      "accept": {"W-PRESSURE-DROP-MESH": "the example compares a Nusselt number 20 mm from the inlet; the pressure drop grows by about 2.1 % with every halving of the mesh"}
     }
   },
   "mesh": {
