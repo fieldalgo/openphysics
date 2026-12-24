@@ -3401,14 +3401,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "curve A alone fits within its own noise (own probability 0.0145, above the 0.01 of `MISFIT_PROBABILITY`)"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the rules of M19 and M20"
-- **Item** ([Residuals correlated in row order](../packages/simcase/fit.md#residuals-correlated-in-row-order-1)): Gate: C12; Check: the time the default run of `test_fit_correlated.py` adds, one thread, measured alone on an idle machine; Threshold: at most 20 s per kernel; Measured (SkylakeX and Haswell alike): **registered, not met**: 30.55 s (SkylakeX) and 21.51 s (Haswell) with the defaults of amendment 4 (14.08 s and 14.28 s before them)
-  - **Cause:** "the default checks of several curves with unequal noise (C15–C17), added for the review's blocker, take 10.5–12.1 s"
-  - **Next action:** not documented
-  - **Impact:** Parameter fitting: not established: "at most 20 s per kernel"
-- **Item** ([Residuals correlated in row order](../packages/simcase/fit.md#residuals-correlated-in-row-order-1)): Gate: K59; Check: an injected fault: a parameter's column kept in the null's projection while it sits at its bound; Threshold: caught by C1b; Measured (SkylakeX and Haswell alike): **registered, not met**: C1b's bound configuration moves p by less than the Monte Carlo tolerance, so the fault is not caught
-  - **Cause:** "in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison"
-  - **Next action:** not documented
-  - **Impact:** Parameter fitting: not established: "caught by C1b"
 - **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M4c; Check: one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b; Threshold: named only when no direction shared with the other curves reaches it; Measured: d named (D), a and b not; t3 (B) and t4 (C) named, t2 not; **t1 now named at A (F = 24, fit amendment 6), registered, not met**; a and b not
   - **Cause:** "t1 now named at A (F = 24, fit amendment 6)"
   - **Next action:** not documented
@@ -3417,6 +3409,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "simcase has no fit command line"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "files written before exit code 3"
+- **Item** ([Residuals correlated in row order](../packages/simcase/fit.md#residuals-correlated-in-row-order-1)): Gate: C12; Check: the time the default run of `test_fit_correlated.py` adds, one thread, measured alone on an idle machine; Threshold: at most 20 s per kernel; Measured (SkylakeX and Haswell alike): **registered, not met**: 30.55 s (SkylakeX) and 21.51 s (Haswell) with the defaults of amendment 4 (14.08 s and 14.28 s before them)
+  - **Cause:** "the default checks of several curves with unequal noise (C15–C17), added for the review's blocker, take 10.5–12.1 s"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "at most 20 s per kernel"
+- **Item** ([Residuals correlated in row order](../packages/simcase/fit.md#residuals-correlated-in-row-order-1)): Gate: K59; Check: an injected fault: a parameter's column kept in the null's projection while it sits at its bound; Threshold: caught by C1b; Measured (SkylakeX and Haswell alike): **registered, not met**: C1b's bound configuration moves p by less than the Monte Carlo tolerance, so the fault is not caught
+  - **Cause:** "in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "caught by C1b"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
