@@ -52,6 +52,10 @@ crosses such places on any mesh, so a few of them alone do not warn: **on a fine
 still be far off without a warning.** In 200 new rods and cantilevers all 118 that were more than 10 % wrong were reported, for a sweep
 by its median error, and none of the 59 within 2 %.
 
+**A bending beside a strong pull goes unnoticed**, here and in the solves below, because the estimate judges the energy: a cantilever 8
+thicknesses long on 2 elements, with a side load and a pull 30 times as large, moves sideways 0.53 to 0.55 of the true amount without a
+warning. Nor is the small sideways drift seen that a mesh cut in one direction gives a straight bar pulled along its axis.
+
 `solve_vibroacoustic_3d` does the same for its solid. `solve_structural_transient_3d` warns above 7 % of the strain energy, at the
 stored time with the most of it, `solve_explicit_dynamics_3d` likewise until the material yields,
 and `solve_linear_buckling_3d` above 7 % in a mode.

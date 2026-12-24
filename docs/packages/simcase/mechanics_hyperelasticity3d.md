@@ -121,7 +121,8 @@ that raises its errors.
 tetrahedra are too stiff: in bending on few elements, or with ν near 0.5
 ([estimate and limits](../galerkin/stress_recovery.md#in-documents)). It takes the second Piola–Kirchhoff stress on the reference mesh, so a
 large rotation or an even stretch does not trigger it. Of 63 random bars and blocks more than 10 % too stiff it reported 60; the three it
-missed, 12 to 26 % off, were just past its limits. None of 29 right within 2 % was reported. Use `element_order: 2`. That order is not judged: with one element through a
+missed, 12 to 26 % off, were just past its limits. None of 29 right within 2 % was reported. A bending
+beside a strong pull can go unnoticed ([why](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff)). Use `element_order: 2`. That order is not judged: with one element through a
 bending thickness and ν above 0.45 it was up to 14 % too stiff.
 
 ## Results

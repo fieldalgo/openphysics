@@ -8,7 +8,7 @@ import pytest
 
 from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.explicit_dynamics3d import solve_explicit_dynamics_3d
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.random_vibration3d import solve_random_vibration_3d
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
@@ -105,3 +105,17 @@ def test_explicit_dynamics_in_bending_but_not_in_a_turn_or_a_pull():
     spin = 2000.0*np.column_stack([-mesh.nodes[:, 2], 0*mesh.nodes[:, 0], mesh.nodes[:, 0]])
     spun, said = told(solve_explicit_dynamics_3d, mesh, initial_velocity=spin, **run | dict(time=np.linspace(0, 5e-4, 6)))
     assert not said and abs(spun.displacement).max() > 0.05
+
+
+def test_explicit_dynamics_names_the_body():
+    """Two bars side by side, one with 1 element through its thickness that bends and one that rests."""
+    one = box_mesh(L, H, H, 10, 1, 1)
+    other = one.nodes + [0, 0, 5*H]
+    mesh = Mesh3D(np.vstack([one.nodes, other]), np.vstack([one.tets, one.tets + one.num_nodes]),
+                  regions=np.repeat([0, 1], one.num_tets), region_names=["rests", "bends"])
+    push = np.zeros((mesh.num_nodes, 3))
+    push[one.num_nodes:, 2] = 10*(one.nodes[:, 0]/L)**2
+    held = {(int(node), axis): 0.0 for node in np.flatnonzero(mesh.nodes[:, 0] == 0) for axis in range(3)}
+    _, [said] = told(solve_explicit_dynamics_3d, mesh, mass_density=RHO, prescribed_displacement=held, initial_velocity=push,
+                     time=np.linspace(0, 0.4/FIRST, 13), **MATERIAL)
+    assert f"in one of the 2 separate bodies, {one.num_tets} tetrahedra of 'bends'" in said
