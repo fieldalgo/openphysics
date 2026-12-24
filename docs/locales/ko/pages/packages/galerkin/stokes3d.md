@@ -42,7 +42,7 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
 - **풀이.** `solver="direct"`(기본값)는 안장점 계를 희소 LU와 정밀화 2회로 풉니다. 미지수는 메시의
   중첩 분할 순서로 소거하며, 부분마다 속도를 압력보다 먼저 두고 대각 피벗을 씁니다. 닫힌 유동의 평균 0 압력 조건은
   인수 밖에서 겁니다. 결과가 운동량과 연속 식을 만족하지 못하면(아래 거부 참고) 부분 피벗(COLAMD)으로 다시
-  인수분해합니다. 2026-12-24 전에는 이 인수만 썼습니다.
+  인수분해하고 `RuntimeWarning`으로 알립니다. 2026-12-24 전에는 이 인수만 썼습니다.
   `solver="minres"`는 LU가 메모리에 들지 않는 계를 위한 블록 전처리 MINRES입니다.
   - 전처리는 `diag(P_v, P_p)`입니다. `P_v`는 점도 가중 스칼라 P2 강성의 `L D L^T`로, 속도 성분마다 하나씩 두며
     버림 없이 인수분해합니다(대칭 순서의 SuperLU, drop tolerance 0, fill factor 1000에서 `L`과 `U`의 대각만 씀).

@@ -46,7 +46,7 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   refinement steps. The unknowns are eliminated by nested dissection of the mesh, in every part the velocities before
   the pressures, with diagonal pivots; the zero-mean pressure of an enclosed flow is imposed apart from the factor. If
   the result does not satisfy momentum and continuity (see Refusals), the system is factored again with partial
-  pivoting (COLAMD), the only factor before 2026-12-24. `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
+  pivoting (COLAMD), the only factor before 2026-12-24, and a `RuntimeWarning` says so. `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
   - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
     one per velocity component, factored without dropping (SuperLU with a symmetric ordering, drop tolerance 0,
     fill factor 1000, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by the

@@ -72,7 +72,9 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, mon
             return _real(3.0 * matrix, **options)
         monkeypatch.setattr(module, "splu", splu)
     _from(monkeypatch, 0)
-    new = _fields(CASES[name]())
+    with pytest.warns(RuntimeWarning, match="partial pivoting") as caught:
+        new = _fields(CASES[name]())
+    assert sum("partial pivoting" in str(w.message) for w in caught) == 1
     assert tried == [1]                                                # it is not tried again
     for field, value in old.items():
         assert np.array_equal(new[field], value, equal_nan=True), field

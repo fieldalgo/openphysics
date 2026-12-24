@@ -5,6 +5,8 @@
 
 Package-private: the 2D and 3D Taylor-Hood flow solvers share it.
 """
+import warnings
+
 import numpy as np
 
 from .core.dissection import OrderedFactor, nested_dissection
@@ -84,6 +86,13 @@ class Elimination:
         lu = splu(matrix[self.order][:, self.order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0,
                   options={"SymmetricMode": True})
         return OrderedFactor(lu, self.order)
+
+    def pivoted(self):
+        """Says that a solve took partial pivoting instead, which is slower and needs more memory. Called once, after
+        ``failed`` was set and the solution with pivoting was accepted."""
+        warnings.warn("the fast factorization of the flow's linear system failed its residual check; partial pivoting "
+                      "gave the result and is used for the rest of this solve. It is as accurate, but takes several times "
+                      "longer and more memory on large meshes", RuntimeWarning, stacklevel=3)
 
 
 def balanced(matrix, x, b, sizes):

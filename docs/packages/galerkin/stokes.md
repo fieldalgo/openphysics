@@ -96,6 +96,7 @@ with a normalised residual check (`1e-10`), for momentum and continuity each aga
 From 12,000 unknowns on (7,000 after a first solve, when a nonlinear or transient solver repeats it) the unknowns are
 eliminated by nested dissection of the mesh with diagonal pivots, the velocities of a part before its pressures; below,
 and when that solution fails the check, SuperLU orders by COLAMD with partial pivoting, as everywhere before 2026-12-24.
+A solve that had to go back to partial pivoting says so with a `RuntimeWarning`.
 Because the constant is in the pressure space, `int div u_h = 0` holds exactly when the net
 boundary flux is zero; the mean-pressure multiplier `lambda` then vanishes
 (`int div u_h + lambda |Omega| = 0`). The dissipation equals the work of the body force and the
