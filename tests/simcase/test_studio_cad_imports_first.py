@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 import cad_worker
+from fastapi.testclient import TestClient
 
-from simcase.studio import cad_replay
+from simcase.studio import app, cad_replay
 
 STEP = Path(__file__).parent / "data/cad_step/nist/nist_ftc_11_asme1_rb.stp"
 ITEM = 189
@@ -97,6 +98,46 @@ def test_every_route_that_replays_sends_them(cache, sent):
         del sent[:]
         assert ask()["ok"] is True
         assert sent[0] == FIRST and len(sent) == 2
+
+
+def fractional():
+    """A colour from the file and a repair's gap: numbers that are not whole in the commands the first request rests on."""
+    doc = document()
+    doc["commands"][0]["appearance"] = {"color": [0.5960632, 0.25, 0.0]}
+    doc["commands"].insert(1, {"op": "repair", "id": "repair7", "body": "body3", "gap_mm": 0.0125, "short_edge_mm": 0, "sliver_mm": 0,
+                               "patch_holes": False})
+    return doc
+
+
+def test_a_document_with_fractions_goes_through_the_http_routes(cache, sent):
+    """The server reads a request's fractions as ``Decimal``, which ``json`` does not write: every import with a colour was
+    refused here, although the same document given to ``cad_replay.replay`` was not. Each route answers, the imports are
+    read once for all of them, and the keys of the marks, the kept models and the kept meshing inputs do not depend on the
+    route or on how a number is written."""
+    client = TestClient(app)
+    text = json.dumps(fractional())
+    other = text.replace("0.25,", "0.2500,").replace("0.0125", "1.25e-2")
+    assert other != text and json.loads(other) == json.loads(text)
+
+    def post(route, doc, **more):
+        body = '{"doc":%s%s}' % (doc, "".join(f',"{k}":{v}' for k, v in more.items()))
+        reply = client.post(f"/api/model3d/cad/{route}", content=body, headers={"content-type": "application/json"}).json()
+        assert reply["ok"], (route, str(reply)[:300])
+        return reply
+
+    first = post("replay", text)
+    assert sent == [FIRST, []]
+    del sent[:]
+    assert post("replay", text) == post("replay", other) == first
+    assert json.loads(json.dumps(cad_replay.replay(fractional()))) == first
+    counted = post("count", text, h_mm="60.0")
+    assert post("count", other, h_mm="6.0e1") == counted
+    assert post("mesh", text, h_mm="60.0")["volume_mesh"]
+    assert post("step-export", other)["text"]
+    assert FIRST not in sent
+    held = [p.name for p in cache.iterdir()]
+    for ending in (".imports.json", ".model.json", ".plc.json"):
+        assert sum(name.endswith(ending) for name in held) == 1, (ending, held)
 
 
 def test_nothing_goes_first_without_imports_or_with_nothing_else(cache, sent):
