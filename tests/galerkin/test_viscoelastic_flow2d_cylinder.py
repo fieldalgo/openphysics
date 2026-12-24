@@ -28,9 +28,15 @@ Gates (thresholds fixed by the registration):
 - V9 (a): C1, target Wi = 3.0 raises ViscoelasticConvergenceError naming the high-Weissenberg-number problem with
   last_converged_relaxation_time < 3.0 s; (d) C2, Wi 0.7 converges with K within 5e-3 of 117.3157.
 
-Every test that solves a cylinder is slow (C1 takes about a minute alone); the mesh check runs by default. The C3
-drag study (V6 a, b), V7 and the post hoc V7 density runs are in test_viscoelastic_flow2d_cylinder_drag.py,
-_giesekus.py and _density_alpha*.py, so that no test file outlasts a part of the suite.
+Every test that solves a cylinder is slow (C1 takes about a minute alone); the mesh check runs by default. V6 (a, b),
+V7, V9 (d) and the post hoc V7 density runs are split by case into files of their own, so that no test file takes
+more than about 40 minutes alone: test_viscoelastic_flow2d_cylinder_drag_wi_*.py (V6 a and b at one Wi),
+_giesekus_a*_wi_*.py (V7 at one alpha and Wi), _density_a*_wi_*.py (the post hoc rho = 1 runs) and _c2.py (V9 d).
+Those files solve each case from the solver's start (its own continuation from the Stokes solution, ``case``), not
+continued from the previous Wi's result as ``chain`` does. Method note (post hoc, recorded when the files were split):
+the two starts give the same K, measured on C3 at Wi 0.7: Oldroyd-B 117.34897818514293 (fresh) and
+117.34897818513642 (continued), Giesekus alpha 0.1 99.44686103703711 and 99.44686103703722. Cases, meshes and bounds
+are those of the registration.
 """
 import numpy as np
 import pytest
@@ -51,6 +57,7 @@ V1B_C1 = (8.105e-6, 8.174e-5, 8.127e-4)        # registered, not met: d at Wi 1e
 V1B_C2 = 7.930e-6                               # d(1e-4) on C2 (first run)
 V1B_A_FALLS = True                              # a: 0.0811 (C1) -> 0.0793 (C2), h^0.024 with h the cylinder edge
 _CACHE = {}
+_FRESH = {}
 V6B_MEASURED = {"C1": {0.1: 1.494e-3, 0.3: 4.643e-5, 0.5: 1.518e-3, 0.6: 1.306e-3, 0.7: 1.609e-4},
                 "C2": {0.1: 3.122e-4, 0.3: 1.716e-4, 0.5: 4.096e-4, 0.6: 1.857e-4, 0.7: 4.686e-4},
                 "C3": {0.1: 1.553e-4, 0.3: 9.204e-5, 0.5: 4.624e-4, 0.6: 5.158e-4, 0.7: 2.837e-4}}
@@ -65,12 +72,12 @@ def cylinder_mesh(level):
     return vc.tagged_mesh(nodes, triangles)
 
 
-def solve(level, Wi, model="oldroyd_b", alpha=0.0, initial_state=None):
+def solve(level, Wi, model="oldroyd_b", alpha=0.0, initial_state=None, mass_density=0.0):
     mesh = cylinder_mesh(level)
     record = (ve.OldroydB(polymer_viscosity=ETA_P, relaxation_time=Wi) if model == "oldroyd_b" else
               ve.Giesekus(polymer_viscosity=ETA_P, relaxation_time=Wi, mobility_factor=alpha))
     walls, inflow = vc.cylinder_conditions(record, ETA_S)
-    return ve.solve_viscoelastic_flow(mesh, model=record, solvent_viscosity=ETA_S, mass_density=0.0,
+    return ve.solve_viscoelastic_flow(mesh, model=record, solvent_viscosity=ETA_S, mass_density=mass_density,
                                       prescribed_velocity=walls, inflow_conformation=inflow,
                                       initial_state=initial_state)
 
@@ -100,6 +107,18 @@ def chain(level, wis, model="oldroyd_b", alpha=0.0):
                   result.iteration_count, "stages", result.continuation, flush=True)
         previous = done[Wi][2]
     return {Wi: done[Wi][0] for Wi in wis}
+
+
+def case(level, Wi, model="oldroyd_b", alpha=0.0, mass_density=0.0):
+    """K at one Wi from the solver's start (its own continuation from the Stokes solution), kept for the process."""
+    key = (level, model, alpha, mass_density, Wi)
+    if key not in _FRESH:
+        result = solve(level, Wi, model, alpha, mass_density=mass_density)
+        _FRESH[key] = drag(result)
+        print(level, model, alpha, "rho", mass_density, "Wi", Wi, "K", _FRESH[key], "DEVSS share",
+              float(result.devss_force_per_depth["cylinder"][0]), "steps", result.iteration_count, "stages",
+              result.continuation, flush=True)
+    return _FRESH[key]
 
 
 def test_meshes_are_the_registered_ones():
@@ -178,15 +197,6 @@ def test_v1c_drag_shift_at_wi_0_01_on_c3(record_property):
     record_property("shift", shift)
     print("V1 (c): K", K, "shift", shift)
     assert -3e-4 <= shift <= -0.5e-4, shift
-
-
-@pytest.mark.slow
-def test_v9d_c2_reaches_wi_0_7(record_property):
-    K = chain("C2", [0.1, 0.3, 0.5, 0.6, 0.7])[0.7]
-    error = abs(K - K_REF[0.7]) / K_REF[0.7]
-    record_property("K", K)
-    print("V9 (d): K", K, "error", error)
-    assert error <= 5e-3
 
 
 @pytest.mark.slow
