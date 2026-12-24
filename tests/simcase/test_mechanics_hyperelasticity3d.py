@@ -395,6 +395,35 @@ def test_the_saved_files(example, tmp_path):
         assert np.array_equal(z["displacement"][-1], example.displacement)
 
 
+def _pressed_bar(**physics):
+    """The example's block, 20 mm long and 5 mm thick, pressed to 0.6 of its length between two clamped ends."""
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    box = data["geometry"]["components"]["block"]
+    box["domain"].update(ymax=5, zmax=5)
+    box["features"][0]["layers"][0]["thickness"] = 5
+    data["physics"]["stretch"].update(supports={"left": "fixed"}, load_steps=4,
+                                      prescribed_displacement={"right": {"x": "-8 mm", "y": "0 mm", "z": "0 mm"}}, **physics)
+    return Document.from_dict(data)
+
+
+def test_a_bar_pressed_past_its_buckling_load_is_told_once(example, monkeypatch):
+    code = "W-UNSTABLE-EQUILIBRIUM"
+    with pytest.warns(galerkin.hyperelasticity3d.UnstableEquilibriumWarning):
+        pressed = run(_pressed_bar(), verbose=False)
+    told, = [d for d in pressed.doc.diagnostics if d.code == code]
+    assert told.path == "physics.stretch" and "not stable" in told.message
+    assert not [d for d in pressed.doc.diagnostics if d.code == "W-ENGINE"]
+    assert pressed.summary()["equilibrium_stability"] == "unstable"
+    assert example.summary()["equilibrium_stability"] == "stable"
+    assert code not in {d.code for d in example.doc.diagnostics}
+    monkeypatch.setattr(galerkin.hyperelasticity3d, "negative_eigenvalues", lambda matrix, order=None: None)
+    unknown = run(_pressed_bar(), verbose=False)
+    assert unknown.summary()["equilibrium_stability"] == "not checked"
+    assert "stability not checked" in str(unknown.log) and "stability" not in str(pressed.log)
+    assert code not in {d.code for d in unknown.doc.diagnostics}
+    np.testing.assert_array_equal(unknown.displacement, pressed.displacement)
+
+
 def test_the_helpers_answer_as_run_and_refuse_other_types():
     data = block(1)
     mesh = build_thermal3d_mesh(data)

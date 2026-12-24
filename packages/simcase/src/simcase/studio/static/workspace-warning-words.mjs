@@ -303,6 +303,7 @@ export const KOREAN=Object.freeze({
  "W-ULTIMATE-NOT-REACHED":"힘이 최대값을 지나기 전에 경로가 끝나 최대 힘을 주지 않음.",
  "W-UNCERTAINTY-SURROGATE":"불확도 spec의 델타 방법이 출력이 휘거나 중심 근처에서 기울기가 바뀌는 곳에서 일차일 뿐이거나 표본과 어긋남: 입력을 표본 추출할 것.",
  "W-UNSTABLE-BEFORE-LOAD":"쉘이 하중을 받기 전에 온도만으로 좌굴하거나 뛰어넘음. 하중 경로가 실제 쉘과 다를 수 있는 상태에서 시작함.",
+ "W-UNSTABLE-EQUILIBRIUM":"계산한 큰 변형은 균형이지만 안정하지 않음. 실제 물체는 이 모양에 머물지 않고 휘거나 접히거나 다른 모양으로 넘어감.",
  "W-WAVEFORM-SAMPLING":"시간 간격이 구동 파형을 따라가지 못함.",
  "W-WAVELENGTH-MESH":"요소가 파나 모드의 파장에 비해 너무 김: 결과가 5 % 넘게 틀릴 수 있음.",
  "W-WEAK-SHOCK-LIMITER":"초기·경계 자료에 약한 충격파가 있는데(두 초기 영역 사이의 압력비, 또는 유입이 이웃 기체로 밀어 넣는 수직 충격파의 압력비가 1.3 미만) 기본(Venkatakrishnan) 제한자를 씀: 약한 충격파가 넘치고 모자람.",

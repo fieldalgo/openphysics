@@ -1580,6 +1580,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The predictor of each step raises e to 31–41 and the first Newton update brings it to 0.05–0.08, where the iteration is not yet in its quadratic range for this material and mesh."
   - **Next action:** "a post hoc test checks the pairs with e_k ≤ 2e-2 and pins the three below"
   - **Impact:** 3D hyperelastic large deformation (compressible Neo-Hookean, Mooney–Rivlin, Ogden): not established: "S5; Check: Newton on the H4c cantilever, 5 steps; Criterion: ln e_(k+1) / ln e_k ≥ 1.8 with full steps for every pair with e_k ≤ 0.1, e_(k+1) ≥ 1e-10"
+- **Item** ([Stability](../packages/galerkin/hyperelasticity3d.md#stability)): Check: HYe time, from 5,000 unknowns on; Criterion: at most 10 % of the solve; Measured: 10 load steps: 1.9 to 3.4 %; **1 load step: registered, not met**, 27 to 39 %
+  - **Cause:** "A solve in one load step makes only three or four, so its share is large there"
+  - **Next action:** "Next: nothing is planned"
+  - **Impact:** 3D hyperelastic large deformation (compressible Neo-Hookean, Mooney–Rivlin, Ogden): not established: "at most 10 % of the solve"
 
 ### [induction_heating.md](../packages/galerkin/induction_heating.md)
 

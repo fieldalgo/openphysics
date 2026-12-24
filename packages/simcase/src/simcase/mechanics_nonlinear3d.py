@@ -1110,6 +1110,9 @@ def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
                f"load factors {len(solid.load_factor)}; strain_energy {float(solid.strain_energy):.12g} J; "
                f"volume ratio {float(np.min(solid.jacobian)):.12g} to {float(np.max(solid.jacobian)):.12g}; "
                f"maximum_displacement {result.maximum_displacement:.12g} m"]
+    if solid.unstable_modes is None:
+        printed.append("stability not checked: the memory or the accuracy of the factor did not suffice, so nothing says "
+                       "whether the body would stay in this shape")
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -2183,6 +2186,11 @@ class Hyperelasticity3DRunResult(_NonlinearResult):
         return float(self.solid.strain_energy)
 
     @property
+    def equilibrium_stability(self) -> str:
+        """Whether the body would stay in the state at load factor 1: "stable", "unstable" or "not checked"."""
+        return {None: "not checked", 0: "stable"}.get(self.solid.unstable_modes, "unstable")
+
+    @property
     def load_factor(self):
         return self.solid.load_factor
 
@@ -2223,6 +2231,7 @@ class Hyperelasticity3DRunResult(_NonlinearResult):
         result["strain_energy"] = vo(float(s.strain_energy), "strain_energy")
         result["minimum_volume_ratio"] = vo(float(np.min(s.jacobian)), "minimum_volume_ratio")
         result["maximum_volume_ratio"] = vo(float(np.max(s.jacobian)), "maximum_volume_ratio")
+        result["equilibrium_stability"] = self.equilibrium_stability
         result["steps"] = [{"load_factor": vo(float(f), "load_factor"),
                             "newton_updates": max(len(s.residual_history[k]) - 1, 0),
                             "strain_energy": vo(float(s.strain_energy_history[k]), "strain_energy")}

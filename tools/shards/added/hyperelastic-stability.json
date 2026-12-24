@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_hyperelastic_stability3d.py": 2.5
+  }
+ }
+}

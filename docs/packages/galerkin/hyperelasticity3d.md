@@ -178,6 +178,26 @@ at most 8 times in a row; then `HyperelasticConvergenceError` is raised with
 the last converged load factor, its displacement and the residual history of the failed step.
 There is no path following through a limit point (snap-through).
 
+### Is the equilibrium stable?
+
+Newton's method finds an equilibrium whether a body would stay in it or not. A column pressed past its buckling load
+converges to the straight, shorter column, with the reaction of that shape; a real one is bent. After the last step the
+tangent stiffness of the free nodes is therefore factored once more, with diagonal pivots, and the negative pivots are
+counted: they are as many as its negative eigenvalues, the independent small motions that lower the potential energy
+with the supports and prescribed displacements held. The count is `unstable_modes` of the result. With any,
+`UnstableEquilibriumWarning` is given, and the result is the same as without the check.
+
+- **What to do.** Add a small load to the side the body would bend to, a hundredth of the others to begin with and more
+  if the shape stays the same, or solve a smaller load.
+- **Only the state at load factor 1 is judged.** A body that is unstable at an earlier load factor and stable at the
+  last one gets no warning, although it may have left the computed path there.
+- **It is judged on this mesh.** Too stiff a mesh buckles too late: linear tetrahedra on few elements can hold a shape
+  that ten-node ones leave ([how often](#stability)).
+- An eigenvalue above -1e-9 of the diagonal counts as zero, so that rounding does not decide. A pressed bar was
+  told from 2e-7 above its critical displacement on, with 21 elimination orders and with one or four threads alike.
+- **`unstable_modes` is None when nothing was judged:** with `check_stability=False`, when the memory does not suffice
+  for reading the factor, or when the factor fails its check solve. The [steady 3D FSI](fsi3d.md) does not judge its solid.
+
 ## Results
 
 `NeoHookean3DResult` (`.units` gives the unit of each field):
@@ -190,6 +210,7 @@ There is no path following through a limit point (snap-through).
 | `strain_energy_density`, `strain_energy` | (T,), scalar | J/m^3, J | W per reference volume and its integral |
 | `applied_force`, `reaction_force`, `residual_force` | (N, 3) | N | dead load; support force on prescribed components; internal minus applied force |
 | `load_factor`, `displacement_history`, `strain_energy_history` | (K,), (K, N, 3), (K,) | 1, m, J | every converged load factor, including halved steps |
+| `unstable_modes` | integer or None | 1 | small motions that lower the energy at load factor 1; 0 is stable, None not judged ([above](#is-the-equilibrium-stable)) |
 | `residual_history`, `line_search_history` | K tuples | N, 1 | free-residual norms from the start of each step; accepted fractions (the first is the prescribed-increment predictor) |
 
 Per-element values are constant on linear tetrahedra. On ten-node tetrahedra they are the
@@ -264,6 +285,33 @@ Eight injected defects were each caught: the MR tangent without its `F_iL F_kJ` 
 its diagonal value, unscaled Ogden weights, `M = mu`, an Ogden eigenvector index swapped in the
 tangent (each by several tests), and a re-rounded Neo-Hookean stress on the default path (by the
 S8 hash comparison, a measurement outside the test suite).
+
+### Stability
+
+Registered 2026-12-24, before the runs. 480 random bodies (blocks, columns, plates, plates with a hole, angles; the four laws, ν from 0 to
+0.49; linear and ten-node tetrahedra, 207 to 1,398 free components; pressed, pulled or sheared, by prescribed displacements or by loads).
+402 converged; the 78 others were refused. The reference is the sign of every eigenvalue of the free tangent, from a dense solve: 101
+states were unstable, all of them pressed.
+
+| Check | Criterion | Measured |
+|---|---|---|
+| HYa unstable, no warning | at most 5 % | 0 of 101 |
+| HYb stable, warning | at most 5 % | 0 of 301; the count was right in all 402 |
+| HYc another shape near the unstable one | reported | found for 72 of 101, **not found for 29** |
+| HYd linear tetrahedra stable, ten-node ones on the same mesh not | reported | 28 of 160 |
+| HYe time, from 5,000 unknowns on | at most 10 % of the solve | 10 load steps: 1.9 to 3.4 %; **1 load step: registered, not met**, 27 to 39 % |
+
+- **HYc.** A small load along the lowest eigenvector (0.1, 1, then 5 % of the others) was added and taken away again. In 72 cases the body
+  stayed in another equilibrium, always of lower energy. Its reaction, or its displacement along the load, differed by more than 1 % in 71 of
+  them; the reactions by 45 % in the middle case. 17 of the 72 shapes were still unstable. In the other 29 the push led to no
+  equilibrium that Newton's method could follow. 22 of these were driven by loads, under which a body can also collapse without another shape
+  nearby, and 15 were St. Venant–Kirchhoff, which has no stiffness left in strong compression. For those the
+  warning says that the state is unstable, and nothing here says what happens instead.
+- **HYd.** The first-order mesh gives no warning in these 28 cases, because it is too stiff to buckle. `W-P1-LOCKING` of simcase has its reason to
+  speak in 26 of them.
+- **HYe.** The check costs one assembly and one factorization, 0.8 to 1.3 times one of the solve's own. A solve in one load step makes only three or four, so its
+  share is large there. Next: nothing is planned; `check_stability=False` leaves it out. Reading the factor adds memory for a moment (54,375 unknowns: from
+  1,183 to 1,936 MB); without room for it the count is None.
 
 ## Limits
 
