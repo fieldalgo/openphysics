@@ -111,13 +111,9 @@ class Sector:
             raise ValueError(f"the cut faces do not match: turned by 360/{self.count} degrees, a node of {cut_faces[0]!r} is "
                              f"{distance:.3g} m from the nearest node of {cut_faces[1]!r} (allowed {self.tolerance:.3g} m); "
                              "check sector_count, rotation_axis and position, and mesh both faces alike")
-        if len(np.unique(partner)) != len(partner):
-            raise ValueError("the cut faces do not match: two nodes of one face share a partner on the other")
+        partner = self._by_triangle(low, high, partner, faces)
         turned = np.full(self.mesh.num_nodes, -1)
         turned[low] = partner
-        corners = [np.sort(f, axis=1) for f in (turned[faces[0][:, :3]], faces[1][:, :3])]
-        if len(corners[0]) != len(corners[1]) or not np.array_equal(*(np.unique(c, axis=0) for c in corners)):
-            raise ValueError("the cut faces have matching nodes but different triangles; mesh both faces alike")
         axis_nodes = np.flatnonzero(self.on_axis)
         if not np.array_equal(turned[axis_nodes], axis_nodes):
             raise ValueError(f"{int(np.sum(turned[axis_nodes] != axis_nodes))} node(s) on the rotation axis do not belong to "
@@ -134,6 +130,29 @@ class Sector:
         target = cKDTree(self.offsets[high])
         distance, nearest = target.query(self.offsets[low] @ turn.T)
         return high[nearest], float(distance.max())
+
+    def _by_triangle(self, low, high, nearest, faces):
+        """The partner of each low node, from the matching triangles: parts that are not joined have several nodes at one
+        position, and only their triangles tell them apart."""
+        pairs = cKDTree(self.offsets[high]).query_pairs(self.tolerance, output_type="ndarray")
+        links = sparse.coo_matrix((np.ones(len(pairs)), pairs.T), shape=(len(high),) * 2)
+        place = np.full(self.mesh.num_nodes, -1)
+        place[high] = sparse.csgraph.connected_components(links, directed=False)[1]
+        ordered = []
+        for nodes, positions in ((faces[0], np.zeros(self.mesh.num_nodes, dtype=int)), (faces[1], place)):
+            if nodes is faces[0]:
+                positions[low] = place[nearest]
+            local = np.argsort(positions[nodes], axis=1, kind="stable")
+            nodes = np.take_along_axis(nodes, local, axis=1)
+            keys = positions[nodes]
+            order = np.lexsort(keys.T[::-1])
+            ordered.append((keys[order], nodes[order]))
+        if not np.array_equal(ordered[0][0], ordered[1][0]):
+            raise ValueError("the cut faces have matching nodes but different triangles; mesh both faces alike")
+        pairs = np.unique(np.column_stack([ordered[0][1].ravel(), ordered[1][1].ravel()]), axis=0)
+        if len(pairs) != len(low) or len(np.unique(pairs[:, 1])) != len(high):
+            raise ValueError("the cut faces do not match: parts of the sector that are not joined meet the two faces differently")
+        return pairs[:, 1]
 
     @property
     def indices(self):
@@ -250,15 +269,20 @@ class Sector:
             values[:, own] = values[:, own].sum(axis=0)
         return values
 
+    @property
+    def part_count(self):
+        return self._parts()[0]
+
     def _parts(self):
         tets = self.mesh.tets
         links = sparse.coo_matrix((np.ones(tets.size), (np.repeat(tets[:, 0], tets.shape[1]), tets.ravel())),
                                   shape=(self.mesh.num_nodes,) * 2)
         return sparse.csgraph.connected_components(links, directed=False)
 
-    def free_motions(self, index, held):
-        """(3 nodes, count) rigid motions of the sector's parts that index ``index`` and the supports leave free."""
-        parts, label = self._parts()
+    def free_motions(self, index, held, *, one_body=False):
+        """(3 nodes, count) rigid motions that index ``index`` and the supports leave free: of each part of the sector that
+        shares no node with the others, or with ``one_body`` of the sector taken as a single rigid body."""
+        parts, label = (1, np.zeros(self.mesh.num_nodes, dtype=int)) if one_body else self._parts()
         size = np.ptp(self.offsets, axis=0).max()
         local = np.zeros((self.mesh.num_nodes, 3, 6))
         local[:, :, :3] = np.eye(3)

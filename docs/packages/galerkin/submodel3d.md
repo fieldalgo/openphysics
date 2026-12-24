@@ -1,0 +1,72 @@
+# Submodelling: a fine piece of a coarse model
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/submodel3d.md)
+
+`galerkin.submodel3d` solves a small, finely meshed piece of a body whose coarse solution is already known. The faces where the piece is
+cut out take the displacement (or temperature) of the coarse solution. `solve_submodel_elasticity_3d` does this for elasticity,
+`solve_submodel_steady_heat_3d` for steady heat.
+
+```python
+import numpy as np
+
+from galerkin.elasticity3d import solve_elasticity_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.submodel3d import solve_submodel_elasticity_3d
+
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3)
+whole = QuadraticMesh3D(box_mesh(0.4, 0.05, 0.02, 16, 2, 1))              # a coarse cantilever
+clamp = {(int(n), a): 0.0 for n in whole.boundary["x0"] for a in range(3)}
+coarse = solve_elasticity_3d(whole, prescribed_displacement=clamp, traction={"x1": (0, 0, -1e6)}, **steel)
+
+box = box_mesh(0.1, 0.05, 0.02, 10, 6, 4)                                 # a finer piece of it, x = 0.1 ... 0.2 m
+piece = QuadraticMesh3D(Mesh3D(box.nodes + [0.1, 0, 0], box.tets, tagged_faces=box.tagged_faces))
+fine = solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1"), global_mesh=whole, global_result=coarse, **steel)
+print(fine.summary())
+print(fine.cuts["x1"].force, fine.cuts["x1"].global_force)                # N, through the cut in both models
+print(fine.local.stress.shape)                                            # an ordinary Elasticity3DResult
+```
+
+## What to give
+
+- `mesh` is the piece, in the same position as in the global model. Its mesh need not match the global one. `cut_faces` are its face tags
+  that lie inside the global body.
+- `global_mesh` and `global_result` are the coarse model and its solution. Linear and quadratic meshes may be mixed.
+- Materials, supports and loads are those of [`solve_elasticity_3d`](elasticity3d.md) or [`solve_steady_heat_3d`](thermal3d.md). They apply to the piece
+  only: **repeat every load and support that the global model has there.** A value you prescribe wins over the cut.
+- For quadratic heat, give the piece as a `QuadraticMesh3D`.
+
+The piece may contain detail that the global model lacks, such as a hole or a fillet. The global model does not know that
+the detail makes the body softer, so the cut must then be farther away.
+
+## Cut nodes outside the global mesh
+
+They are refused, with their number, the largest distance and its position. Where a fine curved surface sticks out of coarse facets, set
+`outside_distance_limit` (m) to a little more than that gap. Such nodes take the value of the nearest boundary point; the result
+gives their number and largest distance.
+
+## Is the cut far enough?
+
+For every cut, `cuts[tag]` compares the traction t = σn of the two models at the centroids of the local tetrahedra behind the cut:
+
+    relative_traction_difference = sqrt(sum A |t_local - t_global|² / sum A |t_local|²)
+
+`total` does so over all cuts. `force`, `moment` and `global_force`, `global_moment` integrate the tractions on the face itself, and `reaction_force`
+sums the nodal reactions there. `stress_ratio` near 1 means that the highest stress lies at the cut. Heat has the same comparison for the
+normal heat flux and the heat rate. Where the local model carries no traction the difference is `nan`.
+
+**This number is not an error bound.** It mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it does not show how
+much of the difference reaches the stress you want. To check a result, move the cut outward and solve again.
+
+## Validation
+
+**The acceptance criteria are registered but have not been run.** During development the solvers were tried on a tapered, twisted cantilever and on
+a heated wedge. In the wedge, a quadratic piece had a largest temperature error of 1.1 K. No accuracy claim is made yet.
+
+## Limits
+
+- Linear elasticity with isotropic materials and steady heat with the terms listed above. No thermal strain, contact or bonds.
+- The coarse solution is not corrected: the piece does not act back on it.
+- A stress evaluated at the cut itself is no better than the global one.
+
+[Elasticity](elasticity3d.md) · [Steady heat](thermal3d.md) · [Substructuring](substructuring3d.md)
