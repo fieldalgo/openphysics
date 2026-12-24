@@ -641,9 +641,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "their tetrahedra became more and more stretched"
   - **Next action:** not documented
   - **Impact:** Cyclic symmetry: a wheel from one sector: not established: "The same with two and with seven waves"
-- **Item** ([Validation](../packages/galerkin/cyclic_symmetry3d.md#validation)): **Registered, not met:** a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %. Two waves reached 0.12 % with order 1.31, seven waves 2.2 % with order 1.23. The registered meshes were refined in the plane but kept one axial cell 0.1 thick, so their tetrahedra became more and more stretched. The whole wheel, assembled independently on the same mesh, has the same error to 6e-15, so it does not come from the cyclic symmetry. When the thickness was made to fall with the cells, after this result, the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %.
+- **Item** ([Validation](../packages/galerkin/cyclic_symmetry3d.md#validation)): **Registered, not met:** a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %. Two waves reached 0.12 % with order 1.31, seven waves 2.2 % with order 1.23. The registered meshes were refined in the plane but kept one axial cell 0.1 thick, so their tetrahedra became more and more stretched. The whole wheel, assembled independently on the same mesh, has the same error to 6e-15, so it does not come from the cyclic symmetry. With a thickness that falls with the cells (chosen after the result) the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %. **Refine through the thickness too**: a single layer of cells that stays thick while the plane is refined costs most of an order.
   - **Cause:** "their tetrahedra became more and more stretched"
-  - **Next action:** not documented
+  - **Next action:** "Refine through the thickness too"
   - **Impact:** Cyclic symmetry: a wheel from one sector: not established: "a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %"
 
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
@@ -2018,7 +2018,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [submodel3d.md](../packages/galerkin/submodel3d.md)
 
-- **Item** ([Validation](../packages/galerkin/submodel3d.md#validation)): **Registered, not met:** the flux error at the insulated hole was to fall at each refinement. With the cut at 1.5a it went 5.1e-4, 1.6e-4, 2.0e-4. The flux was averaged over the two sides of the plate, whose errors of about 0.7 % have opposite signs and nearly cancel, so the small remainder does not show the convergence. The worse side alone, looked at after this result, falls at every refinement and stays within 1 % for all three cuts.
+- **Item** ([Validation](../packages/galerkin/submodel3d.md#validation)): **Registered, not met:** the flux error at the insulated hole was to fall at each refinement. With the cut at 1.5a it went 5.1e-4, 1.6e-4, 2.0e-4. The flux was averaged over the two sides of the plate, whose errors of about 0.7 % have opposite signs and nearly cancel, so the small remainder does not show the convergence. The worse side alone (a reading chosen after the result) falls at every refinement and stays within 1 % for all three cuts.
   - **Cause:** "whose errors of about 0.7 % have opposite signs and nearly cancel"
   - **Next action:** not documented
   - **Impact:** Submodelling: a fine piece of a coarse model: not established: "the flux error at the insulated hole was to fall at each refinement"

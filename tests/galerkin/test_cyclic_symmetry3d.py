@@ -17,7 +17,7 @@ from galerkin import _cyclic3d, _elasticity3d, _pencil3d, buckling3d
 from galerkin._quadratic_bulk3d import QuadraticBulk
 from galerkin.cyclic_symmetry3d import (WheelHeatLoad3D, WheelLoad3D, solve_cyclic_elasticity_3d, solve_cyclic_modes_3d,
                                         solve_cyclic_steady_heat_3d)
-from galerkin.mesh3d import Mesh3D
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.structural_modes3d import FrequencyRoundingWarning, solve_structural_modes_3d
 from galerkin.thermal3d import solve_steady_heat_3d
@@ -95,6 +95,37 @@ def test_a3_the_iterative_search_misses_no_mode():
     error = np.max(np.abs(ours / reference[:-1] - 1))
     print("modes", len(ours), "error", error, "next", reference[-1] / ours[-1])
     assert error <= 1e-8
+
+
+def test_a_copy_that_the_search_misses_is_found_by_the_count(monkeypatch):
+    """Three identical blocks, each held on its own, repeat every frequency three times within one index. The search is made to drop a copy."""
+    wheel, block, copies = C.Wheel(5, [0.5, 1.0], 2, [0.0, 0.2]), box_mesh(1.0, 0.12, 0.1, 6, 2, 2), 3
+    hub, size = wheel.sector, block.num_nodes
+    start = [hub.num_nodes + i * size for i in range(copies)]
+    mesh = Mesh3D(np.vstack([hub.nodes, *(block.nodes + [2.0, 0.3, 1.0 + i] for i in range(copies))]),
+                  np.vstack([hub.tets, *(block.tets + s for s in start)]),
+                  tagged_faces={**hub.tagged_faces, **{f"{tag}{s}": f + s for s in start for tag, f in block.tagged_faces.items()}})
+    root = [int(n) for n in block.boundary["x0"]]
+    held = [*np.flatnonzero(radius(hub) < 0.5 + 1e-9), *(n + s for s in start for n in root)]
+    material = dict(youngs_modulus=1.0, poisson_ratio=0.3, mass_density=1.0)
+    exact = solve_structural_modes_3d(block, prescribed_displacement={(n, c): 0.0 for n in root for c in range(3)}, mode_count=2, **material).frequency
+    search, asked = _cyclic3d.eigsh, []
+
+    def forgetful(matrix, k, **options):
+        asked.append(k)
+        values, vectors = search(matrix, k=k + 1, **options)
+        if len(asked) > 1:
+            return values[:k], vectors[:, :k]
+        keep = np.argsort(values)[1:]
+        return values[keep], vectors[:, keep]
+
+    monkeypatch.setattr(_cyclic3d, "eigsh", forgetful)
+    for index in (0, 1):
+        asked.clear()
+        found = solve_cyclic_modes_3d(mesh, **wheel.geometry, prescribed_displacement={(int(n), c): 0.0 for n in held for c in range(3)},
+                                      harmonic_indices=[index], mode_count=4, **material).frequency[0]
+        np.testing.assert_allclose(found, [exact[0]] * 3 + [exact[1]], rtol=1e-9)
+        assert len(asked) == 2
 
 
 # ---- A4 -------------------------------------------------------------------------------------------------------------
