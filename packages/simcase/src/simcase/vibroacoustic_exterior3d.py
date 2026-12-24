@@ -297,7 +297,8 @@ def _prepared(doc, mesh, route, built):
     fixed, supports, axes = m3.displacement_inputs(doc, mesh, built, quadratic)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     names, points = observation_points(doc, mesh)
-    watched = _response_points.nodes(doc, mesh if quadratic is None else quadratic)
+    watched = _response_points.nodes(doc, mesh if quadratic is None else quadratic,
+                                     ". For the sound at a place in the fluid, use observation_points")
     space = load_mesh if quadratic is None else QuadraticMesh3D(load_mesh)
     if quadratic is not None and not np.array_equal(space.nodes, quadratic.nodes):
         raise RuntimeError("the ten-node space of the loads differs from that of the supports")
