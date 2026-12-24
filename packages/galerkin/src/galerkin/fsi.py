@@ -5,7 +5,7 @@
 ``solve_st_venant_kirchhoff_2d`` solves large-deformation plane-strain elasticity in the total Lagrangian form on
 straight-sided P2 triangles: div P(F) + b = 0 in the reference configuration, P = F S,
 S = lambda tr(E) I + 2 mu E, E = (F^T F - I)/2, F = I + grad u. Newton's method with the exact element tangent
-(complex-step differentiation of the element residual), with load stepping when a step fails.
+in closed form, with load stepping when a step fails.
 
 ``solve_st_venant_kirchhoff_dynamic_2d`` adds inertia, rho u'' - div P = b, integrated in time by Newmark's
 average-acceleration rule (second order, no numerical damping) with Newton's method in every step.
@@ -50,7 +50,6 @@ __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DR
            "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh",
            "TransientFsi2DResult", "solve_transient_fsi_2d"]
 
-_STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
 _STATIC_ROUNDING = 16 * np.finfo(float).eps   # times the norm of _Solid.rounding_forces: the static residual's floor
@@ -225,6 +224,8 @@ class _Solid:
         self.G = _p2.basis_gradients(grad, bary)                            # (T, Q, 6, 2)
         self.N = _p2.basis(bary)                                            # (Q, 6)
         self.w = area[:, None] * weights[None, :]
+        # w grad N_i as one row per shape function, (T, 6, 2 Q): products over the points and directions at once
+        self.weighted = (self.w[..., None, None] * self.G).transpose(0, 2, 1, 3).reshape(len(self.w), 6, -1)
         nodes = np.asarray(mesh.nodes, dtype=float)
         self.points = np.einsum("qa,tad->tqd", bary, nodes[np.asarray(mesh.triangles)])
         n2 = self.space.size
@@ -250,12 +251,34 @@ class _Solid:
         return np.concatenate([inner[..., 0], inner[..., 1]], axis=1)
 
     def jacobian(self, L):
-        J = np.empty((L.shape[0], 12, 12))
-        base = L.astype(complex)
-        for k in range(12):
-            Lc = base.copy()
-            Lc[:, k] += 1j * _STEP
-            J[:, :, k] = self.residual(Lc, None).imag / _STEP
+        """The element tangents (T, 12, 12), d residual / d L, in closed form.
+
+        With B_i = F grad N_i, the derivative of int P : grad v by u_jd in the row of v_ic is int
+        (grad N_i . S grad N_j) d_cd + lam B_ic B_jd + mu ((F F^T)_cd grad N_i . grad N_j + B_jc B_id)."""
+        U = np.stack([L[:, :6], L[:, 6:]], axis=-1)                         # (T, 6, 2)
+        H = U.transpose(0, 2, 1)[:, None] @ self.G                          # (T, Q, 2, 2), du_c/dX_d
+        E = _green_strain(H)
+        S = self.lam * (E[..., 0, 0] + E[..., 1, 1])[..., None, None] * np.eye(2) + 2 * self.mu * E
+        F = H + np.eye(2)
+        B = self.G @ F.swapaxes(-1, -2)                                     # (T, Q, 6, 2)
+        FF = F @ F.swapaxes(-1, -2)
+        count = len(self.w)
+
+        def integral(weights):
+            """int grad N_i . weights grad N_j, ``weights`` a number or a symmetric (2, 2) at each point."""
+            return self.weighted @ (self.G @ weights if weights.ndim == 4 else weights[..., None, None] * self.G
+                                    ).transpose(0, 1, 3, 2).reshape(count, -1, 6)
+        geometric = integral(S)
+        sides = (self.w[..., None] * B[..., 0]).transpose(0, 2, 1), (self.w[..., None] * B[..., 1]).transpose(0, 2, 1)
+        J = np.empty((count, 12, 12))
+        for c in range(2):
+            for d in range(c, 2):
+                block = self.mu * integral(FF[..., c, d])
+                block += self.lam * (sides[c] @ B[..., d]) + self.mu * (sides[d] @ B[..., c])
+                if c == d:
+                    block += geometric
+                J[:, 6 * c:6 * c + 6, 6 * d:6 * d + 6] = block
+        J[:, 6:, :6] = J[:, :6, 6:].transpose(0, 2, 1)
         return J
 
     def rounding_forces(self):
