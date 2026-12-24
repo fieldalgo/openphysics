@@ -14,6 +14,8 @@ refusals. The heavy rows (VB2-VB4, VB7) run in studies/navier_stokes3d_velocity_
   other" is registered, not met (31.5 against 36.8), reported, not asserted.
 - VB10 the transient K and TB cases against the direct solve: T1's bounds.
 - VB11 the coarse correction removed (smoothing only), M n = 4 -> 8: the mean-iteration ratio exceeds VB2's 1.5.
+- The stall advice (post hoc): after a two-level stall it names velocity_block=None beside solver="direct"; with
+  rho = 0 it advises neither a Reynolds-number continuation nor a smaller time step.
 No test compares an iteration count exactly. VB1 (six cases), VB5 at a = 16, VB8, VB10 and VB11 are marked slow
 (each over 20 s on one thread); the default run holds a light VB1 (M n = 4), VB5 at a = 1 and 4, VB6 and the refusals.
 """
@@ -85,6 +87,46 @@ def test_vb6_iteration_cap_raises_with_history(monkeypatch):
     with pytest.raises(NavierStokesConvergenceError, match="iterative linear solve did not converge") as info:
         t.solve_m(4, 20.0, **TWO)
     assert isinstance(info.value.history, tuple)
+
+
+def _stall_message(monkeypatch, solve):
+    monkeypatch.setitem(kr.INJECT, "max_iterations", 10)
+    with pytest.raises((NavierStokesConvergenceError, tns.TransientNavierStokes3DConvergenceError)) as info:
+        solve()
+    return str(info.value)
+
+
+def test_a_two_level_stall_names_the_v_cycle(monkeypatch):
+    # Above a cell Reynolds number of about 12.5 the single V-cycle held up better (the duct rows of the docs page),
+    # so a two-level stall names velocity_block=None beside the direct solve, and the inertia remedy of each solver.
+    steady = _stall_message(monkeypatch, lambda: t.solve_m(4, 20.0, **TWO))
+    assert 'solver="direct"' in steady and "velocity_block=None" in steady
+    assert "raise the Reynolds number gradually" in steady
+    mesh, kwargs = tg.CASES["K n4 6 x 0.05"]()
+    transient = _stall_message(monkeypatch, lambda: solve_transient_navier_stokes_3d(mesh, **kwargs, **TWO))
+    assert 'solver="direct"' in transient and "velocity_block=None" in transient and "smaller time step" in transient
+    vcycle = _stall_message(monkeypatch, lambda: t.solve_m(4, 20.0, solver="gmres"))
+    assert "velocity_block" not in vcycle and "raise the Reynolds number gradually" in vcycle
+
+
+@pytest.mark.parametrize("kwargs", [dict(solver="gmres"), TWO], ids=["vcycle", "two_level"])
+def test_a_stokes_stall_gives_no_reynolds_advice(monkeypatch, kwargs):
+    # rho = 0 (Stokes flow): there is no Reynolds number to raise and no inertia for a time step to tame.
+    message = _stall_message(monkeypatch, lambda: t.solve_m(4, 0.0, **kwargs))
+    assert 'solver="direct"' in message and "Reynolds" not in message
+    mesh, tkwargs = tg.CASES["K n4 6 x 0.05"]()
+    message = _stall_message(monkeypatch, lambda: solve_transient_navier_stokes_3d(
+        mesh, **dict(tkwargs, mass_density=0.0), **kwargs))
+    assert 'solver="direct"' in message and "smaller time step" not in message
+
+
+@pytest.mark.parametrize("rho", [0.0, 20.0])
+def test_the_no_convergence_message_names_a_reynolds_continuation_only_with_inertia(monkeypatch, rho):
+    for name, value in (("_TOLERANCE", 0.0), ("_PICARD_STEPS", 0), ("_NEWTON_STEPS", 0)):
+        monkeypatch.setattr(ns3d, name, value)
+    with pytest.raises(NavierStokesConvergenceError, match="no convergence") as info:
+        t.solve_m(2, rho)
+    assert ("Reynolds" in str(info.value)) == (rho > 0)
 
 
 def _permuted(mesh, seed=20261223):

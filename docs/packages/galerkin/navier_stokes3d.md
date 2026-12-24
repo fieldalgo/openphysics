@@ -39,7 +39,7 @@ those of [`solve_stokes_3d`](stokes3d.md), with the same boundary handling, refu
 | `initial_velocity` | `None`, which starts from the Stokes solution, or an `(N + E, 3)` array at the P2 nodes, like `NavierStokes3DResult.velocity`. An example is the solution at a lower Reynolds number. Values at prescribed components are replaced by the prescribed ones. |
 | `solver` | `"direct"` (the default): sparse LU, up to 300,000 unknowns. `"gmres"`: block-preconditioned GMRES, up to 1,000,000 unknowns; needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. |
 | `schur_complement` | With `"gmres"` only: `"lsc"` (the default when `None`) or `"pressure_mass"`. Refused with `"direct"`. |
-| `velocity_block` | With `"gmres"` only: `None` (the default, one smoothed-aggregation V-cycle) or `"two_level"` (a P2 → P1 two-level cycle with flexible GMRES outside; see [Velocity block](#velocity-block-two_level)). Refused with `"direct"`. |
+| `velocity_block` | With `"gmres"` only: `None` (the default, one smoothed-aggregation V-cycle) or `"two_level"` (a P2 → P1 two-level cycle with flexible GMRES outside; see [Velocity block](#velocity-block-two_level)). Use `"two_level"` only up to a cell Reynolds number `rho U h / mu` of about 12.5: above it the V-cycle held up better. Refused with `"direct"`. |
 
 `traction` is `sigma n`, which is the do-nothing condition of the convective form. There is no
 backflow stabilization, so an outlet with inflow through it may not converge.
@@ -97,7 +97,10 @@ unchanged, and `velocity_block=None` gives the same bytes as before the option e
 
 The error's advice depends on the cells. When some tetrahedron's longest edge is more than 4 times its shortest,
 the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
-suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`. When the largest
+suggests the direct solve; after a `velocity_block="two_level"` solve, also `velocity_block=None`, the single V-cycle
+([Inertia](#velocity-block-two_level)); and, when some mass density is positive, raising the Reynolds number
+gradually through `initial_velocity`. With `mass_density` 0 everywhere (Stokes flow) there is no Reynolds number to
+raise, and neither this message nor the no-convergence message advises it. When the largest
 element viscosity is at least 1e3 times the smallest, the message names the viscosity contrast as the likely cause,
 not the Reynolds number, and names `solver="direct"` (post hoc, 2026-12-23: GMRES matched the direct solve across
 fluid layers at a ratio of 1e2 and stalled at 1e4 and 1e6). The measure and the limit are public: `cell_stretch(mesh)` gives the largest ratio of a
@@ -288,11 +291,65 @@ apart, quoted every gain against the single V-cycle and set no rule for the defa
   solution with different counts. The first record, on code before the continuity-row weighting and the per-part
   residual scales, was 31.5 against 36.8: not met. The current code gives 35.25 against 35.5: met. Both changes alter
   the linear systems GMRES sees; why the gap between the two numberings closed is not identified.
-- **When the direct solve is faster.** Only on the smallest meshes. On M (rho = 20) at n = 4, 2,984 unknowns, both take
-  about 2 s (direct 1.9 s, two-level 2.1 s). At n = 8, 16,908 unknowns, the two-level GMRES takes 13 s and the direct
-  solve 47 s; at n = 12, 51,280 unknowns, 80 s and 0.71 GiB against 9.0 min and 1.95 GiB (the single V-cycle: 90 s,
-  1.02 GiB). These n = 8 and 12 timings ran beside one other job on the machine; the earlier size table (above) has
-  33 s and 6.2 min for the direct solve.
+- **Inertia: where the two-level block stops helping (post hoc).** Measured after the gates above, on the duct
+  (rho = 1, mu = 0.02) with its inflow scaled to the Reynolds number Re: peak inflow speed `U = Re/50` m/s over the
+  1 m height, so Re 50 is the duct of VB2. The cell Reynolds number is `rho U h / mu` with `h = 1/n` the box cell
+  edge, here Re/n. The table gives the G2 measure, V-cycle / two-level, with the cell Reynolds number in brackets.
+  Haswell kernel, run with `python studies/navier_stokes3d_velocity_block_gates.py inertia <n> <block> <Re>`.
+
+  | Re | n = 4 | n = 5 | n = 6 | n = 7 | n = 8 |
+  |---|---|---|---|---|---|
+  | 50 | 48.6 / 41.6 (12.5) | 55.4 / 44.8 (10) | 65.0 / 46.4 (8.3) | | |
+  | 60 | 43.6 / 40.0 (15) | | | | |
+  | 62.5 | | 54.6 / 48.0 (12.5) | | | |
+  | 70 | 45.2 / 46.6 (17.5) | | | | |
+  | 75 | 45.2 / 52.0 (18.8) | 55.8 / 48.2 (15) | 60.0 / 56.0 (12.5) | | |
+  | 85 | | 56.0 / 59.0 (17) | 58.8 / 60.0 (14.2) | | |
+  | 87.5 | | | | 64.6 / 61.2 (12.5) | |
+  | 90 | | | 61.2 / 64.3 (15) | | |
+  | 100 | 55.6 / 340.7 (25) | 60.5 / 97.6 (20) | 63.5 / 83.6 (16.7) | 65.3 / 68.8 (14.3) | 72.2 / 63.4 (12.5) |
+
+  Up to a cell Reynolds number of 12.5 the two-level count was the lower on all 7 rows, 0.71 to 0.95 times the
+  V-cycle's. From 14.2 up it was the higher on 9 of 11 rows (the lower on two of the three rows at 15), and at 20
+  and 25 it was 1.6 and 6.1 times the V-cycle's. The V-cycle's count stayed between 43.6 and 72.2. So, as inertia grows on coarse cells,
+  the two-level block is less robust than the V-cycle, and it is advised only up to `rho U h / mu` of about 12.5, `U`
+  the largest inflow or wall speed and `h` the cell edge. Run in time, the duct from rest with the Re 75 inflow from
+  the first step (n = 4, cell Reynolds number 18.8), dt = 100 s, 3 BDF2 steps: the V-cycle converges with a mean of
+  62.7 iterations over 10 Newton solves; the two-level block stops at step 2, 1,000 iterations at a relative residual
+  of 0.85. By its lid speed the lid cavity at Re 100 lies above the limit (25 at n = 4), yet there the two-level
+  count was the lower, 25.3 against 36.3 at n = 4: the speed inside a cavity is mostly well below the lid's. The rule
+  is therefore conservative there; it was not measured on other flows.
+- **Viscosity contrast (post hoc).** Stokes flow (`mass_density=0`) of the manufactured field on the two-region cube
+  of [3D Stokes](stokes3d.md), n = 8, `mu = 1` for `x < 1/2` and the contrast beyond. Each entry is the GMRES
+  iterations of the Stokes start, then of the later linear solves of the nonlinear iteration (it continues while the
+  normalized residual is above `1e-10`). Run with `python studies/navier_stokes3d_velocity_block_gates.py contrast 8
+  <block> <contrast> <schur>`.
+
+  | Contrast | `"lsc"`, V-cycle | `"lsc"`, two-level | `"pressure_mass"`, V-cycle | `"pressure_mass"`, two-level |
+  |---|---|---|---|---|
+  | 10 | 91, 118 | 47, 66 | 81, 121 | 58, 81 |
+  | 1e3 | stops: Newton stagnated at `4.2e-7` | 336, then 6 solves of 385 to 497 | 103, 147 | 81, 104 |
+  | 1e6 | stops: 1,000 iterations at the start (relative residual 0.031) | stops: 1,000 at the start (0.071) | stops: no convergence in 30 steps (`6.0e-4`) | stops: no convergence in 30 steps (`2.3e-3`) |
+
+  The direct solve takes 7 s at both 1e3 and 1e6. With `"lsc"` the two-level block lowers the counts against the
+  V-cycle at a contrast of 10; at 1e3 the V-cycle stops and the two-level block converges, slowly. With `"pressure_mass"` the counts stay near the
+  contrast-10 ones up to 1e3 (81, 104 two-level). At 1e6 every iterative combination stops. So for a viscosity
+  contrast of 1e3 use `schur_complement="pressure_mass"`, and at 1e6 use `solver="direct"`.
+- **When the direct solve is faster.** The crossing depends on the case. On M (rho = 20) at n = 4, 2,984 unknowns, both
+  take about 2 s (direct 1.9 s, two-level 2.1 s). At n = 8, 16,908 unknowns, the two-level GMRES takes 13 s and the
+  direct solve 47 s; at n = 12, 51,280 unknowns, 80 s and 0.71 GiB against 9.0 min and 1.95 GiB (the single V-cycle:
+  90 s, 1.02 GiB). These n = 8 and 12 timings ran beside one other job on the machine; the earlier size table (above)
+  has 33 s and 6.2 min for the direct solve. On the duct at Re 50 the direct solve stays the faster up to 9,363
+  unknowns and the crossing lies between 9,363 and 14,944 (post hoc; whole solve, in seconds, Haswell kernel, one
+  process of this check at a time, beside other jobs on the machine; `inertia <n> <block> 50` of the study script):
+
+  | n | Unknowns | Direct | Two-level | V-cycle |
+  |---|---|---|---|---|
+  | 3 | 2,791 | 1.5 | 1.8 | 2.3 |
+  | 4 | 5,412 | 3.4 | 4.9 | 7.6 |
+  | 5 | 9,363 | 7.9 | 9.0 | 8.9 |
+  | 6 | 14,944 | 17.6 | 15.4 | 15.8 |
+  | 8 | 32,196 | 80.1 | 38.1 | 41.4 |
 
 ### Which solver to pick
 
@@ -300,8 +357,10 @@ apart, quoted every gain against the single V-cycle and set no rule for the defa
 |---|---|---|
 | Stokes flow (no inertia) | up to about 116,000 (8.7 GB measured at 115,700) | [`solve_stokes_3d`](stokes3d.md), `solver="direct"` |
 | | up to 1,071,949 | `solve_stokes_3d(solver="minres-amg")`: 210 s and 4.71 GiB at the limit |
-| Navier–Stokes, Re `<= 100`, cells within 4:1 | below about 3,000 | either: the same time (about 2 s at 2,984) |
-| | about 3,000 to 1,000,000 | `solver="gmres", velocity_block="two_level"`: 3.5 times faster than `"direct"` at 16,908 unknowns and 6.8 times at 51,280; `"direct"` runs out of memory above about 116,000 |
+| Navier–Stokes, Re `<= 100`, cells within 4:1 | below the crossing: between 2,984 and 16,908 unknowns on M (both about 2 s at 2,984), between 9,363 and 14,944 on the duct | `solver="direct"` (or either near the crossing) |
+| | from the crossing to 1,000,000, cell Reynolds number `rho U h / mu <= 12.5` | `solver="gmres", velocity_block="two_level"`: 3.5 times faster than `"direct"` at 16,908 unknowns and 6.8 times at 51,280 on M, 2.1 times at 32,196 on the duct; `"direct"` runs out of memory above about 116,000 |
+| | from the crossing to 1,000,000, cell Reynolds number above 12.5 | `solver="gmres"` with `velocity_block=None` (the V-cycle): on the duct its count stayed at 44 to 72 up to Re 100 where the two-level block took up to 341, and the two-level block stopped in time at cell Reynolds number 18.8 |
+| Viscosity contrast of 1e3 or more | | `schur_complement="pressure_mass"` up to 1e3 measured; `solver="direct"` at 1e6, where every iterative combination stopped |
 | Cells stretched beyond 4:1 | | `solver="direct"` while it fits in memory, or a more even mesh |
 | Re above 100 | | `"direct"` with continuation in Reynolds number through `initial_velocity`; `"gmres"` is not validated there |
 
