@@ -214,7 +214,7 @@ is (h √(k/D))²/8 of c), and warns above 6.5 % of the largest concentration. T
 **`W-CONCENTRATION-RANGE`.** Diffusion, flow and consumption give no concentration above the highest of the prescribed, bulk and initial ones,
 and diffusion, flow and production none below the lowest. A solution that leaves this range by more than 1 % of the span, on a side where no reaction or inward flux
 makes (or uses) the species, gets this warning at the species, at any output time. It catches overshoots beside an outflow layer, which `"supg"`
-lessens but does not exclude, and a step too short for the mesh. Below zero, `W-NEGATIVE-CONCENTRATION` speaks instead. Both warnings are
+lessens but does not exclude, and a step too short for the mesh. More than 0.1 % of its largest value below zero, `W-NEGATIVE-CONCENTRATION` speaks instead. Both warnings are
 acknowledged with `accept`, as above; neither changes the solution.
 
 ## Validation
