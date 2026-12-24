@@ -480,7 +480,9 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
             # section 9: beside the sweep's time_s, the sum of each point's worst case (its time_s when it solves once)
             out["time_worst_s"] = _tenths(sum(p["coupling"]["time_worst_s"] if "coupling" in p else p["time_s"]
                                               for p in points if p["ok"]))
-        out["limits"] = _limits()
+        # the points' own limit of tetrahedra: every point solves the same kinds
+        tetrahedra = next((p["limits"]["tetrahedra"] for p in points if p["ok"]), _limits()["tetrahedra"])
+        out["limits"] = dict(_limits(), tetrahedra=tetrahedra)
         return _with_time_warning(out, entry["values"])
     return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm))
 
@@ -551,9 +553,11 @@ def _tenths(x):
     return math.ceil(x * 10 - 1e-9) / 10
 
 
-def _limits():
+def _limits(kinds=None):
+    """The limits an estimate is compared with; ``tetrahedra`` the mesh's for a run of the solves ``kinds``
+    (cad_document_v16.md section 24)."""
     from . import cad_limits
-    return dict(tetrahedra=cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT, memory_mb=cad_limits.limit_mb(),
+    return dict(tetrahedra=cad_mesh.element_limits(kinds)[1], memory_mb=cad_limits.limit_mb(),
                 time_s=TIME_LIMIT_S)
 
 
@@ -601,9 +605,9 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
         unknowns = cad_limits.unknowns_before_meshing(expected)
         out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - nodes)), unknowns=math.ceil(unknowns))
-        out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
+        out["limits"] = dict(_limits(kinds), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
         return out
-    out["limits"] = _limits()
+    out["limits"] = _limits(kinds)
     return out
 
 
@@ -646,9 +650,9 @@ def _estimate_listed(checked, kinds, steps):
         _, part_nodes = cad_limits.before_meshing(share)
         out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - part_nodes)),
                    unknowns=math.ceil(unknowns))
-        out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
+        out["limits"] = dict(_limits(kinds), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
         return out
-    out["limits"] = _limits()
+    out["limits"] = _limits(kinds)
     return out
 
 
@@ -702,7 +706,7 @@ def _estimate_meshes(checked, kinds, steps):
                           **({"curve_tolerance_mm": e["settings"]["curve_tolerance_mm"]}
                              if "curve_tolerance_mm" in e["settings"] else {}),
                           tetrahedra=math.ceil(e["tetrahedra"]), nodes=math.ceil(e["nodes"])) for e in entries]
-    out["limits"] = _limits()
+    out["limits"] = _limits(kinds)
     return out
 
 
