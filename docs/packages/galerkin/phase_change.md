@@ -454,7 +454,8 @@ SkylakeX kernels give the same verdicts and, except R1, the same digits.
 - Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No time-dependent flux, convection or
   source, radiation, or JAX/PyTorch inputs. One heat source density for all regions.
 - Regions share temperatures at their nodes: no contact resistance and no jump in T at an interface. No density
-  change, flow in the melt, supercooling or nucleation.
+  change, flow in the melt, supercooling or nucleation. For convection in the melt see
+  [melting with natural convection](melting_convection.md).
 - The initial state comes from temperatures. A node exactly at an isothermal melting temperature starts
   solid; a partly melted isothermal initial state cannot be given.
 - The consistent-mass option oscillates at sharp fronts.

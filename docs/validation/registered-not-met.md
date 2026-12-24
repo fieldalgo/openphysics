@@ -1563,6 +1563,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met**"
 
+### [melting_convection.md](../packages/galerkin/melting_convection.md)
+
+- **Item** ([Melting and freezing with natural convection (enthalpy–porosity)](../packages/galerkin/melting_convection.md#melting-and-freezing-with-natural-convection-enthalpyporosity)): - **Validation:** zero gravity reproduces `phase_change` to rounding; one step without phase change is `transient_navier_stokes`'s backward-Euler step; the heat balance closes per step to rounding. The benchmarks against Case #3 of the 1999 comparison exercise (E1) are registered but **not run yet**. One registered criterion of the solver (G1, the Newton order) is **not met** (see [Validation](../packages/galerkin/melting_convection.md#validation)).
+  - **Cause:** "the measure reads the floor, not Newton's rate"
+  - **Next action:** not documented
+  - **Impact:** Melting and freezing with natural convection (enthalpy–porosity): not established: "One registered criterion of the solver (G1, the Newton order) is **not met**"
+- **Item** ([Validation](../packages/galerkin/melting_convection.md#validation)): Gate: G1; Case: E1 on 16 × 16, none, δ = 0.2 ΔT, steps 5–15; Threshold: on steps whose active set is unchanged over the last three iterations, the order of the last three residuals ≥ 1.5; at least 5 such steps; Measured: 11 qualifying steps; orders 0.83 to 0.93 on eight of them, 3.20, 2.82, 2.62 on three; Verdict: **registered, not met**
+  - **Cause:** "the measure reads the floor, not Newton's rate"
+  - **Next action:** not documented
+  - **Impact:** Melting and freezing with natural convection (enthalpy–porosity): not established: "the order of the last three residuals ≥ 1.5"
+- **Item** ([Validation](../packages/galerkin/melting_convection.md#validation)): Injection: (d) dD/dH left out of the Jacobian; Caught by (registered): G1; Measured: G1: orders 0.95–1.08 on its 10 qualifying steps; Verdict: not decidable: G1 is not met on the uninjected run
+  - **Cause:** "G1 is not met on the uninjected run"
+  - **Next action:** not documented
+  - **Impact:** Melting and freezing with natural convection (enthalpy–porosity): not established: "(d) dD/dH left out of the Jacobian"
+- **Item** ([G1, registered, not met](../packages/galerkin/melting_convection.md#g1-registered-not-met)): All 11 steps 5–15 keep their active set over their last three iterates, so the gate is decidable. The order of the last three residuals is 0.84, 0.86, 0.83, 0.84, 0.93, 0.85, 0.83, 3.20, 0.86, 2.82 and 2.62 on steps 5–15. The smallest, 0.83, is below the registered 1.5, so G1 is **registered, not met**. On the eight steps below 1.5 the last residual lies at the rounding floor (about 1e-16 after about 1e-10): the measure reads the floor, not Newton's rate.
+  - **Cause:** "On the eight steps below 1.5 the last residual lies at the rounding floor (about 1e-16 after about 1e-10): the measure reads the floor, not Newton's rate."
+  - **Next action:** not documented
+  - **Impact:** Melting and freezing with natural convection (enthalpy–porosity): not established: "The smallest, 0.83, is below the registered 1.5"
+- **Item** ([G1, registered, not met](../packages/galerkin/melting_convection.md#g1-registered-not-met)): Post hoc (not a gate, chosen after the results): on the three qualifying steps whose last residual is above 1e-13 the order is 3.20, 2.82 and 2.62. With injection (d) the same measure gives 0.98 to 1.08 on steps 11 and 13–15. The registered G1 fails both the injected run (0.95–1.08 on 10 qualifying steps) and the healthy one, so it cannot tell them apart, and (d)'s catch is not decidable, as amendment 2 rules for (c) when the uninjected run fails E1d.
+  - **Cause:** "The registered G1 fails both the injected run (0.95–1.08 on 10 qualifying steps) and the healthy one, so it cannot tell them apart"
+  - **Next action:** not documented
+  - **Impact:** Melting and freezing with natural convection (enthalpy–porosity): not established: "(d)'s catch is not decidable"
+- **Item** ([Limitations](../packages/galerkin/melting_convection.md#limitations)): - G1 is registered, not met: the measured Newton order is limited by the rounding floor at the last iterate (see above). With SUPG τ is lagged, so Newton is not quadratic.
+  - **Cause:** "the measured Newton order is limited by the rounding floor at the last iterate"
+  - **Next action:** not documented
+  - **Impact:** Melting and freezing with natural convection (enthalpy–porosity): not established: "G1 is registered, not met"
+
 ### [mhd.md](../packages/galerkin/mhd.md)
 
 - **Item** ([Validation](../packages/galerkin/mhd.md#validation)): Gate: F2; Case: Hartmann flow, Ha 10 and 100, spanwise field found or zero: largest error of the velocity over its maximum; Measured: **1.2e-3 to 1.6e-3, NOT MET** on the registered mesh; 1.8e-4 to 3.2e-4 refined once; Limit: 1e-3

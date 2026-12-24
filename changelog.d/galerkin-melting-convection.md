@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **melting and freezing with natural convection in the melt.** `galerkin.melting_convection.solve_melting_convection` advances 2D melting by the enthalpy–porosity method: `phase_change`'s P1 enthalpy rows with advection and SUPG, Taylor–Hood flow with Boussinesq buoyancy, and a Darcy sink C (1 − f)²/(f³ + b) that holds the solid still. Its two constants have no defaults. Each backward-Euler step solves flow and enthalpy together by one semismooth Newton method. A step is accepted only when its heat balance closes, which it does to rounding because the enthalpy shares the pressure's space. With zero gravity it reproduces `phase_change` to 1e-14; one step without phase change matches `transient_navier_stokes` to 1.3e-10. The Newton-order criterion (G1) is recorded as registered and not met. The Case #3 benchmarks of the 1999 exercise are registered but not run yet. One material fills the mesh, with no slip on the whole boundary. `phase_change`'s laws and operators moved, unchanged, to a shared private module. [Melting with convection](docs/packages/galerkin/melting_convection.md).
+
+## 한국어
+
+- `galerkin`: **녹은 액체 속 자연 대류가 있는 용융과 응고.** `galerkin.melting_convection.solve_melting_convection`은 엔탈피–다공성 방법으로 2D 용융을 진행합니다. `phase_change`의 P1 엔탈피 행에 이류와 SUPG를 더하고, Taylor–Hood 유동에 Boussinesq 부력을 두며, Darcy 감쇠항 C (1 − f)²/(f³ + b)가 고체를 멈춰 둡니다. 두 상수에는 기본값이 없습니다. 후진 오일러 단계마다 유동과 엔탈피를 하나의 반평활 뉴턴 방법으로 함께 풉니다. 단계는 열 수지가 닫혀야만 받아들이며, 엔탈피가 압력과 같은 공간에 있어 반올림 수준으로 닫힙니다. 중력이 0이면 `phase_change`를 1e-14로 재현하고, 상변화가 없는 한 단계는 `transient_navier_stokes`와 1.3e-10으로 맞습니다. 뉴턴 차수 기준(G1)은 등록했으나 충족하지 못한 것으로 기록합니다. 1999년 비교 과제 Case #3 벤치마크는 등록했지만 아직 실행하지 않았습니다. 재료 하나가 격자를 채우고 경계 전체가 점착입니다. `phase_change`의 법칙과 연산자는 바뀌지 않은 채 공용 비공개 모듈로 옮겼습니다. [대류가 있는 용융](packages/galerkin/melting_convection.md).
