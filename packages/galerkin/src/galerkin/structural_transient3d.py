@@ -52,7 +52,8 @@ def _few_steps(steps_per_period, period, history_error=None):
     longer = f"its period comes out about {100*_lengthening(steps_per_period):.2g} % too long"
     off = "" if not late else ("by as much as the motion itself" if history_error >= 1 else
                                f"by up to about {100*history_error:.0f} % of the largest displacement")
-    advice = f"use time steps of at most {time_step:.3g} s, {math.ceil(advised - 1e-9)} per period"
+    advice = f"use time steps of at most {time_step:.3g} s, {math.ceil(advised - 1e-9)} per period" + (
+        ", then halve them once and compare: that step is an estimate" if late else "")
     if steps_per_period < STEPS_PER_PERIOD:
         text = (f"the motion has only {steps_per_period:.2g} time steps per period: {longer}, and the times can miss its peaks"
                 + (f"; the lag adds up until the history is off {off}" if late else "") + f"; {advice}")

@@ -3236,7 +3236,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
             needed = math.ceil((history.time[-1] - history.time[0]) / w.message.time_step) + 1
             _small_strain.add(doc, "W-FEW-TIME-STEPS", "study.time", str(w.message) + (
                 "" if needed <= MAXIMUM_TRANSIENT_TIMES else
-                f". Over this time that is {needed} times, more than the {MAXIMUM_TRANSIENT_TIMES} one document takes: ask for a shorter time"))
+                f". Over this time the longest such steps are {needed} times, more than the {MAXIMUM_TRANSIENT_TIMES} one document takes: ask for a shorter time"))
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     largest = int(np.argmax(np.sum(np.asarray(history.displacement)**2, axis=2).max(axis=1)))
