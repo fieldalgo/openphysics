@@ -60,3 +60,11 @@ def triangle_symmetric_rule(degree: int):
         bary.extend(orbit)
         weights.extend([w] * len(orbit))
     return np.asarray(bary, dtype=float), np.asarray(weights, dtype=float)
+
+
+def congruence_integral(weights, operator, modulus):
+    """sum_q w_q B_q^T C B_q of each element: weights (Q,), operator B (T, Q, m, n), modulus C (m, m) or (T, m, m); (T, n, n)."""
+    count, size = len(operator), operator.shape[-1]
+    stress = (modulus if modulus.ndim == 2 else modulus[:, None]) @ operator
+    weighted = (weights[None, :, None, None] * operator).reshape(count, -1, size)
+    return np.swapaxes(weighted, 1, 2) @ stress.reshape(count, -1, size)

@@ -35,6 +35,7 @@ import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live
+from .core.quadrature import congruence_integral
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .large_deflection import NEGLIGIBLE, amplitude
@@ -196,12 +197,12 @@ def element_stiffness(geo, e, nu, h, k):
     bb = bending_operator(geo.p2_gradients(lam))                        # (T, Q, 3, 12)
     area = geo.area
     kloc = np.zeros((ntri, 33, 33))
-    kloc[:, 3:15, 3:15] = np.einsum("q,tqai,ab,tqbj->tij", wq, bb, d_mat, bb) * area[:, None, None]
-    kloc[:, 15:27, 15:27] = np.einsum("q,tqai,ab,tqbj->tij", wq, bb, a_mat, bb) * area[:, None, None]
+    kloc[:, 3:15, 3:15] = congruence_integral(wq, bb, d_mat) * area[:, None, None]
+    kloc[:, 15:27, 15:27] = congruence_integral(wq, bb, a_mat) * area[:, None, None]
     nw = geo.whitney(lam)
-    mw = np.einsum("q,tqac,cd,tqbd->tab", wq, nw, s_mat, nw) * area[:, None, None]
+    mw = congruence_integral(wq, np.swapaxes(nw, 2, 3), s_mat) * area[:, None, None]
     bs = shear_operator(geo)                                             # (T, 3, 15)
-    kloc[:, :15, :15] += np.einsum("tai,tab,tbj->tij", bs, mw, bs)
+    kloc[:, :15, :15] += np.swapaxes(bs, 1, 2) @ mw @ bs
     # drilling: (theta_n - omega), omega = 1/2 (d u2/d x1 - d u1/d x2)
     l7, w7 = SEVEN_RULE
     grads = geo.p2_gradients(l7)                                         # (T, 7, 6, 2)
@@ -210,10 +211,10 @@ def element_stiffness(geo, e, nu, h, k):
     bd[:, :, 12:] = nfun[None]                                           # theta_n
     bd[:, :, :6] = 0.5 * grads[..., 1]                                    # + 1/2 d u1/d x2
     bd[:, :, 6:12] = -0.5 * grads[..., 0]                                 # - 1/2 d u2/d x1
-    kd = np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (g * h * area)[:, None, None]
+    kd = (np.swapaxes(w7[None, :, None] * bd, 1, 2) @ bd) * (g * h * area)[:, None, None]
     kloc[:, 15:, 15:] += kd
     tmap = _local_operator(geo)
-    return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs, a_mat, d_mat, s_mat
+    return np.swapaxes(tmap, 1, 2) @ kloc @ tmap, tmap, bs, a_mat, d_mat, s_mat
 
 
 def surface_load(geo, gauge_pressure, traction):
@@ -739,15 +740,15 @@ def laminate_local_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
     bb = bending_operator(geo.p2_gradients(lam))                        # (T, Q, 3, 12)
     area = geo.area[:, None, None]
     kloc = np.zeros((ntri, 33, 33))
-    kloc[:, 3:15, 3:15] = np.einsum("q,tqai,tab,tqbj->tij", wq, bb, d_t, bb) * area
-    kloc[:, 15:27, 15:27] = np.einsum("q,tqai,tab,tqbj->tij", wq, bb, a_t, bb) * area
-    cross = -np.einsum("q,tqai,tab,tqbj->tij", wq, bb, b_t, bb) * area   # membrane rows, bending columns
+    kloc[:, 3:15, 3:15] = congruence_integral(wq, bb, d_t) * area
+    kloc[:, 15:27, 15:27] = congruence_integral(wq, bb, a_t) * area
+    cross = -congruence_integral(wq, bb, b_t) * area   # membrane rows, bending columns
     kloc[:, 15:27, 3:15] = cross
     kloc[:, 3:15, 15:27] = np.transpose(cross, (0, 2, 1))
     nw = geo.whitney(lam)
-    mw = np.einsum("q,tqac,tcd,tqbd->tab", wq, nw, s_t, nw) * area
+    mw = congruence_integral(wq, np.swapaxes(nw, 2, 3), s_t) * area
     bs = shear_operator(geo)
-    kloc[:, :15, :15] += np.einsum("tai,tab,tbj->tij", bs, mw, bs)
+    kloc[:, :15, :15] += np.swapaxes(bs, 1, 2) @ mw @ bs
     l7, w7 = SEVEN_RULE
     grads = geo.p2_gradients(l7)
     nfun = np.concatenate([l7 * (2 * l7 - 1), 4 * l7[:, [1, 2, 0]] * l7[:, [2, 0, 1]]], axis=1)
@@ -755,7 +756,7 @@ def laminate_local_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
     bd[:, :, 12:] = nfun[None]
     bd[:, :, :6] = 0.5 * grads[..., 1]
     bd[:, :, 6:12] = -0.5 * grads[..., 0]
-    kloc[:, 15:, 15:] += np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (drilling * geo.area)[:, None, None]
+    kloc[:, 15:, 15:] += (np.swapaxes(w7[None, :, None] * bd, 1, 2) @ bd) * (drilling * geo.area)[:, None, None]
     return kloc, bs
 
 
@@ -764,7 +765,7 @@ def laminate_element_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
     operator."""
     kloc, bs = laminate_local_stiffness(geo, a_t, b_t, d_t, s_t, drilling)
     tmap = _local_operator(geo)
-    return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs
+    return np.swapaxes(tmap, 1, 2) @ kloc @ tmap, tmap, bs
 
 
 def temperature_at(geo, value, name, l7):

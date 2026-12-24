@@ -34,6 +34,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from .core.checks import contains_live
+from .core.quadrature import congruence_integral
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from ._plate_common import (CORNER, MID_RULE, SEVEN_RULE, SUPPORTS, PlateGeometry, bending_operator,
@@ -319,16 +320,16 @@ def assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane):
     lam, wq = MID_RULE
     bb = bending_operator(geo.p2_gradients(lam))                         # (T, Q, 3, 12): (beta | u) -> Voigt
     area = geo.area
-    kb = np.einsum("q,tqai,ab,tqbj->tij", wq, bb, d_mat, bb) * area[:, None, None]
+    kb = congruence_integral(wq, bb, d_mat) * area[:, None, None]
     nw = geo.whitney(lam)
-    mw = np.einsum("q,tqac,cd,tqbd->tab", wq, nw, s_mat, nw) * area[:, None, None]
+    mw = congruence_integral(wq, np.swapaxes(nw, 2, 3), s_mat) * area[:, None, None]
     bs = shear_operator(geo)
     ke = np.zeros((ntri, nloc, nloc))
-    ke[:, :15, :15] = np.einsum("tai,tab,tbj->tij", bs, mw, bs)
+    ke[:, :15, :15] = np.swapaxes(bs, 1, 2) @ mw @ bs
     ke[:, 3:15, 3:15] += kb
     if membrane:
-        ke[:, 15:, 15:] = np.einsum("q,tqai,ab,tqbj->tij", wq, bb, a_mat, bb) * area[:, None, None]
-        kub = -np.einsum("q,tqai,ab,tqbj->tij", wq, bb, b_mat, bb) * area[:, None, None]
+        ke[:, 15:, 15:] = congruence_integral(wq, bb, a_mat) * area[:, None, None]
+        kub = -congruence_integral(wq, bb, b_mat) * area[:, None, None]
         ke[:, 15:, 3:15] = kub
         ke[:, 3:15, 15:] = np.transpose(kub, (0, 2, 1))
     rows = np.repeat(ldofs, nloc, axis=1).ravel()
