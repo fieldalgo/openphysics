@@ -58,7 +58,10 @@ def test_the_spacing_advised_shows_the_peak():
     beta = 2*0.02/(2*np.pi*first)
     for shift in (0.0, 0.25, 0.5):
         response, found = sweep(first*(1 + 0.8*0.02*(np.arange(-4, 5) + shift)), stiffness_proportional_damping_coefficient=beta)
-        assert found.displacement_amplitude < 1.1*largest(response)
+        if shift:
+            assert found.displacement_amplitude < 1.1*largest(response)
+        else:
+            assert found is None                                                       # the peak itself is in the sweep
 
 
 def test_the_strongest_of_several_is_named_and_the_unloaded_ones_are_not():
