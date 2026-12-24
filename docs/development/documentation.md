@@ -71,9 +71,10 @@ with the reason.
 
 ## Warning codes
 
-A new warning code needs one row in [When a run gives a warning](../guide/warnings.md) of each language: the code, its sentence
-from `quantities.json` and what to do. Required CI runs the check. When a sentence changes, or after a merge that kept
-the rows of both sides, run
+[When a run gives a warning](../guide/warnings.md) is the one list of warning codes. A new code needs one row there in each language: the code, its
+sentence from `quantities.json`, what to do, and a link to the section that explains it, on a page that names the code. Do not add it to the table of
+`document_format.md`, which keeps only the warnings that no other page explains. Required CI runs the check. When a sentence changes, or after a merge that
+kept the rows of both sides, run
 
 ```sh
 python tools/warning_guide.py --write

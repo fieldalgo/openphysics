@@ -23,13 +23,15 @@ CODES = {code: entry for code, entry in REGISTER["diagnostics"].items() if code.
 
 def listed(language):
     """(codes of the tables in order, codes of the reserved section)."""
-    tables, _, reserved = PAGES[language].read_text(encoding="utf-8").partition(warning_guide.RESERVED[language])
+    _, tables, reserved = warning_guide.parts(PAGES[language].read_text(encoding="utf-8"), language)
     return [row[0] for row in warning_guide.ROW.findall(tables)], re.findall(r"`(W-[A-Z0-9-]+)`", reserved)
 
 
 @pytest.mark.parametrize("language", ["en", "ko"])
 def test_every_code_has_one_row_with_the_registers_sentence(language):
-    found = warning_guide.problems(PAGES[language].read_text(encoding="utf-8"), language, CODES)
+    page = PAGES[language]
+    read = lambda target: (page.parent / target).read_text(encoding="utf-8") if (page.parent / target).is_file() else ""
+    found = warning_guide.problems(page.read_text(encoding="utf-8"), language, CODES, read)
     assert not found, f"{PAGES[language].relative_to(ROOT)}, see tools/warning_guide.py:\n" + "\n".join(found)
 
 
@@ -43,11 +45,35 @@ def test_the_check_sees_a_missing_a_double_an_unknown_and_a_changed_row():
     check = lambda changed: [p.split(":")[0] for p in warning_guide.problems(changed, "en", CODES)]
     assert check(text.replace(line + "\n", "")) == ["no row"]
     assert check(text.replace(line, line + "\n" + line)) == ["listed twice"]
-    unknown = text.replace(line, line + "\n| `W-NO-SUCH-CODE` | x | y |")
+    unknown = text.replace(line, line + "\n| `W-NO-SUCH-CODE` | x | y | [z](../a.md) |")
     assert check(unknown)[0] == "not in the register"
     changed = text.replace("The steps of a transient are too long", "Steps are long")
     assert check(changed) == ["a meaning differs from the register"]
     assert warning_guide.refreshed(changed, "en", CODES) == warning_guide.refreshed(unknown, "en", CODES) == text
+
+
+def test_a_row_needs_a_link_to_a_page_that_names_its_code():
+    text = PAGES["en"].read_text(encoding="utf-8")
+    line = next(row for row in text.splitlines() if row.startswith("| `W-TIME-STEP` | The"))
+    bare = line[:line.rindex(" [")]
+    check = lambda changed, read=None: warning_guide.problems(changed, "en", CODES, read)
+    assert check(text.replace(line, bare)) == ["no link to the section that explains it: W-TIME-STEP"]
+    names = " ".join(CODES).replace("W-TIME-STEP", "")
+    assert [p for p in check(text, lambda target: names) if "does not name it" in p][0].split(": ")[1].startswith("W-TIME-STEP,")
+
+
+def test_write_moves_a_warning_out_of_the_document_format_page():
+    """A batch that still adds its row there: the guide takes the link, and only what no other page explains stays."""
+    text = PAGES["en"].read_text(encoding="utf-8")
+    line = next(row for row in text.splitlines() if row.startswith("| `W-TIME-STEP` | The"))
+    bare = text.replace(line, line[:line.rindex(" [")])
+    own, copy = "| `W-DEPTH-RATIO` | outside 1e-6 to 1e6 |\n", "| `W-TIME-STEP` | too long ([steps](thermal_transient2d.md#time-error-of-long-steps)) |\n"
+    both = "| `E-A`, `W-TIME-STEP` | an error keeps its row |\n"
+    links = warning_guide.format_rows(own + copy + both)
+    assert links == {"W-DEPTH-RATIO": None, "W-TIME-STEP": "[steps](../packages/simcase/thermal_transient2d.md#time-error-of-long-steps)"}
+    written = warning_guide.refreshed(bare, "en", CODES, links)
+    assert links["W-TIME-STEP"] in written and not warning_guide.problems(written, "en", CODES)
+    assert warning_guide.without_copies(own + copy + both, written, "en") == own + both
 
 
 def test_the_reserved_codes_are_those_that_no_code_raises():
