@@ -315,10 +315,11 @@ def test_duct_flow_rate_quadrature():
     n = 4001
 
     def qz(z):
-        s = mp.fsum(mp.cosh(i * mp.pi / (2 * A) * z) / mp.cosh(i * mp.pi / (2 * A) * B) * 2
-                    / (i * mp.pi / (2 * A)) / mp.mpf(i) ** 3 for i in range(1, n + 1, 2))
+        s = mp.fsum(mp.cosh(k * z) * factor for k, factor in terms)
         return GD / (2 * mp.mpf(MUD)) * (4 * A ** 3 / 3) - c * s
     mp.mp.dps = 25
+    rates = [(i, i * mp.pi / (2 * A)) for i in range(1, n + 1, 2)]
+    terms = [(k, 2 / (mp.cosh(k * B) * k * mp.mpf(i) ** 3)) for i, k in rates]
     q = mp.quad(qz, [-B, 0, B])
     mp.mp.dps = 50
     r = _duct(np.zeros((1, 2)))
