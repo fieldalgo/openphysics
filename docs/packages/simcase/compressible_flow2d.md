@@ -153,16 +153,21 @@ the run start. The summary gives the measured over predicted step ratio and the 
 ## Steady state
 
 A single study marches to `end_time` and keeps the last state. Whether that state is steady is measured from the
-engine's per-step mass flow and momentum flux at each boundary, over the windows W1 = (0.8 T, 0.9 T] and
-W2 = (0.9 T, T] (T = `end_time`), against S, the largest boundary mass flow in W2, and F, the largest boundary force:
+engine's per-step mass flow, momentum flux and pressure integral at each boundary, over the windows
+W1 = (T − 2w, T − w] and W2 = (T − w, T], with w = max(T/10, 2 t_a) (at least one acoustic round trip; T =
+`end_time`). If the two windows cover more than half of the run, it is not judged. **Each boundary is measured
+against its own scale:** its force against its own pressure integral ∫p ds over W2, its mass flow against its own
+mean mass flow (with a floor of 1e-6 ρ0 c0 times the open boundaries' length, below which flows are rounding); the
+imbalance is against the largest open mass flow. A short wall or a small body is therefore judged on its own forces,
+not on the longest wall's. The range is per force component, so a lift oscillation counts.
 
 | Measure | Definition | Limit |
 |---|---|---|
-| `mass_flow_drift` | the largest change of a boundary's mean mass flow from W1 to W2, over S | 1e-2 |
-| `mass_imbalance` | the net mass flow out in W2 over S (the rate at which the domain still stores mass) | 1e-2 |
-| `mass_flow_amplitude` | the largest range (max − min) of a boundary's mass flow inside W2, over S | 2e-2 |
-| `force_drift` | the largest change of a boundary's mean force, over F | 1e-2 |
-| `force_amplitude` | the largest range of a boundary's force magnitude inside W2, over F | 2e-2 |
+| `mass_flow_drift` | the largest change of an open boundary's mean mass flow from W1 to W2, over its own (floored) mean | 1e-2 |
+| `mass_imbalance` | the net mass flow out in W2 over the largest open mean (the rate at which the domain still stores mass) | 1e-2 |
+| `mass_flow_amplitude` | the largest range (max − min) of an open boundary's mass flow inside W2, over its own (floored) mean | 2e-2 |
+| `force_drift` | the largest change of a boundary's mean force, over its own pressure integral | 1e-2 |
+| `force_amplitude` | the largest range of a force component of a boundary inside W2, over its own pressure integral | 2e-2 |
 
 **A run shorter than 10 acoustic transits is not judged.** With t_a = L / (|u| + a)_max (L the domain's longer
 side; the largest |u| + a of the initial and inflow states), a single study needs `end_time` ≥ 10 t_a (five acoustic
