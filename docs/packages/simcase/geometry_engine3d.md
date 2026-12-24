@@ -625,6 +625,8 @@ A curved face's minus side is its outside. `volume_of_region(name)` is exact, a 
 **Lost volume.** The mesh nodes lie on the surface and its faces are flat, so a cylinder or a sphere is smaller in the mesh
 than drawn, and heat, charge or mass summed over it is short by as much. `W-CURVED-VOLUME` reports a body, or a hole, that
 loses over 2 %, with an element size that is small enough; the builder shapes too.
+Where the solve curves the faces of a spherical hole ([finite-strain plasticity](mechanics_finite_plasticity3d.md)), the loss
+is that of the curved faces: 3.0 % on 20 of them, 0.22 % on 80.
 
 | Radius over element size | 0.9 or less | 1 | 2 | 3 | 5 |
 |---|---|---|---|---|---|

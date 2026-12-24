@@ -53,7 +53,7 @@ def test_strict_counts_the_engine_warning_and_accept_acknowledges_it(tmp_path):
 
 # ----------------------------------------------------------------------------- an applied field the boundary can carry
 
-SPHERE = EXAMPLES / "moving_conductor3d_rotating_sphere.json"
+SPHERE = Path(__file__).with_name("moving_sphere_40mm.json")          # the shipped sphere at 40 mm throughout: the registered mesh
 
 
 @pytest.mark.parametrize("walls", [["bottom", "top", "z0", "z1"], ["left", "right"]],
