@@ -1592,7 +1592,7 @@ class ExplicitDynamics3DRunResult:
 
     def check_warnings(self):
         from physmat.units import Diagnostic
-        _name, _p, path = _entry(self.doc)
+        _name, p, path = _entry(self.doc)
 
         def add(code, where, words):
             self.doc.diagnostics.append(Diagnostic(code, where, words))
