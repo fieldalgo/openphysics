@@ -273,9 +273,9 @@ def test_a_steady_fluid_that_does_not_converge_is_e_domain(tmp_path):
     data = channel(2e5)
     found = refused(data)
     assert (found.code, found.path) == ("E-DOMAIN", "physics.fsi")
-    assert "the fluid solve of the coupling did not converge" in str(found) and "normalized residual" in str(found)
+    assert "the flow solve failed in coupling iteration 0" in str(found) and "normalized residual" in str(found)
     assert "initial_velocity" not in str(found)                        # the engine's advice, which no document takes
-    assert isinstance(found.__cause__, NavierStokesConvergenceError)
+    assert isinstance(found.__cause__.__cause__, NavierStokesConvergenceError)           # the coupling's error between
     (tmp_path / "case.json").write_text(json.dumps(data), encoding="utf-8")
     assert main(["run", str(tmp_path / "case.json"), "--out", str(tmp_path / "out")]) != 0
     assert not (tmp_path / "out" / "summary.json").exists()
@@ -294,7 +294,7 @@ def test_a_refusal_does_not_advise_what_no_document_takes(monkeypatch):
         "bottom": still, "top": still, "left": [f"{SPEED} m/s", "0 m/s"]}}}
     for document in (data, alone):
         found = refused(document)
-        assert found.code == "E-DOMAIN" and "initial_velocity" in str(found.__cause__)
+        assert found.code == "E-DOMAIN" and "initial_velocity" in str(found.__cause__.__cause__ or found.__cause__)
         assert "initial_velocity" not in str(found) and "and 1 Newton steps (normalized residual" in str(found)
 
 

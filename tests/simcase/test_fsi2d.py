@@ -584,6 +584,43 @@ def test_k4_a_solve_that_does_not_converge_is_e_domain(tmp_path):
     assert not any(tmp_path.iterdir())
 
 
+def test_a_fluid_iteration_that_fails_is_e_domain_with_advice_a_document_can_follow(monkeypatch):
+    """The steady flow past a stiff flap at a high Reynolds number on the channel height: the engine raises FsiConvergenceError with the
+    fluid's error chained, the kind E-DOMAIN. The fluid's hint of initial_velocity, which the kind refuses, is left out."""
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    data = flap()
+    data["physics"]["fsi"]["prescribed_velocity"]["left"] = ["100 m/s", "0 m/s"]
+    data["materials"]["rubber"]["youngs_modulus"] = "200 GPa"
+
+    def check(words):
+        with pytest.raises(DocumentError) as info:
+            solved(data)
+        assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.fsi")
+        cause = info.value.__cause__
+        assert isinstance(cause, engine.FsiConvergenceError)
+        assert isinstance(cause.__cause__, NavierStokesConvergenceError)
+        text = str(info.value)
+        assert words in text and "coupling iteration 0" in text
+        assert "initial_velocity" not in text and "fsi.transient2d" in text and "lower the prescribed velocity" in text
+    check("the flow solve failed")
+
+    def fail(*args, **kwargs):
+        raise NavierStokesConvergenceError("no convergence in 5 Picard and 25 Newton steps (normalized residual 1e-1 > "
+                                           "1e-10); a Reynolds-number continuation through initial_velocity may help", ())
+    monkeypatch.setattr(engine, "solve_navier_stokes", fail)
+    check("no convergence in 5 Picard and 25 Newton steps")
+
+
+def test_a_solid_failure_keeps_the_engines_words_without_the_fluids_advice(monkeypatch):
+    def fail(*args, **kwargs):
+        raise engine.SolidConvergenceError("the solid gave up", ())
+    monkeypatch.setattr(engine, "solve_st_venant_kirchhoff_2d", fail)
+    with pytest.raises(DocumentError) as info:
+        solved(flap())
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.fsi")
+    assert "the solid gave up" in str(info.value) and "fsi.transient2d" not in str(info.value)
+
+
 # ----------------------------------------------------------------------------- K5
 
 def test_k5_units(steady):

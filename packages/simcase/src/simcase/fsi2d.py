@@ -788,8 +788,14 @@ def cost_line(meshed, kind, steps):
 
 
 def _failure(exc, path):
-    """An engine failure as ``E-DOMAIN`` at the physics entry (amendment A2), with the engine's words."""
-    raise DocumentError(f"{path}: the fluid–structure solve did not converge: {exc}", path=path,
+    """An engine failure as ``E-DOMAIN`` at the physics entry (amendment A2), with the engine's words and, for a fluid
+    iteration that failed, what a document can change."""
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    advice = ""
+    if isinstance(exc.__cause__, NavierStokesConvergenceError):
+        advice = (". The flow may be too fast for a steady solution started from rest, or not steady at all: lower the "
+                  "prescribed velocity, or follow the start in time with fsi.transient2d; a finer mesh rarely helps")
+    raise DocumentError(f"{path}: the fluid–structure solve did not converge: {exc}{advice}", path=path,
                         code="E-DOMAIN") from exc
 
 
