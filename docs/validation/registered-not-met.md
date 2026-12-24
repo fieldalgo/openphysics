@@ -2416,6 +2416,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the shared study schema of every transient kind takes a tagged time array only"
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "a second form of the study times"
+- **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): - A sine with `backward_euler`, no wrong document silent and at most 10 % of the warned ones right: registered, not met. Two of 61 were silent, 5.0 and 5.5 % off at 48 and 40 steps, and 14 of 86 (16 %) were right. All 14 had a skin depth of 1.9 rod radii or more, where the phase error hardly changes the loss. The limit of 40 steps was not moved.
+  - **Cause:** "All 14 had a skin depth of 1.9 rod radii or more, where the phase error hardly changes the loss."
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "no wrong document silent and at most 10 % of the warned ones right"
 
 ### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
 

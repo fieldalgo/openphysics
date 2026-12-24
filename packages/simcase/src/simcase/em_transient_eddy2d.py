@@ -43,6 +43,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import em_circuit
 from . import em_core_loss as core
+from . import em_harmonic as harmonic
 from . import results_common
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -57,6 +58,12 @@ CIRCUIT_LAYOUTS = {"2d": "em-transient-eddy2d-circuit-p1-v1",
 KEY = "prescribed_magnetic_vector_potential"
 DIRECTIONS = {"+z": 1.0, "-z": -1.0}
 SCHEMES = ("bdf2", "backward_euler")
+#: the fewest steps in a period of a sine drive without W-WAVEFORM-SAMPLING. With t = 2 pi / steps, bdf2 makes the induced field
+#: t^2 / 3 and its loss 2 t^2 / 3 too large, 4 % at 25; backward Euler turns its phase by t / 2, a loss under the skin effect by t / 4
+STEPS_PER_PERIOD = {"bdf2": 25, "backward_euler": 40}
+#: the part of its final current that a coil switched onto a constant voltage may reach in the first step: with n steps per time
+#: constant L/R it is 1/(1 + n); between these the current is up to 20 % of the final one off
+FIRST_STEP = (0.25, 0.95)
 WAVEFORMS = ("sine", "table")
 #: the most instants a document asks (the per-instant arrays hold every node and triangle at each)
 MAXIMUM_TIMES = 20001
@@ -134,6 +141,7 @@ def transient_slots():
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
              "default_reason": f"structural default of {TYPE} documents"},
+            {"pattern": "study.time", "kind": "override", "forms": ["AV", "TA"]},           # accept for the warnings of its steps
             {"pattern": "results.save_fields", "kind": "override", "default": True,
              "default_reason": f"structural default of {TYPE} documents"},
             {"pattern": "results.plots", "kind": "override", "default": False,
@@ -377,8 +385,48 @@ def validate(doc) -> None:
     core.validate(doc, h, p, path)
     if core.KEY in p:
         core.check_sampling(doc, p, path)
+    _check_period(doc, p)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+
+
+def _sines(p) -> dict:
+    """``{drive: frequency}`` of the sine drives of conductors and coils."""
+    return {where: float(spec["frequency"]) for where, spec in core._drives(p)
+            if isinstance(spec, dict) and spec["waveform"] == "sine"}
+
+
+def _check_period(doc, p):
+    """``W-WAVEFORM-SAMPLING`` for the sine drive with the fewest steps in a period, found before the solve."""
+    sines = _sines(p)
+    if not sines:
+        return
+    scheme, name = p.get("time_integration", "bdf2"), max(sines, key=sines.get)
+    step = float(np.max(np.diff(np.asarray(doc.si["study"]["time"], dtype=float))))
+    if step * sines[name] * STEPS_PER_PERIOD[scheme] > 1.0 + 1e-9:
+        harmonic.warn(doc, "W-WAVEFORM-SAMPLING", "study.time", (
+            f"the time step, {step:.4g} s, leaves {1.0 / (step * sines[name]):.3g} steps in a period of {name} "
+            f"({sines[name]:.6g} Hz): the induced field, the loss and the voltages are those of a coarser wave. Take at least "
+            f"{STEPS_PER_PERIOD[scheme]} steps in a period with {scheme}"))
+
+
+def _check_switched_on(doc, p, solved):
+    """``W-WAVEFORM-SAMPLING`` when a coil on a constant voltage takes most of its rise in the first step, or ``doc``."""
+    found = []
+    for name, spec in (p.get("coils") or {}).items():
+        volts, ohms = spec.get("electric_potential"), spec.get("resistance", 0.0)
+        if isinstance(volts, dict) or not volts or not ohms:
+            continue
+        part = float(np.asarray(solved.current[name])[1]) * float(ohms) / float(volts)
+        if FIRST_STEP[0] < part < FIRST_STEP[1]:
+            found.append(f"{name!r} reaches {100 * part:.3g} % of its final current in the first step, "
+                         f"a step of {part / (1.0 - part):.2g} time constants L/R")
+    if found:
+        doc = doc.copy()
+        harmonic.warn(doc, "W-WAVEFORM-SAMPLING", "study.time", (
+            f"coil {'; coil '.join(found)}: the rise of the current after the voltage is switched on is not followed. Take a step of "
+            "a third of the time constant or less"))
+    return doc
 
 
 # ----------------------------------------------------------------------------- solving
@@ -512,6 +560,10 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
         from .thermal_regions import depth_03
         doc = doc.copy()                             # the findings of this run belong to its result only
         core_loss = core.transient(doc, p, path, mesh, solved, doc.component.dimension == "axisymmetric", depth_03(doc))
+    if em_circuit.BLOCK not in p:
+        if _sines(p):
+            doc = harmonic.with_skin_depth_warnings(doc, mesh, kwargs, max(_sines(p).values()))
+        doc = _check_switched_on(doc, p, solved)
     kind = CircuitTransientEddy2DRunResult if "circuit" in kwargs else TransientEddy2DRunResult
     result = kind(doc, mesh, region_materials, kwargs, solved,
                   {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], core_loss)

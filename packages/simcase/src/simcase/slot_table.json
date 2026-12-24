@@ -4288,6 +4288,7 @@
 {"kind": "path", "pattern": "study.parameter"},
 {"forms": ["BC"], "kind": "quantity", "pattern": "study.step_limit", "physics_kind": "mechanics_shell", "quantity": "load_step_count"},
 {"forms": ["TA"], "kind": "quantity", "pattern": "study.time", "quantity": "time"},
+{"forms": ["AV", "TA"], "kind": "override", "pattern": "study.time", "physics_kind": "em.transient_eddy2d"},
 {"array_keys": {"maximum_step": "time_step"}, "kind": "override", "pattern": "study.time", "physics_kind": "moisture3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "study.tracking", "physics_kind": "em.modes2d"},
 {"forms": ["BD"], "kind": "quantity", "pattern": "study.tracking.cluster_gap_threshold", "physics_kind": "em.modes2d", "quantity": "cluster_gap_threshold"},
