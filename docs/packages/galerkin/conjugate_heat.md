@@ -92,9 +92,16 @@ tau_K int_K (u . grad phi_i) (rho_c u . grad T - k lap T - Q)
 ```
 
 with `u_K` the velocity at the centroid, `h_K = 2 |u_K| / sum_a |u_K . grad lambda_a|` the streamline length,
-`Pe_K = rho_c |u_K| h_K / (2 p k)` (`p` the element order) and `tau_K = h_K / (2 p |u_K|) (coth Pe_K - 1/Pe_K)`.
+`Pe_K = rho_c |u_K| h_K / (2 p k)` (`p` the element order) and, for P1, `tau_K = h_K / (2 p |u_K|) (coth Pe_K - 1/Pe_K)`.
+For P2, `tau_K = [2 u_K . G_K u_K + 2 (k / rho_c)^2 G_K : G_K]^(-1/2)` with `G_K = p^2 sum_a grad lambda_a grad lambda_a^T`
+(since 2026-12-24): its diffusive limit takes the cell's shortest length. The P1 form takes the streamline length
+also there, which on flat wall cells (a channel's cells 5e-4 high and 1 long) made `tau_K` far too large; with P2 a
+heated channel's inlet corner rose to 313.6 K between an inlet at 300 K and walls at 310 K. P1 keeps the 1D form, since
+the metric form lowers its manufactured L2 order from 2.0 to 1.7.
 `lap T` is zero for P1 and the element Laplacian for P2, so the P2 form is consistent. `tau_K` is zero where
-`u_K = 0` or `rho_c = 0`, so without flow the result is exactly the Galerkin one. Volume integrals use the 6×6
+`u_K = 0` or `rho_c = 0`, so without flow the result is exactly the Galerkin one. When there is no heat source, heat
+flux or convection and the temperature leaves the range of its prescribed values by more than 1 % of that range, the
+solve warns with `TemperatureBoundsWarning`, naming the place and the amount. Volume integrals use the 6×6
 Gauss–Duffy rule and edge integrals five-point Gauss–Legendre; both are exact for these integrands. The
 nonsymmetric system is solved by sparse LU for the rise over one anchor temperature (the mean prescribed value),
 as the steady heat solver does, and the normalized free residual must be at most `1e-10`.
@@ -110,20 +117,20 @@ asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_con
 
 | Case | Criterion | Measured |
 |---|---|---|
-| V1 manufactured solution, unit square, `U = 0, 1, 100`, `n = 8 … 64` | L2 / H1 orders of the last pair: P1 `>= 1.9 / 0.95` (`U = 100` SUPG `1.5 / 0.9`, none `1.8 / 0.9`), P2 `>= 2.9 / 1.9` (`U = 100` SUPG `2.5 / 1.8`, none `2.8 / 1.8`) | met in every case; e.g. `U = 100` SUPG P1 1.94 / 1.00, P2 3.00 / 2.00 |
+| V1 manufactured solution, unit square, `U = 0, 1, 100`, `n = 8 … 64` | L2 / H1 orders of the last pair: P1 `>= 1.9 / 0.95` (`U = 100` SUPG `1.5 / 0.9`, none `1.8 / 0.9`), P2 `>= 2.9 / 1.9` (`U = 100` SUPG `2.5 / 1.8`, none `2.8 / 1.8`) | met in every case; e.g. `U = 100` SUPG P1 1.94 / 1.00, P2 3.04 / 2.02 (3.00 / 2.00 before 2026-12-24) |
 | V1e `U = 0`: SUPG equals none | bitwise | met |
-| V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32` | nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17 | P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met** |
-| V2b the same with solid walls (k 200), exact linear solid field | as V2a, and the interface error at the same orders | P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.93 (3.91); Nu as V2a; **P1 SUPG 1.22: not met** |
+| V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32` | nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17 | P1 none 1.97, P2 none 2.95, P2 SUPG 3.27 (3.11 before 2026-12-24); Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met** |
+| V2b the same with solid walls (k 200), exact linear solid field | as V2a, and the interface error at the same orders | P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.91 (4.4; 2.93 (3.91) before 2026-12-24); Nu as V2a; **P1 SUPG 1.22: not met** |
 | V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet) | temperatures equal those with the exact profile to `1e-8` of the span | **not met: 1.3e-2** |
 | V2c 1D exponential, Pe = 10 | nodal order P1 `>= 1.9` (none and SUPG), P2 none `>= 2.9` | 1.98, 1.97, 2.97 |
 | V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20` | nodally exact (`<= 1e-9`) and `0 <= T <= 1` | **not met**: errors `3.1e-5` (Pe 1) to `0.23` (Pe 200); undershoot to `-0.18` |
 | V2c-3 no stabilization, Pe 200, cell Pe 12.5 | oscillates: `min T < -1e-2` | `-1.80` |
-| V2c-4 P2 SUPG at the V2c-2 points | measured only | errors `1.1e-6` (Pe 1) to `0.22`; undershoot to `-0.053` |
+| V2c-4 P2 SUPG at the V2c-2 points | measured only | errors `1.1e-6` (Pe 1) to `0.21`; undershoot to `-0.010` (`0.22`, `-0.053` before 2026-12-24) |
 | V3a every solve | both heat-rate identities to `1e-10` of the sum of absolute terms | met (largest `7e-12`) |
 | V3b P1 with a Taylor–Hood velocity | divergence term `<= 1e-10` of the throughput; outflow − inflow enthalpy = source + inlet reaction to `1e-10` | met (`<= 3e-12`, `<= 5e-13`) |
 | V3c P2 with the V6 Navier–Stokes velocity | divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking | `6.7e-4, 1.3e-4, 1.9e-5`: met |
 | V4 `u = 0`, and `rho_c = 0` under a velocity, against `solve_steady_heat` (two regions, source, flux, convection) | temperature and every shared rate to `1e-12` | met (`<= 4.7e-14`) |
-| V5 scikit-fem 12.0.2, stored values of a blind solve of the same discretization (two regions, velocity at the P2 dofs, cell Pe up to 5.8) | `max |dT| / span <= 1e-9` for P1/P2 × none/SUPG | `4.7e-15`, `6.4e-15`, `8.3e-14`, `8.9e-14` |
+| V5 scikit-fem 12.0.2, stored values of a blind solve of the same discretization (two regions, velocity at the P2 dofs, cell Pe up to 5.8) | `max |dT| / span <= 1e-9` for P1/P2 × none/SUPG | `4.7e-15`, `6.4e-15`, `8.3e-14`, `8.6e-14` (P2 SUPG against the record regenerated on 2026-12-24 with the metric parameter) |
 | V6 heated chip in a water channel, Navier–Stokes flow at Re 50, `h = 1, 0.5, 0.25` mm | successive differences shrink by `>= 2` (P1) / `>= 3` (P2) for the chip temperature rise and the outlet bulk temperature | chip P1 160.8, 199.0, 209.1 K (ratio 3.8); P2 207.5, 211.3, 211.9 K (6.1); bulk P2 8.06, 7.74, 7.67 K (4.8); P1 bulk equal to rounding: met |
 | V6 P1 and P2 chip temperature rise on the finest mesh | within 1% | **not met: 1.31%** |
 

@@ -16,6 +16,7 @@ solved on the fluid part (``region_submesh``). The default ``stabilization="supg
 upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form. NumPy only. See
 docs/packages/galerkin/conjugate_heat.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -40,7 +41,11 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      enthalpy_terms as _enthalpy_terms)
 
-__all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
+__all__ = ["ConjugateHeatResult", "TemperatureBoundsWarning", "region_submesh", "solve_conjugate_heat"]
+
+
+class TemperatureBoundsWarning(UserWarning):
+    """The steady temperature leaves the range of its prescribed values with nothing to explain it."""
 
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
@@ -325,7 +330,18 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
     peclet = np.where(k > 0, rho_c * speed * h_stream / (2 * k), 0.0)
     if stabilization == "supg":
-        tau = _tau(speed, h_stream, rho_c, k, order)
+        if order == 2:
+            # tau = [2 u.G u + 2 alpha^2 G:G]^(-1/2), G = p^2 sum_a grad lambda_a grad lambda_a^T (as galerkin.rans):
+            # its diffusive limit takes the cell's shortest length. The 1D form below took the streamwise length also
+            # there, which made tau far too large in flat wall cells (a heated channel's inlet corner rose 6.4 K
+            # above the walls). P1 keeps the 1D form: the metric form lowers P1's manufactured order to 1.7
+            G = order ** 2 * np.einsum("tad,tae->tde", grad, grad)
+            alpha = np.where(rho_c > 0, k / np.where(rho_c > 0, rho_c, 1.0), 0.0)
+            total = 2 * np.einsum("tc,tcd,td->t", u_c, G, u_c) + 2 * alpha ** 2 * np.einsum("tde,tde->t", G, G)
+            tau = np.where((total > 0) & (rho_c > 0) & (speed > 0), 1.0 / np.sqrt(np.where(total > 0, total, 1.0)),
+                           0.0)
+        else:
+            tau = _tau(speed, h_stream, rho_c, k, order)
         operator = rho_c[:, None, None] * stream - (k[:, None] * lap)[:, None, :]  # (T, Q, nb)
         supg = np.einsum("t,tq,tqi,tqj->tij", tau, w, stream, operator)
         supg_load = np.einsum("t,tq,tqi,tq->ti", tau, w, stream, q_source)
@@ -470,6 +486,19 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     def ro(a):
         return None if a is None else readonly_copy(a)
 
+    if heat_source_density is None and not inward_heat_flux and not convection and fixed_values:
+        held_values = np.array(list(fixed_values.values()), dtype=float)
+        low, high = float(held_values.min()), float(held_values.max())
+        spread = high - low
+        if spread > 0:
+            excess = max(low - float(np.min(temperature)), float(np.max(temperature)) - high)
+            if excess > 0.01 * spread:
+                where = int(np.argmax(np.maximum(low - temperature, temperature - high)))
+                coords = p if order == 1 else np.concatenate([p, 0.5 * (p[space.edges[:, 0]] + p[space.edges[:, 1]])])
+                warnings.warn(f"the temperature leaves the range {low:g} to {high:g} K of the prescribed values by "
+                              f"{excess:.3g} K ({100 * excess / spread:.2g} % of that range) at {coords[where].tolist()} "
+                              "with no heat source, heat flux or convection to explain it: the discretization "
+                              "overshoots; refine or grade the mesh there", TemperatureBoundsWarning, stacklevel=3)
     return ConjugateHeatResult(
         temperature=ro(temperature), edges=ro(space.edges) if order == 2 else None, element_order=order,
         stabilization=stabilization, heat_flux=ro(heat_flux), generated_heat_rate_per_depth=ro(F),

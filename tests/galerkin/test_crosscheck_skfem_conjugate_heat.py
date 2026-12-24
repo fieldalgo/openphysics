@@ -88,3 +88,16 @@ def test_temperatures_equal_scikit_fem_s(stored, order, stabilization):
     span = float(np.ptp(reference[:, 2]))
     difference = float(np.max(np.abs(ours[:, 2] - reference[:, 2]))) / span
     assert difference <= THRESHOLD, difference
+
+
+# The record of 2026-12-24 (rebaseline: the metric SUPG parameter for P2) keeps the earlier record's arrays for P1 (the
+# 1D parameter is unchanged) and for P2 without stabilisation; their SHA-256 over the little-endian float64 bytes:
+UNCHANGED = {"temperature_p1_none": "834524d32bfa70d02d90c64032afd87caf09f491e62fac0451331c0bc56e85f0",
+             "temperature_p1_supg": "50f2649ace40eeb0d702a376ebaeaffe81ac814acddd88254669f74386d855b3",
+             "temperature_p2_none": "09f5bfdf987fb338a61378c8af75804064ce7b9f801b0548ea64a39f48eccaa9"}
+
+
+@pytest.mark.parametrize("name", sorted(UNCHANGED))
+def test_the_rebaseline_kept_p1_and_unstabilised_p2(stored, name):
+    array = np.ascontiguousarray(np.asarray(stored.arrays[name], dtype="<f8"))
+    assert hashlib.sha256(array.tobytes()).hexdigest() == UNCHANGED[name]
