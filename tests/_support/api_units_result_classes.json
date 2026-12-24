@@ -325,6 +325,9 @@
     {"module": "galerkin.frame3d", "class": "Section", "reason": "returned by the section constructors of galerkin.frame3d (rectangle_section ... general_section), which check the values"},
     {"module": "galerkin.frame3d", "class": "FrameResult", "reason": "returned by solve_frame_3d"},
     {"module": "galerkin.frame3d", "class": "FrameModesResult", "reason": "returned by solve_frame_modes_3d"},
-    {"module": "galerkin.frame3d", "class": "FrameBucklingResult", "reason": "returned by solve_frame_buckling_3d"}
+    {"module": "galerkin.frame3d", "class": "FrameBucklingResult", "reason": "returned by solve_frame_buckling_3d"},
+    {"module": "galerkin.stress_recovery", "class": "LinearCellStiffness", "reason": "returned by linear_cell_stiffness; ratios, counts and cell indices, no user input"},
+    {"module": "galerkin.large_deflection", "class": "LargeDeflection", "reason": "returned by estimate_large_deflection and estimate_plate_large_deflection; ratios, counts and cell indices, no user input"},
+    {"module": "galerkin.plastic_locking", "class": "PlasticLocking", "reason": "returned by estimate_plastic_locking; ratios, counts and cell indices, no user input"}
   ]
 }
