@@ -133,7 +133,6 @@ def _slots(kind):
     if kind == PLATE:
         out += [q("point_forces[].force", "force", required=True),
                 obj("supports", required=True),
-                {"pattern": f"{p}.accept", "kind": "accept"},
                 {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(PLATE_SUPPORTS)},
                 obj("membrane_supports"),
                 {"pattern": f"{p}.membrane_supports.*", "kind": "enum", "values": list(MEMBRANE_SUPPORTS)},
@@ -704,8 +703,8 @@ def vertex_displacement(mesh, solved):
     return np.asarray(solved.deflection)[:n]
 
 
-def _mesh_check(doc, mesh, solved, kw):
-    """The ``MeshCheck`` a document asks for, with its warning on the document; None otherwise."""
+def _mesh_check(doc, mesh, solved, kw, seconds, verbose):
+    """The ``MeshCheck`` a document asks for, with its warning on the document; None otherwise. ``seconds``: of its own solve."""
     if not doc.si["results"].get("mesh_check"):
         return None
     name, p, path, kind = _entry(doc)
@@ -713,7 +712,8 @@ def _mesh_check(doc, mesh, solved, kw):
     try:
         check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
                                          displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
-                                         linear_only="failure" in p)
+                                         linear_only="failure" in p, seconds=seconds,
+                                         say=(lambda text: print(text, flush=True)) if verbose else (lambda text: None))
     except ValueError as exc:
         if isinstance(exc, DocumentError):
             raise
@@ -740,7 +740,7 @@ def run_shell(doc, verbose=True):
     except ValueError as exc:
         raise DocumentError(f"{path}: the {kind} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
-    failure = None
+    failure, t_first = None, time.perf_counter() - t0
     if "failure" in p:
         failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
@@ -758,7 +758,7 @@ def run_shell(doc, verbose=True):
     if kind == PLATE:
         _plate_mesh_check.after_solve(doc, mesh, solved, kw, lambda other: (*_solve(other), solver_inputs(other, build_mesh(other))[1]),
                                       MAX_TRIANGLES)
-    check = _mesh_check(doc, mesh, solved, kw)
+    check = _mesh_check(doc, mesh, solved, kw, t_first, verbose)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if result.imbalance() > FORCE_BALANCE_LIMIT:
         doc.diagnostics.append(Diagnostic(

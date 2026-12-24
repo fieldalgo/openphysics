@@ -39,14 +39,65 @@ MOST_TRIANGLES = 20_000
 NO_STRESS = 1e-9
 #: the fewest cells the half grid keeps along a side, and around a closed surface
 FEWEST_CELLS, FEWEST_AROUND = 2, 4
-#: seconds and MB of one solve, a (T / T0) ** b for T triangles, from runs with one thread on one Linux machine
-SECONDS = {"isotropic_plate": (10.3, 20000, 1.4), "laminated_plate": (11.0, 8192, 1.9), "shell": (65.0, 8192, 1.7)}
+#: seconds of a solve that takes longer than this (estimated) are not spent on the check
+LONGEST = 600.0
+#: a solve of the check is announced from this many estimated seconds
+ANNOUNCED = 5.0
+#: seconds and MB of one solve, a (T / T0) ** b for T triangles, from runs with one thread on one Linux machine; the seconds
+#: of any solve besides
+SECONDS = {"isotropic_plate": (4.6, 20000, 1.3), "laminated_plate": (40.0, 20000, 2.0), "shell": (5.1, 8192, 1.2)}
+ANY_SOLVE = 0.02
 MEGABYTES = {"isotropic_plate": (265.0, 8192, 1.17), "laminated_plate": (835.0, 8192, 1.26), "shell": (2440.0, 8192, 1.2)}
 
 
 def estimate(kind: str, triangles: int) -> tuple[float, float]:
     """``(seconds, MB)`` of one solve on a grid of ``triangles`` triangles; ``kind`` is a key of ``SECONDS``."""
-    return tuple(a * (triangles / t0) ** b for a, t0, b in (SECONDS[kind], MEGABYTES[kind]))
+    seconds, megabytes = (a * (triangles / t0) ** b for a, t0, b in (SECONDS[kind], MEGABYTES[kind]))
+    return seconds + ANY_SOLVE, megabytes
+
+
+class Clock:
+    """What further solves of a document would take on this machine: ``estimate`` times how much slower or faster than it the
+    largest solve so far was. ``say(text)`` tells of a long one before it starts. ``refused``: the seconds of the first solve
+    that was not made because it would take more than ``LONGEST``."""
+
+    def __init__(self, kind, triangles, seconds, say):
+        self.kind, self.say, self.refused, self.spent = kind, say, None, 0.0
+        self.known, self.pace = 0, 1.0
+        self.learn(triangles, seconds)
+
+    def learn(self, triangles, seconds):
+        if triangles > self.known:
+            self.known, self.pace = triangles, seconds / estimate(self.kind, triangles)[0]
+
+    def expected(self, cells) -> float:
+        return self.pace * estimate(self.kind, 2 * cells[0] * cells[1])[0]
+
+    def solve(self, cells, solve):
+        """``solve(cells)``, or None when it would take too long."""
+        expected = self.expected(cells)
+        if expected > LONGEST:
+            self.refused = expected if self.refused is None else self.refused
+            return None
+        if expected >= ANNOUNCED:
+            self.say(f"mesh check: solving again on {cells[0]} x {cells[1]} cells, {_about(expected)}")
+        start = time.perf_counter()
+        found = solve(cells)
+        seconds = time.perf_counter() - start
+        self.spent += seconds
+        self.learn(2 * cells[0] * cells[1], seconds)
+        return found
+
+    def most(self, cells) -> float:
+        """The seconds of all the solves ``decide`` can make for a grid of ``cells``."""
+        nx, ny = cells
+        if 8 * nx * ny > MOST_TRIANGLES:
+            return 2 * self.expected((2 * nx, ny)) if 4 * nx * ny <= MOST_TRIANGLES else 0.0
+        total, times = 0.0, 2
+        while 2 * times**2 * nx * ny <= MOST_TRIANGLES:
+            seconds = self.expected((times * nx, times * ny))
+            total, times = total + (seconds if seconds <= LONGEST else 0.0), 2 * times
+        return total
 
 
 # ----------------------------------------------------------------------------- the comparison
@@ -194,16 +245,21 @@ def _relative(coarse, fine):
 
 def decide(cells, own, at, twice=None) -> Finer | None:
     """The ``Finer`` of a grid of ``cells`` with the ``sizes`` ``own``. ``at(cells) -> sizes`` solves on another grid; ``twice``: the
-    sizes on twice the cells where they are known. Up to ``MOST_TRIANGLES`` on twice the cells they are taken together, up
+    sizes on twice the cells where they are known; None from ``at`` is a solve that would take too long. Up to ``MOST_TRIANGLES`` on twice the cells they are taken together, up
     to twice as large a grid one side after the other, whose changes add up; a larger grid is not decided on (None)."""
     nx, ny = cells
     solves = 0
     if twice is None and 8 * nx * ny <= MOST_TRIANGLES:
         twice, solves = at((2 * nx, 2 * ny)), 1
+        if twice is None:
+            return None
     if twice is not None:
         change = np.abs(_relative(own, twice))
     elif 4 * nx * ny <= MOST_TRIANGLES:
-        change, solves = np.abs(_relative(own, at((2 * nx, ny))) + _relative(own, at((nx, 2 * ny)))), 2
+        pair = at((2 * nx, ny)), at((nx, 2 * ny))
+        if any(one is None for one in pair):
+            return None
+        change, solves = np.abs(sum(_relative(own, one) for one in pair)), 2
     else:
         return None
     if change.max() <= FINER_LIMIT:
@@ -212,6 +268,8 @@ def decide(cells, own, at, twice=None) -> Finer | None:
     times, value, last = 2, twice, change
     while value is not None and 8 * times**2 * nx * ny <= MOST_TRIANGLES:
         finer = at((2 * times * nx, 2 * times * ny))
+        if finer is None:
+            break
         last, value, solves = np.abs(_relative(value, finer)), finer, solves + 1
         if last.max() <= ENOUGH:
             break
@@ -264,6 +322,7 @@ class MeshCheck:
     seconds: float
     size_change: float = 0.0        # of the size of the stresses, over that of the finer grid
     finer: Finer | None = None
+    refused: float | None = None    # the estimated seconds of a solve that was not made: twice the cells, or a finer grid
 
     @property
     def judged(self) -> float:
@@ -336,6 +395,9 @@ class MeshCheck:
         if self.verdict == "speaks_for_displacement":
             return (text + f": that speaks for the displacement on the {own} grid"
                     + ("" if self.second.half else ", whose own error is most of this change") + f"; {self._stresses()}")
+        if self.refused is not None:
+            text += (f" (twice the cells would decide, but take about {_seconds(self.refused)}, more than the "
+                     f"{_seconds(LONGEST)} that this check spends on one solve)")
         text += f": the {own} grid is not shown to be right"
         if self.verdict == "too_coarse":
             return text + f", the grids are too coarse to judge; {self._stresses()}; refine and check again: {self.next_step()}"
@@ -379,8 +441,33 @@ def _seconds(s) -> str:
     return "under 1 s" if s < 1 else f"{s:.0f} s" if s < 100 else f"{s / 60:.0f} min" if s < 6000 else f"{s / 3600:.0f} h"
 
 
+def _about(s) -> str:
+    return _seconds(s) if s < 1 else f"about {_seconds(s)}"
+
+
 def _memory(mb) -> str:
     return "under 0.1 GB" if mb < 100 else f"{mb / 1000:.1f} GB"
+
+
+@dataclass(frozen=True)
+class NotCompared:
+    """The entry of a document that asks for the check and whose second solve would take too long."""
+    cells: tuple
+    second: SecondGrid
+    expected: float
+
+    large = True
+
+    def statement(self) -> str:
+        advice = (": give an even mesh.subdivision_count, whose check solves half the cells, or solve that grid as a document of its own"
+                  if not self.second.half else "")
+        return (f"the mesh was not checked: solving on {self.second.cells[0]} x {self.second.cells[1]} cells would take about "
+                f"{_seconds(self.expected)}, more than the {_seconds(LONGEST)} that this check spends on one solve{advice}")
+
+    def summary(self) -> dict:
+        return {"checked": False, "cells": list(self.cells), "second_cells": list(self.second.cells),
+                "second_grid": "half" if self.second.half else "twice", "verdict": "not_compared",
+                "estimated_seconds": round(self.expected, 1), "statement": self.statement(), "note": self.statement()}
 
 
 NOT_CHECKED = {"checked": False, "note": "the mesh of this curved shell was not checked; add \"mesh_check\": true to results "
@@ -398,12 +485,17 @@ def second_document(doc, cells):
     return out
 
 
-def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kind, triangle_limit, linear_only):
-    """The ``MeshCheck`` of a solved document. ``solve(document) -> (mesh, engine result)`` and ``displacement(mesh, result)``,
-    the vertices' displacements, are ``mechanics_shell``'s."""
-    start = time.perf_counter()
-    other_mesh, other = solve(second_document(doc, grid.cells))
-    seconds = time.perf_counter() - start
+def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kind, triangle_limit, linear_only, seconds,
+        say=lambda text: None):
+    """The ``MeshCheck`` of a solved document, or ``NotCompared``. ``solve(document) -> (mesh, engine result)`` and
+    ``displacement(mesh, result)``, the vertices' displacements, are ``mechanics_shell``'s. ``seconds``: what the document's own
+    solve took. ``say(text)`` is told of long solves before they start."""
+    nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
+    clock = Clock(kind, 2 * nx * ny, seconds, say)
+    found = clock.solve(grid.cells, lambda cells: solve(second_document(doc, cells)))
+    if found is None:
+        return NotCompared((nx, ny), grid, clock.refused)
+    other_mesh, other = found
     pair = [(mesh, solved), (other_mesh, other)]
     (coarse_mesh, coarse), (fine_mesh, fine) = pair[::-1] if grid.half else pair
     change = compare(coarse_mesh.nodes, displacement(coarse_mesh, coarse), fine_mesh.nodes,
@@ -412,16 +504,15 @@ def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kin
     if "layers" not in inputs:
         a, b = (largest_von_mises(s, inputs["thickness"]) for s in (coarse, fine))
         stress = abs(a - b) / b if b else 0.0
-    nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
     own, second = sizes(mesh, solved, inputs), sizes(other_mesh, other, inputs)
     size = float(np.abs(_relative(*((second, own) if grid.half else (own, second))))[1])
-    check = MeshCheck((nx, ny), grid, change, rounding_floor(mesh, inputs), stress, linear_only, kind, triangle_limit, seconds, size)
+    check = MeshCheck((nx, ny), grid, change, rounding_floor(mesh, inputs), stress, linear_only, kind, triangle_limit,
+                      clock.spent, size)
     if not check.large:
         return check
-    start = time.perf_counter()
-
-    def at(cells):
-        found = solve(second_document(doc, cells))
-        return sizes(*found, inputs)
-    finer = decide((nx, ny), own, at, None if grid.half else second)
-    return replace(check, finer=finer, seconds=seconds + time.perf_counter() - start)
+    most = clock.most((nx, ny))
+    if most >= ANNOUNCED:
+        say(f"mesh check: the change is large; deciding on finer grids takes up to about {_seconds(most)} more")
+    finer = decide((nx, ny), own, lambda cells: clock.solve(cells, lambda c: sizes(*solve(second_document(doc, c)), inputs)),
+                   None if grid.half else second)
+    return replace(check, finer=finer, seconds=clock.spent, refused=clock.refused)

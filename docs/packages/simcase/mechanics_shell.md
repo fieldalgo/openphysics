@@ -242,6 +242,7 @@ In 326 random curved shells it passed over none that was more than 5 % off and d
 | `too_coarse` | more than 2 % against twice the cells | the document's grid is too coarse, with `W-MESH-CHANGE` and a grid that is enough |
 | `not_shown` | above a limit, the displacement by up to 15 %, and too large to decide | the grid is *not shown to be right*, with the same warning. With the half grid the change is mostly the coarser grid's error, so the document's grid may still be good enough |
 | `too_coarse` | above 15 %, and too large to decide | the same warning; the grids are too coarse to judge: refine and check again |
+| `not_compared` | the second grid would take more than 10 minutes | nothing was compared, with the same warning |
 | `rounding` | the largest displacement is below 1e-10 of what the loads would give | no displacement to compare, for example a flat laminate clamped in its plane and heated evenly; no warning |
 
 - A warning names the next grid to try, with its estimated time and memory.
@@ -255,7 +256,10 @@ In 326 random curved shells it passed over none that was more than 5 % off and d
 - **Cost:** the half grid adds 12 to 24 % to the solve of a shell and 16 to 34 % to that of a plate (16 to 64 cells a side). A document whose
   grids differ by more than the limits costs a solve on four times the triangles, about six times its own, and one that is found too coarse further
   ones, up to 20,000 triangles, to find a grid that is enough. Measured on 56 documents of up to 1,200 triangles, on one thread:
-  7 s more in the middle case when twice the cells decided, 6 times the solve itself, and 40 s when the grid was too coarse, 47 times it, at most 172 s and 429 times.
+  1 s more in the middle case when twice the cells decided, 5 times the solve itself, and 4 s when the grid was too coarse, 30 times it, at most 23 s and 192 times.
+- **Long solves are announced.** Before a solve that takes 5 s or more the run prints how long it will take, estimated from the solves made so far, and
+  before the decision the most it can take in all. The estimate was 0.6 to 4.5 times the real time of four examples. A solve that would take more than 10 minutes is
+  not made: with the half grid done, the verdict is that of the first comparison, and without a second grid it is `not_compared`. Both warn `W-MESH-CHANGE` and give the time.
 - Studio does not show the check yet and refuses a document that asks for it.
 
 ### Validation of the check
