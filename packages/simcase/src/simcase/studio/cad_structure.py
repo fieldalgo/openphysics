@@ -597,9 +597,6 @@ class _Elastic:
         # serves every solve of the run (its results are those of solve_linear_elastic3d, to the bit)
         self.fixed_operator = not any(study_runs.is_table(s["bodies"][b]["E"]) for b in bodies)
         self._operator = None
-        # solved once, unless the coupled loop says otherwise (_solve_thermoelastic)
-        from simcase.structure3d import one_solve_preconditioner
-        self.preconditioner = one_solve_preconditioner()
         self.prescribed, self.owner = {}, {}
         for sup in s["supports"]:
             for face, components in sup["faces"].items():
@@ -610,6 +607,10 @@ class _Elastic:
                         key = (int(node), int(comp))
                         if key not in self.prescribed:
                             self.prescribed[key], self.owner[key] = float(value), sup["id"]
+        # solved once, unless the coupled loop says otherwise (_solve_thermoelastic): by the free unknowns, three per
+        # node less the prescribed components (structure3d.AMG_FROM_FREE)
+        from simcase.structure3d import one_solve_preconditioner
+        self.preconditioner = one_solve_preconditioner(3 * len(mesh.nodes) - len(self.prescribed))
         self.traction, self.loads_n = {}, {}
         for load in s["loads"]:
             tags = [f for f in load["faces"] if f in mesh.exposed]
