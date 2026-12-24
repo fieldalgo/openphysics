@@ -143,21 +143,10 @@ def held_only(ids, sizes, tag, held) -> tuple:
     return ids[keep][:, None], np.repeat(sizes, ids.shape[1])[keep.ravel()]
 
 
-def heat_into_held_solids(mesh, reaction, tags, order, fluid_regions, dimension) -> dict:
-    """``{tag: W, or W/m in 2D}``: the heat that the prescribed temperature of each tag of ``tags`` puts into the solids
-    it also holds, for the tags on both the fluid and a solid (the points on both count to the solid)."""
-    out, solid = {}, None
-    for tag in tags:
-        if all(sides_held(mesh, tag, fluid_regions, dimension)):
-            solid = solid_dofs(mesh, order, dimension, fluid_regions) if solid is None else solid
-            dofs = np.array(sorted(fixed_dofs(mesh, order, dimension, [tag])), dtype=int)
-            out[tag] = float(np.asarray(reaction, dtype=float)[dofs[solid[dofs]]].sum())
-    return out
-
-
-def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimension) -> dict:
-    """``{solid region: {source, inward_flux, convective_in, prescribed_in, exterior_intake, to_fluid,
-    to_other_solids, relative_balance}}`` (W per metre of depth in 2D, W in 3D)."""
+def solid_reactions(mesh, temperature, order, heat_kwargs, fluid_regions, dimension):
+    """For each solid region ``(name, submesh, parent dof of each of its dofs, bare, loaded, heat source density, flux)``:
+    the heat rate into the region at each dof that its own conduction needs at ``temperature`` (``bare``), and what is left
+    of it after the region's own exterior flux and convection (``loaded``). W per metre of depth in 2D, W in 3D."""
     from scipy.spatial import cKDTree
     if dimension == 2:
         from galerkin.conjugate_heat import region_submesh as submesh, solve_conjugate_heat as solve
@@ -168,21 +157,11 @@ def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimensi
         zero = (0.0, 0.0, 0.0)
         tags_of = (lambda m: m.tagged_faces)                                        # noqa: E731
     T = np.asarray(temperature, dtype=float)
-    names = list(mesh.region_names)
-    regions = np.asarray(mesh.regions)
     parent_xyz = _dof_coordinates(mesh, order, dimension)
     tree = cKDTree(parent_xyz)
-    cells = _dof_cells(mesh, order, dimension)
-    dof_regions = [set() for _ in range(len(T))]
-    for cell, r in zip(cells.tolist(), regions.tolist()):
-        for d in cell:
-            dof_regions[d].add(names[r])
-    fixed = fixed_dofs(mesh, order, dimension, heat_kwargs["prescribed_temperature"])
-    fluid = set(fluid_regions)
     source = heat_kwargs["heat_source_density"]
-    out = {}
-    for rname in names:
-        if rname in fluid:
+    for rname in mesh.region_names:
+        if rname in fluid_regions:
             continue
         sub = submesh(mesh, [rname], "interface")
         sub_xyz = _dof_coordinates(sub, order, dimension)
@@ -202,6 +181,33 @@ def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimensi
         loaded = solve(sub, **common_args, inward_heat_flux=flux or None, convection=convection or None)
         loaded = np.asarray(loaded.reaction_heat_rate_per_depth if dimension == 2 else loaded.reaction_heat_rate,
                             dtype=float)
+        yield rname, sub, parent, bare, loaded, q, flux
+
+
+def heat_into_solids(mesh, temperature, order, heat_kwargs, fluid_regions, dimension) -> np.ndarray:
+    """(n_dof,) the heat rate that the solids alone take in at each temperature dof (``loaded`` of ``solid_reactions``)."""
+    out = np.zeros(len(temperature))
+    for _name, _sub, parent, _bare, loaded, _q, _flux in solid_reactions(mesh, temperature, order, heat_kwargs,
+                                                                         fluid_regions, dimension):
+        np.add.at(out, parent, loaded)
+    return out
+
+
+def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimension) -> dict:
+    """``{solid region: {source, inward_flux, convective_in, prescribed_in, exterior_intake, to_fluid,
+    to_other_solids, relative_balance}}`` (W per metre of depth in 2D, W in 3D)."""
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    cells = _dof_cells(mesh, order, dimension)
+    dof_regions = [set() for _ in range(len(temperature))]
+    for cell, r in zip(cells.tolist(), regions.tolist()):
+        for d in cell:
+            dof_regions[d].add(names[r])
+    fixed = fixed_dofs(mesh, order, dimension, heat_kwargs["prescribed_temperature"])
+    fluid = set(fluid_regions)
+    out = {}
+    for rname, sub, parent, bare, loaded, q, flux in solid_reactions(mesh, temperature, order, heat_kwargs, fluid_regions,
+                                                                     dimension):
         to_fluid, to_other, prescribed_in = 0.0, {}, 0.0
         for i, p in enumerate(parent.tolist()):
             others = dof_regions[p] - {rname}

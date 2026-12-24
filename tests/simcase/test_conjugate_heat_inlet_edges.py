@@ -105,7 +105,7 @@ def test_an_inlet_that_conducts_heat_through_the_water_is_reported():
     found = [d for d in result.doc.diagnostics if d.code == "W-INLET-CONDUCTION"]
     assert [d.path for d in found] == ["physics.cooling.prescribed_temperature.entry"]
     assert "by conduction through the entering fluid" in found[0].message and "Start the duct" in found[0].message
-    assert result.inlet_conduction(result.boundary_flows())["entry"][1] == pytest.approx(0.1, abs=0.02)
+    assert result.inlet_conduction(result.boundary_flows())["entry"]["fluid"][1] == pytest.approx(0.1, abs=0.02)
 
 
 def test_what_two_plates_bring_does_not_cancel():

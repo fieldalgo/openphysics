@@ -120,7 +120,7 @@ a 1 mm copper plate heated by 2e4 W/m², where the outlet's rise is 1.196 K by t
 - It also holds a solid, as `left` does over a plate and a channel, and at least 1 % of the largest heat rate of the
   run goes through that end. In the example the plate loses 174 of 200 W/m there and its largest rise is 2.2 K. Name the
   fluid's part, or give both parts their temperature if the end is held in reality.
-- It is on the fluid alone, and at least 5 % goes upstream through the fluid: 10 % at 2 mm/s in the example. Start the
+- At least 5 % goes upstream through the fluid, whether or not the inlet also holds a solid: 10 % at 2 mm/s in the example. Start the
   duct before the solid.
 
 `W-PRESCRIBED-FLOW`: the solved flow rate through an inlet is more than 1 % off that of its
