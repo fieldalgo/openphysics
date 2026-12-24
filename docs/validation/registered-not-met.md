@@ -1544,7 +1544,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D piezoelectricity: not established: "none corrected"
-- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: that one refusal
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: those refusals
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D piezoelectricity: not established: "same decision"
