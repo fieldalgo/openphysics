@@ -107,13 +107,29 @@ SURROGATE_METHODS = ("delta",)
 SURROGATE_CODE = "W-UNCERTAINTY-SURROGATE"
 #: a curvature ratio above this flags the surrogate (registration 3.2; amendment 1, item 1)
 CURVATURE_LIMIT = 0.1
-#: the mean of the surrogate disagrees with the samples' by more than this many sqrt(d) sampling SDs (amendment 1, item 2)
+#: the mean of the surrogate disagrees with the samples' by more than this many sampling SDs (amendment 3: plain, not sqrt d)
 MEAN_FLOOR = 0.1
 #: the SD of the surrogate disagrees with the samples' by more than this fraction (registration 3.3)
 SD_FLOOR = 0.05
+#: the outer step in SDs: max(OUTER_STEP, OUTER_STEP h), reduced at the support (amendment 3a); an odd check needs t >= 1.1 h
+OUTER_STEP = 1.5
+OUTER_MIN = 1.1
+#: the odd-curvature ratio above which the surrogate is flagged (amendment 3: a 5 % change of the slope at h = 1)
+ODD_LIMIT = 0.04
+#: the mean's bias, in SDs, and the inflation of the SD by the curvatures together, above which it is flagged
+BIAS_LIMIT = 0.1
+INFLATION_LIMIT = 0.05
 FLAG_WORDS = ("the delta method's mean and standard deviation are first-order: the output curves within ±{h:g} σ of "
-              "the inputs (curvature ratio {r:.3g} along {direction}, above {limit:g}); its mean is biased and its "
-              "spread can be off; sample the inputs")
+              "the inputs (curvature ratio {r:.3g} over one standard deviation along {direction}, above {limit:g}); its "
+              "mean is biased and its spread can be off; sample the inputs")
+BIAS_WORDS = ("the mean is biased by about {b:.2g} standard deviations of the output (the second differences add up)"
+              "{skew}; sample the inputs")
+INFLATION_WORDS = ("the curvatures together widen the output by about {p:.0f} % beyond the delta method's standard "
+                   "deviation{skew}; sample the inputs")
+ODD_WORDS = ("the output's slope changes between ±{h:g} σ and ±{t:.3g} σ along {direction} (odd-curvature ratio "
+             "{r:.3g}, above {limit:g}): the standard deviation can be far off; sample the inputs")
+NOT_MADE_WORDS = "the odd-curvature check along {direction} could not be made: a step beyond ±{h:g} σ leaves its support"
+SKEW_WORDS = " (an estimate: {names} {verb} skewed)"
 SUPPORT_WORDS = "the step μ ± {h:g} σ of {name} leaves its distribution's support"
 FLAT_WORDS = "the output does not vary at the surrogate's points"
 FAILED_WORDS = "a surrogate run failed ({roles}); the surrogate is withheld"
@@ -505,9 +521,9 @@ def _plan(design: _Design | None, analysis: _Analysis, d: int, surrogate: _Surro
 
 
 def surrogate_runs(d: int, n_outputs: int) -> int:
-    """The surrogate's runs: the centre and two per input, and two along each output's direction; for one input the
-    direction is the input's axis, so its points are reused (amendment 1, item 4)."""
-    return 2 * d + 1 + (2 * n_outputs if d > 1 else 0)
+    """The surrogate's runs: the centre and four per input (at h and at the outer step), and four along each output's
+    direction; for one input the direction is the input's axis, so its points are reused (amendments 1 and 3a)."""
+    return 4 * d + 1 + (4 * n_outputs if d > 1 else 0)
 
 
 def _engine(kind: str, dim: int, rng):
@@ -929,10 +945,11 @@ def surrogate_lines(head: dict) -> list:
         if "withheld" in s:
             lines.append(f"  {name}: delta method withheld ({s['withheld']})")
             continue
+        notes = "".join(f"; {n}" for n in s.get("notes", []))
         lines.append(f"  {name}: delta method: mean {s['mean']:.6g}{unit}, std {s['std']:.6g}, interval "
-                     f"[{s['interval'][0]:.6g}, {s['interval'][1]:.6g}] ({s['interval_note']})")
-        if s["flagged"]:
-            lines.append(f"    {s['words']}")
+                     f"[{s['interval'][0]:.6g}, {s['interval'][1]:.6g}] ({s['interval_note']}){notes}")
+        for words in s["words"]:
+            lines.append(f"    {words}")
     for name, c in head.get("surrogate_check", {}).items():
         lines.append(f"  {name}: delta against the samples: std ratio {c['std_ratio']:.4g}, mean shift "
                      f"{c['mean_shift_sd']:.3g} sampling standard deviations")
@@ -1037,6 +1054,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
     si = _si_values(inputs, u)
     # the surrogate's points (registration 3.2): the centre and mu +- h sigma along each input, after the design's
     roles: list[str] = []
+    steps: dict = {}                                  # the step of each surrogate point, in SDs
     support = None
     moments = {x.name: x.moments() for x in inputs}
     if surrogate is not None:
@@ -1050,11 +1068,17 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
             first = [[moments[x.name][0] for x in inputs]]
             roles.append("centre")
             for i, x in enumerate(inputs):
-                for sign in (1, -1):
-                    point = list(first[0])
-                    point[i] = moments[x.name][0] + sign * h * moments[x.name][1]
-                    first.append(point)
-                    roles.append(f"{x.name}{'+' if sign > 0 else '-'}")
+                outer = _outer_step(h, lambda s, x=x: x.inside(moments[x.name][0] + s * moments[x.name][1])
+                                    and x.inside(moments[x.name][0] - s * moments[x.name][1]))
+                for s, mark in ((h, ""), (outer, "+")):
+                    if s is None:
+                        continue
+                    for sign in (1, -1):
+                        point = list(first[0])
+                        point[i] = moments[x.name][0] + sign * s * moments[x.name][1]
+                        first.append(point)
+                        roles.append(f"{x.name}{'+' if sign > 0 else '-'}{mark if sign > 0 else mark.replace('+', '-')}")
+                        steps[roles[-1]] = s
             extra = np.array(first, dtype=np.float64)
             for j, x in enumerate(inputs):
                 si[x.name] = np.concatenate([si[x.name], extra[:, j]])
@@ -1132,7 +1156,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                                        f"{head.get('spec_sha256')}); this spec is {spec_digest}")
             for number, kept in kept_lines[1:]:
                 if (isinstance(kept, dict) and kept.get("part") == "surrogate"
-                        and str(kept.get("role", "")).startswith("g")):
+                        and str(kept.get("role", ""))[:3] in ("g+:", "g-:", "o+:", "o-:")):
                     deferred.append((number, kept))
                     continue
                 k = _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
@@ -1214,14 +1238,15 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
         # the two points along each output's own direction (registration 3.2), once the first 2d + 1 have run
         if roles and d > 1:
             centre = designed
-            first_ok = all(ok[centre + j] for j in range(2 * d + 1))
+            at = {role: designed + j for j, role in enumerate(roles)}
+            first_ok = all(ok[k] for k in at.values())
             directions = {}
             if first_ok:
                 h = surrogate.step
                 for o in outputs:
-                    values = y[o.name][centre:centre + 2 * d + 1]
-                    jac = np.array([(values[1 + 2 * i] - values[2 + 2 * i]) / (2 * h * moments[x.name][1])
-                                    for i, x in enumerate(inputs)])
+                    values = y[o.name][[at[r] for r in roles]]
+                    jac = np.array([(y[o.name][at[f"{x.name}+"]] - y[o.name][at[f"{x.name}-"]])
+                                    / (2 * h * moments[x.name][1]) for x in inputs])
                     sds = np.array([moments[x.name][1] for x in inputs])
                     lin = float(np.sqrt(np.sum((jac * sds) ** 2)))
                     if lin > 0 and not _flat(values):
@@ -1230,11 +1255,20 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
             for o in outputs:
                 if o.name not in directions:
                     continue
-                for sign in (1, -1):
-                    point = [moments[x.name][0] + sign * surrogate.step * directions[o.name][i]
-                             for i, x in enumerate(inputs)]
-                    new.append(point)
-                    roles.append(f"g{'+' if sign > 0 else '-'}:{o.name}")
+                delta_ = directions[o.name]
+
+                def fits(s, delta_=delta_):
+                    return all(x.inside(moments[x.name][0] + s * delta_[i]) and x.inside(moments[x.name][0] - s * delta_[i])
+                               for i, x in enumerate(inputs))
+                outer = _outer_step(surrogate.step, fits)
+                for s, mark in ((surrogate.step, "g"), (outer, "o")):
+                    if s is None:
+                        continue
+                    for sign in (1, -1):
+                        point = [moments[x.name][0] + sign * s * delta_[i] for i, x in enumerate(inputs)]
+                        new.append(point)
+                        roles.append(f"{mark}{'+' if sign > 0 else '-'}:{o.name}")
+                        steps[roles[-1]] = s
             if new:
                 extra = np.array(new, dtype=np.float64)
                 for j, x in enumerate(inputs):
@@ -1281,7 +1315,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
              "failures": failures, "versions": versions}
     flags = 0
     if surrogate is not None:
-        found = _delta(y, ok, designed, roles, inputs, outputs, moments, surrogate, support, analysis.confidence)
+        found = _delta(y, ok, designed, roles, steps, inputs, outputs, moments, surrogate, support, analysis.confidence)
         checks = _surrogate_check(found, statistics, d) if design is not None else {}
         ranking = _ranking(found, sobol, inputs, outputs)
         head_.update(surrogate=found, ranking=ranking)
@@ -1319,9 +1353,42 @@ def _flat(values) -> bool:
     return not float(values.std(ddof=0)) > ROUND_OFF * scale
 
 
-def _delta(y, ok, designed, roles, inputs, outputs, moments, surrogate, support, confidence) -> dict:
-    """The delta method's estimates of each output (registration 3.2, amendment 1): mean f(mu), the variance
-    sum J_i^2 sigma_i^2, the shares, the normal interval, the curvature ratios and the flag; or the words of a refusal."""
+def _outer_step(h: float, fits):
+    """The outer step max(OUTER_STEP, OUTER_STEP h) in SDs, reduced to the largest that ``fits`` (bisection to 1e-6 h),
+    or None when no step of at least OUTER_MIN h fits (amendment 3a)."""
+    top = max(OUTER_STEP, OUTER_STEP * h)
+    if fits(top):
+        return top
+    low, high = h, top
+    if not fits(low):
+        return None
+    while high - low > 1e-6 * h:
+        mid = 0.5 * (low + high)
+        low, high = (mid, high) if fits(mid) else (low, mid)
+    return low if low >= OUTER_MIN * h else None
+
+
+def _key(direction: str) -> str:
+    """A reason's direction as the record's key: an input's name, or ``output_direction``."""
+    return "output_direction" if direction == "the output's direction" else direction
+
+
+def _skewed(x) -> bool:
+    """Whether an input's distribution is skewed, so that the bias and inflation estimates assume too much."""
+    p = x.params
+    if x.kind == "lognormal":
+        return True
+    if x.kind == "triangular":
+        return p["mode"] != 0.5 * (p["lower"] + p["upper"])
+    if x.kind == "truncated_normal":
+        return p["mean"] - p["lower"] != p["upper"] - p["mean"]
+    return False
+
+
+def _delta(y, ok, designed, roles, steps, inputs, outputs, moments, surrogate, support, confidence) -> dict:
+    """The delta method's estimates of each output (registration 3.2; amendments 1, 3 and 3a): mean f(mu), the
+    variance sum J_i^2 sigma_i^2, the shares, the normal interval, and the flag with its reasons; or the words of a
+    refusal."""
     import numpy as np
     from scipy import stats
     h = surrogate.step
@@ -1330,49 +1397,111 @@ def _delta(y, ok, designed, roles, inputs, outputs, moments, surrogate, support,
     names = [x.name for x in inputs]
     sds = np.array([moments[x][1] for x in names])
     z = float(stats.norm.ppf(0.5 + confidence / 2))
+    at = {role: designed + j for j, role in enumerate(roles)}
+    skewed = [x.name for x in inputs if _skewed(x)]
+    skew = (SKEW_WORDS.format(names=" and ".join(skewed), verb="is" if len(skewed) == 1 else "are")
+            if skewed else "")
+    first = [r for r in roles if ":" not in r]
     for o in outputs:
         if support is not None:
             out[o.name] = {"withheld": support}
             continue
-        idx = list(range(designed, designed + 2 * d + 1))
-        bad = [roles[k - designed] for k in idx if not ok[k]]
+        bad = [r for r in first if not ok[at[r]]]
         if bad:
             out[o.name] = {"withheld": FAILED_WORDS.format(roles=", ".join(bad))}
             continue
-        values = y[o.name][idx]
-        f0 = float(values[0])
-        plus, minus = values[1::2], values[2::2]
+        v = lambda role: float(y[o.name][at[role]])                     # noqa: E731
+        f0 = v("centre")
+        plus = np.array([v(f"{x}+") for x in names])
+        minus = np.array([v(f"{x}-") for x in names])
         jac = (plus - minus) / (2 * h * sds)
         lin = float(np.sqrt(np.sum((jac * sds) ** 2)))
-        if not lin > 0 or _flat(values):
+        if not lin > 0 or _flat([v(r) for r in first]):
             out[o.name] = {"withheld": FLAT_WORDS}
             continue
-        second = np.abs(plus + minus - 2 * f0)
-        ratio = [0.0 if s == 0 else float(s / (2 * h * lin)) for s in second]
-        if d == 1:
-            r_g = ratio[0]
-        else:
-            g = [k for k, role in enumerate(roles) if role in (f"g+:{o.name}", f"g-:{o.name}")]
-            ks = [designed + k for k in g]
-            if len(ks) != 2 or not all(ok[k] for k in ks):
-                out[o.name] = {"withheld": FAILED_WORDS.format(roles=", ".join(roles[k - designed] for k in ks
-                                                                              if not ok[k]) or "the output's direction")}
+        second = plus + minus - 2 * f0
+        ratio = [0.0 if s == 0 else float(abs(s) / (2 * h * h * lin)) for s in second]
+        outer, odd, outer_steps = {}, {}, {}
+        for i, x in enumerate(names):
+            if f"{x}++" not in at:
+                outer[x], odd[x], outer_steps[x] = None, None, None
                 continue
-            s = abs(float(y[o.name][ks[0]] + y[o.name][ks[1]] - 2 * f0))
-            r_g = 0.0 if s == 0 else s / (2 * h * lin)
-        shares = (jac * sds) ** 2 / lin ** 2
-        worst = max(range(d), key=lambda i: ratio[i])
-        top, where_ = (ratio[worst], names[worst]) if ratio[worst] >= r_g else (r_g, "the output's direction")
-        flagged = bool(top > CURVATURE_LIMIT)
+            t = steps[f"{x}++"]
+            fp, fm = v(f"{x}++"), v(f"{x}--")
+            s2 = fp + fm - 2 * f0
+            outer[x] = 0.0 if s2 == 0 else abs(s2) / (2 * t * t * lin)
+            slope_t = (fp - fm) / (2 * t * sds[i])
+            diff = abs(slope_t - jac[i])
+            odd[x] = 0.0 if diff == 0 else float(diff * sds[i] / ((t * t - h * h) * lin))
+            outer_steps[x] = t
+        if d == 1:
+            r_g, r_g_outer, odd_g, t_g = ratio[0], outer[names[0]], odd[names[0]], outer_steps[names[0]]
+        else:
+            gp, gm = f"g+:{o.name}", f"g-:{o.name}"
+            if gp not in at or not (ok[at[gp]] and ok[at[gm]]):
+                out[o.name] = {"withheld": FAILED_WORDS.format(roles=", ".join(r for r in (gp, gm) if r in at
+                                                                              and not ok[at[r]]) or "the output's direction")}
+                continue
+            s = abs(v(gp) + v(gm) - 2 * f0)
+            r_g = 0.0 if s == 0 else s / (2 * h * h * lin)
+            op, om = f"o+:{o.name}", f"o-:{o.name}"
+            if op in at:
+                if not (ok[at[op]] and ok[at[om]]):
+                    out[o.name] = {"withheld": FAILED_WORDS.format(roles=", ".join(r for r in (op, om) if not ok[at[r]]))}
+                    continue
+                t_g = steps[op]
+                s = abs(v(op) + v(om) - 2 * f0)
+                r_g_outer = 0.0 if s == 0 else s / (2 * t_g * t_g * lin)
+                slope_h, slope_t = (v(gp) - v(gm)) / (2 * h), (v(op) - v(om)) / (2 * t_g)
+                if slope_h == 0:
+                    out[o.name] = {"withheld": FLAT_WORDS}
+                    continue
+                diff = abs(slope_t - slope_h)
+                odd_g = 0.0 if diff == 0 else diff / ((t_g * t_g - h * h) * abs(slope_h))
+            else:
+                t_g, r_g_outer, odd_g = None, None, None
+        bias = float(np.sum(second) / (2 * h * h * lin))
+        inflation = math.sqrt(1 + 2 * sum(r * r for r in ratio)) - 1
+        words, reasons, notes = [], [], []
+        curvature = [(ratio[i], names[i], h) for i in range(d)] + [(r_g, "the output's direction", h)]
+        curvature += [(outer[x], x, outer_steps[x]) for x in names if outer[x] is not None]
+        if r_g_outer is not None:
+            curvature.append((r_g_outer, "the output's direction", t_g))
+        top = max(curvature, key=lambda c: c[0])
+        if top[0] > CURVATURE_LIMIT:
+            reasons.append({"reason": "curvature", "value": top[0], "direction": _key(top[1]), "step": top[2]})
+            words.append(FLAG_WORDS.format(h=top[2], r=top[0], direction=top[1], limit=CURVATURE_LIMIT))
+        if abs(bias) > BIAS_LIMIT:
+            reasons.append({"reason": "bias", "value": bias, "estimate": bool(skewed), "skewed": skewed})
+            words.append(BIAS_WORDS.format(b=bias, skew=skew))
+        if inflation > INFLATION_LIMIT:
+            reasons.append({"reason": "inflation", "value": inflation, "estimate": bool(skewed), "skewed": skewed})
+            words.append(INFLATION_WORDS.format(p=100 * inflation, skew=skew))
+        odds = [(odd[x], x, outer_steps[x]) for x in names if odd[x] is not None]
+        if d > 1 and odd_g is not None:
+            odds.append((odd_g, "the output's direction", t_g))
+        if odds:
+            worst = max(odds, key=lambda c: c[0])
+            if worst[0] > ODD_LIMIT:
+                reasons.append({"reason": "odd", "value": worst[0], "direction": _key(worst[1]), "step": worst[2]})
+                words.append(ODD_WORDS.format(h=h, t=worst[2], direction=worst[1], r=worst[0], limit=ODD_LIMIT))
+        for x in names:
+            if odd[x] is None:
+                notes.append(NOT_MADE_WORDS.format(direction=x, h=h))
+        if d > 1 and odd_g is None:
+            notes.append(NOT_MADE_WORDS.format(direction="the output's direction", h=h))
         level = confidence * 100
         out[o.name] = {"method": "delta", "step": h, "mean": f0, "std": lin, "interval": [f0 - z * lin, f0 + z * lin],
                        "interval_note": NORMAL_NOTE.format(level=level),
                        "jacobian": {x: float(j) for x, j in zip(names, jac)},
-                       "shares": {x: float(s) for x, s in zip(names, shares)},
-                       "curvature": {**{x: r for x, r in zip(names, ratio)}, "output_direction": float(r_g)},
-                       "flagged": flagged,
-                       "words": FLAG_WORDS.format(h=h, r=top, direction=where_, limit=CURVATURE_LIMIT) if flagged else None,
-                       "runs": 2 * d + 1 + (2 if d > 1 else 0)}
+                       "shares": {x: float(s) for x, s in zip(names, (jac * sds) ** 2 / lin ** 2)},
+                       "curvature": {**{x: r for x, r in zip(names, ratio)}, "output_direction": float(r_g),
+                                     "outer": {**outer, "output_direction": r_g_outer},
+                                     "bias": bias, "inflation": inflation,
+                                     "odd": {**odd, "output_direction": odd_g},
+                                     "steps": {**outer_steps, "output_direction": t_g}},
+                       "flagged": bool(reasons), "reasons": reasons, "words": words, "notes": notes,
+                       "runs": sum(1 for r in roles if ":" not in r or r.endswith(f":{o.name}"))}
     return out
 
 
@@ -1386,7 +1515,7 @@ def _surrogate_check(found: dict, statistics: dict, d: int) -> dict:
         mean, sd = st["mean"], st["std"]
         which = []
         shift = (s["mean"] - mean["value"]) / sd["value"] if sd["value"] > 0 else math.inf
-        if not mean["interval"][0] <= s["mean"] <= mean["interval"][1] and abs(shift) > MEAN_FLOOR * math.sqrt(d):
+        if not mean["interval"][0] <= s["mean"] <= mean["interval"][1] and abs(shift) > MEAN_FLOOR:
             which.append("mean")
         ratio = s["std"] / sd["value"] if sd["value"] > 0 else math.inf
         if not sd["interval"][0] <= s["std"] <= sd["interval"][1] and abs(ratio - 1) > SD_FLOOR:

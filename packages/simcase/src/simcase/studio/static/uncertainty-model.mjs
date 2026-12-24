@@ -18,7 +18,12 @@ export const STRINGS = Object.freeze({
   surrogate: 'Delta method', normal_interval: 'interval if the output is normal',
   ranking: 'Ranking of the inputs', shares: 'first-order shares, delta method', sobol: 'first-order Sobol indices',
   not_separated: 'not separated from {names}',
-  flag: 'the delta method\'s mean and standard deviation are first-order: the output curves within ±{h} σ of the inputs (curvature ratio {r} along {direction}, above 0.1); its mean is biased and its spread can be off; sample the inputs',
+  flag: 'the delta method\'s mean and standard deviation are first-order: the output curves within ±{h} σ of the inputs (curvature ratio {r} over one standard deviation along {direction}, above 0.1); its mean is biased and its spread can be off; sample the inputs',
+  bias: 'the mean is biased by about {b} standard deviations of the output (the second differences add up){skew}; sample the inputs',
+  inflation: 'the curvatures together widen the output by about {p} % beyond the delta method\'s standard deviation{skew}; sample the inputs',
+  odd: 'the output\'s slope changes between ±{h} σ and ±{t} σ along {direction} (odd-curvature ratio {r}, above 0.04): the standard deviation can be far off; sample the inputs',
+  not_made: 'the odd-curvature check along {direction} could not be made: a step beyond ±{h} σ leaves its support',
+  skew: ' (an estimate: {names} {verb} skewed)', skew_and: ' and ', skew_one: 'is', skew_many: 'are',
   direction: 'the output\'s direction',
   disagrees: 'the delta method disagrees with the samples: {which}', which_mean: 'mean', which_std: 'std', and: ' and ',
   rank_differs: 'the surrogate and the samples rank {a} and {b} differently',
@@ -34,7 +39,12 @@ export const STRINGS = Object.freeze({
   surrogate: '델타 방법', normal_interval: '출력이 정규분포일 때의 구간',
   ranking: '입력의 순위', shares: '1차 기여 비율, 델타 방법', sobol: '1차 Sobol 지수',
   not_separated: '{names}와 구분되지 않음',
-  flag: '델타 방법의 평균과 표준편차는 1차일 뿐입니다: 출력이 입력의 ±{h} σ 안에서 휩니다({direction} 방향의 곡률 비 {r}, 0.1 초과). 평균은 치우치고 퍼짐은 틀릴 수 있습니다. 입력을 표본 추출하세요',
+  flag: '델타 방법의 평균과 표준편차는 1차일 뿐입니다: 출력이 입력의 ±{h} σ 안에서 휩니다({direction} 방향의 표준편차 하나당 곡률 비 {r}, 0.1 초과). 평균은 치우치고 퍼짐은 틀릴 수 있습니다. 입력을 표본 추출하세요',
+  bias: '평균이 출력 표준편차의 약 {b}배만큼 치우쳤습니다(2차 차분이 더해짐){skew}. 입력을 표본 추출하세요',
+  inflation: '곡률이 모여 출력의 퍼짐을 델타 방법의 표준편차보다 약 {p} % 넓힙니다{skew}. 입력을 표본 추출하세요',
+  odd: '{direction} 방향에서 ±{h} σ와 ±{t} σ 사이에 출력의 기울기가 바뀝니다(홀수 곡률 비 {r}, 0.04 초과): 표준편차가 크게 틀릴 수 있습니다. 입력을 표본 추출하세요',
+  not_made: '{direction} 방향의 홀수 곡률 검사를 할 수 없었습니다: ±{h} σ를 넘는 걸음이 분포의 범위를 벗어납니다',
+  skew: ' (추정값: {names}의 분포가 치우침)', skew_and: ', ', skew_one: '하나', skew_many: '여럿',
   direction: '출력',
   disagrees: '델타 방법이 표본과 어긋남: {which}', which_mean: '평균', which_std: '표준편차', and: ', ',
   rank_differs: '대리 모델과 표본이 {a}와 {b}의 순위를 다르게 매김',
@@ -90,16 +100,26 @@ export function statisticsRows(r) {
 /** The flag sentence of each flagged output, in the page's language, from the record's numbers. */
 export function flagLines(r) {
  const out = [];
+ // the record's own rounding: {r:.3g}, {b:.2g}, {p:.0f}, {t:.3g}
+ const sig = (v, n) => isNumber(v) ? Number(v.toPrecision(n)).toString() : '—';
+ const along = key => key === 'output_direction' ? words('direction') : key;
+ const skew = e => e.estimate && e.skewed?.length ? words('skew', {names: e.skewed.join(words('skew_and')),
+  verb: words(e.skewed.length === 1 ? 'skew_one' : 'skew_many')}) : '';
  for (const [name, s] of Object.entries(r.surrogate ?? {})) {
-  if (!isObject(s) || !s.flagged) continue;
-  const c = s.curvature ?? {};
-  const entries = Object.entries(c);
-  // as the record's own sentence: the input with the largest ratio, unless the output's direction has a larger one
-  let top = null;
-  for (const [k, v] of entries) if (k !== 'output_direction' && (top === null || v > top[1])) top = [k, v];
-  if (top === null || c.output_direction > top[1]) top = ['output_direction', c.output_direction];
-  const direction = top[0] === 'output_direction' ? words('direction') : top[0];
-  out.push(`${name}: ${words('flag', {h: num(s.step), r: num(top[1]), direction})}`);
+  if (!isObject(s) || !Array.isArray(s.reasons)) continue;
+  // one sentence per reason, as the record's own (amendments 3 and 3a)
+  for (const e of s.reasons) {
+   if (e.reason === 'curvature') out.push(`${name}: ${words('flag', {h: num(e.step), r: sig(e.value, 3), direction: along(e.direction)})}`);
+   else if (e.reason === 'bias') out.push(`${name}: ${words('bias', {b: sig(e.value, 2), skew: skew(e)})}`);
+   else if (e.reason === 'inflation') out.push(`${name}: ${words('inflation', {p: isNumber(e.value) ? (100 * e.value).toFixed(0) : '—', skew: skew(e)})}`);
+   else if (e.reason === 'odd') out.push(`${name}: ${words('odd', {h: num(s.step), t: sig(e.step, 3), r: sig(e.value, 3), direction: along(e.direction)})}`);
+  }
+  // the checks that could not be made: an odd ratio of null (with one input, the direction is that input's axis)
+  const odd = s.curvature?.odd;
+  const one = Object.keys(s.jacobian ?? {}).length === 1;
+  if (isObject(odd)) for (const [k, v] of Object.entries(odd)) {
+   if (v === null && !(one && k === 'output_direction')) out.push(`${name}: ${words('not_made', {direction: along(k), h: num(s.step)})}`);
+  }
  }
  return out;
 }
