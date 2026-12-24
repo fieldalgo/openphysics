@@ -506,4 +506,5 @@ Injected faults, each applied to the kind's module and run against the file:
 - **One plasticity law for the body.** The engine takes one law; regions with different plasticity values are
   refused rather than split.
 - **The Taylor example is coarse.** One element across the radius: its length and foot radius are not converged
-  and are not a validation; the engine page's P5 is.
+  and are not a validation; the engine page's P5 is. Its section is an octagon with 7.5 % less mass than the drawn bar, which
+  the example accepts (`W-CURVED-VOLUME`): 2.5 mm elements lose 1.9 % and take about 14 times as long.
