@@ -83,6 +83,15 @@ CQC에서는 모드 최댓값의 부호가 중요하다. 변위, 응력(텐서 �
 u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀를 구한다. 그 응력, 반력, 밑면 전단(K u_r의 합력)을 알려 주고, 강체
 응답으로 보아 모드 조합에 하나하나 SRSS로 더한다.
 
+**이 선택들의 점검.** `combination_checks(result, spectrum=spectrum)`는 방향마다 가장 큰 변위와 밑면 전단, 그리고 가장
+큰 응력이 달라지는 비율을 준다. 결과는 바꾸지 않는다.
+
+- `missing_mass_change`: 빠진 질량을 a₀ 대신, 구한 가장 높은 모드보다 위에서 가장 높은 Sa로 볼 때. 상한이다. 양의 a₀가
+  없으면 None.
+- `close_modes_change`: 같은 모드를 SRSS 대신 CQC로 조합할 때. CQC 결과이면 None.
+
+가장 큰 방향의 20 %에 못 미치는 방향은 견주지 않는다.
+
 ## 결과
 
 `ResponseSpectrum3DResult`의 필드:

@@ -32,6 +32,9 @@ class RandomVibration3DResult(ResultSurface):
     acceleration (F, P, 3) at ``response_nodes``, stress (F, E, 3, 3) at
     ``response_elements``. RMS fields cover every node (N, 3) and tetrahedron (T, 3, 3).
     Displacement is relative to the moving base; acceleration is absolute.
+    ``missing_mode_change`` is an estimate, not a part of the RMS fields: the largest relative
+    change of the largest RMS displacement and RMS stress if every mode left out followed the base
+    as a spring does, amplified as a mode at the highest natural frequency found would be.
     """
 
     frequency: np.ndarray
@@ -51,6 +54,8 @@ class RandomVibration3DResult(ResultSurface):
     rms_acceleration: np.ndarray
     rms_stress: np.ndarray
     input_rms_acceleration: float
+    #: how much the largest RMS displacement or stress would change with the static response of the modes left out
+    missing_mode_change: float = 0.0
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -141,6 +146,25 @@ def _damping(omega, ratio, alpha, beta):
     return alpha / (2 * omega) + beta * omega / 2
 
 
+def _missing_mode_change(solid, free, rest, highest_mode, frequency, weighted, transfer, fields):
+    """The largest relative change of the largest value of each of ``fields``, ((modal shapes, RMS), ...) of displacement
+    and stress, when the static response ``rest`` (free components, m per m/s^2) of the modes left out is added."""
+    r = frequency / highest_mode
+    amplification = 1 / np.maximum(np.abs(1 - r ** 2), 0.05)              # at least 5 % away from that mode's resonance
+    follow = weighted * amplification
+    square, cross = float(follow @ amplification), (transfer @ follow).real
+    full = np.zeros(3 * fields[0][1].shape[0])
+    full[free] = -rest
+    displacement = full.reshape(-1, 3)
+    change = 0.0
+    for (modes, rms), missing in zip(fields, (displacement, solid.stress(displacement))):
+        added = rms ** 2 + 2 * missing * np.tensordot(cross, modes, axes=(0, 0)) + missing ** 2 * square
+        largest = float(rms.max())
+        with np.errstate(divide="ignore", invalid="ignore"):
+            change = max(change, abs(float(np.sqrt(np.maximum(added, 0).max()) / largest) - 1) if largest > 0 else np.inf)
+    return change
+
+
 def _quadratic_form(left, weights, right):
     """sum_ij left[i, ...] weights[i, j] right[j, ...] for real weights."""
     return np.einsum("i...,i...->...", np.tensordot(weights, left, axes=(0, 0)), right)
@@ -199,7 +223,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     load = inertia[free]
     all_mode_mass = float(load @ splu(mass.tocsc()).solve(load))
 
-    eigenvalues, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+    eigenvalues, vectors, static = _structural_eigen.lowest_modes(stiffness, mass, count, load)
     if not np.all(np.isfinite(eigenvalues) & (eigenvalues > 0)):
         raise ValueError("expected finite positive eigenvalues for a supported solid")
     elastic = stiffness @ vectors
@@ -243,6 +267,9 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
                     + _quadratic_form(shapes, accel_covariance, shapes))
     rms_acceleration = np.sqrt(np.maximum(accel_square, 0))
 
+    change = _missing_mode_change(solid, free, static - vectors @ (participation / eigenvalues), omega_n[-1] / (2 * np.pi),
+                                  grid, weighted, transfer, ((shapes, rms_displacement), (modal_stress, rms_stress)))
+
     displacement = np.einsum("inc,if->fnc", shapes[:, nodes], transfer)
     acceleration = direction + np.einsum("inc,if->fnc", shapes[:, nodes], accel_transfer)
     stress = np.einsum("iexy,if->fexy", modal_stress[:, elements], transfer)
@@ -253,4 +280,4 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     return RandomVibration3DResult(
         grid, psd, omega_n / (2 * np.pi), ratio, participation, participation ** 2, total_mass, all_mode_mass,
         nodes, elements, *results, rms_displacement, rms_acceleration, rms_stress,
-        float(np.sqrt(input_mean_square)))
+        float(np.sqrt(input_mean_square)), change)

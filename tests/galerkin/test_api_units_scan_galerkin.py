@@ -927,6 +927,12 @@ def _design_spectrum_at():
     return cls(**kwargs).spectral_acceleration_at, dict(frequency=[10.])
 
 
+def _reference_stress():
+    from galerkin.fatigue import reference_stress
+    return reference_stress, dict(stress=[[[1e6, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]],
+                                  measure="signed_von_mises")
+
+
 def _cqc_correlation():
     from galerkin.response_spectrum3d import cqc_correlation
     return cqc_correlation, dict(frequency=[1., 2.], modal_damping_ratio=.05)
@@ -3243,6 +3249,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.core_loss:core_loss_total": _core_loss_total,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
                 "galerkin.fatigue:equivalent_stress": _equivalent_stress,
+                "galerkin.fatigue:reference_stress": _reference_stress,
                 # Craig-Bampton substructuring (2026-12-22)
                 "galerkin.substructuring3d:reduce_substructure_3d": _reduce_substructure_3d,
                 "galerkin.substructuring3d:solve_assembled_modes_3d": _assembled_modes_3d,

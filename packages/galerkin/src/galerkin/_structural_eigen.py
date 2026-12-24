@@ -11,7 +11,7 @@ import warnings
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import LinearOperator, eigsh
+from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from . import _elasticity3d, _pencil3d
 from .core.eigen import arpack_rng
@@ -35,46 +35,59 @@ STATIC_LOCKING = 0.1
 PRESSURE_LOCKING, CAPPED = 0.5, 0.3
 
 
-def solve_block(stiffness, mass, count):
-    size = stiffness.shape[0]
+def solve_block(stiffness, mass, count, static_load=None):
+    """The lowest eigenpairs of one block; with ``static_load`` also the displacement under it, from the same factorization."""
+    size, static = stiffness.shape[0], None
     # Use a direct symmetric solver for tiny pencils or a requested full spectrum.
     if size <= 96 or count == size:
         values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(),
                                       subset_by_index=(0, count - 1))
+        if static_load is not None:
+            static = linalg.solve(stiffness.toarray(), static_load, assume_a="sym")
     else:
         # ARPACK's convergence test has an absolute floor, eps^(2/3), on the transformed eigenvalue 1 / omega^2: in
         # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
         unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
-        values, vectors = eigsh(stiffness / unit, k=count, M=mass, sigma=0.0, which="LM",
+        scaled, inverse = stiffness / unit, None
+        if static_load is not None:
+            factor = splu(scaled.tocsr().T)      # as eigsh factors it, so that the modes stay the same to the bit
+            static = factor.solve(static_load) / unit
+            inverse = LinearOperator(scaled.shape, matvec=factor.solve, dtype=scaled.dtype)
+        values, vectors = eigsh(scaled, k=count, M=mass, sigma=0.0, which="LM", OPinv=inverse,
                                 v0=np.random.default_rng(0).standard_normal(size),
                                 **arpack_rng("eigsh"))
         values = values * unit
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
-    return values, vectors
+    return (values, vectors) if static_load is None else (values, vectors, static)
 
 
-def lowest_modes(stiffness, mass, count):
+def lowest_modes(stiffness, mass, count, static_load=None):
+    """The ``count`` lowest eigenpairs; with ``static_load`` also the displacement under it: ``(values, vectors, static)``."""
     # Separate uncoupled blocks before using Lanczos: a single starting vector
     # can miss copies of an exactly repeated eigenvalue on identical solids.
     graph = stiffness.astype(bool) + mass.astype(bool)
     blocks, labels = sparse.csgraph.connected_components(graph, directed=False)
     if blocks == 1:
-        return solve_block(stiffness, mass, count)
+        return solve_block(stiffness, mass, count, static_load)
     ordering = np.argsort(labels, kind="stable")
     groups = np.split(ordering, np.flatnonzero(np.diff(labels[ordering])) + 1)
     solutions = []
     candidates = []
+    static = np.zeros(len(labels))
     for block, dofs in enumerate(groups):
-        values, vectors = solve_block(stiffness[dofs][:, dofs], mass[dofs][:, dofs],
-                                       min(count, len(dofs)))
+        values, vectors, *moved = solve_block(stiffness[dofs][:, dofs], mass[dofs][:, dofs], min(count, len(dofs)),
+                                              None if static_load is None else static_load[dofs])
+        if moved:
+            static[dofs] = moved[0]
         solutions.append(vectors)
         candidates.extend((value, block, mode) for mode, value in enumerate(values))
     lowest = sorted(candidates)[:count]
     vectors = np.zeros((len(labels), count))
     for column, (_, block, mode) in enumerate(lowest):
         vectors[groups[block], column] = solutions[block][:, mode]
-    return np.array([value for value, _, _ in lowest]), vectors
+    values = np.array([value for value, _, _ in lowest])
+    return (values, vectors) if static_load is None else (values, vectors, static)
 
 
 class FrequencyRoundingWarning(RuntimeWarning):

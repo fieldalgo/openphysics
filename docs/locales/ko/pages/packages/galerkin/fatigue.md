@@ -41,6 +41,7 @@ print(damage.miner_sum.max(), damage.repeats_to_failure.min())   # worst element
 | `basquin_damage(*, stress, fatigue_strength_coefficient, fatigue_strength_exponent, mean_stress_correction=None, ultimate_tensile_strength=None, periodic=False)` | 응력 이력 (S,) 또는 (S, P), Pa | `FatigueDamage` |
 | `coffin_manson_damage(*, plastic_strain, fatigue_ductility_coefficient, fatigue_ductility_exponent, periodic=False)` | 소성 변형률 이력 (S,) 또는 (S, P) | `FatigueDamage` |
 | `equivalent_stress(*, stress, measure)` | 응력 텐서 (..., 3, 3), Pa | 부호 있는 스칼라 (...), Pa |
+| `reference_stress(*, stress, measure)` | 응력 이력 (S, ..., 3, 3), Pa | 부호 있는 스칼라 (S, ...), Pa |
 
 `RainflowCycles`에는 센 범위마다 한 항목이 센 순서대로 들어 있다.
 
@@ -112,6 +113,11 @@ rainflow 세기에는 시각마다 부호 있는 수 하나가 필요하다. `eq
 - `"signed_von_mises"`: 대각합의 부호를 붙인 von Mises 응력. 대각합이 0이면 양수로 본다. 인장과 압축이
   갈리므로 평균 응력 보정이 부호를 본다.
 - `"maximum_principal"`: 대수적으로 가장 큰 주응력.
+
+두 값 모두 부호 바뀜을 다 따라가지는 못한다. `"maximum_principal"`은 압축을 0으로 보고, `"signed_von_mises"`는 순수
+전단의 두 방향을 모두 양수로 본다. `reference_stress(stress=..., measure=...)`는 이력 전체 (S, …, 3, 3)를 받아, 주응력의
+크기가 가장 큰 상태에서 부호를 정한다. 그 주응력의 면에 놓인 수직 응력, 또는 편차 응력이 그 상태와 반대쪽일 때 음수인
+von Mises 응력이다. 방향이 바뀌지 않는 응력이면 범위가 참값과 같다. 응력의 부호가 바뀌면 두 손상을 견준다.
 
 이것은 스칼라로 줄이는 것이지 다축 피로 기준이 아니다. 이력 동안 주축이 돌면 두 방법 모두 임계면
 방법이 찾을 손상을 놓칠 수 있다.
