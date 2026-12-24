@@ -255,8 +255,8 @@ async function b18(browser, v) {
   const ok = d.checked && d.endOn.code === 'E-DOMAIN' && d.endOn.path === 'physics.press.contact.floor.rigid_line.normal' &&
     d.endOn.form === endOn.detail && /the line is perpendicular to the slave \('bottom' has no extent along it\)/.test(d.endOn.form ?? '') &&
     JSON.stringify(d.endOn.others) === '["contact.floor"]' && d.endOn.selected === 'true' && JSON.stringify(d.endOn.marked) === '["contact.floor"]' &&
-    d.before === 'Run 1 matches the model' && d.held.code === 'E-CONTRACT' && d.held.path === 'physics.press.contact' && d.held.form === held.detail &&
-    /singular active-set system on the converged sets: redundant contact constraints/.test(d.held.form ?? '') &&
+    d.before === 'Run 1 matches the model' && d.held.code === 'E-CONTRACT' && d.held.path === 'physics.press.contact.floor' && d.held.form === held.detail &&
+    /singular active-set system: redundant contact constraints/.test(d.held.form ?? '') &&
     JSON.stringify(d.held.others) === '["contact.floor"]' && d.held.selected === 'true' && JSON.stringify(d.held.marked) === '["contact.floor"]' &&
     d.noScroll && !seen.pageErrors.length;
   record(`B18 refusals reached by an edit ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
