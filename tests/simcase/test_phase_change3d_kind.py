@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``thermal.phase_change3d``: the criteria K1-K9 of docs/packages/simcase/thermal_phase_change3d.md#validation.
+"""``thermal.phase_change3d``: the criteria K1-K10 of docs/packages/simcase/thermal_phase_change3d.md#validation.
 
 - K1: the kind's arrays against ``solve_phase_change_heat_3d`` called directly on the same nodes and tetrahedra, with
   the boundary faces found from the coordinates (planes) and every input written out here: bit for bit. A two-region
@@ -12,14 +12,17 @@
   (a) fast, n = 64; (b), (c), (e) slow at n = 128; (f) slow, the same bar as a box on the build_mesh3d route.
 - K4: the heat balance from the saved rates over K1, K2 and K3 (a).
 - K5: the regions of K1. K6: the CLI run of K1 and its saved files. K7: the refusals. K8: the warnings.
-- K9: the slot table.
+- K9: the slot table. K10: the engine's bound warning as W-PHASE-BOUNDS, the summary's temperature_bounds and
+  --strict.
 
 Registered, not met (asserted at the registered thresholds, slow):
 - K2's mean liquid fraction in the isothermal box: 0.179 (OpenBLAS SkylakeX) and 0.333 (Haswell) at t = 1200 s, the
   study time where the mean enthalpy is the latent heat L exactly. Some of the 39 nodes (7 and 13) end that step
   1.5e-8 J/m^3 above the plateau, their temperature rounds to T_m, and galerkin reports their liquid fraction as 0 (off
   the plateau it reads f from T > T_m) instead of 1.
-- K3 (b), (c) and (e). Their bar at n = 128 with the
+- K3 (b), (c) and (e).
+- K10 (a)'s count: the engine's case W6, rebuilt on the extrude route, warns on both sides on the kind's mesh (upper,
+  28.48 K above; lower, 5.9e-3 K below), not once. Their bar at n = 128 with the
 registered 151 study times holds 151 x (10,449 + 3 x 49,152) = 23,843,655 saved values, over the kind's registered
 limit of 20,000,000 (the heat flux is counted), so the kind refuses it before the solve.
 """
@@ -782,3 +785,144 @@ def test_k9_the_frozen_slot_table_holds_the_kinds_slots_and_no_key_is_unread():
     print(f"K9: {len(patterns)} slots of {KIND_NAME} in the table; missing {missing}; unread {unread}")
     assert table["kinds"][KIND_NAME] == [PHYSICS] and missing == [] and unread == []
     assert simcase.result_types(k1_data())[0].__name__ == "PhaseChange3DRunResult"
+
+
+# ============================================================================= K10: the engine's bound warning
+
+REASON = "the strong convection is the point of this case"
+
+
+def k10_data():
+    """The engine's bound-warning case W6 as a document: an 8 x 8 x 40 mm bar on the extrude route, 2 mm elements, one
+    inert material (k 0.55 W/(m K), c 4e6 J/(m^3 K)), from 293.15 K, z0 held at 293.15 K, convection h = 5000 W/(m^2 K)
+    to 393.15 K on the bar's y = ymax side (the engine's y1; ``top`` on the extrude route), times 0, 1, ..., 10 s."""
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 8, "ymin": 0, "ymax": 8, "zmin": 0, "zmax": 40},
+            "background": {"material": None},
+            "features": [{"name": "bar", "type": "layers", "z0": 0,
+                          "layers": [{"name": "bar", "thickness": 40, "material": "inert"}]}]}
+    return {"openphysics": "0.3", "name": "k10_strong_convection", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": {"inert": {"thermal_conductivity": "0.55 W/(m K)",
+                                    "volumetric_heat_capacity": "4e6 J/(m^3 K)"}},
+            "physics": {"pc": {"type": PHYSICS, "initial_temperature": "293.15 K",
+                               "prescribed_temperature": {"z0": "293.15 K"},
+                               "convection": {"top": {"heat_transfer_coefficient": "5000 W/(m^2 K)",
+                                                      "ambient_temperature": "393.15 K"}}}},
+            "study": _times(range(11)), "mesh": {"element_size": "2 mm"}}
+
+
+def k10_result():
+    return solved(("k10",), k10_data)
+
+
+def engine_warnings(result):
+    """The PhaseChange3DBoundWarning texts of the engine called directly on the run's mesh with the run's inputs."""
+    import warnings
+    from galerkin.phase_change3d import PhaseChange3DBoundWarning, solve_phase_change_heat_3d
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        direct = solve_phase_change_heat_3d(result.mesh, **result.inputs)
+    return [str(w.message) for w in seen if issubclass(w.category, PhaseChange3DBoundWarning)], direct
+
+
+def bound_diagnostics(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-PHASE-BOUNDS"]
+
+
+def test_k10_a_the_bound_warning_and_the_summarys_temperature_bounds():
+    result = k10_result()
+    texts, direct = engine_warnings(result)
+    found = bound_diagnostics(result)
+    engine = direct.temperature_bounds
+    summary = result.summary()["temperature_bounds"]
+    times = np.asarray(direct.time)
+    floats = [k for k in ("lower", "upper", "minimum", "maximum") if
+              np.asarray(summary[k], dtype=float).tobytes() != np.asarray(engine[k], dtype=float).tobytes()]
+    at = {k: (summary[k]["node"], summary[k]["time_index"]) == tuple(int(v) for v in engine[k])
+          and summary[k]["time"] == float(times[engine[k][1]]) for k in ("minimum_at", "maximum_at")}
+    print(f"K10 (a): {len(found)} W-PHASE-BOUNDS at {[d.path for d in found]}; engine {len(texts)}; causes "
+          f"{summary['causes']}; maximum {summary['maximum'] - summary['upper']:.4g} K above, minimum "
+          f"{summary['minimum'] - summary['lower']:.4g} K; floats unequal {floats}; at {at}")
+    assert [d.message for d in found] == texts and {d.path for d in found} == {"physics.pc"}
+    assert floats == [] and all(at.values())
+    assert {k: summary[k] for k in ("lower_checked", "upper_checked")} == \
+        {k: engine[k] for k in ("lower_checked", "upper_checked")} and summary["causes"] == list(engine["causes"])
+    assert all(d.code == "W-PHASE-BOUNDS" for d in found)
+    assert "convection" in summary["causes"] and summary["maximum"] > summary["upper"] == 393.15   # the upper side
+
+
+@pytest.mark.slow
+def test_k10_a_exactly_one_bound_warning_on_the_upper_side_naming_convection():
+    # registered, not met: the extrude mesh warns on both sides (see the docs' validation)
+    result = k10_result()
+    found = bound_diagnostics(result)
+    bounds = result.summary()["temperature_bounds"]
+    sides = [side for side, past in (("lower", bounds["minimum"] < bounds["lower"]),
+                                     ("upper", bounds["maximum"] > bounds["upper"])) if past]
+    print(f"K10 (a) count: {len(found)}; sides past their bound {sides}; causes {bounds['causes']}")
+    assert len(found) == 1 and sides == ["upper"] and "convection" in bounds["causes"]
+    assert found[0].message.startswith("temperature outside the given bounds: upper side")   # the registered prefix
+
+
+K10_B = {"K1": lambda: k1_result(), "K1 consistent": lambda: k1_result(True), "K2-isothermal": lambda: k2_result(0),
+         "K2-1K": lambda: k2_result(1), "K3a": lambda: k3_result(64)}
+
+
+@pytest.mark.parametrize("case", list(K10_B))
+def test_k10_b_the_kind_reports_as_many_bound_warnings_as_the_engine(case):
+    result = K10_B[case]()
+    texts, _direct = engine_warnings(result)
+    found = bound_diagnostics(result)
+    print(f"K10 (b) {case}: kind {len(found)}, engine {len(texts)} (expected 0)")
+    assert len(found) == len(texts) == 0
+
+
+def test_k10_c_no_bound_warning_escapes_and_a_foreign_one_does(monkeypatch):
+    import warnings
+    import galerkin.phase_change3d as engine
+    with warnings.catch_warnings(record=True) as plain:
+        warnings.simplefilter("always")
+        run(Document.from_dict(k10_data()), verbose=False)
+    original = engine.solve_phase_change_heat_3d
+
+    def foreign(*args, **kwargs):
+        warnings.warn("a foreign warning from inside the solve", UserWarning, stacklevel=1)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(engine, "solve_phase_change_heat_3d", foreign)
+    with warnings.catch_warnings(record=True) as patched:
+        warnings.simplefilter("always")
+        result = run(Document.from_dict(k10_data()), verbose=False)
+    escaped = [w for w in plain + patched if issubclass(w.category, engine.PhaseChange3DBoundWarning)]
+    mine = [w for w in patched if str(w.message) == "a foreign warning from inside the solve"]
+    print(f"K10 (c): bound warnings escaped {len(escaped)}; foreign {[(w.category.__name__, w.filename) for w in mine]}; "
+          f"W-PHASE-BOUNDS {len(bound_diagnostics(result))}")
+    assert escaped == [] and len(bound_diagnostics(result)) >= 1
+    assert mine and all(w.category is UserWarning and w.filename == __file__ for w in mine)
+
+
+def _strict(tree, folder):
+    from simcase.cli import main
+    folder.mkdir()
+    (folder / "model.json").write_text(json.dumps(tree), encoding="utf-8")
+    code = main(["run", "--strict", "-q", str(folder / "model.json"), "-o", str(folder / "out")])
+    return code, json.loads((folder / "out" / "summary.json").read_text(encoding="utf-8"))
+
+
+def test_k10_d_strict_exits_3_on_the_bound_warning_and_0_with_accept(tmp_path):
+    tree = k10_data()
+    plain, summary = _strict(tree, tmp_path / "plain")
+    tree["physics"]["pc"]["accept"] = {"W-PHASE-BOUNDS": REASON}
+    accepted, summary_accepted = _strict(tree, tmp_path / "accepted")
+    open_codes = sorted({d["code"] for d in summary["diagnostics"] if d["severity"] == "warning"
+                         and d["acknowledged"] is None})
+    acks = [d["acknowledged"] for d in summary_accepted["diagnostics"] if d["code"] == "W-PHASE-BOUNDS"]
+    print(f"K10 (d): --strict {plain} with open {open_codes}; with accept {accepted}, acknowledged {acks}")
+    assert plain == 3 and "W-PHASE-BOUNDS" in open_codes
+    assert accepted == 0 and acks and all(a == REASON for a in acks)
+
+
+def test_k6_the_k10a_summary_json_parses_and_holds_temperature_bounds(tmp_path):
+    folder = k10_result().save(tmp_path / "out")
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    print(f"K6 (K10 a): temperature_bounds {summary.get('temperature_bounds')}")
+    assert "temperature_bounds" in summary and summary["result_format"] == "thermal.phase_change3d-result-v1"
