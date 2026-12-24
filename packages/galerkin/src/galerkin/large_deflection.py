@@ -8,7 +8,8 @@ solution, lets the body relax it, and solves the cubic that is left for the ampl
 Koiter, 1945, about the unloaded state). See docs/packages/galerkin/large_deflection.md.
 """
 import math
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.sparse import coo_array
@@ -34,10 +35,11 @@ UNKNOWNS = 300_000
 class LargeDeflection:
     """``ratio``: the deflection of large-deformation theory over the linear one, estimated; inf when no equilibrium is found
     near the solution, None when the second solve was needed and not made (too many unknowns, or it did not converge).
-    ``second_solve``: whether it was made."""
+    ``second_solve``: whether it was made. ``wall_time``: the seconds the estimate took inside ``solve_elasticity_3d``, else 0."""
 
     ratio: float | None
     second_solve: bool
+    wall_time: float = field(default=0.0, compare=False)
 
 
 def amplitude(cubic, quartic):
@@ -58,8 +60,14 @@ def _thickness(x, cells):
     """2 volume/surface: the thickness of a plate, half that of a square bar, a third of a cube's edge."""
     d = cells.shape[1] - 1
     faces = np.sort(np.concatenate([np.delete(cells, k, axis=1) for k in range(d + 1)]), axis=1)
-    faces, times = np.unique(faces, axis=0, return_counts=True)
-    corner = x[faces[times == 1]]
+    if len(x)**d < 2**63:                                       # one number a face, in the order of its nodes: ten times faster
+        order = len(x)**np.arange(d - 1, -1, -1, dtype=np.int64)
+        number, times = np.unique(faces @ order, return_counts=True)
+        faces = number[times == 1][:, None]//order % len(x)
+    else:
+        faces, times = np.unique(faces, axis=0, return_counts=True)
+        faces = faces[times == 1]
+    corner = x[faces]
     side = corner[:, 1:] - corner[:, :1]
     if d == 2:
         surface = np.linalg.norm(side[:, 0], axis=1).sum()
@@ -101,8 +109,11 @@ def _components(tensor):
     return np.column_stack([tensor[:, 0, 0], tensor[:, 1, 1], 2*tensor[:, 0, 1]])
 
 
-def _relaxed(mesh, cells, gradients, size, stiffness, extra, held, direct_fallback):
-    """The strain of the displacement that relaxes the strain ``extra`` most, with the ``held`` components at zero."""
+def _relaxed(mesh, cells, gradients, size, stiffness, extra, held, direct_fallback, system=None):
+    """The strain of the displacement that relaxes the strain ``extra`` most, with the ``held`` components at zero. ``system``: the
+    ``ElasticEquilibrium`` of the solution, whose factor then serves again, or None."""
+    if system is not None:
+        return _components(system.relaxed_strain(_anisotropic3d.stress_tensor(stiffness, extra)))
     if cells.shape[1] == 4:
         system = ElasticEquilibrium(mesh, elasticity_tensor=stiffness, prescribed_displacement=dict.fromkeys(held, 0.0),
                                      direct_fallback=direct_fallback)
@@ -154,6 +165,12 @@ def estimate_large_deflection(mesh, *, displacement, youngs_modulus, poisson_rat
     if any(float(value) for value in prescribed_displacement.values()):
         raise ValueError("prescribed_displacement must be zero: with a support that moves the deflection is not what changes")
     gradients, size = _gradients(x, cells)
+    return _estimate(mesh, cells, x, u, gradients, size, youngs_modulus, poisson_ratio, plane, list(prescribed_displacement),
+                     direct_fallback)
+
+
+def _estimate(mesh, cells, x, u, gradients, size, youngs_modulus, poisson_ratio, plane, held, direct_fallback, system=None):
+    d = cells.shape[1] - 1
     slope = np.einsum("tai,taj->tij", gradients[:, 1:], u[cells[:, 1:]] - u[cells[:, :1]])         # d u_j / d x_i
     strain = _components((slope + slope.swapaxes(1, 2))/2)
     extra = _components(np.einsum("tik,tjk->tij", slope, slope)/2)
@@ -174,10 +191,20 @@ def estimate_large_deflection(mesh, *, displacement, youngs_modulus, poisson_rat
         return LargeDeflection(None, False)
     try:
         left = extra + _relaxed(mesh, cells, gradients, size, _stiffness(shear, lame, d), extra,
-                                list(prescribed_displacement), direct_fallback)
+                                held, direct_fallback, system)
     except ValueError:                                           # the iteration of a large mesh did not converge
         return LargeDeflection(None, True)
     return LargeDeflection(amplitude(cubic, energy(left, left)/whole + cubic**2), True)
+
+
+def of_solution(system, displacement, youngs_modulus, poisson_ratio):
+    """``estimate_large_deflection`` of the ``displacement`` that ``system`` has just given, on tetrahedra, with its factor. For
+    ``solve_elasticity_3d``, which has checked the inputs."""
+    start = time.perf_counter()
+    mesh = system.mesh
+    x, cells, u = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=np.int64), np.asarray(displacement, dtype=float)
+    found = _estimate(mesh, cells, x, u, *_gradients(x, cells), youngs_modulus, poisson_ratio, None, None, None, system)
+    return replace(found, wall_time=time.perf_counter() - start)
 
 
 def estimate_plate_large_deflection(mesh, *, deflection, extensional_stiffness, strain_energy, held):

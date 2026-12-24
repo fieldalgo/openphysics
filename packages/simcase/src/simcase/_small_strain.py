@@ -77,11 +77,21 @@ def deformation(nodes, cells, displacement):
     return _exceeded(turn, size), _exceeded(strain, size)
 
 
+def large(nodes, cells, displacement):
+    """``deformation`` of linear cells when it is above a bound, as ``note_cells`` reports it, else None."""
+    with np.errstate(over="ignore"):
+        largest = max(np.einsum("tij,tij->t", gradient, gradient).max() for gradient, _ in _by_blocks(nodes, cells, displacement))
+    if not largest > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:                                      # above both measures
+        return None
+    rotation, strain = deformation(nodes, cells, displacement)
+    return (rotation, strain) if rotation > LARGEST_ROTATION or strain > LARGEST_STRAIN else None
+
+
 def note_cells(doc, nodes, cells, displacement, **words) -> None:
     """``note`` of the deformation of linear cells."""
-    largest = max(np.einsum("tij,tij->t", gradient, gradient).max() for gradient, _ in _by_blocks(nodes, cells, displacement))
-    if largest > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:                                          # above both measures
-        note(doc, *deformation(nodes, cells, displacement), **words)
+    found = large(nodes, cells, displacement)
+    if found is not None:
+        note(doc, *found, **words)
 
 
 def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which follows large deformation") -> None:
@@ -141,21 +151,29 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
                    "supports let the edges move in, accept this warning.")
 
 
-def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> dict:
+def judged(inputs) -> bool:
+    """Whether ``note_stretching`` judges a solve with these ``inputs``: not with a support that moves nor an elasticity tensor (an
+    orthotropic material)."""
+    return "elasticity_tensor" not in inputs and not any(float(value) for value in inputs["prescribed_displacement"].values())
+
+
+def note_stretching(doc, mesh, displacement, inputs, *, plane=None, found=None) -> dict:
     """Append the diagnostic when ``galerkin.large_deflection`` takes the deflection more than ``LARGEST_CHANGE`` away from the
     linear one, or when that check needs a second solve too large to make; not when the document has the diagnostic already.
-    ``inputs``: the solver's arguments; a support that moves and an elasticity tensor (an orthotropic material) are not judged. Returns the wall time of a second solve as
-    ``{"large_deflection_check": s}``, empty without one."""
+    ``inputs``: the solver's arguments (``judged``). ``found``: the solver's own estimate, made here when None. Returns the wall
+    time of a second solve as ``{"large_deflection_check": s}``, empty without one."""
     from galerkin.large_deflection import UNKNOWNS, estimate_large_deflection
-    held = inputs["prescribed_displacement"]
-    if ("elasticity_tensor" in inputs or any(d.code == CODE for d in doc.diagnostics)
-            or any(float(value) for value in held.values())):
+    if any(d.code == CODE for d in doc.diagnostics) or not judged(inputs):
         return {}
-    start = time.perf_counter()
-    found = estimate_large_deflection(mesh, displacement=displacement, youngs_modulus=inputs["youngs_modulus"],
-                                      poisson_ratio=inputs["poisson_ratio"], prescribed_displacement=held, plane=plane,
-                                      direct_fallback=direct_fallback)
-    spent = {"large_deflection_check": time.perf_counter() - start} if found.second_solve else {}
+    if found is None:
+        start = time.perf_counter()
+        found = estimate_large_deflection(mesh, displacement=displacement, youngs_modulus=inputs["youngs_modulus"],
+                                          poisson_ratio=inputs["poisson_ratio"], plane=plane,
+                                          prescribed_displacement=inputs["prescribed_displacement"])
+        took = time.perf_counter() - start
+    else:
+        took = found.wall_time
+    spent = {"large_deflection_check": took} if found.second_solve else {}
     ratio, where = found.ratio, f"physics.{next(iter(doc.si['physics']))}"
     follow = "use mechanics.hyperelasticity3d" if plane is None else FOLLOW
     if ratio is None:
