@@ -162,7 +162,7 @@ which falls with refinement (see the [engine's validation](../galerkin/rotating_
 says so; flux linkages, voltages and fields carry no such offset. With alternating diagonals the offset is gone on
 a machine symmetric about node lines whose sectors span even numbers of cells, but the torque of a slotted machine still needs
 a finer mesh to settle: refine the angular **and** the radial divisions
-([mesh convergence](#mesh-convergence-of-the-cogging-torque)). A static sweep has a second route without any false mean: the
+([mesh convergence](#mesh-convergence-of-the-cogging-torque)); the run [says so](#a-mesh-too-coarse-for-the-torque). A static sweep has a second route without any false mean: the
 torque is the difference of `magnetic_coenergy` over the difference of `rotor_angle` (rad), at constant current. The summary's
 `mesh` gives `cell_diagonals`.
 
@@ -223,6 +223,37 @@ on Linux with two OpenBLAS kernels:
 | P5 | the sum of the absorbed powers | ≤ 1e-10 of the largest | 7.7e-16 |
 | X3 | a cut without a path; an alternating diode | the code at the element | met |
 | R3 | nine refusals | code and path, before meshing | met |
+
+### A mesh too coarse for the torque
+
+The torque is a small difference of large pulls, and linear elements put it off long before the field looks wrong. After each solve the
+run solves the field once more on the same mesh with quadratic elements, at the largest torque and at the next one that differs from it
+by more than 2 %, with the currents and eddy currents of that instant held. **`W-TORQUE-MESH`** at `geometry.machine.angular_divisions`
+says so when the two torques are more than 3 % of the largest torque apart. It gives both, and the divisions to use. The saved result is
+that of the linear elements, as before; `accept` in the physics entry acknowledges the warning.
+
+- **The torque of the quadratic elements is the better one**: of 117 machines that were told, it was closer in 115, 4 % off in the median where the linear elements were 24 % off. For the coarse cogging machine above it is 0.269 N m against
+  0.322 N m, where 0.271 N m is right.
+- A torque that cancels almost to nothing is measured against 0.2 % of the shear that the field in the gap could carry, 2πr²L⟨B²⟩/(2μ₀).
+- The advice stops at 1536 angular divisions and at four times finer in one step, and takes minutes and gigabytes there; run again and see whether the warning is gone.
+- The angles or times of the document are what is judged: a peak between two of them is not seen.
+
+The gates were registered on 2026-12-24 before measuring, for random magnet machines: 4 to 10 poles, 6 to 24 slots or none, with and
+without current, 96 to 384 angular divisions, one to ten radial ones per layer. Wrong means more than 10 % of the largest torque off at
+some angle, right less than 2 %. The reference is the quadratic torque on a mesh two or three times finer, with cells no longer along
+the radius than 1.25 times along the circle; on three machines it and the engine's own linear elements at eight times the divisions
+agree to 1 %. In a first sample of 177 machines 75 were wrong and nothing was said; none of the 47 without slots was.
+
+| Gate, judged on new machines | 178 at fixed angles | 39 turning in time, half with eddy currents in the magnets |
+|---|---|---|
+| At most 5 % of the wrong torques are not told | 0 of 79: met | 0 of 18: not decidable, fewer than the 20 asked for |
+| At most 5 % of the right ones are told | 0 of 61: met | 0 of 12: not decidable |
+| Solved again as told, at most twice, at least 90 % end without the warning and within 5 % | 74 of 94, 79 %: **registered, not met** | 20 of 23, 87 %: **registered, not met** |
+| At most 25 % more time in the median | 130 %, 0.4 s in the median and 2.2 s at most: **registered, not met** | 84 %, 0.3 s in the median and 1.3 s at most: **registered, not met** |
+| The shipped machines are not told, and no saved value changes | met | met |
+
+Of the 23 machines that did not end, 19 were within 5 % but still told, and 4 were 5.1 to 7.3 % off: the error falls only about as the 1.5th power of the
+element size, and the advice stops at 1536 angular divisions. The run solves a system four times as large at two angles, which is why a sweep of a few angles takes twice as long.
 
 ## Limitations
 
