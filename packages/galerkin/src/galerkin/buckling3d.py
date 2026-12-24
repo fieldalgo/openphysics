@@ -22,14 +22,14 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 from . import _elasticity3d
 from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
-from .core.eigen import arpack_rng, arpack_search
+from .core.eigen import arpack_rng, arpack_search, stalled
 from .elasticity3d import solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -175,8 +175,9 @@ def largest_theta(minus_ksigma, stiffness, count, dissected=None):
                                v0=start, maxiter=LA_ITERATIONS, **arpack_rng("eigsh"))
         order = np.argsort(theta)[::-1]
         return theta[order], vectors[:, order]
-    except ArpackNoConvergence:
-        pass
+    except ArpackError as exc:
+        if not stalled(exc):
+            raise
     k = count + 4
     while True:
         k = min(k, size - 1)
