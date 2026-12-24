@@ -3889,6 +3889,52 @@ try {
       result);
   }
 
+  // ---- SK: a study form's entries not yet applied outlive Generate mesh, and an undo that changes the study drops
+  // them with words ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const sk = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sk.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {});
+      const form = () => tab.evaluate(() => ({name: document.getElementById('cad-study-name')?.value,
+        ticked: [...document.querySelectorAll('#cad-study-bodies input[data-body]')].map(x => [x.dataset.body, x.checked]),
+        unapplied: !(document.getElementById('cad-study-unapplied')?.hidden ?? true), note: document.querySelector('#cad-studies > p:last-of-type')?.textContent ?? ''}));
+      // an applied edit first (body6 left out), for the undo below to take back
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+      await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+      sk[lang] = {applied: await form()};
+      // entries not applied: a new name and body6 ticked again; then Generate mesh redraws the panel
+      await tab.fill('#cad-study-name', 'Not yet').catch(() => {});
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+      sk[lang].entered = await form();
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForFunction(() => document.getElementById('cad-canvas')?.dataset.surface === 'mesh', null, {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1000);
+      sk[lang].meshed = await form();
+      if (lang === 'en') { await tab.evaluate(() => document.getElementById('cad-study-form')?.scrollIntoView()); await tab.screenshot({path: join(out, 'sk-kept.png')}); }
+      // an undo takes back the applied edit, so the study changed under the entries: they are dropped, with words
+      await tab.click('#undo-edit').catch(() => {}); await tab.waitForTimeout(2500);
+      sk[lang].undone = await form();
+      await tab.close();
+    }
+    const en = sk.en ?? {}, ko = sk.ko ?? {};
+    check('SK entries not yet applied (a name, a box ticked again) are still in the study form after Generate mesh, with a note that Apply has not used them; an undo that changes the study drops them and says so, in English and Korean',
+      JSON.stringify(en.applied?.ticked) === '[["body3",true],["body6",false]]' && en.applied?.unapplied === false
+      && en.entered?.name === 'Not yet' && en.entered?.unapplied === true
+      && en.meshed?.name === 'Not yet' && JSON.stringify(en.meshed?.ticked) === '[["body3",true],["body6",true]]' && en.meshed?.unapplied === true
+      && en.undone?.name !== 'Not yet' && en.undone?.unapplied === false
+      && /^Entries not applied to .+ were dropped, because the study changed \(an undo or another edit\)\. Enter them again if they are still wanted\.$/.test(en.undone?.note ?? '')
+      && ko.meshed?.name === 'Not yet' && ko.meshed?.unapplied === true && /적용하지 않은 입력을 버렸습니다/.test(ko.undone?.note ?? ''),
+      sk);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
