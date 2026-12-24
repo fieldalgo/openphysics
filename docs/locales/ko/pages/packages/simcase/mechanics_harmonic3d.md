@@ -61,6 +61,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
+| `physics.<name>.accept` | `{"W-RESONANCE-SKIPPED": "이유"}`: [건너뛴 공진](#공진-찾기)의 경고를 인정함 |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다: "a harmonic response needs a load: give a traction, a gauge_pressure or a
@@ -75,6 +76,13 @@ body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`
 ([경계의 이름](geometry_document.md)).
 
 ## 공진 찾기
+
+**봉우리를 건너뛴 훑기는 그렇다고 알립니다.** 주파수가 3개 이상이면 실행이 가장 낮은 모드 20개 가운데 주파수 사이에 있는 가장 센 공진을 찾아
+그곳의 응답을 풉니다. 가장 큰 \|u\|가 적힌 모든 값보다 10 % 넘게 크면 그 공진과 진폭, 봉우리를 보여 줄 간격을 알립니다. 5개부터는 훑기로 보아
+경고 `W-RESONANCE-SKIPPED`, 고른 3–4개이면 안내 `I-RESONANCE-SKIPPED`이고 둘 다 `physics.<name>.frequency`에 납니다. 이 문서의 예제에는
+안내가 붙습니다. 100 Hz와 500 Hz 사이의 417 Hz에서 판은 0.645 mm 움직이고, 적힌 가장 큰 진폭의 17배입니다. 결과는 바뀌지 않습니다. 찾는 데
+주파수 두 개쯤의 시간이 들므로(`timing.wall_time.resonance_check`) 2개일 때는 찾지 않고 로그에 그렇게 적습니다. 판정한 방법:
+[주파수 사이의 공진](../galerkin/structural_harmonic3d.md#주파수-사이의-공진).
 
 [`mechanics.modes3d`](mechanics_modes3d.md)가 고유진동수를 줍니다. 굽는 부품에는 거기서도 `element_order: 2`를 쓰십시오.
 감쇠 없이 진동수를 훑어도 공진을 찾습니다. 공진에서 응답의 변위 성분은 무한대를 지나며 부호가 바뀌므로, 그 역수가 0을 지납니다.
@@ -141,6 +149,7 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 | 요약 키 | 뜻 |
 |---|---|
 | `frequencies[j].frequency` | Hz |
+| `frequencies[j].modal_damping_ratio` | 감쇠가 있으면: α/(2ω) + βω/2, 두 계수가 이 주파수의 공진에 주는 감쇠비. α가 0보다 크면 0 Hz에는 없음 |
 | `frequencies[j].maximum_displacement_amplitude`, `.maximum_displacement_node` | 절점 가운데 가장 큰 \|u\| = √(Σ\|uᵢ\|²)와 그 절점 |
 | `frequencies[j].reaction_force_by_support` | 지지마다 `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | 엔진의 자유 방정식 잔차 |
@@ -194,7 +203,8 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
   나옵니다. 선형 사면체에서 예제의 첫 고유진동수는 2.5 mm에서 559 Hz(45 % 너무 뻣뻣함), 1.25 mm에서 458.6 Hz, 1 mm에서
   445 Hz(약 1분)이고, 2.5 mm 10절점 사면체에서는 415.7 Hz입니다. 굽는 부품에는 `element_order: 2`를 쓰십시오.
 - 같은 위상의 하중만: 하중마다 실수 진폭입니다. 자기 위상을 가진 하중은 아직 받지 않습니다.
-- Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다.
+- Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다. 계수를 맞춘 두 주파수에서 벗어나면 감쇠비가 달라져 봉우리가
+  몇 배 낮게 나올 수 있습니다([얼마나](../galerkin/structural_harmonic3d.md#맞춘-두-주파수에서-벗어난-레일리-감쇠)). 요약의 `modal_damping_ratio`를 보십시오.
 - 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합. 예응력 없음.
 - 크기 상한은 변위 미지수 100,000개(주파수마다 한 번 인수분해)이고, 돌려줄 배열도 위처럼 제한합니다.
 - 헤드리스 전용: Studio의 validate는 답하고 Studio의 mesh·run은 `mechanics.modes3d`처럼 거부하며, 결과를 다른 형식으로
