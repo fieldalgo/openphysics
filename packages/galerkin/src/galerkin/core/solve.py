@@ -26,6 +26,7 @@ pass that builds a graph (``create_graph=True``) is refused at the solve, and a
 second pass through a cotangent that requires grad by ``once_differentiable``;
 neither returns a silently wrong number.
 """
+import functools
 import sys
 
 import numpy as np
@@ -424,7 +425,7 @@ def _build_nan_torch():
     return lambda value, inputs: Through.apply(value, True, *inputs)
 
 
-def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
+def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False, ordered=None):
     """``galerkin.solver.solve_dirichlet`` on SciPy CSR and NumPy data (its body).
 
     By default SciPy's ``spsolve`` solves the free block: an exactly singular
@@ -443,6 +444,10 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block raises ValueError.
     Used by the 3D steady heat direct solves and, with ``factor`` and ``cache``, by the 3D electrostatic
     solve of a real permittivity. A ``cache`` belongs to callers that give the same ``spd``.
+
+    ``ordered`` (with ``cache``): ``ordered(free)`` gives a function of ``splu`` and the free block, a CSC matrix, that
+    returns its factor in an order of the caller's or None (``galerkin._elimination.Elimination``); after None the block
+    is factored as without it.
 
     A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
     viewed as the sparse array of the same format, sharing its data, before the
@@ -477,7 +482,9 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
         # _superlu_solve, with the factor of each dtype made once.
         lu_dtype = np.promote_types(K_FF.dtype, rhs.dtype)
         if lu_dtype.str not in factors:
-            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd)
+            lu = None if ordered is None else ordered(free)(functools.partial(factored, splu),
+                                                            K_FF.astype(lu_dtype).tocsc())
+            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd) if lu is None else _note(lu)
         V[free] = factors[lu_dtype.str].solve(np.asarray(rhs, dtype=lu_dtype))
         return V
 
