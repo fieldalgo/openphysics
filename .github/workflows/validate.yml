@@ -922,8 +922,10 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12.10"
+      # and PyAMG at its pin: a compared document asks for the solver "gmres", which needs it
       - name: Install the portable validation pins
-        run: python -m pip install -r tools/requirements-py312-windows-thermal.txt
+        shell: bash
+        run: python -m pip install -r tools/requirements-py312-windows-thermal.txt "$(grep '^pyamg==' tools/requirements-py312-linux.txt)"
       - name: Name the baseline (the merge base with main) and the commit under test
         shell: bash
         run: |
