@@ -90,9 +90,11 @@ def codes(exc):
     return found or [(exc.code, exc.path)]
 
 
-def independent_hold(mesh, a, b):
+def independent_hold(mesh, a, b, inner_b=True):
     """The nodes the registration holds for the segment a-b, found another way: the triangles that contain one of
-    4001 points along the segment (barycentric coordinates >= -1e-9), their longest edge r, every node within r."""
+    4001 points along the segment (barycentric coordinates >= -1e-9), their longest edge r, every node within r of
+    the segment with its end b moved in by r when b lies inside the body (so the held crack is as long as written).
+    The crossed triangles returned are those of the shortened segment."""
     nodes = np.asarray(mesh.nodes, dtype=float)
     tri = np.asarray(mesh.triangles)
     points = a + np.linspace(0.0, 1.0, 4001)[:, None] * (b - a)
@@ -107,6 +109,15 @@ def independent_hold(mesh, a, b):
     crossed = np.array(sorted(crossed))
     corners = nodes[tri[crossed]]
     r = np.linalg.norm(corners - np.roll(corners, -1, axis=1), axis=2).max()
+    if inner_b:
+        b = b - r * (b - a) / np.linalg.norm(b - a)
+        short = a + np.linspace(0.0, 1.0, 4001)[:, None] * (b - a)
+        crossed = set()
+        for q in short:
+            l1 = ((q[0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (q[1] - p0[:, 1])) / det
+            l2 = ((p1[:, 0] - p0[:, 0]) * (q[1] - p0[:, 1]) - (q[0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1])) / det
+            crossed.update(np.flatnonzero((l1 >= -1e-9) & (l2 >= -1e-9) & (1 - l1 - l2 >= -1e-9)).tolist())
+        crossed = np.array(sorted(crossed))
     d = b - a
     t = np.clip(((nodes - a) @ d) / (d @ d), 0.0, 1.0)
     distance = np.linalg.norm(nodes - (a + t[:, None] * d), axis=1)
@@ -195,7 +206,7 @@ def test_s1_the_saved_mesh_read_back_gives_the_same_arrays(shipped, tmp_path):
         assert digest(getattr(mine, key)) == digest(saved[theirs]), key
 
 
-def test_s1_every_crossed_triangle_is_broken_at_every_step(gate_run):
+def test_s1_every_triangle_the_held_crack_crosses_is_broken_at_every_step(gate_run):
     _held, crossed = independent_hold(gate_run.mesh, np.array([0.0, 0.0]), np.array([0.3 * MM, 0.0]))
     nodes = np.unique(np.asarray(gate_run.mesh.triangles)[crossed])
     assert len(nodes) > 50 and np.all(gate_run.solid.damage_history[:, nodes] == 1.0)
@@ -685,3 +696,23 @@ def test_a_spectral_newton_stall_passes_the_engines_advice_on():
                               "'spectral' and residual_stiffness 1e-06 the broken band can stall Newton's method: "
                               "residual_stiffness 1e-4 converges on the shipped example")
     assert "1e-4" in advice and advice != kind.SOLVER_ADVICE
+
+
+def test_an_initial_crack_is_held_as_long_as_written():
+    """Review (crack length): the hold radius r reaches past an end inside the body, so the held crack would be r
+    longer than written. The inner end is moved in by r: no held node projects beyond the written tip, and the hold
+    reaches it (a node within r of it is held). The end on the boundary is not moved. A crack not longer than r is
+    refused."""
+    data = example()
+    doc = Document.from_dict(data)
+    mesh = kind.fracture2d_mesh(data)[0]
+    held, report = kind.crack_hold(doc, mesh)
+    nodes = np.asarray(mesh.nodes)[sorted(held)]
+    r = report[0]["hold_radius"]
+    assert report[0]["inner_ends_moved"] == 1
+    assert nodes[:, 0].max() <= 0.3 * MM * (1 + 1e-9)             # nothing held beyond the written tip
+    assert nodes[:, 0].max() >= 0.3 * MM - r                      # the hold reaches the tip
+    assert nodes[:, 0].min() <= 1e-12                              # the end on the boundary is held to the edge
+    short = example()
+    entry(short)["initial_cracks"] = [{"from": ["0.2 mm", "0.5 mm"], "to": ["0.205 mm", "0.5 mm"]}]
+    assert codes(refused(short, run_it=True)) == [("E-DOMAIN", "physics.crack.initial_cracks[0]")]
