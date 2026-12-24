@@ -57,6 +57,8 @@ import scipy.sparse.linalg as spla
 
 import galerkin._elasticity3d as e3
 import galerkin._spd_solve as spd
+from galerkin import _elimination
+from galerkin.core.cholesky import NotPositive
 from galerkin._quadratic_elasticity3d import QuadraticEquilibrium
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -332,18 +334,34 @@ def test_t7_a_rigid_motion_left_free_is_refused_before_any_operator(monkeypatch,
         system.fields(np.full(mesh.num_tets, 1.2e-3) if balanced else None)
 
 
-def test_t8_a_factorization_that_raises_at_the_first_solve_is_the_refusal_of_construction(monkeypatch):
-    mesh, face, build = cube(16)
+def no_factor(monkeypatch):
+    """Every factorization fails: the Cholesky factor refuses the matrix, and SuperLU, to which it then goes, finds it
+    singular. Returns the list of what was tried."""
+    tried = []
+
+    def refused(fronts, matrix):
+        tried.append("Cholesky")
+        raise NotPositive("a pivot of the matrix is at rounding level")
 
     def singular(operator, **options):
+        tried.append("SuperLU")
         raise RuntimeError("Factor is exactly singular")
+    monkeypatch.setattr(_elimination.Fronts, "factor", refused)
     monkeypatch.setattr(e3, "_scipy_splu", singular)
+    return tried
+
+
+def test_t8_a_factorization_that_raises_at_the_first_solve_is_the_refusal_of_construction(monkeypatch):
+    mesh, face, build = cube(16)
+    tried = no_factor(monkeypatch)
     with pytest.raises(ValueError, match="^singular supported elastic system$"):
         earlier(build)                                                 # earlier releases: at construction
     system = build()                                                   # now: nothing is factored yet
     monkeypatch.setattr(spd, "iteration_cap", lambda n: 3)
+    tried.clear()
     with pytest.raises(ValueError, match="^singular supported elastic system$"):
         system.fields(strain_of(mesh))
+    assert tried[0] == "Cholesky" and tried.count("Cholesky") == 1 and set(tried[1:]) == {"SuperLU"}
 
 
 def test_t8_a_factorization_refused_after_an_iterated_solve_is_attempted_once(monkeypatch):
@@ -356,18 +374,15 @@ def test_t8_a_factorization_refused_after_an_iterated_solve_is_attempted_once(mo
 
     factor = e3._definite_factor
 
-    def singular(operator, **options):
-        raise RuntimeError("Factor is exactly singular")
-
     def first_only(*args, **kw):
         calls.append(1)
         return inner(*args, **kw) if len(calls) == 1 else None
-    monkeypatch.setattr(e3, "_scipy_splu", singular)
+    tried = no_factor(monkeypatch)
     monkeypatch.setattr(e3, "_definite_factor", lambda operator, dissected: attempts.append(1) or factor(operator, dissected))
     monkeypatch.setattr(spd, "_iterate", first_only)
     with pytest.raises(ValueError, match="^singular supported elastic system$"):
         system.fields(strain)
-    assert system.factor.iterated == 1 and attempts == [1]
+    assert system.factor.iterated == 1 and attempts == [1] and tried.count("Cholesky") == 1
 
 
 def test_t9_a_modulus_whose_diagonal_is_below_the_floor_is_not_iterated():

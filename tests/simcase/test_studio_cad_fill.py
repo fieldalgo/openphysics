@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from galerkin.core.cholesky import CholeskyFactor
 from simcase import factor_entries_estimate_p2
 from simcase.studio import cad_fill, cad_limits
 
@@ -61,22 +62,28 @@ def voxel_mesh(shape, h):
 
 @pytest.mark.parametrize("shape, h", [("rod45", 1.0), ("cubearm", 1.0)])
 def test_the_estimate_follows_the_real_factor_on_the_awkward_shapes(shape, h):
-    """Never far below the real factor's entries (0.81 the lowest on the large meshes); above them is the safe side
-    (the small rod: 1.33)."""
+    """Never far below the entries of SuperLU's factor (0.81 the lowest on the large meshes); above them is the safe side
+    (the small rod: 1.33). The Cholesky factor, which larger sections take first, holds fewer than estimated; SuperLU's is still
+    made when it refuses the matrix, so the estimate stays that of SuperLU's."""
+    import galerkin._elasticity3d as elastic
     import galerkin._spd_solve as spd
     from galerkin._quadratic_elasticity3d import QuadraticEquilibrium
     q, held = voxel_mesh(shape, h)
     estimate = factor_entries_estimate_p2(len(q.nodes), np.asarray(q.tets), held)
     prescribed = {(int(n), c): 0.0 for n in held for c in range(3)}
-    real_cap = spd.ITERATIVE_ABOVE
-    try:
-        spd.ITERATIVE_ABOVE = 10 ** 12            # every system factored, to count the real factor's entries
-        factor = QuadraticEquilibrium(q, youngs_modulus=2e11, poisson_ratio=0.3,
-                                      prescribed_displacement=prescribed).factor
-    finally:
-        spd.ITERATIVE_ABOVE = real_cap
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(spd, "ITERATIVE_ABOVE", 10 ** 12)     # every system factored, to count the real factors' entries
+
+        def factored():
+            return QuadraticEquilibrium(q, youngs_modulus=2e11, poisson_ratio=0.3,
+                                        prescribed_displacement=prescribed).factor
+        chosen = factored()
+        patch.setattr(elastic, "DEFINITE_COUPLINGS", math.inf)
+        factor = factored()
     real = factor.L.nnz + factor.U.nnz
     assert 0.75 <= estimate / real <= 1.5, (shape, estimate, real)
+    assert isinstance(chosen, CholeskyFactor) == (shape == "cubearm")
+    assert chosen.nnz <= estimate, (shape, estimate, chosen.nnz)
 
 
 def test_held_nodes_are_those_held_in_all_three_components():
