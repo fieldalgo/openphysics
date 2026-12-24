@@ -112,9 +112,9 @@ A bar as wide as it is thick is already near the plate, because the two layers h
   0.94 to 0.95 of the true amount, layers bonded to metal 0.45 to 0.66, 0.76 to 0.86, 0.86 to 0.93 and 0.93 to 0.95. The run reports `W-P1-LOCKING` at
   `mesh.element_size` below 0.96 of [the estimate](../galerkin/stress_recovery.md), taken on c^E times the strain because a voltage leaves
   little stress, or when [an even strain hides a bending](../galerkin/stress_recovery.md#an-even-strain-that-hides-a-bending), as in a layer
-  bonded to a soft plate. In 162 new strips, 5 to 20 thicknesses long (soft and steel plates, adhesive layers, sandwiches, bimorphs, single layers), all 81 more than
-  10 % off were reported, 30 of the 35 between 2 and 10 % off, and 3 of the 33 right within 2 %. **Two limits**: a sandwich that only stretches is
-  often reported although its displacement is right within 2 % (9 of 13, on 5 to 9 elements), and a strong pull still hides a bending: of 24 strips with an end
+  bonded to a soft plate. In 194 new strips, 5 to 20 thicknesses long (soft and steel plates, adhesive layers, sandwiches, bimorphs, single layers), all 72 more than
+  10 % off were reported, 51 of the 66 between 2 and 10 % off, and 7 of the 56 right within 2 %, most of them bimorphs with 12 to 16 elements
+  through the thickness. **A limit**: a strong pull still hides a bending: of 24 strips with an end
   load and a pull up to 300 times as large, 11 were more than 10 % off, up to 45 %, without a warning.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
