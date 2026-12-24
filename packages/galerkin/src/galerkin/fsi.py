@@ -5,7 +5,7 @@
 ``solve_st_venant_kirchhoff_2d`` solves large-deformation plane-strain elasticity in the total Lagrangian form on
 straight-sided P2 triangles: div P(F) + b = 0 in the reference configuration, P = F S,
 S = lambda tr(E) I + 2 mu E, E = (F^T F - I)/2, F = I + grad u. Newton's method with the exact element tangent
-(complex-step differentiation of the element residual), with load stepping when a step fails.
+(in closed form), with load stepping when a step fails.
 
 ``solve_st_venant_kirchhoff_dynamic_2d`` adds inertia, rho u'' - div P = b, integrated in time by Newmark's
 average-acceleration rule (second order, no numerical damping) with Newton's method in every step.
@@ -50,7 +50,6 @@ __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DR
            "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh",
            "TransientFsi2DResult", "solve_transient_fsi_2d"]
 
-_STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
 _STATIC_ROUNDING = 16 * np.finfo(float).eps   # times the norm of _Solid.rounding_forces: the static residual's floor
@@ -212,7 +211,7 @@ def _interpolate_p2(mesh, values, points):
 
 def _green_strain(H):
     """(F^T F - I)/2 for F = I + H, formed from H: F^T F - I would lose strains near and below eps."""
-    return 0.5 * (H + np.swapaxes(H, -1, -2) + np.einsum("...ki,...kj->...ij", H, H))
+    return 0.5 * (H + np.swapaxes(H, -1, -2) + np.swapaxes(H, -1, -2) @ H)
 
 
 class _Solid:
@@ -233,29 +232,55 @@ class _Solid:
         self.dofs = np.concatenate([cells, cells + n2], axis=1)            # (T, 12): u_x then u_y
         self.coords = np.concatenate([nodes, 0.5 * (nodes[self.space.edges[:, 0]] + nodes[self.space.edges[:, 1]])])
 
-    def stress(self, H):
-        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, H = F - I (..., 2, 2) real or complex."""
+    def second_stress(self, H):
+        """Second Piola–Kirchhoff stress S of St. Venant–Kirchhoff, H = F - I (..., 2, 2)."""
         E = _green_strain(H)
         tr = E[..., 0, 0] + E[..., 1, 1]
-        S = self.lam * tr[..., None, None] * np.eye(2) + 2 * self.mu * E
-        return S + np.einsum("...ik,...kj->...ij", H, S)
+        return self.lam * tr[..., None, None] * np.eye(2) + 2 * self.mu * E
+
+    def stress(self, H):
+        """First Piola–Kirchhoff stress P = F S, H = F - I (..., 2, 2)."""
+        S = self.second_stress(H)
+        return S + H @ S
+
+    def gradient(self, L):
+        """H[c, d] = du_c/dX_d (T, Q, 2, 2) of local displacements L (T, 12)."""
+        return L.reshape(-1, 1, 2, 6) @ self.G
 
     def residual(self, L, body):
         """Element residuals (T, 12) of the internal minus the body forces for local displacements L (T, 12)."""
-        U = np.stack([L[:, :6], L[:, 6:]], axis=-1)                         # (T, 6, 2)
-        P = self.stress(np.einsum("tqid,tic->tqcd", self.G, U))             # H[c, d] = du_c/dX_d
-        inner = np.einsum("tq,tqcd,tqid->tic", self.w, P, self.G)          # (T, 6, 2)
+        P = self.stress(self.gradient(L))
+        inner = np.sum(self.w[..., None, None] * (self.G @ np.swapaxes(P, -1, -2)), axis=1)    # (T, 6, 2)
         if body is not None:
             inner = inner - np.einsum("tq,qi,tqc->tic", self.w, self.N, body)
         return np.concatenate([inner[..., 0], inner[..., 1]], axis=1)
 
     def jacobian(self, L):
-        J = np.empty((L.shape[0], 12, 12))
-        base = L.astype(complex)
-        for k in range(12):
-            Lc = base.copy()
-            Lc[:, k] += 1j * _STEP
-            J[:, :, k] = self.residual(Lc, None).imag / _STEP
+        """Element tangents (T, 12, 12): the derivative of ``residual`` in the local displacements.
+
+        The strain (E_xx, E_yy, 2 E_xy) changes by B times the displacements, so the tangent is the integral of
+        B^T D B, D the elasticity of S(E), plus grad N_i . S grad N_j on each displacement component."""
+        H, G = self.gradient(L), np.swapaxes(self.G, -1, -2)                # G (T, Q, 2, 6): dN_i/dX_d at [d, i]
+        cells, points = self.w.shape
+        F = (H + np.eye(2)).reshape(cells, points, 2, 2, 1)
+        B = np.empty((cells, points, 3, 12))
+        for d in range(2):
+            part = slice(6 * d, 6 * d + 6)
+            B[:, :, 0, part] = F[:, :, d, 0] * G[:, :, 0]
+            B[:, :, 1, part] = F[:, :, d, 1] * G[:, :, 1]
+            B[:, :, 2, part] = F[:, :, d, 0] * G[:, :, 1] + F[:, :, d, 1] * G[:, :, 0]
+        D = self.lam * np.array([[1., 1., 0.], [1., 1., 0.], [0., 0., 0.]]) + self.mu * np.diag([2., 2., 1.])
+        weights = self.w[..., None, None]
+
+        def summed(left, right):
+            """The integral of left^T right for (T, Q, k, n) arrays."""
+            k, n = left.shape[2:]
+            return (np.swapaxes((weights * left).reshape(cells, points * k, n), 1, 2)
+                    @ right.reshape(cells, points * k, n))
+        J = summed(B, D @ B)
+        geometric = summed(G, self.second_stress(H) @ G)
+        J[:, :6, :6] += geometric
+        J[:, 6:, 6:] += geometric
         return J
 
     def rounding_forces(self):
