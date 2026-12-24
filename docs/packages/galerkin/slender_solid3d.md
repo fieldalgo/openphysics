@@ -41,7 +41,7 @@ those that reach at least 2 thicknesses from their supports, or None. No solver 
 
 ## What is reported
 
-`slender_solids(mesh, *, prescribed_displacement)` takes a `Mesh3D` or a `QuadraticMesh3D` in metres and the supports as the
+`slender_solids(mesh, *, prescribed_displacement)` takes a `Mesh3D`, a `QuadraticMesh3D` or a `CurvedMesh3D` in metres and the supports as the
 solvers take them, and returns a list of `SlenderSolid3D`, worst first. Along each of x, y and z, for each solid (tetrahedra
 joined by shared nodes):
 

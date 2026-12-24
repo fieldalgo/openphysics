@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin import QuadraticMesh3D, slender_solid3d
+from galerkin import CurvedMesh3D, QuadraticMesh3D, slender_solid3d
 from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
 from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.elasticity3d import solve_elasticity_3d
@@ -103,7 +103,7 @@ def test_each_solid_is_read_alone_and_the_worst_comes_first():
 def test_nonzero_prescribed_displacements_are_supports_and_other_meshes_are_refused():
     mesh = box(10, 1, 1, 10, 1, 1)
     assert len(slender_solids(mesh, prescribed_displacement={k: 1e-6 for k in hold(mesh, 0, 0.0)})) == 1
-    with pytest.raises(TypeError, match="Mesh3D or QuadraticMesh3D"):
+    with pytest.raises(TypeError, match="Mesh3D, QuadraticMesh3D or CurvedMesh3D"):
         slender_solids(mesh.nodes, prescribed_displacement={})
 
 
@@ -425,3 +425,16 @@ def test_a_very_long_bar_is_refused_for_its_length_not_for_springs_it_does_not_h
     with pytest.raises(ValueError, match="very long, thin solids") as refused:
         solve_connected_elasticity_3d(mesh, prescribed_displacement=hold(mesh, 0, 0.0), **end, **ELASTIC)
     assert "spring" not in str(refused.value)
+
+
+def test_a_curved_mesh_is_read_as_the_straight_one():
+    straight = QuadraticMesh3D(box(1.0, 1.0, 0.01, 4, 4, 1))
+    curved = CurvedMesh3D(straight, straight.nodes[straight.linear_mesh.num_nodes:])
+    held = {key: 0.0 for axis in (0, 1) for value in (0.0, 1.0) for key in hold(straight, axis, value)}
+    found = slender_solids(curved, prescribed_displacement=held)
+    assert found and found == slender_solids(straight, prescribed_displacement=held)
+    for solve, heat in ((solve_elasticity_3d, {}),
+                        (solve_thermoelasticity_3d, dict(temperature=np.full(curved.num_nodes, 310.0), stress_free_temperature=300.0,
+                                                         linear_expansion_coefficient=1e-5))):
+        with pytest.warns(CoarseThinPlateWarning):
+            solve(curved, youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=held, **heat)
