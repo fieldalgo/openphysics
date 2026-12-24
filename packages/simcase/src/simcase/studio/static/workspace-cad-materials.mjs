@@ -21,7 +21,7 @@ import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
-import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
 import {mountAmounts} from './workspace-cad-amounts.mjs';
 import {releaseCentre} from './workspace-cad-centre.mjs';
@@ -385,10 +385,10 @@ function bodiesSection(doc,{word,run,ops,state}){
  for(const b of [...state.bodies])if(!rows.some(r=>r.body===b))state.bodies.delete(b);
  const list=el('ul',{'aria-label':word('Bodies (select to set)','바디 (골라서 설정)')});
  for(const r of rows){
-  const pick=el('input',{type:'checkbox',checked:state.bodies.has(r.body),'aria-label':word(`Select ${r.body}`,`${r.body} 선택`)});
+  const pick=el('input',{type:'checkbox',checked:state.bodies.has(r.body),'aria-label':word(`Select ${cadBodyName(doc,r.body)}`,`${cadBodyName(doc,r.body)} 선택`)});
   pick.onchange=()=>{if(pick.checked)state.bodies.add(r.body);else state.bodies.delete(r.body);};
   const material=r.material?`${r.name??''} (${r.material})`:word('no material','재료 없음');
-  list.append(el('li',{dataset:{body:r.body,missing:r.material?'':'material'}},pick,' ',idText(r.body),' · ',material,
+  list.append(el('li',{dataset:{body:r.body,missing:r.material?'':'material'}},pick,' ',idText(cadBodyName(doc,r.body)),' · ',material,
    ' · ',`${r.heat_source_density} W/m³`,r.mesh_size!==null?` · ${word('mesh','메시')} ${r.mesh_size} ${doc.unit}`:''));
  }
  const form=el('form',{id:'cad-body-settings',className:'cad-dimensions'});
@@ -420,7 +420,7 @@ function interfacesSection(doc,reply,{word,run,ops}){
  if(!rows.length){box.append(el('p',{},word('No bodies touch.','맞닿은 바디가 없습니다.')));return box;}
  const list=el('ul',{'aria-label':word('Touching bodies','맞닿은 바디')});
  for(const r of rows){
-  const item=el('li',{dataset:{pair:r.bodies.join('|'),state:r.state}},idText(r.bodies.join(' · ')),' ');
+  const item=el('li',{dataset:{pair:r.bodies.join('|'),state:r.state}},idText(r.bodies.map(b=>cadBodyName(doc,b)).join(' · ')),' ');
   if(r.touching){
    item.dataset.contact=r.unknown?'unknown':'known';
    item.append(r.unknown?el('span',{},word('contact unknown: the worker could not compute it',
@@ -571,10 +571,10 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    table(word('Conditions','조건'),[word('Condition','조건'),word('Kind','종류'),word('Value','값'),word('Heat rate','열유량')],
     rows.conditions.map(r=>{const [en,ko]=kindWords(r.kind);return [idText(r.condition),word(en,ko),r.value,w(r.w)];})),
    table(word('Touching bodies: heat from the first body into the second','맞닿은 바디: 첫 바디에서 둘째 바디로 가는 열'),[word('Bodies','바디'),word('State','상태'),word('Heat rate','열유량'),word('Area','면적'),word('Mean flux','평균 열유속')],
-    rows.interfaces.map(r=>[idText(r.bodies.join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
+    rows.interfaces.map(r=>[idText(r.bodies.map(b=>cadBodyName(current.record.document??doc,b)).join(' → ')),r.state==='separated'?word('separated','분리'):word('bonded','접합'),w(r.w),r.area_mm2===null?'—':`${Number(r.area_mm2.toPrecision(6))} mm²`,
      r.flux_w_m2===null?'—':`${Number(r.flux_w_m2.toPrecision(6))} W/m²`])),
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
-    rows.bodies.map(r=>[idText(r.body),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
+    rows.bodies.map(r=>[idText(cadBodyName(current.record.document??doc,r.body)),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
   // version 16 section 16: the conditions whose meshed amount differs from the asked one by more than 1 %
   mountAmounts(box,current.record,{word,ask:amounts});
