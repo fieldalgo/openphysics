@@ -8,7 +8,7 @@ import {fixedFaces,hasFixedTemperature,meshBlock} from './workspace-cad-selectio
 import {refusalText} from './workspace-cad-boundaries.mjs';
 import {refusalError,refusalFacesButton} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
-import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
+import {enclosureBodies,bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun,estimateCadSizes,sizeLine,meshCountText} from './workspace-cad-run.mjs';
 import {keepAmounts} from './workspace-cad-amounts.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
@@ -34,6 +34,8 @@ export function createCadHeatControls(){
  // stage 8: the bodies left out of the temperature field shown (an air region hides the part inside it); since
  // item 9 step d, the one set every result shown uses
  const hiddenBodies=HIDDEN_BODIES;
+ // the walk of batch 13: the runs whose enclosure bodies were hidden when first shown (once a run, so a tick stays)
+ const airHidden=new Set();
  // version 10: the study run going (a job), its last state, and the notice of the last one that ended without a record
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
@@ -43,7 +45,7 @@ export function createCadHeatControls(){
  // the size button's answer: the run settings it was asked for, and the two sizes' estimates and verdict
  let sizes=null;
  function reset(record){
-  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');hiddenBodies.clear();loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
+  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');hiddenBodies.clear();airHidden.clear();loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
   source=String(record?.settings?.heat_source_density??0);
  }
@@ -298,6 +300,10 @@ export function createCadHeatControls(){
    // stage 8: which bodies are drawn. All of them: the run's outer surface, coloured over the whole run's range.
    // Some: their own boundary, built from the kept field, coloured over that surface's range, which the legend says
    const bodies=fieldBodies(r).filter(b=>r.field);
+   // the walk of batch 13: an enclosure's air box drawn first hid the part; it starts hidden, once a run, with a line
+   const air=enclosureBodies(r.document??doc).filter(b=>bodies.includes(b)&&bodies.length>1);
+   const runKey=r.run??String(shown);
+   if(air.length&&!airHidden.has(runKey)){airHidden.add(runKey);for(const b of air)hiddenBodies.add(b);}
    // stage 8 (item 9, step d): the bodies hidden in every result shown; a body this run lacks is ignored
    const shownBodies=bodies.filter(b=>!hiddenBodies.has(b));
    const partial=bodies.length>1&&shownBodies.length<bodies.length;
@@ -325,6 +331,10 @@ export function createCadHeatControls(){
      label.append(tick,' ',b);label.translate=false;box.append(label,' ');
     }
     host.append(box);
+    const hiddenAir=air.filter(b=>hiddenBodies.has(b));
+    if(hiddenAir.length){const n=element('p','');n.id='cad-temperature-air-hidden';n.className='cad-mesh-help';
+     n.textContent=word(`${hiddenAir.join(', ')}, the enclosure around the parts, is hidden so that the parts show; tick it above to see it.`,
+      `부품을 둘러싼 영역 ${hiddenAir.join(', ')}은(는) 부품이 보이도록 숨겼습니다. 보려면 위에서 체크하세요.`);host.append(n);}
    }
    if(!viewer){const canvas=document.createElement('canvas');canvas.id='cad-temperature-canvas';canvas.tabIndex=0;
     canvas.setAttribute('aria-label',word('Saved temperature field','저장된 온도장'));viewer=new TemperatureView3D(canvas,{});}
