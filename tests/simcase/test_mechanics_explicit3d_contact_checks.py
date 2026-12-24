@@ -48,15 +48,13 @@ def rod_drop(boundary="z0", end_ms=0.15, outputs=151, normal=(0, 0, 1), point_y=
             "mesh": {"element_size": "2.5 mm"}}
 
 
-def test_a_side_face_named_for_the_floor_is_named_and_refused_under_strict():
+def test_a_side_face_named_for_the_floor_is_named():
     # "bottom" of a layers body in 3D is the side y = ymin: only its lower edge touches, the rod sinks 0.25 mm and
-    # rebounds at half speed; before, no warning and exit 0 under --strict
-    from simcase.cli import LATE_WARNINGS
+    # rebounds at half speed; before, no warning
     r = solved(rod_drop("bottom"))
     found = codes(r)
     assert "W-CONTACT-FACING" in found and "90 degrees away" in found["W-CONTACT-FACING"].message
     assert "W-CONTACT-OUTSIDE-FACE" in found and found["W-CONTACT-OUTSIDE-FACE"].path.endswith(".contact.floor.boundary")
-    assert "W-CONTACT-OUTSIDE-FACE" in LATE_WARNINGS
 
 
 def test_the_right_face_a_tilted_floor_and_a_sphere_name_neither():

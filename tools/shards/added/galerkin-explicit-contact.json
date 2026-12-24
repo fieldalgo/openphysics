@@ -1,0 +1,12 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_explicit_contact_pairs.py": 0.6,
+   "tests/galerkin/test_explicit_dynamics3d_bulk_viscosity.py": 44.6,
+   "tests/galerkin/test_explicit_dynamics3d_pairs.py": 24.1,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py": 211.5,
+   "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 633.6,
+   "tests/simcase/test_mechanics_explicit3d_contact_checks.py": 31.3
+  }
+ }
+}
