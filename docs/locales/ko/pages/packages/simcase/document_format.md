@@ -295,6 +295,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PLATE-THICK` | 잡은 변을 가로지르는 길이의 절반보다 두꺼워 판 이론이 맞지 않는 `mechanics.plate2d` 판. 두께나 직사각형의 단위를 잘못 적은 때가 많음 ([선반](mechanics_shell.md#선반-받침이-답을-정합니다)) |
 | `W-PLATE-MESH` | 메시가 거칠거나 칸이 길어, 어림으로 처짐이나 모멘트가 3 % 넘게 틀린 판 문서. 풀이 뒤에 ([판](mechanics_shell.md#판-실행할-때마다-추정)) |
 | `W-LAYER-SHEAR` | 층의 전단 강성이 기본 `shear_correction_factor`와 달라서, 또는 심이 너무 물러 판 이론 자체가 맞지 않아서 처짐, 진동수, 하중 배율이 5 % 넘게 틀린 겹판이나 셸. 풀이 뒤에 ([층](mechanics_laminate.md#무른-심-층의-전단-강성)) |
+| `W-FACE-WRINKLING` | 단단한 겉판이 무른 심 위에서 판 이론의 좌굴 하중보다 낮은 데서, 또는 정적 문서의 하중 가까이에서 저 혼자 좌굴하는 겹판이나 셸. 풀이 뒤에 ([겉판의 주름](mechanics_laminate.md#겉판의-주름)) |
 | `W-CRACK-GRID` | 균열 끝의 응력 확대 계수를 구하기에 격자가 성긴 `mechanics.elasticity2d`의 가장자리 균열. 풀이 뒤 `mesh.subdivision_count`에 ([균열에 비해 성긴 격자](mechanics2d.md#균열에-비해-성긴-격자)) |
 | `W-CLOSE-MODES`, `W-RIGID-MODES` | 고유 진동수가 서로 가깝거나(SRSS), 모드가 스펙트럼의 강체 구간에 있어 함께 최댓값에 이르는데 조합은 서로 무관하다고 본 응답 스펙트럼 결과 ([응답 스펙트럼](mechanics_response_spectrum3d.md#결과)) |
 | `W-FATIGUE-SIGN` | 등가 응력이 응력의 부호 바뀜을 놓쳐 수명이 훨씬 길게 나올 수 있는 피로 수명 ([피로](fatigue_life.md#결과)) |

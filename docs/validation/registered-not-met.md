@@ -4428,6 +4428,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
+- **Item** ([Skins that wrinkle](../packages/simcase/mechanics_laminate.md#skins-that-wrinkle)): - **Registered, not met:** at most 5 % of the plates that agree with plate theory within 2.5 % were to be told. It was 1 of 96 with isotropic layers and 11 of 104 on honeycomb, because of the modulus assumed. The check was to add at most 1 s or half of the run in 95 % of the documents: 111 of 120, the longest 1.6 s.
+  - **Cause:** "because of the modulus assumed"
+  - **Next action:** not documented
+  - **Impact:** Laminates: named stacks, strengths and failure: not established: "11 of 104 on honeycomb"
 - **Item** ([Validation](../packages/simcase/mechanics_laminate.md#validation)): D5; Check: the same case's Ex, Ey, Gxy, νxy; Criterion: one unit of the fourth printed digit; Measured: **registered, not met**: Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989
   - **Cause:** "The two elastic misses vanish when the moduli are entered as rounded in the book (5.60, 1.20 and 0.60 Msi)."
   - **Next action:** not documented
