@@ -21,7 +21,7 @@ Pre-registered (fixed before implementation, 2026-12-22; never loosened; amendme
   in SI and global axes (computed here); local axes equal member_axes; every point load is marked at its position
   (amendment 4); mode shapes are x + s φ.
 - F6: at least 20 refusals (the check's, the run's, Studio's size bound) shown with the kind's message at the field
-  its path names; I-NODE-ON-MEMBER shown on its node; a one-part member of a modes document gives the information
+  its path names; W-NODE-ON-MEMBER shown on its node; a one-part member of a modes document gives the information
   line (amendment 5).
 - F7: the five record fixtures (studio_frame_fixtures.py) under Haswell and SkylakeX.
 """
@@ -505,7 +505,7 @@ def test_f6_a_node_on_a_member_is_shown_as_information_on_the_node(client):
     doc = _m("portal", add)
     answer = client.post("/api/frame/check", json={"doc": doc}).json()
     assert answer["ok"], answer
-    info = [i for i in answer["information"] if i["code"] == "I-NODE-ON-MEMBER"]
+    info = [i for i in answer["information"] if i["code"] == "W-NODE-ON-MEMBER"]
     assert info and info[0]["path"] == "geometry.frame.nodes.M" and "lies on member top" in info[0]["message"]
     lines = c.page({"action": "info", "check": answer})["lines"]
     assert any(x["path"] == "geometry.frame.nodes.M" and x["text"] == info[0]["message"] for x in lines)

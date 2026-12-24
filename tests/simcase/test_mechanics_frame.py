@@ -555,14 +555,14 @@ def _t_joint(joined, offset=0.0):
                   nodal_loads=[{"node": "c", "force": ["0 kN", "-1 kN", "0 kN"]}])
 
 
-def _infos(data):
-    return [d for d in Document.from_dict(data).diagnostics if d.code == "I-NODE-ON-MEMBER"]
+def _warnings(data):
+    return [d for d in Document.from_dict(data).diagnostics if d.code == "W-NODE-ON-MEMBER"]
 
 
 def test_r2_a_node_drawn_on_a_member_it_does_not_join():
-    found = _infos(_t_joint(False))
+    found = _warnings(_t_joint(False))
     assert len(found) == 1 and found[0].path == "geometry.frame.nodes.c"
     assert "node c lies on member m" in found[0].message
     assert _run(_t_joint(False)).solved is not None                # reported, not refused
-    assert _infos(_t_joint(True)) == []
-    assert _infos(_t_joint(False, offset=2e-6)) == []              # 1e-6 of the member's length off it
+    assert _warnings(_t_joint(True)) == []
+    assert _warnings(_t_joint(False, offset=2e-6)) == []              # 1e-6 of the member's length off it

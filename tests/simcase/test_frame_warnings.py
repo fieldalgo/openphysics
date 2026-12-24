@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""What a frame document says about its own answer: ``W-FRAME-SUBDIVISION`` and
-``W-FRAME-LARGE-DISPLACEMENT``, against closed forms."""
+"""What a frame document says about its own answer: ``W-FRAME-SUBDIVISION``, ``W-FRAME-LARGE-DISPLACEMENT`` and
+``W-NODE-ON-MEMBER``, against closed forms."""
 import json
 import math
 import re
@@ -12,7 +12,7 @@ import pytest
 from simcase import Document, run
 from simcase.cli import main
 
-SUBDIVISION, LARGE = "W-FRAME-SUBDIVISION", "W-FRAME-LARGE-DISPLACEMENT"
+SUBDIVISION, LARGE, ON_MEMBER = "W-FRAME-SUBDIVISION", "W-FRAME-LARGE-DISPLACEMENT", "W-NODE-ON-MEMBER"
 E, SIDE = 210e9, 0.01
 AREA, INERTIA = SIDE ** 2, SIDE ** 4 / 12.0
 EI = E * INERTIA
@@ -144,7 +144,16 @@ def test_a_straight_column_above_its_buckling_load(ratio, warns):
 
 # ----------------------------------------------------------------------------- strict and accept
 
-CASES = {SUBDIVISION: _bar("frame_modes3d", CANTILEVER, parts=1, mode_count=2), LARGE: _tip(2.0)}
+def _crossing():
+    data = _tip(0.01)
+    block = data["geometry"]["frame"]
+    block["nodes"].update(c=[0.5, 0, 0], d=[0.5, 0, 1])
+    block["members"]["stem"] = {**block["members"]["m"], "start": "c", "end": "d"}
+    data["physics"]["frame"]["held"]["d"] = ["clamped"]
+    return data
+
+
+CASES = {SUBDIVISION: _bar("frame_modes3d", CANTILEVER, parts=1, mode_count=2), LARGE: _tip(2.0), ON_MEMBER: _crossing()}
 
 
 @pytest.mark.parametrize("code", CASES)

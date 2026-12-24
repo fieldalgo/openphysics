@@ -514,7 +514,7 @@ export function jumpMarkers(dec){
 }
 /** The warnings a run raised that its document does not accept: none without the key. */
 export function runWarnings(record){return (record?.warnings??[]).map(w=>({code:w.code,text:w.message}));}
-/** The information lines of a check: I-* items at their node, and a one-part member of a modes or buckling document. */
+/** The information lines of a check: I-* and W-* items at their node, and a one-part member of a modes or buckling document. */
 export function informationLines(check){
  const out=(check.information??[]).map(i=>({path:i.path,code:i.code,text:i.message}));
  for(const m of check.one_part_members??[])out.push({path:pathText([...BLOCK,'members',m]),code:'one-part',text:words('one_part',{member:m,parts:RECOMMENDED_PARTS})});
