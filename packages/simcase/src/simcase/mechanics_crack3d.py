@@ -31,6 +31,7 @@ from . import em_axisymmetric as common
 from . import mechanics3d as m3
 from . import results_common
 from .diagnostics import DocumentError
+from .engine_warnings import CODES
 from .registry import PhysicsKind, register
 
 TYPE = "mechanics.crack3d"
@@ -55,6 +56,9 @@ MAXIMUM_UNKNOWNS = 360_000
 NODES_PER_VERTEX = 6
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
+#: the engine's warnings of a front, diagnostics at ``physics.<n>.crack`` with the codes of ``engine_warnings``
+OF_A_FRONT = ("CrackClosureWarning", "CrackEndWarning")
+TUBES = "W-CRACK-TUBES"
 #: loads are balanced along a free motion within this part of the largest nodal force sum
 BALANCED = 1e-9
 #: the condition of each end of the front: the code of the array ``front_end_condition``
@@ -540,20 +544,27 @@ def solver_arguments(doc, quadratic):
 
 def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
     """The run on a mesh; ``longer`` are the documents and meshes ``crack_life.prepare`` made."""
+    from physmat.units import Diagnostic
     result = _solved(doc, quadratic, mesh_seconds)
-    told = []
+    where, told, codes = f"{common.entry(doc)[2]}.crack", [], {}
+    for code, text in result.coded:
+        doc.diagnostics.append(Diagnostic(code, where, text))
 
     def solve(document, mesh):
         other = _solved(document, mesh, 0.0)
         told.append([text for text in other.warnings if not text.startswith("no K at")])
+        codes.update((text, code) for code, text in other.coded)
         return other
     result.growth = crack_life.grow(doc, result, longer, solve)
     if any(told):
         first = next(texts[0] for texts in told if texts)
-        result.warnings.append(f"at {sum(map(bool, told))} of the {len(told)} other crack sizes solved for the growth: "
-                               f"{first}")
+        text = f"at {sum(map(bool, told))} of the {len(told)} other crack sizes solved for the growth: {first}"
+        result.warnings.append(text)
+        doc.diagnostics.append(Diagnostic(codes.get(first, TUBES), where, text))
     if result.growth is not None:
         result.warnings += result.growth.warnings
+        for text in result.growth.warnings:
+            doc.diagnostics.append(Diagnostic("W-CRACK-LENGTHS", f"{crack_life.WHERE}.crack_length_count", text))
         result.timings["solve"] += result.growth.seconds
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
@@ -566,7 +577,7 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
 
 def _solved(doc, quadratic, mesh_seconds):
     from galerkin.elasticity3d import solve_elasticity_3d
-    from galerkin.fracture3d import CrackEndWarning, crack_front_integrals
+    from galerkin.fracture3d import crack_front_integrals
     name, _p, path = common.entry(doc)
     start = time.perf_counter()
     solve, integrals, extra = solver_arguments(doc, quadratic)
@@ -592,8 +603,11 @@ def _solved(doc, quadratic, mesh_seconds):
     except ValueError as exc:
         at = f"{path}.crack.integration_annulus_radii"
         raise DocumentError(f"{at}: {exc}", path=at, code="E-CONTRACT") from exc
-    notes = [str(w.message) for w in caught if not issubclass(w.category, CrackEndWarning)]
-    return Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes, beside,
+    coded = [(CODES[w.category.__name__], str(w.message)) for w in caught if w.category.__name__ in OF_A_FRONT]
+    for w in caught:
+        if w.category.__name__ not in OF_A_FRONT:             # for engine_warnings.collecting, which stands around the run
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return Crack3DRunResult(doc, quadratic, solid, front, solve, extra, coded, beside,
                             {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
 
 
@@ -624,12 +638,14 @@ class Crack3DRunResult:
     save = m3._SolidResult.save
     growth = None
 
-    def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, notes, second_tube, timings):
+    def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, coded, second_tube, timings):
         self.doc, self.mesh, self.solid, self.front = doc, mesh, solid, front
         self.solver_arguments, self.held_at_corners, self.timings = solver_arguments_, held_at_corners, timings
         self.second_tube = second_tube
         self.von_mises_stress = m3.von_mises(solid.stress)
-        self.warnings = [*notes, *self._own_warnings()]
+        #: (code, text) of what becomes a diagnostic of the document; ``warnings`` holds every text
+        self.coded = [*coded, *((TUBES, text) for text in self._tube_warnings())]
+        self.warnings = [*(text for code, text in self.coded if code != "W-CRACK-END"), *self._ends_without_k()]
         self.log = []
 
     @property
@@ -642,7 +658,7 @@ class Crack3DRunResult:
         code[f.end_held_unevenly.any(axis=0)] = END_CONDITIONS.index("unevenly_held_face")
         return code.astype(np.int64)
 
-    def _own_warnings(self):
+    def _tube_warnings(self):
         k = np.array([getattr(self.front, f"{m}_stress_intensity_factor") for m in _MODES])
         out, largest = [], float(np.nanmax(np.abs(k)))
         given = ""
@@ -656,7 +672,10 @@ class Crack3DRunResult:
             if apart > TUBE_AGREEMENT:
                 out.append(f"K differs by {100 * apart:.2g} % between the integration tubes{given} (more than "
                            f"{100 * TUBE_AGREEMENT:g} %); refine mesh.element_size")
-        condition = self.front_end_condition
+        return out
+
+    def _ends_without_k(self):
+        condition, out = self.front_end_condition, []
         words = {"free_surface": "on a free surface, where the singularity is not the square-root one and K has no "
                                  "meaning", "loaded_face": "on a loaded face", "unevenly_held_face":
                  "on a face held at a displacement that varies"}
@@ -724,7 +743,7 @@ class Crack3DRunResult:
                    else f"no published equation to compare with: {comparison['reason']}")
         if self.growth is not None:
             out += self.growth.lines()
-        return out + [f"warning: {text}" for text in self.warnings]
+        return out + [f"warning: {text}" for text in self._ends_without_k()]          # the others are diagnostics
 
     def _front_length(self):
         f = self.front

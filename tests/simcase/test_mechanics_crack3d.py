@@ -380,7 +380,7 @@ def test_the_tubes_agree_and_a_disagreement_is_told(plate, monkeypatch):
     assert np.nanmax(np.abs(k[0] - k[1])) <= c3.TUBE_AGREEMENT * np.nanmax(np.abs(k))
     assert not any("integration tubes" in w for w in plate.warnings)
     monkeypatch.setattr(c3, "TUBE_AGREEMENT", 1e-9)
-    assert any("integration tubes" in w for w in plate._own_warnings())
+    assert any("integration tubes" in w for w in plate._tube_warnings())
 
 
 @pytest.mark.parametrize("radii", [None, [(0.6641e-3, 1.328e-3)]])
@@ -398,6 +398,7 @@ def test_one_tube_is_compared_with_a_second(radii):
     assert len(result.front.integration_annulus_radii) == (2 if radii is None else 1) == len(
         result.front.opening_stress_intensity_factor)
     assert ("the given one" in told) == (radii is not None)
+    assert [(d.code, d.path, d.message) for d in result.doc.diagnostics.warnings] == [("W-CRACK-TUBES", "physics.crack.crack", told)]
 
 
 def test_a_tube_that_cannot_be_compared_is_told(plate):
@@ -405,9 +406,9 @@ def test_a_tube_that_cannot_be_compared_is_told(plate):
     alone.front, alone.second_tube = copy.copy(plate.front), None
     for name in K:
         object.__setattr__(alone.front, name, getattr(plate.front, name)[:1])
-    assert any("could not be compared" in w for w in alone._own_warnings())
+    assert any("could not be compared" in w for w in alone._tube_warnings())
     alone.second_tube = k_of(plate)
-    assert not any("integration" in w for w in alone._own_warnings())
+    assert not any("integration" in w for w in alone._tube_warnings())
 
 
 def test_more_unknowns_than_the_iteration_solves_are_refused(monkeypatch):
@@ -431,6 +432,7 @@ def test_a_loaded_end_is_marked_and_told():
     result = run(doc, verbose=False)
     ends = {e["condition"] for e in result.summary()["front_ends"]}
     assert ends == {"loaded_face", "symmetry_plane"} and any("loaded face" in w for w in result.warnings)
+    assert [d.code for d in result.doc.diagnostics.warnings] == ["W-CRACK-END"]
     assert np.isnan(k_of(result)[0]).sum() == 1
 
 

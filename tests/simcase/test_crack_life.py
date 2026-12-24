@@ -328,13 +328,22 @@ def test_the_log_the_summary_and_the_files(grew, table, tmp_path):
 
 def test_a_warning_at_another_length_is_told(monkeypatch):
     """Every mesh of the strip but the first is told to disagree between its tubes."""
-    seen, own = [], c3.Crack3DRunResult._own_warnings
+    seen, own = [], c3.Crack3DRunResult._tube_warnings
 
     def warned(self):
         seen.append(self)
         return own(self) + ([] if len(seen) == 1 else ["K differs by 7 % between the integration tubes"])
-    monkeypatch.setattr(c3.Crack3DRunResult, "_own_warnings", warned)
+    monkeypatch.setattr(c3.Crack3DRunResult, "_tube_warnings", warned)
     result = run(grown(strip()), verbose=False)
     assert result.warnings == ["at 2 of the 2 other crack sizes solved for the growth: K differs by 7 % between the "
                                "integration tubes"]
     assert result.summary()["warnings"] == result.warnings and "other crack sizes" in result.log[-1]
+    assert [(d.code, d.path, d.message) for d in result.doc.diagnostics.warnings] == [
+        ("W-CRACK-TUBES", "physics.crack.crack", result.warnings[0])]
+
+
+def test_too_few_lengths_are_a_diagnostic(monkeypatch):
+    monkeypatch.setattr(crack_life.CrackGrowth, "warnings", ["the life changes by 9 %"])
+    result = run(grown(strip()), verbose=False)
+    assert [(d.code, d.path, d.message) for d in result.doc.diagnostics.warnings] == [
+        ("W-CRACK-LENGTHS", HERE + ".crack_length_count", "the life changes by 9 %")]

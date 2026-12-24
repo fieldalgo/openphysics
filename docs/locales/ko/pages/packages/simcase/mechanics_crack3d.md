@@ -67,6 +67,18 @@ result.front.opening_stress_intensity_factor[0]      # (P,) N/m^(3/2), the first
 
 아니면 `available`이 false이고 `reason`에 까닭이 있습니다. 저자들의 범위는 더 넓어 a > c와 a/c ≤ 0.2도 다루지만 여기에는 넣지 않았습니다.
 
+**경고.** 다음은 모두 문서의 진단이며 로그와 요약에 나옵니다. `simcase run --strict`는 종료 코드 3으로 멈추고, 물리 항목의 `accept`에 까닭을 적으면
+확인한 것으로 봅니다.
+
+| 코드 | 뜻 |
+|---|---|
+| `W-CRACK-FACES-OVERLAP` | 어딘가에서 K_I이 앞면에서 가장 큰 \|K\|의 −1 %보다 작음. 두 면이 서로 뚫고 지나가며, 값은 닫힌 균열을 나타내지 않음 |
+| `W-CRACK-TUBES` | K가 적분 관마다 0.5 %보다 많이 다르거나, 하나뿐인 관을 견줄 수 없음 |
+| `W-CRACK-END` | 앞면이 하중을 받거나 고르지 않게 잡힌 면에서 끝남. 그 끝에는 K가 없음 |
+| `W-CRACK-GROWTH-SCALE`, `W-CRACK-LENGTHS` | [피로 수명](crack_life.md)의 경고. 다른 단위로 보이는 값, 너무 적은 균열 길이 |
+
+자유 표면의 끝을 뺀 가장 큰 K라는 말은 로그에만 적습니다. 표면 균열은 늘 그렇기 때문입니다.
+
 ## 검증
 
 2026-12-23에 구현하기 전에 등록했습니다. 시험은 `tests/simcase/test_mechanics_crack3d.py`, ν = 0.3, h는 `element_size`, Linux, Python 3.12입니다.
