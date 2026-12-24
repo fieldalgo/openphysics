@@ -311,23 +311,34 @@ def mesh_error_estimate(mesh, kwargs) -> tuple:
 
 
 def warn_wavelength(doc, mesh, kwargs) -> None:
-    """``W-WAVELENGTH-MESH`` when ``mesh_error_estimate`` is above ``PHASE_ERROR_LIMIT``."""
+    """``W-WAVELENGTH-MESH``, once for a document, when ``mesh_error_estimate`` is above ``PHASE_ERROR_LIMIT``."""
     from physmat.units import Diagnostic
     from .diagnostics import acknowledge
     error, region, count, mean = mesh_error_estimate(mesh, kwargs)
     if error <= PHASE_ERROR_LIMIT:
         return
     order, size = int(kwargs["element_order"]), float(doc.si["mesh"]["element_size"])
-    needed = min(size, mean) * (0.8 * PHASE_ERROR_LIMIT / error) ** (1.0 / (2 * order))
+    tags = list(kwargs["port_faces"]) + list(kwargs["absorbing_faces"] or [])
+    advice = []
+    for p in range(order, 3):
+        there = mesh_error_estimate(mesh, {**kwargs, "element_order": p})[0]
+        needed = min(size, mean) * min((0.8 * PHASE_ERROR_LIMIT / there) ** (1.0 / (2 * p)), 1.0)
+        # the unknowns grow as the cube of the refinement; a mesh over the kind's limit would be refused
+        if free_unknowns(mesh, tags, p) * (min(size, mean) / needed) ** 3 <= MAXIMUM_UNKNOWNS[p]:
+            length = f"{needed:.2g} m or less"
+            advice.append(length if p == order else f"element_order 2 with {length}")
     path = "mesh.element_size"
     found = Diagnostic("W-WAVELENGTH-MESH", path, (
         f"the elements are too long for the wavelength: region {region!r} has {count:.2g} per wavelength in its material, "
         f"and the scattering parameters may be off by about {min(error, 1.0):.2g} or more at element_order {order}. The "
-        f"element_size is {size:.3g} m; try {needed:.2g} m or less, which aims below {PHASE_ERROR_LIMIT:g}, and compare"
-        + ("" if order == 2 else ", and element_order 2 needs far fewer elements")))
+        f"element_size is {size:.3g} m; "
+        + (f"try {' or '.join(advice)}, which aims below {PHASE_ERROR_LIMIT:g}, and compare" if advice else
+           "a mesh fine enough is over this kind's limit of unknowns: shorten the guide or lower the frequency")))
     accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
     reason = (accepts.get(path) or {}).get(found.code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    found = found if reason is None else acknowledge(found, reason)
+    if not any((d.code, d.path, d.message) == (found.code, found.path, found.message) for d in doc.diagnostics):
+        doc.diagnostics.append(found)
 
 
 def _geometry_refusal(exc, doc, tags):
