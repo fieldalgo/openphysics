@@ -5,7 +5,8 @@
 Registered on 2026-12-23 before the code (gates G1 to G9; the engine-level pairs of G1 to G3 are too long for the tests, their
 table is on the page). Here: G4 rigid motion, G5 rotation, shift and mm, G6 the check changes no result, G7 the reported
 change is that of two separate runs, G8 the choice of the second grid and its refusals, and the blind side. After an
-independent review: what each verdict means on cases whose finer solution is known, and displacements that are rounding."""
+independent review: what each verdict means on cases whose finer solution is known, and displacements that are rounding.
+Since 2026-12-24 twice the cells decide after a large change; ``undecided`` tests what is said where the size does not allow it."""
 
 import copy
 import json
@@ -18,7 +19,9 @@ from galerkin.mesh import ShellMesh, parametric_shell_mesh, rectangle_mesh
 from galerkin.shell import solve_shell
 from scipy.spatial.transform import Rotation
 from simcase import Document, DocumentError, run
-from simcase.mechanics_mesh_check import CHANGE_LIMIT, UNSURE_LIMIT, compare, displacement_change, estimate, second_grid
+from simcase import mechanics_mesh_check
+from simcase.mechanics_mesh_check import (CHANGE_LIMIT, FINER_LIMIT, UNSURE_LIMIT, compare, decide, displacement_change, estimate,
+                                          second_grid)
 from simcase.mechanics_shell import vertex_displacement
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -35,6 +38,11 @@ def example(name, cells=None, check=None):
 
 def solved(d):
     return run(Document.from_dict(copy.deepcopy(d)), verbose=False)
+
+
+@pytest.fixture
+def undecided(monkeypatch):
+    monkeypatch.setattr(mechanics_mesh_check, "decide", lambda *args: None)
 
 
 def bits(result):
@@ -87,22 +95,26 @@ def test_equal_fields_no_load_and_foreign_vertices():
         displacement_change(c.nodes, field(c), b.nodes, field(b), b.triangles)
 
 
-@pytest.mark.parametrize("name", ["shell_scordelis_lo_roof", "shell_cross_ply_panel", "plate_mindlin_square",
-                                  "plate_angle_ply_clamped"])
-def test_g6_g7_the_results_stay_and_the_change_is_that_of_two_runs(name):
-    own, checked = solved(example(name, (8, 8))), solved(example(name, (8, 8), True))
-    half, off = solved(example(name, (4, 4))), solved(example(name, (8, 8), False))
+@pytest.mark.parametrize("name, n", [("shell_scordelis_lo_roof", 8), ("shell_cross_ply_panel", 4),
+                                     ("plate_mindlin_square", 8), ("plate_angle_ply_clamped", 8)])
+def test_g6_g7_the_results_stay_and_the_change_is_that_of_two_runs(name, n, monkeypatch):
+    monkeypatch.setattr(mechanics_mesh_check, "MOST_TRIANGLES", 1_000)              # shorter; the search is tested below
+    own, checked = solved(example(name, (n, n))), solved(example(name, (n, n), True))
+    half, off = solved(example(name, (n // 2, n // 2))), solved(example(name, (n, n), False))
     assert bits(own) == bits(checked) == bits(off)
     entry = checked.summary()["mesh_check"]
     a, b = vertex_displacement(half.mesh, half.solved), vertex_displacement(own.mesh, own.solved)
     want = compare(half.mesh.nodes, a, own.mesh.nodes, b, own.mesh.triangles)
     assert entry["displacement_change"] == pytest.approx(want.deformation, rel=1e-12, abs=0)
     assert entry["displacement_change_with_rigid_motion"] == pytest.approx(plain_change(half, own), rel=1e-12, abs=0)
-    assert entry["second_grid"] == "half" and entry["second_cells"] == [4, 4] and entry["cells"] == [8, 8]
+    assert entry["second_grid"] == "half" and entry["second_cells"] == [n // 2, n // 2] and entry["cells"] == [n, n]
     assert ("von_mises_stress_change" in entry) == ("layers" not in own.inputs)      # no von Mises stress of a laminate
     warned = [d for d in checked.doc.diagnostics if d.code == "W-MESH-CHANGE"]
     judged = max(entry["displacement_change"], entry["displacement_change_with_rigid_motion"])
-    assert len(warned) == (judged > CHANGE_LIMIT) == (entry["verdict"] != "speaks_for_displacement")
+    finer = entry.get("finer_grid")
+    assert (finer is not None) == (judged > CHANGE_LIMIT or entry["stress_size_change"] > entry["stress_size_change_limit"])
+    coarse = finer is not None and max(finer["largest_displacement_change"], finer["stress_size_change"]) > FINER_LIMIT
+    assert len(warned) == coarse == (entry["verdict"] != "speaks_for_displacement")
     curved = name.startswith("shell")
     for result in (own, off):
         summary = result.summary()
@@ -128,7 +140,7 @@ def section(name, cells, **changes):
     return d
 
 
-def test_a_small_and_a_large_change_and_twice_the_cells():
+def test_a_small_and_a_large_change_and_twice_the_cells(undecided):
     small = solved(example("shell_scordelis_lo_roof", (16, 16), True)).summary()["mesh_check"]
     assert small["verdict"] == "speaks_for_displacement" and "next_step" not in small
     assert "speaks for the displacement on the 16 x 16 grid; the largest von Mises stress changed by" in small["statement"]
@@ -165,7 +177,7 @@ def test_a_displacement_that_is_rounding_is_not_compared():
     assert got == pytest.approx(want, rel=1e-6)
 
 
-def test_the_two_changes_of_a_cantilever_plate():
+def test_the_two_changes_of_a_cantilever_plate(undecided):
     """Most of its displacement is a rotation. The change without the rigid motion is large, the plain one and the true
     error small: both are given, and the verdict is only that the grid is not shown to be right."""
     d = section("plate_mindlin_square", (16, 16), supports={"left": "clamped"})
@@ -178,11 +190,15 @@ def test_the_two_changes_of_a_cantilever_plate():
         assert f"{100 * entry[key]:.3g} %" in entry["statement"]
 
 
-def test_a_grid_too_coarse_to_judge_gets_no_comfort():
+def panel(cells):
+    return section("shell_scordelis_lo_roof", cells, surface={"type": "cylinder", "radius": "5 m"}, thickness="1 mm",
+                   youngs_modulus="200 GPa", poisson_ratio=0.3, traction=None, gauge_pressure="1 Pa",
+                   held={side: ["clamped"] for side in ("left", "right", "bottom", "top")})
+
+
+def test_a_grid_too_coarse_to_judge_gets_no_comfort(undecided):
     """A clamped cylindrical panel of R/h = 5000: 8 x 8 cells are more than 30 % away from 32 x 32."""
-    d = section("shell_scordelis_lo_roof", (8, 8), surface={"type": "cylinder", "radius": "5 m"}, thickness="1 mm",
-                youngs_modulus="200 GPa", poisson_ratio=0.3, traction=None, gauge_pressure="1 Pa",
-                held={side: ["clamped"] for side in ("left", "right", "bottom", "top")})
+    d = panel((8, 8))
     d["geometry"]["domain"] = {"xmin": 0, "xmax": 1, "ymin": -0.5, "ymax": 0.5}
     entry = (own := solved(d)).summary()["mesh_check"]
     error = plain_change(own, solved({**d, "mesh": {"subdivision_count": [32, 32]}, "results": {}}))
@@ -190,6 +206,43 @@ def test_a_grid_too_coarse_to_judge_gets_no_comfort():
     assert error > 0.3 and entry["verdict"] == "too_coarse" and entry["displacement_change"] > UNSURE_LIMIT
     assert "too coarse to judge" in entry["statement"] and "good enough" not in entry["statement"]
     assert "refine and check again: next, try mesh.subdivision_count [16, 16]" in entry["statement"]
+
+
+def test_twice_the_cells_decide_after_a_large_change():
+    """A cantilever plate that is right within 1 % is no longer doubted; the panel of R/h = 5000 is still too coarse, and the
+    advised grid is enough."""
+    right = solved(section("plate_mindlin_square", (16, 16), supports={"left": "clamped"}))
+    entry = right.summary()["mesh_check"]
+    assert entry["displacement_change"] > CHANGE_LIMIT and entry["verdict"] == "speaks_for_displacement" and not warnings(right)
+    assert entry["finer_grid"]["cells"] == [32, 32] and "which decides" in entry["statement"] and "next_step" not in entry
+    d = panel((6, 6))
+    d["geometry"]["domain"] = {"xmin": 0, "xmax": 1, "ymin": -0.5, "ymax": 0.5}
+    coarse = solved(d)
+    entry, (warning,) = coarse.summary()["mesh_check"], warnings(coarse)
+    assert entry["verdict"] == "too_coarse" and "the 6 x 6 grid is too coarse" in warning.message
+    enough = entry["next_step"]["cells"]
+    assert f"mesh.subdivision_count [{enough[0]}, {enough[1]}]" in warning.message
+    settled = 1.60534e-7                                                    # m, on 64 x 64 cells
+    advised = solved({**d, "mesh": {"subdivision_count": enough}, "results": {}}).peak()
+    assert coarse.peak() / settled > 1.25 and advised / settled == pytest.approx(1.0, abs=0.02)
+
+
+def test_how_a_grid_is_decided_on():
+    """Values that approach 1 with the square of the cell size, 0.1 off on 4 x 4 cells."""
+    asked = []
+
+    def at(cells):
+        asked.append(cells)
+        return np.array([1 + 0.8 * (1 / cells[0]**2 + 1 / cells[1]**2), 1.0])
+    found = decide((4, 4), at((4, 4)), at)
+    assert found.too_coarse and found.stress == 0.0 and found.displacement == pytest.approx(1.1 / 1.025 - 1)
+    assert found.enough == (16, 16) and asked[1:] == [(8, 8), (16, 16), (32, 32)] and found.solves == 3
+    assert not decide((16, 16), at((16, 16)), at).too_coarse
+    del asked[:]
+    large = decide((60, 60), np.array([1.05, 1.0]), at)                    # one side after the other: 2 x 60 x 120 triangles
+    assert asked == [(120, 60), (60, 120)] and large.too_coarse and min(large.enough) >= 120
+    assert decide((80, 80), np.array([1.05, 1.0]), at) is None
+    assert decide((80, 80), np.array([1.05, 1.0]), at, np.array([1.0, 1.0])).enough == (240, 240)
 
 
 def test_a_settled_displacement_says_nothing_of_the_stress():

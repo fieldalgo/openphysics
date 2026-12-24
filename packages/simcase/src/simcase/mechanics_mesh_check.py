@@ -7,15 +7,17 @@ One mesh cannot show that a shell's displacement is wrong: with facets too coars
 right one (docs/packages/galerkin/shell.md). Two meshes show it. The second grid has half the cells where it can, twice
 the cells otherwise (``second_grid``); the results stay those of the document's own grid. The number reported is the largest
 CHANGE of the displacement between the two, never an error: with half the cells it is mostly the error of the coarser
-grid, so a small change speaks for the displacement on the document's grid and a large one only says that it is not shown
-to be right. Stresses are not judged, and a displacement that is rounding is not compared.
+grid, so a small change speaks for the displacement on the document's grid. After a large one the document is solved on
+twice the cells too, where its size allows, and the change of the largest displacement and of the size of the stresses
+there decides (``decide``); a document that this finds too coarse is told a grid that is enough. The largest stress is not
+judged, and a displacement that is rounding is not compared.
 ``mechanics_shell`` calls this module; docs/packages/simcase/mechanics_shell.md holds the contract.
 """
 
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import time
 
 import numpy as np
@@ -28,6 +30,13 @@ CHANGE_LIMIT = 0.05
 UNSURE_LIMIT = 0.15
 #: a displacement below this fraction of what the loads would give (``rounding_floor``) is rounding
 ROUNDING = 1e-10
+#: against twice the cells, a change of the largest displacement or of the size of the stresses above this says that the
+#: document's grid is too coarse, and the change between an advised grid and twice that
+FINER_LIMIT, ENOUGH = 0.02, 0.01
+#: the most triangles that ``decide`` solves with
+MOST_TRIANGLES = 20_000
+#: the size of the stresses is rounding below this part of E u/L (a shell that expands freely)
+NO_STRESS = 1e-9
 #: the fewest cells the half grid keeps along a side, and around a closed surface
 FEWEST_CELLS, FEWEST_AROUND = 2, 4
 #: seconds and MB of one solve, a (T / T0) ** b for T triangles, from runs with one thread on one Linux machine
@@ -140,6 +149,78 @@ def largest_von_mises(solved, thickness: float) -> float:
     return float(np.sqrt((s[:, 0]**2 - s[:, 0] * s[:, 1] + s[:, 1]**2 + 3 * s[:, 2]**2).max()))
 
 
+# ----------------------------------------------------------------------------- the decision on twice the cells
+
+@dataclass(frozen=True)
+class Finer:
+    """What twice the cells changed, as fractions of the values there: the ``displacement``, the largest one, and the
+    ``stress``, the root of the integral of the squared stresses N/h ± 6 M/h² of both faces. ``enough``: a grid whose own change
+    is at most ``ENOUGH``, sought only when this one is ``too_coarse``. ``solves``: how many solves it all took."""
+    displacement: float
+    stress: float
+    enough: tuple | None
+    solves: int
+
+    @property
+    def too_coarse(self) -> bool:
+        return max(self.displacement, self.stress) > FINER_LIMIT
+
+
+def sizes(mesh, solved, inputs) -> np.ndarray:
+    """The largest displacement (m) and the size of the stresses (Pa m) of a solve."""
+    plies = inputs.get("layers") or []
+    thickness = sum(float(p.thickness) for p in plies) if plies else float(inputs["thickness"])
+    modulus = max(float(np.max(p.youngs_modulus)) for p in plies) if plies else float(inputs["youngs_modulus"])
+    points, triangles = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles)
+    if points.shape[1] == 2:
+        points = np.column_stack([points, np.zeros(len(points))])
+    corner = points[triangles]
+    area = np.linalg.norm(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]), axis=1) / 2
+    bending = 6 * np.asarray(solved.moment_per_width) / thickness**2
+    direct = np.asarray(getattr(solved, "membrane_force_per_width", np.zeros_like(bending))) / thickness
+    square = sum(((direct + way * bending)**2) @ np.array([1.0, 1.0, 2.0]) for way in (1, -1))
+    largest = float(np.abs(solved.deflection).max() if hasattr(solved, "deflection")
+                    else np.linalg.norm(solved.displacement, axis=1).max())
+    stress = float(np.sqrt(square @ area))
+    if stress <= NO_STRESS * modulus * largest / np.ptp(points, axis=0).max() * np.sqrt(area.sum()):
+        stress = 0.0
+    return np.array([largest, stress])
+
+
+def _relative(coarse, fine):
+    """``coarse / fine - 1``, zero where the finer value is."""
+    return np.where(fine > 0, coarse / np.where(fine > 0, fine, 1.0) - 1, 0.0)
+
+
+def decide(cells, own, at, twice=None) -> Finer | None:
+    """The ``Finer`` of a grid of ``cells`` with the ``sizes`` ``own``. ``at(cells) -> sizes`` solves on another grid; ``twice``: the
+    sizes on twice the cells where they are known. Up to ``MOST_TRIANGLES`` on twice the cells they are taken together, up
+    to twice as large a grid one side after the other, whose changes add up; a larger grid is not decided on (None)."""
+    nx, ny = cells
+    solves = 0
+    if twice is None and 8 * nx * ny <= MOST_TRIANGLES:
+        twice, solves = at((2 * nx, 2 * ny)), 1
+    if twice is not None:
+        change = np.abs(_relative(own, twice))
+    elif 4 * nx * ny <= MOST_TRIANGLES:
+        change, solves = np.abs(_relative(own, at((2 * nx, ny))) + _relative(own, at((nx, 2 * ny)))), 2
+    else:
+        return None
+    if change.max() <= FINER_LIMIT:
+        return Finer(*map(float, change), None, solves)
+    # the first doubling that changes little when doubled again, or what the squared cell size gives beyond
+    times, value, last = 2, twice, change
+    while value is not None and 8 * times**2 * nx * ny <= MOST_TRIANGLES:
+        finer = at((2 * times * nx, 2 * times * ny))
+        last, value, solves = np.abs(_relative(value, finer)), finer, solves + 1
+        if last.max() <= ENOUGH:
+            break
+        times *= 2
+    if last.max() > ENOUGH:
+        times = int(np.ceil(times / 2 * np.sqrt(last.max() / ENOUGH)))
+    return Finer(*map(float, change), (times * nx, times * ny), solves)
+
+
 # ----------------------------------------------------------------------------- the second grid
 
 @dataclass(frozen=True)
@@ -181,6 +262,8 @@ class MeshCheck:
     kind: str               # a key of SECONDS
     triangle_limit: int
     seconds: float
+    size_change: float = 0.0        # of the size of the stresses, over that of the finer grid
+    finer: Finer | None = None
 
     @property
     def judged(self) -> float:
@@ -188,12 +271,19 @@ class MeshCheck:
         return max(self.change.deformation, self.change.total)
 
     @property
+    def size_limit(self) -> float:
+        """The limit of ``size_change``: the half grid's own error is about four times that of the document's."""
+        return CHANGE_LIMIT if self.second.half else FINER_LIMIT
+
+    @property
     def verdict(self) -> str:
         """``rounding`` (no displacement to compare), ``speaks_for_displacement``, ``not_shown`` or ``too_coarse``."""
         if self.change.largest <= max(self.floor, ROUNDING * self.change.largest_total):
             return "rounding"
-        if self.judged <= CHANGE_LIMIT:
+        if self.judged <= CHANGE_LIMIT and self.size_change <= self.size_limit:
             return "speaks_for_displacement"
+        if self.finer is not None:
+            return "too_coarse" if self.finer.too_coarse else "speaks_for_displacement"
         return "not_shown" if self.judged <= UNSURE_LIMIT else "too_coarse"
 
     @property
@@ -202,7 +292,7 @@ class MeshCheck:
 
     def next_grid(self) -> dict:
         """The grid to try next with its estimated ``seconds`` and ``megabytes``, or the ``triangle_limit`` it exceeds."""
-        nx, ny = (2 * n for n in self.cells)
+        nx, ny = (2 * n for n in self.cells) if self.finer is None else self.finer.enough
         if 2 * nx * ny > self.triangle_limit:
             return {"cells": [nx, ny], "triangle_limit": self.triangle_limit}
         seconds, megabytes = estimate(self.kind, 2 * nx * ny)
@@ -233,7 +323,16 @@ class MeshCheck:
                     "rounding beside the loads; stresses and reserve factors were not compared")
         text = (f"between {coarse} and {fine} cells the displacement changed by {_percent(self.change.deformation)} of its largest "
                 f"value after the closest rigid motion is taken out, and by {_percent(self.change.total)} with it left in "
-                f"(the {_percent(CHANGE_LIMIT)} limit is for the larger)")
+                f"(the {_percent(CHANGE_LIMIT)} limit is for the larger), and the size of the stresses over the whole structure by "
+                f"{_percent(self.size_change)} (limit {_percent(self.size_limit)})")
+        if self.finer is not None:
+            twice = grid(tuple(2 * n for n in self.cells))
+            text += (f"; on {twice} cells the largest displacement differs by {_percent(self.finer.displacement)} and the size of the "
+                     f"stresses by {_percent(self.finer.stress)}, which decides (the limit is "
+                     f"{_percent(FINER_LIMIT)})")
+            if self.finer.too_coarse:
+                return text + f": the {own} grid is too coarse; {self._stresses()}; {self.next_step()}"
+            return text + f": that speaks for the displacement on the {own} grid; {self._stresses()}"
         if self.verdict == "speaks_for_displacement":
             return (text + f": that speaks for the displacement on the {own} grid"
                     + ("" if self.second.half else ", whose own error is most of this change") + f"; {self._stresses()}")
@@ -255,8 +354,12 @@ class MeshCheck:
             out["displacement_change"] = self.change.deformation
             out["displacement_change_with_rigid_motion"] = self.change.total
             out["displacement_change_limit"] = CHANGE_LIMIT
+            out["stress_size_change"], out["stress_size_change_limit"] = self.size_change, self.size_limit
             if self.stress_change is not None:
                 out["von_mises_stress_change"] = self.stress_change
+            if self.finer is not None:
+                out["finer_grid"] = {"cells": [2 * n for n in self.cells], "largest_displacement_change": self.finer.displacement,
+                                     "stress_size_change": self.finer.stress, "change_limit": FINER_LIMIT}
         out["statement"] = self.statement()
         if self.large:
             out["next_step"] = self.next_grid()
@@ -310,4 +413,15 @@ def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kin
         a, b = (largest_von_mises(s, inputs["thickness"]) for s in (coarse, fine))
         stress = abs(a - b) / b if b else 0.0
     nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
-    return MeshCheck((nx, ny), grid, change, rounding_floor(mesh, inputs), stress, linear_only, kind, triangle_limit, seconds)
+    own, second = sizes(mesh, solved, inputs), sizes(other_mesh, other, inputs)
+    size = float(np.abs(_relative(*((second, own) if grid.half else (own, second))))[1])
+    check = MeshCheck((nx, ny), grid, change, rounding_floor(mesh, inputs), stress, linear_only, kind, triangle_limit, seconds, size)
+    if not check.large:
+        return check
+    start = time.perf_counter()
+
+    def at(cells):
+        found = solve(second_document(doc, cells))
+        return sizes(*found, inputs)
+    finer = decide((nx, ny), own, at, None if grid.half else second)
+    return replace(check, finer=finer, seconds=seconds + time.perf_counter() - start)
