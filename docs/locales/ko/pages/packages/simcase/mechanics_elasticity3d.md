@@ -175,6 +175,10 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 대신 `W-P2-THIN-PLATE`를 냅니다. 얇은 판에 긴 10절점 사면체를 쓴 경우로, 요소 크기의 제곱이 두께와 뻗은 거리의 곱보다 클 때입니다. 두 규칙은
 [`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md)에 있고, 길이가 두께의 1000배일 때까지 잰 값도 거기에 있습니다.
 
+1차 사면체에서 `buckling3d`, `harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d`는
+[풀이의 응력](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)으로도 판단합니다. 둘 다 메시가 거칠다고 보면
+경고는 `mesh.element_size`에 하나만 나고, 쓸 크기와 풀이에서 드러난 오차를 함께 적습니다.
+
 이 검사는 하중을 보지 않습니다. 그래서 당김이나 압축만 받는 막대에도 경고하며, 그때는 `accept`로 인정합니다. 인정하지 않으면
 `simcase run --strict`는 3으로 끝납니다. 떨어진 물체마다 외곽 상자만 읽으므로 두꺼운 물체의 얇은 부분, 관, 껍데기, L자, 다른
 방향으로 얇은 물체는 놓칩니다. 두께의 2배보다 짧은 물체도 알리지 않지만, 거친 메시에서는 역시 부정확합니다. 옆으로 민
