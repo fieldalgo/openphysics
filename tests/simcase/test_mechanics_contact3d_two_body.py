@@ -123,6 +123,7 @@ def direct(data, mu=None):
     return solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=[mu])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mu", [None, 0.3], ids=["frictionless", "frictional"])
 def test_t1_two_bodies_equal_the_direct_engine_call_bit_for_bit(mu):
     data = blocks(mu=mu)
@@ -175,6 +176,7 @@ def slipping():
     return run(Document.from_dict(full_slip()), verbose=False)
 
 
+@pytest.mark.slow
 def test_t3_full_slip_between_two_bodies(slipping):
     result = slipping
     X = np.asarray(result.mesh.nodes)
@@ -196,6 +198,7 @@ def test_t3_full_slip_between_two_bodies(slipping):
         assert np.max(np.abs(moment)) <= 1e-9 * normal * float(np.ptp(X, axis=0).max())
 
 
+@pytest.mark.slow
 def test_t4_a_common_translation_changes_only_the_displacements(slipping):
     moved = run(Document.from_dict(full_slip(extra=(30e-3, 0.0, 0.0))), verbose=False)
     for k, (a, b) in enumerate(zip(slipping.engine.steps, moved.engine.steps)):
@@ -207,7 +210,7 @@ def test_t4_a_common_translation_changes_only_the_displacements(slipping):
         assert np.max(np.abs(ub - ua - np.array([30e-3, 0, 0]))) <= 1e-9 * max(scale, float(np.max(np.abs(elastic))))
 
 
-@pytest.mark.parametrize("shape", ["rigid_plane", "rigid_sphere"])
+@pytest.mark.parametrize("shape", ["rigid_plane", pytest.param("rigid_sphere", marks=pytest.mark.slow)])
 def test_t4b_a_rigid_surface_reaches_over_a_body_the_column_carries(shape):
     """The block of the large-sliding tests carried 18 mm by the column over a rigid plane (6 mm under a sphere),
     against the surface carried the other way by its translation: the same normal force in every row, the edge check
@@ -304,6 +307,7 @@ def test_t5_the_column_s_refusals(make, code, path, words, monkeypatch):
     assert (err.code, err.path) == (code, path) and words in str(err)
 
 
+@pytest.mark.slow
 def test_t5_the_factor_does_not_scale_the_column():
     a = blocks()
     b = copy.deepcopy(a)
@@ -423,6 +427,7 @@ def _rigid_reference(data, mu):
     return solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=[mu])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mu", [None, 0.3], ids=["frictionless", "frictional"])
 def test_t3b_post_hoc_a_stiffer_lower_block_approaches_the_rigid_plane(mu):
     """Post hoc. T3b as registered (ratios 1e3, 1e4, 1e5, the last difference at most 1e-4) is registered, not met: the
