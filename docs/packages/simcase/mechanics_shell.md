@@ -256,10 +256,14 @@ In 326 random curved shells it passed over none that was more than 5 % off and d
 | `too_coarse` | more than 2 % against twice the cells | the document's grid is too coarse, with `W-MESH-CHANGE` and a grid that is enough |
 | `not_shown` | above a limit, the displacement by up to 15 %, and too large to decide | the grid is *not shown to be right*, with the same warning. With the half grid the change is mostly the coarser grid's error, so the document's grid may still be good enough |
 | `too_coarse` | above 15 %, and too large to decide | the same warning; the grids are too coarse to judge: refine and check again |
-| `not_compared` | the second grid would take more than 10 minutes | nothing was compared, with the same warning |
+| `not_compared` | the second grid would take more than 10 minutes, or its solve failed, for example for want of memory; the statement says which | nothing was compared, with the same warning |
 | `rounding` | the largest displacement is below 1e-10 of what the loads would give | no displacement to compare, for example a flat laminate clamped in its plane and heated evenly; no warning |
 
-- A warning names the next grid to try, with its estimated time and memory.
+- A warning names the next grid to try, with its estimated time and memory, or says that its solve would take more than 32 GB and names no grid to try.
+- **The named grid can differ from one machine or run to another**, since the time the search may take depends on how fast the solves are (the same document
+  got 100 × 80 and 110 × 88 cells). The verdict does not depend on it, up to the 10-minute limit.
+- **A point force on a shell:** as on a [thick plate](#plates-estimated-in-every-run), the deflection right under it has no finite value and grows slowly with every finer mesh. Read the
+  displacement away from the force.
 - **The largest stress is not judged.** `von_mises_stress_change` is the change of the largest von Mises stress at the facet centroids, for
   isotropic sections. It settles more slowly than the displacement, and under a point force never: a clamped plate with a force at its
   centre changes by 4.3 % in displacement and 21 % in stress on 32 x 32 cells. Stresses and reserve factors of laminates are not

@@ -417,7 +417,7 @@ def _second(solve, *args):
 
 @dataclass(frozen=True)
 class NotCompared:
-    """The entry of a 3D document whose second solve was not made or failed: the finished result stays, and the warning says why it was
+    """The entry of a document whose second solve was not made or failed: the finished result stays, and the warning says why it was
     not compared."""
     why: str
 
@@ -428,24 +428,29 @@ class NotCompared:
         return {"checked": False, "verdict": "not_compared", "statement": self.statement()}
 
 
-def or_not_compared(doc, check):
-    """``check()``, or the ``NotCompared`` of what it refuses at ``results.mesh_check``, with ``W-MESH-CHANGE``."""
+def or_not_compared(doc, check, where="mesh.element_size"):
+    """``check()``, or the ``NotCompared`` of why it could not be made, with ``W-MESH-CHANGE`` at ``where``: what it refuses at
+    ``results.mesh_check``, or what its second solve failed with. The document's own solve is finished and stays."""
     from physmat.units import Diagnostic
     try:
         return check()
-    except DocumentError as exc:
-        if exc.path != KEY:
-            raise
-        kept = NotCompared(str(exc).removeprefix(f"{KEY}: "))
-    doc.diagnostics.append(Diagnostic("W-MESH-CHANGE", "mesh.element_size", kept.statement()))
+    except shared.FAILURES as exc:
+        told = isinstance(exc, DocumentError) and exc.path == KEY
+        kept = NotCompared(str(exc).removeprefix(f"{KEY}: ") if told else f"the second solve failed: {shared.failure(exc)}")
+    doc.diagnostics.append(Diagnostic("W-MESH-CHANGE", where, kept.statement()))
     return kept
 
 
-def run(doc, own: Solved, solve, *, inputs=None, crack_steps: int = 0, kind_limit=None) -> FieldCheck:
+def run(doc, own: Solved, solve, *, inputs=None, crack_steps: int = 0, kind_limit=None) -> FieldCheck | NotCompared:
+    """``_run``, or the ``NotCompared`` of a second solve that failed. A document without a second grid is refused."""
+    grid = second_grid(doc)
+    return or_not_compared(doc, lambda: _run(doc, own, solve, grid, inputs, crack_steps, kind_limit), "mesh.subdivision_count")
+
+
+def _run(doc, own: Solved, solve, grid, inputs, crack_steps, kind_limit) -> FieldCheck:
     """The check of a solved rectangle document. ``solve(document) -> Solved`` is the kind's own run; ``inputs`` are the
     mechanical solver inputs; ``crack_steps`` the cells an edge crack is long."""
     p = next(iter(doc.si["physics"].values()))
-    grid = second_grid(doc)
     other, seconds = _second(solve, shared.second_document(doc, grid.cells))
     cells = tuple(int(n) for n in doc.si["mesh"]["subdivision_count"])
     name = lambda c: f"{c[0]} x {c[1]}"                                                   # noqa: E731
@@ -473,8 +478,8 @@ def run(doc, own: Solved, solve, *, inputs=None, crack_steps: int = 0, kind_limi
                    stiffness=None if inputs is None else float(inputs["youngs_modulus"]))
 
 
-def run_regions(doc, own: Solved, solve, *, inputs=None, limits=None) -> FieldCheck:
-    """The check of a solved region document: ``solve(document, mesh) -> Solved`` on its mesh split in four."""
+def run_regions(doc, own: Solved, solve, *, inputs=None, limits=None) -> FieldCheck | NotCompared:
+    """The check of a solved region document: ``solve(document, mesh) -> Solved`` on its mesh split in four. One above a limit is refused."""
     from .listed_points import region_complex
     from .mesh_split import document_circles, split_mesh
     n = len(own.mesh.triangles)
@@ -491,31 +496,34 @@ def run_regions(doc, own: Solved, solve, *, inputs=None, limits=None) -> FieldCh
     tree["results"].pop("mesh_check")
     again = type(doc).from_dict(tree)
     again.validate()
-    other, seconds = _second(solve, again, fine)
-    size, unit = float(doc.si["mesh"]["element_size"]) / 2, region_unit(doc)
-    scale = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}[unit]
-    controls = bool(doc.si["mesh"].get("controls"))
 
-    def next_text(step):
-        return (f'next, try mesh.element_size "{size / scale:.4g} {unit}"' + (", with the sizes of mesh.controls halved as well" if
-                                                                              controls else "")
-                + f" (the solve on {4 * n} triangles took {shared._seconds(step['seconds'])} here)")
+    def check():
+        other, seconds = _second(solve, again, fine)
+        size, unit = float(doc.si["mesh"]["element_size"]) / 2, region_unit(doc)
+        scale = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}[unit]
+        controls = bool(doc.si["mesh"].get("controls"))
 
-    def next_at(edge):
-        """A mesh size that is not what sets the triangles at the peak, as at a small circle or a short side, is no advice."""
-        if edge / 2 > 0.75 * size:
-            return None
-        return {"element_size_at_peak": {"value": edge / 2, "unit": "m"}}, (
-            f'next, halve the triangles at the peak: "{edge / 2 / scale:.2g} {unit}" as the element_size of the feature there '
-            "(mesh.controls, or the shape's own), or as mesh.element_size")
-    meshes = Meshes("mesh", f"mesh of {n} triangles", str(n), f"{4 * n} triangles", True, unit, "mesh.element_size",
-                    {"triangles": n, "second_triangles": 4 * n, "second_mesh": "every triangle split in four"},
-                    lambda seconds: {"element_size": {"value": size, "unit": "m"}, "seconds": round(seconds, 6)}, next_text, next_at)
-    floor, stiffness = 0.0, None
-    if inputs is not None:
-        stiffness = max(inputs["youngs_modulus"].values())
-        floor = _region_displacement_floor(next(iter(doc.si["physics"].values())), own.mesh, inputs)
-    return compare(doc, own, other, meshes, np.arange(len(own.mesh.nodes)), seconds, floor=floor, stiffness=stiffness)
+        def next_text(step):
+            return (f'next, try mesh.element_size "{size / scale:.4g} {unit}"' + (", with the sizes of mesh.controls halved as well" if
+                                                                                  controls else "")
+                    + f" (the solve on {4 * n} triangles took {shared._seconds(step['seconds'])} here)")
+
+        def next_at(edge):
+            """A mesh size that is not what sets the triangles at the peak, as at a small circle or a short side, is no advice."""
+            if edge / 2 > 0.75 * size:
+                return None
+            return {"element_size_at_peak": {"value": edge / 2, "unit": "m"}}, (
+                f'next, halve the triangles at the peak: "{edge / 2 / scale:.2g} {unit}" as the element_size of the feature there '
+                "(mesh.controls, or the shape's own), or as mesh.element_size")
+        meshes = Meshes("mesh", f"mesh of {n} triangles", str(n), f"{4 * n} triangles", True, unit, "mesh.element_size",
+                        {"triangles": n, "second_triangles": 4 * n, "second_mesh": "every triangle split in four"},
+                        lambda seconds: {"element_size": {"value": size, "unit": "m"}, "seconds": round(seconds, 6)}, next_text, next_at)
+        floor, stiffness = 0.0, None
+        if inputs is not None:
+            stiffness = max(inputs["youngs_modulus"].values())
+            floor = _region_displacement_floor(next(iter(doc.si["physics"].values())), own.mesh, inputs)
+        return compare(doc, own, other, meshes, np.arange(len(own.mesh.nodes)), seconds, floor=floor, stiffness=stiffness)
+    return or_not_compared(doc, check)
 
 
 def region_unit(doc) -> str:

@@ -129,7 +129,7 @@ the plane field and that of the field along the line. A cylinder or a sphere has
 node of it is made. The finer mesh is not solved, and the document keeps its own result, when the
 estimate is above 4,096 MB, or above 80 % of the memory the system has left (Linux; elsewhere the summary says that this was not
 checked), or when an elastic document would exceed 1,500,000 displacement unknowns. `mesh.element_count_limit` holds for the
-document's own mesh and **not** for the finer one. Then the `verdict` is `not_compared` and `W-MESH-CHANGE` says why, with the size of mesh that would pass. The log announces the second solve with its size and estimates.
+document's own mesh and **not** for the finer one. Then the `verdict` is `not_compared` and `W-MESH-CHANGE` says why, with the size of mesh that would pass. The same holds in 2D and 3D when the second solve is made and fails, whatever the reason: the document keeps its result and the warning says what failed. The log announces the second solve with its size and estimates.
 
 - The second solve iterates. If the iteration is not accepted, it is factorised only where that fits in the same limits, and
   not compared otherwise. Radiation, natural convection and a conductivity table are factorised at every step: up to about 100,000 nodes in

@@ -15,7 +15,7 @@ import numpy as np
 from physmat.units import Diagnostic
 
 from .diagnostics import acknowledge
-from .mechanics_mesh_check import rounding_floor
+from .mechanics_mesh_check import FAILURES, rounding_floor
 
 CODE = "W-PLATE-MESH"
 #: estimated relative error of a static value that is reported, and of a frequency or load factor
@@ -66,7 +66,7 @@ def _measured(doc, mesh, solved, solve):
     finer.si["mesh"]["subdivision_count"] = [2 * int(n) for n in doc.si["mesh"]["subdivision_count"]]
     try:
         again = solve(finer)[:2]
-    except ValueError:
+    except FAILURES:
         return None
     (w, m), (fine_w, fine_m) = _sizes(mesh, solved), _sizes(*again)
     if not (fine_w > 0.0 and fine_m > 0.0):
@@ -154,7 +154,7 @@ def _advice(doc, counts, share, solve, limit):
         other.si["mesh"]["subdivision_count"] = [n * k for n, k in zip(counts, t)]
         try:
             mesh, solved, inputs = solve(other)
-        except ValueError:                       # the finer mesh is refused, as a buckling load that is not found
+        except FAILURES:    # the finer mesh is refused, as a buckling load that is not found
             return math.inf
         finally:
             seconds = time.perf_counter() - began

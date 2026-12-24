@@ -373,3 +373,43 @@ def test_the_blind_side_a_small_change_can_go_with_a_large_error():
     error = float(np.abs((ua * a.nodes).sum(1) / w - 1).max())
     print(f"change {change:.3g}, error {error:.3g}")
     assert error > 1.0 and change < 0.5 * error
+
+
+FAILED = [(MemoryError(), "not enough memory"), (RuntimeError("Factor is exactly singular"), "Factor is exactly singular"),
+          (ValueError("the solve is too ill-conditioned"), "the solve is too ill-conditioned"),
+          (DocumentError("physics.s: the solve failed", path="physics.s", code="E-CONTRACT"), "physics.s: the solve failed")]
+
+
+@pytest.mark.parametrize("failed, words", FAILED, ids=["memory", "singular", "value", "document"])
+def test_a_second_solve_that_fails_keeps_the_result(monkeypatch, failed, words):
+    """The first comparison, the solve that decides and the search each fail in turn; the document's own solve is done by then."""
+    from simcase import mechanics_shell
+    coarse = example("shell_scordelis_lo_roof", (4, 4), True)
+    plain, engine = solved(example("shell_scordelis_lo_roof", (4, 4), False)), mechanics_shell._solve
+
+    def with_failure_from(cells):
+        def solve(doc):
+            if doc.si["mesh"]["subdivision_count"][0] >= cells:
+                raise failed
+            return engine(doc)
+        monkeypatch.setattr(mechanics_shell, "_solve", solve)
+        result = solved(coarse)
+        assert bits(result) == bits(plain)
+        entry, (warning,) = result.summary()["mesh_check"], warnings(result)
+        assert warning.message == entry["statement"]
+        return entry
+    entry = with_failure_from(0)
+    assert entry["checked"] is False and entry["verdict"] == "not_compared" and "estimated_seconds" not in entry
+    assert entry["statement"].startswith(f"the mesh was not checked: the solve on 2 x 2 cells failed: {words}")
+    entry = with_failure_from(8)
+    assert "finer_grid" not in entry and f"twice the cells would decide, but their solve failed: {words}" in entry["statement"]
+    entry = with_failure_from(16)                                     # only the search fails: the grid it names is extrapolated
+    assert entry["verdict"] == "too_coarse" and entry["next_step"]["tried"] is False
+
+
+def test_a_grid_that_no_machine_solves_is_not_advised():
+    grid = second_grid((126, 168), around=False, on_vertices=lambda cells: True, triangle_limit=200_000)
+    check = mechanics_mesh_check.MeshCheck((126, 168), grid, mechanics_mesh_check.Change(0.2, 0.2, 1.0, 1.0), 0.0, None, False, "shell",
+                                           200_000, 1.0)
+    assert estimate("shell", 2*252*336)[1] > mechanics_mesh_check.MOST_MEGABYTES
+    assert "next, try" not in check.next_step() and "252 x 336 cells, would take about" in check.next_step()

@@ -520,6 +520,30 @@ def test_a_body_far_from_its_supports_is_factorised_at_once_or_refused(monkeypat
     assert "does not solve a body that reaches 8 thicknesses from its supports" in not_compared(bar)
 
 
+@pytest.mark.parametrize("failed, words", [(MemoryError(), "not enough memory"), (RuntimeError("singular"), "singular"),
+                                           (DocumentError("physics.p: ill-conditioned", path="physics.p"), "physics.p: ill-conditioned")],
+                         ids=["memory", "singular", "document"])
+def test_a_second_solve_that_fails_keeps_the_result(monkeypatch, failed, words):
+    def fails(*_a):
+        raise failed
+    monkeypatch.setattr(check, "_solve_again", fails)
+    assert not_compared(SMALL) == f"the mesh was not checked: the second solve failed: {words}"
+
+
+@pytest.mark.slow
+def test_a_long_bar_whose_finer_mesh_is_too_ill_conditioned_keeps_its_answer():
+    """1 x 2 x 3,000 mm at 1 mm: the document's own solve is accepted, that of its finer mesh is refused at physics.p, and ended the run until 2026-12-24."""
+    bar = {"openphysics": "0.3", "name": "bar", "materials": {"m": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
+           "geometry": {"version": 1, "components": {"s": {"dimension": "3d", "length_unit": "mm", "background": {"material": "m"}, "features": [],
+                                                           "domain": dict(xmin=0, xmax=3000, ymin=0, ymax=2, zmin=0, zmax=1)}}},
+           "physics": {"p": {"type": "mechanics.elasticity3d", "supports": {"x0": "fixed"}, "traction": {"x1": ["0 Pa", "0 Pa", "-1 Pa"]}}},
+           "mesh": {"element_size": "1 mm"}, "results": {"mesh_check": True, "plots": False}}
+    result = solved(bar)
+    statement = entry(result)["statement"]
+    assert result.maximum_displacement > 0 and statement.startswith("the mesh was not checked: the second solve failed: physics.p: ")
+    assert "too ill-conditioned" in statement
+
+
 def _never(init):
     """A ``RepeatedSolve`` whose iteration is never accepted: it goes to its direct solve, or to the refusal in its place."""
     def start(self, operator, direct, **k):

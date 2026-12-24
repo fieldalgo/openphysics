@@ -709,16 +709,10 @@ def _mesh_check(doc, mesh, solved, kw, seconds, verbose):
         return None
     name, p, path, kind = _entry(doc)
     section = "shell" if kind == SHELL else "laminated_plate" if "layers" in kw else "isotropic_plate"
-    try:
-        check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
-                                         displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
-                                         linear_only="failure" in p, seconds=seconds,
-                                         say=(lambda text: print(text, flush=True)) if verbose else (lambda text: None))
-    except ValueError as exc:
-        if isinstance(exc, DocumentError):
-            raise
-        raise DocumentError(f"results.mesh_check: the second solve failed: {exc}", path="results.mesh_check",
-                            code="E-CONTRACT") from exc
+    check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
+                                     displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
+                                     linear_only="failure" in p, seconds=seconds,
+                                     say=(lambda text: print(text, flush=True)) if verbose else (lambda text: None))
     if check.large:
         from physmat.units import Diagnostic
         doc.diagnostics.append(Diagnostic(mechanics_mesh_check.CODE, "mesh.subdivision_count", check.statement()))

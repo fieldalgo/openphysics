@@ -59,13 +59,28 @@ def estimate(kind: str, triangles: int) -> tuple[float, float]:
     return seconds + ANY_SOLVE, megabytes
 
 
+#: A grid whose solve needs more than this is not advised.
+MOST_MEGABYTES = 32_000.0
+#: What a second solve can fail with; the document's own result, finished before it, is kept. SuperLU raises SystemError for some
+#: allocations that fail.
+FAILURES = (ValueError, MemoryError, RuntimeError, SystemError)
+
+
+def failure(exc) -> str:
+    """Why a second solve failed, in one line: the first sentence of the statement of a check that was not made."""
+    text = " ".join(str(exc).split())
+    if isinstance(exc, (MemoryError, SystemError)):
+        return "not enough memory" + (f" ({text})" if text else "")
+    return text or type(exc).__name__
+
+
 class Clock:
     """What further solves of a document would take on this machine: ``estimate`` times how much slower or faster than it the
     largest solve so far was. ``say(text)`` tells of a long one before it starts. ``refused``: the seconds of the first solve
-    that was not made because it would take more than ``LONGEST``."""
+    that was not made because it would take more than ``LONGEST``; ``failed``: why the first solve that failed did."""
 
     def __init__(self, kind, triangles, seconds, say):
-        self.kind, self.say, self.refused, self.spent = kind, say, None, 0.0
+        self.kind, self.say, self.refused, self.failed, self.spent = kind, say, None, None, 0.0
         self.known, self.pace = 0, 1.0
         self.allowed = max(SEARCH_SECONDS, SEARCH_SHARE * seconds)
         self.learn(triangles, seconds)
@@ -78,7 +93,7 @@ class Clock:
         return self.pace * estimate(self.kind, 2 * cells[0] * cells[1])[0]
 
     def solve(self, cells, solve):
-        """``solve(cells)``, or None when it would take too long."""
+        """``solve(cells)``, or None when it would take too long or fails."""
         expected = self.expected(cells)
         if expected > LONGEST:
             self.refused = expected if self.refused is None else self.refused
@@ -86,7 +101,12 @@ class Clock:
         if expected >= ANNOUNCED:
             self.say(f"mesh check: solving again on {cells[0]} x {cells[1]} cells, {_about(expected)}")
         start = time.perf_counter()
-        found = solve(cells)
+        try:
+            found = solve(cells)
+        except FAILURES as exc:
+            self.failed = failure(exc) if self.failed is None else self.failed
+            self.spent += time.perf_counter() - start
+            return None
         seconds = time.perf_counter() - start
         self.spent += seconds
         self.learn(2 * cells[0] * cells[1], seconds)
@@ -257,7 +277,7 @@ def _relative(coarse, fine):
 
 def decide(cells, own, at, twice=None, search=None) -> Finer | None:
     """The ``Finer`` of a grid of ``cells`` with the ``sizes`` ``own``. ``at(cells) -> sizes`` solves on another grid; ``twice``: the
-    sizes on twice the cells where they are known; None from ``at`` is a solve that would take too long. Up to ``MOST_TRIANGLES`` on twice the cells they are taken together, up
+    sizes on twice the cells where they are known; None from ``at`` is a solve that would take too long or failed. Up to ``MOST_TRIANGLES`` on twice the cells they are taken together, up
     to twice as large a grid one side after the other, whose changes add up; a larger grid is not decided on (None). ``search``: ``at`` for
     the grids beyond, on which nothing is decided."""
     nx, ny = cells
@@ -337,6 +357,7 @@ class MeshCheck:
     size_change: float = 0.0        # of the size of the stresses, over that of the finer grid
     finer: Finer | None = None
     refused: float | None = None    # the estimated seconds of a solve that was not made: twice the cells, or a finer grid
+    failed: str | None = None       # why a solve on twice the cells, or a finer grid, failed
 
     @property
     def judged(self) -> float:
@@ -379,6 +400,9 @@ class MeshCheck:
             return (f"the next grid, {nx} x {ny} cells, is above the limit of {self.triangle_limit} triangles: solve a part of "
                     "the structure, or use galerkin directly")
         seconds, megabytes = step["seconds"], step["megabytes"]
+        if megabytes > MOST_MEGABYTES:
+            return (f"the next grid, {nx} x {ny} cells, would take about {_memory(megabytes)} for its solve: solve a part of the "
+                    "structure, or give that part a finer grid of its own")
         return (f"next, try mesh.subdivision_count [{nx}, {ny}] (estimated {_seconds(seconds)} and {_memory(megabytes)} for its "
                 "solve, one thread)"
                 + ("" if step.get("tried", True) else ", an extrapolation: the search stopped before it solved a grid that is enough, so check again there"))
@@ -414,6 +438,8 @@ class MeshCheck:
         if self.refused is not None:
             text += (f" (twice the cells would decide, but take about {_seconds(self.refused)}, more than the "
                      f"{_seconds(LONGEST)} that this check spends on one solve)")
+        elif self.failed is not None:
+            text += f" (twice the cells would decide, but their solve failed: {self.failed.rstrip('.')})"
         text += f": the {own} grid is not shown to be right"
         if self.verdict == "too_coarse":
             return text + f", the grids are too coarse to judge; {self._stresses()}; refine and check again: {self.next_step()}"
@@ -467,14 +493,18 @@ def _memory(mb) -> str:
 
 @dataclass(frozen=True)
 class NotCompared:
-    """The entry of a document that asks for the check and whose second solve would take too long."""
+    """The entry of a document that asks for the check and whose second solve would take too long (``expected`` seconds) or
+    ``failed``, and why."""
     cells: tuple
     second: SecondGrid
-    expected: float
+    expected: float | None
+    failed: str | None = None
 
     large = True
 
     def statement(self) -> str:
+        if self.expected is None:
+            return f"the mesh was not checked: the solve on {self.second.cells[0]} x {self.second.cells[1]} cells failed: {self.failed}"
         advice = (": give an even mesh.subdivision_count, whose check solves half the cells, or solve that grid as a document of its own"
                   if not self.second.half else "")
         return (f"the mesh was not checked: solving on {self.second.cells[0]} x {self.second.cells[1]} cells would take about "
@@ -483,7 +513,7 @@ class NotCompared:
     def summary(self) -> dict:
         return {"checked": False, "cells": list(self.cells), "second_cells": list(self.second.cells),
                 "second_grid": "half" if self.second.half else "twice", "verdict": "not_compared",
-                "estimated_seconds": round(self.expected, 1), "statement": self.statement(), "note": self.statement()}
+                **({} if self.expected is None else {"estimated_seconds": round(self.expected, 1)}), "statement": self.statement(), "note": self.statement()}
 
 
 NOT_CHECKED = {"checked": False, "note": "the mesh of this curved shell was not checked; add \"mesh_check\": true to results "
@@ -510,7 +540,7 @@ def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kin
     clock = Clock(kind, 2 * nx * ny, seconds, say)
     found = clock.solve(grid.cells, lambda cells: solve(second_document(doc, cells)))
     if found is None:
-        return NotCompared((nx, ny), grid, clock.refused)
+        return NotCompared((nx, ny), grid, clock.refused, clock.failed)
     other_mesh, other = found
     pair = [(mesh, solved), (other_mesh, other)]
     (coarse_mesh, coarse), (fine_mesh, fine) = pair[::-1] if grid.half else pair
@@ -534,4 +564,4 @@ def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kin
         return sizes(*solve(second_document(doc, cells)), inputs)
     finer = decide((nx, ny), own, lambda cells: clock.solve(cells, measure), None if grid.half else second,
                    lambda cells: clock.search(cells, measure))
-    return replace(check, finer=finer, seconds=clock.spent, refused=clock.refused)
+    return replace(check, finer=finer, seconds=clock.spent, refused=clock.refused, failed=clock.failed)
