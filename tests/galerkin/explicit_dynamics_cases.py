@@ -240,8 +240,8 @@ def _rot(theta):
         np.array([[-c, s, 0], [-s, -c, 0], [0, 0, 0.0]])
 
 
-def manufactured(X, t):
-    """(u, v, a, F) of x = R(theta(t)) (X + A3 sin(w t) g(X)), theta = THETA3 sin(w t)."""
+def manufactured(X, t, displacement_only=False):
+    """(u, v, a, F) of x = R(theta(t)) (X + A3 sin(w t) g(X)), theta = THETA3 sin(w t), or u alone."""
     w = _omega3()
     s, cs = np.sin(w*t), np.cos(w*t)
     th, thd, thdd = THETA3*s, THETA3*w*cs, -THETA3*w*w*s
@@ -250,6 +250,8 @@ def manufactured(X, t):
     y = X + A3*s*g
     yd, ydd = A3*w*cs*g, -A3*w*w*s*g
     x = y @ R.T
+    if displacement_only:
+        return x - X
     v = (thd*(y @ R1.T)) + yd @ R.T
     a = thdd*(y @ R1.T) + thd*thd*(y @ R2.T) + 2*thd*(yd @ R1.T) + ydd @ R.T
     return x - X, v, a, _gradient(X, t)
@@ -258,13 +260,14 @@ def manufactured(X, t):
 def _gradient(X, t):
     """F of ``manufactured`` alone."""
     s = np.sin(_omega3()*t)
-    return np.einsum("ij,...jk->...ik", _rot(THETA3*s)[0], np.eye(3) + A3*s*_grad_g(X))
+    return np.matmul(_rot(THETA3*s)[0], np.eye(3) + A3*s*_grad_g(X))
 
 
 def neo_hookean_piola(F, mu, lam):
     """An independent Neo-Hookean P = mu (F - F^-T) + lam ln J F^-T (complex-step safe)."""
-    J = np.linalg.det(F)
-    Fit = np.swapaxes(np.linalg.inv(F), -1, -2)
+    cofactor = np.stack([np.cross(F[..., (i + 1) % 3, :], F[..., (i + 2) % 3, :]) for i in range(3)], axis=-2)
+    J = np.sum(F[..., 0, :]*cofactor[..., 0, :], axis=-1)
+    Fit = cofactor/J[..., None, None]
     return mu*(F - Fit) + (lam*np.log(J))[..., None, None]*Fit
 
 
@@ -295,11 +298,11 @@ def manufactured_run(n, time_step_ratio=None, end_periods=1.25, step=None, keep=
         if t not in cache:
             if len(cache) > 8:
                 cache.clear()
-            cache[t] = manufactured(X[boundary], t)[0]
+            cache[t] = manufactured(X[boundary], t, displacement_only=True).tolist()     # read one float at a time below
         return cache[t]
 
     def component(i, c):
-        return lambda t: values(t)[i, c]
+        return lambda t: values(t)[i][c]
 
     prescribed = {(int(k), c): component(i, c) for i, k in enumerate(boundary) for c in range(3)}
     body_force = lambda P, t: RHO3*manufactured(P, t)[2] - _div_piola(P, t)
