@@ -32,6 +32,9 @@ def documents() -> dict:
     docs = json.loads(DOCUMENTS.read_text(encoding="utf-8"))
     for name in ("m1", "m3"):
         docs[name]["geometry"]["machine"]["cell_diagonals"] = "one_direction"
+    for side in ("rotor", "stator"):           # m3's stored mesh has the radial divisions of the example until 2026-12-24
+        for layer in docs["m3"]["geometry"]["machine"][side]["layers"]:
+            layer["radial_divisions"] //= 4
     return docs
 
 
