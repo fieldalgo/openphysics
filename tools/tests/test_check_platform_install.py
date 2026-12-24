@@ -39,7 +39,7 @@ EXPECTED = [
         "/W/tests/test_meshloom_adversarial.py", "/W/tests/test_meshloom_fuzz.py",
         "/W/tests/test_meshloom_repair.py", "/W/tests/test_meshloom_regions.py",
         "/W/tests/test_meshloom_refine.py", "/W/tests/test_meshloom_generate3d.py",
-        "/W/tests/test_export_regions.py", "/W/tests/test_studio_mesh3d_process.py",
+        "/W/tests/test_export_regions.py", "/W/tests/test_core_cholesky.py", "/W/tests/test_studio_mesh3d_process.py",
         "/W/tests/test_studio_heat3d_process.py",
         "/W/tests/original_scalar.py::test_slab_te_matches_refsol_through_the_whole_chain", "@/W",
     ],
