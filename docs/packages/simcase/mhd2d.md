@@ -146,6 +146,8 @@ of the flow rate or pressure, the wall and electrode currents and the voltage; 2
 - **Registered, not met: at most 5 % of the documents 5 to 10 % off were to be silent; 3 of 14 were.** In all three only the largest sheet current of a thin
   wall was 5.2 to 5.9 % off, at Hartmann numbers of 3 to 5, and the flow rate, the voltage and the walls' loss were within 2.6 %. Compare the largest
   `wall_sheet_current_density` with a run on half the cells.
+- A closed box whose lid drives the flow was not among the registered shapes. An independent check found one, at Hartmann number 57 with a quarter of a cell
+  across the Hartmann layer, whose rms current is 6.4 % off without a word (`velocity_recovery_share` 0.011). `hartmann_layer_cells` in the summary shows such a mesh.
 - Every fifth warned document was run again with the printed entries: all 11 lost the warning and came within 0.4 %.
 - Not settled, and so not judged: 77 documents whose refined runs did not finish and 34 whose two refined runs differed by more than 3 %; the 34 were all
   told. 3D flow (`galerkin.mhd3d`) was not judged.
