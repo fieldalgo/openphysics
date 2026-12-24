@@ -31,7 +31,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     from . import _small_strain
     if any(d.code == CODE for d in doc.diagnostics):
         return
-    bodies = [b for b in linear_cell_stiffness(mesh, solved.stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
+    bodies = [b for b in linear_cell_stiffness(mesh, stress=solved.stress, plane=plane, youngs_modulus=inputs["youngs_modulus"],
                                                poisson_ratio=inputs["poisson_ratio"], displacement=solved.displacement)
               if b.deflection_ratio < (LEAST_RATIO if b.largest_poisson_ratio < NEARLY_INCOMPRESSIBLE else LEAST_RATIO_THERE) and b.stress > FREE_EXPANSION*scale]
     if not bodies:

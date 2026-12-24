@@ -2184,7 +2184,7 @@ def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False)
     from galerkin.plastic_locking import UNKNOWNS, estimate_plastic_locking
     keys = ("youngs_modulus", "poisson_ratio", "yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus",
             "prescribed_displacement")
-    found = estimate_plastic_locking(mesh, solid.displacement_history, solid.load_factor, applied_force=solid.applied_force,
+    found = estimate_plastic_locking(mesh, displacement=solid.displacement_history, load_factors=solid.load_factor, applied_force=solid.applied_force,
                                      finite_strain=finite_strain, **{key: inputs[key] for key in keys if key in inputs})
     if found.ratio is None:
         if not np.any(np.asarray(solid.equivalent_plastic_strain) > 0):

@@ -16,7 +16,7 @@ def cantilever(cells, nu=.3, plane="stress", length=10.0, load=(0.0, -1.0)):
     held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)}
     r = solve_elasticity(mesh, youngs_modulus=1.0, poisson_ratio=nu, plane=plane, prescribed_displacement=held,
                          traction={"right": load})
-    [body] = linear_cell_stiffness(mesh, r.stress, youngs_modulus=1.0, poisson_ratio=nu, plane=plane)
+    [body] = linear_cell_stiffness(mesh, stress=r.stress, youngs_modulus=1.0, poisson_ratio=nu, plane=plane)
     return np.abs(np.asarray(r.displacement)[:, 1]).max(), body
 
 
@@ -45,7 +45,7 @@ def test_a_prescribed_displacement_gives_too_large_a_reaction():
     second = solve_elasticity(mesh, youngs_modulus=1.0, poisson_ratio=.3, plane="stress", element_order=2,
                               prescribed_displacement={("left", 0): 0.0, ("left", 1): 0.0, ("right", 1): -1.0})
     pushed = [r.reaction_force_per_depth[np.asarray(r.displacement)[:, 1] < -1 + 1e-12][:, 1].sum() for r in (first, second)]
-    [body] = linear_cell_stiffness(mesh, first.stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
+    [body] = linear_cell_stiffness(mesh, stress=first.stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
     assert pushed[0]/pushed[1] == pytest.approx(1.22, abs=.01)
     assert body.deflection_ratio*pushed[0]/pushed[1] == pytest.approx(1.0, abs=.02)
 
@@ -63,7 +63,7 @@ def test_a_reentrant_corner_is_not_taken_for_stiff_cells(cells):
     mesh = Mesh(nodes, cell, {"end": end}, boundary_edges={"end": np.column_stack([end[:-1], end[1:]])})
     r = solve_elasticity(mesh, youngs_modulus=1.0, poisson_ratio=.3, plane="stress", traction={"end": (1.0, 0.0)},
                          prescribed_displacement={(int(k), c): 0.0 for k in top for c in (0, 1)})
-    [body] = linear_cell_stiffness(mesh, r.stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
+    [body] = linear_cell_stiffness(mesh, stress=r.stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
     assert body.deflection_ratio == pytest.approx({4: .87, 8: .96, 16: .99}[cells], abs=.01)
 
 
@@ -72,7 +72,7 @@ def test_a_stress_that_linear_cells_hold_gives_one_also_across_materials():
     right = (mesh.nodes[mesh.triangles].mean(axis=1)[:, 0] > 1).astype(int)
     mesh = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, boundary_edges=mesh.boundary_edges, regions=right, region_names=["a", "b"])
     stress = np.where(right[:, None], [2.0, 5.0, 0.0], [2.0, 1.0, 0.0])                      # sigma_yy jumps with the material
-    [body] = linear_cell_stiffness(mesh, stress, youngs_modulus={"a": 1.0, "b": 9.0}, poisson_ratio={"a": .3, "b": .2}, plane="stress")
+    [body] = linear_cell_stiffness(mesh, stress=stress, youngs_modulus={"a": 1.0, "b": 9.0}, poisson_ratio={"a": .3, "b": .2}, plane="stress")
     assert body.deflection_ratio == pytest.approx(1.0, abs=1e-12)
 
 
@@ -86,7 +86,7 @@ def test_every_body_is_judged_by_itself():
     held = {(int(k), c): 0.0 for t in ("low", "root") for k in np.unique(mesh.tagged_faces[t]) for c in range(3)}
     r = solve_elasticity_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.0, prescribed_displacement=held,
                             traction={"top": (0, 0, -100.0), "tip": (0, 0, -1e-6)})
-    bar, block = linear_cell_stiffness(mesh, r.stress, youngs_modulus=1.0, poisson_ratio=0.0)
+    bar, block = linear_cell_stiffness(mesh, stress=r.stress, youngs_modulus=1.0, poisson_ratio=0.0)
     assert np.array_equal(bar.cells, np.arange(len(a.tets), len(mesh.tets))) and bar.deflection_ratio < .7
     assert block.deflection_ratio == pytest.approx(1.0, abs=1e-9)
 
@@ -95,12 +95,12 @@ def test_refusals():
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
     stress = np.zeros((len(mesh.triangles), 3))
     with pytest.raises(ValueError, match="plane"):
-        linear_cell_stiffness(mesh, stress, youngs_modulus=1.0, poisson_ratio=.3)
+        linear_cell_stiffness(mesh, stress=stress, youngs_modulus=1.0, poisson_ratio=.3)
     with pytest.raises(ValueError, match="one value per cell"):
-        linear_cell_stiffness(mesh, stress[1:], youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
+        linear_cell_stiffness(mesh, stress=stress[1:], youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
     with pytest.raises(TypeError):
-        linear_cell_stiffness(mesh, stress, youngs_modulus="1 GPa", poisson_ratio=.3, plane="stress")
-    assert linear_cell_stiffness(mesh, stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")[0].deflection_ratio == 1.0
+        linear_cell_stiffness(mesh, stress=stress, youngs_modulus="1 GPa", poisson_ratio=.3, plane="stress")
+    assert linear_cell_stiffness(mesh, stress=stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")[0].deflection_ratio == 1.0
 
 
 def test_a_body_that_moves_without_strain_is_not_judged():
@@ -115,9 +115,9 @@ def test_a_body_that_moves_without_strain_is_not_judged():
     bent = {(int(k) + count, c): value for nodes, value in ((left, 0.0), (right, -.1)) for k in nodes for c in (0, 1) if c or not value}
     steel = {"youngs_modulus": 200e9, "poisson_ratio": .3, "plane": "stress"}
     r = solve_elasticity(both, prescribed_displacement={**moved, **bent}, **steel)
-    worst, still = linear_cell_stiffness(both, r.stress, **steel)
+    worst, still = linear_cell_stiffness(both, stress=r.stress, **steel)
     assert worst.cells.min() == len(one.triangles) and worst.deflection_ratio == pytest.approx(.51, abs=.02)
     assert still.deflection_ratio == 1 and still.stress > 0
     r = solve_elasticity(one, prescribed_displacement=moved, **steel)
-    assert linear_cell_stiffness(one, r.stress, **steel)[0].deflection_ratio < .9
-    assert linear_cell_stiffness(one, r.stress, displacement=r.displacement, **steel)[0].deflection_ratio == 1
+    assert linear_cell_stiffness(one, stress=r.stress, **steel)[0].deflection_ratio < .9
+    assert linear_cell_stiffness(one, stress=r.stress, displacement=r.displacement, **steel)[0].deflection_ratio == 1
