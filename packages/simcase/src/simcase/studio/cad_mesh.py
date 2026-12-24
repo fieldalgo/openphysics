@@ -266,6 +266,9 @@ LOCKED_THIN_TETRAHEDRA = 3.2
 #: the same on a flat face: a flat sheet one prism thick has 3 tetrahedra for its 2 surface triangles, 1.5 for each,
 #: of which LOCKED_TETRAHEDRA is counted with every locked triangle
 FLAT_LOCKED_THIN_TETRAHEDRA = 0.879
+#: and tetrahedra for each length of a wall's thickness along an edge at which two such walls meet at an angle: 0.2 to 2.4 on
+#: angles, tubes, open boxes and ribs of 0.1 to 1 mm. Without it an open box of 0.1 mm at 2 mm is counted 1.6 times too low
+THIN_CREASE_TETRAHEDRA = 1.0
 
 
 def _surface_samples(tri, spacing):
@@ -361,6 +364,23 @@ def _wall_thickness(points, n, reach, least):
     return thickness
 
 
+def _thin_creases(faces):
+    """The length over the thickness, summed over the edges at which two of the flat thin faces of ``faces`` (tuples of
+    triangles, inward normal, thickness) meet at more than about 8 degrees; the thickness is the two walls' mean."""
+    if len(faces) < 2:
+        return 0.0
+    ends = np.concatenate([tri[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2, 3) for tri, _, _ in faces])
+    face = np.repeat(np.arange(len(faces)), [3 * len(tri) for tri, _, _ in faces])
+    nodes = np.unique(ends.reshape(-1, 3), axis=0, return_inverse=True)[1].reshape(-1, 2)
+    order = np.lexsort((np.sort(nodes, axis=1)[:, 1], np.sort(nodes, axis=1)[:, 0]))
+    edge, face, ends = np.sort(nodes, axis=1)[order], face[order], ends[order]
+    met = np.flatnonzero((edge[1:] == edge[:-1]).all(axis=1) & (face[1:] != face[:-1]))
+    normal, thickness = np.array([n for _, n, _ in faces]), np.array([t for _, _, t in faces])
+    met = met[np.einsum("ij,ij->i", normal[face[met]], normal[face[met + 1]]) < 0.99]
+    length = np.linalg.norm(ends[met, 1] - ends[met, 0], axis=1)
+    return float(np.sum(length / ((thickness[face[met]] + thickness[face[met + 1]]) / 2)))
+
+
 def thin_wall_excess(plc, body, size):
     """The integral of (1 / (THIN_SIZE t)³ - 1 / size³) over the walls of ``body`` thinner than
     size / THIN_SIZE, t the local thickness (cad_document_v8.md section 7). The boundary is sampled
@@ -376,8 +396,9 @@ def thin_wall_excess(plc, body, size):
     A wall whose facets are locked (the worker samples the planar faces of a thin wall into locked
     triangles, cad_document_v9.md section 7) is not refined: its samples add nothing to the integral,
     and each locked triangle of a tag with thin samples counts LOCKED_THIN_TETRAHEDRA tetrahedra
-    instead, FLAT_LOCKED_THIN_TETRAHEDRA where the tag is flat (divided by TETRAHEDRA_PER_VOLUME, the
-    caller's factor). Returns (excess, thin samples)."""
+    instead, FLAT_LOCKED_THIN_TETRAHEDRA where the tag is flat; the edges at which such flat walls meet add
+    THIN_CREASE_TETRAHEDRA for each thickness of their length (cad_document_v16.md section 21.3). All are divided by
+    TETRAHEDRA_PER_VOLUME, the caller's factor. Returns (excess, thin samples)."""
     # the gap check of the same PLC has built it; taken, so that it is not held while the run solves
     tri, inward, names, owner_tag = plc.inward.pop(body, None) or _inward_surface(plc, body)
     if not len(tri):
@@ -394,11 +415,15 @@ def thin_wall_excess(plc, body, size):
     t = np.maximum(thickness[free], THIN_FLOOR * size)
     excess = float(np.sum(weights[free] * t / 2 * (1 / (THIN_SIZE * t) ** 3 - 1 / size ** 3)))
     locked_thin = {int(k) for k in np.unique(sample_tag[thin]) if locked_tag[k]}
-    count = 0.0
-    for k in locked_thin:
-        facing = inward[owner_tag == k]
+    count, walls = 0.0, []
+    for k in sorted(locked_thin):
+        own = owner_tag == k
+        facing = inward[own]
         flat = np.abs(facing @ facing[0]).min() > 1 - 1e-6
         count += (FLAT_LOCKED_THIN_TETRAHEDRA if flat else LOCKED_THIN_TETRAHEDRA) * len(facing)
+        if flat:
+            walls.append((tri[own], facing[0], max(float(np.median(thickness[thin & (sample_tag == k)])), THIN_FLOOR * size)))
+    count += THIN_CREASE_TETRAHEDRA * _thin_creases(walls)
     excess += count / TETRAHEDRA_PER_VOLUME
     return excess, int(thin.sum())
 
@@ -494,7 +519,7 @@ def _counts_key(prepared):
     reads = dict(mesh=_identity(prepared)[0], bodies=[[b["id"], b["measure"]] for b in solid["bodies"]],
                  contacts=solid.get("contacts", []),
                  numbers=[GAP_FRACTION, GAP_SAMPLES, THIN_SIZE, THIN_FLOOR, LOCKED_THIN_TETRAHEDRA,
-                          FLAT_LOCKED_THIN_TETRAHEDRA, SURFACE_GRADING_TETRAHEDRA, FACE_GRADING_TETRAHEDRA,
+                          FLAT_LOCKED_THIN_TETRAHEDRA, THIN_CREASE_TETRAHEDRA, SURFACE_GRADING_TETRAHEDRA, FACE_GRADING_TETRAHEDRA,
                           TETRAHEDRA_PER_VOLUME, TETRAHEDRA_PER_BODY_VOLUME, TETRAHEDRA_PER_SURFACE, LOCKED_TETRAHEDRA])
     return hashlib.sha256(json.dumps(reads, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
