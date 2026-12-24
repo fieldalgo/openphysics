@@ -22,7 +22,7 @@ gas = dict(dynamic_viscosity=1.814e-5, thermal_conductivity=0.02587, specific_he
 air = dict(mass_density=1.2043, speed_of_sound=343.2)
 pores = JohnsonChampouxAllard(porosity=0.97, airflow_resistivity=57e3, tortuosity=1.54, viscous_characteristic_length=24.6e-6,
                               thermal_characteristic_length=73.8e-6, **gas)
-foam = MovingFrame(absorber=pores, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
+foam = MovingFrame(absorber=pores, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3, mechanical_loss_factor=0.115)
 
 mesh = rectangle_mesh(60e-3, 6e-3, 24, 2)
 centre = mesh.nodes[mesh.triangles].mean(axis=1)
@@ -49,7 +49,7 @@ for name, material, mounting in (
 
 | 인자 | 뜻 |
 |---|---|
-| `MovingFrame(*, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: 기공의 `JohnsonChampouxAllard`(자체 `frame_mass_density` 없이). 이어서 마른 골격의 겉보기 밀도(kg/m³), E(Pa), ν(0–0.45), η(0–1, 탄성 계수는 E(1 − iη)). 기본값은 없습니다 |
+| `MovingFrame(*, absorber, frame_mass_density, frame_youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: 기공의 `JohnsonChampouxAllard`(자체 `frame_mass_density` 없이). 이어서 마른 골격의 겉보기 밀도(kg/m³), E(Pa), ν(0–0.45), η(0–1, 탄성 계수는 E(1 − iη)). 기본값은 없습니다 |
 | `bonded_walls`(태그) | 골격이 접착된 벽. 골격은 벽의 `outward_normal_velocity`를 따라가고 미끄러지지 않습니다 |
 | `sliding_walls`(태그) | 골격이 법선 방향으로만 벽을 따라갑니다. 축에 평행해야 합니다. 대칭선은 미끄러지는 벽입니다 |
 | `surface_mass_density` {메시 안 변의 태그: kg/m²} | 기체 쪽 면에 접착된, 공기가 통하지 않는 부드러운 시트: 필름, 포일, 얇고 무거운 층 |

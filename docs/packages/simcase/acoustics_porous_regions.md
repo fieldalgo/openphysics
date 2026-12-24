@@ -92,7 +92,7 @@ By default the frame of an absorber stands still, or drifts with the air where t
     "foam": {"porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54,
              "viscous_characteristic_length": "24.6 um", "thermal_characteristic_length": "73.8 um",
              "frame_mass_density": "46 kg/m^3", "poisson_ratio": 0.3, "mechanical_loss_factor": 0.115,
-             "youngs_modulus": {"value": "214 kPa", "accept": {"W-MAGNITUDE": "measured on the dry foam"}}}},
+             "frame_youngs_modulus": "214 kPa"}},
   "physics": {"sound": {
     "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air", "frame": "moving"}},
     "frame_mounting": {"right": "bonded", "bottom": "sliding", "top": "sliding"},
@@ -104,11 +104,11 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 
 | Key | Meaning |
 |---|---|
-| `porous_regions.<region>.frame` | `rigid`, `limp` or `moving`. Left out: limp with a `frame_mass_density`, else rigid. **`moving` is never taken from the material**: a `youngs_modulus` alone changes nothing and is reported (`I-UNUSED-PROPERTY`), so one material can serve all three |
+| `porous_regions.<region>.frame` | `rigid`, `limp` or `moving`. Left out: limp with a `frame_mass_density`, else rigid. **`moving` is never taken from the material**: a `frame_youngs_modulus` alone changes nothing and is reported (`I-UNUSED-PROPERTY`), so one material can serve all three |
 | `frame_mounting` {boundary: `bonded` or `sliding`} | how the moving frame sits on **every** wall it touches; one left out is refused by name. `bonded` is glued and follows the wall's `outward_normal_velocity`; `sliding` follows it along the normal only, as on a symmetry line. It stands beside the wall's own condition |
 | `bonded_sheets.<selection>.surface_mass_density` | an airtight limp sheet glued to the frame's face towards the gas. For a film that only rests there use [`acoustic_screens`](acoustic_screens.md) |
 
-- `moving` needs `frame_mass_density`, `youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. The usual range of `youngs_modulus` is that of solids, so a foam's value gives `W-MAGNITUDE`; accept it on the value, as above.
+- `moving` needs `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. Outside 1 kPa to 10 MPa `frame_youngs_modulus` gives `W-MAGNITUDE`. A `youngs_modulus` in a porous material is refused.
 - The results gain `frame_dissipation_per_depth`, a part of `porous_dissipation_per_depth`, and `frame_displacement` in the saved fields (nan where no frame moves).
 - Axisymmetric and 3D documents refuse `moving`, and a plate or a screen on a moving frame is refused.
 

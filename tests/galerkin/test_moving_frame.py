@@ -39,7 +39,7 @@ def rigid(m, air):
 
 
 def moving(m, air, **changes):
-    return MovingFrame(**{**dict(absorber=rigid(m, air), frame_mass_density=m.foam.frame, youngs_modulus=m.young, poisson_ratio=m.poisson,
+    return MovingFrame(**{**dict(absorber=rigid(m, air), frame_mass_density=m.foam.frame, frame_youngs_modulus=m.young, poisson_ratio=m.poisson,
                                  mechanical_loss_factor=m.loss), **changes})
 
 
@@ -145,7 +145,7 @@ BLOCK = dict(outward_normal_velocity={"left": -1.0}, specific_acoustic_impedance
 def test_v6_a_frame_without_stiffness_is_limp_and_one_without_motion_rigid(m, frequency):
     """On elements of 2 mm; on 4 mm the stiff foam at 1000 Hz is 1.1e-3 from the limp region, half of it on half the size."""
     air, open_ends = AIR.at(frequency=frequency), {k: v for k, v in BLOCK.items() if k != "bonded_walls"}
-    for changes, own in ((dict(youngs_modulus=1e-6 * m.young), JohnsonChampouxAllard(**m.foam.arguments(air))),
+    for changes, own in ((dict(frame_youngs_modulus=1e-6 * m.young), JohnsonChampouxAllard(**m.foam.arguments(air))),
                          (dict(frame_mass_density=1e6 * m.foam.frame), rigid(m, air))):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", PorousMaterialWarning)             # the shear wave of a frame without stiffness is short
@@ -201,7 +201,7 @@ def test_v9_nothing_new_without_a_moving_frame():
 
 @pytest.mark.parametrize("changes,match", [
     (dict(poisson_ratio=0.46), "0 to 0.45"), (dict(poisson_ratio=-0.1), "0 to 0.45"), (dict(mechanical_loss_factor=1.1), "0 to 1"),
-    (dict(mechanical_loss_factor=-0.1), "0 to 1"), (dict(youngs_modulus=0.0), "youngs_modulus"), (dict(frame_mass_density=-1.0), "frame_mass_density"),
+    (dict(mechanical_loss_factor=-0.1), "0 to 1"), (dict(frame_youngs_modulus=0.0), "frame_youngs_modulus"), (dict(frame_mass_density=-1.0), "frame_mass_density"),
     (dict(absorber=JohnsonChampouxAllard(**STIFF.foam.arguments(AIR))), "give the density to MovingFrame"), (dict(absorber=None), "JohnsonChampouxAllard")])
 def test_v10_materials_refused(changes, match):
     with pytest.raises(ValueError, match=match):
@@ -291,5 +291,5 @@ def test_the_density_of_the_solid_given_for_the_frames():
 
 
 def test_a_modulus_in_the_wrong_unit_is_named_with_the_mesh():
-    with pytest.warns(PorousMaterialWarning, match="check youngs_modulus, 214 Pa"):
-        solve(duct(), STIFF, AIR, moving(STIFF, AIR, youngs_modulus=214.0), outward_normal_velocity={"bottom": -1.0}, **SIDES)
+    with pytest.warns(PorousMaterialWarning, match="check frame_youngs_modulus, 214 Pa"):
+        solve(duct(), STIFF, AIR, moving(STIFF, AIR, frame_youngs_modulus=214.0), outward_normal_velocity={"bottom": -1.0}, **SIDES)
