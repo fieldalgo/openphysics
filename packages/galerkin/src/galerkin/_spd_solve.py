@@ -482,6 +482,15 @@ class RepeatedSolve:
         self.factorizations = self.iterations = self.iterated = 0
         self.last = {}
 
+    def negligible(self, b, load):
+        """Whether ``b`` need not be solved beside the ``load`` this instance has solved: iterated, not factored, and its
+        norm at most ``CG_RTOL`` times the load's, the residual that iteration was asked to leave in the load's own solve.
+        A factorization solves it at once, so there the answer is False."""
+        if self._factor is not None or self._failure is not None or not self.iterated:
+            return False
+        size = float(np.linalg.norm(load))
+        return bool(np.isfinite(size) and size > 0.0 and float(np.linalg.norm(b)) <= CG_RTOL * size)
+
     def solve(self, b):
         if self._factor is None and self._failure is None and self.iterations <= self.budget:
             self.last = {}
