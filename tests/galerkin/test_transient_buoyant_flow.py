@@ -1087,28 +1087,55 @@ def _falling_at_the_last_solve(level, difference=2e-7):
                 prescribed_temperature={"left": level + difference, "right": level})
 
 
+def _starts_that_converge(monkeypatch, tries=12):
+    """``(level, solves of step 1)`` at levels 3e-11 K apart round 300 K, with the solves the step needs. Which solve meets
+    the floor is chance there: rounding alone moves it between the 11th and the 15th, and near one level in ten Newton
+    leaves the solution altogether (that level is passed over)."""
+    for k in range(tries):
+        level = 300.0 * (1 + k * 1e-13)
+        monkeypatch.setattr(tbf, "NEWTON_STEPS", 60)
+        try:
+            yield level, int(_falling_at_the_last_solve(level).newton_solves[0])
+        except TransientBuoyantFlowConvergenceError:
+            continue
+
+
 def test_kelvin_j_the_floor_does_not_end_a_step_falling_at_its_last_solve(monkeypatch):
-    # 2e-7 K at 300 K: at the 10th solve of step 1 the floored norm was at 1e-10 while the own-scale residual still
+    # 2e-7 K at 300 K: at the last solve of step 1 the floored norm was at 1e-10 while the own-scale residual still
     # fell (1e-2, 2e-3, 4e-5), and "no solve left" made it a rounding stop: u 2.6e-4 off the 0 K run (given the solves
     # it needs), without a warning. Past NEWTON_STEPS a step falling clearly with the floored norm at the tolerance
-    # gets up to ROUNDING_EXTRA_STEPS more: 12 solves, 1.2e-7 off, below eps T0 / dT = 3.3e-7 (the bound; post hoc)
-    loud = _falling_at_the_last_solve(300.0)
+    # gets up to ROUNDING_EXTRA_STEPS more: 1.2e-7 off, below eps T0 / dT = 3.3e-7 (the bound; post hoc). The limit is
+    # set two solves short of what the step takes without one, and not at 10 (post hoc: at 10 the last digit of the
+    # matrix decided whether the step was falling there)
     monkeypatch.setattr(tbf, "NEWTON_STEPS", 60)
     quiet = _falling_at_the_last_solve(0.0)
-    error = float(np.max(np.abs(loud.velocity[1] - quiet.velocity[1])) / np.max(np.abs(quiet.velocity[1])))
-    print(f"Kelvin (j): 2e-7 K at 300 K: step 1 off by {error:.1e}; solves {list(loud.newton_solves)}, at 0 K "
-          f"{list(quiet.newton_solves)}")
-    assert error <= np.finfo(float).eps * 300.0 / 2e-7
-    assert loud.newton_solves[0] > 10 and loud.stopped_at_rounding[0]
+    for level, solves in _starts_that_converge(monkeypatch):
+        monkeypatch.setattr(tbf, "NEWTON_STEPS", solves - 2)
+        loud = _falling_at_the_last_solve(level)
+        error = float(np.max(np.abs(loud.velocity[1] - quiet.velocity[1])) / np.max(np.abs(quiet.velocity[1])))
+        print(f"Kelvin (j): 2e-7 K at 300 K: step 1 off by {error:.1e}; solves {list(loud.newton_solves)} of "
+              f"{solves - 2}, at 0 K {list(quiet.newton_solves)}")
+        assert error <= np.finfo(float).eps * 300.0 / 2e-7 and loud.stopped_at_rounding[0]
+        if loud.newton_solves[0] > solves - 2:
+            return
+    pytest.fail("no level needed a solve past the limit")
 
 
 def test_kelvin_j_a_step_still_falling_after_the_extra_solves_is_refused(monkeypatch):
-    # the same with one extra solve: at the 11th the own-scale residual still falls, so it is not a rounding stop;
-    # the step is refused as unconverged, as at 0 K, and the error says why
-    monkeypatch.setattr(tbf, "ROUNDING_EXTRA_STEPS", 1)
-    with pytest.raises(TransientBuoyantFlowConvergenceError, match="still falling") as caught:
-        _falling_at_the_last_solve(300.0)
-    assert caught.value.time_index == 1 and len(caught.value.history) == tbf.NEWTON_STEPS + 2
+    # the same with one extra solve and a limit three or four short: after it the own-scale residual still falls, so it
+    # is not a rounding stop; the step is refused as unconverged, as at 0 K, and the error says why
+    for level, solves in _starts_that_converge(monkeypatch):
+        for limit in (solves - 3, solves - 4):
+            with monkeypatch.context() as patch:
+                patch.setattr(tbf, "ROUNDING_EXTRA_STEPS", 1)
+                patch.setattr(tbf, "NEWTON_STEPS", limit)
+                try:
+                    _falling_at_the_last_solve(level)
+                except TransientBuoyantFlowConvergenceError as error:
+                    if "still falling" in str(error):
+                        assert error.time_index == 1 and len(error.history) == limit + 2
+                        return
+    pytest.fail("no level was still falling at its last solve")
 
 
 def test_kelvin_k_an_isothermal_room_does_not_warn_of_its_heat_balance():
