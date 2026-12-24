@@ -485,6 +485,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
     elsewhere = {
         "AbsorbingLayerWarning": "maxwell3d's absorbing layer: no document type",
         "AcousticDispersionWarning": "acoustics3d documents: W-ENGINE",
+        "AxialConductionWarning": "heating along a duct: no document type",
         "CellsAcrossWarning": "the kind gives it its own code, W-CELLS-ACROSS",
         "CircuitChatterWarning": "circuit_eddy_current: no document type",
         "CircuitStepWarning": "circuit_eddy_current: no document type",
@@ -501,6 +502,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
+        "HeatingSamplingWarning": "as AxialConductionWarning",
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",

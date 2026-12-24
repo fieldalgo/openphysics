@@ -1779,9 +1779,11 @@ MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number"
 # refsol.stokes, which this solver also takes.
 MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
 #: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
-DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",)}
+DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",), "inlet_temperature": ("K", "mK", "degC"),
+                   "bulk_temperature": ("K", "mK", "degC"), "wall_temperature": ("K", "mK", "degC")}
 DUCT_HEAT_OUTPUT_ONLY = {"axial_temperature_gradient": "K/m", "wall_temperature_rise": "K", "nusselt_number": "1",
-                         "wall_nusselt_number": "1"}
+                         "wall_nusselt_number": "1",
+                         "peclet_number": "1", "developed_length": "m"}
 MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd (api, result)
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
@@ -3128,7 +3130,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # unstable_from, highest_stable_load_factor, largest_strain and largest_facet_rotation (results): 889 and 1179 until then.
     for name in SHELL_PATH_MENUS:
         assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
-    assert len(units._ENTRIES) == 897 and len(names) == 1187
+    # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
+    assert len(units._ENTRIES) == 902 and len(names) == 1193
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
