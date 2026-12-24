@@ -769,7 +769,8 @@ such as `1.5-3`. A negatively oriented tetrahedron is reordered; other element t
 `C3D8R`, `CHEXA`, 10-node `CTETRA`, ...), `*INCLUDE`, `*PART`, `*INSTANCE` and Nastran `INCLUDE`
 are refused by name. Names must match `[A-Za-z][A-Za-z0-9_]{0,79}` and differ ignoring case.
 The files are meshes, not analysis decks: no materials, properties, loads or boundary conditions.
-MED and CGNS are not offered: meshio needs h5py for them. Exodus II is below.
+The readers warn when flat faces that may stand for a round surface cut off over 2 % of a region
+([round surfaces in a mesh file](../galerkin/mesh3d_format.md#round-surfaces-in-a-mesh-file)). MED and CGNS are not offered: meshio needs h5py for them. Exodus II is below.
 
 ### Exodus II meshes and reading VTU back
 

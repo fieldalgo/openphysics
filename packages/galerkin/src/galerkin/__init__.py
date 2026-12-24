@@ -26,6 +26,7 @@ from .quadratic_mesh3d import QuadraticMesh3D
 from .curved_mesh3d import CurvedMesh3D
 from .edge import EdgeSpace
 from .edge3d import EdgeSpace3D
+from .round_surfaces import RoundSurfaceWarning
 from .gmsh import read_msh, write_msh
 from .interop import from_mesher
 from .waveguide import (ModalPML, Bend, WaveguideModes, solve_waveguide_modes, mode_power, cross_power,
@@ -43,7 +44,7 @@ from .electrostatics import (ElementPermittivity, ElectrostaticsResult, Axisymme
 # em kernels in L3 commit 11), and neither is the submodule mode_coordinates, which
 # galerkin.waveguide binds: its name is a kernel's (D7).
 __all__ = ["Mesh", "rectangle_mesh", "annulus_mesh", "disk_mesh", "Mesh3D", "QuadraticMesh3D", "CurvedMesh3D", "box_mesh",
-           "EdgeSpace", "EdgeSpace3D", "read_msh", "write_msh", "from_mesher", "ModalPML", "Bend",
+           "EdgeSpace", "EdgeSpace3D", "read_msh", "write_msh", "RoundSurfaceWarning", "from_mesher", "ModalPML", "Bend",
            "WaveguideModes", "solve_waveguide_modes", "mode_power", "cross_power", "field_overlap",
            "mode_coupling_efficiency", "mode_confinement_factor", "mode_effective_area", "CavityResult",
            "solve_cavity", "solve_cavity_box", "CavityMaterialRegion", "MaterialCavityResult",
