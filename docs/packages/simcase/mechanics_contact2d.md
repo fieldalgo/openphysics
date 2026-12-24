@@ -197,7 +197,8 @@ patch of too few elements `W-CONTACT-COARSE` or `W-CONTACT-PRESSURE`. Give both 
 `W-CONTACT-COARSE` says that the force can be wrong too (under a rigid cylinder, up to 25 % at 1 element and 5 % at 2). From 3 to 6
 `W-CONTACT-PRESSURE` says that only the largest pressure depends on the mesh (up to 1.4 times the right one below 4). It also says so when the
 largest pressure stands more than 12 % above the average around its node, because the pressures of neighbouring nodes alternate, which
-happens on finer meshes too at a Poisson's ratio near 0.5. Accept it when only the force is used.
+happens on finer meshes too at a Poisson's ratio near 0.5. Fewer than 2 elements below the surface, to a depth of half the contact width,
+raise it as well, and less than 1 `W-CONTACT-COARSE` ([more](mechanics_contact3d.md#elements-across-the-contact)). Accept it when only the force is used.
 
 On the Hertz example, large sliding differs from small sliding by 4.1 × 10⁻³ of the displacement (a/R = 0.02); with
 the problem scaled down by 10 and 100 (R → R/σ, the depth × σ) the difference falls to 4.1 × 10⁻⁴ and 4.1 × 10⁻⁵,
