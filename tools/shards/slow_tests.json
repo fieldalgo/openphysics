@@ -532,7 +532,16 @@
   "tests/simcase/test_surface_crack_life.py::test_a_crack_off_the_middle_of_the_width": 511.6,
   "tests/simcase/test_surface_crack_life.py::test_a_deep_narrow_crack_against_the_path_of_the_equation": 1433.2
  },
- "listed_below_the_limit": {},
+ "listed_below_the_limit": {
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.5-mass]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.5-stiffness]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.9-mass]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[-0.9-stiffness]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[0.0-mass]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[0.0-stiffness]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[2.0-mass]": "eight cases of one convergence test, 208 s together",
+  "tests/galerkin/test_prestressed_harmonic3d.py::test_a_loaded_bar_converges[2.0-stiffness]": "eight cases of one convergence test, 208 s together"
+ },
  "slow_only_in_the_fast_tier": [
   "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio",
   "tests/galerkin/test_buckling3d_columns.py::test_the_finest_mesh_is_within_half_a_percent_of_engesser[lambda1-L/b=20 clamped-free]",
