@@ -23,9 +23,9 @@ from scipy.sparse import block_array, coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
-from ._mhd_duct_common import (ElementFields, duct_boundary, liquid_walls, surface_matrix, symmetry_potentials,
-                               wall_layers)
-from ._mhd_heat import DuctHeat, HeatOfFlow
+from ._mhd_duct_common import (ElementFields, duct_boundary, liquid_walls, sample_field, surface_matrix,
+                               symmetry_potentials, wall_layers)
+from ._mhd_heat import DuctHeat, HeatOfFlow, heat_rule, kept_field
 from ._mhd_layers import MhdLayerWarning, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, readonly_copy, refuse_live
@@ -366,6 +366,8 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
         return conductivity[:, None, None]*((velocity[space.cells]@_p2.basis(bary).T)[..., None]*motional
                                             - np.einsum("tqia,ti->tqa", gradients, potential[space.cells]))
 
+    given_field = tuple(kept_field(magnetic_flux_density, sample_field, places) for places in (
+        fields.points, np.einsum("qa,tad->tqd", heat_rule(mesh), p[t])))
     return MhdDuctResult(
         mesh, readonly_copy(space.edges), readonly_copy(velocity), readonly_copy(potential),
         readonly_copy(np.einsum("tqa,tq->ta", current, fields.weights)/area[:, None]), float(gradient), flow,
@@ -376,5 +378,6 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
         rms*float(extent)*np.sqrt(mean_conductivity/mean_viscosity),
         MappingProxyType(layers.hartmann), MappingProxyType(layers.side),
         _imbalance(space.cells, points, current_at),
-        DuctHeat(boundary, walls.liquid, walls.edges, tuple(walls.labels), walls.length, viscosity, conductivity,
-                 magnetic_flux_density))
+        DuctHeat(boundary, walls.liquid, walls.edges, tuple(walls.labels), walls.length,
+                 int(np.sum(boundary.no_slip & walls.liquid[boundary.owner])), readonly_copy(viscosity),
+                 readonly_copy(conductivity), given_field))

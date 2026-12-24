@@ -328,5 +328,7 @@ def solve_mhd_flow(mesh, *, mass_density, dynamic_viscosity, electrical_conducti
         MappingProxyType(sheets), wall_joule, float(supplied), imbalance,
         power_imbalance(flow, electric, u, p, trace, joule+wall_joule, supplied),
         MappingProxyType(layers.hartmann), MappingProxyType(layers.side), tuple(history), len(history),
-        PlaneHeat(problem.mu, electric.conductivity, None if isinstance(electric, SpanwiseField) else current,
-                  magnetic_flux_density, np.any(field != 0, axis=(0, 1)), electric.wall_heat(trace)))
+        PlaneHeat(readonly_copy(problem.mu), readonly_copy(electric.conductivity),
+                  *((None, readonly_copy(field if callable(magnetic_flux_density) else field[:1, :1]))
+                    if isinstance(electric, SpanwiseField) else (readonly_copy(current), None)),
+                  electric.wall_heat(trace)))
