@@ -176,7 +176,7 @@ hi]}, "reference_medium": "vacuum"}`도 받습니다.
 `physmat.names()`, `physmat.thermomechanical_names()`, `physmat.temperature_table_names()`와 정확히 맞춥니다(`E-LIBRARY-UNKNOWN`과 "did you mean": `physmat:sio2` →
 `physmat:SiO2`). 어떤 라이브러리 참조를 쓸 수 있는지는 종류마다 정합니다(도파 모드: 모두; 공진기:
 `physmat:vacuum`; 정상 열전도: `thermal_conductivity`가 상수인 라이브러리 재료, 그 300 K 핸드북 값 또는 열·기계
-레코드의 출처 있는 293.15 K 값([열 영역](thermal_regions2d.md)), 또는 [`temperature_table`](thermal_conductivity_table.md#physmat의-표)로 읽는 physmat 온도 표; 과도 열·전기·Joule·역학: 없음, `E-CONTRACT`). 출처가 온도를 밝히지 않은 라이브러리
+레코드의 출처 있는 293.15 K 값([열 영역](thermal_regions2d.md)), 또는 [`temperature_table`](thermal_conductivity_table.md#physmat의-표)로 읽는 physmat 온도 표; 과도 열·전기·Joule·고체 역학: 없음, `E-CONTRACT`; [전체 표](../../modeling/materials.md#라이브러리-재료를-문서에-넣기)). 출처가 온도를 밝히지 않은 라이브러리
 기록은 그 참조에서 `I-DATUM-ASSUMED`입니다.
 
 ## 기본값

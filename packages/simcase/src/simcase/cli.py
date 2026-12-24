@@ -175,7 +175,8 @@ def _derive(args) -> int:
 
 
 def _material(args) -> int:
-    from .effective_material import HomogenizedMaterialError, homogenized_material, write_with_material
+    from .effective_material import (HomogenizedMaterialError, document_problems, homogenized_material,
+                                     write_with_material)
     given = [args.into is not None, args.name is not None, args.out is not None]
     if any(given) and not all(given):
         print("error: --into, --name and --out go together", file=sys.stderr)
@@ -191,6 +192,8 @@ def _material(args) -> int:
         print(json.dumps(found.material, indent=2, ensure_ascii=False))
     else:
         print(f"wrote {out} with materials.{args.name}: {found.material['source']}")
+        for problem in document_problems(out):               # written all the same: the rest may be edited next
+            print(f"note: {out} does not run as it stands: {problem}", file=sys.stderr)
     return 0
 
 
