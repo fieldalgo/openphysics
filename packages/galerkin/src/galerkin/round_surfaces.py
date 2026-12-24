@@ -6,7 +6,7 @@ A mesh file holds flat faces and not the surface they were made from. Where face
 ``FEATURE``) and their nodes lie on a round surface, the body between the faces and the surface is missing: 10 % of a ball at 0.6
 of its radius per element. ``check_round_surfaces`` estimates it for every region from the normals at the nodes, and exactly where
 all nodes of a smooth part lie on one sphere, cylinder or cone. The file cannot say whether a polygon was meant, so the warning
-only says «if». It reads the mesh and changes nothing."""
+only says «if». It reads the mesh and changes nothing. Internal module, consistent units."""
 import math
 import warnings
 

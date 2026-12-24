@@ -276,6 +276,7 @@
       "galerkin.mode_coordinates",
       "galerkin.mode_overlap",
       "galerkin.pml",
+      "galerkin.round_surfaces",
       "galerkin.solver",
       "galerkin.transient_eddy_current3d"
     ],
