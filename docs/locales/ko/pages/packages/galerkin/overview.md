@@ -63,6 +63,7 @@
 | 2D 변포화 유동(Richards 방정식), 깊이 1 m당: P1 삼각형 위의 과도(후진 오일러, 혼합형)·정상 압력 수두, 영역별 van Genuchten–Mualem·Gardner 토양, 지정 수두, 유속, 자유 배수, 침출면, 질량 수지 | `galerkin.richards.solve_richards`, `solve_steady_richards` | [계약과 검증](richards.md) | — |
 | Reynolds 방정식의 얇은 막: 질량을 보존하는(JFO) 또는 Swift–Stieber 공동 조건의 액체 베어링, 정상과 과도; 미끄럼이 있는 기체 막; 조화 압착막(MEMS 판의 강성과 감쇠); 얇은 막 가정이 깨질 때의 경고 | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [계약과 검증](thin_film.md) | — |
 | 선접촉의 탄성유체윤활, 깊이 1 m당: 정한 하중에서 두 탄성 원통 사이의 막, 스파이크가 있는 압력, 출구, 마찰; Barus·Roelands 점성, Dowson–Higginson 밀도; 정상, 등온, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_line_contact` | [계약과 검증](elastohydrodynamic.md) | — |
+| 열을 함께 푸는 선접촉의 탄성유체윤활, 깊이 1 m당: 전단과 압축이 만드는 기름막과 두 벽의 온도, 점성·막·마찰에 주는 영향; 정상, 뉴턴 유체, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_thermal_line_contact` | [계약과 검증](thermal_elastohydrodynamic.md) | — |
 | 원형·타원 점접촉의 탄성유체윤활: 정한 힘에서 두 탄성체 사이의 막, 압력, 마찰; 같은 기름 법칙; 정상, 등온, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_point_contact` | [계약과 검증](elastohydrodynamic_point.md) | — |
 | 2D 준정적 다공 탄성(Biot), 평면 변형: Taylor–Hood P2/P1, 완전 결합 BE·BDF2 단계, 반력, 유효·전응력, 유체·힘 수지; Terzaghi, Mandel–Cryer, 비배수 극한 | `galerkin.poroelasticity.solve_poroelasticity` | [계약과 검증](poroelasticity.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체; 선택적 균일 외부장 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
@@ -564,6 +565,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 변포화 유동(Richards 방정식): 토양, 침출면, 질량 수지, 검증](richards.md).
 [얇은 막 유동: 공동이 있는 베어링, 미끄럼이 있는 기체 막, 압착막, 검증](thin_film.md).
 [탄성유체윤활: 선접촉, 검증](elastohydrodynamic.md),
+[열을 함께 푸는 선접촉, 검증](thermal_elastohydrodynamic.md),
 [점접촉, 검증](elastohydrodynamic_point.md).
 
 [2D 참여 매질의 열복사: P1, 구분종좌표, 전도 연성, 검증](participating_radiation.md).

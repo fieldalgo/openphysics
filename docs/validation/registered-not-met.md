@@ -2530,6 +2530,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat conduction on tetrahedral meshes: not established: "G3' injection Q2r8-14 not caught"
 
+### [thermal_elastohydrodynamic.md](../packages/galerkin/thermal_elastohydrodynamic.md)
+
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T4, `U`/1e-11 = 5, 13.466 and 20: 0.9516, 0.9108, 0.8810; Bound: 0.02; Result: **registered, not met**: 0.9716, 0.8827, 0.8030
+  - **Cause:** "No explanation was found"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T4, `U`/1e-11 = 5, 13.466 and 20"
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T5b, 2.5 m/s, `S` = 1.5: largest rise 23.74 K, friction 0.022; Bound: 10 %; Result: **registered, not met**: 38.7 K, 0.029
+  - **Cause:** "the paper disagrees with its own equations there"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T5b, 2.5 m/s, `S` = 1.5: largest rise 23.74 K, friction 0.022"
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T5c, 0.5 m/s, `S` = 1.5: largest rise 12.60 K; Bound: 10 %; Result: **registered, not met**: 21.2 K
+  - **Cause:** "the paper disagrees with its own equations there"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T5c, 0.5 m/s, `S` = 1.5: largest rise 12.60 K"
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T5d, across the film at the largest pressure, 2.5 m/s, `S` = 1.5: 364, 376.5, 373.5 K; Bound: 2 K; Result: **registered, not met**: 369.8, 391.4, 385.4 K
+  - **Cause:** "the paper disagrees with its own equations there"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T5d, across the film at the largest pressure"
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T5e, 2.5 m/s, `S` = 0.25: hottest layer 360 K; Bound: 1 K; Result: **registered, not met**: 361.5 K
+  - **Cause:** "1 K is tight between two calculations"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "hottest layer 360 K"
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T6, separate code, the contacts of G at `U`/1e-11 = 3 and above; Bound: 1 %; Result: **registered, not met**: 1.1 to 2.6 %
+  - **Cause:** "much of the heat is made far upstream"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T6, separate code, the contacts of G"
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T7, separate code, energy at the pressure spike, the contacts of G; Bound: 2 % of the largest term; Result: **registered, not met**: 3.8 to 37 %
+  - **Cause:** "the spike of a Barus oil is a few columns wide, and the check takes differences across it"
+  - **Next action:** "A finer grid at the spike is what this needs"
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "energy at the pressure spike, the contacts of G"
+
 ### [thermal_mechanical_workflow.md](../packages/galerkin/thermal_mechanical_workflow.md)
 
 - **Item** ([Validation](../packages/galerkin/thermal_mechanical_workflow.md#validation)): Check: b = 1.2 with ω = 0.5, 40 × 8; Criterion: gap error ≤ 5e-5; increment ratios against 1 − ω(1 + b) = −0.1 within 1e-6; Result: gap 2.06e-5, met; ratios 1.3e-6 and 6.4e-6: registered, not met
