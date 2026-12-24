@@ -16,6 +16,9 @@ LEAST_RATIO = 0.9
 FREE_EXPANSION = 1e-3
 #: from this Poisson ratio on, the estimate is too mild: the limit is stricter and the message names the incompressibility
 NEARLY_INCOMPRESSIBLE, LEAST_RATIO_THERE = 0.45, 0.95
+#: a bending or a weak section hidden in an evenly spread strain: reported when ``uneven_ratio`` is below the first number and the jumps hold more than
+#: the second of the whole energy. Bars pulled between held ends, which are right, stay below the second one
+LEAST_UNEVEN_RATIO, LEAST_JUMPS = 0.92, 0.005
 #: the engine's advice in ``LockingWarning``; a document reaches that mesh by its element_order
 _QUADRATIC = re.compile(r"Use a QuadraticMesh3D(?: \(solve_prestressed_modes_3d without a load takes one\))?")
 #: an orthotropic material this many times stiffer against its stiffest strain than against the next one is named like that
@@ -111,7 +114,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
 
     solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error,
     None when only a finer mesh does;
-    scale: a stress of which ``FREE_EXPANSION`` counts as none. Cells whose every node ``inputs["prescribed_displacement"]`` holds in
+    scale: a stress of which ``FREE_EXPANSION`` counts as none; when given, a hidden bending (``LEAST_UNEVEN_RATIO``) is not looked for. Cells whose every node ``inputs["prescribed_displacement"]`` holds in
     every direction are left out of the estimate; a body with more of its energy in them than the limit allows as an error is told."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
@@ -136,6 +139,15 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     left_out += (". A cell whose nodes are all held cannot follow the true deformation between them, and nothing in the solution shows "
                  "how wrong it is: reactions and stresses can come out far too large, deflections too small. Use a smaller element size "
                  f"there, at least 4 cells between the held faces; second-order {cells} alone do not cure it")
+    remedy = (f"Use {'' if instead is None else instead + ', or '}a smaller element size, at least 8 cells through a wall that bends")
+    hidden = [b for b in found if b.uneven_ratio < LEAST_UNEVEN_RATIO and 1 - b.deflection_ratio > LEAST_JUMPS] if scale == 0 else []
+    if not bodies and hidden:
+        short = 100*(1 - min(b.uneven_ratio for b in hidden))
+        said = (f"the stress jumps between neighbouring linear {cells} hold {short:.0f} % of the energy of the uneven part of the strain: a bending, or the "
+                f"stretching of a weak section, comes out too small by roughly that share, and with it the largest deflection. An even strain, "
+                f"which is right, holds most of the energy of the body. {remedy}")
+        _small_strain.add(doc, CODE, where, said + (f". That leaves out what cannot be judged: {left_out}" if unseen or idle else ""))
+        return
     if not bodies:
         if unseen or idle:
             _small_strain.add(doc, CODE, where, left_out)
@@ -148,7 +160,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
              "same proportion") if scale == 0 else (
              f"The elastic energy of the thermal stress is {short} off, and a bending can come out wrong in either direction")
     said = (f"the stress jumps between neighbouring linear {cells} are large{others}: they are too stiff for this load. {wrong}. "
-            f"Use {'' if instead is None else instead + ', or '}a smaller element size, at least 8 cells through a wall that bends")
+            f"{remedy}")
     if mild:
         said += (f". The material is nearly incompressible (poisson_ratio {worst.largest_poisson_ratio:g}), where linear "
                  f"{cells} stay too stiff on much finer meshes")

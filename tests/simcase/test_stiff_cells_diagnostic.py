@@ -42,13 +42,15 @@ def locking(data):
     return [d for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.code == "W-P1-LOCKING"]
 
 
-def test_a_thin_arm_on_a_thick_block_is_reported_and_the_block_alone_is_not():
+def test_a_thin_arm_on_a_thick_block_is_reported():
     """One cell through the arm: its tip deflects 0.31 of what ten-node tetrahedra give."""
     [found] = locking(solid(ARM, {"block.z0": "fixed"}, {"arm.x1": DOWN}, "4 mm"))
     assert found.path == "mesh.element_size" and "about 67 % too small" in found.message
     # two boxes: brick elements take them, and are what the message advises
     assert 'mesh.element_type "hexahedron"' in found.message and "incompressible" not in found.message
-    assert not locking(solid(ARM, {"block.z0": "fixed"}, {"block.z1": DOWN}, "4 mm"))
+    # the pressed block alone: next to no energy is missing, but the block's top and the arm on it move by up to 16 % too little
+    [found] = locking(solid(ARM, {"block.z0": "fixed"}, {"block.z1": DOWN}, "4 mm"))
+    assert "of the energy of the uneven part of the strain" in found.message
 
 
 def test_a_nearly_incompressible_block_is_reported_with_its_reason():
@@ -58,7 +60,8 @@ def test_a_nearly_incompressible_block_is_reported_with_its_reason():
     [found] = locking(data)
     assert "nearly incompressible (poisson_ratio 0.49)" in found.message
     data["materials"]["steel"]["poisson_ratio"] = 0.3
-    assert not locking(data)
+    [found] = locking(data)                               # 9 % off at its loaded face, told by the uneven part of the strain and not as incompressible
+    assert "nearly incompressible" not in found.message and "uneven part of the strain" in found.message
 
 
 def test_the_limit_is_stricter_near_incompressibility():
@@ -67,7 +70,8 @@ def test_the_limit_is_stricter_near_incompressibility():
                             materials={"steel": {"youngs_modulus": "10 MPa", "poisson_ratio": nu}})
     [found] = locking(cube(0.49))
     assert "come out at least " in found.message
-    assert not locking(cube(0.3))
+    [found] = locking(cube(0.3))                          # its bulge at the rough base is 11 % too small, its height 1 %
+    assert "come out at least " not in found.message and "of the energy of the uneven part of the strain" in found.message
 
 
 @pytest.mark.parametrize("change, warned", [
@@ -178,7 +182,9 @@ def test_a_pad_between_two_held_faces_with_no_node_inside_is_reported():
         assert "its linear tetrahedra show no stress" in found.message and "at least 4 cells between the held faces" in found.message
     data["mesh"]["element_size"] = "1.7 mm"
     assert not any("every node held" in d.message for d in locking(data))
-    assert not locking(solid(PAD, {"pad.z0": "fixed"}, {"pad.z1": ["0 MPa", "0 MPa", "-1 MPa"]}, "12 mm"))      # one face held
+    # one face held: the estimate judges it; its edges bulge by 24 % too little
+    [found] = locking(solid(PAD, {"pad.z0": "fixed"}, {"pad.z1": ["0 MPa", "0 MPa", "-1 MPa"]}, "12 mm"))
+    assert "of the energy of the uneven part of the strain" in found.message and "held faces" not in found.message
 
 
 def test_a_heated_pad_between_two_held_faces():
@@ -211,6 +217,18 @@ TURNED = {"steel": {"axis_1": [0.8, 0.6, 0], "axis_2": [-0.6, 0.8, 0]}}
 
 def orthotropic(size, nu23=0.4, load=DOWN, **physics):
     return solid({"bar": (0, 60, 0, 10, 0, 10)}, {"bar.x0": "fixed"}, {"bar.x1": load}, size, materials={"steel": ply(nu23)}, **physics)
+
+
+def test_a_bending_hidden_in_a_pull_is_reported():
+    """The pull holds the energy, and the bending under it is too small: by 27 % in the bar and 45 % in the plane strip, against second-order cells."""
+    bar = lambda *load: solid({"bar": (0, 60, 0, 10, 0, 10)}, {"bar.x0": "fixed"}, {"bar.x1": list(load)}, "5 mm")      # noqa: E731
+    for data, true in ((bar("20 MPa", "0 MPa", "1 MPa"), 27), (plate([20, 2], traction=("60 MPa", "1 MPa")), 45)):
+        [found] = locking(data)
+        assert "of the energy of the uneven part of the strain" in found.message and "smaller element size" in found.message
+        assert 0.7*true < float(found.message.split("hold ")[1].split(" %")[0]) < 1.4*true
+    # A pull alone is right, and so is a finer mesh.
+    assert not locking(bar("20 MPa", "0 MPa", "0 MPa")) and not locking(plate([20, 2], traction=("60 MPa", "0 MPa")))
+    assert not locking(plate([200, 20], traction=("60 MPa", "1 MPa")))
 
 
 def test_a_bent_orthotropic_bar_is_reported():

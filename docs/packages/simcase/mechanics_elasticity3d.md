@@ -53,6 +53,7 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
+This run warns, and it should: with elements this large the largest displacement error is 13 %.
 Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 10 % or more
 ([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
