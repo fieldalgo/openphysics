@@ -485,6 +485,33 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
     return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm))
 
 
+#: the sizes one request of ``estimate_sizes`` compares: Studio's size button asks two
+SIZES_PER_REQUEST = (2, 4)
+
+
+def estimate_sizes(doc, study=None, h_list=None, curve_tolerance_mm=None):
+    """``POST /api/model3d/cad/estimate-sizes``: ``estimate`` at each size of ``h_list`` (2 to 4 sizes in mm),
+    ``{ok, sizes: [{h_mm, ...the estimate or its refusal}]}`` in the list's order. The worker replays the document
+    once for every size (``cad_replay.replay`` with ``h_list``), which fills its import cache, so each estimate
+    after it reads the document again from that cache instead of replaying it: two sizes of NIST FTC-11 take
+    about 6 s together, against about 11 s asked one at a time. A list of another length or holding anything but
+    a positive number is refused with ``CAD_SCHEMA`` at ``/h_list``; a refusal of the whole replay (the worker
+    busy, missing or stopped) stands for every size."""
+    low, high = SIZES_PER_REQUEST
+    if not (isinstance(h_list, list) and low <= len(h_list) <= high
+            and all(isinstance(h, (int, float)) and not isinstance(h, bool) and math.isfinite(h) and h > 0
+                    for h in h_list)):
+        return dict(ok=False, code="CAD_SCHEMA", path="/h_list",
+                    refused=f"h_list is {low} to {high} positive sizes in mm.")
+    if isinstance(doc, dict):
+        warmed = cad_replay.replay(doc, for_mesh=True, h_list=list(h_list), curve_tolerance_mm=curve_tolerance_mm)
+        whole = {(r.get("code"), r.get("refused")) for r in warmed if not r.get("ok")}
+        if len(whole) == 1 and all(not r.get("ok") for r in warmed) and next(iter(whole))[0] in (
+                "CAD_WORKER", "CAD_CANCELLED", "CAD_BUSY"):
+            return warmed[0]
+    return dict(ok=True, sizes=[dict(h_mm=h, **estimate(doc, study, h, curve_tolerance_mm)) for h in h_list])
+
+
 def time_warning(out, values=None):
     """The time warning of an estimate (cad_document_v14.md section 9, "Time warning"), or None: ``{key
     "time_over_limit", params {time_s, limit_s}}`` when the typical time is over the study time limit, a run's

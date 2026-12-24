@@ -129,6 +129,7 @@
   "tests/simcase/test_split_regions.py",
   "tests/simcase/test_studio_cad_assembly.py",
   "tests/simcase/test_studio_cad_cancel.py",
+  "tests/simcase/test_studio_cad_estimate_sizes.py",
   "tests/simcase/test_studio_cad_heat_v7.py",
   "tests/simcase/test_studio_cad_limits_v7.py",
   "tests/simcase/test_studio_cad_mesh_v6.py",

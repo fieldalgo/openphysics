@@ -256,6 +256,51 @@ export function timeOverLimitText({time_s,limit_s,iterations,points},{transient=
  * order (firstOrderDocument): `first` is that answer or refusal, its figures are added to the words
  * (firstOrderText), and `offerFirstOrder` is true when the second-order run is refused for a limit
  * (CAD_MESH_LIMIT) and the first-order one is not. Every figure is the route's; none is worked out here. */
+export const CAD_ESTIMATE_SIZES='/api/model3d/cad/estimate-sizes';
+/** The share of the smaller size's tetrahedra under which the larger size counts as fewer: within it the curved
+ * surfaces, not the size, set the mesh (the coordinator's decision of 2026-12-23: the button never suggests a size
+ * from the estimate's direction alone). */
+export const SIZE_GAIN=0.9;
+const mm=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:3});
+/**
+ * The verdict of an estimate at two sizes, [{h_mm, answer?, refusal?}] with the smaller size first: {key, en, ko,
+ * h_mm?}. 'fewer' (the larger size's tetrahedra under SIZE_GAIN of the smaller's: h_mm is the larger size, which the
+ * page may offer), 'curved' (within it, or more), 'refused' (a size refused, so nothing is compared), or null.
+ */
+export function sizesVerdict(list){
+ if(!Array.isArray(list)||list.length<2)return null;
+ const [a,b]=list;
+ if(a.refusal||b.refusal){const r=b.refusal?b:a;return {key:'refused',en:`At ${mm(r.h_mm)} mm the run is refused, so the sizes are not compared.`,ko:`${mm(r.h_mm)} mm에서는 실행이 거부되므로 크기를 비교하지 않습니다.`};}
+ const t1=a.answer?.tetrahedra,t2=b.answer?.tetrahedra;
+ if(!Number.isFinite(t1)||!Number.isFinite(t2)||t1<=0)return null;
+ if(t2>=SIZE_GAIN*t1)return {key:'curved',en:`The curved surfaces set the mesh here; a larger size changes little (about ${n(t2)} tetrahedra at ${mm(b.h_mm)} mm against ${n(t1)} at ${mm(a.h_mm)} mm).`,
+  ko:`여기서는 휘어진 면이 메시를 정하므로 크기를 키워도 거의 줄지 않습니다(${mm(b.h_mm)} mm에서 사면체 약 ${nk(t2)}개, ${mm(a.h_mm)} mm에서 ${nk(t1)}개).`};
+ const fewer=Math.round(100*(1-t2/t1));
+ return {key:'fewer',h_mm:b.h_mm,en:`At ${mm(b.h_mm)} mm the run would have about ${n(t2)} tetrahedra, ${fewer} % fewer than the ${n(t1)} at ${mm(a.h_mm)} mm.`,
+  ko:`${mm(b.h_mm)} mm에서는 사면체가 약 ${nk(t2)}개로, ${mm(a.h_mm)} mm의 ${nk(t1)}개보다 ${fewer} % 적습니다.`};
+}
+/** One size's line, {en, ko}: its tetrahedra and time, or its refusal in words. */
+export function sizeLine(entry,doc=null){
+ if(entry.refusal){const w=cadRefusal(entry.refusal,doc)??{en:entry.refusal.code,ko:entry.refusal.code};return {en:`${mm(entry.h_mm)} mm: ${w.en}`,ko:`${mm(entry.h_mm)} mm: ${w.ko}`};}
+ const a=entry.answer;
+ return {en:`${mm(entry.h_mm)} mm: about ${n(a.tetrahedra)} tetrahedra and ${n(a.time_s)} s.`,ko:`${mm(entry.h_mm)} mm: 사면체 약 ${nk(a.tetrahedra)}개, ${nk(a.time_s)}초.`};
+}
+/**
+ * The estimate at `sizes` (two, the smaller first) in one request: {sizes: [{h_mm, answer?, refusal?}], verdict} or
+ * {refusal} when the whole request is refused (the worker busy, missing or stopped, or Stop).
+ */
+export async function estimateCadSizes({post,doc,study=null,settings,sizes}){
+ const {h_mm:_,...rest}=settings??{};
+ try{
+  const a=await post(CAD_ESTIMATE_SIZES,{doc,...(study?{study:study.id??study}:{}),...rest,h_list:sizes});
+  if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
+  const list=(a?.sizes??[]).map(x=>x.ok?{h_mm:x.h_mm,answer:x}:{h_mm:x.h_mm,refusal:{code:x.code,params:x.params??{},path:x.path??null}});
+  return {sizes:list,verdict:sizesVerdict(list)};
+ }catch(e){
+  const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
+  return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};
+ }
+}
 export async function estimateCadRun({post,doc,study=null,settings}){
  const st=study&&typeof study==='object'?study:(doc?.studies??[]).find(x=>x.id===study);
  const main=await estimateOnce({post,doc,study,settings,st});
