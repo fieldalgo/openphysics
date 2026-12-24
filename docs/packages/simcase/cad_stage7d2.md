@@ -233,8 +233,9 @@ nothing kept. Keeping entries on disk would need the binaries' identity in the k
 Beside the meshes the server keeps what the two checks before meshing found for the last 64 meshing inputs: that
 no two bodies nearly touch, the expected tetrahedra and their volume term. They are found under the mesh key's
 content and what else the two checks read: each body's exact measures, the contacts, and the checks' own
-constants. Only these answers are kept. A gap is looked for again and an estimate over the element limit is made
-again each time, and the element and memory limits are compared with the counts in every run. The checks are no
+constants. Only these answers are kept, a count over the element limit like one within it, so that the same request
+is refused at once with the same numbers. A gap is looked for again each time, and the element and memory limits are
+compared with the counts in every run. The checks are no
 stage: `measured.reuse` does not list them, and a run with `"reuse": false` takes a kept answer too, as it takes
 the worker's kept meshing input ([version 16 section 10](cad_document_v16.md)).
 

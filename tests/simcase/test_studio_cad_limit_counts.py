@@ -196,3 +196,39 @@ def test_the_count_route_counts_again_when_the_kept_counts_are_gone(native, monk
     monkeypatch.setattr(cad_mesh, "_counted", lambda key: {})          # pushed out by other requests between the reads
     again = cad_mesh.count(copy.deepcopy(doc), 2.0)
     assert again == kept
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_count_over_the_limit_is_kept_as_one_within_it(native, monkeypatch, stopped):
+    """The same request answers from the kept counts, with the refusal of the first time, also where the count stopped
+    part way, and so do the larger sizes the count route tries for one that fits."""
+    doc = dict(D.CASES["box_in_box"](), version=7, materials=[], bodies=[], interfaces=[], files=[])
+    expected = {h: cad_mesh.count(copy.deepcopy(doc), h)["estimate"] for h in (2.0, 2.5, 3.0)}
+    cad_mesh._counts.clear()
+    limit = math.floor(expected[3.0] / 2)
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", limit)
+    if stopped:
+        monkeypatch.setattr(cad_mesh, "COUNT_STOP", limit)
+    real, calls = cad_mesh.count_tetrahedra, []
+    monkeypatch.setattr(cad_mesh, "count_tetrahedra", lambda *a: calls.append(1) or real(*a))
+    first = {h: (cad_mesh.count(copy.deepcopy(doc), h), cad_mesh.limits_before_meshing(prepared_of("box_in_box", h)))
+             for h in expected}
+    counted = len(calls)
+    assert counted > 3                                                  # the three sizes and those the search tried
+    again = {h: (cad_mesh.count(copy.deepcopy(doc), h), cad_mesh.limits_before_meshing(prepared_of("box_in_box", h)))
+             for h in expected}
+    assert len(calls) == counted and again == first
+    for h, (count, (estimate, refusal)) in first.items():
+        assert estimate is None and refusal["params"]["reason"] == "elements" and count["whole"] is not stopped
+        assert count["estimate"] == refusal["params"]["estimate"] > limit
+        assert stopped or count["estimate"] == expected[h]
+
+
+def test_a_count_that_stopped_does_not_answer_for_one_that_goes_further(native, monkeypatch):
+    whole, _ = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))
+    cad_mesh._counts.clear()
+    with monkeypatch.context() as low:
+        low.setattr(cad_mesh, "COUNT_STOP", math.floor(whole / 10))
+        low.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(whole / 10))
+        assert cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))[1]["params"]["whole"] is False
+    assert cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0)) == (whole, None)
