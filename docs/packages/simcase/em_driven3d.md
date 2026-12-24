@@ -18,6 +18,9 @@ transmission-line closed form at its 5 mm elements, and within 2.4e-4 at 2.5 mm.
 python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/slab
 ```
 
+[`examples/simcase/em_driven3d_inductive_window.json`](../../../examples/simcase/em_driven3d_inductive_window.json) has a
+metal window, 2 mm thick and open over the middle 10 mm, in the same guide at 11.25 GHz: see [Metal inside the guide](#metal-inside-the-guide).
+
 ## Document
 
 ```json
@@ -39,8 +42,9 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 | `element_order` | `1` (Whitney edges, the default) or `2` (second-order Nédélec). |
 | `accept` | `{code: reason}`: acknowledges the run's `W-PORT-NEAR`, `W-WAVELENGTH-MESH` or `W-ABSORBING-GUIDE` ([an absorbing face at the end of a guide](../galerkin/wave_cells.md#an-absorbing-face-at-the-end-of-a-guide)), so that `run --strict` passes it. Optional. |
 | `materials.*.relative_permittivity` | A number or `{re, im}` with Im ≥ 0 (loss). |
+| `mesh.conductor_edge_size` | The element size at the sharp edges of the metal inside the guide. Optional: 1/8 of the element size there. |
 
-Every other outer face is a perfect electric conductor. The solver takes μr = 1, so
+Every other outer face is a perfect electric conductor, and so is a feature with `"material": null`. The solver takes μr = 1, so
 `relative_permeability` is refused by name.
 
 ## Refusals
@@ -50,7 +54,7 @@ Before meshing (`E-CONTRACT` unless noted): no port (`E-KEY-MISSING`); a name th
 listed twice, or both as a port and as an absorbing face; an
 `element_order` other than 1 or 2 (`E-VALUE-FORM`); a gain material (`E-GAIN`); a
 `relative_permeability`; a study other than a single point; a geometry that is not one `3d` component
-meshed by `mesh.element_size`; `mesh.minimum_angle` or `mesh.grading` (`E-KEY-UNKNOWN`); cylinders or spheres.
+meshed by `mesh.element_size`; `mesh.conductor_edge_size` without metal inside the guide; metal with a sloped side; footprint layers; `mesh.minimum_angle` or `mesh.grading` (`E-KEY-UNKNOWN`); cylinders or spheres.
 
 After meshing, before any factorization (`E-CONTRACT`, naming the port): a port that is not a planar
 rectangle perpendicular to an axis; a square port; a port or absorbing face touching a non-vacuum region;
@@ -58,6 +62,47 @@ a frequency outside the single-mode band of a port, with both cutoffs in Hz. The
 own checks; the kind replaces the solver's face tags by the document's boundary names. Two names that share a mesh face are refused before them, at the second name's path. Before those, a
 mesh with more free unknowns than the limit of its element order is refused (`E-MESH-COUNT` on
 `mesh.element_size`, see Limits); the count comes from the mesh alone, before any assembly.
+
+## Metal inside the guide
+
+A box, a slab layer or a rect extrude with `"material": null` is a perfect conductor: a post, an iris, a step or a window.
+It is not meshed, and the tangential electric field is zero on its faces.
+
+```json
+"features": [{"name": "left_iris", "type": "box", "xmin": 0, "xmax": 5, "ymin": 0, "ymax": 10, "zmin": 20, "zmax": 22, "material": null}]
+```
+
+**The mesh is made small at the sharp edges without being asked.** At an edge that points into the field the electric field is
+unbounded, and even elements converge slowly there at either order. The run finds these edges from the exact geometry, makes
+the elements there 1/8 of the element size beside the edge, and lets them grow by the distance from it. It says so with
+`I-MESH-CONDUCTOR-EDGES`, in the log and in the summary (`mesh.conductor_edges`: the number of sharp edges and the size in m).
+`mesh.conductor_edge_size` sets another size; the element size or more turns the grading off. An edge flush with a wall, or
+between two bodies that touch along it, is a right angle of field and is not graded. The rim of a port in a part of a flat metal wall is.
+
+**Use `element_order` 2.** Order 1 beside a sharp edge warns with `W-EDGE-ORDER`.
+
+The cases below were registered before they were solved. They are a 20 × 10 mm guide with ports 20 mm from the obstacle, `element_size`
+4 mm; the first five are compared with mode matching (160 modes, no finite elements), and the error is the largest of |ΔS| over all entries.
+
+| Obstacle, frequency over the TE10 cutoff | Default, order 2 | Free unknowns | Not graded, order 2 | Default, order 1 |
+|---|---|---|---|---|
+| window open from 5 to 15 mm in x, 2 mm thick, 1.5 (seen before the rule was chosen) | 0.0077 | 16,648 | 0.036 | 0.066 |
+| iris on one side, open from 0 to 12 mm in x, 1 mm thick, 1.3 | 0.0051 | 11,248 | 0.013 | 0.044 |
+| centred post, 4 mm wide in x, 3 mm thick, 1.7 | 0.0070 | 17,104 | 0.030 | 0.037 |
+| step from the floor, open from 4 to 10 mm in y, 5 mm thick, 1.4 | 0.0029 | 17,816 | 0.019 | 0.091 |
+| thin window, open from 2 to 6 mm in y, 0.5 mm thick, 1.6 | 0.0082 | 36,100 | 0.015 | 0.14 |
+| post on the floor, 4 × 3 mm, 6 mm high, 1.5; against its own mesh with 0.125 mm at the edges (73,000 unknowns) | 0.0025 | 21,038 | 0.059 | 0.086 |
+
+- The bound was 0.015. With half the size at the edges the iris came to 0.0013 and the step to 0.0013. At `element_size` 6 mm they gave 0.0075 and 0.0024.
+- The grading was to gain a factor of 2.5 or more. It did in four of the first five cases and gained 1.8 in the thin window, whose elements are small already
+  because the metal is.
+- **Bodies with corners were checked against a finer mesh only** (the last row). The others run straight from wall to wall.
+- Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2. It is not the
+  metal: an empty guide on 4 mm elements loses 8e-5, and 4e-6 on 2 mm. The part of the wave that the elements do not resolve reaches the port as higher modes and is absorbed.
+
+Sides must lie along the axes. A mesh over a limit is refused, never coarsened: the message gives the size at the edges, the
+count with and without the grading, and what to change. Not here yet: metal with finite conductivity, cylinders, spheres and sloped sides,
+and a grading to the edges of dielectrics.
 
 ## Is the mesh fine enough?
 
@@ -149,7 +194,7 @@ order and the port order.
 
 ## Limits
 
-- Boxes and slab layers only; no cylinders, spheres or void features.
+- Boxes, slab layers and extrudes only; no cylinders or spheres. Metal is perfectly conducting, with sides along the axes.
 - One frequency per document; no sweep runner.
 - A mesh with more free unknowns than 27,000 (element_order 1) or 83,000 (element_order 2) is refused after
   meshing and before the solve (`E-MESH-COUNT`): 0.8 × the count at a measured 4 GiB peak on one thread.
