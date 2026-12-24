@@ -1202,6 +1202,18 @@ record depends on it; refusals are not kept, and an entry whose checksum fails i
 ([stage 7d2 section 6](cad_stage7d2.md)) makes its mesh and its solves again, and reads the cache as any
 request does. A server without a cache (`OPENPHYSICS_CAD_CACHE` empty) replays every time.
 
+**The model in the cache.** What a `--plc` replay makes before it samples the faces does not depend on the size: the bodies,
+their exact measures and face tables, the contacts, and each face's point that the sampling starts from. It is kept in
+the same cache under the same budget and limit of size, and the next `--plc` request on the same geometry at another
+`--h-mm`, `--curve-tolerance-mm` or size of a `mesh_size` condition samples it. The key is that of the meshing input
+without these sizes. The bodies are kept in the kernel's native form, exact to the bit, with the face areas already
+measured; a model that does not read back the same, or with a face the kernel has not proved, is not kept. As above, the
+worker reads and checks the whole document and writes the fixed temperatures into the reply, a condition on a face the
+model does not have goes to the replay, a damaged entry is made again, and the reply is the same to the byte. What is
+refused before the sampling keeps no model. A sampling that is refused does, so that another size is asked at once;
+one refused for time (`during` `"sampling"`) can then end in time when it is asked again. An entry took
+0.03 to 2.7 MB on each of 42 public parts (37 MB together), and 3.5 and 6.1 MB on two of them inside a block.
+
 **Changed in this extension: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
