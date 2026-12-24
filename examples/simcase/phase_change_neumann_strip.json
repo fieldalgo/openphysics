@@ -33,7 +33,12 @@
             }
           }
         },
-        "volumetric_latent_heat": "10 J/m^3",
+        "volumetric_latent_heat": {
+          "value": "10 J/m^3",
+          "accept": {
+            "W-MAGNITUDE": "nondimensional benchmark values"
+          }
+        },
         "melting_temperature": "273.15 K"
       }
     }
