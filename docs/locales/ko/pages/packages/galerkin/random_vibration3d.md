@@ -57,7 +57,7 @@ print(response.rms_displacement[tip, 2].mean(), response.effective_mass / respon
 
 RMS는 $\sqrt{\int S_y\,df}$를 $f$에 대한 사다리꼴 공식으로 계산한다.
 
-- 기본 격자는 첫 꺾임점에서 마지막 꺾임점까지의 기하 격자이다. 감쇠가 가장 작은 모드의 $2\zeta f$ 폭 안에 `points_per_half_power_bandwidth`개(기본 8개) 점이 들어가며, 꺾임점도 포함한다. 여기서 $\zeta$는 0.1까지만 센다. 감쇠가 큰 응답도 촘촘히 적분하기 위해서이며, 모드 하나의 RMS는 $\zeta=50$까지 닫힌 식과 1e−4 안에서 같다.
+- 기본 격자는 첫 꺾임점에서 마지막 꺾임점까지의 기하 격자이다. 감쇠가 가장 작은 모드의 $2\zeta f$ 폭 안에 `points_per_half_power_bandwidth`개(기본 8개) 점이 들어가며, 꺾임점도 포함한다. 밀도가 한 점에서 다음 점까지 $e^{0.2}$배 넘게 바뀔 꺾임점 사이(좁고 높은 봉우리)에는 점을 더 둔다. 여기서 $\zeta$는 0.1까지만 센다. 감쇠가 큰 응답도 촘촘히 적분하기 위해서이며, 모드 하나의 RMS는 $\zeta=50$까지 닫힌 식과 1e−4 안에서 같다.
 - `points_per_half_power_bandwidth=None`이면 꺾임점이 그대로 격자가 된다. 직접 만든 격자는 이 방법으로 각 점의 PSD와 함께 준다.
 - 200만 점이 넘게 필요한 격자는 거부한다.
 
