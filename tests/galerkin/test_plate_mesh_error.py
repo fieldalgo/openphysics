@@ -8,7 +8,7 @@ import pytest
 
 from galerkin import rectangle_mesh
 from galerkin.kernels import plate_mesh_error, plate_output_error
-from galerkin.laminated_plate import OrthotropicPly, solve_laminated_plate
+from galerkin.laminated_plate import IsotropicPly, OrthotropicPly, solve_laminated_plate
 from galerkin.mindlin_plate import solve_mindlin_plate
 from galerkin.plate_shell_buckling import solve_plate_buckling
 from galerkin.plate_shell_modes import solve_plate_modes
@@ -123,3 +123,32 @@ def test_what_values_at_vertices_and_centroids_lose():
     assert -0.06 < moments < -0.01
     peak, moments = plate_output_error(_mesh(1.0, 1.0, 32, 32), runs[32], kw)
     assert abs(peak) < 1e-6 and -0.003 < moments < 0.0
+
+
+def test_a_temperature_of_a_symmetric_laminate_leaves_the_estimate_alone():
+    # the plate of the review: its deflection does not depend on the temperature, its strain energy does by far
+    plies = [OrthotropicPly(thickness=0.0025, youngs_modulus=(140e9, 9e9), poisson_ratio=0.3,
+                            shear_modulus=(5e9, 5e9, 3e9), linear_expansion_coefficient=(1e-7, 3e-5),
+                            rotation=math.radians(t)) for t in (0, 90, 90, 0)]
+    mesh = rectangle_mesh(1.0, 1.0, 16, 16)
+    given = dict(layers=plies, supports={s: "clamped" for s in ("left", "right", "bottom", "top")},
+                 membrane_supports={"left": "fixed"}, gauge_pressure=1e3)
+    cold = {**given, "temperature_change": -100.0}
+    one, two = solve_laminated_plate(mesh, **given), solve_laminated_plate(mesh, **cold)
+    assert two.strain_energy > 500.0 * one.strain_energy
+    assert plate_mesh_error(mesh, two, cold) == pytest.approx(plate_mesh_error(mesh, one, given), rel=1e-6)
+    assert plate_mesh_error(mesh, one, given).sum() > 0.03
+
+
+def test_a_plate_bent_by_a_temperature_gradient_alone_is_judged():
+    plies = [IsotropicPly(thickness=0.005, youngs_modulus=70e9, poisson_ratio=0.3, linear_expansion_coefficient=2e-5)] * 2
+    held = {"supports": {s: "simply_supported" for s in ("left", "right", "bottom", "top")},
+            "membrane_supports": {"left": "fixed"}}
+    off = []
+    for n in (4, 32):
+        mesh, given = rectangle_mesh(1.0, 1.0, n, n), dict(layers=plies, temperature_gradient=100.0, **held)
+        off.append(abs(plate_mesh_error(mesh, solve_laminated_plate(mesh, **given), given).sum()))
+    assert off[1] < off[0] / 16.0 and off[0] > 0.005
+    clamped = {**held, "supports": {s: "clamped" for s in held["supports"]}}
+    mesh, given = rectangle_mesh(1.0, 1.0, 4, 4), dict(layers=plies, temperature_gradient=100.0, **clamped)
+    assert not np.any(plate_mesh_error(mesh, solve_laminated_plate(mesh, **given), given))                # it stays flat

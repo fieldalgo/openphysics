@@ -162,7 +162,13 @@ Results do not change, `--strict` stops at the warning and `accept` lets it thro
   plate, its peak beside the thin layer of a free edge, was left 3.3 % off. A thicker plate with free edges deserves a second look with a finer mesh.
 - **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule
   missed 1 of 66 static plates with mixed supports and 1 of 50 frequency documents, warned about 2 of 22 good plates and advised too little for
-  2 of 85. The rule was changed after seeing this; the numbers above are the changed rule's on new plates, where the advised count still fell short once.
+  2 of 85. The rule was changed after seeing this, and once more after new plates (1 of 55 missed, 3 of 72 counts short); the numbers above are the
+  last rule's on further new plates, where the advised count still fell short once. 54 plates whose reference had not settled were left out.
+- **What a review found:** one frequency or load factor may be off by the difference of two parts that cancel. An unsymmetric [30/−30/90] plate on 4 × 14 cells
+  had a load factor 10.7 % too high without a word, and one on 4 × 18 cells was said to be off by up to 21 % when it was off by 0.7 %.
+- **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a
+  temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised
+  count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
 - **Shells are not checked.** On a flat shell the estimate works as on a plate, but on a curved one the error comes from the flat
   facets and from edge layers, which it does not see: of 40 curved shells that were more than 5 % off it missed 27. A coarse mesh on a
   curved shell can be far off without a word; solve it again with twice the `subdivision_count` and compare.

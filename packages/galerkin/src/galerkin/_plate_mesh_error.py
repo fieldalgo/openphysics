@@ -24,6 +24,7 @@ from .laminated_plate import laminate_section
 from .shell import ShellGeometry
 
 _EDGES = ((1, 2), (2, 0), (0, 1))
+_TEMPERATURES = "temperature_change", "temperature_gradient"
 
 
 def _section(inputs):
@@ -134,6 +135,23 @@ def _parts(geo, beta, moments):
     return level.sum(), change.sum(), left_out
 
 
+def _bending_work(geo, w, beta, load, inputs, section, deflection):
+    """The work of the bending equation of a plate with temperatures: of the loads on the deflection and of the thermal
+    moments on the curvature. The strain energy holds the in-plane strains of the temperature too, which may be thousands
+    of times as large and say nothing of the bending. Without a temperature the two are the same."""
+    operator = bending_operator(geo.p2_gradients(np.eye(3)))
+    curvature = np.einsum("tqai,ti->tqa", operator, np.concatenate([beta[..., 0], beta[..., 1]], axis=1)).mean(1)
+    done = float((load * w.mean(1) * geo.area).sum())
+    for vertex, force in dict(inputs.get("force") or {}).items():
+        done += float(force) * float(deflection[vertex])
+    done -= float((curvature @ section[3]) @ geo.area)
+    bending = float((np.einsum("ta,ab,tb->t", curvature, section[0], curvature) * geo.area).sum())
+    unloaded = float(section[3] @ np.linalg.solve(section[0], section[3])) * float(geo.area.sum())
+    if bending <= 1e-14 * unloaded:              # held flat: what is left is round-off
+        return 0.0
+    return done if done > 0.1 * bending else bending
+
+
 def mesh_error(mesh, result, inputs):
     """(values, 4): the parts of the relative error of a static solve's load work (one row) or of each squared
     frequency or load factor, positive when the value is too high. ``result`` and ``inputs`` are those of a plate or
@@ -154,7 +172,8 @@ def mesh_error(mesh, result, inputs):
         level, change, left_out = _parts(geo, beta, moments)
         load = -float(inputs.get("gauge_pressure", 0.0)) + (
             geo.frame[:, 2] @ np.asarray(inputs["traction"], dtype=float) if "traction" in inputs else 0.0)
-        work = 2.0 * float(result.strain_energy)
+        work = 2.0 * float(result.strain_energy) if not any(inputs.get(k) for k in _TEMPERATURES) else \
+            _bending_work(geo, w, beta, load, inputs, section, np.asarray(displacement))
         if not work > 0.0:
             return np.zeros((1, 4))
         return np.array([[-level / work, -change / work, -float((load * left_out.sum(1) * geo.area).sum()) / 3.0 / work,
