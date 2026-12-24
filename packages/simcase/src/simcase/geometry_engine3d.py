@@ -1694,6 +1694,48 @@ def _is_selection(expr) -> bool:
 CYLINDER_RINGS = ("staggered", "aligned")
 
 
+#: a tetrahedron with less than this part of the cube of its longest edge has no volume but rounding (the next smallest of
+#: 200 sampled components had 1e-4)
+FLAT_RATIO = 1e-12
+
+
+def without_flat(comp, raw: dict, h) -> dict:
+    """``meshloom.generate3d``'s answer without the tetrahedra whose four nodes lie in one plane; the same object when there are none.
+
+    meshloom moves only nodes inside a body to repair a sliver, so one whose nodes all lie on surfaces can stay, as between two
+    equal cylinders. A solver refuses it, or solves with a stiffness of 1e14 beside it. It goes as in Studio's CAD meshes
+    (``studio.cad_flat``): its neighbours are joined anew, a node may be added, no face changes. ``h``: the element size in m, or one per region."""
+    import numpy as np
+    nodes, cells = np.asarray(raw["nodes"], dtype=np.float64), np.asarray(raw["tetrahedra"], dtype=np.int64)
+
+    def flat_cells():
+        a, b, c = (nodes[cells[:, k]] - nodes[cells[:, 0]] for k in (1, 2, 3))
+        six = (a[:, 0]*(b[:, 1]*c[:, 2] - b[:, 2]*c[:, 1]) - a[:, 1]*(b[:, 0]*c[:, 2] - b[:, 2]*c[:, 0])
+               + a[:, 2]*(b[:, 0]*c[:, 1] - b[:, 1]*c[:, 0]))
+        longest = np.max([np.einsum("ij,ij->i", e, e) for e in (a, b, c, b - a, c - a, c - b)], axis=0)
+        return ~(six/6 >= FLAT_RATIO*longest**1.5)
+    flat = flat_cells()
+    if not flat.any():
+        return raw
+    from .studio import cad_flat
+
+    def is_flat(points, _region):
+        longest = max(sum((p - q)**2 for p, q in zip(points[i], points[j])) for i in range(4) for j in range(i))
+        return not cad_flat.volume6(*points)/6 >= FLAT_RATIO*longest**1.5
+    count, where = int(flat.sum()), nodes[cells[flat][0]].mean(axis=0)
+    facets = [f for faces in raw["facet_faces"] for f in np.asarray(faces, dtype=np.int64).reshape(-1, 3).tolist()]
+    found = cad_flat.remove(nodes.tolist(), cells.tolist(), np.asarray(raw["regions"]).tolist(), facets, is_flat)
+    if found is not None:
+        added = len(found[0]) - len(nodes)
+        nodes, cells = np.asarray(found[0], dtype=np.float64), np.asarray(found[1], dtype=np.int64)
+        if not flat_cells().any():
+            return dict(raw, nodes=nodes, tetrahedra=cells, regions=np.asarray(found[2], dtype=np.int64),
+                        node_source=np.concatenate([np.asarray(raw["node_source"], dtype=np.int64), np.full(added, -1)]))
+    raise Mesh3DError(f"component {comp.name!r}: the mesh has {count} tetrahedra without volume that could not be removed, one near "
+                      f"({', '.join(f'{v:.4g}' for v in where)}) m; no solver can use them. Another mesh.element_size, such as "
+                      f"{0.8*(min(h.values()) if isinstance(h, dict) else h):.3g} m, usually avoids them", path="mesh.element_size")
+
+
 def sliver_warnings(raw: dict, opts_or_rings) -> list:
     """``W-MESH-SLIVERS`` when cylinder sides were sampled with aligned rings and meshloom left tetrahedra
     whose smallest dihedral angle is below its 15 degree sliver bound (its ``slivers_left``). With the default
@@ -2283,6 +2325,7 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
         raise Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:
         raise _meshloom_error(cx, comp, ho, points, exc) from exc
+    raw = without_flat(comp, raw, ho.h)
     names = list(raw["region_names"])
     regions = np.asarray(raw["regions"], dtype=np.int64)
     tets = np.asarray(raw["tetrahedra"], dtype=np.int64)
