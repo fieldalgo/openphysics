@@ -126,8 +126,8 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
 - `time` (S,) s; `displacement`와 `velocity` (S, N, 3), m와 m/s; `reaction_force` (S, N, 3) N;
 - `kinetic_energy`, `strain_energy`, `external_work`(하중과 반력, 시간에 사다리꼴), `dissipated_energy`,
   `energy_balance_error = K + W - W_ext + D - (K + W)(t_0)`, 모두 (S,) J;
-- `linear_momentum` (S, 3) kg m/s, 원점에 대한 `angular_momentum` (S, 3) kg m^2/s, 가한 힘과 반력의 `impulse`
-  (S, 3) N s;
+- `linear_momentum` (S, 3) kg m/s, 원점에 대한 `angular_momentum` (S, 3) kg m^2/s, 가한 힘, 반력, 접촉력의 `impulse`
+  (S, 3) N s(감쇠력은 빠지므로 감쇠가 없을 때만 `linear_momentum`의 변화와 같습니다);
 - `stable_time_step`과 `time_step` (S,) s; `step_count`와 `rollback_count`;
 - `interpolated` (S,) bool: 출력이 두 단계 사이에 올 때 True.
 
