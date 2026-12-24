@@ -67,6 +67,18 @@ The limit is 360,000 displacement unknowns. Above 140,000 the system is solved b
 
 Otherwise `available` is false and `reason` says why. The authors' range is wider: it includes a > c and a/c ≤ 0.2, which are not built in.
 
+**Warnings.** Each of these is a diagnostic of the document, in the log and in the summary. `simcase run --strict` stops at it with exit code 3, and a reason under
+`accept` in the physics entry acknowledges it.
+
+| Code | What it says |
+|---|---|
+| `W-CRACK-FACES-OVERLAP` | K_I is below −1 % of the front's largest \|K\| somewhere: the faces pass through each other, and the values do not describe a closed crack |
+| `W-CRACK-TUBES` | K differs by more than 0.5 % between the integration tubes, or the only tube could not be compared |
+| `W-CRACK-END` | the front ends on a face that is loaded or held unevenly there: no K at that end |
+| `W-CRACK-GROWTH-SCALE`, `W-CRACK-LENGTHS` | of a [fatigue life](crack_life.md): values that look like another unit; too few crack lengths |
+
+That the largest K leaves out an end at a free surface is a line of the log only: it is so for every surface crack.
+
 ## Validation
 
 Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_mechanics_crack3d.py`; ν = 0.3, h is `element_size`, Linux, Python 3.12.
