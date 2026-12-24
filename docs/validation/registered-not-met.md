@@ -3013,6 +3013,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "curve A alone fits within its own noise (own probability 0.0145, above the 0.01 of `MISFIT_PROBABILITY`)"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the rules of M19 and M20"
+- **Item** ([Residuals correlated in row order](../packages/simcase/fit.md#residuals-correlated-in-row-order-1)): Gate: K59; Check: an injected fault: a parameter's column kept in the null's projection while it sits at its bound; Threshold: caught by C1b; Measured (SkylakeX and Haswell alike): **registered, not met**: C1b's bound configuration moves p by less than the Monte Carlo tolerance, so the fault is not caught
+  - **Cause:** "in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "caught by C1b"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
