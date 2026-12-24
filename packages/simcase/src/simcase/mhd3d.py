@@ -31,6 +31,10 @@ SIDE_NAMES = tuple(sum(grids.SIDES, ()))
 END_FIELD, FACTORIZATION, MEMORY = "W-MHD-END-FIELD", "W-MHD-FACTORIZATION", "W-MHD-MEMORY"
 #: of |upstream - downstream|, the distance of the field at an end from its limit that raises W-MHD-END-FIELD
 END_FIELD_LIMIT = 0.01
+SHORT = "W-MHD-SHORT-DUCT"
+#: W-MHD-SHORT-DUCT: the 3D part of the pressure drop beyond the planes is above both of these shares, of the part
+#: between them and of the total; the length to add brings each end to AIM of the part between them
+SHORT_SHARE, SHORT_FLOOR, SHORT_AIM = 0.05, 0.005, 0.02
 #: a document's solve may take this much memory
 MEMORY_LIMIT = 12.0
 ELECTRIC = ("wall_sheet_conductance", "prescribed_electric_potential")
@@ -418,7 +422,9 @@ def run(doc, verbose=True):
             - grids.mean_pressure(made.mesh, solved.pressure, made.duct.flow, last))
     result = Mhd3DRunResult(doc, made, solved, unknowns, drop, made.section.gradient_between(first, last),
                             {"mesh": meshed-start, "solve": time.perf_counter()-meshed}, [])
+    result.beyond = result.beyond_the_planes()
     result.caution()
+    result.flag_short_duct()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -445,6 +451,7 @@ class Mhd3DRunResult:
     developed_pressure_drop: float
     timings: dict
     log: list
+    beyond: tuple = ()                # (Pa, decay length in m) at the lower and the upper end
 
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
@@ -480,6 +487,54 @@ class Mhd3DRunResult:
     @property
     def flow_rate(self) -> float:
         return float(common.entry(self.doc)[1]["volumetric_flow_rate"])
+
+    @property
+    def three_dimensional_pressure_drop(self) -> float:
+        """The part of ``pressure_drop`` above that of the developed flow, between the same two planes."""
+        return self.pressure_drop-self.developed_pressure_drop
+
+    def beyond_the_planes(self) -> tuple:
+        """((Pa, m), (Pa, m)) at the lower and the upper end: about how much of the 3D part of the pressure drop lies
+        beyond the inner plane, and the length over which it decays."""
+        duct, k = self.case.duct, self.solver_arguments
+        lengths = grids.decay_lengths(duct, k["dynamic_viscosity"], k["electrical_conductivity"], k["mass_density"],
+                                      self.flow_rate, self.numbers()["mean_axial_velocity"])
+        excess = grids.excess_gradients(duct, self.mesh, self.solved.pressure, self.case.section)
+        return tuple((abs(g)*length, length) for g, length in zip(excess, lengths, strict=True))
+
+    @property
+    def pressure_drop_beyond(self) -> float:
+        return float(sum(pressure for pressure, _length in self.beyond))
+
+    def flag_short_duct(self):
+        """``W-MHD-SHORT-DUCT``, with the length to add at each end: where the pressure gradient at an inner plane shows
+        a tail of the 3D part, or where an end lies nearer to the magnet's end than its transition length and the larger
+        half width, which the gradient behind the magnet does not show. Not in a uniform field: there the flow is the
+        developed one all along, and what is left of a 3D part is the error of a coarse grid."""
+        if not isinstance(self.case.duct.field, grids.MagnetEnd):
+            return
+        part, total = abs(self.three_dimensional_pressure_drop), abs(self.pressure_drop)
+        missing, duct = self.pressure_drop_beyond, self.case.duct
+        end, width = duct.field, max(duct.half(a) for a in duct.across)
+        room = end.center-duct.low[duct.flow], duct.high[duct.flow]-end.center
+        near = [bool(r < (end.transition+width)*(1-1e-9)) for r in room]
+        tail = missing > SHORT_SHARE*part and missing > SHORT_FLOOR*total
+        if not tail and not any(near):
+            return
+        aim = SHORT_AIM*part or SHORT_AIM*SHORT_FLOOR/SHORT_SHARE*total
+        more = []
+        for side, r, (pressure, length) in zip(grids.SIDES[duct.flow], room, self.beyond, strict=True):
+            add = max(length*np.log(pressure/aim) if pressure > aim else 0.0, end.transition+2*width-r)
+            if add > 0:
+                more.append(f"{add:.2g} m at {side}")
+        share = f", {100*missing/part:.0f} % of what is reported," if part else ""
+        why = [f"at its ends the flow is not yet the developed one, and about {missing:.3g} Pa of the 3D part of the "
+               f"pressure drop{share} lies beyond the planes"]*tail
+        why += ["its end cuts off the currents that return "+" and ".join(
+            where for where, close in zip(("before", "behind"), near, strict=True) if close)
+            + " the change of the field, which makes the 3D part of the pressure drop too small"]*any(near)
+        _note(self.doc, SHORT, f"geometry.components.{self.doc.component.name}.domain",
+              f"the duct is too short: {'; and '.join(why)}. Lengthen the duct by about {' and '.join(more)}")
 
     def caution(self):
         """``W-MHD-TURBULENT``, as ``flow.mhd_duct2d`` gives it."""
@@ -532,7 +587,9 @@ class Mhd3DRunResult:
             lines.append(f"Reynolds number {n['reynolds_number']:.6g}, "
                          f"interaction number {n['interaction_number']:.6g}")
         lines += [(f"pressure drop from {axis} = {first:.6g} to {last:.6g} m: {self.pressure_drop:.8g} Pa, of it fully "
-                   f"developed {developed:.8g} Pa and by currents along the duct {self.pressure_drop-developed:.6g} Pa"),
+                   f"developed {developed:.8g} Pa and the 3D part between these planes "
+                   f"{self.three_dimensional_pressure_drop:.6g} Pa; of the 3D part about "
+                   f"{self.pressure_drop_beyond:.2g} Pa more lies beyond them"),
                   (f"modelled part: viscous {s.viscous_dissipation:.6g} W, Joule {s.joule_power:.6g} W, walls "
                    f"{s.wall_joule_power:.6g} W, from the electrodes {s.inward_electric_power:.6g} W; the full duct is "
                    f"{full} times this; relative imbalance {s.power_imbalance:.2g}"),
@@ -580,7 +637,8 @@ class Mhd3DRunResult:
                "pressure_drop": {"from": vo(first, "length"), "to": vo(last, "length"),
                                  "total": vo(self.pressure_drop, "pressure"),
                                  "developed": vo(self.developed_pressure_drop, "pressure"),
-                                 "three_dimensional": vo(self.pressure_drop-self.developed_pressure_drop, "pressure")},
+                                 "three_dimensional": vo(self.three_dimensional_pressure_drop, "pressure"),
+                                 "three_dimensional_beyond": vo(self.pressure_drop_beyond, "pressure")},
                "modelled_part": extensive(1), "full_duct": {"times_modelled": self.full_factor(),
                                                             **extensive(self.full_factor())},
                "hartmann_layer_cells": {k: float(v) for k, v in s.hartmann_layer_cells.items()},

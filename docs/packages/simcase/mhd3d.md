@@ -5,7 +5,7 @@
 This document solves the steady laminar flow of a liquid metal through a straight box-shaped duct in 3D, in a uniform
 magnetic field or **through the end of a magnet**, at low magnetic Reynolds number. Where the field changes along the
 duct, currents run along it and cost pressure that no calculation of the section alone shows. The document gives the
-pressure drop, how much of it is that of the developed flow, and how much is this 3D part.
+pressure drop, how much of it is that of the developed flow, and how much is this 3D part between two planes.
 
 It uses [`galerkin.mhd3d`](../galerkin/mhd.md) and, for the ends, [`galerkin.mhd_duct`](../galerkin/mhd_duct.md). In a uniform
 field away from the ends [`flow.mhd_duct2d`](mhd2d.md) gives the same gradient in seconds.
@@ -16,7 +16,7 @@ field away from the ends [`flow.mhd_duct2d`](mhd2d.md) gives the same gradient i
   "name": "Liquid lithium leaves a magnet in a square duct with conducting walls (Ha 50, a quarter)",
   "geometry": {"version": 1, "components": {"duct": {
     "dimension": "3d", "length_unit": "mm",
-    "domain": {"xmin": -200, "xmax": 200, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 50},
+    "domain": {"xmin": -350, "xmax": 200, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 50},
     "background": {"material": "lithium"}}}},
   "materials": {"lithium": {
     "dynamic_viscosity": "4.5e-4 Pa s", "electrical_conductivity": "3e6 S/m", "source": "document values"}},
@@ -32,9 +32,9 @@ field away from the ends [`flow.mhd_duct2d`](mhd2d.md) gives the same gradient i
 ```
 
 This is `examples/simcase/mhd_magnet_exit3d.json` without its `"grid_refinement": 0.5`: on the default grid it takes about
-50 s and 5 GB by the estimate, and gives 0.02766 Pa over 300 mm, of it 0.00763 Pa by the currents along the duct. The shipped file
-answers in 5 s with 0.02763 and 0.00759 Pa and warns about its layers. `mhd_magnet_entry3d` is a wider duct that enters a
-magnet, with inertia: 15 s as shipped, 4 minutes on the default grid. The property values are of the size of those of hot
+80 s and 6 GB by the estimate, and gives 0.05186 Pa over 450 mm, of it 0.00905 Pa as the 3D part. The shipped file
+answers in 7 s with the same numbers to 0.1 % and warns about its layers. `mhd_magnet_entry3d` is a wider duct that enters a
+magnet, with inertia: 25 s as shipped, 7 minutes on the default grid. The property values are of the size of those of hot
 liquid lithium; they are not measured data.
 
 ## The duct
@@ -82,6 +82,26 @@ At both ends the flow is taken as **fully developed in the field there**, scaled
 an outlet without traction. `W-MHD-END-FIELD` says when the field at an end is still more than 1 % of its change away from
 its limit: lengthen the duct.
 
+## How long the duct must be
+
+**The 3D part is that between the two reported planes. In a short duct it is less than that of the magnet's end.** The currents along the duct
+reach about as far as the duct is wide, and with inertia the flow behind the magnet forms its profile over a far longer distance. The summary
+therefore gives next to the 3D part, as `three_dimensional_beyond`, about how much more of it lies beyond the planes: at each plane the
+pressure gradient above the developed one, times a decay length R.
+
+- R = 0.75 W for the currents, W the **larger** half width of the full duct.
+- With inertia, at the outflow end, R = 1/(1/(0.0178 Re D) + Ha mu/(rho U H²)) if that is larger, with Ha of the field there: 1 m for the lithium of the
+  examples at Re 561 in a 0.1 m duct.
+
+`W-MHD-SHORT-DUCT` is given for a magnet's end
+
+- when this part beyond the planes is above 5 % of the 3D part and 0.5 % of the total, or
+- when an end lies nearer to `center` than the transition length L plus W. Behind the magnet the end of the duct cuts off currents without a trace in the
+  pressure gradient.
+
+The message gives the length to add at each end. **To begin with, let both ends lie L + 3 W from `center`, and with inertia the outflow end three times its
+R.** What the numbers of this section are worth is under [Validation](#the-length-of-the-duct).
+
 ## A half or a quarter
 
 `velocity_symmetry` models a half or a quarter of the duct, and in 3D this decides what can be solved. The flow rate given is that
@@ -128,7 +148,7 @@ thread; without inertia there is one step, with inertia about five.
 
 - `pressure_drop` between the two planes that lie H inside the ends: `total`, the mean pressure over the one minus that over
   the other; `developed`, the integral of the developed flow's gradient in the local field on the axis; `three_dimensional`, the
-  difference;
+  difference; `three_dimensional_beyond`, about how much more of it lies [beyond the planes](#how-long-the-duct-must-be);
 - Hartmann number `B H sqrt(sigma/mu)` in the largest field and mean velocity, with inertia also the Reynolds number on the hydraulic
   diameter and the interaction number `sigma B² H/(rho v)`;
 - viscous, Joule and wall powers, the power from the electrodes and their currents (positive into the liquid);
@@ -143,6 +163,7 @@ along the duct.
 | --- | --- |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER` | less than 1 cell across a Hartmann layer, fewer than 2 across a side layer; with the `grid_refinement` to set |
 | `W-MHD-END-FIELD` | the field at an end of the duct is more than 1 % of its change away from its limit |
+| `W-MHD-SHORT-DUCT` | the duct ends too near to the magnet's end; with [the length to add](#how-long-the-duct-must-be) |
 | `W-MHD-TURBULENT` | as in [`flow.mhd_duct2d`](mhd2d.md#diagnostics) |
 | `W-MHD-FACTORIZATION` | the fast factorization missed its residual test and a slower one answered |
 | `W-MHD-MEMORY` | from 120,000 unknowns: the solve needs several GB |
@@ -180,6 +201,36 @@ that says nothing more**. In K2 to K4 without inertia only.
 Of eight registered faults five fail the gate named for them or are refused by the engine. Three do not, because the pressure drop hardly feels them: the
 wrong sign of the field's part along the flow, the upstream field at both ends, and the two end profiles exchanged. Direct tests catch
 these: the divergence and curl of the field, and K1.
+
+K2 to K4 compare two solutions of ducts of the same length, so they could not show that a duct was too short. A review did.
+
+### The length of the duct
+
+Registered after that review and before the warning was written. T is what the 3D part of a duct misses of that of a long duct, in percent of the latter;
+13 cases of 1:2 to 5:1, Ha 10 to 40, walls insulating to c = 0.3, three with inertia, one without symmetry. Five of the cases are the reviewer's.
+
+| Gate | Check | Measured | Limit |
+| --- | --- | --- | --- |
+| L1 | Every duct with T ≥ 10 % that is ≥ 1 % of the total warns | 14 of 14 | all |
+| L2 | No warning at T ≤ 1 % and in the long ducts | **registered, not met**: one of 13 long ducts warns, 5:1 and 1.2 m long, whose T is 0.6 % | none |
+| L3 | A warned duct with the length it was told to add: quiet and T | ≤ 3.0 % for 17 ducts; **registered, not met** in two: 7.3 % (5:1), 16 % (reversed flow with inertia, whose 3D part is nearly 0: 0.14 % of the total) | 5 % |
+| L4 | The part said to lie beyond the planes over what was missing, at T ≥ 5 % | 0.9 to 3.3; **registered, not met** in the two cases of L3: 0.2, and 0.5 to 58 | 0.7 to 4 |
+| L5 | A short duct in a uniform field gives no warning | **registered, not met** with inertia; the warning is now given for a magnet's end only | none |
+| L6 | The two examples against twice their length: T | 1.0 %, 0.5 % | 2 % |
+| L7 | Total and developed pressure drop of a document as before the change | the total in every bit; **registered, not met** for the developed part, which moved by less than 1e-8 with a correction, see below | equal |
+
+The 5:1 duct of L3 missed currents behind the magnet. The second condition of the warning is the answer to it; it was **not registered before the first
+run**. It was then registered with four new cases: two ducts that end 0.7 W behind the change of the field missed 5.0 and
+4.7 %, both warned, and as told they missed 0.06 %; one that ends 2.1 W behind it stayed quiet and missed 0.02 %; the 5:1 duct, as told now, missed 0.03 %.
+
+Of the four registered faults three fail a gate: H for W, only the upstream end, no length for the inertia. The fourth, a lost sign in reversed flow, does not, for
+its case misses only 6.9 %; a test of its own holds it.
+
+The rule begins at a few percent. Between 1 and 10 % these ducts warned: T 1.4, 2.0, 3.7, 4.3 and 6.9 %; and these did not: 1.4, 1.4, 2.3, 4.3 and 9.8 %, the last
+0.14 % of the total.
+
+The check also found that the developed part was wrong in long ducts: its integral used 24 points over the whole length and missed the magnet's end, by 0.14 % of
+the total in 1.4 m and 0.5 % in 5 m, which was up to a sixth of the 3D part. It is corrected, to 1e-6.
 
 ## Limits
 
