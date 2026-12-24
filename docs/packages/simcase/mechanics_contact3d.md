@@ -132,7 +132,10 @@ and the largest pressure 1.7 to 2.4 times Hertz's.
   than 12 % above the average around its node, because the pressures of neighbouring nodes alternate (a Poisson's ratio near 0.5).
   Accept this code when only the force, the approach or the contact area is used.
 - **Below the surface**: the elements of both bodies count to a depth of half the contact width. Fewer than 2 to that depth raise
-  `W-CONTACT-PRESSURE`, less than 1 `W-CONTACT-COARSE`, however fine the surface is. `elements_to_edge` counts the surface only.
+  `W-CONTACT-PRESSURE`, less than 1 `W-CONTACT-COARSE`, however fine the surface is. `elements_to_edge` counts the surfaces only.
+- **Two elastic bodies**: the coarser of the two surfaces counts. With meshes that differ, the largest pressure of a patch of 3 to 6 elements was up to
+  2.8 times Hertz's, and a fine slave surface on a coarse master had a force 10 % off. Give both surfaces the same element size.
+  A rigid master is not counted.
 - **Not counted**: bending elsewhere in the bodies, which can put the force further off. A narrow block that presses a wide slave face
   leaves no open node beside the contact, so `elements_to_edge` is `null` and nothing is said of the very high pressure at the
   block's edge, which grows with every refinement.

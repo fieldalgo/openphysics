@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from galerkin import Mesh, rectangle_mesh
-from galerkin._contact_patch import below
+from galerkin._contact_patch import below, patch_elements
 from galerkin.contact2d import (CoarseContactWarning, ContactLoadStep2D, ContactPair2D, ContactPressureWarning, ElasticBody2D,
                                 RigidSurface2D, solve_finite_strain_contact_2d, solve_frictionless_contact_2d)
 
@@ -58,3 +58,25 @@ def test_a_whole_number_of_elements_is_at_its_limit_and_not_below():
 def test_the_verdict_does_not_depend_on_the_length_unit():
     for depth, said in ((0.2, set()), (0.6, {ContactPressureWarning}), (1.5, {CoarseContactWarning})):
         assert all(_pressed(depth, scale=scale)[1] == said for scale in (1e-3, 1/25.4))
+
+
+def _two(top, bottom, scale=1.0, master_elastic=True):
+    """The pair check of a patch of half-width 1 on a line: elements of length ``top`` on the slave, ``bottom`` on the master."""
+    def layer(size, z, out):
+        x = np.linspace(-4.0, 4.0, round(8/size) + 1)
+        unit = rectangle_mesh(1.0, 1.0, len(x) - 1, 40)
+        i = np.rint(unit.nodes*[len(x) - 1, 40]).astype(int)
+        points = np.stack([x[i[:, 0]], z + (i[:, 1]/40 - out)*4.0], 1)*scale
+        return points, unit.triangles, np.asarray(unit.boundary_edges["bottom" if out == 0 else "top"])
+    slave, master = layer(top, 0.0, 0), layer(bottom, 0.0, 1)
+    nodes = np.unique(slave[2])
+    pressure = np.sqrt(np.maximum(1 - (slave[0][nodes, 0]/scale)**2, 0.0))
+    return patch_elements(slave[0], slave[2], nodes, pressure > 1e-9, pressure, pressure, [slave, master][:1 + master_elastic])
+
+
+def test_the_coarser_of_two_elastic_surfaces_counts():
+    assert _two(0.1, 0.1)[:2] == pytest.approx((10.0, 10.0))
+    assert _two(0.1, 0.5)[:2] == pytest.approx((2.0, 2.0)) and _two(0.5, 0.1)[:2] == pytest.approx((2.0, 2.0))
+    assert _two(0.1, 0.5, master_elastic=False)[:2] == pytest.approx((10.0, 10.0))
+    assert _two(0.1, 4.0)[0] == pytest.approx(0.25)                                          # one edge wider than the patch
+    assert _two(0.1, 0.5, scale=1e-3)[:2] == pytest.approx((2.0, 2.0))
