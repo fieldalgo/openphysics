@@ -264,9 +264,9 @@ not run it. Its jobs run in parallel:
 |---|---|---|
 | `repository-rules` | Ubuntu 24.04 | The repository's own rules, first and in a minute or two (`python tools/check_rules.py`, below) |
 | `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
-| `linux-py312-tests` | Ubuntu 24.04, forty jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
+| `linux-py312-tests` | Ubuntu 24.04, thirty-six jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `linux-py312-cad-tests` | Ubuntu 24.04, four jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
-| `installed-tests` | Ubuntu 24.04, twelve jobs; main pushes and manual dispatch only | The Python tests in `tests/`, without the slow ones (`tools/shards/slow_tests.json`), against all nine wheels, built from sdists and installed with all their extras outside the checkout, in twelve time-balanced parts run at the same time |
+| `installed-tests` | Ubuntu 24.04, sixteen jobs; main pushes and manual dispatch only | The Python tests in `tests/`, without the slow ones (`tools/shards/slow_tests.json`), against all nine wheels, built from sdists and installed with all their extras outside the checkout, in sixteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels; on a pull request the Haswell job also runs the fast tests nearest to the change |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
@@ -447,7 +447,7 @@ two, not at the end of a source part. It is an early answer, not a replacement: 
 part run the same checks again. A new test that only reads the repository's files belongs in the list in that tool.
 
 **Source tests** (`linux-py312-tests`). The whole suite, `python -m pytest` with
-the root configuration (every test in `tests/` and `tools/tests/`), runs in forty-four
+the root configuration (every test in `tests/` and `tools/tests/`), runs in forty
 jobs at once, four of them `linux-py312-cad-tests`. Each job runs the test files that
 `tools/shards/openphysics_shard.py` assigns to its part: whole files (large ones by test, below), largest
 first, each to the part with the least time so far, by the per-file seconds in
@@ -748,8 +748,8 @@ and `PHYSMAT_RII_PATH`, because tests that need them skip otherwise and a skip
 fails the run. It is verified on Linux only. The source suite runs in
 `linux-py312-tests`.
 
-In CI the job runs as twelve parts, `installed-tests (1/12)` to `(12/12)`, with
-`--shard K/12 --without-slow-tests`. Each part builds and installs its own wheels (about 2 minutes)
+In CI the job runs as sixteen parts, `installed-tests (1/16)` to `(16/16)`, with
+`--shard K/16 --without-slow-tests`. Each part builds and installs its own wheels (about 2 minutes)
 and passes pytest the test files `tools/shards/openphysics_shard.py` assigns to
 it from every copied test file, by the same table as the source tests; the
 result check then requires results from each of those files. The parts

@@ -294,7 +294,7 @@ jobs:
   linux-py312-tests:
     # The source suite (python -m pytest, every test in tests/ and tools/tests/) without the test files
     # that run the CAD worker, which linux-py312-cad-tests runs: these parts do not wait for the worker, and
-    # one whose test calls it fails (openphysics_shard.py --cad-worker without). Forty parts on as many
+    # one whose test calls it fails (openphysics_shard.py --cad-worker without). Thirty-six parts on as many
     # runners at once, and on a pull request, which runs no installed parts, thirty. Each part imports and runs the
     # test files tools/shards/openphysics_shard.py assigns to it, balanced by the per-file
     # times in tools/shards/durations.json; together the parts of the two jobs
@@ -317,7 +317,7 @@ jobs:
     # one thread locally, and the installed part that ran it did not finish within 60 min on a
     # runner (run 48649842429, part 7). It still only stops hung jobs.
     timeout-minutes: 90
-    # On main since 2026-12-24 forty, four CAD and twelve installed parts: the installed ones leave out the slow tests,
+    # On main since 2026-12-24 thirty-six, four CAD and sixteen installed parts: the installed ones leave out the slow tests,
     # which run here. The repository variable INSTALLED_SLOW_TESTS=run, or the input of a manual run, brings those back
     # to the installed parts, with the numbers from before: twenty-five, three and twenty-eight. No more
     # than 180 jobs of the repository ran at once (there they waited 2 min in the median, up to 10); one main
@@ -325,7 +325,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]' || (vars.INSTALLED_SLOW_TESTS == 'run' || inputs.installed_slow_tests) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]' || (vars.INSTALLED_SLOW_TESTS == 'run' || inputs.installed_slow_tests) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]') }}
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -372,7 +372,7 @@ jobs:
 
   installed-tests:
     # The whole tests/ folder against wheels built from the sdists and installed
-    # outside the checkout, in twelve parts on as many runners at once. Each part builds and
+    # outside the checkout, in sixteen parts on as many runners at once. Each part builds and
     # installs its own wheels (about 2 min) and runs the test files, and of the large ones the tests, that
     # tools/shards/openphysics_shard.py assigns to it from every copied test file, so the
     # parts together run every test once, without those tools/shards/slow_tests.json lists: they run in the
@@ -397,7 +397,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((vars.INSTALLED_SLOW_TESTS == 'run' || inputs.installed_slow_tests) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
+        shard: ${{ fromJSON((vars.INSTALLED_SLOW_TESTS == 'run' || inputs.installed_slow_tests) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]') }}
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
