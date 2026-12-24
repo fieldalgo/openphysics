@@ -125,6 +125,13 @@ missed, 12 to 26 % off, were just past its limits. None of 29 right within 2 % w
 beside a strong pull can go unnoticed ([why](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff)). Use `element_order: 2`. That order is not judged: with one element through a
 bending thickness and ν above 0.45 it was up to 14 % too stiff.
 
+**`W-UNSTABLE-EQUILIBRIUM`** (a warning, at `physics.<name>`). The shape at load factor 1 is in equilibrium, but a real body would not stay
+in it: a column pressed past its buckling load comes out straight. Displacements, stresses and reactions of the shape it takes instead can be
+very different. The arrays are the engine's as before. Add a small load to the side it would bend to, or solve a smaller load
+([how it is judged, and what it does not see](../galerkin/hyperelasticity3d.md#is-the-equilibrium-stable)). The summary's
+`equilibrium_stability` is `stable`, `unstable`, or `not checked` when the memory or the accuracy of the factor did not suffice; the log then
+says so.
+
 ## Results
 
 `mechanics.hyperelasticity3d-result-v1`, layout `hyperelasticity3d-p1-node-tet-regions-v1` (or
@@ -145,7 +152,7 @@ bending thickness and ν above 0.45 it was up to 14 % too stiff.
 
 Per-tetrahedron values are galerkin's: constant on linear tetrahedra, reference-volume means of the four points on
 ten-node tetrahedra (the Cauchy stress mean too). The summary adds `load_steps`, `load_factors`, `strain_energy`,
-`minimum_volume_ratio`, `maximum_volume_ratio`, the reactions by name at load factor 1 and `steps` (per converged
+`minimum_volume_ratio`, `maximum_volume_ratio`, `equilibrium_stability`, the reactions by name at load factor 1 and `steps` (per converged
 factor: its value, the Newton updates and the strain energy).
 
 The example: 69 vertices, 385 ten-node dofs, 192 tetrahedra, 3 or 4 Newton updates per step, 0.7 s (one

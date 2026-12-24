@@ -15,9 +15,11 @@ model with the same small-strain limit; its default is this Neo-Hookean law, run
 Linear tetrahedra (``Mesh3D``) take one point per element; straight-sided ten-node tetrahedra
 (``QuadraticMesh3D``) take the positive four-point degree-two rule. Loads are dead: they keep their reference direction and size, and
 they all grow with one load factor from 0 to 1. Each load step is solved by Newton's method with
-the exact tangent, a backtracking line search and step halving. See
+the exact tangent, a backtracking line search and step halving. The equilibrium at the end is checked for
+stability: one that the body would leave is returned with an ``UnstableEquilibriumWarning``. See
 docs/packages/galerkin/hyperelasticity3d.md.
 """
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -28,6 +30,7 @@ from scipy.sparse.linalg import splu
 
 from . import _elasticity3d, _newton_stop
 from ._elimination import of_components
+from ._inertia import negative_eigenvalues
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import tet10_basis
 from .buckling3d import RULE14
@@ -36,7 +39,7 @@ from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["HyperelasticConvergenceError", "MooneyRivlin", "NeoHookean", "NeoHookean3DResult", "Ogden",
-           "StVenantKirchhoff", "solve_hyperelastic_3d", "solve_neo_hookean_3d"]
+           "StVenantKirchhoff", "UnstableEquilibriumWarning", "solve_hyperelastic_3d", "solve_neo_hookean_3d"]
 
 # The positive four-point degree-two rule of the quadratic elastic solver: barycentric points, equal weights.
 _GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
@@ -68,6 +71,10 @@ class HyperelasticConvergenceError(RuntimeError):
         self.residual_history = residual_history
 
 
+class UnstableEquilibriumWarning(RuntimeWarning):
+    """The returned state is an equilibrium that the body would leave: it buckles, folds or snaps to another shape."""
+
+
 @dataclass(frozen=True, eq=False)
 class NeoHookean3DResult(ResultSurface):
     """Converged state at load factor 1 and the converged history of the load steps.
@@ -84,6 +91,11 @@ class NeoHookean3DResult(ResultSurface):
     tolerance; for one whose residual stalled at rounding, the Newton correction left, a pair relative to the largest
     displacement and, for its strain, to the largest strain among similar elements. The first estimates the error of
     the displacement.
+
+    unstable_modes is the number of independent small motions of the free nodes, with the supports and prescribed
+    displacements held, that lower the potential energy at load factor 1: the negative eigenvalues of the tangent
+    stiffness. 0 is a stable equilibrium of this mesh. None says that the stability was not checked: check_stability
+    was False, the memory did not suffice, or the factor was not accurate enough to tell.
     """
 
     displacement: np.ndarray
@@ -103,6 +115,7 @@ class NeoHookean3DResult(ResultSurface):
     residual_history: tuple
     line_search_history: tuple
     stopping_correction_history: tuple = ()
+    unstable_modes: int | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -110,7 +123,8 @@ class NeoHookean3DResult(ResultSurface):
         "first_piola_kirchhoff_stress": "Pa", "second_piola_kirchhoff_stress": "Pa", "cauchy_stress": "Pa",
         "strain_energy_density": "J/m^3", "strain_energy": "J", "applied_force": "N", "reaction_force": "N",
         "residual_force": "N", "load_factor": "1", "displacement_history": "m", "strain_energy_history": "J",
-        "residual_history": "N", "line_search_history": "1", "stopping_correction_history": "1"})
+        "residual_history": "N", "line_search_history": "1", "stopping_correction_history": "1",
+        "unstable_modes": "1"})
 
 
 # The laws are evaluated from the displacement gradient H = F - I. Written with F, as mu (F - F^-T) and ln det F, they
@@ -618,6 +632,11 @@ class _Newton:
         lu = self.dissected(splu, block)
         return splu(block) if lu is None else lu
 
+    def unstable_modes(self, u):
+        """The negative eigenvalues of the free block of the tangent at ``u``, or None (``_inertia``)."""
+        block = self.solid.internal(u, tangent=True)[2][self.free][:, self.free].tocsc()
+        return negative_eigenvalues(block, self.dissected.order)
+
     def _residual(self, u, s):
         force, _ = self.solid.internal(u)
         return force - s * self.solid.applied, force
@@ -693,7 +712,8 @@ class _Newton:
 
 
 def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
-                         traction=None, load_steps=10, relative_tolerance=1e-10, iteration_limit=25):
+                         traction=None, load_steps=10, relative_tolerance=1e-10, iteration_limit=25,
+                         check_stability=True):
     """Static large deformation of a compressible Neo-Hookean solid, in metres and SI units.
 
     ``solve_hyperelastic_3d`` with its default model; see that function for every argument.
@@ -701,7 +721,8 @@ def solve_neo_hookean_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_disp
     return solve_hyperelastic_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                  prescribed_displacement=prescribed_displacement,
                                  body_force_density=body_force_density, traction=traction, load_steps=load_steps,
-                                 relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
+                                 relative_tolerance=relative_tolerance, iteration_limit=iteration_limit,
+                                 check_stability=check_stability)
 
 
 def _nodal_load(mesh, force):
@@ -727,9 +748,18 @@ def _nodal_load(mesh, force):
     return load.ravel()
 
 
+def _unstable_text(count):
+    motions = "1 independent small motion lowers" if count == 1 else f"{count} independent small motions lower"
+    return ("the computed shape is in equilibrium but not stable: with the supports and prescribed displacements held, "
+            f"{motions} its energy. A real body would leave this shape and buckle, fold or snap to another one, whose "
+            "displacements, stresses and reactions can be very different. To follow it there, add a small load to the side it "
+            "would bend to, a hundredth of the others to begin with and more if the shape stays the same; or solve a smaller "
+            "load at which this warning does not appear")
+
+
 def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, model=None,
                           body_force_density=None, traction=None, load_steps=10, relative_tolerance=1e-10,
-                          iteration_limit=25, force=None):
+                          iteration_limit=25, force=None, check_stability=True):
     """Static large deformation of a compressible hyperelastic solid, in metres and SI units.
 
     model is None or NeoHookean() (the default compressible Neo-Hookean law), MooneyRivlin(r),
@@ -761,6 +791,12 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     step that fails, or does not converge in iteration_limit updates, is halved, at most
     8 times in a row (STEP_CUT_LIMIT); then HyperelasticConvergenceError is raised.
 
+    Newton's method finds equilibria whether a body would stay in them or not. After the last step the tangent is
+    factored once more to count the motions that lower the potential energy (unstable_modes of the result); with any,
+    UnstableEquilibriumWarning is given and the result is the same. Only the state at load factor 1 is checked, on this
+    mesh: a coarse mesh is too stiff and can hold a shape that the body would leave. check_stability=False leaves the
+    check out.
+
     Volumetric locking: linear tetrahedra become too stiff as the Poisson ratio approaches 0.5;
     prefer the ten-node mesh there. Follower (pressure) loads, contact, a mixed nearly
     incompressible formulation and path following through limit points are outside this solver.
@@ -773,6 +809,8 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         refuse_text(name, value)
         if not callable(value):
             refuse_live(value, name)
+    if not isinstance(check_stability, (bool, np.bool_)):
+        raise ValueError("check_stability must be True or False")
     solid = _Solid(mesh, youngs_modulus, poisson_ratio, body_force_density, traction, model)
     if force is not None:
         solid.applied = solid.applied + _nodal_load(mesh, force)
@@ -815,6 +853,9 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
     reaction = np.zeros(solid.size)
     reaction[fixed] = residual[fixed]
     fields = solid.fields(u)
+    unstable = newton.unstable_modes(u) if check_stability else None
+    if unstable:
+        warnings.warn(_unstable_text(unstable), UnstableEquilibriumWarning, stacklevel=2)
     return NeoHookean3DResult(
         displacement=u.reshape(-1, 3), deformation_gradient=fields["f"], jacobian=fields["j"],
         first_piola_kirchhoff_stress=fields["p"], second_piola_kirchhoff_stress=fields["s"],
@@ -823,4 +864,4 @@ def solve_hyperelastic_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_dis
         residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
         displacement_history=np.array(displacements), strain_energy_history=np.array(energies),
         residual_history=tuple(residuals), line_search_history=tuple(fractions),
-        stopping_correction_history=tuple(newton.corrections))
+        stopping_correction_history=tuple(newton.corrections), unstable_modes=unstable)
