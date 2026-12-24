@@ -15,7 +15,7 @@ from galerkin import _structural_eigen
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
-from galerkin.structural_modes3d import FrequencyRoundingWarning, solve_structural_modes_3d
+from galerkin.structural_modes3d import FrequencyRoundingWarning, LockingWarning, solve_structural_modes_3d
 
 STEEL = dict(youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0)
 #: eigenvalues (rad/s)^2 of the clamped linear bar of 20 cells, by slenderness: slender_reference.lowest_eigenvalues
@@ -35,6 +35,7 @@ def clamp(mesh):
 def quiet(solve, *args, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FrequencyRoundingWarning)
+        warnings.simplefilter("ignore", LockingWarning)
         return solve(*args, **kwargs)
 
 
@@ -220,5 +221,76 @@ def test_a_disturbed_mode_raises_the_estimate():
 
 def test_a_slender_bar_warns_with_its_estimate():
     mesh = QuadraticMesh3D(box_mesh(1.0, 1 / 1200, 1 / 1200, 40, 1, 1))
-    with pytest.warns(FrequencyRoundingWarning, match="relative_rounding_estimate"):
+    with pytest.warns(FrequencyRoundingWarning, match="relative_rounding_estimate") as caught:
         solve_prestressed_modes_3d(mesh, prescribed_displacement=clamp(mesh), **STEEL)
+    assert caught[0].filename == __file__
+
+
+# ---- found by the review --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("slender,cells,factor", [(300, 300, 1.91), (1000, 80, 12.9), (2000, 24, 84.8)])
+def test_linear_tetrahedra_that_lock_warn(slender, cells, factor, solver):
+    """These frequencies came with a rounding estimate of 1e-6, which reads like accuracy."""
+    mesh = box_mesh(1.0, 1 / slender, 1 / slender, cells, 1, 1)
+    with pytest.warns(LockingWarning, match="linear tetrahedra are too stiff for this body") as caught:
+        result = SOLVERS[solver](mesh, prescribed_displacement=clamp(mesh), **STEEL)
+    assert caught[0].filename == __file__
+    assert result.frequency[0] / euler_bernoulli(slender)[0] == pytest.approx(factor, rel=0.01)
+
+
+@pytest.mark.parametrize("cells", [(20, 1, 1), (20, 2, 2), (40, 4, 4), (60, 6, 6)])
+def test_the_jump_energy_follows_the_error_of_bending_modes(cells):
+    mesh = box_mesh(1.0, 0.1, 0.1, *cells)
+    fine = QuadraticMesh3D(box_mesh(1.0, 0.1, 0.1, 20, 2, 2))
+    exact = solve_prestressed_modes_3d(fine, prescribed_displacement={(int(n), c): 0.0 for n in np.flatnonzero(fine.nodes[:, 0] == 0) for c in range(3)},
+                                       mode_count=4, **STEEL).frequency
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = solve_structural_modes_3d(mesh, prescribed_displacement=clamp(mesh), mode_count=4, **STEEL)
+    part = _structural_eigen.jump_energy(mesh, result.mass_normalized_displacement, 2e11, 0.3)
+    print(cells, result.frequency / exact - 1, part, 1 - (exact / result.frequency) ** 2)
+    moderate = result.frequency < 1.6 * exact
+    assert np.all(np.abs(part - 1 + (exact / result.frequency) ** 2)[moderate] < 0.1) and np.all(part[~moderate] > 0.5)
+    assert bool(caught) == (part.max() > 0.2)
+
+
+def test_a_stiff_and_a_soft_region_are_no_locking():
+    """Stress jumps between materials are real: two layers stretched alike carry different stresses and no other jump."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    layered = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, regions=(mesh.nodes[mesh.tets].mean(axis=1)[:, 1] > 0.5).astype(int),
+                     region_names=["stiff", "soft"])
+    field = np.zeros((1, mesh.num_nodes, 3))
+    field[0, :, 0] = mesh.nodes[:, 0]
+    assert _structural_eigen.jump_energy(layered, field, {"stiff": 1e11, "soft": 1e9}, 0.0)[0] < 1e-20
+
+
+def test_the_jump_energy_is_an_exact_integral():
+    from galerkin import _elasticity3d
+    from galerkin.buckling3d import RULE14
+    mesh = box_mesh(1.0, 0.4, 0.3, 3, 2, 2)
+    field = np.random.default_rng(2).standard_normal((1, mesh.num_nodes, 3))
+    gradients, volumes = _elasticity3d.element_geometry(mesh)
+    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, 2e11, 0.3)
+    stress = _elasticity3d.strain_stress(mesh, field[0], gradients, shear, lame)[1]
+    nodal = np.array([np.average(stress[near], axis=0, weights=volumes[near]) for near in (np.any(mesh.tets == n, axis=1) for n in range(mesh.num_nodes))])
+    # Compliance of an isotropic solid: ((1 + nu) s:s - nu tr(s)^2) / E.
+    density = lambda s: (1.3 * np.sum(s ** 2, axis=(-2, -1)) - 0.3 * np.trace(s, axis1=-2, axis2=-1) ** 2) / 2e11
+    points, weights = RULE14
+    jump = np.einsum("qa,taij->tqij", points, nodal[mesh.tets]) - stress[:, None]
+    exact = np.sum(volumes * (density(jump) @ weights)) / np.sum(volumes * density(stress))
+    assert _structural_eigen.jump_energy(mesh, field, 2e11, 0.3)[0] == pytest.approx(exact, rel=1e-12)
+
+
+@pytest.mark.parametrize("count", range(1, 13))
+def test_several_equal_slender_bars_return_for_every_number_of_modes(count):
+    """Five equal bars came back for 1, 2 and 8 modes only and were refused for others."""
+    single = box_mesh(1.0, 1e-3, 1e-3, 10, 1, 1)
+    mesh = QuadraticMesh3D(Mesh3D(np.vstack([single.nodes + [0, 0, i] for i in range(5)]),
+                                  np.vstack([single.tets + i * single.num_nodes for i in range(5)])))
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] == 0) for c in range(3)}
+    result = quiet(solve_prestressed_modes_3d, mesh, prescribed_displacement=held, mode_count=count, **STEEL)
+    one = quiet(solve_prestressed_modes_3d, QuadraticMesh3D(single), mode_count=4, **STEEL, prescribed_displacement={
+        (int(n), c): 0.0 for n in np.flatnonzero(QuadraticMesh3D(single).nodes[:, 0] == 0) for c in range(3)}).frequency
+    np.testing.assert_allclose(result.frequency, np.repeat(one, 5)[:count], rtol=0.01)
+    assert np.all(result.relative_rounding_estimate < 0.02)
