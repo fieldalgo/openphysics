@@ -853,6 +853,7 @@ export function createModel3dView(ctx){
    (r.result===DRIVEN_RECORD?`<table class="m3-values" id="m3-scattering"><thead><tr><th scope="col">S</th><th scope="col">|S|</th><th scope="col">dB</th><th scope="col">Phase</th></tr></thead><tbody>`+
     scatteringRows(r.values).map(row=>`<tr>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${waveValueRows(r.values,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
+   (r.result===DRIVEN_RECORD?`<p class="muted" id="m3-lost-power">${esc(VW.lost_power_note)}</p>`:'')+
    (times?`<table class="m3-values" id="m3-times"><thead><tr>${times.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${times.rows.map((row,k)=>`<tr${k+1===entry?' aria-current="true"':''}>${row.map((c,j)=>j===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'')+
    vonMisesLine(r)+
    (isComplexRecord(r)?`<p class="muted" id="m3-convention">${esc(VW.convention)}</p>`:'')+solidRunFoot(i,r,live,u,same)+
