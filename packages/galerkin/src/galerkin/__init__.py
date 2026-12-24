@@ -36,6 +36,7 @@ from .material_cavity import (CavityMaterialRegion, MaterialCavityResult,
 from .postprocess import element_gradient, l2_error
 from .electrostatics import (ElementPermittivity, ElectrostaticsResult, AxisymmetricElectrostaticsResult,
                              solve_electrostatics, capacitance_matrix)
+from ._temperature_bounds import TemperatureBoundWarning
 
 # The public names: those imported above, then the submodules those imports bind. The kernels
 # re-exported by galerkin.kernels are not among them (``from galerkin import *`` gave them
@@ -49,7 +50,7 @@ __all__ = ["Mesh", "rectangle_mesh", "annulus_mesh", "disk_mesh", "Mesh3D", "Qua
            "solve_cavity", "solve_cavity_box", "CavityMaterialRegion", "MaterialCavityResult",
            "solve_material_cavity", "solve_material_cavity_box", "element_gradient", "l2_error",
            "ElementPermittivity", "ElectrostaticsResult", "AxisymmetricElectrostaticsResult", "solve_electrostatics",
-           "capacitance_matrix",
+           "capacitance_matrix", "TemperatureBoundWarning",
            "assembly", "cavity", "core", "coupling", "edge", "edge3d", "electrostatics", "gmsh", "interop",
            "material_cavity", "materials", "mesh", "mesh3d", "mode_overlap", "postprocess", "waveguide"]
 

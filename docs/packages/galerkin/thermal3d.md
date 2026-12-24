@@ -498,3 +498,12 @@ rod's relative conservation residual is above 1e-10, so that the case is one the
 and the rounding floor accepts. Measured residual: Linux 1.164e-10; macOS-15 6.49e-11. On macOS the rounding
 of that sum is smaller, so the case does not reach the floor there; the 4000- and 8000-cell rods still do.
 Windows-2022 met it in that run.
+
+## Strong convection on coarse meshes
+
+On coarse meshes near an edge where the surface temperature jumps, the heat through a convective or radiating face is
+the larger error: +8.6 % at h dx/k = 1 and above +100 % at 50 in every engine measured, with or without a
+temperature out of bounds. This solve issues `galerkin.TemperatureBoundWarning` after the solve and records
+`temperature_bounds` on its result; no number changes. The measured table, the advice (h dx/k of about 1 or less
+near an edge where the surface temperature jumps), the causes and the limits are in
+[Steady 2D boundary heat flux and convection](thermal_flux_robin.md).

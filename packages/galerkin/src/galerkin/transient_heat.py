@@ -35,6 +35,7 @@ import numpy as np
 from scipy.sparse import issparse
 from scipy.sparse.linalg import splu
 
+from . import _temperature_bounds
 from .mesh import Mesh
 from ._heat_balance import balance_accepted
 from .materials import is_per_region, region_index, region_property
@@ -264,6 +265,7 @@ class PlanarTransientHeatResult(TransientHeatResult):
     outward_convective_heat_rate_per_depth: np.ndarray | None = None
     outward_radiative_heat_rate_per_depth: np.ndarray | None = None
     newton_residuals: tuple | None = None
+    temperature_bounds: dict | None = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -297,6 +299,7 @@ class AxisymmetricTransientHeatResult(TransientHeatResult):
     outward_convective_heat_rate: np.ndarray | None = None
     outward_radiative_heat_rate: np.ndarray | None = None
     newton_residuals: tuple | None = None
+    temperature_bounds: dict | None = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -1128,3 +1131,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             prescribed_history, convective_history, **radiative_fields)
     except Exception as exc:
         raise TransientHeatStepError(nt-1, time=times[-1]) from exc
+
+
+# after the solve, the temperature bound check and the heat warning of the convective faces (they change no number)
+solve_transient_heat_outward = _temperature_bounds.checked(_temperature_bounds.transient_2d)(
+    solve_transient_heat_outward)

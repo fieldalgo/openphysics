@@ -15,6 +15,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 
+from . import _temperature_bounds
 from . import _hex_elements as _cells
 from . import _spd_solve, _structural_eigen
 from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, ROUNDING_KEPT, accepted_rounding, check_constraints,
@@ -428,6 +429,7 @@ class HexSteadyHeat3DResult(ResultSurface):
     outward_convective_heat_rate: np.ndarray
     relative_conservation_residual: float
     prescribed_node_ids: np.ndarray
+    temperature_bounds: dict | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2", "generated_heat_rate": "W",
@@ -920,3 +922,8 @@ def solve_structural_modes_hex_3d(mesh, *, youngs_modulus, poisson_ratio, mass_d
     shapes = np.zeros((count, 3 * n))
     shapes[:, free] = vectors.T
     return HexStructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, n, 3), residual)
+
+
+# after the solve, the temperature bound check and the heat warning of the convective faces (they change no number)
+solve_steady_heat_hex_3d = _temperature_bounds.checked(_temperature_bounds.steady_hex)(
+    solve_steady_heat_hex_3d)

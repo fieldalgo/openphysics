@@ -83,3 +83,11 @@ Linux Python3.12.14·NumPy2.3.5·SciPy1.17.0·JAX0.12.0.1·PyTorch2.15.0+cpu를
 스칼라 축대칭 열전도이며, 정상은 이 페이지, 과도는
 [`solve_transient_heat(..., coordinate_system="axisymmetric")`](transient_heat.md#축대칭-과도-열)
 (같은 측도; 일관 질량은 선형 반지름의 정확한 3차 모멘트)입니다. 각도 모드·구조변형·광학·열복사는 없습니다.
+
+## 거친 망에서의 강한 대류
+
+거친 망에서 표면 온도가 갑자기 바뀌는 모서리 근처에서는 대류면이나 복사면을 지나는 열이 더 큰 오차입니다. 잰 모든
+엔진에서 h dx/k = 1일 때 +8.6 %, 50일 때 +100 %를 넘었고, 범위를 벗어난 온도가 있든 없든 그렇습니다. 이 풀이는
+풀이 뒤에 `galerkin.TemperatureBoundWarning`을 내고 결과에 `temperature_bounds`를 기록합니다. 어떤 수도 바뀌지
+않습니다. 잰 표, 권고(표면 온도가 갑자기 바뀌는 모서리 근처에서 h dx/k를 1 안팎이나 그 아래로), 원인과 한계는
+[정상 2D 경계 열유속과 대류](thermal_flux_robin.md)에 있습니다.

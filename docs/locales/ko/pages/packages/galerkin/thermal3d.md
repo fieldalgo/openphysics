@@ -432,3 +432,11 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
 `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted[3000]`는 3000칸 막대의 상대 보존 잔차가 1e-10보다
 크다고 단언합니다. 순수 상대 관문이 거부하고 반올림 바닥이 받아들이는 경우임을 보이기 위해서입니다. 측정 잔차: Linux 1.164e-10, macOS-15 6.49e-11. macOS에서는 그
 합의 반올림이 더 작아서 이 경우가 바닥까지 가지 않으며, 4000칸·8000칸 막대는 여전히 갑니다. 그 실행에서 Windows-2022는 충족했습니다.
+
+## 거친 망에서의 강한 대류
+
+거친 망에서 표면 온도가 갑자기 바뀌는 모서리 근처에서는 대류면이나 복사면을 지나는 열이 더 큰 오차입니다. 잰 모든
+엔진에서 h dx/k = 1일 때 +8.6 %, 50일 때 +100 %를 넘었고, 범위를 벗어난 온도가 있든 없든 그렇습니다. 이 풀이는
+풀이 뒤에 `galerkin.TemperatureBoundWarning`을 내고 결과에 `temperature_bounds`를 기록합니다. 어떤 수도 바뀌지
+않습니다. 잰 표, 권고(표면 온도가 갑자기 바뀌는 모서리 근처에서 h dx/k를 1 안팎이나 그 아래로), 원인과 한계는
+[정상 2D 경계 열유속과 대류](thermal_flux_robin.md)에 있습니다.

@@ -8,6 +8,7 @@ import weakref
 
 import numpy as np
 
+from . import _temperature_bounds
 from ._public import ResultSurface, refuse_text
 from ._radiation import RadiationNewtonError
 from ._radiation3d import integrate_radiating as _integrate_radiating
@@ -50,6 +51,7 @@ class TransientHeat3DResult(ResultSurface):
     outward_radiative_heat_rate: np.ndarray | None = None
     thermal_conductivity: np.ndarray | None = None
     newton_residuals: tuple | None = None
+    temperature_bounds: dict | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "temperature": "K", "stored_heat": "J",
@@ -330,3 +332,8 @@ def transient_heat_3d_factorization_plan(*, time, thermal_contact=False) -> Tran
     for i, dt in enumerate(steps):
         held.factor(float(dt), float(times[i + 1]))
     return TransientHeat3DFactorizationPlan(held.group_count(times, steps), held.made, held.held_at_most)
+
+
+# after the solve, the temperature bound check and the heat warning of the convective faces (they change no number)
+solve_transient_heat_3d = _temperature_bounds.checked(_temperature_bounds.transient_3d)(
+    solve_transient_heat_3d)
