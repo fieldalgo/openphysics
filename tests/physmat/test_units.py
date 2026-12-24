@@ -1095,9 +1095,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 248 and 154 until then.
     # W-AVALANCHE-BREAKDOWN of semiconductor.steady2d (a point past avalanche breakdown, after the solve): 249 and 155
     # until then.
-    assert len(codes) == 250
+    # W-AVALANCHE-CONTACT and W-AVALANCHE-MESH of semiconductor.steady2d (the element generation's reach-through and
+    # mesh checks, after the solve): 250 and 156 until then.
+    assert len(codes) == 252
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 156
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 158
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
