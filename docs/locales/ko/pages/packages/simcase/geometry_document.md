@@ -267,7 +267,8 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 남습니다(`packages/simcase/src/simcase/geometry.py:133-136`;
 `packages/simcase/src/simcase/schema.py:283-284`). `material`은 세 가지 형태입니다.
 - 재료 이름
-- `null`: 나머지가 빈 공간입니다. 메시하지 않으며 그 경계는 외부 경계입니다.
+- `null`: 나머지가 빈 공간입니다. 메시하지 않으며 그 경계는 메시의 경계입니다. 선택의 `"exterior"`는 이 경계를 고르지 않습니다.
+  도메인의 바깥만 뜻합니다([선택 규칙](#선택자-규칙동결)).
 - **`material` 키 없음**: 물리가 물성을 주는 균질체입니다. 피처가 없는 구성 요소에서, 균질 물성을
   받는 물리 종류에서만 씁니다. 지금의 사각형 문서가 그렇고, 예를 들어 `thermal.steady2d`는
   `materials == {}`를 요구합니다(`packages/simcase/src/simcase/thermal.py:93-94`).
@@ -611,7 +612,7 @@ part       := [A-Za-z0-9_-]+
 | `{"feature": "via3"}` | 그 피처가 소유한 영역. `boundary`에서는 출처가 그 피처를 가리키는 모든 개체 |
 | `{"provenance": "via3.side"}` | 그 출처 이름을 가진 개체 |
 | `{"material": "Cu"}` | 그 재료의 영역. `boundary`에서는 그 바깥 경계 |
-| `{"between": [A, B]}` | 경계만: 한쪽에 A의 셀, 다른 쪽에 B의 셀 또는 `"exterior"`가 있는 개체 |
+| `{"between": [A, B]}` | 경계만: 한쪽에 A의 셀, 다른 쪽에 B의 셀 또는 `"exterior"`가 있는 개체. `"exterior"`는 도메인의 바깥입니다. 빈 공간에 닿은 A의 면은 고르지 않고 알립니다(`W-SELECTION-VOID`). 그 면도 고르려면 빈 공간의 이름으로 `between`을 하나 더 적거나, A가 다른 영역에 닿지 않으면 `{"of": A}`를 씁니다 |
 | `{"of": A}` | 경계만: 영역 집합 A의 경계 |
 | `{"any": [...]}` | 나열한 선택자들의 합집합. `any`는 목록을 받으며, 그 아래의 문자열·객체·숫자는 거부됩니다(`E-VALUE-FORM`) |
 
