@@ -821,7 +821,7 @@ class RegionComplex:
         return "\n".join(lines)
 
     def to_domain(self, size: float, *, unit_pm=10 ** 6, mesh_sizes: bool = True, min_area: float = 0.0,
-                  controls: list | None = None, size_fn=None):
+                  controls: list | None = None, size_fn=None, line_points: dict | None = None):
         """The meshine ``Domain``, boundary namer and {region: material} of this complex.
 
         Coordinates are rounded once from pm to ``unit_pm`` picometres per mesher unit
@@ -842,10 +842,13 @@ class RegionComplex:
         noted, where a whole circle's chords would otherwise cut across a neighbouring
         curve); ``{"select": expr, "size": h}`` (``h`` in pm) sets the mesh size of the
         selection's cells, a boundary selection being refused. Later entries win.
+
+        ``line_points`` {curve index: [(x, y), ...]} puts vertices on straight curves, in mesher units and in order from
+        the curve's start: two edges that must be divided alike get each other's points.
         """
         from meshine import Circle, Domain
         return _to_domain(self, size, Fraction(unit_pm), Circle, Domain, mesh_sizes, min_area, controls or [],
-                          size_fn)
+                          size_fn, line_points or {})
 
     def curve_edges(self, mesh) -> dict:
         """{curve index: (E, 2) node pairs} of the mesh edges that lie on each curve.
@@ -1653,7 +1656,7 @@ def _resolve_controls(rc: RegionComplex, controls: list) -> tuple[dict, dict]:
 
 
 def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain, mesh_sizes: bool,
-               min_area: float, controls: list, size_fn=None):
+               min_area: float, controls: list, size_fn=None, line_points=None):
     V = rc._dcel.V
     scale = 1 / unit_pm
     coords: dict[int, tuple[float, float]] = {}
@@ -1701,6 +1704,7 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
     _check_rounded_topology(rc, poly, coords)
     ends = {k.index: poly[k.index] for k in rc.curves if k.kind == "line"}
     poly.update(_stepped_lines(rc, poly, size, edges))
+    poly.update({i: [poly[i][0], *points, poly[i][-1]] for i, points in (line_points or {}).items()})
     d = Domain(size=size)
     materials: dict[str, object] = {}
     skipped: set[int] = set()

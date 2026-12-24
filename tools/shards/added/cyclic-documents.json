@@ -1,0 +1,20 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_cyclic_nodal_diameters3d.py": 12.0,
+   "tests/simcase/test_cyclic_sector.py": 70.0,
+   "tests/simcase/test_mechanics_cyclic3d.py": 165.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_cyclic_sector.py::test_k2_k3_every_draw[9]": 35.1,
+   "tests/simcase/test_mechanics_cyclic3d.py::test_coriolis_warning_on_forty_wheels": 62.7,
+   "tests/simcase/test_mechanics_cyclic3d.py::test_near_buckling_warning_on_heated_discs[all]": 58.5
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_cyclic_sector.py": 35.0,
+   "tests/simcase/test_mechanics_cyclic3d.py": 44.0
+  }
+ }
+}

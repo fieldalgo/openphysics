@@ -226,13 +226,13 @@ ENTRIES = {
     "thermal.phase_change3d": ({"initial_temperature": "300 K",
                                 "prescribed_temperature": {"x0": {"unit": "K", "values": [300, 330, 330]}}}, TIMES),
 }
-#: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component; or a type
-#: that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
+#: no plain box of one material: two materials needed (a unit cell with an inclusion), no 3d component, or a sector
+#: of a wheel, extruded from a footprint; or a type that needs no meshloom, as it lays its own grid on the box (flow.mhd3d)
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
                    "mechanics.shell_large_displacement3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
-                   "thermal.conjugate3d", "flow.mhd3d"}
+                   "thermal.conjugate3d", "flow.mhd3d", "mechanics.cyclic_modes3d"}
 
 
 def _renamed(value, names):
@@ -269,7 +269,7 @@ def _plain_boxes():
         if [f["type"] for f in comps[0].get("features", [])] != ["layers"]:
             continue
         layers = comps[0]["features"][0]["layers"]
-        if len(layers) == 1 and layers[0]["thickness"] == comps[0]["domain"]["zmax"] - comps[0]["domain"]["zmin"]:
+        if len(layers) == 1 and "material" in layers[0] and layers[0]["thickness"] == comps[0]["domain"]["zmax"] - comps[0]["domain"]["zmin"]:
             comps[0].update(background={"material": layers[0]["material"]}, features=[])
             # the one region is then the background: a condition keyed by the layer's region follows it
             names = {v: k for k, v in SIDES.items()} | {layers[0].get("name", layers[0]["material"]): "background"}

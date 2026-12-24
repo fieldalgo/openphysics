@@ -89,6 +89,7 @@ BUILTIN = {
     "em.transient_electroquasistatic3d": {"em.transient_electroquasistatic3d"},
     "em.electroquasistatic3d": {"em.electroquasistatic3d"},
     "thermal_phase_change3d": {"thermal.phase_change3d"},
+    "cyclic_wheel3d": {"mechanics.cyclic_modes3d"},
     "shell_large_displacement3d": {"mechanics.shell_large_displacement3d"},
 }
 
@@ -152,6 +153,7 @@ def test_stage_refusals_keep_their_messages():
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
         "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
+        "cyclic_wheel3d": "{stage} is an EM 2D stage; use run(document) for cyclic wheel documents",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
@@ -214,7 +216,8 @@ def test_stage_refusals_keep_their_messages():
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
         "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
-        "em.electroquasistatic3d", "thermal_phase_change3d", "shell_large_displacement3d"]
+        "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
+        "shell_large_displacement3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -304,7 +307,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 106 until flow.mhd3d
     # 107 until thermal.phase_change3d
     # 108 until mechanics.shell_large_displacement3d
-    assert len(listed) == 110
+    # 109 until mechanics.cyclic_modes3d
+    assert len(listed) == 111
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
