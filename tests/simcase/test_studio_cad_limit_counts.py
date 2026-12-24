@@ -214,7 +214,7 @@ def test_a_count_over_the_limit_is_kept_as_one_within_it(native, monkeypatch, st
     expected = {h: cad_mesh.count(copy.deepcopy(doc), h)["estimate"] for h in (2.0, 2.5, 3.0)}
     cad_mesh._counts.clear()
     limit = math.floor(expected[3.0] / 2)
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", limit)
+    mesh_route_limit(monkeypatch, limit)
     if stopped:
         monkeypatch.setattr(cad_mesh, "COUNT_STOP", limit)
     real, calls = cad_mesh.count_tetrahedra, []
@@ -237,6 +237,6 @@ def test_a_count_that_stopped_does_not_answer_for_one_that_goes_further(native, 
     cad_mesh._counts.clear()
     with monkeypatch.context() as low:
         low.setattr(cad_mesh, "COUNT_STOP", math.floor(whole / 10))
-        low.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(whole / 10))
+        mesh_route_limit(low, math.floor(whole / 10))
         assert cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))[1]["params"]["whole"] is False
     assert cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0)) == (whole, None)
