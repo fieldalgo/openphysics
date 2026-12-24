@@ -245,7 +245,12 @@ absolute term scale (now including |H|·|u|, |shifted B| and |G|) and each
 component's imbalance within 1e-10 of the sum of its absolute storage, source,
 reaction, prescribed and convective rates plus the rounding floor of the sum, 4 eps times the
 component's sum of |M| |rate| + |K| |centered T| + |load| (with the convective and radiative terms;
-[steady 3D heat](thermal3d.md)), else the step raises.
+[steady 3D heat](thermal3d.md)), else the step raises. The floor counts at most 1e-6 of those rates; an imbalance
+within 4 eps of the convection term's own summands (|H| |u|, |shifted B| and |G| of the component) is accepted
+beyond that cap, as in [phase change](phase_change.md). A body cooled to its ambient has net rates of rounding
+size while those summands stay at h A |T_start - T_a|: a copper-like square at its ambient was refused from
+1.65e5 s on before this rule. It adds an acceptance only at net rates below about 1e-9 of the summands, and an
+imbalance just above the earlier limit is still refused while heat flows.
 Positive reaction injects heat. H is the linear constant-capacity sensible
 content with a chosen zero at0K, not a universal absolute enthalpy model.
 V is a quadratic functional, **not stored heat**. For homogeneous zero

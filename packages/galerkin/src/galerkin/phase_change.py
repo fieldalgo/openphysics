@@ -29,7 +29,7 @@ from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
-from ._heat_balance import balance_accepted
+from ._heat_balance import CONVECTION_ROUNDING, balance_accepted, within_convective_rounding  # noqa: F401
 from .core import kernels
 from .core.boundary import scalar_boundary_geometry
 from ._phase_change_regions import STALL_ROUNDING, refuse_unresolved_drive
@@ -53,8 +53,8 @@ FLOOR_TARGET = 1e-8
 BALANCE_TOLERANCE = 1e-10
 #: the convection term's own cancellation: its rate h (T - T_amb) is formed from terms of size h A |T|, which round at
 #: about eps h A |T| however small the net rates are; a step's imbalance within this many eps of those terms is the
-#: rounding of the convection term itself (a body at its ambient temperature), not a lost heat
-CONVECTION_ROUNDING = 4
+#: rounding of the convection term itself (a body at its ambient temperature), not a lost heat. CONVECTION_ROUNDING (4)
+#: and the test are shared with the transient heat solve (galerkin._heat_balance.within_convective_rounding).
 
 
 def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tolerance):
@@ -64,7 +64,7 @@ def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tole
     The second is not capped by the rates: a body at its ambient temperature has net rates of rounding size."""
     if balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance):
         return True
-    return bool(abs(float(imbalance)) <= CONVECTION_ROUNDING * np.finfo(float).eps * float(convective_level))
+    return within_convective_rounding(imbalance, convective_level)
 #: relaxation steps taken when the Newton line search finds no descent (counted as iterations)
 RELAXATION_STEPS = 5
 

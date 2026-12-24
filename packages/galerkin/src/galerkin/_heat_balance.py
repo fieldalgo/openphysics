@@ -21,14 +21,24 @@ of about 1e14 against a throughput of 1e-3 to 1 and a floor 28 to 124 times the 
 the throughput was accepted. The cap leaves every measured legitimate floor unchanged (the largest, a 3D P2 rod of
 4000 cells, is 3.6e-8 of its throughput); 1e-6 is also the level at which simcase refuses a run's relative
 conservation residual.
+
+A body at its ambient temperature has net rates of rounding size: its convective rate h (T - T_a) is formed from
+summands of size h A |T| (the Robin matrix times the temperature and the ambient load), which round at about
+eps h A |T| however small the net rate is. The transient and phase-change solves therefore also accept an imbalance
+within CONVECTION_ROUNDING eps of those summands (``within_convective_rounding``), uncapped by the rates. That adds an
+acceptance only where the cap binds, at net rates below about 1e-9 of the convective summands; without convection
+nothing changes.
 """
 import numpy as np
 
-__all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "FLOOR_CAP", "FloorOnlyAcceptance", "balance_accepted", "balance_decision"]
+__all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "FLOOR_CAP", "CONVECTION_ROUNDING", "FloorOnlyAcceptance",
+           "balance_accepted", "balance_decision", "within_convective_rounding"]
 
 BALANCE_TOLERANCE = 1e-10
 ROUNDING_FACTOR = 4
 FLOOR_CAP = 1e-6
+#: the convection term's own cancellation, in eps of its summands (h A |T| and the ambient load)
+CONVECTION_ROUNDING = 4
 
 
 def balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance=BALANCE_TOLERANCE) -> bool:
@@ -45,6 +55,14 @@ def balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance=BALANCE_T
     scale = max(throughput, np.finfo(float).tiny)
     limit = tolerance * scale + min(ROUNDING_FACTOR * np.finfo(float).eps * nodal_scale_sum, FLOOR_CAP * scale)
     return bool(abs(imbalance) <= limit)
+
+
+def within_convective_rounding(imbalance, convective_level) -> bool:
+    """|imbalance| <= CONVECTION_ROUNDING eps x ``convective_level`` (False for a non-finite input)."""
+    imbalance, convective_level = float(imbalance), float(convective_level)
+    if not (np.isfinite(imbalance) and np.isfinite(convective_level)):
+        return False
+    return bool(abs(imbalance) <= CONVECTION_ROUNDING * np.finfo(float).eps * convective_level)
 
 
 class FloorOnlyAcceptance(ValueError):

@@ -36,7 +36,7 @@ from scipy.sparse import issparse
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
-from ._heat_balance import balance_accepted
+from ._heat_balance import balance_accepted, within_convective_rounding
 from .materials import is_per_region, region_index, region_property
 from .core import forms, kernels
 from .core import solve as core_solve
@@ -74,6 +74,12 @@ class TransientHeatStepError(ValueError):
             f"transient heat failed at time index {self.time_index}, "
             f"time={self.time!r}")
 
+
+def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level):
+    """A component's heat balance holds: the heat solves' rule (galerkin._heat_balance.balance_accepted), or an
+    imbalance within the rounding of the convection term's own summands (within_convective_rounding)."""
+    return (balance_accepted(imbalance, throughput, nodal_scale_sum)
+            or within_convective_rounding(imbalance, convective_level))
 
 def _scalar(value, name, positive=False):
     a = real_array(value, name)
@@ -1036,8 +1042,10 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 balance += np.sum(radiative[selected])
                 balance_scale += float(np.sum(radiative_scale[selected]))
             _finite(balance, balance_scale)
-            # 1e-10 of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
-            if not balance_accepted(balance, balance_scale, float(np.sum(balance_terms[selected]))):
+            # 1e-10 of the throughput plus the rounding floor of the sum, or the rounding of the convection term's own
+            # summands, which a body relaxed to its ambient leaves however small its rates (galerkin._heat_balance)
+            level = float(np.sum(extra[selected])) if natural else 0.0
+            if not _balance_kept(balance, balance_scale, float(np.sum(balance_terms[selected])), level):
                 raise ValueError("transient solve failed component heat balance tolerance")
         if radiating is not None:
             radiative_history[len(newton_history)] = radiative
