@@ -1,0 +1,188 @@
+{
+ "format": "openphysics.simcase-richards2d-recheck-references/1",
+ "registration": "studies/openphysics-simcase-richards2d/review-atmospheric-recheck.md (lab 0c9cc55), written before the code",
+ "writer": "studies/openphysics-simcase-richards2d/probes/recheck.py of the same lab study, run on the product commit of these rules; one thread",
+ "hidden": {
+  "C1": {
+   "warned": true,
+   "e": 0.5302448800384455,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0015748272937141827,
+   "rain_m2": 0.0029699999999999996
+  },
+  "C2": {
+   "warned": true,
+   "e": 0.401428270173485,
+   "runoff_coarse_m2": 0.000484502091797708,
+   "runoff_fine_m2": 0.00570507674540388,
+   "rain_m2": 0.013005000000000001
+  },
+  "C3": {
+   "warned": false,
+   "e": 0.0032711041744292657,
+   "runoff_coarse_m2": 0.005747617455192333,
+   "runoff_fine_m2": 0.00570507674540388,
+   "rain_m2": 0.013005000000000001
+  },
+  "C4": {
+   "warned": true,
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.0007499999999999999
+  },
+  "C5": {
+   "warned": true,
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.0006665999999999992
+  },
+  "C6": {
+   "warned": false,
+   "e": 0.14484483784340135,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.013185949813074038,
+   "rain_m2": 0.09103499999999996
+  },
+  "C7": {
+   "warned": true,
+   "ponding_coarse": false,
+   "ponding_fine": true
+  },
+  "C8": {
+   "warned": false,
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.008
+  },
+  "C9": {
+   "warned": false,
+   "e": 0.15385459056432788,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0016007031602312673,
+   "rain_m2": 0.010404
+  }
+ },
+ "evaporation": {
+  "E1": {
+   "warned": true,
+   "e": 0.6011959764645763,
+   "amount_mm": 11.999999999999998,
+   "reference_mm": 7.49439804769924,
+   "at_risk": 0.0005999999999999998,
+   "excess_bound": 0.0,
+   "relative_excess": 5534023222112864.0,
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E2a": {
+   "warned": true,
+   "e": 0.275919848502805,
+   "amount_mm": 11.999999999999998,
+   "reference_mm": 9.404979485256137,
+   "at_risk": 0.0004906249999999988,
+   "excess_bound": 0.0,
+   "relative_excess": 4.485714285714226,
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E2b": {
+   "warned": true,
+   "e": 0.275919848502805,
+   "amount_mm": 11.999999999999998,
+   "reference_mm": 9.404979485256137,
+   "at_risk": 0.0005656249999999983,
+   "excess_bound": 0.0,
+   "relative_excess": 16.454545454544622,
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E3": {
+   "warned": true,
+   "e": 2.3529657689918873,
+   "amount_mm": 1.7999999999999998,
+   "reference_mm": 0.5368381677636969,
+   "at_risk": 9.000000000000013e-05,
+   "excess_bound": 0.0,
+   "relative_excess": "inf",
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E4": {
+   "warned": true,
+   "e": 0.2217173168125367,
+   "amount_mm": 9.156035873960228,
+   "reference_mm": 7.49439804769924,
+   "at_risk": 0.00018124999999999993,
+   "excess_bound": 0.00013037642629968414,
+   "relative_excess": 2.1318668928021447,
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E5": {
+   "warned": false,
+   "e": 0.0,
+   "amount_mm": 20.0,
+   "reference_mm": 20.0,
+   "at_risk": null,
+   "excess_bound": null,
+   "relative_excess": null,
+   "codes": []
+  },
+  "E6": {
+   "warned": true,
+   "e": 0.0,
+   "amount_mm": 20.0,
+   "reference_mm": 20.0,
+   "at_risk": 0.0002208333333333334,
+   "excess_bound": 0.0,
+   "relative_excess": 0.28342245989304826,
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E7": {
+   "warned": true,
+   "e": 1.0261864351766035,
+   "amount_mm": 6.0,
+   "reference_mm": 2.9612279975001594,
+   "at_risk": 0.000299999999999999,
+   "excess_bound": 0.0,
+   "relative_excess": 291264380111202.5,
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E8": {
+   "warned": true,
+   "e": 16.73685117961046,
+   "amount_mm": 0.4108679811882673,
+   "reference_mm": 0.023164651776555682,
+   "at_risk": 1.6666666666666667e-05,
+   "excess_bound": 4.8942885771729856e-05,
+   "relative_excess": "inf",
+   "codes": [
+    "W-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  },
+  "E9": {
+   "warned": false,
+   "e": -5.782411586589354e-16,
+   "amount_mm": 9.0,
+   "reference_mm": 9.000000000000005,
+   "at_risk": 1.2499999999999999e-05,
+   "excess_bound": 0.0,
+   "relative_excess": 0.014084507042253521,
+   "codes": [
+    "I-RICHARDS-EVAPORATION-RESOLUTION"
+   ]
+  }
+ }
+}
