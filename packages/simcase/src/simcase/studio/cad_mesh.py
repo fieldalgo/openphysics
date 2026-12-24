@@ -322,7 +322,7 @@ def _inward_surface(plc, body):
     tag (on its largest triangle) gives the inward side of all of them."""
     whole = plc.body_triangles(body)
     scale = float(np.ptp(whole.reshape(-1, 3), axis=0).max())
-    tris, inward, names, owner = [], [], [], []
+    tris, inward, names, owner, probes = [], [], [], [], []
     for tag in plc.body_tags[body]:
         t3 = plc.tag_triangles(tag)
         n = np.cross(t3[:, 1] - t3[:, 0], t3[:, 2] - t3[:, 0])
@@ -332,15 +332,15 @@ def _inward_surface(plc, body):
             continue
         t3, n, norm = t3[keep], n[keep] / norm[keep, None], norm[keep]
         k = int(np.argmax(norm))
-        probe = t3[k].mean(axis=0) - 1e-6 * scale * n[k]
-        sign = -1.0 if winding_inside(probe[None], whole)[0] else 1.0
+        probes.append(t3[k].mean(axis=0) - 1e-6 * scale * n[k])
         tris.append(t3)
-        inward.append(sign * n)
+        inward.append(n)
         owner.append(np.full(len(t3), len(names)))
         names.append(tag)
     if not tris:
         return np.zeros((0, 3, 3)), np.zeros((0, 3)), [], np.zeros(0, dtype=np.int64)
-    return np.concatenate(tris), np.concatenate(inward), names, np.concatenate(owner)
+    signs = np.where(_inside(plc, body)(np.array(probes)), -1.0, 1.0)      # one search serves every tag
+    return np.concatenate(tris), np.concatenate([s * n for s, n in zip(signs, inward)]), names, np.concatenate(owner)
 
 
 #: sample pairs _wall_thickness holds at once, about 150 bytes each while they are compared
