@@ -266,7 +266,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
 가리키는 경고에 닿지 않는 `accept`의 `I-ACCEPT-UNUSED`,
-전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
+전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 수분 문서의 `W-EXPOSURE-MESH`, 골조 문서의 `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, `W-P1-LOCKING`, `W-MEAN-DILATATION-SOFT`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`, 앞 유형의 `W-CLOSE-MODES`와 `W-RIGID-MODES`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`와 `W-FATIGUE-SIGN`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`,
