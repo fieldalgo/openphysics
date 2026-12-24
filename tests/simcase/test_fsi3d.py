@@ -149,8 +149,8 @@ def shared_override(mesh, walls, later, value):
 def hand_plate(mesh, inflow=0.0889, **more):
     """The plate example's engine call written by hand, in SI."""
     u = (inflow, 0.0, 0.0)
-    velocity = {wall: (0.0, 0.0, 0.0) for wall in ("y0", "y1", "z0")}
-    velocity["x0"] = shared_override(mesh, ("y0", "y1", "z0"), "x0", u)
+    velocity = {"x0": shared_override(mesh, ("y0", "y1", "z0"), "x0", u)}    # by tag, as the kind hands them on
+    velocity.update({wall: (0.0, 0.0, 0.0) for wall in ("y0", "y1", "z0")})
     velocity["z1"] = (None, None, 0.0)
     return engine.solve_fsi_steady_3d(
         mesh, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=velocity, youngs_modulus=1.4e6,
@@ -162,7 +162,7 @@ def hand_layer(mesh, nu=0.3, model=None, **more):
     sides = {"left": (0.0, None, None), "right": (0.0, None, None), "bottom": (None, 0.0, None),
              "top": (None, 0.0, None)}
     return engine.solve_fsi_steady_3d(
-        mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=dict(sides), youngs_modulus=1e6,
+        mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=dict(sorted(sides.items())), youngs_modulus=1e6,
         poisson_ratio=nu, prescribed_displacement={"z0": (None, None, 0.0), **sides},
         model=StVenantKirchhoff() if model is None else model, traction={"z1": (0.0, 0.0, -1000.0)}, **more)
 
@@ -216,7 +216,7 @@ def test_k1_plate_example_matches_the_engine(plate_result):
     same_bytes(plate_result, hand)
     a = own_p2_value(hand.solid_mesh, hand.solid.displacement, (0.45, 0.15, -0.15))
     assert np.max(np.abs(plate_result.probes["A"] - a)) <= 1e-12 * np.max(np.abs(a))
-    held = {wall: (0.0, 0.0, 0.0) for wall in ("y0", "y1", "z0", "x0")}     # the engine's definition: B's masks
+    held = {wall: (0.0, 0.0, 0.0) for wall in ("x0", "y0", "y1", "z0")}     # the engine's definition: B's masks
     held.update(z1=(None, None, 0.0), interface=(0.0, 0.0, 0.0))
     f = engine.fluid_boundary_force_3d(hand.flow, ["interface"], mass_density=1000.0, dynamic_viscosity=1.0,
                                        prescribed_velocity=held, traction={})
@@ -651,11 +651,12 @@ def test_k9_the_size_limits_are_refused_before_the_solve(monkeypatch):
     stub_engine(monkeypatch)
     big = plate(solver="direct")
     big["mesh"] = {"element_size": "0.04 m"}             # 114,111 flow unknowns: 8.95 GiB estimated
-    found = refusal(lambda: big)
-    assert found == [("E-MESH-COUNT", "mesh.element_size")]
-    with pytest.raises(DocumentError) as info:
+    with pytest.raises(DocumentError) as info:             # meshed once: the refusal's code, path and message
         solved(big)
-    assert "GiB" in str(info.value) and "min" in str(info.value)
+    exc = info.value
+    found = [(d.code, d.path) for d in getattr(exc, "diagnostics", ())] or [(exc.code, exc.path)]
+    assert found == [("E-MESH-COUNT", "mesh.element_size")]
+    assert "GiB" in str(exc) and "min" in str(exc)
     monkeypatch.setattr(fsi3d, "GMRES_UNKNOWN_LIMIT", 1000)
     assert refusal(lambda: plate(solver="gmres")) == [("E-MESH-COUNT", "mesh.element_size")]
     monkeypatch.setattr(fsi3d, "SOLID_UNKNOWN_LIMIT", 100)
@@ -1083,19 +1084,32 @@ def test_l6_a_two_fluid_chambers_are_refused_before_the_solve_with_the_reason(mo
     assert "2 separate parts" in d.message and "connected" in d.message, d.message
 
 
-def test_l6_b_the_order_of_the_inlet_and_the_walls_does_not_change_the_run(plate_result):
+def velocity_duct(inlet_first):
+    """The duct of L1 shortened to 2 m, driven by an inflow of 0.1 m/s on `left` instead of a traction, its walls
+    (`bottom`, `top`, `z1`) no-slip; the inlet written before or after the walls."""
+    data = traction_duct()
+    data["geometry"]["components"]["c"]["domain"]["xmax"] = 2
+    fsi = data["physics"]["fsi"]
+    del fsi["traction"]
+    walls = {t: ["0 m/s"] * 3 for t in ("bottom", "top", "z1")}
+    inlet = {"left": ["0.1 m/s", "0 m/s", "0 m/s"]}
+    fsi["prescribed_velocity"] = {**inlet, **walls} if inlet_first else {**walls, **inlet}
+    fsi["prescribed_displacement"]["left"] = ["0 m", "0 m", "0 m"]       # the solid's end under the inlet held
+    return data
+
+
+def test_l6_b_the_order_of_the_inlet_and_the_walls_does_not_change_the_run():
     """L6 (b) (registered before the fix): at a P2 point two fully prescribed velocity names share, a zero value wins
-    whichever name is written first, so the plate example with its inlet written before the walls gives the same
-    bytes as the example (walls first). Before, the name written first won: the inlet first gave F_x +21.8 % and
-    u_x(A) +20.3 % (1.3164 against 1.0806 N; +21.8 % with the engine before its edge-node fix too)."""
-    data = plate()
-    pv = data["physics"]["fsi"]["prescribed_velocity"]
-    data["physics"]["fsi"]["prescribed_velocity"] = {"x0": pv["x0"], **{k: v for k, v in pv.items() if k != "x0"}}
-    other = solved(data)
-    a, b = engine_arrays(plate_result.solved), engine_arrays(other.solved)
+    whichever name is written first, so a duct with its inlet written before the walls gives the same bytes as with
+    the walls first. Before, the name written first won: on this short duct the walls first gave F_x 0.9009 N on
+    the interface and the inlet first was refused by the engine (two values at the inlet's corner on the interface);
+    on the plate example itself F_x +21.8 % and u_x(A) +20.3 % (1.3164 against 1.0806 N; +21.8 % with the engine
+    before its edge-node fix too)."""
+    walls, inlet = solved(velocity_duct(False)), solved(velocity_duct(True))
+    a, b = engine_arrays(walls.solved), engine_arrays(inlet.solved)
     for name in a:
         assert np.asarray(a[name]).tobytes() == np.asarray(b[name]).tobytes(), name
-    assert np.allclose(other.forces["plate"], plate_result.forces["plate"], rtol=1e-12, atol=0)
+    assert np.allclose(inlet.forces["interface"], walls.forces["interface"], rtol=1e-12, atol=0)
 
 
 def test_l6_b_two_different_nonzero_velocities_at_shared_points_are_refused(monkeypatch):
