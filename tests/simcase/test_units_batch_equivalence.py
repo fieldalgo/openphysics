@@ -919,7 +919,8 @@ if (HARNESS / "compare.py").is_file():
     #: 200 until the bolted plates and the motor on its bracket
     #: 274 until the three of the plasticity models and load cases
     #: 277 until the first documents of thermal.steady3d and mechanics.elasticity3d
-    PHASE3_CORPUS_SIZE = 279
+    #: 279 until the first documents of thermal.transient3d, mechanics.thermoelastic3d and mechanics.modes3d
+    PHASE3_CORPUS_SIZE = 282
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

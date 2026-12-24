@@ -4,6 +4,8 @@
 
 [문서 홈](../../index.md)
 
+처음이라면 [따라 하는 안내](mechanics_modes3d_tutorial.md)부터 보세요.
+
 `mechanics.modes3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나에서 가장 낮은 비감쇠 고유진동수와 질량 정규화
 모드 형상을 구합니다: 선형 또는 10절점 사면체 위의 소변형률 등방 탄성과 일관 질량 행렬로 K φ = (2πf)² M φ를 풉니다. 종류
 `mechanics3d`의 두 번째 형식이며 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 나란히 있습니다. 형상, 메시
