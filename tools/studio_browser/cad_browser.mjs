@@ -3935,6 +3935,48 @@ try {
       sk);
   }
 
+  // ---- SC: a first-order run too stiff on its mesh (version 16 section 20): the thin plate bent at 2 mm says that it bends
+  // too little and about how far it really bends, beside the displacement, and Solve at second order sets the study ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad11_stiff_plate.json', import.meta.url), 'utf8'));
+    const sc = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const records = [];
+      tab.on('response', async r => { if (/\/api\/model3d\/cad\/runs\/[^/]+$/.test(r.url())) { try { const j = await r.json(); if (j?.record) records.push(j.record); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sc.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {});
+      await tab.waitForTimeout(800);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 180000}).catch(() => {}); await tab.waitForTimeout(1000);
+      const r = records.at(-1);
+      sc[lang] = {stiff: r?.stiff_cells ?? null,
+        note: await tab.evaluate(() => { const d = document.querySelector('#cad-results .cad-structure-stiff'); return d ? {of: d.dataset.of, text: d.querySelector('p')?.textContent ?? '', button: d.querySelector('button')?.textContent ?? null} : null; }),
+        cell: await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-results table')].find(t => /Bodies|바디/.test(t.querySelector('caption')?.textContent ?? ''))?.querySelectorAll('tr')[1]?.children[1]?.textContent ?? null)};
+      if (lang === 'en') { await tab.evaluate(() => document.querySelector('#cad-results .cad-structure-stiff')?.scrollIntoView()); await tab.screenshot({path: join(out, 'sc-stiff.png')}); }
+      await tab.click('#cad-results .cad-structure-second-order').catch(() => {}); await tab.waitForTimeout(2500);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(800);
+      sc[lang].order = await tab.evaluate(() => document.getElementById('cad-study-order')?.value ?? null);
+      sc[lang].after = await tab.evaluate(() => !!document.querySelector('#cad-results .cad-structure-second-order'));
+      await tab.close();
+    }
+    const en = sc.en ?? {}, ko = sc.ko ?? {}, f = en.stiff?.ratio > 0 ? Number((1 / en.stiff.ratio).toPrecision(2)) : null;
+    check('SC the thin plate bent at first order on a 2 mm mesh: its record says it is too stiff (deflection); the result says beside the displacement that it bends too little, about 1 / ratio times as far, with the advice, and Solve at second order sets the study to second order, in English and Korean',
+      en.stiff?.of === 'deflection' && JSON.stringify(en.stiff.bodies) === '["body3"]' && en.stiff.ratio < 0.85
+      && en.note?.of === 'deflection' && en.note.text === `First-order elements are too stiff on this mesh, so this result bends too little: body3 really bends about ${f} times as far (an estimate, from the jumps of the stress between elements). Solve the study with second-order elements, or with a finer mesh.`
+      && en.note.button === 'Solve at second order' && / \(bends too little\)$/.test(en.cell ?? '')
+      && en.order === '2' && en.after === false
+      && /^이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다\. body3은\(는\) 실제로 약 [\d.]+배만큼 휩니다/.test(ko.note?.text ?? '') && ko.note?.button === '2차로 풀기'
+      && / \(덜 휨\)$/.test(ko.cell ?? '') && ko.order === '2',
+      sc);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
