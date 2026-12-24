@@ -36,12 +36,12 @@ def test_si_time_grid_uses_actual_intervals_and_reuses_uniform_factor(oscillator
     np.testing.assert_allclose(result.displacement[:, 1, 0], expected, atol=2e-15, rtol=0.)
 
 
-@pytest.mark.parametrize("ordering", [None, "MMD_AT_PLUS_A"])
+@pytest.mark.parametrize("ordering", [None, "MMD_AT_PLUS_A", "COLAMD"])
 def test_extremely_stiff_free_body_retains_spin_and_uniform_acceleration(ordering, monkeypatch):
     if ordering is not None:
-        # An alternative elimination order exposes leakage into stiff modes.
+        # An alternative elimination order, here with partial pivoting, exposes leakage into stiff modes.
         original_lu = transient.splu
-        monkeypatch.setattr(transient, "splu", lambda matrix: original_lu(matrix, permc_spec=ordering))
+        monkeypatch.setattr(transient, "splu", lambda matrix, **options: original_lu(matrix, permc_spec=ordering))
     box = box_mesh(1., 1., 1., 2, 2, 2)
     # Dyadic skew coordinates and angular velocity give exactly representable
     # initial nodal motion while exercising a non-Cartesian rigid-mode basis.

@@ -68,7 +68,10 @@ Time integration uses the average-acceleration Newmark method (γ = 1/2,
 β<sub>N</sub> = 1/4). For a linear model the undamped method introduces
 no numerical damping. Select the time step by checking the period, amplitude
 and other outputs under refinement. The [Newmark method description](https://opensees.github.io/OpenSeesDocumentation/user/manual/analysis/integrator/Newmark.html)
-provides the update equations.
+provides the update equations. The matrices are symmetric positive definite and are factored with a symmetric ordering
+without partial pivoting. The change to it on 2026-12-24 moved the results by rounding, about as much as they already
+differed between processors: by at most 2.5e-11 of the largest displacement, stress and reaction in the compared cases
+and 3.7e-8 of the acceleration of a thin plate.
 
 At any stored time, kinetic plus strain energy plus cumulative dissipation
 equals initial kinetic plus strain energy plus signed external work, up to
