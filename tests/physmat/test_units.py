@@ -1142,9 +1142,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT and W-DIODE-CHATTER of a document's circuit: 157 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    assert len(codes) == 286
+    assert len(codes) == 287
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 190
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 191
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3146,9 +3146,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # loss-law coefficients: 656 and 906 until then.
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
-    # The circuit of em.transient_eddy2d adds the 4 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    assert len(units._ENTRIES) == 906 and len(names) == 1197
+    assert len(units._ENTRIES) == 907 and len(names) == 1197
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
