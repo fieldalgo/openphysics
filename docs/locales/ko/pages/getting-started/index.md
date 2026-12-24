@@ -38,6 +38,8 @@
 - [첫 정전기 해석: 회로 기판 위의 두 배선](../packages/galerkin/electrostatics_tutorial.md)
 - [첫 과도 유동 해석: 돌기 시작한 축 주변의 기름](../packages/galerkin/transient_navier_stokes_tutorial.md)
 - [첫 대변형 해석: 크게 휘는 무른 띠](../packages/galerkin/hyperelasticity3d_tutorial.md)
+- [첫 버스바 계산: 두 구리 막대의 교류](../packages/simcase/em_eddy_current_tutorial.md)
+- [첫 절연 계산: 기름과 프레스보드에 건 직류 전압](../packages/simcase/em_electroquasistatic_tutorial.md)
 
 ## 3. 다음 해석 선택
 

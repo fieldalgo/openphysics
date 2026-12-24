@@ -2,6 +2,8 @@
 
 [English original](../../../../../packages/simcase/em_electroquasistatic2d.md)
 
+처음이라면 [따라 하는 안내](em_electroquasistatic_tutorial.md)부터 보세요.
+
 버전 1 구성 요소 하나의 재료 영역에서 전도와 분극을 함께 풉니다. 구성 요소는 `2d`(깊이 1 m당, `depth`에 대한 합계
 포함) 또는 `axisymmetric`((r, z), 회전 전체 합계)입니다.
 

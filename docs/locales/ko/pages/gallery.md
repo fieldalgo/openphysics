@@ -87,6 +87,8 @@ PNG 하나를 씁니다.
 | [첫 정전기 해석: 회로 기판 위의 두 배선](packages/galerkin/electrostatics_tutorial.md) | [`coupled_traces.py`](../../../../examples/galerkin/coupled_traces.py) | 두 배선 주변의 전위와 간격에 따른 결합 |
 | [첫 과도 유동 해석: 돌기 시작한 축 주변의 기름](packages/galerkin/transient_navier_stokes_tutorial.md) | [`shaft_spin_up.py`](../../../../examples/galerkin/shaft_spin_up.py) | 세 시각의 기름 속력, 계산값과 정확해 |
 | [첫 대변형 해석: 크게 휘는 무른 띠](packages/galerkin/hyperelasticity3d_tutorial.md) | [`soft_strip_bending.py`](../../../../examples/galerkin/soft_strip_bending.py) | 휜 모양, 끝의 처짐과 선형 이론의 비교 |
+| [첫 버스바 계산: 두 구리 막대의 교류](packages/simcase/em_eddy_current_tutorial.md) | [`busbar_losses.py`](../../../../examples/simcase/busbar_losses.py) | 두 주파수에서 두 막대의 전류 밀도와 손실 |
+| [첫 절연 계산: 기름과 프레스보드에 건 직류 전압](packages/simcase/em_electroquasistatic_tutorial.md) | [`charging_insulation.py`](../../../../examples/simcase/charging_insulation.py) | 시간에 따른 두 절연층의 전기장, 실행 결과와 공식 |
 
 ## 한계
 

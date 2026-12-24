@@ -72,6 +72,8 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 - [패널 정전기: 경계 패널 계산기의 공개 SI API](../packages/galerkin/panel_electrostatics.md)
 
 - [첫 정전기 해석: 회로 기판 위의 두 배선](../packages/galerkin/electrostatics_tutorial.md)
+- [첫 절연 계산: 기름과 프레스보드에 건 직류 전압](../packages/simcase/em_electroquasistatic_tutorial.md)
+- [첫 버스바 계산: 두 구리 막대의 교류](../packages/simcase/em_eddy_current_tutorial.md)
 
 - [2D 정전기: 선형 유전체 안의 정해진 전위 도체](../packages/galerkin/electrostatics.md); 문서로: [2D 정전기 문서(`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
 - [준정전 해석: 전하 이완과 손실 유전체, 2D·3D](../packages/galerkin/electroquasistatic.md); 문서로: [2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)](../packages/simcase/em_electroquasistatic2d.md), [3D(`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`)](../packages/simcase/em_electroquasistatic3d.md)

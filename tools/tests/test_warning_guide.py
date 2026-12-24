@@ -3,6 +3,8 @@
 """docs/guide/warnings.md lists every warning code of the register once, in both languages, and its four runs give the
 numbers it prints. A new code in physmat's quantities.json needs one row in each page: the failure prints the row."""
 import copy
+import importlib
+from importlib import resources
 import json
 from pathlib import Path
 import re
@@ -12,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = {"en": ROOT / "docs/guide/warnings.md", "ko": ROOT / "docs/locales/ko/pages/guide/warnings.md"}
 RESERVED = {"en": "### Reserved codes", "ko": "### 아직 나지 않는 코드"}
-REGISTER = json.loads((ROOT / "packages/physmat/src/physmat/quantities.json").read_text(encoding="utf-8"))
+REGISTER = json.loads(resources.files("physmat").joinpath("quantities.json").read_text(encoding="utf-8"))
 CODES = {code: entry for code, entry in REGISTER["diagnostics"].items() if code.startswith("W-")}
 
 
@@ -46,7 +48,8 @@ def test_both_languages_have_the_same_rows_in_the_same_order():
 
 def test_the_reserved_codes_are_those_that_no_code_raises():
     """A code is raised when a package's source quotes it, or an entry of the register names it."""
-    source = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "packages").rglob("*.py"))
+    folders = [Path(importlib.import_module(name).__file__).parent for name in ("galerkin", "meshine", "physmat", "simcase")]
+    source = "\n".join(path.read_text(encoding="utf-8") for folder in folders for path in folder.rglob("*.py"))
     quoted = set(re.findall(r"""["'](W-[A-Z0-9-]+)["']""", source))
     named = set(re.findall(r"W-[A-Z0-9-]+", json.dumps({k: v for k, v in REGISTER.items() if k != "diagnostics"})))
     assert set(rows("en")[1]) == set(CODES) - quoted - named

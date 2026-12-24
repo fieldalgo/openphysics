@@ -27,6 +27,8 @@
 | `docs/gallery/coupled_traces.png` | `examples/galerkin/coupled_traces.py`가 그린 그림(기본 메시 중 가장 촘촘한 것). 숫자는 [안내](packages/galerkin/electrostatics_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `docs/gallery/shaft_spin_up.png` | `examples/galerkin/shaft_spin_up.py`가 그린 그림(기본 메시 중 가장 촘촘한 것). 숫자는 [안내](packages/galerkin/transient_navier_stokes_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `docs/gallery/soft_strip_bending.png` | `examples/galerkin/soft_strip_bending.py`가 그린 그림(기본 메시 중 가장 촘촘한 것). 숫자는 [안내](packages/galerkin/hyperelasticity3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/busbar_losses.png` | `examples/simcase/busbar_losses.py`가 `eddy_current_busbar_pair.json`으로 그린 그림(기본 메시). 숫자는 [안내](packages/simcase/em_eddy_current_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/charging_insulation.png` | `examples/simcase/charging_insulation.py`가 `em_charging_two_layer_insulation.json`으로 그린 그림. 숫자는 [안내](packages/simcase/em_electroquasistatic_tutorial.md)에 있음. 재료값은 예제 입력 |
 | `docs/gallery/unit_cell_laminate.png` | `examples/galerkin/unit_cell_laminate.py --cells 20`이 그린 그림(NumPy 2.5.5, SciPy 1.18.1, matplotlib 3.11.2). 숫자는 [단위 셀 튜토리얼](packages/galerkin/unit_cell_tutorial.md)에 있음. 재료 상수는 근사 예제 입력 |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | reader·검사와 함께 커밋 `b2fe26a`에 도입한 단위 정사각형 형상과 메시 fixture. `.geo`에 점·변·physical tag를 명시함 |
 | `tests/gmshio/data/meshine_utf8_names.msh` | meshine `write_msh`가 쓴 사면체 하나(영역 `공동`, 경계 `é`), UTF-8 365바이트. gmshio 시험이 meshine을 import하지 않도록 `tests/gmshio/test_gmshio_file_encoding.py`가 읽음 |

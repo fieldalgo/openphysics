@@ -38,6 +38,8 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First electrostatics calculation: two traces on a circuit board](../packages/galerkin/electrostatics_tutorial.md)
 - [First flow in time: oil around a shaft that starts to turn](../packages/galerkin/transient_navier_stokes_tutorial.md)
 - [First large deformation: a soft strip bent far](../packages/galerkin/hyperelasticity3d_tutorial.md)
+- [First busbar calculation: alternating current in two copper bars](../packages/simcase/em_eddy_current_tutorial.md)
+- [First insulation calculation: a direct voltage on oil and pressboard](../packages/simcase/em_electroquasistatic_tutorial.md)
 
 ## 3. Choose the next workflow
 

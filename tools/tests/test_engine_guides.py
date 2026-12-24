@@ -11,10 +11,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def quick(name, tmp_path):
+def quick(name, tmp_path, folder="galerkin", options=("--quick",)):
     picture = tmp_path / f"{name}.png"
-    module = runpy.run_path(str(ROOT / "examples" / "galerkin" / f"{name}.py"))
-    results = module["main"](["--quick", "--output", str(picture)])
+    module = runpy.run_path(str(ROOT / "examples" / folder / f"{name}.py"))
+    results = module["main"]([*options, "--output", str(picture)])
     with Image.open(picture) as image:
         assert image.format == "PNG" and min(image.size) > 300
     return results
@@ -86,3 +86,17 @@ def test_soft_strip_bending(tmp_path):
     assert values["tip_drop"][-1] == pytest.approx(values["beam_tip_drop"], rel=0.02)
     assert values["linear_tip_drop"] > 0.100  # linear theory drops the tip by more than the strip's length
     assert values["support_force"] == pytest.approx(0.075, rel=1e-6)
+
+
+def test_busbar_losses(tmp_path):
+    values = quick("busbar_losses", tmp_path, "simcase")
+    assert values["ratio"][0] == pytest.approx(1.0, abs=1e-3)                     # 50 Hz: a direct current's loss
+    assert values["ratio"][2] == pytest.approx(1.233, rel=0.01)                   # 2 kHz, the fine mesh of the guide
+    assert values["ratio"][-1] == pytest.approx(3.600, rel=0.03) and values["warnings"] == []
+
+
+def test_charging_insulation(tmp_path):
+    values = quick("charging_insulation", tmp_path, "simcase", options=())
+    assert values["relaxation_time"] == pytest.approx(18.85e-3, rel=1e-3)
+    assert values["board_voltage"][[0, -1]] == pytest.approx([333.3, 966.7], abs=0.1)
+    assert values["difference"] < 0.5                                             # V, against the formula
