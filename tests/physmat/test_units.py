@@ -1102,9 +1102,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
     # W-MOVING-AXIAL-FIELD of em.moving_conductor3d (a loss of the mesh in the field along the axis): 240 and 149 until then.
     # W-PORT-NEAR of em.driven3d (higher modes reach a port): 241 and 150 until then.
-    assert len(codes) == 251
+    # W-CRACK-GRID of the edge crack of mechanics.elasticity2d (a grid too coarse for its K_I): 240 and 149 until then.
+    assert len(codes) == 252
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 159
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 160
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
