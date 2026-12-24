@@ -355,8 +355,11 @@ tetrahedra or 27-node hexahedra (a shorter one is possible):
 |---|---|---|---|---|
 | Length / thickness | 3874 | 3739 | 3181 | 2108 |
 
+These bars have one cell across the section. With 2 × 2 or 3 × 3 cells across, ten-node tetrahedra are refused earlier: in a separate review 13 of 655
+bars of 800 to 3500 thicknesses, the shortest at 2829.
+
 Linear tetrahedra were never refused. The criterion that nothing up to 3000 is refused is **registered, not met** at a Poisson
-ratio of 0.49 (it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not
+ratio of 0.49 and, with more than one cell across, below it too (with one cell across it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not
 met** beyond the lengths of the table. An earlier version of this page gave 5000 as the reliable length; that was wrong: at 5000,
 54 of 192 solves on second-order cells were refused, and the accepted ones were up to 6.0e-5 off.
 

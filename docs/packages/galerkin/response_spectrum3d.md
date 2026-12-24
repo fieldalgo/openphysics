@@ -205,13 +205,16 @@ the largest base shear and stress. The spectrum is the mean one of the motions. 
 | three grounds with peaks at 1.7, 4.7 and 10 Hz | 0.35 and above | 112 | 31 | 7 | 0 |
 | | lower | 320 | 174 | 87 | 0 |
 
-The choice never moved a base shear or a largest stress more than 3 points further from the time histories. Responses in which the modes
+In these samples of bars and plates the choice never moved a base shear or a largest stress more than 3 points further from the time
+histories. In an independent check on other bodies (angles, plates, frames; 1,875 runs) it moved 180 more than 5 points further, nearly all to the large
+side: 3 on broad-banded motions, 38 on narrow-banded ones and 139 where the spectrum has two peaks. Responses in which the modes
 have mixed signs, such as single reactions and section forces, can get worse by more: 11 of 720 by 3 to 11 points in an independent
 check, 10 of them with modes below the peak.
 
 **Spectra with two peaks.** Between the peaks the choice errs on the large side. On sums of two narrow-banded motions (first peaks 0.3 to 0.94 of
 the second, 60 bodies), 2 of 523 base shears and stresses were more than 10 % too small and 70 more than 10 % too large, up to 39 %. With α only from the
 largest peak on, 86 were too small, by up to 24 %, and none too large. The Regulatory Guide starts at the lowest-frequency peak, and so does this.
+In the independent check 56 of 608 runs with two peaks were more than 10 % too small and 150 too large, against 304 and 76 with CQC alone.
 Several modes well below the peak are what it does not cover: up to 27 % too small, as without it.
 
 **Stress.** Each modal stress equals the stress `solve_elasticity_3d` returns with that modal
