@@ -270,10 +270,25 @@ The triaxial example ends at the Mohr–Coulomb strength of its confining pressu
   15 cycles. The time grows with the number of factors (512 factors on 745 nodes: 59 s), and so do the saved histories, which
   have their own bound ([Run](#run)).
 
+- **The number of load factors changes the answer** where plastic flow is not in one fixed direction. A steel bar with the Chaboche
+  model pulled to 380 MPa in one go is 31 % off in displacement with 1 or 2 factors, 17 % with 5, 8.5 % with 10 and 4 % with 20.
+  A 10 mm cube pulled by 0.05 mm and then sheared by 0.1 mm with `load_cases`, reaction against a fine path:
+
+  | Factors | J2 | Chaboche | Drucker–Prager |
+  |---|---|---|---|
+  | 2 | 27 % | 10 % | 13 % |
+  | 4 | 15 % | 6 % | 5 % |
+  | 10 | 6 % | 3 % | 2 % |
+
+  So with load cases that turn the direction of loading, all three models need smaller steps. Double the factors and compare.
+- **A load factor equal to the one before it is left out of the result**, with `load_cases` when the factors of every case are equal:
+  nothing changes in such a step. The arrays then have fewer rows than the document has factors (`plasticity_load_cases`: 7 factors, 6
+  rows). Read the factors of the rows from `load_factor` of the result, not from the document.
 - The engine's limits apply ([J2 plasticity](../galerkin/plasticity3d.md#limits)): small strain, linear
   hardening, no rate or temperature dependence. Linear tetrahedra lock under isochoric plastic flow; prefer
   `element_order: 2`. The run reports `W-P1-LOCKING` when it sees it, often with
-  [too mild a figure](../galerkin/plastic_locking.md#limits).
+  [too mild a figure](../galerkin/plastic_locking.md#limits). For Chaboche and Drucker–Prager plasticity and with `load_cases` it also
+  warns when it [cannot tell](../galerkin/plastic_locking.md#in-documents).
 - **No thick-cylinder or thick-sphere case through documents.** A pressurised thick cylinder of a compressible
   von Mises material (plane strain) has no closed form, and the thick sphere that has one cannot be written as a
   document: simcase geometry refuses a sphere or cylinder that touches the domain ("a sphere lies strictly

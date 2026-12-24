@@ -24,6 +24,7 @@ boundary's faces (every ten-node dof at element_order 2), multiplied by the load
 from __future__ import annotations
 
 import copy
+import inspect
 import time
 
 import numpy as np
@@ -2385,10 +2386,9 @@ def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False)
     """``W-P1-LOCKING`` when linear tetrahedra were too stiff along the path of a plastic solve (``galerkin.plastic_locking``),
     or when that could not be judged. Returns the summary's ``p1_locking``, None without a warning."""
     from galerkin.plastic_locking import UNKNOWNS, estimate_plastic_locking
-    keys = ("youngs_modulus", "poisson_ratio", "yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus",
-            "prescribed_displacement")
+    keys = inputs.keys() & set(inspect.signature(estimate_plastic_locking).parameters) - {"load_factors"}
     found = estimate_plastic_locking(mesh, displacement=solid.displacement_history, load_factors=solid.load_factor, applied_force=solid.applied_force,
-                                     finite_strain=finite_strain, **{key: inputs[key] for key in keys if key in inputs})
+                                     finite_strain=finite_strain, **{key: inputs[key] for key in keys})
     if found.ratio is None:
         if not np.any(np.asarray(solid.equivalent_plastic_strain) > 0):
             return None
@@ -2403,7 +2403,17 @@ def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False)
             "as with one cell between two rough platens: they cannot give way sideways, and the force can be far too large. Use "
             "element_order 2, and at least 2 cells between the platens"), **figures)
     if found.ratio >= LOCKING_RATIO:
-        return None
+        # On the other models and with load cases the estimate missed locked blocks and thin pads in this range (the page's table).
+        unsure = "load_cases" in inputs or not {"back_stress_modulus", "cohesion"}.isdisjoint(inputs)
+        if (not unsure or not np.any(np.asarray(solid.equivalent_plastic_strain) > 0)
+                or found.ratio >= BOUND_RATIO and found.bound_volume < BOUND_VOLUME):
+            return None
+        return _report_locking(doc, path, (
+            "linear tetrahedra can lock in plastic flow, and whether they did here could not be told: the estimate, "
+            + (f"{100*(1 - found.ratio):.0f} % too stiff, is often far too mild for this model or these load cases"
+               if found.bound_volume < BOUND_VOLUME else
+               f"does not see tetrahedra whose four nodes are all prescribed ({100*found.bound_volume:.0f} % of the volume)")
+            + ". Use element_order 2, or compare a coarser mesh at both orders"), **{**figures, "checked": False})
     low, high = 100*(1 - found.mildest), 100*(1 - found.ratio)
     about = f"{high:.0f} % or more" if round(low) == round(high) else f"{low:.0f} to {high:.0f} % or more"
     return _report_locking(doc, path, (

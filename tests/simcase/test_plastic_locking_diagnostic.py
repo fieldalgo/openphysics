@@ -53,6 +53,58 @@ def test_a_check_not_made_is_said_in_the_message_and_the_summary(kind, monkeypat
     assert summary["checked"] is False and summary["largest_checked"] == 100 and summary["unknowns"] > 100
 
 
+def cantilever(material, model, bend, size="5 mm", **physics):
+    """100 x 10 x 10 mm, held at x0 and bent by a prescribed displacement of x1."""
+    box = dict(xmin=0, xmax=100, ymin=0, ymax=10, zmin=0, zmax=10)
+    moved = {} if "load_cases" in physics else {"prescribed_displacement": {"b.x1": {"z": f"-{bend} mm"}}, "load_factors": {"values": [.2, .4, .6, .8, 1]}}
+    return {"openphysics": "0.3", "name": "bar", "mesh": {"element_size": size}, "materials": {"m": {"poisson_ratio": 0.3, **material}},
+            "geometry": {"version": 1, "components": {"part": {
+                "dimension": "3d", "length_unit": "mm", "background": {"material": None}, "domain": box,
+                "features": [{"name": "b", "type": "box", "material": "m", **box}]}}},
+            "physics": {"p": {"type": SMALL, "element_order": 1, "model": model, "supports": {"b.x0": "fixed"}, **moved, **physics}}}
+
+
+STEEL = {"youngs_modulus": "200 GPa", "yield_stress": "250 MPa"}
+CHABOCHE = {**STEEL, "back_stresses": [{"modulus": "60 GPa", "recovery": 400}, {"modulus": "5 GPa", "recovery": 50}]}
+SOIL = {"youngs_modulus": "20 MPa", "friction_angle": "30 deg", "dilation_angle": "0 deg", "cohesion": "10 kPa"}
+
+
+@pytest.mark.parametrize("material, model, bend", [(CHABOCHE, {"type": "chaboche"}, 3), (SOIL, {"type": "drucker_prager"}, .5)])
+def test_a_bent_bar_of_the_other_models(material, model, bend):
+    result = run(Document.from_dict(cantilever(material, model, bend)), verbose=False)
+    [found] = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "Use element_order 2" in found.message
+    summary = result.summary()["p1_locking"]
+    assert summary["checked"] is True and summary["estimated_ratio"] < .7
+    assert not locking(cantilever(material, model, bend, element_order=2))
+
+
+def test_load_cases_are_judged_or_said_not_to_be(monkeypatch):
+    cases = {"pull": {"prescribed_displacement": {"b.x1": {"x": "0.05 mm"}}, "load_factors": {"values": [1, 1, 1]}},
+             "bend": {"prescribed_displacement": {"b.x1": {"z": "-3 mm"}}, "load_factors": {"values": [0, .5, 1]}}}
+    data = cantilever(STEEL, {"type": "j2"}, 0, load_cases=cases)
+    [found] = locking(data)
+    assert "too stiff along this load path" in found.message
+    from galerkin import plastic_locking
+    for ratio, bound, words in ((.93, 0.0, "7 % too stiff, is often far too mild"), (1.0, .5, "does not see tetrahedra whose four nodes")):
+        monkeypatch.setattr(plastic_locking, "estimate_plastic_locking", _as(plastic_locking.estimate_plastic_locking, ratio, bound))
+        result = run(Document.from_dict(data), verbose=False)
+        [found] = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+        assert "could not be told" in found.message and words in found.message
+        assert result.summary()["p1_locking"]["checked"] is False
+    monkeypatch.setattr(plastic_locking, "estimate_plastic_locking", _as(plastic_locking.estimate_plastic_locking, .98, 0.0))
+    assert not locking(data)
+    assert not locking(pad(SMALL, .02))                                              # J2 with one factor: as before
+
+
+def _as(function, ratio, bound):
+    """``function`` with its arguments and this estimate."""
+    import functools
+
+    from galerkin.plastic_locking import PlasticLocking
+    return functools.wraps(function)(lambda *args, **options: PlasticLocking(ratio, ratio, bound))
+
+
 def test_the_bar_cycle_is_silent():
     assert not locking(json.loads((EXAMPLES / "plasticity_bar_cycle.json").read_text(encoding="utf-8")))
 
