@@ -314,7 +314,7 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
     else:
         meshes = cad_parts.meshes_of(parts)
         if "bodies" in study and len(meshes) > 1:
-            return dict(refusal=bodies_refusal(study))    # cad_document_v16.md section 18 on several meshes: not built
+            return dict(refusal=bodies_refusal(study, several=True))  # v16 section 18 on several meshes: not built
         own = cad_parts.own_part(study)
         primary = next(m for m in meshes if own in m["parts"])
         settings = dict(h_mm=primary["settings"]["h_mm"],
@@ -347,13 +347,15 @@ STRUCTURAL_KINDS = ("structural", "thermo_structural")
 BODIES_BUILT = frozenset(STRUCTURAL_KINDS)
 
 
-def bodies_refusal(study):
-    """CAD_STUDY_BODIES ``not_built`` (cad_document_v16.md section 18): the readers accept a study's ``bodies``, but
-    the server does not yet solve on the listed bodies only, so it refuses the study rather than solve the whole
-    model as if the key were absent."""
+def bodies_refusal(study, several=False):
+    """CAD_STUDY_BODIES ``not_built`` (cad_document_v16.md section 18): a study that lists its bodies and that the
+    server does not solve on them, refused rather than solved on the whole model as if the key were absent: its parts
+    on several meshes (``several``, version 15 section 8), or a kind outside BODIES_BUILT."""
+    why = ("its parts are solved on different meshes; solving on some of the bodies with several meshes is not built "
+           "yet. Give every part the same mesh settings, or remove the list to solve every body." if several else
+           "solving on some of the bodies is not built yet. Remove the list to solve every body.")
     return dict(ok=False, code="CAD_STUDY_BODIES", refused=f"Study {study['id']} lists the bodies of its elastic "
-                "solve; solving on some of the bodies is not built yet. Remove the list to solve every body.",
-                params=dict(reason="not_built", study=study["id"]))
+                f"solve; {why}", params=dict(reason="not_built", study=study["id"]))
 
 
 def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=False, contact_pairs=False):
