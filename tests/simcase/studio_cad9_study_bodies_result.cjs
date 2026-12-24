@@ -23,7 +23,7 @@ test('the estimate gives the listed bodies\' share',()=>{
  assert.deepEqual(R.solvedText({tetrahedra:120000,solved_tetrahedra:41234}),{en:'The structure is solved on the bodies the study lists: about 41,234 of these tetrahedra.',ko:'구조는 스터디가 나열한 바디에서 풉니다: 이 가운데 사면체 약 41,234개.'});
  assert.equal(R.solvedText({tetrahedra:120000}),null);
  const words=R.estimateText({ok:true,tetrahedra:120000,solved_tetrahedra:41234,nodes:30000,memory_mb:900,time_s:40,limits:{tetrahedra:600000,memory_mb:8192,time_s:600}});
- assert.match(words.en,/^About 120,000 tetrahedra, .* The structure is solved on the bodies the study lists: about 41,234 of these tetrahedra\.$/);
+ assert.match(words.en,/^Up to about 120,000 tetrahedra, .* The structure is solved on the bodies the study lists: about 41,234 of these tetrahedra\.$/);
 });
 
 test('not_built with a condition names the condition, its face and what to do',()=>{
