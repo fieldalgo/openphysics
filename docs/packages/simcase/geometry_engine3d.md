@@ -358,7 +358,9 @@ not measured).
   every distinct z level, a cell's region in a slab is that of the last active prism that
   contains it, or the background. This equals the contract's per-slab rule: the
   later-wins arrangement of the prisms active in that slab, resolved by the stage 2 engine. A cell is a fine
-  2D cell times one slab; `material: null` makes it void.
+  2D cell times one slab; `material: null` makes it void. In an `em.driven3d` document
+  a void is a perfect conductor, and the mesh is graded to its sharp edges
+  ([Metal inside the guide](em_driven3d.md#metal-inside-the-guide)); no other kind does this.
 - **Faces.** A horizontal face lies where the regions above and below differ, or where
   one side is outside the domain; a vertical face where the regions on the two sides of a
   fine curve differ. Faces between two void cells, or between a void cell and the outside,
