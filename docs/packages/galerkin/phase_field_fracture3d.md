@@ -275,7 +275,9 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
 
   The false alarm on the through crack: both reactions are 1.3e-5 of the intact block's and their top sums agree
   within 0.04 % (on the tests' block); the norm over the prescribed degrees of freedom differs in their lateral
-  components. The extra solve costs 0.37 to 0.52 s per judged step on the 12,288-tetrahedron example (1 to 5 % of
+  components, where the residual stiffness's node forces differ. A later change, not made here: compare the summed
+  force of each named boundary instead of the force at each node. On the same slab pulled until it breaks, the
+  warning that comes after the break is right, since a separated body should carry nothing. The extra solve costs 0.37 to 0.52 s per judged step on the 12,288-tetrahedron example (1 to 5 % of
   the step's solve) and 0.5 to 0.8 s on the 14,400-tetrahedron block (one thread, measured alone).
 
   A crack that opens a little and then slides is not modelled faithfully by any split here: the partly damaged
