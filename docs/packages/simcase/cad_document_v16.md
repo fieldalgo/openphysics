@@ -1249,6 +1249,11 @@ with its implementation; the worker does not implement it yet.
   the lattice was refined into needles from its two ends. Measured on NIST FTC-07 (AP242 rd) face 730 and STC-07
   (AP242 e3) face 8528 at their registered sizes: 5,472 triangles with a smallest angle of 0.005° become 582 with
   11.0°. This does not by itself make those parts mesh.
+- **Where a curved face's points lie (amends version 9 section 7).** A sample point always lies on the face's own
+  surface as the worker reads it (a spline the kernel reads as an analytic surface within the curve tolerance is
+  that surface; otherwise the file's spline), and `deviation_mm` is measured from that surface. A shape the kernel
+  recognises loosely, or one the worker fits, decides only how the points are laid out, never where they lie. The
+  two bullets that follow are the two cases.
 - **A torus the kernel fits loosely (amends version 9 section 7).** The kernel reads a B-spline face as a torus
   when a torus lies within 1e-4 of the body's size of the face (checked on a 4 × 4 grid of the face, up to five
   times that), so the torus can lie farther from the face than a request's curve tolerance. A face whose spline the
@@ -1260,6 +1265,20 @@ with its implementation; the worker does not implement it yet.
   least-squares torus would lie within 0.0163 mm; with this rule the part meshes at h 116.7, 58.4 and 29.2 mm, face
   2893's deviation 0.092 mm. Of the 42 corpus documents with a PLC at their middle size only this one changes; nine
   others with tori held by splines are byte for byte as before (largest distance 0.029 mm).
+- **A narrow free-form band shaped as a cylinder (amends version 9 section 7).** A free-form face is laid out on the
+  lattice of a cylinder fitted to its points (the axis along their largest principal direction, the circle across it
+  by least squares) when all five hold: it is narrower than an eighth of the size (its width twice its kernel
+  triangles' area over its boundary's length); it is longer than the size; one of its kernel triangles has an angle
+  below 1.5°; every point of its kernel triangles and of its boundary lies within 0.01 of the curve tolerance of the
+  fitted cylinder; and the cylinder's radius is at most ten widths. Each point of that lattice is then put on the
+  face's own surface: `curved` lists the face with surface `other` and sampling `lattice`, `deviation_mm` measured
+  from the face, and its edges are sampled at the lattice's step. Any other free-form face is sampled as before.
+  Without the rule such a band, a fillet stored as a B-spline, is laid out by the version 6 sampling in needles.
+  Measured on a 232.166 mm loft of NIST FTC-07's face 730 profile with a fillet of radius 0.15 mm (a loft makes every
+  face a B-spline), at h 20.32 mm: fitted radius 0.150001 mm, residual 0.00056 mm; the fillet's 436 triangles with a
+  smallest angle of 0.56° become 5,442 with 22.6°, its deviation 0.0458 mm both times; the part meshes, its volume
+  within 0.13 % of the kernel's. With a fillet of radius 0.4318 mm the kernel's triangles reach 2.66° and the face is
+  sampled as before.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does, and so do an import's `surfaces` (section 4.8) and `unplaced` (section 4.2.3), which change
   the geometry; `name`, `appearance` and an instance's `source` do not.
