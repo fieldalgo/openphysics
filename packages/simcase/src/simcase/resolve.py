@@ -116,6 +116,8 @@ class Resolution:
         self.geometry_complexes = None
         #: the folder of the document's file, and the mesh file already read for this document (``simcase.mesh_file``)
         self.base_directory = self.mesh_source = None
+        #: ``(geometry model, its region complex)`` first evaluated while the document is read, for the cross-checks; None after
+        self.evaluated = None
 
     @property
     def ok(self) -> bool:
@@ -1288,6 +1290,7 @@ def _build(result: Resolution) -> None:
         result.diagnostics.extend(from_exception(exc))
     result.diagnostics.accepts = {}
     cross_checks(result, doc)
+    result.evaluated = False                  # no later evaluation is kept here
     result.diagnostics.accepts = accepts
     note_unused_accepts(doc)
 
