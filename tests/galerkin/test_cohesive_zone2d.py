@@ -240,6 +240,69 @@ def slit_compliance(length, nt, a0):
     return edge_mean("top_end") - edge_mean("bottom_end")
 
 
+STRONG = dict(cohesive_stiffness=3600 * K, cohesive_normal_strength=60 * N, cohesive_shear_strength=60 * S)
+UNSEEN = "nothing of the interface softens"
+
+
+def told(solve):
+    """What the solver warns of."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = solve()
+    return result, [str(w.message) for w in caught]
+
+
+def test_a_crack_that_elements_far_longer_than_its_zone_cannot_show_is_told():
+    """A zone of about 7 um and elements of 1 mm: no load softens them. By fracture mechanics the crack grows from about 0.15 mm on.
+
+    The rate the message gives is that of galerkin.elasticity on the same mesh with slits one element apart."""
+    (_, _, r), messages = told(lambda: dcb([0.05e-3, 0.2e-3, 0.1e-3], nt=2, length=20e-3, cohesive=law(**STRONG)))
+    assert not r.dissipated_energy_per_depth[-1] and not np.any((r.damage > 0) & (r.damage < 1))
+    assert len(messages) == 1 and messages[0].startswith(UNSEEN + ", but at load step 1 (control_displacement 0.0002 m)")
+    slits = [slit_compliance(20e-3, 2, a) for a in (10e-3, 11e-3)]
+    expected = 0.5 * r.force_per_depth[1] ** 2 * (slits[1] - slits[0]) / 1e-3 / G1
+    assert 1.2 < expected < 2.2
+    assert float(re.search(r"release ([\d.]+) times", messages[0])[1]) == pytest.approx(expected, rel=0.05)
+
+
+def test_the_unseen_crack_is_silent_where_nothing_should_grow_or_something_softens():
+    strong = law(**STRONG)
+    assert told(lambda: dcb([0.1e-3], nt=2, length=20e-3, cohesive=strong))[1] == []                    # below the critical load
+    assert told(lambda: dcb([1e-6], nt=2, length=20e-3, a0=0.0, cohesive=strong))[1] == []               # no crack
+    assert not any(UNSEEN in m for m in told(lambda: dcb([0.05e-3, 0.2e-3], nt=2, length=20e-3))[1])      # it grows
+
+
+def test_the_unseen_crack_is_judged_by_the_toughness_of_its_mode(monkeypatch):
+    """Both arms pushed the same way: mode II, twice the toughness of mode I here. The diagonals of the triangles mix the modes a little."""
+    from galerkin import _cohesive, cohesive_zone2d
+    found = []
+    monkeypatch.setattr(cohesive_zone2d, "warn_of_unseen_crack",
+                        lambda *args, stacklevel: found.append(_cohesive.release_beyond_the_crack(*args)))
+    mesh, interface = split_mesh_at_interface(two_arms(20e-3, 2), lower_region="lower", upper_region="upper")
+    for sign, toughness in ((-1.0, G1), (1.0, G2)):
+        pattern = {("top_end", 1): 1.0, ("bottom_end", 1): sign}
+        solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface, cohesive_law=law(**STRONG),
+                               prescribed_displacement=DCB_SUPPORT, load_pattern=pattern, control_pattern=pattern,
+                               control_displacement=[0.1e-3], initial_damage=precrack(mesh, interface, 10e-3))
+        assert found[-1][2] == pytest.approx(toughness, rel=0.05)
+
+
+@pytest.mark.parametrize("scale", [1e-6, 1e3])
+def test_the_unseen_crack_does_not_depend_on_the_size(scale):
+    """Lengths and toughness times c, stiffness over c, the same strength: the same stresses and the same message."""
+    def solve(c):
+        m = two_arms(20e-3, 2)
+        mesh, interface = split_mesh_at_interface(Mesh(m.nodes * c, m.triangles, m.boundary, m.boundary_edges, m.regions, m.region_names),
+                                                  lower_region="lower", upper_region="upper")
+        cohesive = law(cohesive_stiffness=3600 * K / c, cohesive_normal_strength=60 * N, cohesive_shear_strength=60 * S,
+                       mode_i_fracture_energy=G1 * c, mode_ii_fracture_energy=G2 * c)
+        return solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface, cohesive_law=cohesive,
+                                      prescribed_displacement=DCB_SUPPORT, load_pattern=DCB_PATTERN, control_pattern=DCB_PATTERN,
+                                      control_displacement=[0.2e-3 * c], initial_damage=precrack(mesh, interface, 10e-3 * c))
+    plain = [re.sub(r"control_displacement \S+", "", told(lambda: solve(c))[1][0]) for c in (1.0, scale)]
+    assert UNSEEN in plain[0] and plain[0] == plain[1]
+
+
 UP = np.concatenate([[0.02e-3, 0.04e-3], np.arange(0.05e-3, 0.6e-3 + 1e-12, 0.01e-3)])
 I1 = len(UP) - 1                         # the last loading step, delta1 = 0.6 mm, past the peak
 

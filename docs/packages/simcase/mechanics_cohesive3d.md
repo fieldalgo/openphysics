@@ -88,7 +88,8 @@ initial crack, `process_zone_length`, and `front_spread`, the largest less the s
   energy − dissipated energy) / external work after each step. A solution that moved to another equilibrium can balance.
   Compare the force and the area with a run in smaller steps.
 
-`warnings` repeats the engine's warnings: of a step that breaks the energy balance, and of an interface with fewer than
+`warnings` repeats the engine's warnings: of a step that breaks the energy balance, of [a crack that should have grown while nothing
+softened](../galerkin/cohesive_zone2d.md#a-crack-that-the-mesh-cannot-show), as with elements far longer than the softening zone, and of an interface with fewer than
 about two elements across the zone where the traction falls to zero, where the force can depend on the element size and
 on the steps. That number is `softening_zone_element_count`, per step (`null` in the summary while nothing softens) ([engine page](../galerkin/cohesive_zone3d.md)). A first step that already damages the interface leaves out all it
 dissipates, because the work of a step is a trapezoid; begin with a step that stays elastic when you need the work.
