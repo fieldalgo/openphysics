@@ -179,6 +179,7 @@
     {"module": "galerkin.elasticity3d", "class": "Elasticity3DResult", "reason": "returned by solve_elasticity_3d"},
     {"module": "galerkin.state_space3d", "class": "StateSpaceModel", "reason": "returned by reduce_heat_3d"},
     {"module": "galerkin.state_space3d", "class": "StateSpaceSimulation", "reason": "returned by StateSpaceModel.simulate"},
+    {"module": "galerkin.structural_state_space3d", "class": "StructuralStateSpaceModel", "reason": "returned by reduce_structure_3d and join_state_space"},
     {"module": "galerkin.buckling3d", "class": "LinearBuckling3DResult", "reason": "returned by solve_linear_buckling_3d"},
     {"module": "galerkin.prestressed_modes3d", "class": "PrestressedModes3DResult", "reason": "returned by solve_prestressed_modes_3d"},
     {"module": "galerkin.rotating_modes3d", "class": "RotatingModes3DResult", "reason": "returned by solve_rotating_modes_3d"},
