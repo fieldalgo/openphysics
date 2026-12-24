@@ -32,6 +32,8 @@ PAGES = [
        'ray_tracing')],
     'packages/simcase/layered_wall_tutorial.md',
     'packages/simcase/thermal_steady3d_tutorial.md', 'packages/simcase/mechanics_elasticity3d_tutorial.md',
+    'packages/simcase/thermal_transient3d_tutorial.md', 'packages/simcase/mechanics_thermoelastic3d_tutorial.md',
+    'packages/simcase/mechanics_modes3d_tutorial.md',
     'modeling/boundaries-units.md', 'results/saved-results.md',
     'validation/convergence.md', 'guide/troubleshooting.md',
     'modeling/materials.md', 'guide/execution-paths.md', 'results/waveguide-modes.md',

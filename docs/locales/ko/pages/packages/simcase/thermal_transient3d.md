@@ -4,6 +4,8 @@
 
 [문서 홈](../../index.md)
 
+처음이라면 [따라 하는 안내](thermal_transient3d_tutorial.md)부터 보세요.
+
 `thermal.transient3d`는 형식 0.3 문서에서 버전 1 형상 블록([형상 문서](geometry_document.md))의 `3d` 구성 요소
 하나에 대해 과도 열전도 C ∂T/∂t − ∇·(k∇T) = Q를 풉니다. 구성 요소는
 [`thermal.steady3d`](thermal_steady3d.md)의 경로로 메시하고, 경계 이름은 같은 선택자 규칙으로 해석합니다. 그다음
