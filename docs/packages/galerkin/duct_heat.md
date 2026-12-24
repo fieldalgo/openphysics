@@ -7,9 +7,10 @@ temperature above the liquid's, the Nusselt number, and how fast the liquid warm
 viscous heat, solid walls and any other heat source count. The same own heat is also there for
 [plane flows](mhd.md) and [conjugate heat transfer](conjugate_heat.md), see [below](#heat-in-a-plane-flow).
 
-> **The flow is not changed by the heat**, and the temperature is fully developed. In liquid metals the thermal entry
-> length is often tens of diameters, longer than many ducts: a wall is then cooler than this page says. No buoyancy, which
-> in vertical ducts can change the flow completely, and no turbulence.
+> **The flow is not changed by the heat.** `solve_duct_heat` gives the fully developed temperature. In liquid metals the thermal
+> entry length is often tens of diameters, longer than many ducts, and a wall is cooler there:
+> [`solve_duct_heat_entry`](#from-the-inlet-on) follows the temperature from the inlet. No buoyancy, which in vertical ducts can change the
+> flow completely, and no turbulence.
 
 ## API and units
 
@@ -19,7 +20,7 @@ from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
 
 mesh = rectangular_duct_mesh(width=0.1, height=0.1, hartmann_number=100, field_axis="y")
 flow = solve_mhd_duct(mesh, dynamic_viscosity=4.5e-4, electrical_conductivity=3e6, magnetic_flux_density=(0.0, 0.0245),
-                      volumetric_flow_rate=5e-5, wall_sheet_conductance={"bottom": 7500.0, "top": 7500.0})
+                      volumetric_flow_rate=5e-4, wall_sheet_conductance={"bottom": 7500.0, "top": 7500.0})
 heat = solve_duct_heat(flow, thermal_conductivity=50.0, volumetric_heat_capacity=2.1e6,
                        inward_heat_flux={"right": 1e4})                                      # W/m^2, one side wall
 heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_nusselt_number["right"]
@@ -36,7 +37,7 @@ heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_n
 | joule_heating, viscous_heating | `True` by default; the heat of thin and solid walls is Joule heat |
 
 Tags may share edges: each keeps all of its own, but two tags with a thermal condition may not share one. Every other exterior edge is insulated, and so is a symmetry side of the flow. A wall kept at one temperature **along** the duct
-is a different problem, in which the profile decays, and has no key.
+is a different problem, in which the profile decays: `solve_duct_heat_entry` takes it.
 
 The result has `temperature_rise` at the nodes and edge midpoints, **above the bulk temperature**, the mean over the section weighted with
 `rho c u`. The bulk temperature itself grows by `axial_temperature_gradient` per metre from whatever it is at the inlet. Then
@@ -60,6 +61,55 @@ rounding.
 Between two plates with equal, uniform heat flux and without volume heat, `Nu = 4/∫F²` on the hydraulic diameter, with F the integral of the
 velocity over its mean from the middle to the wall. A strong field flattens the profile: 8.235 without a field, 10.98 at Ha 20, 11.77 at Ha
 100, 12 at most.
+
+## From the inlet on
+
+```python
+from galerkin.duct_heat import solve_duct_heat_entry
+
+entry = solve_duct_heat_entry(
+    flow, positions=[0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0], inlet_temperature=600.0,                   # m, K
+    thermal_conductivity=50.0, volumetric_heat_capacity=2.1e6,
+    inward_heat_flux={"right": lambda z: 1e4 if z < 1.0 else 0.0})                                    # heated on the first metre
+entry.maximum_wall_temperature, entry.bulk_temperature, entry.wall_nusselt_number["right"], entry.developed_length
+```
+
+This solves `rho c u dT/dz = div(k grad T) + Q` step by step downstream, with the same section, flow and properties. Heat may change
+along the duct, and a wall may have a given temperature.
+
+| Input | Contract |
+| --- | --- |
+| positions | Increasing distances from the inlet in m, in the direction of the net flow; the result is given there and **they set the steps** |
+| inlet_temperature | K, uniform |
+| inward_heat_flux, axially_uniform_heat | As above, or a callback of z for each |
+| prescribed_temperature | `{tag: K or callback of z}` |
+| heat_source_density | As above, but a callback takes `(positions (Q, 2), z)` |
+| steps_per_interval | 4: equal steps between two positions; twice as many growing ones behind the inlet and behind a jump of the heating |
+
+**Choose the positions.** Give them in a geometric row, about six for a factor of ten, from well before the first place that matters, and **one at every
+jump of the heating**; a callback is never asked at a position itself. With only three positions, a factor of ten apart, the Nusselt number between plates was
+off by up to 0.7 %. Where a wall has a given temperature and the liquid has almost reached it, the
+Nusselt number is a quotient of two small numbers and needs shorter intervals.
+
+The result has `temperature` at every position, `bulk_temperature`, `wall_temperature`, `maximum_wall_temperature`, `maximum_temperature`, local
+`nusselt_number` and `wall_nusselt_number`, `peclet_number` and `developed_length`: the first position from which on the walls' mean temperature
+above the bulk stays within 5 % of its developed value.
+
+**Conduction along the duct is left out**, in the liquid and in solid walls. It matters near the inlet, near jumps of the heating and at small Péclet
+numbers `Pe = rho c U D/k`; `AxialConductionWarning` names a Péclet number below 50 and a wall whose heating jumps. How much it is, in a plane channel at Ha 20
+heated from z = 0 or from the middle on, in per cent of the developed wall temperature above the bulk:
+
+| Pe | wall above bulk, more than one D from the inlet or jump | the same within one D | wall temperature itself, more than one D away |
+| --- | --- | --- | --- |
+| 20 | 0.05 | 10; 32 at a jump | 11 |
+| 50 | 0.29 | 5; 20 at a jump | 1.8 |
+| 200 | 0.03 | 1.3; 9 at a jump | 0.12 |
+
+The last column falls like 44/Pe²: heat that creeps upstream warms the liquid before it reaches the heated part, and that stays.
+
+**A flow that runs backward somewhere is refused**, because the temperature there comes from downstream. Between perfectly conducting walls across the field
+(floating conductors) the liquid does run back beside the side jets, by 0.2 % of the largest speed at Ha 100 and 4 % at Ha 1,000. With insulating or thin
+conducting walls (c up to 0.1, Ha up to 1,000) none was found.
 
 ## Heat in a plane flow
 
@@ -96,6 +146,30 @@ plates. One author wrote both. **There is no comparison with an experiment.**
 Five injected faults each fail the gate registered for them: the square of the mean current, a gradient without the volume heat, the
 area mean for the bulk, solid walls without heat, and a flux in place of one wall temperature.
 
+### The entry
+
+Registered separately, before its code, with a modal solution of our own as reference (exact along the duct, own error at most 1.2e-4). `z* = z/(D Pe)`.
+
+| Gate | Check | Measured | Limit |
+| --- | --- | --- | --- |
+| E1 | Plates, Ha 0, 20, 100, uniform flux: Nusselt number at z* = 1e-3; 1e-2; 1e-1 | ≤ 6.2e-5; 7.9e-5; 6.7e-6 | 1e-2; 5e-3; 2e-3 |
+| E2 | The same with walls of constant temperature | ≤ 2.2e-4; 2.2e-4; 6.6e-6 | 1e-2; 5e-3; 2e-3 |
+| E3 | Far downstream against `solve_duct_heat`: temperature; gradient | 3.8e-8; 9.4e-12 | 1e-6; 1e-8 |
+| E4 | Order along the duct | 2.05, 2.05, 2.09 | 1.9 |
+| E5 | Square duct, c = 0.1, Ha 20 and 100, one side heated: Nusselt number and hottest wall | ≤ 8.7e-5 | 1e-2 |
+| E6 | 2:1 duct, field at 30°, heated on a part of its length: hottest wall at five places | ≤ 7.6e-5 | 1e-2 |
+| E7 | Heat balance | 1.0e-12 | 1e-10 |
+| E8 | Solid walls far downstream | 7.3e-13 | 1e-6 |
+| E9 | Conduction along the duct, wall above bulk beyond one D, Pe 50 | 2.9e-3 | 2e-2 |
+| E9 | The same falls as Pe grows from 20 over 50 to 200: **registered, not met** | 5.4e-4, 2.9e-3, 2.6e-4 | falling |
+| E11 | Results of `solve_duct_heat` | identical to the last bit | equal |
+
+E9's second part was a wrong expectation: at Pe 20 the temperature is already developed one diameter behind the inlet, and conduction along the duct does not
+change a developed profile; at Pe 50 it is still developing there. The wall temperature itself does fall, 11 %, 1.8 % and 0.12 %.
+
+Six injected faults each fail the gate registered for them: Crank–Nicolson steps, the mean velocity for the profile, heating taken at the start of a step, an area mean,
+solid walls that carry heat, and a callback of the wrong argument.
+
 Nusselt numbers of the square duct, all walls heated, for reference (spectral values):
 
 | Ha | walls across the field | one wall temperature | uniform flux |
@@ -108,7 +182,7 @@ Nusselt numbers of the square duct, all walls heated, for reference (spectral va
 
 ## Limits
 
-- Fully developed temperature only: no entry length, no heat input that changes along the duct.
+- No conduction along the duct, and a developed flow from the inlet on: where the liquid enters the magnet, the flow develops too.
 - No buoyancy, turbulence or time dependence; constant properties.
 - No thermoelectric currents. Between lithium and a steel wall they can be as large as the induced ones where the wall temperature varies.
 - NumPy values only, no derivatives.
