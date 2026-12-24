@@ -1124,9 +1124,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MEAN-DILATATION-SOFT of mechanics.finite_strain_plasticity3d (too few ten-node elements through a bending
     # thickness): 249 and 155 until then.
     # W-SELECTION-VOID (faces on void left out of a selection): 271 and 176 until then.
-    assert len(codes) == 272
+    # W-CURVED-VOLUME (a cylinder or sphere that its mesh makes over 2 % smaller): 272 and 177 until then.
+    assert len(codes) == 273
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 177
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 178
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
