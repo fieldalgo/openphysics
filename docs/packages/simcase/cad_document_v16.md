@@ -2463,7 +2463,12 @@ may keep growing.
 ### 22.2 When it is written
 
 - For a body whose largest von Mises stress falls by at least `FLAT_DROP` = 1 % when its elements of a shape below `FLAT_SHAPE` = 0.05 are
-  left out. Near-flat elements that do not hold the largest stress write nothing. Both constants are provisional.
+  left out. Near-flat elements that do not hold the largest stress write nothing.
+- The shape limit comes from public test parts under a pressure and a heat load. Every largest stress there that stood in an
+  element with a dihedral angle below 5 or above 175 degrees, and fell by more than 10 % without such elements, stood at a shape
+  of 0.034 or less; every other one at 0.076 or more, finer meshes included. A limit of 0.02 misses most of the first, and 0.1
+  takes in two of the second. Both rules measure flatness, so this does not prove the limit independently. The smallest drop
+  among the first was 11 %, so the 1 % only keeps differences without meaning out.
 - For `structural` and `thermo_structural` studies of either element order, on straight or curved edges. On several meshes
   it is of the structure's mesh, with listed bodies of those, and in an assembly of each instance's body by its record name.
   Under `coupling.thermoelastic` over a transient heat study it is of the load time, as the values are, not of the saved times.
