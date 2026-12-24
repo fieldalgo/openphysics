@@ -16,9 +16,9 @@ every other exterior face is insulated. The study is ``{"type": "transient", "ti
 The solve is ``galerkin.phase_change3d.solve_phase_change_heat_3d`` (P1, every study time stored). The result
 (``thermal.phase_change3d-result-v1``) gives the nodal temperature, liquid fraction and enthalpy, the heat flux per
 tetrahedron, the engine's nodal step rates and per-step totals, the stored heat and, per region, its latent and
-sensible parts and the melted volume. ``W-PHASE-STEP`` warns when more than ``PHASE_STEP_SHARE`` of the melting
-regions' nodes go from fully solid to fully liquid, or back, within one step; ``W-PHASE-INEXACT`` when a step took an
-inexact Newton direction. Headless (Python and CLI). See docs/packages/simcase/thermal_phase_change3d.md.
+sensible parts and the melted volume, the heat gained since the first time and the melted share. ``W-PHASE-INEXACT``
+warns when a step took an inexact Newton direction, ``W-PHASE-BOUNDS`` passes on the engine's bound warning and
+``I-PHASE-CONDUCTION-ONLY`` notes that a melt is modelled by conduction alone. Headless (Python and CLI). See docs/packages/simcase/thermal_phase_change3d.md.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ import numpy as np
 
 from . import thermal3d, thermal3d_natural
 from .diagnostics import DocumentError
-from .phase_change2d import PHASE_KEYS, PHASE_STEP_SHARE, _plain, _validate_record, melting_range
+from .phase_change2d import PHASE_KEYS, _agree, _plain, _validate_record, melting_range
 from .phase_change2d_regions import engine_material
 from .registry import PhysicsKind, register
 
@@ -80,6 +80,12 @@ LATENT_DEFINITION = ("per region r and time: latent_heat = sum_i w_i^r L_r f_r,i
                      "sum_i w_i^r H_r,i minus that; stored_heat = the sum over regions")
 MELTED_DEFINITION = ("melted_volume = sum_i w_i^r f_r,i (m^3) per melting region, 0 for an inert region; at a node "
                      "shared by regions all share one temperature")
+HEAT_GAINED_DEFINITION = ("heat_gained = stored_heat - stored_heat at the first time: the heat put in since then (net "
+                          "of what left); stored_heat itself is relative to the enthalpy datum, not the heat put in")
+#: the words of I-PHASE-CONDUCTION-ONLY
+CONDUCTION_ONLY = ("the melt is modelled by conduction alone, with no flow in the liquid: a melt heated from the side or "
+                   "from below can melt several times faster than this result by natural convection. The document "
+                   "gives no viscosity or expansion coefficient, so no Rayleigh number is formed")
 #: the enthalpy datum the engine uses (stored_heat is relative to it)
 ENTHALPY_DATUM = ("H = 0 at a melting region's solidus_temperature (its melting_temperature when isothermal), solid; "
                   "H = 0 at an inert region's own initial temperature")
@@ -354,11 +360,6 @@ def validate_phase_change3d(doc) -> None:
         _check_name(plan, comp, key, where, "Fixed temperature")
         if isinstance(value, list) and len(value) != len(times):
             _refuse(f"{where}: give one value per study time ({len(times)})", where, "E-VALUE-FORM")
-        for T, at in sorted(melting.items()):
-            if any(v == T for v in samples[key]):
-                _refuse(f"{where}: {_plain(T)} K is the isothermal melting temperature of region(s) {at}; a fixed "
-                        "node there has no single enthalpy (galerkin refuses it). Hold it slightly above or below",
-                        where)
     groups = NATURAL_RADIATING if p.get("radiation") else NATURAL
     named = set(prescribed)
     for kind, label in groups.items():
@@ -392,8 +393,19 @@ def validate_phase_change3d(doc) -> None:
         found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"{what} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
+    for code in NOT_RAISED:
+        accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+        if code in (accepts.get(path) or {}):
+            found = Diagnostic("I-ACCEPT-UNUSED", f"{path}.accept.{code}",
+                               f"{code} is not raised by {PHYSICS}, so this accept acknowledges nothing; remove it")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+
+
+#: codes other kinds of phase change raise and this kind does not (an accept of one gives I-ACCEPT-UNUSED)
+NOT_RAISED = ("W-PHASE-STEP",)
 
 
 def distinct_step_sizes(steps) -> int:
@@ -516,6 +528,68 @@ def check_radiating_temperatures(doc, mesh, kw, by_key) -> None:
             _refuse(f"{where}: {key} holds radiating nodes; radiation needs absolute temperatures above 0 K", where)
 
 
+def node_regions(mesh):
+    """Per node, the set of region names of the tetrahedra that hold it."""
+    tets, reg = np.asarray(mesh.tets), np.asarray(mesh.regions)
+    names = list(mesh.region_names)
+    out = [set() for _ in range(mesh.num_nodes)]
+    for corner in range(4):
+        for node, r in zip(tets[:, corner].tolist(), reg.tolist()):
+            out[node].add(names[r])
+    return out
+
+
+def check_wall_melting(doc, regions_of, by_key, table) -> None:
+    """A prescribed value equal to the isothermal melting temperature of a region is refused when the boundary touches
+    a node of that region (a fixed node there has no single enthalpy); regions the boundary does not touch are not
+    asked."""
+    name, p, path = _entry(doc)
+    times = doc.si["study"]["time"]
+    materials = doc.si["materials"]
+    for key, values in prescribed_values(p, times).items():
+        touched = set().union(*(regions_of[int(n)] for n in np.asarray(by_key[key], dtype=int)))
+        for region in sorted(touched):
+            record = materials[table[region]]
+            if "phase_change" not in record:
+                continue
+            solidus, liquidus = melting_range(record["phase_change"])
+            if solidus == liquidus and any(v == solidus for v in values):
+                where = f"{path}.prescribed_temperature.{key}"
+                _refuse(f"{where}: {_plain(solidus)} K is the isothermal melting temperature of {table[region]!r} "
+                        f"(region {region!r}, which the boundary touches); a fixed node there has no single enthalpy. "
+                        "Hold it slightly above or below", where)
+
+
+def check_wall_starts(doc, regions_of, by_key) -> None:
+    """A constant prescribed temperature must agree (32 eps) with the start of every region touching the boundary's
+    nodes; otherwise it is refused with the per-time array to write, as thermal.phase_change2d refuses it."""
+    name, p, path = _entry(doc)
+    times = doc.si["study"]["time"]
+    initial = p["initial_temperature"]
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        if isinstance(value, list):
+            continue                                  # one value per time: its first value is the engine's to check
+        value = float(value)
+        touched = set().union(*(regions_of[int(n)] for n in np.asarray(by_key[key], dtype=int)))
+        starts = {r: float(initial[r] if isinstance(initial, dict) else initial) for r in sorted(touched)}
+        if all(_agree(v, value) for v in starts.values()):
+            continue
+        where = f"{path}.prescribed_temperature.{key}"
+        common = set(starts.values())
+        if len(common) == 1:
+            start = common.pop()
+            array = [_plain(start)] + [_plain(value)] * (len(times) - 1)
+            shown = array if len(array) <= 6 else [*array[:4], "...", array[-1]]
+            advice = (f'To step {key} at t = 0, write "{key}": {{"unit": "K", "values": [{", ".join(shown)}]}} with '
+                      f"one value per study time ({len(times)}), starting at the initial temperature")
+        else:
+            advice = (f"The regions touching {key} start at different temperatures, so no wall value agrees with all "
+                      "of them at t = 0: give those regions one initial temperature")
+        given = ", ".join(f"{r} {_plain(v)} K" for r, v in starts.items())
+        _refuse(f"{where}: initial t0 mismatch (32 eps bound); no projection. {key} is held at {_plain(value)} K and "
+                f"touches regions starting at {given}: at t = 0 they must agree. {advice}", where)
+
+
 def run_phase_change3d(doc, verbose=True):
     doc.validate()
     given, doc = doc, doc.copy()
@@ -540,6 +614,9 @@ def _solve(given, doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     solver_mesh, kw, by_key, faces_of, table = solver_inputs(doc, mesh, built)
     check_radiating_temperatures(doc, solver_mesh, kw, by_key)
+    regions_of = node_regions(solver_mesh)
+    check_wall_melting(doc, regions_of, by_key, table)
+    check_wall_starts(doc, regions_of, by_key)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     caught, bounds = [], []
@@ -556,7 +633,7 @@ def _solve(given, doc, mesh, route, built, t_mesh, verbose):
         bounds = bound_warnings(caught, path)
     result = PhaseChange3DRunResult(doc, solver_mesh, solved, route, kw, table, by_key,
                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0})
-    found = [*bounds, *(w for w in (result.step_warning(), result.inexact_warning()) if w is not None)]
+    found = [*bounds, *(w for w in (result.inexact_warning(), result.conduction_note()) if w is not None)]
     for warning in found:
         for target in (given, doc):
             target.diagnostics.append(warning)
@@ -610,32 +687,6 @@ def bounds_summary(bounds, times) -> dict:
 
 
 # ----------------------------------------------------------------------------- the result
-
-def phase_jumps(liquid_fraction, nodes) -> np.ndarray:
-    """Per step, the share of ``nodes`` (a mask) that went from fully solid to fully liquid, or back, within it."""
-    f = np.asarray(liquid_fraction)[:, nodes]
-    if f.shape[1] == 0:
-        return np.zeros(f.shape[0] - 1)
-    jumped = ((f[:-1] == 0.0) & (f[1:] == 1.0)) | ((f[:-1] == 1.0) & (f[1:] == 0.0))
-    return jumped.sum(axis=1) / f.shape[1]
-
-
-def step_warning_of(share, times):
-    """``W-PHASE-STEP`` at ``study.time`` when a step's share exceeds ``PHASE_STEP_SHARE``, naming the worst; None
-    otherwise."""
-    from physmat.units import Diagnostic
-    share = np.asarray(share, dtype=float)
-    over = np.flatnonzero(share > PHASE_STEP_SHARE)
-    if not over.size:
-        return None
-    worst = int(over[np.argmax(share[over])])
-    t = np.asarray(times)
-    return Diagnostic("W-PHASE-STEP", "study.time",
-                      f"in the step ending at {t[worst + 1]:.6g} s, {100 * share[worst]:.3g} % of the melting regions' "
-                      f"nodes went from solid to liquid (or back) within the step ({over.size} such step"
-                      f"{'s' if over.size != 1 else ''} over {100 * PHASE_STEP_SHARE:g} %); the front position is "
-                      "resolved by the steps, not inside them; take smaller steps")
-
 
 def inexact_warning_of(inexact, times):
     """``W-PHASE-INEXACT`` at ``study.time`` when a step took an inexact Newton direction; None otherwise."""
@@ -703,14 +754,43 @@ class PhaseChange3DRunResult:
                 out[np.unique(tets[reg == r])] = True
         return out
 
-    def phase_jumps(self) -> np.ndarray:
-        return phase_jumps(self.solved.liquid_fraction, self.phase_nodes())
-
-    def step_warning(self):
-        return step_warning_of(self.phase_jumps(), self.solved.time)
-
     def inexact_warning(self):
         return inexact_warning_of(self.solved.inexact_directions, self.solved.time)
+
+    def conduction_note(self):
+        """``I-PHASE-CONDUCTION-ONLY`` at the physics entry when a region is melted, wholly or partly, at some time."""
+        if not np.any(np.asarray(self.solved.melted_volume) > 0):
+            return None
+        from physmat.units import Diagnostic
+        name, _p, path = _entry(self.doc)
+        return Diagnostic("I-PHASE-CONDUCTION-ONLY", path, CONDUCTION_ONLY)
+
+    def melting_regions(self) -> list:
+        """The indices of the regions with a phase-change material, in ``mesh.regions`` order."""
+        return [r for r, rname in enumerate(self.mesh.region_names)
+                if "solidus_temperature" in self.inputs["regions"][rname]]
+
+    def region_volumes(self) -> list:
+        """Each region's volume (m^3) as the sum of its lumped nodal volumes V/4, the weights the melted volume is
+        summed with (equal to the tetrahedra's volume up to rounding)."""
+        tets, reg, n = np.asarray(self.mesh.tets), np.asarray(self.mesh.regions), self.mesh.num_nodes
+        volumes = self.mesh.volumes()
+        out = []
+        for r in range(len(self.mesh.region_names)):
+            sel = reg == r
+            w = np.bincount(tets[sel].ravel(), weights=np.repeat(volumes[sel] * 0.25, 4), minlength=n)
+            out.append(float(np.sum(w)))
+        return out
+
+    def melted_shares(self, lumped):
+        """``(total share per time or None, {region: share per time})``: the melted volume over the volume of the
+        melting regions (``region_volumes``), all together and each."""
+        melted = np.asarray(self.solved.melted_volume, dtype=float)
+        melting = self.melting_regions()
+        if not melting:
+            return None, {}
+        total = melted[:, melting].sum(axis=1) / sum(lumped[r] for r in melting)
+        return total, {self.mesh.region_names[r]: melted[:, r] / lumped[r] for r in melting}
 
     def arrays(self) -> dict:
         s = self.solved
@@ -740,7 +820,7 @@ class PhaseChange3DRunResult:
         arrays = self.arrays()
         fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
                       "time_axis": FIELDS[k][2], "components": FIELDS[k][3]} for k, a in arrays.items()}
-        volumes = tetrahedron_volumes(self.mesh.nodes, self.mesh.tets)
+        lumped = self.region_volumes()
         regional = self.region_arrays()
         regions = {}
         for r, rname in enumerate(self.mesh.region_names):
@@ -748,7 +828,7 @@ class PhaseChange3DRunResult:
             record = doc.si["materials"][mname]
             entry = {"material": mname, "kind": "phase_change" if "phase_change" in record else "inert",
                      "tetrahedra": int(np.sum(self.mesh.regions == r)),
-                     "volume": vo(float(volumes[self.mesh.regions == r].sum()), "volume"),
+                     "volume": vo(lumped[r], "volume"),
                      "latent_heat": vo(float(regional["latent_heat"][-1, r]), "latent_heat"),
                      "sensible_heat": vo(float(regional["sensible_heat"][-1, r]), "sensible_heat"),
                      "melted_volume": vo(float(regional["melted_volume"][-1, r]), "melted_volume")}
@@ -762,6 +842,11 @@ class PhaseChange3DRunResult:
                     "solidus_temperature": vo(solidus, "solidus_temperature"),
                     "liquidus_temperature": vo(liquidus, "liquidus_temperature"), "isothermal": solidus == liquidus}
             regions[rname] = entry
+        share, share_by_region = self.melted_shares(lumped)
+        for rname, values in share_by_region.items():
+            regions[rname]["melted_share"] = ta(values.tolist(), "liquid_fraction")
+        stored = np.asarray(s.stored_heat, dtype=float)
+        gained = stored - stored[0]
         totals = {"heat_storage_rate": s.total_heat_storage_rate, "generated_heat_rate": s.total_generated_heat_rate,
                   "reaction_heat_rate": s.total_reaction_heat_rate,
                   "outward_prescribed_heat_rate": s.total_outward_prescribed_heat_rate,
@@ -769,7 +854,6 @@ class PhaseChange3DRunResult:
                   "outward_radiative_heat_rate": s.total_outward_radiative_heat_rate}
         imbalance, magnitude = arrays["heat_rate_imbalance"], arrays["heat_rate_magnitude"]
         relative = np.abs(imbalance) / np.where(magnitude > 0, magnitude, 1.0)
-        share = self.phase_jumps()
         T = np.asarray(s.temperature)
         default = f"{path}.prescribed_temperature."
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
@@ -789,19 +873,20 @@ class PhaseChange3DRunResult:
                   "totals": {k: ta(np.asarray(v).tolist(), k) for k, v in totals.items()},
                   "heat_rate_imbalance": ta(imbalance.tolist(), "heat_rate_imbalance"),
                   "heat_rate_magnitude": ta(magnitude.tolist(), "heat_rate_magnitude"),
-                  "stored_heat": ta(np.asarray(s.stored_heat).tolist(), "stored_heat"),
-                  "final": {"stored_heat": vo(float(s.stored_heat[-1]), "stored_heat"),
+                  "stored_heat": ta(stored.tolist(), "stored_heat"),
+                  "heat_gained": ta(gained.tolist(), "stored_heat"),
+                  **({"melted_share": ta(share.tolist(), "liquid_fraction")} if share is not None else {}),
+                  "final": {"stored_heat": vo(float(stored[-1]), "stored_heat"),
+                            "heat_gained": vo(float(gained[-1]), "stored_heat"),
                             "latent_heat": vo(float(regional["latent_heat"][-1].sum()), "latent_heat"),
                             "melted_volume": vo(float(regional["melted_volume"][-1].sum()), "melted_volume"),
                             "minimum_temperature": vo(float(T[-1].min()), "temperature"),
                             "maximum_temperature": vo(float(T[-1].max()), "temperature")},
                   "energy": {"balance_equation": BALANCE_EQUATION,
                              "largest_relative_step_imbalance": float(relative.max()) if relative.size else 0.0,
-                             "latent_definition": LATENT_DEFINITION, "enthalpy_datum": ENTHALPY_DATUM},
+                             "latent_definition": LATENT_DEFINITION, "enthalpy_datum": ENTHALPY_DATUM,
+                             "heat_gained_definition": HEAT_GAINED_DEFINITION},
                   "melted_definition": MELTED_DEFINITION,
-                  "phase_step": {"share_limit": PHASE_STEP_SHARE,
-                                 "largest_share": float(share.max()) if share.size else 0.0,
-                                 "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
                   "iterations": [int(v) for v in np.asarray(s.iteration_count)],
                   "inexact_directions": int(np.sum(s.inexact_directions)),
                   **({"temperature_bounds": bounds_summary(s.temperature_bounds, s.time)}
