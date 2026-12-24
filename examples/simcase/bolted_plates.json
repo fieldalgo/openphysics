@@ -120,6 +120,9 @@
  "physics": {
   "load": {
    "type": "mechanics.elasticity3d",
+   "accept": {
+    "W-P1-LOCKING": "a coarse mesh that runs in seconds; the page says how far off it is"
+   },
    "supports": {
     "nut.bottom": "fixed"
    },

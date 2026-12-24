@@ -30,6 +30,7 @@
 ```json
 "load": {
   "type": "mechanics.elasticity3d",
+  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in seconds; the page says how far off it is"},
   "supports": {"nut.bottom": "fixed"},
   "bolts": {"m10": {"between": ["shank_low", "shank_high"], "axial_force": "25 kN"}},
   "joints": {"flange": {"between": ["lower", "upper"]}, "head": {"between": ["upper", "head"]},
@@ -93,7 +94,16 @@ summary["joints"]["flange"]["opens"]          # False
 `axial_force`가 0인 볼트는 부품을 누르는 것이 있으면, 제 무게만 있어도 이 경고가 납니다. 이때 경고문은 볼트를 조이지
 않았다고 알려 줍니다.
 
-두 경고는 `accept`로 확인했다고 적을 수 있습니다. 예: `{"W-JOINT-OPENS": "넓은 판, 조임만으로 생김"}`. 이 표시는 문서의 모든
+### 이음이 미끄러질까
+
+붙은 이음은 면을 따라 미는 힘을 얼마든지 받습니다. 실제 이음은 마찰로 받고, 그 이상은 볼트의 몸통이 받습니다. 요약은 그 힘을
+`shear_force`로, 부품을 누르는 힘에 대한 비를 `shear_to_normal_ratio`로 줍니다. 볼트가 있는 문서에서 이 비가 이음의
+`friction_coefficient`를 넘거나 이음을 누르는 힘이 없으면 `W-JOINT-SLIPS` 경고가 납니다. `friction_coefficient`가 없으면 한계는 0.2입니다.
+마른 강철의 흔한 값에서 고른 것이고 재서 정한 것이 아닙니다. 기름이나 칠이 있으면 절반이 될 수 있습니다.
+
+이 키는 해를 바꾸지 않습니다. 마찰은 풀지 않습니다. 비는 면 전체의 값이라서, 덜 눌린 곳은 더 일찍 미끄러질 수 있습니다.
+
+세 경고는 `accept`로 확인했다고 적을 수 있습니다. 예: `{"W-JOINT-OPENS": "넓은 판, 조임만으로 생김"}`. 이 표시는 문서의 모든
 이음에 적용되므로, 그 뒤에는 요약의 `opened_area_fraction`을 보세요.
 
 ### 볼트 그리기
@@ -124,7 +134,8 @@ summary["joints"]["flange"]["opens"]          # False
 
 ### `joints`
 
-`joints.<j>.between`은 평면에서 맞닿은 두 영역입니다. 이음은 해를 한 비트도 바꾸지 않습니다. 볼트가 없어도 쓸 수 있고, 볼트와
+`joints.<j>.between`은 평면에서 맞닿은 두 영역입니다. `joints.<j>.friction_coefficient`(선택, 양수)는
+[미끄럼 경고](#이음이-미끄러질까)의 한계로 쓸 마찰계수입니다. 이음은 해를 한 비트도 바꾸지 않습니다. 볼트가 없어도 쓸 수 있고, 볼트와
 연결이 모두 없는 문서에서는 직교이방성 재료에도 쓸 수 있습니다. 볼트가 있고 이음이 없는 문서에는 `I-JOINT-UNCHECKED` 알림이 붙습니다.
 
 **이름을 대지 않은 면.** 볼트가 조이는데 `joints`에 없는 면도 살핍니다. 몸통의 한쪽 끝에 붙은 부품에서 다른 쪽 끝에 붙은
@@ -147,8 +158,8 @@ summary["joints"]["flange"]["opens"]          # False
 | `point_masses.<l>.mass`, `.rotational_inertia` | 링크 `<l>`의 점에 둔 강체(`mechanics.modes3d`): kg, 그리고 점에 대한 관성 텐서 `{"unit": "kg m^2", "values": [[…], […], […]]}`. 점은 질량 중심에 둠 |
 
 붙든 점과 `ground`에 이은 스프링은 지지로 칩니다. 이런 것이 있는 문서는 `supports`를 비워 두어도 되고(`{}`),
-`mechanics.modes3d`에서는 없어도 됩니다. 굽힘에 요소가 모자랄 때의 경고
-[`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)도 이것들부터 거리를 잽니다.
+`mechanics.modes3d`에서는 없어도 됩니다. 진동수에서는
+[굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)도 이것들부터 거리를 잽니다.
 
 **어느 링크를 쓸까요?** 강체 링크는 붙인 곳을 단단하게 만들고 분배 링크는 그러지 않습니다. 튼튼한 플랜지에는 강체 링크를,
 무르거나 모르는 부품이 넘겨주는 하중에는 분배 링크를 쓰세요. 정의는 [galerkin 문서](../galerkin/structural_connections3d.md#모델)에 있습니다.
@@ -183,6 +194,7 @@ summary["joints"]["flange"]["opens"]          # False
 | `bolts.<b>.adjustment` | 볼트를 짧게 한 길이(양수) |
 | `bolts.<b>.axial_force`, `.axial_force_change` | 하중을 받을 때의 볼트 힘(인장이 양수)과 그 변화 |
 | `joints.<j>.normal_force` | 두 영역 사이의 법선 방향 힘. 서로 누르면 음수 |
+| `joints.<j>.shear_force`, `.shear_to_normal_ratio` | 면을 따라 미는 힘의 크기와, 누르는 힘에 대한 비. 누르는 힘이 없으면 비는 null |
 | `joints.<j>.maximum_normal_stress` | 양쪽 사면체의 법선 응력 가운데 최댓값 |
 | `joints.<j>.tensile_area_fraction`, `.opens` | 어느 한쪽이라도 인장인 면적의 비율. 조금이라도 있으면 `opens`가 참 |
 | `joints.<j>.tightened_tensile_area_fraction` | 볼트를 조이기만 하고 하중이 없을 때의 같은 비율. `axial_force`를 준 볼트가 없으면 null |
@@ -190,7 +202,7 @@ summary["joints"]["flange"]["opens"]          # False
 | `connections.links.<l>` | `displacement`, `rotation`, 링크가 면에 전하는 `force`와 `moment`, 붙든 성분의 `reaction_force`와 `reaction_moment`. 모멘트는 점에 대한 값 |
 | `connections.springs.<s>` | `between`의 첫 점에 작용하는 `force`와 `moment`. 모멘트는 스프링의 위치에 대한 값 |
 
-`joints.<j>.normal_force`는 이음 가장자리의 절점에 링크나 셋째 영역이 작용하거나, 법선 방향 지지가 두 영역 모두에서 그
+`joints.<j>.normal_force`와 `shear_force`는 이음 가장자리의 절점에 링크나 셋째 영역이 작용하거나, 법선 방향 지지가 두 영역 모두에서 그
 가장자리에 닿으면 null입니다. 그 힘을 양쪽에 나누는 규칙이 없기 때문입니다. 지지가 한 영역에서만 닿으면 다른 영역에서 힘을
 구합니다. 이때도 응력과 경고는 나옵니다. `force_imbalance`는 링크의 힘과 `ground`에 이은 스프링의 힘도 셉니다.
 
@@ -236,6 +248,28 @@ summary["joints"]["flange"]["opens"]          # False
 `axial_force`로 정하므로 메시의 영향을 받지 않습니다. 조임량과, 하중 가운데 볼트로 가는 몫은 영향을 받습니다. 4 mm에서 그 몫
 k_b/(k_b + k_m)은 0.27이 아니라 0.22로 나옵니다. 더 바뀌지 않을 때까지 메시를 세분하거나, 10절점 사면체로
 `galerkin.structural_connections3d`를 쓰세요.
+
+**실행이 알려 줍니다.** 볼트나 연결이 있는 문서는 풀이 뒤에, 이웃한 사면체 사이의 응력 차이([방법](../galerkin/stress_recovery.md))로 보아
+볼트의 조임량이 5 % 넘게 작거나 하중으로 움직인 양이 5 % 넘게 작으면 `W-P1-LOCKING` 경고를 냅니다. 경고문이 두 백분율을 말합니다.
+볼트의 응력이 하중의 응력보다 훨씬 크기 때문에 둘을 따로 봅니다. 함께 보면 70 % 덜 굽은 판도 드러나지 않았습니다. 스프링에 든
+에너지도 셉니다.
+
+위의 예제도 경고합니다. 3 mm 요소에서 조임량은 약 6 %, 밧줄로 움직인 양은 21 % 작고, 1.5 mm에서도 움직인 양은 9 % 작습니다. 몇 초에 끝나는
+거친 메시를 그대로 두고 경고를 인정했습니다.
+
+무작위 문서 125개씩 두 묶음, 둘째는 한계를 고르는 데 쓰지 않음(얇은 판, 거친 맞댐면, 가장자리에 가까운 볼트, 원격 하중, 스프링)를 1스레드 CalculiX의 10절점
+사면체와 견주었습니다.
+
+| | 문턱 | 처음 한계(5 %와 10 %) | 지금 한계(5 %와 5 %), 새 문서 |
+|---|---|---|---|
+| 조임량이 5 % 넘게 작은데 말이 없음 | 그 가운데 5 %, 10 % 넘는 것은 0 | 43개 중 2개, 0 | 45개 중 2개, 0: 충족 |
+| 하중을 받는 점의 움직임이 10 % 넘게 틀렸는데 말이 없음 | 그 가운데 5 %, 20 % 넘는 것은 0 | 52개 중 9개, 1개 | **등록, 미충족**: 59개 중 5개, 3개 |
+| 말한 백분율과 실제의 차, 가운데값 | 실제의 0.3배 안 | 0.09와 0.11 | 0.07과 0.10: 충족 |
+| 검사 시간 / 풀이 시간, 가장 큰 값 | 5 % | 18.5 % | **등록, 미충족**: 14.9 %(가운데값 1.7 %, 길어도 0.8초) |
+
+하중의 한계는 첫 125개를 본 뒤 조였습니다. 말이 없던 다섯은 힘 방향으로는 9 % 안에서 맞게 움직이고, 힘에 수직으로는 많게는 46 % 덜
+움직였습니다. 면 안에서 당긴 판은 조금 휘기도 하는데, 에너지로 재는 이 검사는 그것을 보지 못합니다. 좋은 메시에 헛경고를 내는지는 판단하지
+못했습니다. 250개 가운데 2 % 안에서 맞는 문서가 넷뿐이었습니다.
 
 **모델.** 메시보다 볼트의 나사 쪽 끝을 어떻게 그리는지가 더 중요합니다. 너트나 맞물린 나사를 그리지 않고 몸통 끝을
 구멍 바닥에 붙이면 공개된 이음의 강성이 절반이 되었습니다(아래 V1). 하중이 몸통만 한 작은 원판을 거쳐 주철로 들어가기 때문입니다.

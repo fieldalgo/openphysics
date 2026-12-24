@@ -1855,8 +1855,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
             solid = solve_elasticity_3d(load_mesh, traction=traction or None,
                                         direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
         else:
-            with mesh3d_locking.from_solver(doc, _unlocked(doc)):
-                tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
+            tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
             supports, solve_mesh = model.by_key, model.mesh
             tied = [*model.fixed, *((n, c) for n in model.touched.tolist() for c in range(3))]
     except DocumentError:
@@ -1877,7 +1876,10 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, tied, _load_scale(solve_mesh, solid))
-    _stiff_cells.note(doc, solve_mesh, solid, kwargs, "mesh.element_size", _unlocked(doc))
+    if model is None:
+        _stiff_cells.note(doc, solve_mesh, solid, kwargs, "mesh.element_size", _unlocked(doc))
+    else:
+        connected.note_stiffness(doc, model, kwargs, tightened, solid, _unlocked(doc))
     _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
     # the second solve of the deformed body knows no bolts or links
     checked = {} if model is not None else _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs,
@@ -1889,7 +1891,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve, **checked}, built,
                                    axes, model, tightened, joints)
     connected.warn(doc, f"physics.{name}", joints, clamped, {} if model is None else connected.pushing(p, solid),
-                   loaded=tightened is not solid)
+                   loaded=tightened is not solid, scale=0.0 if model is None else connected.force_scale(p, solid))
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "

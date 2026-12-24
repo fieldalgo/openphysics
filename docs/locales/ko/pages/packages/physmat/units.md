@@ -274,7 +274,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
-볼트로 조인 고체의 `W-JOINT-OPENS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
+볼트로 조인 고체의 `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`,
 `mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`,

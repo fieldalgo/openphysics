@@ -2492,6 +2492,7 @@
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.elasticity3d}.joints.*", "physics_kind": "mechanics3d"},
 {"forms": ["LIST"], "kind": "structural", "pattern": "physics.*{mechanics.elasticity3d}.joints.*.between", "physics_kind": "mechanics3d", "required": true},
 {"kind": "string", "pattern": "physics.*{mechanics.elasticity3d}.joints.*.between[]", "physics_kind": "mechanics3d"},
+{"forms": ["BD", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.elasticity3d}.joints.*.friction_coefficient", "physics_kind": "mechanics3d", "quantity": "friction_coefficient"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.elasticity3d has no heat; use mechanics.thermoelastic3d", "pattern": "physics.*{mechanics.elasticity3d}.linear_expansion_coefficient", "physics_kind": "mechanics3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.elasticity3d}.material_axes", "physics_kind": "mechanics3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.elasticity3d}.material_axes.*", "physics_kind": "mechanics3d"},

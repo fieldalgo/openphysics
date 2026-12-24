@@ -75,9 +75,8 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](#굽힘에-요소가-모자랄-때의-경고)를 인정함. `W-JOINT-OPENS`도 같음 |
 | `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음. [볼트 이음](mechanics_connections3d.md)의 `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES`도 같음 |
 | `physics.<name>.bolts`, `.joints`, `.connections` | [볼트 예하중, 이음의 상태, 링크와 스프링](mechanics_connections3d.md) |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 | `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"`과 1 또는 2: [육면체](#육면체) 격자. 사면체는 차수 1만 |
@@ -146,7 +145,11 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 
 ## 굽힘에 요소가 모자랄 때의 경고
 
-`W-P1-LOCKING`(경고, `mesh.element_size`)은 x, y, z 가운데 한 축에서 물체가 다음 둘을 모두 만족하면 풀이 전에 납니다.
+1차 사면체로 푼 정적 문서(`elasticity3d`, `thermoelastic3d`)와 `modes3d`는 풀이 뒤에
+[제 응력으로](../galerkin/stress_recovery.md#문서에서) 판단하고, [볼트나 링크](mechanics_connections3d.md#볼트-이음은-얼마나-정확한가)가 있으면
+조임과 하중을 따로 봅니다. 이 절은 다른 3D 구조 종류와, `connections`가 있는 진동수의 이야기입니다.
+
+거기서 `W-P1-LOCKING`(경고, `mesh.element_size`)은 메시와 지지만 보고, x, y, z 가운데 한 축에서 물체가 다음 둘을 모두 만족하면 납니다.
 
 - 받침에서 두께의 2배 이상 뻗어 있습니다. 그 축에 수직인 평면에서, 가장 먼 절점부터 그 축 변위가 묶인 가장 가까운 절점까지의
   거리입니다. 밑면 전체를 고정한 물체에서는 0입니다.
@@ -164,8 +167,8 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 기준은 27절점 육면체 메시입니다. 문턱은 이 표를 보고 정했습니다. 표에 쓰지 않은 세 경우(양끝을 고정한 보, 옆면을 고정한 판,
 열 층을 쌓은 띠)에서 처짐은 요소 4개일 때 7–17 % 작고 경고가 났으며, 7개일 때 4–7 % 작고 경고가 없었습니다.
 
-선형 사면체를 쓰는 다른 3D 구조 종류도 이 경고를 냅니다: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`, `harmonic3d`,
-`transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d`, `hygrothermal3d`, `prestressed_modes3d`, `rotating_modes3d`. `element_order: 2`인 `thermoelastic3d`, `buckling3d`, `hygrothermal3d`,
+선형 사면체에서 이 경고를 내는 종류는 `transient_thermoelastic3d`, `buckling3d`, `harmonic3d`,
+`transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d`, `hygrothermal3d`, `prestressed_modes3d`, `rotating_modes3d`입니다. `element_order: 2`인 `thermoelastic3d`, `buckling3d`, `hygrothermal3d`,
 `prestressed_modes3d`, `rotating_modes3d`는
 대신 `W-P2-THIN-PLATE`를 냅니다. 얇은 판에 긴 10절점 사면체를 쓴 경우로, 요소 크기의 제곱이 두께와 뻗은 거리의 곱보다 클 때입니다. 두 규칙은
 [`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md)에 있고, 길이가 두께의 1000배일 때까지 잰 값도 거기에 있습니다.

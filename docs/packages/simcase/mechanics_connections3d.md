@@ -30,6 +30,7 @@ rope that pulls 500 N on a lug. The physics entry:
 ```json
 "load": {
   "type": "mechanics.elasticity3d",
+  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in seconds; the page says how far off it is"},
   "supports": {"nut.bottom": "fixed"},
   "bolts": {"m10": {"between": ["shank_low", "shank_high"], "axial_force": "25 kN"}},
   "joints": {"flange": {"between": ["lower", "upper"]}, "head": {"between": ["upper", "head"]},
@@ -95,7 +96,18 @@ A bolt that ends up pushing (a negative `axial_force` under the loads) gets the 
 push; it would be loose. A bolt with an `axial_force` of 0 gets it as soon as anything presses the parts together, even
 their own weight; the message then says that the bolt is not tightened.
 
-Both warnings can be acknowledged with `accept`, for example `{"W-JOINT-OPENS": "wide plates, tightening only"}`. That covers
+### Will the joint slip?
+
+A bonded joint also carries any force along its face; a real one carries it by friction, and beyond that by the shank of the
+bolt. The summary gives that force as `shear_force` and its ratio to the force that presses the parts as
+`shear_to_normal_ratio`. In a document with bolts the run warns with `W-JOINT-SLIPS` when the ratio is above the joint's
+`friction_coefficient`, or when nothing presses the joint. Without a `friction_coefficient` the limit is 0.2, a usual value of dry
+steel that was chosen, not measured; oil or paint can halve it.
+
+The key changes nothing in the solution: friction is not solved. The ratio is of the whole face. Part of a face can slip earlier,
+where it is pressed less.
+
+All three warnings can be acknowledged with `accept`, for example `{"W-JOINT-OPENS": "wide plates, tightening only"}`. That covers
 every joint of the document, so read `opened_area_fraction` in the summary afterwards.
 
 ### Drawing the bolt
@@ -127,7 +139,8 @@ The problem is linear, so the order in which bolts are tightened changes nothing
 
 ### `joints`
 
-`joints.<j>.between` names two regions that share a plane face. A joint changes no bit of the solution. It works with or
+`joints.<j>.between` names two regions that share a plane face, and `joints.<j>.friction_coefficient` (optional, positive) the friction
+that the [warning of a slip](#will-the-joint-slip) is held to. A joint changes no bit of the solution. It works with or
 without bolts, and with orthotropic materials when the document has neither bolts nor connections. A document with bolts and
 no joints gets the note `I-JOINT-UNCHECKED`.
 
@@ -151,8 +164,8 @@ conical seats, or a clamped part that no face joins to the rest. Name those face
 | `point_masses.<l>.mass`, `.rotational_inertia` | a rigid body on the point of link `<l>` (`mechanics.modes3d`): kg, and the inertia tensor `{"unit": "kg m^2", "values": [[…], […], […]]}` about the point. Put the point at the centre of mass |
 
 Held points and springs to ground count as supports. When the document has one, `supports` may be empty (`{}`), and
-`mechanics.modes3d` needs none. The warning of too few elements in bending,
-[`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), measures from them too.
+`mechanics.modes3d` needs none. For frequencies, the warning of
+[too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) measures from them too.
 
 **Which link?** A rigid link stiffens the part where it is attached, a distributing link does not. Use the rigid one for a
 stout flange, the distributing one for a load that a soft or unknown part passes on. The galerkin page has the
@@ -189,6 +202,7 @@ section are stored twice, once per side, and `result.bonded_mesh` is the mesh wi
 | `bolts.<b>.adjustment` | how much the bolt was shortened (positive) |
 | `bolts.<b>.axial_force`, `.axial_force_change` | the bolt force under the loads, positive in tension, and its change |
 | `joints.<j>.normal_force` | the force between the two regions along the normal, negative when they press on each other |
+| `joints.<j>.shear_force`, `.shear_to_normal_ratio` | the size of the force along the face, and its ratio to the pressing force; the ratio is null when nothing presses |
 | `joints.<j>.maximum_normal_stress` | the largest normal stress of the tetrahedra on either side |
 | `joints.<j>.tensile_area_fraction`, `.opens` | the part of the area in tension on either side; `opens` is true when there is any |
 | `joints.<j>.tightened_tensile_area_fraction` | the same with the bolts tightened and no load; null without a bolt that gives its `axial_force` |
@@ -196,9 +210,9 @@ section are stored twice, once per side, and `result.bonded_mesh` is the mesh wi
 | `connections.links.<l>` | `displacement`, `rotation`, the `force` and `moment` the link passes to its faces, and `reaction_force` and `reaction_moment` of the held components; moments are about the point |
 | `connections.springs.<s>` | `force` and `moment` on the first of `between`, the moment about the spring's position |
 
-`joints.<j>.normal_force` is null when a link or a third region acts on a node of the joint's edge, or when supports along the
+`joints.<j>.normal_force` and `shear_force` are null when a link or a third region acts on a node of the joint's edge, or when supports along the
 normal reach that edge from both regions: the two sides then share a force that nothing divides between them. A support
-that reaches it from one region only leaves the force defined, from the other region. The stress and the warning are still given.
+that reaches it from one region only leaves both defined, from the other region. The stress and the warning are still given.
 `force_imbalance` counts the forces of links and springs to ground too.
 
 For `mechanics.modes3d` the summary lists the links, springs and masses. `mass_total` is that of the mesh alone.
@@ -243,6 +257,28 @@ Stiffnesses are in lbf/in, with the stretch of the shank as meshed taken off. Th
 1.829e7. A bolt force is set by `axial_force` and is not affected by the mesh; the adjustment and the share of a load that goes
 into the bolt are. At 4 mm that share, k_b/(k_b + k_m), comes out as 0.22 instead of 0.27. Refine until it stops changing, or
 use `galerkin.structural_connections3d` with ten-node tetrahedra.
+
+**The run says so.** After the solve, documents with bolts or connections get `W-P1-LOCKING` when the stress jumps between
+neighbouring tetrahedra ([how](../galerkin/stress_recovery.md)) put the adjustment of the bolts more than 5 % too low, or what the loads
+move more than 5 % too low. The message gives both percentages. The two are judged apart, because a bolt's stress is far larger
+than that of the loads: judged together, a plate that bent 70 % too little went unnoticed. The energy in springs counts too.
+
+The example above warns as well: on its 3 mm elements the adjustment is about 6 % and the motion under the rope 21 % too small, and at
+1.5 mm the motion is still 9 % too small. It keeps the coarse mesh, which runs in seconds, and acknowledges the warning.
+
+On two sets of 125 random documents, the second not used to choose the limits (thin plates, coarse joint faces, bolts near an edge, remote loads, springs),
+against ten-node tetrahedra in CalculiX on one thread:
+
+| | Threshold | First limits (5 and 10 %) | These limits (5 and 5 %), new documents |
+|---|---|---|---|
+| adjustment more than 5 % too small, silent | 5 % of them, and none above 10 % | 2 of 43, none | 2 of 45, none: met |
+| a loaded point moves more than 10 % wrong, silent | 5 % of them, and none above 20 % | 9 of 52, 1 | **registered, not met**: 5 of 59, 3 |
+| the percentage named against the true one, median | within 0.3 of it | 0.09 and 0.11 | 0.07 and 0.10: met |
+| time of the check over that of the solve, largest | 5 % | 18.5 % | **registered, not met**: 14.9 % (median 1.7 %; at most 0.8 s) |
+
+The limit for the loads was tightened after the first 125. The five that stayed silent move the right amount along the force, within 9 %, and up
+to 46 % too little across it: a plate pulled in its plane also bends a little, and the check, which weighs energy, does not see that. Whether good
+meshes are left alone could not be judged: only four of the 250 documents were within 2 %.
 
 **The model.** How the bolt's thread is drawn matters more than the mesh. Gluing the end of the shank to the bottom of a hole, instead of drawing a nut or
 the engaged thread, made the published joint half as stiff (V1 below): the load enters the iron through a disc as small as the

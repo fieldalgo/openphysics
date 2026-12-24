@@ -81,6 +81,7 @@ export const KOREAN=Object.freeze({
  "W-ITERATIVE-STRETCHED-CELLS":"메시에 반복 유동 풀이를 검증한 범위보다 늘어난 셀이 있음: 수렴하지 못하고 멈출 수 있음.",
  "W-ITERATIVE-VISCOSITY-CONTRAST":"영역의 점도 차이가 커서 반복 유동 풀이의 속도 오차가 직접 풀이 대비 1e-4를 넘게 측정됨.",
  "W-JOINT-OPENS":"붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음.",
+ "W-JOINT-SLIPS":"볼트 이음의 면을 따라 미는 힘이 마찰로 버틸 만한 크기를 넘음. 실제 부품은 미끄러지는데 이 풀이는 붙여 둠.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LAMINATE-DAMAGE-EXPERIMENTAL":"적층판의 최대 힘 계산은 실험 단계임. 시험과 비교한 오차는 메시지에 있음.",
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",

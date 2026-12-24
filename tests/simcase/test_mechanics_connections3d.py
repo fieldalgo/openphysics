@@ -11,6 +11,7 @@ the two kinds.
 """
 import copy
 import json
+import re
 import subprocess
 import sys
 
@@ -68,6 +69,10 @@ def solve(data):
 
 def same(a, b):
     assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+
+def moved_too_little(message):
+    return float(re.search(r"loads: what they move comes out about (\d+) % too small", message)[1])
 
 
 def close(a, b, rel=1e-9):
@@ -301,6 +306,112 @@ def test_forces_and_moments_balance():
     close(result.joints["flange"]["normal_force"], -given, 1e-8)
 
 
+def pushed(x, y=0.0, z=0.0, **joint):
+    data = clamped(poisson=0.3)
+    entry = data["physics"]["load"]
+    entry["connections"]["links"]["head"]["force"] = [f"{x} N", f"{y} N", f"{z} N"]
+    entry["joints"]["flange"].update(joint)
+    return data
+
+
+@pytest.mark.parametrize("force", [(3000.0, 0.0, 0.0), (900.0, -1700.0, 2500.0), (0.0, 0.0, 1000.0)])
+def test_the_force_along_a_joint_is_what_the_support_takes_from_the_lower_plate(force):
+    """The lower plate touches the flange and its support alone, so the engine's reactions there balance the joint."""
+    result = solve(pushed(*force))
+    mesh, state = result.mesh, result.summary()["joints"]["flange"]
+    lower = np.unique(mesh.tets[np.asarray(mesh.regions) == list(mesh.region_names).index("lower")])
+    support = np.asarray(result.solid.reaction_force)[lower[mesh.nodes[lower, 2] < 1e-9]].sum(axis=0)
+    size = 20e3 + np.abs(force).sum()
+    assert abs(state["normal_force"]["value"] + support[2]) < 1e-8*size
+    assert abs(state["shear_force"]["value"] - np.hypot(*support[:2])) < 1e-8*size
+    assert state["shear_to_normal_ratio"] == pytest.approx(np.hypot(*support[:2])/support[2], rel=1e-6, abs=1e-8)
+    # and from the other side of the plane
+    turned = pushed(*force)
+    turned["physics"]["load"]["joints"]["flange"]["between"] = ["upper", "lower"]
+    other = solve(turned).summary()["joints"]["flange"]
+    for name in ("normal_force", "shear_force"):
+        assert abs(state[name]["value"] - other[name]["value"]) < 1e-8*size
+
+
+def test_a_joint_slips_beyond_its_friction():
+    ratio = solve(pushed(3000.0)).summary()["joints"]["flange"]["shear_to_normal_ratio"]
+    assert 0.02 < ratio < 0.2
+    warned = {k: codes(solve(pushed(3000.0, friction_coefficient=k*ratio)), "W-JOINT-SLIPS") for k in (1 - 1e-6, 1 + 1e-6)}
+    assert warned == {1 - 1e-6: ["physics.load.joints.flange"], 1 + 1e-6: []}
+    assert codes(solve(pushed(3000.0)), "W-JOINT-SLIPS") == []                  # 0.2 without a value of its own
+    result = solve(pushed(3000.0*0.21/ratio))
+    message = next(d.message for d in result.doc.diagnostics if d.code == "W-JOINT-SLIPS")
+    assert "the limit is 0.2, a usual friction coefficient" in message and "cannot slip" in message
+    data = pushed(3000.0, friction_coefficient=0.9*ratio)
+    plain = solve(pushed(3000.0))
+    same(solve(data).solid.displacement, plain.solid.displacement)
+    data["physics"]["load"]["accept"] = {"W-JOINT-SLIPS": "a dowel carries it"}
+    assert [d.acknowledged for d in solve(data).doc.diagnostics if d.code == "W-JOINT-SLIPS"] == ["a dowel carries it"]
+    for value in (0, -0.1):
+        with pytest.raises(DocumentError) as refused:
+            solve(pushed(3000.0, friction_coefficient=value))
+        assert [d.path for d in refused.value.diagnostics] == ["physics.load.joints.flange.friction_coefficient"]
+
+
+def test_a_joint_that_nothing_presses_slips_and_one_without_bolts_does_not_say_so():
+    data = pushed(3000.0, 0.0, 60e3)
+    state = solve(data).summary()["joints"]["flange"]
+    assert state["normal_force"]["value"] > 0 and state["shear_to_normal_ratio"] is None
+    assert "and nothing presses it" in next(d.message for d in solve(data).doc.diagnostics if d.code == "W-JOINT-SLIPS")
+    entry = data["physics"]["load"]
+    del entry["bolts"]
+    assert codes(solve(data), "W-JOINT-SLIPS") == []
+
+
+def thin(size, load="100 N", force="5 kN"):
+    """A 2 mm plate bolted to a 12 mm block; a force at its free end, 40 mm away, bends it."""
+    features = [box("block", (0, 24), (0, 24), (0, 12)), box("plate", (0, 60), (0, 24), (12, 14)),
+                box("hole", (7, 17), (7, 17), (0, 14), None), box("low", (8, 16), (8, 16), (0, 12)),
+                box("high", (8, 16), (8, 16), (12, 14)), box("head", (5, 19), (5, 19), (14, 19)),
+                box("nut", (5, 19), (5, 19), (-5, 0))]
+    entry = {"type": "mechanics.elasticity3d", "supports": {"block.x0": "fixed"},
+             "bolts": {"m": {"between": ["low", "high"], "axial_force": force}},
+             "joints": {"flange": {"between": ["block", "plate"]}},
+             "connections": {"links": {"end": {"type": "distributing", "boundaries": ["plate.x1"],
+                                               "position": ["60 mm", "12 mm", "13 mm"], "force": ["0 N", "0 N", load]}}}}
+    return document(features, (0, 60, 0, 24, -5, 19), entry, 0.3, size)
+
+
+def test_the_loads_and_the_tightening_are_judged_apart():
+    """The bolt's stress is far larger than the load's: judged together they hide a plate that bends 1/3 of what it should."""
+    result = solve(thin("3 mm"))
+    (found,) = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    share = float(re.search(r"loads: what they move comes out about (\d+) % too small", found.message)[1])/100
+    moved = [r.points["end"].displacement[2] for r in (result.solid, result.tightened)]
+    # the free length as a beam 40 to 44 mm long: the bending alone, so the true motion is larger
+    beam = 100.0*0.036**3/(3*200e9*0.024*0.002**3/12)
+    assert (moved[0] - moved[1])/beam < 0.75 and share > 0.3 and found.path == "mesh.element_size"
+    from simcase.mechanics_connections3d import deflection_ratio
+    inputs = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
+    p = result.doc.si["physics"]["load"]
+    apart = deflection_ratio(p, result.mesh, inputs, result.solid, result.tightened)
+    assert 1 - apart == pytest.approx(share, abs=0.006)
+    assert deflection_ratio(p, result.mesh, inputs, result.solid) > apart + 0.1
+    data = thin("3 mm")
+    data["physics"]["load"]["accept"] = {"W-P1-LOCKING": "a first look"}
+    assert [d.acknowledged for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"] == ["a first look"]
+
+
+def test_springs_that_hold_the_energy_are_counted():
+    """A stout block on soft springs moves as they let it, whatever its elements do."""
+    entry = {"type": "mechanics.elasticity3d", "supports": {}, "connections": {
+        "links": {"foot": {"type": "rigid", "boundaries": ["z0"], "position": ["10 mm", "10 mm", "0 mm"]},
+                  "top": {"type": "distributing", "boundaries": ["z1"], "position": ["10 mm", "10 mm", "20 mm"],
+                          "force": ["100 N", "0 N", "0 N"]}},
+        "springs": {"mount": {"between": ["foot", "ground"], "translational_spring_stiffness": ["1e4 N/m"]*3,
+                              "rotational_spring_stiffness": ["1e3 N m"]*3}}}}
+    data = document([box("block", (0, 20), (0, 20), (0, 20))], (0, 20, 0, 20, 0, 20), entry, 0.3, "20 mm")
+    assert not any("loads: what they move" in d.message for d in solve(data).doc.diagnostics)
+    for name, value in (("translational_spring_stiffness", "1e12 N/m"), ("rotational_spring_stiffness", "1e9 N m")):
+        entry["connections"]["springs"]["mount"][name] = [value]*3
+    assert any("the share of a load that springs take is off" in d.message for d in solve(data).doc.diagnostics)
+
+
 def test_a_joint_changes_no_bit_and_matches_the_engine_on_two_sides():
     data = loaded_joint()
     result = solve(data)
@@ -501,7 +612,10 @@ def test_a_slender_part_warns_however_it_is_held(held, kind):
     material = {} if kind == "mechanics.elasticity3d" else {"mass_density": "7800 kg/m^3"}
     result = solve(document([box("bar", (0, 100), (0, 10), (0, 10))], (0, 100, 0, 10, 0, 10), entry, 0.3, "5 mm", **material))
     (said,) = [d.message for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
-    assert "10 mm thick" in said and "reaches 100 mm from its supports" in said
+    if kind == "mechanics.modes3d":                        # from the mesh and what holds it
+        assert "10 mm thick" in said and "reaches 100 mm from its supports" in said
+    else:                                                  # from the stress; a cantilever of 2 elements bends about 45 % too little
+        assert 30 <= moved_too_little(said) <= 60
 
 
 def test_short_parts_joined_into_a_long_one_warn_as_one_body():
@@ -513,13 +627,14 @@ def test_short_parts_joined_into_a_long_one_warn_as_one_body():
     entry = {"type": "mechanics.elasticity3d", "supports": {"b0.x0": "fixed"}, "connections": {"links": links}}
     (said,) = [d.message for d in solve(document(bars, (0, 106, 0, 10, 0, 10), entry, 0.3, "5 mm")).doc.diagnostics
                if d.code == "W-P1-LOCKING"]
-    assert "10 mm thick" in said and "reaches 106 mm from its supports" in said and "count as one body" in said
+    assert 30 <= moved_too_little(said) <= 65
 
 
-def test_a_link_over_a_bolt_and_its_plates_does_not_hide_the_bolt():
-    """The bolt stands in a gap, one element across its 10 mm. The link on both makes one wide box of it and the plates."""
-    (said,) = [d.message for d in solve(clamped()).doc.diagnostics if d.code == "W-P1-LOCKING"]
-    assert "10 mm thick" in said and "reaches 20 mm" in said
+def test_a_bolt_in_plain_tension_is_not_too_stiff_and_one_that_bends_is():
+    """One element across a shank that is only stretched is enough; pushed sideways it bends."""
+    assert codes(solve(clamped()), "W-P1-LOCKING") == []
+    (said,) = [d.message for d in solve(pushed(3000.0)).doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert moved_too_little(said) >= 5 and "tightening" not in said
 
 
 def test_two_solves_of_a_bolted_document_warn_of_a_solid_once():
@@ -534,7 +649,7 @@ def test_two_solves_of_a_bolted_document_warn_of_a_solid_once():
     entry["connections"]["links"]["rope"]["position"][0] = "130 mm"
     entry["supports"] = {"lower.x0": "fixed", "upper.x0": "fixed"}
     (said,) = [d.message for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"]
-    assert "separate bodies" not in said
+    assert said.count("what they move") == said.count("adjustment of the bolts") == 1
 
 
 def test_springs_and_held_points_can_replace_the_supports():
