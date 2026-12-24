@@ -5,7 +5,7 @@ import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
 import {faceHostRefusal} from './workspace-cad-plane.mjs';
-import {cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
+import {refusedEditText,cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
 import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
@@ -249,7 +249,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
-  const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
+  const text=refusal?.code?refusedEditText(refusal.label,cadRefusal(refusal,refusal.doc??doc)):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
   $('solver-log').hidden=true;$('workflow').hidden=true;
  }
@@ -428,7 +428,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
-  const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
+  const text=refusal?.code?refusedEditText(refusal.label,cadRefusal(refusal,refusal.doc??doc)):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
   $('sequence').textContent=word('Sketch → Feature','스케치 → 형상');
   $('breadcrumb').textContent=doc.name;
