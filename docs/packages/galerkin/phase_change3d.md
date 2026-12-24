@@ -14,6 +14,8 @@
   takes them.
 - **Large meshes:** above 10,000 free nodes each Newton direction is solved iteratively (conjugate gradients or
   GMRES), and `stored_steps` keeps nodal fields only at chosen times.
+- **Documents:** the document kind `thermal.phase_change3d` runs it from a format 0.3 `3d` component
+  ([3D phase change documents](../simcase/thermal_phase_change3d.md)).
 - **Limits:** constant boundary data and sources; no flow, density change, supercooling or contact resistance;
   only `box_mesh` and a mapped octant are validated. See [Limitations](#limitations).
 - **Validation:** pre-registered on 2026-12-24 before the code. The reductions to 3D transient heat, a dense backward

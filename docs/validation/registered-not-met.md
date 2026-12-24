@@ -3371,6 +3371,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "galerkin now allows 1000 iterations plus 8 per free node"
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "The strip converges and keeps its heat to 2.3e-13"
 
+### [thermal_phase_change3d.md](../packages/simcase/thermal_phase_change3d.md)
+
+- **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K2 liquid fraction, isothermal; Case: as K2; Threshold: mean f within 1e-9 of f(H̄); Measured: 0.179 and 0.333 at t = 1200 s, where H̄ = L exactly; Verdict: **registered, not met** (see Limitations)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "0.179 and 0.333 at t = 1200 s, where H̄ = L exactly"
+- **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K3 (b); Case: as (a), n = 128; Threshold: e_s ≤ 1.5e-2; Measured: refused before the solve: 151 × (10,449 + 3 × 49,152) = 23,843,655 saved values, over the 20,000,000 limit; Verdict: **registered, not met**: not runnable
+  - **Cause:** "the registered limit counts the heat flux, so the registered case is over it"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "e_s ≤ 1.5e-2"
+- **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K3 (c); Case: as (b); Threshold: temperature L2 at 1100 s ≤ 1e-2 of (T_w − T_m); Measured: refused, as (b); Verdict: **registered, not met**: not runnable
+  - **Cause:** "the registered limit counts the heat flux, so the registered case is over it"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "temperature L2 at 1100 s ≤ 1e-2 of (T_w − T_m)"
+- **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K3 (e); Case: (a) and (b); Threshold: e_s(128) < e_s(64); Measured: refused, as (b); Verdict: **registered, not met**: not runnable
+  - **Cause:** "the registered limit counts the heat flux, so the registered case is over it"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "e_s(128) < e_s(64)"
+- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - The engine's own gates include items it records as **registered, not met** (G1 and injection (d) among them, see [its gates](../packages/galerkin/phase_change3d.md#gates)), and its heavy tier (meshes of 74,000 to 1,000,000 nodes) has [not been run yet](../packages/galerkin/phase_change3d.md#not-run-yet).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "G1 and injection (d) among them"
+- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - **Registered, not met: K2's liquid fraction in the isothermal box.** At t = 1200 s the mean enthalpy is exactly the latent heat. Some nodes (7 of 39 with SkylakeX, 13 with Haswell) end the step 1.5e-8 J/m³ above the plateau; their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead of 1, so the mean is off by 0.179 and 0.333. Their enthalpy, temperature and stored heat are right (K2 (a)–(c) met), and so is every other time.
+  - **Cause:** "their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead of 1"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "so the mean is off by 0.179 and 0.333"
+
 ### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
 
 - **Item** ([Heat generated in a thin layer](../packages/simcase/thermal_regions2d.md#heat-generated-in-a-thin-layer)): Gate: The bend is 0.3 to 1.5 times the error, where that is above 2 %; Cases: the 120 cases; Measured: 0.2 to 23 times: registered, not met
