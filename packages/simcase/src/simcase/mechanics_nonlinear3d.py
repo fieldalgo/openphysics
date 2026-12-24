@@ -2064,12 +2064,29 @@ def _stop(doc, result, path, reached, target, reason):
     raise exc
 
 
+def _finite_mesh_diagnostics(doc, mesh, route, built) -> list:
+    """The mesh's diagnostics, with ``W-CURVED-VOLUME`` of the cavities judged on the curved faces the solve uses."""
+    found = t3.mesh_diagnostics(doc, mesh, route, built)
+    if built is None or not curved(doc):
+        return found
+    from . import curved_volume
+    from .checks import _accepted
+    owner = f"geometry.components.{doc.component.name}"
+    index = {f.name: i for i, f in enumerate(doc.component.features)}
+    holes = [("sphere", f"{doc.component.features[index[n]].id}.surface", index[n], c, r) for n, c, r in cavities(doc)]
+    flat = {f"{owner}.features[{i}]" for _kind, _part, i, _c, _r in holes}
+    again = curved_volume.notes(doc.component, holes, built.provenance_faces, mesh.nodes, curved=True)
+    resolution = getattr(doc, "_resolution", None)
+    return [d for d in found if d.code != "W-CURVED-VOLUME" or d.path not in flat] + [
+        d if resolution is None else _accepted(resolution, owner, d) for d in again]
+
+
 def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.finite_strain_plasticity3d import (FiniteStrainPlasticityConvergenceError,
                                                      solve_finite_strain_j2_plasticity_3d)
     name, p = doc.sole_physics()
     path = f"physics.{name}"
-    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    doc.diagnostics.extend(_finite_mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     fixed, by_key, axes, traction, load_mesh, quadratic = _prepare_finite(doc, mesh, built, route)
     nodes = mesh.num_nodes if quadratic is None else quadratic.num_nodes
