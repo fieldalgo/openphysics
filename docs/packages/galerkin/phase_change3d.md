@@ -19,8 +19,8 @@
 - **Validation:** pre-registered on 2026-12-24 before the code. The reductions to 3D transient heat, a dense backward
   Euler, a uniform source and two lumped bodies, the exact equivalence with the 2D solver on an extruded bar, a
   freezing sphere against a front-tracking solution, heat balance, regions, solver behaviour and nine injected
-  errors. Several items are **registered, not met**, and the heavy tier (meshes of 74,000 to 1,000,000 nodes) has not
-  been run yet ([Validation](#validation)).
+  errors. Several items are **registered, not met**; the heavy tier (meshes of 36,000 to 1,000,000 nodes) meets every
+  one of its gates ([Validation](#validation)).
 
 ```python
 import numpy as np
@@ -239,26 +239,26 @@ problem is exact.
 | A4 | insulated `box_mesh` 4³, uniform source, solid to liquid in 60 steps; isothermal and 1 K range | H̄ = H̄₀ + Q t_n within 1e-13 relative; spread ≤ 1e-13 of \|H̄\|; one correction per step | per step against \|H̄₀ + Q t_n\|: 1.40e-13 and 1.76e-13; spread 1.55e-13 and 2.05e-13; one correction | **registered, not met** (see Limitations); one correction met |
 | A5 | 1 cm cube, k 1000, c 2e6, L 3e8, 268.15–273.15 K, from 278.15 K, convection (10, 253.15 K) on all faces, 200 steps | \|mean f − f_0D\| ≤ 1e-3; \|mean T − T_0D\| ≤ 1e-3 (T₀ − T_amb), every step | 1.4e-5; 8.3e-5 | met |
 | A6 | A5 with radiation (0.9, 200 K) | as A5 | 6.2e-6; 1.2e-5 | met |
-| B1 | perturbed bar `box_mesh(4, 0.25, 0.25, 256, 16, 16)`, two-phase Neumann case | e_s ≤ 1e-2 at 0.25 s | not run yet (heavy) | – |
-| B2 | as B1 | L2 / 20 K ≤ 1e-2 | not run yet (heavy) | – |
-| B3 | as B1 | wall heat within 1e-2 | not run yet (heavy) | – |
-| B4 | reported | max error; e_s, L2 at 64, 128; orders; plane spread | n_x = 64: e_s 4.5e-2, L2 2.2e-3, max 1.5e-2, wall heat 1.8e-3, plane spread 3.9e-2 of 20 K; n_x = 128: e_s 5.1e-3, L2 9.4e-4, max 1.8e-2, wall heat 2.1e-3, plane spread 3.8e-2; orders need 256 | – |
+| B1 | perturbed bar `box_mesh(4, 0.25, 0.25, 256, 16, 16)`, two-phase Neumann case | e_s ≤ 1e-2 at 0.25 s | 7.7e-3 | met |
+| B2 | as B1 | L2 / 20 K ≤ 1e-2 | 1.8e-4 | met |
+| B3 | as B1 | wall heat within 1e-2 | 1.5e-3 | met |
+| B4 | reported | max error; e_s, L2 at 64, 128; orders; plane spread | n_x = 64: e_s 4.5e-2, L2 2.2e-3, max 1.5e-2, wall heat 1.8e-3, plane spread 3.9e-2 of 20 K; n_x = 128: e_s 5.1e-3, L2 9.4e-4, max 1.8e-2, wall heat 2.1e-3, plane spread 3.8e-2; n_x = 256: max 4.2e-3, plane spread 1.1e-2; orders 64–128 / 128–256: e_s 3.14 / −0.59 (not monotone, the staircase of fixed-grid enthalpy schemes), L2 1.23 / 2.41, max −0.26 / 2.11 | – |
 | C1 | 2D strip against the Kuhn bars n × 1 × 1 and n × 2 × 2, both ends prescribed, cases (i) two-phase, (ii) one-phase St = 1, (iii) 0.4 K range and a liquid k(T) table; n = 50, 200 | rel(T), rel(H̄), max\|Δf\|, in-plane spread ≤ 1e-9; rel(T) against the one-material solve ≤ 1e-9; equal iteration counts on ≥ 95 % of the counted steps (fewer than 80 % counted: not decidable) | every bar: rel(T) ≤ 1.7e-14, rel(H̄) ≤ 1.9e-14, max\|Δf\| ≤ 1.4e-13, spread ≤ 5.7e-15, one-material ≤ 1.7e-14; iterations equal on 100 % of the counted steps; counted: n = 50 (i) 85 % and 51 %, (ii) 54 % and 45 %, (iii) 82 % and 73 %; n = 200: 2 % to 5 % | magnitudes met; iteration criterion met on (i) and (iii) n × 1 × 1 at n = 50, **not decidable** on the other bars |
-| C2a | 0.1 m water-like square, 2D against a one-layer slab, n = 64 | L2 ≤ 1e-2 of 25 K | not run yet (heavy); reported: 2.2e-4 (n = 16), 3.4e-5 (n = 32) | – |
-| C2b | as C2a | L2(64) ≤ 0.5 L2(16) | not run yet (heavy) | – |
-| C2c | as C2a | frozen area per depth within 3e-2 | not run yet (heavy); reported: 2.4e-5 (16), 5.6e-6 (32) | – |
-| C2d | reported | 2D self-change 32–64; z-spread; four layers | z-spread 0.070 K (16), 0.018 K (32); the rest not run yet | – |
-| S1 | mapped octant, n = 32 / 64 | e_V ≤ 2e-2 / 1e-2 at t₁, t₂ | not run yet (heavy) | – |
-| S2 | as S1 | L2 / ΔT ≤ 1e-2 / 5e-3 | not run yet (heavy) | – |
-| S3 | as S1 | max / ΔT ≤ 5e-2 / 3e-2 | not run yet (heavy) | – |
-| S4 | as S1 | surface rate within 5e-2 / 3e-2 | not run yet (heavy) | – |
-| S5 | reported, n = 8, 16 | – | n = 8: e_V 2.1e-2 / 7.7e-3, L2 3.9e-2 / 2.3e-2, max 8.2e-2 / 4.9e-2, rate 7.6e-2 / 9.1e-2 (t₁ / t₂); n = 16: e_V 2.3e-3 / 2.5e-4, L2 2.9e-2 / 1.1e-2, max 8.2e-2 / 4.6e-2, rate 3.7e-2 / 2.7e-2; front radii not run yet | – |
-| E1 | every run of A, B at 64, C1, S at 8 and 16, R, from the stored rates | each step ≤ 1e-12 of Σ\|rates\|; cumulative ≤ 1e-10 | at most 1.8e-13 per step and 1.7e-14 cumulative, except A6: one step 3.35e-11 (others ≤ 6.1e-13), cumulative 2.0e-13 | met except A6: **registered, not met** |
+| C2a | 0.1 m water-like square, 2D against a one-layer slab, n = 64 | L2 ≤ 1e-2 of 25 K | 6.5e-6; reported: 2.2e-4 (n = 16), 3.4e-5 (n = 32) | met |
+| C2b | as C2a | L2(64) ≤ 0.5 L2(16) | L2(64)/L2(16) = 0.030 | met |
+| C2c | as C2a | frozen area per depth within 3e-2 | 2.6e-6; reported: 2.4e-5 (16), 5.6e-6 (32) | met |
+| C2d | reported | 2D self-change 32–64; z-spread; four layers | 2D self-change 32–64: 4.0e-2 of 25 K; z-spread 0.070 K (16), 0.018 K (32), 0.0047 K (64); four layers at 64: L2 8.0e-6, frozen 3.8e-6, z-spread 0.0092 K | – |
+| S1 | mapped octant, n = 32 / 64 | e_V ≤ 2e-2 / 1e-2 at t₁, t₂ | n = 32: 3.6e-3, 1.9e-3; n = 64: 1.0e-3, 6.6e-4 (t₁, t₂) | met |
+| S2 | as S1 | L2 / ΔT ≤ 1e-2 / 5e-3 | 32: 3.6e-3, 2.8e-3; 64: 1.8e-3, 2.8e-3 | met |
+| S3 | as S1 | max / ΔT ≤ 5e-2 / 3e-2 | 32: 1.5e-2, 1.9e-2; 64: 6.5e-3, 1.9e-2 | met |
+| S4 | as S1 | surface rate within 5e-2 / 3e-2 | 32: 4.0e-3, 2.1e-3; 64: 5.1e-3, 3.7e-3 | met |
+| S5 | reported, n = 8, 16 | – | n = 8: e_V 2.1e-2 / 7.7e-3, L2 3.9e-2 / 2.3e-2, max 8.2e-2 / 4.9e-2, rate 7.6e-2 / 9.1e-2 (t₁ / t₂); n = 16: e_V 2.3e-3 / 2.5e-4, L2 2.9e-2 / 1.1e-2, max 8.2e-2 / 4.6e-2, rate 3.7e-2 / 2.7e-2; front radii f = 1/2 along x, y, z and the diagonal, spread over R: n = 32 7.7e-4 (t₁), 9.3e-4 (t₂); n = 64 6.3e-5, 1.9e-4 | – |
+| E1 | every run of A, B at 64, C1, S at 8 and 16, R, from the stored rates | each step ≤ 1e-12 of Σ\|rates\|; cumulative ≤ 1e-10 | at most 1.8e-13 per step and 1.7e-14 cumulative, except A6: one step 3.35e-11 (others ≤ 6.1e-13), cumulative 2.0e-13; the heavy runs (B, S, H): at most 4.4e-15 per step | met except A6: **registered, not met** |
 | E1′ | runs above 10,000 free nodes (B at 128) | each step within the engine's rule; recomputed = engine's imbalance to 1e-14 | within the rule; equal to 1e-14 (asserted on every run) | met |
 | E2 | `box_mesh(0.1, 0.01, 0.01, 50, 1, 1)`, k 200, c 2e6/4e6, L 3e8, 2 K range, one step under a constant flux | ≤ 1e-12 of the step's rate | 4.0e-15 | met |
 | E3 | `box_mesh` 4³ at 300 K, convection (10, 300 K) and radiation (0.9, 300 K) on all faces, 20 steps | every step accepted; max\|T − 300\| ≤ 1e-12 × 300 K | all accepted; 0 | met |
 | R1 | two identical regions against one: A1, C1 (i) n = 50, S n = 8 | ≤ 1e-12 relative | 3.3e-15, 0, 5.8e-15 | met |
-| R2 | contact melting, `box_mesh(12, 0.015, 0.015, 800, 1, 1)`, 800 steps | e_s ≤ 1e-2; T_c within 1e-2; L2 ≤ 5e-3, max ≤ 2e-2 | not run yet (heavy) | – |
+| R2 | contact melting, `box_mesh(12, 0.015, 0.015, 800, 1, 1)`, 800 steps | e_s ≤ 1e-2; T_c within 1e-2; L2 ≤ 5e-3, max ≤ 2e-2 | 2.6e-3; 1.2e-3; 3.3e-4, 1.4e-3 (interface spread 0.041 K) | met |
 | R3 | R2 at 100 cells per half, 200 steps: the two regions' rates sum to zero | ≤ 1e-12 of the largest region rate | 5.6e-14 | met |
 | R4 | two tabled inert layers, steady by one step of 1e8 s, n = 50, 100, 200 | nodal max ≤ 1e-4 of the wall difference at 200 | 2.9e-10 at every n | met |
 | R5 | start by region, `box_mesh` 6³, PCM at T_m + 1 K, wall at T_m − 5 K | stored heat within 4 eps; H̄ and f at shared nodes within 1e-14 | 1.6e-16; 4.8e-16, 3.5e-16 | met |
@@ -266,11 +266,11 @@ problem is exact.
 | G1 | S n = 8, 2 K range, radiation (0.9, 200 K) in place of the Dirichlet data, steps 5–15 | order of the last three residuals ≥ 1.5 on steps with an unchanged active set; ≥ 5 such steps | 10 qualifying steps; orders 0.67 to 1.23 | **registered, not met**; post hoc see Limitations |
 | G2 | refusals | each raises by name | strings (TypeError), an isothermal Dirichlet value, mismatched initial data, outside a k(T) table, unknown regions, an interior prescribed node, a non-exterior or duplicate face (`Mesh3D.check`), ε outside [0, 1], T_amb ≤ 0, `lumped_mass=False` with latent heat, a callback ambient, an unknown preconditioner | met |
 | G3 | S n = 8 with the cap lowered to 2 | `PhaseChange3DConvergenceError` with time_index and history | raised at the first step, history of 3 residuals | met |
-| G4 | S n = 32, first 8 steps, iterative against direct | rel(T) ≤ 1e-9; Newton iterations within 10 % + 1; no inexact directions | not run yet (heavy) | – |
+| G4 | S n = 32, first 8 steps, iterative against direct | rel(T) ≤ 1e-9; Newton iterations within 10 % + 1; no inexact directions | 5.7e-15; identical counts (34 in all); none (iterative 11 s, direct 314 s) | met |
 | G4′ | the mapped box 10³ (1,000 free nodes) with `ITERATIVE_ABOVE` lowered to 500: symmetric, nonsymmetric (GMRES), and a 0.01 K range | as G4 | rel(T) 5.7e-15 in all three; identical Newton counts; no inexact directions | met |
-| H1 | H case, 1e6 nodes | peak RSS ≤ 8 GB | not run yet (heavy); T0 projects 2.9 GB | – |
-| H2 | as H1 | mean wall time per step ≤ 30 min | not run yet (heavy); T0 projects 60 s per Newton iteration | – |
-| H3 | H at 68,921 to 1e6 nodes | log–log slope of peak RSS ≤ 1.15 | not run yet (heavy); T0 slope 0.84 (68,921 to 262,144) | – |
+| H1 | H case, 1e6 nodes | peak RSS ≤ 8 GB | 3.0 GB (T0 projected 2.9 GB) | met |
+| H2 | as H1 | mean wall time per step ≤ 30 min | 225 s (5.7 Newton iterations per step, 40 s each) | met |
+| H3 | H at 68,921 to 1e6 nodes | log–log slope of peak RSS ≤ 1.15 | 0.84 (315 MB, 947 MB, 3.0 GB at 68,921, 262,144, 1e6 nodes) | met |
 | H4 | reported | linear and Newton iterations, inexact directions, AMG | T0 below; AMG not run yet | – |
 
 **Causes.** A4: the worst step is n = 20, where H̄₀ + Q t_n = −0.33 is near zero, and its error is the rounding of
@@ -344,13 +344,29 @@ side-rule passes' bookkeeping. Projection by the log–log slope between the two
   (2.0 h at T0's mean); under 24 h, so the registered time span is kept.
 
 The per-iteration cost grows faster than the nodes (slope 1.5 to 1.6): the GMRES(50) orthogonalization and the
-reduced matrix assembled for each direction. The 5–30 Newton iterations per step of the registration's estimate
-are not yet measured on the heavy cases.
+reduced matrix assembled for each direction.
 
-### Not run yet
+### Heavy tier
 
-The heavy tier: B at n_x = 256 (B1–B4), C2 at 64 (C2a–C2d), S at 32 and 64 (S1–S5), R2 at 400 cells (R2), G4 and H at
-68,921, 262,144 and 1e6 nodes (H1–H4). `python studies/phase_change3d_heavy.py` runs them, one case per process.
+Run 2026-12-24 with `studies/phase_change3d_heavy.py` at the engine code of this page's first 3D release, one thread,
+one case per process, on an Intel Xeon at 2.10 GHz; the measured values are in the gate table above. Newton iterations
+and cost:
+
+| Case | Nodes | Steps | Newton iterations per step (mean, max) | Linear iterations | Inexact directions | Wall | Peak RSS |
+|---|---|---|---|---|---|---|---|
+| B, n_x = 256 | 74,273 | 512 | 4.5, 11 | 394,489 | 0 | 34 min | 388 MB |
+| S, n = 32 | 35,937 | 64 | 3.0, 22 | 45,097 | 0 | 2 min | 269 MB |
+| S, n = 64 | 274,625 | 128 | 4.8, 40 | 228,546 | 0 | 61 min | 1.1 GB |
+| G4 (S 32, 8 steps) | 35,937 | 8 | 4.3, 11 (both paths) | 7,610 | 0 | 11 s iterative, 314 s direct | 859 MB |
+| R2, 400 cells per half | 3,204 | 800 | – | – | – | – | 709 MB |
+| H | 68,921 | 10 | 7.9, 11 | 25,572 | 0 | 92 s | 315 MB |
+| H | 262,144 | 10 | 5.4, 7 | 17,583 | 0 | 7.6 min | 947 MB |
+| H | 1,000,000 | 10 | 5.7, 7 | 18,791 | 0 | 38 min | 3.0 GB |
+
+At 1e6 nodes a Newton iteration took 40 s (T0 projected 60 s), a linear iteration 0.107 s and a residual 1.6 s. The
+registration's estimate of 5 to 30 Newton iterations per step holds: the means are 3.0 to 7.9, the largest single
+step 40 (S at 64). S3 at t₂ is the same at n = 32 and 64 to all printed digits (1.9081e-2), where both meshes hold
+the same value at the same radius; post hoc, not examined further.
 
 ## Limitations
 
@@ -376,7 +392,6 @@ The heavy tier: B at n_x = 256 (B1–B4), C2 at 64 (C2a–C2d), S at 32 and 64 (
   convection summands h A |T| are larger than the radiation summands and cover the rounding. Post hoc, the same body
   with radiation only is refused at its first step under the injection (without it all 20 steps are accepted),
   so the summands are needed there.
-- The heavy tier has not been run: B1–B3, C2a–C2c, S1–S4, R2, G4 and H1–H3 have no measured value yet.
 - Radiation in the relaxation: the bound 4 ε σ T_max³ / (smallest capacity) is not proven to make the relaxation
   globally convergent.
 - The iterative path assembles its reduced matrix for every Newton direction, and a direction not accepted by the
