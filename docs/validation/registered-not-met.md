@@ -871,6 +871,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "one, an uneven layer (0.70 to 0.81)"
   - **Next action:** "with the bound 0.5, chosen after that result"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "no warning on the engine's earlier models, with the first bound, 0.9"
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: L4, 60 random layers with g/H 0.1 to 0.5; Registered: no warning on meshes with 3 or more cells in the gap; Measured: one, on a distorted mesh (g/H 0.34); finer distorted meshes warn there too; Verdict: **registered, not met**
+  - **Cause:** "In L4 the limit was right and the warning false: at g/H below 0.4 a layer does not ripple before the maximum, but the distorted cells had given way at 0.78 of it."
+  - **Next action:** "Keep the cells undistorted: refining alone does not remove this warning. With nodes moved by up to a quarter of a cell 6 of 9 meshes at g/H 0.34 warned, the finest too; none of 12 regular ones did."
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "L4, 60 random layers with g/H 0.1 to 0.5"
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
   - **Next action:** "No change is planned: seeing both limits is worth the time."
