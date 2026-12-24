@@ -1802,6 +1802,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the convection summands of E3 cover the rounding without the radiation ones"
   - **Next action:** not documented
   - **Impact:** Phase change in 3D by the enthalpy method: not established: "every step still accepted"
+- **Item** ([Bound warning](../packages/galerkin/phase_change3d.md#bound-warning)): Check: W4; Case: the other 3D cases of the default and slow tiers (A, C, E, G, R, S at 8 and 16); Expected: no warning; Measured: none, except S at n = 16: 1.5e-3 K above 273.1501 K, obtuse (7,269 positive entries); Verdict: **registered, not met** for S at 16; met elsewhere
+  - **Cause:** "the mapped octant is not a Kuhn mesh; it has positive off-diagonal stiffness entries"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "**registered, not met** for S at 16"
 - **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: A4** in its registered form. Read per step against |H̄₀ + Q t_n|, the uniform field is off by 1.40e-13 (isothermal) and 1.76e-13 (1 K range), spread 1.55e-13 and 2.05e-13, against 1e-13. The worst step is n = 20, where H̄₀ + Q t_n = −0.33 is near zero; the absolute error is the rounding of 20 steps of the Newton solve (the LU solve with K1's rows summing to zero only to rounding). Post hoc, relative to the run's largest |H̄|: at most 5.0e-15 and 8.1e-15.
   - **Cause:** "the absolute error is the rounding of 20 steps of the Newton solve"
   - **Next action:** not documented

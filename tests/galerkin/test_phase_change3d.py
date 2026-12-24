@@ -35,6 +35,10 @@ import phase_change3d_cases as cases
 
 TM = cases.TM
 
+#: W4 of the bound warning: no case here leaves its start, prescribed and ambient temperatures, except S at n = 16
+#: (registered, not met; see its test)
+pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_change3d.PhaseChange3DBoundWarning")
+
 
 #: E1 runs registered, not met (recorded, not asserted): A6's sixth step, 3.3e-11 of its rates. The step stopped at a
 #: normalized residual of 2.0e-13 of its driving terms, which a 1 cm body with k = 1000 W/(m K) holds in conduction
@@ -284,9 +288,13 @@ def test_s_freezing_sphere_at_8_smoke(record_property):
 
 
 @pytest.mark.slow
+# W4 registered, not met: the mapped octant has positive off-diagonal stiffness entries (7269), and S at n = 16 rises
+# 1.5e-3 K above its highest given temperature (273.1501 K); the bound warning reports it, and S's own gates are
+# unchanged. The warning is caught and its text checked here (the module filter turns it into an error elsewhere).
 def test_s_freezing_sphere_at_16(record_property):
     """S at n = 16 (slow): reported (S5) and E1."""
-    out = cases.s_run(16)
+    with pytest.warns(pc3.PhaseChange3DBoundWarning, match="upper side.*obtuse"):
+        out = cases.s_run(16)
     print("S16:", out["t1"], out["t2"], "iterations", int(out["result"].iteration_count.sum()))
     record_property("s16", dict(t1=out["t1"], t2=out["t2"]))
     e1(out["result"], "S16")
