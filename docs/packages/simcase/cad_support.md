@@ -6,7 +6,7 @@
 
 What Studio CAD builds and solves, with every limit and its default in one place: the readers and
 the worker (this section), and meshing, studies and runs (the server's sections). Each limit names the
-refusal a document or run that passes it receives; the contracts of versions 4 to 12 remain the
+refusal a document or run that passes it receives; the contracts of versions 4 to 16 remain the
 normative text, and this page follows them.
 
 ## Building models: the readers and the worker
@@ -186,6 +186,8 @@ same refusals before a run is started.
 | Electric (potential electrodes) and Joule heating (steady or transient) | v10 | `cad-electric-v2`, `cad-joule-v2` |
 | Linear structural, and thermo-structural on a heat study's temperature | v11 | `cad-structural-v2` |
 | Parameter sweep of one of the above over 2 to 16 values | v12 | `cad-sweep-v2` |
+| Two-way coupling: a Joule loop with a conductivity table, coupled thermo-elasticity, temperature tables of E and α | v14 | `cad-joule-v3`, `cad-structural-v3` |
+| Structural studies at element order 2, with curved edges by choice, and on a study's listed bodies | v16 | `cad-structural-v2` or `cad-structural-v3`, as above |
 
 Since version 13 the rates of held faces (`fixed_temperature` and `potential`) are read from the residual
 assembled over all bodies, so runs write the record names above. Records of the earlier names
