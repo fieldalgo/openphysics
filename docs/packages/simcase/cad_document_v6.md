@@ -620,8 +620,8 @@ implementing parts.
 - The distance `d(x, f)` of the size field is to the facets tagged with the face's reference and to
   the contact facets of every contact whose `faces` include it, so the covered part counts, as
   section 8 says.
-- The expected tetrahedron count is exact without `mesh_size` faces: 6.3 Σ V_b / s_b³ with the exact
-  volumes. With them, the excess of 1/size³ over 1/s_b³ is integrated on an octree, only where a face
+- The expected tetrahedron count was 6.3 Σ V_b / s_b³ with the exact volumes; [version 16 section 21.3](cad_document_v16.md#213-how-the-tetrahedra-are-counted)
+  gives today's terms. With `mesh_size` faces, the excess of 1/size³ over 1/s_b³ is integrated on an octree, only where a face
   lowers the size. Each cell is refined until its edge is no longer than the smallest size the field
   can take in it, the field changing by at most half the distance. Each leaf uses 2 × 2 × 2 Gauss
   points and counts for the body holding its centre (generalized winding number). On a graded box the
