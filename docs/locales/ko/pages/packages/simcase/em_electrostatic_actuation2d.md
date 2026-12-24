@@ -33,7 +33,7 @@
 | 키 | 뜻 |
 |---|---|
 | `usable_limit` | 고체가 안정한 전압의 한계. `travel`과 `reason`이 함께 있음 |
-| `usable_limit.reason` | `pull_in`: 전압이 그곳에서 최댓값. `another_mode_before_the_voltage_maximum`: 다른 것이 먼저 무너짐. 무르고 두꺼운 층의 표면 잔물결이나 기둥 위에서 기우는 판 등 |
+| `usable_limit.reason` | `pull_in`: 전압이 그곳에서 최댓값. `another_mode_before_the_voltage_maximum`: 다른 것이 먼저 무너짐. 무르고 두꺼운 층의 표면 잔물결이나 기둥 위에서 기우는 판 등. 이때 `W-ACTUATION-EARLY-INSTABILITY`로 경고합니다 |
 | `voltage_maximum` | 곡선에서 가장 큰 전압. **`reason`이 `pull_in`이 아니면 안전한 한계가 아님.** `pull_in`일 때만 `pull_in_electric_potential`로도 냄 |
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | 둘이 얼마나 떨어져 있는지 |
 | `limited_by` | 엔진이 알리는 더 자세한 이유: `pull_in`, `resolved_motions`(메시가 푸는 운동), `short_waves`(그보다 짧은 파장) |

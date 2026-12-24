@@ -33,7 +33,7 @@ The summary starts with `stability`:
 | Key | Meaning |
 |---|---|
 | `usable_limit` | the voltage up to which the solid is stable, with its `travel` and `reason` |
-| `usable_limit.reason` | `pull_in`: the voltage has its maximum there. `another_mode_before_the_voltage_maximum`: something else gives way first, such as surface ripples of a soft, thick layer or a plate that tilts on its post |
+| `usable_limit.reason` | `pull_in`: the voltage has its maximum there. `another_mode_before_the_voltage_maximum`: something else gives way first, such as surface ripples of a soft, thick layer or a plate that tilts on its post, and the run warns with `W-ACTUATION-EARLY-INSTABILITY` |
 | `voltage_maximum` | the largest voltage on the curve. **It is not a safe limit unless `reason` is `pull_in`**; only then is it also given as `pull_in_electric_potential` |
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | how far the two are apart |
 | `limited_by` | the engine's finer reason: `pull_in`, `resolved_motions` or `short_waves` |

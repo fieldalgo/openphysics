@@ -75,6 +75,7 @@ COMMANDS = {
     "changelog fragments": ["tools/changelog.py", "--check"],
     "Markdown links": ["tools/check_markdown_links.py"],
     "capability table": ["tools/capability_table.py", "--check"],
+    "list of warning codes": ["tools/warning_guide.py", "--check"],
     "first-15-minutes page": ["tools/first_run_check.py", "--check-pages"],
     "register of criteria not met": ["tools/check_registered_not_met.py", "--check"],
 }
