@@ -11,16 +11,20 @@ import warnings
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import LinearOperator, eigsh
+from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from . import _elasticity3d, _pencil3d
+from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigenvalues
+from .core.dissection import cross_section, nested_dissection
 from .core.eigen import arpack_rng
+from .core.solve import spd_options
 from .mesh3d import Mesh3D
 
 #: the refusal of an eigenpair whose residual fails: rounding alone fails it on a slender solid that is well supported
 #: (measured: solved up to 100 to 130 thicknesses long, refused from 160 to 300)
-RESIDUAL_REFUSAL = ("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning; the solid may also be "
-                    "too slender or thin: rounding alone can cause this from a length of about 150 times the thickness")
+SLENDER = ("the solid may also be too slender or thin: rounding alone can cause this from a length of about 150 times the "
+           "thickness")
+RESIDUAL_REFUSAL = f"structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning; {SLENDER}"
 #: largest accepted estimate of the relative change of a frequency by rounding, and the estimate above which a result warns
 ROUNDING_LIMIT, ROUNDING_NOTICE = 0.1, 0.01
 #: a first search is kept with this residual relative to the elastic and inertial forces ...
@@ -35,39 +39,68 @@ STATIC_LOCKING = 0.1
 PRESSURE_LOCKING, CAPPED = 0.5, 0.3
 
 
-def solve_block(stiffness, mass, count):
+#: from this distance below the highest mode on, relative to it, the modes are not counted (a rounding estimate of 3.1 %)
+BLIND = 0.25
+#: couplings in a section of the mesh (``core.dissection.cross_section``) from which that order saves more than it costs;
+#: the value measured for the elastic block of ``piezoelectric3d``
+DISSECTION_COUPLINGS = 6000
+
+
+def solve_block(stiffness, mass, count, points=None, node=None):
     size = stiffness.shape[0]
     # Use a direct symmetric solver for tiny pencils or a requested full spectrum.
     if size <= 96 or count == size:
         values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(),
                                       subset_by_index=(0, count - 1))
-    else:
-        # ARPACK's convergence test has an absolute floor, eps^(2/3), on the transformed eigenvalue 1 / omega^2: in
-        # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
-        unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
-        values, vectors = eigsh(stiffness / unit, k=count, M=mass, sigma=0.0, which="LM",
-                                v0=np.random.default_rng(0).standard_normal(size),
-                                **arpack_rng("eigsh"))
-        values = values * unit
+        order = np.argsort(values)
+        return values[order], vectors[:, order]
+    # ARPACK's convergence test has an absolute floor, eps^(2/3), on the transformed eigenvalue 1 / omega^2: in
+    # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
+    unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
+    stiffness = stiffness / unit
+    values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0.0, which="LM",
+                            v0=np.random.default_rng(0).standard_normal(size),
+                            **arpack_rng("eigsh"))
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
-    return values, vectors
+    # The count is blind within rounding of its cut: on a slender body it is taken further below the highest mode, or not at all.
+    margin = max(MARGIN, 8 * float(rounding((stiffness,), mass, values[-1], vectors[:, [-1]])[1][0]))
+    if margin < BLIND:
+        order = None
+        if points is not None and cross_section(stiffness.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
+            order = nested_dissection(stiffness, points, node)
+        # on a mesh as symmetric as a square or a cube one start vector can miss a copy of a repeated frequency
+        factor = []
+
+        def inverse(x):
+            if not factor:
+                factor.append(splu(stiffness.tocsc(), **spd_options()))
+            return factor[0].solve(x)
+        try:
+            values, vectors = complete(values, vectors, mass=mass, shift=0.0, inverse=inverse, margin=margin,
+                                       count_below=lambda cut: negative_eigenvalues(stiffness - cut * mass, order))
+        except Uncounted as exc:
+            raise Uncounted(f"{exc}, or check supports and mesh conditioning; {SLENDER}") from None
+    return values * unit, vectors
 
 
-def lowest_modes(stiffness, mass, count):
+def lowest_modes(stiffness, mass, count, *, nodes=None, free=None):
+    """(eigenvalues, M-orthonormal columns). ``nodes`` (N, 3) and the ``free`` ones of the 3 N node-major components, if
+    given, place the unknowns: the modes of a large solid are then counted in a nested-dissection order."""
+    points, node = (None, None) if nodes is None else (np.asarray(nodes)[free // 3], free // 3)
     # Separate uncoupled blocks before using Lanczos: a single starting vector
     # can miss copies of an exactly repeated eigenvalue on identical solids.
     graph = stiffness.astype(bool) + mass.astype(bool)
     blocks, labels = sparse.csgraph.connected_components(graph, directed=False)
     if blocks == 1:
-        return solve_block(stiffness, mass, count)
+        return solve_block(stiffness, mass, count, points, node)
     ordering = np.argsort(labels, kind="stable")
     groups = np.split(ordering, np.flatnonzero(np.diff(labels[ordering])) + 1)
     solutions = []
     candidates = []
     for block, dofs in enumerate(groups):
         values, vectors = solve_block(stiffness[dofs][:, dofs], mass[dofs][:, dofs],
-                                       min(count, len(dofs)))
+                                       min(count, len(dofs)), *(() if points is None else (points[dofs], node[dofs])))
         solutions.append(vectors)
         candidates.extend((value, block, mode) for mode, value in enumerate(values))
     lowest = sorted(candidates)[:count]
@@ -226,7 +259,7 @@ def resolved_modes(terms, mass, count):
         top = values[count - 1]
         # The count is blind within rounding of its cut, so it is taken at two of them.
         margin = max(_pencil3d.COUNT_MARGIN, 8 * float(rounding(scaled[:-1], m, top, found[:, [count - 1]])[1][0]))
-        if margin >= 0.25:
+        if margin >= BLIND:
             return cleaned(found)
         missing = min(_pencil3d.factorize(k - cut * m)[1] - int(np.sum(values < cut))
                       for cut in (top * (1 - margin), top * (1 - 3 * margin)))
@@ -245,7 +278,7 @@ def judged_modes(terms, mass, count, first, dilatation):
     """
     try:
         values, vectors = first()
-    except (RuntimeError, _pencil3d.Singular, _pencil3d.Unresolved):
+    except (RuntimeError, Skipped, _pencil3d.Singular, _pencil3d.Unresolved):
         values = None
     if values is not None and np.all(np.isfinite(values) & (values > 0)):
         inertial = (mass @ vectors) * values

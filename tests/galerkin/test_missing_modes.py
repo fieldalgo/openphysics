@@ -7,8 +7,10 @@ matrices; a complete answer keeps its bits (compared outside this file with the 
 """
 import numpy as np
 import pytest
-from galerkin import _missing_modes, acoustics3d, piezoelectric3d
+from galerkin import _missing_modes, _structural_eigen, acoustics3d, piezoelectric3d
+from galerkin.hexahedra import box_hex_mesh, solve_structural_modes_hex_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.structural_modes3d import solve_structural_modes_3d
 from scipy.linalg import eigh
 from scipy.sparse import diags
 
@@ -78,3 +80,56 @@ def test_the_count_and_the_completion():
         _missing_modes.complete(given, identity[:, [0, 1, 5]], **{**options, "count_below": lambda cut: 44})
     with pytest.raises(ValueError, match="could not be counted"):
         _missing_modes.complete(given, identity[:, [0, 1, 5]], **{**options, "count_below": lambda cut: None})
+
+
+def test_thin_rooms_are_counted_too(pencil):
+    """Review SM-1: in a flat cell the shift of the search lies above the lowest modes; they were not counted, and the 11th
+    came out as 248.4 Hz for 172.9 Hz."""
+    base = box_mesh(1.0, 1.0, 2e-4, 7, 7, 1)
+    n = len(base.nodes)
+    mesh = Mesh3D(np.concatenate([base.nodes + [3.0 * i, 0, 0] for i in range(4)]),
+                  np.concatenate([base.tets + i * n for i in range(4)]), {})
+    found = acoustics3d.solve_acoustic_modes_3d(mesh, mass_density=1.2, speed_of_sound=343.0, mode_count=11)
+    k, m = pencil[0]
+    exact = np.sqrt(np.maximum(eigh(k.toarray(), m.toarray(), eigvals_only=True)[:11], 0)) / (2 * np.pi)
+    np.testing.assert_allclose(found.frequency, exact, rtol=1e-7, atol=0.02)
+
+
+def test_a_cut_on_an_eigenvalue_of_a_leading_block_is_not_counted():
+    """Review SM-3: a pivot that is only rounding has no sign to trust."""
+    k = diags([np.full(9, -1.0), np.full(10, 2.0), np.full(9, -1.0)], [-1, 0, 1]).tocsc()
+    for cut in (2.0, np.nextafter(2.0, 0), np.nextafter(2.0, 3)):
+        assert _missing_modes.negative_eigenvalues(k - cut * diags(np.ones(10)).tocsc()) in (None, 5)
+
+
+def mirrored_post(cells, height):
+    """A 10 mm square post, held below, whose tetrahedra are mirrored in both middle planes."""
+    base = box_mesh(0.005, 0.005, height, cells, cells, round(height / 0.01) * 2 * cells)
+    n = len(base.nodes)
+    nodes = np.concatenate([base.nodes * [x, y, 1] for x in (1, -1) for y in (1, -1)])
+    tets = np.concatenate([(base.tets if i in (0, 3) else base.tets[:, [0, 2, 1, 3]]) + i * n for i in range(4)])
+    nodes, index = np.unique(np.round(nodes, 12), axis=0, return_inverse=True)
+    return Mesh3D(nodes, index.ravel()[tets], {})
+
+
+def _structural(monkeypatch, solve, mesh, modes):
+    seen, original = [], _structural_eigen.eigsh
+    monkeypatch.setattr(_structural_eigen, "eigsh", lambda a, **o: seen.append((a, o["M"])) or original(a, **o))
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 2] < 1e-12) for c in range(3)}
+    found = solve(mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0, prescribed_displacement=held,
+                  mode_count=modes)
+    k, m = seen[0]
+    exact = eigh(k.toarray(), m.toarray(), eigvals_only=True, subset_by_index=(0, modes - 1))
+    np.testing.assert_allclose((2 * np.pi * found.frequency) ** 2, exact, rtol=1e-8)
+
+
+@pytest.mark.parametrize("cells, height, modes", [(2, 0.01, 12), (2, 0.01, 19), (2, 0.03, 12), (3, 0.01, 11)])
+def test_a_square_post_of_mirrored_tetrahedra_has_every_copy(monkeypatch, cells, height, modes):
+    _structural(monkeypatch, solve_structural_modes_3d, mirrored_post(cells, height), modes)
+
+
+@pytest.mark.parametrize("cells, layers, modes", [(3, 3, 11), (3, 6, 13), (4, 8, 13), (6, 6, 12)])
+def test_a_square_post_of_hexahedra_has_every_copy(monkeypatch, cells, layers, modes):
+    side = np.linspace(0, 0.01, cells + 1)
+    mesh = box_hex_mesh(side, side, np.linspace(0, 0.01 * layers / cells, layers + 1))
+    _structural(monkeypatch, solve_structural_modes_hex_3d, mesh, modes)

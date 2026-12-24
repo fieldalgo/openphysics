@@ -872,7 +872,7 @@ def solve_structural_modes_hex_3d(mesh, *, youngs_modulus, poisson_ratio, mass_d
         rule, x, shear[part], lame[part]).condensed())[free][:, free]
     scalar = _cells.assemble(cells, corners, n, 1, lambda part, x: _cells.mass_blocks(order, x, density[part]))
     mass = sparse.kron(scalar, sparse.eye(3), format="csr")[free][:, free]
-    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count, nodes=mesh.nodes, free=free)
     if not np.all(np.isfinite(values) & (values > 0)):
         raise ValueError("expected finite positive eigenvalues for a supported solid")
     elastic, inertial = stiffness @ vectors, (mass @ vectors) * values
