@@ -1385,8 +1385,21 @@ impl Pool {
         let i = self.points.len() as u32;
         self.points.push(p);
         self.grid.entry(c).or_default().push(i);
+        BORN.with(|b| b.borrow_mut().push(STAGE.with(|s| s.get())));
         i
     }
+}
+
+thread_local! {
+    /// diagnostic (not for landing): the step of the sampling that made each point of the pool, by index
+    pub static BORN: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// diagnostic: the step running now
+    pub static STAGE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("before") };
+}
+
+/// diagnostic: the step running now ([`BORN`])
+pub fn stage(name: &'static str) {
+    STAGE.with(|s| s.set(name));
 }
 
 /// The twice-area normal of a closed polygon (Newell's method).

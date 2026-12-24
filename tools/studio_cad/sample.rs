@@ -2535,6 +2535,8 @@ fn build_with(
         forget_kernel_answers();
     }
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
+    super::BORN.with(|b| b.borrow_mut().clear());
+    super::stage("edges: the kernel's polylines");
     let mut s = Sampler {
         centroids_from: 0,
         pool: Pool::new(merge_distance(bodies)),
@@ -3077,6 +3079,7 @@ fn build_with(
             let on_line: std::collections::HashSet<u32> = s.lines.iter().flatten().copied().collect();
             // analytic surfaces only: a free-form face's projection reads the cut bodies, which are not
             // given yet here (it panicked the worker on the first free-form face)
+            super::stage("kernel triangles");
             let curved = |f: usize| {
                 pieces.get(f).map(|&p| &s.pieces[p]).filter(|p| p.kept && p.lattice.is_none() && matches!(p.surf, Some(sf) if !matches!(sf, Surf::Other { .. })))
             };
@@ -3366,12 +3369,14 @@ fn build_with(
             wanted[g] && !blocked[g]
         })
         .collect();
+    super::stage("resample (edges at equal steps)");
     for l in 0..s.lines.len() {
         if resampled[l] {
             s.resample(l);
         }
     }
     s.line_graded = (0..s.lines.len()).map(|l| s.line_sampled[l] && !resampled[l]).collect();
+    super::stage("share (edges' samples shared)");
     s.share();
     if let Err(u) = settle(&mut s) {
         return Ok(Err(u));
@@ -3404,6 +3409,7 @@ fn build_with(
             // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
             let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
             let (pool, cuts) = (&mut s.pool, &s.cuts);
+            super::stage("lattice fill");
             let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(onto.and_then(|sf| sf.project(cuts, q)).map_or(q, |(p, _)| p))) else {
                 return Ok(Err(Unsampled(face.0, face.1, None, None)));
             };
@@ -3893,6 +3899,44 @@ fn build_with(
             json!({"tag":tag,"triangles":n,"deviation_mm":d,"min_angle_deg":m,"sampling":if all {"lattice"} else {"projection"},"surface":kind,"boundary_sag_mm":sag})
         })
         .collect();
+    // diagnostic (not for landing): OPENPHYSICS_CAD_DIAG_NEAR="x,y,z,r" prints every pool point within r of (x, y, z)
+    if let Some((c, r)) = std::env::var("OPENPHYSICS_CAD_DIAG_NEAR").ok().and_then(|v| {
+        let n: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        (n.len() == 4).then(|| (Vec3::new(n[0], n[1], n[2]), n[3]))
+    }) {
+        let near: Vec<u32> = (0..s.pool.points.len() as u32).filter(|&v| len(s.pool.points[v as usize] - c) <= r).collect();
+        let born = super::BORN.with(|b| b.borrow().clone());
+        eprintln!("diag near ({}, {}, {}) within {r}: {} points", c.x, c.y, c.z, near.len());
+        for &v in &near {
+            let p = s.pool.points[v as usize];
+            let on: Vec<String> = s
+                .lines
+                .iter()
+                .enumerate()
+                .filter(|(_, line)| line.contains(&v))
+                .map(|(l, line)| {
+                    let kind = match s.curves[l] {
+                        Curve::Line { .. } => "line",
+                        Curve::Circle { .. } => "circle",
+                        Curve::Other { .. } => "other",
+                    };
+                    let at = line.iter().position(|&x| x == v).unwrap_or(0);
+                    format!("line {l} ({kind}, body {}, face {:?}, faces {:?}, {} points, at {at}{})", s.line_body[l], s.line_face[l], s.line_faces[l], line.len(), if at == 0 || at + 1 == line.len() { ", an end" } else { "" })
+                })
+                .collect();
+            let nearest = near.iter().filter(|&&w| w != v).map(|&w| (len(s.pool.points[w as usize] - p), w)).min_by(|a, b| a.0.total_cmp(&b.0));
+            eprintln!(
+                "  point {v} ({:.9}, {:.9}, {:.9}) born at {:?}, in facets {}, nearest {:?}; {}",
+                p.x,
+                p.y,
+                p.z,
+                born.get(v as usize).copied().unwrap_or("?"),
+                used.get(v as usize).copied().unwrap_or(false),
+                nearest,
+                if on.is_empty() { "on no edge".to_string() } else { on.join("; ") }
+            );
+        }
+    }
     let mut plc = json!({"version":2,"vertices_mm":vertices,"facets":facets,"tags":tags,"locked":locked,"regions":regions,"holes":holes,"curved":curved});
     if s.sizing.contact_pairs {
         plc["facet_pairs"] = json!(facet_piece.iter().map(|&piece| s.pieces[piece].pair).collect::<Vec<_>>());
@@ -4353,9 +4397,12 @@ fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let rounds = if s.pieces.iter().any(|p| p.tag.starts_with('~') && matches!(p.surf, Some(Surf::Other { .. }))) { 16 } else { 8 };
     for _ in 0..rounds {
         from = s.tris.len();
+        super::stage("refine (splits)");
         s.refine()?;
+        super::stage("share in settle");
         let shared = s.share();
         let flipped = s.flip();
+        super::stage("unflatten (quad centres)");
         let split = s.unflatten()?;
         if !shared && !split && !flipped {
             return Ok(());
