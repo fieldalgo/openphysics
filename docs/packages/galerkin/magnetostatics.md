@@ -298,6 +298,35 @@ Two meshes were chosen after the first runs; the criteria themselves are unchang
 - **N4 starting level.** The manufactured `J` peaks where `|B|` crosses the knee. From 8 to 64 cells
   the energy orders are 1.2, 4.3 and 1.2, so N4 starts at 32 cells.
 
+## Flux beside a large permeability
+
+**An axisymmetric mesh of linear elements can give far too low an inductance around iron, and says so with `AxisymmetricFluxWarning`.** In the air
+around a core that carries the flux Φ, `A_phi = Phi/(2 pi r)` has no field. Its linear interpolant has one, and its energy grows as
+`mu_r (h/r)²` against that of the core. A long solenoid with a core of radius 5 mm and elements of 0.5 mm loses 2 % of its inductance at
+`mu_r = 100`, 18 % at 1000 and 47 % at 4000. Planar solves are not affected. Rods with open ends lost less: 30 random ones, up to 20 radii long and `mu_r` to 1e5, were at most 4.7 % off.
+
+The warning names the estimated share of the field energy that the mesh makes up, the region where most of it lies, and how many times smaller the elements there must be. Its attributes are `share`,
+`region` and `refinement`. `element_order=2` needs no such mesh: on the coarsest mesh of this page's test the error falls from 58 to 0.6 %.
+The estimate compares two energies of the same nodal values: that of the element, and that of `r A_phi` interpolated linearly in (r², z), which holds a uniform field and a tube of flux
+exactly. It warns above a share of 2 %. The share is close to the error of L where one shape of the field dominates, 0.9 to 1.0 of it in the long solenoids. In general it is a guide only: an
+independent review found it between 0.22 and 1.10 of the true error. No value of the solve changes.
+
+It covers `solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix`, and the axisymmetric solves of
+[eddy currents](eddy_current_axisymmetric.md) at a frequency and [in time](transient_eddy_current.md). It does not see a skin depth thinner than the elements.
+
+Registered before the code, except the bound of 2 %, which was chosen on 80 other random models:
+
+| Check | Criterion | Measured | Verdict |
+|---|---|---|---|
+| W1, 200 random solenoids with a rod, `mu_r` 1 to 1e6, 2 to 8 elements across the smallest part | every error of L above 5 % warns | 80 of 80 | met |
+| W2, the same | no warning where the error is below 1 % | 0 of 94 | met |
+| W3, 131 random coil impedances whose skin depth is at least 3 elements | errors of R or L above 5 % warn; at most 2 % false | 20 of 20; 0 of 101 | met |
+| W4, 30 random open rods in a box, some with an iron shell, against the mesh halved twice | every difference above 5 % warns; none below 1 % | none was above 5 %, so the first half was not tested; 0 of 23 | met |
+| W5, 30 in time, a sine at 40 steps per period, `mu_r` to 1e4 | as W3 | 5 of 5; 0 of 7 | met |
+| W6, solved again with elements as many times smaller as it says, 43 cases of W1 | error at most 5 % | 43 of 43 | met |
+| W7, values and time | bit-identical; at most 5 % longer | the solve is not touched; 3 % | met |
+| W9, faults: the share left out; one permeability for all regions | caught | both | met |
+
 ## Limits
 
 - P1 triangles, and P2 for linear media; NumPy only (no JAX/PyTorch derivatives). Interior circular

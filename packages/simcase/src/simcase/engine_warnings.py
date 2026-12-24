@@ -22,6 +22,7 @@ __all__ = ["collecting", "save"]
 
 #: an engine's warning class -> the diagnostic code
 CODES = {
+    "AxisymmetricFluxWarning": "W-AXISYMMETRIC-FLUX",
     "CellPecletWarning": "W-CELL-PECLET-UNSTABILIZED",
     "CircuitRotorStepWarning": "W-ROTOR-STEP",
     "CoincidentBoundaryFacesWarning": "W-MOVING-COINCIDENT-FACES",
