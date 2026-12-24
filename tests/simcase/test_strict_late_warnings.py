@@ -523,6 +523,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "RansInflowWarning": "rans: no document type",
         "RansResolutionWarning": "rans: no document type",
         "ResolutionWarning": "the base of the two conjugate heat classes, never raised itself",
+        "SampleResolutionWarning": "layered_acoustics, a finite sample by its modes: no document type",
         "StateSpaceRangeWarning": "responses of a state-space model in Python: no document asks for them",
         "SubmodelCutWarning": "submodels: no document type",
         "UnjudgedMotionWarning": "the kind gives it its own code, W-ACTUATION-UNJUDGED-MOTION",
