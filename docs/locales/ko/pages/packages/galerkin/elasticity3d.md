@@ -303,6 +303,9 @@ Studio의 1차 CAD 구조는 PyAMG가 로드되고 실행이 구조를 한 번�
 
 위에 적은 대로 다른 길이, 푸아송 비, 핵에서는 더 남을 수 있습니다. 반올림만 고칩니다. 선형 사면체의 굽힘 잠김은 그대로입니다.
 
+`estimate_large_deflection=True`는 선형 이론이 처짐에서 버리는 것을 풀이의 분해로 추정해 더합니다:
+[큰 처짐](large_deflection.md#풀이-안에서-추정하기).
+
 ### 분해 없이 풀기 (`direct_fallback=False`)
 
 `solve_elasticity_3d`와 `solve_thermoelasticity_3d`는 `direct_fallback` 인자를 받고 기본값은 `True`로,
