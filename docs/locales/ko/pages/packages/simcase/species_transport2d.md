@@ -136,7 +136,7 @@ Newton 잔차와 반복 수.
 `species-transport2d-p1-taylor-hood-flow-v1`). `fields.npz`에는 격자, `concentration`(화학종 × 절점.
 과도 계산에서는 시각 × 화학종 × 절점이며 첫 시각은 초기 상태), `reaction_rate_density`(반응 × 절점, mol/(m^3 s), 마지막 상태),
 그리고 엔탈피가 있으면 `heat_source_density`(W/m^3)가 들어갑니다. 요약에는 화학종별 엔진 수지(경계별 확산·이류 유입, 생성,
-축적, closure, 깊이 1 m당), 최소 농도와 음수 절점 수, 가장 큰 셀 Péclet 수, Newton 반복 수 또는 수락·기각 스텝 수가
+축적, closure, 깊이 1 m당. 시간 계산에서는 초기 농도가 지정 농도와 다른 경계가 첫 시각에 받아들인 양인 `first_instant_inflow`도 있으며 `diffusive_inflow`의 일부입니다), 최소 농도와 음수 절점 수, 가장 큰 셀 Péclet 수, Newton 반복 수 또는 수락·기각 스텝 수가
 들어갑니다. `flow` 블록이 있으면 `fields.npz`에 `edges`, P2 자유도(절점, 그다음 변 중점)의 흐름 `velocity`, 절점의
 `pressure`도 들어가고, 요약에는 위 보고 값을 담은 `flow` 블록이 있어 화학종을 나른 흐름을 확인할 수 있습니다.
 
