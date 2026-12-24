@@ -151,5 +151,5 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
             + ("The body around it is larger by as much. " if void else f"The {what} {100 * factor * loss:.2g} %. "
                if what else "Heat, charge and mass summed over it are short by as much. ") +
             f"An element size of {enough(kind, radius, rounded, limit):.2g} m there (mesh.element_size, or element_size of a "
-            f"region beside the surface) keeps the lost volume below {100 * limit:.2g} %")))
+            f"region beside {'it, not of the hole itself' if void else 'the surface'}) keeps the lost volume below {100 * limit:.2g} %")))
     return out
