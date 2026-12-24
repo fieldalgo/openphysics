@@ -249,8 +249,9 @@ The rounding of the assembled stiffness moves the resonances of a long duct, and
 shift over the distance to it. Without a sign of it, a duct 1000 times as long as wide was up to 5.1e-5 wrong at 1e-5 from its first or
 third resonance, and one 5000 times as long 9.6e-4.
 
-The direct solve therefore judges its solution by the stiffness applied to pressure differences, `(K p)_i = Σ_j K_ij (p_j − p_i)`,
-which leaves out the rounded diagonal. When the correction this still asks for is at most 1e-8 of the largest pressure, the
+The direct solve therefore judges its solution by the pressure gradient of each element, from the differences to the element's first
+node, which leaves out the rounded sums of the assembled matrix. With a perfectly matched layer it uses the matrix without its
+diagonal, `(K p)_i = Σ_j K_ij (p_j − p_i)`. When the correction this still asks for is at most 1e-8 of the largest pressure, the
 solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
 frequency is refused when rounding can still move the pressure by more than 1e-6 of itself.
 
@@ -261,11 +262,23 @@ gradients in 80-bit arithmetic:
 
 | Check | Criterion | Measured |
 |---|---|---|
-| Error of an accepted pressure | `<= 1e-6` | met by all 5963: 3.7e-7. Before: up to 3.6e-2 |
-| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 373 of 6336, all P2 and from 300 widths on; 352 of the 360 that used to be solved were more than 1e-6 wrong |
+| Error of an accepted pressure | `<= 1e-6` | met by all 6320: 1.6e-7. Before: up to 3.8e-2 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 16 of 6336, all at 5000 widths and 1e-7; those that used to be solved were more than 1e-6 wrong |
 | Solutions without a correction | same bits | met |
-| Time without a correction, 11,849 and 44,375 nodes | at most 10 % more | met: 2.0 % and 0.8 % |
-| Metres and millimetres | same decision | **registered, not met**: 35 of 3168 pairs differ |
+| Time without a correction, 11,849 and about 44,000 nodes | at most 10 % more | met: at most 4.6 % and 2.4 %, P1 and P2 |
+| Metres and millimetres | same decision | **registered, not met**: 4 of 3168 pairs differ |
+
+These ducts all lie along an axis. A review found that in P1 ducts askew to the axes the first version, which used the matrix without its
+diagonal everywhere, was up to 5.7e-5 wrong while it said 1e-6: flat elements that lie askew cancel within the assembled entries.
+The table is that of the present version, with the elements' gradients. New criteria were registered before it was judged on new
+random ducts, turned and moved at will: 10 to 5000 widths long, 20 to 60 cells, some widening, driven by a pressure or a velocity, 1e-8 to
+1e-2 from one of the first three resonances, 5995 solves on the three kernels:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | met by all 5918: 1.4e-7. Before any correction: up to 1.9e-2 |
+| Error over what the solve says rounding can still do | `<= 10` | met: 0.98 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 77, all within 7.2e-8 of the resonance |
 
 `solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 

@@ -55,7 +55,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
 from ._tetra_materials import refuse_live_3d, region_property
-from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
+from ._thermal3d_p2 import STIFFNESS_POINTS as _STIFFNESS_POINTS, assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
@@ -395,7 +395,7 @@ def _matrices(linear, quad, rho, c):
 
 
 def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency):
-    """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex)."""
+    """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex), and 1/rho."""
     if not isinstance(narrow_regions, Mapping):
         raise ValueError("narrow_regions must map region names to NarrowDuct")
     names = linear.region_names
@@ -416,11 +416,11 @@ def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency):
         inv_rho[cells] = 1.0 / rho_eff
         inv_bulk[cells] = 1.0 / k_eff
     if quad is None:
-        return _assemble_stiffness_3d(linear, inv_rho).tocsr(), _assemble_mass_3d(linear, inv_bulk).tocsr()
+        return _assemble_stiffness_3d(linear, inv_rho).tocsr(), _assemble_mass_3d(linear, inv_bulk).tocsr(), inv_rho
     _, volume = _tet_gradients(linear)
     k = _assemble_p2(quad, _p2_unit_stiffness(linear) * inv_rho[:, None, None])
     m = _assemble_p2(quad, (volume * inv_bulk)[:, None, None] * _P2_UNIT_MASS)
-    return k, m
+    return k, m, inv_rho
 
 
 def _tag_faces(linear, quad, tags, name):
@@ -450,10 +450,49 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
-class _Differences:
-    """The products of a stiffness matrix whose rows sum to zero, from pressure differences: (K p)_i = sum_j K_ij (p_j - p_i).
+class _Gradients:
+    """The products of the stiffness int (1/rho) grad.grad from the pressure gradients of the elements, themselves from the
+    differences to an element's first node.
 
-    The assembled diagonal carries the rounding of the row sums; in a long duct it moves the resonances."""
+    The assembled matrix carries the rounding of sums that cancel, of its rows and, where flat elements lie askew to the axes,
+    of the elements around an edge; in a long duct that moves the resonances."""
+
+    def __init__(self, linear, quad, inverse_density):
+        self.gradients, volume = _tet_gradients(linear)
+        self.quadratic, self.tets = quad is not None, linear.tets if quad is None else quad.tets
+        self.points = _STIFFNESS_POINTS if self.quadratic else [None]
+        self.weights, self.count = volume * inverse_density / len(self.points), linear.num_nodes if quad is None else quad.num_nodes
+
+    def _basis(self, point):
+        return self.gradients if point is None else _p2_basis_gradients(self.gradients, point[None])[:, 0]
+
+    def _parts(self, pressure):
+        differences = pressure[self.tets]
+        differences = differences - differences[:, :1]
+        for point in self.points:
+            basis = self._basis(point)
+            yield basis, differences, np.einsum("tai,ta->ti", basis, differences)
+
+    def __call__(self, pressure):
+        out = np.zeros(self.count, dtype=complex)
+        for basis, _, slope in self._parts(pressure):
+            local = np.einsum("tai,ti->ta", basis, slope * self.weights[:, None]).ravel()
+            out += np.bincount(self.tets.ravel(), local.real, self.count) + 1j * np.bincount(self.tets.ravel(), local.imag, self.count)
+        return out
+
+    def cancellation(self, pressure):
+        """How many times the rounding of the terms of the gradients exceeds that of the energy they add up to."""
+        rounded = energy = 0.0
+        for basis, differences, slope in self._parts(pressure):
+            size, weight = np.abs(slope), np.abs(self.weights)
+            rounded += 2 * np.sum(weight[:, None] * size * np.einsum("tai,ta->ti", np.abs(basis), np.abs(differences)))
+            energy += np.sum(weight[:, None] * size ** 2)
+        return rounded / energy if energy > 0 else 1.0
+
+
+class _Differences:
+    """The same products from the matrix, whose rows sum to zero: (K p)_i = sum_j K_ij (p_j - p_i). For the tensors of a
+    perfectly matched layer."""
 
     def __init__(self, stiffness):
         matrix = stiffness.tocoo()
@@ -472,9 +511,9 @@ class _Differences:
         return np.abs(terms).sum() / total if total > 0 else 1.0
 
 
-def _corrected_pressure(solved, lu, held, free, stiffness, rest, load):
-    """``corrected`` for the free pressures of (stiffness - rest) p = load with the pressures ``held`` elsewhere."""
-    elastic = _Differences(stiffness)
+def _corrected_pressure(solved, lu, held, free, elastic, rest, load):
+    """``corrected`` for the free pressures of (stiffness - rest) p = load with the pressures ``held`` elsewhere. elastic: the
+    products of the stiffness, ``_Gradients`` or ``_Differences``."""
     zero = np.zeros(len(held), dtype=complex)
 
     def field(values, start):
@@ -532,9 +571,10 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
             raise ValueError("narrow_regions cannot be combined with pml")
         if solver != "direct":
             raise ValueError('narrow_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
-        k_mat, m_mat = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
+        k_mat, m_mat, inverse_density = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
     elif pml is None:
         k_mat, m_mat = _matrices(linear, quad, rho, c)
+        inverse_density = 1.0 / rho
     else:
         setup = _pml_setup(pml, linear)
         k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
@@ -607,7 +647,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     sol = lu.solve(rhs[free])
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
-    sol, left = _corrected_pressure(sol, lu, p, free, k_mat, omega ** 2 * m_mat + 1j * omega * b_imp, 1j * omega * load)
+    stiffness = _Differences(k_mat) if pml is not None else _Gradients(linear, quad, inverse_density)
+    sol, left = _corrected_pressure(sol, lu, p, free, stiffness, omega ** 2 * m_mat + 1j * omega * b_imp, 1j * omega * load)
     if not left <= UNRESOLVED:
         raise ValueError(f"singular acoustic system to double precision: the frequency {f:g} Hz is too close to a resonance of the "
                          f"cavity; rounding can still move the pressure by {left:.1e} of itself, more than {UNRESOLVED:g}")

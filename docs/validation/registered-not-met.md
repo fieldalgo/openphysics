@@ -52,7 +52,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The first ratio, on the one-cell cross-section N = 8, was flagged at risk before running"
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "Criterion: R2-d same, P2; Threshold: each ratio > 1.5"
-- **Item** ([Beside a resonance](../packages/galerkin/acoustics3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: 35 of 3168 pairs differ
+- **Item** ([Beside a resonance](../packages/galerkin/acoustics3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: 4 of 3168 pairs differ
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D acoustics: not established: "same decision"

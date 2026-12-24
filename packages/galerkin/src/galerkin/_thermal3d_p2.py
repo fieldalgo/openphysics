@@ -100,6 +100,8 @@ _FACE_EDGES = LOCAL_EDGES[:3]
 # the symmetric four-point rule on a tetrahedron, exact to degree 2 (weights 1/4 of the volume)
 _A, _B = (5 + 3 * np.sqrt(5.0)) / 20, (5 - np.sqrt(5.0)) / 20
 _QUAD_BARY = np.full((4, 4), _B) + (_A - _B) * np.eye(4)
+#: the four points at which the product of two P2 gradients is integrated exactly
+STIFFNESS_POINTS = _QUAD_BARY
 #: the element load of a unit source over the volume: vertices, then edges
 _LOAD_WEIGHTS = np.repeat([-1 / 20, 1 / 5], [4, 6])
 #: a straight 6-node face per unit area: the integrals of phi_i (the load of a unit flux) and of

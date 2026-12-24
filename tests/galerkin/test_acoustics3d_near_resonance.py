@@ -10,7 +10,7 @@ import pytest
 
 from galerkin import acoustics3d
 from galerkin.acoustics3d import PMLBox, solve_acoustic_pressure_3d
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
 EXTENDED = np.longdouble
@@ -31,12 +31,18 @@ def solve(matrix, rhs):
 
 
 class Duct:
-    """A duct 1 m long and 1/ratio wide, 1 Pa at x = 0 and rigid elsewhere."""
+    """A duct 1 m long and 1/ratio wide, 1 Pa at its start and rigid elsewhere; askew: turned out of the axes."""
 
-    def __init__(self, ratio):
+    def __init__(self, ratio, askew=False):
         self.mesh = box_mesh(1.0, 1 / ratio, 1 / ratio, CELLS, 1, 1)
+        along = self.mesh.nodes[:, 0]
+        if askew:
+            turn = np.linalg.qr(np.random.default_rng(5).normal(size=(3, 3)))[0]
+            turn[:, 0] *= np.sign(np.linalg.det(turn))
+            self.mesh = Mesh3D(self.mesh.nodes @ turn.T + [0.3, -0.2, 0.1], self.mesh.tets, tagged_faces=self.mesh.tagged_faces)
         n = self.mesh.num_nodes
         self.stiffness, self.mass = (np.zeros((n, n), dtype=EXTENDED) for _ in range(2))
+        self.elements = []
         for tet in self.mesh.tets:
             x = self.mesh.nodes[tet].astype(EXTENDED)
             a, b, c = x[1:] - x[0]
@@ -44,39 +50,60 @@ class Duct:
             g = np.array([np.cross(b, c), np.cross(c, a), np.cross(a, b)]) / det
             g = np.vstack([-g.sum(axis=0), g])
             volume = abs(det) / 6
+            self.elements.append((tet, volume / EXTENDED(DENSITY) * g, g))
             self.stiffness[np.ix_(tet, tet)] += volume / EXTENDED(DENSITY) * (g @ g.T)
             self.mass[np.ix_(tet, tet)] += volume / (EXTENDED(DENSITY) * EXTENDED(SPEED) ** 2) / 20 * (np.ones((4, 4)) + np.eye(4))
-        self.free = np.flatnonzero(self.mesh.nodes[:, 0] > 0)
-        self.held = np.where(self.mesh.nodes[:, 0] == 0, EXTENDED(1), EXTENDED(0))
+        self.along = along
+        self.free = np.flatnonzero(along > 0)
+        self.held = np.where(along == 0, EXTENDED(1), EXTENDED(0))
 
     def pressure(self, frequency):
         operator = self.stiffness - EXTENDED(2 * np.pi * frequency) ** 2 * self.mass
         p = self.held.copy()
         p[self.free] = solve(operator[np.ix_(self.free, self.free)], -(operator @ p)[self.free])
+        for _ in range(4):               # the assembled matrix is not exact enough in extended precision either
+            left = -EXTENDED(2 * np.pi * frequency) ** 2 * (self.mass @ p) + self.forces(p)
+            p[self.free] -= solve(operator[np.ix_(self.free, self.free)], left[self.free])
         return p
+
+    def forces(self, p):
+        """The stiffness times p, from the gradients of the pressure differences in each element."""
+        out = np.zeros(len(p), dtype=EXTENDED)
+        for tet, weighted, g in self.elements:
+            out[tet] += weighted @ (g.T @ (p[tet] - p[tet[0]]))
+        return out
 
     def resonance(self):
         k, m = (a[np.ix_(self.free, self.free)] for a in (self.stiffness, self.mass))
-        x = np.sin(np.pi / 2 * self.mesh.nodes[self.free, 0]).astype(EXTENDED)
+        x = np.sin(np.pi / 2 * self.along[self.free]).astype(EXTENDED)
         value = x @ k @ x / (x @ m @ x)
         for _ in range(4):
             x = solve(k - value * (1 - EXTENDED(1e-4)) * m, m @ x)
             x = x / np.abs(x).max()
-            value = x @ k @ x / (x @ m @ x)
+            full = np.zeros(len(self.along), dtype=EXTENDED)
+            full[self.free] = x
+            value = x @ self.forces(full)[self.free] / (x @ m @ x)
         return float(np.sqrt(value) / (2 * np.pi))
 
 
 @pytest.mark.skipif(np.finfo(EXTENDED).eps > 1e-18, reason="needs 80-bit extended precision")
-@pytest.mark.parametrize("ratio", [300, 1000])
-def test_the_pressure_beside_a_resonance_is_right(ratio):
-    duct = Duct(ratio)
+@pytest.mark.parametrize("ratio, askew", [(300, False), (1000, False), (1000, True), (3000, True)])
+def test_the_pressure_beside_a_resonance_is_right(ratio, askew, monkeypatch):
+    kept, original = [], acoustics3d._corrected_pressure
+
+    def corrected(*arguments):
+        kept.append(original(*arguments)[1])
+        return original(*arguments)
+    monkeypatch.setattr(acoustics3d, "_corrected_pressure", corrected)
+    duct = Duct(ratio, askew)
     first = duct.resonance()
     for distance in (-1e-5, 1e-6, -1e-7):
         frequency = first * (1 + distance)
         found = solve_acoustic_pressure_3d(duct.mesh, frequency=frequency, mass_density=DENSITY, speed_of_sound=SPEED,
                                            prescribed_acoustic_pressure={"x0": 1.0}).acoustic_pressure
         expected = duct.pressure(frequency)
-        assert np.abs(found - expected).max() <= 1e-6 * np.abs(expected).max()
+        error = np.abs(found - expected).max() / np.abs(expected).max()
+        assert error <= 1e-6 and (kept[-1] == 0 or error <= 10 * kept[-1])
 
 
 @pytest.mark.parametrize("order", [1, 2])
@@ -92,14 +119,20 @@ def test_a_right_solution_is_returned_as_solved(order, extra, monkeypatch):
     assert np.array_equal(pressure, solve_acoustic_pressure_3d(mesh, **inputs).acoustic_pressure)
 
 
-def test_the_differences_are_the_product_with_the_matrix():
-    from galerkin.acoustics3d import _Differences, _matrices, _space
-    linear, quad, _ = _space(QuadraticMesh3D(box_mesh(1.0, 0.8, 0.7, 2, 2, 2)))
-    stiffness, _mass = _matrices(linear, quad, np.full(linear.num_tets, DENSITY), np.full(linear.num_tets, SPEED))
+@pytest.mark.parametrize("order", [1, 2])
+def test_both_products_are_those_of_the_matrix(order):
+    from galerkin.acoustics3d import _Differences, _Gradients, _matrices, _space
+    mesh = box_mesh(1.0, 0.8, 0.7, 2, 2, 2)
+    linear, quad, _ = _space(mesh if order == 1 else QuadraticMesh3D(mesh))
     random = np.random.default_rng(0)
-    p = random.normal(size=quad.num_nodes) + 1j * random.normal(size=quad.num_nodes)
+    density = random.uniform(1.0, 5.0, linear.num_tets)
+    stiffness, _mass = _matrices(linear, quad, density, np.full(linear.num_tets, SPEED))
+    n = stiffness.shape[0]
+    p = random.normal(size=n) + 1j * random.normal(size=n)
     expected = stiffness @ p
-    assert np.abs(_Differences(stiffness)(p) - expected).max() <= 1e-13 * np.abs(expected).max()
+    for product in (_Differences(stiffness), _Gradients(linear, quad, 1 / density)):
+        assert np.abs(product(p) - expected).max() <= 1e-13 * np.abs(expected).max()
+        assert product.cancellation(p) >= 1
 
 
 def test_a_frequency_that_cannot_be_resolved_is_refused():
