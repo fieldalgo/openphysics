@@ -475,8 +475,10 @@ class FixedField:
     of the field with ``drives`` of the stranded branches, the energy of the field ``before`` it with the ``earlier``
     drives (one column per grid point), and the energy these are small against."""
 
-    def __init__(self, stiffness, mass, free, load, scale, depth, held):
+    def __init__(self, stiffness, mass, free, load, scale, depth, held, summed=None):
+        """``summed(a)``: ``a^T K a / 2`` without the rounding of a constant in ``a``, where a constant has no field."""
         self.stiffness, self.mass, self.free, self.depth, self.held = stiffness, mass, free, depth, held
+        self.summed = summed
         self.load, self.scale = load, scale
         self.size = stiffness.shape[0]
         self.walls = np.setdiff1d(np.arange(self.size), free)
@@ -515,6 +517,8 @@ class FixedField:
         return start
 
     def energy(self, a):
+        if self.summed is not None:
+            return self.depth*float(self.summed(a))
         return 0.5*self.depth*float(a @ (self.stiffness @ a))
 
     def interruption(self, k, change, drives, before, earlier, largest):
@@ -1047,7 +1051,7 @@ def _planar_problem(mesh, conductivity, permeability, conductors, zero):
     if not np.all(np.isfinite(stiffness.data)):
         raise ValueError("assembled eddy-current matrices exceed floating-point range")
     return SimpleNamespace(
-        mesh=mesh, t=tri, area=area, names=[], labels=np.full(len(tri), -1), mu_r=mu_r, sigma=sigma, fixed=fixed,
+        mesh=mesh, t=tri, area=area, space=None, names=[], labels=np.full(len(tri), -1), mu_r=mu_r, sigma=sigma, fixed=fixed,
         free=np.setdiff1d(np.arange(n), fixed), stiffness=stiffness,
         mass=_assembly.assemble_mass(mesh, sigma).tocsr(), load=np.zeros((n, 0)), conductance=np.zeros(0))
 
@@ -1125,7 +1129,8 @@ def solve_circuit_eddy_current(mesh, *, time, length, circuit, windings=None, co
         branches[name] = Branch(problem.load[:, k]/length, length, problem.conductance[k]/length)
     held = _wall_values(mesh, prescribed_magnetic_vector_potential, walls_at, False)
     system = CircuitSystem(circuit, branches, lambda load, scale: FixedField(
-        problem.stiffness, problem.mass, problem.free, load, scale, length, held))
+        problem.stiffness, problem.mass, problem.free, load, scale, length, held,
+        lambda nodal: _planar.field_energy(problem, nodal)))
     a, rate, x, volts, amps, record = march_circuit(system, t, dt, scheme)
     shape = (len(t), len(problem.names))
     field = np.stack([volts[n] for n in problem.names], axis=1)/length if problem.names else np.zeros(shape)
