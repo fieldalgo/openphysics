@@ -18,7 +18,9 @@ server; it is the only guard of six call sites of the Studio 3D page. Here:
     ends; the job keeps the three output folders;
 (f) it also runs model3d_recovery_browser.mjs (the 3D model in browser recovery) the same way, on
     port 8768, and keeps its folder too;
-(g) and open_document_browser.mjs (bare JSON documents opened and run), on port 8769.
+(g) open_document_browser.mjs (bare JSON documents opened and run), on port 8769;
+(h) typing_browser.mjs (a field typed in while the server answers), on port 8770, and page_files_browser.mjs
+    (Save and Export on the pages of their own), on port 8771.
 """
 
 import json
@@ -102,6 +104,8 @@ BROWSER_STEPS = {
     "tools/studio_browser/model3d_heat_browser.mjs": (8767, "model3d-heat-browser"),
     "tools/studio_browser/model3d_recovery_browser.mjs": (8768, "model3d-recovery-browser"),
     "tools/studio_browser/open_document_browser.mjs": (8769, "open-document-browser"),
+    "tools/studio_browser/typing_browser.mjs": (8770, "typing-browser"),
+    "tools/studio_browser/page_files_browser.mjs": (8771, "page-files-browser"),
 }
 
 
