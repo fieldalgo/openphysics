@@ -184,3 +184,182 @@ def _tag_measure(mesh, tag, dimension) -> float:
     f = np.asarray(mesh.tagged_faces[tag], dtype=int).reshape(-1, 3)
     return float(0.5 * np.linalg.norm(np.cross(nodes[f[:, 1]] - nodes[f[:, 0]], nodes[f[:, 2]] - nodes[f[:, 0]]),
                                       axis=1).sum())
+
+
+def interface_walls(mesh, temperature, order, fluid_regions, dimension) -> dict:
+    """``{solid region: (measure, int T, wall temperatures at the quadrature points)}`` over the faces (3D) or edges
+    (2D) that the solid region shares with a fluid region: the measure is the length per depth (2D) or the area
+    (3D), int T the integral of the temperature over them, exact for P1 and P2."""
+    from collections import defaultdict
+    T = np.asarray(temperature, dtype=float)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+    fluid = set(fluid_regions)
+    cells = np.asarray(mesh.triangles if dimension == 2 else mesh.tets, dtype=int)
+    local = ((0, 1), (1, 2), (2, 0)) if dimension == 2 else ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))
+    owners = defaultdict(list)
+    for k, cell in enumerate(cells.tolist()):
+        for f in local:
+            owners[tuple(sorted(cell[i] for i in f))].append(k)
+    pieces = defaultdict(list)
+    for key, ks in owners.items():
+        if len(ks) != 2:
+            continue
+        r = [names[int(regions[k])] for k in ks]
+        if (r[0] in fluid) != (r[1] in fluid):
+            pieces[r[1] if r[0] in fluid else r[0]].append(key)
+    out = {}
+    if dimension == 2:
+        s, w = np.polynomial.legendre.leggauss(5)
+        s, w = (s + 1) / 2, w / 2
+        edge_dof = None
+        if order == 2:
+            from galerkin.kernels import p2_space
+            edge_dof = p2_space(mesh).edge_dof
+        for solid, keys in pieces.items():
+            e = np.array(keys, dtype=int)
+            length = np.linalg.norm(nodes[e[:, 1]] - nodes[e[:, 0]], axis=1)
+            if order == 1:
+                shape = np.stack([1 - s, s], axis=1)
+                values = np.stack([T[e[:, 0]], T[e[:, 1]]], axis=1)
+            else:
+                shape = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)
+                values = np.stack([T[e[:, 0]], T[e[:, 1]], T[[edge_dof[(a, b)] for a, b in e.tolist()]]], axis=1)
+            at = values @ shape.T                                                  # (E, Q)
+            out[solid] = (float(length.sum()), float(np.einsum("e,q,eq->", length, w, at)), at)
+        return out
+    from .conjugate_heat3d import _FACE_BARY, _FACE_WEIGHTS, _p2_triangle
+    lift = None
+    if order == 2:
+        from galerkin import QuadraticMesh3D
+        lift = QuadraticMesh3D(mesh).lift_faces
+    for solid, keys in pieces.items():
+        f = np.array(keys, dtype=int)
+        area = 0.5 * np.linalg.norm(np.cross(nodes[f[:, 1]] - nodes[f[:, 0]], nodes[f[:, 2]] - nodes[f[:, 0]]), axis=1)
+        if order == 1:
+            at = T[f] @ _FACE_BARY.T
+        else:
+            at = T[np.asarray(lift(f), dtype=int)] @ _p2_triangle(_FACE_BARY).T
+        out[solid] = (float(area.sum()), float(np.einsum("f,q,fq->", area, _FACE_WEIGHTS, at)), at)
+    return out
+
+
+HEAT_TRANSFER_COEFFICIENT_DEFINITION = (
+    "Q / (A (T_w - T_ref)): Q the heat rate from the solid to the fluid, A the interface length per depth (2D) or "
+    "area (3D), T_w the mean interface temperature; T_ref is 'inlet' (the mixing-cup temperature of all entering flow) "
+    "or 'bulk_mean' (the mean of that and the mixing-cup temperature of all leaving flow). Both are averages over this interface and depend on its length (against the inlet strongly): write "
+    "them as convection only for the same heated length and flow")
+
+
+def interface_readouts(walls, to_fluid, inlet, outlet) -> dict:
+    """``{solid: {measure, mean_wall_temperature, heat_rate, references, h, notes}}``. An h is ``None`` with a note
+    when there is no such reference; when the wall is warmer than the inlet temperature in part and cooler in part
+    beyond rounding (the interface heats the fluid in part and cools it in part, so no one coefficient describes it;
+    both h); when the mean wall temperature equals the reference to rounding (1e-9 |T_ref|); or when T_w - T_ref
+    and the heat rate have opposite signs."""
+    references = {"inlet": inlet, "bulk_mean": None if inlet is None or outlet is None else 0.5 * (inlet + outlet)}
+    out = {}
+    for solid, (measure, integral, at) in walls.items():
+        mean = integral / measure
+        q = float(to_fluid.get(solid, 0.0))
+        rec = {"measure": measure, "mean_wall_temperature": mean, "heat_rate": q, "references": references,
+               "h": {}, "notes": {}}
+        mixed = None
+        if inlet is not None:
+            diff, tol = at - inlet, 1e-9 * abs(inlet)
+            if diff.min() < -tol and diff.max() > tol:
+                mixed = (f"the wall is warmer than the inlet temperature in part and cooler in part "
+                         f"({diff.min():.4g} K to {diff.max():.4g} K): it heats the fluid in part and cools it in "
+                         "part, so one coefficient does not describe it")
+        for name, ref in references.items():
+            rec["h"][name] = None
+            if ref is None:
+                rec["notes"][name] = "no entering flow" if name == "inlet" else "no entering or no leaving flow"
+            elif mixed:
+                rec["notes"][name] = mixed
+            elif abs(mean - ref) <= 1e-9 * abs(ref):
+                rec["notes"][name] = f"the mean wall temperature equals the {name} temperature to rounding"
+            elif (mean - ref) * q <= 0:
+                rec["notes"][name] = (f"the mean wall temperature is {mean - ref:.4g} K from the {name} temperature "
+                                      f"while the heat rate to the fluid is {q:.4g}: opposite signs")
+            else:
+                rec["h"][name] = q / (measure * (mean - ref))
+        out[solid] = rec
+    return out
+
+
+def interface_summary(readouts, dimension, value_object) -> dict:
+    """The summary's ``interface_by_solid`` from ``interface_readouts``."""
+    def vo(value, quantity):
+        return value_object(value, quantity) if value is not None else {**value_object(0.0, quantity), "value": None}
+    measure, rate = ("length", "heat_rate_per_depth") if dimension == 2 else ("area", "heat_rate")
+    out = {}
+    for solid, r in readouts.items():
+        out[solid] = {measure if dimension == 3 else "length_per_depth": vo(r["measure"], measure),
+                      "mean_wall_temperature": vo(r["mean_wall_temperature"], "temperature"),
+                      ("heat_rate_per_depth" if dimension == 2 else "heat_rate"): vo(r["heat_rate"], rate),
+                      "reference_temperatures": {k: vo(v, "temperature") for k, v in r["references"].items()},
+                      "heat_transfer_coefficient_against_inlet": vo(r["h"]["inlet"], "heat_transfer_coefficient"),
+                      "heat_transfer_coefficient_against_bulk_mean": vo(r["h"]["bulk_mean"],
+                                                                        "heat_transfer_coefficient")}
+        if r["notes"]:
+            out[solid]["heat_transfer_coefficient_note"] = dict(r["notes"])
+    return out
+
+
+def _signs(heat_kwargs) -> set:
+    """The signs (+1, -1) of the heat sources and inward heat fluxes; zero entries count as absent."""
+    out = set()
+    source = heat_kwargs.get("heat_source_density")
+    values = list(source.values()) if isinstance(source, dict) else ([] if source is None else [source])
+    values += list((heat_kwargs.get("inward_heat_flux") or {}).values())
+    for v in values:
+        v = float(v)
+        if v != 0.0:
+            out.add(1 if v > 0 else -1)
+    return out
+
+
+def temperature_beyond_given(mesh, temperature, order, heat_kwargs, dimension) -> dict:
+    """How far the solution leaves the given temperatures (the prescribed temperatures and the convection ambient
+    temperatures): ``{"below_coldest": ..., "above_hottest": ...}``, each ``{"judged": True, "given", "extreme",
+    "amount", "share", "warned", "region", "at"}`` or ``{"judged": False, "reason"}``. By the maximum principle, with
+    every heat source and inward flux >= 0 no temperature lies below the coldest given one, and with every one <= 0
+    none above the hottest; ``amount`` (K, >= 0) is the discretization's excess and ``share`` its part of the range
+    max(T_max, hottest given) - min(T_min, coldest given). These are the definitions of the engine's resolution
+    warning (``galerkin._conjugate_resolution``, W-TEMPERATURE-OUTSIDE-DATA): ``warned`` is True where its share
+    ``OUTSIDE`` is exceeded, so the summary and the warning state one fact."""
+    from galerkin._conjugate_resolution import OUTSIDE
+    T = np.asarray(temperature, dtype=float)
+    given = [float(v) for v in (heat_kwargs.get("prescribed_temperature") or {}).values()]
+    given += [float(a) for h, a in (heat_kwargs.get("convection") or {}).values() if float(h) > 0]
+    signs = _signs(heat_kwargs)
+    span = (max(float(T.max()), max(given)) - min(float(T.min()), min(given))) if given else 0.0
+    xyz = _dof_coordinates(mesh, order, dimension)
+    cells = _dof_cells(mesh, order, dimension)
+    regions = np.asarray(mesh.regions)
+    names = list(mesh.region_names)
+
+    def region_of(dof):
+        k = int(np.flatnonzero((cells == dof).any(axis=1))[0])
+        return names[int(regions[k])]
+
+    out = {}
+    for side, bad, pick, bound in (("below_coldest", 1, np.argmin, min), ("above_hottest", -1, np.argmax, max)):
+        if not given:
+            out[side] = {"judged": False, "reason": "no prescribed or ambient temperature"}
+            continue
+        if -bad in signs:
+            out[side] = {"judged": False, "reason": "a heat source or inward heat flux " + (
+                "removes heat" if bad == 1 else "adds heat") + ", so the solution may lie " + (
+                "below the coldest" if bad == 1 else "above the hottest") + " given temperature"}
+            continue
+        i = int(pick(T))
+        limit = bound(given)
+        amount = max(0.0, (limit - T[i]) if bad == 1 else (T[i] - limit))
+        out[side] = {"judged": True, "given": limit, "extreme": float(T[i]), "amount": amount,
+                     "share": amount / span if span > 0 else 0.0, "region": region_of(i),
+                     "warned": bool(span > 0 and amount > OUTSIDE * span),
+                     "at": [float(c) for c in xyz[i]]}
+    return out
