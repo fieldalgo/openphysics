@@ -62,12 +62,13 @@ from .core.checks import finite_scalar, positive_real
 from .mesh3d import OUTWARD_FACES, Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CrackFrontResult", "CrackClosureWarning", "CrackEndWarning", "LinearCrackElementsWarning",
-           "crack_front_integrals"]
+__all__ = ["CrackFrontResult", "CrackClosureWarning", "CrackCurvatureWarning", "CrackEndWarning",
+           "LinearCrackElementsWarning", "crack_front_integrals"]
 
 _PLANAR = 1e-6          # crack faces and end faces: distance from their plane / element size at the front
 _CONSISTENT = 1e-9      # stress against E, nu times strain, relative to the largest stress
 _OVERLAP = 1e-2         # K_I below -_OVERLAP max|K| on the front is marked as overlapping faces
+_CENTRE = 0.1           # least distance of an integration point from the front's centre of curvature / radius of curvature
 _LAYERS = 1.0           # r_in must reach this many times the size of the elements at the front
 _CURVED = 1.0           # factor of the curvature terms; tests inject 0
 _END_FACES = 1.0        # factor of the end-face integral of the interaction integral; tests inject 0
@@ -78,6 +79,11 @@ _PROJECT = True         # project q onto the end faces; tests inject False
 
 class CrackClosureWarning(UserWarning):
     """K_I is negative on part of the front: the linear solution lets the crack faces overlap there."""
+
+
+class CrackCurvatureWarning(UserWarning):
+    """The elements of a tube reach the front's centre of curvature, where the auxiliary fields are singular: J is right, but
+    K_II and K_III can be far off there."""
 
 
 class CrackEndWarning(UserWarning):
@@ -427,6 +433,12 @@ def _local_frames(x, kappa):
     return x1, turn
 
 
+def _nearest_to_centre(field, tets, rule, origin, frame, kappa):
+    """The least distance of an integration point of ``tets`` from the centre of the front's circle, over its radius."""
+    x = np.einsum("qa,tai->tqi", rule[0], field.nodes[field.linear.tets[tets]] - origin).reshape(-1, 3) @ frame.T
+    return float(np.hypot(1 + kappa * x[:, 0], kappa * x[:, 2]).min(initial=np.inf))
+
+
 def _interaction(field, tets, q, dq, rule, origin, frame, kappa, nu):
     """The volume part of the interaction integrals with unit K_I, K_II, K_III (q at the tetrahedra's vertices)."""
     if not len(tets):
@@ -663,7 +675,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     total = sum(len(f.nodes) for f in fronts)
     values, averages = np.empty((len(radii), total, 4)), np.empty((len(radii), total, 4))
     sizes, ends, symmetric = np.empty(total), np.zeros(total, dtype=bool), np.zeros(total, dtype=bool)
-    uneven, loaded = np.zeros((2, len(radii), total), dtype=bool)
+    uneven, loaded, curled = np.zeros((3, len(radii), total), dtype=bool)
     start = 0
     for number, (front, (distance, segment, along)) in enumerate(zip(fronts, near)):
         count = len(front.nodes)
@@ -742,11 +754,16 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                 close = touching[tets].any(axis=1)
                 area[k] = swept
                 values[row, start + k, 0] = _domain_j(field, tets, q_tet, dq) / swept
+                end = 0 if k == 0 else 1 if k == count - 1 else None
+                mirror = None if front.closed or end is None else mirrors[end]
+                if front.closed or end is None or mirror is not None:         # other ends have no K
+                    left = min(_nearest_to_centre(field, tets[pick], rule, front.points[k], frame, front.curvature[k])
+                               for pick, rule in ((~close, _FAR_RULE), (close, _NEAR_RULE)))
+                    if left < _CENTRE:
+                        curled[row, start + k] = True
                 interaction = sum(_interaction(field, tets[pick], q_tet[pick], dq[pick], rule, front.points[k], frame,
                                                front.curvature[k], nu)
                                   for pick, rule in ((~close, _FAR_RULE), (close, _NEAR_RULE)))
-                end = 0 if k == 0 else 1 if k == count - 1 else None
-                mirror = None if front.closed or end is None else mirrors[end]
                 for plane, faces, owners in end_faces if mirror is None else ():
                     pick = np.any(q[faces] != 0, axis=(1, 2))
                     if pick.any():
@@ -772,6 +789,12 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     if overlap.any():
         warnings.warn(f"K_I < 0 at {int(overlap.any(axis=0).sum())} of {total} front vertices: the crack faces overlap "
                       "there, because contact between them is not modelled", CrackClosureWarning, stacklevel=2)
+    if curled.any():
+        pairs = ", ".join(f"({r_in:g}, {r_out:g})" for r_in, r_out in np.asarray(radii)[curled.any(axis=1)])
+        warnings.warn(f"K_II and K_III may be far off at {int(curled.any(axis=0).sum())} of {total} front vertices for "
+                      f"integration_annulus_radii {pairs}: the elements that r_out cuts reach the front's centre of curvature, where "
+                      "the auxiliary fields are singular. Take a smaller r_out, or smaller elements", CrackCurvatureWarning,
+                      stacklevel=2)
     symmetric &= ~(uneven | loaded).any(axis=0)
     for marked, what in ((uneven, "is held at a displacement that varies over it"), (loaded, "carries a load")):
         if marked.any():
