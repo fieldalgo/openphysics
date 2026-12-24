@@ -259,10 +259,26 @@ def test_engine_refusals_become_document_errors(monkeypatch):
         with pytest.raises(DocumentError, match="wet nodes need about") as caught:
             solved(example())
         assert (caught.value.code, caught.value.path) == ("E-MESH-COUNT", "mesh.element_size")
+        assert "memory_limit" not in str(caught.value) and "lower the highest frequency" in str(caught.value)
     monkeypatch.setattr(engine, "_CAP", 3)
     with pytest.raises(DocumentError, match="did not converge") as caught:
         solved(example())
     assert (caught.value.code, caught.value.path) == ("E-DOMAIN", "physics.response.frequency")
+
+
+def test_a_refused_solve_keeps_what_the_engine_warned_of(monkeypatch):
+    """An undamped rubber block does not converge; its mesh is also too coarse, and the refusal says both."""
+    monkeypatch.setattr(engine, "_CAP", 20)
+    data = rubber()
+    del data["physics"]["response"]["stiffness_proportional_damping_coefficient"]
+    with pytest.raises(DocumentError, match="did not converge.*also: the solid's longest edge.*shear wavelength"):
+        solved(data)
+
+
+def test_a_free_body_near_rest_is_not_called_a_resonance():
+    with pytest.raises(DocumentError, match="nothing holds the body and at 0.05 Hz it moves almost rigidly") as caught:
+        solved(example(frequency="0.05 Hz"))
+    assert "resonance" not in str(caught.value) and caught.value.path == "physics.response.frequency"
 
 
 def test_check_and_cavity_point(shipped):
