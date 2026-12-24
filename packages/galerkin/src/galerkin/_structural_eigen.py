@@ -16,7 +16,7 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 from . import _elasticity3d, _pencil3d
 from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigenvalues
 from .core.dissection import cross_section, nested_dissection
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .core.solve import spd_options
 from .mesh3d import Mesh3D
 
@@ -58,9 +58,9 @@ def solve_block(stiffness, mass, count, points=None, node=None):
     # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
     unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
     stiffness = stiffness / unit
-    values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0.0, which="LM",
-                            v0=np.random.default_rng(0).standard_normal(size),
-                            **arpack_rng("eigsh"))
+    values, vectors = arpack_search(eigsh, stiffness, k=count, M=mass, sigma=0.0, which="LM",
+                                    v0=np.random.default_rng(0).standard_normal(size),
+                                    **arpack_rng("eigsh"))
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
     # The count is blind within rounding of its cut: on a slender body it is taken further below the highest mode, or not at all.
@@ -248,9 +248,9 @@ def resolved_modes(terms, mass, count):
         def solve(x, basis=found, weighted=m @ found):
             y = inverse(np.ravel(x))
             return y - basis @ (weighted.T @ y)
-        _, vectors = eigsh(k, k=min(search, size - 1), M=m, sigma=0.0, which="LM",
-                           OPinv=LinearOperator(k.shape, matvec=solve, dtype=float), v0=solve(rng.standard_normal(size)),
-                           **arpack_rng("eigsh"))
+        _, vectors = arpack_search(eigsh, k, k=min(search, size - 1), M=m, sigma=0.0, which="LM",
+                                   OPinv=LinearOperator(k.shape, matvec=solve, dtype=float), v0=solve(rng.standard_normal(size)),
+                                   **arpack_rng("eigsh"))
         found = np.column_stack([found, vectors])
         found = orthonormal(found)
         values = np.einsum("ij,ij->j", found, k @ found)

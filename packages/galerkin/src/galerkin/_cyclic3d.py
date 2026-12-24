@@ -20,7 +20,7 @@ from scipy.spatial import cKDTree
 from . import _pencil3d
 from ._public import refuse_text
 from .core.checks import positive_integer, real_array
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .coupling.transfer3d import SourceIndex
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -457,8 +457,8 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
             return y - basis @ (weighted @ y)
 
         start = rng.standard_normal(size).astype(k.dtype)
-        _, vectors = eigsh(k, k=min(search, size - 2), M=m, sigma=-shift if zeros else 0.0, which="LM",
-                           OPinv=LinearOperator(k.shape, matvec=apply, dtype=k.dtype), v0=apply(start), **arpack_rng("eigsh"))
+        _, vectors = arpack_search(eigsh, k, k=min(search, size - 2), M=m, sigma=-shift if zeros else 0.0, which="LM",
+                                   OPinv=LinearOperator(k.shape, matvec=apply, dtype=k.dtype), v0=apply(start), **arpack_rng("eigsh"))
         # One Rayleigh-Ritz step: the complex search does not orthogonalize inside a cluster.
         found = _orthonormal(without_null(np.column_stack([found, vectors])), m)
         projected = adjoint(found) @ (k @ found)

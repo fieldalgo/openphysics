@@ -33,6 +33,7 @@ from ._pivot_check import clearly_regular as _clearly_regular
 from .core.backend import is_live
 from .core.checks import positive_integer, readonly_copy, real_array
 from .core.dissection import cross_section, dissected_factor, nested_dissection
+from .core.eigen import arpack_search
 from .core.materials import is_per_region
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
@@ -933,8 +934,8 @@ def solve_piezoelectric_modes_3d(mesh, *, elasticity_tensor, piezoelectric_stres
         opinv = LinearOperator((free, free), dtype=float,
                                matvec=lambda b: s_lu.solve(np.concatenate([np.ravel(b), np.zeros(rest)]))[:free])
         kop = LinearOperator((free, free), dtype=float, matvec=lambda x: K @ x + G @ m_lu.solve(G.T @ np.ravel(x)))
-        values, vectors = eigsh(kop, k=count, M=mass, sigma=sigma, which="LM", OPinv=opinv,
-                                v0=np.ones(free), tol=0.0)
+        values, vectors = arpack_search(eigsh, kop, k=count, M=mass, sigma=sigma, which="LM", OPinv=opinv,
+                                        v0=np.ones(free), tol=0.0)
         order = np.argsort(values)
         values, vectors = values[order], vectors[:, order]
 

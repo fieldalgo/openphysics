@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_eigen_search_stalls.py": 6.0
+  }
+ }
+}
