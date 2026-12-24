@@ -54,7 +54,7 @@ roof.summary()["strain_energy"]
 |---|---|---|
 | `youngs_modulus`, `poisson_ratio`, `thickness` | 둘 다 | 등방 단면, 물리 항목에(`layers` 없이) |
 | `layers` | 둘 다 | `[{"material": m, "thickness": t, "rotation": θ}]`, 아래에서 위로; θ(없으면 0)는 x(판) 또는 투영한 `material_axis`(쉘)에서 잼 |
-| `shear_correction_factor` | 둘 다 | k, 없으면 5/6 |
+| `shear_correction_factor` | 둘 다 | k, 없으면 5/6. 두께 방향으로 한 재료일 때 맞는 값이며, 샌드위치판에는 [제 값](mechanics_laminate.md#무른-심-층의-전단-강성)이 필요함 |
 | `gauge_pressure` | 둘 다 | Pa, 균일. 판: 윗면에, 하중 −p(z 방향). 쉘: 면 법선이 향하지 않는 쪽에, 하중 −p n |
 | `point_forces` | 둘 다 | `[{"position": [x, y], "force": Fz}]`(판, z 방향 N) 또는 `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]`(쉘); 위치는 메시 꼭짓점이어야 함 |
 | `temperature_change`, `temperature_gradient` | 둘 다, 층만 | 중립면의 K와 두께 방향 K/m, 균일. 모든 층 재료에 `linear_expansion_coefficient`가 있어야 합니다(팽창하지 않는 층은 0) |

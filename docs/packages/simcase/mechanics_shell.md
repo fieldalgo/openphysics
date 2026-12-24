@@ -59,7 +59,7 @@ roof.summary()["strain_energy"]
 |---|---|---|
 | `youngs_modulus`, `poisson_ratio`, `thickness` | both | an isotropic section, on the physics entry (no `layers`) |
 | `layers` | both | `[{"material": m, "thickness": t, "rotation": θ}]`, plies bottom to top; θ (absent 0) from x (plates) or from the projected `material_axis` (shells) |
-| `shear_correction_factor` | both | k, absent 5/6 |
+| `shear_correction_factor` | both | k, absent 5/6, which is right for one material through the thickness; a sandwich needs [its own](mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers) |
 | `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
 | `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |
