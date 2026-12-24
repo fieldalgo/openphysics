@@ -33,7 +33,7 @@ import math
 import numpy as np
 
 import simcase
-from simcase import Document, velocity_profile
+from simcase import Document, prescribed_velocity_vectors
 
 from .physics2d_runs import b64
 
@@ -72,7 +72,7 @@ def check_extra(document) -> dict:
     component = next(iter(document.si["geometry"]["components"].values()))
     background = (component.get("background") or {}).get("material")
     material = (document.si.get("materials") or {}).get(background) or {}
-    speeds = [math.hypot(*u) for v in (p.get("prescribed_velocity") or {}).values() for u in velocity_profile.vectors(v)]
+    speeds = [math.hypot(*u) for v in (p.get("prescribed_velocity") or {}).values() for u in prescribed_velocity_vectors(v)]
     d = component["domain"]
     extent = min(float(d["xmax"]) - float(d["xmin"]), float(d["ymax"]) - float(d["ymin"]))   # SI: metres
     area = (float(d["xmax"]) - float(d["xmin"])) * (float(d["ymax"]) - float(d["ymin"]))
