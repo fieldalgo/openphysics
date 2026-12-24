@@ -134,3 +134,19 @@ def test_a_failed_factorization_of_the_step_estimate_is_a_convergence_error(monk
                                                                         forward_rate_constant=1.0)],
                                        prescribed_concentration={"x0": {"A": 1.0}},
                                        initial_concentration={"A": 0.5}, time=[0.0, 0.1], time_stepping="fixed")
+
+
+# ---- review, 2026-12-23: a solve whose memory estimate is above the limit is refused before assembly --------------
+
+def test_a_solve_above_the_memory_estimate_limit_is_refused(monkeypatch):
+    """S7c ran out of memory at 13.3 GB. The estimate (about 3.0 kB per tetrahedron for one species) is checked
+    against MAX_ESTIMATED_MEMORY (8 GB) before any assembly; here with the limit lowered so that the case stays small."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 4, 4, 4)                              # 384 tetrahedra: about 1.2 MB
+    kwargs = dict(species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)], reactions=[first_order(k=1.0)],
+                  prescribed_concentration={"x0": {"A": 1.0}})
+    st3.solve_species_transport_3d(mesh, **kwargs)
+    assert st3.estimated_memory(6 * 99 ** 3, 1) > st3.MAX_ESTIMATED_MEMORY > st3.estimated_memory(6 * 49 ** 3, 1)
+    monkeypatch.setattr(st3, "MAX_ESTIMATED_MEMORY", 1e6)
+    with pytest.raises(ValueError, match="would need about 0.0 GB \\(384 tetrahedra, 1 species\\), above "
+                                         "MAX_ESTIMATED_MEMORY"):
+        st3.solve_species_transport_3d(mesh, **kwargs)
