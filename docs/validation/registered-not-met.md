@@ -4448,6 +4448,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
+- **Item** ([A shelf: the supports decide the answer](../packages/simcase/mechanics_shell.md#a-shelf-the-supports-decide-the-answer)): - **How far off a thick plate is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered, not met: of 200 random plates below the limit, on four supported sides under a sine load, one was 16 % off exact 3D elasticity (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. From a thickness equal to the span on, all of 200 were 18 % or more off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Plates: estimated in every run](../packages/simcase/mechanics_shell.md#plates-estimated-in-every-run)): - **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule missed 1 of 66 plates with mixed supports, warned about 2 of 22 good ones and advised too little for 2 of 85. The rule was changed after seeing this, and once more after new plates (1 of 55 missed, 3 of 72 counts short); the numbers above are the last rule's on further new plates, where the advised count still fell short once. 29 plates whose reference had not settled were left out.
   - **Cause:** not documented
   - **Next action:** "A thicker plate with free edges deserves a second look with a finer mesh."
