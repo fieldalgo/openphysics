@@ -20,6 +20,15 @@ QUANTITY = re.compile(r"\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s+(\S.*)"
 REASON = {"W-MAGNITUDE": "checked"}
 
 
+
+def _number(text):
+    """The number as JSON writes it; "+1" and "5." are quantities to the reader and no numbers to JSON."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return float(text)
+
+
 def _places(node, path=()):
     yield path, node
     items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
@@ -69,7 +78,7 @@ def tagged(plain: dict) -> tuple[dict, list]:
         found = [QUANTITY.fullmatch(v) if isinstance(v, str) else None for v in value] if isinstance(value, list) else []
         if not found or None in found or len({m[2] for m in found}) != 1:
             return None
-        return {"unit": found[0][2], "values": [json.loads(m[1]) for m in found]}
+        return {"unit": found[0][2], "values": [_number(m[1]) for m in found]}
     return _rewritten(plain, write)
 
 
