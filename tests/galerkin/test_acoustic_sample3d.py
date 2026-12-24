@@ -1,7 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """galerkin.acoustics3d.solve_acoustic_sample_3d: a finite sample in or on a hard floor under plane waves, against the modes of the flush sample
-(galerkin.layered_acoustics, and values of a separate code), power balances and finer meshes. The thresholds were fixed before the code (B1 to B9)."""
+(galerkin.layered_acoustics, and values of a separate code), power balances and finer meshes. The thresholds were fixed before the code (B1 to B9).
+
+An AcousticSampleWarning is an error here except where it is asked for: the meshes that the numbers rest on give none (B15)."""
 from pathlib import Path
 import re
 import sys
@@ -9,19 +11,22 @@ import warnings
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
+from scipy.special import eval_legendre, spherical_jn, spherical_yn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_support"))
 import layered_acoustics_reference as R  # noqa: E402
 
 from galerkin import acoustics3d  # noqa: E402
 from galerkin._thermal3d_p2 import basis, basis_gradients  # noqa: E402
-from galerkin.acoustics3d import PMLBox, hemisphere_directions, solve_acoustic_pressure_3d, solve_acoustic_sample_3d  # noqa: E402
+from galerkin.acoustics3d import AcousticSampleWarning, PMLBox, hemisphere_directions, solve_acoustic_pressure_3d, solve_acoustic_sample_3d  # noqa: E402
 from galerkin.layered_acoustics import AcousticLayer, AcousticSheet, AcousticStack  # noqa: E402
 from galerkin.core.tets import tet_gradients  # noqa: E402
 from galerkin.mesh3d import Mesh3D, box_mesh, face_owners  # noqa: E402
-from galerkin.porous_acoustics import JohnsonChampouxAllard, MovingFrame, PorousMaterialWarning  # noqa: E402
+from galerkin.porous_acoustics import DelanyBazleyMiki, JohnsonChampouxAllard, MovingFrame, PorousMaterialWarning  # noqa: E402
 from galerkin.quadratic_mesh3d import QuadraticMesh3D  # noqa: E402
 
+pytestmark = pytest.mark.filterwarnings("error::galerkin.acoustics3d.AcousticSampleWarning")
 AIR = dict(mass_density=R.RHO, speed_of_sound=R.C)
 
 
@@ -190,13 +195,12 @@ def test_b11_a_direction_and_its_opposite():
 
 def test_b13_enough_directions():
     """Six angles from the normal and four in a quarter turn, against twice as many: the square of 0.6 m at 500 Hz."""
-    value = []
-    for polar, azimuth in ((6, 4), (12, 8)):
-        d, w = hemisphere_directions(floor_normal=(0.0, 0.0, 1.0), polar_count=polar, azimuth_count=azimuth, quarter=True)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", PorousMaterialWarning)
-            value.append(w @ solve(*grid(500.0, 0.1, 0.6, 0.6), 500.0, d).equivalent_absorption_area)
-    assert value[0] == pytest.approx(value[1], rel=3e-3)
+    (few, one), (many, two) = (hemisphere_directions(floor_normal=(0.0, 0.0, 1.0), polar_count=polar, azimuth_count=azimuth, quarter=True)
+                               for polar, azimuth in ((6, 4), (12, 8)))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PorousMaterialWarning)
+        area = solve(*grid(500.0, 0.1, 0.6, 0.6), 500.0, np.concatenate([few, many])).equivalent_absorption_area
+    assert one @ area[:len(one)] == pytest.approx(two @ area[len(one):], rel=3e-3)
 
 
 def test_the_directions_of_a_diffuse_field():
@@ -260,15 +264,16 @@ def test_b4_the_powers_through_the_far_side():
         total = 0.0
         for axis, at, sign in ((0, low[0], -1), (0, high[0], 1), (2, high[2], 1)):
             on = np.abs(corner[:, :, axis] - at) < 1e-9
-            for t in np.flatnonzero((on.sum(axis=1) == 3) & (corner[:, :, 2].min(axis=1) > -1e-9)
-                                    & np.all((corner >= low - 1e-9) & (corner <= high + 1e-9), axis=(1, 2))):
-                local = np.flatnonzero(on[t])
+            cells = np.flatnonzero((on.sum(axis=1) == 3) & (corner[:, :, 2].min(axis=1) > -1e-9)
+                                   & np.all((corner >= low - 1e-9) & (corner <= high + 1e-9), axis=(1, 2)))
+            for apart in range(4):                                          # the corner that is off the face
+                t, local = cells[~on[cells, apart]], np.delete(np.arange(4), apart)
                 bary = np.zeros((len(lam), 4))
                 bary[:, local] = lam
-                p, mine = basis(bary) @ field[mesh.tets[t]], field[mesh.tets[t]]
-                slope = np.einsum("qid,i->qd", basis_gradients(gradients[t][None], bary)[0], mine)[:, axis] * sign
-                area = np.linalg.norm(np.cross(corner[t, local[1]] - corner[t, local[0]], corner[t, local[2]] - corner[t, local[0]])) / 2
-                total += area * w @ (p.conj() * slope).imag / (4 * np.pi * f * R.RHO)
+                mine = field[mesh.tets[t]]
+                slope = np.einsum("tqi,ti->tq", basis_gradients(gradients[t], bary)[..., axis], mine) * sign
+                area = np.linalg.norm(np.cross(corner[t, local[1]] - corner[t, local[0]], corner[t, local[2]] - corner[t, local[0]]), axis=1) / 2
+                total += area @ ((mine @ basis(bary).T).conj() * slope).imag @ w / (4 * np.pi * f * R.RHO)
         return total * 2 * R.RHO * R.C
     sent, brought = through(r.acoustic_pressure[0] - both), -through(r.acoustic_pressure[0])
     assert sent == pytest.approx(r.equivalent_scattering_area[0], rel=1e-3) and brought == pytest.approx(r.equivalent_absorption_area[0], rel=1e-3)
@@ -309,6 +314,137 @@ def test_b7_a_slab_of_foam_on_the_floor():
     f, d = 500.0, waves((0, 0), (45, 0), (75, 0))
     coarse, fine = (solve(*grid(f, h, 0.3, flush=False, cover=0.05, side=0.05, air=0.1, layer=0.25), f, d).equivalent_absorption_area / h for h in (0.05 / 2, 0.05 / 4))
     np.testing.assert_allclose(coarse, fine, rtol=1e-2)
+
+
+# -- B14 to B16: a half sphere on the floor, and what warns ----------------------------------------------------------------
+
+def half_ball(f, radius, count, gas, layer, cells, rate=None, order=2):
+    """``(mesh, PMLBox, radius of a half sphere of the mesh's volume)``: the half y > 0 of a half sphere on the floor, ``count`` elements in its
+    radius, the gas elements' ends at the distances ``gas`` from it, an absorbing layer of so many ``cells``. Cube shells, drawn onto spheres at
+    the sample and back to cubes at the layer; "around" lies one element off the sample."""
+    gas = np.asarray(gas, dtype=float)
+    half = np.concatenate([np.linspace(0, radius, count + 1), radius + gas, radius + gas[-1] + np.linspace(0, layer, cells + 1)[1:]])
+    line, n = np.concatenate([-half[:0:-1], half]), len(half) - 1
+    box = box_mesh(1.0, 1.0, 1.0, 2 * n, n, n)
+    i, j, k = np.rint(box.nodes * [2 * n, n, n]).astype(int).T
+    x = np.column_stack([line[i], half[j], half[k]])
+    shell, away = np.abs(x).max(axis=1), np.linalg.norm(x, axis=1)
+    part = np.clip((shell - radius) / gas[-1], 0, 1)
+    x *= (np.divide(shell, away, out=np.ones(len(x)), where=away > 0) * (1 - part) + part)[:, None]
+    outer = shell[box.tets].max(axis=1)
+    held, around = outer < radius + 1e-9, outer < radius + gas[0] + 1e-9
+    every, both = box.faces()
+    inner = every[both == 2]
+    one, two = (face_owners(box.tets, len(x), inner)[0] // 4).T
+    mesh = Mesh3D(x, box.tets.copy(), regions=held.astype(int), region_names=["gas", "foam"], interior_faces={"around": inner[around[one] != around[two]]})
+    e = x[mesh.tets[held]]
+    volume = np.abs(np.einsum("td,td->t", np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), e[:, 3] - e[:, 0])).sum() / 6
+    far, sides = radius + gas[-1], ("x0", "x1", "y1", "z1")
+    pml = PMLBox(lower_corner_position=(-far, 0.0, 0.0), upper_corner_position=(far, far, far), pml_thickness=dict.fromkeys(sides, layer),
+                 pml_absorption_rate=dict.fromkeys(sides, rate or 20 * R.C / layer))
+    return (mesh if order == 1 else QuadraticMesh3D(mesh)), pml, (3 * volume / np.pi) ** (1 / 3)
+
+
+def half_sphere(f, radius, material, angles, terms=25):
+    """Absorption and scattering area of half a half sphere on the floor, exact: with its image it is a fluid sphere under the wave and the wave's image."""
+    density, bulk = material.effective_fluid(frequency=f, **AIR)
+    omega, k, n = 2 * np.pi * f, 2 * np.pi * f / R.C, np.arange(terms)
+    q = omega * np.sqrt(density / bulk)
+    own = q / density * spherical_jn(n, q * radius, True) / spherical_jn(n, q * radius)
+    wave, slope = (spherical_jn(n, k * radius, d) + 1j * spherical_yn(n, k * radius, d) for d in (False, True))
+    a = -(k / R.RHO * slope.real - own * wave.real) / (k / R.RHO * slope - own * wave)
+    both = 1 + np.array([eval_legendre(n, -np.cos(2 * t)) for t in np.radians(angles)])
+    size = np.pi / k ** 2 * (2 * n + 1) / 2
+    return both @ (size * (1 - np.abs(1 + 2 * a) ** 2)), both @ (size * 4 * np.abs(a) ** 2)
+
+
+THIN = DelanyBazleyMiki(airflow_resistivity=5000.0)
+
+
+@pytest.mark.parametrize("f, radius, material, angles, mesh, limits", [
+    (500.0, 0.2, FOAM, (0, 45, 80), (4, (0.05, 0.1), 0.15, 2), (1.5e-2, 1.5e-2)),
+    (700.0, 0.15, FOAM, (20, 65), (6, (0.04, 0.08), 0.15, 3), (1.5e-2, 1.5e-2)),
+    (100.0, 0.04, THIN, (20, 65), (3, (0.024, 0.072, 0.168, 0.36), 0.4, 3), (3e-2, 1e-1))], ids=["b14", "b14 held out", "b16 held out"])
+def test_b14_b16_a_half_sphere_on_the_floor(f, radius, material, angles, mesh, limits):
+    """The reviewer's reference. The two held-out cases were fixed before anybody ran them, their meshes chosen by the warnings alone."""
+    mesh, pml, mean = half_ball(f, radius, *mesh)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PorousMaterialWarning)
+        r = solve(mesh, pml, f, waves(*((a, 0) for a in angles)), material)
+    for area, known, limit in zip((r.equivalent_absorption_area, r.equivalent_scattering_area), half_sphere(f, mean, material, angles), limits):
+        np.testing.assert_allclose(area, known, rtol=limit)
+
+
+W1000 = R.C / 1000.0
+
+
+@pytest.fixture
+def mesh_only(monkeypatch):
+    """Nothing is assembled or solved: the signs that the mesh gives need neither."""
+    def nothing(linear, quad, *_rest):
+        size = (linear if quad is None else quad).num_nodes
+        return sp.csr_matrix((size, size)), sp.csr_matrix((size, size))
+    for name in ("_fluid_matrices", "_pml_matrices"):
+        monkeypatch.setattr(acoustics3d, name, nothing)
+    monkeypatch.setattr(acoustics3d, "_solve_many", lambda matrix, points, rhs: np.zeros_like(rhs))
+
+
+@pytest.mark.parametrize("f, radius, material, mesh, more, words", [
+    (1000.0, 0.05, THIN, (4, (W1000 / 2, W1000), W1000, 2), {}, "longest edge in the gas is .* 1.1 wavelengths"),
+    (1000.0, 0.05, THIN, (4, (W1000 / 3, W1000 * 2 / 3), W1000 * 2 / 3, 2), {}, "longest edge in the gas"),
+    (1000.0, 0.05, THIN, (4, (W1000 / 4, W1000 / 2), W1000 / 2, 2), {}, "longest edge in the gas"),
+    (2000.0, 0.05, THIN, (4, (0.15, 0.3), 0.3, 2), {}, "longest edge in the gas"),
+    (250.0, 0.2, FOAM, (6, (0.1, 0.2), 0.05, 1), {}, "PML at x0, x1, y1, z1 has a cell of 1/1 of its thickness"),
+    (250.0, 0.2, FOAM, (6, (0.1, 0.2), 0.5, 5), {"rate": 200.0}, r"PML at x0, x1, y1, z1 returns .* = 0.82 of a wave"),
+    (250.0, 0.2, FOAM, (6, (0.1, 0.2), 0.5, 5), {"rate": 1e6}, "too strong for its cells"),
+    (60.0, 0.05, THIN, (4, (0.15, 0.6), 0.6, 4), {}, "edges of up to 0.215 m for a sample of 0.1 m"),
+    (60.0, 0.05, THIN, (4, (0.067, 0.6), 0.6, 4), {}, "gas elements at the sample"),
+    (60.0, 0.05, THIN, (4, (0.03, 0.09, 0.3), 0.6, 4), {}, "begins 0.3 m from the sample, 0.052 wavelengths"),
+    (500.0, 0.2, FOAM, (5, (0.06, 0.12), 0.01, 3), {}, "less than 0.02 was never tried"),
+    (500.0, 0.1, FOAM, (5, (0.03, 0.06, 0.09), 0.1, 4), {"order": 1}, "longest edge in the gas"),
+    (500.0, 0.1, FOAM, (4, (0.02, 0.04, 0.06, 0.08), 0.06, 2), {"order": 1}, "no cell may be longer across it than 1/3"),
+    (500.0, 0.1, FOAM, (4, (0.02, 0.04, 0.06, 0.08), 0.06, 3), {"order": 1, "rate": 25 * R.C / 0.06}, "too strong for its cells")])
+def test_b15_an_unfit_mesh_warns(f, radius, material, mesh, more, words, mesh_only):
+    """The reviewer's meshes with an absorption off by more than 3 % or a scattering by more than 10 %, each caught for its own reason; and the
+    limits for linear elements and for thin layers."""
+    mesh, pml, _mean = half_ball(f, radius, *mesh, **more)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PorousMaterialWarning)
+        with pytest.warns(AcousticSampleWarning, match=words):
+            solve(mesh, pml, f, waves((0, 0)), material)
+
+
+def test_b15_a_negative_area_warns():
+    f, wave = 500.0, R.C / 500.0
+    mesh, pml, _mean = half_ball(f, 0.1, 3, (0.1,), 0.24 * wave, 1, rate=100 * 3 * R.C / (2 * 0.24 * wave))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PorousMaterialWarning)
+        with pytest.warns(AcousticSampleWarning, match="equivalent_scattering_area is negative") as caught:
+            r = solve(mesh, pml, f, waves((45, 0)))
+    assert r.equivalent_scattering_area[0] < 0 and Path(caught[-1].filename) == Path(__file__) and len([w for w in caught if w.category is AcousticSampleWarning]) == 1
+
+
+def test_b15_a_rigid_body_is_a_sample_too(mesh_only):
+    """A groove without absorber: its walls send waves off, so the layer has to keep away from it; over a bare floor there is nothing to keep away from."""
+    f = 200.0
+    with pytest.warns(AcousticSampleWarning, match="begins 0.1 m from the sample, 0.058 wavelengths"):
+        solve(*grid(f, 0.05, 0.3, air=0.1), f, waves((0, 0)), material=None)
+    solve(*grid(f, 0.05, 0.3, flush=False, cover=0.05, side=0.05, air=0.1), f, waves((0, 0)), material=None)
+
+
+def test_b15_the_gas_limits_are_not_for_the_absorber(mesh_only):
+    """Elements of 0.25 m, 0.36 wavelengths, down a pit full of absorber: that is for PorousMaterialWarning alone to say."""
+    f, out = 500.0, np.array([0.05, 0.1, 0.15, 0.2, 0.25, 0.3])
+    x, z = np.concatenate([-out[::-1], np.linspace(0, 0.3, 7), 0.3 + out]), np.concatenate([[-0.5, -0.25, 0.0], out])
+
+    def pit(c):
+        return (c[:, 2] < 0) & (c[:, 0] > 0) & (c[:, 0] < 0.3)
+    mesh = assemble(x, np.array([0.0, 0.025]), z, pit, pit, lambda c: np.ones(len(c), dtype=int), ("gas", "foam"))
+    sides = ("x0", "x1", "z1")
+    pml = PMLBox(lower_corner_position=(-0.15, 0.0, -0.5), upper_corner_position=(0.45, 0.025, 0.15), pml_thickness=dict.fromkeys(sides, 0.15),
+                 pml_absorption_rate=dict.fromkeys(sides, 20 * R.C / 0.15))
+    with pytest.warns(PorousMaterialWarning, match="the longest edge in porous region 'foam'"):
+        solve(QuadraticMesh3D(mesh), pml, f, waves((0, 0)), THIN)
 
 
 # -- layers in the sample, refusals ----------------------------------------------------------------------------------------
@@ -361,10 +497,12 @@ def test_b8_the_other_solver_still_refuses_both():
         solve_acoustic_pressure_3d(mesh, frequency=500.0, **AIR, pml=pml, porous_regions={"foam": FOAM})
 
 
-@pytest.mark.parametrize("page", ["docs/packages/galerkin/acoustic_sample3d.md", "docs/locales/ko/pages/packages/galerkin/acoustic_sample3d.md"])
-def test_the_documented_example_runs(page, capsys):
-    text = (Path(__file__).resolve().parents[2] / page).read_text(encoding="utf-8")
+def test_the_documented_example_runs(capsys):
+    """The code of both pages is the same."""
+    root, page = Path(__file__).resolve().parents[2] / "docs", "packages/galerkin/acoustic_sample3d.md"
+    code, korean = (re.search(r"```python\n(.*?)```", (at / page).read_text(encoding="utf-8"), re.S).group(1) for at in (root, root / "locales/ko/pages"))
+    assert code == korean
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        exec(re.search(r"```python\n(.*?)```", text, re.S).group(1), {})
+        exec(code, {})
     assert re.findall(r"\d\.\d{2}$", capsys.readouterr().out, re.M) == ["0.87"]
