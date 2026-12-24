@@ -193,6 +193,10 @@ The kinds that raise it on linear tetrahedra: `transient_thermoelastic3d`, `buck
 element size squared exceeds the thickness times the reach. The rule of both is
 [`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md), with measurements up to 1000 thicknesses.
 
+On linear tetrahedra `buckling3d`, `harmonic3d`, `transient3d`, `response_spectrum3d` and `random_vibration3d` also judge
+the [stress of their solution](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff). When both find
+the mesh too coarse there is one warning, at `mesh.element_size`, with the size to use and the error the solution shows.
+
 The check does not see the load. It also warns for a bar in pure tension or compression, where `accept` acknowledges it;
 `simcase run --strict` exits 3 when it is not acknowledged. It reads the outer box of each separate body, so it
 misses a thin part of a thick body, a tube, a shell, an L-shape and a body that is thin along another direction. A

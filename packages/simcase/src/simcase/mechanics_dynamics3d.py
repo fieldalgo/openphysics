@@ -1046,13 +1046,12 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
     solve_mesh = mesh if quadratic is None else quadratic
-    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
-                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     kwargs = spectrum_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+        with mesh3d_locking.with_solution(doc, mesh if quadratic is None else quadratic, fixed, f"{path}.element_order",
+                                          "use element_order 2" if quadratic is None else m3.THIN_PLATE):
             response = solve_response_spectrum_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "response spectrum solve")
@@ -1080,15 +1079,14 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
-    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
-                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     solve_mesh = mesh if quadratic is None else quadratic
     points = _response_points.nodes(doc, solve_mesh)
     kwargs = random_inputs(doc, mesh, fixed, points)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+        with mesh3d_locking.with_solution(doc, mesh if quadratic is None else quadratic, fixed, f"{path}.element_order",
+                                          "use element_order 2" if quadratic is None else m3.THIN_PLATE):
             response = solve_random_vibration_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "random vibration solve")
