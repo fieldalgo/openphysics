@@ -262,7 +262,7 @@ class AirDensity:
     """The BIPM 1981/91 density (kg/m^3) of ``model``'s air against temperature in kelvin, at the model's pressure,
     humidity and CO2.
 
-    A temperature outside ``range_k``, the stated -40 to +100 C, raises ``OutOfRange``, as the refractive index does, and
+    A temperature outside ``range_k``, the -40 to +100 C Ciddor states for his procedure, raises ``OutOfRange``, as the refractive index does, and
     so does one at which the model's water vapour pressure is above saturation. A model built with ``strict=False``
     extrapolates and has the range (0, inf); a density that is not positive is refused there too, because the equation has
     then left the gas it describes. A NaN raises ``ValueError``.
@@ -280,9 +280,11 @@ class AirDensity:
             raise ValueError("air density: temperature is NaN")
         lo, hi = self.range_k
         if np.any(T < lo) or np.any(T > hi):
-            outside = T[(T < lo) | (T > hi)]
-            raise OutOfRange(f"air density: temperature {float(outside.flat[0]):g} K outside [{lo:g}, {hi:g}] K, the stated "
-                             "validity of the equation (-40 to +100 degC)")
+            bad = float(T[(T < lo) | (T > hi)].flat[0])
+            if not self.model.strict:
+                raise ValueError(f"air density: temperature {bad:g} K is below absolute zero")
+            raise OutOfRange(f"air density: temperature {bad:g} K outside [{lo:g}, {hi:g}] K, the range Ciddor (1996) states "
+                             "(-40 to +100 degC)")
         t, m = T - 273.15, self.model
         # the range is judged in kelvin above: -40 and 100 C are not exact differences in floating point
         _check_conditions(np.clip(t, *VALID_TEMPERATURE_C) if m.strict else t, m.pressure_pa, m.humidity, m.co2_ppm,
