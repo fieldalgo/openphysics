@@ -535,9 +535,11 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   proposed as 0.05 × the mesh size until edited and stored as the size applied, in mm (an empty size skips that
   kind). The preview lists each group found (hole, fillet or chamfer, its size and faces) with a **Keep** box;
   keeping one previews again with its faces in `keep`. A group whose faces have no reference cannot be kept. When the
-  kernel cannot remove some groups, the preview is refused with their list and a button *Keep the n groups that
-  cannot be removed, and preview again*, which adds their faces to `keep`; a group without face references is
-  named as one that cannot be kept (use a smaller size). A refusal whose search stopped at its time limit says so,
+  kernel cannot remove some groups and each of them has face references, Studio previews again at once with their
+  faces added to `keep`, and lists them under the preview (*The CAD kernel cannot remove n groups, so this preview
+  keeps them*), so **Apply** records the clean-up in one step. When a group has no face references (it cannot be
+  kept; use a smaller size), or the search stopped at its time limit, the preview is refused with the list and the
+  button *Keep the n groups that cannot be removed, and preview again*, which adds the keepable groups' faces to `keep`. A refusal whose search stopped at its time limit says so,
   and it is never kept: the next preview replays again.
 - **Find holes, fillets and chamfers** (the defeature survey, section 5.2 "The sizes a body has"): before any size is
   applied, this button asks the server to replay the model with `defeature_survey` set to the chosen body. That replay
@@ -590,7 +592,7 @@ form does ("void 1 of body3").
 Studio reads each feature's reply from its body's entry, as the contract gives it (`repairs`, `defeatures`,
 `voids`). The browser suite checks these screens against a CAD worker that builds the four commands: a plate's
 holes, fillets and chamfer listed as groups with **Keep** and a confirmation before **Apply**; a hole the kernel
-cannot remove, named in the refusal and kept by the button below it, after which the rest is removed; a box
+cannot remove, kept in the same preview and named under it, after which the rest is removed; a box
 enclosure 5 mm around a 10 mm cube (7000 mm³); the cavity of the one void of a hollow box (1000 mm³, "of 1"); a box
 whose top is inset or lifted closed exactly, which the tree and the preview say, also when imported through the
 dialog's offer; and a lid both inset and lifted, sewn with its tolerance excused, whose tolerance line the tree shows. A worker that reads

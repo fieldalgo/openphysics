@@ -445,6 +445,31 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
 }
 
 /**
+ * The keep list that lets a refused defeature preview through in one step (version 16 section 5.2), {keep, rows} or
+ * null: when the kernel refused it for groups it cannot remove (`kernel` with `failed`), its search was complete and
+ * every such group has a face reference to keep it by, the defeature's keep list with those groups added. Otherwise
+ * null, and the refusal is shown with its button as before.
+ */
+export function oneStepKeep(preview){
+ const r=preview?.refusal,cmd=changedPrep(preview?.base,preview?.doc);
+ if(!r||r.code!=='CAD_DEFEATURE'||r.params?.reason!=='kernel'||cmd?.op!=='defeature')return null;
+ const f=failedGroups(r.params);
+ if(!f.rows.length||f.unkeepable||!f.complete)return null;
+ return {keep:[...new Set([...(cmd.keep??[]),...f.refs])],rows:f.rows};
+}
+/** Under a defeature preview made in one step: the groups the kernel could not remove, kept, as a node, or null. */
+export function keptGroupsNote(preview,word){
+ const rows=preview?.kept;
+ if(!Array.isArray(rows)||!rows.length||!preview.reply)return null;
+ const n=rows.length,node=el('div',{id:'cad-prep-kept-failed'});
+ node.append(el('p',{},word(`The CAD kernel cannot remove ${n} group${n===1?'':'s'}, so this preview keeps ${n===1?'it':'them'}; Apply records the clean-up with ${n===1?'it':'them'} kept.`,
+  `CAD 커널이 지울 수 없는 묶음 ${n}개를 이 미리보기는 남깁니다. 적용하면 그 묶음을 남긴 채 정리를 기록합니다.`)));
+ const list=el('ul',{'aria-label':word('Groups kept because they cannot be removed','지울 수 없어 남긴 묶음')});
+ for(const g of rows)list.append(el('li',{dataset:{group:String(g.group)}},word(g.words.en,g.words.ko)));
+ node.append(list);
+ return node;
+}
+/**
  * Beside a defeature preview the kernel refused (`kernel` with `failed`): the groups it cannot remove, and a button that
  * keeps them (their face references added to `keep`) and previews again (onKeep). Returns a node or null.
  */
