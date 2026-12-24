@@ -227,6 +227,16 @@ def test_a_step_is_right_by_default_and_order_1_warns():
     assert 0.015 < off(first, *ref) <= em_driven3d.ORDER_1_EDGE_ERROR
 
 
+def test_a_body_on_a_port_plane_keeps_reciprocity_and_power():
+    """The body makes the second port 14 mm wide; mode matching with ports 20 mm from the step, unit incident power."""
+    data = guide([{"name": "body", "type": "box", "xmin": 14, "xmax": 20, "ymin": 0, "ymax": 10, "zmin": 20, "zmax": 40, "material": None}],
+                 40, 13e9 * 2 * 0.02 / 299792458.0)
+    s = run(data).scattering_parameter
+    reference = np.array([[0.07118 + 0.14787j, 0.42246 + 0.8914j], [0.42246 + 0.8914j, -0.06939 - 0.14872j]])
+    assert np.max(np.abs(s - reference)) <= 0.015 and abs(s[0, 1] - s[1, 0]) <= 1e-10
+    assert np.max(np.abs(1.0 - np.sum(np.abs(s) ** 2, axis=0))) <= 2e-3             # decaying modes of the step at the ports
+
+
 def test_the_example():
     """Mode matching at 11.25 GHz: moved to the ports, S11 and S21 as below."""
     data = json.loads((EXAMPLES / "em_driven3d_inductive_window.json").read_text(encoding="utf-8"))
