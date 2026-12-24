@@ -1019,3 +1019,26 @@ def test_a_driven_cavity_keeps_its_iterations():
     _m, result, _s = lcases.benchmark(16, 1e4)
     print(f"driven low-Mach cavity: {result.continuation}")
     assert [c[1] for c in result.continuation] == [7]
+
+
+@pytest.mark.parametrize("n", [8, 16])
+def test_the_density_is_a_field_at_the_fluid_dofs(n):
+    # The gas-density warning once reused the name of the density array, so result.density came back as one number
+    # (shape ()). It is P_k / (R T) at the fluid's P2 dofs, the velocity's.
+    _m, result, _s = lcases.benchmark(n, 1e4)
+    density = np.asarray(result.density)
+    assert density.shape == (len(result.velocity),)
+    T = lcases.fluid_temperature(result)
+    exact = result.thermodynamic_pressure[0] / (lcases.R_GAS * T)
+    assert np.max(np.abs(density / exact - 1)) <= 1e-14
+    # the part's mass is the element rule's integral of P_k / (R T_h) at the quadrature points (V9a, 1e-12); the P2
+    # interpolant of the dof values differs from it by the interpolation error of 1 / T, reported
+    import galerkin._electrostatics_p2 as p2
+    fm = result.fluid_mesh
+    grad, area, bary, weights, _points = p2.affine_geometry(fm)
+    w, phi, cells = area[:, None] * weights[None, :], p2.basis(bary), p2.space(fm).cells
+    at_points = np.sum(w * result.thermodynamic_pressure[0] / (lcases.R_GAS * np.einsum("qi,ti->tq", phi, T[cells])))
+    interpolated = np.sum(w * np.einsum("qi,ti->tq", phi, density[cells]))
+    print(f"density {n} x {n}: shape {density.shape}; mass at the points {at_points / result.mass[0] - 1:.1e}, "
+          f"of the P2 interpolant {interpolated / result.mass[0] - 1:.1e} (reported)")
+    assert abs(at_points / result.mass[0] - 1) <= 1e-12 and abs(at_points / result.fill_mass[0] - 1) <= 1e-12
