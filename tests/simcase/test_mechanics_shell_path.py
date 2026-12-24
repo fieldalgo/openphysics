@@ -179,6 +179,7 @@ def test_the_hinged_roof_snaps_through_and_back_as_published():
         assert np.linalg.norm(line[:-1] + t[:, None] * along - at, axis=1).min() < 0.02
     assert scale[1] == 33.388
     assert [c["kind"] for c in summary["critical_points"]] == ["limit", "limit"]
+    assert not any(c["refined"] or "load_factor" in c for c in summary["critical_points"])
     assert 0.37 < summary["highest_stable_load_factor"]["value"] < 0.39
     found = codes(result)["W-LOAD-ABOVE-LIMIT"]
     assert found.path == "physics.roof.point_forces" and "snap-through" in found.message and found.acknowledged
@@ -281,6 +282,16 @@ def test_a_path_that_stops_on_a_descending_branch_says_that_its_end_is_unstable(
     assert {"W-LOAD-ABOVE-LIMIT", "W-PATH-END-UNSTABLE"} == set(found)
     assert "not reached on the computed path" in found["W-LOAD-ABOVE-LIMIT"].message
     assert result.summary()["load_above_limit"]["full_load_reached_again"] is None
+
+
+def test_a_limit_beyond_the_full_load_is_no_load_that_the_shell_fails_to_carry():
+    data = arch(control="arc_length", arc_length={"stop_displacement": {
+        "position": ["0 mm", "0 mm", "1500 mm"], "component": "uz", "value": "-30 mm"}})
+    data["physics"]["s"]["traction"][2] = "-4 kPa"
+    result = solve(data)
+    summary = result.summary()
+    assert set(codes(result)) == {"W-PATH-END-UNSTABLE"} and "load_above_limit" not in summary
+    assert summary["highest_stable_load_factor"]["value"] > 1.3 and summary["full_load_reached"]
 
 
 def test_given_load_factors_past_a_limit_say_so_and_name_the_jump():
