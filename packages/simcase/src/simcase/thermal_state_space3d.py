@@ -182,6 +182,7 @@ def solver_inputs(doc, mesh, built):
     named = {f"{path}.{group}.{key}.boundary": record["boundary"] for group in ("inputs", "outputs")
              for key, record in p[group].items() if "boundary" in record}
     solver_mesh = ssd.tagged_mesh(doc, mesh, built, named, claims)
+    ssd.check_points(mesh, {f"{path}.outputs.{key}.position": r["position"] for key, r in p["outputs"].items() if "position" in r})
     for where, boundary in named.items():
         if where.startswith(f"{path}.inputs.") and held & thermal3d_natural.face_keys(solver_mesh.tagged_faces[boundary]):
             ssd.refuse(f"{boundary} names faces of a fixed temperature; an input cannot act on them", where)
@@ -315,7 +316,7 @@ def summary_state_space3d(doc) -> str:
         f"  inputs {', '.join(p['inputs'])}; outputs {', '.join(p['outputs'])}",
         f"  built for responses {span[0]:.6g} s to {span[1]:.6g} s after a change of an input; initial_temperature "
         f"{_authored(doc, f'{where}.initial_temperature', 'K')}",
-        f"  result: {RESULT_FORMAT}; files: {', '.join('state_space.' + k for k in ssd.MODEL_FILES if k == 'npz' or k in (doc.si['results'].get('model_files') or ()))}"])
+        f"  result: {RESULT_FORMAT}; files: {', '.join(ssd.asked_files(doc))}"])
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
