@@ -403,6 +403,8 @@ class Prepared:
     mesh_seconds: float
     #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
     requested_flow: dict = field(default_factory=dict)
+    #: the engine's ``prescribed_temperature`` (``conjugate_common.entering_temperatures``)
+    held_temperatures: dict = field(default_factory=dict)
 
     @property
     def heat_kwargs(self):
@@ -419,6 +421,7 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
     ``timed`` (thermal.transient_buoyant2d): a prescribed temperature or source given per study time stays a tuple
     of its values."""
     from galerkin.conjugate_heat import region_submesh
+    from .conjugate_common import entering_temperatures
     _name, p, path = common.entry(doc)
     if meshed is None:
         region_mesh, region_materials, mesh_seconds = common.mesh(doc)
@@ -475,8 +478,9 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
               **heat, "stabilization": p.get("stabilization", "supg"),
               "continuation_steps": int(p.get("load_step_count", LOAD_STEPS)),
               "newton_iterations": int(p.get("iteration_limit", ITERATIONS))}
+    held = entering_temperatures(mesh, heat["prescribed_temperature"], {*requested, *traction}, 2, fluid_regions, 2)
     return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds,
-                    requested)
+                    requested, held)
 
 
 def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
@@ -636,7 +640,7 @@ def _finish(doc, prep, verbose):
     from galerkin.buoyant_flow import BuoyantFlowConvergenceError, solve_buoyant_flow
     start = time.perf_counter()
     try:
-        flow = solve_buoyant_flow(prep.mesh, **prep.kwargs)
+        flow = solve_buoyant_flow(prep.mesh, **{**prep.kwargs, "prescribed_temperature": prep.held_temperatures})
     except BuoyantFlowConvergenceError as exc:
         continuation_refusal(exc, path, prep)
     except ValueError as exc:
@@ -728,7 +732,9 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                      "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
                      ENGINE_WARNING: path}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
-        for tag, v in self.backflow(self.boundary_flows()).items():
+        flows = self.boundary_flows()
+        notes += self.inlet_notes(flows, path)
+        for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
