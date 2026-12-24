@@ -39,6 +39,9 @@ RECORD = "mechanics-contact3d-friction-run-v1"
 HEAT = False
 STEPS = True
 ERROR_PATH = True
+#: a large-sliding path that stops (E-PATH-STOPPED with its converged rows as ``error.partial``) ends the run as
+#: ``stopped`` with those rows (``heat3d_runs``)
+PARTIAL = True
 STATE = "1"
 FIELDS = {**contact3d_runs.FIELDS,
           "contact_state": ("nodes", STATE, "contact_state"),
@@ -190,7 +193,9 @@ def values(result, run, base: dict, mesh: dict) -> dict:
                        "reaction_force_by_support": {key: common.vector(f, "N") for key, f in
                                                      result._by_name(np.asarray(h.reaction_force)).items()}}
                       for k, (s, h) in enumerate(zip(summary["steps"], result.history))],
-            "mesh": mesh}
+            "mesh": mesh,
+            **({"complete": False, "stopped": {"row": int(result.stopped[0]), "rows": int(result.stopped[1])}}
+               if getattr(result, "stopped", None) is not None else {})}
 
 
 def node_values(result, field: str) -> np.ndarray:
