@@ -112,9 +112,14 @@ test('Z2: the newest offer of a project with both models restores both',async()=
  // the second record is found again by its model, time and file; a failure names that model
  assert.ok(app.includes("e.recovered.session.application===record.application&&e.recovered.savedAt===record.savedAt&&entryFile(e)===record.file"));
  assert.ok(app.includes("notice(`${other.model} was not restored: its browser record is no longer stored.`)"));
- assert.ok(app.includes("failed:message=>notice(`${other.model} was not restored: ${message}`)"));
+ assert.ok(app.includes("failed:message=>{end();notice(`${other.model} was not restored: ${message}`);}"));
+ // (12-24) between the two restores a project save waits and says so; every end of the pair restore lets saves go
+ assert.ok(app.includes("if(pairPending()){notice('Project not saved: both models are still being restored from this browser; save once they are both back. Nothing was written.');return Promise.resolve({written:false});}"));
+ assert.ok(app.includes(" pairRestoring=Date.now();\n const end=()=>{pairRestoring=null;};"));
+ for(const ended of ["if(!again){end();","const done=()=>{end();","function cancelLoad(){const opener=pendingLoad?.opener;pendingLoad=null;pairRestoring=null;"," if(go===false){pairRestoring=null;"])
+  assert.ok(app.includes(ended),ended);
  // the newest record's model is shown at the end, with one message for both
- assert.ok(app.includes("const done=()=>{chooseTemplate(card);notice(`Restored ${pairLine(entry,{model:other.model,runs:record.runs})} from this browser, not recomputed.`);};"));
+ assert.ok(app.includes("const done=()=>{end();chooseTemplate(card);notice(`Restored ${pairLine(entry,{model:other.model,runs:record.runs})} from this browser, not recomputed.`);};"));
  // with both records the same as the file, the project reads as saved
  assert.ok(app.includes("projectMatched:firstFile?.current===true&&firstFile.name===record.file"));
  // no format change: the recovery record and session writers are untouched by Z2
