@@ -64,7 +64,7 @@ def test_d_ssp_rk3_stage_weight(monkeypatch):
     monkeypatch.setattr(cf, "_stage_two_weight", lambda: 0.3)
     try:
         errors = [cc.vortex_run(n, "none")[2] for n in (16, 32)]
-    except cf.CompressibleFlowPositivityError:
+    except (cf.CompressibleFlowPositivityError, cf.CompressibleFlowCollapseError):      # the defect makes the flow break up: detected too
         return
     assert not np.log2(errors[0] / errors[1]) >= 1.8
 
