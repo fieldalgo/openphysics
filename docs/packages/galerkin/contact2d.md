@@ -1041,13 +1041,17 @@ registered on 2026-12-24 before the change:
 | Check | Limit | Measured |
 |---|---|---|
 | Answers of before (the 60 contacts on three meshes, the pair exchanged, pushed from below) | every array, iteration count and list identical | 260 of 260 |
-| Paths that stopped before, of the same sets | all answer | 160 of 160 |
+| Paths that stopped before, of the same sets | all answer | 160 of 160, of these samples only |
 | Pushed down against pushed up, 60 pairs | force and largest pressure within 1e-7 | 7e-14 |
 | 60 new contacts, both bodies carried by up to 20 times the approach, every second one with friction 0.3 | at least 57 answer; force within 1e-6 of the same contact not carried | 60 (3 before); 5e-15 without friction |
 | Displacements of an accepted answer changed at random by 1e-6 of the body's deformation | the residual is above the floor | at least 1e7 times the floor |
 
 A path that settles with the first estimate keeps its answer to the bit, needless
 halvings included; with friction those change the slip a little (2e-6 in one test).
+
+A refusal is still possible. In an independent review 33 of 116 flat contacts that did not
+travel stopped, those of a much stiffer body pressed by less than 1e-4; so did contacts
+carried by more than about 1e5 times the press. None gave a wrong answer.
 
 ### Limits of finite strain
 
