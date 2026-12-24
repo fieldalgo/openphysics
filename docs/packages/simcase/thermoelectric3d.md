@@ -180,6 +180,12 @@ times as many steps, extrapolated. The first 115 documents have 1 to 40 steps; 1
 - **Limit: the advised step** counts on an error that shrinks with the step. All ten that stayed above 5 % have a fixed temperature, and in the five
   looked at closer (post hoc) the error sits in the first three new steps, right after the start, and is at most 4.4 % after the fifth. Take shorter steps right after the start, and run
   again to see that the warning goes.
+- **Not every step has to be as short as the advice.** Taken evenly over the whole run it can ask for more study times than a document takes: 200 for `joule.transient3d` and `thermal.transient3d`, 1000
+  here. Take it up to the time that the message names, let the steps grow where the change slows down, and start short again after each switch of the current. The example
+  [`thermoelectric_pulse_cooling.json`](../../../examples/simcase/thermoelectric_pulse_cooling.json) does so with 68 steps, where its shortest one taken evenly would need 7,000.
+
+An independent review (2026-12-24) with 459 other documents, 98 with a contact, found every one of 232 errors above 5 % warned and 4 warnings among 60 documents below 1 %. With the advised step taken evenly 30 of 333
+stayed above 5 %, up to 14 %, and all 30 were warned again.
 
 ## Results
 
