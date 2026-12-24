@@ -310,8 +310,8 @@ class CompressibleFlowCollapseError(ValueError):
 #: gas whose entropy p/rho^gamma is below this part of the lowest that the initial state and the inflows give has broken up
 #: (an inviscid flow only raises the entropy of its gas; started blasts and corners undershoot it by up to a factor of 5 in single cells)
 _ENTROPY_FLOOR = 0.2
-#: gas whose total enthalpy is above this many times the largest given has broken up, where the given pressures differ by less than
-#: _MILD: then no strong pressure wave raises it
+#: gas whose total enthalpy is above this many times the largest given has broken up, where the given pressures, a stream's rho u^2
+#: included, differ by less than _MILD: then no strong pressure wave raises it
 _ENTHALPY_CEILING, _MILD = 3.0, 4.0
 #: a lower ceiling for a larger part of the mass (_WARM_MASS): a flow that broke up and calmed down keeps much gas between the two
 _WARM_CEILING, _WARM_MASS = 2.0, 1e-2
@@ -327,14 +327,15 @@ class _Limits:
         g, R = self.g, gas.specific_gas_constant
         rho, u, v, p = _primitive(U, g)
         entropy, enthalpy = [np.min(p / rho ** g)], [np.max(g / (g - 1.0) * p / rho + 0.5 * (u * u + v * v))]
-        pressures = [p.min(), p.max()]
+        pressures = [p.min(), (p + rho * (u * u + v * v)).max()]         # what a stream presses with where it is stopped
         self.known = True
         for _idx, cond, _tag in boundary.groups:
             if isinstance(cond, SupersonicInflow):
                 entropy.append(cond.pressure / cond.mass_density ** g)
                 enthalpy.append(g / (g - 1.0) * cond.pressure / cond.mass_density
                                 + 0.5 * float(np.sum(np.square(cond.prescribed_velocity))))
-                pressures.append(cond.pressure)
+                pressures += [cond.pressure,
+                              cond.pressure + cond.mass_density * float(np.sum(np.square(cond.prescribed_velocity)))]
             elif isinstance(cond, SubsonicInflow):
                 entropy.append(cond.total_pressure ** (1.0 - g) * (R * cond.total_temperature) ** g)
                 enthalpy.append(g / (g - 1.0) * R * cond.total_temperature)
