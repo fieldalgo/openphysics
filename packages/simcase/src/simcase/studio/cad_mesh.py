@@ -1642,17 +1642,20 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
     included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap). ``margin`` is
     ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by. A count over the limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin."""
     from . import cad_limits
+    started = time.perf_counter()
     found = _count(doc, h_mm, curve_tolerance_mm)
     if found.get("ok") and found["estimate"] > found["limit"]:
-        found.update(size_to_try(doc, found, curve_tolerance_mm, cad_limits.ESTIMATE_FACTOR))
+        found.update(size_to_try(doc, found, curve_tolerance_mm, cad_limits.ESTIMATE_FACTOR, started=started))
     return found
 
 
-#: cad_document_v16.md section 21.2: the count route counts at most this many larger sizes for one to try, and each
-#: after the first is this many times the one before it
+#: cad_document_v16.md section 21.4: the count route counts at most this many larger sizes for one to try, and each
+#: after the first is this many times the one before it; no size is started once the request's counts have taken
+#: SEARCH_S seconds (each count waits on a worker replay, 20 to 40 s on a part of a few hundred faces)
 SIZE_TRIES = 3
 SIZE_STEP = 1.25
-#: cad_document_v16.md section 21: curved surfaces set a count that is at least FEATURE_BOUND times its volume term
+SEARCH_S = 20.0
+#: cad_document_v16.md section 21 (and 21.4): curved surfaces set a count that is at least FEATURE_BOUND times its volume term
 #: and of which they hold at least CURVED_SHARE (the screen's FEATURE_BOUND and TOLERANCE_SHARE); a larger size then
 #: changes little and the curve tolerance is the remedy, so no size is searched for
 FEATURE_BOUND = 2
@@ -1665,20 +1668,26 @@ def _two_digits_up(h):
     return float(f"{math.ceil(h / unit - 1e-9) * unit:.{max(0, -int(math.floor(math.log10(unit))))}f}")
 
 
-def size_to_try(doc, found, curve_tolerance_mm, margin):
-    """``{suggested_h_mm, suggested_estimate}`` for a count over its limit (cad_document_v16.md section 21.2), or {}:
+def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time.perf_counter):
+    """``{suggested_h_mm, suggested_estimate}`` for a count over its limit (cad_document_v16.md section 21.4), or {}:
     a larger target size, at the same curve tolerance, whose own count times ``margin`` is within the limit, with that
     count. The first size tried is the one at which the count, taken to go as 1 / h³ as its volume term does, would be
     the limit over ``margin``; each size is counted afresh, as the route counts it (the worker samples the surfaces
     at each size, and thin walls, mesh_size faces and curved surfaces do not go as 1 / h³), and each that does not fit
     is followed by one SIZE_STEP times larger, SIZE_TRIES sizes at most. None is searched for where curved surfaces
-    set the count (section 21's rule: FEATURE_BOUND, CURVED_SHARE), and none is given where no size tried fits."""
+    set the count (section 21's rule: FEATURE_BOUND, CURVED_SHARE), and none is given where no size tried fits, or
+    where the counts since ``started`` (the request's start, by ``clock``) have taken SEARCH_S seconds before the next
+    size would start. A count that stopped at its limit (``whole`` false) is a lower bound, so the first size can be
+    too small and the three sizes may not reach one that fits: the answer then has no size."""
     h, estimate = found["h_mm"], found["estimate"]
     if (found["tetrahedra"] >= FEATURE_BOUND * found["volume_tetrahedra"]
             and found.get("graded_share", 0.0) >= CURVED_SHARE):
         return {}
     size = h * (estimate * margin / found["limit"]) ** (1 / 3)
+    started = clock() if started is None else started
     for _ in range(SIZE_TRIES):
+        if clock() - started > SEARCH_S:
+            return {}
         size = _two_digits_up(max(size, h))
         counted = _count(doc, size, curve_tolerance_mm)
         if not counted.get("ok"):
