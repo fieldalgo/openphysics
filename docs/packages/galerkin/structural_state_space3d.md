@@ -153,7 +153,11 @@ much softer supports the model itself fails, and **a model with an estimate abov
 | 7 kPa | 96 % | 130 | refused |
 | 700 Pa | 110 % | 1700 | refused |
 
-The rule was registered after these numbers were seen. Two cases were held out: a 100 mm steel cube on a rubber pad 5 mm thick of 1 MPa, 10 kPa and 100 Pa, and a steel block on two unequal
+**These numbers are for one mesh.** Rounding decides them, so they jump from mesh to mesh: on six meshes the error was 1.8 to 31 % at 70 kPa and 0.9 to 19 % at 300 kPa, with estimates of 13 to
+150 and 1.7 to 16. At 70 kPa all six were refused, at 300 kPa two, and at 1 MPa none (error 0.4 to 2 %). The error at the resonance also falls with damping: on the mesh of the table, at 70 kPa,
+28 % at a ratio of 0.1 %, 5.8 % at 0.5 % and 1.5 % at 2 %; the last two are given, with a warning.
+
+The rule was registered after the numbers of the table were seen. Two cases were held out: a 100 mm steel cube on a rubber pad 5 mm thick of 1 MPa, 10 kPa and 100 Pa, and a steel block on two unequal
 rubber feet. Their errors are at most 1.2e-5 and none is refused: a soft support alone does no harm. **Without damping no resonance is checked**, so neither the estimate nor this rule says
 anything there.
 
