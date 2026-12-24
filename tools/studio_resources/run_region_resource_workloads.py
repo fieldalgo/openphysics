@@ -100,7 +100,7 @@ def workloads(fx, max_boundary_crossings):
          lambda: fx.sawtooth(tip_angle_deg=10, jitter=0.1, crossing_rects=60, min_angle=33),
          'job:mesh_limit_exceeded'),
         ('concentric_rings_80_rounds', steady, fx.concentric_rings, 'job:solver_failed'),
-        ('transient_9_times_size_0.2', moving, lambda: fx.transient_example(0.2), 'done'),
+        ('transient_9_times_size_0.2', moving, lambda: fx.transient_example(0.2, times=9), 'done'),
         ('transient_64_times_size_0.5', moving, lambda: fx.transient_example(0.5, times=64), 'done'),
         ('transient_128_times_size_0.25', moving, lambda: fx.transient_example(0.25, times=128),
          'job:history_limit_exceeded'),
