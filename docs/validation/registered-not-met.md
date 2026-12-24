@@ -2408,14 +2408,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "limited by the series resistance and space charge"
   - **Next action:** "a sweep warns once when a point's `multiplication_estimate` exceeds 1e3"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "The registered stop with an error there is not met"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G5; Case: Zero current at zero bias, 2D diode with a partial top contact; Gate: ≤ 1e-10 I_s; Measured: 1.2e-15 I_s on the structured mesh: met. **meshine mesh: registered, not met (the mesh is refused as not Delaunay, which is the correct behaviour)**
-  - **Cause:** "meshine's final mesh keeps edges that are not Delaunay"
-  - **Next action:** "The fix belongs to meshine"
-  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "≤ 1e-10 I_s"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G6; Case: Resistor limit, uniform n bar, 0.01, 1, 10 V; Gate: within 1e-10; Measured: Newton 9.9e-15, 2.2e-16, 4.4e-16: met; Gummel 1.4e-12 at 0.01 V: met. **Gummel at 1 and 10 V: registered, not met (no convergence within 500 iterations). meshine mesh: registered, not met (refused)**
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G6; Case: Resistor limit, uniform n bar, 0.01, 1, 10 V; Gate: within 1e-10; Measured: Newton 9.9e-15, 2.2e-16, 4.4e-16: met; Gummel 1.4e-12 at 0.01 V: met. **Gummel at 1 and 10 V: registered, not met (no convergence within 500 iterations).** On a meshine mesh, refused when first judged, Newton is within 1.1e-16, 1.1e-16 and 1.0e-14
   - **Cause:** "its decoupled iteration converges slowly"
-  - **Next action:** "meshine's final mesh keeps edges that are not Delaunay"
-  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "within 1e-10"
+  - **Next action:** "Newton is the default."
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "Gummel at 1 and 10 V"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G8; Case: scipy `solve_bvp` (tol 1e-8) on the same 1D equations, long diode (inputs chosen post hoc); Gate: current ≤ 1e-3, psi ≤ 1e-4 V, both falling; Measured: 0.3 V: 1.9e-5 and 2.4e-6 V, falling as h^2: met. **-2, 0, 0.6 V: registered, not met (solve_bvp does not reach tol 1e-8: residuals 1.5e-6, 7.8e-4, 0.96); against those solutions the differences still fall as h^2 (current 7.1e-6 at -2 V, 2.1e-5 at 0.6 V)**
   - **Cause:** "solve_bvp's collocation does not reach tol 1e-8 at -2, 0 and 0.6 V"
   - **Next action:** "A graded 1D finite-volume"

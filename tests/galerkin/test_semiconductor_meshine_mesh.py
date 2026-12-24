@@ -4,8 +4,8 @@
 
 meshine's final mesh is conforming Delaunay, so the box method accepts it. G5: zero current at zero bias on the
 two-region diode with a partial top contact, <= 1e-10 I_s, the currents balanced. G6: the resistor limit on a
-meshine bar, within 1e-10 of e (mu_n n0 + mu_p p0) V H / L. The semiconductor piece recorded both as registered, not
-met on meshine meshes, which it refused; that verdict stays in its record, and this is the later evaluation.
+meshine bar, within 1e-10 of e (mu_n n0 + mu_p p0) V H / L. Both were first judged registered, not
+met on meshine meshes, which the solver then refused; this is the later evaluation.
 """
 import numpy as np
 import pytest
@@ -59,7 +59,7 @@ def test_m7_g5_zero_current_at_zero_bias_on_a_meshine_diode():
     assert sweep[1].inward_current_per_depth["bottom"] > 0.0 and balanced(sweep[1])
 
 
-@pytest.mark.parametrize("volts", [0.01, 1.0])
+@pytest.mark.parametrize("volts", [0.01, 1.0, 10.0])
 def test_m7_g6_the_resistor_limit_on_a_meshine_bar(volts):
     length, height, donors = 10e-6, 1e-6, 1e22
     d = Domain(size=0.25e-6)

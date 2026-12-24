@@ -34,8 +34,8 @@ carrier densities below that range. The other limits:
   at 2 V, depending on the oxide and the work function (see "Elimination order" below). The inversion layer's
   Debye length at 2 V is about 0.4–1 nm. After each point the solver checks the cells across such a layer
   against the local Debye length of the solved density and warns once per sweep (see "Resolution check" below).
-- **Meshes.** The box method needs a Delaunay mesh. galerkin's structured rectangle meshes work. A meshine mesh is
-  refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
+- **Meshes.** The box method needs a Delaunay mesh. galerkin's structured rectangle meshes work, and so do meshine's,
+  whose final mesh is conforming Delaunay. A mesh that is not is refused, and the error names its edges.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
   500 iterations. Newton is the default.
 - **Impact ionisation is refused with gates** (`ValueError`, `IONISATION_GATE_LIMIT`). The generation takes
@@ -247,8 +247,8 @@ solver's, where they differ, are in brackets. Linux container, one BLAS thread; 
 | G2 | Depletion width, `N_A = N_D` = 1e23, reverse 0, 1, 5, 20 V, against the depletion approximation with its 2 V_T term | ≤ 1e-3 | 2.1e-4, 9.0e-5, 2.8e-5, 7.8e-6 (h = 5 nm; second order): met |
 | G3 | Ideal diode law of a long diode, ni = 1e18, 0.10–0.30 V, fit in ln I | I_0 within 1e-2; `|m - 1|` ≤ 5e-3 | -1.6e-3; 1.4e-4: met |
 | G4 | Current conservation at every point | `|sum I|` ≤ 1e-12 max I + the contacts' rounding scales | met at every point |
-| G5 | Zero current at zero bias, 2D diode with a partial top contact | ≤ 1e-10 I_s | 1.2e-15 I_s on the structured mesh: met. **meshine mesh: registered, not met (the mesh is refused as not Delaunay, which is the correct behaviour)** |
-| G6 | Resistor limit, uniform n bar, 0.01, 1, 10 V | within 1e-10 | Newton 9.9e-15, 2.2e-16, 4.4e-16: met; Gummel 1.4e-12 at 0.01 V: met. **Gummel at 1 and 10 V: registered, not met (no convergence within 500 iterations). meshine mesh: registered, not met (refused)** |
+| G5 | Zero current at zero bias, 2D diode with a partial top contact | ≤ 1e-10 I_s | 1.2e-15 I_s on the structured mesh and 1.7e-43 I_s on a meshine mesh: met. When first judged the meshine mesh was refused as not Delaunay |
+| G6 | Resistor limit, uniform n bar, 0.01, 1, 10 V | within 1e-10 | Newton 9.9e-15, 2.2e-16, 4.4e-16: met; Gummel 1.4e-12 at 0.01 V: met. **Gummel at 1 and 10 V: registered, not met (no convergence within 500 iterations).** On a meshine mesh, refused when first judged, Newton is within 1.1e-16, 1.1e-16 and 1.0e-14 |
 | G7 | Observed order, 2D diode with a smooth implant, h to h/8, 0.4 V and -2 V | ≥ 1.8 | current 2.05 and 3.09, potential 2.01 and 2.03: met |
 | G8 | scipy `solve_bvp` (tol 1e-8) on the same 1D equations, long diode (inputs chosen post hoc) | current ≤ 1e-3, psi ≤ 1e-4 V, both falling | 0.3 V: 1.9e-5 and 2.4e-6 V, falling as h^2: met. **-2, 0, 0.6 V: registered, not met (solve_bvp does not reach tol 1e-8: residuals 1.5e-6, 7.8e-4, 0.96); against those solutions the differences still fall as h^2 (current 7.1e-6 at -2 V, 2.1e-5 at 0.6 V)** |
 | G9 | Stored DEVSIM 2.13.1 values on the same nodes (see below) | current ≤ 1e-6, psi ≤ 1e-6 V | 3.1e-8 (at -2 V) [1.1e-7], 8.2e-11, 5.6e-14; 9.4e-16 V: met |
@@ -274,7 +274,8 @@ solver's, where they differ, are in brackets. Linux container, one BLAS thread; 
   as pivots, and strong inversion converges (below). On the uniform meshes of G10 the error at 2 V is still above
   1e-3 V: the cells do not resolve the inversion layer. E2 at 2 V was not run again.
 - Small currents: solved by the quasi-Fermi unknowns (G14 at -1 V, Q4).
-- meshine meshes (G5, G6): meshine's final mesh keeps edges that are not Delaunay. The fix belongs to meshine.
+- meshine meshes (G5, G6): refused when first judged, because meshine's final mesh kept edges that are not Delaunay. It keeps none now, and both gates
+  hold (`tests/galerkin/test_semiconductor_meshine_mesh.py`, 2026-12-24).
 - Gummel at high current (G6): its decoupled iteration converges slowly; Newton is the default.
 - G8: solve_bvp's collocation does not reach tol 1e-8 at -2, 0 and 0.6 V, in the quasi-Fermi form (the minority
   carriers reaching the contacts give `ln p` a thin layer there) or in Slotboom variables. A graded 1D finite-volume
