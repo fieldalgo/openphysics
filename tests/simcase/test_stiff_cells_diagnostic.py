@@ -46,7 +46,8 @@ def test_a_thin_arm_on_a_thick_block_is_reported_and_the_block_alone_is_not():
     """One cell through the arm: its tip deflects 0.31 of what ten-node tetrahedra give."""
     [found] = locking(solid(ARM, {"block.z0": "fixed"}, {"arm.x1": DOWN}, "4 mm"))
     assert found.path == "mesh.element_size" and "about 67 % too small" in found.message
-    assert "mechanics.plasticity3d" in found.message and "incompressible" not in found.message
+    # two boxes: brick elements take them, and are what the message advises
+    assert 'mesh.element_type "hexahedron"' in found.message and "incompressible" not in found.message
     assert not locking(solid(ARM, {"block.z0": "fixed"}, {"block.z1": DOWN}, "4 mm"))
 
 

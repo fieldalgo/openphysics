@@ -27,7 +27,10 @@ result.compliance                 # (n + 1,) J, at the start and after every upd
 result.summary()["reason"]        # "converged" or "iteration_limit"
 ```
 
-**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 4 elements across the body; 6 take over 90 s.
+**The example's mesh is coarse.** The run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)): it has
+5 elements across the 0.5 m thickness, fewer than 6. The document accepts the warning and says how much it matters here: the load bends the
+1 m depth, 10 elements, and the starting deflection is 1.6 % below that of 27-node cells. With 6 elements
+across it the run takes over 90 s.
 
 ## Keys
 

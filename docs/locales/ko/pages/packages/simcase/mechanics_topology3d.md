@@ -25,7 +25,7 @@ result.compliance                 # (n + 1,) J, 처음과 갱신마다
 result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 ```
 
-**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 물체 두께에 요소가 4개입니다. 6개로 줄이면 90초 넘게 걸립니다.
+**예제의 메시는 거칩니다.** 두께 0.5 m에 요소가 5개로 6개보다 적어 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). 문서는 이 경고를 인정하고 여기서 얼마나 중요한지 적어 둡니다. 하중은 요소가 10개인 1 m 높이 쪽으로 굽히며, 처음 처짐은 27절점 육면체보다 1.6 % 작습니다. 두께에 6개를 두면 실행이 90초를 넘습니다.
 
 ## 키
 
