@@ -4678,6 +4678,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "the estimate is within a factor of 2 in 80 %, and of 3 in 95 %, of those more than 5 % off"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: 5 to 10 % off: passed, at most 5 %; 198 columns whose head rises, jumps or falls on the way: **registered, not met**: 3 of 51; 126 with a water level on a side: 1 of 32: met
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "5 to 10 % off: passed, at most 5 %"
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): Criterion: within 2 %: warned, at most 10 %; 198 columns whose head rises, jumps or falls on the way: **registered, not met**: 15 of 23; 126 with a water level on a side: **registered, not met**: 13 of 20
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "within 2 %: warned, at most 10 %"
 - **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
   - **Cause:** "Loam converges at an order near 0.7 there"
   - **Next action:** not documented

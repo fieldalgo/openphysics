@@ -363,18 +363,23 @@ would exceed 2 GiB are refused before the solve.
 **Is the wetting front resolved?** Where a given head or a water level lets the water in (transient), each run estimates how far off the
 infiltrated amount is, without a second solve (`estimated_infiltration_error` in the summary). Above 5 % it warns with
 **`W-RICHARDS-FRONT-RESOLUTION`** at that boundary, with the error, the depth of the wet soil in elements, and the element height and
-steps that should bring it to about 3 %. The water balance does not show this error: it closes to 4e-15 in a run 43 % too high.
+steps that should bring it to about 3 %. To check the warning itself set `resolution_check: true`: in a review it cleared 10 of 11 needless ones. The water balance does not show this error: it closes to 4e-15 in a run 43 % too high.
 
 - The element at the front lets the water run ahead by a part `c` of its height `dz`. The amount is then off by `c dz/d`, mostly too
   high, with `d` the depth of the wet soil: twice the mean distance of the gained water from the boundary.
 - `c` is at least 0.2. It is a polynomial, fitted to 1,054 finer runs, in the logarithms of `dz/L`, of `K₀/K_wet` and of `|h₀|/dz`. `L` = ∫K dh/(K_wet − K₀)
   is the capillary length between the initial head `h₀` and the head at the boundary.
 - Where the boundary ends on a straight side the flux is singular: 0.2 `dz` over the boundary's length is added for each such end. Few
-  steps count as 0.12 over their number.
+  steps count as 0.12 over their number, where that is more than the elements' part.
+- **Where the head changes within the steps**, more is added. A step takes the head at its end, so a head that rises lets the water in too early: with three
+  steps a rise from −22 m to 0 let 45 to 56 % too much in. The part is √D − 1, D the sum of F over the ends of the steps, times their lengths, over the integral of F
+  in time, F = ∫K dh from `h₀` to the head. The message says how many times shorter the steps should be there.
+- Water that flowed out again, after the head fell, adds 0.3 times its share of what stayed.
+- For a water level, only the edges that were under water at some study time count, and the water line is not taken for a free end.
 - The estimate is for the last instant. Earlier, with the front less deep, the amount was further off.
 - **A given flux or rain** fixes the amount. A coarse mesh then moves the water: on 160 columns with elements of 0.04 to 0.6 of the wet
   depth, that depth was off by at most 5 %, but the depth at which the pressure head is halfway by up to 56 %. Read the water
-  content for the front. `I-RICHARDS-FRONT-NOT-JUDGED` says this at the physics entry.
+  content for the front, or compare with a mesh refined once across it. `I-RICHARDS-FRONT-NOT-JUDGED` says this at the physics entry.
 - Atmospheric boundaries and steady runs are not estimated and keep that info with its older text. Compare with a mesh refined once and
   half the steps, or set `resolution_check`; where that compares the amount it takes the place of the estimate.
 
@@ -390,7 +395,24 @@ is a mesh 3 to 5 times finer with 3 to 4 times the steps, extrapolated:
 | the named height and steps leave at most 5 % in 90 % of the documents | 193 of 198: met |
 
 This is the third form. The first judgement, on 293 documents, let 3 of 65 pass above 10 %; the free ends, the count of steps and the
-reading of `h₀` above a water table were changed after it (post hoc). The engine's
+reading of `h₀` above a water table were changed after it (post hoc).
+
+**After a review** found changing heads and water levels off by up to 41 % without a word, the last three points of the list were added (post hoc) and judged on
+new documents, criteria first; constant heads on the top keep their estimate:
+
+| Criterion | 198 columns whose head rises, jumps or falls on the way | 126 with a water level on a side |
+|---|---|---|
+| more than 10 % off: passed without a warning | 0 of 99: met | 0 of 51: met |
+| 5 to 10 % off: passed, at most 5 % | **registered, not met**: 3 of 51 | 1 of 32: met |
+| within 2 %: warned, at most 10 % | **registered, not met**: 15 of 23 | **registered, not met**: 13 of 20 |
+| within a factor of 2 in 80 %, of 3 in 95 %, of those over 5 % | 90 and 98 %: met | 86 and 98 %: met |
+| the named height and steps leave at most 5 % in 90 % | 134 of 136: met | 84 of 85: met |
+
+- Two more columns got no estimate, since nearly all the water had flowed out again: they carry `I-RICHARDS-FRONT-NOT-JUDGED`.
+- The review's own sample, constant heads on finer reference meshes: 3 of 179 above 10 % passed, two of them water levels, and **14 of 46 between 5 and
+  10 %**; 11 of 142 within 2 % were warned.
+
+The engine's
 [two earlier measures](../galerkin/richards.md#amendment-3-after-the-second-independent-review) failed because the depth of the front was not in them.
 
 **`resolution_check: true`** (opt-in, the engine's amendment 4) solves the document a second time with the mesh refined
