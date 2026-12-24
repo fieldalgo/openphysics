@@ -169,7 +169,7 @@ def test_a_stopped_iteration_of_a_turbulent_pipe_says_so():
         flow2d.convergence_refusal(ValueError("stagnated"), "physics.flow")
 
 
-@pytest.mark.parametrize("name", ["post", "lid", "couette", "slip", "two fluids", "creeping"])
+@pytest.mark.parametrize("name", ["post", "lid", "couette", "slip", "two fluids"])
 def test_no_expected_reynolds_number_elsewhere(name):
     assert flow2d.expected_duct_flow(read(_other()[name])) is None
 
@@ -179,3 +179,38 @@ def test_a_flow_that_a_traction_drives_has_no_speed_before_the_solve():
     driven["physics"]["flow"]["prescribed_velocity"].pop("left")
     driven["physics"]["flow"]["traction"] = {"left": ["100 Pa", "0 Pa"]}
     assert flow2d.expected_duct_flow(read(driven)) is None
+
+
+def test_a_creeping_flow_that_gives_a_density_is_warned_too():
+    """The creeping solve reads no density: water at 1.5 m/s in a 25 mm pipe came out at 82 Pa/m, a twelfth of the real loss."""
+    fast = pipe(1.5)
+    fast["physics"]["flow"]["type"] = "flow.stokes2d"
+    found, = [d for d in read(fast).diagnostics if d.code == "W-LAMINAR-LIMIT"]
+    assert "turbulent" in found.message and "converge" not in found.message
+    assert "W-LAMINAR-LIMIT" not in {d.code for d in read(_other()["creeping"]).diagnostics}
+    del fast["materials"]["water"]["mass_density"]
+    assert "W-LAMINAR-LIMIT" not in {d.code for d in read(fast).diagnostics}
+    assert "take flow.navier_stokes2d with a mass_density" in read(fast).summary()
+
+
+@pytest.mark.parametrize("document_", [
+    channel(0.05), pipe(0.05), document({"left": REST, "right": REST, "top": ["0 m/s", "-0.05 m/s"]}, (0, 4, 0, 20))])
+def test_the_pressure_loss_is_positive_along_the_flow_and_printed(document_):
+    result = solved(document_)
+    assert result.duct_flow()["pressure_loss"] > 0
+    assert any("pressure loss between the ends" in line for line in result.log)
+
+
+def test_the_mean_over_an_end_is_weighted_by_the_radius():
+    """p = r on a disk of radius R has the mean 2 R / 3; on a line of height H, p = y has H / 2."""
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(2.0, 3.0, 4, 6)
+    assert flow2d.end_pressures(mesh, mesh.nodes[:, 0], True, 1) == pytest.approx((4 / 3, 4 / 3), rel=1e-12)
+    assert flow2d.end_pressures(mesh, mesh.nodes[:, 1], False, 0) == pytest.approx((1.5, 1.5), rel=1e-12)
+
+
+def test_the_shipped_pipe_loses_what_hagen_poiseuille_and_its_entrance_give():
+    from simcase import examples
+    loss = run(Document.from_dict(examples.document("flow_pipe_pressure_loss")), verbose=False).summary()["duct_flow"]["pressure_loss"]
+    developed = 32 * MU * 0.05 / 0.010**2 * 0.5                        # Pa
+    assert loss["unit"] == "Pa" and developed < loss["value"] < developed + 1.5 * RHO * 0.05**2 / 2

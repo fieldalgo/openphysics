@@ -57,6 +57,9 @@ A `flow.navier_stokes2d` result of one fluid in a straight duct gives `duct_flow
 | `annulus` | axisymmetric, `left` and `right` walls | 2 (R_o − R_i) |
 | `plane channel` | `2d`, two opposite sides walls | 2 H |
 
+`pressure_loss` is the mean pressure of the end where the fluid enters less that of the other, the entrance included. A `flow.stokes2d`
+document, whose solve reads no density and gives no `duct_flow`, is warned as well when its material gives a `mass_density`.
+
 A wall is a side held at [0, 0] over its whole length. `mean_speed` is the solved flow rate over the flow area, and
 `reynolds_number` is ρ v D_h / μ. **Above `laminar_limit`, 2300, `simcase validate` and the run warn with `W-LAMINAR-LIMIT`**,
 before the solve when a uniform velocity is given at an end: the laminar solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning.
@@ -216,7 +219,8 @@ What it measured (registered before the code, 2026-12-23; `tests/simcase/test_ve
 }
 ```
 
-Saved as `pipe.json` and run with `python -m simcase run pipe.json`, it gives a flow that develops along the pipe. Take the
+This is `examples/simcase/flow_pipe_pressure_loss.json`. `python -m simcase example flow_pipe_pressure_loss -o pipe.json` and
+`python -m simcase run pipe.json` print `pressure loss between the ends of the pipe: 9.63301 Pa`. The run gives a flow that develops along the pipe. Take the
 loss per metre from the pressure away from both ends, and check it against Hagen–Poiseuille, 128 μ Q / (π D⁴):
 
 ```python
@@ -242,7 +246,7 @@ flow over the inlet's v A 1.0
   another computer.
 - **The gradient is 0.4 % above Hagen–Poiseuille** because the flow is still developing slightly there: a laminar profile
   needs about 0.06 Re D, here 0.3 m.
-- **The whole pressure drop is larger** than the slope times the length by the entrance loss, where the profile develops.
+- **The whole pressure drop**, 9.63 Pa here, **is larger** than the slope times the length by the entrance loss, where the profile develops.
 - **Laminar only.** The summary gives Re = ρ v D / μ of the solved flow (`duct_flow`, here 498). Above
   about 2300 a real pipe flow is turbulent, but the solve still converges to a laminar one, with the warning
   `W-LAMINAR-LIMIT`: at 1 m/s (Re 9960) this pipe, 1 m long, loses 750 Pa between the mean
