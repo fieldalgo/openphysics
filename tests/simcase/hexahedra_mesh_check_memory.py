@@ -15,8 +15,8 @@ import time
 from solid_mesh_check_memory import SHAPES, document
 
 SHAPES.update(block=(10, 8, 12))
-#: the constants were fitted to these points only (2026-12-24): the first ten, then the ten of a first gate and four more, because two
-#: factorisations of that gate went above the first constants (2,956 MiB for 2,239 and 2,268 for 1,615; the fill of the
+#: the constants were fitted to these points only (2026-12-24): the first ten, then the ten of a first gate and four more, because three
+#: factorisations of that gate went above the first constants (2,956 MiB for 2,239, 2,268 for 1,615 and 1,353 for 1,225; the fill of the
 #: factors depends on the grid, not on its size alone)
 CALIBRATION = [(1, "cube", 1.0, "iteration"), (1, "cube", 0.5, "iteration"), (1, "cube", 0.4, "iteration"),
                (1, "cube", 1.0, "factorisation"), (1, "cube", 0.8, "factorisation"),
