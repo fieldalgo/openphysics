@@ -352,7 +352,10 @@
      "wall_actions": {
       "bottom": "stop"
      },
-     "steps_per_interval": 100
+     "steps_per_interval": 100,
+     "accept": {
+      "W-TRACE-LIMITED": "the added mass left out changes little here: arrival times by under 0.01 %, paths by up to 0.11 um"
+     }
     }
    },
    "mesh": {

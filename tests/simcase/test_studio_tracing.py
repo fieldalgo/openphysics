@@ -343,9 +343,16 @@ def test_t6_another_document_type_is_refused_by_name(client):
 def test_t6_each_warning_of_the_run_is_shown_once(client):
     _doc, _status, record, _seconds, result = both(client, "tracing_settling_duct")
     expected = [d for d in result.doc.diagnostics if d.code.startswith("W-")]
-    assert expected and page(record)["warnings"] == [f"{d.code} at {d.path}: {d.message}" for d in expected]
+    assert expected and all(d.acknowledged for d in expected)                    # the example accepts it: the page says why
+    assert page(record)["warnings"] == [f"{d.code} at {d.path}: {d.message} (accepted in the document: {d.acknowledged})"
+                                        for d in expected]
     korean = page(record, "ko")["warnings"]
     assert len(korean) == len(expected) and all(d.message in line for d, line in zip(expected, korean))
+    bare = shipped("tracing_settling_duct")
+    del bare["physics"]["beads"]["accept"]
+    status, record, _seconds = route(client, bare)
+    assert status["status"] == "done"
+    assert page(record)["warnings"] == [f"{d.code} at {d.path}: {d.message}" for d in expected]
     assert "warnings" not in both(client, "tracing_electron_gap")[2]              # none: no key, as on the other pages
 
 
