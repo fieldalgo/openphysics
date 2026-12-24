@@ -551,12 +551,17 @@ def _law(name, **kwargs):
 
 
 def _viscoelastic_flow():
+    import numpy as np
+    import galerkin.viscoelastic_flow2d as ve
     from galerkin.mesh import rectangle_mesh
-    from galerkin.viscoelastic_flow2d import OldroydB, solve_viscoelastic_flow
-    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
-    return solve_viscoelastic_flow, dict(mesh=mesh, model=OldroydB(polymer_viscosity=0.41, relaxation_time=0.1),
-                                         solvent_viscosity=0.59, mass_density=0.0, traction={"right": (1.0, 0.0)},
-                                         body_force_density=(0.0, 0.0), inflow_conformation=None)
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2, diagonals="alternating")          # a short channel, no triangle held whole
+    model = ve.OldroydB(polymer_viscosity=0.41, relaxation_time=0.1)
+    conformation = ve.channel_inflow_conformation(model, solvent_viscosity=0.59, width=1.0, mean_velocity=1.0)
+    return ve.solve_viscoelastic_flow, dict(
+        mesh=mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
+        prescribed_velocity={"left": lambda x, y: np.stack([6*y*(1 - y), 0*y], axis=-1), "bottom": (0.0, 0.0),
+                             "top": (0.0, 0.0)},
+        traction={"right": (0.0, 0.0)}, body_force_density=(0.0, 0.0), inflow_conformation={"left": conformation})
 
 
 def _viscoelastic(name, **kwargs):

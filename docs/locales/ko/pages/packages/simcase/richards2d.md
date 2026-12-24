@@ -297,7 +297,7 @@ resolution_check". 물 수지는 이 오차를 드러내지 않습니다. `resol
 - 지정 수두 이름이 하나이고 자유 배수나 침출면이 없는 정상 해석은 침투량을 비교하지 않습니다(사후, 검토 6): 그 이름의
   유입은 어떤 메시에서도 주어진 유속과 같습니다. 이 규칙 전에는 한계 가까운 정상 증발이 3.5e-14의 변화를 보고했는데
   윗면 수두는 38 % 틀렸습니다(위의 *한계 가까운 정상 증발*).
-- **정상 해석은 압력 수두도 봅니다**(코드 전에 등록; lab 연구 `openphysics-simcase-richards2d`의 `two-mesh-head.md`):
+- **정상 해석은 압력 수두도 봅니다**(코드 전에 등록):
   해석 절점에서 수두의 가장 큰 변화(다듬은 장을 그곳에 보간; 두 배로 나눈 직사각형에서는 다듬은 절점)를 그곳에서 다듬은
   수두의 범위로 나눈 값이며, 범위는 가장 큰 `|h|`의 1e-3 이상입니다(요소가 정확히 담는 균일 흐름은 그러면 판정하지 않음).
   판정은 [두 메시 비교](comparing_two_meshes.md)의 공용 판정입니다. 1e-9보다 적게 바뀌는 양은 판정하지 않고, 가장 많이
@@ -458,7 +458,7 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 | AK16 | −1 m에서 시작한 기둥의 0.3 m 수위(F3); 0.3 m 지하수면에서 시작한 같은 기둥 | 수위에서 `I-RICHARDS-LEVEL-START`, 1.3 m까지; 없음 | 성립 |
 | AK22(사후, 검토 R1) | 0.1 m와 0.05 m 표면 요소의 식양토, 0.05 m의 사양토와 양토(위의 표) | `resolution_check` 없이: `W-RICHARDS-RUNOFF-NOT-JUDGED`이고 정보 없음; 그것을 주면: 유출을 밝히는 `W-RICHARDS-RESOLUTION`; 0.00625 m에서 그것을 주면: 조용하고 유출이 기준의 3 % 안 | 성립: 성긴 메시에서 유출 28–51 % 작고 변화 16.1–32.2 %; 0.00625 m에서 변화 1.3–1.7 %, 오차 −2.2 ~ −2.6 % |
 
-**재점검 관문**(lab 연구 `openphysics-simcase-richards2d`의 `review-atmospheric-recheck.md`에 코드 전에 등록; 경우는
+**재점검 관문**(코드 전에 등록; 경우는
 `tests/simcase/richards2d_recheck_cases.py`, 기준은 `richards2d_recheck_references.json`이며 느린
 `test_richards2d_recheck_references.py`가 다시 계산함):
 

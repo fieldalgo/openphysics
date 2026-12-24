@@ -322,8 +322,7 @@ take water in (steady: their inward rates). It reports `resolution_check: {coars
   (post hoc, review 6): that name's inflow equals the given fluxes on any mesh. Before this rule, steady evaporation
   near its limit reported a change of 3.5e-14 while the top head was 38 % off (see *Steady evaporation near its
   limit* above).
-- **A steady run also watches the pressure head** (registered before the code; the lab study
-  `openphysics-simcase-richards2d`, `two-mesh-head.md`): the largest change of the head at the run's nodes (the
+- **A steady run also watches the pressure head** (registered before the code): the largest change of the head at the run's nodes (the
   refined field interpolated there; on a doubled rectangle they are refined nodes), over the refined head's range
   there, at least 1e-3 of its largest `|h|` (uniform flow, which the elements hold exactly, is then not judged). The
   verdict is the shared one of [comparing two meshes](comparing_two_meshes.md): a quantity that changes by less than
@@ -497,8 +496,7 @@ thread; the review's cases are 1 m loam columns from −1 m with free drainage, 
 | AK16 | a level of 0.3 m on a column from −1 m (F3); the same from a water table at 0.3 m | `I-RICHARDS-LEVEL-START` at the level, up to 1.3 m; none | holds |
 | AK22 (post hoc, review R1) | clay loam on 0.1 and 0.05 m surface elements, sandy loam and loam on 0.05 m (the table above) | without `resolution_check`: `W-RICHARDS-RUNOFF-NOT-JUDGED` and no info; with it: `W-RICHARDS-RESOLUTION` naming the runoff; on 0.00625 m with it: silent and the runoff within 3 % of the reference | holds: runoff 28 to 51 % low and changes 16.1 to 32.2 % on the coarse meshes; on 0.00625 m changes 1.3 to 1.7 % and errors −2.2 to −2.6 % |
 
-**Re-check gates** (registered before the code in the lab study `openphysics-simcase-richards2d`,
-`review-atmospheric-recheck.md`; the cases are `tests/simcase/richards2d_recheck_cases.py`, their references
+**Re-check gates** (registered before the code; the cases are `tests/simcase/richards2d_recheck_cases.py`, their references
 `richards2d_recheck_references.json`, recomputed by the slow `test_richards2d_recheck_references.py`):
 
 | Gate | Cases | Criteria | Measured |
