@@ -62,6 +62,7 @@ result.save("out/")
 | `physics.<name>.initial_temperature` | 첫 study 시간의 균일한 온도 하나, K; 필수 |
 | `physics.<name>.electric_potential_window` | `["t_on", "t_off"]`, 둘 다 study 시간. 중점이 창 안에 있는 구간은 `prescribed_electric_potential`을 받고, 그 밖의 구간은 모든 고정 전위 면을 0 V로 둡니다(전류도 Joule 열도 없음). 없으면 모든 구간에서 켜짐. |
 | `physics.<name>.iteration` | 필수: `temperature_tolerance`(K, 필수), `relaxation_factor`(1, 완화 없음; 0.01부터 1까지), `relative_tolerance`(1e-10), `iteration_limit`(100; 1부터 1000까지의 정수), `joule.temperature2d`와 같음; Picard만. 범위를 벗어난 값은 검증에서 거부합니다(`E-DOMAIN`): `relaxation_factor is 1.5; joule.transient3d takes a value from 0.01 to 1.` 0 이하나 2 이상인 값에는 모든 `relaxation_factor`가 함께 따르는 더 넓은 규칙이 먼저 답합니다: `relaxation_factor must be > 0 and < 2.` |
+| `physics.<name>.accept` | `{"W-TIME-STEP": "이유"}`: [긴 단계](#한계)의 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `materials.<m>.electrical_conductivity` | 상수, 또는 `{"model": "linear_resistivity", "reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient", "valid": {"temperature": [lo, hi]}}`: σ(T) = σ_ref / (1 + α (T − T_ref)) |
 | `materials.<m>.volumetric_heat_capacity` | 모든 영역에, J/(m³ K); 필수 |
 
@@ -203,6 +204,9 @@ scikit-fem 8.5e-14), Picard 반복 수(기본 완화 계수 1의 엔진 1에서 
 - 균일한 초기 온도 하나, 그리고 모든 고정 온도는 그와 같음.
 - 고정 온도도 대류도 없는 따로 떨어진 몸체는 풉니다(`joule.steady3d`는 거절합니다). 그 줄 열은 그 몸체에 남습니다.
   같은 시험 파일이 T0 + σ E² t / C와 상승의 1e-10까지 비교합니다.
+- **너무 긴 단계.** 실행이 이웃한 단계에서 시간 오차를 어림해, 온도 폭의 2.5 %를 넘으면 `W-TIME-STEP`으로 경고합니다
+  ([방법](thermal_transient2d.md#긴-단계의-시간-오차), [무엇으로 판정했나](thermoelectric3d.md#긴-단계)). 어림은 `electric_potential_window`의
+  양 끝에서 새로 시작합니다.
 - 전압은 구간마다 일정합니다(중점에서 취함). 전환 시각을 `study.time`에 넣으십시오. 창은 모든 고정 전위를 함께
   켜고 끕니다.
 - σ(T)는 `linear_resistivity` 모델만이고, 결합은 Picard입니다(Newton 없음).

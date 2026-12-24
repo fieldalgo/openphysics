@@ -651,6 +651,13 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"The energy balance is off by {float(np.max(residual)):.2g} of the heat rates, more than "
                 f"{RESIDUAL_LIMIT:g}: the values are too far apart in size for the solve to keep its digits.",
                 "study.time" if transient else f"physics.{next(iter(doc.si['physics']))}")
+    if transient:
+        from .heat_range import add_time_note, slowest_diffusivity
+        p = next(iter(doc.si["physics"].values()))
+        steps = [t for v in (p.get("inward_current") or {}).values() if isinstance(v, dict) for t in v["times"]]
+        add_time_note((doc,), p, solution.time, solution.temperature, solve_mesh.nodes,
+                      None if split else slowest_diffusivity(doc.si["materials"], t3._region_materials(doc, solve_mesh)),
+                      list(kwargs["prescribed_temperature"] or {}), switches=steps)
     result = (TransientThermoelectric3DRunResult if transient else Thermoelectric3DRunResult)(
         doc, mesh, solution, route, kwargs, by_key, faces, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built,
         split)

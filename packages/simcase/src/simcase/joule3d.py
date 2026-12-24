@@ -1133,6 +1133,11 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     from .thermal_transient3d import relative_conservation_residual
     check_heat_history(doc, times, solution.heat.temperature,
                        relative_conservation_residual(*nodal_rates(solution.heat)), solve_mesh.nodes)
+    from .heat_range import add_time_note, slowest_diffusivity
+    p = next(iter(doc.si["physics"].values()))
+    add_time_note((doc,), p, times, solution.heat.temperature, solve_mesh.nodes,
+                  slowest_diffusivity(doc.si["materials"], t3._region_materials(doc, solve_mesh)),
+                  list(kwargs["prescribed_temperature"] or {}), switches=p.get("electric_potential_window") or ())
     midpoints = 0.5 * (times[:-1] + times[1:])
     result = TransientJoule3DRunResult(doc, mesh, solution, route, kwargs, by_key, terminals, faces_of,
                                        np.array([bool(on(m)) for m in midpoints]),
