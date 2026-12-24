@@ -42,6 +42,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "semiconductor2d_mesh", "solve_semiconductor2d",
            "solve_explicit_dynamics3d", "check_explicit_dynamics3d",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
+           "band_average", "band_frequencies",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -143,6 +144,7 @@ def _import_runner() -> None:
     from .porous2d import porous2d_mesh, solve_porous2d
     from .richards2d import richards2d_mesh, solve_richards2d
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
+    from ._acoustic_bands import band_average, band_frequencies
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d

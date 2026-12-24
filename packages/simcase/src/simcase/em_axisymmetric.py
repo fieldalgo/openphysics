@@ -176,6 +176,9 @@ def authored_is_complex(doc, material, key):
 def frequencies(p):
     """The physics entry's frequencies in Hz as a list (one value or a tagged array)."""
     f = p["frequency"]
+    if isinstance(f, dict):                                        # {"bands": ...}, of the acoustic kinds
+        from ._acoustic_bands import frequencies as band_frequencies
+        return band_frequencies(p)
     return [float(v) for v in f] if isinstance(f, list) else [float(f)]
 
 
