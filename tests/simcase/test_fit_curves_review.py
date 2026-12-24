@@ -2,7 +2,8 @@
 
 * M17: two curves that both see only a b, from twelve draws, in four upper bounds x three stated noise levels: no
   interval for a or b (the fit study's step at the optimum and probe, on the several-curves path);
-* M18: the nu 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa): W-MAGNITUDE is carried and strict refuses;
+* M18: the nu 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa): W-MAGNITUDE is carried and strict refuses
+  before any run (the curves' documents warn themselves);
 * M19: with sigma, curves of one truth that both misfit (b capped, an offset missing, sigma understated) are not
   blamed on one curve; two disagreeing curves are both named; three curves keep Holm's step-down;
 * M20: without sigma, a curve of 3 rows on the pooled scale is judged by the pooled extra sum of squares.
@@ -103,8 +104,9 @@ def test_m18_two_load_curves_carry_the_run_warning_and_strict_refuses():
     runs = []
     with pytest.raises(FitError) as caught:
         fit(spec, strict=True, on_run=lambda point, summary: runs.append(point))
-    # the first point runs both curves together; strict ends the fit after that first batch
-    assert caught.value.code == "E-FIT-STRICT" and len(runs) == 2
+    # each curve's document is checked before the first run, as the general strict rule asks
+    assert caught.value.code == "E-FIT-STRICT" and runs == [] and "nothing was run" in str(caught.value)
+    assert "curve 'low'" in str(caught.value) and caught.value.path == "materials.m.poisson_ratio"
 
 
 # -- M19, M20: the review's b.py and a.py, replayed in their order -------------------------------------------------
