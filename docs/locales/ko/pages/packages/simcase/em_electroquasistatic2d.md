@@ -101,7 +101,8 @@
   뒤집습니다. 메시지가 걸음과 영역을 댑니다. 이완 시간의 2.4배보다 짧은 걸음이나 `"backward_euler"`를 쓰세요.
 - **`W-QUASISTATIC`**(`frequency`): 이 모형이 빼놓은 것이 어떤 영역에서 영향을 줍니다. 이유는 아래 셋 가운데 하나입니다.
 - **`W-POTENTIAL-JUMP`**: 어느 시각이나 위상에서든 전위가 다른 두 도체가 틈 없이 만납니다
-  ([까닭](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)).
+  ([까닭](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)). `admittance_matrix`에서는 적은 전위와
+  상관없이 맞닿은 도체를 댑니다. 행렬은 도체들을 1 V 차이로 두기 때문입니다.
 
 | `W-QUASISTATIC`이 나는 때 | 문턱에서 닫힌 해의 오차 |
 |---|---|

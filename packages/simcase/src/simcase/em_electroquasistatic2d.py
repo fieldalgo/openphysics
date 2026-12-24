@@ -71,14 +71,14 @@ _REFUSED = {
     "initial_electric_potential": "a run starts uncharged at 0 V; use galerkin.electroquasistatic for another start",
     "reference_electric_potential": "a reference potential is not taken; every connected part needs a conductor at a "
                                     "prescribed potential",
-    "element_order": "the electroquasistatic kinds solve on linear (P1) triangles only",
+    "element_order": "the electroquasistatic kinds solve on linear (P1) elements only",
     "open_boundary": "an open boundary is not taken; bound the domain with conductors or insulated sides",
 }
-_OTHER = {
-    TRANSIENT: {"frequency": f"a transient run takes the study's times; a run at given frequencies is {HARMONIC}",
-                MATRIX: f"the admittance matrix belongs to a frequency; use {HARMONIC}"},
-    HARMONIC: {"time_integration": f"{HARMONIC} is time-harmonic; a run in time is {TRANSIENT}"},
-}
+
+
+def in_time(kind) -> bool:
+    """Whether a kind of this family, 2D or 3D, runs in time (else at given frequencies)."""
+    return kind.startswith("em.transient_")
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -87,12 +87,21 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 # ----------------------------------------------------------------------------- slots
 
+def _other_keys(kind) -> dict:
+    """The keys of the kind's counterpart, which this one refuses by name."""
+    if in_time(kind):
+        other = kind.replace("transient_", "")
+        return {"frequency": f"a transient run takes the study's times; a run at given frequencies is {other}",
+                MATRIX: f"the admittance matrix belongs to a frequency; use {other}"}
+    return {"time_integration": f"{kind} is time-harmonic; a run in time is {kind.replace('em.', 'em.transient_')}"}
+
+
 def _slots(kind):
     p = "physics.*{" + kind + "}"
     v = f"{p}.{KEY}.*"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
            {"pattern": f"{p}.{KEY}", "kind": "structural", "forms": ["OBJECT"], "required": True}]
-    if kind == TRANSIENT:
+    if in_time(kind):
         out += drives._drive_slots(f"{p}.{KEY}", "*", KEY)
         out.append({"pattern": f"{p}.time_integration", "kind": "enum", "values": list(SCHEMES), "default": "sdirk2",
                     "default_reason": "two stages, second order, L-stable"})
@@ -104,7 +113,7 @@ def _slots(kind):
                 {"pattern": f"{p}.{MATRIX}.ground", "kind": "structural", "forms": ["LIST"], "required": True},
                 {"pattern": f"{p}.{MATRIX}.ground[]", "kind": "string"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
-            for key, message in {**_REFUSED, **_OTHER[kind]}.items()]
+            for key, message in {**_REFUSED, **_other_keys(kind)}.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
              "reads": {kind: ["electrical_conductivity", "relative_permittivity"]}},
             {"pattern": "materials.*.electrical_conductivity", "kind": "override", "default": "0 S/m",
@@ -112,7 +121,7 @@ def _slots(kind):
             {"pattern": "materials.*.relative_permittivity", "kind": "override", "default": 1,
              "default_reason": "dimensionless default: vacuum (relative_permittivity 1)"}]
     shared = common.common_slots(kind, True)
-    return tuple(out + (shared if kind == HARMONIC else [s for s in shared if s["pattern"] != "study"]))
+    return tuple(out + (shared if not in_time(kind) else [s for s in shared if s["pattern"] != "study"]))
 
 
 def _refuse_03(tree):
@@ -152,7 +161,7 @@ def validate(doc) -> None:
                 f"{where}.features")
     mesh_controls_03(doc, h)
     common._check_materials(doc, h, where)
-    _check_materials(doc, h, kind)
+    _check_materials(doc, harmonic.region_materials(h).values(), kind)
     allowed, axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
     if not p.get(KEY):
@@ -161,40 +170,45 @@ def validate(doc) -> None:
     for bname, spec in p[KEY].items():
         at = f"{path}.{KEY}.{bname}"
         common.check_boundary_name(bname, at, allowed, axis, what=KEY, interior=interior)
-        (drives._check_drive if kind == TRANSIENT else harmonic.check_phasor)(spec, at)
-    if kind == TRANSIENT:
-        _check_study(doc)
-    else:
-        _check_frequency(doc, p, path)
+        (drives._check_drive if in_time(kind) else harmonic.check_phasor)(spec, at)
+    _check_run(doc, p, path)
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     _default_insulated(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags)
+
+
+def _check_run(doc, p, path):
+    """The study or the frequencies, the admittance matrix and ``results.plots``."""
+    if in_time(p["type"]):
+        _check_study(doc, p["type"])
+    else:
+        _check_frequency(doc, p, path)
     if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
+        _refuse(f"results.plots: {p['type']} is headless; set results.plots to false", "results.plots")
 
 
-def _check_study(doc):
+def _check_study(doc, kind):
     from .transient_thermal_contract import study_times_03
     if (doc.si.get("study") or {}).get("type") != "transient":
-        _refuse(f'study: {TRANSIENT} takes {{"type": "transient", "time": ...}}, its increasing instants', "study.type")
+        _refuse(f'study: {kind} takes {{"type": "transient", "time": ...}}, its increasing instants', "study.type")
     if "maximum_step" in doc.si["study"]:
-        _refuse(f"study.maximum_step: {TRANSIENT} steps from one study time to the next; give more times",
+        _refuse(f"study.maximum_step: {kind} steps from one study time to the next; give more times",
                 "study.maximum_step")
     times = study_times_03(doc)
     if len(times) > MAXIMUM_TIMES:
-        _refuse(f"study.time: {len(times)} times; {TRANSIENT} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
+        _refuse(f"study.time: {len(times)} times; {kind} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
 
 
 def _check_frequency(doc, p, path):
     frequencies = common.frequencies(p)
     if not frequencies or any(not f > 0 for f in frequencies):
-        _refuse(f"{path}.frequency: at least one frequency, each above 0 Hz (a direct current is electric.steady2d)",
+        _refuse(f"{path}.frequency: at least one frequency, each above 0 Hz (at 0 Hz only conduction is left: use a steady conduction kind)",
                 f"{path}.frequency", "E-DOMAIN")
     if len(frequencies) > MAXIMUM_FREQUENCIES:
-        _refuse(f"{path}.frequency: {len(frequencies)} frequencies; {HARMONIC} takes at most {MAXIMUM_FREQUENCIES}",
+        _refuse(f"{path}.frequency: {len(frequencies)} frequencies; {p['type']} takes at most {MAXIMUM_FREQUENCIES}",
                 f"{path}.frequency", "E-DOMAIN")
     if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {HARMONIC} supports only {{"type": "single"}}; give several frequencies as a tagged array in the '
+        _refuse(f'study: {p['type']} supports only {{"type": "single"}}; give several frequencies as a tagged array in the '
                 "physics entry", "study.type")
     if MATRIX not in p:
         return
@@ -213,9 +227,9 @@ def _check_frequency(doc, p, path):
                 f"{path}.{MATRIX}.ground")
 
 
-def _check_materials(doc, h, kind):
+def _check_materials(doc, names, kind):
     materials = doc.si.get("materials") or {}
-    for mname in dict.fromkeys(harmonic.region_materials(h).values()):
+    for mname in dict.fromkeys(names):
         if mname == common.VACUUM:
             continue
         at = f"materials.{mname}"
@@ -227,7 +241,7 @@ def _check_materials(doc, h, kind):
             _refuse(f"{at}.electrical_conductivity: must not be negative", f"{at}.electrical_conductivity", "E-DOMAIN")
         if isinstance(eps, dict):
             _refuse(f"{at}.relative_permittivity: {kind} takes one number", f"{at}.relative_permittivity", "E-VALUE-FORM")
-        if kind == TRANSIENT and (common.authored_is_complex(doc, mname, "relative_permittivity") or np.imag(eps) != 0):
+        if in_time(kind) and (common.authored_is_complex(doc, mname, "relative_permittivity") or np.imag(eps) != 0):
             _refuse(f"{at}.relative_permittivity: a loss tangent belongs to one frequency, and a run in time has none; give "
                     "a real relative_permittivity and the loss as electrical_conductivity", f"{at}.relative_permittivity",
                     "E-VALUE-FORM")
@@ -249,7 +263,7 @@ def _default_insulated(doc, name, p, sides):
 
 def _tables(doc, region_materials, kind):
     eps = common.region_table(doc, region_materials, "relative_permittivity", 1.0)
-    return {"relative_permittivity": {r: complex(v) if kind == HARMONIC and np.imag(v) != 0 else float(np.real(v))
+    return {"relative_permittivity": {r: complex(v) if not in_time(kind) and np.imag(v) != 0 else float(np.real(v))
                                       for r, v in eps.items()},
             "electrical_conductivity": {r: float(v) for r, v in common.region_table(
                 doc, region_materials, "electrical_conductivity", 0.0).items()}}
@@ -265,60 +279,87 @@ def _refuse_after_meshing(p, path, mesh, nodes=None):
             _refuse(f"{at}: every node of {tag!r} is held by a name written before it; it holds no node of its own", at)
 
 
+def _signal(kind):
+    """The reader of one prescribed potential: a waveform of time, or a peak phasor."""
+    return drives.waveform if in_time(kind) else harmonic.phasor
+
+
+def _steps(doc, p):
+    """The instants and the scheme of a run in time, nothing at a frequency."""
+    return {"time": np.asarray(doc.si["study"]["time"], dtype=float),
+            "time_integration": p.get("time_integration", "sdirk2")} if in_time(p["type"]) else {}
+
+
 def solver_arguments(doc, mesh, region_materials):
     """``(arguments of the galerkin call, corner nodes taken)``: a harmonic document's without its frequency."""
     _name, p, _path = common.entry(doc)
     kind = p["type"]
-    signal = drives.waveform if kind == TRANSIENT else harmonic.phasor
-    conductors, taken = conductor_nodes(mesh, {tag: signal(spec) for tag, spec in p[KEY].items()})
+    conductors, taken = conductor_nodes(mesh, {tag: _signal(kind)(spec) for tag, spec in p[KEY].items()})
     kwargs = {**_tables(doc, region_materials, kind), "conductors": conductors,
               "coordinate_system": "axisymmetric" if doc.component.dimension == "axisymmetric" else "cartesian"}
-    if kind == TRANSIENT:
-        kwargs.update(time=np.asarray(doc.si["study"]["time"], dtype=float),
-                      time_integration=p.get("time_integration", "sdirk2"))
-    return kwargs, taken
+    return {**kwargs, **_steps(doc, p)}, taken
 
 
-def _size_guard(kind, p, path, mesh):
-    n, m = len(mesh.nodes), len(mesh.triangles)
-    if kind == TRANSIENT:
-        return 8 * (2 * n + 2 * m), "instants", "study.time"
-    return 16 * (n + 4 * m), "frequencies", f"{path}.frequency"
+def _size_guard(doc, p, path, nodes, cells, dimension):
+    """Refuse a run whose series would pass ``MAXIMUM_BYTES``."""
+    if in_time(p["type"]):
+        each, count, what, where = 8 * (2 * nodes + dimension * cells), len(doc.si["study"]["time"]), "instants", "study.time"
+    else:
+        each, count = 16 * (nodes + 2 * dimension * cells), len(common.frequencies(p))
+        what, where = "frequencies", f"{path}.frequency"
+    if each * count > MAXIMUM_BYTES:
+        _refuse(f"{where}: the results of {count} {what} on {nodes} nodes and {cells} elements would hold "
+                f"{each * count / 1024 ** 3:.2f} GiB; {p['type']} holds at most {MAXIMUM_BYTES // 1024 ** 3} GiB. Take fewer "
+                f"{what} or a larger element_size", where, "E-DOMAIN")
 
 
-def _flag_jumps(doc, mesh, p, path, values):
-    """``W-POTENTIAL-JUMP`` where two names share a node off the axis and differ at any instant; ``values`` is
-    ``{name: (S,) volts}``, or phasors, compared at the instant of their largest difference."""
+def _touching(doc, mesh, p):
+    """``{name: its nodes off the symmetry axis}``: two names meet where they share one."""
     off = np.asarray(mesh.nodes)[:, 0] > 0 if doc.component.dimension == "axisymmetric" else np.ones(len(mesh.nodes), bool)
-    held = {}
+    out = {}
     for tag in p[KEY]:
         nodes = np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int))
-        held[tag] = set(nodes[off[nodes]].tolist())
+        out[tag] = set(nodes[off[nodes]].tolist())
+    return out
+
+
+def _flag_jumps(doc, held, p, path, values):
+    """``W-POTENTIAL-JUMP`` where two names share a part of ``held`` {name: set} and differ at any instant; ``values`` is
+    ``{name: (S,) volts}``, or phasors, compared at the instant of their largest difference. The admittance matrix holds
+    its conductors 1 V apart whatever potentials are written, so there every pair that meets is named, but two grounds."""
     names = list(held)
-    for k, b in enumerate(names):
-        for a in names[:k]:
-            if held[a].isdisjoint(held[b]):
-                continue
-            j = int(np.argmax(np.abs(values[a] - values[b])))
-            turn = cmath.exp(-1j * cmath.phase(complex(values[a][j] - values[b][j])))
-            volts = {n: float((complex(values[n][j]) * turn).real) if np.iscomplexobj(values[n]) else float(values[n][j])
-                     for n in (a, b)}
-            common.warn_potential_jump(doc, f"{path}.{KEY}", common.meeting_potentials(
-                {n: (held[n], volts[n]) for n in (a, b)}), volts, "charge",
-                "their charges and currents, the loss and the largest field")
+    pairs = [(a, b) for k, b in enumerate(names) for a in names[:k] if not held[a].isdisjoint(held[b])]
+    for a, b in pairs:
+        j = int(np.argmax(np.abs(values[a] - values[b])))
+        turn = cmath.exp(-1j * cmath.phase(complex(values[a][j] - values[b][j])))
+        volts = {n: float((complex(values[n][j]) * turn).real) if np.iscomplexobj(values[n]) else float(values[n][j])
+                 for n in (a, b)}
+        common.warn_potential_jump(doc, f"{path}.{KEY}", common.meeting_potentials(
+            {n: (held[n], volts[n]) for n in (a, b)}), volts, "charge",
+            "their charges and currents, the loss and the largest field")
+    ground = (p.get(MATRIX) or {}).get("ground")
+    apart = [(a, b) for a, b in pairs if ground and not {a, b} <= set(ground)]
+    if apart:
+        harmonic.warn(doc, "W-POTENTIAL-JUMP", f"{path}.{MATRIX}", (
+            "these conductors meet with no gap between them: " + ", ".join(f"{a!r} and {b!r}" for a, b in apart)
+            + ". The matrix holds them 1 V apart, and the current near their common edge grows without bound as the elements "
+              "shrink, so their admittances are values of this mesh, not of the problem. Leave a gap between them, or put "
+              "both in the ground"))
 
 
-def _region_extents(mesh, axisymmetric):
+def _region_extents(x, cells, mesh, axisymmetric=False):
     """``({region: shortest side}, longest side)`` of the bounding boxes in metres; a body of revolution that reaches the
     axis is as wide as its diameter."""
-    x, t, regions = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles), np.asarray(mesh.regions)
+    regions = np.asarray(mesh.regions)
 
     def sides(points):
         low, high = points.min(axis=0), points.max(axis=0)
-        across = 2.0 * high[0] if axisymmetric and low[0] == 0 else high[0] - low[0]
-        return across, high[1] - low[1]
-    whole = max(2.0 * x[:, 0].max() if axisymmetric else np.ptp(x[:, 0]), np.ptp(x[:, 1]))
-    return {name: float(min(sides(x[t[regions == i]].reshape(-1, 2))))
+        out = high - low
+        if axisymmetric and low[0] == 0:
+            out[0] = 2.0 * high[0]
+        return out
+    whole = max(2.0 * x[:, 0].max(), np.ptp(x[:, 1])) if axisymmetric else np.ptp(x, axis=0).max()
+    return {name: float(min(sides(x[np.unique(cells[regions == i])])))
             for i, name in enumerate(mesh.region_names) if np.any(regions == i)}, float(whole)
 
 
@@ -366,15 +407,13 @@ def run(doc, verbose=True):
     _refuse_after_meshing(p, path, mesh)
     kwargs, taken = solver_arguments(doc, mesh, region_materials)
     _refuse_after_meshing(p, path, mesh, kwargs["conductors"])
-    each, what, where = _size_guard(kind, p, path, mesh)
-    count = len(kwargs["time"]) if kind == TRANSIENT else len(common.frequencies(p))
-    if each * count > MAXIMUM_BYTES:
-        _refuse(f"{where}: the results of {count} {what} on {len(mesh.nodes)} nodes and {len(mesh.triangles)} "
-                f"triangles would hold {each * count / 1024 ** 3:.2f} GiB; {kind} holds at most "
-                f"{MAXIMUM_BYTES // 1024 ** 3} GiB. Take fewer {what} or a larger element_size", where, "E-DOMAIN")
+    _size_guard(doc, p, path, len(mesh.nodes), len(mesh.triangles), 2)
+    from galerkin import electroquasistatic as engine
+    solve, args = (_solve_transient, (engine.solve_transient_electroquasistatic, TransientElectroquasistatic2DRunResult)) \
+        if in_time(kind) else (_solve_harmonic, (engine.solve_harmonic_electroquasistatic, engine.admittance_matrix,
+                                                 HarmonicElectroquasistatic2DRunResult))
     start = clock.perf_counter()
-    solve = _solve_transient if kind == TRANSIENT else _solve_harmonic
-    result = solve(doc, mesh, region_materials, kwargs, taken, p, path)
+    result = solve(doc, mesh, region_materials, kwargs, taken, _touching(doc, mesh, p), *args)
     result.timings = {"mesh": mesh_seconds, "solve": clock.perf_counter() - start}
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -382,12 +421,12 @@ def run(doc, verbose=True):
     return result
 
 
-def _solve_transient(doc, mesh, region_materials, kwargs, taken, p, path):
-    from galerkin.electroquasistatic import solve_transient_electroquasistatic
+def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve, result_class):
+    _name, p, path = common.entry(doc)
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            solved = solve_transient_electroquasistatic(mesh, **kwargs)
+            solved = solve(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     for w in caught:
@@ -398,8 +437,8 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, p, path):
     t = kwargs["time"]
     values = {n: np.array([v(s) if callable(v) else v for s in t], dtype=float)
               for n, (_ids, v) in kwargs["conductors"].items()}
-    _flag_jumps(doc, mesh, p, path, values)
-    return TransientElectroquasistatic2DRunResult(doc, mesh, region_materials, kwargs, taken, solved, {}, [], values)
+    _flag_jumps(doc, touching, p, path, values)
+    return result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [], values)
 
 
 def _warn_reversal(doc, kwargs, message):
@@ -410,25 +449,25 @@ def _warn_reversal(doc, kwargs, message):
                   f"region {', '.join(repr(r) for r in regions)}: {message}")
 
 
-def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, p, path):
-    from galerkin.electroquasistatic import admittance_matrix, solve_harmonic_electroquasistatic
+def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, touching, solve, matrix, result_class):
+    _name, p, path = common.entry(doc)
     frequencies, solved, matrices = common.frequencies(p), [], None
     names = [n for n in kwargs["conductors"] if n not in (p.get(MATRIX) or {}).get("ground", [])]
     try:
-        solved = [solve_harmonic_electroquasistatic(mesh, frequency=f, **kwargs) for f in frequencies]
+        solved = [solve(mesh, frequency=f, **kwargs) for f in frequencies]
         if MATRIX in p:
             nodes = {n: ids for n, (ids, _v) in kwargs["conductors"].items()}
             ground = np.concatenate([nodes[n] for n in p[MATRIX]["ground"]])
-            matrices = np.stack([admittance_matrix(mesh, **{**kwargs, "conductors": {n: nodes[n] for n in names}},
-                                                   ground=ground, frequency=f) for f in frequencies])
+            matrices = np.stack([matrix(mesh, **{**kwargs, "conductors": {n: nodes[n] for n in names}}, ground=ground,
+                                        frequency=f) for f in frequencies])
     except ValueError as exc:
         common.solver_refusal(exc, path)
     volts = {n: np.array([v], dtype=complex) for n, (_ids, v) in kwargs["conductors"].items()}
-    _flag_jumps(doc, mesh, p, path, volts)
-    result = HarmonicElectroquasistatic2DRunResult(doc, mesh, region_materials, kwargs, taken, solved, {}, [],
-                                                   {n: complex(v[0]) for n, v in volts.items()}, np.array(frequencies),
-                                                   matrices, names if matrices is not None else [])
-    extents, longest = _region_extents(mesh, result.axisymmetric)
+    _flag_jumps(doc, touching, p, path, volts)
+    result = result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [],
+                          {n: complex(v[0]) for n, v in volts.items()}, np.array(frequencies), matrices,
+                          names if matrices is not None else [])
+    extents, longest = _region_extents(result.node_coordinates, result.cells, mesh, result.axisymmetric)
     worst = {}
     for k, f in enumerate(frequencies):
         apparent = abs(0.5 * sum(result.voltages[n] * np.conj(result.current[k, j])
@@ -462,10 +501,22 @@ class _Electroquasistatic2DRunResult:
     voltages: dict
 
     kind = ""
+    #: the element's name in arrays and summaries, singular and plural
+    CELL = ("triangle", "triangles")
 
     @property
     def axisymmetric(self) -> bool:
-        return self.solver_arguments["coordinate_system"] == "axisymmetric"
+        return self.solver_arguments.get("coordinate_system") == "axisymmetric"
+
+    @property
+    def totals(self) -> bool:
+        """Whether integrated values are totals; else they are per metre of depth."""
+        return self.axisymmetric
+
+    @property
+    def cells(self) -> np.ndarray:
+        """(M, 3) the corners of the triangles."""
+        return np.asarray(self.mesh.triangles)
 
     @property
     def conductors(self) -> list:
@@ -485,8 +536,8 @@ class _Electroquasistatic2DRunResult:
         return np.asarray(self.mesh.nodes, dtype=float)
 
     def _q(self, name) -> str:
-        """The name of an integrated quantity: a total over the revolution, or per metre of depth."""
-        return name if self.axisymmetric else f"{name}_per_depth"
+        """The name of an integrated quantity: a total, or per metre of depth."""
+        return name if self.totals else f"{name}_per_depth"
 
     def _measure(self) -> np.ndarray:
         """(M,) the triangles' areas, times 2 pi r at the centroid in a revolution."""
@@ -499,20 +550,21 @@ class _Electroquasistatic2DRunResult:
         return np.stack([weighted[..., regions == i].sum(axis=-1) for i in range(len(self.mesh.region_names))], axis=-1)
 
     def _region_nodes(self) -> list:
-        t, regions = np.asarray(self.mesh.triangles), np.asarray(self.mesh.regions)
+        t, regions = self.cells, np.asarray(self.mesh.regions)
         return [np.unique(t[regions == i]) for i in range(len(self.mesh.region_names))]
 
     def _mesh_arrays(self) -> dict:
-        return {"node_coordinates": self.node_coordinates, "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
-                "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
+        return {"node_coordinates": self.node_coordinates, self.CELL[1]: np.asarray(self.cells, dtype=np.int64),
+                f"{self.CELL[0]}_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
 
     def _specs(self, extra) -> dict:
         """The field specs of ``extra`` {array: (quantity, location, components, series axis)} after the mesh's."""
-        comps = ["r", "z"] if self.axisymmetric else ["x", "y"]
+        comps = ["r", "z"] if self.axisymmetric else ["x", "y", "z"][:self.node_coordinates.shape[1]]
+        cell, cells = self.CELL
         shapes = {k: list(v.shape) for k, v in self.arrays().items()}
         rows = {"node_coordinates": ("node_coordinates", "nodes", comps, None),
-                "triangles": (None, "triangle_connectivity", None, None),
-                "triangle_regions": (None, "triangles", None, None), **extra}
+                cells: (None, f"{cell}_connectivity", None, None),
+                f"{cell}_regions": (None, cells, None, None), **extra}
         out = {}
         for key, (quantity, location, components, axis) in rows.items():
             out[key] = {"quantity": quantity, "location": location, "shape": shapes[key]}
@@ -521,6 +573,9 @@ class _Electroquasistatic2DRunResult:
             if axis is not None:
                 out[key]["time_axis"] = axis
         return out
+
+    def _boundary_tags(self) -> list:
+        return sorted(self.mesh.boundary_edges)
 
     def _head(self) -> dict:
         doc = self.doc
@@ -532,17 +587,17 @@ class _Electroquasistatic2DRunResult:
                 **results_common.field_maps(self.field_specs()),
                 "coordinate_system": "axisymmetric" if self.axisymmetric else "cartesian",
                 "region_names": list(self.mesh.region_names),
-                "mesh": {"nodes": len(self.mesh.nodes), "triangles": len(self.mesh.triangles),
-                         "boundary_tags": sorted(self.mesh.boundary_edges)},
+                "mesh": {"nodes": len(self.mesh.nodes), self.CELL[1]: len(self.cells),
+                         "boundary_tags": self._boundary_tags()},
                 "corner_nodes_taken_from": self.corner_nodes_taken_from,
                 "other_boundaries": "insulated (no current crosses them)", "limits": LIMIT_NOTE,
-                "region_triangles": {r: int(np.sum(regions == i)) for i, r in enumerate(self.mesh.region_names)}}
+                f"region_{self.CELL[1]}": {r: int(np.sum(regions == i)) for i, r in enumerate(self.mesh.region_names)}}
 
     def _amount(self, value, name) -> dict:
         """``{name: ..}`` of an integrated value, with its total for the component's depth when there is one."""
         from .thermal_regions import depth_03
         out = {self._q(name): results_common.value_object(value, self._q(name))}
-        if not self.axisymmetric:
+        if not self.totals:
             results_common.add_depth_totals(out, depth_03(self.doc))
         return out
 
@@ -576,7 +631,7 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
 
     @property
     def electric_field(self) -> np.ndarray:
-        """(S, M, 2) V/m per triangle."""
+        """(S, M, 2) V/m per element, or 3 in 3D."""
         return np.asarray(self.solved.electric_field)
 
     @property
@@ -648,7 +703,7 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         return self._specs({
             "time": ("time", "times", None, None),
             "electric_potential": ("electric_potential", "times_nodes", None, "time"),
-            "electric_field": ("electric_field", "times_triangles", "axes", "time"),
+            "electric_field": ("electric_field", f"times_{self.CELL[1]}", "axes", "time"),
             q("free_charge"): (q("free_charge"), "times_nodes", None, "time"),
             q("charge"): (q("charge"), "times_conductors", self.conductors, "time"),
             q("current"): (q("current"), "times_conductors", self.conductors, "time"),
@@ -661,8 +716,8 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                                       [" | ".join(names) for names in self.interface_charge], "time")})
 
     def result_lines(self) -> list:
-        unit = "C" if self.axisymmetric else "C/m"
-        return [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); {len(self.time) - 1} steps "
+        unit = "C" if self.totals else "C/m"
+        return [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.cells)} {self.CELL[1]} (P1); {len(self.time) - 1} steps "
                 f"to {self.time[-1]:.6g} s ({self.solver_arguments['time_integration']})",
                 "charge delivered at the end: " + ", ".join(
                     f"{n} {self.charge[-1, j]:.8g} {unit}" for j, n in enumerate(self.conductors)),
@@ -789,8 +844,8 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         q, regions = self._q, list(self.mesh.region_names)
         extra = {"frequency": ("frequency", "frequencies", None, None),
                  "electric_potential": ("electric_potential", "frequencies_nodes", None, None),
-                 "electric_field": ("electric_field", "frequencies_triangles", "axes", None),
-                 "current_density": ("current_density", "frequencies_triangles", "axes", None),
+                 "electric_field": ("electric_field", f"frequencies_{self.CELL[1]}", "axes", None),
+                 "current_density": ("current_density", f"frequencies_{self.CELL[1]}", "axes", None),
                  q("current"): (q("current"), "frequencies_conductors", self.conductors, None),
                  q("joule_power"): (q("joule_power"), "frequencies", None, None),
                  q("region_joule_power"): (q("region_joule_power"), "frequencies_regions", regions, None)}
@@ -799,8 +854,8 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         return self._specs(extra)
 
     def result_lines(self) -> list:
-        unit = "" if self.axisymmetric else "/m"
-        out = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); {len(self.frequency)} "
+        unit = "" if self.totals else "/m"
+        out = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.cells)} {self.CELL[1]} (P1); {len(self.frequency)} "
                "frequency value(s); peak phasors, not rms, exp(-i omega t)"]
         two = self.two_terminal
         for k, f in enumerate(self.frequency):
@@ -814,9 +869,9 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     def _two_terminal_summary(self, k):
         from .thermal_regions import depth_03
         two, vo = self.two_terminal, results_common.value_object
-        depth = 1.0 if self.axisymmetric else depth_03(self.doc)
+        depth = 1.0 if self.totals else depth_03(self.doc)
         out = {"between": self.conductors, "loss_tangent": vo(two["loss_tangent"][k], "loss_tangent")}
-        if not self.axisymmetric:
+        if not self.totals:
             out["conductance_per_depth"] = vo(two["conductance"][k], "conductance_per_depth")
             out["capacitance_per_depth"] = vo(two["capacitance"][k], "capacitance_per_depth")
         if depth is not None:
@@ -833,7 +888,7 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         points = []
         for k, f in enumerate(self.frequency):
             point = {"frequency": vo(f, "frequency"), **self._amount(self.joule_power[k], "joule_power"),
-                     "current" if self.axisymmetric else "current_per_depth":
+                     self._q("current"):
                          {n: cv(self.current[k, j], self._q("current")) for j, n in enumerate(self.conductors)},
                      "regions": {r: {"mean_electric_potential": cv(mean[k, i], "electric_potential"),
                                      "largest_electric_potential_deviation": vo(spread[k, i], "electric_potential"),
@@ -850,7 +905,7 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                "save_fields": self.doc.si["results"]["save_fields"]}
         if self.admittance is not None:
             conductance, capacitance = self.conductance_capacitance
-            per = "" if self.axisymmetric else "/m"
+            per = "" if self.totals else "/m"
             out[MATRIX] = {"conductors": self.matrix_conductors, "ground": list(common.entry(self.doc)[1][MATRIX]["ground"]),
                            "conductance": {"unit": f"S{per}", "values": conductance.tolist()},
                            "capacitance": {"unit": f"F{per}", "values": capacitance.tolist()},
@@ -867,11 +922,12 @@ def summary_text(doc) -> str:
     doc.validate()
     name, p, path = common.entry(doc)
     kind = p["type"]
-    shape = "axisymmetric (r, z), full revolution" if doc.component.dimension == "axisymmetric" else "planar, per depth"
+    shape = {"axisymmetric": "axisymmetric (r, z), full revolution", "3d": "3d"}.get(doc.component.dimension,
+                                                                                     "planar, per depth")
 
     def held(tag, spec):
         at = f"{path}.{KEY}.{tag}"
-        if kind == HARMONIC:
+        if not in_time(kind):
             return f"{tag} {harmonic.shown_phasor(doc, spec, at)}"
         if not isinstance(spec, dict):
             return f"{tag} {shown(doc, at)}"
@@ -881,14 +937,14 @@ def summary_text(doc) -> str:
     lines = [f"{doc.si['name']} (openphysics 0.3)",
              f"  physics {name}: {kind}, conduction and polarization on material regions ({shape}), P1",
              "  conductors: " + ", ".join(held(t, s) for t, s in p[KEY].items()) + "; no current crosses other boundaries"]
-    if kind == TRANSIENT:
+    if in_time(kind):
         t = doc.si["study"]["time"]
         lines.append(f"  {len(t) - 1} steps from {t[0]:g} s to {t[-1]:g} s ({p.get('time_integration', 'sdirk2')}), from an "
                      "uncharged body")
     else:
         lines.append(f"  frequency {shown(doc, f'{path}.frequency')}")
     lines.append(f"  element_size {shown(doc, 'mesh.element_size')}; {LIMIT_NOTE}")
-    lines.append("  output: potential, E, charges, currents, loss" + (", energy per instant" if kind == TRANSIENT
+    lines.append("  output: potential, E, charges, currents, loss" + (", energy per instant" if in_time(kind)
                                                                     else ", impedance per frequency"))
     return "\n".join(lines)
 

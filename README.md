@@ -38,8 +38,8 @@ electrical heating and mechanical deformation do not run in this workspace's cou
 
 <!-- capability-summary:begin -->
 - **118 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
-- **103 JSON document types**, run from Python or the command line, cover 84 of them; the other 34 are Python engines only.
-- **Studio** runs 48 of the 103 document types (34 capabilities fully), besides the studies of its CAD workspace.
+- **105 JSON document types**, run from Python or the command line, cover 85 of them; the other 33 are Python engines only.
+- **Studio** runs 48 of the 105 document types (34 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 - **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single `layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without `layers`, needs [meshloom](docs/packages/meshloom/overview.md), built from source: PyPI holds only an empty name reservation for it. [Examples that need it](docs/capabilities.md#3d-shapes-that-need-meshloom).
 <!-- capability-summary:end -->

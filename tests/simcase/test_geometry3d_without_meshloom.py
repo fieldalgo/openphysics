@@ -211,6 +211,8 @@ ENTRIES = {
     "em.induction_heating3d": ({**COIL, **HELD, "frequency": "50 Hz"}, {}),
     "em.transient_eddy3d": (COIL, TIMES),
     "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
+    "em.transient_electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, TIMES),
+    "em.electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}, "frequency": "50 Hz"}, {}),
     "em.rays3d": (RAYS, {}),
 }
 #: no plain box of one material: two materials (a unit cell with an inclusion) or two bodies needed, or no 3d component

@@ -108,7 +108,8 @@ arrays and `time` or `frequency` are saved too.
   times, or `"backward_euler"`.
 - **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of three reasons.
 - **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap
-  ([why it matters](em_electrostatics2d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)).
+  ([why it matters](em_electrostatics2d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)). At
+  `admittance_matrix` it names conductors that meet whatever their written potentials: the matrix holds them 1 V apart.
 
 | `W-QUASISTATIC` when | Error of closed solutions at the threshold |
 |---|---|

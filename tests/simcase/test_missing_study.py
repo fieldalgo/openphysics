@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TRANSIENT = {
     "em.charged_particles3d", "flow.particles3d",
     "em.rotating_machine2d", "em.transient_eddy2d", "em.transient_eddy3d", "em.transient_electroquasistatic2d",
+    "em.transient_electroquasistatic3d",
     "flow.darcy_transient2d",
     "flow.transient_navier_stokes2d", "fsi.transient2d", "flow.transient_navier_stokes3d", "joule.transient3d",
     "mechanics.explicit_dynamics3d", "mechanics.hygrothermal3d", "mechanics.poroelasticity2d", "mechanics.transient3d",

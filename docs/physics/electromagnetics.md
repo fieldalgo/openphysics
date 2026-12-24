@@ -72,7 +72,7 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 - [First electrostatics calculation: two traces on a circuit board](../packages/galerkin/electrostatics_tutorial.md)
 
 - [2D electrostatics: conductors at fixed potentials in linear dielectrics](../packages/galerkin/electrostatics.md); as a document: [2D electrostatics documents (`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
-- [Electroquasistatics: charge relaxation and lossy dielectrics, 2D and 3D](../packages/galerkin/electroquasistatic.md); as a document: [2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)](../packages/simcase/em_electroquasistatic2d.md)
+- [Electroquasistatics: charge relaxation and lossy dielectrics, 2D and 3D](../packages/galerkin/electroquasistatic.md); as a document: [2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)](../packages/simcase/em_electroquasistatic2d.md) and [3D (`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`)](../packages/simcase/em_electroquasistatic3d.md)
 - [2D semiconductor drift–diffusion: steady pn junctions, diodes and MOS capacitors](../packages/galerkin/semiconductor.md)
 
 - [2D magnetostatics: planar A_z and axisymmetric A_phi, the inductance matrix](../packages/galerkin/magnetostatics.md); as a document: [2D magnetostatics documents (`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)

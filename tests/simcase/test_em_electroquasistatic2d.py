@@ -440,6 +440,17 @@ def test_k10_potentials_that_meet():
     assert codes(solve(eqs(HARMONIC, (0, 4, 0, 2), same, frequency=[50]))) == []
 
 
+def test_k10_conductors_of_the_matrix_that_meet_at_one_potential():
+    """The matrix holds 'left' 1 V from 'bottom' though both are written at 1 V; two grounds that meet are one conductor."""
+    volts = {"bottom": "1 V", "left": "1 V", "top": "0 V"}
+    doc = eqs(HARMONIC, (0, 4, 0, 2), {"bottom": "1 V", "left": "1 V"}, frequency=[50],
+              admittance_matrix={"ground": ["bottom"]})
+    assert codes(solve(doc)) == [("W-POTENTIAL-JUMP", "physics.e.admittance_matrix")]
+    three_names = eqs(HARMONIC, (0, 4, 0, 2), volts, frequency=[50], admittance_matrix={"ground": ["bottom", "left"]})
+    message = [d.message for d in solve(three_names).doc.diagnostics if d.path == "physics.e.admittance_matrix"]
+    assert len(message) == 1 and "'left' and 'top'" in message[0] and "'bottom' and 'left'" not in message[0]
+
+
 QUASISTATIC = [("W-QUASISTATIC", "physics.e.frequency")]
 
 

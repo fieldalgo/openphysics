@@ -95,6 +95,8 @@ DOCUMENTS = {
     "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
     "em.transient_electroquasistatic2d": lambda: examples.EXAMPLES["em_charging_two_layer_insulation"],
     "em.electroquasistatic2d": lambda: examples.EXAMPLES["em_lossy_bead_axisymmetric"],
+    "em.transient_electroquasistatic3d": lambda: examples.EXAMPLES["em_charging_layered_plate3d"],
+    "em.electroquasistatic3d": lambda: examples.EXAMPLES["em_electrode_pair3d"],
     "cohesive3d": lambda: _short_cohesive3d(),
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
     "mechanics_shell_modes": lambda: examples.EXAMPLES["plate_modes_square"],

@@ -74,7 +74,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 - [첫 정전기 해석: 회로 기판 위의 두 배선](../packages/galerkin/electrostatics_tutorial.md)
 
 - [2D 정전기: 선형 유전체 안의 정해진 전위 도체](../packages/galerkin/electrostatics.md); 문서로: [2D 정전기 문서(`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
-- [준정전 해석: 전하 이완과 손실 유전체, 2D·3D](../packages/galerkin/electroquasistatic.md); 문서로: [2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)](../packages/simcase/em_electroquasistatic2d.md)
+- [준정전 해석: 전하 이완과 손실 유전체, 2D·3D](../packages/galerkin/electroquasistatic.md); 문서로: [2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)](../packages/simcase/em_electroquasistatic2d.md), [3D(`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`)](../packages/simcase/em_electroquasistatic3d.md)
 - [2D 반도체 drift–diffusion: 정상 pn 접합, 다이오드, MOS 커패시터](../packages/galerkin/semiconductor.md)
 
 - [2D 정자기: 평면 A_z와 축대칭 A_phi, 인덕턴스 행렬](../packages/galerkin/magnetostatics.md); 문서로: [2D 정자기 문서(`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)
