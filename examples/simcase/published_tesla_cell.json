@@ -348,6 +348,7 @@
   "physics": {
     "em": {
       "type": "em.tm0_axisymmetric",
+      "accept": {"W-WAVELENGTH-MESH": "the scattering parameters are not used; the frequency, coupling and R/Q are within 0.07, 0.6 and 2.5 % of the design"},
       "frequency": {
         "unit": "MHz",
         "values": [

@@ -82,6 +82,7 @@
   "physics": {
     "soil": {
       "type": "mechanics.poroelasticity2d",
+      "accept": {"W-TRANSIENT-OVERSHOOT": "only beside the drained face in the first step; the table is compared from 0.5 m below it on"},
       "time_integration": "backward_euler",
       "prescribed_pore_pressure": {
         "loaded": "0 Pa",
