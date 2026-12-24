@@ -19,6 +19,7 @@ import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
@@ -367,7 +368,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);
+  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
