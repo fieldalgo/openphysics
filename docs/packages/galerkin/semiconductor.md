@@ -427,7 +427,7 @@ the element form gives the edge form's numbers to the last digit.
 | Jacobian | Newton's matrix against central differences, on a mesh whose junction runs along its diagonal | 1e-6 per block | met (about 1e-8) |
 | R2 | A strip of right triangles whose legs run at 45 deg to the field (hypotenuses along it, coupling 0); N_A 2e23, N_D 3e22, 1D root -28.6245 V; h = 20, 10, 5 nm | `M` within 1e-2 at M 2, 5, 10 on the finest; `V_BR` within 1e-2 | 5 nm: 9e-5, 5.8e-4, 1.6e-3 (M 20: 3.6e-3), about a quarter per halving: met |
 | R5 | Injection: the registered edge form on R2's strip, 20 nm | must fail R2 | M 10 off by more than 0.5: met |
-| R4 | A square p+ corner (1e24 into 3e22) on the documents' tensor grid, h = 40, 20, 10 nm: `V_BR` from the 1/M line against the ionisation integral along the diagonal field line of the engine's psi | within 3e-2; mesh change under 1e-2 | **registered, not met.** At 40 nm, 5.3e-2 (points at integral 0.8, 0.9, 0.95). With points at 0.97, 0.985, 0.995 (post hoc): 1.4e-2 at 40 nm, 5.6e-2 at 20 nm. See below |
+| R4 | A square p+ corner (1e24 into 3e22) on the documents' tensor grid, h = 40, 20, 10 nm: `V_BR` from the 1/M line against the ionisation integral along the diagonal field line of the engine's psi | within 3e-2; mesh change under 1e-2 | **registered, not met.** At 40 nm, 5.3e-2 (points at integral 0.8, 0.9, 0.95). With points at 0.97, 0.985, 0.995 (post hoc): 1.4e-2 at 40 nm, 5.6e-2 at 20 nm, 5.4e-2 at 10 nm. The engine's value is mesh-converged (-17.2515 and -17.2480 V at 20 and 10 nm); the integral's root moves to -16.369 V. See below |
 | Held out | A quarter annulus on an unstructured Delaunay mesh, graded radial p+ (r_j 1 µm), against an independent cylindrical reference (root -36.4420 V); h = 40, 20 nm | `V_BR` within 1e-2 | 8.2e-4 and 4.2e-4: met. `M` (reported): +1e-2 to +5e-2 at 40 nm, +2.8e-3 to +7.2e-2 at 20 nm for M 2 to 20 |
 | Contact check | Reach-through: the cathode on a 1 µm n layer with 100 nm cells, at -30 V | warns; the A1 meshes do not | met |
 | Mesh check | The strip with 250 nm cells across the high field | warns (1.5 cells across 1/alpha); the A1 meshes do not (31.7) | met |
@@ -438,7 +438,8 @@ the element form gives the edge form's numbers to the last digit.
   density. Weighted by its coupling (0), it drops out: +5.8e-3 at 10 nm, seen before the gate.
 - **R4.** In 2D the terminal current is a sum over field lines, and only the worst line reaches the breakdown
   condition. Near its maximum the denominator grows as the square of the distance across the lines, so
-  `M ~ (V_BR - V)^(-1/2)`: `1/M^2`, not `1/M`, is straight in V near breakdown, and the measured points follow it.
+  `M ~ (V_BR - V)^(-1/2)`: `1/M^2`, not `1/M`, is straight in V near breakdown, and the measured points follow it
+  (on the 10 nm mesh, `1/M^2` extrapolates to -16.75 V, 2.3e-2 from the integral; neither fit is a gate).
   A sharp corner also has a field singularity, smoothed only at the Debye length (about 25 nm here), so the reference
   integral itself moves with the mesh (its root is -16.20, -16.33 and -16.37 V at 40, 20 and 10 nm). The rounded
   junction is the case the next registration gates.

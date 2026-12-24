@@ -1,0 +1,47 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_semiconductor_avalanche.py": 2065.0,
+   "tests/simcase/test_semiconductor2d.py": 107.1
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_semiconductor_avalanche.py::test_a1_multiplication_and_a4_iterations[1]": 86.2,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_a1_multiplication_and_a4_iterations[2]": 151.8,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_a1_multiplication_and_a4_iterations[4]": 323.9,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_contact_edges_halving_the_first_cell_moves_m_by_under_1e_3": 113.7,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_held_out_edge_injection_multiplies_by_m_n": 138.1,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_held_out_graded_junction[1]": 56.7,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_held_out_graded_junction[2]": 143.5,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_held_out_graded_junction[4]": 305.6,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_p3_the_default_limit_stops_past_breakdown_with_the_points_before": 289.4,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_p4_swapped_coefficients_stop_before_m2_naming_the_estimate": 308.8,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_r2_the_45_degree_strip_against_the_1d_reference": 60.4
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_semiconductor_avalanche.py": 87.0
+  },
+  "sharing_a_fixture_with_those": [
+   "tests/galerkin/test_semiconductor_avalanche.py::test_a2_breakdown_voltage_from_a_line_in_one_over_m"
+  ]
+ },
+ "split_files": {
+  "files": {
+   "tests/galerkin/test_semiconductor_avalanche.py": {
+    "split": true,
+    "why": "the A1 sweeps of the three meshes (_SWEEPS) and the reference M (fixture reference) serve A1 and A2 only, which stay together (about 8 minutes); the other slow tests solve their own",
+    "together": [
+     [
+      "test_a1_multiplication_and_a4_iterations",
+      "test_a2_breakdown_voltage_from_a_line_in_one_over_m"
+     ]
+    ],
+    "shares": [
+     "fixture reference",
+     "cache test_semiconductor_avalanche.py:_SWEEPS"
+    ]
+   }
+  }
+ }
+}
