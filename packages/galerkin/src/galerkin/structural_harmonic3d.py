@@ -210,7 +210,8 @@ def skipped_resonance(mesh, *, response, youngs_modulus, poisson_ratio, mass_den
     moved = np.abs(vectors.T @ force) * np.sqrt((shapes.reshape(count, -1, 3) ** 2).sum(axis=2).max(axis=1))
     static = np.divide(moved, values, out=np.zeros(count), where=values > 0)
     largest = _largest_amplitude(response.displacement)
-    between = (hz > given[0]) & (hz < given[-1]) & ~np.isin(hz, given) & (ratio < _NO_PEAK)
+    listed = (np.abs(hz[:, None] - given) <= 1e-9 * hz[:, None]).any(axis=1)           # a resonance that the response has
+    between = (hz > given[0]) & (hz < given[-1]) & ~listed & (ratio < _NO_PEAK)
     if alpha or beta:
         alone = static / (2 * ratio)
         between &= alone > _NOTABLE * largest
