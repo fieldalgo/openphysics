@@ -74,7 +74,8 @@ mode_count=1, element_order=1)`는 감쇠 없는 고유 진동수 중 가장 낮
 지지는 선택이며 0으로 잡습니다. 움직일 수 있는 물체는 0 Hz 근처에 강체 모드가 나옵니다. 전위는 정확히
 응축해 `K* = K + G M^-1 G^T`로 만들고, `K* x = omega² M_u x`(`M_u`는 일관 질량, `mass_density`는 kg/m³,
 스칼라 또는 영역 표)를 자유 변위 성분 600개 이하에서는 밀집 행렬로, 그 위에서는 shift-invert Lanczos로
-풉니다. 전극을 단락하면 공진 `f_r`, 구동 전극을 열면 반공진 `f_a`가 나옵니다.
+풉니다. Lanczos에서는 가장 높은 것 아래의 모드 수를 세고, 건너뛴 것이 있으면 다시 찾습니다(2026-12-24 전에는
+한 면을 고정한 정사각 물체에서 하나가 빠질 수 있었습니다. 288번 중 3번). 전극을 단락하면 공진 `f_r`, 구동 전극을 열면 반공진 `f_a`가 나옵니다.
 
 `PiezoelectricModes3DResult`: `frequency` `(K,)` Hz 오름차순; `mass_normalized_displacement` `(K, D, 3)`,
 `1/kg^(1/2)`(`u^T M_u u = 1`); 같은 배율의 `mass_normalized_electric_potential` `(K, D)`와

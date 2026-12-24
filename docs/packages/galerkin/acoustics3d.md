@@ -22,7 +22,9 @@ normal of the fluid.
   the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)` returns the lowest eigenfrequencies in Hz,
-  ascending, with real mode shapes of unit modal mass.
+  ascending, with real mode shapes of unit modal mass. Below the highest one the modes are counted from a factorization and any that the
+  search skipped are looked for again: until 2026-12-24 equal rooms that do not touch could lose a copy of a shared frequency without a word (13 of
+  792 solves).
 - `solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time,
   initial_acoustic_pressure=None, outward_normal_velocity=None, specific_acoustic_impedance=None)` returns
   `AcousticTransient3DResult` with `time` (s), `acoustic_pressure` (Pa, real, one row per time) and

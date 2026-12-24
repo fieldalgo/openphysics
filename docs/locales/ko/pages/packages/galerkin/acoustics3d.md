@@ -21,7 +21,8 @@
   (N,) 복소 배열입니다.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)`는 가장 낮은 고유 진동수(Hz)를 오름차순으로 돌려주며,
-  모드 형상은 모드 질량이 1인 실수입니다.
+  모드 형상은 모드 질량이 1인 실수입니다. 가장 높은 것 아래의 모드 수를 행렬 분해로 세고, 탐색이 건너뛴 것이 있으면 다시 찾습니다.
+  2026-12-24 전에는 똑같은 공간이 떨어져 있을 때 함께 가진 진동수의 사본이 말없이 빠질 수 있었습니다(792번 중 13번).
 - `solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time,
   initial_acoustic_pressure=None, outward_normal_velocity=None, specific_acoustic_impedance=None)`는
   `time`(s), `acoustic_pressure`(Pa, 실수, 시각마다 한 행), `acoustic_energy`(J)를 담은
