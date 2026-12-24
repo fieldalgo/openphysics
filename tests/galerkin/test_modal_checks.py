@@ -142,7 +142,8 @@ def test_modes_below_the_rigid_range_are_left_to_the_rule():
 
 def test_the_next_mode_settles_whether_the_missing_mass_is_rigid():
     """One bending mode on the plateau and the next one above it: what is left out moves with the base, as the correction
-    takes it. Without the next frequency the bound is taken from the mode found."""
+    takes it. Without the next frequency the bound is taken from the mode found. The mode itself, at five times a0, moves
+    with the base for a fifth."""
     mesh = box_mesh(0.5, 0.05, 0.03, 10, 2, 2)
     solid = dict(**STEEL, prescribed_displacement=held(mesh))
     first, second, third = (next_natural_frequency(mesh, **solid, mode_count=n) for n in (1, 2, 3))
@@ -154,7 +155,7 @@ def test_the_next_mode_settles_whether_the_missing_mass_is_rigid():
     alone = combination_checks(response, spectrum=spectrum)
     informed = combination_checks(response, spectrum=spectrum, frequency=second)
     assert alone.missing_mass_change > 0.05 and informed.missing_mass_change == 0
-    assert (informed.rigid_modes, informed.rigid_range_change) == (0, None)
+    assert informed.rigid_modes == 0 and 0 < informed.rigid_range_change < 0.05
     free = 3 * mesh.num_nodes - len(held(mesh))
     assert next_natural_frequency(mesh, **solid, mode_count=free) is None
 

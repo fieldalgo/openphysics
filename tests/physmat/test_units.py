@@ -1805,6 +1805,8 @@ STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY = {
     "participation_factor": "kg^(1/2)", "effective_mass": "kg", "effective_mass_ratio": "1",
     "modal_coordinate": "kg^(1/2) m", "base_shear": "N", "displacement_spectral_density": "m^2/Hz",
     "acceleration_spectral_density": "m^2/s^3", "miner_sum": "1", "repeats_to_failure": "1"}
+#: the registry addition of the rigid_response of galerkin.response_spectrum3d and its simcase documents
+RIGID_RESPONSE_MENUS = {"rigid_response_coefficient": ("1",)}
 #: the registry addition of simcase's em.transient_eddy3d documents: the backward-Euler steps before BDF2 starts
 TRANSIENT_EDDY3D_MENUS = {"backward_euler_step_count": ("1",)}
 #: the outputs of simcase's em.transient_eddy3d documents: the sources' work and the relative energy balance
@@ -2197,7 +2199,8 @@ def test_r11_every_menu_equals_the_design_table():
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
               LAYERED_MENUS, LAYERED_OUTPUT_ONLY,
-              CONNECTION_MENUS)
+              CONNECTION_MENUS,
+              RIGID_RESPONSE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -3220,7 +3223,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
     # initial_stress of galerkin.electrostatic_actuation3d: 794 and 1070 until then.
     assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
-    assert len(units._ENTRIES) == 920 and len(names) == 1225
+    # the rigid response of a response spectrum adds rigid_response_coefficient (api, result): 857 and 1146 until then.
+    assert units.quantity("rigid_response_coefficient").places == ("api", "result")
+    assert len(units._ENTRIES) == 921 and len(names) == 1226
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
