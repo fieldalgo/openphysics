@@ -350,8 +350,8 @@ def _build(doc):
 
 def meshed_cell(doc):
     """``(full cell's mesh, {region: material}, route, built, paired)`` of a validated document, after the checks of
-    ``cell_mesh``. ``paired``: the sides came out different and the cell was meshed again with ``PAIRED_SIDES``."""
-    before = doc.diagnostics.copy()
+    ``cell_mesh``. ``paired``: the sides came out different and the cell was meshed again with ``PAIRED_SIDES``;
+    the mesher's findings on the drawing are the same for both meshes and are listed once."""
     mesh, region_materials, route, built = _build(doc)
     try:
         return cell_mesh(doc, mesh), region_materials, route, built, False
@@ -362,7 +362,6 @@ def meshed_cell(doc):
         from meshine import MeshingError, MeshInputError
 
         from .thermal_regions import build_region_mesh_03
-        doc.diagnostics = before                                 # they were of the mesh that is not used
         try:
             mesh, region_materials, _tri = build_region_mesh_03(doc, periodic=PAIRED_SIDES)
         except (MeshingError, MeshInputError, DocumentError) as exc:

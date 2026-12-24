@@ -95,3 +95,16 @@ def test_an_extruded_mesh_takes_an_annotated_element_size():
     with pytest.raises(GeometryError) as caught:
         simcase.build_thermal3d_mesh(data)
     assert caught.value.path == "mesh.element_size.value"
+
+
+@pytest.mark.parametrize("given, path", [({"accept": {"W-MAGNITUDE": "checked"}}, "mesh.element_size"), (["0.1 mm"], "mesh.element_size"),
+                                         (None, "mesh.element_size"), (True, "mesh.element_size"),
+                                         ({"value": {"value": "0.1 mm"}}, "mesh.element_size.value")])
+def test_an_extruded_mesh_refuses_an_element_size_of_the_wrong_form(given, path):
+    """The mesh functions take a plain dictionary, which no reader has checked."""
+    data = json.loads((ROOT/"examples"/"simcase"/"thermoelectric_contact_cooling.json").read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = given
+    for mesh in (simcase.estimate_mesh3d, simcase.build_thermal3d_mesh):
+        with pytest.raises(GeometryError, match="an element size is a quantity string") as caught:
+            mesh(data)
+        assert (caught.value.path, caught.value.code) == (path, "E-VALUE-FORM")
