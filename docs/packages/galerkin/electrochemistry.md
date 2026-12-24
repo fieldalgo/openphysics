@@ -142,7 +142,9 @@ the outward normals).
     from the same start, and each electrode is compared. A second solution of the full step is in general not one of
     the halves, and a step too coarse for the current is not reproduced by them either.
     - **Which steps.** The first step, always: after a jump at the start it is the step least likely to be resolved.
-      Until 2026-12-24 it was judged only where it was restarted or a species fell by more than half. A later
+      Until 2026-12-24 it was judged only where it was restarted or a species fell by more than half. The step
+      after a doubtful judged step: one whose largest estimate is above `CONTINUE_ABOVE` (0.5) times
+      `STEP_ERROR_THRESHOLD`, or that disagrees or warns. This goes on until a judged step is quiet. A later
       step where it is longer than twice the reference step
       (`HALVING_GROWTH`; strict, so exact doubling is not judged), or where a species fell by more than half of its
       start of step at a free node. The reference step is the first step, then each later judged step: a judged step

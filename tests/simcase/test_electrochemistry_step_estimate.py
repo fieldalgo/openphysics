@@ -74,7 +74,8 @@ def test_a_coarse_limiting_current_step_warns(times):
     assert found.message.startswith(f"the step to t = {times[1]:g} s: the step-doubling estimate of the error of the "
                                     "current at 'left' is "), found.message
     assert "a first step after a jump (a potential or concentration step at the start) is always wrong" in found.message
-    assert "grade the times" in found.message and "(1 judged steps above it)" in found.message
+    assert "grade the times" in found.message
+    assert f"judged steps above it: t = {times[1]:g} s (" in found.message, found.message
     assert any("step-doubling estimate" in w for w in said)
     summary = result.summary()
     assert abs(summary["step_error_estimates"]["1"]["left"]["value"] - estimate) <= 1e-12
@@ -85,6 +86,7 @@ def test_a_resolved_mixed_control_run_is_silent():
     result, said = solve(cell([2.0 * k for k in range(11)], V="-0.03 V"))
     estimate = result.solved.step_error_estimates[1]["left"]
     assert 0.0 < estimate < ec.STEP_ERROR_THRESHOLD, estimate
+    assert estimate <= ec.CONTINUE_ABOVE * ec.STEP_ERROR_THRESHOLD and result.solved.halved_steps == (1,)
     assert not [d for d in result.doc.diagnostics if d.code in ("W-STEP-ERROR-ESTIMATE", "W-STEP-HALVES-DISAGREE")]
     assert not [w for w in said if "half steps" in w or "step-doubling" in w], said
 
@@ -137,3 +139,34 @@ def test_a_step_whose_current_changes_sign_gets_the_disagreement_only():
     result, _said = solve(accelerating(0.0, collector=-0.4, total=5.0))
     assert [d.code for d in result.doc.diagnostics if d.code.startswith("W-STEP")] == ["W-STEP-HALVES-DISAGREE"]
     assert result.solved.step_error_estimates[1]["electrode"] > 1.0
+
+
+def test_a_doubtful_step_makes_the_next_one_judged_until_one_is_quiet():
+    """Amendment 2, (c1): over [0, 5, 10, 15, 20] s the estimates are 84, 15, 6.0 and 3.2 %, each above tau/2 = 1 %,
+    so every step is judged (before (c1) only the first was), and W-STEP-ERROR-ESTIMATE names each step's time."""
+    result, _said = solve(cell([0, 5, 10, 15, 20]))
+    assert result.solved.halved_steps == (1, 2, 3, 4)
+    e = [result.solved.step_error_estimates[k]["left"] for k in (1, 2, 3, 4)]
+    assert e == pytest.approx([0.843, 0.151, 0.0604, 0.0317], rel=1e-2), e
+    (found,) = [d for d in result.doc.diagnostics if d.code == "W-STEP-ERROR-ESTIMATE"]
+    assert "(4 judged steps above it: t = 5 s (" in found.message, found.message
+    assert all(f"t = {t} s (" in found.message for t in (5, 10, 15, 20)), found.message
+
+
+def test_more_than_ten_steps_above_the_threshold_are_counted_and_the_ten_largest_named():
+    """Geometric times from 0.01 s, ratio 1.5, to 15 s (development case D4): all 19 steps are judged and above
+    2 %. The warning says 19, names the 10 largest by time and estimate, in time order, and says that 9 more are
+    counted and not named."""
+    import re
+    result, _said = solve(cell([0.0] + [0.01 * 1.5 ** k for k in range(19)]))
+    estimates = {k: v["left"] for k, v in result.solved.step_error_estimates.items()}
+    above = [k for k, e in estimates.items() if e > ec.STEP_ERROR_THRESHOLD]
+    assert len(above) == 19, sorted(estimates.items())
+    (found,) = [d for d in result.doc.diagnostics if d.code == "W-STEP-ERROR-ESTIMATE"]
+    tail = found.message[found.message.index("(19 judged steps above it: the 10 largest, by time: "):]
+    assert tail.endswith("; 9 more above it are counted here and not named)"), tail
+    named = [float(t) for t in re.findall(r"t = (\S+) s \(", tail)]
+    assert named == sorted(named) and len(named) == 10, named
+    times = result.time
+    largest = sorted(above, key=lambda k: -estimates[k])[:10]
+    assert named == pytest.approx(sorted(float(times[k]) for k in largest), rel=1e-5)

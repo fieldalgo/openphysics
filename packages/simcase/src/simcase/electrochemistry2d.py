@@ -635,6 +635,8 @@ def _next_step(_kwargs=None) -> str:
             "several runs")
 
 
+#: the judged steps above the step-error threshold that W-STEP-ERROR-ESTIMATE names by time
+STEPS_NAMED = 10
 #: the words of a refusal whose first step stopped twice: from the initial state, and from the steady start
 RESTARTED = ("The first step stopped from the initial state (each porous solid at 0 V{first}) and again from the "
              "zero-overpotential start (each porous solid at its collector's potential, or else U plus the "
@@ -1022,7 +1024,8 @@ class Electrochemistry2DRunResult:
         """W-STEP-ERROR-ESTIMATE for each electrode at which a judged step's step-doubling estimate of the error of
         its current (2 |I - I_half| / |I_half|, against the same interval in two half steps) exceeds the engine's
         STEP_ERROR_THRESHOLD, at the porous electrode named, else at the physics entry: one per path, with the first
-        such step's words and the number of judged steps above it there. ``accept`` with the code acknowledges it."""
+        such step's words, the number of such steps, and the time and estimate of each, or of the STEPS_NAMED largest
+        (in time order) when there are more. ``accept`` with the code acknowledges it."""
         import re
         from physmat.units import Diagnostic
         from .diagnostics import acknowledge
@@ -1031,8 +1034,10 @@ class Electrochemistry2DRunResult:
         name, entry, _path = common.entry(self.doc)
         porous = set(entry.get("porous_electrodes") or {})
         reason = (self.doc.data["physics"][name].get("accept") or {}).get("W-STEP-ERROR-ESTIMATE")
+        estimates = getattr(self.solved, "step_error_estimates", {})
+        times = self.time
         found = {}
-        for state in self.solved.states[1:]:
+        for k, state in enumerate(self.solved.states[1:], start=1):
             for text in getattr(state, "warnings", ()):
                 at = re.match(r"the step to t = \S+ s: the step-doubling estimate of the error of the current at "
                               r"'([^']+)'", text)
@@ -1040,10 +1045,17 @@ class Electrochemistry2DRunResult:
                     continue
                 where = (f"physics.{name}.porous_electrodes.{at.group(1)}" if at.group(1) in porous
                          else f"physics.{name}")
-                first, n = found.get(where, (text, 0))
-                found[where] = (first, n + 1)
-        for where, (text, n) in found.items():
-            diagnostic = Diagnostic("W-STEP-ERROR-ESTIMATE", where, f"{text} ({n} judged steps above it)")
+                first, steps = found.get(where, (text, []))
+                e = max((estimates.get(k) or {}).values(), default=float("nan"))
+                found[where] = (first, steps + [(float(times[k]), e)])
+        for where, (text, steps) in found.items():
+            shown = sorted(sorted(steps, key=lambda s: -s[1])[:STEPS_NAMED])
+            listed = ", ".join(f"t = {t:.6g} s ({100 * e:.3g} %)" for t, e in shown)
+            if len(steps) > STEPS_NAMED:
+                listed = (f"the {STEPS_NAMED} largest, by time: {listed}; {len(steps) - STEPS_NAMED} more above it are "
+                          "counted here and not named")
+            diagnostic = Diagnostic("W-STEP-ERROR-ESTIMATE", where,
+                                    f"{text} ({len(steps)} judged steps above it: {listed})")
             diagnostic = diagnostic if reason is None else acknowledge(diagnostic, reason)
             self.doc.diagnostics.append(diagnostic)
             self.diagnostics.append(diagnostic)

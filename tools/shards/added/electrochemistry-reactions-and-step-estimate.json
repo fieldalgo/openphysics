@@ -1,1 +1,1 @@
-{"durations": {"seconds": {"tests/simcase/test_electrochemistry_reactions.py": 3.3, "tests/simcase/test_electrochemistry_step_estimate.py": 3.2}}}
+{"durations": {"seconds": {"tests/simcase/test_electrochemistry_reactions.py": 3.3, "tests/simcase/test_electrochemistry_step_estimate.py": 6.0}}}

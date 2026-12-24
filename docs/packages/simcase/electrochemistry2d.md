@@ -215,8 +215,9 @@ does not name the step. Two of the engine's stops have their own next step:
 
 **Is a time step fine enough?** The engine judges some steps by taking the same interval again as two half steps
 from the same start:
-- which steps: the first step always; a later step when it is longer than twice the last judged one, or when a
-  species falls by more than half of its start of step;
+- which steps: the first step always; a later step when it is longer than twice the last judged one, when a
+  species falls by more than half of its start of step, or when the last judged step was doubtful (an estimate
+  above 1 %, half the threshold below, or a disagreement), until a judged step is quiet again;
 - what is compared: each electrode's current (a porous electrode whose current is set: its mean solid potential).
   Electrodes at rest, whose currents are within 1e-9 of the largest or of their own scale, are skipped.
 
@@ -225,8 +226,10 @@ the first such step's words and the number of judged steps concerned:
 - `W-STEP-HALVES-DISAGREE`: the currents have opposite signs or differ by a factor of two (on a restarted first step,
   the refusal above);
 - `W-STEP-ERROR-ESTIMATE`: otherwise, when the step-doubling estimate of the current's error,
-  2 |I − I_half| / |I_half| (backward Euler is first order), is above 2 %. The summary gives every judged step's
-  estimate in `step_error_estimates`.
+  2 |I − I_half| / |I_half| (backward Euler is first order), is above 2 %. Its words give the number of judged
+  steps above 2 % and name each by its time and estimate. When there are more than 10, they name the 10 largest
+  (in time order) and say how many more are counted but not named. The summary gives every judged
+  step's estimate in `step_error_estimates`.
 
 The threshold was chosen on development cases for a 5 % limit on the true error. The estimate is local: a later
 step also carries error from earlier steps, and unjudged steps are not estimated at all. The
@@ -353,14 +356,28 @@ to 6 were wrong by 10 to 73 % and none of them was judged. The growth rule never
 shorter than the first step (0.01 s), which stays the reference until a step exceeds 0.02 s. The run warned only
 through its first step (estimate 3.5 %).
 
+**Judging the steps after a doubtful one** (a second amendment, before its runs). A judged step above 1 % (τ/2), or
+one that disagrees, now makes the next step judged. Its gates were run once:
+- three new graded runs at ratios 1.2, 1.3 and 1.6, with other D and cell lengths. Each run named the step with the
+  largest true error (273, 30 and 73 %). Of the steps above 10 %, 0, 0 and 1 were left unnamed. The unnamed one
+  (15 %, estimate 4.2 %) warned, but 19 judged steps of that run were above τ and only the 10 largest are named; the
+  warning now says that 9 more are counted and not named;
+- the shipped porous transient kept its 6 solves;
+- the ten quiet held-out runs stayed silent;
+- a porous case meant to have a 2 to 10 % error came out at 5e-4 (estimate 3e-4, silent), and was reported as it is.
+
+A run whose first step is quiet and whose next steps are shorter than it is still not judged there.
+
 The porous and galvanostatic held-out cases have true errors below 1e-9 on these time scales, so they test false
 warnings only weakly.
 
 ## Limitations
 
 - **Engine limits:** planar 2D, P1, dilute solutions, one reaction per electrode, the engine's limits.
-- **Time steps:** backward Euler. The step check is local, and judges the first step and only some later ones: in a
-  graded run at ratio 1.3, steps wrong by 10 to 73 % were not judged ([above](#a-time-step-against-two-half-steps)).
+- **Time steps:** backward Euler. The step check is local, and judges the first step and only some later ones:
+  before the steps after a doubtful one were judged, a graded run at ratio 1.3 had steps wrong by 10 to 73 % that
+  were not judged. Steps shorter than a quiet first step are still not judged
+  ([above](#a-time-step-against-two-half-steps)).
 - **Constants only:** values are constants. Position callbacks and volume sources are galerkin-only.
 - **No convection** with a given flow.
 - **Studio:** no page.

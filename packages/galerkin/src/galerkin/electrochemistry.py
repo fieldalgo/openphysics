@@ -29,7 +29,8 @@ state; there is no continuation in the applied potential.
   where the step has a single solution the start does not choose it; a restarted first step that reaches a clearly
   negative concentration is refused, and an ordinary step that does warns (take smaller steps).
   A judged step is also taken as two half steps: the first step always, a later step where it is more than twice
-  the last judged step or a species fell by more than half of its start of step. An electrode's current is compared
+  the last judged step, a species fell by more than half of its start of step, or the last judged step was doubtful
+  (an estimate above half of STEP_ERROR_THRESHOLD, a disagreement or a warning). An electrode's current is compared
   (above a floor of its own scale; a porous electrode whose current is set, by its mean solid potential). A
   disagreement (opposite signs or a factor of two) refuses a restarted first step and warns otherwise: the step does
   not resolve the current (``halved_steps``; the run keeps its own states). Otherwise the step-doubling estimate
@@ -1642,6 +1643,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     halved, estimates = [], {}
     reference = times[1] - times[0]  # dt_ref: the first step, then each later judged step (HALVING_GROWTH)
     tags = (ptags, btags, ctags, stags)
+    doubtful = False   # the last judged step was doubtful (CONTINUE_ABOVE): the next step is judged too
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]
         start = u
@@ -1656,7 +1658,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         if k == 1:
             judged = True   # the first step always: after a jump at t0 it is the step least likely to be resolved
         else:
-            judged = dt > HALVING_GROWTH * reference or _fell(asm, solver, prev, u)
+            judged = doubtful or dt > HALVING_GROWTH * reference or _fell(asm, solver, prev, u)
         if judged:
             halved.append(k)
             if k > 1:
@@ -1666,6 +1668,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
                                   tags, times[k], k == 1, estimates=found)
             if found:
                 estimates[k] = MappingProxyType(dict(found))
+            doubtful = bool(words) or max(found.values(), default=0.0) > CONTINUE_ABOVE * STEP_ERROR_THRESHOLD
             if words:
                 state = dataclasses.replace(state, warnings=tuple(state.warnings) + (words,))
         states.append(state)
@@ -1719,6 +1722,10 @@ STEP_ERROR_LIMIT = 0.05
 #: mixed-control steps): 2 %, because the estimate is local and a later judged step also carries error from earlier,
 #: unjudged ones (there it was 0.3 to 0.7 times the true error)
 STEP_ERROR_THRESHOLD = 0.02
+#: a judged step that disagrees, warns, or whose largest estimate is above CONTINUE_ABOVE times STEP_ERROR_THRESHOLD
+#: makes the next step judged too, until a judged step is at most that (an error carried from a doubtful step is
+#: judged where it is, not only where the growth or the fall rule happens to fire)
+CONTINUE_ABOVE = 0.5
 #: an electrode whose currents are within HALVING_DEAD_BAND of the largest electrode current is not compared
 HALVING_DEAD_BAND = 1e-9
 #: nor one whose currents are within HALVING_FLOOR of its own scale: the larger of its exchange current (i0 a times
