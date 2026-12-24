@@ -878,10 +878,10 @@ def flat_maxima(mesh, von_mises):
         if not len(out):
             continue
         top = mine[int(von_mises[mine].argmax())]
-        if not von_mises[top] > 0:
+        if not flat[top] or not von_mises[top] > 0:
             continue
         kept = von_mises[mine[~flat[mine]]]
-        if len(kept) and not float(kept.max()) <= (1 - FLAT_DROP) * float(von_mises[top]):
+        if len(kept) and (kept.max() == von_mises[top] or kept.max() > (1 - FLAT_DROP) * von_mises[top]):
             continue
         found[b] = dict(shape=float(shapes[top]), elements=int(len(out)),
                         **(dict(max_von_mises_without_flat_pa=float(kept.max())) if len(kept) else {}))

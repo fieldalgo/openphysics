@@ -14,6 +14,7 @@ import cad_worker
 import numpy as np
 import pytest
 
+import test_studio_cad_assembly_runs as assembly_runs
 import test_studio_cad_order2_limits as O
 import test_studio_cad_thermoelastic as thermoelastic
 from simcase.studio import cad_runs, cad_structure, cad_study, cad_sweep
@@ -56,13 +57,16 @@ def test_only_a_body_whose_largest_stress_is_in_a_flat_element_is_noted():
     assert cad_structure.flat_maxima(mesh, vm)["bodies"]["b0"][KEY] == 0.1 + 0.2
 
 
-def test_an_equal_value_in_a_sound_element_or_a_drop_too_small_says_nothing():
+def test_an_equal_value_in_a_sound_element_or_a_drop_too_small_says_nothing(monkeypatch):
     mesh = mesh_of([FLAT, REGULAR])
     assert cad_structure.flat_maxima(mesh, np.array([5.0, 5.0])) is None
     assert cad_structure.flat_maxima(mesh, np.array([0.0, 0.0])) is None
     at = 1 - cad_structure.FLAT_DROP
     assert cad_structure.flat_maxima(mesh, np.array([1.0, at + 1e-6])) is None
     assert cad_structure.flat_maxima(mesh, np.array([1.0, at - 1e-6]))["bodies"]["b0"][KEY] == at - 1e-6
+    monkeypatch.setattr(cad_structure, "FLAT_DROP", 0.0)   # the rule does not lean on the constant
+    assert cad_structure.flat_maxima(mesh, np.array([5.0, 5.0])) is None
+    assert cad_structure.flat_maxima(mesh, np.array([4.0, 5.0])) is None
 
 
 def test_a_body_of_flat_elements_only_has_no_other_value():
@@ -157,6 +161,18 @@ def test_the_load_time_of_a_thermoelastic_run_and_the_listed_bodies(native, monk
                conditions=[dict(id="bc1", kind="fixed", faces=[part + "side/left"], unresolved=[]),
                            dict(id="bc2", kind="force", fx=0, fy=0, fz=-10.0, faces=[part + "side/right"], unresolved=[])])
     assert check_note(solved_here(doc, monkeypatch)) == "body3"
+
+
+def test_an_assembly_names_the_instances_body(native, monkeypatch):  # noqa: F811
+    left, right = [assembly_runs.LEFT.format(i) for i in (1, 2)], [assembly_runs.RIGHT.format(i) for i in (1, 2)]
+    doc = assembly_runs.assembly([dict(id="inst1", part="partdef1"),
+                                  dict(id="inst2", part="partdef1", placement=dict(translation=[0, 0, 5]))], {},
+                                 [("fixed", left, {}), ("force", right, dict(fx=0, fy=0, fz=-100.0))],
+                                 [dict(id="study99", name="S", kind="structural")])
+    record = solved_here(doc, monkeypatch)
+    assert check_note(record) == "inst1:body3" and set(record["flat_maxima"]["bodies"]) <= {"inst1:body3", "inst2:body3"}
+    assert f"bodies/inst1:body3/{KEY}" in dict(cad_sweep.record_summary(record))
+    assert read([record]) == [True]
 
 
 def test_a_sound_run_says_nothing(native):  # noqa: F811
