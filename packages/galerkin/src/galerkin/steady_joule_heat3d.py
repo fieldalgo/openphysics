@@ -214,7 +214,8 @@ def solve_steady_temperature_joule_heat_3d(
     range), solves the electric field and the heat H(T_i). It stops when
     max |H - T_i| <= temperature_tolerance + relative_tolerance max(|T_i|, |H|) (nodewise) and
     max |sigma(H) - sigma(T_i)| / max(sigma(H), sigma(T_i)) <= relative_tolerance; the result holds the
-    electric solve at sigma(T_i) and H(T_i). Otherwise T_(i+1) = T_i + relaxation_factor (H - T_i). With no
+    electric solve at sigma(T_i) and H(T_i). Otherwise T_(i+1) = T_i + relaxation_factor (H - T_i), or H itself
+    where sigma(H) equals sigma(T_i) in every tetrahedron (a model that does not change here). With no
     ``ConductivityModel`` the first iteration is returned (one pass). Any Exception during an evaluation,
     and reaching ``iteration_limit``, raise ``JouleConvergenceError`` with the records so far and the
     state (``temperature_joule_heating``'s table: the evaluated state, or H(T_i) when it fails after the
@@ -297,7 +298,8 @@ def solve_steady_temperature_joule_heat_3d(
                          and change <= rtol)
             if converged or not dependent:
                 return SteadyTemperatureJouleHeat3DResult(electric, heat, readonly_copy(state), tuple(history))
-            state = state + omega * (trial - state)
+            # the same conductivity in every tetrahedron gives the same H again: H itself is the fixed point
+            state = trial if np.array_equal(sigma_trial, sigma) else state + omega * (trial - state)
             failed = state
     except Exception as exc:
         raise JouleConvergenceError(f"steady 3D Joule iteration {len(history) + 1}: {exc}", history,

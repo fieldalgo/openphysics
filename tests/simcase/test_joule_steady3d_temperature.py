@@ -22,11 +22,11 @@ Gates registered 2026-12-07 before the results:
 Results (2026-12-07): G-K1 and G-K2 pass on the extrude route (finest 4.1e-5 and 1.2e-4, orders 2.0); on
 the meshloom route the finest values pass (8.6e-4, 9.0e-5) and the first order does not (1.49, 1.32; the
 second 1.91, 1.81). G-K3 fails (6.92e-3 at 0.25 mm). G-2D passes (9.4e-5, 3.4e-5). G-alpha0's values pass
-(exactly equal) and its iteration count does not (32: relaxation 0.5 halves the defect from a 50 K start).
+(exactly equal); its iteration count did not (32: relaxation 0.5 halved the defect from a 50 K start) and does
+since 2026-12-24 (2: a conductivity that does not change is not relaxed).
 Here run the gates and parts that pass, at their registered numbers; the failures are recorded, not tested.
 Registered, not met (not asserted): G-K1 meshloom first order 1.49 < 1.8; G-K2 meshloom first order
-1.32 < 1.8; G-K3 6.92e-3 > 5e-3 at 0.25 mm; G-alpha0 32 > 2 iterations (a Picard criterion: registered and
-measured with the Picard iteration at relaxation_factor 0.5).
+1.32 < 1.8; G-K3 6.92e-3 > 5e-3 at 0.25 mm.
 """
 
 import copy
@@ -130,9 +130,14 @@ def test_g2d_against_joule_temperature2d(ladder):
     assert abs(float(np.max(r3.temperature)) - T0 - theta2) / theta2 <= 2e-3
 
 
-def test_galpha0_values_equal_the_constant_conductivity():
+@pytest.mark.parametrize("relaxation", [0.5, 0.1, 1.0])
+def test_galpha0_equals_the_constant_conductivity_in_two_iterations(relaxation):
     zero = dict(SIGMA, resistivity_temperature_coefficient="0 1/K")
-    a = run(Document.from_dict(doc(0.625, sigma=zero)), verbose=False)
+    document = doc(0.625, sigma=zero)
+    (entry,) = document["physics"].values()
+    entry["iteration"]["relaxation_factor"] = relaxation
+    a = run(Document.from_dict(document), verbose=False)
+    assert len(a.nonlinear.history) <= 2
     c = run(Document.from_dict(doc(0.625, sigma="5.8e7 S/m", model=False)), verbose=False)
     for x, y in ((a.electric_potential, c.electric_potential),
                  (np.asarray(a.temperature) - T0, np.asarray(c.temperature) - T0)):

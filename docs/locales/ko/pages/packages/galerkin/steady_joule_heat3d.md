@@ -43,13 +43,15 @@ solve_steady_temperature_joule_heat_3d(
 풀고, 그 요소별 Joule 전력 밀도로 가열된 열 H(T_i)를 풉니다. 모든 절점에서
 |H(T_i) − T_i| ≤ `temperature_tolerance` + `relative_tolerance` max(|T_i|, |H(T_i)|)이고 가장 큰
 |σ(H) − σ(T_i)| / max(σ(H), σ(T_i))가 `relative_tolerance` 이하이면 멈춥니다: [2D 솔버](temperature_joule_heating.md)의
-멈춤 시험입니다. 아니면 T_(i+1) = T_i + `relaxation_factor` (H(T_i) − T_i)이고 `relaxation_factor`는 (0, 1]입니다.
+멈춤 시험입니다. 아니면 T_(i+1) = T_i + `relaxation_factor` (H(T_i) − T_i)이고 `relaxation_factor`는 (0, 1]입니다. 모든 사면체에서
+σ(H)와 σ(T_i)가 같으면 열도 다시 같으므로 다음 상태는 H(T_i) 그대로입니다.
 `ConductivityModel`이 없으면 첫 반복을 돌려줍니다(한 번, 두 직접 풀이와 같음). 기본값은 `method="picard"`이고
 `method="newton"`은 [아래](#newton-방법)에 적었습니다. 비선형 잔차 검사는 없습니다(2D 솔버에는 있음). 각 하위
 풀이는 자신의 잔차·수지 검사를 그대로 가집니다.
 
 완화 0.5는 전도도가 거의 바뀌지 않을 때 결함을 반복마다 반으로 줄이므로, 답에서 먼 시작은 반복이 많습니다:
-300 K에서 시작해 50 K 오르는 막대는 `temperature_tolerance` 1e-9 K에서 0.5로 29–32회, 1로 2회(α = 0)입니다.
+300 K에서 시작해 50 K 오르는 막대는 `temperature_tolerance` 1e-9 K에서 0.5로 29회입니다. 전혀 바뀌지
+않는 모델(α = 0)은 어느 값에서나 2회입니다.
 
 ## Newton 방법
 

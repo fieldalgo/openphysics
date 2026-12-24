@@ -3519,10 +3519,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Steady Joule heating on a 3D component (`joule.steady3d`): not established: "≤ 5e-3 θ_max at 0.25 mm; Measured: 1.6e-2, 6.92e-3; **registered, not met: 6.92e-3 > 5e-3**"
-- **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-α0 α = 0 against constant σ; Threshold: V and T ≤ 1e-12; ≤ 2 iterations; Measured: equal exactly; 32 Picard iterations (relaxation 0.5); values passed; **registered, not met: 32 > 2 iterations** (Picard; not asserted)
-  - **Cause:** "at 0.5 each iteration halves the start's 50 K defect"
-  - **Next action:** not documented
-  - **Impact:** Steady Joule heating on a 3D component (`joule.steady3d`): not established: "**registered, not met: 32 > 2 iterations**"
 
 ### [mechanics2d.md](../packages/simcase/mechanics2d.md)
 

@@ -169,14 +169,15 @@ A bar 1 × 1 × 10 mm, k = 400 W/(m K), σ0 = 5.8e7 S/m, α = 0.004 1/K, V for �
 | G-K2 meshloom route | as G-K2 | 9.0e-5; orders 1.32, 1.81 | **registered, not met: 1.32 < 1.8** (first order; not asserted) |
 | G-K3 a 4 × 4 × 2 mm block with a void hole, h = 0.5, 0.25 mm | decreasing; ≤ 5e-3 θ_max at 0.25 mm | 1.6e-2, 6.92e-3 | **registered, not met: 6.92e-3 > 5e-3** (not asserted) |
 | G-2D against `joule.temperature2d` (10 × 1 mm, 64 × 8) | current and θ_max ≤ 2e-3 | 9.4e-5, 3.4e-5 | passed |
-| G-α0 α = 0 against constant σ | V and T ≤ 1e-12; ≤ 2 iterations | equal exactly; 32 Picard iterations (relaxation 0.5) | values passed; **registered, not met: 32 > 2 iterations** (Picard; not asserted) |
+| G-α0 α = 0 against constant σ | V and T ≤ 1e-12; ≤ 2 iterations | equal exactly; 2 Picard iterations, at first 32 (relaxation 0.5) | passed, the iterations since 2026-12-24 |
 | G-reg constant σ unchanged | byte for byte | four documents identical; the existing Joule tests pass | passed |
 
 The tests run the passing gates at their thresholds; the failures are recorded here, not tested.
 G-α0's iteration count is a Picard criterion: it was registered and measured with the Picard iteration
-(`relaxation_factor` 0.5).
-Observed after the results, not gates: G-K3 at h = 0.125 mm gives 2.9e-3; α = 0 with
-`relaxation_factor` 1 takes 2 iterations (at 0.5 each iteration halves the start's 50 K defect). On
+(`relaxation_factor` 0.5). At first each iteration halved the start's 50 K defect. Since 2026-12-24 a conductivity that
+does not change between T and H(T) is not relaxed, and the count is 2 at any `relaxation_factor`; a conductivity that
+changes gives the same results and iterations as before, bit for bit.
+Observed after the results, not gates: G-K3 at h = 0.125 mm gives 2.9e-3. On
 the meshloom route the first pair (h = 1.25 mm on a 1 mm cross-section) looks pre-asymptotic (a guess).
 
 **Newton** (pre-registered 2026-12-07 after the Picard results above were seen;
