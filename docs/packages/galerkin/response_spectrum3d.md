@@ -93,7 +93,8 @@ missing mass, come together, but SRSS and CQC take them as unrelated. `rigid_res
 NRC Regulatory Guide 1.92, revision 3 (2012), C.1.3.2 and C.1.5, after G.S. Lindley and J.R. Yow (1980):
 
 - the share of a mode's peak that moves with the base is αᵢ = a₀ / Sa(fᵢ), at most 1, and 0 below the lowest-frequency peak of
-  the spectrum. That peak begins at the first breakpoint with 95 % of the largest Sa;
+  the spectrum. That peak is the first maximum above a₀ after which Sa falls by 10 % before it
+  rises above it (a smaller dip is roughness), and it begins at the first breakpoint with 95 % of its Sa;
 - the rigid parts αᵢRᵢ and the missing-mass response are added with their signs;
 - the periodic parts √(1 − αᵢ²) Rᵢ are combined by `combination`;
 - the two sums are combined by SRSS.
@@ -201,7 +202,13 @@ the largest base shear and stress. The spectrum is the mean one of the motions. 
 | three grounds with peaks at 1.7, 4.7 and 10 Hz | 0.35 and above | 112 | 31 | 7 | 0 |
 | | lower | 320 | 174 | 87 | 0 |
 
-The choice never moved a base shear or a stress more than 3 % further from the time histories.
+The choice never moved a base shear or a largest stress more than 3 points further from the time histories. Responses in which the modes
+have mixed signs, such as single reactions and section forces, can get worse by more: 11 of 720 by 3 to 11 points in an independent
+check, 10 of them with modes below the peak.
+
+**Spectra with two peaks.** Between the peaks the choice errs on the large side. On sums of two narrow-banded motions (first peaks 0.3 to 0.94 of
+the second, 60 bodies), 2 of 523 base shears and stresses were more than 10 % too small and 70 more than 10 % too large, up to 39 %. With α only from the
+largest peak on, 86 were too small, by up to 24 %, and none too large. The Regulatory Guide starts at the lowest-frequency peak, and so does this.
 Several modes well below the peak are what it does not cover: up to 27 % too small, as without it.
 
 **Stress.** Each modal stress equals the stress `solve_elasticity_3d` returns with that modal
@@ -229,8 +236,8 @@ displacement prescribed on every node.
   spectrum.
 - Only SRSS and CQC, with or without the Lindley–Yow rigid response. There is no Gupta coefficient, absolute sum, grouping or
   double-sum rule.
-- The rigid response takes one peak: modes below the first breakpoint with 95 % of the largest Sa have none. With several modes
-  below about a third of that frequency the combined peaks can stay too small, with either combination and with or without the rigid
+- The rigid response starts at the lowest-frequency peak: modes below it have none. With several modes
+  below about a third of its frequency the combined peaks can stay too small, with either combination and with or without the rigid
   response, and nothing warns of it reliably. In that range 29 % and 38 % of the cases of two samples came out more than 10 % too
   small, up to 25 %, with every mode that matters asked. The cause is not the correlation of CQC: the correlations measured in the
   time histories, put in its place, make it slightly worse. It is that the largest value of a sum of slow and fast modes stands higher

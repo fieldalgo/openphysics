@@ -56,6 +56,16 @@ def test_a_lower_second_peak_does_not_move_the_first():
     assert rigid_response_coefficient(frequency=[1.5, 3.0], spectrum=spec, zero_period_acceleration=A0) == pytest.approx([0, 2 / 3])
 
 
+def test_the_lowest_frequency_peak_counts_though_a_later_one_is_higher():
+    """As in the Regulatory Guide. The first peak begins at 95 % of its own Sa; a dip of 5 % or a bump below a0 is no peak."""
+    first = [1.0, 2.0, 2.5, 4.0, 8.0, 50.0]
+    for values, f, want in (([1.0, 5.8, 6.0, 3.0, 10.0, 2.0], [1.9, 2.0, 4.0, 8.0], [0, 2 / 5.8, 2 / 3, 0.2]),
+                            ([1.0, 5.8, 6.0, 5.7, 10.0, 2.0], [2.5, 4.0, 8.0], [0, 0, 0.2]),
+                            ([1.0, 1.8, 1.9, 1.0, 10.0, 2.0], [2.5, 4.0, 8.0], [0, 0, 0.2])):
+        assert rigid_response_coefficient(frequency=f, spectrum=spectrum(first, values),
+                                          zero_period_acceleration=A0) == pytest.approx(want, abs=1e-14)
+
+
 @pytest.mark.parametrize("rule", ["srss", "cqc"])
 def test_one_mode_with_nothing_left_out_is_that_mode(rule):
     values = np.array([[3.0, -4.0, 0.0]])
