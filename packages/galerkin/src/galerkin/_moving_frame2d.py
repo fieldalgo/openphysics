@@ -26,10 +26,11 @@ def hoop(b, cells, grad, w, phi, points):
 class Frames:
     """The frames of a mesh: their unknowns, matrices and mounting.
 
-    ``materials`` [(cells, r, g, lambda, N)]; ``sheets`` {interface tag: kg/m^2}; ``held`` [(edges, normal displacement per edge,
-    slides)] of the walls. Two frames that touch share their displacement there."""
+    ``materials`` [(cells, r, g, lambda, N)]; ``sheets`` {interface tag: kg/m^2, 0 for a cloth without mass}; ``held`` [(edges, normal
+    displacement per edge, slides)] of the walls; ``glued`` the interface tags of layers at rest that hold the frame's face. A cloth that the
+    frame carries is a sheet with a flow resistance across it: p_0 - p = -i omega R (W - u).n is the airtight sheet and an interior impedance R. Two frames that touch share their displacement there."""
 
-    def __init__(self, b, gas, materials, sheets, held):
+    def __init__(self, b, gas, materials, sheets, held, glued=()):
         self.b, self.scale = b, gas.rho * gas.omega ** 2
         t = np.concatenate([cells for cells, *_ in materials])
         r, g, lam, n = (np.concatenate([np.full(len(m[0]), m[k], dtype=complex) for m in materials]) for k in (1, 2, 3, 4))
@@ -82,14 +83,21 @@ class Frames:
             self.held[:m] = b.on_axis[self.dofs]                         # u_r = 0 there
         for index, shift, slides in held:
             self._hold(index, shift, slides)
+        for tag in glued:
+            nodes = np.unique(self.number[self._sides(tag, t)[2]])
+            self._put(np.concatenate([nodes, nodes + m]), np.zeros(2 * len(nodes)), 0.0)
+
+    def _sides(self, tag, cells):
+        """(edges, whether side 1 is the frame's, the nodes on the frame, those on the other side) of an interface."""
+        index, one, two = self.b.interfaces[tag]
+        inside = np.isin(self.b.owner[index], cells)
+        return index, inside, np.where(inside[:, None], one, two), np.where(inside[:, None], two, one)
 
     def _sheet(self, tag, cells):
         """(int u.v, int (p_frame - p_gas) n.v) over a sheet, n out of the frame. The sheet closes the pores: gas, frame and pore
         air share its normal displacement, and the frame carries the pressure difference and the sheet's inertia."""
         b, m = self.b, self.size
-        index, one, two = b.interfaces[tag]
-        inside = np.isin(b.owner[index], cells)
-        frame, gas = np.where(inside[:, None], one, two), np.where(inside[:, None], two, one)
+        index, inside, frame, gas = self._sides(tag, cells)
         local = np.einsum("bs,si,sj->bij", b.measure[index], TRACE, TRACE)
         own = self.number[frame]
         mass = assemble(own, own, local, (m, m))
@@ -102,15 +110,17 @@ class Frames:
         for c in (0, 1):
             on = np.abs(normal[:, c]) > 0.5 if slides else np.ones(len(index), dtype=bool)
             at = c * self.size + self.number[self.b.dofs[index[on]]].ravel()
-            value = np.repeat(shift[on] * normal[on, c], 3)
-            size = np.max(np.abs(shift), initial=0.0)
-            one = np.zeros(2 * self.size, dtype=complex)
-            one[at] = value
-            if np.any(np.abs(one[at] - value) > 1e-9 * size) or np.any(
-                    self.held[at] & (np.abs(self.value[at] - value) > 1e-9 * max(size, np.abs(self.value).max()))):
-                raise ValueError("two walls that hold a moving frame ask for different displacements where they meet: a wall that vibrates "
-                                 "beside one that does not (put the second in sliding_walls), or a curved wall with outward_normal_velocity")
-            self.held[at], self.value[at] = True, value
+            self._put(at, np.repeat(shift[on] * normal[on, c], 3), np.max(np.abs(shift), initial=0.0))
+
+    def _put(self, at, value, size):
+        """Hold the unknowns ``at``, which may repeat, at ``value``."""
+        one = np.zeros(2 * self.size, dtype=complex)
+        one[at] = value
+        if np.any(np.abs(one[at] - value) > 1e-9 * size) or np.any(
+                self.held[at] & (np.abs(self.value[at] - value) > 1e-9 * max(size, np.abs(self.value).max()))):
+            raise ValueError("two walls that hold a moving frame ask for different displacements where they meet: a wall that vibrates "
+                             "beside one that does not (put the second in sliding_walls), or a curved wall with outward_normal_velocity")
+        self.held[at], self.value[at] = True, value
 
     def extend(self, matrix, load, x, held):
         """The system of (p, u) from that of p: (matrix, load, x, held, scale)."""

@@ -103,7 +103,16 @@
 
 - `moving`에는 `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `frame_youngs_modulus`가 1 kPa–10 MPa를 벗어나면 `W-MAGNITUDE`가 나옵니다. 다공성 재료의 `youngs_modulus`는 거절합니다.
 - 결과에 `porous_dissipation_per_depth`의 일부인 `frame_dissipation_per_depth`와, 저장 필드의 `frame_displacement`(움직이는 골격이 없는 곳은 nan)가 더해집니다.
-- 축대칭 문서에서 축은 `frame_mounting`에 적지 않습니다. 움직이는 골격 위의 판과 스크린은 거부합니다.
+- 축대칭 문서에서 축은 `frame_mounting`에 적지 않습니다.
+- **움직이는 골격 위의 판이나 천**에는 2D와 3D 모두 그 항목에 `frame_contact`가 필요합니다. 결과가 크게 달라지므로 기본값은 없습니다.
+
+| 항목 | `frame_contact` | 뜻 |
+|---|---|---|
+| [`perforated_plates.<이름>`](acoustics_perforated_plates.md) | `bonded` | 판은 멈춰 있고 골격의 면이 판에 접착됨. 구멍은 기공에서 끝남 |
+| | `gap` | 판은 멈춰 있고, 그리지 않은 좁은 틈 뒤에서 골격이 자유로움 |
+| [`acoustic_screens.<이름>`](acoustic_screens.md) | `bonded` | 골격에 접착되어 함께 움직이는 천. 공기는 골격에 대해 상대적으로 천을 지남 |
+
+  `porous_contact`는 여기서 정해지므로 함께 적으면 거부합니다. 떨어져 있는 천은 틈까지 그리십시오. 공기가 통하지 않는 시트는 `bonded_sheets`에 적습니다. 진동하는 판, 폼에 기대기만 하는 판, 얹혀만 있는 천은 다루지 않습니다.
 
 ### 3D에서 움직이는 골격
 
@@ -166,6 +175,8 @@
 | D10 모든 거부와 경고; 크기 제한은 변위까지 셈 | 정확히 일치 | 모두 |
 
 코드에 일부러 넣은 오류 열세 개가 모두 검사에 걸립니다.
+
+움직이는 골격 위의 천과 판도 코드를 쓰기 전에 기준을 정했습니다. 200, 367, 1000 Hz의 흡음률을 닫힌 해와 견주어 평면과 둥근 문서에서 문턱 1e-3에 측정 1.2e-4, 3D에서 문턱 5e-3에 측정 5.7e-7이고, 문서와 엔진 호출은 바이트까지 같으며, 거부는 모두 확인했습니다.
 
 3D에서는 367 Hz의 단단한 폼 50 mm를 5 mm 요소로 풉니다. 문서와 그 메시 위의 엔진은 1e-12 안에서 같습니다. 맨 층과 필름의 흡음률은 문턱 5e-3에 측정 4.3e-7, 폼 아래에서 진동하는 벽의 소리는 문턱 1e-2에 측정 6.6e-7입니다.
 

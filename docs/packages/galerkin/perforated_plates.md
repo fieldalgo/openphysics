@@ -95,7 +95,7 @@ The gas that moves outside a hole moves inside a foam or wool that touches the p
 
 with ρ_absorber the absorber's complex effective density. On a foam of 18.7 kPa s/m² this about doubles the resistance of a plate with 0.5 mm holes and 4 % open area; with 3 mm holes and 8 % it is 9 to 22 times as large.
 
-- `porous_contact` is `True`, `False` or `None`. A plate beside a porous region needs one of the first two, since a drawing does not show a gap of a millimetre: `False` stands for a gap of about a hole diameter or more that the mesh leaves out.
+- `porous_contact` is `True`, `False` or `None`. A plate beside a porous region needs one of the first two, since a drawing does not show a gap of a millimetre: `False` stands for a gap of about a hole diameter or more that the mesh leaves out. On a [moving frame](moving_frame.md#a-cloth-or-a-plate-on-the-face) it goes with `frame_contact`.
 - `True` is refused where no porous region lies beside the plate, and where the absorbers change along it: give each part a tag of its own.
 - `interior_transfer_impedance` of the result is {tag: the Z that was used}, with this part. `transfer_impedance` of the plate is without it.
 - The first part is for potential flow with a uniform velocity in the mouth of the hole: a loss-free hole meshed with the foam behind it gives 5 to 8 % less. The second takes off the friction of that end, since no free gas rubs on that face.

@@ -68,6 +68,7 @@ Berggren, Bernland, Noreland, *J. Comput. Phys.* **371**, 633 (2018)의 식 (26b
 | `porous_regions` {영역: 재료}, 두 번째 모델 | 메시 영역의 흡음재. 그 옆의 벽은 단순한 강체 벽([다공성 흡음재](porous_acoustics.md)) |
 | `interior_impedances` {메시 안쪽 변의 태그: 타공판 또는 Z}, 두 번째 모델 | 압력이 p1 − p2 = Z v_n만큼 뛰는 얇은 층([타공판](perforated_plates.md)) |
 | `bonded_walls`, `sliding_walls`(태그), `surface_mass_density` {메시 안 변의 태그: kg/m²}, 두 번째 모델 | `porous_regions`의 `MovingFrame`이 벽에 붙는 방식과 거기 접착된 공기가 통하지 않는 시트([움직이는 골격](moving_frame.md)) |
+| `frame_contact` {`interior_impedances`의 태그: `"bonded"`, `"gap"`, `"carried"`}, 두 번째 모델 | 판이나 천이 움직이는 골격과 맞닿는 방식([종류](moving_frame.md#면에-놓은-천이나-판)) |
 
 - 한 태그에는 조건 하나만 주며, 조건이 있는 두 태그가 같은 변을 가질 수 없습니다. 구동이 점착 벽과 공유하는 모서리에서는 벽을 따르는
   성분이 남고 벽을 향하는 성분은 막히므로, 피스톤은 부피 속도를 온전히 전달합니다. 구동은 미끄럼 벽보다 우선합니다. 전달된 흐름은 `acoustic_volume_velocity`에 있습니다.
