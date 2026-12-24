@@ -145,3 +145,46 @@ def test_a_column_that_hardly_deflects(load, side, least, most):
                               traction={"right": (-load*euler*MATERIAL["youngs_modulus"], -side*tip*MATERIAL["youngs_modulus"])}, **MATERIAL)
     ratio = estimate_large_deflection(mesh, displacement=result.displacement, plane="stress", prescribed_displacement=held, **MATERIAL).ratio
     assert least <= ratio <= most
+
+
+def test_the_solve_estimates_with_its_own_factor(monkeypatch):
+    """The estimate of a call after the solve, with one factorization instead of two; the result keeps its bits."""
+    from galerkin import _elasticity3d
+    mesh, held = strip()
+    given = dict(prescribed_displacement=held, traction={"z1": np.array([0, 0, -4e-4])}, **MATERIAL)
+    plain = solve_elasticity_3d(mesh, **given)
+    after = estimate_large_deflection(mesh, displacement=plain.displacement, prescribed_displacement=held, **MATERIAL)
+    made, factor = [], _elasticity3d.factor_operator
+    monkeypatch.setattr(_elasticity3d, "factor_operator", lambda *a, **k: made.append(1) or factor(*a, **k))
+    result = solve_elasticity_3d(mesh, estimate_large_deflection=True, **given)
+    found = result.large_deflection
+    assert len(made) == 1 and found.second_solve and found.wall_time > 0
+    assert found.ratio == pytest.approx(after.ratio, rel=1e-12, abs=0)
+    for name in ("displacement", "strain", "stress", "reaction_force", "residual_force"):
+        assert getattr(result, name).tobytes() == getattr(plain, name).tobytes()
+    assert plain.large_deflection is None
+
+
+def test_an_iterated_solve_estimates_too():
+    mesh = box_mesh(10.0, 10.0, 1.0, 26, 26, 6)
+    held = {(int(n), c): 0.0 for tag in ("x0", "x1", "y0", "y1") for n in np.unique(mesh.tagged_faces[tag]) for c in range(3)}
+    given = dict(prescribed_displacement=held, traction={"z1": np.array([0, 0, -1e-2])}, direct_fallback=False, **MATERIAL)
+    result = solve_elasticity_3d(mesh, estimate_large_deflection=True, **given)
+    assert result.solver_path["iterations"] > 0 and not result.solver_path["factorized"]
+    after = estimate_large_deflection(mesh, displacement=result.displacement, prescribed_displacement=held, direct_fallback=False,
+                                      **MATERIAL)
+    assert after.second_solve and result.large_deflection.ratio == pytest.approx(after.ratio, rel=1e-9, abs=0)
+
+
+def test_a_function_says_whether_the_solve_estimates_and_what_it_does_not_take_is_refused():
+    mesh, held = strip()
+    given = dict(prescribed_displacement=held, traction={"z1": np.array([0, 0, -4e-4])}, **MATERIAL)
+    seen = []
+    result = solve_elasticity_3d(mesh, estimate_large_deflection=lambda u: seen.append(u) or False, **given)
+    assert result.large_deflection is None and np.array_equal(seen[0], result.displacement)
+    with pytest.raises(TypeError, match="True, False or a function"):
+        solve_elasticity_3d(mesh, estimate_large_deflection=1, **given)
+    moved = {**held, next(iter(held)): 1e-3}
+    for change in ({"prescribed_displacement": moved}, {"youngs_modulus": None, "poisson_ratio": None, "elasticity_tensor": np.eye(6)}):
+        with pytest.raises(ValueError, match="estimate_large_deflection takes linear tetrahedra"):
+            solve_elasticity_3d(mesh, estimate_large_deflection=True, **{**given, **change})

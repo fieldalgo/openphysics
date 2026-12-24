@@ -96,6 +96,7 @@ class Elasticity3DResult(ResultSurface):
     _section_field: object | None = field(default=None, repr=False, kw_only=True)
     _solver_path: object | None = field(default=None, repr=False, kw_only=True)
     _refinement: str | None = field(default=None, repr=False, kw_only=True)
+    _large_deflection: object | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
@@ -114,6 +115,11 @@ class Elasticity3DResult(ResultSurface):
         makes: "solved", "skipped" (ten-node tetrahedra, iterated: its forces were at most 1e-13 of the load's, what the
         load's own iteration may leave), or None where there is none."""
         return self._refinement
+
+    @property
+    def large_deflection(self):
+        """The ``galerkin.large_deflection.LargeDeflection`` that ``estimate_large_deflection`` asked for, else None."""
+        return self._large_deflection
 
     @property
     def displacement_order(self):
@@ -174,7 +180,7 @@ def _refuse_live_inputs(**inputs):
 def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                         prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None,
-                        preconditioner="diagonal", direct_fallback=True):
+                        preconditioner="diagonal", direct_fallback=True, estimate_large_deflection=False):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -217,8 +223,15 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     is refused with ValueError instead of being factored. The two combine:
     preconditioner="amg" with direct_fallback=False preconditions that iteration
     with AMG and still never factors.
+
+    estimate_large_deflection=True also puts into the result's large_deflection what
+    galerkin.large_deflection.estimate_large_deflection says of it, on the factor this solve has: far less than a call after it,
+    which factors again. A function of the displacement (N, 3) may say whether to, True or False. For a Mesh3D without interfaces,
+    an isotropic material, NumPy values and supports at zero; nothing else in the result changes.
     """
     _elasticity3d.preconditioner_option(preconditioner)
+    if not (isinstance(estimate_large_deflection, bool) or callable(estimate_large_deflection)):
+        raise TypeError("estimate_large_deflection must be True, False or a function of the displacement")
     refuse_text("elasticity_tensor", elasticity_tensor)
     if elasticity_tensor is not None:
         _refuse_live_inputs(elasticity_tensor=elasticity_tensor, prescribed_displacement=prescribed_displacement,
@@ -227,6 +240,8 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
             and interface_tangential_stiffness is None
             and any(_live_leaves(value) for value in (youngs_modulus, poisson_ratio, prescribed_displacement,
                                                        body_force_density, traction))):
+        if estimate_large_deflection:
+            raise TypeError("estimate_large_deflection runs on NumPy and carries no derivative; pass NumPy numbers")
         # the live entry's NumPy solve keeps the caller's preconditioner and direct_fallback
         solve = lambda mesh, **inputs: solve_elasticity_3d(mesh, preconditioner=preconditioner,
                                                            direct_fallback=direct_fallback, **inputs)
@@ -239,4 +254,14 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
         direct_fallback=direct_fallback)
-    return Elasticity3DResult(**system.fields())
+    if not estimate_large_deflection:
+        return Elasticity3DResult(**system.fields())
+    if (not isinstance(mesh, Mesh3D) or elasticity_tensor is not None or system.tied_nodes is not None or system.spring is not None
+            or any(float(value) for value in prescribed_displacement.values())):
+        raise ValueError("estimate_large_deflection takes linear tetrahedra without interfaces, an isotropic material and supports "
+                         "at zero")
+    fields = system.fields()
+    if estimate_large_deflection is True or estimate_large_deflection(fields["displacement"]):
+        from .large_deflection import of_solution
+        fields["_large_deflection"] = of_solution(system, fields["displacement"], youngs_modulus, poisson_ratio)
+    return Elasticity3DResult(**fields)

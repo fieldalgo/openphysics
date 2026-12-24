@@ -258,6 +258,9 @@ over the solve's right-hand sides, and whether a factorization solved the system
 whose supports reach far, or the fallback after an iteration that was not accepted). It only reports:
 every other field is the same, bit for bit.
 
+`estimate_large_deflection=True` adds an estimate of what linear theory leaves out of the deflection, on the factor of the
+solve: [large deflection](large_deflection.md#inside-the-solve).
+
 ### Without a factorization (`direct_fallback=False`)
 
 `solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
