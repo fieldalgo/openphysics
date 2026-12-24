@@ -263,6 +263,13 @@ pub fn off_partner(bodies: &[&kernel::Body], ids: &[&str], name: &dyn Fn(usize, 
     contact_refused([ids[i], ids[j]], Some(Mismatch::Distance { distance: off.distance, limit: contact_limit(bodies), faces }))
 }
 
+/// The size (mm) a `mesh_size` condition (its place in the document, its ID) gives a face, by the face's reference.
+pub struct FaceSize {
+    pub face: String,
+    pub size: f64,
+    pub condition: (usize, String),
+}
+
 /// What the worker finds between the bodies of a model.
 #[derive(Debug, Default)]
 pub struct Meeting {
@@ -272,6 +279,8 @@ pub struct Meeting {
     /// The size (mm) each face (body, face) of a `mesh_size` condition is given (version 16 section 23): its sampling's
     /// size where that is below the run's.
     pub face_sizes: std::collections::BTreeMap<(usize, usize), f64>,
+    /// The condition that gives it, by its place in the document and its ID: the first with that size.
+    pub size_conditions: std::collections::BTreeMap<(usize, usize), (usize, String)>,
     /// For a body, its imprint with the first tool that found a contact ([`Imprinted`]), by the body and that tool: what
     /// the sampling starts from, instead of making it again. Only that one is kept, as each holds a copy of its body
     /// (about 6 MB for one of 487 imported faces). Only of a model of at most [`KEPT_PAIRS`] pairs.
@@ -303,21 +312,24 @@ impl Contact {
 }
 
 impl Meeting {
-    /// Reads `sizes`, each a face's reference and its size (mm), as the faces of the bodies that `name` gives, body k's
+    /// Reads `sizes` as those of the faces of the bodies that `name` gives, body k's
     /// with `faces[k]` faces ([`Meeting::face_sizes`]). A face named twice has the smaller.
-    pub fn size_faces(&mut self, sizes: &[(String, f64)], faces: &[usize], name: &dyn Fn(usize, usize) -> String) {
+    pub fn size_faces(&mut self, sizes: &[FaceSize], faces: &[usize], name: &dyn Fn(usize, usize) -> String) {
         if sizes.is_empty() {
             return;
         }
-        let mut by_name: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
-        for (face, size) in sizes {
-            let least = by_name.entry(face).or_insert(*size);
-            *least = size.min(*least);
+        let mut by_name: std::collections::HashMap<&str, &FaceSize> = std::collections::HashMap::new();
+        for given in sizes {
+            let least = by_name.entry(&given.face).or_insert(given);
+            if given.size < least.size {
+                *least = given;
+            }
         }
         for (k, &n) in faces.iter().enumerate() {
             for f in 0..n {
-                if let Some(&size) = by_name.get(name(k, f).as_str()) {
-                    self.face_sizes.insert((k, f), size);
+                if let Some(given) = by_name.get(name(k, f).as_str()) {
+                    self.face_sizes.insert((k, f), given.size);
+                    self.size_conditions.insert((k, f), given.condition.clone());
                 }
             }
         }
