@@ -228,10 +228,14 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
     from . import convection_corner
     convection_corner.flag(doc, mesh, kwargs, heat.temperature)
     fixed, held = kwargs['prescribed_electric_potential'], kwargs['prescribed_temperature']
-    from . import conductivity_resolution, edge_curvature
+    from . import conductivity_resolution, edge_curvature, joule_runaway
     edge_curvature.flag(doc, mesh, kwargs, heat.temperature, electric.joule_power_density)
     conductivity_resolution.flag_electrical(doc, mesh, kwargs['electrical_conductivity'], electric.electric_field, heat.temperature,
                                             region_materials)
+    given = doc.si['physics'][name]
+    joule_runaway.flag(doc, mesh, kwargs, heat.temperature, electric.joule_power_density, kwargs['electrical_conductivity'],
+                       joule_runaway.named(mesh, given.get('prescribed_temperature')),
+                       joule_runaway.named(mesh, given['prescribed_electric_potential']), given.get('inward_current_density'))
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held,
                            evaluated=nonlinear.evaluation_temperature)
     balance = electric_balance(electric, fixed, mesh)
