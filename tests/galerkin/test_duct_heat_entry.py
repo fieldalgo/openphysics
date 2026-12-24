@@ -13,7 +13,8 @@ import pytest
 from test_duct_heat import (BETWEEN, COLD, ONE, UNIT, WALLS, lines, plates, quiet, square, tensor,
                             with_heater)
 
-from galerkin.duct_heat import AxialConductionWarning, solve_duct_heat, solve_duct_heat_entry
+from galerkin.duct_heat import (AxialConductionWarning, HeatingSamplingWarning, solve_duct_heat,
+                               solve_duct_heat_entry)
 from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
 
 STARS = (1e-3, 1e-2, 1e-1)
@@ -70,9 +71,11 @@ def test_e3_far_downstream_it_is_the_developed_solution():
     assert np.abs(rise-developed.temperature_rise).max() <= 1e-6*np.abs(developed.temperature_rise).max()
     slope = np.diff(result.bulk_temperature[-2:])/np.diff(result.positions[-2:])
     assert slope == pytest.approx(developed.axial_temperature_gradient, rel=1e-8)
-    target = 0.95*np.mean([developed.wall_temperature_rise[tag] for tag in WALLS])
-    above = np.mean([result.wall_temperature[tag] for tag in WALLS], axis=0)-result.bulk_temperature
-    assert result.developed_length == result.positions[np.flatnonzero(above >= target)[0]]
+    found = [result.wall_temperature[tag] for tag in ("right", "top")]+[result.maximum_wall_temperature]
+    target = [*(developed.wall_temperature_rise[tag] for tag in ("right", "top")),
+              developed.maximum_wall_temperature_rise]
+    off = np.max([abs((a-result.bulk_temperature)/b-1) for a, b in zip(found, target, strict=True)], axis=0)
+    assert result.developed_length == result.positions[np.flatnonzero(off > 0.05)[-1]+1]
 
 
 def test_e4_order_two_along_the_duct():
@@ -169,6 +172,51 @@ def test_the_entry_shares_what_the_review_of_the_developed_solver_found():
     assert np.all(np.isnan(cancel.nusselt_number)) and np.all(cancel.wall_nusselt_number["left"] > 0)
 
 
+def sampled(flow, positions, **arguments):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = solve_duct_heat_entry(flow, positions=positions, inlet_temperature=0.0, **arguments)
+    return result, [w.message for w in caught if isinstance(w.message, HeatingSamplingWarning)]
+
+
+def test_s1_heat_that_the_steps_miss_is_named():
+    """The balance knows only the heat that was asked for; a peak or a pulse between two positions once went unseen."""
+    flow, stars = plates(20.0), np.array([0.01, 0.03, 0.1])
+
+    def peak(width):
+        return lambda z: np.exp(-((z/16-0.05)/width)**2/2)
+    for heat, name in ((dict(inward_heat_flux={"top": peak(0.002)}), "inward_heat_flux['top']"),
+                       (dict(axially_uniform_heat={("top", "bottom"): peak(0.002)}),
+                        "axially_uniform_heat[('top', 'bottom')]"),
+                       (dict(heat_source_density=lambda p, z: peak(0.002)(z)*np.ones(len(p))), "heat_source_density"),
+                       (dict(prescribed_temperature={"top": peak(0.004)}), "prescribed_temperature['top']")):
+        result, (message,) = sampled(flow, 16*stars, **heat, **COLD)
+        assert result.relative_energy_balance <= 1e-10
+        assert message.name == name and message.interval == pytest.approx((0.48, 1.6)) and name in str(message)
+    result, (message,) = sampled(flow, 16*stars, inward_heat_flux={"top": peak(0.002)}, **COLD)
+    true = 16*0.002*np.sqrt(2*np.pi)                                               # all of the peak, W/m^2 m
+    assert result.bulk_temperature[-1]*2/true-1 == pytest.approx(message.missed, abs=2e-3)
+    fine = np.unique(np.append(stars, np.arange(0.042, 0.0581, 0.001)))
+    result, messages = sampled(flow, 16*fine, inward_heat_flux={"top": peak(0.002)}, **COLD)
+    assert messages == [] and result.bulk_temperature[-1]*2 == pytest.approx(true, rel=5e-3)
+    assert sampled(flow, 16*stars, inward_heat_flux={"top": 1.0}, **COLD)[1] == []
+
+
+@pytest.mark.parametrize("case, heat, exact", [
+    ("plates", dict(top=1.0), 0.0585208), ("plates", dict(top=1.0, bottom=1.0), 0.0143666),
+    ("square", dict(right=1.0), 0.2253283), ("square", dict(right=1.0, top=0.3), 0.2243084)])
+def test_s4_the_developed_length_is_that_of_every_heated_wall(case, heat, exact):
+    flow, scale = (plates(20.0), 16.0) if case == "plates" else (square(20.0, 0.1), 4.0)
+    stars = 1e-2*1.2**np.arange(20)
+    found = march(flow, scale*stars, inward_heat_flux=heat, **COLD).developed_length/scale
+    assert found == pytest.approx(stars[np.searchsorted(stars, exact)], rel=1e-9)
+
+
+def test_volume_heat_alone_has_no_nusselt_number():
+    result = march(square(0.0), 4*decades(1.0, -2, 3), heat_source_density=1.0, **COLD)
+    assert np.all(np.isnan(result.nusselt_number)) and result.developed_length is not None
+
+
 # -- E10: refusals and the warning --------------------------------------------------------------------------------
 
 def test_e10_a_flow_that_runs_back_is_refused():
@@ -210,5 +258,8 @@ def test_e10_the_warning_about_conduction_along_the_duct():
     assert warned(51.0, **steady) == []
     for peclet in (51.0, 1e4):
         (message,) = warned(peclet, inward_heat_flux={"top": lambda z: float(z > 2.0)})
-        assert message.jump == pytest.approx(2.0, abs=0.3) and "'top' jumps" in str(message)
+        assert message.jump == pytest.approx(2.0, abs=0.3) and "inward_heat_flux['top'] jumps" in str(message)
     assert warned(51.0, inward_heat_flux={"top": lambda z: 1+0.2*z}) == []
+    for jump in (dict(prescribed_temperature={"top": lambda z: float(z > 2.0)}),
+                 dict(heat_source_density=lambda p, z: float(z > 2.0)*np.ones(len(p)))):
+        assert warned(51.0, **jump)[0].jump == pytest.approx(2.0, abs=0.3)
