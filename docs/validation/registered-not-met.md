@@ -2787,6 +2787,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "**registered, not met: 1.92e-3 > 1e-3 of the rise**"
 
+### [thermal_transient2d.md](../packages/simcase/thermal_transient2d.md)
+
+- **Item** ([Time error of long steps](../packages/simcase/thermal_transient2d.md#time-error-of-long-steps)): Gate: BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force; Measured: constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met
+  - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
+  - **Next action:** "for a changing inflow compare with a run at half the step."
+  - **Impact:** Headless transient heat in a rectangle: not established: "inflow that changes with time 0.7 to 34"
+- **Item** ([Time error of long steps](../packages/simcase/thermal_transient2d.md#time-error-of-long-steps)): - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes. The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
+  - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
+  - **Next action:** "for a changing inflow compare with a run at half the step."
+  - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
+
 ### [transient_buoyant_flow.md](../packages/simcase/transient_buoyant_flow.md)
 
 - **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Check: U11; Case: the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow); Threshold: refused before the engine is called; within a factor of 3; Measured: refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05), and 242 s in a third run (2.50); recorded here, not asserted (the slow test asserts the estimate's form and records the measured time)
