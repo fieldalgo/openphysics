@@ -638,32 +638,29 @@ def _flux(states_l, states_r, n, g, use_hlle):
     c_t = np.sqrt(np.maximum((g - 1.0) * (h_t - 0.5 * (un_t * un_t + ut_t * ut_t)), 1e-300))
     s_l = np.minimum(unl - cl, un_t - c_t)
     s_r = np.maximum(unr + cr, un_t + c_t)
-    # rotated conserved states and fluxes (normal, tangential momentum)
-    Ul = np.stack([rl, rl * unl, rl * utl, el], axis=1)
-    Ur = np.stack([rr, rr * unr, rr * utr, er], axis=1)
-    Fl = np.stack([rl * unl, rl * unl * unl + pl, rl * unl * utl, (el + pl) * unl], axis=1)
-    Fr = np.stack([rr * unr, rr * unr * unr + pr, rr * unr * utr, (er + pr) * unr], axis=1)
-    hlle = (s_r[:, None] * Fl - s_l[:, None] * Fr + (s_l * s_r)[:, None] * (Ur - Ul)) / (s_r - s_l)[:, None]
-    hlle = np.where((s_l >= 0)[:, None], Fl, np.where((s_r <= 0)[:, None], Fr, hlle))
-    # HLLC
-    num = pr - pl + rl * unl * (s_l - unl) - rr * unr * (s_r - unr)
-    den = rl * (s_l - unl) - rr * (s_r - unr)
-    s_star = _star_speed(num, den)
+    # rotated conserved states and fluxes (normal, tangential momentum), one row for each component
+    Ul, Ur = np.array([rl, rl * unl, rl * utl, el]), np.array([rr, rr * unr, rr * utr, er])
+    Fl = np.array([Ul[1], Ul[1] * unl + pl, Ul[1] * utl, (el + pl) * unl])
+    Fr = np.array([Ur[1], Ur[1] * unr + pr, Ur[1] * utr, (er + pr) * unr])
+    from_left, from_right = s_l >= 0, s_r <= 0
+    chosen = np.count_nonzero(use_hlle)
+    if chosen:
+        f = hlle = np.where(from_left, Fl, np.where(from_right, Fr, (s_r * Fl - s_l * Fr + (s_l * s_r) * (Ur - Ul)) / (s_r - s_l)))
+    if not chosen or chosen < len(use_hlle):
+        # HLLC
+        num = pr - pl + rl * unl * (s_l - unl) - rr * unr * (s_r - unr)
+        den = rl * (s_l - unl) - rr * (s_r - unr)
+        s_star = _star_speed(num, den)
 
-    def star(r, un, ut, e, p, s):
-        factor = r * (s - un) / (s - s_star)
-        return np.stack([factor, factor * s_star, factor * ut,
-                         factor * (e / r + (s_star - un) * (s_star + p / (r * (s - un))))], axis=1)
-    ustar_l = star(rl, unl, utl, el, pl, s_l)
-    ustar_r = star(rr, unr, utr, er, pr, s_r)
-    hllc = np.where((s_l >= 0)[:, None], Fl,
-                    np.where((s_star >= 0)[:, None], Fl + s_l[:, None] * (ustar_l - Ul),
-                             np.where((s_r > 0)[:, None], Fr + s_r[:, None] * (ustar_r - Ur), Fr)))
-    f = np.where(use_hlle[:, None], hlle, hllc)
+        def star(r, un, ut, e, p, s):
+            factor = r * (s - un) / (s - s_star)
+            return np.array([factor, factor * s_star, factor * ut, factor * (e / r + (s_star - un) * (s_star + p / (r * (s - un))))])
+        f = np.where(from_left, Fl, np.where(s_star >= 0, Fl + s_l * (star(rl, unl, utl, el, pl, s_l) - Ul),
+                                             np.where(s_r > 0, Fr + s_r * (star(rr, unr, utr, er, pr, s_r) - Ur), Fr)))
+        if chosen:
+            f = np.where(use_hlle, hlle, f)
     # back to x, y momentum
-    fx = f[:, 1] * nx - f[:, 2] * ny
-    fy = f[:, 1] * ny + f[:, 2] * nx
-    return np.stack([f[:, 0], fx, fy, f[:, 3]], axis=1)
+    return np.stack([f[0], f[1] * nx - f[2] * ny, f[1] * ny + f[2] * nx, f[3]], axis=1)
 
 
 def _frozen_counts(by_tag):
@@ -976,9 +973,9 @@ class _Scheme:
         if self.limiter == "none":
             return np.ones_like(w)
         geo = self.geo
-        around = w[geo.v_cell]
-        vmax = np.maximum.reduceat(around, geo.v_start, axis=0)[geo.v_of_cell]       # (T, 3, 4)
-        vmin = np.minimum.reduceat(around, geo.v_start, axis=0)[geo.v_of_cell]
+        around = np.take(w, geo.v_cell, axis=0)
+        vmax = np.take(np.maximum.reduceat(around, geo.v_start, axis=0), geo.v_of_cell, axis=0)       # (T, 3, 4)
+        vmin = np.take(np.minimum.reduceat(around, geo.v_start, axis=0), geo.v_of_cell, axis=0)
         wmax = np.maximum(np.maximum(vmax[:, 0], vmax[:, 1]), vmax[:, 2])
         wmin = np.minimum(np.minimum(vmin[:, 0], vmin[:, 1]), vmin[:, 2])
         dmax, dmin = (wmax - w) / self.scale, (wmin - w) / self.scale
@@ -989,12 +986,20 @@ class _Scheme:
                 f = np.minimum(1.0, bound / d2)
             else:
                 # Venkatakrishnan's ((b^2 + e^2) d + 2 d^2 b) / (d (b^2 + 2 d^2 + b d + e^2)), divided through by d
-                bb = bound * bound + self.eps2[:, None, None]
                 bd = bound * d2
-                f = (bb + 2 * bd) / (bb + 2 * d2 * d2 + bd)
+                bb = np.multiply(bound, bound, out=bound)
+                bb += self.eps2[:, None, None]
+                under = 2 * d2
+                under *= d2
+                under += bb
+                under += bd
+                bd *= 2
+                bd += bb
+                f = np.divide(bd, under, out=bd)
         # scaled variables are of order one: a change below 1e-14 is rounding (and would underflow above)
-        f = np.where(np.abs(d2) > 1e-14, np.clip(f, 0.0, 1.0), 1.0)
-        return f.min(axis=1)
+        f = np.minimum(np.maximum(f, 0.0, out=f), 1.0, out=f)
+        f[~(np.abs(d2) > 1e-14)] = 1.0
+        return np.minimum(np.minimum(f[:, 0], f[:, 1]), f[:, 2])
 
     def residual(self, U, stats=None):
         """dU/dt (T, 4) and the per-cell flags of first-order fallback."""
