@@ -367,8 +367,9 @@ EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=T
                 screen_absorber=SCREEN_ABSORBER, bonded_film_absorber=BONDED_FILM_ABSORBER)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
-from .richards2d_examples import RICHARDS_DAM_RAIN, RICHARDS_RAIN_DITCH
-EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH, richards_dam_rain=RICHARDS_DAM_RAIN)
+from .richards2d_examples import RICHARDS_COLUMN_SALT, RICHARDS_DAM_RAIN, RICHARDS_RAIN_DITCH
+EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH, richards_dam_rain=RICHARDS_DAM_RAIN,
+                richards_column_salt=RICHARDS_COLUMN_SALT)
 from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
 EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
 from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUCT_THICK_WALLS,

@@ -1122,10 +1122,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    assert len(codes) == 274
+    # I-RICHARDS-SOLUTE-SUBSTEPS, I-RICHARDS-SOLUTE-WITHDRAWAL, W-RICHARDS-SOLUTE-DISPERSION and
+    # W-RICHARDS-SOLUTE-NEGATIVE of flow.richards2d's solute block: 274, 179 and 37 until then.
+    assert len(codes) == 278
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 179
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 181
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -2928,8 +2930,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # translation the document place, and courant_number its upper bound 1: 748 and 1000 until then.
     for name in ("heat_capacity_ratio", "specific_gas_constant"):
         assert units.quantity(name).places == ("material", "api"), name
-    for name in ("total_pressure", "total_temperature", "courant_number", "translation"):
+    for name in ("total_pressure", "total_temperature", "translation"):
         assert units.quantity(name).places == ("document", "api"), name
+    # the result place: flow.richards2d's solute row reports maximum_courant_number
+    assert units.quantity("courant_number").places == ("document", "api", "result")
     assert units.quantity("end_time").places == ("document", "api", "result")   # result: the tracing documents
     for name in COMPRESSIBLE_FLOW_DOCUMENT_MENUS:
         assert units.quantity(name).places == ("document",), name
