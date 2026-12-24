@@ -77,8 +77,8 @@ def test_all_current_documents_are_walked():
     # the radiating bar of the verification collection came; 63 until the phase-change strip came (a built-in
     # example and its file); 65 until the thin-film, buoyant-flow and later rectangle examples came;
     # 71 until the Richards rectangle came (a built-in example and its file); 73 until the freezing square of the
-    # published problems came
-    assert len(DOCS) == 74
+    # published problems came; 74 until the salty Richards column came (a built-in example and its file)
+    assert len(DOCS) == 76
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))
