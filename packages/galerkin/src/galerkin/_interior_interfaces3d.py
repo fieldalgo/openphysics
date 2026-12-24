@@ -50,6 +50,29 @@ def _pieces(faces):
     return connected_components(joined @ joined.T, directed=False)[1]
 
 
+def _aligned(faces):
+    """(``faces`` (F, 3) with windings turned so that side 1 lies on one side of each connected piece, that of its first face;
+    whether a piece has no two sides, such as a Moebius strip, and so keeps its windings).
+
+    Two faces that share an edge agree when they run along it in opposite directions. Pieces join through the edges of exactly
+    two faces."""
+    ends = faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+    _, edge, count = np.unique(np.sort(ends, axis=1), axis=0, return_inverse=True, return_counts=True)
+    order = np.argsort(edge.reshape(-1), kind="stable")
+    slots = order[np.repeat(count == 2, count)].reshape(-1, 2)
+    forward, (one, two), size = ends[:, 0] < ends[:, 1], (slots // 3).T, len(faces)
+    clash = size * (forward[slots[:, 0]] == forward[slots[:, 1]])
+    # each face twice, as given and turned; a link joins the two states that agree
+    links = np.concatenate([one, one + size]), np.concatenate([two + clash, two + size - clash])
+    label = connected_components(sp.coo_matrix((np.ones(2 * len(one)), links), shape=(2 * size, 2 * size)), directed=False)[1]
+    given, turned = label[:size], label[size:]
+    first = np.full(label.max() + 1, size)
+    np.minimum.at(first, given, np.arange(size))
+    np.minimum.at(first, turned, np.arange(size))
+    turn = (given != turned) & (given != given[first[given]])
+    return np.where(turn[:, None], faces[:, [0, 2, 1]], faces), bool(np.any(given == turned))
+
+
 def _groups(cells, near, keys, key, corner_count, on, cut_faces):
     """Labels of the items (tetrahedron of ``near``, local node), joined through every face that two of them share, holds the
     node and is not among ``cut_faces``. ``key`` (4 near) numbers the faces, ``keys`` counts them."""
@@ -79,9 +102,14 @@ def cut(mesh, quadratic, tags, name):
     A namespace: ``linear``, a Mesh3D of the cut tetrahedra whose ``nodes`` are all nodes of the space; ``space``, None or
     what the P2 assembly reads (tets, num_nodes, tagged_faces); ``cells``, the space's tetrahedra; ``origin``, the given
     node behind each node, the copies after the last given one; ``faces`` {tag: (side 1, side 2)}, in the same node order,
-    midpoints too, side 1 the tetrahedron the given winding points out of; ``beside`` {tag: (2, F)} the tetrahedra there;
-    ``open_share`` {tag: the share of its area whose faces have the same nodes on both sides, so that nothing jumps}."""
-    given = {tag: _tag_faces(mesh, tag, name) for tag in tags}
+    midpoints too, wound out of side 1, which is the same side all over a connected piece (``_aligned``); ``beside`` {tag: (2, F)} the tetrahedra there;
+    ``open_share`` {tag: the share of its area whose faces have the same nodes on both sides, so that nothing jumps};
+    ``one_sided``, the tags with a piece that has no two sides."""
+    given, one_sided = {}, set()
+    for tag in tags:
+        given[tag], strip = _aligned(_tag_faces(mesh, tag, name))
+        if strip:
+            one_sided.add(tag)
     owners, taken = {}, {}
     for tag, faces in given.items():
         slots, count = face_owners(mesh.tets, mesh.num_nodes, faces)
@@ -159,7 +187,8 @@ def cut(mesh, quadratic, tags, name):
     linear = Mesh3D(np.asarray(coordinates)[origin], cells[:, :4].copy(), regions=mesh.regions, region_names=mesh.region_names,
                     tagged_faces={tag: f[:, :3] for tag, f in outer.items()})
     space = None if quadratic is None else SimpleNamespace(tets=cells, num_nodes=len(origin), tagged_faces=outer)
-    return SimpleNamespace(linear=linear, space=space, cells=cells, origin=origin, faces=sides, beside=beside, open_share=open_share)
+    return SimpleNamespace(linear=linear, space=space, cells=cells, origin=origin, faces=sides, beside=beside, open_share=open_share,
+                           one_sided=one_sided)
 
 
 class Jumps:

@@ -1451,6 +1451,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A2 as registered counts the spring of the gas in the hole as a part of the plate's impedance."
   - **Next action:** not documented
   - **Impact:** Perforated and microperforated plates: not established: "11.5 % at worst, over 10 % in 3 of 18 cases"
+- **Item** ([Three dimensions](../packages/galerkin/perforated_plates.md#three-dimensions)): Check: G7a a 2D case drawn out along the third axis and turned in space, against the 2D solver: screens on two faces of a foam block, 2 kHz, 4 mm cells: pressure on the floor (L2) and the loss of each screen per depth; Threshold: 1e-3; Measured: **registered, not met**: pressure 2.1e-4, losses 6.5e-4 and 1.7e-3
+  - **Cause:** "the two screens meet at an edge in the gas, and the two engines' losses there differ by a part of the mesh error, which falls with the cells."
+  - **Next action:** not documented
+  - **Impact:** Perforated and microperforated plates: not established: "the loss of each screen per depth"
 
 ### [phase_change.md](../packages/galerkin/phase_change.md)
 
