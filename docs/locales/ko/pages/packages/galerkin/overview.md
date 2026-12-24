@@ -117,7 +117,7 @@
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
 | 3D Craig–Bampton 부분구조법: 부품을 인터페이스와 몇 개의 모드로 줄여 배치하고 잇기, 강체 운동과 힌지 포함 | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [계약, 검증, 한계](substructuring3d.md) | |
-| 3D 순환 대칭: 한 조각으로 푸는 바퀴의 정적 해와 모드 | `galerkin.cyclic_symmetry3d.solve_cyclic_elasticity_3d`, `solve_cyclic_modes_3d` | [사용법과 한계](cyclic_symmetry3d.md) | |
+| 3D 순환 대칭: 한 조각으로 푸는 바퀴의 정적 해, 모드, 정상 열전도 | `galerkin.cyclic_symmetry3d.solve_cyclic_elasticity_3d`, `solve_cyclic_modes_3d`, `solve_cyclic_steady_heat_3d` | [사용법과 한계](cyclic_symmetry3d.md) | |
 | 정적 하중을 받는 3D 고유진동수 | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [사용법과 검증](prestressed_modes3d.md) | |
 | 회전하는 3D 고체: 모드, 캠벨 선도, 임계 속도(회전 좌표계) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [사용법과 검증](rotating_modes3d.md) | |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |

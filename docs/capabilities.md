@@ -82,7 +82,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
 | Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | Python only | no | [page](packages/galerkin/prestressed_modes3d.md#validation) |
 | Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | Python only | no | [page](packages/galerkin/rotating_modes3d.md#validation) |
-| Cyclic symmetry: a wheel from one sector | 3D | static, modal | linear | `cyclic_symmetry3d` | Python only | no | [page](packages/galerkin/cyclic_symmetry3d.md#validation) |
+| Cyclic symmetry: a wheel from one sector | 3D | steady, static, modal | linear | `cyclic_symmetry3d` | Python only | no | [page](packages/galerkin/cyclic_symmetry3d.md#validation) |
 | Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |
 | Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |
 | Response spectrum analysis | 3D | modal | linear | `response_spectrum3d` | `mechanics.response_spectrum3d` | no | [page](packages/simcase/mechanics_response_spectrum3d.md#validation) |

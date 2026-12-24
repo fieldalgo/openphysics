@@ -647,6 +647,11 @@ def _wheel_load_3d():
     return WheelLoad3D, dict(traction={"z1": (1., 0., 0.)}, body_force_density=(1., 0., 0.))
 
 
+def _wheel_heat_load_3d():
+    from galerkin.cyclic_symmetry3d import WheelHeatLoad3D
+    return WheelHeatLoad3D, dict(inward_heat_flux={"z1": 1.}, heat_source_density=1.)
+
+
 def _cyclic_modes_3d():
     import numpy as np
     from galerkin import box_mesh
@@ -669,6 +674,15 @@ def _cyclic_elasticity_3d():
     del kwargs["mode_count"]
     return solve_cyclic_elasticity_3d, dict(kwargs, traction={"z1": (1., 0., 0.)}, body_force_density=(1., 0., 0.),
                                             angular_velocity=1.)
+
+
+def _cyclic_steady_heat_3d():
+    from galerkin.cyclic_symmetry3d import solve_cyclic_steady_heat_3d
+    _, kwargs = _cyclic_modes_3d()
+    geometry = {name: kwargs[name] for name in ("mesh", "cut_faces", "sector_count", "rotation_axis", "position")}
+    held = {int(i): 300. for i in kwargs["mesh"].boundary["z0"]}
+    return solve_cyclic_steady_heat_3d, dict(geometry, thermal_conductivity=2., prescribed_temperature=held,
+                                             heat_source_density=5., inward_heat_flux={"z1": 3.})
 
 
 def _prestressed_modes_3d():
@@ -2920,6 +2934,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
     "galerkin.cyclic_symmetry3d:solve_cyclic_elasticity_3d": _cyclic_elasticity_3d,
     "galerkin.cyclic_symmetry3d:solve_cyclic_modes_3d": _cyclic_modes_3d,
     "galerkin.cyclic_symmetry3d:WheelLoad3D": _wheel_load_3d,
+    "galerkin.cyclic_symmetry3d:solve_cyclic_steady_heat_3d": _cyclic_steady_heat_3d,
+    "galerkin.cyclic_symmetry3d:WheelHeatLoad3D": _wheel_heat_load_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,

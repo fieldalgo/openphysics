@@ -120,7 +120,7 @@ references and fixed thresholds.
 | Internal planar cuts through 3D solids | `section_resultant` | [Axial force, shear, bending and torsion](solid_section3d.md) | [Heater free-body loads](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D structural modes | `galerkin.structural_modes3d.solve_structural_modes_3d` | [Contract and cantilever verification](structural_modes3d.md) | |
 | 3D Craig–Bampton substructuring: parts reduced to an interface and a few modes, placed and joined, with rigid motions and hinges | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [Contract, validation and limits](substructuring3d.md) | |
-| 3D cyclic symmetry: statics and modes of a wheel from one sector | `galerkin.cyclic_symmetry3d.solve_cyclic_elasticity_3d`, `solve_cyclic_modes_3d` | [Contract and limits](cyclic_symmetry3d.md) | |
+| 3D cyclic symmetry: statics, modes and steady heat of a wheel from one sector | `galerkin.cyclic_symmetry3d.solve_cyclic_elasticity_3d`, `solve_cyclic_modes_3d`, `solve_cyclic_steady_heat_3d` | [Contract and limits](cyclic_symmetry3d.md) | |
 | 3D natural frequencies under static load | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [Contract and verification](prestressed_modes3d.md) | |
 | 3D spinning solids: modes, Campbell diagram, critical speeds (rotating frame) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [Contract and verification](rotating_modes3d.md) | |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
