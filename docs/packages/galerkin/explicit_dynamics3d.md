@@ -1113,7 +1113,9 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   - of those, the nearest decides. Behind it, the node pairs only if it lies in a tetrahedron that does not have it
     as a vertex and shares a vertex with the triangle (inside the body there), or within `FIRST_DEPTH` of the
     face's reference length behind the face, inside its footprint or beside it by at most `BESIDE` (0.02) of that
-    length; beside it, it is taken against the face's plane (post hoc: the rims of coplanar sides, which the
+    length, and with no vertex of the face sharing an element with the node (a review's tapered blade: on a thin
+    part the node lies a thickness behind its own back face, which can belong to a thicker element); beside it, it
+    is taken against the face's plane (post hoc: the rims of coplanar sides, which the
     Poisson bulge sets about 1 % of a cell beside each other). Otherwise it is behind a face it is not inside of,
     as on the far side of a thin wall, and stays unpaired; but if it lies inside another part of the body all the
     same (in a tetrahedron that does not have it as a vertex), no face of that part was found and the run stops
@@ -1126,18 +1128,32 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
     declared pair's springs; tagging more faces does not soften the contact;
   - a node that was in front of a face it looks toward at the step before and pairs deeper than `FIRST_DEPTH` of
     its reference length passed in one step: the run stops (`ExplicitDynamicsError`, "first found ... inside another
-    part of its body"). A node that comes inside sideways, from beside the body, pairs at its depth (post hoc). A
-    formed pair deeper than `STOP_DEPTH` stops the run, as for pairs;
+    part of its body"). A node that comes inside sideways, from beside the body, pairs at its depth (post hoc). So
+    does a node first found deep because it was too far from any face at the step before (unfound): between
+    `FIRST_DEPTH` and `STOP_DEPTH` such a node is not stopped (a review could not make a wrong run of it at closing
+    speeds of 0.4 to 1.2 c: those runs stopped, warned, or kept their energy error below 1e-2). A formed pair deeper
+    than `STOP_DEPTH` stops the run, as for pairs;
   - the crossing check leaves out the faces at an edge's own ends; `contact_impulse` stays the net over the mesh,
     zero for self-contact as for pairs: there is no per-body impulse.
+- **Cost.** Up to about 3.8 times a run without contact on a small model whose nodes are nearly all on the skin
+  (SC6(b)), and 2.1 to 2.5 times a declared pair on the same faces (SC6(a)); 1.44 times on 100,800 tetrahedra.
+- **What the validation bears.** The rules marked post hoc, and their constants `FACING`, `BESIDE` and the sideways
+  entry, were set on the same cases that judge them. SC1 to SC5 and SC9 show that these cases work, not that the
+  constants hold elsewhere. A review's own cases, fixed without looking at the constants, agree with the declared
+  pair: a 10 mm cube dropped at 1 m/s on a block as one tag, flat, tilted 3 degrees in two directions, at 80 and 88
+  degrees, on an edge and on a corner, rebounds within 0.014 m/s of the pair in five of six and 0.024 m/s on the
+  corner, with equal pair counts but for 28 against 29 at 3 degrees; a block sliding over an edge, and one striking
+  side-on with 0.1 and 0.3 of a cell of height overlap, within 0.013 m/s at 2 to 4 m/s, energy errors at most
+  1.3e-3. Those cases are not in the tests.
 - **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC6 and SC9 run with
-  `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1`):
+  `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1 python -m pytest -q tests/galerkin/test_explicit_dynamics3d_self_contact.py`
+  from the repository root, about 100 s in all; no workflow runs them yet):
 
 | | case | criterion | result |
 |---|---|---|---|
 | SC1 | U 30 × 5 × 30 mm, 2.5 mm cells, mirrored about its middle, arms closing at 3 m/s each, E 1 MPa; against its half model on a rigid plane at kappa 2 | the left half's momentum change within 3 %; its 5–95 % window within 5 %; the arm's final velocity within 3 % of 3 m/s; momentum to 1e-12 | −5.131e-3 against −5.139e-3 N s (0.16 %); 2.646 ms both; −1.8155 against −1.8140 m/s; 7.7e-16 |
 | SC2 | the D3 cubes as one tag against the declared pair, mu = 0 and 0.3 | each cube's impulse within 1 %; centre velocities within 1 % of 1 m/s; displacements within 2 %; momentum; energy 1e-2; largest frequency within 1 %; the tag in the other order within 1e-6; the springs' sum at the largest force within 1 % | 2.7e-6 / 1.7e-5; 4.0e-6 / 2.9e-5 m/s; 0.04 / 0.07 %; 4e-16, angular 3.1e-16 / 6.71e-5 under its bound 6.87e-5; 1.0e-3; 0.0 %; 0; 0.10 %. Post hoc: `BESIDE` was 0.25 first, which paired nodes of the larger face beside the smaller and missed (c), (f), (h); 0.02 was set from the U's bulge |
-| SC3 | a cantilever 20 × 2 × 2 cells thrown at its tip (and graded 1 to 5 mm), a plate one element thick bent, an L at rest; a 1 mm skin pressed 1.35 mm into a 5 mm face, dished and domed | no pair, motion as without contact to 1e-12; no force; every pressed node paired with the face below | no pair and no difference in all; L: no force over 460 steps; 100 % of the fine nodes paired at 1.35 mm, both shapes |
+| SC3 | a cantilever 20 × 2 × 2 cells thrown at its tip (and graded 1 to 5 mm), a plate one element thick bent, an L at rest; a 1 mm skin pressed 1.35 mm into a 5 mm face, dished and domed; post hoc, from a review, a blade 50 × 10 mm one element thick tapering from 0.2 or 0.25 mm to 6 mm, at rest and with its thin end squeezed at 2 m/s | no pair, motion as without contact to 1e-12; no force; every pressed node paired with the face below | no pair and no difference in all; L: no force over 460 steps; 100 % of the fine nodes paired at 1.35 mm, both shapes; the blade starts and forms no pair (before the element-neighbour rule, refused at the start: 3 nodes 0.2 mm into its own back face) |
 | SC4 | a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5 | the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length | −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed) |
 | SC5 | U arms overlapping at the start by 0.2, 0.6, 1.5 cells; arms at kappa 0.01; arms one step apart at 0.5 and 2 times the speed of a step of `FIRST_DEPTH` | refused with the depth; stopped; pairs form at the slow speed, the fast run stops at its first step | refused (0.49, 1.47 mm; at 1.5 cells 2.83 mm, no face of the other part found); stopped at 1.37 mm; 24 slots at 5.2 m/s, stopped at 1.06 mm at 20.9 m/s |
 | SC6 | the cost | SC2's tag at most 2 times its pair per step; the cantilever at most 2 times no contact; 1e5 tetrahedra reported | **registered, not met**: 2.1 to 2.5 over repeated medians of three (a first measurement gave 1.55 with the pair timed cold); **registered, not met**: 3.83 (the reviewer expected it); 234 against 163 ms/step on 100,800 tetrahedra (1.44) |
@@ -1147,7 +1163,8 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
 
 - **Faults injected.** Each named test fails under its fault: the element test removed (SC3(c)); springs at full
   weight (SC2); the force on the slave node only (SC1, SC2); the crossing exclusion widened to every face (SC8);
-  the nearest taken before the facing test (SC3(e)); the area over the whole skin (SC2). **Not caught**: no
+  the nearest taken before the facing test (SC3(e)); the area over the whole skin (SC2); the element-neighbour
+  rule left out (SC3, the blade). **Not caught**: no
   one-ring exclusion, since a node does not look toward its own triangles and the facing test leaves them out too.
 - **Limits.** No edge-to-edge self-contact (named by the crossing warning). A node does not pair with a triangle
   that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than
