@@ -22,6 +22,16 @@ from .diagnostics import DocumentError
 #: (docs/packages/simcase/mechanics_elasticity3d.md, "Hexahedra")
 MAXIMUM_UNKNOWNS = {1: 520_000, 2: 310_000}
 MAXIMUM_FACTORED_UNKNOWNS = {1: 65_000, 2: 73_000}
+#: GiB: a static solve at element_order 2 above that bound may still factor while ``_factored_memory`` is at most this
+FACTORED_MEMORY = 3.0
+
+
+def _factored_memory(unknowns, cuts) -> float:
+    """GiB, an estimate from above of the peak memory of a factored static solve at ``element_order`` 2. The factors grow with
+    the smallest cross-section of the grid, so a board or a bar needs much less than the cube of the bounds above (fitted to
+    four shapes, checked on others: docs/packages/simcase/mechanics_elasticity3d.md, "Hexahedra")."""
+    across = sorted(2 * int(np.sum(c)) + 1 for c in cuts)
+    return 0.3 + 18e-6 * unknowns + 5e-9 * unknowns * 3 * across[0] * across[1]
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -154,8 +164,8 @@ class HexModes3DRunResult(_HexResult, m3.Modes3DRunResult):
     field_layout = None                 # set by the solve: by the order of the cells
 
 
-def _size(nodes, order, factored):
-    """Refuse a mesh over the size bound before it is built; whether the static solve may factor."""
+def _size(nodes, order, factored, cuts):
+    """Refuse a mesh over the size bound before it is built; whether the static solve may factor. ``cuts``: ``Blocks.cuts``."""
     n = 3 * nodes
     bound = MAXIMUM_FACTORED_UNKNOWNS[order] if factored else MAXIMUM_UNKNOWNS[order]
     if n > bound:
@@ -163,7 +173,7 @@ def _size(nodes, order, factored):
                 f"{grid3.NODES[order]} nodes; the limit is {bound:,}. Use a larger mesh.element_size"
                 + (" or element_order 1" if order == 2 else "") + "; the solve's memory and time grow quickly with size "
                 "and depend on shape.", "mesh.element_size", "E-MESH-COUNT")
-    return n <= MAXIMUM_FACTORED_UNKNOWNS[order]
+    return n <= MAXIMUM_FACTORED_UNKNOWNS[order] or (order == 2 and _factored_memory(n, cuts) <= FACTORED_MEMORY)
 
 
 @dataclass(frozen=True)
@@ -198,7 +208,7 @@ def estimate_hexahedra3d(document) -> Hexahedra3DEstimate:
     blocks = grid3.Blocks(doc)
     blocks.check()
     nodes = blocks.node_count(order)
-    _size(nodes, order, physics["type"] == "mechanics.modes3d")
+    _size(nodes, order, physics["type"] == "mechanics.modes3d", blocks.cuts)
     return Hexahedra3DEstimate(
         doc.component.name, blocks.count(), nodes, grid3.NODES[order],
         int((doc.data.get("mesh") or {}).get("element_count_limit", DEFAULT_ELEMENT_COUNT_LIMIT)), blocks.aspect()[0],
@@ -288,7 +298,7 @@ def _prepare(doc, factored):
     start = time.perf_counter()
     blocks = grid3.Blocks(doc)
     blocks.check()
-    may_factor = _size(blocks.node_count(order), order, factored)
+    may_factor = _size(blocks.node_count(order), order, factored, blocks.cuts)
     grid = grid3.Grid(doc, blocks)
     mesh = grid.mesh(order)
     fixed, by_key, axes, faces = _supports(doc, grid, mesh)

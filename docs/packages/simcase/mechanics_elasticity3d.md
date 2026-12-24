@@ -380,7 +380,11 @@ cell mean and 135 MPa at the corners, 120 MPa by beam theory, without a word. Th
   the true one, and none above 5 % was missed.
 - [Small-strain theory](#small-strain-theory) is judged as on tetrahedra, on the strains of these cells. A strip of 60 × 10 × 1 mm clamped at both
   ends and pressed with 300 bar deflected by 59.5 mm without a word until 2026-12-24.
-- Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone, and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`, before the mesh is built). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over
+- Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone (at order 2 a thin or slender grid may still be factored, next item), and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`, before the mesh is built). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over
+- A static solve of order 2 above 73,000 unknowns may still be factored when its memory is estimated at 3 GiB or less. The estimate counts the smallest
+  cross-section of the grid, so a board of 41 × 31 × 3 cells (80,463 unknowns) is solved in seconds, where the iteration alone
+  gave up after 80 s because of its flat cells. A first limit of 4 GiB was registered, not met: a grid of 22 × 22 × 9 cells took 4.54 GiB, above the
+  4,096 MiB it was to stay in. With 3 GiB six new shapes took 3.38 GiB at most.
 - Near a Poisson ratio of 0.5 and for very flat cells see the [limits of the elements](../galerkin/hexahedra.md#limits).
 
 **Validation.** Registered before the implementation; `tests/simcase/test_mechanics_hexahedra3d.py`.
