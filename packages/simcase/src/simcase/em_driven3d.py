@@ -612,10 +612,11 @@ class DrivenRunResult:
                "scattering_parameter_layout": "S[q][d]: port q of ports, driven at port d of ports",
                "fields_saved": bool(self.fields)}
         if self.conductors is not None:
-            out["mesh"]["conductor_edges"] = dict(self.conductors)
+            size = self.conductors["edge_size"]
+            out["mesh"]["conductor_edges"] = {
+                "sharp_edges": self.conductors["sharp_edges"],
+                "edge_size": None if size is None else results_common.value_object(size, "element_size")}
         out["field_units"] = {"node_coordinates": "m", "scattering_parameter": "1", "frequency": "Hz"}
-        if self.conductors is not None:
-            out["field_units"]["mesh.conductor_edges.edge_size"] = "m"
         if self.fields:
             out["field_units"].update({"electric_field": "V/m", "electric_field_line_integral": "V"})
             out.update({"electric_field_location": "tetrahedron_centroid",

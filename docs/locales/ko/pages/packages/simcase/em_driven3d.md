@@ -68,7 +68,7 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 
 **날카로운 모서리에서는 따로 요청하지 않아도 메시가 작아집니다.** 장 쪽으로 튀어나온 모서리에서는 전기장이 끝없이 커지고, 고른 요소는 1차든 2차든
 그곳에서 천천히 수렴합니다. 실행은 정확한 형상에서 이런 모서리를 찾아, 요소를 모서리 곁 요소 크기의 1/8로 줄이고 거리만큼 키웁니다.
-`I-MESH-CONDUCTOR-EDGES`와 로그, 요약(`mesh.conductor_edges`: 날카로운 모서리의 수와 그곳의 크기 m)이 이를 알립니다.
+`I-MESH-CONDUCTOR-EDGES`와 로그, 요약(`mesh.conductor_edges`: 날카로운 모서리의 수와 그곳의 크기, 값과 단위)이 이를 알립니다.
 `mesh.conductor_edge_size`로 다른 크기를 줄 수 있으며, 요소 크기 이상이면 이 기능이 꺼집니다. 벽에 붙은 모서리나, 두 물체가 맞닿은 모서리는 장의
 각이 직각이라 줄이지 않습니다. 평평한 금속 벽의 일부에만 놓인 포트의 테두리에서는 줄입니다.
 
