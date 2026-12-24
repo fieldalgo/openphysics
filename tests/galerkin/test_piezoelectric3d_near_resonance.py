@@ -159,3 +159,29 @@ def test_a_frequency_that_cannot_be_resolved_is_refused():
     bar = Bar(1000)
     with pytest.raises(ValueError, match="is singular at .* to double precision"):
         solve_piezoelectric_harmonic_3d(bar.mesh, frequency=[bar.resonance() * (1 + 1e-12)], **bar.inputs)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("cells", [(3, 3, 3), (12, 1, 1)])
+def test_a_field_that_is_zero_but_for_rounding_is_no_resonance(order, cells):
+    # Uniaxial stress between two shorted electrodes: no potential. A clamped block with 1 V: no displacement.
+    size = 0.01
+    mesh = box_mesh(cells[0] / cells[1] * size, size, size, *cells)
+    material = {k: v for k, v in Bar(10).inputs.items() if k in ("elasticity_tensor", "piezoelectric_stress_coefficient",
+                                                                "relative_permittivity", "mass_density")} | {"element_order": order}
+    rollers = {"x0": (0.0, None, None), "y0": (None, 0.0, None), "z0": (None, None, 0.0)}
+    shorted = solve_piezoelectric_harmonic_3d(
+        mesh, frequency=[0.0, 1e-3, 1.0, 100.0], electrodes={"low": ("z0", 0.0), "high": ("z1", 0.0)},
+        prescribed_displacement=rollers, traction={"x1": (1e6, 0.0, 0.0)}, **material)
+    stretch = shorted.displacement[:3, :, 0].real.max(axis=1)                 # at 100 Hz inertia adds 1e-4 to it
+    assert stretch == pytest.approx(np.full(3, np.linalg.inv(STIFFNESS)[0, 0] * 1e6 * cells[0] / cells[1] * size), rel=1e-5)
+    assert np.abs(shorted.electric_potential[:3]).max() <= 1e-6
+    if cells[1] == 1:                                                         # clamped all round it has no unknown
+        return
+    walls = {tag: (0.0, 0.0, 0.0) for tag in ("x0", "x1", "y0", "y1", "z0", "z1")}
+    clamped = solve_piezoelectric_harmonic_3d(mesh, frequency=[0.0, 1.0, 100.0], prescribed_displacement=walls,
+                                              electrodes={"low": ("z0", 0.0), "high": ("z1", 1.0)}, **material)
+    assert np.abs(clamped.displacement).max() <= 1e-20
+    if order == 2:
+        middle = np.isclose(clamped.dof_coordinates[:, 2], size / 2)
+        assert not middle.any() or np.abs(clamped.electric_potential[:, middle] - 0.5).max() <= 1e-9
