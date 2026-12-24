@@ -108,13 +108,20 @@ its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
 (a ValueError) with `time_index`, `time`, `history` and `reason`. A step can meet the residual target with the
 residual's sum still outside the balance tolerance, for example one that starts at a near-steady state. Such a step
 iterates on. If its residual reaches the rounding floor while the balance still fails, the step first shifts every
-free node by one temperature, found by a secant, so that the sum balances, and keeps the shift only if the rows still
-round at their floor; otherwise it is refused with a reason of its own that names the balance. The shift is for a
+free node by one temperature, found by a secant, so that the sum balances. The shift is taken only where the
+imbalance equals the sum of the free rows within 0.1 of it: conduction sums to zero, so where the two differ heat is
+lost outside the rows and no shift may cover it (a leak of 1e-7 in the conduction, heat flowing, is refused). It is
+kept only if the shifted rows still round at their floor; otherwise the step is refused with a reason of its own
+that names the balance. The shift is for a
 body near its ambient with a small h L/k: its rows round at eps k |T - T_s| per edge (the Kirchhoff variable counts
 from the solidus), above a uniform error's part of each row, while the edge terms cancel exactly in the sum. Bodies
 of steel, copper (5 mm) and silicon (0.5 mm) far below their melting range, cooled for 60 time constants, were
 refused after some 47 to 60 before it, in the one-material and the region solves (shifts of 2e-12 to 4e-9 K); with
-it they and two bodies over 200 time constants run through. Other bodies and meshes are not covered by these cases. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
+it they, two bodies over 200 time constants, and brass, titanium (consistent mass) and a region solve with two
+conductivities, stated before they were run, run through. Not covered: a body with a side held at its ambient is
+still refused (steel, at 10 time constants): there the throughput is itself the rounding of the enthalpies, which
+count from the solidus, and the move the sum needs is below their resolution. Other bodies and meshes are not
+covered by these cases. Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
 1e-4 W/m³ with steps of 1 s. They are now solved to 1e-7 W/m³, with a temperature rise within 1.2e-6 of the rise at
 1 W/m³ per source. Smaller sources can still be refused. Conduction and convection are computed from temperature
 differences, so a body at one temperature with nothing applied does not drift; before, its rounding left heat rates

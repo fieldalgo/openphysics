@@ -21,6 +21,7 @@ import numpy as np
 from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
+from ._heat_balance import level_shift
 from ._rounding_floor import at_rounding, floored_ratio, rounding_stop, resolution
 from .core import kernels
 
@@ -640,28 +641,22 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         return balance_kept(imbalance, bound, rounding(scale[0], H, H_old, dt).sum(), level, balance_tolerance)
 
     def level_out(H, H_old, T_old, dt, R, scale, storage, conv):
-        """The step's state shifted by one temperature on every free node so that its summed imbalance vanishes, or
-        None: the one-material solve's ``level_out`` (galerkin.phase_change), kept only if the shifted rows still
-        round at their floor."""
+        """The one-material solve's shift (galerkin._heat_balance.level_shift), within the regions' tables."""
         imbalance, _ = balance(R, scale, storage, conv)
         _, dT = node.temperature(H)
         unit = np.zeros(n)
         unit[free] = 1.0 / dT[free]                    # the enthalpy of 1 K
-        probe = 1e-6
-        trial = H + probe * unit
-        if not admissible(node.temperature(trial)[0]):
-            return None
-        R1, scale1, storage1, conv1, *_ = residual(trial, H_old, T_old, dt)
-        moved, _ = balance(R1, scale1, storage1, conv1)
-        if not np.isfinite(moved) or moved == imbalance:
-            return None
-        shifted = H - imbalance * probe / (moved - imbalance) * unit
-        if not admissible(node.temperature(shifted)[0]):
-            return None
-        R2, scale2, storage2, conv2, *_ = residual(shifted, H_old, T_old, dt)
-        if not (normalized(R2, scale2) <= FLOOR and at_floor(R2, scale2)):
-            return None
-        return shifted, R2, scale2, storage2, conv2
+
+        def evaluate(trial):
+            if not admissible(node.temperature(trial)[0]):
+                return np.nan, None
+            R_, scale_, storage_, conv_, *_ = residual(trial, H_old, T_old, dt)
+            return balance(R_, scale_, storage_, conv_)[0], (R_, scale_, storage_, conv_)
+
+        def accept(found):
+            return normalized(found[0], found[1]) <= FLOOR and at_floor(found[0], found[1])
+        done = level_shift(H, imbalance, R[free].sum(), unit, evaluate, accept)
+        return None if done is None else (done[0], *done[1])
 
     def balanced(R, scale, storage, conv, H, H_old, dt):
         imbalance, bound = balance(R, scale, storage, conv)

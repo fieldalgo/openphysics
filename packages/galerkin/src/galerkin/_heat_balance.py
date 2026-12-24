@@ -32,13 +32,17 @@ nothing changes.
 import numpy as np
 
 __all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "FLOOR_CAP", "CONVECTION_ROUNDING", "FloorOnlyAcceptance",
-           "balance_accepted", "balance_decision", "within_convective_rounding"]
+           "balance_accepted", "balance_decision", "within_convective_rounding",
+           "SHIFT_MISMATCH", "level_shift"]
 
 BALANCE_TOLERANCE = 1e-10
 ROUNDING_FACTOR = 4
 FLOOR_CAP = 1e-6
 #: the convection term's own cancellation, in eps of its summands (h A |T| and the ambient load)
 CONVECTION_ROUNDING = 4
+#: a uniform shift (``level_shift``) is taken only where the imbalance and the sum of the free rows agree within this
+#: share of the imbalance: otherwise heat is lost outside the rows
+SHIFT_MISMATCH = 0.1
 
 
 def balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance=BALANCE_TOLERANCE) -> bool:
@@ -84,3 +88,28 @@ def balance_decision(balance_error, balance_scale, imbalance, nodal_scale_sum, t
     if balance_error <= tolerance:
         return "relative"
     return "floor" if balance_accepted(imbalance, balance_scale, nodal_scale_sum, tolerance) else None
+
+
+def level_shift(state, imbalance, free_row_sum, unit, evaluate, accept, probe=1e-6):
+    """``state`` shifted along ``unit`` (the change of the unknowns for 1 K on every free node) so that the step's
+    summed imbalance vanishes, with what ``evaluate`` gives for it, or None.
+
+    At its ambient a body with a small h L/k keeps a uniform error that its rows cannot see (they round above the
+    error's part of each row) but their sum does, the conduction terms cancelling exactly in it. The shift may only
+    cover that remainder of the solver: it is refused unless the imbalance equals the sum of the free rows within
+    SHIFT_MISMATCH (where they differ, heat is lost outside the rows), and kept only if ``accept`` holds for the
+    shifted step (its rows still at their rounding floor). ``evaluate(state)`` returns (imbalance, anything); the
+    shift is the secant through ``state + probe * unit``.
+    """
+    imbalance, free_row_sum = float(imbalance), float(free_row_sum)
+    if not (np.isfinite(imbalance) and imbalance != 0.0
+            and abs(imbalance - free_row_sum) <= SHIFT_MISMATCH * abs(imbalance)):
+        return None
+    moved, _ = evaluate(state + probe * unit)
+    if not np.isfinite(moved) or moved == imbalance:
+        return None
+    shifted = state - imbalance * probe / (moved - imbalance) * unit
+    _, found = evaluate(shifted)
+    if found is None or not accept(found):
+        return None
+    return shifted, found
