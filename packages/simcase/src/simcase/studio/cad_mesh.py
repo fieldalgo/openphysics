@@ -1515,10 +1515,11 @@ def limits_before_meshing(prepared, solve=None, listed=None):
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
     ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
     has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's. The counts are kept
-    (_counts) and compared with the limits each time."""
+    (_counts) and compared with the limits each time. One over the limit is kept like any
+    other, with the ``stop`` it was counted to: where it stopped part way, only a count to the same stop is the same."""
     key = _counts_key(prepared)
     counted = _counted(key)
-    if "estimate" not in counted:
+    if counted.get("stop") != COUNT_STOP:
         try:
             plc = _plc_of(prepared)
             sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
@@ -1526,8 +1527,7 @@ def limits_before_meshing(prepared, solve=None, listed=None):
             estimate_tetrahedra(plc, sizes, COUNT_STOP, counted)
         except ValueError as exc:
             return None, _refused("CAD_MESH", str(exc))
-        if counted["estimate"] <= DEFAULT_ELEMENT_COUNT_LIMIT:  # above it the count stops part way
-            _keep_counts(key, **counted)
+        _keep_counts(key, stop=COUNT_STOP, **counted)
     estimate = counted["estimate"] * _curved_factor(prepared)
     if estimate > DEFAULT_ELEMENT_COUNT_LIMIT:
         # a whole count of tetrahedra (cad_document_v12.md section 8); the limit is whole, so the verdict is that of
