@@ -13,6 +13,7 @@ from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
 from ._public import refuse_text
+from ._saddle_point import Elimination, balanced
 from .core.checks import readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
@@ -33,6 +34,8 @@ CFL_GROWTH = 5.0               # at most this factor per step (switched evolutio
 REJECT = 10.0                  # a step that raises the residual by more than this is undone
 COMPLEX_STEP = 1e-30                       # the complex step
 JACOBIAN_ELEMENTS = 256            # elements per pass of the Jacobian: their arrays stay in the processor's cache
+PIVOT = 1e-3                   # diagonal pivots down to this share of their column in the nested-dissection factor:
+#                                 0.01 cost two digits on the flat plate, 0.1 twice the fill
 TANGENTIAL_PART = 1e-3            # a free component c with |n_c| up to this is tangential (the edge does not fix p)
 NORMAL_PART = 0.25                # from this |n_c| on, the free component's normal stress fixes the pressure;
                                    # between the two the edge is refused. Measured 2026-12-23 (post hoc): a channel
@@ -702,13 +705,15 @@ def positive_scalar(value, name):
     return v
 
 
-def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False, reject=REJECT, advice=""):
+def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False, reject=REJECT, advice="",
+          dissection=False):
     """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
     velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
     problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones.
     ``growth`` is the factor of the pseudo time step at an unchanged residual; ``watch_scalars`` lets the scalars' residuals
     control that step too, each over its largest term at the first assembly. A step that raises the controlling residual by more
-    than ``reject`` is undone. ``advice`` ends the text of the error."""
+    than ``reject`` is undone. ``advice`` ends the text of the error. ``dissection`` factors the larger systems by nested
+    dissection with diagonal pivots, which is measured for the Spalart-Allmaras equations only."""
     n1, n2, rho = problem.n1, problem.n2, problem.rho
     size = len(x)
     base = size - (1 if problem.gauge else 0)
@@ -795,6 +800,36 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
     if problem.gauge:
         blocks[-1] = 3 + len(scalars)
     n_blocks = int(blocks.max()) + 1
+    block_sizes = np.bincount(blocks)
+    # the elimination order: with a gauge, which couples every pressure, one pressure and the gauge itself go last
+    nodes = np.concatenate([np.arange(n2), np.arange(n2), np.arange(n1), *(np.arange(n2) for _start in scalars)])
+    kept = np.arange(base)
+    if problem.gauge:
+        kept = np.delete(kept, 2 * n2)
+    elimination = Elimination(problem.coords[nodes[kept]], nodes[kept], blocks[kept] == 2, pivot=PIVOT, kept=kept,
+                              tail=[size - 1, 2 * n2] if problem.gauge else [])
+
+    def solve_scaled(system, b):
+        """``system`` x = b of ``factor_solve``: by nested dissection with diagonal pivots and one step of iterative
+        refinement for the larger meshes with ``dissection``; with partial pivoting for the others, and when that
+        solution leaves more than 1e-10 of a block's terms."""
+        if dissection and elimination.pays():
+            try:
+                with np.errstate(all="ignore"):                # a wrong factor may overflow
+                    if elimination.order is None:              # the held unknowns' rows are empty, their columns not
+                        elimination.order_from((abs(system) + abs(system.T)).tocsc())
+                    lu = elimination.factor(splu, system)
+                    y = lu.solve(b)
+                    y += lu.solve(b - system @ y)
+                    if balanced(system, y, b, block_sizes):
+                        return y
+            except RuntimeError:
+                pass
+            elimination.failed = True
+            y = splu(system).solve(b)
+            elimination.pivoted()
+            return y
+        return splu(system).solve(b)
 
     def factor_solve(J, rhs, rows):
         """Solve J dx = rhs with powers of two that take the units out: each block of equations times 2^r_b and each
@@ -830,7 +865,7 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
         S = (sp.diags(r) @ J.tocsr() @ sp.diags(c)).tocsr()
         rowmax = abs(S).max(axis=1).toarray().ravel()
         rowmax = np.exp2(np.round(np.log2(np.where(rowmax > 0, rowmax, 1.0))))
-        return c * splu((sp.diags(1.0 / rowmax) @ S).tocsc()).solve(rhs * r / rowmax)
+        return c * solve_scaled((sp.diags(1.0 / rowmax) @ S).tocsc(), rhs * r / rowmax)
 
     def gauge_matrix():
         return sp.csr_matrix((np.concatenate([mean, mean]), (np.concatenate([prange, np.full(n1, size - 1)]),
