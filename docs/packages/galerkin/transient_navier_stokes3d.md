@@ -78,7 +78,8 @@ Time is integrated by BDF2, `rho (3 u^{n+1} - 4 u^n + u^{n-1}) / (2 dt)`, after 
 start step. Every step is solved by Newton's method with the exact Jacobian, which includes the mass
 term, from the extrapolation `2 u^n - u^{n-1}` (`u^0` for the first step). Every step takes at least
 one Newton solve and stops at a normalized residual of `1e-10`, with the direct solver also
-[with a converged velocity](transient_navier_stokes.md#convergence-of-the-velocity-in-a-step), with at most 10 solves; otherwise
+[with a converged velocity](transient_navier_stokes.md#convergence-of-the-velocity-in-a-step), with at most 10 solves, one of them for the
+[balance of the whole fluid](transient_navier_stokes.md#balance-of-the-whole-fluid-in-a-step); otherwise
 `TransientNavierStokes3DConvergenceError` gives the `time_index` of the step and its residuals. Every
 linear system is solved by sparse LU; systems above 300,000 unknowns are refused.
 

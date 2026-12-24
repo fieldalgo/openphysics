@@ -21,6 +21,8 @@ VELOCITY = 1e-8
 _ROUNDING = 1e-4
 #: steps in a row without a new smallest estimate before a larger one is refused as rounding
 _PATIENCE = 3
+#: a time step whose total momentum balance is open by more than this part of its largest term takes one Newton solve more
+BALANCE = 1e-10
 
 
 def normalized(parts, scales):
@@ -30,6 +32,39 @@ def normalized(parts, scales):
         if len(residual):
             out = max(out, float(np.max(np.abs(residual))) / max(float(np.max(scale)), np.finfo(float).tiny))
     return out
+
+
+def imbalance(total, residual, free, terms, scale):
+    """What the total momentum balance of a time step leaves, as a part of its largest term.
+
+    The test functions of one velocity component add up to 1, so the rows of ``residual`` at the ``free`` components add up
+    to what the balance of the whole fluid leaves, the other rows to the reactions, and those of each of ``terms`` (inertia,
+    convection, load) to that term. ``total(rows)`` adds them up by component. ``scale`` has the magnitudes that make up each
+    row: a sum within their rounding counts as 0."""
+    left = np.zeros(len(residual))
+    left[free] = residual[free]
+    size = float(np.max(np.abs(total(left))))
+    if size <= np.finfo(float).eps*float(np.sum(scale)):
+        return 0.0
+    largest = max(float(np.max(np.abs(total(term)))) for term in (residual - left, *terms))
+    return size/max(largest, np.finfo(float).tiny)
+
+
+def balanced(state, newton, converged, imbalance, again):
+    """``(state, solves)``: the converged ``state`` of a time step, or that of one Newton solve more, and the solves taken.
+
+    The stop bounds each row of the residual. The balance of the whole fluid adds the rows up, so it can stay open by more
+    than ``BALANCE``: then, if ``again``, ``newton(state)`` is taken once more, and kept if it is ``converged`` too and closes
+    the balance better. ``imbalance()`` is that of the state whose residual was formed last."""
+    left = imbalance()
+    if left <= BALANCE or not again:
+        return state, 0
+    try:
+        further = newton(state)
+        better = imbalance() < left and converged(further)
+    except (ValueError, RuntimeError):                              # the state at hand has converged
+        better = False
+    return (further if better else state), 1
 
 
 class Settled:
