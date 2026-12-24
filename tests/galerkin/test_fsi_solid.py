@@ -18,7 +18,7 @@ import pytest
 import sympy as s
 
 import fsi_cases as fc
-from galerkin import _p2_geometry as p2
+from galerkin import _p2_geometry as p2, fsi
 from galerkin.core.quadrature import triangle_symmetric_rule
 from galerkin.elasticity import solve_elasticity
 from galerkin.fsi import region_submesh, solve_fsi_steady_2d, solve_st_venant_kirchhoff_2d
@@ -296,3 +296,43 @@ def test_a_prescribed_interface_velocity_is_refused():
         solve_transient_fsi_2d(m, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
                                youngs_modulus=1e6, poisson_ratio=0.4, solid_mass_density=1000.0,
                                prescribed_displacement={"cylinder": (0.0, 0.0)}, time=np.array([0.0, 0.01]))
+
+
+@pytest.mark.parametrize("poisson_ratio", [-0.5, 0.0, 0.3, 0.4999])
+@pytest.mark.parametrize("size, degrees", [(0.0, 0.0), (1e-6, 0.0), (0.3, 0.0), (0.3, 100.0), (1e-6, 180.0)])
+def test_the_closed_tangent_is_the_derivative_of_the_residual(size, degrees, poisson_ratio):
+    """On a distorted mesh turned by ``degrees``, with displacement gradients of order ``size`` besides: the complex step
+    of the residual to 1e-13 of the largest entry, and its central difference to 1e-8."""
+    rng = np.random.default_rng(20261224)
+    mesh = rectangle_mesh(1.0, 0.3, 6, 2)
+    mesh.nodes[:] += 0.01 * rng.normal(size=mesh.nodes.shape)
+    solid = fsi._Solid(mesh, *fsi._lame(2.6, poisson_ratio))
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    turned = solid.coords @ np.array([[c - 1, s], [-s, c - 1]])
+    local = np.concatenate([turned[:, 0], turned[:, 1]])[solid.dofs]
+    local = local + size * 0.1 * rng.normal(size=local.shape)
+    exact, difference = np.empty((2, len(local), 12, 12))
+    for k in range(12):
+        shift = np.zeros(12)
+        shift[k] = 1.0
+        exact[:, :, k] = solid.residual(local + 1e-30j * shift, None).imag / 1e-30
+        difference[:, :, k] = (solid.residual(local + 1e-6 * shift, None) - solid.residual(local - 1e-6 * shift, None)) / 2e-6
+    largest, tangent = np.max(np.abs(exact)), solid.jacobian(local)
+    assert np.max(np.abs(tangent - exact)) <= 1e-13 * largest
+    assert np.max(np.abs(tangent - difference)) <= 1e-8 * largest
+
+
+def test_a_nearly_incompressible_bar_in_a_large_rotation_converges_quadratically():
+    """nu = 0.4999, the ends turned 60 degrees against each other: the last Newton steps square the residual, as only the
+    exact tangent does."""
+    mesh = rectangle_mesh(4.0, 1.0, 16, 4)
+
+    def turned(x, y):
+        c, s = np.cos(np.pi / 3), np.sin(np.pi / 3)
+        return np.stack([c * (x - 3.5) - s * (y - 0.5) + 3.0 - x, s * (x - 3.5) + c * (y - 0.5) + 2.0 - y], axis=-1)
+    r = solve_st_venant_kirchhoff_2d(mesh, youngs_modulus=1.0, poisson_ratio=0.4999, load_steps=8,
+                                     prescribed_displacement={"left": (0.0, 0.0), "right": turned})
+    history = np.array(r.residual_history)
+    # 1.1e-4, 2.0e-9 and then the rounding of forces of E x length: an approximate tangent loses a factor at a time instead
+    assert history[-3] < 1e-2 and history[-2] <= 1e-3 * history[-3]
+
