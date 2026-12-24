@@ -33,6 +33,7 @@ import scipy.sparse.linalg as spla
 
 from . import _rotations as rot
 from .core.eigen import arpack_rng
+from .core.solve import diagonal_pivot_factor
 
 EPS = np.finfo(float).eps
 #: local rotations of a beam above this angle (rad) are refused: the corotational frame no longer follows the member
@@ -757,6 +758,7 @@ def _all_count(ksym, floor):
 def inertia(ksym, dense_limit=None):
     """The number of negative eigenvalues of a symmetric matrix, as a Count. Up to DENSE_LIMIT unknowns
     (``dense_limit``, for tests) the negative pivots of the dense LDLᵀ (Sylvester's law; method "dense"). Above, the
+    LDLᵀ with diagonal pivots when its checks accept it (``ldl_diagonal_count``, method "ldl-diag"), else the
     verified Lanczos count (``lanczos_count``, method "lanczos"): -1 with ``critical`` when the matrix is singular to
     rounding, CountError when it cannot be verified; no count is guessed."""
     n = ksym.shape[0]
@@ -775,7 +777,26 @@ def inertia(ksym, dense_limit=None):
                 count += int(d[i, i] < 0)
                 i += 1
         return Count(count, "dense")
-    return lanczos_count(ksym)
+    return ldl_diagonal_count(ksym)
+
+
+def ldl_diagonal_count(ksym):
+    """Method A, then B: the negative pivots of an LDLᵀ with diagonal pivots (``core.solve.diagonal_pivot_factor``,
+    method "ldl-diag") when its acceptance checks pass, else the verified Lanczos count (``lanczos_count``). An
+    accepted factor's state is critical (no count) when four steps of inverse iteration with it give a unit v with
+    ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
+    ksym = sp.csc_matrix(ksym)
+    _FACTORIZATIONS[0] += 1
+    fac = diagonal_pivot_factor(ksym)
+    if not fac.accepted:
+        return lanczos_count(ksym)
+    v = np.random.default_rng(1).standard_normal(ksym.shape[0])
+    for _ in range(4):
+        v = fac.lu.solve(v)
+        v /= np.linalg.norm(v)
+    if _bound(ksym, v) <= CRITICAL * _infinity_norm(ksym):
+        return Count(-1, "ldl-diag", True)
+    return Count(int(np.sum(fac.pivots < 0)), "ldl-diag")
 
 
 def smallest_eigenvalue(ksym):
