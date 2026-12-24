@@ -556,3 +556,43 @@ def test_long_steps_are_w_time_step():
     assert found.path == "study.time" and "the velocity is off" in found.message and "sudden start" in found.message
     assert solved(pressed(4, accept={"W-TIME-STEP": "a trial"}))[1][0].acknowledged == "a trial"
     assert solved(pressed(4, inlet=True))[1] == []
+
+
+def lid(times, table):
+    """The channel of ``pressed`` closed on all sides, its top moved by a table (s, mm/s), read at ``times`` (s)."""
+    data = pressed(4)
+    entry = data["physics"]["flow"]
+    del entry["traction"]
+    entry["prescribed_velocity"] = {b: ["0 m/s", "0 m/s"] for b in ("bottom", "left", "right")}
+    entry["prescribed_velocity"]["top"] = {"x": {"waveform": "table", "time": {"unit": "s", "values": table[0]},
+                                                 "values": {"unit": "mm/s", "values": table[1]}}, "y": "0 m/s"}
+    data["study"]["time"]["values"] = times
+    return data
+
+
+def test_a_wall_that_follows_its_table_is_not_an_error_of_the_steps():
+    """The nodes on the wall are given at every instant, so their change is no part of the estimate."""
+    result = run(Document.from_dict(lid([0.1 * k for k in range(5)], ([0, 0.2, 0.4], [0, 1, 0]))), verbose=False)
+    top = result.node_coordinates[:, 1] > 1e-3 * (1 - 1e-9)
+    held = result._prescribed_nodes(["bottom", "left", "right", "top"])
+    x, y = result.node_coordinates.T
+    assert np.array_equal(held, (x < 1e-12) | (x > 2e-3 - 1e-12) | (y < 1e-12) | top)
+    (found,) = [d for d in result.doc.diagnostics if d.code == "W-TIME-STEP"]
+    assert "usually too large where what drives the run changes" in found.message
+
+
+def test_a_pulse_between_two_study_times_is_said_before_the_solve():
+    """A pulse of 40 ms between instants 100 ms apart leaves the fluid at rest without a trace; with its corners among the study
+    times it is followed. The missed part of an impulse is exact for straight lines."""
+    pulse = ([0.12, 0.14, 0.16], [0, 1, 0])
+    even = [0.1 * k for k in range(5)]
+    doc = Document.from_dict(lid(even, pulse))
+    (found,) = [d for d in doc.diagnostics if d.code == "W-WAVEFORM-SAMPLING"]
+    assert found.path == "study.time" and "physics.flow.prescribed_velocity.top.x" in found.message and "1e+02 %" in found.message
+    assert not np.any(run(doc, verbose=False).velocity)
+    good = Document.from_dict(lid(sorted([*even, *pulse[0]]), pulse))
+    assert "W-WAVEFORM-SAMPLING" not in {d.code for d in good.diagnostics}
+    missed = transient_flow.missed_impulse(np.array([0.0, 1.0, 2.0]), np.array([0.0, 0.5, 1.0, 2.0]), np.array([0.0, 1.0, 0.0, 0.0]))
+    assert abs(missed - 1) < 1e-12
+    missed = transient_flow.missed_impulse(np.array([0.0, 1.0, 2.0]), np.array([0.0, 0.5, 2.0]), np.array([0.0, 1.0, 1.0]))
+    assert abs(missed - 0.25 / 1.75) < 1e-12
