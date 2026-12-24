@@ -126,7 +126,7 @@ before the probe every pulse below delivered 0):
 |---|---|---|---|
 | P2 | the ambient 40 K above the wall for 20 s (520 to 540 s) at `h = 5000` W/(m² K) on the right edge | the heat in by convection within `1e-2` of exact (the run with breakpoints and 1 s steps, 118.90985 J/m) | 118.90770 J/m (1.8e-5), 49 steps cut: met |
 | P2 | `1e7` W/m³ for 513 to 537 s and for 556 to 561 s | 6000 and 1250 J/m within `1e-2` | 6000.0017 and 1249.9890 J/m (41 and 44 steps cut): met |
-| P2 | water in a 100 × 5 mm channel, the inlet held at 310 K, moved at 1 mm/s for 30 s (520 to 550 s) | the mean rise at `x = 22.5` mm at 600 s within `1e-2` of exact (with breakpoints, 9.91083 K) | 9.91085 K, 28 steps cut: met (the error control alone found this pulse before: 9.91068 K) |
+| P2 | water in a 100 × 5 mm channel, the inlet held at 310 K, moved at 1 mm/s for 30 s (520 to 550 s): a regression check, not a reproduction of a published case (the station was chosen to read about 9.9 K) | the mean rise at `x = 22.5` mm at 600 s within `1e-2` of exact (with breakpoints, 9.91083 K) | 9.91085 K, 28 steps cut: met (the error control alone found this pulse before: 9.91068 K) |
 | P3 | square waves of `1e5` W/m³ with periods `h/8` and `h/4` (`h = time_step_limit = 0.125` s) over `[0, 2h]` | the heat within `1e-2` of the mean | −4.2e-3 and 5.6e-3 (132 and 76 steps cut): met |
 | P4 | `1e5 sin²(t / 30 s)` W/m³ at `time_step_limit` 1, 5, 50 s and the default | no `LoadResolutionWarning` | none: met |
 | P4 | the same | the heat within the scheme's tolerance of exact, read as `relative_tolerance` | `1e-6`: **registered, not met** (−5.0e-5 at the default bound, −6.2e-5 at 5 s, −2.0e-6 at 1 s); with both tolerances `1e-3`: −3.4e-4 at the default bound, −1.2e-3 at 50 s |
