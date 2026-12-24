@@ -14,7 +14,6 @@
 //   refusal {doc, path}                     -> the field and the tree group a refusal path names (F6)
 //   session {doc, records, source}          -> the records as a saved session gives them back (F3, downloads)
 //   info    {check, language}               -> the information lines of a check (W-NODE-ON-MEMBER, one-part members)
-//   warnings {record}                      -> the warnings shown above a run's values
 //   glyphs  {check, doc, language}          -> releases, springs, line-load glyphs, point arrows, the arrow legend and
 //                                             the text rows, as the page draws them before a run (G4)
 import {readFileSync} from 'node:fs';
@@ -74,7 +73,5 @@ if(request.action==='edit'){
  answer={text_bytes:text.length,records:back.runs,document:back.document};
 }else if(request.action==='info'){
  answer={lines:M.informationLines(request.check)};
-}else if(request.action==='warnings'){
- answer={lines:M.runWarnings(request.record)};
 }else throw new Error(`unknown action ${request.action}`);
 process.stdout.write(JSON.stringify(answer));

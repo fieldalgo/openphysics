@@ -4,6 +4,7 @@
 it. The run warns, the command line too, the shipped column does not, and Studio's record carries it."""
 import copy
 import json
+import warnings
 from pathlib import Path
 
 import pytest
@@ -65,3 +66,10 @@ def test_studio_keeps_it():
     assert [w["code"] for w in body["warnings"]] == [CODE] and run_warnings.KEYS == tuple(body["warnings"][0])
     column = json.loads(COLUMN.read_text(encoding="utf-8"))
     assert "warnings" not in frame_runs.record_body(run(Document.from_dict(copy.deepcopy(column)), verbose=False))
+def test_the_solves_on_split_members_do_not_repeat_it():
+    doc = strip()
+    doc["geometry"]["frame"]["subdivision_count"], doc["physics"]["frame"]["mode_count"] = 1, 3
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = run(Document.from_dict(doc), verbose=False)
+    assert len(found(result)) == 1 and [d.code for d in result.doc.diagnostics].count("W-FRAME-SUBDIVISION") == 1
