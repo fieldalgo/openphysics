@@ -89,6 +89,66 @@ Two names on the same mesh edges (a side and a selection of it) are refused (`E-
 two velocities or a velocity and a traction; two temperatures; a flux or a convection on a fixed-temperature
 edge; two fluxes or two convections. A flux and a convection on one edge add, as in a steady heat document.
 
+## Open boundaries and the reference temperature
+
+A traction is the reduced pressure: the hydrostatic rho g · x at `reference_temperature` is left out of it. A
+traction on an open boundary therefore says that the fluid outside is at `reference_temperature`. When the open
+edges of a fluid part span a height dh along g, the outside fluid at its own temperature T_in has a hydrostatic
+pressure difference rho beta (T_ref − T_in) |g| dh across them that the document does not give, and the flow is
+wrong without any sign in the solve. This holds for two openings at different heights (the ends of a vertical
+channel) and for one opening in a vertical face (the outlet of a horizontal channel).
+
+An air channel 10 × 200 mm, open at the bottom and the top with zero tractions, 50 W/m² into both walls, air
+entering at the bottom at 293.15 K, constant properties, 2 mm cells:
+
+| `reference_temperature` | air flow | hottest air | missing pressure |
+|---|---|---|---|
+| 293.15 K | 1.1864e-3 m²/s | 311.6 K | 0 |
+| 303.15 K | 0.6104e-3 m²/s | 324.6 K | 0.0806 Pa |
+
+Taking T_ref at the film temperature, as textbooks advise for properties, halves the flow here.
+
+**The rule for open channels.** `reference_temperature` is the temperature of the fluid outside, the fluid that
+enters. The properties are given as numbers at the film temperature. The two collide for a physmat table: a table
+is read at `reference_temperature`, so one key cannot be read at the film temperature as well. Read
+`mass_density`, `dynamic_viscosity` and `specific_heat_capacity` from the table at the film temperature and write
+them as numbers; `isobaric_expansion_coefficient` is a number anyway (1/T at the film temperature for an ideal
+gas). A closed cavity is not affected: there T_ref changes only the pressure.
+
+**`W-OPEN-REFERENCE`.** The run judges this on the solved flow, so an opening's direction need not be known
+beforehand:
+
+- dh is the highest minus the lowest point of all open (traction) edges of the fluid part, along g; open edges
+  at one height in horizontal faces are quiet (T_ref then shifts only the pressure: two openings in the top of a
+  box give the same flow at 293.15 K and 298.15 K to round-off).
+- T_in is the outside fluid's temperature, since its weight is what is missing. In this order: the
+  `prescribed_temperature` of the open edges where fluid enters (inflow-weighted); else that of the open edges
+  whatever the direction (length-weighted: the air falls in through an open top while the bottom states the
+  outside temperature); else that of the inlets with a prescribed velocity where fluid enters (inflow-weighted: the
+  horizontal channel below); else the temperature of all the fluid that entered in the solution, and the message
+  says to run again after the change. A fan blowing air at 350 K into a box whose openings state 293.15 K is advised
+  293.15 K. An edge counts as entering once its inflow exceeds 1e-9 of the largest boundary throughput, the rule of
+  `W-BACKFLOW-TEMPERATURE`.
+- Openings that state temperatures differing by more than 1 % of the solved range (a warm room on one side, cold
+  air on the other) have no single right reference temperature, and a mean is right for neither: the message says
+  so and advises no `reference_temperature`. Where every opening is flat across g, it gives a traction per opening,
+  taking each opening's outside fluid at its own temperature up to the height of the highest.
+- It warns when the missing pressure exceeds 1 % of rho beta (T_max − T_min) |g| dh, the buoyancy of the part's
+  solved temperature range. Where every opening is flat across g, the pressure the document's tractions already
+  put between the openings counts against it; a traction difference with the fluid entering at T_ref drives the
+  flow on purpose and is not judged.
+- The message gives the missing pressure in Pa and what to write: `physics.<n>.reference_temperature` set to
+  T_in (this also moves the temperature at which a physmat table is read, so give the properties as numbers).
+  Where every opening is straight and perpendicular to g, it also gives the other fix written out, a traction on
+  each lower opening, `physics.<n>.flow.traction.<name>: ["0 Pa", "0.0805554535218 Pa"]` for the channel above
+  (−p n with n outward). An opening with height needs a pressure that varies along it, which one traction value
+  cannot give, so only the first fix is offered there. The pressure is never added by the run.
+- The summary keeps the numbers whether it warns or not: `open_boundary_reference`.
+
+Not judged: an opening through which nothing enters (an outlet only; its outside temperature is not in the
+document), an outside fluid that is stratified, and fluid that enters at several temperatures (the mean is
+advised, and no single reference temperature is exact).
+
 ## Diagnostics and errors
 
 | Code | When |
@@ -99,6 +159,7 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state. A document has no initial state, so no document key reaches the convective state (a 1% tilt of gravity stays at rest); the message names the Python route: `galerkin.buoyant_flow.solve_buoyant_flow` with a body force of one roll, then `initial=` |
 | `W-ROUNDING-RESOLUTION` | the temperature differences are below the rounding of temperatures at their absolute level (from about 1e-7 K between walls at 300 K): the velocity can be wrong by at least about eps T0 / dT, with or without convection (measured on a side-heated air square; more with a wall heat flux or a volume source); at `prescribed_temperature` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
+| `W-OPEN-REFERENCE` | the open boundaries of a fluid part span a height along g and the fluid enters at a temperature other than `reference_temperature`: the outside fluid's hydrostatic pressure difference between them is missing. The message gives it in Pa and the fix to write ([open boundaries](#open-boundaries-and-the-reference-temperature)); at `physics.<n>.reference_temperature` |
 | `W-PRESCRIBED-FLOW` | the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`: its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it (one element across a duct between two solids loses a third); use a smaller `mesh.element_size`. At `physics.<n>.flow.prescribed_velocity.<name>` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `W-TEMPERATURE-OUTSIDE-DATA` | the temperature leaves the range of the prescribed and ambient ones by more than 1 % of its range without a source for it: a layer is not resolved (the engine's warning) |
@@ -125,6 +186,11 @@ The summary holds:
   conductive heat in, enthalpy out). With an open side, the inward heat rates do not sum to zero: the
   difference leaves with the fluid. On the cavity with an open top, in minus out is 7e-2, 7e-3 and 1.4e-4 of
   the heat in at 12.5, 6.25 and 3.125 mm;
+- `open_boundary_reference`, per fluid part whose open edges span a height along g and take fluid in: the open
+  boundaries, `entering_through`, `entering_temperature_from` (`source`: `opening_inflow`, `opening`, `inlet` or
+  `solution`, and the boundaries), `outside_temperatures`, `several_outside_temperatures`, `entering_temperature`, `height_difference`,
+  `missing_pressure_difference`, `share_of_buoyancy`, `warned` and `traction_alternative` (null where no traction
+  can hold it), the numbers of `W-OPEN-REFERENCE`;
 - `rayleigh_number` per fluid region, the engine's estimate g beta dT L³ / (nu alpha), with dT the region's
   temperature range and L its extent along g (its height when g is vertical, not a gap's width);
 - `nusselt_number_by_part`, for layers in series across g between a hot and a cold prescribed-temperature wall:
@@ -162,6 +228,7 @@ amendments the same day). Measured on Linux, 2026-12-23.
 | S6 | the double glazing | two enclosed parts; hot = cold within the run's balance; each part's mean pressure ≤ 1e-12 of its range | hot 2.7708 W/m, cold 2.7701 W/m, balance 2.6e-4; Nu 2.16 per gap |
 | S7 | the saved results of both examples | registry quantities or structural arrays; the examples run in the smoke test | as required |
 | Injections | (a) T_ref = 0 passed to the engine; (b) gravity flipped; (c) tables at 300 K; (d) the two warning codes swapped; (e) beta read as ppm/K | each caught | (a) S2 pressure 1.0e2, while u and T do not move (3e-14): only the pressure sees T_ref in a closed cavity; (b) S2 1.0; (c) S3 2.3e-2; (d) S5; (e) S2 0.7 |
+| Open boundaries | `tests/simcase/test_buoyant_open_reference.py`: the vertical channel above at 303.15 K; the same with gravity reversed (air in through the top); 293.15 K stated on the bottom and 300.15 K on the top (no single reference advised); a fan blowing 350 K air into a box whose openings state 293.15 K (293.15 K advised); a 60 × 10 mm horizontal channel, air in at 20 mm/s and 293.15 K, the right side open, the floor heated with 5 W/m², 1 mm cells; quiet cases: two openings in the top face of a box, inflow at T_ref, a mismatch of 0.05 K, every shipped buoyant example | the warning where fluid enters away from T_ref; either advised fix returns the flow at T_ref = T_in to 1e-10 relative; the missing pressure that of the document's numbers to 1e-9; no warning in the quiet cases | vertical channel: missing 0.0805555 Pa; flow 0.6104e-3 m²/s at 303.15 K against 1.1864e-3; fix (b) against fix (a) 2.8e-13, reversed 2.8e-13; horizontal channel: largest speed 0.0311 m/s at 293.15 K (quiet) and 0.0526 at 303.15 K (warns); fan box: 293.15 K advised; two temperatures: a traction only; two top openings: flows agree to 8.2e-16; the quiet cases quiet (measured on Linux, single thread, 2026-12-24) |
 | Review | a net flux into an enclosed fluid; a boundary with a temperature and a flux; a fluid heated from below at rest above onset; fluid entering through an open top without a temperature | refused (`E-CONTRACT`, naming the flux); refused; `W-REST-ABOVE-ONSET`; `W-BACKFLOW-TEMPERATURE` | as required |
 
 Notes:
@@ -175,6 +242,9 @@ Notes:
 - The engine's: steady and laminar, Boussinesq with constant properties at the reference temperature, Taylor–Hood's
   divergence term in the energy balance, the spurious flow of a fluid at rest on a coarse mesh (see
   [buoyant flow in 2D](../galerkin/buoyant_flow.md#limits)).
+- With open boundaries, the reference temperature is the entering fluid's temperature (see
+  [open boundaries](#open-boundaries-and-the-reference-temperature)); a physmat table is then read there, not at
+  the film temperature.
 - Fluid properties are taken at the reference temperature only. A temperature-dependent viscosity or conductivity
   across the flow is not modelled.
 - A thermal conductivity cannot name a physmat fluid table: physmat gives none for air or water.

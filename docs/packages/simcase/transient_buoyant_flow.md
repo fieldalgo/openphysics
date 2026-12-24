@@ -106,6 +106,20 @@ step. A step up to the third also gets the advice to ramp the prescribed tempera
 steps (as the glazing warm-up example does) or to take a shorter step: the glazing warm-up with its pane at
 293.15 K from the start stops in step 1 with steps of 40 s and runs with steps of 3 s.
 
+## Open boundaries and the reference temperature
+
+The steady kind's rule holds in time, and the run checks it the same way
+([open boundaries](buoyant_flow.md#open-boundaries-and-the-reference-temperature)): a traction says that the
+fluid outside is at `reference_temperature`, so with open edges across a height along g and fluid entering at
+another temperature, the outside fluid's hydrostatic pressure difference is missing. For an open channel,
+`reference_temperature` is the temperature of the fluid that enters, and the properties are numbers at the film
+temperature (a physmat table is read at `reference_temperature`). `W-OPEN-REFERENCE` is judged at every output
+instant after the first (the run starts at rest), with the steady kind's rule; the message lists the instants and
+gives the numbers and the fixes of the last. The vertical channel of the steady page from rest at 293.15 K, on
+2.5 mm, 4 steps of 0.25 s: at T_ref 303.15 K it warns at 0.5 and 1 s, and either advised fix gives the flow at
+T_ref 293.15 K to 1e-10 relative. Air entering at a temperature that changes in time has no single reference
+temperature; the advice is that of the last instant.
+
 ## Diagnostics and errors
 
 | Code | When | Path |
@@ -121,6 +135,7 @@ steps (as the glazing warm-up example does) or to take a shorter step: the glazi
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here; its text is in the message and the run succeeds | `physics.<n>` |
 | `W-PRESCRIBED-FLOW` | at the last output instant after the first: the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`, because it has too few elements beside a wall or a solid ([as in the steady kind](buoyant_flow.md#diagnostics-and-errors)) | `physics.<n>.flow.prescribed_velocity.<name>` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature, judged at every output instant (the message lists them) | `physics.<n>.flow` |
+| `W-OPEN-REFERENCE` | the open boundaries of a fluid part span a height along g and the fluid enters at a temperature other than `reference_temperature`, judged at every output instant (the message lists them; [open boundaries](#open-boundaries-and-the-reference-temperature)) | `physics.<n>.reference_temperature` |
 | `I-LIBRARY-TEMPERATURE` | as the steady kind (also for a library solid's density and specific heat) | `materials.<m>` |
 | `I-UNUSED-PROPERTY` | a solid's material gives keys its heat capacity is not taken from (`mass_density` beside `volumetric_heat_capacity`, or `mass_density` on a solid in `quasi_static_solids`) | `materials.<m>` |
 | `E-PROPERTY-MISSING` | a solid gives no heat capacity and `quasi_static_solids` does not name it | `materials.<m>.volumetric_heat_capacity` (or `.mass_density`) |
@@ -152,7 +167,8 @@ The summary holds:
   `temperature_by_region`, `inward_heat_rate_per_depth`, `nusselt_number_by_part` with its layout rules and
   `nusselt_number_note` (while the run is not stationary the hot wall's intake and the cold wall's release differ,
   and the number is left out), `outward_enthalpy_flow_per_depth`, `volumetric_flow_rate_per_depth` and,
-  after the first instant, `prescribed_flow` (the `requested` and the `actual` flow rate of each inlet);
+  after the first instant, `prescribed_flow` (the `requested` and the `actual` flow rate of each inlet), and
+  `open_boundary_reference` (the numbers of `W-OPEN-REFERENCE` at that instant, as in the steady kind);
 - `rayleigh_number` per fluid region, the largest over the steps; `fluid_parts`, `material_values`,
   `pressure_note`;
 - `time_step`, `step_count`, `steps_computed`, `saved_times`, `largest_relative_heat_defect` (its value, step and
@@ -180,6 +196,7 @@ case is the example cavity on 5 mm elements, 12 steps of 0.1 s, fields at 0, 0.6
 | U11 | the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow) | refused before the engine is called; within a factor of 3 | refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05), and 242 s in a third run (2.50); recorded here, not asserted (the slow test asserts the estimate's form and records the measured time) |
 | U12 | a step made to fail at t = 0.8 s, against the same run stopped at 0.7 s; and through `simcase run` | the instants before it bit for bit, `"complete": false`, a non-zero exit | equal at 0, 0.3, 0.6 s and in every series; exit 2 |
 | U13 | solids store heat: two solid slabs in series (8 mm each: k 1 and 0.25 W/(m K), ρc 2e6 J/(m³ K) given and 1000 kg/m³ × 500 J/(kg K)) and a 4 mm liquid layer at rest (gravity along x towards the cold side, stable; \|u\| about 1e-11 m/s), 20 × 2 mm, the face x = 0 stepped from 300 to 310 K, x = 20 mm held at 300 K; against 1D finite volumes with a node on each interface, integrated exactly in time (eigenvectors), Richardson-extrapolated from 40 and 80 cells per mm (it moves the interface by 1.7e-9 K from 20 and 40). The a-b interface temperature and the stored heat change at 5 and 10 s | 1 mm, 40 steps of 0.25 s: interface within 2e-3 K, stored heat within 4e-4 relative (post hoc: about 2.5 times the measured error, BDF2's); orders: steps of 1, 0.5, 0.25 s at least 1.8; meshes 2, 1, 0.5 mm (differences, slow) at least 2.5 | interface 8.0e-4 and 3.0e-4 K, stored heat 1.6e-4 and 4.1e-5; time orders: stored heat 2.01, 1.89 (5 s) and 1.94, 1.90 (10 s), interface 2.31, 2.04 (10 s), registered, not met: the interface at 5 s, 1.69 and 1.74; mesh orders 4.16, 4.06 (interface) and 4.70, 4.10 (stored heat) |
+| Open boundaries | `tests/simcase/test_buoyant_open_reference.py`: the vertical open channel above; the 60 × 10 mm horizontal channel of the steady page, 2 steps of 0.1 s | warns where fluid enters away from T_ref; either advised fix returns the flow at T_ref = T_in to 1e-10 relative; quiet at T_ref = T_in | as required (Linux, single thread, 2026-12-24) |
 
 Injections, each run through its check:
 
@@ -217,6 +234,13 @@ Notes:
 
 - Constant in time: the inward heat flux, the convection, the velocities, the traction and the body force; only
   prescribed temperatures and the source may follow a table.
+- With open boundaries, the reference temperature is the entering fluid's temperature; a physmat table is then
+  read there, not at the film temperature.
+- A warm channel started from rest can stop early, and at the right reference temperature. The vertical open
+  channel of the steady page from rest at 293.15 K on 2.5 mm with `reference_temperature` 293.15 K (the entering
+  air's): steps of 0.5 s and of 0.25 s both stop at t = 1.5 s (`E-STEP-STOPPED`, Newton not converging), while
+  the same channel at 303.15 K runs on to 2 s with either step. 4 steps of 0.25 s, to 1 s, run. The outputs reached
+  before the stop are kept.
 - Uniform steps, no adaptivity; rest is the only initial velocity; no restart from a saved run.
 - The engine's limits: laminar, Boussinesq with constant properties at the reference temperature, planar 2D, per
   metre of depth (see [transient buoyant flow in 2D](../galerkin/transient_buoyant_flow.md)).
