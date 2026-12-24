@@ -93,6 +93,9 @@ PNG 하나를 씁니다.
 | [첫 광선 추적: 빛을 모으는 평평한 막대](packages/galerkin/ray_tracing_tutorial.md) | [`graded_rod_lens.py`](../../../../examples/galerkin/graded_rod_lens.py) | 굴절률이 변하는 막대 속의 광선과 높이에 따른 초점 |
 | [첫 3D 열 문서: 냉각판 위의 칩](packages/simcase/thermal_steady3d_tutorial.md) | [`chip_stack.py`](../../../../examples/simcase/chip_stack.py) | 칩 아래 층들을 지나는 온도, 실행 결과와 손 계산 |
 | [첫 3D 응력 문서: 하중을 받는 강철 팔](packages/simcase/mechanics_elasticity3d_tutorial.md) | [`elastic_arm.py`](../../../../examples/simcase/elastic_arm.py) | 휜 팔의 응력, 그리고 보 이론과 비교한 처짐 |
+| [시간에 따른 첫 3D 열 문서: 데워지는 칩](packages/simcase/thermal_transient3d_tutorial.md) | [`chip_warmup.py`](../../../../examples/simcase/chip_warmup.py) | 전원을 켠 뒤 칩의 온도, 실행 결과와 손 계산, 짧은 시간 간격과 긴 시간 간격 |
+| [첫 3D 열응력 문서: 두 금속을 붙인 띠](packages/simcase/mechanics_thermoelastic3d_tutorial.md) | [`bimetal_strip.py`](../../../../examples/simcase/bimetal_strip.py) | 데운 강철·황동 띠의 처짐, 그리고 두 금속을 지나는 응력 |
+| [첫 3D 진동 문서: 강철 팔의 울림](packages/simcase/mechanics_modes3d_tutorial.md) | [`arm_modes.py`](../../../../examples/simcase/arm_modes.py) | 한쪽 끝을 붙잡은 팔의 가장 낮은 여섯 움직임과 진동수 |
 
 ## 한계
 

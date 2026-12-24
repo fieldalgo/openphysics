@@ -4,6 +4,8 @@
 
 [문서 홈](../../index.md)
 
+처음이라면 [따라 하는 안내](mechanics_thermoelastic3d_tutorial.md)부터 보세요.
+
 `mechanics.thermoelastic3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도를 풀고, 풀이한 절점 온도로
 같은 메시에서 소변형률 열탄성을 풉니다. 재료는 등방이거나 [직교이방성](#직교이방성-재료)입니다. [`thermal.steady3d`](thermal_steady3d.md)처럼 얇은 종류입니다.
 형상, 메시 경로, 열 키는 같습니다. 여기에 바깥 면의 대류와 열유속,

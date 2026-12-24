@@ -138,3 +138,26 @@ def test_elastic_arm(tmp_path):
     assert values["tip"] == pytest.approx(99.5e-6, rel=5e-3)               # 4 % below beam theory, as the guide says
     assert values["stress"] == pytest.approx(22.3e6, rel=0.01)
     assert values["support"] == pytest.approx([0.0, 0.0, 40.0], abs=1e-6) and values["warnings"] == []
+
+
+def test_chip_warmup(tmp_path):
+    values = quick("chip_warmup", tmp_path, "simcase", options=())
+    assert values["table"][5.0] == pytest.approx((334.61, 343.09, 335.57, 344.16), abs=0.01)
+    assert values["table"][12.0] == pytest.approx((339.65, 348.31, 339.80, 348.39), abs=0.01)
+    assert values["warnings"] == [] and values["even_warnings"] == ["W-TIME-STEP"]
+
+
+def test_bimetal_strip(tmp_path):
+    values = quick("bimetal_strip", tmp_path, "simcase", options=())
+    assert values["theory"] == pytest.approx(203.636e-6, rel=1e-5)
+    assert values["tip"] == pytest.approx(211.1e-6, rel=2e-3)               # above it, as the guide explains
+    assert values["stress"] == pytest.approx([-8.0e6, 17.6e6, -18.9e6, -3.8e6], abs=0.1e6)
+    assert values["stress"] == pytest.approx(values["wide"], abs=1.2e6) and values["warnings"] == []
+
+
+def test_arm_modes(tmp_path):
+    values = quick("arm_modes", tmp_path, "simcase", options=())
+    assert values["kinds"] == ["sideways", "up and down", "sideways", "twist", "up and down", "sideways"]
+    assert values["frequency"] == pytest.approx([512.0, 1263.5, 3172.3, 6448.3, 7411.1, 8733.0], rel=1e-3)
+    assert values["theory"] == pytest.approx([509.6, 1274.0, 3193.7, 6280.1, 7984.3, 8942.5], rel=1e-4)
+    assert values["warnings"] == []
