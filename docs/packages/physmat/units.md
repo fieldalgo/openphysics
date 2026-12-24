@@ -307,7 +307,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`, `W-ABSORPTION-PLANE-WAVE` and `W-BAND-RESOLUTION` of `acoustics.pressure3d` and
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,
-`W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
+`W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING` and `W-BAND-LOCKING` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
 `flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL` and `W-MHD-ENGINE` of
