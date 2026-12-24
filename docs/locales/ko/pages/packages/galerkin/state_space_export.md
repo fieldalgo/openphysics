@@ -43,6 +43,8 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 - `simulate`와 달리 **모델의 범위를 벗어나 써도 FMU는 경고하지 않습니다.** 범위는 FMU의 설명에 적혀 있습니다.
 - `input_start`는 도구가 값을 주기 전의 입력입니다. 주위 온도에는 반드시 주어야 합니다. 주지 않으면 0 K에서 시작하기 때문입니다. 다른 입력은 0에서 시작합니다.
 - C 파일은 C99 수학 함수 말고는 라이브러리가 필요 없습니다. galerkin의 Apache-2.0 고지가 들어 있습니다. 표준이 요구하는 대로 FMI 헤더는 넣지 않습니다.
+  FMI 함수의 선언은 FMI 3.0.2의 `fmi3FunctionTypes.h`(2-Clause BSD)에서 생성했고 그 고지는 C 파일에 있습니다.
+  [제3자 구성 요소](../../third-party.md#데이터와-출판-수치)를 보십시오.
 - Model Exchange, 상태 저장과 복원, 도함수, FMI 2.0은 지원하지 않습니다.
 
 ## 검증
@@ -58,7 +60,8 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 | FMPy 0.3.32에서 FMU 3개: 검사 | 메시지 없음 | 메시지 없음 |
 | 같은 FMU: 고르지 않은 300단계의 시뮬레이션과 `simulate` | 9.8e-15 | 1e-9 |
 
-- **C 코드는 Linux에서만 컴파일했습니다**(GCC, 그리고 FMPy를 통한 CMake). Windows와 macOS에서는 확인하지 않았습니다.
+- **컴파일한 C는 Windows에서 확인하지 않았습니다.** Windows의 시험 환경에는 C 컴파일러가 없습니다. Linux와 macOS에서는 시험이 `cc`로 컴파일해 실행합니다. 지금까지는 Linux에서만
+  실행했고(GCC와 Clang), macOS의 실행 결과는 아직 읽지 않았습니다.
 - FMPy는 시험이 아니라 별도 연구에서 실행했습니다. 두 XML 파일은 FMI 3.0.2의 스키마도 통과합니다.
 - `.mat` 파일은 SciPy로만 다시 읽었고 MATLAB으로는 읽어 보지 않았습니다.
 - **다른 도구는 시험하지 않았습니다.** Simulink, OpenModelica 등이 소스만 든 FMU를 가져오는지는 확인하지 않았습니다.
