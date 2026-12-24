@@ -24,6 +24,7 @@ tangent is symmetric. See docs/packages/galerkin/finite_strain_plasticity3d.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 
@@ -34,8 +35,8 @@ from ._finite_strain_j2 import jacobian_excess, point_update, transposed
 from ._plasticity3d_common import Body, Newton, four_point_geometry, positive_integer
 from ._plasticity3d_common import load_factors as factor_path
 
-__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "discarded_volume_change",
-           "solve_finite_strain_j2_plasticity_3d"]
+__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "SoftMeanDilatationWarning",
+           "discarded_volume_change", "solve_finite_strain_j2_plasticity_3d"]
 
 #: consecutive halvings of a load increment before FiniteStrainPlasticityConvergenceError
 STEP_CUT_LIMIT = 8
@@ -43,6 +44,10 @@ STEP_CUT_LIMIT = 8
 SOFT_VOLUME_CHANGE = 0.06
 _PART = 4096   # tetrahedra at a time in discarded_volume_change
 _EYE = np.eye(3)
+
+
+class SoftMeanDilatationWarning(UserWarning):
+    """The mean dilatation makes the ten-node tetrahedra too soft on this mesh, mostly in bending (``discarded_volume_change``)."""
 
 
 class FiniteStrainPlasticityConvergenceError(RuntimeError):
@@ -326,6 +331,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     tetrahedra lock in that flow. curved_faces maps exterior face tags of a QuadraticMesh3D to
     spheres as in ``solve_j2_plasticity_3d``. An element that inverts (det F <= 0) is refused
     (ValueError) and its increment halved. Each disconnected part must have its six rigid modes held.
+    A SoftMeanDilatationWarning tells that mean_dilatation is too soft on the mesh (``discarded_volume_change``).
     JAX and PyTorch values are refused (TypeError).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -370,6 +376,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
                 if cuts > STEP_CUT_LIMIT:
                     path = None if not factors else _result(body, fixed, u, state, s_done, factors, displacements,
                                                             plastic, reactions, residuals, jacobians)
+                    _warn_soft(body, mesh, displacements, factors)
                     raise FiniteStrainPlasticityConvergenceError(
                         f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
@@ -385,7 +392,22 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
             jacobians.append(body.jacobians(u))
+    _warn_soft(body, mesh, displacements, factors)
     return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians)
+
+
+def _warn_soft(body, mesh, displacements, factors):
+    """``SoftMeanDilatationWarning``, once a solve, for the worst converged load factor."""
+    if not body.mean_dilatation or not displacements:
+        return
+    part = discarded_volume_change(mesh, displacement=np.array(displacements), nodes=body.geometry)
+    k = int(np.argmax(part))
+    if part[k] > SOFT_VOLUME_CHANGE:
+        warnings.warn(
+            f"the mean-dilatation element is too soft on this mesh: {100*part[k]:.0f} % of the strain (its square, at load factor {factors[k]:.6g}) is a "
+            "volume change within elements, which it does not resist. With one element through a bending thickness deflections come out 1.2 to 2.7 "
+            "times too large. Use at least 3 elements through the thickness, or mean_dilatation=False where little of the solid yields",
+            SoftMeanDilatationWarning, stacklevel=3)
 
 
 def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians):

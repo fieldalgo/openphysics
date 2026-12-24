@@ -39,13 +39,14 @@ CODES = {
     "PhaseFieldResolutionWarning": "W-RESOLUTION",
     "PlasticLockingWarning": "W-P1-LOCKING",
     "RotorStepWarning": "W-ROTOR-STEP",
+    "SoftMeanDilatationWarning": "W-MEAN-DILATATION-SOFT",
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
     "ThermoviscousResolutionWarning": "W-BOUNDARY-LAYER-MESH",
     "ThinFilmWarning": "W-THIN-FILM",
 }
 #: the kind itself sums up all of a run's warnings of these classes in its own diagnostic with the code, in other words
-_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepHalvesWarning", "LockingWarning"}
+_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepHalvesWarning", "LockingWarning", "SoftMeanDilatationWarning"}
 ENGINE = "W-ENGINE"
 #: notices to programmers, not about a result
 _NOTICES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ImportWarning, ResourceWarning)

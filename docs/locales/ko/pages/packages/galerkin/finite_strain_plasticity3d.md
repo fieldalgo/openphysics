@@ -149,7 +149,8 @@ ep 증분에서 √(2/3)을 뺌, 곡면 J_bar를 같은 가중으로. 모두 등
 
 `discarded_volume_change(mesh, displacement=result.displacement_history)`는 변위에서 이 몫을 하중 계수마다 하나씩 잽니다. e = ½ ln(FᵀF)일 때
 (tr e − 요소 평균)²/3의 적분을 e : e의 적분으로 나눈 값입니다. 고른 상태에서 0, 요소 하나의 굽힘에서 0.2~0.8, 셋이면 0.05 아래입니다.
-`SOFT_VOLUME_CHANGE`(0.06, 잰 뒤에 정함)를 넘으면 두께에 요소를 3개 이상 두십시오. 곡면이
+`SOFT_VOLUME_CHANGE`(0.06, 잰 뒤에 정함)를 넘으면 두께에 요소를 3개 이상 두십시오. 그때는
+`solve_finite_strain_j2_plasticity_3d`가 `SoftMeanDilatationWarning`을 한 번 내며, 경로가 멈추면 수렴한 부분을 보고 냅니다. 결과는 바뀌지 않습니다. 곡면이
 있으면 결과의 `geometry_nodes`를 `nodes`로 함께 주십시오.
 
 두께가 요소 하나인 막대는 당기기만 해도 옆으로 움직입니다. 가장 큰 변위의 0.57배까지이며(번갈아 놓은 대각선, 푸아송 비 0.45), 이 값(그때 최대 0.056)도 문서의 경고도 이를
