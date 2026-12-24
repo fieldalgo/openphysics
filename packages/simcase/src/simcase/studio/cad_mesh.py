@@ -1584,7 +1584,7 @@ def limits_before_meshing(prepared, solve=None, listed=None):
 
 def after_meshing_counts(result, prepared, estimate):
     """cad_document_v16.md section 21: the mesher's own cap (CAD_MESH_LIMIT with no params, the mesh having passed
-    DEFAULT_ELEMENT_COUNT_LIMIT although its count was within it) gains the elements refusal's keys: ``reason``
+    HEAT_ELECTRIC_LIMIT, where the mesher stops for every run (section 24), although its count was within it) gains the elements refusal's keys: ``reason``
     ``elements``, ``after_meshing`` true, the count before meshing as ``estimate``, the ``limit`` and ``limit_counts``.
     Any other answer, or one whose counts are no longer kept, is returned as it is."""
     if result.get("ok") or result.get("code") != "CAD_MESH_LIMIT" or result.get("params"):
@@ -1593,7 +1593,7 @@ def after_meshing_counts(result, prepared, estimate):
     if "estimate" not in counted:
         return result
     return dict(result, params=dict(reason="elements", after_meshing=True, estimate=math.ceil(estimate),
-                                    limit=DEFAULT_ELEMENT_COUNT_LIMIT, **limit_counts(prepared, counted)))
+                                    limit=HEAT_ELECTRIC_LIMIT, **limit_counts(prepared, counted)))
 
 
 def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
