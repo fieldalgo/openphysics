@@ -86,6 +86,8 @@ STEADY_AMPLITUDE = 2e-2
 ACOUSTIC_TRANSITS = 10
 #: above this ratio of the run's largest |u| + c to the assumed one the words say that t_a was too long
 SIGNAL_SPEED_RATIO = 2.0
+#: the floor of a boundary's mass-flow scale, as a fraction of rho0 c0 L_open (amendment 2)
+MASS_FLOW_FLOOR = 1e-6
 STEP_FACTOR = 3              # max_steps default: 3 x the predicted steps ...
 STEP_FACTOR_AT_REST = 6      # ... and 6 x when a region of the initial state is at rest (amendment 1, A4)
 #: the viscous keys of the engine's stage 2, refused by name until it is merged
@@ -594,7 +596,7 @@ def no_inflow(p, states):
     apply."""
     inflow = p.get("subsonic_inflow") or {}
     outflow = [float(s["pressure"]) for s in (p.get("subsonic_outflow") or {}).values()]
-    if not inflow or not outflow or p.get("supersonic_inflow"):
+    if not inflow or not outflow or p.get("supersonic_inflow") or p.get("supersonic_outflow"):
         return None
     if any(s[1] != 0 or s[2] != 0 for s in states.values()):
         return None
@@ -1159,45 +1161,71 @@ def _window_means(times, values, lo, hi):
     return np.tensordot(w, v, axes=(0, 0)) / w.sum(), int(inside.sum()), v
 
 
-def steady_measures(step_time, mass_flow, force, end, open_tags=None):
-    """The registered steady-state measures (A3 and its answer at approval) over W1 = (0.8 T, 0.9 T] and W2 =
-    (0.9 T, T]: ``{name: value or None}`` plus ``"settled"`` (True, False or None with too few steps), ``"reason"``
-    and ``"words"``. mass_flow (S, B) kg/(s m), force (S, B, 2) N/m per step, out of the domain positive.
-    open_tags: (B,) bools, the boundaries gas can cross (not slip walls or periodic pairs; default all); the mass
-    measures are over these, and null in a closed domain."""
-    a, b = (1 - 2 * STEADY_FRACTION) * end, (1 - STEADY_FRACTION) * end
+def steady_window(end, t_a=0.0):
+    """The judged window's length w = max(T/10, 2 t_a): a tenth of the run, at least one acoustic round trip
+    (amendment 2)."""
+    return max(STEADY_FRACTION * end, 2.0 * t_a)
+
+
+def steady_measures(step_time, mass_flow, force, end, open_tags=None, pressure=None, t_a=0.0, mass_floor=0.0):
+    """The registered steady-state measures (A3, its answer at approval and amendment 2) over W1 = (T - 2w, T - w]
+    and W2 = (T - w, T], w = ``steady_window(T, t_a)``: ``{name: value or None}`` plus ``"settled"`` (True, False
+    or None when not judged), ``"reason"`` and ``"words"``.
+
+    mass_flow (S, B) kg/(s m), force (S, B, 2) N/m and pressure (S, B) N/m (each boundary's integral of p) per
+    step, out of the domain positive. Each boundary's force change and per-component range is over its own pressure
+    integral in W2 (default: |F| when no pressure record); each open boundary's mass flow change and range over
+    max(|its mean mass flow in W2|, mass_floor), the imbalance over the largest of those. open_tags: (B,) bools, the
+    boundaries gas can cross (default all)."""
+    w = steady_window(end, t_a)
+    a, b = end - 2 * w, end - w
+    names = ("mass_flow_drift", "mass_imbalance", "mass_flow_amplitude", "force_drift", "force_amplitude")
+    out = {k: None for k in names}
+    out["windows"] = [[a, b], [b, end]]
+    out["window_length"] = w
+    if 2 * w > 0.5 * end:
+        out.update(steps_in_windows=[0, 0], settled=None, reason="window",
+                   words=f"not judged: the judged windows (2 x {w:.6g} s, at least one acoustic round trip each) "
+                         f"cover more than half of the run; march to at least {4 * w:.6g} s")
+        return out
     q1, n1, _ = _window_means(step_time, mass_flow, a, b)
     q2, n2, qv = _window_means(step_time, mass_flow, b, end)
     f1, _, _ = _window_means(step_time, force, a, b)
     f2, _, fv = _window_means(step_time, force, b, end)
-    names = ("mass_flow_drift", "mass_imbalance", "mass_flow_amplitude", "force_drift", "force_amplitude")
-    out = {k: None for k in names}
-    out["windows"] = [[a, b], [b, end]]
     out["steps_in_windows"] = [n1, n2]
     if n1 < 2 or n2 < 2:
-        out.update(settled=None, reason="too few steps in the last fifth",
-                   words=f"too few steps in the last fifth of the run ({n1} and {n2} in its two tenths) to judge "
-                         "whether the flow has settled; march longer")
+        out.update(settled=None, reason="too few steps in the windows",
+                   words=f"not judged: too few steps in the judged windows ({n1} and {n2}); march longer")
         return out
     is_open = np.ones(len(q2), dtype=bool) if open_tags is None else np.asarray(open_tags, dtype=bool)
-    scale = float(np.max(np.abs(q2[is_open]))) if is_open.any() else 0.0
-    if scale > 0:
-        out["mass_flow_drift"] = float(np.max(np.abs(q2 - q1)[is_open])) / scale
-        out["mass_imbalance"] = abs(float(np.sum(q2[is_open]))) / scale
-        out["mass_flow_amplitude"] = float(np.max(np.ptp(qv[:, is_open], axis=0))) / scale
-    norms = np.linalg.norm(f2, axis=-1) if len(f2) else np.zeros(0)
-    fscale = float(np.max(norms)) if len(norms) else 0.0
-    if fscale > 0:
-        out["force_drift"] = float(np.max(np.linalg.norm(f2 - f1, axis=-1))) / fscale
-        out["force_amplitude"] = float(np.max(np.ptp(np.linalg.norm(fv, axis=-1), axis=0))) / fscale
+    if is_open.any():
+        own = np.maximum(np.abs(q2[is_open]), mass_floor)
+        scale = float(np.max(own))
+        if scale > 0:
+            out["mass_flow_drift"] = float(np.max(np.abs(q2 - q1)[is_open] / own))
+            out["mass_imbalance"] = abs(float(np.sum(q2[is_open]))) / scale
+            out["mass_flow_amplitude"] = float(np.max(np.ptp(qv[:, is_open], axis=0) / own))
+    if pressure is not None:
+        p2, _, _ = _window_means(step_time, pressure, b, end)
+        own_f = np.asarray(p2, dtype=float)
+    else:
+        own_f = np.linalg.norm(f2, axis=-1) if len(f2) else np.zeros(0)
+    keep = own_f > 0
+    if keep.any():
+        out["force_drift"] = float(np.max(np.linalg.norm(f2 - f1, axis=-1)[keep] / own_f[keep]))
+        out["force_amplitude"] = float(np.max(np.ptp(fv[:, keep, :], axis=0) / own_f[keep, None]))
     limits = {"mass_flow_drift": STEADY_DRIFT, "mass_imbalance": STEADY_DRIFT, "force_drift": STEADY_DRIFT,
               "mass_flow_amplitude": STEADY_AMPLITUDE, "force_amplitude": STEADY_AMPLITUDE}
+    if all(out[k] is None for k in names):
+        out.update(settled=None, reason="nothing to measure",
+                   words="not judged: no boundary to measure (all periodic, or no open boundary and no wall force)")
+        return out
     over = [k for k in names if out[k] is not None and out[k] > limits[k]]
     out["settled"] = not over
     out["reason"] = None if not over else ", ".join(over)
     shown = ", ".join(f"{k} {out[k]:.3g} (limit {limits[k]:g})" for k in over)
     out["words"] = ("" if not over else
-                    f"the flow has not settled over the last tenth of the run (t > {b:.6g} s): {shown}; march "
+                    f"the flow has not settled over the judged windows (t > {b:.6g} s): {shown}; march "
                     "longer, or the flow is unsteady")
     return out
 
@@ -1239,7 +1267,11 @@ class CompressibleRunResult:
         t = np.asarray(self.solved.time, dtype=float)
         if self.doc.si["study"].get("type") == "transient":
             return float(t[-2]), float(t[-1]), "the last output interval"
-        return (1 - STEADY_FRACTION) * float(t[-1]), float(t[-1]), "the last tenth of the run"
+        g, R, _m = gas(self.doc)
+        _n, p, _path = common.entry(self.doc)
+        t_a = acoustic_transit(self.doc, p, g, R, _initial_states(self.doc, self.mesh))[0]
+        w = steady_window(float(t[-1]), t_a)
+        return float(t[-1]) - w, float(t[-1]), "the judged window (max(T/10, 2 t_a))"
 
     def steady_state(self) -> dict:
         """The steady-state measures of a single study (None for a transient one)."""
@@ -1249,10 +1281,18 @@ class CompressibleRunResult:
         conditions = self.solver_arguments["boundary_conditions"]
         is_open = [type(conditions[t]).__name__ not in ("SlipWall", "Periodic") for t in s.boundary_tags]
         end = float(s.time[-1])
-        m = steady_measures(s.step_time, s.boundary_mass_flow_per_depth, s.boundary_force_per_depth, end, is_open)
         g, R, _m = gas(self.doc)
         _n, p, _path = common.entry(self.doc)
-        t_a, speed, length = acoustic_transit(self.doc, p, g, R, _initial_states(self.doc, self.mesh))
+        states = _initial_states(self.doc, self.mesh)
+        t_a, speed, length = acoustic_transit(self.doc, p, g, R, states)
+        rho0 = max(st[0] for st in states.values())
+        c0 = max(_sound(st, g) for st in states.values())
+        open_length = sum(float(np.sum(np.linalg.norm(
+            np.diff(np.asarray(self.mesh.nodes, float)[np.asarray(self.mesh.boundary_edges[t], int).reshape(-1, 2)],
+                    axis=1)[:, 0], axis=1))) for t, o in zip(s.boundary_tags, is_open) if o)
+        m = steady_measures(s.step_time, s.boundary_mass_flow_per_depth, s.boundary_force_per_depth, end, is_open,
+                            pressure=s.boundary_pressure_integral_per_depth, t_a=t_a,
+                            mass_floor=MASS_FLOW_FLOOR * rho0 * c0 * open_length)
         largest = float(np.max(s.step_signal_speed)) if s.step_signal_speed is not None and len(s.step_signal_speed) \
             else speed
         ratio = largest / speed
@@ -1455,9 +1495,13 @@ class CompressibleRunResult:
         out["minimum_acoustic_transits"] = ACOUSTIC_TRANSITS
         out["windows_s"] = m["windows"]
         out["limits"] = {"drift": STEADY_DRIFT, "imbalance": STEADY_DRIFT, "amplitude": STEADY_AMPLITUDE}
-        out["line"] = ("settled to 1e-2 over the last tenth" if m["settled"] else
-                       f"not judged: shorter than {ACOUSTIC_TRANSITS} acoustic transits" if m["reason"] == "not judged" else
-                       "not judged: too few steps in the last fifth" if m["settled"] is None else
+        why = {"not judged": f"shorter than {ACOUSTIC_TRANSITS} acoustic transits",
+               "window": "the judged windows cover more than half of the run",
+               "too few steps in the windows": "too few steps in the judged windows",
+               "nothing to measure": "no boundary to measure"}
+        out["window_length_s"] = m["window_length"]
+        out["line"] = ("settled to 1e-2 over the judged windows" if m["settled"] else
+                       f"not judged: {why.get(m['reason'], m['reason'])}" if m["settled"] is None else
                        f"not settled ({m['reason']})") + m["faster"]
         return out
 
