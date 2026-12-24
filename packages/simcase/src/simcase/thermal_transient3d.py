@@ -35,7 +35,7 @@ RESULT_FORMAT = "thermal.transient3d-result-v2"     # v2: outward_heat_rate_by_b
 RESULT_FORMAT_RADIATION = "thermal.transient3d-result-v3"
 FIELD_LAYOUT = "thermal3d-transient-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "heat_source_density",
-                          "heat_source_window", "inward_heat_flux", "convection", "radiation"})
+                          "heat_source_window", "inward_heat_flux", "convection", "radiation", "accept"})
 #: the most study times a document takes, and the most temperature values (times x nodes) a run holds
 MAXIMUM_TIMES = 200
 MAXIMUM_VALUES = 20_000_000
