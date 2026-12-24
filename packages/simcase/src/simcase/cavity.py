@@ -506,6 +506,7 @@ def run_cavity(doc: Document, *, verbose: bool = True) -> "CavityRunResult":
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
     "edges": (None, "edge_connectivity", None),
     "tet_edges": (None, "tetrahedron_edges", None),
     "edge_signs": (None, "tetrahedron_edges", None),
@@ -575,10 +576,26 @@ class CavityRunResult:
         """The ``fields.npz`` arrays and text scalars (without ``metadata_json``)."""
         c = self.cavity
         tags = None if self.mesh_route is None else self.mesh_route["tags"]
-        return {**_saved_arrays(c, self.node_coordinates, self.complex_layout, tags), "field_layout": self.field_layout,
+        regions, names = self._regions()
+        return {**_saved_arrays(c, self.node_coordinates, self.complex_layout, tags),
+                "tetrahedron_regions": regions, "region_names": np.array(names, dtype=str), "field_layout": self.field_layout,
                 "normalization": self._normalization(),
                 "search": c.search, **_TEXT, "cluster_completeness": c.cluster_completeness,
                 "mode_count_policy": c.mode_count_policy}
+
+    def _regions(self) -> tuple:
+        """The region of each tetrahedron and the regions' names: those of the mesh, or of a box document the background and its
+        boxes, of which a later one covers an earlier."""
+        mesh = self.cavity.mesh
+        if self.mesh_route is not None:
+            return np.asarray(mesh.regions, dtype=np.int64), list(mesh.region_names)
+        centre = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)].mean(axis=1)
+        shapes = geometry_block(self.doc)[1].get("shapes") or []
+        regions = np.zeros(len(centre), dtype=np.int64)
+        for number, (bounds, _material) in enumerate(_boxes(self.doc, self.doc.si.get("materials") or {}), start=1):
+            low, high = np.transpose(bounds)
+            regions[np.all((centre > low) & (centre < high), axis=1)] = number
+        return regions, ["background", *(shape["name"] for shape in shapes)]
 
     @property
     def resonant_frequency(self):
@@ -654,7 +671,7 @@ class CavityRunResult:
                     "normalization": self._normalization(), "amplitude": _AMPLITUDE, **_TEXT,
                     "cluster_completeness": c.cluster_completeness, "mode_count_policy": c.mode_count_policy,
                     "mesh": {"nodes": len(c.mesh.nodes), "tetrahedra": len(c.mesh.tets), "edges": len(c.space.edges)},
-                    "study": {"type": "single"}})
+                    "region_names": [str(name) for name in arrays["region_names"]], "study": {"type": "single"}})
         boundary = p["boundary"]
         if boundary == "pec":
             out["boundary"] = "pec"
