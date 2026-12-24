@@ -62,6 +62,8 @@ s["energy_balance"]["relative_energy_balance"]
 | `stabilization` | `supg`(기본) 또는 `none` |
 
 메시 변을 공유하는 이름은 그 변에 같은 속도를 주어야 하며, 속도를 지정한 변의 견인력은 거부합니다.
+입구가 벽과 만나는 곳처럼 두 이름이 공유하는 점은 더 작은 속도를 가지므로, 벽의 점은 멈춰 있습니다. 키의 순서는 결과에
+영향을 주지 않습니다(유동 종류에서는 먼저 쓴 이름이 그 점을 갖습니다).
 `flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽입니다. 선택이 변의 일부만 가리키면 그
 나머지도 벽이며, `I-DEFAULT-BOUNDARY`가 이런 경계의 이름을 알립니다. 이름 붙은 경계와 공유하는 점은 벽의 속도 0을 갖습니다.
 면을 여는 것은 `flow.traction`뿐이므로, 그것이 없는 입구는 거부합니다(`physics.<n>.flow.traction`에서 `E-CONTRACT`).

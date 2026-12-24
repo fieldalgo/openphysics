@@ -284,7 +284,7 @@ def prepare(doc, kept=None) -> Prepared:
                         "boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
     walls = sorted(set(fluid_mesh.tagged_faces) - named - {INTERFACE})
     c2.note_default_walls(doc, path, [t.removeprefix("selection:") for t in walls], "[0, 0, 0]")
-    velocities = {tag_of[b]: tuple(float(c) for c in v) for b, v in flow["prescribed_velocity"].items()}
+    velocities = c2.slowest_first({tag_of[b]: tuple(float(c) for c in v) for b, v in flow["prescribed_velocity"].items()})
     requested = flow3d.requested_flow(fluid_mesh, velocities)
     c2.refuse_no_outlet(path, flow.get("traction"), list(requested.values()))
     quadratic = QuadraticMesh3D(fluid_mesh)
