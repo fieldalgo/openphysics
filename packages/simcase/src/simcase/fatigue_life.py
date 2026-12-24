@@ -37,6 +37,10 @@ MAXIMUM_VALUES = 20_000_000
 #: how many cycles of the worst tetrahedron the summary lists, the most damaging first
 LISTED_CYCLES = 20
 UNBOUNDED = "W-FATIGUE-UNBOUNDED"
+#: the measure's sign misses a reversal: the same history with its sign taken from the largest state damages as a stress
+#: more than SIGN_CHANGE higher would
+SIGN = "W-FATIGUE-SIGN"
+SIGN_CHANGE = 0.05
 #: the arrays a run with results.fatigue adds, after its own: name -> (registry quantity, location)
 FIELDS = {"miner_sum": ("miner_sum", "tetrahedra"), "repeats_to_failure": ("repeats_to_failure", "tetrahedra")}
 
@@ -161,11 +165,16 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
     spec = requested(doc)
     if spec is None:
         return None
-    from galerkin.fatigue import basquin_damage, equivalent_stress
+    from galerkin.fatigue import basquin_damage, equivalent_stress, reference_stress
     from physmat.units import Diagnostic
+
+    from .diagnostics import acknowledge
     materials, regions = doc.si["materials"], np.asarray(mesh.regions)
     correction = None if spec["mean_stress_correction"] == "none" else spec["mean_stress_correction"]
     history = equivalent_stress(stress=np.asarray(stress, dtype=float), measure=spec["equivalent_stress_measure"])
+    followed = reference_stress(stress=np.asarray(stress, dtype=float), measure=spec["equivalent_stress_measure"])
+    wider = np.ptp(followed, axis=0) > (1 + SIGN_CHANGE) * np.ptp(history, axis=0)
+    missed = None                                   # (stress ratio, region, Miner sum as counted, as followed)
     total, repeats, per_region = np.zeros(len(regions)), np.full(len(regions), np.inf), {}
     static = 0                                      # the infinite sums that come from the mean stress
     for j, region in enumerate(mesh.region_names):
@@ -173,12 +182,20 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
         if not columns.size:
             continue
         record = materials[table[region]]
-        damage = basquin_damage(
-            stress=history[:, columns], periodic=spec["periodic"], mean_stress_correction=correction,
-            ultimate_tensile_strength=float(record[STRENGTH_KEY]) if STRENGTH_KEY in record else None,
-            **{key: float(record[key]) for key in CURVE_KEYS})
+        law = dict(periodic=spec["periodic"], mean_stress_correction=correction,
+                   ultimate_tensile_strength=float(record[STRENGTH_KEY]) if STRENGTH_KEY in record else None,
+                   **{key: float(record[key]) for key in CURVE_KEYS})
+        damage = basquin_damage(stress=history[:, columns], **law)
         total[columns], repeats[columns] = damage.miner_sum, damage.repeats_to_failure
         k = int(np.argmax(damage.miner_sum))
+        if wider[columns].any():
+            largest = float(basquin_damage(stress=followed[:, columns[wider[columns]]], **law).miner_sum.max())
+            counted = float(damage.miner_sum[k])
+            with np.errstate(over="ignore"):
+                ratio = np.inf if counted == 0 < largest else (
+                    float(np.float64(largest / counted) ** -law[CURVE_KEYS[1]]) if largest > counted else 1.0)
+            if missed is None or ratio > missed[0]:
+                missed = (ratio, region, counted, largest)
         if correction in STRENGTH_CORRECTIONS:
             strength = float(record[STRENGTH_KEY])
             static += sum(bool(np.any(damage.cycles[i].mean >= strength))
@@ -187,6 +204,19 @@ def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
     worst = int(np.argmax(total))
     _t, cycles, cycle_damage = per_region[int(regions[worst])]
     life = FatigueLife(dict(spec), total, repeats, worst, cycles, np.asarray(cycle_damage))
+    if missed is not None and missed[0] > 1 + SIGN_CHANGE:
+        _ratio, region, counted, largest = missed
+        name = next(iter(doc.si["physics"]))
+        found = Diagnostic(SIGN, f"{WHERE}.equivalent_stress_measure", (
+            f"{spec['equivalent_stress_measure']} misses a part of the stress range "
+            + ("(it reads compression as 0)" if spec["equivalent_stress_measure"] == "maximum_principal" else
+               "(it reads both senses of a shear as positive)")
+            + f": in region {region} the largest Miner sum is {counted:.3g}, and {largest:.3g} with the sign taken from the largest "
+            "stress of the history; the life can be far too long. "
+            + ('Compare "signed_von_mises"' if spec["equivalent_stress_measure"] == "maximum_principal" else
+               "Neither measure follows a reversed shear; count that history with galerkin.fatigue.reference_stress")))
+        reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(SIGN)
+        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
     if static:
         doc.diagnostics.append(Diagnostic(UNBOUNDED, WHERE, (
             f"the mean stress of a cycle reaches the ultimate tensile strength in {static} of {len(regions)} "

@@ -1093,9 +1093,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # state): 243, 151 and 34 until then.
     # W-RICHARDS-RUNOFF-NOT-JUDGED of flow.richards2d (an atmospheric name that ran off without the resolution check):
     # 248 and 154 until then.
-    assert len(codes) == 249
+    # W-CLOSE-MODES of mechanics.response_spectrum3d (SRSS of close natural frequencies) and W-FATIGUE-SIGN of
+    # results.fatigue (an equivalent stress that misses a reversal): 249 and 155 until then.
+    assert len(codes) == 251
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 155
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 157
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

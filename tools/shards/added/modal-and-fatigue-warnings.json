@@ -1,0 +1,9 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_fatigue_reference_stress.py": 0.3,
+   "tests/galerkin/test_modal_checks.py": 0.7,
+   "tests/simcase/test_modal_and_fatigue_warnings.py": 1.4
+  }
+ }
+}

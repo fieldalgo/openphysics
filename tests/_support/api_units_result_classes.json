@@ -235,6 +235,7 @@
     {"module": "galerkin.fatigue", "class": "FatigueDamage", "reason": "returned by basquin_damage and coffin_manson_damage"},
     {"module": "galerkin.ray_tracing", "class": "RayPaths3DResult", "reason": "returned by trace_rays_3d"},
     {"module": "galerkin.particle_tracing", "class": "ParticleTrajectories3DResult", "reason": "returned by trace_charged_particles_3d and trace_drag_particles_3d"},
+    {"module": "galerkin.response_spectrum3d", "class": "CombinationChecks", "reason": "returned by combination_checks; relative changes, bare numbers"},
     {"module": "galerkin.response_spectrum3d", "class": "ResponseSpectrum3DResult", "reason": "returned by solve_response_spectrum_3d"},
     {"module": "galerkin.hyperelasticity3d", "class": "NeoHookean3DResult", "reason": "returned by solve_neo_hookean_3d"},
     {"module": "galerkin.explicit_dynamics3d", "class": "ExplicitDynamics3DResult", "reason": "returned by solve_explicit_dynamics_3d"},

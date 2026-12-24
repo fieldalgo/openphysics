@@ -88,6 +88,14 @@ far above the S-N curve. The run finishes, warns with `W-FATIGUE-UNBOUNDED` and 
 the largest finite sum. The arrays hold the infinity; the summary writes `null`. With `--strict` the exit code
 is 3.
 
+**A reversal the measure misses.** `maximum_principal` reads compression as 0, so a stress that swings between tension and
+compression counts with half its range. `signed_von_mises` reads both senses of a shear as positive. The run counts the
+same history a second time with its sign taken from the largest stress of the history
+([`galerkin.fatigue.reference_stress`](../galerkin/fatigue.md#equivalent-stress)). It warns with `W-FATIGUE-SIGN` when that damages as a stress more than 5 %
+higher would, and gives both sums. The arrays and the summary keep the measure asked for. `physics.<name>.accept` with
+`{"W-FATIGUE-SIGN": "reason"}` acknowledges it, for example when only opening stress is meant. A bar between walls at ±81.6 MPa
+came out with 323 times its life, without a word, before this check (2026-12-24).
+
 ## Validation
 
 `tests/simcase/test_fatigue_life.py` holds the checks fixed before implementation (2026-12-23). Measured on
