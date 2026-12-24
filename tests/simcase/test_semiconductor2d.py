@@ -766,3 +766,118 @@ def test_w_debye_mesh_from_the_solved_density_on_the_shipped_mos_example():
     assert [d.acknowledged for d in found] == ["a coarse first look"]
     assert found[0].path == "geometry.components.mos.features[0].element_size"
     assert "first at bias point 1 of 4" in found[0].message
+
+
+# ----------------------------------------------------------------------------- impact ionisation
+
+#: van Overstraeten and de Man (1970), silicon, the holes' low-field range (test inputs, in the units they are
+#: published in)
+CHYNOWETH = {"electron_impact_ionisation_coefficient": "7.03e5 1/cm",
+             "electron_impact_ionisation_critical_field": "1231 kV/cm",
+             "hole_impact_ionisation_coefficient": "1.582e6 1/cm",
+             "hole_impact_ionisation_critical_field": "2036 kV/cm"}
+
+
+def ionising(regions=("background", "n_side"), **values):
+    tree = pn(extra_material={**CHYNOWETH, **values})
+    tree["physics"]["dev"]["impact_ionisation"] = list(regions)
+    return tree
+
+
+class _Called(Exception):
+    pass
+
+
+def engine_arguments(tree, monkeypatch):
+    import galerkin.semiconductor as engine
+    seen = {}
+
+    def capture(*args, **kwargs):
+        seen.update(kwargs)
+        raise _Called
+    monkeypatch.setattr(engine, "solve_drift_diffusion", capture)
+    with pytest.raises((_Called, DocumentError)):
+        run(Document.from_dict(tree), verbose=False)
+    return seen
+
+
+def test_impact_ionisation_reaches_the_engine_in_si_and_none_elsewhere(monkeypatch):
+    got = engine_arguments(ionising(("n_side",)), monkeypatch)["impact_ionisation"]
+    assert got["electron_a"] == {"background": 0.0, "n_side": pytest.approx(7.03e7)}
+    assert got["hole_a"] == {"background": 0.0, "n_side": pytest.approx(1.582e8)}
+    assert got["electron_b"]["n_side"] == pytest.approx(1.231e8) and got["hole_b"]["n_side"] == pytest.approx(2.036e8)
+    assert got["electron_b"]["background"] > 0 and got["hole_b"]["background"] > 0   # not read where a = 0
+    assert "impact_ionisation" not in engine_arguments(pn(), monkeypatch)            # absent: off
+
+
+IONISATION_REFUSALS = {
+    "unknown_region": (lambda: ionising(("n_side", "nowhere")), "E-SELECTION-UNKNOWN", "physics.dev.impact_ionisation[1]"),
+    "insulator_region": (lambda: edit(edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
+                                           P + ["impact_ionisation"], ["oxide"]), M + ["si"], material()),
+                         "E-UNREAD", "physics.dev.impact_ionisation[0]"),
+    "missing_coefficient": (lambda: edit(ionising(), M + ["si", "hole_impact_ionisation_critical_field"], delete=True),
+                            "E-KEY-MISSING", "materials.si.hole_impact_ionisation_critical_field"),
+    "coefficients_unlisted": (lambda: pn(extra_material=CHYNOWETH), "E-UNREAD",
+                              "materials.si.electron_impact_ionisation_coefficient"),
+    "negative_a": (lambda: ionising(hole_impact_ionisation_coefficient="-1 1/cm"), "E-DOMAIN",
+                   "materials.si.hole_impact_ionisation_coefficient"),
+    "zero_b": (lambda: ionising(electron_impact_ionisation_critical_field="0 kV/cm"), "E-DOMAIN",
+               "materials.si.electron_impact_ionisation_critical_field"),
+    "field_in_v_per_cm": (lambda: ionising(electron_impact_ionisation_critical_field="1.231e6 V/cm"),
+                          "E-UNIT-NOT-ACCEPTED", "materials.si.electron_impact_ionisation_critical_field"),
+}
+
+
+@pytest.mark.parametrize("case", list(IONISATION_REFUSALS))
+def test_impact_ionisation_refusals_by_code_and_path_before_any_solve(case, solves):
+    make, code, path = IONISATION_REFUSALS[case]
+    got = refused(make(), solves)
+    print(f"ionisation {case}: {got[0]} at {got[1]}: {got[2]}")
+    assert got[:2] == (code, path)
+
+
+def test_a_document_with_impact_ionisation_equals_the_api_by_sha256():
+    """The pn strip at -1 V with ionisation on both sides, through a document and through the engine: the same bits."""
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    result = run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+    mesh = layered_rectangle_mesh([1e-6, 2e-6], 1e-8, [100, 100], 1, region_names=["background", "n_side"])
+    both = {"background": None, "n_side": None}
+    table = {key: dict.fromkeys(both, value) for key, value in
+             (("electron_a", 7.03e7), ("electron_b", 1.231e8), ("hole_a", 1.582e8), ("hole_b", 2.036e8))}
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity=dict.fromkeys(both, 11.7), temperature=T,
+        intrinsic_carrier_concentration=dict.fromkeys(both, 1e16), electron_mobility=dict.fromkeys(both, 0.14),
+        hole_mobility=dict.fromkeys(both, 0.045), donor_concentration={"background": 0.0, "n_side": 1e22},
+        acceptor_concentration={"background": 1e22, "n_side": 0.0}, ohmic_contacts={"left": [-1.0], "right": 0.0},
+        method="newton", bias_step=0.05, impact_ionisation=table)
+    assert digest(result) == api_digest(sweep, {"anode": "left", "cathode": "right"})
+
+
+def test_w_avalanche_breakdown_is_late_and_can_be_accepted(monkeypatch):
+    """The late code's plumbing: with the engine's limit lowered to 1 (any ionisation is above it) the run carries
+    W-AVALANCHE-BREAKDOWN at physics.dev.impact_ionisation, naming the point; accept acknowledges it. The engine's
+    own limit (1e3) and its predictions are galerkin's tests."""
+    import galerkin.semiconductor as engine
+    monkeypatch.setattr(engine, "BREAKDOWN_MULTIPLICATION", 1.0)
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    doc = Document.from_dict(copy.deepcopy(tree))
+    run(doc, verbose=False)
+    late = [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]
+    assert len(late) == 1 and late[0].path == "physics.dev.impact_ionisation"
+    assert "bias point 1 of 1 (anode -1 V, cathode 0 V) is past avalanche breakdown" in late[0].message
+    assert "series resistance and space charge" in late[0].message and late[0].acknowledged is None
+    tree["physics"]["dev"]["accept"] = {"W-AVALANCHE-BREAKDOWN": "a breakdown sweep, on purpose"}
+    doc = Document.from_dict(tree)
+    run(doc, verbose=False)
+    late = [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]
+    assert len(late) == 1 and late[0].acknowledged
+
+
+def test_no_w_avalanche_breakdown_below_the_limit():
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    doc = Document.from_dict(tree)
+    run(doc, verbose=False)
+    assert not [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]
