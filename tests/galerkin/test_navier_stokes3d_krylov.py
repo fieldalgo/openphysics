@@ -139,3 +139,19 @@ def test_k7_refusals_and_determinism(monkeypatch):
     from galerkin._amg import AMGUnavailableError
     with pytest.raises(AMGUnavailableError, match="galerkin\\[amg\\]"):
         t.solve_m(2, 20.0, solver="gmres")
+
+
+@pytest.mark.parametrize("solver", ["direct", "gmres"])
+def test_a_fluid_at_rest_converges_with_both_solvers(solver):
+    """A box at rest: no-slip floor, slip sides, the traction (0, 0, -p) on its top. The exact state is u = 0 and
+    p = 1000 Pa. The continuity residual is measured with the momentum's velocity scale as well, since |B| |u| alone
+    is only the solve's error at rest; with it alone "gmres" stagnated at a normalized residual near 2e-2 (Newton
+    stagnation refused). Both solvers reach 1e-10 with the velocity below 1e-8 m/s and the pressure within 1e-9."""
+    mesh = t.box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    sides = {"x0": (0.0, None, None), "x1": (0.0, None, None), "y0": (None, 0.0, None), "y1": (None, 0.0, None),
+             "z0": (0.0, 0.0, 0.0)}
+    r = solve_navier_stokes_3d(mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=sides,
+                               traction={"z1": (0.0, 0.0, -1000.0)}, solver=solver)
+    assert (r.newton_residuals[-1] if r.newton_residuals else 0.0) <= 1e-10
+    assert float(np.max(np.abs(r.velocity))) <= 1e-8
+    assert float(np.max(np.abs(np.asarray(r.pressure) - 1000.0))) <= 1e-9 * 1000.0

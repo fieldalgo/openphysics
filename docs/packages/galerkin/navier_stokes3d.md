@@ -91,7 +91,12 @@ the message says so and names `solver="direct"`, since this solver is not valida
 suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`.
 
 The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
-does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)). For the same reason
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)). The continuity's scale
+is |B| applied to |u| plus the momentum's velocity scale, the largest momentum term over the largest viscous diagonal
+entry. For a fluid at rest (u = 0 with a pressure that balances a traction) |B| |u| alone is only the linear solve's
+error, and continuity relative to it stayed near 1e-2 however accurate the solve: `"gmres"` stagnated there and was
+refused, while the exact direct solve stopped at once. Both now converge
+(`tests/galerkin/test_navier_stokes3d_krylov.py::test_a_fluid_at_rest_converges_with_both_solvers`). For the same reason
 GMRES works on the system with its continuity rows multiplied by `c = max|F_ij| / max|B_ij|`, so that its relative
 residual weighs momentum and continuity rows alike in any units; the target above is relative to that weighted
 residual.

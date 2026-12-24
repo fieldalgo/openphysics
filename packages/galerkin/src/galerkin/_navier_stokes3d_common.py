@@ -107,15 +107,21 @@ class System:
 
     def residual(self, u, pressure, multiplier):
         """The normalized residual of the nonlinear system: momentum at the free velocity components, continuity
-        and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up."""
+        and (enclosed) the gauge, each relative to the largest magnitude of the terms that make it up. The
+        continuity's velocity is at least the momentum's velocity scale, the largest momentum term over the largest
+        viscous diagonal: for a fluid at rest (u = 0, a pressure that balances the load) |B| |u| is only the linear
+        solve's error, and continuity relative to it alone stays near 1e-2 however accurate the solve."""
         setup, problem = self.setup, self.problem
         A, B, load, free = problem.A, problem.B, setup.load, setup.free
         C = self.oseen(u)
         momentum = A @ u + C @ u + B.T @ pressure - load
         scale = abs(A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(B.T) @ np.abs(pressure) + np.abs(load)
         gauge = setup.enclosed
+        diagonal = np.abs(A.diagonal())[free]
+        speed = (float(np.max(scale[free])) / max(float(np.max(diagonal)), np.finfo(float).tiny)
+                 if len(diagonal) else 0.0)
         parts = [momentum[free], B @ u + (multiplier*problem.mean if gauge else 0.0)]
-        scales = [scale[free], abs(B) @ np.abs(u) + (abs(multiplier)*problem.mean if gauge else 0.0)]
+        scales = [scale[free], abs(B) @ (np.abs(u) + speed) + (abs(multiplier)*problem.mean if gauge else 0.0)]
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))

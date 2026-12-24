@@ -245,12 +245,22 @@ def test_k1_plate_with_gmres_two_load_steps_and_aitken_matches_the_engine():
     print("K1 gmres: iterations", [len(h) for h in result.solved.load_step_histories])
 
 
-def test_k1_gmres_on_a_fluid_at_rest_is_refused_by_the_engine_as_e_domain():
-    """Recorded (not a gate): the iterative flow solve of the layer example, a fluid at rest, stagnates in Newton's
-    first steps; the run is refused as E-DOMAIN with the engine's words and nothing is written."""
-    with pytest.raises(DocumentError) as info:
-        solved(layer(solver="gmres"))
-    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.fsi")
+def test_k1_gmres_on_a_fluid_at_rest_matches_the_engine_and_the_closed_form(record_property):
+    """The layer example, a fluid at rest, with "gmres": identical bytes against the hand-written engine call, and
+    every interface vertex's u_z within 1e-6 of K3 (a)'s closed form. This test pinned the refusal before (E-DOMAIN:
+    Newton stagnated at a normalized residual of 1.96e-2): the flow solver measured continuity against |B| |u| alone,
+    which at rest is only the iterative solve's error, so it could not fall; it now includes the momentum's velocity
+    scale (galerkin._navier_stokes3d_common.System.residual)."""
+    result = solved(layer(solver="gmres"))
+    same_bytes(result, hand_layer(own_mesh(layer(), ["block"], []), solver="gmres"))
+    s = result.solved
+    a = closed_form(0.3)
+    nodes, u = np.asarray(s.solid_mesh.nodes), np.asarray(s.solid.displacement)
+    iface = np.asarray(s.interface_nodes)
+    verts = iface[iface < s.solid_mesh.linear_mesh.num_nodes]
+    error = float(np.max(np.abs(u[verts, 2] - (a - 1) * nodes[verts, 2])) / abs(a - 1))
+    record_property("relative_error", error)
+    assert error <= 1e-6, error
 
 
 def test_k1_the_engine_defaults_are_recorded(layer_result):
@@ -563,11 +573,13 @@ def stretched_layer(**physics):
 
 
 def test_k7_stretched_cells_warn_with_gmres_only():
-    """On a stretched mesh, "gmres" warns before the first solve. The fluid at rest stalls the iterative solve, so the
-    run is refused (E-DOMAIN) and the refusal carries the warning's words; "direct" runs, without the warning. The
-    diagnostic on a converged "gmres" run is checked in the slow K1 gmres case (the plate example, edge ratio 4.4)."""
+    """On a stretched mesh, "gmres" warns before the first solve: the converged run carries W-FSI3D-STRETCHED-CELLS
+    once, and a run refused as E-DOMAIN (here the coupling stopped by iteration_limit 1) carries the warning's
+    words in its refusal; "direct" runs without the warning. Before the 3D flow solver measured continuity with the
+    momentum's velocity scale, the fluid at rest stalled "gmres", and this test checked the refusal of that stall."""
+    assert codes(solved(stretched_layer(solver="gmres"))).count("W-FSI3D-STRETCHED-CELLS") == 1
     with pytest.raises(DocumentError) as info:
-        solved(stretched_layer(solver="gmres"))
+        solved(stretched_layer(solver="gmres", iteration_limit=1))
     assert info.value.code == "E-DOMAIN" and "W-FSI3D-STRETCHED-CELLS" in str(info.value)
     r = solved(stretched_layer())
     assert r.meshed.edge_ratio > 4 and "W-FSI3D-STRETCHED-CELLS" not in codes(r)
