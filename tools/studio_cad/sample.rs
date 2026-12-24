@@ -407,6 +407,8 @@ struct Sampler {
     /// face it lies in until it is split away (refine passes ask again for every side, changed or not); emptied
     /// where points move (the free-form faces' moves).
     deviations: std::cell::RefCell<HashMap<(u32, u32), Option<f64>>>,
+    /// Test branch (not for landing): the lattice size of a thin wall's pieces under OPENPHYSICS_CAD_THIN_TEST.
+    piece_step: HashMap<usize, f64>,
     /// Points along each free-form edge with their parameters (by line), for starts of
     /// [`Sampler::curve_gap`].
     along: std::cell::RefCell<HashMap<usize, Option<Vec<(f64, Vec3)>>>>,
@@ -2563,6 +2565,7 @@ fn build_with(
         found: Default::default(),
         feet: Default::default(),
         deviations: Default::default(),
+        piece_step: HashMap::new(),
     };
     // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
     // curve tolerance, and refined below.
@@ -2771,6 +2774,8 @@ fn build_with(
         // encroaches every facet); sampled into locked triangles on the lattice of their planes,
         // the mesher adds no point to them and fills the wall with tetrahedra across it. A face
         // without such a partner is sampled as before.
+        // test branch: each thin wall face's thickness (its least gap to a facing partner)
+        let mut thin_gap: HashMap<usize, f64> = HashMap::new();
         let thin: std::collections::HashSet<usize> = {
             use kernel::{FaceSurface as S, FaceSurfaceKind as K};
             let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>, f64)> = Vec::new();
@@ -2790,6 +2795,7 @@ fn build_with(
             }
             let reach = s.sizing.h / THIN_SIZE;
             let mut out = std::collections::HashSet::new();
+            thin_gap.clear();
             for a in 0..faces.len() {
                 for b in a + 1..faces.len() {
                     let (fa, na, pa, ra, sa) = &faces[a];
@@ -2817,8 +2823,16 @@ fn build_with(
                     if over > gap {
                         out.insert(*fa);
                         out.insert(*fb);
+                        for f in [*fa, *fb] {
+                            let g = thin_gap.entry(f).or_insert(f64::INFINITY);
+                            *g = g.min(gap);
+                        }
                     }
                 }
+            }
+            // test branch: B, a wall whose locked triangles would be more than three thicknesses wide is left to the mesher
+            if let Some(('B', ratio)) = thin_test() {
+                out.retain(|f| thin_gap.get(f).is_none_or(|&g| s.sizing.h / g <= ratio));
             }
             out
         };
@@ -2851,13 +2865,30 @@ fn build_with(
             if s.pieces[piece].kept {
                 s.pieces[piece].lattice = Some(lattice::Domain::Plane(plane));
             }
+            // test branch: A1/A2, a thin wall's lattice and edges at k times its thickness, under the size
+            let step = match (thin_test(), thin_gap.get(&f)) {
+                (Some(('A', k)) | Some(('W', k)), Some(&g)) if thin.contains(&f) => s.sizing.h.min(k * g),
+                _ => s.sizing.h,
+            };
+            if step < s.sizing.h {
+                s.piece_step.insert(piece, step);
+            }
             for edge in edges_of(f) {
                 if let Some(l) = lines[edge as usize] {
                     s.line_sampled[l] = true;
-                    s.line_step[l] = s.line_step[l].min(s.sizing.h);
+                    s.line_step[l] = s.line_step[l].min(step);
+                    if step < s.sizing.h {
+                        s.line_cap[l] = s.line_cap[l].min(step);
+                    }
                 }
             }
         }
+        // test branch: A2's curved thin walls of this body
+        let curved_gap: HashMap<usize, f64> = if matches!(thin_test(), Some(('W', _))) {
+            curved_thin_walls(&s, &cut, &(0..pieces.len()).collect::<Vec<_>>(), s.sizing.h / THIN_SIZE)
+        } else {
+            HashMap::new()
+        };
         // A contact piece that the other body keeps is checked too: its edges are that piece's
         // edges, and both bodies must sample them alike (else sharing would put both bodies'
         // samples on them, closer than the lattice, and the triangulation would join three of
@@ -3018,6 +3049,15 @@ fn build_with(
                 _ => (None, s.sizing.h),
             };
             let Some(rev) = rev else { continue };
+            // test branch: A2, a cylinder's or torus's face of a thin wall (a coaxial partner of this body whose radius,
+            // or minor radius, differs by less than the size over THIN_SIZE) at k times its thickness
+            let step = match (thin_test(), curved_gap.get(&f)) {
+                (Some(('W', k)), Some(&g)) => step.min(k * g),
+                _ => step,
+            };
+            if step < s.sizing.h.min(f64::INFINITY) && curved_gap.contains_key(&f) && matches!(thin_test(), Some(('W', _))) {
+                s.piece_step.insert(piece, step);
+            }
             let Some(area) = cut.face_area(f).ok().flatten() else { continue };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             if lattice::eligible(&rev, &loops, size, area).is_ok() {
@@ -3399,7 +3439,7 @@ fn build_with(
             let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
             let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
-            let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
+            let (h, tolerance) = (s.piece_step.get(&piece).copied().unwrap_or(s.sizing.h).min(s.sizing.h), s.sizing.tolerance);
             let again = relay.faces.contains(&s.pieces[piece].tag);
             // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
             let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
@@ -4343,6 +4383,70 @@ const BAND_NARROW: f64 = 8.;
 /// ([`fitted_band`]): the lattice it places is then off the face by far less than the tolerance before its points are
 /// put on the face.
 const FIT_SHARE: f64 = 0.01;
+
+/// Test branch (not for landing): OPENPHYSICS_CAD_THIN_TEST, "A1:k" (a thin wall's planar faces laid at k times its
+/// thickness), "A2:k" (and its cylinder and torus faces), "B:r" (a planar thin wall whose size is more than r times its
+/// thickness left to the mesher); unset, as on main.
+fn thin_test() -> Option<(char, f64)> {
+    let v = std::env::var("OPENPHYSICS_CAD_THIN_TEST").ok()?;
+    let (name, k) = v.split_once(':')?;
+    let k: f64 = k.parse().ok()?;
+    match name {
+        "A1" => Some(('A', k)),
+        "A2" => Some(('W', k)),
+        "B" => Some(('B', k)),
+        _ => None,
+    }
+}
+
+/// Test branch: the thin walls of one body between faces on coaxial cylinders, or tori of one centre, axis and major
+/// radius, by face: the least difference of radii to such a partner, under `reach`, where their extents along the
+/// axis overlap by more than that gap.
+fn curved_thin_walls(s: &Sampler, cut: &kernel::Body, faces: &[usize], reach: f64) -> HashMap<usize, f64> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let tol = (cut.size() * 1e-6).max(1e-6);
+    let mut found: Vec<(usize, Vec3, Vec3, f64, f64, f64, Option<f64>)> = Vec::new();
+    let _ = s;
+    for &f in faces {
+        match kernel::face_surface_kind(cut, f) {
+            K::Analytic(S::Cylinder { origin, axis, radius, .. }) => {
+                let Some(a) = unit(axis.vec()) else { continue };
+                found.push((f, origin, a, radius, 0., 0., None));
+            }
+            K::Analytic(S::Torus { center, axis, major, minor }) => {
+                let Some(a) = unit(axis.vec()) else { continue };
+                found.push((f, center, a, minor, 0., 0., Some(major)));
+            }
+            _ => {}
+        }
+    }
+    let mut out: HashMap<usize, f64> = HashMap::new();
+    for i in 0..found.len() {
+        for j in i + 1..found.len() {
+            let (fa, oa, aa, ra, _, _, ma) = found[i];
+            let (fb, ob, ab, rb, _, _, mb) = found[j];
+            if dot(aa, ab).abs() < 1. - 1e-9 {
+                continue;
+            }
+            let d = ob - oa;
+            let off_axis = len(d - aa * dot(d, aa));
+            let same = match (ma, mb) {
+                (None, None) => off_axis < tol,
+                (Some(x), Some(y)) => len(d) < tol && (x - y).abs() < tol,
+                _ => false,
+            };
+            let gap = (ra - rb).abs();
+            if !same || !(gap > tol && gap < reach) {
+                continue;
+            }
+            for f in [fa, fb] {
+                let g = out.entry(f).or_insert(f64::INFINITY);
+                *g = g.min(gap);
+            }
+        }
+    }
+    out
+}
 
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
