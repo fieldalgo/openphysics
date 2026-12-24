@@ -427,6 +427,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 LEAST_STRAIN_RATIO = 0.96
 #: the same without the even strain of each layer: what it hides is a bending, or the sideways motion of a strip that a mesh cut in one direction adds
 LEAST_UNEVEN_RATIO = 0.86
+#: the part of the strain energy in the jumps below which that ratio is one of two small numbers and says nothing
+LEAST_JUMPS = 5e-4
 
 
 def _note_stiff_cells(doc, mesh, solid, elasticity_tensor):
@@ -439,7 +441,8 @@ def _note_stiff_cells(doc, mesh, solid, elasticity_tensor):
     stress = np.einsum("tij,tj->ti", tensors[np.asarray(mesh.regions)], np.asarray(solid.strain, dtype=float))
     bodies = linear_cell_stiffness(mesh, stress=_tensor9(stress).reshape(-1, 3, 3), elasticity_tensor=elasticity_tensor,
                                    displacement=solid.displacement)
-    whole, uneven = bodies[0].deflection_ratio, min(body.uneven_ratio for body in bodies)
+    whole = bodies[0].deflection_ratio
+    uneven = min((body.uneven_ratio for body in bodies if 1 - body.deflection_ratio > LEAST_JUMPS), default=1.0)
     if whole < LEAST_STRAIN_RATIO or uneven < LEAST_UNEVEN_RATIO:
         hidden = f", and about {100*(1 - uneven):.0f} % without the even strain of each layer" if uneven < LEAST_UNEVEN_RATIO else ""
         _small_strain.add(doc, _stiff_cells.CODE, "mesh.element_size", (

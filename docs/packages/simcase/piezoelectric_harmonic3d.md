@@ -47,7 +47,7 @@ They are frequency independent and reach the engine as region tables (see
 the frequencies or more: where [the estimate](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff), on c^E times the strain, passes 5 %, or 17 % when
 [each layer's even strain](../galerkin/stress_recovery.md#an-even-strain-that-hides-the-rest) is left out and the inertia is set against the rest. Of 122 new
 strips and patches more than 10 % off at one frequency, against ten-node tetrahedra on the same mesh, 119 were reported; the three silent ones were
-single strips on 6 and 8 elements, 11 to 18 % off. No right answer was among the 130, so how often one is reported is not known.
+single strips on 6 and 8 elements, 11 to 18 % off. Of 44 responses right within 2 %, 4 were reported too.
 
 Refused by name: the viscous damping keys (`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
 `stiffness_proportional_damping_coefficient`; the message names the material losses), the material loss keys on the

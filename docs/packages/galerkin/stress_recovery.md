@@ -54,7 +54,8 @@ A voltage stretches a piezoelectric layer evenly, with 95 to 99 % of the energy 
 matters is in the rest, and the `ratio` stays above 0.98 with a deflection 0.6 of the true one. `uneven_ratio` leaves the even part out: it is
 1 − e/(U − Ū), with Ū the energy of each region's mean stress.
 
-It sees one more error. **A strip that should only stretch turns sideways** on linear tetrahedra cut in one direction, from its clamped end on: a bar
+It sees one more error. **A strip that should only stretch turns sideways** on linear tetrahedra, from its clamped end on, most of all where every
+cell is cut in the same direction. On such a mesh a bar
 8 × 1 × 1 mm of PZT-4 under 100 V gets 96 nm longer, and its end moves 132, 72, 28 and 9 nm sideways with 1, 2, 4 and 8 elements through the
 thickness; on the mirrored mesh it moves the other way. Only the piezoelectric kinds use the number, with a limit of 0.86
 ([what was measured](../simcase/piezoelectric_static3d.md#limits)).
