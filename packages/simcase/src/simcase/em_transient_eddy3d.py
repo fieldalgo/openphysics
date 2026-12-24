@@ -343,7 +343,7 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
         port_names.append(cname)
         key = "current" if "current" in spec else "voltage"
         drives[f"conductor_{key}"][j] = waveform(spec[key])
-    em3.check_conductors_once(path, mesh, sigma, conductors,
+    em3.check_conductors_once(path, mesh, conductors,
                               {c: e.terminals for (c, _spec), e in zip(conductors, entries)})
     stranded = []
     for j, (coil, spec) in enumerate(coils):

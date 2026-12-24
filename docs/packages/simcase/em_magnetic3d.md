@@ -117,10 +117,12 @@ These are refused in the two eddy-current types, because their resistances were 
   the current of one passes through the other (a cross-shaped conductor had its resistance 37 % high). Faces at one
   potential can be one terminal, through a selection such as `{"boundary": {"any": ["bar.e1", "bar.e3"]}}`. Separate
   currents at three or more terminals of one piece are not available.
-- **Two conductors that touch**, though they are two regions: each of two copper bars had a fifth of its resistance.
-  Leave a gap that does not conduct, or make them one region.
-- **Metal that touches a conductor and meets a flux wall**, though nothing drives it: the wall holds it at 0 V beside the
-  terminals. Metal that ends short of the flux walls may touch a conductor and takes a part of its current.
+- **Two conductors that touch at a terminal**, though they are two regions: each of two copper bars side by side had a
+  fifth of its resistance. Leave a gap that does not conduct, or make them one region. Conductors joined only away from
+  their terminals are accepted: they are coupled, with the second terminals of all at one 0 V.
+- **Undriven metal of another region in contact with a conductor that meets a flux wall**: the wall holds it at 0 V and
+  it draws current. A bar with such an arm was 28 % low. Metal that ends short of the flux walls may touch a conductor and
+  takes a part of its current.
 
 ## B-H curves
 

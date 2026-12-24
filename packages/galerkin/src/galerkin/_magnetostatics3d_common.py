@@ -320,33 +320,44 @@ def line_search(a, step, *, slope, current, relative, count, energy, free_residu
 
 
 def check_driven_metal(mesh, sigma, walls, conductors):
-    """Refuse solid conductors whose metal is not theirs alone. ``conductors`` is ``{label: (mask, terminals)}``, ``walls``
-    the (F, 3) flux-wall faces.
+    """Refuse solid conductors whose port current would not be that of their terminals. ``conductors`` is
+    ``{label: (mask, terminals)}``, ``walls`` the (F, 3) flux-wall faces.
 
-    The unit potential of a conductor is solved in its own regions and is zero elsewhere. That is right where air is
-    around it, and where the metal that touches it carries no terminal. It is wrong where another driven conductor shares
-    or touches the metal (the port current is then not the terminal's), and where metal that touches it meets a flux
-    wall, which that zero holds at 0 V beside the terminal: a copper bar touching another had 2.3e-6 ohm for 1.15e-5."""
-    metal = np.asarray(mesh.tets)[sigma > 0]
-    n = mesh.num_nodes
-    links = (np.ones(3 * len(metal)), (np.repeat(metal[:, 0], 3), metal[:, 1:].ravel()))
-    body = connected_components(sp.coo_array(links, shape=(n, n)), directed=False)[1]      # of each node
-    key = lambda faces: np.sort(faces, axis=1) @ np.array([n * n, n, 1], dtype=np.int64)
-    wall_keys = np.unique(key(np.asarray(walls, dtype=np.int64).reshape(-1, 3)))
-    seen = {}
-    for label, (mask, terminals) in conductors.items():
-        driven = np.unique(body[np.unique(np.concatenate([np.ravel(np.asarray(f, dtype=int)) for f in terminals]))])
-        for other, theirs in seen.items():
-            if np.isin(driven, theirs).any():
-                raise ValueError(f"{other} and {label} are one piece of metal: they share it or touch, and the current of one "
-                                 "passes through the other, so there is no resistance of each. Give the metal one entry with "
-                                 "two terminals, or leave a gap that does not conduct")
-        seen[label] = driven
+    The unit potential of a conductor is solved in its own regions and is zero elsewhere; it must be zero on the terminals of
+    the others, and other metal in contact is held at 0 V where it meets a flux wall. So refused: terminals of one conductor
+    on the metal of another, or sharing nodes with it (each of two copper bars side by side had a fifth of its resistance),
+    and metal in contact that meets a flux wall off the terminals of the others. Conductors joined only away from their
+    terminals are right: their second terminals are one 0 V."""
+    tets, n = np.asarray(mesh.tets, dtype=np.int64), mesh.num_nodes
+
+    def pieces(mask):
+        metal = tets[mask]
+        links = (np.ones(3 * len(metal)), (np.repeat(metal[:, 0], 3), metal[:, 1:].ravel()))
+        return connected_components(sp.coo_array(links, shape=(n, n)), directed=False)[1]       # of each node
+
+    def keys(faces):
+        return np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1) @ np.array([n * n, n, 1], dtype=np.int64)
+    ends = {label: np.unique(np.concatenate([np.ravel(np.asarray(f, dtype=int)) for f in terminals]))
+            for label, (_mask, terminals) in conductors.items()}
+    own = {}
     for label, (mask, _terminals) in conductors.items():
-        around = np.asarray(mesh.tets, dtype=np.int64)[(sigma > 0) & ~mask]
-        around = around[np.isin(body[around[:, 0]], seen[label])]
+        body = pieces(mask)
+        own[label] = np.isin(body, np.unique(body[ends[label]]))                  # the nodes where its potential is not zero
+    labels = list(conductors)
+    for k, label in enumerate(labels):
+        for other in labels[:k]:
+            if own[other][ends[label]].any() or own[label][ends[other]].any():
+                raise ValueError(f"{other} and {label} share metal at a terminal: the current of one would pass through the "
+                                 "terminal of the other, so there is no resistance of each. Give one piece of metal one entry "
+                                 "with two terminals, or leave a gap that does not conduct")
+    body = pieces(sigma > 0)
+    for label, (mask, _terminals) in conductors.items():
+        around = tets[(sigma > 0) & ~mask]
+        around = around[np.isin(body[around[:, 0]], np.unique(body[ends[label]]))]
         faces = np.concatenate([around[:, list(f)] for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))])
-        if np.isin(key(faces), wall_keys).any():
-            raise ValueError(f"{label} touches other metal that meets a flux wall: the wall would hold that metal at 0 V beside "
-                             "the terminals and short the conductor. Make the two one region, end the other metal short of "
+        held = np.setdiff1d(keys(walls), keys(np.concatenate([np.concatenate([np.reshape(f, (-1, 3)) for f in terminals])
+                                                              for _mask, terminals in conductors.values()])))
+        if np.isin(keys(faces), held).any():
+            raise ValueError(f"{label} is in contact with other metal that meets a flux wall: the wall would hold that metal at "
+                             "0 V and draw current from the conductor. Make the two one region, end the other metal short of "
                              "the flux walls, or leave a gap that does not conduct")
