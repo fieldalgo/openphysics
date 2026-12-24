@@ -113,7 +113,8 @@ def test_b14_too_much_heating_is_refused_with_what_is_admissible(kind, critical,
 
 
 @pytest.mark.parametrize("kind, share, heated", [
-    ("plates", 0.45, {"top": 2.0}), ("plates", 0.7, {"top": 2.0}), ("plates", 0.9, {"top": 2.0}),
+    ("plates", 0.3, {"top": 2.0}), ("plates", 0.45, {"top": 2.0}), ("plates", 0.7, {"top": 2.0}),
+    ("plates", 0.9, {"top": 2.0}),
     ("plates", 0.98, {"top": 1.0, "bottom": 1.0}), ("half plates", 0.9, {"top": 1.0})])
 def test_near_the_critical_heating_an_unevenness_is_enlarged_and_named(kind, share, heated):
     """Found by a review: one heated wall gave 1,140 K at 0.9 of the critical heating without a word."""
@@ -129,6 +130,7 @@ def test_near_the_critical_heating_an_unevenness_is_enlarged_and_named(kind, sha
         without = solve(kind, 10, 0.0, inward_heat_flux=heated)[0]
         # the part of it that has the shape of the critical flow, three quarters at the walls, grows as 1/(1 - share)
         assert (uneven(result)/uneven(without)-1)*(1-share)/share == pytest.approx(0.75, abs=0.03)
+        assert solve(kind, 10, share*critical, NearCriticalHeatingWarning, inward_heat_flux=heated)[1] == []  # helps
 
 
 def test_b16_without_gravity_it_is_the_forced_flow():
