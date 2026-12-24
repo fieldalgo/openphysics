@@ -32,6 +32,9 @@ EVEN = 0.05
 DEFAULT_LENGTHS, FEWEST_LENGTHS, MOST_LENGTHS = 6, 3, 50
 LAW_KEYS = ("reference_growth_rate", "reference_stress_intensity_range", "paris_exponent")
 SCALE = "W-CRACK-GROWTH-SCALE"
+#: a relative change of the life without every other length above this is warned about; the life itself is off by about a third of
+#: the change, since the interpolation of ln K is of second order
+ESTIMATE_WARNED = 0.05
 OPTIONAL_KEYS = ("threshold_stress_intensity_range", "fracture_toughness", "walker_exponent")
 MATERIAL_KEYS = LAW_KEYS + OPTIONAL_KEYS
 #: the arrays a run with results.crack_growth adds, after its own: name -> (registry quantity, location)
@@ -253,7 +256,13 @@ class CrackGrowth:
     life_from_largest: object
     life_from_half: object
     seconds: float
-    warnings = ()
+    @property
+    def warnings(self) -> list[str]:
+        change = self.interval_estimate
+        if not change > ESTIMATE_WARNED:                                 # nan: a life without a number
+            return []
+        return [f"crack growth: without every other crack length the life changes by {100 * change:.2g} % (more than "
+                f"{100 * ESTIMATE_WARNED:g} %); raise {WHERE}.crack_length_count"]
 
     @property
     def interval_estimate(self) -> float:

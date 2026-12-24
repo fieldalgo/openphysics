@@ -377,6 +377,16 @@ def test_values_in_another_unit_are_one_diagnostic(stored):
     assert sum("W-CRACK-GROWTH-SCALE" in line for line in result.log) == 1 and np.isfinite(result.growth.life.repeats_to_end)
 
 
+def test_too_few_lengths_are_warned_about(grew):
+    g = copy.copy(grew.growth)
+    assert g.interval_estimate < crack_life.ESTIMATE_WARNED and g.warnings == []
+    g.life_from_half = SimpleNamespace(repeats_to_end=1.16 * g.life.repeats_to_end, status=g.life.status)
+    told, = g.warnings
+    assert "changes by 16 %" in told and "crack_length_count" in told
+    g.life_from_half = SimpleNamespace(repeats_to_end=np.inf, status="arrested")
+    assert g.warnings == []
+
+
 def test_a_right_document_has_no_scale_diagnostic_and_other_warnings_pass(grew, monkeypatch):
     assert not [d for d in grew.doc.diagnostics if d.code == "W-CRACK-GROWTH-SCALE"]
 
