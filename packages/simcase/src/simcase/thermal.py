@@ -174,7 +174,7 @@ def thermal_summary(doc):
 
 def require_fresh_output(path):
     if os.path.lexists(path):
-        raise FileExistsError(f'thermal output already exists: {path}; choose a fresh output directory')
+        raise FileExistsError(f'output already exists: {path}; choose a fresh output directory (simcase run -o <folder>), or remove this one')
 
 
 def _identity(path):

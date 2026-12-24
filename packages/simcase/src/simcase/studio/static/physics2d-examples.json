@@ -11,7 +11,7 @@
      "channel": {
       "dimension": "2d",
       "length_unit": "mm",
-      "depth": "1 mm",
+      "depth": "40 mm",
       "domain": {
        "xmin": 0,
        "xmax": 20,

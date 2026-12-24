@@ -40,6 +40,23 @@ The slit's physics and mesh:
 > h = 8 µm and 1.2 at 2 µm. The model omits slip, so **at 2 µm the real damping is roughly 17 % lower than computed**, and below about
 > 8 µm it is more than 5 % lower.
 
+## A muffler: draw a round pipe as axisymmetric
+
+[`thermoviscous_muffler.json`](../../../examples/simcase/thermoviscous_muffler.json) is a round pipe of 40 mm that opens into a chamber of 120 mm diameter and
+240 mm length. **The component is `axisymmetric`**: x is the radius from 0 at the axis, y runs along the pipe, and only one side of the
+axis is drawn. The same outline drawn as `2d` is a flat box between two wide plates. It has an area ratio of 3 instead of 9, and holds back far less:
+
+| Frequency | `axisymmetric` | Formula, m = 9 | Drawn as `2d` | Formula, m = 3 |
+|---:|---:|---:|---:|---:|
+| 200 Hz | 11.1 dB | 11.0 dB | 3.1 dB | 3.1 dB |
+| 357 Hz | 13.3 dB | 13.2 dB | 4.5 dB | 4.4 dB |
+| 500 Hz | 11.7 dB | 11.5 dB | 3.7 dB | 3.4 dB |
+| 714 Hz | 0.3 dB | 0.0 dB | 0.1 dB | 0.0 dB |
+| 1000 Hz | 13.0 dB | 12.8 dB | 4.2 dB | 4.2 dB |
+
+The formula is TL = 10 log₁₀(1 + ((m − 1/m)/2)² sin²(2π f L/c)) for a ratio m of the areas. Nothing warns, because a flat silencer is a real thing too.
+`transmission` needs a drive at `from` and an impedance of ρc at `to`.
+
 ## Keys
 
 | Key of `physics.<name>` | Meaning |

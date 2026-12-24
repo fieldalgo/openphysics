@@ -74,7 +74,8 @@ The plate formula also gets closer, because the trace is now wide compared with 
 
 ## 4. Know the limits
 
-- **Capacitance only.** Signal speed, impedance and loss also need the magnetic side. For circuit board lines, see the
+- **Capacitance only.** For a line without losses a second run with every permittivity at 1 also gives the
+  [impedance and the signal speed](../simcase/em_electrostatics2d.md#example-the-impedance-of-a-circuit-board-trace). For losses see the
   [sipi package](../sipi/overview.md).
 - **Real traces have thickness,** usually about 0.035 mm, which adds some capacitance.
 - **Two dimensions.** Trace ends, bends and vias are left out.

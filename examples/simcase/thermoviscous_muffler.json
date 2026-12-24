@@ -1,0 +1,82 @@
+{
+  "openphysics": "0.3",
+  "name": "Muffler: a round pipe with an expansion chamber",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "muffler": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 60,
+          "ymin": 0,
+          "ymax": 440
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "around_inlet",
+            "type": "rect",
+            "x": 20,
+            "y": 0,
+            "w": 40,
+            "h": 100,
+            "material": null
+          },
+          {
+            "name": "around_outlet",
+            "type": "rect",
+            "x": 20,
+            "y": 340,
+            "w": 40,
+            "h": 100,
+            "material": null
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "source": "document value: dry air near 20 degC, 1 atm",
+      "mass_density": "1.2043 kg/m^3",
+      "speed_of_sound": "343.2 m/s",
+      "dynamic_viscosity": "1.814e-5 Pa s",
+      "thermal_conductivity": "0.02587 W/(m K)",
+      "specific_heat_capacity": "1006 J/(kg K)"
+    }
+  },
+  "physics": {
+    "sound": {
+      "type": "acoustics.thermoviscous2d",
+      "ambient_temperature": "293.15 K",
+      "prescribed_acoustic_pressure": {
+        "bottom": "1 Pa"
+      },
+      "specific_acoustic_impedance": {
+        "top": "413.31576 Pa s/m"
+      },
+      "wall_model": "boundary_layer",
+      "frequency": {
+        "unit": "Hz",
+        "values": [
+          200,
+          357,
+          500,
+          714,
+          1000
+        ]
+      },
+      "transmission": {
+        "from": "bottom",
+        "to": "top"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "6 mm"
+  }
+}

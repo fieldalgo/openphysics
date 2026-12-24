@@ -112,7 +112,8 @@ def validate(doc) -> None:
     allowed, axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
     for bname in (p.get(KEY) or {}):
-        common.check_boundary_name(bname, f"{path}.{KEY}.{bname}", allowed, axis, what=KEY, interior=interior)
+        common.check_boundary_name(bname, f"{path}.{KEY}.{bname}", allowed, axis, what=KEY, interior=interior,
+                                   features=comp.features)
     if not p.get(KEY):
         common.refuse(f"{path}.{KEY}: name at least one boundary held at a potential (a grounded electrode is "
                       "0 V); without one the potential is not fixed", f"{path}.{KEY}", "E-KEY-MISSING")
@@ -330,7 +331,21 @@ class Electrostatics2DRunResult:
         return [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1)",
                 f"potential {float(self.electric_potential.min()):.8g} to {float(self.electric_potential.max()):.8g} V;"
                 f" |E| up to {float(e.max()):.8g} V/m; stored energy {self.stored_energy:.8g} {eunit}",
-                "charge: " + ", ".join(f"{t} {float(q):.8g} {unit}" for t, q in self.charge.items())]
+                "charge: " + ", ".join(f"{t} {float(q):.8g} {unit}" for t, q in self.charge.items()),
+                *(f"{t} is {n} separate borders at one potential, and its charge is their sum; to hold each by itself, name "
+                  'the border of each shape: "selections": {"<name>": {"boundary": "<shape>"}}'
+                  for t, n in self.separate_borders().items() if n > 1)]
+
+    def separate_borders(self) -> dict:
+        """``{conductor: number of its borders that do not touch}``."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        out = {}
+        for tag in self.solver_arguments["conductors"]:
+            nodes, edges = np.unique(np.asarray(self.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), return_inverse=True)
+            a, b = edges.reshape(-1, 2).T
+            out[tag] = int(connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(nodes),) * 2), directed=False)[0])
+        return out
 
     def arrays(self) -> dict:
         return {"node_coordinates": self.node_coordinates,

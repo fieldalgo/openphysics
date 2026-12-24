@@ -12,7 +12,7 @@
   "openphysics": "0.3",
   "name": "Creeping flow past a post in a channel",
   "geometry": {"version": 1, "components": {"channel": {
-    "dimension": "2d", "length_unit": "mm", "depth": "1 mm",
+    "dimension": "2d", "length_unit": "mm", "depth": "40 mm",
     "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 4},
     "background": {"material": "glycerol"},
     "features": [{"name": "post", "type": "circle", "cx": 6, "cy": 2, "r": 0.6, "material": null}]}}},
@@ -231,6 +231,24 @@ flow over the inlet's v A 1.0
   넘으면 실제 관 유동은 난류지만, 풀이는 층류로 수렴하고 `W-LAMINAR-LIMIT` 경고를 더합니다. 1 m/s(Re 9960)에서
   길이 1 m인 이 관은 두 끝의 평균 압력 사이에서 750 Pa를 잃는데, Blasius 마찰 계수로는 1580 Pa입니다.
   그 범위에서는 마찰 계수 식을 쓰세요. [Spalart–Allmaras 풀이](../galerkin/rans.md)는 실험 단계이고 평면 전용입니다.
+
+## 얕은 통로: 2D에는 바닥과 천장이 없습니다
+
+**`depth`는 합계에 곱하기만 합니다.** 위에서 본 통로에는 옆벽만 있고 바닥과 천장이 없어서, `depth`가 아무리 작아도 그 마찰은
+들어가지 않습니다. 폭 200 µm, 깊이 50 µm, 길이 20 mm인 미세 통로에 물을 1분에 10 µL 보내려면 1,899 Pa가 듭니다(직사각형 관의 정확한
+급수). 위에서 보고 그려 `"depth": "50 um"`을 적으면 유량은 맞고 압력은 103 Pa로 나옵니다.
+
+바닥과 천장이 그 폭의 곧은 통로의 압력 손실을 10 % 넘게 키울 때 `W-SHALLOW-DEPTH`가 알립니다. 깊이가 폭의 약 7배 이하이면 그렇습니다.
+몇 배인지도 말하며, 여기서는 19배입니다. 이렇게 하십시오.
+
+- **위아래가 막힌 통로**: 3D로 푸십시오. [`flow_duct_stokes3d.json`](../../../../../../examples/simcase/flow_duct_stokes3d.json)에서
+  `length_unit`을 `um`으로, 단면을 200 × 50으로, 길이와 층의 `thickness`를 400으로, 입구 속도를 16.667 mm/s(유량 ÷ 넓이)로,
+  `element_size`를 16 µm로 바꿉니다. 0.14–0.35 mm 사이에서 압력이 1 mm마다 95 Pa, 20 mm이면 1,900 Pa 떨어집니다. 가장 큰 압력에는 입구 모서리가 들어 있으니 이 기울기를 읽으십시오.
+- **깊이보다 훨씬 넓은 통로**: 옆에서 본 모습을 그려 2D의 폭이 틈이 되게 하십시오. 이 통로에서는 1,600 Pa로, 16 % 낮습니다.
+- **위아래가 트였거나 긴 것의 한 단면**: `"depth": null`로 쓰십시오.
+
+배수는 어림입니다. 3D 값의 0.6–1.6배라는 기준은 등록, 미충족입니다. 곧지 않은 통로 여덟(기둥, 넓어지는 곳, 꺾임, 갈라짐, 저마다 두 깊이) 가운데 둘이
+벗어났습니다. 어림은 3D 값의 1.1–1.8배였고, 더 작은 적은 없었습니다.
 
 ## 모서리 삼각형은 나눕니다
 

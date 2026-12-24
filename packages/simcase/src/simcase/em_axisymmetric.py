@@ -129,7 +129,17 @@ def check_boundary_list(p, key, path, allowed, axis, *, what, interior=frozenset
     return names
 
 
-def check_boundary_name(name, at, allowed, axis, *, what, interior=frozenset()):
+def _border_advice(name, features) -> str:
+    """How to name the border of the shape ``name`` where a boundary name is asked for; "" when there is no such shape."""
+    shape = next((f for f in features if f.name == name), None)
+    if shape is None:
+        return ""
+    return (f'. {name!r} is a shape: name its border in the component, "selections": {{"{name}_border": {{"boundary": "{name}"}}}}, '
+            "and write that name here" + ("" if shape.material is None else
+                                          '. A shape with a material is part of the body, and has no border to hold: draw it with "material": null'))
+
+
+def check_boundary_name(name, at, allowed, axis, *, what, interior=frozenset(), features=()):
     if axis is not None and name == axis:
         refuse(f"{at}: {name!r} is the symmetry axis r = 0, which takes no boundary condition; {what} names "
                "another boundary", at)
@@ -137,7 +147,8 @@ def check_boundary_name(name, at, allowed, axis, *, what, interior=frozenset()):
         refuse(f"{at}: selection {name!r} holds an interface between two regions; {what} names an exterior "
                "boundary", at)
     if name not in allowed:
-        refuse(f"{at}: {name!r} is not a boundary name of the component (its names: {sorted(allowed)})", at,
+        refuse(f"{at}: {name!r} is not a boundary name of the component (its names: {sorted(allowed)})"
+               + _border_advice(name, features), at,
                "E-SELECTION-UNKNOWN")
 
 
