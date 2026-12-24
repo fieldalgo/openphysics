@@ -891,7 +891,8 @@ The keys and the engine's limits are those of [3D steady flow](flow3d.md).
   and the words say that
   the Python API (`simcase.run`, `simcase.solve_flow3d`) and the command line have no such bound: the document runs
   there as it is, up to the engine's own limit of 300,000 unknowns. The bound and the estimate's coefficients are one
-  table per solver (`flow3d_runs.LIMITS`; today galerkin's sparse LU, the only solver a document reaches).
+  table per solver (`flow3d_runs.LIMITS`; today galerkin's sparse LU only). A document whose `solver` is
+  `"gmres"` or `"minres-amg"` is refused before it is meshed, at `physics.<e>.solver`: it runs with Python or the command line.
 - **The estimate.** Below the bound the run shows, before the solve, an estimate fitted to runs on one machine and
   labelled as such: memory up to 115 MB + 0.19 MB (Stokes) or 0.21 MB (Navier–Stokes) per tetrahedron (a compact
   block's), and a time range from a slender duct to a compact block, a × (tetrahedra / 1000)^b with a from 0.061 to
