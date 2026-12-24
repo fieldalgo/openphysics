@@ -363,6 +363,17 @@ def test_a_film_of_molecules_warns_and_a_wrong_unit_is_named():
     for law in (ehl.BarusViscosity, ehl.RoelandsViscosity):
         with pytest.raises(ValueError, match="1/GPa is 2.2e-8 1/Pa"):
             law(dynamic_viscosity=0.04, pressure_viscosity_coefficient=22)
+    for solve, load in ((ehl.solve_line_contact, dict(reduced_radius=0.01, force_per_depth=1e3)),
+                        (ehl.solve_point_contact, dict(reduced_radius=(0.01, 0.01), force=10.0))):
+        with pytest.raises(ValueError, match="is 210 Pa, .* 210 GPa is 2.1e11 Pa"):
+            solve(**load, **{**data, "youngs_modulus": (2.1e11, 210)}, wall_velocity=(1.0, 1.0))
+
+
+def test_a_stop_names_both_grids(monkeypatch):
+    """The first grid and the one fitted to its film can have as many nodes: "converged on 33 nodes and not on 33" said nothing."""
+    monkeypatch.setattr(ehl._Point, "solve", lambda self, p, *a: None)
+    with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="on 33 by 33 nodes and not on the next grid, 33 by 33 nodes fitted to the film"):
+        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=33)
 
 
 def test_an_unconverged_answer_is_refused(monkeypatch):
