@@ -433,6 +433,12 @@ def elements_through(nodes, tets, mask):
     return t / float(np.median(each)), t / float(each.max()), t, axis
 
 
+def count_below_limit(n) -> bool:
+    """The count rule of W-MOVING-THIN, with its rule for ties: n is rounded to two decimals first, so a mesh made
+    for two elements through (n of 1.995 to 2.004 by the median, as unstructured meshes give) does not warn."""
+    return round(float(n), 2) < THIN_MIN_THROUGH
+
+
 def _spin_across(kind, values, B0) -> str:
     """The words W-MOVING-THIN adds for a body that rotates in applied_flux_density across its axis, which errs far
     more than a plate: v x B then points through a disc and the charge's potential is bilinear in it."""
@@ -463,7 +469,7 @@ def _thin_warnings(doc, mesh, entries, masks, path):
         if found is None:
             continue
         n, _n_min, t, axis = found
-        if not n < THIN_MIN_THROUGH * (1 - 1e-6):
+        if not count_below_limit(n):
             continue
         thick = f"{t / unit_m:.4g} {comp.length_unit}"
         note = Diagnostic("W-MOVING-THIN", f"{path}.motion.{mname}",
@@ -793,7 +799,8 @@ def _potential_error_notes(doc, inputs, path, early) -> list:
             words = (f"A quadratic potential removes {r['G']:.3g} W of the discrete current's {r['P']:.3g} W in this "
                      f"body, so the loss (and the drag or torque) may be about {gamma:.0%} too high, and {r['P'] - r['G']:.3g} W "
                      "is the estimate without that part. It is an estimate of the potential's error only, not of the "
-                     "field per element or of a faceted surface. Measured: a copper disc 10 mm thick spinning in a field "
+                     "field per element or of a faceted surface, and it is for the shape that is meshed: flat faces make "
+                     "a coarse round body smaller, so a round body's loss can lie above it. Measured: a copper disc 10 mm thick spinning in a field "
                      "across its axis was +285 %, +74 % and +31 % with one, two and three elements through its "
                      "thickness, and needs about 8 to be within 5 %. Give the body more elements through its thickness "
                      "until this warning goes")
