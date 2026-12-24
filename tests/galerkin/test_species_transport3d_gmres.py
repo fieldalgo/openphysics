@@ -111,18 +111,18 @@ def test_a_failed_factorization_of_the_step_estimate_is_a_convergence_error(monk
         return original(*args, **kwargs)
     original_step = core.tr_bdf2_step
 
-    def step(problem, c_n, t, h, *ends):            # ends: the core's one-sided data times, None here
+    def step(problem, c_n, t, h, *ends, **more):            # ends: the core's one-sided data times, None here
         # fail only after both Newton stages, i.e. in the estimate: flag it when the second stage's Newton returns
         original_newton = core.newton
 
-        def newton(p, stage, c0, what):
-            out = original_newton(p, stage, c0, what)
+        def newton(p, stage, c0, what, **given):
+            out = original_newton(p, stage, c0, what, **given)
             if what.startswith("BDF2"):
                 calls["estimate"] = True
             return out
         monkeypatch.setattr(core, "newton", newton)
         try:
-            return original_step(problem, c_n, t, h, *ends)
+            return original_step(problem, c_n, t, h, *ends, **more)
         finally:
             monkeypatch.setattr(core, "newton", original_newton)
     monkeypatch.setattr(st3, "splu", factor)

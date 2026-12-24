@@ -1067,9 +1067,9 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                   stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT, refinements=refinements, step=_step)
 
 
-def _step(*args):
+def _step(*args, **given):
     """The time loop's step: this module's ``_tr_bdf2``, looked up when a step is taken."""
-    return _tr_bdf2(*args)
+    return _tr_bdf2(*args, **given)
 
 
 def species_transport_residual(mesh, *, species, concentration, reactions=(), advection_velocity=None,
