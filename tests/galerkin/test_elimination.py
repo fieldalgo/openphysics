@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The nested-dissection factors of 3D hyperelasticity and structural harmonics
+"""The nested-dissection factors of 3D hyperelasticity, structural harmonics and transient sound
 (galerkin._elimination): where they are used, that the answers agree, and the way back to the former factors."""
 import dataclasses
 
@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import splu
 
-from galerkin import _elimination, hyperelasticity3d, structural_harmonic3d
+from galerkin import _elimination, acoustics3d, hyperelasticity3d, structural_harmonic3d
 from galerkin.mesh3d import box_mesh
 
 
@@ -30,9 +30,17 @@ def _harmonic(cells):
         frequency=[0.0, 1500.0], body_force_density=(0.0, 0.0, -1e4), stiffness_proportional_damping_coefficient=1e-6)
 
 
+def _sound(cells):
+    mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
+    return acoustics3d.solve_acoustic_transient_3d(
+        mesh, mass_density=1.2, speed_of_sound=343.0, time=np.linspace(0.0, 1e-3, 6),
+        initial_acoustic_pressure=np.cos(np.pi*mesh.nodes[:, 0]))
+
+
 #: solve, the module that factors and the name it uses, large and small cells per side, factors, the former ordering
 CASES = {"hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default"),
-         "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default")}
+         "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default"),
+         "sound": (_sound, acoustics3d, "splu", 17, 9, 1, "default")}
 
 
 def _watch(monkeypatch, module, name, fail=None):
