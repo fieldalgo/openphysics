@@ -10,7 +10,7 @@
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,setLanguage,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
- decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,runWarnings,
+ decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
  roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
@@ -297,7 +297,7 @@ export function createFrameView(ctx){
  }
  const ROWS=200;
  function tables(record,dec){
-  let html=runWarnings(record).map(w=>`<p class="m3-refused" role="alert" data-frame-warning="${esc(w.code)}">${esc(w.text)}</p>`).join('');
+  let html='';
   const rows=shownValues(record);
   if(rows.length)html+=`<h3>${esc(words('summary'))}</h3><table class="mag-values" data-frame-values>${rows.map(r=>`<tr><th>${esc(r.label)}</th><td>${esc(r.text)}</td></tr>`).join('')}</table>`;
   const nr=nodeRows(record);
