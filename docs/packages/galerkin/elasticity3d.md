@@ -199,6 +199,23 @@ symmetric strength of connection with threshold 0, standard aggregation, Jacobi 
 with `omega = 4/3` and `weighting="local"` (no random number), symmetric block Gauss-Seidel smoothing,
 at most 10 levels, a pseudo-inverse coarse solve. Two fresh single-thread processes give the same bits.
 
+On ten-node tetrahedra (`QuadraticMesh3D`, `CurvedMesh3D`, also bonded, per group of tied nodes) the
+preconditioner is a two-level cycle instead (`galerkin._amg.two_level_elastic_preconditioner`). Its coarse
+space is the first-order field of the vertices: an interpolation I keeps a vertex's value and gives an edge
+node the mean of its edge's two vertices. One cycle, from zero, is one forward block Gauss-Seidel sweep
+(3 x 3 node blocks) on the ten-node operator, the residual taken to the vertices by I^T, one V-cycle of the
+hierarchy above (the same options and rigid-body modes, at the vertices) built on the vertex operator
+I^T A I, its correction brought back by I, and one backward sweep. The backward sweep is the transpose of
+the forward one and the V-cycle is symmetric positive definite, so the cycle is too, as conjugate gradients
+need; on a curved mesh the edge nodes are off the midpoints and the vertex field is only close to first
+order, which changes the rate, not the symmetry. The cycle copies the operator once, scaled and with the
+supported rows replaced in place, and keeps that copy in blocks of 3 x 3; the hierarchy of the ten-node
+operator itself, with its own transfer operators, is no longer built. `test_elasticity3d_amg_two_level.py`
+writes the cycle out as a matrix on small straight, curved and bonded meshes (a face held fully, one held in
+one component) and checks that it is symmetric to 1e-12, positive definite, and that the eigenvalues of the
+cycle times the operator lie in (0, 1]. Where the cycle's iteration is not accepted, what follows is what
+followed before: the factorization, or the refusal without it.
+
 Measured on 2026-12-14, one thread (4-core Intel Xeon 2.10 GHz with AVX-512, 15 GB, Linux x86_64,
 Python 3.13, NumPy 2.5.4, SciPy 1.18.1, PyAMG 5.4.1), each run in a fresh process. "Cube" is a 10 mm
 steel cube held on one face under a body force and a traction on the opposite face; every AMG run took
@@ -214,7 +231,11 @@ included. No test asserts a time or a memory figure.
 | Cube 40^3 | 201,720 | 2,244 | 94 (4) | 33.6 | 27.8 | 2.92 | did not fit in 12 GiB | 2,384 / – |
 | Cube 48^3 | 345,744 | 2,684 | 106 (4) | 63.8 | 50.0 | 4.66 | did not fit in 12 GiB | 4,049 / – |
 | Lamé cylinder quarter, rollers, 24 x 48 x 24 | 88,175 | 1,853 | 88 (4) | 7.9 | 9.7 | 1.33 | 121.4 | 1,087 / 3,590 |
-| Ten-node cube 8^3 (two solves) | 13,872 | 2,216 | 182 (3) | 2.3 | 3.3 | 0.34 | 3.7 | 201 / 318 |
+| Ten-node cube 8^3 (two solves) | 13,872 | 2,216 | 117 (4) | 2.3 | 1.6 | 0.05 | 3.7 | 168 / 318 |
+
+The ten-node row's AMG columns are the two-level cycle, measured on 2026-12-24 on the same kind of machine with Python 3.12
+(median of three fresh processes; the levels count the ten-node level and the three of the vertex hierarchy). On that machine
+the hierarchy of the ten-node operator used before gave 182 (3) iterations, 3.0 s, a setup of 0.26 s and 199 MiB.
 
 The iterations drop by 10 to 25 times, but one V-cycle costs about as much as 20 to 25 diagonal
 iterations here, so the AMG solve is faster than the diagonal one only from about 200,000 unknowns on;
