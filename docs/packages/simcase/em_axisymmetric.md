@@ -93,7 +93,7 @@ inner conductor and `right` the outer one; both are conducting walls because the
 | `open_boundary` | The boundary name of an arc of a sphere centred on the axis (axis to axis), or of a hemisphere from the axis to the plane through its centre, outside which space is homogeneous and unbounded. Optional. |
 | `magnetic_walls` | Boundary names with n × H = 0 (a magnetic wall or symmetry plane). Optional. |
 | `reference_impedance.<port>` | A real reference impedance (`"50 Ohm"`) of a coaxial port; the others keep their Z0. Optional. |
-| `accept` | `{"W-PORT-NEAR": reason}`: acknowledges the warning below, so that `run --strict` passes it. Optional. |
+| `accept` | `{code: reason}`: acknowledges `W-PORT-NEAR` or `W-WAVELENGTH-MESH` below, so that `run --strict` passes it. Optional. |
 | `materials.<m>.relative_permittivity`, `relative_permeability` | A number or `{re, im}` with Re > 0 and Im ≥ 0 (loss under exp(−iωt)); default 1. |
 | `materials.<m>.electrical_conductivity` | σ ≥ 0 in S/m, default `0 S/m`; it adds iσ/ω to the permittivity. |
 
@@ -130,7 +130,7 @@ discontinuity sends out the same modes when the port moves; solve again, and a w
 
 **Is the mesh fine enough?** S is a quadratic functional of the field, so its error is that functional of the field's error. A run
 estimates the latter by the difference between the field of each triangle and its averages at the nodes, and warns with
-`W-WAVELENGTH-MESH` (at `mesh.element_size`) and a size to try when
+`W-WAVELENGTH-MESH` (at `mesh.element_size`), the region that brings the largest part and a size to try when
 
 ```text
 max over q, d of omega / 4 |integral of (mu e_H,q e_H,d + eps e_E,q . e_E,d) dV| > 0.035
@@ -148,6 +148,19 @@ in the median and 0.29 to 1.29 of it in nine of ten.
 On 200 documents before these, 1 of 23 errors above 0.05 was silent, at 0.052, and 3 of 53 still warned at the size to try
 (**registered, not met**). The size then took the error to fall as h²; at the right-angled edge of a step it falls as h^(4/3), and the
 size now follows that.
+
+The size to try is never below a quarter of the present one: on a mesh that is far too coarse the estimate is above 1 and says little of the
+size (it once gave 44 nm where 0.02 mm was enough). Such a run is told to take a first step, and the next one warns again if it must. Where an entry
+of `mesh.controls` holds the named region coarser than the `element_size`, the size is for that entry.
+
+| 120 new documents (steps, sections, sections with a region held by `mesh.controls`), followed for at most three steps | Threshold | Measured |
+|---|---|---|
+| warned documents that end without the warning, off by more than 0.05 | none | 0 of 59 (38 took one step, 17 two, 4 three) |
+| warned documents that do not end within three steps or 25,000 triangles | ≤ 10 % | 4 of 63, each off by 0.02 or less at the last solve |
+| triangles of a step over those before it | ≤ 25 | at most 20 |
+
+**Registered, not met** on 120 documents before these, with the region's length taken as the plain mean of its edges: 1 of 47 errors above 0.05 was
+silent, at 0.053, and 2 of 58 warned documents ended without the warning at 0.053. The rule for the warning itself has not changed since.
 
 **Files:** `summary.json` (result format `simcase-em-tm0-axisymmetric-result/1`), `log.txt`,
 `model.json`, `fields.npz` (mesh, frequencies, every quantity above, described by the summary's `field_units`
