@@ -46,6 +46,7 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 | `prescribed_velocity`, `traction`, `body_force_density` | [`solve_stokes_3d`](stokes3d.md)와 같고, 콜백은 `(points, t)`를 받습니다. 상수는 시간에 대해 상수입니다. 지정 성분은 모든 시각에 같아야 하고, 경계 전체에 속도를 지정하면 모든 시각에 알짜 유량이 0이어야 합니다([무엇을 0으로 보는가](stokes.md#입력)). |
 | `solver` | `"direct"`(기본값): 희소 LU, 미지수 300,000개까지. `"gmres"`: 블록 전처리 GMRES, 미지수 470,799개까지. 선택 의존성 PyAMG(`pip install "galerkin[amg]"`)가 필요하고, 없으면 `AMGUnavailableError`입니다. |
 | `schur_complement` | `"gmres"`에서만: `"lsc"`(`None`일 때 기본값) 또는 `"pressure_mass"`. `"direct"`와 함께 주면 거부합니다. |
+| `velocity_block` | `"gmres"`에서만: `None`(기본값, 평활 집계 V-cycle 1회) 또는 `"two_level"`(P2 → P1 두 수준 순환, 바깥은 flexible GMRES). [정상 유동](navier_stokes3d.md#속도-블록-two_level)과 같습니다. K와 TB 사례에서 직접 풀이와 7.9e-12 안에서 같고, 평균 반복 수는 9.1 대 15.4, 19.3 대 27.6입니다. `"direct"`와 함께 주면 거부합니다. |
 
 ## 결과
 

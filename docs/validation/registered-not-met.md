@@ -1399,6 +1399,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the n = 16 miss of the two-level variant follows from LSC's own growth with the mesh"
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "K4' lid cavity Re 400, LSC against pressure mass; Gate: `it_lsc <= 0.5 it_pm`"
+- **Item** ([Velocity block `"two_level"`](../packages/galerkin/navier_stokes3d.md#velocity-block-two_level)): Check: VB2 growth, n = 4 / 8 / 16 (duct 3 / 6 / 12); Gate: finest over coarsest `<= 2.0`, each halving `<= 1.5`; Measured: M 26.0 / 35.25 / 68.75: 1.36, 1.95, 2.64, **not met**; B 44.1 / 38.5 / 68.0: 0.87, 1.77, 1.54, **not met** (second halving); duct 32.0 / 46.4 / 61.4: 1.45, 1.32, 1.92, met; cavity 25.3 / 34.0 / 57.1: 1.34, 1.68, 2.26, **not met**
+  - **Cause:** "Part of that growth is LSC's own"
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "VB2 growth, n = 4 / 8 / 16 (duct 3 / 6 / 12); Gate: finest over coarsest `<= 2.0`, each halving `<= 1.5`"
+- **Item** ([Velocity block `"two_level"`](../packages/galerkin/navier_stokes3d.md#velocity-block-two_level)): Check: VB4 setup and memory, M at n = 16 and 24; Gate: setup `<= 1 s` at n = 16; peak memory `<= 1.05` and wall time `<= 0.8` times the single V-cycle's; Measured: setup: 0.3 s per build, 1.48 s summed over the 5 builds of the solve, **not met** if summed; peak memory 2.18 against 2.18 GiB (1.00) at n = 16 and 6.84 against 7.19 GiB (0.95) at n = 24, met; wall time 186 s against 299 s (0.62) at n = 16, met, and 787 s against 909 s (0.87) at n = 24, **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "VB4 setup and memory, M at n = 16 and 24; Gate: setup `<= 1 s` at n = 16; peak memory `<= 1.05` and wall time `<= 0.8` times the single V-cycle's"
+- **Item** ([Velocity block `"two_level"`](../packages/galerkin/navier_stokes3d.md#velocity-block-two_level)): Check: VB8 renumbering; Gate: M n = 8, nodes and tetrahedra permuted (fixed seed): solution within `1e-7`; mean iterations within 2; Measured: met: solution 4.5e-9 at most (pressure); mean iterations 35.25 against 35.5. First record, on earlier code: 31.5 against 36.8, **not met** (see below)
+  - **Cause:** "The aggregation and the Gauss–Seidel sweeps follow the node numbering"
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "VB8 renumbering; Gate: M n = 8, nodes and tetrahedra permuted (fixed seed): solution within `1e-7`; mean iterations within 2"
+- **Item** ([Velocity block `"two_level"`](../packages/galerkin/navier_stokes3d.md#velocity-block-two_level)): - **What it does not give.** The counts still grow with the mesh, by 1.7 to 1.95 from n = 8 to 16 on three of the four cases. So the growth gate is not met and the option is not the default. Part of that growth is LSC's own: with `F` solved exactly it grows 1.5 times from n = 8 to 16 on M (see "Causes behind the missed K2', G2 and K4' gates").
+  - **Cause:** "Part of that growth is LSC's own"
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "- **What it does not give.** The counts still grow with the mesh, by 1.7 to 1.95 from n = 8 to 16 on three of the four cases. So the growth gate is not met and "
+- **Item** ([Velocity block `"two_level"`](../packages/galerkin/navier_stokes3d.md#velocity-block-two_level)): - **VB8.** The aggregation and the Gauss–Seidel sweeps follow the node numbering, so a renumbered mesh gives the same solution with different counts. The first record, on code before the continuity-row weighting and the per-part residual scales, was 31.5 against 36.8: not met. The current code gives 35.25 against 35.5: met. Both changes alter the linear systems GMRES sees; why the gap between the two numberings closed is not identified.
+  - **Cause:** "The aggregation and the Gauss–Seidel sweeps follow the node numbering"
+  - **Next action:** not documented
+  - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "- **VB8.** The aggregation and the Gauss–Seidel sweeps follow the node numbering, so a renumbered mesh gives the same solution with different counts. The first "
 - **Item** ([Rows CI does not run](../packages/galerkin/navier_stokes3d.md#rows-ci-does-not-run)): Row: G2 to n = 16, `"gmres"`; Gate: `it(16)/it(8) <= 1.3`; Measured: **registered, not met**: 124.8/84.8 = 1.47 (M), 124.3/67.0 = 1.86 (B)
   - **Cause:** "The G2 growth to n = 16 has the same two sources"
   - **Next action:** not documented
