@@ -113,7 +113,7 @@ The result format is `mechanics.transient3d-result-v1`, layout `transient3d-p1-n
 materials, mesh and echoed supports of the 3D mechanics kinds, the loads as given (SI), both damping
 coefficients, `time_integration`, and per time: `maximum_displacement_magnitude` and
 `maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies.
-Export to other formats refuses this layout as unsupported; read `fields.npz`.
+Export to other formats refuses this layout as unsupported; read `fields.npz`. The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
 
 ## Validation
 

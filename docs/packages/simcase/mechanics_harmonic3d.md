@@ -160,6 +160,8 @@ mechanics kinds, the loads as given (SI), both damping coefficients, and per fre
 | `frequencies[j].relative_residual` | the engine's free-equation residual |
 | `maximum_relative_residual` | the largest of them |
 
+The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
+
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
 ## Validation

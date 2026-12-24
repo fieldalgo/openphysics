@@ -102,7 +102,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 `summary.json`에는 3D 역학 종류의 봉투, 필드 지도, 경로, 영역, 재료, 메시, 되풀이한 지지, 준 그대로의 하중(SI), 두
 감쇠 계수, `time_integration`, 그리고 시각마다 `maximum_displacement_magnitude`와 `maximum_displacement_node`,
 `reaction_force_by_support`(지지마다 (S, 3) N), 네 에너지가 있습니다. 다른 형식으로 내보내기는 이 배치를 지원하지
-않는다고 거부합니다. `fields.npz`를 읽으십시오.
+않는다고 거부합니다. `fields.npz`를 읽으십시오. 고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
 
 ## 검증
 

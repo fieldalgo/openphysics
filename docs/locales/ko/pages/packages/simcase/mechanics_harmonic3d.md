@@ -150,6 +150,8 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 | `frequencies[j].relative_residual` | 엔진의 자유 방정식 잔차 |
 | `maximum_relative_residual` | 그 가운데 가장 큰 값 |
 
+고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
+
 다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부합니다. `fields.npz`를 읽으십시오.
 
 ## 검증

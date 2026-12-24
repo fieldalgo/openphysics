@@ -95,7 +95,7 @@ fixed-temperature nodes as `thermal_prescribed_node_ids` with `prescribed_temper
 `reaction_force_by_support` (`{support: {"unit": "N", "values": [[Fx, Fy, Fz], …]}}`, the
 [static rule](mechanics_thermoelastic3d.md#reaction-force-per-support) at each time), `reaction_force` and
 `maximum_residual_force`; `rounding`, the largest over the times; and `peak_von_mises_stress` (its value, time, tetrahedron, region and centroid),
-`stress_free_temperature`, `supports` and `mechanical_reaction_sign`.
+`stress_free_temperature`, `supports` and `mechanical_reaction_sign`. The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
 
 ## Validation
 
