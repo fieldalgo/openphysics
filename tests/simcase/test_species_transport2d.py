@@ -677,6 +677,31 @@ def test_a_negative_concentration_from_the_engine_is_w_negative_concentration():
     assert "below zero" in found[0].message
 
 
+def test_a_reaction_layer_thinner_than_an_element_is_w_reaction_layer(tmp_path, capsys):
+    """The engine's warning gets a code at the species, reaches the summary and ``--strict``, and is acknowledged."""
+    import json
+
+    from simcase.cli import main
+    data = base()
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-9 m^2/s"}, "N": {"diffusion_coefficient": "1e-9 m^2/s"}}
+    entry["prescribed_concentration"] = {"left": {"A": "1 mol/m^3", "N": "1 mol/m^3"}}
+    size = float(data["mesh"]["element_size"].split()[0])*{"mm": 1e-3, "um": 1e-6, "m": 1.0}[data["mesh"]["element_size"].split()[1]]
+    entry["reactions"] = [{"stoichiometry": {"A": -1}, "forward_rate_constant": f"{4e-9/size**2!r} 1/s"}]
+    entry.pop("initial_concentration", None)
+    data["study"] = {"type": "single"}
+    path = tmp_path / "strip.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", "--strict", str(path), "-o", str(tmp_path / "a")]) == 3
+    assert "W-REACTION-LAYER" in capsys.readouterr().err
+    summary = json.loads((tmp_path / "a" / "summary.json").read_text(encoding="utf-8"))
+    found = [d for d in summary["diagnostics"] if d["code"] == "W-REACTION-LAYER"]
+    assert [d["path"] for d in found] == ["physics.s.species.A"] and "times smaller" in found[0]["message"]
+    entry["accept"] = {"W-REACTION-LAYER": "coarse strip of a test", "W-NEGATIVE-CONCENTRATION": "the same"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["run", "--strict", str(path), "-o", str(tmp_path / "b")]) == 0
+
+
 def test_w_negative_concentration_reaches_the_summary_strict_and_accept(tmp_path, capsys):
     """The same undershoot beside an inert N at 1000 mol/m^3 (the engine judges each species on its own scale): the
     code is in summary.json, ``run --strict`` exits 3 with the results written, and ``physics.s.accept`` with the
