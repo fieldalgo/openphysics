@@ -2569,6 +2569,23 @@ def _point_contact():
         poisson_ratio=(0.3, 0.3), inlet_length=0.001, node_count=33)
 
 
+def _thermal_line_contact():
+    from galerkin.elastohydrodynamic import BodyHeat, OilHeat, solve_thermal_line_contact
+    return solve_thermal_line_contact, dict(_line_contact()[1], inlet_length=0.01, oil_heat=OilHeat(**_oil_heat()[1]),
+                                            body_heat=(BodyHeat(**_body_heat()[1]),) * 2, layer_count=8)
+
+
+def _oil_heat():
+    from galerkin.elastohydrodynamic import OilHeat
+    return OilHeat, dict(temperature=313.0, temperature_viscosity_coefficient=0.04, mass_density=870.0, thermal_conductivity=0.13,
+                         specific_heat_capacity=2000.0, isobaric_expansion_coefficient=6.5e-4)
+
+
+def _body_heat():
+    from galerkin.elastohydrodynamic import BodyHeat
+    return BodyHeat, dict(thermal_conductivity=47.0, mass_density=7850.0, specific_heat_capacity=450.0)
+
+
 def _barus_viscosity():
     from galerkin.elastohydrodynamic import BarusViscosity
     return BarusViscosity, dict(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2e-8)
@@ -3648,6 +3665,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elastohydrodynamic:solve_point_contact": _point_contact,
                 "galerkin.elastohydrodynamic:BarusViscosity": _barus_viscosity,
                 "galerkin.elastohydrodynamic:RoelandsViscosity": _roelands_viscosity,
+                "galerkin.elastohydrodynamic:solve_thermal_line_contact": _thermal_line_contact,
+                "galerkin.elastohydrodynamic:OilHeat": _oil_heat,
+                "galerkin.elastohydrodynamic:BodyHeat": _body_heat,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
