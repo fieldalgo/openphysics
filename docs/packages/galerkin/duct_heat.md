@@ -88,15 +88,25 @@ along the duct, and a wall may have a given temperature.
 
 **Choose the positions.** Give them in a geometric row, about six for a factor of ten, from well before the first place that matters, and **one at every
 jump of the heating**; a callback is never asked at a position itself. With only three positions, a factor of ten apart, the Nusselt number between plates was
-off by up to 0.7 %. Where a wall has a given temperature and the liquid has almost reached it, the
-Nusselt number is a quotient of two small numbers and needs shorter intervals.
+off by up to 0.7 %.
+
+- **Smooth peaks need positions too**, at least four across their width. Each step asks a callback twice, so a peak between two positions is
+  missed or counted too much, and `relative_energy_balance`, which knows only the heat that was asked for, stays at rounding level.
+  `HeatingSamplingWarning` compares the steps with the callback itself, integrated at 64 points an interval, and names the interval where they differ by more than 1 % of
+  the whole; the size it gives is rough for a jump inside an interval. A peak narrower than about a fiftieth of an interval passes unseen.
+- **Walls of given temperature**: the difference between wall and bulk falls exponentially, and long even intervals get it wrong, with 0.2 D Pe between the
+  positions even in sign, while the Nusselt number is still right to 0.5 %; further on it goes too (8 % at z = 0.6 D Pe, Ha 100). Keep the row geometric and look at
+  the difference only while it is well above zero. Where two such walls meet in a corner, the one named last has the corner.
+- **Very near the inlet**, below about 1e-4 D Pe, the heated layer is thinner than the wall cells of `rectangular_duct_mesh`: at Ha 20 the review of this solver
+  found the Nusselt number 10 % off at 1e-5 and 2.8 times too large at 1e-6. Refine the mesh at the wall there.
 
 The result has `temperature` at every position, `bulk_temperature`, `wall_temperature`, `maximum_wall_temperature`, `maximum_temperature`, local
-`nusselt_number` and `wall_nusselt_number`, `peclet_number` and `developed_length`: the first position from which on the walls' mean temperature
-above the bulk stays within 5 % of its developed value.
+`nusselt_number` and `wall_nusselt_number`, `peclet_number` and `developed_length`: the first position from which on the mean
+temperature above the bulk of **every heated wall**, and that of the hottest wall point, stay within 5 % of their developed values. One heated wall of
+four takes far longer than all four: 0.19 to 0.31 D Pe in a square duct at Ha 20 and 100, against 0.014 D Pe between two plates heated alike.
 
 **Conduction along the duct is left out**, in the liquid and in solid walls. It matters near the inlet, near jumps of the heating and at small Péclet
-numbers `Pe = rho c U D/k`; `AxialConductionWarning` names a Péclet number below 50 and a wall whose heating jumps. How much it is, in a plane channel at Ha 20
+numbers `Pe = rho c U D/k`; `AxialConductionWarning` names a Péclet number below 50 and a jump of a heating, of a given temperature or of the source. How much it is, in a plane channel at Ha 20
 heated from z = 0 or from the middle on, in per cent of the developed wall temperature above the bulk:
 
 | Pe | wall above bulk, more than one D from the inlet or jump | the same within one D | wall temperature itself, more than one D away |
@@ -105,7 +115,9 @@ heated from z = 0 or from the middle on, in per cent of the developed wall tempe
 | 50 | 0.29 | 5; 20 at a jump | 1.8 |
 | 200 | 0.03 | 1.3; 9 at a jump | 0.12 |
 
-The last column falls like 44/Pe²: heat that creeps upstream warms the liquid before it reaches the heated part, and that stays.
+The last column falls like 44/Pe²: heat that creeps upstream warms the liquid before it reaches the heated part, and that stays. The
+column "within one D" counts from 0.006 D on; right at the inlet and at a jump the difference is larger. Well-conducting solid walls carry more heat along the
+duct than the liquid: with walls that conduct 20 times better, 0.1 D thick, at Pe 200, the review found the wall 35 % off at 0.05 D from the inlet and 2 % beyond one D.
 
 **A flow that runs backward somewhere is refused**, because the temperature there comes from downstream. Between perfectly conducting walls across the field
 (floating conductors) the liquid does run back beside the side jets, by 0.2 % of the largest speed at Ha 100 and 4 % at Ha 1,000. With insulating or thin
@@ -164,12 +176,21 @@ Registered separately, before its code, with a modal solution of our own as refe
 | E9 | Conduction along the duct, wall above bulk beyond one D, Pe 50 | 2.9e-3 | 2e-2 |
 | E9 | The same falls as Pe grows from 20 over 50 to 200: **registered, not met** | 5.4e-4, 2.9e-3, 2.6e-4 | falling |
 | E11 | Results of `solve_duct_heat` | identical to the last bit | equal |
+| S1 | `HeatingSamplingWarning` against the true error of the heat put in, nine heatings: there above 2 %, silent below 0.5 %, right interval | no exception | none |
+| S2 | The size that the warning gives: smooth peaks | ≤ 1e-8 of the heating | 2e-3 |
+| S2 | The same for a pulse a seventeenth of an interval long: **registered, not met** | 183 % said, 209 % true | 2e-3 |
+| S3 | The same peaks with positions as advised: largest wall temperature | ≤ 9.5e-5, no warning | 2e-2 |
+| S4 | `developed_length`, seven heatings of plates, square and 2:1 ducts | the first position behind the exact length | that or the next |
+
+S1 to S4 were registered after a review had found that missed heating went unnoticed and that `developed_length` took the mean over all walls. The size in S2 is the difference
+of two integrals, and 64 points do not resolve so short a pulse.
 
 E9's second part was a wrong expectation: at Pe 20 the temperature is already developed one diameter behind the inlet, and conduction along the duct does not
 change a developed profile; at Pe 50 it is still developing there. The wall temperature itself does fall, 11 %, 1.8 % and 0.12 %.
 
-Six injected faults each fail the gate registered for them: Crank–Nicolson steps, the mean velocity for the profile, heating taken at the start of a step, an area mean,
-solid walls that carry heat, and a callback of the wrong argument.
+Of ten injected faults nine fail the gate registered for them; leaving the hottest point out of `developed_length` passes S4, because the heated wall's mean
+settles later in all seven cases. The first six are Crank–Nicolson steps, the mean velocity for the profile, heating taken at the start of a step, an area mean,
+solid walls that carry heat, and a callback of the wrong argument; the others are the warning compared with the asked heat, an interval off by one, and the mean over all walls.
 
 Nusselt numbers of the square duct, all walls heated, for reference (spectral values):
 
