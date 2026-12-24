@@ -68,6 +68,17 @@ def test_a_current_that_is_not_a_sine_is_not_judged():
     assert not notes(example("transient_eddy3d_rod_step"), SKIN)[1]
 
 
+def test_an_end_of_impedance_rho_c_in_a_wide_duct():
+    """The example's duct is 0.2 m wide and carries more than plane waves from 857 Hz on; a side wall that moves drives them."""
+    data = example("acoustic_duct", frequency={"unit": "Hz", "values": [300, 1000]})
+    assert not notes(data, GUIDE)[1]
+    data["physics"]["response"]["outward_normal_velocity"] = {"left": "1 mm/s"}
+    [note] = notes(data, GUIDE)[1]
+    assert note.path == "physics.response.specific_acoustic_impedance" and "at 1000 Hz the end 'z1', with the impedance rho c, sends back about" in note.message
+    data["physics"]["response"]["accept"] = {GUIDE: "the face is a sheet of 412 Pa s/m"}
+    assert notes(data, GUIDE)[1][0].acknowledged
+
+
 def test_an_absorbing_end_of_a_guide():
     data = example("em_driven3d_dielectric_slab", element_order=1)
     assert not notes(data, GUIDE)[1]

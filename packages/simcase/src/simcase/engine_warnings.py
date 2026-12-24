@@ -26,6 +26,7 @@ __all__ = ["collecting", "save"]
 CODES = {
     "AbsorbingFaceWarning": "W-ABSORBING-GUIDE",
     "AcousticCellsWarning": "W-WAVELENGTH-MESH",
+    "AcousticEndWarning": "W-ABSORBING-GUIDE",
     "AxisymmetricFluxWarning": "W-AXISYMMETRIC-FLUX",
     "CellPecletWarning": "W-CELL-PECLET-UNSTABILIZED",
     "CircuitRotorStepWarning": "W-ROTOR-STEP",
