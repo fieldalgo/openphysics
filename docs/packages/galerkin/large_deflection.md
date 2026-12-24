@@ -91,6 +91,31 @@ A simply supported square plate whose edges cannot move in is already 19 % off a
 
 Tests: `tests/galerkin/test_large_deflection.py`, `tests/simcase/test_small_strain_diagnostic.py`.
 
+## Links, springs and bolts
+
+`mechanics.elasticity3d` documents with [`bolts` or `connections`](../simcase/mechanics_connections3d.md) make the same estimate through
+`galerkin.kernels.connected_large_deflection`, with three additions:
+
+- The faces of a rigid link turn as a rigid body to second order, t × r + ½ t × (t × r) at an offset r. Without the second term every turn of a link would count as a
+  stretching of its faces. The point of a distributing link and the position of a spring move by the same term.
+- Springs count with their energy. They stay linear and keep their directions.
+- Bolts are locked while the loads act. The stress σ₀ that they were tightened to adds H = ∫ σ₀·η / U, and the cubic becomes
+  (1 + 2H) a − 1 + 3 C3 a² + 2 K4 a³ = 0. The tightening itself is judged first, with bolts that keep their force.
+
+Measured on 260 random square bars 15 to 40 times as long as thick, not used to write the method, against beam-column theory with the bending stiffness of the
+same mesh: ends held by rigid links or by a spring, two bars joined by links, a force beside the axis on a rigid or a distributing link, and a bolt tightened in a bar that a load then bends.
+
+| Gate, registered before the code | Result |
+|---|---|
+| documents whose true ratio is more than 0.2 from 1 without a warning: 0 | 0 of 75 |
+| documents within 0.05 of 1 with a warning: at most 2 % | 2 of 125, both for a strain above 5 % and not from this estimate |
+| between the two | 36 of 60 are warned about |
+
+Where the body stiffens the ratio was 0.9 % off in the middle case and 10 % at most. Where a thrust softens it the ratio is too high, more so near the buckling
+load: 1.27 to 1.33 for a true 1.2, 1.4 to 1.6 (once 10) for 1.3, and from 1.4 on always above 2, where documents give no number. The second solve costs about as much as the first.
+
+Tests: `tests/simcase/test_large_deflection_connections.py`.
+
 ## Limits
 
 - **A cantilever at a large rotation gets 1.** Its deflection falls short because its end turns, not because it stretches.

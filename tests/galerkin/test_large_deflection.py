@@ -72,7 +72,7 @@ def test_when_the_second_solve_is_made(monkeypatch):
     mesh, held = strip()
     u = np.asarray(solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"z1": np.array([0, 0, -4e-4])}, **MATERIAL).displacement)
     estimate = lambda shape: estimate_large_deflection(mesh, displacement=shape, prescribed_displacement=held, **MATERIAL)       # noqa: E731
-    assert large_deflection._thickness(mesh.nodes, mesh.tets) == pytest.approx(2*20/82)
+    assert large_deflection.mean_thickness(mesh.nodes, mesh.tets) == pytest.approx(2*20/82)
     monkeypatch.setattr(large_deflection, "_relaxed", None)
     assert estimate(u/400) == estimate(0*u) == LargeDeflection(1.0, False)
     monkeypatch.setattr(large_deflection, "LEAST_DEFLECTION", 10)
