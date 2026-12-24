@@ -590,7 +590,7 @@ jobs:
     # Since 2026-12-23 it also runs tools/studio_browser/open_document_browser.mjs (bare JSON documents opened
     # with File › Open and run, and every kind of file from every page; 15 checks, 52 s in a cloud container) the same way, on port 8769.
     # Since 2026-12-24 it also runs tools/studio_browser/typing_browser.mjs (a field typed in while the server
-    # answers; 21 checks, 105 s in a cloud container) on port 8770 and page_files_browser.mjs (Save and Export on
+    # answers; 33 checks, 77 s in a cloud container) on port 8770 and page_files_browser.mjs (Save and Export on
     # the pages of their own; 15 checks, 20 s) on port 8771, and unsaved_browser.mjs (nothing typed or changed on
     # those pages goes without a word; 20 checks) on port 8772.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
