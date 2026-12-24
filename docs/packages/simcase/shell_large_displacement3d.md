@@ -64,7 +64,7 @@ document gives. Temperatures act in full before λ starts.
 | Key | Meaning |
 |---|---|
 | `control` | `"arc_length"` passes limit points; `"load"` solves at the factors you list and cannot |
-| `load_factors` | with `"load"`: an increasing list above 0. Give several: a peak and a recovery within one step cannot be seen |
+| `load_factors` | with `"load"`: an increasing list above 0. Give several: with held values, a force that falls a little near the end of a long step, or falls and recovers within one step, is not reported |
 | `arc_length.initial_load_factor` | the first step (absent 0.05) |
 | `arc_length.maximum` | the longest step, a length: the root mean square displacement (absent: the thickness, or 1/200 of the shell's size if that is more) |
 | `arc_length.max_steps` | absent 200 |
