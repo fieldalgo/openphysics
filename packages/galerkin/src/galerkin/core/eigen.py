@@ -154,6 +154,71 @@ def degenerate_modes(a, b, eigenvalues):
     return out
 
 
+def _two_product(a, b):
+    """``a * b`` as rounded product and its exact rounding error (Dekker; no fused multiply-add needed)."""
+    p = a * b
+    c = 134217729.0 * a     # 2**27 + 1 splits a double in two halves
+    a_hi = c - (c - a)
+    c = 134217729.0 * b
+    b_hi = c - (c - b)
+    a_lo, b_lo = a - a_hi, b - b_hi
+    return p, ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+
+
+def _accurate_sum(terms, small):
+    """The sum of ``terms`` and ``small``, the rounding errors of adding ``terms`` in pairs included."""
+    small = float(np.sum(small))
+    while len(terms) > 1:
+        if len(terms) % 2:
+            terms = np.append(terms, 0.0)
+        a, b = terms[::2], terms[1::2]
+        s = a + b
+        t = s - a
+        small += float(np.sum((a - (s - t)) + (b - t)))
+        terms = s
+    return float(terms[0]) + small if len(terms) else small
+
+
+def _bilinear(matrix, x):
+    """x^T M x (no conjugate) as if summed in about twice the working precision, rounded once.
+
+    np.longdouble would do on Linux x86, but it is an ordinary double on Windows and on some ARM systems.
+    """
+    matrix = matrix.tocoo()
+    left, right = x[matrix.row], x[matrix.col]
+    entries = np.asarray(matrix.data, dtype=complex)
+    parts = {"real": ([], []), "imag": ([], [])}
+    for u, v, sign, kind in ((left.real, right.real, 1.0, "real"), (left.imag, right.imag, -1.0, "real"),
+                             (left.real, right.imag, 1.0, "imag"), (left.imag, right.real, 1.0, "imag")):
+        p, e = _two_product(u, v)
+        # (entries.real + i entries.imag) times the real or the imaginary part of left * right
+        turned = (("real", 1.0), ("imag", 1.0)) if kind == "real" else (("imag", 1.0), ("real", -1.0))
+        for (target, turn), d in zip(turned, (entries.real, entries.imag)):
+            q, f = _two_product(sign * turn * d, p)
+            parts[target][0].append(q)
+            parts[target][1].append(f + sign * turn * d * e)
+    return complex(*(_accurate_sum(np.concatenate(terms), np.concatenate(small)) for terms, small in parts.values()))
+
+
+def symmetric_rayleigh(a, b, x, lam):
+    """The eigenvalue x^T A x / x^T B x that the vector ``x`` of a complex symmetric pencil gives.
+
+    The left eigenvector of such a pencil is x itself, so the error of the quotient is the square of the
+    error of x, over |x^T B x|. An eigensolver's own ``lam`` instead carries the rounding of its solves times
+    the condition number |x|^T |B| |x| / |x^T B x|, which a strongly absorbed mode of a PML makes large
+    (1e5 and more). The same factor multiplies the rounding of the quotient's sums, so they are carried in
+    twice the working precision.
+
+    ``lam`` is returned unchanged where x^T B x vanishes against its terms (below the square root of the
+    rounding unit): a multiple eigenvalue has such vectors in its eigenspace, and the quotient says nothing.
+    """
+    size = np.abs(x)
+    norm = _bilinear(b, x)
+    if not abs(norm) > np.sqrt(np.finfo(float).eps) * float(size @ (abs(b) @ size)):
+        return lam
+    return _bilinear(a, x) / norm
+
+
 def refine(xp, a, b, x0, lam0):
     """The eigenpair (x0, lam0) with derivatives: one bordered Newton step (module docstring).
 

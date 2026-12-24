@@ -255,6 +255,15 @@ only `beta^2 > 0` is kept, modes are sorted by descending `beta^2` and
 `beta = sqrt(beta^2)`; `n_eff` is then a float64 array. The complex branch is in
 section 4.
 
+A complex pencil is symmetric but not normal, and ARPACK's `nu` carries the rounding of
+the solves times the condition number of the mode, `|v|^T |B| |v| / |v^T B v|`, which is
+1e5 and more for a mode that a PML absorbs. Its eigenvalue is therefore taken from its
+vector, `lambda = v^T A v / v^T B v`, whose error is of second order in that of `v`; the
+sums are carried in twice the working precision (`core/eigen.py::symmetric_rayleigh`).
+The rounding of the assembled entries, times the same number, stays: on
+`pml_leaky_slab.json` solved in metres and in micrometres it is 7e-13 of the index
+`3.125 - 0.498i`, the most absorbed of the six candidates there, and below 2e-13 for the others.
+
 **Returned quantities and their normalisation.** For each kept eigenvector `v`
 (ARPACK returns unit 2-norm vectors on the free DOFs):
 
@@ -303,7 +312,7 @@ filled PEC guide sees only the product `eps_r mu_r`, which
 `tests/galerkin/test_mode_gradients.py::test_complex_mu_matches_the_closed_form`
 uses to check the complex `mu_r` path against the complex `eps_r` one.
 
-**Branch and ordering of lossy roots.** From `beta^2 = -(sigma + 1/nu)` the
+**Branch and ordering of lossy roots.** From `beta^2 = -lambda` the
 code takes `beta = sqrt(beta^2)` as a NumPy complex principal square root:
 `Re beta >= 0` with the cut on the negative real axis, so a `beta^2` just below
 the negative real axis maps to the fourth quadrant. Candidates with finite

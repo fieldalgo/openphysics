@@ -230,6 +230,14 @@ slab을 64개 근(그중 37개가 정적)으로 찾으면 NumPy CPU dispatch 하
 `beta^2` 내림차순으로 정렬하며 `beta = sqrt(beta^2)`입니다. `n_eff`는 float64
 배열이 됩니다. 복소 분지는 4절에 있습니다.
 
+복소 pencil은 대칭이지만 정규가 아니어서, ARPACK의 `nu`에는 풀이의 반올림에 그 모드의
+조건수 `|v|^T |B| |v| / |v^T B v|`를 곱한 만큼의 오차가 실립니다. PML이 흡수하는 모드에서는
+이 수가 1e5를 넘습니다. 그래서 고유값은 벡터에서 `lambda = v^T A v / v^T B v`로 얻습니다. 이
+값의 오차는 `v`의 오차의 제곱에 비례하고, 합은 배정밀도의 두 배 정밀도로 더합니다
+(`core/eigen.py::symmetric_rayleigh`). 조립한 행렬 성분의 반올림에 같은 수를 곱한 만큼은
+남습니다. `pml_leaky_slab.json`을 미터와 마이크로미터로 풀면 여섯 후보 가운데 가장 많이
+흡수되는 `3.125 - 0.498i`에서 지수의 7e-13이고, 나머지는 2e-13 아래입니다.
+
 **반환값과 정규화.** 남긴 각 고유벡터 `v`(ARPACK은 자유 자유도에서 2-노름 1인
 벡터를 반환)에 대해
 
@@ -275,7 +283,7 @@ simcase는 `Im eps > 0`을 거부합니다("passive modes use Im eps <= 0"). 이
 `tests/galerkin/test_mode_gradients.py::test_complex_mu_matches_the_closed_form`은
 이를 이용해 복소 `mu_r` 경로를 복소 `eps_r` 경로와 대조합니다.
 
-**손실 근의 분지와 순서.** `beta^2 = -(sigma + 1/nu)`에서 코드는
+**손실 근의 분지와 순서.** `beta^2 = -lambda`에서 코드는
 `beta = sqrt(beta^2)`를 NumPy 복소 주제곱근으로 취합니다. `Re beta >= 0`이고 분지
 절단은 음의 실수축이므로, 음의 실수축 바로 아래의 `beta^2`는 4사분면으로 갑니다.
 `beta`가 유한하고 `Re beta > 0`인 후보를 남기고, `Re beta` 내림차순, 같으면
