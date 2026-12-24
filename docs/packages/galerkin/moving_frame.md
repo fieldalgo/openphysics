@@ -100,8 +100,8 @@ Not modelled: a plate that itself vibrates, one that only leans on the foam (it 
 | 91,390 | unstructured, 14 | 214 s | 6.6 GB |
 | 89,378 | regular with nodes shifted by up to 12 %, 14 | 390 s | 8.4 GB |
 
-Above **150,000 unknowns** it refuses, with the count, the memory and the time it would take. A 200 mm panel of 50 mm foam fits only with edges of about 10 mm, which is enough for the fibrous material below up to about 200 Hz and for the stiff foam up to about 650 Hz (`PorousMaterialWarning` says so). What helps: planes of symmetry as sliding walls (two of them leave a
-quarter of the panel), a coarser mesh in the gas, or a planar or round model. The unknowns are ordered by nested dissection. Scaled from the table, the limit is about 13 GB and ten minutes on an unstructured mesh, 8.5 GB and three on a regular one. A solution whose backward error stays above 1e-10 after partial pivoting is not returned.
+Above **100,000 unknowns** it refuses, with the count, the memory and the time it would take. A 200 mm panel of 50 mm foam fits only with edges of about 12 mm, which is enough for the fibrous material below up to about 170 Hz and for the stiff foam up to about 570 Hz (`PorousMaterialWarning` says so). What helps: planes of symmetry as sliding walls (two of them leave a
+quarter of the panel), a coarser mesh in the gas, or a planar or round model. The unknowns are ordered by nested dissection. Scaled from the table, the limit is about 7.5 GB and four minutes on an unstructured mesh, 5 GB and one and a half on a regular one. A solution whose backward error stays above 1e-10 after partial pivoting is not returned.
 
 ## Equations
 
