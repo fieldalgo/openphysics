@@ -306,7 +306,7 @@ def test_i8_a_failed_solve_and_the_three_fallbacks(small, monkeypatch):
         r = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback=mode, **kw)
         assert r.solver_info["path"] == "direct-fallback" and "step 1" in r.solver_info["failed"]
         assert np.array_equal(r.vector_potential, direct.vector_potential)
-    monkeypatch.setattr(T, "_available_memory", lambda: 1024)
+    monkeypatch.setattr(T._memory, "available_memory", lambda: 1024)
     with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match="estimated peak memory .* exceeds the"):
         solve_transient_eddy_current_3d(mesh, solver="hx-pcg", **kw)
     r = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="direct", **kw)
@@ -339,8 +339,8 @@ def test_i8_a_failed_solve_and_the_three_fallbacks(small, monkeypatch):
       "/sys/fs/cgroup/memory/outer/inner/memory.usage_in_bytes": "1073741824"}, 3221225472),  # nested v1: the outer
 ])
 def test_i8_the_memory_available(monkeypatch, files, expected):
-    monkeypatch.setattr(T, "_read_text", files.get)
-    assert T._available_memory() == expected
+    monkeypatch.setattr(T._memory, "read_text", files.get)
+    assert T._memory.available_memory() == expected
 
 
 def test_i8_an_increment_whose_corrections_never_meet_the_full_field_b_is_refused(small, monkeypatch):
