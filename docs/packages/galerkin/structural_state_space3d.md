@@ -112,6 +112,28 @@ Compared at equal fractions of each model's own first frequency (a comparison ch
 With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning; with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests,
 without the error estimate, whose factors did not fit in 11 GB.
 
+### Very slender bodies
+
+In a very slender body the motion is large and the strain small, so rounding matters. The stiffness therefore acts on the differences between nodes, in the
+reduction and in the full solves of the estimate, which are corrected with it. Aluminium strips, 40 mm × 1 mm, one end held, rigid tip, 2 % damping:
+
+| Strip, cells along it | Estimated error before | now | Static motion of the tip, error before | now | Response up to the limit, error before | now |
+|---|---|---|---|---|---|---|
+| 1 m, 25 | 1.9 % | 1.8e-5 | 9e-5 | 1.3e-6 | not measured | not measured |
+| 2 m, 50 | 39 % | 1.3 % | 5e-3 | 1e-5 | 13 % | 0.02 % |
+| 2 m, 100 | 60 % | 0.37 % | 5e-4 | 4e-5 | 1.5 % | 0.08 % |
+| 4 m, 100 | 311 % | 32 % | 2.3e-2 | 3.5e-4 | 51 % | 0.7 % |
+| L of 1.5 m and 1.5 m, 73 | 41 % | 0.05 % | 2.2e-2 | 4e-6 | 48 % | 0.008 % |
+
+The last four columns compare with the same formulation in 80-bit arithmetic. The criteria for the strips (static 1e-4, 1e-3 and 3e-3 at 1, 2 and 4 m; estimate 1e-3 at 1 m, 3 % and
+1 % at 2 m) were chosen after the study; that of the L (2e-3) before it was run. All are met.
+
+**At 4 m the estimate is far too large**: the full solve that it compares with no longer settles at the first resonance. A model with a higher limit may not be
+checked there, so that its estimate is small (1.4e-5 with 21 modes) although the model is as accurate as before. The strip of 8 m is refused. Building takes 1.14 times as long with 28,431 components (criterion 1.3).
+
+**Registered, not met:** the responses of the shipped example `state_space_arm` were to stay within 1e-9 of those before this change. One differs by 1.2e-9 at the first resonance.
+The earlier result is itself 1.1e-9 away from the 80-bit one, the new one 2.9e-10.
+
 Time on one core (reported, no criterion): with 7,749 displacement components 7 s to build, with 28,431 components 28 s; then 0.03 s for 2,000 steps.
 A solid cube is the costly shape: a quadratic one with 46,875 components took 5 to 6 minutes and 3.2 GB, and one with 107,811 did not fit in 13 GB.
 
