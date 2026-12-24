@@ -1694,6 +1694,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "reduced G3 1300 s and G4 1623 s, so they are in the study script, not in CI"
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of planar bodies: not established: "≤ 6 min in all"
+- **Item** ([Against Griffith's load](../packages/galerkin/phase_field_fracture2d.md#against-griffiths-load)): - The 2 l was chosen after the first 24 runs; the 30 plates were run afterwards. The criterion registered for them, both models within 5 % in 90 % of the plates and 2 % in the mean, is **registered, not met**: 22 of 30, and 0.972 in the mean. The softening of the whole body is estimated too high. Next: nothing is planned.
+  - **Cause:** "The softening of the whole body is estimated too high."
+  - **Next action:** "Next: nothing is planned."
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "both models within 5 % in 90 % of the plates and 2 % in the mean"
 
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 
