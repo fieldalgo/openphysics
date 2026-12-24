@@ -55,6 +55,8 @@ EXPLICIT_TAYLOR_BAR = {
     "openphysics": "0.3", "name": "Copper Taylor bar against a rigid wall",
     "geometry": {"version": 1, "components": {"bar": {
         "dimension": "3d", "length_unit": "mm",
+        "accept": {"W-CURVED-VOLUME": "a quick example: one element across the radius makes the bar 8-sided, with "
+                                      "7.5 % less mass than drawn; 2.5 mm elements lose 1.9 % and take about 14 times as long"},
         "domain": {"xmin": -4, "xmax": 4, "ymin": -4, "ymax": 4, "zmin": 0, "zmax": 32.4},
         "background": {"material": None},
         "features": [{"name": "bar", "type": "cylinder", "cx": 0, "cy": 0, "r": 3.2, "zmin": 0, "zmax": 32.4,
