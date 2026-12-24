@@ -99,6 +99,26 @@ def test_a_short_step_below_the_initial_concentration_is_out_of_range():
     assert "below the lowest" in found[resolution.RANGE].message and "at t = " in found[resolution.RANGE].message
 
 
+@pytest.mark.parametrize("low, told", [(-0.0001, True), (-0.0009, True), (-0.0011, False), (0.0, True), (0.1455, False)])
+def test_just_below_zero_the_range_is_told_where_the_negative_warning_is_silent(low, told):
+    """Held at 0.1462 and 1: a value of -0.0001 leaves the range by 17 % of its width, and is within the 0.1 % of the largest one that
+    ``NegativeConcentrationWarning`` lets pass. Beyond it that warning speaks, alone."""
+    import warnings
+
+    from galerkin import _species_core as core
+    from galerkin.species_transport import NEGATIVE_CONCENTRATION_TOLERANCE
+    c = np.array([0.1462, 1.0, low])
+    result = SimpleNamespace(transient=False, solved=SimpleNamespace(concentration={"A": c}), solver_arguments={
+        "species": [SimpleNamespace(name="A")], "reactions": [], "surface_reactions": None, "inward_species_flux": None, "mass_transfer": None,
+        "prescribed_concentration": {"left": {"A": 0.1462}, "right": {"A": 1.0}}})
+    notes = resolution.range_notes(result, "physics.s")
+    assert [n.code for n in notes] == [resolution.RANGE] * told and all("below the lowest" in n.message for n in notes)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        core._warn_negative(SimpleNamespace(S=1, N=3, names=("A",), reactions=[]), [c], NEGATIVE_CONCENTRATION_TOLERANCE, 2)
+    assert bool(caught) == (low == -0.0011)
+
+
 def test_rounding_of_a_uniform_concentration_is_not():
     """The first sample's fault: 1 + 2e-16 over a span of 2e-16 was reported."""
     given = {"A": "1.1 mol/m^3"}
