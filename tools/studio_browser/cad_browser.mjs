@@ -2170,7 +2170,7 @@ try {
         ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
       && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
       && nist.warnings.length === 0
-      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 같은 곡면 위의 면 47개'
+      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 한 곡면을 나눈 면 47개'
       && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
       && repaired?.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && repaired.rows[0].status === 'uncertain'
       && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair', 'measure_unreliable:check']) && repaired.kernelText === false && repaired.readerText === 1
@@ -2883,7 +2883,8 @@ try {
       && /^모델을 다시 만드는 중… /.test(ko.replayBar ?? '')
       && en.before?.tree?.length === 1 && JSON.stringify(en.after?.tree) === JSON.stringify(en.before.tree) && en.after.undo === en.before.undo
       && JSON.stringify(ko.after?.tree) === JSON.stringify(ko.before?.tree) && ko.after.undo === ko.before.undo
-      && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 60)),
+      // the replay names the edit it did not do, then the stop (the walk of batch 13)
+      && en.after.said.some(t => t.startsWith('Not done: Import a solid from box_mm.step. ') && stopped(t.slice('Not done: Import a solid from box_mm.step. '.length), 'The model is unchanged\\.', 60)),
       result);
   }
 
@@ -2974,15 +2975,18 @@ try {
         message: document.getElementById('file-status').textContent,
         faces: [...document.querySelectorAll('#cad-results table')][0] ? [...[...document.querySelectorAll('#cad-results table')][0].rows].slice(1).map(tr => [tr.dataset.face, tr.cells[0].textContent, tr.cells[0].querySelector('[title]')?.title ?? null]) : [],
         error: document.getElementById('cad-heat')?.innerText.match(/Invalid heat result\.|열해석 결과를 확인할 수 없습니다\./)?.[0] ?? null}));
-      // the temperature field: all bodies (the air box's outside), then the plate alone, its own colour scale
+      // the temperature field: the plate alone at first (the air box starts hidden once a run, with a line saying so; the
+      // walk of batch 13), its own colour scale; then all bodies (the air box's outside); then none
       await tab.evaluate(() => [...document.querySelectorAll('article[data-cad-heat-result] button')].find(b => /Show temperature field|온도장 보기/.test(b.textContent))?.click());
       await tab.waitForSelector('#cad-temperature-legend', {timeout: 30000}).catch(() => {});
       const field = () => tab.evaluate(() => ({legend: document.getElementById('cad-temperature-legend')?.textContent ?? null,
-        bodies: [...document.querySelectorAll('#cad-temperature-bodies input')].map(i => [i.dataset.body, i.checked]), canvas: !!document.getElementById('cad-temperature-canvas')?.isConnected}));
-      r.fieldAll = await field();
-      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
+        bodies: [...document.querySelectorAll('#cad-temperature-bodies input')].map(i => [i.dataset.body, i.checked]), canvas: !!document.getElementById('cad-temperature-canvas')?.isConnected,
+        airHidden: document.getElementById('cad-temperature-air-hidden')?.textContent ?? null}));
       r.fieldPlate = await field();
       await tab.screenshot({path: join(out, `cp-path-${lang}.png`)});
+      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
+      r.fieldAll = await field();
+      await tab.click(`#cad-temperature-bodies input[data-body="${enclosureBody}"]`).catch(() => {}); await tab.waitForTimeout(1200);
       await tab.click('#cad-temperature-bodies input[data-body="body3"]').catch(() => {}); await tab.waitForTimeout(600);
       r.fieldNone = await field();
       await tab.close();
@@ -3007,6 +3011,8 @@ try {
       && /^정상 열해석 결과 1을\(를\) 마쳤습니다\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
       && /^Blue 300 K — Red \d{3}\.\d{1,3} K · colour scale over the whole run$/.test(en.fieldAll?.legend ?? '') && en.fieldAll.canvas && JSON.stringify(en.fieldAll.bodies) === JSON.stringify([['body3', true], ['body6', true]])
       && /^Blue 6\d\d\.\d{1,3} K — Red 6\d\d\.\d{1,3} K · colour scale over the surface of the bodies shown \(body3\); the whole run: 300–6\d\d\.\d{1,3} K$/.test(en.fieldPlate?.legend ?? '') && en.fieldPlate.canvas
+      && JSON.stringify(en.fieldPlate.bodies) === JSON.stringify([['body3', true], ['body6', false]]) && /^body6, the enclosure around the parts, is hidden so that the parts show; tick it above to see it\.$/.test(en.fieldPlate.airHidden ?? '')
+      && en.fieldAll.airHidden === null
       && en.fieldNone?.legend === 'Choose at least one body to show.' && en.fieldNone.canvas === false
       && /색 범위: 보이는 바디\(body3\)의 표면/.test(ko.fieldPlate?.legend ?? '')
       && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
