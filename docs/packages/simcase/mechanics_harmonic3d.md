@@ -58,6 +58,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.frequency` | required: one frequency or a tagged array of 1 to 100, each ≥ 0 Hz and given once |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
+| `physics.<name>.accept` | `{"W-ROUNDING-UNCERTAIN": "reason"}`: acknowledges [the warning beside a resonance](#supports-and-run) |
 | `mesh.element_size` | required |
 
 A document with no load is refused before the solve: "a harmonic response needs a load: give a traction,
@@ -84,7 +85,11 @@ or its read-back; `simcase.harmonic3d_supports` and `simcase.check_harmonic3d` m
 At a natural frequency without damping the system is singular. The engine refuses a singular or
 numerically singular factorization, and `run` reports it at `physics.<name>.frequency` (`E-DOMAIN`) with
 the engine's sentence and "a natural frequency without damping; move the frequency or give damping". Close
-to a natural frequency with little damping the response is large but finite; nothing refuses it.
+to a natural frequency with little damping the response is large but finite. The engine
+[corrects it](../galerkin/structural_harmonic3d.md#beside-a-resonance) for the rounding that moves the resonance. When rounding can
+still have moved the result by more than 1e-6 of itself the run warns with `W-ROUNDING-UNCERTAIN` (refused by `--strict`; accept it
+with `physics.<name>.accept`), and above 1e-4 of the displacement it is refused at `physics.<name>.frequency`: move the frequency
+or give damping.
 
 ## Results
 

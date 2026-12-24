@@ -218,3 +218,12 @@ def test_a_solution_with_a_small_correction_is_returned_as_solved(monkeypatch):
     plain = solve_structural_harmonic_3d(bar.mesh, frequency=frequency, **bar.inputs)
     for name in ("displacement", "stress", "reaction_force", "relative_residual"):
         assert np.array_equal(getattr(result, name), getattr(plain, name))
+
+
+def test_the_ratio_of_complex_corrections_is_real():
+    import warnings
+    first = np.array([1.0 + 1.0j, 2.0 - 1.0j])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _elasticity3d._following(first, 0.75 * first) == pytest.approx(3.0)
+        assert _elasticity3d._following(first, 0.75j * first) == 1.0

@@ -60,7 +60,7 @@ up to a factor of 10; at a length/thickness of 100 and 1e−5 the error was 1e�
 
 Every frequency is therefore judged by the correction that the element stresses still ask for. At most 1e−8 of the largest
 displacement and 1e−6 of the strain, the solution is returned as solved, bit for bit. Above that it is corrected with the same
-factor until it settles, `rounding_correction` says what is left, and the frequency is refused above the limits of
+factor (a few steps of GMRES) until it settles, `rounding_correction` says what is left, and the frequency is refused above the limits of
 [slender bodies](#slender-bodies). The estimate includes what the rounding of the element stresses themselves can move: eps
 times about the slenderness, amplified by the resonance.
 
@@ -70,13 +70,24 @@ of the mesh, on the same three kernels and against the same reference:
 
 | Check | Criterion | Measured |
 |---|---|---|
-| Error of an accepted answer | ≤ 1e−7 of the displacement | **registered, not met** by 55 of 5813 answers, all with damping, from 300 thicknesses on, 53 of them within 1e−6 of the resonance: up to 1.2e−4, each reported in `rounding_correction` to within a factor of 8.7. Undamped: at most 3.5e−8. Without a reported correction: at most 1.1e−8 |
+| Error of an accepted answer | ≤ 1e−7 of the displacement | **registered, not met** by 71 of 6090 answers, all with a damping ratio of 1e−8 or 1e−6, from 300 thicknesses on and within 1e−6 of the resonance: up to 1.2e−6, each reported in `rounding_correction` to within a factor of 8.9. Undamped: at most 5.8e−8. Without a reported correction: at most 1.1e−8 |
 | Refusals up to 1000 thicknesses, 1e−5 or more from the resonance | none | **registered, not met**: 60 undamped solves, from 300 thicknesses on, refused as "numerically singular", as before |
 | Solutions without a correction | same bits | met; none of the 157 solves of the existing tests is corrected |
 | Time per frequency without a correction, 12,300 and 43,875 unknowns | at most 10 % more | 3.0 % and 1.1 %; at 1275 unknowns 12 to 21 % |
-| Estimate | no error above 1e−11 is more than 10 times it | **registered, not met**: 2 answers, errors of 2.5e−11 and 3.1e−11 with estimates of 2.4e−12 and 2.6e−12 |
-| Metres and millimetres | same decision | **registered, not met**: 204 of 3360 pairs differ; in 73 of them one is refused |
-| Three other orderings of the factorization | same error bound | met: 2.1e−8 |
+| Estimate | no error above 1e−11 is more than 10 times it | **registered, not met**: 2 answers, errors of 6.2e−9 and 8.6e−9 with estimates of 5.5e−10 and 7.7e−10 |
+| Metres and millimetres | same decision | **registered, not met**: in 131 of 3360 pairs one is corrected and the other is not; no pair has one refused |
+| Three other orderings of the factorization | same error bound | met: 1.7e−8 |
+
+Why the misses, and what to do about them:
+
+- **The errors above 1e−7** are the rounding of the element stresses themselves, multiplied by the resonance: at 1000
+  thicknesses and a distance of 1e−7 that is about 1e−6 of the answer. Only higher precision would lower it. `mechanics.harmonic3d`
+  warns (`W-ROUNDING-UNCERTAIN`) when the estimate is above 1e−6.
+- **The refusals** come from the check that the factorization is unique, which does not depend on the load. It counts the rounding
+  of the assembled matrices, although the correction could resolve many of these. Give the damping, or move the frequency.
+- **Whether a solution near the limit of 1e−8 is corrected** depends on the last digits of the coordinates, and so on the unit of
+  length: moving them by one unit in the last place, with the same unit of length, changes the decision as often. The answers
+  agree either way.
 
 A real part has damping, and its resonance is known far less closely than 1e−5. Give the damping, or compare two meshes and two
 nearby frequencies.

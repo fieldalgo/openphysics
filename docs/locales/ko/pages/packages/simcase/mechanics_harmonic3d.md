@@ -56,6 +56,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 이상이고 한 번씩 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
+| `physics.<name>.accept` | `{"W-ROUNDING-UNCERTAIN": "이유"}`: [공진 옆의 경고](#지지와-실행)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다: "a harmonic response needs a load: give a traction, a gauge_pressure or a
@@ -78,7 +79,9 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 
 감쇠 없이 고유진동수에서는 계가 특이합니다. 엔진은 특이하거나 수치적으로 특이한 분해를 거부하고, `run`은 엔진 문장과
 "a natural frequency without damping; move the frequency or give damping"를 붙여 `physics.<name>.frequency`
-(`E-DOMAIN`)에서 알립니다. 감쇠가 작고 고유진동수에 가까우면 응답이 크지만 유한하며, 거부하지 않습니다.
+(`E-DOMAIN`)에서 알립니다. 감쇠가 작고 고유진동수에 가까우면 응답이 크지만 유한합니다. 이때 엔진은 공진을 옮기는
+반올림을 [보정합니다](../galerkin/structural_harmonic3d.md#공진-옆). 반올림이 결과를 아직 1e-6보다 많이 움직였을 수 있으면 `W-ROUNDING-UNCERTAIN`으로 경고하고(`--strict`는 거부,
+`physics.<name>.accept`로 인정), 변위의 1e-4를 넘으면 `physics.<name>.frequency`에서 거부합니다. 주파수를 옮기거나 감쇠를 주십시오.
 
 ## 결과
 

@@ -31,7 +31,7 @@ import time
 
 import numpy as np
 
-from . import anisotropic3d, fatigue_life, thermal3d as t3, thermal3d_natural
+from . import anisotropic3d, fatigue_life, prestress_notes, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -43,6 +43,8 @@ FIELD_LAYOUT_P2 = "thermoelastic3d-p2-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
 #: ``physics.<name>.element_order``: 1 (linear tetrahedra, the default when absent) or 2 (ten-node tetrahedra)
 ELEMENT_ORDERS = (1, 2)
+#: a run warns when rounding can still have moved its result by more than this, relative
+ROUNDING_WARNED = 1e-6
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
 #: a roller face's triangle normals and node coordinates must agree within this fraction of the extent
 PLANE_TOLERANCE = 1e-9
@@ -650,6 +652,12 @@ def rounding_lines(summary) -> list:
     """The line of a printed report when ``rounding_summary`` holds no estimate; none when it holds one."""
     return [] if summary["checked"] else [
         "rounding: not checked; a body much longer than it is thick can be wrong without a sign of it"]
+
+
+def warn_rounding(doc, name, key, size, where, advice) -> None:
+    """``W-ROUNDING-UNCERTAIN`` at ``physics.<name>.<key>``, acknowledged by the entry's ``accept``."""
+    prestress_notes.warn(doc, name, key, "W-ROUNDING-UNCERTAIN", (
+        f"rounding can still have moved the result by {size:.1e} of itself {where}, more than {ROUNDING_WARNED:g}: {advice}"))
 
 
 def _left_over(sizes, *names) -> dict:
@@ -2550,6 +2558,7 @@ def _slots_harmonic():
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("mode_count", f"{HARMONIC} answers at the given frequencies; mode_count belongs to "
                    "mechanics.modes3d"),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("plane", f"{HARMONIC} solves the 3d body; plane is a 2D key")]
     out += [refused(key, f"{HARMONIC} takes it from materials.<m>") for key in HARMONIC_KEYS]
     out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
@@ -2705,6 +2714,8 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
         if "singular" in text:
             _refuse(f"{path}.frequency: {text} (a natural frequency without damping; move the frequency or give "
                     "damping)", f"{path}.frequency", "E-DOMAIN")
+        if "rounding leaves" in text:
+            _refuse(f"{path}.frequency: {text}", f"{path}.frequency", "E-DOMAIN")
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
             _refuse(nonfinite, path, "E-DOMAIN")
         raise DocumentError(f"{path}: the harmonic solve failed: {text}", path=path, code="E-CONTRACT") from exc
@@ -2714,6 +2725,12 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                  axes)
+    left = [(max(sizes), float(f)) for f, sizes in zip(response.frequency, response.rounding_correction) if sizes]
+    if left and max(left)[0] > ROUNDING_WARNED:
+        many = sum(size > ROUNDING_WARNED for size, _f in left)
+        warn_rounding(doc, name, "frequency", max(left)[0], f"at {max(left)[1]:.12g} Hz"
+                      + (f" (and by more than {ROUNDING_WARNED:g} at {many - 1} other frequencies)" if many > 1 else ""),
+                      "give the damping, or move the frequency away from the resonance")
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m" for f, a in
                                  zip(response.frequency, result.maximum_displacement_amplitude)]
     from .thermal import log_lines_03
@@ -2934,6 +2951,7 @@ def _slots_transient():
            refused("mode_count", f"{TRANSIENT} integrates in time; mode_count belongs to mechanics.modes3d"),
            refused("frequency", f"{TRANSIENT} integrates in time over study.time; frequency belongs to "
                    "mechanics.harmonic3d"),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("plane", f"{TRANSIENT} solves the 3d body; plane is a 2D key")]
     out += [refused(key, f"{TRANSIENT} takes it from materials.<m>") for key in TRANSIENT_KEYS]
     out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
@@ -3091,6 +3109,9 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                   axes)
+    if history.rounding_correction and max(history.rounding_correction) > ROUNDING_WARNED:
+        warn_rounding(doc, name, "supports", max(history.rounding_correction), "in the velocity or strain rate of a step",
+                      "use a frame, plate or shell document for the slender part")
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), history.stress)
     amplitude = result.maximum_displacement_magnitude
     printed = [doc.summary(), f"{len(history.time)} times, {history.time[0]:.12g} to {history.time[-1]:.12g} s; "

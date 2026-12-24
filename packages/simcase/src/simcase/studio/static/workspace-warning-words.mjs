@@ -68,6 +68,7 @@ export const KOREAN=Object.freeze({
  "W-RESOLUTION":"상장 메시에 길이 척도의 절반보다 긴 삼각형이 있거나(풀이 전), 하중 단계가 그만큼 긴 손상 삼각형을 남김. 그곳에서는 손상 띠가 해상되지 않음.",
  "W-REST-ABOVE-ONSET":"아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음.",
  "W-ROUNDING-RESOLUTION":"온도 차이가 절대 수준 온도의 반올림보다 작음: 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음(옆에서 데운 공기 정사각형에서 잼; 벽 열유속이나 체적 열원이 있으면 더 큼).",
+ "W-ROUNDING-UNCERTAIN":"반올림이 동적 응답을 자기 크기의 1e-6보다 많이 움직였을 수 있음. 감쇠가 작은 공진 가까이의 주파수이거나 아주 가늘고 긴 물체임.",
  "W-SHAPE-DROPPED":"가는 조각 형상을 메시 전에 버림.",
  "W-SOUND-SPEED":"sqrt(E/rho)가 고체의 범위를 벗어남.",
  "W-STEP-UNBOUNDED":"과도 study에 최대 시간 간격이 없어 저장 시각이 그대로 풀이의 시간 간격이 됨.",

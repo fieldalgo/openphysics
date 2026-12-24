@@ -11,6 +11,7 @@ from scipy.sparse.linalg import splu
 from . import _elasticity3d
 from ._dynamic_stiffness import inverse_one_norm as _inverse_one_norm
 from ._public import ResultSurface, refuse_text
+from ._resonant_correction import correction
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array
 
@@ -19,6 +20,9 @@ __all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
 #: a solution is returned as solved when the correction it still asks for is at most this, of the largest displacement
 #: and of the largest strain among similar elements
 _UNCORRECTED = np.array([1e-8, 1e-6])
+_CORRECTIONS = 8
+_ADVICE = ("The frequency is close to a resonance with little damping, or the body is too slender for double precision: move the "
+           "frequency, give the damping, or use a frame, plate or shell model")
 
 
 @dataclass(frozen=True, eq=False)
@@ -106,24 +110,28 @@ class _ElementForces:
 
         ``u`` itself and () when it is ``balanced`` and the first correction is small. The balance alone says little near
         an undamped resonance: there it hides an error larger by the frequency over its distance to the resonance."""
-        solved = u
-        u = u.copy()
+        def operator(values):
+            return solve((k_weight * self(values) + m_weight * (mass @ values))[self.free])
 
-        def correction():
-            step = solve((k_weight * self(u) + m_weight * (mass @ u) - force)[self.free])
-            return step, _elasticity3d.correction_sizes(
-                self.nodal(step), self.nodal(u), np.max(np.abs(u)), self.mesh.tets, self.similar,
-                _elasticity3d.vertex_slopes(self.elements[0]))
+        def missing(values):
+            return solve((k_weight * self(values) + m_weight * (mass @ values) - force)[self.free])
 
-        def apply(step):
-            np.subtract(u, step, out=u)
+        def sizes(step):
+            return _elasticity3d.correction_sizes(self.nodal(step), self.nodal(u), np.max(np.abs(u)), self.mesh.tets,
+                                                  self.similar, _elasticity3d.vertex_slopes(self.elements[0]))
 
-        step, sizes = correction()
-        if balanced and np.all(sizes <= _UNCORRECTED):
-            return solved, ()
-        sizes = _elasticity3d.refine(step, sizes, apply, correction)
-        sizes = sizes + self.rounding(u, solve(k_weight * self(u)[self.free]))
-        return u, _elasticity3d.accepted_rounding(sizes, f"structural harmonic response at {hz:g} Hz")
+        step = missing(u)
+        if balanced and np.all(sizes(step) <= _UNCORRECTED):
+            return u, ()
+        for _ in range(_CORRECTIONS):
+            step = correction(operator, step)
+            u = u - step
+            left = sizes(step)
+            if not np.any(left > _elasticity3d.ROUNDING_SETTLED):
+                break
+            step = missing(u)
+        left = left + self.rounding(u, solve(k_weight * self(u)[self.free]))
+        return u, _elasticity3d.accepted_rounding(left, f"structural harmonic response at {hz:g} Hz", advice=_ADVICE)
 
 
 def _relative_residual(elastic, inertial, force, free, hz):

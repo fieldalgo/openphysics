@@ -153,4 +153,14 @@ OpenBLAS's SkylakeX, Haswell and Prescott kernels, against the same steps with e
 The acceleration of corrected paths was within 1.4e-9 (not a registered criterion). That of a slender path that passes the
 checks is less exact than its displacement: up to 2.6e-5 off, with a displacement 1.1e-7 off.
 
+**A slender path that passes the checks is not corrected and can be less exact than that**, with an empty `rounding_correction`,
+above all when the body moves far. A bar released from a bent shape 0.1 x² m (1 m long) was off by, in displacement:
+
+| Length/thickness | 60 steps of T/20 | 600 steps of T/20 | 600 steps of T/200 |
+|---|---|---|---|
+| 300 | 1.7e-6 | 1.7e-5 | 6.5e-7 |
+| 1000 | 1.3e-5 | 7.8e-5 | 6.9e-5 |
+
+T is the first period. The error grows with the number of steps. Shorten the path, or use a frame document for such a body.
+
 The [3D section loads guide](solid_section3d.md) shows how to measure force and moment through a solid.

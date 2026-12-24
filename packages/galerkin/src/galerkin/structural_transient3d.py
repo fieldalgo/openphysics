@@ -243,7 +243,8 @@ class _Dynamics:
             np.subtract(solution, step, out=solution)
 
         sizes = _elasticity3d.refine(*correction(), apply, correction)
-        self.left = np.maximum(self.left, _elasticity3d.accepted_rounding(sizes, "structural time step"))
+        self.left = np.maximum(self.left, _elasticity3d.accepted_rounding(
+            sizes, "structural time step", ("velocity", "strain rate")))
         return solution
 
     def _weights(self, dt):

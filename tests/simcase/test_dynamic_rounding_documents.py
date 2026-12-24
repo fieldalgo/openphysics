@@ -4,7 +4,7 @@
 corrected a slender body."""
 import pytest
 
-from simcase import Document, run
+from simcase import Document, cli, mechanics3d, run
 
 
 def bar(kind, thickness, **physics):
@@ -47,3 +47,36 @@ def test_the_harmonic_summary_says_it_by_frequency(thickness, corrected):
         assert len(found["rounding_correction"]) == 2
         for left in filter(None, found["rounding_correction"]):
             assert set(left) == {"relative_displacement", "relative_strain"} and 0 < max(left.values()) <= 1e-6
+
+
+@pytest.mark.parametrize("kind, key", [("mechanics.harmonic3d", "frequency"), ("mechanics.transient3d", "supports")])
+def test_a_run_warns_when_much_can_be_left(kind, key, monkeypatch, tmp_path, capsys):
+    import json
+    monkeypatch.setattr(mechanics3d, "ROUNDING_WARNED", 1e-16)
+    data = bar(kind, 2, **({"frequency": {"unit": "Hz", "values": [0, 1]}} if key == "frequency" else {}))
+    if key == "supports":
+        data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0.03 * k for k in range(4)]}}
+
+    def warned(data):
+        doc = run(Document.from_dict(data), verbose=False).doc
+        return [d for d in doc.diagnostics if d.code == "W-ROUNDING-UNCERTAIN"]
+    found, = warned(data)
+    assert found.path == f"physics.bar.{key}" and "of itself" in found.message
+    path = tmp_path / "bar.json"
+    path.write_text(json.dumps(data))
+    assert cli.main(["run", str(path), "--strict", "--out", str(tmp_path / "out")]) == 3
+    assert "W-ROUNDING-UNCERTAIN" in capsys.readouterr().err
+    data["physics"]["bar"]["accept"] = {"W-ROUNDING-UNCERTAIN": "checked against a beam"}
+    assert warned(data)[0].acknowledged is not None
+    monkeypatch.undo()
+    assert not warned(data)
+
+
+def test_a_refusal_beside_a_resonance_says_what_to_do(monkeypatch):
+    import numpy as np
+    from galerkin import _elasticity3d
+    from simcase.diagnostics import DocumentError
+    monkeypatch.setattr(_elasticity3d, "ROUNDING_REFUSED", np.zeros(2))
+    with pytest.raises(DocumentError, match="close to a resonance.*move the frequency, give the damping") as refused:
+        summary(bar("mechanics.harmonic3d", 2, frequency={"unit": "Hz", "values": [1]}))
+    assert refused.value.code == "E-DOMAIN" and refused.value.path == "physics.bar.frequency"

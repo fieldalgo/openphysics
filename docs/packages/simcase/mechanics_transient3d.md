@@ -56,6 +56,7 @@ result.external_work                    # (81,) J; also kinetic_energy, strain_e
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
 | `study` | required: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 2 to 2001 strictly increasing times |
+| `physics.<name>.accept` | `{"W-ROUNDING-UNCERTAIN": "reason"}`: acknowledges the warning that rounding can still have moved the velocity or the strain rate by more than 1e-6 of itself |
 | `mesh.element_size` | required |
 
 A document with no load is refused before the solve (`E-KEY-MISSING` at `physics.<name>`: "a transient

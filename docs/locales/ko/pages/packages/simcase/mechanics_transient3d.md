@@ -52,6 +52,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
 | `study` | 필수: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 엄격히 증가하는 시각 2–2001개 |
+| `physics.<name>.accept` | `{"W-ROUNDING-UNCERTAIN": "이유"}`: 반올림이 속도나 변형률 속도를 아직 1e-6보다 많이 움직였을 수 있다는 경고를 인정함 |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다(`physics.<name>`의 `E-KEY-MISSING`: "a transient response needs a load: …
