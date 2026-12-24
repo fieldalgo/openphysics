@@ -754,3 +754,10 @@ def test_a_document_changed_after_it_was_read_keeps_the_readers_warnings_open():
     doc.validate()
     assert [d.acknowledged for d in doc.diagnostics if d.code == "W-MAGNITUDE"] == [None]
     assert len(_unheard(d.as_dict() for d in doc.diagnostics)) == 1
+
+
+def test_an_accept_on_a_component_for_a_warning_about_the_mesh_size_is_reported():
+    tree = _narrow_duct({"W-PRESCRIBED-FLOW": "known"})
+    tree["geometry"]["components"]["duct"]["accept"] = {"W-CELLS-ACROSS": "a coarse first look"}
+    notes = _unheard(d.as_dict() for d in simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics)
+    assert list(notes) == ["geometry.components.duct.accept.W-CELLS-ACROSS"] and "physics.flow.accept" in notes[list(notes)[0]]
