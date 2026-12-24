@@ -45,9 +45,7 @@ with named selections). Region and boundary names are those of the steady heat k
 A side of a geometry feature is named differently in the two: a 3D document writes a box's face directly
 (`"water.x0"`), while a 2D document names a rect's side through a selection,
 `"selections": {"w_in": {"boundary": "water.left"}}`, and then writes `"w_in"`; a bare `"water.left"` in a 2D
-`physics` key is refused with that form in the message. Give an inlet's velocity and its temperature under the same
-name: the inlet check compares names, so a velocity on `left` and a temperature on a selection of the same edges is
-refused.
+`physics` key is refused with that form in the message.
 
 `materials.<m>` gives `thermal_conductivity` for every region. A material that also gives `dynamic_viscosity` is a
 fluid: it needs `volumetric_heat_capacity` (ρc_p, J/(m³ K)) and, for Navier–Stokes, `mass_density`. Every property
