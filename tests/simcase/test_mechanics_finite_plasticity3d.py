@@ -550,6 +550,7 @@ def test_w1_it_does_not_fire_below_ten_yield_strains_nor_at_order_2(example_p2):
 def test_w1_accept_silences_it_and_strict_exits_3_without(tmp_path):
     plain = _cavity_at_order_1("0.5 mm")
     accepted = _cavity_at_order_1("0.5 mm", accept={"W-P1-LOCKING": "only the force is wanted"})
+    accepted["geometry"]["components"]["block"]["accept"] = {"W-CURVED-VOLUME": "flat faces at order 1"}      # 12.7 % of the hole
     result = run(Document.from_dict(accepted), verbose=False)
     (found,) = _locking(result)
     assert found.acknowledged == "only the force is wanted"
