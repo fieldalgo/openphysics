@@ -324,8 +324,8 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
 /** Version 16 section 22.4: the advice that ends the note of a largest stress in a nearly flat element; the one place it
  * is set. Half the size can keep the same flat element where the curve tolerance sets the triangles there, so the
  * tolerance follows. */
-export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'Solve again with a smaller mesh size to check; if this note stays, make the curve tolerance smaller too.',
- ko:'메시 크기를 줄여 다시 풀어 확인하세요. 이 안내가 그대로면 곡선 허용 오차도 줄이세요.'});
+export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'Halve the mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on this value.',
+ ko:'메시 크기를 반으로 줄여 다시 푸세요. 이 안내가 남으면 곡선 허용 오차도 줄이고, 그래도 남으면 이 값에 기대지 마세요.'});
 
 /**
  * Version 16 section 22: the bodies whose largest von Mises stress sits in a nearly flat element (the record's
@@ -343,7 +343,7 @@ export function flatMaximaText(record){
   const peak=stressText(v.bodies[b].max_von_mises_pa),w=noted[b]?.max_von_mises_without_flat_pa;
   const without=Number.isFinite(w)?[` Without nearly flat elements its largest value is ${stressText(w)}.`,` 납작한 요소를 빼면 ${stressText(w)}입니다.`]
    :[` All its elements are nearly flat, so there is no value without them.`,` 모든 요소가 거의 납작해 그것을 뺀 값이 없습니다.`];
-  en.push(`The largest von Mises stress of ${b}, ${peak}, sits in a nearly flat element, so it is hard to trust; stresses in such elements, principal stresses included, cannot be trusted.${without[0]}`);
+  en.push(`The largest von Mises stress of ${b}, ${peak}, is in a nearly flat element and may not be reliable; other stresses in such elements, principal stresses included, may not be either.${without[0]}`);
   ko.push(`${b}의 최댓값 ${peak}이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다).${without[1]}`);
  }
  return {bodies:Object.fromEntries(names.map(b=>[b,{without:noted[b]?.max_von_mises_without_flat_pa??null}])),

@@ -2499,9 +2499,13 @@ cell for a point without them.
 ### 22.4 What Studio shows
 
 Beside the Bodies table of a structural result, a note names each noted body: its largest von Mises stress sits in a nearly
-flat element, so it is hard to trust, and stresses in such elements, principal stresses included, cannot be trusted. It
-gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "Solve again
-with a smaller mesh size to check; if this note stays, make the curve tolerance smaller too." Half the size can keep the
+flat element and may not be reliable, and other stresses in such elements, principal stresses included, may not be either.
+It gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "Halve the
+mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on
+this value." The size comes first: in a survey of noted parts lowering only the curve tolerance once made the largest
+stress far worse, the size alone cleared most notes and both together the rest. Neither the largest value nor the value
+without nearly flat elements is called right. A true largest stress could fall in a nearly flat element; that was not
+seen in six cases. Half the size can keep the
 same flat element where the curve tolerance sets the triangles there: on CTC-03 under a pressure it held the largest value
 at h and at h/2, and a curve tolerance of 0.04 mm removed it. The table keeps the largest value and adds the other in
 brackets. Where the noted body holds the table's largest value, the colour map's sentence says first that this value sits
