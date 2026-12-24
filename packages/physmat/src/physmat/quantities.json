@@ -962,6 +962,17 @@
    "places": ["result"],
    "description": {"en": "Area-weighted RMS of the rate of change of the density at the start of a time step (output).", "ko": "시간 걸음 시작에서 밀도 변화율의 면적 가중 RMS(출력)."}
   },
+  "boundary_impulse": {
+   "dimension": {"M": 1, "L": 1, "T": -1},
+   "unit": "N s",
+   "menu": ["N s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Momentum a gas passed out through a boundary over a run, over the full revolution of an axisymmetric body (output).", "ko": "실행 동안 기체가 경계로 내보낸 운동량, 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
   "boundary_impulse_per_depth": {
    "dimension": {"M": 1, "T": -1},
    "unit": "N s/m",
