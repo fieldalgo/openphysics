@@ -267,6 +267,38 @@ def test_w1_enough_mass_is_not_reported():
     assert result.cumulative_effective_mass_ratio[-1] >= 0.9 and not warnings(result)
 
 
+# ----------------------------------------------------------------------------- rigid_response
+
+def test_a_rigid_response_reaches_the_engine_and_is_saved_with_its_shares(shipped, tmp_path):
+    """Every mode of this example is above the frequency where the spectrum comes down: its base shear is the moving mass times
+    the zero-period acceleration, half as large again as without the key."""
+    data = example()
+    data["physics"]["quake"]["rigid_response"] = "lindley_yow"
+    result = solved(data)
+    spectrum = engine.DesignSpectrum(modal_damping_ratio=0.05, period=[0.0001, 0.03, 0.1, 0.5, 4.0],
+                                     spectral_acceleration=[3.0, 3.0, 7.5, 7.5, 0.9])
+    assert_same(result.arrays(), engine.solve_response_spectrum_3d(
+        result.mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7800.0, prescribed_displacement=clamp(result.mesh),
+        excitation_direction=[0.0, 1.0, 0.0], spectrum=spectrum, mode_count=8, combination="cqc", zero_period_acceleration=3.0,
+        rigid_response="lindley_yow"))
+    assert result.base_shear[1] == pytest.approx(3 * result.response.all_mode_effective_mass, rel=0.05)
+    assert result.base_shear[1] > 1.4 * shipped.base_shear[1]
+    result.save(tmp_path / "out")
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["rigid_response"] == "lindley_yow" and "rigid_response" not in shipped.summary()
+    assert [m["rigid_response_coefficient"]["value"] for m in summary["modes"]] == pytest.approx([1.0] * 8)
+    assert "rigid_response_coefficient" in summary["field_units"] and "rigid_response_coefficient" not in shipped.arrays()
+
+
+def test_a_random_vibration_has_no_rigid_response():
+    data = json.loads((SHIPPED.parent / "random_vibration_cantilever.json").read_text(encoding="utf-8"))
+    data["physics"]["shaker"]["rigid_response"] = "lindley_yow"
+    with pytest.raises(DocumentError) as err:
+        solved(data)
+    assert err.value.path == "physics.shaker.rigid_response"
+    assert "a design spectrum belongs to mechanics.response_spectrum3d" in str(err.value)
+
+
 # ----------------------------------------------------------------------------- refusals
 
 @pytest.fixture
@@ -289,6 +321,11 @@ REFUSED = {
     "no combination": ({"combination": None}, "E-KEY-MISSING", "physics.quake.combination", ""),
     "another combination": ({"combination": "abs"}, "E-VALUE-FORM", "physics.quake.combination", "cqc"),
     "negative zpa": ({"zero_period_acceleration": "-1 m/s^2"}, "E-DOMAIN", "physics.quake.zero_period_acceleration", ""),
+    "rigid response without a zpa": ({"zero_period_acceleration": None, "rigid_response": "lindley_yow"}, "E-KEY-MISSING",
+                                     "physics.quake.zero_period_acceleration", "it is not guessed"),
+    "rigid response with zpa 0": ({"zero_period_acceleration": "0 m/s^2", "rigid_response": "lindley_yow"}, "E-DOMAIN",
+                                  "physics.quake.zero_period_acceleration", "it is not guessed"),
+    "another rigid response": ({"rigid_response": "gupta"}, "E-VALUE-FORM", "physics.quake.rigid_response", "lindley_yow"),
     "no supports": ({"supports": {}}, "E-KEY-MISSING", "physics.quake.supports", "at least one support"),
     "a loose support": ({"supports": {"x0": "roller"}}, "E-CONTRACT", "physics.quake.supports", ""),
     "an unknown boundary": ({"supports": {"nowhere": "fixed"}}, "E-SELECTION-UNKNOWN", "physics.quake.supports.nowhere",
