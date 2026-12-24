@@ -515,6 +515,12 @@ def _hybrid_to_impedance(H, n):
     Hss, Hsc, Hcs, Hcc = H[:n, :n], H[:n, n:], H[n:, :n], H[n:, n:]
     Z = np.zeros((p, p), dtype=complex)
     if n:
+        size = np.sqrt(np.abs(np.diag(Hss)))                     # conductors of any size weigh the same
+        if n > 1 and np.all(size > 0):
+            values = np.linalg.svd(Hss / np.outer(size, size), compute_uv=False)
+            if values[-1] <= 1e-10 * values[0]:
+                raise ValueError("the conductors are not independent: the current of one follows from the others' (such as "
+                                 "one conductor given twice), so no impedance exists")
         inv = np.linalg.inv(Hss)
         Z[:n, :n] = inv
         Z[:n, n:] = -inv @ Hsc
