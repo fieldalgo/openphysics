@@ -69,8 +69,12 @@ Four warnings flag likely mistakes:
   data's range by the most it can heat or cool any point: the integral over the run of its largest `Q / rho_c` above
   the range and of its largest `-Q / rho_c` below it (the bound of the maximum principle with a source; with a
   callable, of the values at the stage times). 1 W/m³ for 20 s explains 4.8e-6 K, so the coarse P2 front's 1.1 K
-  overshoot still warns beside it. An inward flux that is nonzero somewhere or given as a function has no such local
-  bound: with one the warning is off and the excursion is only reported. It means an overshoot of a coarse mesh, of
+  overshoot still warns beside it. A flux has no such local bound, so it excuses
+  a side: one that heats (inward somewhere, or given as a function) the side above the data, one that cools (outward
+  somewhere, or a function) the side below; both excuse both. The other side is still judged:
+  `excursion_above_data` and `excursion_below_data` give the two sides, and the warning names the side it judges.
+  Before 2026-12-24 any nonzero flux turned the warning off. An inward flux, however small, leaves an overshoot above
+  the data silent. Convection only widens the range through its ambient temperature. The warning means an overshoot of a coarse mesh, of
   P2 at a sharp front, or of fixed steps too long for a sudden start.
 - `AdvectedRegionsWarning`: one velocity, not given per region, moves every region with `rho_c > 0`, and there is more than one. A constant or a callable moves every region it is not zero in, a solid included. The engine cannot tell which region is meant to rest. Give `{region name: velocity}` for the fluid (the others rest), or a velocity that is zero in the solid. When a region with `rho_c > 0` rests, the engine does not warn: two fluid gaps beside a wall at rest are a confined flow. A flow result solved on a sub-mesh is zero outside it, so it does not warn either. Two fluid regions that are the whole body still warn; the region form silences it. A velocity that varies in time is judged at the stage times of every accepted step and warns once, so one ramped from rest warns too.
 - `LoadResolutionWarning`: a load given as a function of time changes within a step faster than the step's stage times see it, and the step was kept: a fixed step, an adaptive step cut down to the step floor, or a datum that halving does not resolve (noise, or switching more than about 256 times in a step). It names the datum, the count of such steps and the first time; see [Time-dependent data](#time-dependent-data). `from galerkin.transient_conjugate_heat import LoadResolutionWarning` is the class the 2D species engine gives too.

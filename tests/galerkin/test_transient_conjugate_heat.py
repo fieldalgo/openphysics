@@ -981,6 +981,40 @@ def test_a_source_explains_only_the_rise_it_can_give():
     assert 300.0 < np.max(heated.temperature) <= 300.0 + 1e5 * 1000.0 / 4.18e6
 
 
+def _front(**loads):
+    """The coarse P2 front of A2 (310 K into 300 K without SUPG): it leaves the data's range by 0.58 K above and 1.12 K
+    below. ``(result, the ExcursionWarning messages)``."""
+    mesh = rectangle_mesh(0.05, 0.005, 10, 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_transient_conjugate_heat(mesh, time_stepping="fixed", thermal_conductivity=0.6,
+                                           volumetric_heat_capacity=4.18e6, prescribed_velocity=(1e-3, 0.0),
+                                           prescribed_temperature={"left": 310.0}, time=np.linspace(0.0, 20.0, 11),
+                                           initial_temperature=300.0, element_order=2, stabilization="none", **loads)
+    return r, [str(w.message) for w in caught if issubclass(w.category, ExcursionWarning)]
+
+
+@pytest.mark.parametrize("loads, side", [({"inward_heat_flux": {"top": 1.0}}, "below"),
+                                         ({"inward_heat_flux": {"top": -1.0}}, "above"),
+                                         ({"inward_heat_flux": {"top": 1.0, "bottom": -1.0}}, None),
+                                         ({"heat_source_density": 1e6}, "below"),
+                                         ({"heat_source_density": -1e6}, "not below")])
+def test_an_excursion_is_judged_on_the_side_nothing_explains(loads, side):
+    """Registered TC6 (G6.2, own; the reviewer's change for a source): any flux turned the excursion warning off. A
+    flux that heats now excuses the side above the data, one that cools the side below, and both excuse both; a source
+    widens the side above by the most it can heat (1e6 W/m^3 for 20 s: 4.8 K), a sink the side below (which also cools
+    the front's overshoot above 310 K away). With a flux the two sides are in the result as they were without it."""
+    plain, _ = _front()
+    r, messages = _front(**loads)
+    assert plain.excursion_above_data > 0.5 and plain.excursion_below_data > 1.0
+    if "inward_heat_flux" in loads:
+        assert abs(r.excursion_above_data - plain.excursion_above_data) <= 1e-2 * plain.excursion_above_data
+        assert abs(r.excursion_below_data - plain.excursion_below_data) <= 1e-2 * plain.excursion_below_data
+    import re
+    sides = [re.search(r" K (above|below) it ", m).group(1) for m in messages]
+    assert "below" not in sides if side == "not below" else sides == ([] if side is None else [side])
+
+
 def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
     """Review 5: the data's range was sampled at the output times only; a wall oscillating between them (here
     zero at every output) was taken for an overshoot. The range now spans every stage time."""

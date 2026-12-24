@@ -130,7 +130,9 @@ class TransientConjugateHeatResult(ResultSurface):
     the exterior, step-averaged) and its stored heat at absolute temperature over the step (sum of the mass times |T|
     / h): the scale of the rounding of the step's net balance terms. temperature_excursion (K): the
     largest amount by which T at the output times leaves [T_min, T_max] of the initial field, the prescribed
-    temperatures and the ambients over the run. initial_prescribed_mismatch (K): the largest difference between the initial field given and
+    temperatures and the ambients over the run (widened by the most the source can heat or cool);
+    excursion_above_data and excursion_below_data (K) its two sides. ExcursionWarning judges the side above unless a flux
+    can heat (inward, or varying in time) and the side below unless a flux can cool. initial_prescribed_mismatch (K): the largest difference between the initial field given and
     the prescribed values at time[0] (the prescribed dofs take the latter; the free ones are kept as given). The run
     totals (J/m) are each rate summed with the step sizes: stored_heat_per_depth, generated_heat_per_depth,
     reaction_heat_per_depth, outward_prescribed_heat_per_depth, outward_convective_heat_per_depth,
@@ -159,6 +161,8 @@ class TransientConjugateHeatResult(ResultSurface):
     balance_gross_scale_per_depth: np.ndarray
     reaction_heat_rate_at_output: np.ndarray
     temperature_excursion: float
+    excursion_above_data: float
+    excursion_below_data: float
     initial_prescribed_mismatch: float
     stored_heat_per_depth: float
     generated_heat_per_depth: float
@@ -178,7 +182,7 @@ class TransientConjugateHeatResult(ResultSurface):
     coordinate_system = "cartesian"
     BASIS = "planar"
     UNITS = MappingProxyType({
-        "time": "s", "temperature": "K", "step_size": "s", "time_step_limit": "s", "temperature_excursion": "K",
+        "time": "s", "temperature": "K", "step_size": "s", "time_step_limit": "s", "temperature_excursion": "K", "excursion_above_data": "K", "excursion_below_data": "K",
         "initial_prescribed_mismatch": "K", "peclet_number": "1", **{name: "J/m" for name in _TOTALS},
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "reaction_heat_rate_per_depth",
@@ -322,8 +326,12 @@ class _System:
         self.edge_shape = (np.stack([1 - s, s], axis=1) if order == 1 else
                            np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1))
         self.fluxes = self._read_fluxes(flux)
-        self.flux_heats = any(timed or q_of(self.start) != 0.0
-                              for (_d, _s, q_of), timed in zip(self.fluxes, self.flux_of_time))
+        # an inward flux can heat, an outward one cool; one that varies in time either way. A flux that can heat lets
+        # the solution rise above the data by an amount no local bound gives, so that side is not judged; the other
+        # side still is (an explicit zero does not count)
+        given = [(timed, q_of(self.start)) for (_d, _s, q_of), timed in zip(self.fluxes, self.flux_of_time)]
+        self.flux_heats = any(timed or q > 0.0 for timed, q in given)
+        self.flux_cools = any(timed or q < 0.0 for timed, q in given)
         self._convection = self._read_convection(convection)
         self.wall_dofs = self._walls()
         self._prescribed = self._read_prescribed(prescribed)
@@ -1083,11 +1091,16 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     rows = np.array(rows).reshape(-1, 9)
     # the range the data and the source explain: the data's range widened by the most the source can heat or cool
     low, high = low - cooling, high + heating
-    excursion = max(0.0, hottest - high, low - coldest)
-    if high > low and excursion > EXCURSION_LIMIT * (high - low) and not system.flux_heats:
+    above, below = max(0.0, hottest - high), max(0.0, low - coldest)
+    excursion = max(above, below)
+    # each side is judged unless a flux can explain it: one that heats the hot side, one that cools the cold side
+    judged = [(amount, side) for amount, side, excused in ((above, "above", system.flux_heats),
+                                                           (below, "below", system.flux_cools)) if not excused]
+    amount, side = max(judged, default=(0.0, ""))
+    if high > low and amount > EXCURSION_LIMIT * (high - low):
         warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K (with the most the source can "
-                      f"heat or cool) by {excursion:.3g} K "
-                      f"({excursion / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "
+                      f"heat or cool) by {amount:.3g} K {side} it "
+                      f"({amount / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "
                       "at a sharp front, or of steps too long for a sudden start; refine the mesh, use element_order=1 "
                       "with SUPG, or take shorter steps", ExcursionWarning,
                       stacklevel=2)
@@ -1104,6 +1117,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         balance_closure_per_depth=ro(rows[:, 6]), exterior_enthalpy_outflow_rate_per_depth=ro(rows[:, 7]),
         balance_gross_scale_per_depth=ro(rows[:, 8]),
         reaction_heat_rate_at_output=ro(np.array(reactions)), temperature_excursion=max(excursion, 0.0),
+        excursion_above_data=above, excursion_below_data=below,
         initial_prescribed_mismatch=mismatch, **{name: float(np.dot(rows[:, i], sizes)) for i, name in enumerate(
             _TOTALS)},
         accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut, time_step_limit=ro(bounds),
