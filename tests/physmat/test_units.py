@@ -1260,9 +1260,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELL-MESH of the homogenization documents (a cell too coarse for its tensor): 280 and 184 until then.
     # W-THERMAL-RUNAWAY of the steady Joule documents (no steady state at the voltage or current): 281 and 185 until then.
     # W-RESONANCE-SKIPPED and I-RESONANCE-SKIPPED of mechanics.harmonic3d (a peak between the frequencies): 281, 185 and 38 until then.
-    assert len(codes) == 407
+    # W-ROUNDING-UNCERTAIN of mechanics.harmonic3d and mechanics.transient3d (rounding beside a resonance): 283 and 186 until then.
+    assert len(codes) == 408
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 283
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 284
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 57
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

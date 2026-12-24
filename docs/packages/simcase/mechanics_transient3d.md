@@ -54,7 +54,7 @@ result.external_work                    # (81,) J; also kinetic_energy, strain_e
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
-| `physics.<name>.accept` | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory); `W-FEW-TIME-STEPS`, of [too few time steps](#limitations), likewise |
+| `physics.<name>.accept` | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory); `W-FEW-TIME-STEPS`, of [too few time steps](#limitations), and `W-ROUNDING-UNCERTAIN`, that rounding can still have moved the velocity or the strain rate by more than 1e-6 of itself, likewise |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING`) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the loads, as in `mechanics.elasticity3d`, constant from the first study time on (a step load); at least one is required |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
@@ -113,7 +113,9 @@ The result format is `mechanics.transient3d-result-v1`, layout `transient3d-p1-n
 `external_work` (S,), and the held components. `summary.json` has the envelope, field maps, route, regions,
 materials, mesh and echoed supports of the 3D mechanics kinds, the loads as given (SI), both damping
 coefficients, `time_integration`, and per time: `maximum_displacement_magnitude` and
-`maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies.
+`maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies. When the engine
+[corrected](../galerkin/structural_transient3d.md#slender-bodies) the path of a slender body, `rounding_correction` says how
+much one step can have left in the velocity and the strain rate, relative.
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
 ### Response points
