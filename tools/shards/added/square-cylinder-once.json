@@ -1,0 +1,9 @@
+{
+ "slow_tests": {
+  "removed": {
+   "tests": {
+    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/published_square_cylinder_shedding.json]": "only validated there; tests/simcase/test_published_problems.py runs it"
+   }
+  }
+ }
+}
