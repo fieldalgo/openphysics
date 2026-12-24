@@ -30,7 +30,7 @@ import cmath
 import math
 import time as clock
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -119,11 +119,15 @@ def _slots(kind):
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in {**_REFUSED, **_other_keys(kind)}.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
-             "reads": {kind: ["electrical_conductivity", "relative_permittivity"]}},
+             "reads": {kind: ["electrical_conductivity", "relative_permittivity",
+                              *(() if in_time(kind) else ("relative_permeability",))]}},
             {"pattern": "materials.*.electrical_conductivity", "kind": "override", "default": "0 S/m",
              "default_reason": "a nonconducting material (electrical_conductivity 0 S/m)"},
             {"pattern": "materials.*.relative_permittivity", "kind": "override", "default": 1,
              "default_reason": "dimensionless default: vacuum (relative_permittivity 1)"}]
+    if not in_time(kind):
+        out.append({"pattern": "materials.*.relative_permeability", "kind": "override", "default": 1,
+                    "default_reason": "dimensionless default: vacuum (relative_permeability 1); read for W-QUASISTATIC alone"})
     shared = common.common_slots(kind, True)
     return tuple(out + (shared if not in_time(kind) else [s for s in shared if s["pattern"] != "study"]))
 
@@ -368,8 +372,15 @@ def _region_extents(x, cells, mesh, axisymmetric=False):
             for i, name in enumerate(mesh.region_names) if np.any(regions == i)}, float(whole)
 
 
-def missing_reactance(x, cells, held, axisymmetric):
-    """The function ``J (M, 2) -> int |H|^2 dV`` of the magnetic field that the solved currents make in the plane (per metre
+def _permeability(doc, region_materials) -> dict:
+    """``{region: relative permeability}`` for W-QUASISTATIC, which is all that reads it: the largest of several values, 1 for
+    a material model."""
+    return {r: 1.0 if isinstance(v, dict) else float(np.max(np.abs(np.real(np.asarray(v))))) for r, v in
+            common.region_table(doc, region_materials, "relative_permeability", 1.0).items()}
+
+
+def missing_reactance(x, cells, held, axisymmetric, permeability=1.0):
+    """The function ``J (M, 2) -> int mu_r |H|^2 dV`` of the magnetic field that the solved currents make in the plane (per metre
     of depth; in a revolution, of the whole of it).
 
     The total current density has no divergence, so its stream function is that field: ``J = curl H`` in a plane, and
@@ -395,7 +406,7 @@ def missing_reactance(x, cells, held, axisymmetric):
     outer = sides[times == 1]
     on_axis = np.flatnonzero(x[:, 0] == 0) if axisymmetric else np.zeros(0, dtype=int)
     insulated = np.unique(outer[~np.isin(outer, held).all(axis=1)])
-    part_of, weight = label[cells[:, 0]], area / radius
+    part_of, weight = label[cells[:, 0]], permeability * area / radius
     local = weight[:, None, None] * (np.ones((3, 3)) + np.eye(3)) / 12.0        # the P1 mass matrix of each triangle
 
     def energy(current_density):
@@ -423,7 +434,8 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent, in
     """``{region: reason}`` of the sizes at which what this model leaves out matters at ``frequency``; without
     ``inductance`` the second of the three below is left to the caller, who has a better estimate over the limit.
 
-    A conducting region (sigma above omega eps) with its shortest side w over its skin depth delta: its loss and current
+    ``tables`` may hold ``relative_permeability`` (default 1). The loss of a complex permittivity conducts too: sigma is
+    ``sigma + omega eps''``. A conducting region (sigma above omega eps) with its shortest side w over its skin depth delta: its loss and current
     distribution are wrong (at w = delta by 0.1 to 0.6 %, growing as the fourth power). One whose missing reactance,
     estimated as (w/2 delta)^2 (1/4 + ln(2 L/w)) times its resistance, is over ``IMPEDANCE_PART`` of the terminals'
     impedance: ``loss`` is the region's and ``apparent`` the terminals' |S|. Any other region with the model's longest side L
@@ -432,8 +444,9 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent, in
     out, omega = {}, 2.0 * math.pi * frequency
     for region, w in extents.items():
         eps, sigma = complex(tables["relative_permittivity"][region]), tables["electrical_conductivity"][region]
+        mu, sigma = tables.get("relative_permeability", {}).get(region, 1.0), sigma + omega * epsilon_0 * eps.imag
         if sigma > omega * epsilon_0 * eps.real:
-            depth = harmonic.skin_depth(frequency, sigma, 1.0)
+            depth = harmonic.skin_depth(frequency, sigma, mu)
             if w > depth:
                 out[region] = (f"its shortest side, {w:.4g} m, is {w / depth:.3g} skin depths ({depth:.4g} m): its loss and "
                                "current distribution are those without the skin effect")
@@ -444,7 +457,7 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent, in
                 out[region] = (f"the inductance of a current through it, which is left out, is about {100 * part:.2g} % of "
                                "the impedance between the conductors")
         else:
-            wavelength = c / (frequency * math.sqrt(eps.real))
+            wavelength = c / (frequency * math.sqrt(eps.real * mu))
             if longest > WAVELENGTH_PART * wavelength:
                 out[region] = (f"the model's longest side, {longest:.4g} m, is {longest / wavelength:.3g} wavelengths in it "
                                f"({wavelength:.4g} m): the field is no longer the same phase everywhere")
@@ -538,29 +551,45 @@ def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, touching, solve,
     result = result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [],
                           {n: complex(v[0]) for n, v in volts.items()}, np.array(frequencies), matrices,
                           names if matrices is not None else [])
+    result.relative_permeability = _permeability(doc, region_materials)
+    _flag_quasistatic(doc, result, f"{path}.frequency", lambda volts: solve(mesh, frequency=max(frequencies), **{
+        **kwargs, "conductors": {n: (ids, volts[n]) for n, (ids, _v) in kwargs["conductors"].items()}}))
+    return result
+
+
+def _flag_quasistatic(doc, result, path, solve_top):
+    """``W-QUASISTATIC`` for each region, and for the whole model, at the highest frequency at which it applies.
+
+    The written potentials may drive little or no current through what the admittance matrix describes, so a matrix is judged
+    by its own columns too: ``solve_top(volts)`` solves one, at the highest frequency, where the missing part is largest."""
+    mesh, tables = result.mesh, {**result.solver_arguments, "relative_permeability": result.relative_permeability}
     extents, longest = _region_extents(result.node_coordinates, result.cells, mesh, result.axisymmetric)
-    worst = {}
-    estimate = result.inductive_part()
-    for k, f in enumerate(frequencies):
-        apparent = abs(0.5 * sum(result.voltages[n] * np.conj(result.current[k, j])
-                                 for j, n in enumerate(result.conductors)))
-        found = quasistatic_findings(kwargs, extents, longest, f,
-                                     dict(zip(mesh.region_names, result.region_joule_power[k])), apparent,
-                                     inductance=False)
-        part = estimate(k) / apparent if apparent > 0 else 0.0
+    estimate, worst = result.inductive_part(), {}
+
+    def judge(r, k, driven=""):
+        f, apparent = float(r.frequency[k]), r.apparent_power(k)
+        part = estimate(r.solved[k], f) / apparent if apparent > 0 else 0.0
+        found = quasistatic_findings(tables, extents, longest, f, dict(zip(mesh.region_names, r.region_joule_power[k])),
+                                     apparent, inductance=part <= IMPEDANCE_PART)
         if part > IMPEDANCE_PART:
             found[None] = result.INDUCTANCE.format(100 * part)
-        else:
-            found = quasistatic_findings(kwargs, extents, longest, f,
-                                         dict(zip(mesh.region_names, result.region_joule_power[k])), apparent)
         for region, reason in found.items():
             if f >= worst.get(region, (0.0, ""))[0]:
-                worst[region] = (f, reason)
+                worst[region] = (f, reason + driven)
+    for k in range(len(result.frequency)):
+        judge(result, k)
+    top = float(np.max(result.frequency))
+    for one in result.matrix_conductors:
+        if worst.get(None, (0.0, ""))[0] == top:
+            break
+        volts = {n: complex(n == one) for n in result.conductors}
+        judge(replace(result, solved=[solve_top(volts)], voltages=volts, frequency=np.array([top])), 0,
+              f" (in the admittance matrix, with {one!r} alone at 1 V)")
     for region, (f, reason) in worst.items():
-        harmonic.warn(doc, "W-QUASISTATIC", f"{path}.frequency",
-                      f"{'the model' if region is None else f'region {region!r}'} at {f:.6g} Hz: {reason}. This model has no magnetic induction; use an eddy-current "
-                      "or a full-wave kind, or a lower frequency")
-    return result
+        where = "the model" if region is None else f"region {region!r}"
+        harmonic.warn(doc, "W-QUASISTATIC", path, (
+            f"{where} at {f:.6g} Hz: {reason}. This model has no magnetic induction; use an eddy-current or a full-wave kind, "
+            "or a lower frequency"))
 
 
 # ----------------------------------------------------------------------------- results
@@ -862,19 +891,26 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     #: (F, K, K) the admittance of ``matrix_conductors`` against the ground names, or None
     admittance: np.ndarray | None
     matrix_conductors: list
+    #: {region: value}, read for W-QUASISTATIC alone
+    relative_permeability: dict = field(default_factory=dict)
 
     kind = HARMONIC
     #: what W-QUASISTATIC says of ``inductive_part``, in per cent
     INDUCTANCE = ("the inductance of its currents, which is left out, makes a reactance of about {:.2g} % of the impedance "
                   "between the conductors")
 
+    def apparent_power(self, k) -> float:
+        """|S| of the terminals at frequency k, W (planar: W/m)."""
+        return abs(0.5 * sum(self.voltages[n] * np.conj(self.current[k, j]) for j, n in enumerate(self.conductors)))
+
     def inductive_part(self):
-        """``k -> `` the reactive power of the solved currents' magnetic field at frequency k, to compare with the
+        """``(solved, frequency) ->`` the reactive power of the magnetic field of a solution's currents, to compare with the
         terminals' |S| (``missing_reactance``)."""
         from scipy.constants import mu_0
         held = np.concatenate([ids for ids, _v in self.solver_arguments["conductors"].values()])
-        energy = missing_reactance(self.node_coordinates, self.cells, held, self.axisymmetric)
-        return lambda k: np.pi * self.frequency[k] * mu_0 * energy(np.asarray(self.solved[k].current_density))
+        mu = np.array([self.relative_permeability.get(r, 1.0) for r in self.mesh.region_names])[np.asarray(self.mesh.regions)]
+        energy = missing_reactance(self.node_coordinates, self.cells, held, self.axisymmetric, mu)
+        return lambda solved, frequency: np.pi * frequency * mu_0 * energy(np.asarray(solved.current_density))
 
     def _fields(self, name) -> np.ndarray:
         return np.stack([np.asarray(getattr(s, name)) for s in self.solved])

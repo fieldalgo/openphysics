@@ -493,8 +493,7 @@ def test_k10_the_inductance_of_a_current_path(part, warned):
 
 def inductive_part(r, k=0):
     """The estimated part of the terminals' impedance that the missing induction makes."""
-    apparent = abs(0.5 * sum(r.voltages[n] * np.conj(r.current[k, j]) for j, n in enumerate(r.conductors)))
-    return r.inductive_part()(k) / apparent
+    return r.inductive_part()(r.solved[k], float(r.frequency[k])) / r.apparent_power(k)
 
 
 def wet_layer(sigma, frequency=1e7):
@@ -576,6 +575,36 @@ def test_warnings_of_a_run_can_be_accepted(tmp_path):
     layer["physics"]["e"]["frequency"] = {"value": layer["physics"]["e"]["frequency"],
                                           "accept": {"W-QUASISTATIC": "a check of the static limit"}}
     assert end("layer_accepted", layer) == 0
+
+
+@pytest.mark.parametrize("volts", [("0 V", "1 V"), ("0 V", "0 V"), ("1 V", "1 V")])
+def test_a_matrix_is_judged_by_its_columns(volts):
+    """The matrix does not depend on the written potentials, so its warning does not either."""
+    doc = eqs(HARMONIC, (0, 200, 0, 4), dict(zip(("bottom", "top"), volts)), background="wet", size=2, frequency=[100, 4e4],
+              materials={"wet": {"electrical_conductivity": "2e4 S/m"}}, admittance_matrix={"ground": ["bottom"]})
+    r = solve(doc)
+    assert codes(r) == QUASISTATIC and "at 40000 Hz" in r.doc.diagnostics[-1].message
+    assert ("'top' alone at 1 V" in r.doc.diagnostics[-1].message) == (volts[0] == volts[1])
+    del doc["physics"]["e"]["admittance_matrix"]
+    assert codes(solve(doc)) == ([] if volts[0] == volts[1] else QUASISTATIC)
+
+
+def test_permeability_and_dielectric_loss_count():
+    layer = wet_layer(1.0, 100.0)
+    assert codes(solve(layer)) == []
+    layer["materials"]["wet"]["relative_permeability"] = 1000
+    magnetic = solve(layer)
+    assert codes(magnetic) == QUASISTATIC
+    assert inductive_part(magnetic) == pytest.approx(1000 * 2 * math.pi * 100.0 * mu_0 * 0.25 / 3, rel=1e-3)
+    # one rod, its loss written as a conductivity and as a complex permittivity: 1.3 skin depths wide
+    f, loss = 1e9, 200.0
+    rod = {"conductivity": {"electrical_conductivity": f"{2 * math.pi * f * epsilon_0 * loss!r} S/m"},
+           "permittivity": {"relative_permittivity": {"re": 1.0, "im": loss}}}
+    for record in rod.values():
+        r = solve(eqs(HARMONIC, (0, 8, 0, 8), {"bottom": "0 V", "top": "1 V"}, materials={"air": {}, "rod": record}, size=1,
+                      features=[circle("rod", 4, 4, 3, "rod")], frequency=[f]))
+        assert ["region 'rod'" in d.message and "skin depths" in d.message for d in r.doc.diagnostics
+                if d.code == "W-QUASISTATIC"].count(True) == 1
 
 
 @pytest.mark.parametrize("steps, warned", [(20, []), (19, [("W-WAVEFORM-SAMPLING", "study.time")])])

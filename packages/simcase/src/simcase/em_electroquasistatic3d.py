@@ -186,11 +186,11 @@ class HarmonicElectroquasistatic3DRunResult(_Solid, eqs.HarmonicElectroquasistat
         names = self.mesh.region_names
         sigma = np.array([self.solver_arguments["electrical_conductivity"][r] for r in names])
         eps = np.array([complex(self.solver_arguments["relative_permittivity"][r]) for r in names]) * epsilon_0
-        volumes = self._measure()
+        volumes, mu = self._measure(), np.array([self.relative_permeability.get(r, 1.0) for r in names]) * mu_0
 
-        def power(k):
-            omega = 2.0 * np.pi * self.frequency[k]
-            conducting = np.flatnonzero(sigma > omega * eps.real)
+        def power(solved, frequency):
+            omega = 2.0 * np.pi * frequency
+            conducting = np.flatnonzero(sigma + omega * eps.imag > omega * eps.real)
             if not len(conducting):
                 return 0.0
             member = csr_matrix((np.ones(sum(len(nodes[i]) for i in conducting)),
@@ -198,13 +198,13 @@ class HarmonicElectroquasistatic3DRunResult(_Solid, eqs.HarmonicElectroquasistat
                                   np.concatenate([nodes[i] for i in conducting]))), (len(conducting), len(x)))
             bodies, label = connected_components(member @ member.T, directed=False)
             kappa, total = np.abs(sigma - 1j * omega * eps), 0.0
-            square = np.abs(np.asarray(self.solved[k].electric_field)) ** 2 * volumes[:, None]
+            square = np.abs(np.asarray(solved.electric_field)) ** 2 * volumes[:, None]
             for body in range(bodies):
                 mine = conducting[label == body]
                 sides = np.ptp(x[np.unique(np.concatenate([nodes[i] for i in mine]))], axis=0)
                 across = np.array([max(np.delete(sides, d)) for d in range(3)])
                 for i in mine:
-                    total += omega * mu_0 * kappa[i] ** 2 / 6.0 * float(square[regions == i].sum(axis=0) @ across ** 2)
+                    total += omega * mu[i] * kappa[i] ** 2 / 6.0 * float(square[regions == i].sum(axis=0) @ across ** 2)
             return total
         return power
 

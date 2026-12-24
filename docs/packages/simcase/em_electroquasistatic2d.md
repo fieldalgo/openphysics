@@ -120,15 +120,18 @@ arrays and `time` or `frequency` are saved too.
 
 | `W-QUASISTATIC` when | Error of closed solutions at the threshold |
 |---|---|
-| in a region with σ > ωε, the shortest side is longer than the skin depth δ | resistance: 0.13 % for a round wire of diameter δ, 0.55 % for a strip of thickness δ |
+| in a region with σ > ωε (σ includes ωε″), the shortest side is longer than the skin depth δ | resistance: 0.13 % for a round wire of diameter δ, 0.55 % for a strip of thickness δ |
 | the reactance of the solved currents' magnetic field, ωμ0 ∫\|H\|², is over 5 % of the terminals' impedance | that part itself, to first order: a layer between electrodes, fed at one end, agrees with the line's \|γL\|²/3 |
 | in a region with σ > ωε, (w/2δ)²(¼ + ln(2L/w)) × its share of the terminals' power is over 5 % (w its shortest side, L the model's longest) | an estimate for a wire whose return is outside the model |
 | in any other region, the model's longest side is over 1/20 of the wavelength | input impedance of an open line of that length: 3.4 % |
 
 The current density of the solve has no divergence, so its stream function is the magnetic field H in the plane. It is zero
-on the axis of a revolution, else outside one of the insulated sides, the one of the smallest energy. These thresholds are
-conventions. **No warning is not a proof** that induction is negligible: the field of leads outside the model is not in it, and
-between electrodes that lie wholly inside the body it is underestimated (in a check by a quarter). A run in time
+on the axis of a revolution, else outside one of the insulated sides, the one of the smallest energy. With `admittance_matrix` each of its
+columns is judged too, at the highest frequency. A material's `relative_permeability` is read for this warning alone, and the
+field solved is the same without it. The shortest side is that of the bounding box, so a thin ring is warned about as if it were
+a disc. These thresholds are conventions. **No warning is not a proof** that induction is negligible: the field of leads outside the model is not in it, and
+between electrodes that lie wholly inside the body it is underestimated: in fourteen pairs of sheets it was 0.54 to 0.85 of
+the right value, and a missing 7 % went unreported. A run in time
 has no frequency and gives no such warning: compare its fastest change with the same lengths yourself.
 
 ## Validation (2026-12-24)
