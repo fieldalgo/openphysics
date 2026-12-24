@@ -92,7 +92,7 @@ def direct(name, data):
         if name == SPECTRUM:
             spec = entry["design_spectrum"]
             return mesh, galerkin.response_spectrum3d.solve_response_spectrum_3d(
-                quadratic, **common, combination="cqc", zero_period_acceleration=3.0,
+                quadratic, **common, combination="cqc", zero_period_acceleration=3.0, rigid_response="lindley_yow",
                 spectrum=galerkin.response_spectrum3d.DesignSpectrum(
                     modal_damping_ratio=0.05, period=spec["period"]["values"],
                     spectral_acceleration=spec["spectral_acceleration"]["values"]))
