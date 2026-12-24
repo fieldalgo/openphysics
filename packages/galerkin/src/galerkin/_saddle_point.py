@@ -6,13 +6,18 @@ A grows with the viscosity and B with the mesh size, so without scaling the fact
 when the viscosity over the size is large. The pressure and the continuity rows are multiplied by s, the mean
 pressure row and its multiplier by g, which keeps the system symmetric; both are powers of two, so units that differ
 by powers of two give the same bits. The mean-pressure condition of an enclosed flow is solved outside the factors
-(``_EnclosedFactor``), here and nowhere else.
+(``_EnclosedFactor``), here and nowhere else. Large systems are eliminated by nested dissection with diagonal pivots
+(``Elimination``), and with partial pivoting when that solution is not accurate.
 
 Package-private: the direct Stokes and Navier-Stokes solves and the two-phase flow share it.
 """
+import warnings
+
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
+
+from .core.dissection import OrderedFactor, nested_dissection
 
 # The largest entry of s B relative to the largest entry of A. It sets the pivots and with them the fill, not the
 # accuracy: measured on closed and open cavities to 96 x 96 and boxes to 8^3, the fill is least and flat from 2^-2 to
@@ -27,6 +32,12 @@ _TOLERANCE = 1e-10
 #: how many random roundings ``samples`` draws, and the seed of their signs: the same input gives the same answer
 _SAMPLES, _SEED = 3, 20261223
 _TINY = np.finfo(float).tiny
+#: In 2D the order takes about as long as two factors save at 9,000 unknowns, and one saves it at 12,000 (measured on
+#: regular and distorted meshes): a system is dissected from ALWAYS on, and from REPEATED on after a first solve.
+REPEATED, ALWAYS = 7_000, 12_000
+#: The estimated error of the velocity, relative to the largest speed, from which a solution with diagonal pivots is
+#: replaced by one with partial pivoting: in channels 1e7 times as long as their gap it is ten times further off.
+_DISSECTED_ERROR = 1e-10
 
 
 def unresolved(system, x, b, velocities, pressures):
@@ -98,13 +109,15 @@ class _EnclosedFactor:
     than that of K. With the velocity held on the whole boundary the constant pressure spans the null space of K and
     of K^T (the sum of the continuity rows is the net flux of a velocity that vanishes there), so the condition is
     solved exactly instead: the sum of the pressure rows gives the multiplier, K without its first pressure row and
-    column gives the fields with that pressure zero, and a constant shift gives the mean."""
+    column gives the fields with that pressure zero, and a constant shift gives the mean.
 
-    def __init__(self, system, first_pressure, mean, ordering=None):
+    factor: matrix -> an object with ``solve``, for that K."""
+
+    def __init__(self, system, first_pressure, mean, factor):
         n = system.shape[0] - 1
         self.first, self.mean, self.total = first_pressure, mean, float(np.sum(mean))
         self.kept = np.delete(np.arange(n), first_pressure)
-        self.lu = splu(system[:, self.kept][self.kept], permc_spec=ordering)
+        self.lu = factor(system[:, self.kept][self.kept])
 
     def solve(self, b):
         """For one right-hand side, or for the columns of several."""
@@ -127,15 +140,85 @@ class _EnclosedFactor:
         return x
 
 
+class Elimination:
+    """The factors of a flow's systems, which share a pattern, by nested dissection with diagonal pivots.
+
+    Within every part of the dissection the pressures are eliminated last, so a pressure's zero diagonal has been
+    filled by the velocities around it when its turn comes, and SuperLU needs no row exchanges, which would fill the
+    factor. The matrix need not be symmetric; its pattern is. Nothing bounds the pivots from below, so the caller checks
+    the solution, not the factor, and factors with partial pivoting when it is not good enough.
+
+    places: (N, 2 or 3) positions of the unknowns; nodes: (N,) equal integers for the unknowns of one node; pressure:
+    (N,) booleans. The order is made from the first matrix. pivot: how small a diagonal entry may be beside the largest
+    of its column before SuperLU exchanges rows. kept, tail: when the matrix has other unknowns too, the (N,) indices of
+    these in it and the indices of the others, which are eliminated last in the order given. least: the sizes from which
+    a second and a first system are dissected, None for those of a 2D flow."""
+
+    def __init__(self, places, nodes, pressure, *, pivot=0.0, kept=None, tail=(), least=None):
+        self.places = np.column_stack([places, np.zeros((len(places), 3 - places.shape[1]))])
+        self.pivot, self.kept, self.tail = pivot, kept, np.asarray(tail, dtype=int)
+        self.nodes, self.pressure, self.order, self.solves, self.failed = nodes, pressure, None, 0, False
+        self.least = (REPEATED, ALWAYS) if least is None else least
+
+    def order_from(self, matrix):
+        """Makes the order from the pattern of ``matrix``, or of one that couples the same unknowns symmetrically."""
+        if self.kept is None:
+            self.order = nested_dissection(matrix, self.places, self.nodes, last=self.pressure)
+        else:
+            order = nested_dissection(matrix[self.kept][:, self.kept], self.places, self.nodes, last=self.pressure)
+            self.order = np.concatenate([self.kept[order], self.tail])
+
+    def pays(self):
+        """Whether the next system is worth dissecting; called once for each. Not after one has failed: the caller sets
+        ``failed`` when a solution was not good enough."""
+        self.solves += 1
+        return not self.failed and len(self.nodes) >= self.least[self.solves == 1]
+
+    def factor(self, splu, matrix):
+        """The factor of the CSC ``matrix``; RuntimeError when it is singular. ``splu``: SciPy's, as the calling module
+        names it."""
+        if self.order is None:
+            self.order_from(matrix)
+        lu = splu(matrix[self.order][:, self.order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=self.pivot,
+                  options={"SymmetricMode": True})
+        return OrderedFactor(lu, self.order)
+
+    def pivoted(self):
+        """Says that a solve took partial pivoting instead, which is slower and needs more memory. Called once, after
+        ``failed`` was set and the solution with pivoting was accepted."""
+        warnings.warn("the fast factorization of the flow's linear system failed its residual check; partial pivoting "
+                      "gave the result and is used for the rest of this solve. It is as accurate, but takes several times "
+                      "longer and more memory on large meshes", RuntimeWarning, stacklevel=3)
+
+
+def balanced(matrix, x, b, sizes):
+    """Whether x solves ``matrix`` x = b to 1e-10 of the largest terms in each block of ``sizes`` consecutive rows."""
+    if not np.all(np.isfinite(x)):
+        return False
+    residual, terms = np.abs(matrix @ x - b), abs(matrix) @ np.abs(x) + np.abs(b)
+    ends = np.cumsum(sizes)
+    return all(np.max(residual[end - size:end]) <= _TOLERANCE * max(np.max(terms[end - size:end]), _TINY)
+               for size, end in zip(sizes, ends) if size)
+
+
+def elimination_3d(nodes, free, pressures, enclosed):
+    """The Elimination of a flow on the P2 ``nodes`` (n, 3), the pressure nodes first: ``free`` are the free velocities
+    3 * node + component, ``pressures`` the number of pressures, the first of which an enclosed flow drops. It pays at
+    every size."""
+    owner = np.concatenate([free // 3, np.arange(1 if enclosed else 0, pressures)])
+    return Elimination(nodes[owner], owner, np.arange(len(owner)) >= len(free), least=(0, 0))
+
+
 class Factored:
     """The factors of the scaled system; ``mean`` None leaves the last row and column out.
 
     ``aspect`` is the ``thinness`` of the domain: along a thin gap the entries of B in the long direction are that
     much smaller, and s grows with it so that they are not lost. Raises ValueError for a singular system.
-    ``solver`` names the flow in a refusal."""
+    ``solver`` names the flow in a refusal. ``elimination``: the ``Elimination`` of the flow's systems, or None for
+    partial pivoting in the column ordering ``ordering``."""
 
-    def __init__(self, A, B, mean=None, aspect=1.0, ordering=None, solver="Stokes"):
-        self.solver = solver
+    def __init__(self, A, B, mean=None, aspect=1.0, ordering=None, solver="Stokes", elimination=None):
+        self.solver, self.ordering, self.elimination = solver, ordering, elimination
         A, B = A.tocsr(), B.tocsr()
         largest = _largest(A)
         self.s = s = _PRESSURE_SCALE * _power(largest * aspect / (_largest(B) or np.inf))
@@ -149,11 +232,30 @@ class Factored:
         self.correction = self.solution = None  # of the last accepted solution, see error() and samples()
         self.at_rest = False                    # whether that solution was accepted as a fluid at rest
         self.system = sp.bmat(blocks, format="csc")
+        self.condition = None if mean is None else condition
+        self.dissected = self.tried = elimination is not None and elimination.pays()
+        if self.dissected:
+            try:
+                self.lu = self._factor(lambda matrix: elimination.factor(splu, matrix))
+            except RuntimeError:                                       # a zero pivot, not always a singular system
+                self._pivot()
+        else:
+            self._pivot()
+
+    def _factor(self, factor):
+        if self.gauge:
+            return _EnclosedFactor(self.system, self.shape[1], self.condition, factor)
+        return factor(self.system)
+
+    def _pivot(self):
+        """Factors with partial pivoting, instead of the dissected factors when there are any."""
+        if self.dissected:
+            self.elimination.failed = True
+        self.lu, self.dissected = None, False                          # frees the other factors first
         try:
-            self.lu = (splu(self.system, permc_spec=ordering) if mean is None else
-                       _EnclosedFactor(self.system, B.shape[1], condition, ordering))
+            self.lu = self._factor(lambda matrix: splu(matrix, permc_spec=self.ordering))
         except RuntimeError as error:
-            raise ValueError(refusal("system", solver)) from error
+            raise ValueError(refusal("system", self.solver)) from error
 
     def solve(self, momentum, continuity, refinement_steps=2, accept=True, held=None, speed=0.0):
         """The solution (velocity, pressure, multiplier of the mean pressure).
@@ -162,17 +264,33 @@ class Factored:
         when its velocity is uncertain (``_uncertain``); ``held`` are the prescribed velocities and ``speed`` the largest
         of the state a time step starts from."""
         b = np.concatenate([momentum, self.s * continuity, np.zeros(1 if self.gauge else 0)])
+        pressures, velocities = self.shape
+        with np.errstate(all="ignore" if self.dissected else None):             # a wrong factor may overflow
+            x, part = self._refined(b, refinement_steps, accept, held, speed)
+        if self.dissected and (part is not None or not self.accurate):
+            self._pivot()
+            x, part = self._refined(b, refinement_steps, accept, held, speed)
+        if part is not None:
+            raise ValueError(refusal(part, self.solver))
+        if self.tried and not self.dissected:
+            self.tried = False
+            self.elimination.pivoted()
+        end = velocities + pressures
+        return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
+
+    def _refined(self, b, refinement_steps, accept, held, speed):
+        """(x, the part of the equations it does not solve or None)."""
         x = self.lu.solve(b)
         for _ in range(refinement_steps):           # removes the round-off the fill-reducing ordering spreads
             x += self.lu.solve(b - self.system @ x)
+        self.accurate = True
+        if not accept:
+            return x, None
         pressures, velocities = self.shape
-        part = unresolved(self.system, x, b, velocities, pressures) if accept else None
-        if part is None and accept and self._uncertain(x, b, held, speed):
+        part = unresolved(self.system, x, b, velocities, pressures)
+        if part is None and self._uncertain(x, b, held, speed):
             part = "velocity"
-        if part is not None:
-            raise ValueError(refusal(part, self.solver))
-        end = velocities + pressures
-        return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
+        return x, part
 
     def error(self, defect=None):
         """The estimated errors (velocity, pressure), computed minus exact, or None when there is no estimate.
@@ -227,6 +345,7 @@ class Factored:
         error = float(np.max(np.abs(self.correction[:n])))
         moving = 0.0 if held is None or not len(held) else float(np.max(np.abs(held)))
         speed = max(float(np.max(np.abs(x[:n]))), moving)
+        self.accurate = error <= _DISSECTED_ERROR * max(speed, earlier)
         if error <= _VELOCITY_ERROR * max(speed, earlier):
             return False
         if moving:
@@ -235,15 +354,15 @@ class Factored:
         largest = rows[:, :n].max(axis=1).toarray().ravel()
         terms = rows @ np.abs(x) + np.abs(b[:n])
         rounding = np.divide(terms, largest, out=np.zeros(n), where=largest > 0)
-        self.at_rest = speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+        self.accurate = self.at_rest = speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
         return not self.at_rest
 
 
 def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None,
-          solver="Stokes", speed=0.0):
-    """``Factored(A, B, mean, aspect, ordering, solver).solve(momentum, continuity, held=held, speed=speed)``; the factors are appended to
-    the list ``keep``, if given."""
-    factors = Factored(A, B, mean, aspect, ordering, solver)
+          solver="Stokes", speed=0.0, elimination=None):
+    """``Factored(A, B, mean, aspect, ordering, solver, elimination).solve(momentum, continuity, held=held, speed=speed)``;
+    the factors are appended to the list ``keep``, if given."""
+    factors = Factored(A, B, mean, aspect, ordering, solver, elimination)
     solution = factors.solve(momentum, continuity, refinement_steps, held=held, speed=speed)
     if keep is not None:
         keep.append(factors)

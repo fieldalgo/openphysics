@@ -52,6 +52,7 @@ class System:
         self.density = density
         self.pairs = None
         self.aspect = None                      # the thinness of the domain, for the direct solve
+        self.elimination = None                 # of its systems, which share a pattern
 
     def _blocks(self, u, newton):
         """COO triples of C(u) (newton False) or N(u) (newton True), assembled per block of tetrahedra."""
@@ -120,12 +121,14 @@ class System:
         self.factors = []
         if self.aspect is None:
             self.aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
+            self.elimination = _saddle_point.elimination_3d(problem.mesh.nodes, free, self.nv, setup.enclosed)
         u[free], pressure, multiplier = _saddle_point.solve(matrix[free][:, free], B[:, free],
                                                             problem.mean if setup.enclosed else None,
                                                             (rhs - matrix @ u)[free], -(B @ u), self.aspect, _ORDERING,
                                                             _REFINEMENT_STEPS, held=u,
                                                             keep=self.factors if self.keep_factors else None,
-                                                            solver=self.solver, speed=self.earlier_speed)
+                                                            solver=self.solver, speed=self.earlier_speed,
+                                                            elimination=self.elimination)
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):

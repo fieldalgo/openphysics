@@ -17,9 +17,10 @@ import hashlib
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, onenormest, splu
+from scipy.sparse.linalg import LinearOperator, onenormest
 
 import test_stokes3d as cases
+from galerkin import _saddle_point
 from galerkin import _stokes3d_iterative as iterative
 from galerkin import stokes3d
 from galerkin.mesh3d import box_mesh
@@ -214,15 +215,34 @@ def system_of(mesh, kwargs):
     return sp.bmat(blocks, format="csc"), np.concatenate(rhs), free, enclosed, problem
 
 
+def factored(free, enclosed, problem):
+    """The factors that the direct solve makes of the case."""
+    A, B = problem.A[free][:, free], problem.B[:, free]
+    return _saddle_point.Factored(
+        A, B, problem.mean if enclosed else None, _saddle_point.thinness(problem.B, [slice(c, None, 3) for c in range(3)]),
+        elimination=_saddle_point.elimination_3d(problem.mesh.nodes, free, problem.nv, enclosed))
+
+
+def inverse_of(K, free, enclosed, problem):
+    """The inverse of the symmetric K as an operator, by the factors of the direct solve, which are of D K D."""
+    factors = factored(free, enclosed, problem)
+    D = np.concatenate([np.ones(len(free)), np.full(problem.nv, factors.s), [factors.g] if enclosed else []])
+
+    def solve(b):
+        b = np.ravel(b)
+        x = D * factors.lu.solve(D * b)
+        return x + D * factors.lu.solve(D * (b - K @ x))
+    return LinearOperator(K.shape, matvec=solve, rmatvec=solve, dtype=float)
+
+
 def compare(name, record=None):
     mesh, kwargs = {**CASES, **NEW_CASES}[name]()
     direct = solve_stokes_3d(mesh, **kwargs)
     K, b, free, enclosed, problem = system_of(mesh, kwargs)
-    lu = splu(K)  # the direct solve's own factor is of its scaled system
-    inverse = LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
+    inverse = inverse_of(K, free, enclosed, problem)
     np.random.seed(0)  # onenormest draws its starting vectors from numpy's global generator
     kappa = float(onenormest(K)*onenormest(inverse))
-    del inverse, lu  # the factor's memory, before MINRES
+    del inverse  # the factor's memory, before MINRES
     iterate = solve_stokes_3d(mesh, solver="minres", relative_tolerance=TOLERANCE, **kwargs)
     last = dict(iterative.LAST)
     x_it = np.concatenate([iterate.velocity.ravel()[free], iterate.pressure] + ([np.zeros(1)] if enclosed else []))
