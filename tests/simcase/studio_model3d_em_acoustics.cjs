@@ -189,3 +189,22 @@ test('K9: the English and Korean words have equal key sets, every Korean entry w
  assert.deepEqual(en,ko);
  for(const [k,v] of Object.entries(V.STRINGS.ko))assert.match(v,/[\uac00-\ud7a3]/,k);
 });
+
+test('a metal body in a driven guide: its empty material is named, and the size at its sharp edges is a field that goes back byte for byte',()=>{
+ const slab=example('em_driven3d_dielectric_slab'),metal=example('em_driven3d_inductive_window');
+ const keys=d=>M.fieldsOf(d,'mesh').map(f=>f.key);
+ assert.deepEqual(keys(slab),['mesh.element_size']);
+ assert.deepEqual(keys(metal),['mesh.element_size','mesh.conductor_edge_size']);
+ const field=M.fieldsOf(metal,'mesh')[1],set=M.editField(metal,field,'1 mm').doc;
+ assert.equal(set.mesh.conductor_edge_size,'1 mm');
+ assert.equal(M.editField(metal,field,'1').doc.mesh.conductor_edge_size,'1 mm');
+ assert.equal(text(M.editField(set,field,'').doc),text(metal));
+ // the field stays while the document has the key, so that it can be removed there
+ const solid=JSON.parse(text(set));for(const f of solid.geometry.components.guide.features)f.material='physmat:vacuum';
+ assert.deepEqual(keys(solid),['mesh.element_size','mesh.conductor_edge_size']);
+ assert.equal(M.conductorNote(metal,null),'No material: a perfect conductor in this guide.');
+ const cavity=JSON.parse(text(metal));delete cavity.physics;
+ assert.equal(M.conductorNote(cavity,null),'');assert.equal(M.conductorNote(metal,'dielectric'),'');
+ const material=M.fieldsOf(metal,'feature:0').find(f=>f.kind==='material');
+ assert.equal(text(M.editField(M.editField(slab,{...material},'').doc,{...material},'dielectric').doc),text(slab));
+});

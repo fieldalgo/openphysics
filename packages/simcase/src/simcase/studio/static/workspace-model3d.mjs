@@ -176,9 +176,16 @@ export const regionsKeyAction=(key,open)=>key==='Escape'&&open?'close-and-focus'
 /** Q4: the Regions box on a pointer press anywhere on the page: a press outside the open box closes it. */
 export const regionsPressAction=(open,inside)=>open&&!inside?'close':null;
 
+const isDriven=doc=>Object.values(doc?.physics||{}).some(p=>p?.type==='em.driven3d');
+/** Whether a driven guide holds a perfect conductor: a feature or a layer without a material. */
+export const hasConductor=doc=>isDriven(doc)&&(component(doc).features||[]).some(f=>f.material===null||(f.layers||[]).some(l=>l.material===null));
+/** What an empty material field says in a driven guide; '' in every other model, where it is void. */
+export const conductorNote=(doc,value)=>value===null&&isDriven(doc)?'No material: a perfect conductor in this guide.':'';
+
 /** The fields of a node, in table order: [{key, label, kind, rule, optional}] (kind: length | name | material | fixed, shown read-only). */
 export function fieldsOf(doc,node){
- if(node==='mesh')return [{key:'mesh.element_size',label:'Element size',kind:'length',rule:{meshSize:true}}];
+ if(node==='mesh')return [{key:'mesh.element_size',label:'Element size',kind:'length',rule:{meshSize:true}},
+  ...(hasConductor(doc)||doc.mesh?.conductor_edge_size!==undefined?[{key:'mesh.conductor_edge_size',label:'Size at sharp metal edges',kind:'length',optional:true,rule:{meshSize:true}}]:[])];
  if(node==='domain')return ['xmin','xmax','ymin','ymax','zmin','zmax'].map(k=>({key:`domain.${k}`,label:k,kind:'length'}));
  const m=/^feature:(\d+)$/.exec(node);if(!m)return [];
  const i=+m[1],f=component(doc).features[i];if(!f)return [];
