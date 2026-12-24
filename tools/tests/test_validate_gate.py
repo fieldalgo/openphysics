@@ -68,6 +68,8 @@ def context(event, ref, draft=False, needs=None):
     return {"github.event_name": event, "github.ref": ref, "github.workflow": "Validate packages",
             "github.event.pull_request.draft": draft if event == "pull_request" else None,
             "inputs.panel_studies": False if event == "workflow_dispatch" else None,
+            "inputs.installed_slow_tests": False if event == "workflow_dispatch" else None,
+            "vars.INSTALLED_SLOW_TESTS": "",
             **{f"needs.{job}.result": result for job, result in (needs or {}).items()}}
 
 
@@ -194,17 +196,29 @@ def test_the_required_gate_never_skips_and_drafts_cannot_cancel_real_runs():
     check(load())
 
 
+#: the switch that gives the slow tests back to the installed parts: a repository variable, or an input of a manual run
+SLOW_INSTALLED = [{**context(*PUSH), "vars.INSTALLED_SLOW_TESTS": "run"}, {**context(*DISPATCH), "inputs.installed_slow_tests": True}]
+
+
+def numbered(job, names):
+    """How many parts the matrix has; their numbers must be 1..n."""
+    listed = yaml.safe_load(render(job["strategy"]["matrix"]["shard"].replace("fromJSON", ""), names))
+    assert listed == list(range(1, len(listed) + 1))
+    return len(listed)
+
+
 def test_the_source_parts_are_numbered_from_one_to_the_job_count():
     # The part count is strategy.job-total, so the numbers must be 1..n or some tests would run nowhere. The
     # two jobs share the action and split the suite by --cad-worker: one leaves out exactly what the other runs.
     jobs = load()["jobs"]
-    cases = {"linux-py312-tests": ("without", 30, 25), "linux-py312-cad-tests": ("only", 6, 3)}
-    for name, (cad, on_pull_request, elsewhere) in cases.items():
+    cases = {"linux-py312-tests": ("without", 30, 40, 25), "linux-py312-cad-tests": ("only", 6, 4, 3)}
+    for name, (cad, on_pull_request, elsewhere, with_slow_installed) in cases.items():
         job = jobs[name]
         for event, parts in ((PULL_REQUEST, on_pull_request), (PUSH, elsewhere), (DISPATCH, elsewhere)):
-            names = {**context(*event), "fromJSON": "fromJSON"}
-            listed = render(job["strategy"]["matrix"]["shard"].replace("fromJSON", ""), names)
-            assert yaml.safe_load(listed) == list(range(1, parts + 1)), (name, event)
+            assert numbered(job, context(*event)) == parts, (name, event)
+        for names in SLOW_INSTALLED:
+            assert numbered(job, names) == with_slow_installed
+        assert numbered(job, {**context(*PULL_REQUEST), "vars.INSTALLED_SLOW_TESTS": "run"}) == on_pull_request
         call = job["steps"][-1]
         assert call["uses"] == "./.github/actions/source-tests" and "if" not in call
         assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad,
@@ -224,8 +238,13 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
 def test_the_installed_parts_are_numbered_from_one_to_the_job_count():
     jobs = load()["jobs"]
     job = jobs["installed-tests"]
-    assert job["strategy"]["matrix"] == {"shard": list(range(1, 29))} and "max-parallel" not in job["strategy"]
+    assert list(job["strategy"]["matrix"]) == ["shard"] and "max-parallel" not in job["strategy"]
     steps = " ".join(step.get("run", "") for step in job["steps"])
+    # the slow tests are left out exactly when the parts are the few for it
+    (command,) = (step["run"] for step in job["steps"] if "run_installed_tests.py" in step.get("run", ""))
+    for names, parts in [(context(*PUSH), 12), (context(*DISPATCH), 12), *((names, 28) for names in SLOW_INSTALLED)]:
+        switches = {**names, "matrix.shard": 1, "strategy.job-total": parts}
+        assert numbered(job, names) == parts and ("--without-slow-tests" in render(command, switches)) == (parts == 12)
     assert "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in steps
     assert not re.search(r"(/|-of-)\d", str(job["name"]) + steps + str([s.get("with", "") for s in job["steps"]]))
     assert "installed-tests" in jobs[GATE]["needs"] and "continue-on-error" not in job
