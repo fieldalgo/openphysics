@@ -79,6 +79,18 @@ may run through liquid and wall; one that touches solid regions only is refused.
 
 Every boundary insulates unless an electric key names it, **inlets and outlets included**.
 
+**A boundary that neither `prescribed_velocity` nor `traction` names is open, not a wall:** it is stress-free and liquid may cross it. Give
+each wall `["0 m/s", "0 m/s"]`. `I-DEFAULT-BOUNDARY` and the summary before the solve name the open ones. In `flow.mhd_duct2d` it is the
+other way round: there a boundary without a key is a wall.
+
+**A field normal to the plane brakes only through a closed circuit.** Without one a potential builds up that cancels the induced
+field everywhere, no current flows, and the flow is the one without a field, whatever the Hartmann number. Conducting walls do not close a
+circuit: along a wall at rest the potential is constant. Electrodes on both sides of the flow do, as `floating_electrodes` that join two
+walls or a `prescribed_electric_potential` on each. `I-MHD-FIELD-IDLE` says when no circuit is closed: no electrode, and thin walls
+only on boundaries at rest. The solve still carries the two forces that cancel, and their mesh error grows with the
+field: behind an inlet on a uniform 2 mm mesh the pressure drop is 0.08 % off that without a field at Hartmann number 20, and 9 % at
+1,633. Set the field to 0 T for that flow.
+
 ## Materials
 
 Every region needs a constant `electrical_conductivity`, and every liquid region a `dynamic_viscosity`. A solid region
@@ -94,9 +106,20 @@ and the relative gap of the power balance, and
 
 - for a duct: pressure gradient, flow rate, mean velocity, hydraulic diameter and, with the density, Reynolds number and Darcy
   friction factor;
-- for plane flow: flow rates through the boundaries, spanwise field, iteration steps and charge balance.
+- for plane flow: flow rates through the boundaries, `mean_pressure` of each boundary that carries a net flow, `pressure_drop` (the
+  flow-weighted mean pressure of the inflow boundaries minus that of the outflow boundaries, as in
+  [`thermal.conjugate2d`](conjugate_heat.md)), spanwise field, iteration steps and charge balance.
 
-H is half the extent along the field, or half the shorter side of the domain for a field normal to the plane.
+H, `hartmann_length` in the summary, is half the extent along the field, or half the shorter side of the domain for a field normal to the
+plane. **With the field along the flow, H is half the length of the channel and the Hartmann number does not measure a
+brake:** a field brakes only the velocity across it. `velocity_share_across_field` is that part of the velocity (root mean square, for a
+field in the plane), and `I-MHD-FIELD-ALONG-FLOW` is given below 0.1.
+
+**The pressure drop from an inlet beside a wall depends on the mesh.** The prescribed velocity jumps at the corner, the pressure there
+grows as one over the distance, and its mean along the inlet grows without limit as the mesh is refined. In a channel four widths long
+without a field it is 0.0122, 0.0129 and 0.0135 Pa at 2, 1 and 0.5 mm, 5 % more for each halving, while the pressure gradient in the
+downstream half changes by 0.3 %. `mesh_dependent_mean_pressure` and the log name such boundaries. Take the pressure gradient of a
+channel from `pressure` in `fields.npz` away from the inlet, or drive the flow by a `traction` at both ends.
 
 ## Mesh the layers
 
@@ -126,6 +149,8 @@ equal.** A longer wall across the field needs proportionally more. For more, use
 | `W-MHD-TURBULENT` | in a duct with a density, the Reynolds number is above the larger of 2,000 and 200 Ha, both on the hydraulic diameter: laminar flow is not certain. The range Re/Ha from 200 to 500 for transition in insulating ducts is from Smolentsev et al. (2015). Between conducting walls the flow may become unstable far earlier. `flow.mhd2d` gives no such caution |
 | `W-MHD-WALL` | `flow.mhd2d`: a thin wall that joins electrodes, one of them floating, conducts so well (S above 1e8 of the liquid's conductivity times the size of the domain) that rounding spoils its current; at that wall's `wall_sheet_conductance` |
 | `W-MHD-ENGINE` | any other warning of the solver |
+| `I-MHD-FIELD-IDLE` | `flow.mhd2d`: a field normal to the plane that closes no circuit, so that it changes nothing; before the solve |
+| `I-MHD-FIELD-ALONG-FLOW` | `flow.mhd2d`: less than 0.1 of the velocity is across a field in the plane; the message gives the length of the Hartmann number |
 | `I-DEFAULT-BOUNDARY` | `flow.mhd2d`: a boundary without a velocity or traction is stress-free |
 
 Refused before the solve, by code and path: both or neither of the pressure gradient and the flow rate; a field with parts in and
