@@ -1168,12 +1168,27 @@ impl Sampler {
             _ => false,
         };
         let mut flipped = false;
-        for _ in 0..64 {
+        // A triangle's test reads its own three points, the point across each of its sides and whether a side joins
+        // its point to that one: a flip changes those only at the four points it touches. From the second round on, a
+        // triangle tested already whose points and neighbours' points no flip has touched since gives the same answer
+        // (no flip) and is not tested again; every flip is made as before, in the same order.
+        let mut clock: u64 = 0;
+        let mut touched: Vec<u64> = vec![0; self.pool.points.len()];
+        let mut tested: Vec<u64> = vec![0; self.tris.len()];
+        for round in 0..64 {
             let mut changed = false;
             for t in 0..self.tris.len() {
                 if !self.alive[t] {
                     continue;
                 }
+                if round > 0 && tested.get(t).is_some_and(|&at| at > 0 && self.unmoved(t, at, &touched)) {
+                    continue;
+                }
+                clock += 1;
+                if tested.len() <= t {
+                    tested.resize(t + 1, 0);
+                }
+                tested[t] = clock;
                 for k in 0..3 {
                     if !self.alive[t] {
                         break;
@@ -1224,6 +1239,10 @@ impl Sampler {
                     self.drop_tri(u);
                     self.add_tri([q, b, d], piece);
                     self.add_tri([b, p, d], piece);
+                    clock += 1;
+                    for v in [p, q, b, d] {
+                        touched[v as usize] = clock;
+                    }
                     changed = true;
                     flipped = true;
                 }
@@ -1233,6 +1252,24 @@ impl Sampler {
             }
         }
         flipped
+    }
+
+    /// Whether no flip has touched, since `at` ([`Sampler::flip`]'s clock), a point of triangle `t` or the point across
+    /// any of its sides.
+    fn unmoved(&self, t: usize, at: u64, touched: &[u64]) -> bool {
+        let tri = self.tris[t];
+        if tri.iter().any(|&v| touched[v as usize] >= at) {
+            return false;
+        }
+        for k in 0..3 {
+            let side = key(tri[k], tri[(k + 1) % 3]);
+            for &u in self.sides.get(&side).into_iter().flatten() {
+                if u != t && self.tris[u].iter().any(|&v| touched[v as usize] >= at) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// Whether [`Sampler::refine`] would split a side (b, d) inside piece `piece`: longer than the size
