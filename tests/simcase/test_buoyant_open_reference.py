@@ -145,7 +145,7 @@ def test_fast_a_short_open_channel_warns_with_the_missing_pressure_and_both_fixe
     text = warning.message
     assert "the fluid entering through 'bottom' is at 293.15 K" in text and "span 0.05 m along g" in text, text
     expected = RHO * BETA * 10.0 * G * 0.05
-    stated = float(re.search(r"up to ([0-9.e+-]+) Pa", text).group(1))
+    stated = float(re.search(r"a column of ([0-9.e+-]+) Pa", text).group(1))
     assert stated == pytest.approx(expected, rel=1e-5)                  # the message's 6 digits
     t_ref, tractions = fixes(text)
     assert t_ref == "293.15 K" and list(tractions) == ["bottom"]
@@ -234,6 +234,38 @@ def fan_box(t_ref, fan=("60 mm/s", "350 K")):
     p["prescribed_temperature"] = {"fan": fan[1], "bottom": "293.15 K", "top": "293.15 K"}
     p.pop("inward_heat_flux")
     return tree
+
+
+def cooled_with_a_fan(t_ref, p0):
+    """The short channel cooled with 5 W/m^2 on both walls, 293.15 K stated at both ends, a fan's pressure p0 (Pa)
+    as a traction on the bottom: the air falls."""
+    tree = short(t_ref)
+    p = tree["physics"]["convection"]
+    p["inward_heat_flux"] = {"left": "-5 W/m^2", "right": "-5 W/m^2"}
+    p["prescribed_temperature"] = {"bottom": "293.15 K", "top": "293.15 K"}
+    p["flow"]["traction"]["bottom"] = ["0 Pa", f"{p0} Pa"]
+    return tree
+
+
+@pytest.mark.parametrize("p0", [0.002, -0.002])
+def test_fast_with_a_fan_pressure_both_fixes_give_the_flow_and_the_column_is_stated_by_itself(p0):
+    # the traction fix wrote the column in place of the fan's pressure (the flow without a fan, 187.3 mm^2/s, for
+    # both signs), and the stated pressure counted the fan as part of the column
+    wrong = run(cooled_with_a_fan(295.15, p0))
+    (warning,) = found(wrong)
+    text = warning.message
+    column = RHO * BETA * 2.0 * G * 0.05
+    entry = wrong.summary()["open_boundary_reference"][0]
+    assert entry["missing_pressure_difference"]["value"] == pytest.approx(column, rel=1e-6)
+    assert entry["document_pressure_difference"]["value"] == pytest.approx(p0, rel=1e-12)
+    assert "can accept this warning" in text, text
+    t_ref, tractions = fixes(text)
+    assert t_ref == "293.15 K" and float(tractions["bottom"][1].split()[0]) == pytest.approx(p0 + column, rel=1e-6)
+    right, pushed = run(apply(cooled_with_a_fan(295.15, p0), t_ref=t_ref)), run(apply(cooled_with_a_fan(295.15, p0),
+                                                                                       tractions=tractions))
+    reference = flow_out(right, "bottom")
+    assert reference > 0 > flow_out(right, "top")                              # it falls
+    assert abs(flow_out(pushed, "bottom") - reference) <= 1e-10 * abs(reference), (flow_out(pushed, "bottom"), reference)
 
 
 def test_fast_a_fan_inlet_in_a_side_is_no_backflow():
