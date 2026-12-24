@@ -113,7 +113,7 @@ def compare(got, want):
                 w32 = max(w32, float(np.abs(a - b).max() / max(np.abs(b).max(), 1e-300)))
     for code in ("message",):            # a warning's words carry its numbers: compared by code and path
         for part in (got, want):
-            for row in part["values"].get("warnings", []):
+            for row in part["values"].get("warnings", []) + part.get("warnings", []):
                 row.pop(code, None)
     _walk(got, want, "record", problems, w64)
     return problems, w64[0], w32

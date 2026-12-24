@@ -84,7 +84,7 @@ async function check(browser, c, size) {
   d.unsafe = await page.$$eval('[data-p2d-unsafe]', x => x.map(e => e.textContent));
   d.status = await page.textContent('[data-p2d-status]');
   d.first = await page.$eval('#canvas', host => { const at = s => host.querySelector(s)?.getBoundingClientRect().top; return at('[data-p2d-limit]') < Math.min(at('[data-p2d-curve]'), at('[data-p2d-voltages]'), at('[data-p2d-canvas]')); });
-  d.warnings = await page.$$eval('[data-run-warnings] li', ls => ls.map(l => l.textContent.split(':')[0]));
+  d.warnings = await page.$$eval('[data-p2d-warnings] li', ls => ls.map(l => l.dataset.p2dWarning));
   d.colour = await page.$eval('[data-p2d-stale]', e => getComputedStyle(e).color);
   d.tables = await page.$$eval('[data-p2d-voltages], [data-p2d-frequencies]', t => t.length);
   d.blank = await page.$$eval('[data-p2d-voltages] td, [data-p2d-frequencies] td', t => t.filter(x => !x.textContent.trim()).length);
