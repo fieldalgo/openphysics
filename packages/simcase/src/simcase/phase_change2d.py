@@ -37,6 +37,8 @@ FIELD_LAYOUT = "thermal-phase-change2d-p1-nodes-v1"
 SIDES = ("left", "right", "bottom", "top")
 #: the share of the nodes that, going from fully solid to fully liquid (or back) within one step, gives W-PHASE-STEP
 PHASE_STEP_SHARE = 0.05
+#: the share of the melting material that, melting or freezing within one step, gives it too (many nodes each melting a part)
+MELTED_STEP_SHARE = 0.10
 #: the one region of the rectangle, the key of the summary's material block
 REGION = "domain"
 MAX_TRIANGLES = 2_000_000
@@ -422,6 +424,30 @@ def lumped_weights(mesh) -> np.ndarray:
     return w
 
 
+def step_warning(time, jumped, melted, nodes):
+    """``W-PHASE-STEP`` at ``study.time``, or None: a step in which more than ``PHASE_STEP_SHARE`` of ``nodes`` crossed from fully
+    solid to fully liquid or back, or more than ``MELTED_STEP_SHARE`` of the material did; it names the worst step."""
+    from physmat.units import Diagnostic
+    for share, limit, what in ((jumped, PHASE_STEP_SHARE, f"of {nodes} went from solid to liquid (or back)"),
+                               (melted, MELTED_STEP_SHARE, "of the melting material melted (or froze)")):
+        over = np.flatnonzero(share > limit)
+        if over.size:
+            worst = int(over[np.argmax(share[over])])
+            return Diagnostic("W-PHASE-STEP", "study.time",
+                              f"in the step ending at {np.asarray(time)[worst + 1]:.6g} s, {100 * share[worst]:.3g} % {what} within "
+                              f"the step ({over.size} such step{'s' if over.size != 1 else ''} over {100 * limit:g} %); the front "
+                              "position is resolved by the steps, not inside them; take smaller steps")
+    return None
+
+
+def step_record(jumped, melted):
+    """The summary's ``phase_step``."""
+    return {"share_limit": PHASE_STEP_SHARE, "largest_share": float(jumped.max()) if jumped.size else 0.0,
+            "steps_over_limit": int(np.sum(jumped > PHASE_STEP_SHARE)), "melted_share_limit": MELTED_STEP_SHARE,
+            "largest_melted_share": float(melted.max()) if melted.size else 0.0,
+            "steps_over_melted_limit": int(np.sum(melted > MELTED_STEP_SHARE))}
+
+
 class PhaseChangeRunResult:
     """The result of a ``thermal.phase_change2d`` run: the mesh (metres), galerkin's ``PhaseChangeHeatResult``
     (``solved``) and the keyword arguments it was called with."""
@@ -474,20 +500,13 @@ class PhaseChangeRunResult:
         jumped = ((f[:-1] == 0.0) & (f[1:] == 1.0)) | ((f[:-1] == 1.0) & (f[1:] == 0.0))
         return jumped.sum(axis=1) / f.shape[1]
 
+    def melted_changes(self) -> np.ndarray:
+        """Per step, the share of the melting material that melted or froze within it."""
+        return np.abs(np.diff(np.asarray(self.solved.liquid_fraction), axis=0)) @ self.weights / self.weights.sum()
+
     def step_warning(self):
-        """``W-PHASE-STEP`` at ``study.time`` when a step's share exceeds ``PHASE_STEP_SHARE``, naming the worst."""
-        from physmat.units import Diagnostic
-        share = self.phase_jumps()
-        over = np.flatnonzero(share > PHASE_STEP_SHARE)
-        if not over.size:
-            return None
-        worst = int(over[np.argmax(share[over])])
-        t = np.asarray(self.solved.time)
-        return Diagnostic("W-PHASE-STEP", "study.time",
-                          f"in the step ending at {t[worst + 1]:.6g} s, {100 * share[worst]:.3g} % of the nodes went "
-                          f"from solid to liquid (or back) within the step ({over.size} such step"
-                          f"{'s' if over.size != 1 else ''} over {100 * PHASE_STEP_SHARE:g} %); the front position is "
-                          "resolved by the steps, not inside them; take smaller steps")
+        """``W-PHASE-STEP`` at ``study.time`` (``step_warning``)."""
+        return step_warning(self.solved.time, self.phase_jumps(), self.melted_changes(), "the nodes")
 
     def arrays(self) -> dict:
         s = self.solved
@@ -556,9 +575,7 @@ class PhaseChangeRunResult:
                              if imbalance.size else 0.0,
                              "latent_definition": LATENT_DEFINITION},
                   "melted_definition": MELTED_DEFINITION,
-                  "phase_step": {"share_limit": PHASE_STEP_SHARE,
-                                 "largest_share": float(share.max()) if share.size else 0.0,
-                                 "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
+                  "phase_step": step_record(share, self.melted_changes()),
                   "iterations": [int(v) for v in np.asarray(self.solved.iteration_count)]}
         depth = doc.si["geometry"].get("depth") if doc.geometry_flat is None else None
         if doc.geometry_flat is not None:
