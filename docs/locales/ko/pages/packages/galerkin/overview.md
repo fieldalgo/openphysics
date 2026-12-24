@@ -55,6 +55,7 @@
 | 움직이는 격자 위의 2D 과도 Navier–Stokes 유동(임의 라그랑주–오일러, 비보존형), 깊이 1 m당: 절점값과 절점 위치의 BDF2, 새 형상에서의 행렬; 이산 잔차로 얻는 과도 벽 힘; 평면 변형 St. Venant–Kirchhoff 동역학(Newmark 평균 가속도) | `galerkin.transient_navier_stokes.solve_transient_navier_stokes(mesh_displacement=...)`, `galerkin.fsi.fluid_boundary_force_history`, `galerkin.fsi.solve_st_venant_kirchhoff_dynamic_2d` | [계약과 검증](ale_navier_stokes.md) | — |
 | 2D level set과 표면장력이 있는 2상 유동: P2 level set 이류(SUPG, Crank–Nicolson), 선택적 면적 보정이 있는 기하 재거리화, 상에 따른 밀도·점성의 Taylor–Hood 유동, 매끈한 델타 Laplace–Beltrami 표면장력, 중력과 미끄럼 벽; 기포 면적·무게중심·상승 속도·원형도 | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [계약과 검증](level_set.md) | — |
 | 희석 전해질의 2D 전기화학 전류 분포, 깊이 1 m당: 1차·2차(옴 전해질, Butler–Volmer 또는 선형화 반응)와 3차(전기중성 Nernst–Planck 또는 지지 전해질 확산; 반응 차수, bulk·농도·플럭스 경계, 정상 또는 후진 Euler); 다공성 전극(부피 반응이 있는 고체상, 기공률과 유효 수송); 주어진 속도의 대류(셀 Péclet ≤ 1, 안정화 없음); Newton을 쓰는 P1, 잔차에서 얻는 전류 | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [계약과 검증](electrochemistry.md) | — |
+| 다공성 전극(P2D, Doyle–Fuller–Newman) 모형의 리튬 이온 전지, 전극 넓이당: x와 각 구형 입자에서 P1, 농후 용액 전해질(κ(c), D_e(c), 열역학 인자), 입자 표면의 대칭 Butler–Volmer, 정전류 방전 또는 휴지와 위치를 찾는 전압 차단, 전압 단계 추정이 있는 후진 Euler; 합성 매개변수 집합만 | `galerkin.lithium_ion.solve_constant_current_discharge` | [계약과 검증](lithium_ion.md) | — |
 | P1 삼각형 위 2D 정상 반도체 drift–diffusion, 깊이 1 m당: Poisson과 전자·정공 연속식, Scharfetter–Gummel 흐름의 box 방법, Boltzmann 통계, SRH와 Auger 재결합, ohmic 접촉과 절연체 위 게이트, 평형 후 Newton 또는 Gummel 바이어스 램프; 전위, 운반자, 준페르미 전위, 접촉 전류. 강한 반전은 1e-3 V에 계면 셀 약 0.1 nm가 필요하고, 작은 역방향 전류는 반올림에 묶임 | `galerkin.semiconductor.solve_drift_diffusion` | [계약과 검증](semiconductor.md) | — |
 | 희석 화학종의 질량작용 반응 2D 수송, 깊이 1 m당: 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes·Navier–Stokes 결과에 의한 이류; Arrhenius 속도 상수, 명시 차수, 표면 반응, 물질 전달, 원소 수지와 단방향 반응열; 정상(Newton) 또는 과도(TR-BDF2, 고정 또는 오차 제어 스텝); 선택적 SUPG; 잔차에서 얻는 수지를 쓰는 P1 | `galerkin.species_transport.solve_species_transport` | [계약과 검증](species_transport.md) | — |
 | 삼각형 위 이상기체의 2D 압축성 비점성 유동(Euler 방정식), 깊이 1 m당: 셀 중심 유한체적(DG0)과 HLLC/HLLE 플럭스·카벙클 대책, 제한된 최소제곱 재구성, SSP-RK3; 초음속·아음속 유입·유출, 미끄럼 벽과 주기 쌍; 양성을 잃으면 자르지 않고 거부 | `galerkin.compressible_flow.solve_compressible_flow_2d` | [계약과 검증](compressible_flow.md) | — |
@@ -267,6 +268,7 @@ src/galerkin/
   transient_navier_stokes.py # 2D transient Navier–Stokes flow (BDF2, Newton per step)
   level_set.py # 2D level sets, redistancing and two-phase flow with surface tension
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
+  lithium_ion.py # lithium-ion cell, P2D (Doyle-Fuller-Newman), constant-current discharge
   semiconductor.py # 2D steady drift-diffusion (box method, Scharfetter-Gummel)
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
   species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
@@ -550,6 +552,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D level set과 2상 유동: 이류, 재거리화, 표면장력, 상승 기포와 검증](level_set.md).
 
 [2D 전기화학 전류 분포: 수송, 전극 반응, 다공성 전극, 대류, 한계 전류, Cottrell, 검증](electrochemistry.md).
+[다공성 전극(P2D) 모형의 리튬 이온 전지: 정식화, 입력 검사, 단계 추정, PyBaMM 레퍼런스, 검증](lithium_ion.md).
 [2D 반도체 drift–diffusion: box 방법, Scharfetter–Gummel, 접촉, 바이어스 램프, 한계와 검증](semiconductor.md).
 [2D 압축성 유동: Euler 방정식, HLLC, 경계 조건, 충격파와 팽창, 검증](compressible_flow.md).
 

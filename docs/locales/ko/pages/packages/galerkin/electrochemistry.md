@@ -10,7 +10,7 @@
 from galerkin import electrochemistry as ec
 ```
 
-전지 셀(고체상 확산, P2D), 유동 풀이(유동은 주어짐), 농후 용액, 이중층(Poisson–Nernst–Planck), 균일 반응, 온도 의존성, 한 전극에서의 여러
+전지 셀(고체상 확산, P2D; [리튬 이온 전지](lithium_ion.md) 참고), 유동 풀이(유동은 주어짐), 농후 용액, 이중층(Poisson–Nernst–Planck), 균일 반응, 온도 의존성, 한 전극에서의 여러
 반응, 축대칭 모형과 3D는 이 모듈 밖입니다.
 
 ## 정식화

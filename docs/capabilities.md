@@ -156,6 +156,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |
+| Lithium-ion cell, porous electrodes (P2D, constant-current discharge) | 1D | transient | nonlinear | `lithium_ion` | Python only | no | [page](packages/galerkin/lithium_ion.md#validation) |
 | **General** | | | | | | | |
 | User-defined PDEs as weak forms | 2D, 3D | steady | linear | `weak_form` | Python only | no | [page](packages/galerkin/weak_form.md#validation) |
 <!-- capability-table:end -->

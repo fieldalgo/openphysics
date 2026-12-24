@@ -454,6 +454,9 @@ ROWS: tuple[Row, ...] = (
     Row("chemistry", "Current distribution (dilute transport, Butler-Volmer)", "전류 분포(묽은 용액 수송, Butler-Volmer)",
         ("electrochemistry",), ("electrochemistry.secondary2d", "electrochemistry.tertiary2d"), "2D",
         "steady, transient", "nonlinear", G + "electrochemistry.md#validation"),
+    Row("chemistry", "Lithium-ion cell, porous electrodes (P2D, constant-current discharge)",
+        "리튬 이온 전지, 다공성 전극(P2D, 정전류 방전)", ("lithium_ion",), (), "1D", "transient", "nonlinear",
+        G + "lithium_ion.md#validation"),
     # General
     Row("general", "User-defined PDEs as weak forms", "약형식으로 정의한 사용자 PDE", ("weak_form",), (),
         "2D, 3D", "steady", "linear", G + "weak_form.md#validation"),
