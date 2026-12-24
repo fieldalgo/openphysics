@@ -148,8 +148,9 @@ beforehand:
   given plus the column, so the fan is kept: the short channel cooled with 5 W/m², 293.15 K at both ends, T_ref
   295.15 K and ±0.002 Pa on the bottom gives the flow of T_ref 293.15 K to 1e-10 with either fix (written in place
   of the fan, the column gave the flow without a fan for both signs). A document whose tractions already hold the
-  column plus a fan's pressure is right as it is and can accept the warning: the run cannot tell the two apart, and
-  it still warns after the traction fix.
+  column plus a fan's pressure is right as it is and can accept the warning; do not add it again: the run cannot
+  tell the two apart, and after the traction fix it warns again with the same advice, which would add the column a
+  second time.
 - The summary keeps the numbers whether it warns or not: `open_boundary_reference`.
 - Openings that are not flat across g get no credit for a column their tractions hold (one traction value cannot
   hold it along an opening with height), so such a document is warned all the same.

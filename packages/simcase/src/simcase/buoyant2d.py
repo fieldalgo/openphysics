@@ -654,8 +654,8 @@ def open_reference_message(found, path, when=""):
     if abs(document) > 1e-9 * abs(found["pressure_difference"]):
         text += (f". The document's tractions put {document:.6g} Pa between the lowest and the highest opening (a "
                  "fan's pressure, say): the column comes on top of it. A document whose tractions already hold the "
-                 "column plus a fan's pressure is right as it is and can accept this warning: the run cannot tell "
-                 "the two apart, and it warns after the traction fix below too")
+                 "column plus a fan's pressure is right as it is and can accept this warning; do not add it again: the "
+                 "run cannot tell the two apart, and after the traction fix below it warns again with the same advice")
     if found["several_outside_temperatures"]:
         text += (". No single reference_temperature is right for outside fluid at several temperatures, and a mean "
                  "is right for none")
