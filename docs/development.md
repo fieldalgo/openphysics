@@ -1709,7 +1709,9 @@ differ for the same commit, pins and seeds, even with one thread.
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
   On a pull request the Haswell job then runs about four minutes of fast tests more, chosen by
   `tools/shards/kernel_tests.py`: the changed test files, then the files named after a changed
-  module or importing it, the quickest first. In eight runs of 2026-12-23, 26 % of the test jobs
+  module or importing it, the quickest first. New test files are in no table of times and can take
+  longer than the choice assumed, so no test starts there after seven minutes (`--stop-after`); the
+  log names the files left out, which the source parts run in full. In eight runs of 2026-12-23, 26 % of the test jobs
   got the Haswell kernel and the others SkylakeX, so which of the two a test meets is chance.
   Remove the L2 setting once the pinned numpy bundles a fixed OpenBLAS
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). To reproduce locally:

@@ -920,3 +920,21 @@ def test_a_group_may_name_single_cases():
     units = shard.split_units("t/test_a.py", tests, [{"test_x[False]", "test_y"}, {"test_z"}])
     assert units == {tests[0]: "t/test_a.py::group 0", tests[1]: tests[1], tests[2]: "t/test_a.py::group 0",
                      tests[3]: "t/test_a.py::group 1", tests[4]: "t/test_a.py::group 1"}
+
+
+def test_no_test_starts_after_the_time_is_up_and_the_run_says_which_were_left_out(tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
+    (tmp_path / "test_a.py").write_text(
+        "import time, pytest\n@pytest.fixture(scope='module')\ndef held():\n    yield\n    print('given back')\n"
+        "def test_long(held):\n    time.sleep(1.5)\ndef test_late(held):\n    assert False\n", encoding="utf-8")
+    (tmp_path / "test_b.py").write_text("def test_late():\n    assert False\n", encoding="utf-8")
+
+    def run(*more):
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                               *more], cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT / "tools" / "shards")},
+                              capture_output=True, text=True)
+    stopped = run("--stop-after", "1")
+    assert stopped.returncode == 0 and "1 passed" in stopped.stdout and "given back" in stopped.stdout
+    assert "stopped after 1 s: 2 tests of 2 files were not run here (test_a.py, test_b.py)" in stopped.stdout
+    full = run("--stop-after", "60")
+    assert full.returncode == 1 and "2 failed, 1 passed" in full.stdout and "stopped after" not in full.stdout
