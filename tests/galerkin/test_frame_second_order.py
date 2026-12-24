@@ -9,7 +9,7 @@ import pytest
 from scipy.optimize import brentq
 
 from galerkin import frame3d as gf
-from galerkin.kernels import linear_frame_is_enough, second_order_frame
+from galerkin.kernels import frame_moments_lack, linear_frame_is_enough, second_order_frame
 
 SECTION = gf.rectangle_section(width=0.01, height=0.01, poisson_ratio=0.3)
 E, INERTIA, AREA = 2e11, 1e-8 / 12.0, 1e-4
@@ -128,3 +128,28 @@ def test_a_small_load_needs_no_second_solve_and_changes_nothing():
     linear = gf.solve_frame_3d(x, _chain(x), held={0: "clamped"}, force={4: (0.0, 1e-3 * EI, 0.0)})
     assert linear_frame_is_enough(linear)
     assert abs(second_order_frame(linear)["change"]) < 1e-5
+
+
+@pytest.mark.parametrize("parts", [1, 5])
+@pytest.mark.parametrize("load", ["ends", "uniform"])
+def test_what_an_axial_force_adds_to_a_columns_moment(parts, load):
+    near = 0.01 if parts == 1 else 0.004
+    # a pinned column at 0.19 of Euler's load: equal end moments grow by 1/cos w, a uniform load's by 2 (1/cos w - 1)/w^2
+    x, p, w = _straight(parts), 0.19 * math.pi ** 2 * EI, math.pi / 2.0 * math.sqrt(0.19)
+    kw = {"moment": {0: (0.0, 0.0, -1.0), parts: (0.0, 0.0, 1.0)}} if load == "ends" else {
+        "line_force_density": {i: (0.0, 1.0, 0.0) for i in range(parts)}}
+    grows = 1.0 / math.cos(w) if load == "ends" else 2.0 * (1.0 / math.cos(w) - 1.0) / w ** 2
+    linear = gf.solve_frame_3d(x, _chain(x), held={0: "pinned", parts: ("uy", "uz", "rx")}, force={parts: (-p, 0.0, 0.0)}, **kw)
+    lacks, share = frame_moments_lack(linear, np.zeros(parts, dtype=int))
+    assert lacks == pytest.approx([1.0 - 1.0 / grows], abs=near)
+    top = 1.0 if load == "ends" else 1.0 / 8.0
+    bending = top * grows * 0.005 / INERTIA                          # the stress of the moment, over that and the axial one
+    assert share == pytest.approx([bending * (1.0 - 1.0 / grows) / (bending + p / AREA)], abs=near)
+
+
+def test_a_tie_and_a_column_far_from_buckling_lack_nothing():
+    x = _straight(2)
+    for ratio in (-0.5, 0.01):
+        linear = gf.solve_frame_3d(x, _chain(x), held={0: "pinned", 2: ("uy", "uz", "rx")}, line_force_density={
+            0: (0.0, 1.0, 0.0), 1: (0.0, 1.0, 0.0)}, force={2: (-ratio * math.pi ** 2 * EI, 0.0, 0.0)})
+        assert not np.any(frame_moments_lack(linear, [0, 0]))
