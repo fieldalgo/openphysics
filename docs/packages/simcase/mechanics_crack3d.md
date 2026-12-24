@@ -72,12 +72,22 @@ Otherwise `available` is false and `reason` says why. The authors' range is wide
 
 | Code | What it says |
 |---|---|
-| `W-CRACK-FACES-OVERLAP` | K_I is below −1 % of the front's largest \|K\| somewhere: the faces pass through each other, and the values do not describe a closed crack |
+| `W-CRACK-FACES-OVERLAP` | the faces [pass through each other](#overlapping-faces), at the front or behind it, and the values do not describe a closed crack |
 | `W-CRACK-TUBES` | K differs by more than 0.5 % between the integration tubes, or the only tube could not be compared |
 | `W-CRACK-END` | the front ends on a face that is loaded or held unevenly there: no K at that end |
 | `W-CRACK-GROWTH-SCALE`, `W-CRACK-LENGTHS` | of a [fatigue life](crack_life.md): values that look like another unit; too few crack lengths |
 
 That the largest K leaves out an end at a free surface is a line of the log only: it is so for every surface crack.
+
+## Overlapping faces
+
+A linear solution lets the crack's faces pass through each other. The run warns with `W-CRACK-FACES-OVERLAP` at `physics.<n>.crack` when
+
+- K_I is below −1 % of the front's largest |K| at a vertex of the front, or
+- the front is open, but two facing vertices behind it overlap by more than 2 % of the largest relative displacement of the faces. This happens near
+  the mouth of a crack across the width when bending closes a crack that a pull opens.
+
+The values are not changed, and they do not describe a closed crack. `crack_faces_overlap` in the summary is true in both cases.
 
 ## Validation
 
@@ -97,6 +107,8 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | C9 | the equation answers just inside its range and not just outside | all | all |
 | C10 | ends marked as free surface and as symmetry plane | all | all |
 
+**Mixed loads and overlap** (2026-12-24, criteria registered first). Under a pull, shears and side tractions together, each of K_I, K_II and K_III was within 1.3 % of the front's largest |K| of a run with elements 1.6 times smaller, in 28 random cracks across the width and 9 surface cracks (ν up to 0.499; the ends of a front and the vertices next to them left out). The overlap was judged on 24,000 sums of five unit loads on 8 cracks across the width, against elements 1.5 times smaller: 3 of 10,948 overlaps pass without the warning (at most 2 % were allowed), and 9 of 13,052 open cracks are warned (at most 2 %). Of the 609 that overlap behind the front only, all are told; the check of K_I alone told 1.
+
 **C3.** The error does not fall with h, and the cause is only partly known. The comparison is with an infinite body, so a check was fixed afterwards: in a box twice as large the error at h = a/10 should drop below half if the finite box were the cause. It dropped from 0.47 to 0.29 %, not below half, so the box explains only a part. In that larger box the error does fall with h, from 0.50 to 0.29 %. The largest differences are at the ends of the front, on the symmetry planes. The mesh that the run makes for a whole crack has no symmetry planes and jumps too, in a small box: 5.29 to 5.51 % at the vertex where the numbering of the front starts and ends and at its two neighbours, 5.38 to 5.41 % at all others. The verdict stays as it is.
 
 **C5** was registered again after the first run, whose two meshes were not mirror images. The meshes that the run itself makes for a quarter and for the whole crack give K within 0.58 % of each other.
@@ -105,7 +117,7 @@ Each of these faults, put in on purpose, fails a test: the crack's face tags swa
 
 ## Limits
 
-- One planar crack in a plain box, one isotropic linear elastic material. No corner crack, no holes or fillets, no contact between the crack's faces (an overlap is warned about).
+- One planar crack in a plain box, one isotropic linear elastic material. No corner crack, no holes or fillets, no contact between the crack's faces ([an overlap is warned about](#overlapping-faces)).
 - A [fatigue life](crack_life.md) on request (`results.crack_growth`) for a crack across the whole width, a circular one inside the box and a surface crack. For other cracks use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
 - Not compared with an independent code. Not run on macOS or Windows.
 
