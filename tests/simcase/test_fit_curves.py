@@ -481,6 +481,45 @@ def test_a_parameter_one_curve_alone_determines_is_named_only_when_no_other_rows
     assert not any("determines" in f for p in result.parameters for f in p["flags"]), result.parameters
 
 
+T_SHIFT = np.linspace(0.0, 4.0, 12)
+
+
+def shift_spec(ya, yb, offsets):
+    """Two curves of y = a exp(-b t) sharing a and b, sigma 0.02; with offsets, each curve adds its own offset."""
+    def model(own):
+        def f(v):
+            return {"y": v["a"] * np.exp(-v["b"] * T_SHIFT) + (v[own] if offsets else 0.0)}
+        return f
+    params = [{"name": "a", "lower": 0.1, "upper": 10, "start": 1.5},
+              {"name": "b", "lower": 0.01, "upper": 5, "start": 0.5}]
+    if offsets:
+        params += [{"name": "off_A", "lower": -1, "upper": 1, "start": 0},
+                   {"name": "off_B", "lower": -1, "upper": 1, "start": 0}]
+    return {"parameters": params,
+            "curves": [{"name": c, "model": model(f"off_{c}"), "data": curve_rows(c, y), "sigma": 0.02,
+                        "parameters": ["a", "b"] + ([f"off_{c}"] if offsets else [])}
+                       for c, y in (("A", ya), ("B", yb))]}
+
+
+def test_a_calibration_shift_per_curve_and_an_offset_parameter_per_curve():
+    """Each curve's points all shifted by one draw of N(0, sigma) (a calibration error per curve): the 95 % interval
+    of the shared b covers its truth in far fewer than 95 % of 200 draws; an offset parameter per curve restores
+    the coverage (seeds 0-199, the example of the docs' several curves)."""
+    covered = {False: 0, True: 0}
+    for seed in range(200):
+        rng = np.random.default_rng(seed)
+        clean = 2.0 * np.exp(-0.8 * T_SHIFT)
+        ya = clean + rng.normal(0, 0.02, T_SHIFT.size) + rng.normal(0, 0.02)
+        yb = clean + rng.normal(0, 0.02, T_SHIFT.size) + rng.normal(0, 0.02)
+        for offsets in (False, True):
+            result = fit(shift_spec(ya, yb, offsets))
+            assert result.status == "converged", result.message
+            lo, hi = by_name(result)["b"]["interval"]
+            covered[offsets] += lo <= 0.8 <= hi
+    print(f"b covered: without offsets {covered[False]} of 200, with an offset per curve {covered[True]} of 200")
+    assert covered[False] <= 160 and covered[True] >= 182, covered
+
+
 # -- M6 and M7: goodness of fit per curve, disagreement ----------------------------------------------
 
 X6A, X6B = np.linspace(0, 1, 12), np.linspace(0, 1, 8)
