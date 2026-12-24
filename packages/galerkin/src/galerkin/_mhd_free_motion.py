@@ -11,11 +11,9 @@ velocity conditions leave, so a flow without such a motion costs nothing here.
 import numpy as np
 from scipy.sparse.linalg import splu
 
-#: power of the current over that of w x B without any potential, below which it is rounding (both are squares)
-ROUNDING = 1e-20
 #: power of the current over that of the part of w x B that is not linear in the elements, below which the mesh made it
 UNRESOLVED = 1e-3
-#: power of the current over the size of the viscous terms of w, below which these lose it in their rounding
+#: power of the current over the size of the viscous and Lorentz terms of w, below which the solve loses it in their rounding
 LOST = 1e-13
 
 
@@ -39,47 +37,38 @@ def _components(x):
     return out
 
 
-def _spanwise(electric, motions):
-    """As ``_powers``, for a current out of the plane."""
-    emf = np.einsum("tqi,tik->tqk", electric.emf, motions[electric.dofs])
-    e = np.zeros(motions.shape[1])
-    if electric.index[0] >= 0:
-        e = -np.einsum("tq,tqk->k", electric.weights, emf)/electric.tt.toarray()[0, 0]
-    drive = emf+e
-    power = np.einsum("tq,tqi,tqj->ij", electric.weights, drive, drive)+electric.wall*np.outer(e, e)
-    return power, np.zeros_like(power), np.einsum("tq,tqi,tqj->ij", electric.weights, emf, emf)
-
-
-def _powers(electric, motions):
-    """(k, k) powers for ``motions`` (unknowns, k) with every electrode at 0 V and no other source: of the current they
-    drive, of the part of w x B that is not linear in the elements, and of w x B itself."""
-    if electric.trace_size == 1:
-        return _spanwise(electric, motions)
-    reduce, k = electric.reduction(), motions.shape[1]
+def _currents(electric, motions):
+    """(rows, k) the currents that ``motions`` (unknowns, k) drive with every electrode at 0 V and no other source, each row
+    scaled so that the sum of its squares is a power, and the (k, k) power of the part of w x B that is not linear in the
+    elements. Forming the power's own matrix first would leave rounding of its largest entry on the smallest motion."""
+    k, local = motions.shape[1], motions[electric.dofs]
+    if electric.trace_size == 1:                                                    # a current out of the plane
+        emf, e = np.einsum("tqi,tik->tqk", electric.emf, local), np.zeros(k)
+        if electric.index[0] >= 0:
+            e = -np.einsum("tq,tqk->k", electric.weights, emf)/electric.tt.toarray()[0, 0]
+        rows = np.sqrt(electric.weights)[..., None]*(emf+e)
+        return np.concatenate([rows.reshape(-1, k), np.sqrt(electric.wall)*e[None]]), np.zeros((k, k))
+    reduce = electric.reduction()
     solve = splu((reduce.T@electric.tt@reduce).tocsc()).solve
     right = -(reduce.T@(electric.tu@motions))
     found = solve(right)
     for _ in range(2):
         found += solve(right-reduce.T@(electric.tt@(reduce@found)))
     traces = reduce@found
-    local = motions[electric.dofs]
     trace = np.column_stack([electric.physical(traces[:, i]) for i in range(k)])[electric.trace_dofs]
     current = np.einsum("tij,tjk->tik", electric.response,
                         np.einsum("tij,tjk->tik", electric.emf, local)-np.einsum("tij,tjk->tik", electric.jump, trace))
-    power = np.einsum("tia,tij,tjb->ab", current, electric.mass, current, optimize=True)
-    for a in range(k):
-        for b in range(k):
-            power[a, b] += (electric.wall_joule(traces[:, a]+traces[:, b])
-                            - electric.wall_joule(traces[:, a]-traces[:, b]))/4
-    return (power, *electric.unbalanced(local))
+    rows = [np.einsum("tji,tjk->tik", np.linalg.cholesky(electric.mass), current).reshape(-1, k)]
+    if electric.surface is not None:
+        rows.append(np.column_stack([electric.wall_drops(traces[:, i]) for i in range(k)]))
+    return np.concatenate(rows), electric.unbalanced(local)
 
 
-def _unopposed(power, unbalanced, whole, viscous):
-    """(m, k) the motions that nothing resists, from the least resisted on: each is judged by itself."""
-    _, order = np.linalg.eigh((power+power.T)/2)
-    limit = max(float(np.trace(whole)), np.finfo(float).tiny)
-    least = [max(ROUNDING*limit, UNRESOLVED*float(v@unbalanced@v), LOST*float(v@viscous@v)) for v in order.T]
-    return np.array([v for v, bound in zip(order.T, least) if float(v@power@v) <= bound]).reshape(-1, len(power))
+def _unopposed(currents, unbalanced, size):
+    """(m, k) the motions that nothing resists: each is judged by itself, in directions whose currents do not mix."""
+    _, values, directions = np.linalg.svd(currents, full_matrices=False)
+    return directions[[p*p <= max(UNRESOLVED*float(v@unbalanced@v), LOST*float(abs(v)@size@abs(v)))
+                       for p, v in zip(values, directions)]]
 
 
 def _direction(vector, names):
@@ -113,9 +102,8 @@ def refuse_unopposed_motion(flow, electric, coordinates, dofs):
     motions = np.zeros((len(flow.values), left.shape[1]))
     motions[dofs.ravel()] = (_components(x)@left).reshape(-1, left.shape[1])
     motions[held] = 0.0                                                                          # exactly
-    power, unbalanced, whole = _powers(electric, motions)
-    viscous = abs(motions).T@(abs(flow.viscous)@abs(motions))
-    free = _unopposed(power, unbalanced, whole, viscous)
+    size = abs(motions).T@(abs(flow.viscous)@abs(motions)+abs(electric.uu)@abs(motions))
+    free = _unopposed(*_currents(electric, motions), size)
     if not len(free):
         return
     free = free@left.T

@@ -88,3 +88,17 @@ def test_a_plane_flow_across_a_normal_field():
         plane((0.0, 0.0, 3.0))
     result = plane((0.0, 0.0, 3.0), prescribed_electric_potential={s: 0.0 for s in cases.SIDES})
     assert np.all(np.isfinite(result.velocity)) and np.abs(result.velocity).max() < 1.0
+
+
+@pytest.mark.parametrize("hartmann", [3e2, 1e3, 1e5])
+def test_a_strong_field_at_an_angle_does_not_hide_the_motion_along_itself(hartmann):
+    """The rounding of the resisted motions, 1e-16 of a power that grows with B^2, used to pass for a resistance."""
+    for angle in np.linspace(0.1, 3.0, 12):
+        with pytest.raises(ValueError, match="nothing holds a uniform velocity along "):
+            plane((hartmann*np.cos(angle), hartmann*np.sin(angle), 0.0), spanwise_electric_field=0.0)
+    everywhere = {f: 0.0 for f in cases.FACES}
+    for seed in range(6):
+        direction = np.random.default_rng(seed).normal(size=3)
+        field = tuple(hartmann*direction/np.linalg.norm(direction))
+        with pytest.raises(ValueError, match="nothing holds a uniform velocity along "):
+            box(field, prescribed_electric_potential=everywhere)
