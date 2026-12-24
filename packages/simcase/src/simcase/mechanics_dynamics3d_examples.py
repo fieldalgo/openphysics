@@ -27,6 +27,7 @@ RESPONSE_SPECTRUM_CANTILEVER = {'openphysics': '0.3',
                        'mode_count': 8,
                        'combination': 'cqc',
                        'zero_period_acceleration': '3 m/s^2',
+                       'rigid_response': 'lindley_yow',
                        'element_order': 2}},
  'mesh': {'element_size': '20 mm'}}
 

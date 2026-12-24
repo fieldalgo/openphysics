@@ -966,7 +966,14 @@ def _next_natural_frequency():
 def _combine_modal_responses():
     from galerkin.response_spectrum3d import combine_modal_responses
     return combine_modal_responses, dict(values=[1., -2.], frequency=[1., 2.], modal_damping_ratio=.05,
-                                         combination="cqc")
+                                         combination="cqc", rigid_response_coefficient=[.5, 1.],
+                                         missing_mass_response=.5)
+
+
+def _rigid_response_coefficient():
+    from galerkin.response_spectrum3d import DesignSpectrum, rigid_response_coefficient
+    spectrum = DesignSpectrum(modal_damping_ratio=.05, frequency=[1., 10.], spectral_acceleration=[2., 1.])
+    return rigid_response_coefficient, dict(frequency=[2., 5.], spectrum=spectrum, zero_period_acceleration=1.)
 
 
 def _response_spectrum_3d():
@@ -3302,6 +3309,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.response_spectrum3d:cqc_correlation": _cqc_correlation,
                 "galerkin.response_spectrum3d:next_natural_frequency": _next_natural_frequency,
                 "galerkin.response_spectrum3d:combine_modal_responses": _combine_modal_responses,
+                "galerkin.response_spectrum3d:rigid_response_coefficient": _rigid_response_coefficient,
                 "galerkin.response_spectrum3d:solve_response_spectrum_3d": _response_spectrum_3d,
                 "galerkin.hyperelasticity3d:solve_neo_hookean_3d": _neo_hookean_3d,
                 # compressible Mooney-Rivlin and Ogden models (2026-12-19)

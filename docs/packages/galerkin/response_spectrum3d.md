@@ -22,7 +22,7 @@ spectrum = DesignSpectrum(modal_damping_ratio=0.05,             # the damping of
 result = solve_response_spectrum_3d(
     mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7800.0, prescribed_displacement=fixed,
     excitation_direction=[0.0, 1.0, 0.0], spectrum=spectrum, mode_count=8, combination="cqc",
-    zero_period_acceleration=3.0)
+    zero_period_acceleration=3.0, rigid_response="lindley_yow")
 print(result.cumulative_effective_mass_ratio[-1])               # mass captured by the 8 modes
 print(np.abs(result.displacement).max(), result.base_shear)     # m, N
 ```
@@ -88,6 +88,20 @@ The total mass also counts the mass at the supports, which moves with the base. 
 u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀. Its stress, reaction and base shear (the resultant of K u_r) are
 reported, and each is added to the modal combination by SRSS as a rigid response.
 
+**Rigid response.** Above the peak of the spectrum a mode moves partly with the base. Those parts of all the modes, and the
+missing mass, come together, but SRSS and CQC take them as unrelated. `rigid_response="lindley_yow"` separates them, as in
+NRC Regulatory Guide 1.92, revision 3 (2012), C.1.3.2 and C.1.5, after G.S. Lindley and J.R. Yow (1980):
+
+- the share of a mode's peak that moves with the base is αᵢ = a₀ / Sa(fᵢ), at most 1, and 0 below the lowest-frequency peak of
+  the spectrum. That peak begins at the first breakpoint with 95 % of the largest Sa;
+- the rigid parts αᵢRᵢ and the missing-mass response are added with their signs;
+- the periodic parts √(1 − αᵢ²) Rᵢ are combined by `combination`;
+- the two sums are combined by SRSS.
+
+It needs `zero_period_acceleration` above 0 and is refused without it: a₀ is not guessed from the spectrum. The default, None,
+combines as above. `rigid_response_coefficient(frequency=..., spectrum=..., zero_period_acceleration=...)` gives α, and
+`combine_modal_responses` takes it with a `missing_mass_response` for modal results from anywhere.
+
 **Checks of these choices.** `combination_checks(result, spectrum=spectrum)` gives relative changes of the largest
 displacement and base shear per direction and of the largest stress, and changes nothing:
 
@@ -95,8 +109,9 @@ displacement and base shear per direction and of the largest stress, and changes
   without a positive a₀. With `frequency=next_natural_frequency(mesh, …)`, one more eigenvalue solve, the highest Sa from the next
   mode on; 0 where that is within 5 % of a₀, because the modes left out then move with the base.
 - `close_modes_change`: CQC of the same modes instead of SRSS. None for a CQC result.
-- `rigid_range_change`: the modes above which Sa stays within 5 % of a₀, and the missing mass, added with their signs, then to the
-  other modes by SRSS. None with fewer than two contributions there. `rigid_modes` counts those modes.
+- `rigid_range_change`: the change to `rigid_response="lindley_yow"`; None for a result that has it. Without a positive a₀, and
+  only when the spectrum ends flat, the modes above which Sa stays within 5 % of its last breakpoint are added with their signs;
+  None with fewer than two. `rigid_modes` counts the modes above which Sa stays within 5 % of a₀, or of that breakpoint.
 
 A direction below 20 % of the largest is not compared.
 
@@ -111,6 +126,7 @@ A direction below 20 % of the largest is not compared.
 - the modal peaks `modal_displacement` (n, N, 3), `modal_stress` (n, T, 3, 3), `modal_reaction_force`
   (n, N, 3) and `modal_base_shear` (n, 3);
 - `zero_period_acceleration` and the `residual_*` fields (None without a correction);
+- `rigid_response` and `rigid_response_coefficient` (n,), α per mode (None without the choice);
 - the combined `displacement`, `stress`, `reaction_force` and `base_shear`.
 
 ## Validation
@@ -166,6 +182,28 @@ and 0.0647 and tip factors Γφ(L) are 1.5660, −0.8679 and 0.5089.
   1.2e-10) is magnified by that cancellation. Against the uncancelled scale ‖K φᵢ‖ ‖K⁻¹ M r a₀‖, the
   orthogonality is 1.1e-13 at worst, and a post hoc test bounds it at 1e-12.
 
+**Rigid response** (`tests/galerkin/test_rigid_response.py`; the bounds were set before the code).
+
+- One mode with nothing left out is that mode, within 1e-12.
+- Modes that are all rigid give the static answer of `solve_elasticity_3d` under ρ a₀ within 1e-9, for 1, 4 and 12 modes.
+- With every mode above the peak, the rigid parts and the missing mass are that static answer whatever the spectrum, within 1e-9.
+- The piping benchmark BM3 of NUREG/CR-6645 (1999), on modes from a frame model written for the test: its 14 frequencies within
+  0.55 %, and its 30 published support reactions within 4.7 %, median 0.6 % (bounds 5 % and 1 %, set after a trial of the
+  formula). Without a rigid part the median difference is 25 %.
+
+Against time histories (2026-12-24): bars and plates of solid tetrahedra, 12 ground motions for each spectrum, and the mean of
+the largest base shear and stress. The spectrum is the mean one of the motions. Runs that `W-MODES-INCOMPLETE` names are left out.
+
+| Spectra | Lowest mode | Runs | More than 10 % too small, default | with `lindley_yow` | More than 10 % too large |
+|---|---|---|---|---|---|
+| two flat design shapes (NRC RG 1.60; a plateau from 2 to 10 Hz) | 0.35 of the peak's frequency and above | 478 | 332 | 4 | 0 |
+| | lower | 86 | 70 | 12 | 0 |
+| three grounds with peaks at 1.7, 4.7 and 10 Hz | 0.35 and above | 112 | 31 | 7 | 0 |
+| | lower | 320 | 174 | 87 | 0 |
+
+The choice never moved a base shear or a stress more than 3 % further from the time histories.
+Several modes well below the peak are what it does not cover: up to 27 % too small, as without it.
+
 **Stress.** Each modal stress equals the stress `solve_elasticity_3d` returns with that modal
 displacement prescribed on every node.
 
@@ -189,8 +227,10 @@ displacement prescribed on every node.
 - One excitation direction per call. Combine directions yourself (SRSS or 100-30-30).
 - One damping ratio, that of the spectrum, for every mode. There is no damping correction of the
   spectrum.
-- Only SRSS and CQC. There is no rigid/periodic partition (Gupta, Lindley–Yow; `combination_checks` says what it would change), absolute sum, grouping or
-  double-sum rule. The missing-mass term is always combined by SRSS.
+- Only SRSS and CQC, with or without the Lindley–Yow rigid response. There is no Gupta coefficient, absolute sum, grouping or
+  double-sum rule.
+- The rigid response takes one peak: modes below the first breakpoint with 95 % of the largest Sa have none. With several modes
+  below about a third of that frequency the combined peaks can stay too small ([measured](#validation)).
 - No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra are too stiff in bending: use a straight-sided `QuadraticMesh3D`, whose stresses are the volume means of each element. Stresses near supports converge slowly.
 - No combined von Mises or principal stress.
