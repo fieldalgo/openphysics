@@ -266,6 +266,8 @@ the record's, and that the example validates and meshes to the recorded 203,295 
 
 ## Limitations
 
+- **Iron past saturation.** A body of a constant `relative_permeability` of 100 or more that is above 2 T in 1 % or more of its volume gets `W-SATURATION` ([what the limit rests on](em_magnetostatics2d.md#iron-past-saturation)).
+  This kind takes no B-H curve: the warning says how to [find a constant](em_magnetic3d.md#b-h-curves) that suits the field.
 - Steady motion only: no time-harmonic or transient motion; DC coils or a uniform applied field, one at a time; no
   voltage-driven conductors.
 - Linear materials; no saturable iron. No permanent-magnet input: a magnet is its equivalent current curl M, which
