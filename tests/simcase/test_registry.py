@@ -66,6 +66,7 @@ BUILTIN = {
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
     "richards2d": {"flow.richards2d"},
+    "thermal.low_mach_buoyant2d": {"thermal.low_mach_buoyant2d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
@@ -180,6 +181,7 @@ def test_stage_refusals_keep_their_messages():
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
         "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
+        "thermal.low_mach_buoyant2d": "{stage} is not a low-Mach buoyant flow stage; use run(document)",
         "thermal.transient_buoyant2d": "{stage} is not a transient buoyant flow stage; use run(document)",
         "compressible_flow2d": "{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
         "em.moving_conductor3d": "{stage} is not a stage of em.moving_conductor3d; use run(document)",
@@ -206,7 +208,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d",
         "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization",
         "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d", "em.electrostatic_actuation2d", "richards2d",
-        "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
+        "thermal.low_mach_buoyant2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
         "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
@@ -300,7 +302,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 102 until the four electroquasistatics types
     # 106 until flow.mhd3d
     # 107 until thermal.phase_change3d
-    assert len(listed) == 109
+    # 109 until thermal.low_mach_buoyant2d
+    assert len(listed) == 110
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

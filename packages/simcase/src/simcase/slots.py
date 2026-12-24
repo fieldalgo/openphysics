@@ -101,7 +101,7 @@ MATERIAL_PROPERTIES = {
     "electrical_conductivity": ("QS", "AV", "MODEL"),
     "youngs_modulus": LENGTH, "poisson_ratio": ("BD", "AV"), "linear_expansion_coefficient": LENGTH,
     "mass_density": LENGTH, "refractive_index": ("BD", "NK", "MODEL"), "relative_permittivity": ("BD", "CX", "TA"),
-    "relative_permeability": ("BD", "CX"), "dynamic_viscosity": LENGTH,
+    "relative_permeability": ("BD", "CX"), "dynamic_viscosity": (*LENGTH, "MODEL"),
     "speed_of_sound": LENGTH, "elasticity_tensor": ("TA",), "piezoelectric_stress_coefficient": ("TA",),
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
@@ -119,7 +119,7 @@ MATERIAL_PROPERTIES = {
     "hole_impact_ionisation_critical_field": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
-    "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH,
+    "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH, "prandtl_number": ("BD", "AV"),
     "saturation_stress": LENGTH, "saturation_rate": ("BD", "AV"),
     "diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
@@ -184,10 +184,10 @@ MATERIAL_READERS.update({
     for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d",
-                   "thermal.transient_buoyant2d"],
+                   "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
-                      "acoustics.thermoviscous2d, thermal.buoyant2d and thermal.transient_buoyant2d (a fluid's "
-                      "rho c_p) only; give the property the physics reads"}
+                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d and "
+                      "thermal.low_mach_buoyant2d (a fluid's) only; give the property the physics reads"}
 MATERIAL_READERS.update({
     "bulk_viscosity": {
         "read_types": ["acoustics.thermoviscous2d"],
@@ -195,10 +195,18 @@ MATERIAL_READERS.update({
                           "reads"}})
 #: a solid's cubic expansion: no physics of this release reads it; the message names the fluid's quantity
 MATERIAL_READERS.update({
-    name: {"read_types": ["flow.compressible2d"],
-           "unread_message": f"{name} is the ideal gas of flow.compressible2d only; give the property the physics "
-                             "reads"}
-    for name in ("heat_capacity_ratio", "specific_gas_constant")})
+    "heat_capacity_ratio": {
+        "read_types": ["flow.compressible2d"],
+        "unread_message": "heat_capacity_ratio is the ideal gas of flow.compressible2d only; give the property the physics "
+                          "reads"},
+    "specific_gas_constant": {
+        "read_types": ["flow.compressible2d", "thermal.low_mach_buoyant2d"],
+        "unread_message": "specific_gas_constant is the ideal gas of flow.compressible2d and thermal.low_mach_buoyant2d only; "
+                          "give the property the physics reads"},
+    "prandtl_number": {
+        "read_types": ["thermal.low_mach_buoyant2d"],
+        "unread_message": "prandtl_number gives the conductivity of the gas of thermal.low_mach_buoyant2d only; give "
+                          "thermal_conductivity"}})
 MATERIAL_READERS["volumetric_expansion_coefficient"] = {
     "read_types": [],
     "unread_message": "volumetric_expansion_coefficient (a solid's cubic expansion) is a registry property that this "
@@ -206,7 +214,8 @@ MATERIAL_READERS["volumetric_expansion_coefficient"] = {
                       "thermal.transient_buoyant2d) give "
                       "isobaric_expansion_coefficient"}
 MATERIAL_READERS["isobaric_expansion_coefficient"] = {
-    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d"],
+    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
+                   "thermal.low_mach_buoyant2d"],          # the last refuses it with its reason
     "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d, "
                       "thermal.buoyant2d and thermal.transient_buoyant2d only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
@@ -320,7 +329,17 @@ MATERIAL_MODELS.update({
            "model_message": f"a temperature table of {name} is read by thermal.buoyant2d and "
                             f"thermal.transient_buoyant2d only (at their reference_temperature); give one constant "
                             "value"}
-    for name in ("mass_density", "dynamic_viscosity", "specific_heat_capacity")})
+    for name in ("mass_density", "specific_heat_capacity")})
+#: the viscosity: a physmat table in the buoyant flow kinds, and Sutherland's law in the one that follows the temperature
+MATERIAL_MODELS["dynamic_viscosity"] = {
+    "model_types": ["thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d"],
+    "model_message": "a temperature table of dynamic_viscosity is read by thermal.buoyant2d and thermal.transient_buoyant2d (at "
+                     "their reference_temperature) and by thermal.low_mach_buoyant2d (at the solved temperature) only; give one "
+                     "constant value",
+    "model_readers": {"sutherland": {
+        "types": ["thermal.low_mach_buoyant2d"],
+        "message": "the sutherland model of dynamic_viscosity is read by thermal.low_mach_buoyant2d only; give one constant value, or "
+                   "a physmat temperature table where the physics reads it"}}}
 
 
 def _geometry_flat(form: str) -> list[dict]:
@@ -510,6 +529,7 @@ def _materials() -> list[dict]:
                                  "in this release")]
     out += conductivity_model_slots(f"{m}.electrical_conductivity")
     out += temperature_table_slots(f"{m}.thermal_conductivity")
+    out += sutherland_slots(f"{m}.dynamic_viscosity")
     out += temperature_table_slots(f"{m}.seebeck_coefficient", "seebeck_coefficient")
     out += bh_model_slots(f"{m}.bh_model")
     out += flow_stress_table_slots(f"{m}.flow_stress_table")
@@ -607,6 +627,16 @@ def temperature_table_slots(m: str, quantity: str = "thermal_conductivity") -> l
     return [_leaf(f"{m}.model", "enum", values=["temperature_table"], required=True),
             _q(f"{m}.temperature", "temperature", ("TA",), required=True),
             _q(f"{m}.values", quantity, ("TA",), required=True)]
+
+
+def sutherland_slots(m: str) -> list[dict]:
+    """The ``sutherland`` model of a gas's ``dynamic_viscosity`` at ``m``: value(T) = reference_value (T/T_0)^(3/2)
+    (T_0 + S)/(T + S), in the temperature range it is given for."""
+    return [_leaf(f"{m}.model", "enum", values=["sutherland"], required=True),
+            _q(f"{m}.reference_value", "dynamic_viscosity", LENGTH, required=True),
+            _q(f"{m}.reference_temperature", "reference_temperature", required=True),
+            _q(f"{m}.sutherland_temperature", "sutherland_temperature", required=True),
+            _q(f"{m}.temperature_range", "temperature", ("SL", "TA"), required=True)]
 
 
 def linear_resistivity_slots(m: str) -> list[dict]:
