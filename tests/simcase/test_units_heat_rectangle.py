@@ -101,7 +101,7 @@ def test_p2_4_spellings_and_menu_units_give_the_same_si_tree_and_saved_arrays(tm
     _, _, base_summary, base_arrays = saved(base, tmp_path/"base")
     base_si = hexed(Document.from_dict(copy.deepcopy(base)).si)
     rewrites = [(path, text, menu) for path, text, menu in SPELLINGS]
-    rewrites.append(("study.time", {"unit": "ms", "values": [0, 10000, 20000, 40000, 80000]}, True))
+    rewrites.append(("study.time", {"unit": "ms", "values": [5000 * i for i in range(17)]}, True))
     for i, (path, value, menu) in enumerate(rewrites):
         data = copy.deepcopy(base)
         if path == "study.time":

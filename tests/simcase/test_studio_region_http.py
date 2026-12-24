@@ -623,7 +623,7 @@ def test_s9_thin_strip_fails_at_the_meshine_cap(client, monkeypatch):
 
 @pytest.mark.parametrize('doc,expected', [
     (fx.steady_example(), (10201, 20000, 2048)),
-    (fx.transient_example(), (10201, 20000, 2048)),
+    (fx.transient_example(times=9), (10201, 20000, 2048)),
     (fx.transient_example(times=128), (1627, 3254, 2048)),
 ], ids=['steady', 'transient-9', 'transient-128'])
 def test_s10_region_jobs_pass_their_caps_to_run(client, monkeypatch, doc, expected):
