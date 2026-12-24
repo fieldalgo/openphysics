@@ -115,6 +115,7 @@ sentence of your run is more exact.
 | `W-MESHER-MISSING` | A 3D component needs meshloom to be meshed, and it is not installed. | Install `meshloom` before you run the 3D document |
 | `W-MESH-INPUT-UNUSED` | The document gives a mesh input that has no effect: a mesh.grading that no physics reads, or an element_size on a segment or on a void that no meshed region touches. | Delete the key; to refine, use `mesh.controls` or a smaller `element_size`. This one cannot be accepted |
 | `W-NO-EFFECT` | An input of a reduced model changes nothing, or an output cannot change, because supports or prescribed temperatures hold every node that it acts on. | Move the input or output to a point that is free to move or change temperature |
+| `W-SELECTION-VOID` | A selection between a region and the exterior leaves out the region's outer faces on void. | Use the selector in the message, or `{"of": A}` where A touches no other region |
 
 ### The mesh is too coarse
 
@@ -140,6 +141,10 @@ sentence of your run is more exact.
 | `W-FRAME-SUBDIVISION` | A frame's frequency or load factor is too high because its members have too few parts. | Use the `subdivision_count` in the message |
 | `W-COARSE-COMPRESSED-MEMBER` | A beam in compression has fewer elements than the frame engine needs for a buckling or limit load within 1 %. | Use the `subdivision_count` in the message for the compressed members |
 | `W-FILTER-RADIUS` | The density filter of a topology optimization reaches almost no neighbouring element. | Set `filter_radius` to at least two element sizes |
+| `W-CURVED-VOLUME` | A cylinder or sphere has less volume in the mesh than drawn, because its elements are large against it. | Give the cylinder or sphere the element size in the message |
+| `W-PLATE-MESH` | A plate's mesh is too coarse, or its cells too long, for its deflection or its moments. | Use the grid in the message, with cells of more equal sides |
+| `W-CELL-MESH` | The mesh of a periodic cell is too coarse for its effective stiffness or conductivity. | Use the element size in the message, and compare the effective values |
+| `W-EXPOSURE-MESH` | The elements at an exposed surface are larger than the depth the moisture has reached; the uptake comes out too high. | Give the exposed surface the element size in the message |
 
 ### The time step or the sampling is too coarse
 
@@ -150,6 +155,7 @@ sentence of your run is more exact.
 | `W-STEP-UNBOUNDED` | A transient study gives no maximum time step, so its stored times are the solver's time steps. | Set `study.time.maximum_step` to the value in the message or less |
 | `W-FEW-TIME-STEPS` | A structural motion has fewer than 10 time steps per period: its period comes out too long and the times can miss its peaks. | Take at least 10 steps per period of the motion |
 | `W-PHASE-STEP` | Many nodes melted or froze completely within one time step. | Take smaller steps, so that the front crosses fewer nodes in each |
+| `W-LOAD-STEPS` | A plastic path has too few load factors: its displacements or reactions are off by more than 5 %. | Use more load factors, and compare |
 | `W-INPUT-JUMP` | A time-dependent input jumps during the run: BDF2 is first order in time from there on; the message names the instant. | Put a study time at the jump and take small steps after it, or ramp the input |
 | `W-CURRENT-STEP` | A current step from rest under BDF2 started after one backward-Euler step: the voltage after the step undershoots. | Set `backward_euler_steps` to 2, or ramp the current |
 | `W-CHARGE-REVERSAL` | A time step is long against the relaxation time of a material, and the solve reverses the sign of a relaxing charge there. | Keep steps below 2.4 relaxation times ε/σ of the named region, or use `backward_euler` |
@@ -171,11 +177,16 @@ sentence of your run is more exact.
 | `W-FORCE-BALANCE` | The supports' force and the loads disagree by more than round-off: do not use the forces of this run. | Do not use the forces of this run; check whether the plate or shell is extremely thin for its width |
 | `W-MODES-INCOMPLETE` | The modes taken leave out a notable part of a modal superposition: mass, or the upper end of the excitation band. | Ask for more modes, until the missing mass or band no longer matters |
 | `W-FREQUENCY-ROUNDING` | Rounding may move a natural frequency of a slender body by more than 1 %. | Do not rely on the lowest frequencies of this body; compare with a beam formula |
+| `W-CLOSE-MODES` | Natural frequencies lie close together and SRSS combines their peaks as unrelated; CQC changes the largest values notably. | Set the combination to `"cqc"` |
+| `W-RIGID-MODES` | Modes in the rigid range of a design spectrum peak together, and the combination takes them as unrelated; added with their signs the largest values change notably. | Ask only for the number of modes that the message names |
 | `W-MODEL-ERROR` | The estimated error of a reduced model is above 1 % for a pair of input and output. | Raise `frequency_limit` to keep more modes; if the number stays, compare the lowest frequency with a measured or hand-calculated one |
 | `W-LARGE-STATIC-DEFORMATION` | The static deformation of a spinning body is larger than the chosen form assumes. | Set `"static_deformation": "large"`; above a strain of 0.05 the linear material law ends too |
 | `W-PRESTRESS-UNSTABLE` | The static loads of a prestress already buckle the body on the supports of the static solution; the linear static stress is not a state it can keep. | Lower the static loads, or support the body as it really is; a `mechanics.buckling3d` run gives the load where this starts |
 | `W-PRESTRESS-SUPPORT-RELEASED` | The static solution of a prestress holds a component that the buckling or vibrating structure does not; its reaction is taken to stay on as a constant load. | Accept it only if something really keeps pushing with that reaction; else use the same supports in both |
 | `W-FATIGUE-UNBOUNDED` | The fatigue damage is infinite somewhere: the mean stress of a counted cycle reaches the ultimate tensile strength, or the sum exceeds the largest number. | Lower the stress, or check its unit and the S-N curve; the stress is beyond what the curve covers |
+| `W-FATIGUE-SIGN` | The equivalent stress of a fatigue count misses a change of sign of the stress; the life can be far too long. | Try the other `equivalent_stress_measure`, and use the shorter life |
+| `W-BENDING-BUCKLING` | The loads bend or twist the frame enough to buckle it sideways with twist, which this buckling solve leaves out; the true load factor can be much lower. | Run `mechanics.buckling3d` on the solid shape, which includes this buckling |
+| `W-MEAN-DILATATION-SOFT` | Ten-node tetrahedra with the mean dilatation are too coarse for the bending they carry; the result can be far too soft. | Put at least 3 elements through the thickness, and compare |
 | `W-CRACK-FACES-OVERLAP` | The faces of a 2D crack overlap, at the tip (K_I is negative) or behind it, because contact between them is not modelled. | Do not use this K_I; the closed crack needs contact, which this type does not model |
 | `W-LOAD-ABOVE-LIMIT` | The load path reaches a limit point below the full load (load factor < 1): the frame does not carry the load it was given. | The frame collapses before your load. Lower the load or stiffen the frame |
 | `W-BIFURCATION-BELOW-LOAD` | The load path passes a bifurcation below the full load (0 < load factor < 1): the perfect frame carries the load only on its unbuckled branch, unstable past it; an imperfect frame buckles there. | Add a small imperfection, such as a sideways load of 1e-3 of the load, and follow that path |
@@ -192,6 +203,7 @@ sentence of your run is more exact.
 |---|---|---|
 | `W-CONTACT-MISSED` | The surfaces of a contact pair overlap between the slave nodes with no or too little force, or never face each other. | Give both contact boundaries a smaller element size, and check that the surfaces face each other |
 | `W-CONTACT-COARSE` | A contact patch of fewer than three slave nodes across, or a force that the flat facets of a hollow surface may have made. | Give both contact boundaries a smaller element size, at least 3 nodes across the patch |
+| `W-CONTACT-PRESSURE` | The mesh is fine enough for the contact force but not for the largest contact pressure. | Use the force; for the largest pressure give both boundaries smaller elements |
 | `W-CONTACT-RESOLUTION` | A curved contact patch with fewer than 20 formed nodes at its largest force, from the engine: far stiffer than the continuum; refine the faces where they touch. | Refine the faces where they touch, until at least 20 nodes carry the force |
 | `W-CONTACT-SPHERE-SIZE` | A rigid sphere whose radius is below twice the median edge of its contact faces: it can sit between face nodes, and its force on so coarse a face is far too large. | Give that boundary the element size in the message |
 | `W-CONTACT-FACING` | A contact boundary none of whose faces turns toward its rigid surface within 60 degrees at the start: only its edge can touch, and the rest of the body passes through the surface unseen. | Name the face that meets the surface |
@@ -287,6 +299,8 @@ sentence of your run is more exact.
 |---|---|---|
 | `W-NEGATIVE-CONCENTRATION` | A solved species concentration falls below zero somewhere (P1 transport without upwinding can undershoot); refine the mesh where the potential or concentration changes fast. In a transient run whose step falls clearly below zero (below -1e-3 times the largest initial concentration) the time step may have several solutions: take smaller steps. | Refine where the potential or concentration changes fast; in time, take smaller steps |
 | `W-CONCENTRATION-OVERSHOOT` | A solved concentration lies outside the range of the values given for the species. | Use a smaller `element_size` where the concentration changes fast |
+| `W-CONCENTRATION-LAYER` | A steady concentration changes within a layer thinner than the elements hold (a fast reaction, or a flow against a held value): concentrations and total rates can be off although the balance closes. | Use the element size in the message at the place it names |
+| `W-CONCENTRATION-RANGE` | A concentration leaves the range of the prescribed, bulk and initial ones on a side where nothing makes or uses the species: the mesh or the step cannot hold its change. | Use smaller elements where the concentration changes fast; if the step is too short for them, a longer one |
 | `W-CONCENTRATION-JUMP` | Two boundaries at different concentrations meet without a gap, so the diffusive flux there depends on the mesh. | Leave a gap between the two boundaries, or use only the sum of their fluxes |
 | `W-PRESCRIBED-INFLOW` | The species carried in through a boundary is off that of its prescribed concentration. | Use a smaller `element_size`, or give both inlets one concentration at the shared corner |
 | `W-INFLOW-NO-INLET` | The velocity enters a boundary where a species has no inlet value. | Give the boundary a `prescribed_concentration` or a `mass_transfer` |
