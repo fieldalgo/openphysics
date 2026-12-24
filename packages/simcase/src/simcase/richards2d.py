@@ -1328,44 +1328,90 @@ def _change(coarse, fine):
     return abs(coarse - fine) / abs(fine) if fine else float("inf")
 
 
+#: the head of a steady run counts as uniform where its range is below this share of its largest |h| (registered
+#: with the two-mesh head: P1 holds uniform flow exactly, so the head changes by rounding only)
+HEAD_UNIFORM_SHARE = 1e-3
+#: what a change of the steady head means (the registered development cases S1-S7)
+HEAD_ERROR_NOTE = "on the registered steady cases the head's error was 1.3 to 3.8 times this change"
+
+
+def values_at(mesh, values, points):
+    """The P1 field ``values`` of ``mesh`` at ``points``: at a node of the mesh its value, else barycentric in the
+    triangle that holds the point (found among the triangles around its nearest nodes; the nearest triangle when the
+    point lies outside the mesh by rounding)."""
+    from scipy.spatial import cKDTree
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tris = np.asarray(mesh.triangles, dtype=int)
+    values = np.asarray(values, dtype=float)
+    points = np.asarray(points, dtype=float)
+    tree = cKDTree(nodes)
+    dist, near = tree.query(points, k=min(6, len(nodes)))
+    dist, near = np.atleast_2d(dist), np.atleast_2d(near)
+    around = [[] for _ in range(len(nodes))]
+    for t, tri in enumerate(tris.tolist()):
+        for n in tri:
+            around[n].append(t)
+    span = float(np.ptp(nodes, axis=0).max())
+    out = np.empty(len(points))
+    for i, p in enumerate(points):
+        if dist[i, 0] <= 1e-12 * span:
+            out[i] = values[near[i, 0]]
+            continue
+        best, weights = None, None
+        for t in dict.fromkeys(t for n in near[i].tolist() for t in around[n]):
+            a, b, c = nodes[tris[t]]
+            det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+            l1 = ((p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1])) / det
+            l2 = ((b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1])) / det
+            w = np.array([1.0 - l1 - l2, l1, l2])
+            if best is None or w.min() > weights.min():
+                best, weights = t, w
+            if w.min() >= -1e-12:
+                break
+        out[i] = float(weights @ values[tris[best]])
+    return out
+
+
 def check_resolution(result):
-    """Amendment 4: the opt-in resolution check. Records ``result.resolution`` and raises W-RICHARDS-RESOLUTION above
-    RESOLUTION_CHANGE_LIMIT; ``not applicable`` when no amount the solution sets is there to compare (no second
-    solve). Compared: the inflow through the names whose inflow the solution sets (prescribed heads, water levels and
-    atmospheric names, post hoc, review: a ponding surface takes what the soil takes) and the outflow through the
-    atmospheric names held at their critical head (post hoc, review: the evaporation limit depends on the mesh), and the
+    """Amendment 4: the opt-in resolution check, with the shared two-mesh verdict (compare_meshes). Records
+    ``result.resolution`` and raises W-RICHARDS-RESOLUTION when a quantity changes by more than
+    RESOLUTION_CHANGE_LIMIT. Watched: the inflow through the names whose inflow the solution sets (prescribed heads,
+    water levels and atmospheric names), the outflow through the atmospheric names held at their critical head, the
     cumulative runoff (steady: the runoff rate) of each atmospheric name that ran off, relative to the larger of the
-    refined runoff and RUNOFF_RAIN_SHARE of the rain (post hoc, review R1)."""
+    refined runoff and RUNOFF_RAIN_SHARE of its rain (post hoc, review R1), and, in a steady run, the pressure head
+    (the largest change at the run's nodes over the refined head's range; registered with the two-mesh head: a
+    moving front's head does not converge pointwise, so a transient run does not watch it). A transient run with no
+    such amount is not judged without a second solve; a quantity that changes by less than 1e-9 is not judged."""
+    from ._two_meshes import compare_meshes
     doc = result.doc
     _name, p, path = _entry(doc)
     if not p.get("resolution_check"):
         return
     at = f"{path}.resolution_check"
+    steady = result.steady
     limits = result.atmospheric_limits()
     limited = [b for b, r in limits.items() if r["limited_steps"] > 0]
     # post hoc (review R1): the runoff of an atmospheric name depends on the mesh at the surface
-    ran_off = [b for b in limits if runoff_amount(result.solved, result.steady, b) > 0]
-    if not result.infiltrates_unsaturated() and not limited and not ran_off:
-        result.resolution = {"applicable": False, "reason": "no water enters unsaturated soil and no evaporation is "
-                             "held at its critical head"}
-        return
-    # post hoc (16.3): a flux or rain prescribes its inflow, so only names whose inflow the solution sets are compared
+    ran_off = [b for b in limits if runoff_amount(result.solved, steady, b) > 0]
     heads = set(p.get("prescribed_pressure_head") or {})
     held = heads | set(p.get(LEVEL_KEY) or {}) | set(p.get(ATMOSPHERIC_KEY) or {})
     # post hoc (review 6): steady, with one head name and no drainage or seepage, that name's inflow is the given
-    # outflow on any mesh, so the amount cannot show the error (the head near an evaporation limit can be far off)
-    if (result.steady and len(heads) == 1 and held == heads and not p.get("free_drainage")
-            and not p.get("seepage_face")):
-        result.resolution = {"applicable": False, "reason": "steady with one prescribed-head name and no free drainage "
-                             "or seepage face: its inflow equals the given fluxes on any mesh, so the infiltrated "
-                             "amount does not depend on the mesh; the head can still be far off near an evaporation "
-                             "limit"}
-        return
-    entering = infiltrated(result.solved, result.steady, held) > 0 and result.infiltrates_unsaturated()
-    if not entering and not limited and not ran_off:
-        result.resolution = {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the "
-                             "infiltrated amount does not depend on the mesh; no prescribed head, water level or "
-                             "atmospheric name takes water in, and no evaporation is held at its critical head"}
+    # outflow on any mesh, so the amount is not compared (the head is, below)
+    single = (steady and len(heads) == 1 and held == heads and not p.get("free_drainage")
+              and not p.get("seepage_face"))
+    entering = (not single and result.infiltrates_unsaturated()
+                and infiltrated(result.solved, steady, held) > 0)
+    if not steady and not entering and not limited and not ran_off:
+        if not result.infiltrates_unsaturated():
+            reason = "no water enters unsaturated soil and no evaporation is held at its critical head"
+        else:
+            reason = ("not judged: the infiltrated amount is fixed by the given flux (fluxes and rain): no prescribed "
+                      "head, water level or atmospheric name takes water in or runs off and no evaporation is held "
+                      "at its critical head, and the pressure head of a moving front does not converge point by "
+                      "point, so no compared quantity can judge this mesh; instead, compare the depth of the front "
+                      "on three meshes, each refined once, or put the rain on an atmospheric_boundary, whose runoff "
+                      "and hidden rain (W-RICHARDS-STEP-PEAK) are judged")
+        result.resolution = {"applicable": False, "reason": reason}
         return
     fine_doc = Document.from_dict(refined_data(doc))
     try:
@@ -1379,51 +1425,62 @@ def check_resolution(result):
         raise DocumentError(f"{at}: the refined mesh is not finer ({len(mesh.nodes)} nodes against "
                             f"{len(result.mesh.nodes)}): the mesh is set by the geometry, not by element_size; give a "
                             "smaller element_size", path=at, code="E-DOMAIN")
-    record = {"applicable": True}
-    changes = []
+    record, quantities = {}, {}
     if entering:
-        coarse_amount = infiltrated(result.solved, result.steady, held)
-        fine_amount = infiltrated(fine, result.steady, held)
+        coarse_amount, fine_amount = infiltrated(result.solved, steady, held), infiltrated(fine, steady, held)
         record.update(coarse=coarse_amount, refined=fine_amount)
-        changes.append(("infiltrated", _change(coarse_amount, fine_amount)))
+        quantities["the infiltrated amount"] = (coarse_amount, fine_amount)
     if limited:
-        coarse_out = evaporated(result.solved, result.steady, limited)
-        fine_out = evaporated(fine, result.steady, limited)
+        coarse_out, fine_out = evaporated(result.solved, steady, limited), evaporated(fine, steady, limited)
         record.update(evaporated_coarse=coarse_out, evaporated_refined=fine_out,
                       evaporated_relative_change=_change(coarse_out, fine_out))
-        changes.append(("evaporated", record["evaporated_relative_change"]))
+        quantities["the evaporated amount"] = (coarse_out, fine_out)
     if ran_off:
         runoff = {}
         for b in ran_off:
-            coarse_ro = runoff_amount(result.solved, result.steady, b)
-            fine_ro = runoff_amount(fine, result.steady, b)
-            scale = max(abs(fine_ro), RUNOFF_RAIN_SHARE * rain_amount(fine, result.steady, b))
-            change_ro = abs(coarse_ro - fine_ro) / scale if scale > 0 else float("inf")
+            coarse_ro, fine_ro = runoff_amount(result.solved, steady, b), runoff_amount(fine, steady, b)
+            scale = max(abs(fine_ro), RUNOFF_RAIN_SHARE * rain_amount(fine, steady, b))
+            quantities[f"the runoff of {b!r}"] = (coarse_ro, fine_ro, scale)
+            change_ro = abs(coarse_ro - fine_ro) / scale if scale else _change(coarse_ro, fine_ro)
             runoff[b] = {"coarse": coarse_ro, "refined": fine_ro, "relative_change": change_ro}
-            changes.append((f"runoff of {b!r}", change_ro))
         record["runoff"] = runoff
-    which, change = max(changes, key=lambda c: c[1])
-    # relative_change is the infiltrated amount's (the front's) where it is compared, else the evaporated amount's
-    record.update(relative_change=changes[0][1], compared=[c[0] for c in changes], largest_change=which,
-                  refined_nodes=int(len(mesh.nodes)), refined_steps=0 if result.steady else int(len(fine.time) - 1))
+    if steady:
+        h = np.asarray(fine.pressure_head, dtype=float)
+        at_nodes = values_at(mesh, h, np.asarray(result.mesh.nodes, dtype=float))
+        scale = max(float(at_nodes.max() - at_nodes.min()), HEAD_UNIFORM_SHARE * float(np.max(np.abs(at_nodes))))
+        change = float(np.max(np.abs(np.asarray(result.solved.pressure_head, dtype=float) - at_nodes)))
+        record.update(head_change=change, head_scale=scale)
+        quantities["the largest change of the pressure head"] = (change, 0.0, scale)
+    verdict = compare_meshes(quantities, RESOLUTION_CHANGE_LIMIT)
+    record.update(applicable=verdict["applicable"], changes=verdict["changes"], not_judged=verdict["not_judged"],
+                  quantity=verdict["quantity"], resolved=verdict["resolved"], compared=list(quantities),
+                  refined_nodes=int(len(mesh.nodes)), refined_steps=0 if steady else int(len(fine.time) - 1))
+    if "reason" in verdict:
+        record["reason"] = verdict["reason"]
+    # relative_change is the infiltrated amount's (the front's) where it is compared, else the verdict's
+    record["relative_change"] = (verdict["changes"]["the infiltrated amount"] if entering
+                                 else verdict["relative_change"])
     result.resolution = record
-    over = [(w, c) for w, c in sorted(changes, key=lambda c: -c[1]) if c > RESOLUTION_CHANGE_LIMIT]
-    if over:
-        said = "; ".join(f"the {w}{'' if w.startswith('runoff') else ' amount'} changes by {100 * c:.3g} %"
-                         for w, c in over)
-        advice = []
-        if any(not w.startswith("runoff") for w, _c in over):
-            advice.append(f"(on the registered loam columns the change was 0.38 to 0.51 of the error of the infiltrated "
-                          "amount); refine the mesh across the front or at the drying surface and take smaller steps")
-        if any(w.startswith("runoff") for w, _c in over):
-            advice.append(f"a runoff is compared relative to the larger of the refined runoff and "
-                          f"{100 * RUNOFF_RAIN_SHARE:g} % of the rain, and on the coarser mesh it is too low (post hoc, "
-                          "review: on four 1 m columns its error was 1.6 to 1.8 times its change); make the surface elements smaller (element_size, or subdivision_count across the "
-                          "surface) until the change is below the limit")
+    if verdict["resolved"] is False:
+        over = sorted(((name, c) for name, c in verdict["changes"].items()
+                       if name not in verdict["not_judged"] and c > RESOLUTION_CHANGE_LIMIT), key=lambda nc: -nc[1])
+        said = "; ".join(f"{name} changes by {100 * c:.3g} %" for name, c in over)
+        meanings = []
+        if any(name.endswith("pressure head") for name, _c in over):
+            meanings.append(HEAD_ERROR_NOTE)
+        if any(name.endswith("amount") for name, _c in over):
+            meanings.append(f"{RESOLUTION_ERROR_NOTE} (on the registered loam columns the change was 0.38 to 0.51 of "
+                            "the error of the infiltrated amount)")
+        if any(name.startswith("the runoff") for name, _c in over):
+            meanings.append(f"a runoff is compared relative to the larger of the refined runoff and "
+                            f"{100 * RUNOFF_RAIN_SHARE:g} % of the rain and is too low on the coarser mesh (post hoc, "
+                            "review: on four 1 m columns its error was 1.6 to 1.8 times its change); make the surface "
+                            "elements smaller (element_size, or subdivision_count across the surface) until the change "
+                            "is below the limit")
         _note(doc, "W-RICHARDS-RESOLUTION", at,
-              f"{said} (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on the same document with the mesh refined once and "
-              f"the time steps halved; {RESOLUTION_ERROR_NOTE}" + "".join(
-                  (" " if a.startswith("(") else "; ") + a for a in advice))
+              f"{said} (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on the same document with the mesh refined once "
+              f"and the time steps halved; {'; '.join(meanings)}; refine the mesh across the front, at the drying "
+              "surface or where the head changes most, and take smaller steps")
 
 
 def richards2d_mesh(doc):
@@ -1941,7 +1998,8 @@ class Richards2DRunResult:
     def front_judged(self) -> bool:
         """Whether the resolution check compared the infiltrated amount (the front's resolution was judged)."""
         r = self.resolution
-        return bool(r and r.get("applicable") and "coarse" in r)
+        return bool(r and r.get("applicable") and "coarse" in r
+                    and "the infiltrated amount" not in r.get("not_judged", ()))
 
     def front_note(self):
         """FRONT_NOTE when the run takes water into unsaturated soil, else None; with the resolution check, its
@@ -2054,6 +2112,9 @@ class Richards2DRunResult:
                 for key in ("coarse", "refined", "evaporated_coarse", "evaporated_refined"):
                     if key in r:
                         r[key] = vo(r[key], unit)
+                for key in ("head_change", "head_scale"):
+                    if key in r:
+                        r[key] = vo(r[key], "pressure_head")
                 r["meaning"] = RESOLUTION_ERROR_NOTE
             out["resolution_check"] = r
         out["engine_warnings"] = list(s.warnings)
