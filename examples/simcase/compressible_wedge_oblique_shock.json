@@ -84,7 +84,10 @@
         "bottom",
         "outer"
       ],
-      "end_time": "3.456 ms"
+      "end_time": "3.456 ms",
+      "accept": {
+        "W-NOT-STEADY": "a short demonstration run (3.6 acoustic transits): the oblique shock is in place, and its steadiness is not judged"
+      }
     }
   },
   "mesh": {
