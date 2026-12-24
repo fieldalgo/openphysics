@@ -314,7 +314,8 @@ the present one. The result is returned as it is. `run --strict` stops on it; wr
 The estimate reads the solved temperatures. The excess is the energy of the error divided by |T₀ − T_amb|, so it is taken as
 `(c E + b h_c e (T₀ − T)²) / |T₀ − T_amb|` per metre, E the sum of k |∇T|² over the elements around the corner, e the
 length of the first convective element edge and T the temperature at its far end. p follows from the angles and
-conductivities of the elements around the corner, so corners where materials meet are covered, and c and b depend on p and on
+conductivities of the elements around the corner, so corners where materials meet are covered. A conductivity that depends on the direction counts as the geometric mean of its two principal
+values across the corner, with the angles taken in the coordinates in which it does not depend on it. c and b depend on p and on
 the order of the elements:
 
 | Corner angle of one material | 45° | 60° | 90° | 135° | 180° | 270° |
