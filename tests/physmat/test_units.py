@@ -1232,10 +1232,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-MHD-CRITICAL-HEATING and the five W-MHD- warnings of thermal.mhd_duct2d (heat in a liquid-metal duct): 339, 61 and
     # 232 until then.
     # E-MESH-FILE, E-MESH-UNJOINED and W-MESH-UNJOINED of geometry.mesh_file: 339, 61 and 232 until then.
-    assert len(codes) == 380
+    # I-SELECTION-EMPTY (what an optional selection lets match nothing): 281 and 37 until then.
+    assert len(codes) == 381
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 262
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 53
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
