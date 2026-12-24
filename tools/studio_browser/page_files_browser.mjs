@@ -8,7 +8,7 @@
 //   node tools/studio_browser/page_files_browser.mjs http://127.0.0.1:8765 [out-dir]
 // On each page (transient magnetics, plates and shells, 2D physics, 3D frames) an example is opened; Ctrl+S and
 // Export › Model with runs must write a session that holds that document, and Export › Model file the document
-// itself; each file must open again on the same page. Particles and rays keeps no session: there Ctrl+S and Export ›
+// itself; a frame without a run is saved as its document. Each file must open again on the same page. Particles and rays keeps no session: there Ctrl+S and Export ›
 // Model with runs must write nothing and say so. Exits non-zero if one does not.
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -43,7 +43,7 @@ for (const name of NAMES) {
     let ok = false, file = null, again = null;
     if (download) {
       file = readFileSync(await download.path(), 'utf8');
-      const written = JSON.parse(file), held = command === 'Export › Model file' ? written : written.document;
+      const written = JSON.parse(file), held = command === 'Export › Model file' || name.startsWith('frame_') ? written : written.document;   // a frame without a run is saved as its document
       ok = same(held, document);
       again = await open(page, download.suggestedFilename(), file).catch(e => String(e).slice(0, 80));
       ok = ok && again === title;
