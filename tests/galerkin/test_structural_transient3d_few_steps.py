@@ -32,9 +32,74 @@ def test_a_step_load_gives_the_steps_per_period(number):
     assert found == pytest.approx(number, rel=.06)
 
 
-@pytest.mark.parametrize("number", [12, 20, 40])
+@pytest.mark.parametrize("number", [15, 20, 40])
 def test_enough_steps_are_silent(number):
     assert steps(np.arange(0, 3*number + 1)*2*math.pi/OMEGA/number)[0] is None
+
+
+def single():
+    """One free component, its start 1e-3 away, and its omega."""
+    corner = int(np.argmax(MESH.nodes.sum(axis=1)))
+    held = {(k, c): 0.0 for k in range(MESH.num_nodes) for c in range(3) if (k, c) != (corner, 0)}
+    start = np.zeros((MESH.num_nodes, 3))
+    start[corner, 0] = 1e-3
+    first = steps([0.0, 1e-3], held=held, load=0.0, initial_displacement=start)[1]
+    return corner, dict(held=held, load=0.0, initial_displacement=start), math.sqrt(-first.acceleration[0, corner, 0]/1e-3)
+
+
+def warned(time, **more):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = steps_result(time, **more)
+    return [w.message for w in caught if w.category is FewStepsWarning], result
+
+
+def steps_result(time, held=HELD, load=1e-3, **more):
+    return solve_structural_transient_3d(MESH, youngs_modulus=4.0, poisson_ratio=0.0, mass_density=1.0, time=time, prescribed_displacement=held,
+                                         traction={"x1": (load, 0, 0)} if load else None, **more)
+
+
+@pytest.mark.parametrize("number, periods", [(12, 3), (20, 8), (40, 30)])
+def test_a_history_that_runs_late_is_told_though_its_peak_is_right(number, periods):
+    """u = u0 cos(omega t) from the exact oscillator: the largest difference is what the warning says, and the step it advises brings it
+    down to about a tenth."""
+    corner, more, omega = single()
+    period = 2*math.pi/omega
+    time = np.arange(number*periods + 1)*period/number
+    (found,), result = warned(time, **more)
+    off = np.abs(result.displacement[:, corner, 0] - 1e-3*np.cos(omega*time)).max()/1e-3
+    assert off > 0.2 and found.history_error == pytest.approx(off, rel=0.2) and found.steps_per_period == pytest.approx(number, rel=0.03)
+    assert found.period == pytest.approx(period, rel=0.03) and np.abs(result.displacement).max() == pytest.approx(1e-3, rel=1e-9)
+    assert "runs late" in str(found) and "largest displacement is not affected" in str(found)
+    time = np.linspace(0, time[-1], math.ceil(time[-1]/found.time_step) + 1)
+    found, result = warned(time, **more)
+    assert not found and np.abs(result.displacement[:, corner, 0] - 1e-3*np.cos(omega*time)).max() < 0.12e-3
+
+
+def test_the_step_advised_is_enough_from_far_too_long_ones():
+    """Half a step per period: the lag a step adds is no longer in the ratio of the squares."""
+    corner, more, omega = single()
+    period = 2*math.pi/omega
+    (found,), _result = warned(np.arange(11)*2*period, **more)
+    assert found.steps_per_period < 1 and "misses" not in str(found) and "can miss its peaks" in str(found)
+    time = np.linspace(0, 20*period, math.ceil(20*period/found.time_step) + 1)
+    _found, result = warned(time, **more)
+    assert np.abs(result.displacement[:, corner, 0] - 1e-3*np.cos(omega*time)).max() < 0.2e-3
+
+
+def test_damping_and_a_varying_load_do_not_run_late():
+    """A damped motion is over before the lag has added up. One that follows a load ten times slower than the body has none: 30 steps in
+    each of 40 periods of the load."""
+    period = 2*math.pi/OMEGA
+    time = np.arange(20*20 + 1)*period/20
+    assert len(warned(time)[0]) == 1
+    assert not warned(time, mass_proportional_damping_coefficient=0.1*2*OMEGA)[0]
+    time = np.arange(40*30 + 1)*period/3
+    slow = np.sin(2*math.pi*time/(10*period))[:, None]*np.array([1e-3, 0, 0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FewStepsWarning)
+        solve_structural_transient_3d(MESH, youngs_modulus=4.0, poisson_ratio=0.0, mass_density=1.0, time=time, prescribed_displacement=HELD,
+                                      traction={"x1": slow})
 
 
 def test_the_period_is_as_much_longer_as_the_message_says():

@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_structural_harmonic3d_skipped_resonance.py": 3.0
+  }
+ }
+}
