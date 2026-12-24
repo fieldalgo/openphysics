@@ -72,6 +72,7 @@
       "galerkin.porous_flow",
       "galerkin.richards",
       "galerkin.richards_solute",
+      "galerkin.richards3d",
       "galerkin.participating_radiation",
       "galerkin.poroelasticity",
       "galerkin.joule_heating",
