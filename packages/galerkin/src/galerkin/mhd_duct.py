@@ -213,25 +213,28 @@ def _reduction(boundary, walls, size):
     return index, given, grounded
 
 
-def _solve(matrix, apply, index, loads):
-    """Solutions of the reduced symmetric positive definite system for every full right-hand side in ``loads``.
+class ReducedFactor:
+    """The factorized reduced symmetric positive definite system, for one full right-hand side after another.
 
     ``matrix`` is factorized; the refinement takes its residual from ``apply``, which loses less to rounding.
     """
-    rows = np.flatnonzero(index >= 0)
-    count = int(index.max())+1
-    reduce = coo_array((np.ones(len(rows)), (rows, index[rows])), shape=(len(index), count)).tocsr()
-    system = (reduce.T@matrix@reduce).tocsc()
-    scale = 1/np.sqrt(system.diagonal())
-    system = (diags_array(scale)@system@diags_array(scale)).tocsc()
-    factor = splu(system, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-    out = []
-    for load in loads:
-        x = scale*factor.solve(scale*(reduce.T@load))
+
+    def __init__(self, matrix, apply, index):
+        rows = np.flatnonzero(index >= 0)
+        count = int(index.max())+1
+        self.reduce = coo_array((np.ones(len(rows)), (rows, index[rows])), shape=(len(index), count)).tocsr()
+        system = (self.reduce.T@matrix@self.reduce).tocsc()
+        self.scale = 1/np.sqrt(system.diagonal())
+        system = (diags_array(self.scale)@system@diags_array(self.scale)).tocsc()
+        self.factor = splu(system, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        self.apply = apply
+
+    def solve(self, load):
+        scale, reduce = self.scale, self.reduce
+        x = scale*self.factor.solve(scale*(reduce.T@load))
         for _ in range(REFINEMENT_STEPS):
-            x += scale*factor.solve(scale*(reduce.T@(load-apply(reduce@x))))
-        out.append(reduce@x)
-    return out
+            x += scale*self.factor.solve(scale*(reduce.T@(load-self.apply(reduce@x))))
+        return reduce@x
 
 
 def _imbalance(cells, points, current):
@@ -250,6 +253,125 @@ def _imbalance(cells, points, current):
         largest = max(largest, float(np.abs(flux).max()))
     net = float(np.abs(total).max())
     return net/largest if largest > 0 else 0.0
+
+
+class DuctFlow:
+    """The section with its conditions and matrices; ``result`` makes the ``MhdDuctResult`` of a solution.
+
+    A solution, a load and ``given``, the prescribed potentials, are (2 (N + E),): the axial velocity, then the
+    potential. ``push`` is the load of a unit pressure gradient.
+    """
+
+    def __init__(self, mesh, dynamic_viscosity, electrical_conductivity, magnetic_flux_density, wall_sheet_conductance,
+                 prescribed_electric_potential, floating_electrodes, velocity_symmetry, solid_regions, stacklevel):
+        for name, value in (("dynamic_viscosity", dynamic_viscosity),
+                            ("electrical_conductivity", electrical_conductivity)):
+            refuse_text(name, value)
+            refuse_live(value, name)
+        p, t, area, _boundary, components, _labels = triangle_geometry(mesh)
+        if components != 1:
+            raise ValueError("the mesh must be connected")
+        if isinstance(dynamic_viscosity, Mapping) and isinstance(solid_regions, (list, tuple)):
+            dynamic_viscosity = {**{name: 1.0 for name in solid_regions}, **dynamic_viscosity}
+        viscosity, conductivity = (
+            np.broadcast_to(np.asarray(region_property(mesh, value, label, positive=True), dtype=float), (len(t),))
+            for value, label in ((dynamic_viscosity, "dynamic_viscosity"),
+                                 (electrical_conductivity, "electrical_conductivity")))
+        space = _p2.space(mesh)
+        size = space.size
+        if 2*size > MAX_UNKNOWNS:
+            raise ValueError(f"the system has {2*size} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+        points = np.concatenate([p, p[space.edges].mean(axis=1)])
+        boundary = duct_boundary(mesh, space, points, wall_sheet_conductance, prescribed_electric_potential,
+                                 floating_electrodes, velocity_symmetry)
+        boundary = symmetry_potentials(boundary, points, magnetic_flux_density)
+        walls = liquid_walls(mesh, space, points, boundary, solid_regions)
+        liquid = slice(None) if np.all(walls.liquid) else walls.liquid          # the whole section, without a copy
+        fields = ElementFields(mesh, space, area, magnetic_flux_density)
+        layers = wall_layers(mesh, walls, points, magnetic_flux_density, viscosity, conductivity)
+        warn_layers(layers, stacklevel=stacklevel)
+
+        velocity_block, force, supply, potential_block = fields.blocks(viscosity, conductivity)
+        matrix = block_array([[velocity_block, force], [supply, potential_block+surface_matrix(boundary, size)]],
+                             format="csr")
+        section = fields.load()
+        push = np.concatenate([section, np.zeros(size)])
+        index, given, grounded = _reduction(boundary, walls, size)
+        self.mesh, self.field, self.nodes, self.triangles, self.area = mesh, magnetic_flux_density, p, t, area
+        self.space, self.size, self.points = space, size, points
+        self.viscosity, self.conductivity, self.fields, self.layers = viscosity, conductivity, fields, layers
+        self.boundary, self.walls, self.liquid = boundary, walls, liquid
+        self.matrix, self.section, self.push = matrix, section, push
+        self.index, self.given, self.grounded = index, given, grounded
+
+
+    def apply(self, full):
+        """The form at ``full``, through the element currents."""
+        return self.fields.apply(full[:self.size], full[self.size:], self.viscosity, self.conductivity, self.boundary)
+
+    def factor(self):
+        return ReducedFactor(self.matrix, self.apply, self.index)
+
+    def flow_rate(self, full):
+        return float(self.section@full[:self.size])
+
+    def result(self, solution, gradient, mass_density):
+        mesh, p, t, area, magnetic_flux_density = self.mesh, self.nodes, self.triangles, self.area, self.field
+        space, size, points, fields, layers = self.space, self.size, self.points, self.fields, self.layers
+        viscosity, conductivity, boundary = self.viscosity, self.conductivity, self.boundary
+        walls, liquid, section = self.walls, self.liquid, self.section
+        velocity, potential = solution[:size].copy(), solution[size:].copy()
+        reaction = self.apply(solution)[size:]
+        total_area = float(area.sum())
+        wetted = area[liquid]
+        liquid_area = float(wetted.sum())
+        if not self.grounded:
+            potential -= float(section@potential)/total_area
+
+        current = fields.current(velocity, potential, conductivity)
+        shear = fields.slope(velocity)
+        heating = fields.weights*np.sum(current**2, axis=-1)/conductivity[:, None]
+        joule, solid_joule = float(np.sum(heating[liquid])), float(np.sum(heating[~walls.liquid]))
+        viscous = float(np.sum(fields.weights*np.sum(shear**2, axis=-1)*viscosity[:, None]))
+        slope = potential[boundary.edges]
+        sheet_current = -boundary.conductance*(slope[:, 1]-slope[:, 0])/boundary.length
+        currents = {label: float(reaction[dofs].sum()) for label, dofs, _value in boundary.electrodes}
+        supplied = sum(value*currents[label] for label, _dofs, value in boundary.electrodes if value is not None)
+
+        weights, flux_density = fields.weights[liquid]/liquid_area, fields.flux_density[liquid]
+        mean_field = np.einsum("tqa,tq->a", flux_density, weights)
+        rms = float(np.sqrt(np.sum(np.sum(flux_density**2, axis=-1)*weights)))
+        direction = np.hypot(*mean_field)
+        extent = np.sqrt(liquid_area)/2
+        if direction > 0:
+            extent = np.ptp(_mirrored(p[np.unique(t[liquid])], points, boundary)@(mean_field/direction))/2
+        mean_viscosity = float(viscosity[liquid]@wetted)/liquid_area
+        mean_conductivity = float(conductivity[liquid]@wetted)/liquid_area
+        flow = float(section@velocity)
+
+        slopes = _p2.affine_geometry(mesh)[0]
+
+        def current_at(bary):
+            gradients = _p2.basis_gradients(slopes, bary)
+            motional = fields.motional_at(np.einsum("qa,tad->tqd", bary, p[t]))
+            return conductivity[:, None, None]*((velocity[space.cells]@_p2.basis(bary).T)[..., None]*motional
+                                                - np.einsum("tqia,ti->tqa", gradients, potential[space.cells]))
+
+        given_field = tuple(kept_field(magnetic_flux_density, sample_field, places) for places in (
+            fields.points, np.einsum("qa,tad->tqd", heat_rule(mesh), p[t])))
+        return MhdDuctResult(
+            mesh, readonly_copy(space.edges), readonly_copy(velocity), readonly_copy(potential),
+            readonly_copy(np.einsum("tqa,tq->ta", current, fields.weights)/area[:, None]), float(gradient), flow,
+            flow/liquid_area, 4*liquid_area/float(walls.length.sum()), mean_viscosity, mass_density,
+            readonly_copy(boundary.edges[:, :2]), tuple(boundary.tags[k] for k in boundary.tag),
+            readonly_copy(sheet_current), MappingProxyType(currents), viscous, joule,
+            fields.sheet_power(potential, boundary)+solid_joule, float(supplied),
+            rms*float(extent)*np.sqrt(mean_conductivity/mean_viscosity),
+            MappingProxyType(layers.hartmann), MappingProxyType(layers.side),
+            _imbalance(space.cells, points, current_at),
+            DuctHeat(boundary, walls.liquid, walls.edges, tuple(walls.labels), walls.length,
+                     int(np.sum(boundary.no_slip & walls.liquid[boundary.owner])), readonly_copy(viscosity),
+                     readonly_copy(conductivity), given_field))
 
 
 def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic_flux_density, pressure_gradient=None,
@@ -279,8 +401,7 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
     Every other exterior edge is an insulating no-slip wall. Raises TypeError for text and for JAX or PyTorch values,
     ValueError for other bad input, and warns with ``MhdLayerWarning`` when a boundary layer has too few cells.
     """
-    for name, value in (("dynamic_viscosity", dynamic_viscosity), ("electrical_conductivity", electrical_conductivity),
-                        ("pressure_gradient", pressure_gradient), ("volumetric_flow_rate", volumetric_flow_rate),
+    for name, value in (("pressure_gradient", pressure_gradient), ("volumetric_flow_rate", volumetric_flow_rate),
                         ("mass_density", mass_density)):
         refuse_text(name, value)
         refuse_live(value, name)
@@ -291,93 +412,11 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
     drive = finite_scalar(drive, name)
     if mass_density is not None:
         mass_density = positive_real(mass_density, "mass_density")
-    p, t, area, _boundary, components, _labels = triangle_geometry(mesh)
-    if components != 1:
-        raise ValueError("the mesh must be connected")
-    if isinstance(dynamic_viscosity, Mapping) and isinstance(solid_regions, (list, tuple)):
-        dynamic_viscosity = {**{name: 1.0 for name in solid_regions}, **dynamic_viscosity}
-    viscosity, conductivity = (
-        np.broadcast_to(np.asarray(region_property(mesh, value, label, positive=True), dtype=float), (len(t),))
-        for value, label in ((dynamic_viscosity, "dynamic_viscosity"),
-                             (electrical_conductivity, "electrical_conductivity")))
-    space = _p2.space(mesh)
-    size = space.size
-    if 2*size > MAX_UNKNOWNS:
-        raise ValueError(f"the system has {2*size} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
-    points = np.concatenate([p, p[space.edges].mean(axis=1)])
-    boundary = duct_boundary(mesh, space, points, wall_sheet_conductance, prescribed_electric_potential,
-                             floating_electrodes, velocity_symmetry)
-    boundary = symmetry_potentials(boundary, points, magnetic_flux_density)
-    walls = liquid_walls(mesh, space, points, boundary, solid_regions)
-    liquid = slice(None) if np.all(walls.liquid) else walls.liquid          # the whole section, without a copy
-    fields = ElementFields(mesh, space, area, magnetic_flux_density)
-    layers = wall_layers(mesh, walls, points, magnetic_flux_density, viscosity, conductivity)
-    warn_layers(layers, stacklevel=2)
-
-    velocity_block, force, supply, potential_block = fields.blocks(viscosity, conductivity)
-    matrix = block_array([[velocity_block, force], [supply, potential_block+surface_matrix(boundary, size)]],
-                         format="csr")
-    section = fields.load()
-    push = np.concatenate([section, np.zeros(size)])
-    index, given, grounded = _reduction(boundary, walls, size)
-
-    def apply(full):
-        return fields.apply(full[:size], full[size:], viscosity, conductivity, boundary)
-
-    driven, held = _solve(matrix, apply, index, (push, -apply(given)))
-    held = held+given
-    flow_per_gradient, held_flow = float(section@driven[:size]), float(section@held[:size])
+    duct = DuctFlow(mesh, dynamic_viscosity, electrical_conductivity, magnetic_flux_density, wall_sheet_conductance,
+                    prescribed_electric_potential, floating_electrodes, velocity_symmetry, solid_regions, stacklevel=3)
+    factor = duct.factor()
+    driven, held = factor.solve(duct.push), factor.solve(-duct.apply(duct.given))
+    held = held+duct.given
+    flow_per_gradient, held_flow = duct.flow_rate(driven), duct.flow_rate(held)
     gradient = drive if volumetric_flow_rate is None else (drive-held_flow)/flow_per_gradient
-    solution = gradient*driven+held
-    velocity, potential = solution[:size].copy(), solution[size:].copy()
-    reaction = apply(solution)[size:]
-    total_area = float(area.sum())
-    wetted = area[liquid]
-    liquid_area = float(wetted.sum())
-    if not grounded:
-        potential -= float(section@potential)/total_area
-
-    current = fields.current(velocity, potential, conductivity)
-    shear = fields.slope(velocity)
-    heating = fields.weights*np.sum(current**2, axis=-1)/conductivity[:, None]
-    joule, solid_joule = float(np.sum(heating[liquid])), float(np.sum(heating[~walls.liquid]))
-    viscous = float(np.sum(fields.weights*np.sum(shear**2, axis=-1)*viscosity[:, None]))
-    slope = potential[boundary.edges]
-    sheet_current = -boundary.conductance*(slope[:, 1]-slope[:, 0])/boundary.length
-    currents = {label: float(reaction[dofs].sum()) for label, dofs, _value in boundary.electrodes}
-    supplied = sum(value*currents[label] for label, _dofs, value in boundary.electrodes if value is not None)
-
-    weights, flux_density = fields.weights[liquid]/liquid_area, fields.flux_density[liquid]
-    mean_field = np.einsum("tqa,tq->a", flux_density, weights)
-    rms = float(np.sqrt(np.sum(np.sum(flux_density**2, axis=-1)*weights)))
-    direction = np.hypot(*mean_field)
-    extent = np.sqrt(liquid_area)/2
-    if direction > 0:
-        extent = np.ptp(_mirrored(p[np.unique(t[liquid])], points, boundary)@(mean_field/direction))/2
-    mean_viscosity = float(viscosity[liquid]@wetted)/liquid_area
-    mean_conductivity = float(conductivity[liquid]@wetted)/liquid_area
-    flow = float(section@velocity)
-
-    slopes = _p2.affine_geometry(mesh)[0]
-
-    def current_at(bary):
-        gradients = _p2.basis_gradients(slopes, bary)
-        motional = fields.motional_at(np.einsum("qa,tad->tqd", bary, p[t]))
-        return conductivity[:, None, None]*((velocity[space.cells]@_p2.basis(bary).T)[..., None]*motional
-                                            - np.einsum("tqia,ti->tqa", gradients, potential[space.cells]))
-
-    given_field = tuple(kept_field(magnetic_flux_density, sample_field, places) for places in (
-        fields.points, np.einsum("qa,tad->tqd", heat_rule(mesh), p[t])))
-    return MhdDuctResult(
-        mesh, readonly_copy(space.edges), readonly_copy(velocity), readonly_copy(potential),
-        readonly_copy(np.einsum("tqa,tq->ta", current, fields.weights)/area[:, None]), float(gradient), flow,
-        flow/liquid_area, 4*liquid_area/float(walls.length.sum()), mean_viscosity, mass_density,
-        readonly_copy(boundary.edges[:, :2]), tuple(boundary.tags[k] for k in boundary.tag),
-        readonly_copy(sheet_current), MappingProxyType(currents), viscous, joule,
-        fields.sheet_power(potential, boundary)+solid_joule, float(supplied),
-        rms*float(extent)*np.sqrt(mean_conductivity/mean_viscosity),
-        MappingProxyType(layers.hartmann), MappingProxyType(layers.side),
-        _imbalance(space.cells, points, current_at),
-        DuctHeat(boundary, walls.liquid, walls.edges, tuple(walls.labels), walls.length,
-                 int(np.sum(boundary.no_slip & walls.liquid[boundary.owner])), readonly_copy(viscosity),
-                 readonly_copy(conductivity), given_field))
+    return duct.result(gradient*driven+held, gradient, mass_density)
