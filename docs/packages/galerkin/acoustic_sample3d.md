@@ -84,7 +84,7 @@ At 1000 Hz the four open edges add a quarter. Between the two finest meshes the 
 
 ## Mesh and cost
 
-- Elements up to a sixth of the wavelength in the gas, and 1/|k| of the absorber (`PorousMaterialWarning` says so). About 0.15 wavelengths of gas around the surface and 0.35 of absorbing layer, at least 0.1 and 0.15 m, were enough: more changed the strip's values by less than 10⁻⁴.
+- Cubes up to a sixth of the wavelength in the gas, cut into tetrahedra, and 1/|k| of the absorber (`PorousMaterialWarning` says so). About 0.15 wavelengths of gas around the surface and 0.35 of absorbing layer, at least 0.1 and 0.15 m, were enough: more changed the strip's values by less than 10⁻⁴.
 - A square of 0.6 m at 500 Hz has 39,000 unknowns with 60 mm elements and takes seconds. The air above 3.0 × 3.6 m at 500 Hz has 190,000 unknowns: 3 GB and half a minute for the factorization.
 - A solution whose backward error is above 10⁻¹⁰ is refused.
 
@@ -95,7 +95,7 @@ At 1000 Hz the four open edges add a quarter. Between the two finest meshes the 
 | Sign | Ten-node | Linear elements |
 |---|---|---|
 | longest edge in the gas and the absorbing layer, over the wavelength | 0.3 | 0.1 |
-| longest edge of the gas elements at the sample, over its largest extent | 0.7 | 0.7 |
+| longest edge of the gas elements at the sample, over its largest extent; across its long axis, over its width | 0.7 | 0.7 |
 | gas between the sample and the absorbing layer, over the wavelength | 0.1 | 0.1 |
 | cells across the absorbing layer | 2 | 3 |
 | reflection of the layer, exp(−2 rate thickness / 3c) | 10⁻³ | 10⁻³ |
@@ -103,10 +103,13 @@ At 1000 Hz the four open edges add a quarter. Between the two finest meshes the 
 | thickness of the layer over the wavelength (thinner was never tried) | 0.02 | 0.02 |
 | absorption or scattering area below zero | any | any |
 
+An edge is that of a tetrahedron: a cube cut into tetrahedra has a diagonal 1.7 times its side, so 0.3 needs cubes of at most 0.17 wavelengths. The width is the second largest extent of each connected piece of the sample.
+
 The sample is here its absorbers, its cloths and plates, and hard faces that are no part of the floor. What the signs guard against, on half spheres of absorber:
 
-- **Gas elements too long for the wavelength**, 1000 Hz, radius 0.05 m. Elements of half a wavelength: absorption off by up to 17 %, scattering 17 times too large. A quarter: 3 % and 17 %. A sixth: 1.4 % and 2 %.
+- **Gas elements too long for the wavelength**, 1000 Hz, radius 0.05 m. Elements of half a wavelength: absorption off by up to 17 %, scattering 56 times too large at 0° and 18 times at 80°. A quarter: 3 % and 17 %. A sixth: 1.4 % and 2 %.
 - **Gas elements too long for a small sample**, 60 Hz, radius 0.05 m. Elements of 0.15 m, only 1/38 of the wavelength: absorption off by up to 13 %; of 0.067 m, 3.6 %; of 0.04 m, 1.2 %.
+- **The same for a long, thin one**, a strip of 2 m × 60 mm × 50 mm, 60 Hz, waves across it. Elements of 0.45 m beside it: absorption 42 to 49 % too small; of 50 mm, 4 to 5 %.
 - **An unfit layer**, 250 Hz, radius 0.2 m. One cell of 0.05 m: a scattering area below zero; a rate of 200 1/s in 0.5 m: scattering off by 51 to 71 %.
 - **A layer in the near field of a small sample**, 60 Hz, radius 0.05 m, with fine elements at the sample. Behind 0.05 wavelengths of gas the scattering area is off by 22 to 119 %, behind 0.1 by at most 10 %. The absorption stays right.
 
@@ -122,7 +125,7 @@ where p_b is taken at the nodes of the surface and n points out of it. The absor
 
 ## Validation
 
-The criteria were fixed before the runs they judge; those of B11 to B16 after reviews and before their results, except the first row of B14, whose size of error was known.
+The criteria were fixed before the runs they judge; those of B11 to B17 after reviews and before their results, except the first row of B14, whose size of error was known.
 
 | Check | Threshold | Measured |
 |---|---|---|
@@ -144,11 +147,12 @@ The criteria were fixed before the runs they judge; those of B11 to B16 after re
 | B14 held out: radius 0.15 m, 700 Hz, 20 and 65°, on a mesh chosen by the warnings alone | 1.5e-2 | 1.0e-3; 2.5e-3 |
 | B15 the meshes known to give wrong numbers warn, those of this table and of the example do not | all | met |
 | B16 held out, a small sample: radius 0.04 m (0.012 wavelengths), 100 Hz, 20 and 65° | 3e-2; 1e-1 | 8e-3; 3.2e-2 |
+| B17 held out, a strip of 1.2 m × 80 × 40 mm on the floor, 100 Hz, 20 and 65° across, 65° along it: against half the element size. Run once, not in the test suite | 3e-2; 1e-1 | 2.3e-2; 1.8e-2 |
 
 - **Registered, not met: the order B5 on the finest pair, 1.48 against 1.8.** The corner at the rim, where hard floor meets absorber, limits the order. The error there is 4·10⁻⁴.
 - Registered, not met: B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³. The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size.
 - Registered, not met: for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %. The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2.
-- B14 rests on the code reviewer's reference: a half sphere on a hard floor is, with its image, a fluid sphere under the wave and its image, which has an exact series. The reviewer also found the wrong numbers without a warning that B15 is about.
+- B14 rests on the code reviewer's reference: a half sphere on a hard floor is, with its image, a fluid sphere under the wave and its image, which has an exact series. The reviewer also found the wrong numbers without a warning that B15 and B17 are about.
 - Without an absorber the absorbed power is zero to rounding, which holds for any wave and is no evidence.
 - Thirty-five errors put into the code each fail a check.
 - No measurement was compared.
