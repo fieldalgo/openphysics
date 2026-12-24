@@ -527,8 +527,10 @@ def _contacts(doc, g: Grid, regions, insulators):
     if not any(c.get("type") == "ohmic" for c in contacts.values()):
         _refuse(f"{path}.contacts: name at least one ohmic contact", f"{path}.contacts", "E-KEY-MISSING")
     insulator_codes = {g.names.index(r) for r in insulators}
+    from ._csv_names import check
     for cname, c in contacts.items():
         at = f"{path}.contacts.{cname}"
+        check(cname, at)
         tag = c["boundary"]
         if tag not in g.spans:
             _refuse(f"{at}.boundary: {tag!r} is not a side or a boundary tag (they are {sorted(g.spans)})",

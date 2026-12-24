@@ -97,6 +97,9 @@ def validate(doc) -> None:
                       "physics)", f"{path}.frequency", "E-DOMAIN")
     allowed, axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
+    from ._csv_names import check
+    for i, port in enumerate(p.get("ports") or []):
+        check(port, f"{path}.ports[{i}]")
     ports = common.check_boundary_list(p, "ports", path, allowed, axis, what="a port", interior=interior)
     if not ports:
         common.refuse(f"{path}.ports: name at least one port (a boundary name)", f"{path}.ports", "E-KEY-MISSING")

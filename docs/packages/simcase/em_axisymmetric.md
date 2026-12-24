@@ -66,6 +66,8 @@ frequency and coil pair: `frequency_hz, coil_out, coil_in, impedance_re_ohm, imp
 resistance_ohm, inductance_h`). Numbers are written with `repr`, so reading them back gives the same
 floats (`read_impedance_json`). `results.save_fields` is refused: the kind has no field to save.
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 ## TM0 ports (`em.tm0_axisymmetric`)
 
 ```json
