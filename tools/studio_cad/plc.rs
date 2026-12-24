@@ -20,6 +20,23 @@ use solidcraft_kernel as kernel;
 mod sample;
 pub use sample::{OffSurface, Sizing, UNSHARED, Unsampled, set_time_limit};
 
+/// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
+/// [`sample::loose_tori`]), for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
+/// chord the sampling uses, so the contact rule and the sampling agree. Empty for a body in no contact.
+pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting) -> Vec<std::collections::HashSet<usize>> {
+    let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
+    let chord = sample::first_chord(sizing, size);
+    let touching: std::collections::HashSet<usize> = meeting.contacts.iter().flat_map(|c| [c.a, c.b]).collect();
+    bodies
+        .iter()
+        .enumerate()
+        .map(|(k, b)| match sizing.tolerance {
+            Some(tol) if touching.contains(&k) => sample::loose_tori(b, tol, chord),
+            _ => Default::default(),
+        })
+        .collect()
+}
+
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Request {
