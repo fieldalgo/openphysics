@@ -3,21 +3,20 @@
 """A 3D document with its quantities written ``{"value", "accept"}`` is checked and meshed as the plain one.
 
 Until 2026-12-23 an element size written so ended the check of an extruded component in a ``TypeError``. The page side is
-``studio_model3d_accepted.cjs``.
+``studio_accepted.cjs``.
 """
 import copy
 import json
-import re
 from pathlib import Path
 
 import pytest
 
 import simcase
-from simcase import Document, DocumentError, GeometryError
+from annotated_values import accepted
+from simcase import GeometryError
 from simcase.studio.run_kinds import RUN_KINDS
 
 ROOT = Path(__file__).resolve().parents[2]
-QUANTITY = re.compile(r"[-+]?[\d.]+(e[-+]?\d+)? \S", re.IGNORECASE)
 
 
 def documents() -> dict:
@@ -36,33 +35,6 @@ def documents() -> dict:
 DOCUMENTS = documents()
 
 
-def leaves(node, path=()):
-    if isinstance(node, dict):
-        for key, value in node.items():
-            yield from leaves(value, (*path, key))
-    elif isinstance(node, str) and QUANTITY.match(node):
-        yield path
-
-
-def annotated(plain: dict) -> tuple[dict, list]:
-    """The document with every quantity annotated that its reader takes so, and their paths."""
-    data, paths = copy.deepcopy(plain), []
-    for part in ("physics", "materials", "mesh"):
-        for path in leaves(plain.get(part, {}), (part,)):
-            trial = copy.deepcopy(data)
-            at = trial
-            for key in path[:-1]:
-                at = at[key]
-            at[path[-1]] = {"value": at[path[-1]], "accept": {"W-MAGNITUDE": "checked"}}
-            try:
-                Document.from_dict(copy.deepcopy(trial))
-            except DocumentError:
-                continue
-            data = trial
-            paths.append(path)
-    return data, paths
-
-
 def test_the_kinds_of_the_page_are_covered():
     assert len(DOCUMENTS) >= 20
 
@@ -75,7 +47,7 @@ def test_the_check_answers_as_for_the_plain_document(kind):
     from fastapi.testclient import TestClient
     from simcase.studio import app
     plain = DOCUMENTS[kind]
-    data, paths = annotated(plain)
+    data, paths = accepted(plain)
     assert ("mesh", "element_size") in paths
     component = next(k for k, c in plain["geometry"]["components"].items() if c["dimension"] == "3d")
     want, got = (TestClient(app).post("/api/model3d/check", json={"doc": d, "component": component}).json() for d in (plain, data))
@@ -95,3 +67,25 @@ def test_an_extruded_mesh_takes_an_annotated_element_size():
     with pytest.raises(GeometryError) as caught:
         simcase.build_thermal3d_mesh(data)
     assert caught.value.path == "mesh.element_size.value"
+
+
+def test_sizes_and_angles_annotated_outside_the_3d_mesh_are_read():
+    """An annotated size of a 2D shape ended the reader of a thermal regions document in a TypeError."""
+    from annotated_values import tagged
+    plain = json.loads((ROOT/"examples"/"simcase"/"thermal_regions.json").read_text(encoding="utf-8"))
+    data, paths = accepted(plain)
+    assert ("geometry", "shapes", 1, "element_size") in paths
+    path = "geometry.shapes[1].element_size"
+    want, got = simcase.Document.from_dict(plain), simcase.Document.from_dict(data)
+    assert got.exact(path) == want.exact(path) is not None
+    assert (simcase.run(got, verbose=False).temperature == simcase.run(want, verbose=False).temperature).all()
+    flow = json.loads((ROOT/"examples"/"simcase"/"flow_channel_post.json").read_text(encoding="utf-8"))
+    assert len(tagged(flow)[1]) == 5
+
+
+@pytest.mark.parametrize("name", ["tracing_electron_gap", "thermoelectric_contact_cooling", "transient_eddy_busbar_pair", "thermal_regions"])
+def test_a_document_is_told_in_the_same_words(name):
+    """The words of an annotated value were ``None``."""
+    plain = json.loads((ROOT/"examples"/"simcase"/f"{name}.json").read_text(encoding="utf-8"))
+    want, got = (simcase.Document.from_dict(d).summary() for d in (plain, accepted(plain)[0]))
+    assert got == want and "None" not in got
