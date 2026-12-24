@@ -394,7 +394,7 @@ def test_g13_refusals():
     d = copy.deepcopy(HOLE)
     n = len(build_region_mesh_03(read(d))[0].triangles)
     d["mesh"]["element_count_limit"] = 4 * n - 1
-    entry = check(d)                             # registered as a refusal; it came after the document's own solve, which was lost until 2026-12-24
+    entry = check(d)                             # post hoc: registered as a refusal, which came after the document's own solve and lost it until 2026-12-24
     assert entry["verdict"] == "not_compared"
     assert f"the {n} triangles split in four, is above the limit of {4 * n - 1} triangles" in entry["statement"]
     d["mesh"]["element_count_limit"] = 4 * n
