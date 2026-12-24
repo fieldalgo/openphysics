@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_em_moving_conductor3d_spinning_disc.py": 38.0
+   "tests/simcase/test_em_moving_conductor3d_spinning_disc.py": 32.0
   }
  }
 }
