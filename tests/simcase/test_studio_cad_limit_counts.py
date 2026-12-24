@@ -83,7 +83,10 @@ def test_a_count_that_stopped_is_flagged(native, monkeypatch):
     monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(volume / 2))
     _, refusal = cad_mesh.limits_before_meshing(prepared)
     p = refusal["params"]
-    assert p["whole"] is False and p["tetrahedra"] == math.ceil(volume) == p["volume_tetrahedra"]
+    sizes = cad_mesh.SizeField(prepared["doc"], plc, 2.0)
+    counted = volume + sum(cad_mesh.surface_tetrahedra(plc, b, 2.0) for b in plc.bodies)     # stopped before the rest
+    assert p["whole"] is False and p["tetrahedra"] == math.ceil(counted) and p["volume_tetrahedra"] == math.ceil(volume)
+    assert counted <= cad_mesh.estimate_tetrahedra(plc, sizes, math.inf)
     assert p["curve_tolerance_mm"] == 0.1
 
 
@@ -94,13 +97,17 @@ def test_other_limit_refusals_are_unchanged(native, monkeypatch):
     assert not {"whole", "h_mm", "curve_tolerance_mm"} & set(refusal["params"])
 
 
-def flat_plate():
-    """A flat 600 x 600 x 1 mm plate: no curved face, and its count at h 3 mm is the thin walls'."""
-    return dict(D.doc([D.rect("s1", "XY", 0, 0, 600, 600, "A"), D.ext("e2", "s1", "body3", "new", 1.0)]),
+def flat_plate(side=600):
+    """A flat side x side x 1 mm plate: no curved face, and its count at h 3 mm is the thin walls'."""
+    return dict(D.doc([D.rect("s1", "XY", 0, 0, side, side, "A"), D.ext("e2", "s1", "body3", "new", 1.0)]),
                 version=7, materials=[], bodies=[], interfaces=[], files=[])
 
 
-def test_a_flat_thin_plate_is_set_by_its_thin_walls_not_its_surfaces(native):
+def test_a_flat_thin_plate_is_set_by_its_thin_walls_not_its_surfaces(native, monkeypatch):
+    # the limit is lowered to between the counts at 3 and 6 mm: at 600,000 the worker's own cap on the boundary's
+    # triangles (300,000) comes first on a flat sheet
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", 150_000)
+    monkeypatch.setattr(cad_mesh, "COUNT_STOP", 150_000)
     prepared, refusal = cad_mesh.prepare(flat_plate(), 3.0, None)
     assert refusal is None, refusal
     _, refusal = cad_mesh.limits_before_meshing(prepared)
@@ -112,6 +119,31 @@ def test_a_flat_thin_plate_is_set_by_its_thin_walls_not_its_surfaces(native):
     prepared, _ = cad_mesh.prepare(flat_plate(), 6.0, None)
     estimate, refusal = cad_mesh.limits_before_meshing(prepared)
     assert refusal is None and estimate <= cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT
+
+
+def test_a_flat_sheet_counts_one_prism_per_pair_of_triangles(native):
+    """A sheet thinner than the size, whose faces the worker samples into locked triangles: 3 tetrahedra for the 2 surface
+    triangles of a prism, beside the volume and edge terms. The 600 mm plate at 3 mm was refused at a count of 688,276."""
+    prepared, _ = cad_mesh.prepare(flat_plate(), 6.0, None)
+    plc = cad_mesh._plc_of(prepared)
+    whole = cad_mesh.count_tetrahedra(plc, cad_mesh.SizeField(prepared["doc"], plc, 6.0))
+    locked = sum(len(plc.triangles[i]) for i in plc.locked)
+    assert whole["whole"] and locked > 10_000
+    edges = cad_mesh.TETRAHEDRA_PER_SURFACE * 4 * 600.0 * 1.0 / 6.0 ** 2
+    volume = cad_mesh.TETRAHEDRA_PER_BODY_VOLUME * 600.0 ** 2 / 6.0 ** 3
+    assert whole["estimate"] == pytest.approx(1.5 * locked + volume + edges, rel=0.03)
+    fine, _ = cad_mesh.prepare(flat_plate(), 3.0, None)
+    estimate, refusal = cad_mesh.limits_before_meshing(fine)
+    assert refusal is None and estimate < cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT
+
+
+def test_a_plate_as_thick_as_the_size_counts_its_surfaces(native):
+    prepared, _ = cad_mesh.prepare(flat_plate(100), 1.0, None)
+    plc = cad_mesh._plc_of(prepared)
+    whole = cad_mesh.count_tetrahedra(plc, cad_mesh.SizeField(prepared["doc"], plc, 1.0))
+    assert not plc.locked
+    assert whole["estimate"] == pytest.approx(cad_mesh.TETRAHEDRA_PER_BODY_VOLUME * 100 ** 2
+                                              + cad_mesh.TETRAHEDRA_PER_SURFACE * (2 * 100 ** 2 + 400), rel=1e-6)
 
 
 def test_curved_small_features_have_a_large_share(native, monkeypatch):
