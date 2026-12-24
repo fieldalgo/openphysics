@@ -319,11 +319,11 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
-- **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
+- **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.27 (3.11 before 2026-12-24); Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
   - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
   - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`"
-- **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2b the same with solid walls (k 200), exact linear solid field; Criterion: as V2a, and the interface error at the same orders; Measured: P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.93 (3.91); Nu as V2a; **P1 SUPG 1.22: not met**
+- **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2b the same with solid walls (k 200), exact linear solid field; Criterion: as V2a, and the interface error at the same orders; Measured: P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.91 (4.4; 2.93 (3.91) before 2026-12-24); Nu as V2a; **P1 SUPG 1.22: not met**
   - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
   - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "P1 SUPG 1.22: not met"

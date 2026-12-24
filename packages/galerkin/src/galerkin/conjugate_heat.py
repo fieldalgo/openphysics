@@ -22,6 +22,7 @@ from types import MappingProxyType
 import numpy as np
 
 from . import _conjugate_heat_solve as _chs
+from ._conjugate_heat_solve import TemperatureBoundsWarning  # noqa: F401  (public here, raised by the shared solve)
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
 from .core.checks import readonly_copy
@@ -33,7 +34,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._conjugate_heat_common import (exterior_mask as _exterior_mask, local_edges as _local_edges,
                                      per_triangle as _per_triangle)
 
-__all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
+__all__ = ["ConjugateHeatResult", "TemperatureBoundsWarning", "region_submesh", "solve_conjugate_heat"]
 
 
 @dataclass(frozen=True)

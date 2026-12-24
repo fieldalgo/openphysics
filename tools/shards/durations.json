@@ -1472,6 +1472,7 @@
     "tests/galerkin/test_turbulent_heat_code.py": 3.0,
     "tests/galerkin/test_turbulent_heat_channel.py": 37.6,
     "tests/galerkin/test_turbulent_heat_plate.py": 1110.6,
-    "tests/galerkin/test_turbulent_heat_review.py": 11.0
+    "tests/galerkin/test_turbulent_heat_review.py": 11.0,
+    "tests/galerkin/test_conjugate_heat_flat_cells.py": 1.5
   }
 }
