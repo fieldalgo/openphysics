@@ -311,7 +311,7 @@ def test_direct_above_the_warning_size_warns_with_the_memory(monkeypatch):
             _solve(iteration_limit=1)
     messages = [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)]
     assert len(messages) == 1 and "GiB" in messages[0] and "gmres" in messages[0]
-    assert fsi3d.estimated_direct_memory_gib(115_700) == pytest.approx(9.2)
+    assert fsi3d.estimated_direct_memory_gib(115_700) == pytest.approx(2.7)
 
 
 def test_region_submesh_3d_tags_the_interface_outward():

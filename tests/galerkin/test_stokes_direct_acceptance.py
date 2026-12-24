@@ -14,6 +14,7 @@ import pytest
 
 import stokes_cases as cases
 from test_stokes3d import split_locked
+from galerkin import _stokes3d_dissection
 from galerkin.mesh import Mesh
 from galerkin.mesh3d import box_mesh
 from galerkin.stokes import solve_stokes
@@ -39,10 +40,15 @@ def _box(length, viscosity):
                            prescribed_velocity={t: lid for t in tags}).velocity
 
 
+SCALES = [(1.0, 10.0**k) for k in (-15, -6, 6, 9, 12, 13, 14, 15, 16, 18)] + [(1e-6, 1e10), (1e6, 1e21)]
+
+
 @pytest.mark.parametrize("solve", [_cavity, _box])
-def test_a_wrong_velocity_is_refused(solve):
+def test_a_wrong_velocity_is_refused(solve, monkeypatch):
+    """With partial pivoting, which the 3D solve uses only when its factor with diagonal pivots fails."""
+    monkeypatch.setattr(_stokes3d_dissection, "solve", lambda *args: (None, None))
     reference, accepted, refused = solve(1.0, 1.0), 0, 0
-    for length, viscosity in [(1.0, 10.0**k) for k in (-15, -6, 6, 9, 12, 13, 14, 15, 16, 18)] + [(1e-6, 1e10), (1e6, 1e21)]:
+    for length, viscosity in SCALES:
         try:
             velocity = solve(length, viscosity)
         except ValueError as error:
@@ -52,6 +58,13 @@ def test_a_wrong_velocity_is_refused(solve):
         accepted += 1
         assert np.max(np.abs(velocity - reference)) <= 1e-9, (length, viscosity)
     assert accepted >= 4 and refused >= 4
+
+
+def test_diagonal_pivots_solve_every_scale():
+    """Diagonal pivots do not depend on the scale of the equations, so the 3D solve needs no advice here."""
+    reference = _box(1.0, 1.0)
+    for length, viscosity in SCALES:
+        assert np.max(np.abs(_box(length, viscosity) - reference)) <= 1e-9, (length, viscosity)
 
 
 def test_the_advice_in_the_message_works():
