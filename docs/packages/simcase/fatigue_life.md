@@ -110,9 +110,12 @@ W-TIME-STEP at results.fatigue: the shortest life, 5.85e+07 repeats, is about 2.
 - The run solves the heat again with every step cut into quarters, and again with these halved. The first quarter of a step after a
   sudden change (the start, a source that switches) is cut down to 1/64 of the step. The stress is solved only at the times that begin and
   end the damaging cycles, usually 8 to 20. The two lives are extrapolated. The stored result does not change.
-- **The estimate is not a substitute for the run it asks for.** Where more than 200 study times would be needed, cut the steps after a
-  sudden change most, and the slow ones little.
-- It costs time: two heat solves with 4 and 8 times the steps and the extra stresses. A run took 1.8 to 3 times as long.
+- **The estimate is not a substitute for the run it asks for.** Where more than 200 study times would be needed, the warning names the
+  steps to cut first; cut the slow ones little.
+- To keep the study times, accept the code in the physics entry: `"accept": {"W-TIME-STEP": "<reason>"}`. This also accepts the
+  `W-TIME-STEP` of the temperature in the same document. `simcase run --strict` stops at a warning that is not accepted.
+- It costs time: two heat solves with 4 and 8 times the steps and the extra stresses. A run took 1.8 to 3 times as long, on
+  small meshes up to 4.7 times.
 - `"signed_von_mises"` jumps where the trace of the stress changes sign, so there the life itself depends on where the times fall.
 
 ## Validation
@@ -145,6 +148,9 @@ All four mean stress corrections, 1/b from −6.7 to −20. "Wrong" is off by mo
 | added time at most that of the run's elastic solves | **registered, not met**: 0.9 times with 36 study times and 18,432 tetrahedra, 1.7 to 2.2 times with 7 to 11, about 6 times on small meshes |
 | no warning without cooling | none in 60 bars |
 | arrays and summary unchanged | bit for bit in 20 documents |
+
+An independent review of 244 other documents (layers of five materials, radiation, held temperatures) found 152 lives more than 1.25 times off. One had no
+warning, at 1e48 repeats. None of 37 within 1.1 was warned. The named steps left 3 of 76 more than 1.25 times off (1.26, 1.60 and 3.8), all below one repeat or above 1e30.
 
 Seven deliberate mistakes each make the test file fail: the first time dropped, `periodic` flipped, one
 material's constants for every region, the correction or the measure ignored, tetrahedra mixed up, and fatigue
