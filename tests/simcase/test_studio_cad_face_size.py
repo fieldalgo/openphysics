@@ -125,6 +125,23 @@ def test_a_size_far_too_small_is_refused_before_sampling(worker):
         assert (reply["code"], reply["params"]["reason"]) == ("CAD_MESH_UNSUPPORTED", "triangles")
         least = 2 * np.pi * R * T / (3 ** 0.5 / 4 * size ** 2)
         assert reply["params"]["triangles"] == pytest.approx(least, rel=1e-3) and reply["params"]["limit"] == 300_000
+        assert reply["params"]["conditions"] == ["mesh_size90"]
+
+
+def test_the_refusal_names_the_conditions_to_make_larger(worker):
+    """The fewest without which the others' curved faces fit the limit: not one on a planar face, nor one that needs little."""
+    end = "body3/extrude2/sketch1/end"
+    shaft_wall = "body67/extrude66/sketch60/side/crim"
+    names = {f["reference"] for b in json.loads(ask(worker, document(*shaft())))["bodies"] for f in b["face_table"]}
+    assert {end, shaft_wall, WALL} <= names
+    asked = lambda *sizes: json.loads(ask(worker, document(*shaft(), sizes=sizes)))["params"]        # noqa: E731
+    assert asked((1e-3, [end]), (R / 1000, [WALL]), (3, [shaft_wall]))["conditions"] == ["mesh_size91"]
+    # the shaft's wall lies in the hole: the smaller size counts there, whichever face it is given to
+    assert asked((1, [WALL]), (R / 1000, [shaft_wall]))["conditions"] == ["mesh_size91"]
+    # each alone passes the limit: both have to be larger, in the document's order
+    more = [E.circle("sketch70", "XY", W / 6, H / 6, R / 4, "d"), E.ext("extrude76", "sketch70", "body3", "join", 3 * T)]
+    doc = document(*more, sizes=[(R / 1000, [WALL]), (1, [end]), (R / 1100, ["body3/extrude76/sketch70/side/drim"])])
+    assert json.loads(ask(worker, doc))["params"]["conditions"] == ["mesh_size90", "mesh_size92"]
 
 
 def test_a_kept_reply_is_never_another_size_s(worker, tmp_path):
