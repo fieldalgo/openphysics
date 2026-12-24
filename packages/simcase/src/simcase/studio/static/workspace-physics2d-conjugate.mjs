@@ -9,7 +9,7 @@
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 import {writtenNumber} from './workspace-number.mjs';
 
-import {W as FLOW_WORDS,isProfile,profileText} from './workspace-physics2d-flow.mjs';
+import {W as FLOW_WORDS,isProfile,profileText,shownPair} from './workspace-physics2d-flow.mjs';
 export const ID='conjugate2d';
 export const CONJUGATE='thermal.conjugate2d';
 export const TYPES=Object.freeze([CONJUGATE]);
@@ -85,8 +85,10 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
  return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
 }
-const vector=(raw,kind,what)=>{
+/** The typed vector; the document's own `was` when its two texts were not changed. */
+const vector=(raw,kind,what,was)=>{
  if(!Array.isArray(raw)||raw.length!==2)fail(`${what[0].toUpperCase()+what.slice(1)} has two components.`);
+ if(was!==undefined&&JSON.stringify(raw.map(String))===JSON.stringify(shownPair(was)))return was;
  return raw.map((c,i)=>quantity(c,kind,`${what}'s ${i?'second':'first'} component`).text);
 };
 const blank=v=>v===null||v===undefined||String(v).trim()==='';
@@ -119,7 +121,7 @@ export function setFlowBoundary(doc,name,{condition,value}){
   dropKey(f,'prescribed_velocity',name);return out;}
  const key=condition==='velocity'?'prescribed_velocity':condition==='traction'?'traction':fail('A boundary\'s flow has a prescribed velocity, a traction or neither (stress-free).');
  if(condition==='velocity'&&isProfile(f[key]?.[name])&&value.every(c=>String(c??'').trim()===''))return out;   // the form as it was shown
- const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction');
+ const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction',f[key]?.[name]);
  const other=FLOW_KEYS.find(k=>k!==key);
  if(other==='prescribed_velocity'&&f.prescribed_velocity&&name in f.prescribed_velocity&&Object.keys(f.prescribed_velocity).length===1)fail(W.no_inlet);
  dropKey(f,other,name);
@@ -194,8 +196,8 @@ export function boundaryNames(doc,record=null){
 }
 export function flowConditionOf(doc,name){
  const f=flowOf(entryOf(doc).e);
- if(f.prescribed_velocity&&name in f.prescribed_velocity)return {condition:'velocity',value:f.prescribed_velocity[name]};
- if(f.traction&&name in f.traction)return {condition:'traction',value:f.traction[name]};
+ if(f.prescribed_velocity&&name in f.prescribed_velocity)return {condition:'velocity',value:isProfile(f.prescribed_velocity[name])?f.prescribed_velocity[name]:shownPair(f.prescribed_velocity[name])};
+ if(f.traction&&name in f.traction)return {condition:'traction',value:shownPair(f.traction[name])};
  return {condition:'free',value:null};
 }
 export function heatConditionOf(doc,name){

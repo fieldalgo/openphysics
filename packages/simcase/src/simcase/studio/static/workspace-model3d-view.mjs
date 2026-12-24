@@ -83,7 +83,7 @@ import {legendOf,withCutUnit} from './workspace-model3d-legend.mjs';
 import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicitForm,deleteExplicit,setExplicitValue,setExplicitTimes,
  costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
- driveText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
+ driveText,contactText,vectorText as explicitVectorText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
 const XW=EX_STRINGS.en;
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
 import {recordFields,axesSection,setRecordValue,setOrthotropic,setAxes,setTurn,removeAxes,shownValue,CONDUCTIVITY_KINDS,STRINGS as DIRECTION_STRINGS} from './workspace-model3d-directions.mjs';
@@ -972,6 +972,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    same&&heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
   const del=k=>`<div class="m3-actions"><button type="button" data-m3-ex-del="${esc(k)}">Delete</button></div>`;
   const vecIn=(name,label,value)=>`<label>${esc(label)} <input name="${name}" value="${esc(value)}" spellcheck="false" aria-label="${esc(label)}"></label>`;
+  // the start the document gives the region the form names
+  const startText=k=>{const v=e[k==='iv'?'initial_velocity':'initial_displacement']?.[Object.keys(e.initial_velocity||{})[0]];return v===undefined?k==='iv'?'1 m/s, 0 m/s, 0 m/s':'0 mm, 0 mm, 0 mm':explicitVectorText(v);};
   if(selection==='ex')return `<h3>${esc(XW.kind)}</h3><p class="muted">${esc(XW.what)}</p>`+refusedLine+banner+
    `<form class="m3-heat-add" data-m3-ex-form="support"><label>${esc(XW.supports)} on <input name="name" value="z0" spellcheck="false" aria-label="support boundary name"></label>`+
    `<label>as <select name="kind" aria-label="support kind"><option value="fixed">Fixed</option><option value="roller">Roller</option></select></label><button type="submit">Add support</button></form>`+
@@ -979,7 +981,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     ['x','y','z'].map(a=>`<label>${a} <input name="${a}" value="" placeholder="free" spellcheck="false" aria-label="${k} ${a} drive"></label>`).join('')+`<button type="submit">Add</button></form>`).join('')+
    `<p class="muted" id="m3-ex-drive-help">${esc(XW.drive_help)}</p>`+
    ['iv','id'].map(k=>`<form class="m3-heat-add" data-m3-ex-form="${k}"><label>${esc(k==='iv'?XW.initial_velocity:XW.initial_displacement)} in <input name="region" value="${esc(Object.keys(e.initial_velocity||{})[0]??'')}" spellcheck="false" aria-label="${k} region"></label>`+
-    vecIn('vector','x, y, z',k==='iv'?'1 m/s, 0 m/s, 0 m/s':'0 mm, 0 mm, 0 mm')+`<button type="submit">Set</button></form>`).join('')+
+    vecIn('vector','x, y, z',startText(k))+`<button type="submit">Set</button></form>`).join('')+
    `<form class="m3-heat-add" data-m3-ex-form="tr"><label>${esc(XW.traction)} on <input name="name" value="x1" spellcheck="false" aria-label="traction boundary name"></label>${vecIn('vector','x, y, z','1000 Pa, 0 Pa, 0 Pa')}${vecIn('factor','factor','')}<button type="submit">Add</button></form>`+
    `<form class="m3-heat-add" data-m3-ex-form="bf"><label>${esc(XW.body_force)}</label>${vecIn('vector','x, y, z','0 N/m^3, 0 N/m^3, -76500 N/m^3')}${vecIn('factor','factor','')}<button type="submit">Set</button></form>`+
    `<p class="muted" id="m3-ex-factor-help">${esc(XW.factor_help)}</p>`+
@@ -1014,7 +1016,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     tr:e.traction,contact:e.contact,bf:{'':e.body_force_density}}[k]?.[name];
    if(src===undefined)return refusedLine;
    const label={support:XW.supports,pd:XW.prescribed_displacement,pv:XW.prescribed_velocity,id:XW.initial_displacement,iv:XW.initial_velocity,tr:XW.traction,contact:XW.contact,bf:XW.body_force}[k];
-   const words=k==='pd'||k==='pv'?Object.entries(src).map(([a,d])=>`${a}: ${driveText(d)}`).join('; '):k==='contact'?JSON.stringify(src):Array.isArray(src)?src.join(', '):src&&typeof src==='object'?`${src.value.join(', ')} × ${driveText(src.factor)}`:String(src);
+   const words=k==='pd'||k==='pv'?Object.entries(src).map(([a,d])=>`${a}: ${driveText(d)}`).join('; '):k==='contact'?contactText(src):explicitVectorText(src);
    const pen=k==='contact'?(heat.records[keptRunFor(written(),heat.records)]?.values?.warnings||[]).find(w=>w.code==='W-PENETRATION'):null;
    return `<h3>${esc(label)}${name?` · ${esc(name)}`:''}</h3>`+refusedLine+`<p><code>${esc(words)}</code></p>`+
     (pen?exWarningRows({values:{warnings:[pen]}})+heatField('ex','accept:W-PENETRATION','Acknowledge (a reason; empty: not acknowledged)',e.accept?.['W-PENETRATION']??''):'')+del(selection);}
@@ -1360,7 +1362,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelectorAll('[data-m3-ex-del]').forEach(b=>b.onclick=()=>{try{commit(deleteExplicit(doc,b.dataset.m3ExDel));selection='ex';
    lastNotice={text:`${b.dataset.m3ExDel.split(':').slice(1).join(' ')} deleted; Undo restores it.`,undo:true};ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
   const exTimes=host.querySelector('[data-m3-ex-times]');
-  if(exTimes)exTimes.onsubmit=e=>{e.preventDefault();const f=exTimes.elements;
+  if(exTimes)exTimes.onsubmit=e=>{e.preventDefault();if(unchangedForm(exTimes))return;const f=exTimes.elements;
    try{commit(setExplicitTimes(doc,{start:f.start.value,stop:f.stop.value,steps:f.steps.value,list:f.list.value}));}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   const exSlider=host.querySelector('[data-m3-ex-time]');
   if(exSlider){const show=async()=>{const i=heat.shown;heat.exTime.set(i,+exSlider.value);heat.cut=null;heat.viewer?.setCut(null);await fetchExplicit(i);ctx.render();document.getElementById('m3-ex-slider')?.focus();};

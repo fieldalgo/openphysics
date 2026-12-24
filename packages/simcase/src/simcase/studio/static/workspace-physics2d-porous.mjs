@@ -13,7 +13,7 @@
 // order, and the element size or the subdivision count. A tensor permeability (a tagged array {unit, values: [k_xx,
 // k_yy, k_xy]}), a time table and gravity are shown and kept as written; the page does not edit them. The unit spellings accepted are the reader's
 // own (each is checked against Document.validate by the tests).
-import {writtenNumber} from './workspace-number.mjs';
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 
 export const ID='porous2d';
 export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d',BIOT='mechanics.poroelasticity2d';
@@ -252,7 +252,7 @@ export function treeRows(doc,refusal=null,record=null){
     MECH_KEYS.map(k=>mark(`physics.${name}.${k}.${b}`)).join('')]);}}
  if(isRectangle(doc))rows.push(['source.domain',W.source,String(sourceOf(e,null)??W.none)+mark(`physics.${name}.fluid_source_density`)]);
  else for(const r of regionNames(doc))rows.push([`source.${r}`,`${W.source}: ${r}`,String(sourceOf(e,r)??W.none)+mark(`physics.${name}.fluid_source_density`)]);
- rows.push(['gravity',W.gravity,e.gravitational_acceleration?`(${e.gravitational_acceleration.join(', ')})`:W.none]);
+ rows.push(['gravity',W.gravity,e.gravitational_acceleration?`(${componentsOf(e.gravitational_acceleration).join(', ')})`:W.none]);
  if(isTransient(e)){
   rows.push(['initial',W.initial,String(e.initial_pore_pressure??'0 Pa')+mark(`physics.${name}.initial_pore_pressure`)]);
   rows.push(['integration',W.integration,W[e.time_integration??'bdf2']??e.time_integration]);
@@ -313,7 +313,7 @@ export function settingsOf(doc,selection,h){
  else if(group==='integration')out.push(h.form('data-pm-integration',W.integration,h.select('scheme',W.integration,SCHEMES.map(s=>[s,W[s]]),e.time_integration??'bdf2'))+h.refusedAt('integration'));
  else if(group==='times'){const even=evenTimes(doc);
   out.push(h.form('data-pm-times',W.times,h.input('end',W.end_time,even?.end??'')+h.input('steps',W.time_steps,even?.steps??''))+(even?'':`<p class="note">${h.esc(W.uneven)}</p>`)+h.refusedAt('times'));}
- else if(group==='gravity')out.push(`<p class="note">${h.esc(W.gravity)}: ${h.esc(e.gravitational_acceleration?e.gravitational_acceleration.join(', '):W.none)}</p>`);
+ else if(group==='gravity')out.push(`<p class="note">${h.esc(W.gravity)}: ${h.esc(e.gravitational_acceleration?componentsOf(e.gravitational_acceleration).join(', '):W.none)}</p>`);
  return out.join('');
 }
 /** Bind the settings forms: edit(fn, announce) applies a setter (its refusal is shown, the document unchanged). */
