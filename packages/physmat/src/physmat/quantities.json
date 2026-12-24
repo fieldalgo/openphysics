@@ -1542,6 +1542,17 @@
    "places": ["api"],
    "description": {"en": "Times at which a time-dependent load changes abruptly; no time step crosses one.", "ko": "시간에 따른 하중이 갑자기 바뀌는 시각. 어떤 시간 간격도 이를 건너지 않는다."}
   },
+  "time_range": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["us", "ms", "s", "min", "h"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Shortest and longest time after a change of an input at which a reduced model must be accurate.", "ko": "입력이 바뀐 뒤 축소 모델이 정확해야 하는 가장 짧은 시간과 가장 긴 시간."}
+  },
   "duration": {
    "dimension": {"T": 1},
    "unit": "s",

@@ -1,0 +1,85 @@
+# 상태 공간 모델: 열 문제를 작은 계로
+
+[English](../../../../../packages/galerkin/state_space3d.md) | **한국어**
+
+`galerkin.state_space3d.reduce_heat_3d`는 3D 메시의 과도 열전도 문제를 상미분방정식 몇 개로 줄입니다. 입력(전력, 공기 온도 등)과 출력(칩의 평균 온도 등)에는 이름이 있습니다. 작은 모델은 입력이
+어떻게 변하든 몇 밀리초 만에 답합니다.
+
+```python
+import numpy as np
+
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.state_space3d import (AmbientTemperatureInput, HeatRateInput, MeanTemperatureOutput, PointTemperatureOutput,
+                                    reduce_heat_3d)
+
+box = box_mesh(0.06, 0.04, 0.02, 12, 8, 4)                     # a plate; the last third of its length is the chip
+regions = (box.nodes[box.tets].mean(axis=1)[:, 0] > 0.04).astype(int)
+mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, regions=regions, region_names=["plate", "chip"])
+model = reduce_heat_3d(
+    mesh, thermal_conductivity={"plate": 200.0, "chip": 120.0}, volumetric_heat_capacity={"plate": 2.4e6, "chip": 1.7e6},
+    inputs={"power": HeatRateInput(region="chip"), "air": AmbientTemperatureInput("z0", heat_transfer_coefficient=500.0)},
+    outputs={"chip": MeanTemperatureOutput(region="chip"), "corner": PointTemperatureOutput(position=(0.0, 0.0, 0.02))},
+    time_range=(1.0, 1e4), initial_temperature=300.0)
+print(model.order, model.estimated_relative_error.max())        # states, measured against full solves
+
+time = np.linspace(0.0, 600.0, 601)
+power = np.where(time % 200 < 100, 40.0, 0.0)                   # W
+history = model.simulate(time=time, inputs={"power": power, "air": 300.0}, hold=True)
+print(dict(zip(model.output_names, history.output[-1])))        # K
+print(model.rebuild(history.state).max())                       # the largest nodal temperature of the whole history
+```
+
+## 모델
+
+    x' = -decay_rate x + input_matrix u,    y = output_matrix x + output_offset
+
+- **입력**은 시간에 따라 변합니다. `HeatRateInput`(W, 면이나 영역), `HeatFluxInput`(W/m²), `HeatSourceInput`(W/m³), `AmbientTemperatureInput`(K, 열전달 계수는 상수)이 있습니다. 물체로
+  들어가는 열이 양수입니다.
+- **출력**은 `PointTemperatureOutput`과, 면이나 영역의 `MeanTemperatureOutput`이며 단위는 K입니다.
+- **상수 자료**의 이름은 [`solve_transient_heat_3d`](transient_heat3d.md)와 같습니다: `prescribed_temperature`, `heat_source_density`, `inward_heat_flux`, `convection`.
+- **고정 온도는 입력이 될 수 없습니다.** 열전달 계수가 큰 주위 온도를 쓰십시오.
+- **최고 온도는 선형 출력이 아니어서** 거부합니다. `rebuild(state)`가 모든 절점 온도를 주므로 그 최댓값을 쓰십시오.
+
+`simulate`는 주어진 시각 사이에서 선형으로 변하는 입력, 또는 `hold=True`이면 일정한 입력에 대해 방정식을 정확히 풉니다. `frequency_response`는 galerkin의 다른 부분처럼 시간 인자
+exp(−iωt)를 씁니다.
+
+## 범위와 정확도
+
+`time_range`는 입력이 바뀐 뒤 응답이 필요한 가장 짧은 시간과 가장 긴 시간입니다. 추정 오차가 `relative_tolerance`(기본 1 %) 이하가 될 때까지 상태를 늘립니다.
+
+- `estimated_relative_error`는 진동수 9개에서 전체 문제를 풀어 주파수 응답을 비교한 값입니다. **그 진동수에서 잰 값이지 상한이 아닙니다.**
+- 정상 응답은 전체 메시와 같고, 어떤 상태도 커지지 않습니다.
+- 시작을 포함해 입력이 갑자기 바뀐 뒤 가장 짧은 시간이 지나기 전의 출력은 덜 정확합니다. 가까운 두 시각 사이의 급변과 범위를 넘는 진동수에는
+  `StateSpaceRangeWarning` 경고를 냅니다.
+- 메시 자체의 오차는 들어 있지 않습니다. 전체 해석처럼 메시를 세분해 확인하십시오.
+
+## 검증
+
+판정 기준은 첫 실행 전에 등록했습니다. "전체"는 시험이 직접 조립한 행렬의 전체 이산 문제나 `solve_transient_heat_3d`이고, 나머지 기준값은 엔진을 쓰지 않습니다. 따로 적지 않으면 평판은
+40칸이고 상태는 6개입니다.
+
+| 경우 | 기준값 | 측정 | 판정 기준 |
+|---|---|---|---|
+| 정상 응답, 조건수 1.4e4 | 전체 | 2e-14 | 1e-9 |
+| 주파수 응답, 진동수 50개 | 전체 | 0.54 %, 추정 0.54 % | 1 %, 추정의 3배 이하 |
+| 같은 응답, 20 / 40 / 80칸 | 닫힌 형태(쌍곡선 함수) | 0.52 / 0.27 / 0.14 % | 가장 고운 메시 1 %, 감소 |
+| 열유속과 공기 온도의 계단, 20칸 | 전체 문제의 고유벡터 189개 모두 | 범위의 0.29 % | 1 % |
+| 같은 계단, 20 / 40 / 80칸 | 고유함수 급수 | 0.48 / 0.30 / 0.28 % | 가장 고운 메시 1 %, 감소 |
+| 약하게 이어진 두 블록, 비오 수 1e-3 | 두 물체 RC 사슬, 닫힌 형태 | 0.06 % | 1 % |
+| 열원의 경사, 사인, 펄스 | `solve_transient_heat_3d`, 2.5 s 간격 | 0.08 / 0.17 / 0.20 % | 1 % |
+| 입력 없는 임의의 상자 20개 | 저장된 에너지 | 커지지 않음 | 1e-12 |
+| m와 mm, 이름 순서 바꿈 | 자기 자신 | 7e-14, 2e-14 | 1e-9 |
+
+경사, 사인, 펄스에서는 전체 해석의 시간 간격을 반으로 줄이면 차이도 반이 되므로, 차이의 대부분은 전체 해석의 것입니다.
+
+코어 하나에서 잰 시간(기준 없음, 400단계): 절점 3,213개면 만드는 데 0.6 s, 그 뒤 이력마다 6 ms이고 전체 해석은 0.6 s입니다. 절점 17,589개면 14 s, 그 뒤 6 ms이고 전체 해석은 7.4 s입니다. 만드는
+비용은 전체 해석 약 두 번과 같습니다.
+
+## 한계
+
+- 선형 사면체와 상수 물성만 다룹니다. 복사, 자연 대류, 접촉 열저항, 온도에 따라 변하는 열전도율은 없습니다.
+- 이어진 부분마다 고정 온도나 대류가 있어야 합니다.
+- 열전도율과 열전달 계수는 모델 안에 고정됩니다. 열전도율을 바꿔 가며 풀려면 [축소 기저](reduced_basis.md)를 쓰십시오. 이어 붙인 부품의 진동 모드는 [Craig–Bampton 부분
+  구조](substructuring3d.md)가 다룹니다. 그것은 경계면의 모든 절점을 남기고 진동수를 주며, 입력과 출력이 있는 계가 아닙니다.
+
+[과도 열전도](transient_heat3d.md) · [정상 열전도](thermal3d.md)

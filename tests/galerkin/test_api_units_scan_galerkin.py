@@ -716,6 +716,33 @@ def _submodel_steady_heat_3d():
     return solve_submodel_steady_heat_3d, dict(mesh=box_mesh(.5, 1., 1., 1, 1, 1), cut_faces="x1", global_mesh=whole,
                                                global_result=coarse, thermal_conductivity=2., prescribed_temperature={0: 300.},
                                                heat_source_density=5., inward_heat_flux={"y0": 1.}, outside_distance_limit=0.)
+def _reduce_heat_3d():
+    from galerkin import box_mesh
+    from galerkin.state_space3d import HeatFluxInput, PointTemperatureOutput, reduce_heat_3d
+    return reduce_heat_3d, dict(mesh=box_mesh(1., 1., 1., 1, 1, 1), thermal_conductivity=2., volumetric_heat_capacity=1e6,
+                                inputs={"q": HeatFluxInput("x1")}, outputs={"t": PointTemperatureOutput(position=(1., 0., 0.))},
+                                time_range=(1., 1e6), initial_temperature=300., prescribed_temperature={0: 300.},
+                                heat_source_density=5., inward_heat_flux={"z1": 3.}, relative_tolerance=.1)
+
+
+def _ambient_temperature_input():
+    from galerkin.state_space3d import AmbientTemperatureInput
+    return AmbientTemperatureInput, dict(faces="x1", heat_transfer_coefficient=5.)
+
+
+def _point_temperature_output():
+    from galerkin.state_space3d import PointTemperatureOutput
+    return PointTemperatureOutput, dict(position=(1., 0., 0.))
+
+
+def _state_space_frequency_response():
+    reduce, kwargs = _reduce_heat_3d()
+    return reduce(**kwargs).frequency_response, dict(frequency=1e-6)
+
+
+def _state_space_simulate():
+    reduce, kwargs = _reduce_heat_3d()
+    return reduce(**kwargs).simulate, dict(time=[0., 10.], inputs={"q": 1.})
 
 
 def _prestressed_modes_3d():
@@ -2972,6 +2999,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
     "galerkin.submodel3d:solve_submodel_steady_heat_3d": _submodel_steady_heat_3d,
     "galerkin.cyclic_symmetry3d:solve_cyclic_steady_heat_3d": _cyclic_steady_heat_3d,
     "galerkin.cyclic_symmetry3d:WheelHeatLoad3D": _wheel_heat_load_3d,
+                "galerkin.state_space3d:reduce_heat_3d": _reduce_heat_3d,
+                "galerkin.state_space3d:AmbientTemperatureInput": _ambient_temperature_input,
+                "galerkin.state_space3d:PointTemperatureOutput": _point_temperature_output,
+                "galerkin.state_space3d:StateSpaceModel.frequency_response": _state_space_frequency_response,
+                "galerkin.state_space3d:StateSpaceModel.simulate": _state_space_simulate,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
