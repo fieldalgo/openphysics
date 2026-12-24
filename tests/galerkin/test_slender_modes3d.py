@@ -248,7 +248,8 @@ def test_the_jump_energy_follows_the_error_of_bending_modes(cells):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = solve_structural_modes_3d(mesh, prescribed_displacement=clamp(mesh), mode_count=4, **STEEL)
-    part = _structural_eigen.jump_energy(mesh, result.mass_normalized_displacement, 2e11, 0.3)
+    part, capped = _structural_eigen.jump_energy(mesh, result.mass_normalized_displacement, 2e11, 0.3)
+    np.testing.assert_allclose(part, capped, rtol=1e-12)
     print(cells, result.frequency / exact - 1, part, 1 - (exact / result.frequency) ** 2)
     moderate = result.frequency < 1.6 * exact
     assert np.all(np.abs(part - 1 + (exact / result.frequency) ** 2)[moderate] < 0.1) and np.all(part[~moderate] > 0.5)
@@ -262,7 +263,7 @@ def test_a_stiff_and_a_soft_region_are_no_locking():
                      region_names=["stiff", "soft"])
     field = np.zeros((1, mesh.num_nodes, 3))
     field[0, :, 0] = mesh.nodes[:, 0]
-    assert _structural_eigen.jump_energy(layered, field, {"stiff": 1e11, "soft": 1e9}, 0.0)[0] < 1e-20
+    assert _structural_eigen.jump_energy(layered, field, {"stiff": 1e11, "soft": 1e9}, 0.0).max() < 1e-20
 
 
 def test_the_jump_energy_is_an_exact_integral():
@@ -279,7 +280,7 @@ def test_the_jump_energy_is_an_exact_integral():
     points, weights = RULE14
     jump = np.einsum("qa,taij->tqij", points, nodal[mesh.tets]) - stress[:, None]
     exact = np.sum(volumes * (density(jump) @ weights)) / np.sum(volumes * density(stress))
-    assert _structural_eigen.jump_energy(mesh, field, 2e11, 0.3)[0] == pytest.approx(exact, rel=1e-12)
+    assert _structural_eigen.jump_energy(mesh, field, 2e11, 0.3)[0, 0] == pytest.approx(exact, rel=1e-12)
 
 
 @pytest.mark.parametrize("count", range(1, 13))
@@ -294,3 +295,27 @@ def test_several_equal_slender_bars_return_for_every_number_of_modes(count):
         (int(n), c): 0.0 for n in np.flatnonzero(QuadraticMesh3D(single).nodes[:, 0] == 0) for c in range(3)}).frequency
     np.testing.assert_allclose(result.frequency, np.repeat(one, 5)[:count], rtol=0.01)
     assert np.all(result.relative_rounding_estimate < 0.02)
+
+
+@pytest.mark.parametrize("poisson_ratio", [0.45, 0.49, 0.495, 0.499, 0.4999])
+@pytest.mark.parametrize("size,cells,modes", [((0.1, 0.02, 0.02), (10, 2, 2), 1), ((0.1, 0.02, 0.02), (30, 6, 6), 2), ((0.1, 0.1, 0.02), (10, 10, 2), 1)])
+def test_nearly_incompressible_bodies_that_lock_warn(size, cells, modes, poisson_ratio):
+    """A rubber bar came back at 3.4 times its frequency without a word: pressure jumps cost no energy as the ratio nears 0.5."""
+    rubber = dict(youngs_modulus=5e6, poisson_ratio=poisson_ratio, mass_density=1100.0)
+    mesh, fine = box_mesh(*size, *cells), QuadraticMesh3D(box_mesh(*size, 8, 8 if size[1] > 0.02 else 2, 2))
+    exact = solve_prestressed_modes_3d(fine, mode_count=modes, **rubber, prescribed_displacement={
+        (int(n), c): 0.0 for n in np.flatnonzero(fine.nodes[:, 0] == 0) for c in range(3)}).frequency
+    with pytest.warns(LockingWarning, match="linear tetrahedra are too stiff for this") as caught:
+        found = solve_structural_modes_3d(mesh, prescribed_displacement=clamp(mesh), mode_count=modes, **rubber).frequency
+    ratio = (found / exact).max()
+    print(cells, poisson_ratio, ratio, str(caught[0].message)[:140])
+    assert ratio > 1.15
+    if poisson_ratio >= 0.49:
+        assert "cannot be told here" in str(caught[0].message)
+
+
+def test_a_compact_body_of_ordinary_material_does_not_warn():
+    mesh = box_mesh(1.0, 1.0, 1.0, 6, 6, 6)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        solve_structural_modes_3d(mesh, prescribed_displacement=clamp(mesh), mode_count=3, youngs_modulus=5e6, poisson_ratio=0.45, mass_density=1100.0)

@@ -30,7 +30,9 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 `save_state_space` writes the arrays of the model under their own names and one JSON text `metadata` with the format, its version, the kind of model
 and the names and units. In MATLAB, `load plate.mat` and `jsondecode(metadata)` give everything; the equations are on the page of the model.
 
-- `load_state_space` returns the model bit for bit. It runs no code from the file, and refuses unknown formats, versions and entries.
+- `load_state_space` returns the model bit for bit. It runs no code from the file, and refuses unknown formats, versions and entries, inconsistent
+  contents, and files whose SHA-256 does not match. The checksum shows damage, not intent.
+- **Read `.mat` files only from sources you trust.** SciPy's reader can crash Python on a damaged file before galerkin can check it. Prefer `.npz` for keeping models.
 - The shapes of the mesh are not stored, so `rebuild` does not work on a loaded model.
 
 ## Functional Mock-up Units

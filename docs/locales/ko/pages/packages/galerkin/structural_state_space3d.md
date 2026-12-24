@@ -23,11 +23,11 @@ root, tip = bar(0.0, 0.2), bar(0.2, 0.1)
 clamp = {(int(n), a): 0.0 for n in root.boundary["x0"] for a in range(3)}
 seam = (0.2, 0.015, 0.01)                                         # both parts name the same reference point
 
-first = reduce_structure_3d(root, interfaces={"seam": RigidInterface("x1", position=seam)}, mode_count=8,
+first = reduce_structure_3d(root, rigid_interfaces={"seam": RigidInterface("x1", position=seam)}, mode_count=8,
                             prescribed_displacement=clamp, **steel)
-second = reduce_structure_3d(tip, interfaces={"seam": RigidInterface("x0", position=seam), "end": RigidInterface("x1")},
+second = reduce_structure_3d(tip, rigid_interfaces={"seam": RigidInterface("x0", position=seam), "end": RigidInterface("x1")},
                              mode_count=8, **steel)
-arm = join_state_space({"root": first, "tip": second}, interfaces=[("root.seam", "tip.seam")])
+arm = join_state_space({"root": first, "tip": second}, connections=[("root.seam", "tip.seam")])
 print(arm.natural_frequency[:3], arm.frequency_limit)             # Hz
 
 time = np.linspace(0.0, 0.05, 1001)
@@ -58,7 +58,8 @@ print(abs(deflection).max(), arm.rebuild(history.state[-1], body="tip").shape)
 모델은 경계면 운동과 하중의 정적 형상, 그 형상의 첫 관성 보정, 경계면을 고정한 가장 낮은 모드 `mode_count`개로 이루어집니다. 정적 응답은 전체 메시와 같습니다.
 
 - `frequency_limit`은 빠진 모드 가운데 가장 낮은 진동수의 3분의 1입니다. 이를 넘는 요청, 더 빠르게 뛰는 입력, 제곱평균제곱근의 10분의 1을 넘는 부분이
-  그 위에 있는 입력에는 `StateSpaceRangeWarning` 경고를 냅니다.
+  그 위에 있는 입력, 그 주기의 5분의 1보다 짧은 이력에는 `StateSpaceRangeWarning` 경고를 냅니다.
+  **이 규칙은 오차를 제한하지 않습니다.** 모델에 없는 공진에 입력의 9.9 %가 놓이면 감쇠가 0.1 %일 때 오차가 81 %입니다.
 - `estimated_relative_error`는 모델의 감쇠를 넣고, 오차의 영향이 가장 큰 공진을 고른 진동수 5개에서 전체 문제의 해와 비교한 값입니다. **그 진동수에서 잰 값이지
   상한이 아닙니다.** `modal_damping_ratio` 하나만 주면 남기지 않은 모드에서 그 비율이 뜻하는 바는 빠져 있습니다(아래 경우에서 2 %일 때 6e-5 이하). 결합한 모델에는 추정이 없습니다.
 - 메시 자체의 오차는 들어 있지 않습니다. 1차 사면체가 지나치게 뻣뻣하면 `LockingWarning`이 알립니다. 굽힘에는 `QuadraticMesh3D`를 쓰십시오.
