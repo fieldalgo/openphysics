@@ -947,6 +947,7 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
         if region in region_materials:
             nu_t[np.asarray(mesh.regions) == i] = float(materials[region_materials[region]]["poisson_ratio"])
     stress = _per_triangle(mesh, bodies, last.stress, 3)
+    _note_stiff_cells(doc, mesh, region_materials, bodies, steps)
     arrays = {"node_coordinates": np.asarray(mesh.nodes, dtype=float),
               "triangles": np.asarray(mesh.triangles, dtype=np.int64),
               "triangle_regions": np.asarray(mesh.regions, dtype=np.int64)}
@@ -990,6 +991,21 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
     result = Contact2DRunResult(doc, arrays, metadata, log_lines_03(doc, printed))
     result.engine, result.inputs, result.mesh, result.region_materials = engine, inputs, mesh, region_materials
     return result
+
+
+def _note_stiff_cells(doc, mesh, region_materials, bodies, steps):
+    """``W-P1-LOCKING`` when the bodies' linear triangles are too stiff for the contact load, at the step with the largest stress."""
+    from types import SimpleNamespace
+
+    from . import _stiff_cells
+    step = max(steps, key=lambda s: sum(float(np.sum(np.asarray(one)**2)) for one in s.stress))
+    materials = doc.si["materials"]
+    inputs = {key: {region: float(materials[name][key]) for region, name in region_materials.items()}
+              for key in ("youngs_modulus", "poisson_ratio")}
+    _name, p = next(iter(doc.si["physics"].items()))
+    solved = SimpleNamespace(stress=_per_triangle(mesh, bodies, step.stress, 3),
+                             displacement=_per_body(mesh, bodies, step.displacement, 2))
+    _stiff_cells.note(doc, mesh, solved, inputs, "mesh.element_size", None, plane=p["plane"])
 
 
 def _summary(doc, mesh, region_materials, inputs, engine, steps, rows, arrays, path_format, warnings, motion,

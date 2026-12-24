@@ -28,7 +28,8 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already or the
     solver took an elasticity tensor (an orthotropic material): the estimate is of isotropic ones.
 
-    solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error;
+    solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error,
+    None when only a finer mesh does;
     scale: a stress of which ``FREE_EXPANSION`` counts as none."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
@@ -49,7 +50,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
              "same proportion") if scale == 0 else (
              f"The elastic energy of the thermal stress is {short} off, and a bending comes out too small")
     said = (f"the stress jumps between neighbouring linear {cells} are large{others}: they are too stiff for this load. {wrong}. "
-            f"Use {instead}, or a smaller element size, at least 8 cells through a wall that bends")
+            f"Use {'' if instead is None else instead + ', or '}a smaller element size, at least 8 cells through a wall that bends")
     if mild:
         said += (f". The material is nearly incompressible (poisson_ratio {worst.largest_poisson_ratio:g}), where linear "
                  f"{cells} stay too stiff on much finer meshes")
