@@ -589,6 +589,7 @@ def _newton(system, state, s, iterations):
         step = lu.solve(-vector)
         step += lu.solve(-vector - J @ step)                       # one refinement step
         u, pressure, multiplier, temperature = system.advance(u, pressure, multiplier, temperature, step)
+        u, pressure = system.without_flow_forcing(u, pressure, s)   # g = 0: the exact u = 0, p = 0
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
         history.append(norm)
         own.append(system.own_norm)
