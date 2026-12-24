@@ -93,6 +93,34 @@ The reason `converged` says that the last update changed the design little, not 
 the further it is. Judge convergence on the compliance history as well: the optimality-criteria update can keep changing gray densities
 while the compliance has settled.
 
+## What a run says about its design
+
+Neither warning changes the result; `"accept": {"<code>": "reason"}` in the physics entry acknowledges it. Both hold for
+[`mechanics.topology3d`](mechanics_topology3d.md) too.
+
+- **`W-P1-LOCKING`, at `mesh.element_size`: the elements are too stiff for the final design.** A layout is made of members a few elements wide,
+  and linear elements hardly bend. The compliance then comes out too small, and the design is judged by it. The run
+  [estimates](../galerkin/stress_recovery.md#a-design-of-varying-stiffness) how much from the strain jumps of the final design and warns from 4 % on;
+  the true error is up to about twice the estimate. Use a smaller element size at the same `filter_radius`.
+- **`W-DESIGN-UNIFORM`, at `physics.<n>.relative_tolerance`: the design is still almost uniform.** Every density is within 0.2 of the volume fraction although
+  `penalization_exponent` is above 1. A part that is pulled evenly changes little in its first updates, less than the default
+  `relative_tolerance`, and the run stops as `converged`: a strip of 300 × 100 mm after 3 updates, at 3.3 times the compliance that it reaches with 1e-3.
+  A uniform design can also be about as stiff as any layout: of three such stops in the first sample, going on lowered the compliance by 69 %, 26 % and 0.3 %.
+  Run it again with the `relative_tolerance` of the message (1e-3 from the default) and 400 updates, and compare the two compliances.
+
+Random cantilevers, half beams and pulled plates, against second-order elements on the split mesh with the same densities. The rules were
+registered on 2026-12-24 after a first sample of 50, which had 10 designs more than 10 % off, up to 66 % in 3D, without a word:
+
+| Check on the second sample | Criterion | All 125 | 100 in 2D | 25 in 3D |
+|---|---|---|---|---|
+| Compliance more than 10 % off (up to 58 %): `W-P1-LOCKING` | ≥ 95 % | 25 of 26 (96 %) | 8 of 9 | 17 of 17 |
+| At most 5 % off: `W-P1-LOCKING` | ≤ 5 % | 0 of 67 | 0 of 62 | 0 of 5 |
+| `converged`, and more than 10 % lower when carried on to 1e-3: `W-DESIGN-UNIFORM` | all | 2 of 2 | 1 of 1 | 1 of 1 |
+| At most 5 % lower when carried on: `W-DESIGN-UNIFORM` | ≤ 5 % | 2 of 122 | 1 of 99 | 1 of 23 |
+
+The one that was missed is a cantilever in plane strain at a Poisson's ratio of 0.489, 12 % off: near 0.5 the estimate is too mild, and in 2D alone the
+warning reached 89 %. The check takes 0.1 to 0.5 % of a run's time.
+
 ## Validation
 
 Registered before the implementation (2026-12-23); tests in `tests/simcase/test_topology2d_documents.py` and
