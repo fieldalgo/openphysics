@@ -38,7 +38,7 @@ from galerkin.core.spaces import EdgeSpace3D
 from galerkin.core.tets import tet_gradients
 from galerkin.eddy_current3d import Conductor, StrandedCoil
 from galerkin.edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
-from galerkin.magnetostatics3d import curl_current_density
+from galerkin.magnetostatics3d import conduction_current_density, curl_current_density
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
 from scipy.constants import mu_0
@@ -463,6 +463,25 @@ def test_a_poor_post_and_a_good_conductor_on_one_wall():
     fine = run(1e-1)
     for poor in (1e-4, 1e-6, 1e-12):
         assert off(run(poor), fine) < 1e-6
+
+
+def test_a_conductor_that_leads_the_current_of_a_coil_back():
+    """A stranded winding from the wall z0 to the wall z1 and a post beside it: with no other flux wall the post carries the
+    whole current back, whatever its conductivity."""
+    base = g3.toroid_mesh(7)
+    x, y, _ = base.nodes[base.tets].mean(axis=1).T
+    regions = np.where((abs(x + .2) < .1) & (abs(y) < .1), 1, np.where((abs(x - .2) < .1) & (abs(y) < .1), 2, 0))
+    mesh = Mesh3D(base.nodes, base.tets, regions=regions, region_names=["air", "p", "coil"], tagged_faces=base.tagged_faces)
+    ends = {n: (g3.region_faces(mesh, n, "z0"), g3.region_faces(mesh, n, "z1")) for n in ("p", "coil")}
+    density, _ = conduction_current_density(mesh, "coil", current=1.0, terminals=ends["coil"])
+    for sigma in (1e6, 1e2, 1e-3):
+        r = solve_circuit_eddy_current_3d(
+            mesh, time=np.linspace(0, 0.4, 5), flux_walls=["z0", "z1"], electrical_conductivity=np.where(regions == 1, sigma, 0.0),
+            conductors={"p": Conductor("p", ends["p"])}, coils={"c": StrandedCoil(density)}, circuit=Circuit([
+                CurrentSource("i", "0", "a", current=1.0), FieldBranch("c", "a", "0"), FieldBranch("p", "b", "0"),
+                Resistor("r", "b", "0", resistance=1/(sigma*0.04))]))
+        assert r.current["p"][1:] == pytest.approx(-1.0, rel=1e-6)
+        assert r.joule_power[-1] == pytest.approx(1/(sigma*0.04), rel=1e-3)
 
 
 def test_the_field_in_a_poor_conductor_injected_faults(monkeypatch):
