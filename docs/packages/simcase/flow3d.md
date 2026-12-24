@@ -263,6 +263,9 @@ counts, the requested and actual flow rates (`prescribed_flow`), and for Navierâ
   all: a triangular duct with one cell across and its walls named first. No report does not mean an accurate result. See
   [what is counted and missed](../galerkin/stokes3d.md#limits).
 - Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
+- A round pipe is a polygon in the mesh, and its resistance rises by twice the section it loses: +22 % at a radius of one
+  element, +4.5 % at two, +1.9 % at three. `W-CURVED-VOLUME` reports a pipe that loses over 1 % of its section, with an
+  element size that is small enough.
 - With `"direct"`, memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
   11 GiB). The iterative solvers are not validated above Re 100, nor on cells stretched beyond 4:1. Across
   viscosity contrasts they lose accuracy or stop: MINRES is 2.1e-4 off at a ratio of 1e6, and both stop on a small

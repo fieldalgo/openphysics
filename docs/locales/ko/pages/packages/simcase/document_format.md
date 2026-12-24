@@ -215,7 +215,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-SELECTION-VOID` | 선택이나 `boundary_tags`의 `{"between": [A, "exterior"]}`가 빈 공간에 닿은 A의 바깥 면(2D는 변)을 빼놓음. 뺀 몫과, 그 면까지 고르는 선택을 알려 줌([선택 규칙](geometry_document.md#선택자-규칙동결)). `accept`는 구성 요소에 적음 |
-| `W-CURVED-VOLUME` | 메시한 뒤: 요소가 커서 원통이나 구의 메시 부피가 그린 것보다 2 % 넘게 작음. 줄어든 몫과, 그것을 2 % 아래로 줄이는 요소 크기를 알려 줌([표본화](geometry_engine3d.md#일반-원통과-구슬라이스-5)). `accept`는 구성 요소에 적음 |
+| `W-CURVED-VOLUME` | 메시한 뒤: 요소가 커서 원통이나 구의 메시 부피가 그린 것보다 2 % 넘게 작음(유체가 흐르는 둥근 관은 1 %). 줄어든 몫과, 그것을 문턱 아래로 줄이는 요소 크기를 알려 줌([표본화](geometry_engine3d.md#일반-원통과-구슬라이스-5)). `accept`는 구성 요소에 적음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |

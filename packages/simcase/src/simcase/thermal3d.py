@@ -1163,15 +1163,18 @@ def solver_refusal(name, kind, exc) -> DocumentError:
     return DocumentError(f"{where}: the {kind} solve cannot use these inputs ({exc}).", path=where, code="E-CONTRACT")
 
 
-def mesh_diagnostics(doc, mesh, route, built) -> list:
+def mesh_diagnostics(doc, mesh, route, built, curved_holes=False) -> list:
     """The diagnostics of the mesh a 3D heat kind solves on (thermal.steady3d, thermal.transient3d,
     joule.steady3d): a build_mesh3d result's own (I-MESH-ESTIMATE, I-SURFACE-SAMPLED, W-CURVED-VOLUME, I-THIN-LAYER), a
-    warning acknowledged by the component's ``accept``;
+    warning acknowledged by the component's ``accept``; W-CURVED-VOLUME for the document's physics, and for a solve that
+    curves the faces of its spherical holes (``curved_holes``);
     on the extrude route, I-THIN-LAYER of its slab layers."""
     if built is not None:
         from .checks import _accepted
+        from .curved_volume import judged
         resolution, owner = getattr(doc, "_resolution", None), f"geometry.components.{doc.component.name}"
-        return [d if resolution is None else _accepted(resolution, owner, d) for d in built.diagnostics]
+        found = judged(doc, built.diagnostics, built.provenance_faces, mesh.nodes, curved_holes)
+        return [d if resolution is None else _accepted(resolution, owner, d) for d in found]
     if route == "extrude":
         from . import mesh3d_thin
         h = _extrude_size(doc.component, doc.si["mesh"]["element_size"])
