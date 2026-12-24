@@ -101,7 +101,7 @@ def time_step_note(time, values, *, span, path="study.time", what="value", unit=
                    exact=None, limit=ERROR_LIMIT, changing=False, switches=()):
     """The ``Diagnostic`` for a history whose largest estimate exceeds ``limit`` times ``span``, or None. ``changing``: what
     drives the history changes during it, so that the message says that the estimate is
-    usually too large."""
+    usually too large. A ``bdf2`` history is one of equal steps, and is told no other."""
     from physmat.units import Diagnostic
     error = np.abs(time_error(time, values, scheme=scheme, memory=memory, exact=exact, switches=switches)).reshape(len(time), -1)
     k = int(np.argmax(error.max(axis=1)))
@@ -116,8 +116,10 @@ def time_step_note(time, values, *, span, path="study.time", what="value", unit=
     start = "" if scheme == "backward_euler" else (" at that time; after a sudden start the first steps are the least accurate ones, "
                                                    "however short")
     advised = step * (0.4 * limit * span / worst) ** (1 / order)
+    last = ("Only the steps up to that time have to be so short: let them grow where the change slows down, and shorten them again after a switch."
+            if scheme == "backward_euler" else "This kind takes equal steps only, so the whole run needs them.")
     return Diagnostic(CODE, path, (
-        f"at t = {float(time[k]):.6g} s the {what} is off by an estimated {worst:.3g}{' ' + unit if unit else ''} ({worst / span:.2g} of its range) "
-        f"because the steps are long (this one {step:.3g} s), judged from the change of the rate between neighbouring steps. "
-        f"{large}Compare with a run at half the steps; steps of {advised:.2g} s would bring the estimate to about {0.4 * limit:.1%}{start}. "
-        "Only the steps up to that time have to be so short: let them grow where the change slows down, and shorten them again after a switch"))
+        f"the time steps are too long: at t = {float(time[k]):.6g} s the {what} is off by about {worst:.3g}{' ' + unit if unit else ''}, "
+        f"{100 * worst / span:.3g} % of its range (estimated from the change of the rate between neighbouring steps); the step there is {step:.3g} s. "
+        f"{large}Use steps of {advised:.2g} s, which brings the error to about {40 * limit:.2g} %{start}. {last} "
+        "To check, run again with steps half as long and compare"))

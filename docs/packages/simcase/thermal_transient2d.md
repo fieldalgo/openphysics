@@ -151,14 +151,14 @@ The gates were registered before the code (2026-12-24). Each case is a random 10
 - **Limit: a drive that changes.** With a prescribed temperature that follows a sine or a ramp the estimate reads too large and the
   warning is often false. An independent review found it false in 30 of 32 sine runs less than 1 % off, with estimates up to 31 times the error; a sample here of 90
   runs had none in 10 and at most 3.3 times. The real error can also be the larger one, in about 9 % of the reviewed cases. No error above 5 % was
-  missed in the sample here (post hoc). The message says that the estimate is usually too large. Compare with a run at half the steps before you spend more on them.
+  missed in the sample here (post hoc). The message says that the estimate is usually too large. Compare with a run whose steps are half as long before you spend more on them.
 - **Limit: steps that grow fast.** The runs above grow by at most 1.15 from step to step. For random decays whose steps grow 1.1 to 3 times the estimate was more than
   twice the error in 55 % of 600 cases, and never less than half of it (post hoc).
 - **Switched sources** (`heat_source_window`): the sums start again at each switch, which is always a study time. The rule is post hoc, registered before it was measured on 120 new 3D
   cases: all 19 errors above 5 % warned, none of 19 below 1 % did (14 without the rule), and 89 % of the estimates were 0.5 to 2 times the error. A window or
   a rest of a single step has only the upper bound, up to 22 times the error; the message then says that the estimate is usually too large. `time_error` takes the times as `switches`.
 - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes.
-  The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
+  The [flow documents](transient_flow.md#results) use the estimate only without a prescribed flow through a boundary; for a changing inflow compare with a run whose steps are half as long.
 
 ### Inward heat flux and convection sides
 
