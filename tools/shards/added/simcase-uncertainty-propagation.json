@@ -1,0 +1,15 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_uncertainty_surrogate.py": 385.4
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_uncertainty_surrogate.py::test_p4b_slab_sampling_against_the_lognormal_closed_form": 371.2
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_uncertainty_surrogate.py": 14.3
+  }
+ }
+}
