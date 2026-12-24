@@ -237,6 +237,20 @@ default orders, V5 off by 100%). The first run of I7 passed: `closure` was then 
 does not see a term missing from the table. It was changed to the sum of the reported terms, as registered, before
 the judged runs; that change is post hoc and is reported here.
 
+### A reaction layer thinner than an element
+
+Added 2026-12-24. Diffusion carries away the net source of a species, production plus source minus advection, by bending its concentration,
+and a P1 element cannot bend. Where a fast reaction eats a species within an element the reported inflow is too large: 13 % in a run with no
+warning. A steady solve now warns (`UnresolvedReactionLayerWarning`) when `h² |net source| / (D |c|)`, times the part of the production
+that diffusion carries, is above `REACTION_LAYER_LIMIT`, 0.6, in the elements that make up 90 % of a species' net source; h is the element's extent and D
+the diffusivity along the gradient, |c| the species' largest. A reaction that balances the advection, as in a plug-flow reactor, does not count. The solution is unchanged. **Transient runs are not checked.**
+
+| Check (registered before the judged runs: first- and second-order layers, a plug-flow reactor, layers in series, products) | Criterion | Measured |
+|---|---|---|
+| 720 new runs: none off by more than 5 % without a warning | 0 | 0 of 34: met. **Registered, not met** in the first form, with a limit of 1.0 set on first-order layers alone: 4 of 44, all second-order, up to 6.1 % |
+| runs within 1 % that get this warning | at most 1 % | 0 of 636: met. The second form warned on the shipped channel, whose production changes by 0.05 % on finer meshes; the definition above came after that |
+| after the advice the error is within 5 %, and at most 10 % still warn | all | **registered, not met**: one of 64 is 6.7 % off, and 14 still warn (within 4.9 %) because the mesh does not shrink evenly |
+
 ## Limits
 
 - **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.

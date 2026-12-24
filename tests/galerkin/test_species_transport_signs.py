@@ -302,3 +302,46 @@ def test_a_run_that_starts_at_the_held_value_has_no_first_instant():
                                         prescribed_concentration={"left": {"A": 1.0}}, inward_species_flux={"right": {"A": 1.0}})
     b = result.balance["A"]
     assert b["first_instant_inflow"] == {"left": 0.0} and abs(b["closure"]) <= 1e-12
+
+
+# ---- a reaction layer thinner than an element -----------------------------------------------------------------------
+
+def layer(cells, phi, **options):
+    """A -> nothing in a slab from a held end; the inflow is phi tanh(phi) for unit data."""
+    return st.solve_species_transport(
+        rectangle_mesh(1.0, 1.0/cells, cells, 1), species=[one()], prescribed_concentration={"left": {"A": 1.0}},
+        reactions=[st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=phi**2)], **options)
+
+
+def bends(run):
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = run()
+    return result, [str(w.message) for w in caught if issubclass(w.category, st.UnresolvedReactionLayerWarning)]
+
+
+def test_a_layer_thinner_than_an_element_is_warned_of_and_the_advice_resolves_it():
+    phi, cells = 40.0, 20
+    exact = phi*np.tanh(phi)/cells
+    result, found = bends(lambda: layer(cells, phi))
+    assert len(found) == 1 and "'A' (" in found[0] and result.balance["A"]["diffusive_inflow"]["left"] > 1.08*exact
+    finer = float(found[0].split("about ")[1].split(" times")[0])
+    n = int(np.ceil(cells*finer))
+    result, found = bends(lambda: layer(n, phi))
+    assert not found and abs(result.balance["A"]["diffusive_inflow"]["left"]*n/cells/exact - 1) < 0.05
+    assert not bends(lambda: layer(20, 5.0))[1]                                       # a layer of four elements
+
+
+def test_a_reaction_that_balances_the_advection_or_acts_on_a_mixed_species_is_not():
+    """Plug flow with a small diffusivity, h^2 k / D = 25; and a fast consumption of a species that is the same everywhere."""
+    mesh = rectangle_mesh(1.0, 0.1, 20, 2)
+    rx = [st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)]
+    _, found = bends(lambda: st.solve_species_transport(
+        mesh, species=[one(d=1e-4)], reactions=rx, advection_velocity=(1.0, 0.0), stabilization="supg",
+        mass_transfer={"left": {"A": st.MassTransfer(mass_transfer_coefficient=1.0, bulk_concentration=1.0)}}))
+    assert not found
+    _, found = bends(lambda: st.solve_species_transport(
+        mesh, species=[one(d=1e-4)], reactions=rx, species_source_density={"A": 2.0}, mass_transfer={
+            "left": {"A": st.MassTransfer(mass_transfer_coefficient=1.0, bulk_concentration=2.0)}}))
+    assert not found

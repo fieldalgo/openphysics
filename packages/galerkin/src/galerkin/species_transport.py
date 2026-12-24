@@ -52,6 +52,7 @@ def _einsum(*operands):
 
 __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitialConcentrationWarning",
            "NegativeConcentrationWarning", "NEGATIVE_CONCENTRATION_TOLERANCE",
+           "UnresolvedReactionLayerWarning", "REACTION_LAYER_LIMIT",
            "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
            "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT",
@@ -98,6 +99,17 @@ class InflowWithoutInletValueWarning(UserWarning):
     transfer (see ``solve_species_transport``)."""
 
 
+#: how much diffusion bends a species within one element (h^2 |net source| / (D |c|)) above which a steady solve warns
+#: (``UnresolvedReactionLayerWarning``), and the value the warning's advice aims at
+REACTION_LAYER_LIMIT = 0.6
+REACTION_LAYER_ADVICE = 0.35
+
+
+class UnresolvedReactionLayerWarning(UserWarning):
+    """A reaction or a source changes a concentration over less than an element: the inflow of a steady solve is then
+    too large, by more than 5 % above about 1.4 for a first-order and 0.8 for a second-order reaction."""
+
+
 class CellPecletWarning(UserWarning):
     """The largest cell Peclet number of a solve without stabilization is above 1: the Galerkin solution can
     oscillate (independent review, 2026-12-23)."""
@@ -126,6 +138,56 @@ def _warn_negative(problem, states):
     if named:
         warnings.warn("the solved concentration falls below zero: " + ", ".join(named) + "; refine the mesh where it "
                       "changes fast, or check the root", NegativeConcentrationWarning, stacklevel=3)
+
+
+def _reaction_bends(problem, c):
+    """Per species, how sharply diffusion bends it within an element: the largest ``h^2 |net| / (D |c|)`` over the
+    elements that make up 90 % of ``int |net| dA``. ``net`` = production + source - advection is what diffusion carries
+    away, ``h`` the element's extent and ``D`` the diffusivity along the concentration's gradient, ``|c|`` the species'
+    largest. Where the reaction balances the advection or another reaction, nothing bends; the value is multiplied by the
+    part that diffusion carries, ``int |net| dA / int |production + source| dA`` (at most 1)."""
+    geo = problem.geo
+    ce = c.reshape(problem.S, problem.N)[:, geo.triangles]                          # (S, T, 3)
+    cq = _einsum("qa,sta->stq", p1.MIDPOINT_SHAPES, ce)
+    gradc = _einsum("tai,sta->sti", geo.gradients, ce)
+    umid, _, _ = problem.velocity.at(0.0, divergence=False)
+    made = np.zeros((problem.S, problem.T, 3))
+    if problem.reactions:
+        rates, _ = _rates(problem.reactions, cq, problem.temp_mid)
+        made += _einsum("js,jtq->stq", np.stack([rx.nu for rx in problem.reactions]), rates)
+    for i, v in problem.source.items():
+        made[i] += np.asarray(v(geo.midpoints, 0.0), dtype=float).reshape(-1, 3) if callable(v) else v
+    net = np.abs((made - _einsum("tqi,sti->stq", umid, gradc)).mean(axis=2))         # (S, T)
+    made = np.abs(made.mean(axis=2)) @ geo.area
+    steep = np.linalg.norm(gradc, axis=2)
+    along = gradc / np.where(steep > 0, steep, 1.0)[..., None]
+    corners = problem.mesh.nodes[geo.triangles]
+    extent = np.ptp(_einsum("tai,sti->sta", corners, along), axis=2)
+    conductivity = _einsum("sti,stij,stj->st", along, problem.tensor, along)
+    size = np.abs(ce).max(axis=(1, 2))
+    out = {}
+    for i, name in enumerate(problem.names):
+        share = net[i] * geo.area
+        if not (share.sum() > 0 and size[i] > 0 and made[i] > 0):
+            continue
+        order = np.argsort(-share, kind="stable")
+        counted = order[:int(np.searchsorted(np.cumsum(share[order]), 0.9 * share.sum())) + 1]
+        counted = counted[steep[i][counted] > 0]
+        out[name] = min(1.0, float(share.sum() / made[i])) * float(np.max(
+            extent[i][counted]**2 * net[i][counted] / (conductivity[i][counted] * size[i]), initial=0.0))
+    return out
+
+
+def _warn_reaction_layer(problem, c):
+    if not problem.reactions and not problem.source:
+        return
+    sharp = {name: value for name, value in _reaction_bends(problem, c).items() if value > REACTION_LAYER_LIMIT}
+    if sharp:
+        finer = float(np.sqrt(max(sharp.values()) / REACTION_LAYER_ADVICE))
+        warnings.warn("a reaction or source changes " + ", ".join(f"{n!r} ({v:.3g})" for n, v in sharp.items())
+                      + f" within one element (h^2 |net source| / (D |c|), limit {REACTION_LAYER_LIMIT:g}): its inflow is "
+                      f"too large; make the elements about {finer:.2g} times smaller where it changes",
+                      UnresolvedReactionLayerWarning, stacklevel=3)
 
 
 def _warn_peclet(problem, pe):
@@ -1524,6 +1586,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         _warn_peclet(problem, pe)
         _warn_negative(problem, [c])
+        _warn_reaction_layer(problem, c)
         return _state(problem, c, balance, iterations, rel, pe)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):

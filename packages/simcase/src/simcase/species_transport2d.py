@@ -753,6 +753,7 @@ def run(doc, verbose=True):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
         warnings.simplefilter("always", st.NegativeConcentrationWarning)
+        warnings.simplefilter("always", st.UnresolvedReactionLayerWarning)
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
@@ -766,17 +767,20 @@ def run(doc, verbose=True):
             problem_tags = _warned_tags(str(w.message))
             for tag, missing in problem_tags.items():
                 inflow_warning(doc, path, tag, missing)
-        elif issubclass(w.category, st.NegativeConcentrationWarning):
-            # a warning without a code is lost for ``run --strict``: it is W-NEGATIVE-CONCENTRATION at each species
+        elif issubclass(w.category, (st.NegativeConcentrationWarning, st.UnresolvedReactionLayerWarning)):
+            # a warning without a code is lost for ``run --strict``: it gets one, at each species it names
+            negative = issubclass(w.category, st.NegativeConcentrationWarning)
+            code = "W-NEGATIVE-CONCENTRATION" if negative else "W-REACTION-LAYER"
             from .diagnostics import acknowledge
             from physmat.units import Diagnostic
-            reason = (doc.data["physics"][name].get("accept") or {}).get("W-NEGATIVE-CONCENTRATION")
-            for nm in _negative_species(str(w.message)):
-                found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
+            reason = (doc.data["physics"][name].get("accept") or {}).get(code)
+            for nm in (_negative_species if negative else _bent_species)(str(w.message)):
+                found = Diagnostic(code, f"{path}.species.{nm}", str(w.message))
                 if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
     for w in caught:
-        if not issubclass(w.category, (st.InflowWithoutInletValueWarning, st.NegativeConcentrationWarning)):
+        if not issubclass(w.category, (st.InflowWithoutInletValueWarning, st.NegativeConcentrationWarning,
+                                       st.UnresolvedReactionLayerWarning)):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
     if flow is not None:
@@ -792,6 +796,12 @@ def _negative_species(message):
     """The species named by the engine's ``NegativeConcentrationWarning`` text (``'A' to -0.18 mol/m^3, ...``)."""
     import re
     return re.findall(r"'([^']+)' to -", message)
+
+
+def _bent_species(message):
+    """The species named by the engine's ``UnresolvedReactionLayerWarning`` text (``'A' (2.7), ...``)."""
+    import re
+    return re.findall(r"'([^']+)' \(", message)
 
 
 def _warned_tags(message):
