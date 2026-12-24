@@ -120,3 +120,40 @@ def test_a_deflection_that_is_rounding_is_not_judged():
     assert np.abs(result.solved.deflection).max() < 1e-15 and not found
     entry["gauge_pressure"] = "1 kPa"
     assert len(_run(data)[1]) == 1
+
+
+def _middle(counts, thickness):
+    return _plate("plate2d", counts, supports={s: "clamped" for s in SIDES}, thickness=thickness,
+                  point_forces=[{"position": ["0.5 m", "0.5 m"], "force": "1 kN"}])
+
+
+def test_a_point_force_loses_more_beside_it():
+    # clamped square, Kirchhoff: w = 0.00561 P a^2/D under the force (Timoshenko and Woinowsky-Krieger, table 37)
+    exact = 0.005612 * 1e3 / (200e9 * 0.002 ** 3 / 12.0)
+    result, (found,) = _run(_middle((8, 8), "2 mm"))
+    off = np.abs(result.solved.deflection).max() / exact - 1.0
+    assert off > 0.08
+    assert float(re.search(r"deflection is about ([\d.]+) %", found.message)[1]) == pytest.approx(100.0 * off, rel=0.35)
+    result, found = _run(_middle(_advised(found.message), "2 mm"))
+    assert not found and np.abs(result.solved.deflection).max() == pytest.approx(exact, rel=0.02)
+
+
+def test_under_a_point_force_a_thick_plate_has_no_deflection():
+    # shear alone: w grows by P ln 2/(2 pi S) each time the cells are halved
+    deflection = []
+    for n in (24, 48):
+        result, (found,) = _run(_middle((n, n), "200 mm"))
+        deflection.append(float(np.abs(result.solved.deflection).max()))
+        assert "has no limit on a plate this thick" in found.message and "too coarse" not in found.message
+    step = 1e3 * math.log(2.0) / (2.0 * math.pi * 5.0 / 6.0 * 200e9 / 2.0 * 0.2)
+    assert deflection[1] - deflection[0] == pytest.approx(step, rel=0.15)
+    said = float(re.search(r"adds about ([\d.]+) %", found.message)[1])
+    assert said == pytest.approx(100.0 * step / deflection[1], rel=0.05)
+
+
+def test_the_search_for_a_count_ends_in_time(monkeypatch):
+    import simcase._plate_mesh_check as check
+    data = _plate("plate2d", (4, 4), supports={s: "clamped" for s in SIDES}, gauge_pressure="1 kPa")
+    monkeypatch.setattr(check, "BUDGET", 0.0)
+    _, (found,) = _run(data)                     # the first solves always run; what follows is estimated from them
+    assert "which was not solved here" in found.message and 8 < max(_advised(found.message)) <= 32

@@ -24,6 +24,8 @@ from .laminated_plate import laminate_section
 from .shell import ShellGeometry
 
 _EDGES = ((1, 2), (2, 0), (0, 1))
+#: what a point force loses beside it, as a part of P A/D
+POINT = 0.04
 _TEMPERATURES = "temperature_change", "temperature_gradient"
 
 
@@ -204,6 +206,36 @@ def mesh_error(mesh, result, inputs):
             work = -value * float((np.einsum("tc,tcd,td->t", slope, force, slope) * geo.area).sum())
         out.append((level / work, change / work, second / work, layer(moments) / work) if work > 0.0 else (0.0,) * 4)
     return np.array(out)
+
+
+def point_force_error(mesh, result, inputs):
+    """[(vertex, short, growth)] of a static plate result, one for each point force: lengths, with the sign of the force.
+
+    ``short``: what the mesh adds to the deflection there beyond ``mesh_error``. Beside the force the curvature is
+    logarithmic, no recovered field holds it, and what is lost is a constant of the element times P A/D, with A the area of a
+    cell and D = sqrt(D_xx D_yy). The constant, ``POINT``, was measured on clamped, supported and laminated plates; it grows with the
+    ratio of the cell's sides, each measured by the fourth root of its stiffness. On an edge the recovered part is enough. It is
+    an upper bound rather than an estimate: beside a clamped edge and on a thick plate less is lost, down to nothing.
+
+    ``growth``: what each halving of the cells adds without end once they are as small as the thickness, because the
+    transverse shear strain of a point force has no finite deflection: P ln 2/(angle S), the angle that of the plate around the vertex."""
+    geo, out = PlateGeometry(mesh), []
+    d, s = _section(inputs)[:2]
+    bending, shear = np.sqrt(d[0, 0] * d[1, 1]), np.sqrt(np.linalg.det(s))
+    sides = np.unique(np.concatenate([np.asarray(e).reshape(-1) for e in mesh.boundary_edges.values()]))
+    for vertex, force in dict(inputs.get("force") or {}).items():
+        around, corner = np.nonzero(geo.tri == vertex)
+        points = geo.nodes[geo.tri[around]]
+        one, two = (points[np.arange(len(around)), (corner + k) % 3] - geo.nodes[vertex] for k in (1, 2))
+        cross = np.abs(one[:, 0] * two[:, 1] - one[:, 1] * two[:, 0])
+        angle = float(np.arctan2(cross, (one * two).sum(1)).sum())
+        extent = np.ptp(points.reshape(-1, 2), axis=0) * np.array([d[1, 1], d[0, 0]]) ** 0.25
+        ratio = float(extent[0] / extent[1])
+        cell = float(geo.area[around].sum()) / 3.0                 # six triangles, three cells
+        short = 0.0 if vertex in sides else \
+            POINT * max(1.0, 0.375 * (ratio + 1.0 / ratio)) * float(force) * cell / bending
+        out.append((int(vertex), short, float(force) * np.log(2.0) / (angle * shear)))
+    return out
 
 
 def output_error(mesh, result, inputs):

@@ -3834,6 +3834,7 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"),
          "connected_large_deflection": ("galerkin._connected_large_deflection", "connected_large_deflection"),
          "plate_mesh_error": ("galerkin._plate_mesh_error", "mesh_error"),
          "plate_output_error": ("galerkin._plate_mesh_error", "output_error"),
+         "plate_point_force_error": ("galerkin._plate_mesh_error", "point_force_error"),
          "second_order_frame": ("galerkin._frame_second_order", "second_order")}
 
 

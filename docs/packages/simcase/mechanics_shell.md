@@ -177,7 +177,8 @@ A plate's answer is too soft on a coarse mesh, and most of all on cells that are
 [modes and buckling](mechanics_shell_modes.md) estimate that error from the solution, without solving again, and warn `W-PLATE-MESH`
 when it is above 3 % of the deflection or the moments, or 2.5 % of a frequency or load factor. The message says how far off which
 value is and gives a
-`mesh.subdivision_count` that is enough; finding that count solves finer meshes, only when there is something to warn about.
+`mesh.subdivision_count` that is enough; finding that count solves finer meshes, only when there is something to warn about. The search
+stops when it would take more than about 10 s; the count is then an extrapolation, and the message says that it was not solved.
 Results do not change, `--strict` stops at the warning and `accept` lets it through.
 
 - **What is estimated:** the element takes the shear strain from the rotation's edge averages and the deflection as linear on a
@@ -187,6 +188,16 @@ Results do not change, `--strict` stops at the warning and `accept` lets it thro
 - **What it stands for:** the largest deflection, and the bending moments over the whole plate (the root of the integral of their
   squares). It says nothing about the peak moment at a corner
   or under a point force, which grows with every finer mesh, or about large deflections.
+- **Point forces:** beside a point force the curvature grows without end and the estimate above sees only part of what the mesh loses. For a clamped
+  square with a force at its centre on 8 × 8 cells it said 5.3 % where the deflection was 14 % too high. When what may be lost there reaches the limit, the plate is
+  solved once more on twice the cells; the change may add a warning and gives its number, but takes none back. Otherwise nothing is solved again. The number is now 0.94 of the true error in the
+  middle case, where it was 0.59. A plate that needs no warning took twice the time of its own solve more in the middle case, six times at most.
+- **Registered criteria not met, point forces:** on 110 new plates with one to three point forces it missed 1 of 51 that were more than 5 % off (by 5.5 %; the registered limit is none), because the second solve
+  took back a warning; it no longer can, and on 58 further new plates it missed none of 34 and warned about 1 of 11 good ones. The advised count left 4 of 58 more than 2 % off, by 3.6 to 15 %: plates 6 to 12 thicknesses wide, whose advised
+  cells are much smaller than the thickness, where the deflection under the force keeps growing. None of the 19 good plates among the 110 was warned about.
+- **Point forces on thick plates:** a plate that shears has no finite deflection under a point force. Once the cells are as small as the thickness, each halving
+  adds P ln 2/(2π S), S the shear stiffness, twice that on a free side. When this is more than 3 % of the largest deflection the warning says so; no mesh removes it. Read the deflection away
+  from the force, or acknowledge the warning.
 - **How well it does:** on random plates that were not used to choose the rule, all 188 whose answer was more than 5 % off were warned about, and none of the 171 that
   were within 1 %. Without a warning the largest error left was 3.4 % (static), 2.5 % (frequencies) and 2.3 % (load factors). The advised
   count gave values within 2 % and no further warning for all but one of 243 plates, whose deflection was 2.2 % off; in an earlier set one
@@ -197,6 +208,9 @@ Results do not change, `--strict` stops at the warning and `accept` lets it thro
   last rule's on further new plates, where the advised count still fell short once. 54 plates whose reference had not settled were left out.
 - **What a review found:** one frequency or load factor may be off by the difference of two parts that cancel. An unsymmetric [30/−30/90] plate on 4 × 14 cells
   had a load factor 10.7 % too high without a word, and one on 4 × 18 cells was said to be off by up to 21 % when it was off by 0.7 %.
+  A second review solved 260 more random plates: 3 of 43 that were more than 5 % off were missed (5.1 to 6.4 %; two static, one frequency), none of 41 that were
+  within 1 % was warned about, and the advised count left 2 of 79 more than 2 % off. For two thick orthotropic plates (thickness 1/4 of the side) that buckle in shear it left 6.6 % and 7.7 %, without
+  a further word; twice that count in each direction is worth a solve there.
 - **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a
   temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised
   count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
@@ -209,7 +223,7 @@ For a curved shell one mesh cannot tell. On a coarse mesh of a thin curved shell
 `"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
 **changed**. It is off by default; a curved shell that runs without it says so in the summary and the log.
 In 326 random curved shells it passed over none that was more than 5 % off and doubted none that was within 1 %
-([below](#validation-of-the-check)).
+([below](#validation-of-the-check)). In 60 further shells it passed over one of the 15 that were more than 5 % off: 5.7 %, with a change of 4.4 %, just under the limit.
 
 ```json
 "results": {"mesh_check": true}
@@ -260,6 +274,7 @@ In 326 random curved shells it passed over none that was more than 5 % off and d
 - **Long solves are announced.** Before a solve that takes 5 s or more the run prints how long it will take, estimated from the solves made so far, and
   before the decision the most it can take in all. The estimate was 0.6 to 4.5 times the real time of four examples. A solve that would take more than 10 minutes is
   not made: with the half grid done, the verdict is that of the first comparison, and without a second grid it is `not_compared`. Both warn `W-MESH-CHANGE` and give the time.
+  The limit is on time alone: memory is not estimated here. A shell of 100 × 100 cells took 2.9 GB, and twice the cells of a large document may need more than the machine has.
 - Studio does not show the check yet and refuses a document that asks for it.
 
 ### Validation of the check

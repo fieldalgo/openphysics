@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from galerkin import rectangle_mesh
-from galerkin.kernels import plate_mesh_error, plate_output_error
+from galerkin.kernels import plate_mesh_error, plate_output_error, plate_point_force_error
 from galerkin.laminated_plate import IsotropicPly, OrthotropicPly, solve_laminated_plate
 from galerkin.mindlin_plate import solve_mindlin_plate
 from galerkin.plate_shell_buckling import solve_plate_buckling
@@ -152,3 +152,29 @@ def test_a_plate_bent_by_a_temperature_gradient_alone_is_judged():
     clamped = {**held, "supports": {s: "clamped" for s in held["supports"]}}
     mesh, given = rectangle_mesh(1.0, 1.0, 4, 4), dict(layers=plies, temperature_gradient=100.0, **clamped)
     assert not np.any(plate_mesh_error(mesh, solve_laminated_plate(mesh, **given), given))                # it stays flat
+
+
+def test_what_a_point_force_loses_beside_it():
+    # a clamped square, Kirchhoff: w = 0.005612 P a^2/D under the force; the recovered part sees half of what is lost, with this it is all
+    t, d = 1e-3, E * 1e-9 / 12.0 / (1.0 - NU ** 2)
+    for cells in (8, 16):
+        mesh = _mesh(1.0, 1.0, cells, cells)
+        middle = int(np.argmin(np.linalg.norm(mesh.nodes - 0.5, axis=1)))
+        kw = dict(youngs_modulus=E, poisson_ratio=NU, thickness=t, force={middle: 1.0}, supports=dict.fromkeys(PINNED, "clamped"))
+        result = solve_mindlin_plate(mesh, **kw)
+        ((vertex, short, growth),) = plate_point_force_error(mesh, result, kw)
+        w = float(result.deflection[middle])
+        off = w - 0.005612 / d
+        recovered = float(plate_mesh_error(mesh, result, kw)[0].sum()) * w
+        assert vertex == middle and recovered < 0.55 * off < off < recovered + short < 1.35 * off
+        assert short == pytest.approx(0.04 / cells ** 2 / d) and growth < 1e-3 * w
+
+
+def test_a_point_force_on_a_side_and_at_a_corner():
+    mesh = _mesh(1.0, 1.0, 4, 4)
+    at = [int(np.argmin(np.linalg.norm(mesh.nodes - p, axis=1))) for p in ((0.5, 0.5), (1.0, 0.5), (1.0, 1.0))]
+    kw = dict(youngs_modulus=E, poisson_ratio=NU, thickness=0.2, force=dict.fromkeys(at, 1.0), supports={"left": "clamped"})
+    found = plate_point_force_error(mesh, solve_mindlin_plate(mesh, **kw), kw)
+    assert [short > 0.0 for _, short, _ in found] == [True, False, False]
+    shear = 5.0 / 6.0 * E / 2.0 / (1.0 + NU) * 0.2
+    assert [g * shear / math.log(2.0) for _, _, g in found] == pytest.approx([1 / (2 * math.pi), 1 / math.pi, 2 / math.pi])

@@ -3319,6 +3319,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
+- **Item** ([Plates: estimated in every run](../packages/simcase/mechanics_shell.md#plates-estimated-in-every-run)): - **Registered criteria not met, point forces:** on 110 new plates with one to three point forces it missed 1 of 51 that were more than 5 % off (by 5.5 %; the registered limit is none), because the second solve took back a warning; it no longer can, and on 58 further new plates it missed none of 34 and warned about 1 of 11 good ones. The advised count left 4 of 58 more than 2 % off, by 3.6 to 15 %: plates 6 to 12 thicknesses wide, whose advised cells are much smaller than the thickness, where the deflection under the force keeps growing. None of the 19 good plates among the 110 was warned about.
+  - **Cause:** "because the second solve took back a warning"
+  - **Next action:** "it no longer can"
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "The advised count left 4 of 58 more than 2 % off"
 - **Item** ([Plates: estimated in every run](../packages/simcase/mechanics_shell.md#plates-estimated-in-every-run)): - **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule missed 1 of 66 static plates with mixed supports and 1 of 50 frequency documents, warned about 2 of 22 good plates and advised too little for 2 of 85. The rule was changed after seeing this, and once more after new plates (1 of 55 missed, 3 of 72 counts short); the numbers above are the last rule's on further new plates, where the advised count still fell short once. 54 plates whose reference had not settled were left out.
   - **Cause:** not documented
   - **Next action:** "A thicker plate with free edges deserves a second look with a finer mesh."
