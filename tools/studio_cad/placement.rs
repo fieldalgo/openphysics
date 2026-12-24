@@ -589,6 +589,8 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
                     }
                     Ok(reply)
                 }
+                // more triangles than the sampling may make (cad_document_v16.md section 21.1): no face is to blame
+                Err(plc::Unsampled(_, count, Some(plc::TRIANGLES), _)) => Err(plc::too_many_triangles(count)),
                 // a contact on free-form faces that are not the same
                 Err(plc::Unsampled(_, _, Some(cause @ (plc::APART | plc::RIM)), Some(off))) => Err(plc::off_partner(&kernels, &ids, &name, cause, &off)),
                 // the sampling and the contacts above do not agree on a shared face
