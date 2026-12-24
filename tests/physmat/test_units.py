@@ -1275,9 +1275,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-FSI-BALANCED-LOAD of fsi.steady2d (loads on a solid's sides that almost cancel): 314 and 39 until then.
     # W-CHARGE-NOT-JUDGED of em.electrostatics3d (a conductor whose charge the mesh was not judged for): 341 and 238 until then.
     # W-GEOMETRY-GAP (a very thin strip between two shapes of a 2D component): 342 and 239 until then.
-    assert len(codes) == 432
+    # W-PLATE-THICK of mechanics.plate2d (a plate too thick for the length between its held sides): 343 and 240 until then.
+    assert len(codes) == 433
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 304
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 305
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 62
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2648,7 +2649,8 @@ def test_regeneration_repairs_a_broken_table(tmp_path):
     copy.mkdir()
     for name in ("__init__.py", "_unit_tables.py", "units.py", "quantities.json"):
         (copy / name).write_bytes((src / name).read_bytes())
-    (copy / "unit_tables.json").write_bytes(b"    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONSTARTUP")}
+    (copy / "unit_tables.json").write_bytes(b"<<<<<<< HEAD\n" + (src / "unit_tables.json").read_bytes())
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONSTARTUP")}
     env["PYTHONPATH"] = str(tmp_path)
     command = [sys.executable, "-B", "-m", "physmat._unit_tables"]
     assert subprocess.run(command + ["--check"], cwd=tmp_path, env=env, capture_output=True, timeout=300).returncode == 1
@@ -3501,11 +3503,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("radial_voltage_error_estimate").places == ("result",)
     # initial_stress of galerkin.electrostatic_actuation3d: 794 and 1070 until then.
     assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
-<<<<<<< HEAD
     # the rigid response of a response spectrum adds rigid_response_coefficient (api, result): 857 and 1146 until then.
     assert units.quantity("rigid_response_coefficient").places == ("api", "result")
     # simcase's mechanics.vibroacoustic_exterior3d documents add 6 bases: 889 and 1194 until then.
-    assert len(units._ENTRIES) == 1020 and len(names) == 1350
+    # The stress at the corners of a hexahedron (corner_stress of simcase's hexahedra) is a role word, "corner", with its
+    # nine components: 1232 until then.
+    assert units.quantity("corner_stress").unit == "Pa" and "document" not in units.quantity("corner_stress").places
+    assert len(units._ENTRIES) == 1020 and len(names) == 1360
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

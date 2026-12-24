@@ -939,7 +939,8 @@ if (HARNESS / "compare.py").is_file():
     #: mechanics.hygrothermal3d and thermal.homogenization3d
     #: 298 until ten more for fields, soils and impact
     #: 308 until the block vibrating in water
-    PHASE3_CORPUS_SIZE = 318
+    #: 309 until the pipe with its pressure loss, the shelf and the circuit board
+    PHASE3_CORPUS_SIZE = 321
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
