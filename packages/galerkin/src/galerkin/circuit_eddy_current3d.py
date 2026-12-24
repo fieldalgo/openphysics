@@ -105,10 +105,17 @@ class CircuitEddyCurrent3DResult:
 
 # -- the field -----------------------------------------------------------------------------------------------------
 
-def _checked(matrix, x, b, c):
-    """x if matrix @ x = b to the residual limit of galerkin._mesh_holes3d."""
+def _checked(matrix, x, b, c, solved=None):
+    """x if matrix @ x = b to the residual limit of galerkin._mesh_holes3d, or ``solved``, which x only corrects, meets it: a
+    large gradient in x times the matrix has a rounding that is no error of the fields."""
     if not INJECT["residual"]:
         return x
+    if solved is not None and solved is not x:
+        try:
+            _mesh_holes3d.checked(matrix, solved, b)
+            return x
+        except ValueError:
+            pass
     return _mesh_holes3d.checked(matrix, x, b, CircuitFieldSolveError,
                                  f"the field system of the step coefficient {c:.6g} 1/s")
 
@@ -140,8 +147,11 @@ class _Gradients:
         conductance = (gradient.T @ block @ gradient).tocsr()
         used = np.flatnonzero(conductance.diagonal() > 0)
         _, part = connected_components(conductance[used][:, used], directed=False)
-        _, first = np.unique(part, return_index=True)                 # a potential is free up to one constant per part
-        self.kept = np.delete(used, first)
+        # A potential is free up to one constant per part. The group left out is the one of the largest conductance: its net
+        # current is what the others leave, and beside its own terms that of a poor conductor in the part would not be seen.
+        order = np.argsort(-conductance.diagonal()[used], kind="stable")
+        _, first = np.unique(part[order], return_index=True)
+        self.kept = np.delete(used, order[first])
         self.gradient = gradient[:, self.kept]
         self.block, self.size = block, abs(block)
         self.test, self.test_size = self.gradient.T.tocsr(), abs(self.gradient).T.tocsr()
@@ -179,7 +189,8 @@ class _Factorized:
 
     def solve(self, b, gradient_load):
         """``gradient_load``: ``G^T b`` without the terms that are 0 but for rounding (``_Gradients``)."""
-        return _checked(self.matrix, self.gradients.corrected(self.c, self.lu.solve(b), gradient_load), b, self.c)
+        solved = self.lu.solve(b)
+        return _checked(self.matrix, self.gradients.corrected(self.c, solved, gradient_load), b, self.c, solved)
 
 
 class _Preconditioned:
@@ -210,8 +221,8 @@ class _Preconditioned:
                 f"the conjugate gradients of the step coefficient {self.c:.6g} 1/s stopped after {count} iterations at "
                 f"a relative residual of {left:.3g} (needed: {self.tolerance:g}); use factorizations='two', a "
                 "different step, or a mesh without extreme element sizes")
-        x = self.gradients.corrected(self.c, x, gradient_load)
-        return x if INJECT["unchecked"] else _checked(self.matrix, x, b, self.c)
+        solved, x = x, self.gradients.corrected(self.c, x, gradient_load)
+        return x if INJECT["unchecked"] else _checked(self.matrix, x, b, self.c, solved)
 
 
 class _Field3D(_circuit.FixedField):

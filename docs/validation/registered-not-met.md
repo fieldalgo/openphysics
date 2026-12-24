@@ -278,6 +278,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V16a; Check: Poor conductors, 1,817 random problems, two processor settings: the vector potential against a reference in extended precision, or a warning; Gate: ≤ 1e-6 of the largest; Measured: 1,684 of 1,687 answered; **three up to 1.8e-5: registered, not met**
+  - **Cause:** "the digits are lost in the curl-curl part."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "Poor conductors, 1,817 random problems, two processor settings: the vector potential against a reference in extended precision, or a warning"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V16b; Check: The same: terminal currents and magnetic energy against those before the change; Gate: ≤ 1e-7; Measured: **currents 8.1e-5, energy a factor of 4: registered, not met**
+  - **Cause:** "currents differ because those before the change were wrong; the new ones are within 2e-11 of the reference."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "The same: terminal currents and magnetic energy against those before the change"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V16c; Check: The same: net current into each node of the conductors, at every instant; Joule power; Gate: ≤ 1e-9 of its terms; ≤ 1e-6; Measured: **above 1e-6 at an instant of 104 problems, 9.1e-9 of the largest of the run; 1.4e-6: registered, not met**
+  - **Cause:** "are off where the electric field has nearly died out and is the rounding of the difference of two potentials."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "The same: net current into each node of the conductors, at every instant; Joule power"
 
 ### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
 
