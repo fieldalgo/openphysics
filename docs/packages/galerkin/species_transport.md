@@ -113,6 +113,11 @@ of nodes below zero.
     state's small error to 5.1 s over outputs [0, 10], and a uniform source of 1 for 5 ≤ t ≤ 6 s added nothing
     (independent review, 2026-12-23); with the bound alone it adds 1.0000024, and with the time-data probe below
     1.000000015.
+  - **Held steps.** A step that changes a species by less than Newton's 1e-10 of its largest value is returned unsolved, while its error estimate, judged
+    where the species is nearly absent, grows with the step. Where a source switched on, without a breakpoint, the two held the steps at 6e-12 s for good (independent review, 2026-12-24).
+    After `HELD_STEPS` (20) such steps in a row, with `HELD_SHARE` (100,000) more of them to the next output or breakpoint, every later step takes at least one Newton iteration. In 800 random runs whose sources or fluxes
+    switched on or off, 89 had been held; all of them now finish, within 1.8e-6 of the largest concentration of a run given the times. The 630 that finished before kept every bit.
+    `breakpoint_times` is still the better input: it lands a step on the switch.
   - With `"fixed"`, `time_step_limit` splits each interval into equal steps of at most `time_step_limit`.
   - `breakpoint_times` (s): no step crosses one; a step ends exactly at each breakpoint inside the run, and the data
     of a step that starts or ends there are evaluated 1e-9 of the step inside it (the one-sided limit of a load

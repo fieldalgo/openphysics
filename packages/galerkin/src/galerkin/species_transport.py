@@ -122,6 +122,11 @@ class MissingInitialConcentrationWarning(UserWarning):
 
 #: evaluations of the reaction rates after which the batch behind a restarted steady solve stops where it is
 BATCH_EVALUATIONS = 20000
+#: adaptive steps in a row returned by Newton unsolved, with ``HELD_SHARE`` more such steps to the next output or breakpoint, after
+#: which every step of the run takes at least one Newton iteration (a source switched on at t = 0.3137 s held the steps at 6e-12 s;
+#: independent review, 2026-12-24)
+HELD_STEPS = 20
+HELD_SHARE = 1e5
 
 
 class NegativeConcentrationWarning(UserWarning):
@@ -1169,9 +1174,10 @@ def _throughput(balance, names):
                                            balance[n]["source"])], default=0.0) for n in names])
 
 
-def _newton(problem, stage, c0, what, balanced=None):
+def _newton(problem, stage, c0, what, balanced=None, least=0):
     """Solve ``stage(c, jac) -> (G, J)`` on the free dofs; ``stage`` refreshes tau from its argument. ``balanced(c, G, J)``,
-    when given, is asked where the residual is met and may ask for more steps (``_Unbalanced``)."""
+    when given, is asked where the residual is met and may ask for more steps (``_Unbalanced``). ``least``: iterations to take even
+    where the start meets the residual, unless they no longer lower it."""
     c = c0.copy()
     c[problem.fixed] = problem.fixed_values[problem.fixed]
     free = problem.free
@@ -1193,7 +1199,7 @@ def _newton(problem, stage, c0, what, balanced=None):
         if not np.isfinite(rel):
             raise SpeciesTransportConvergenceError(f"{what}: the residual is not finite (a NaN or inf in a source, a "
                                                    "flux, a rate or the state)", history)
-        if rel <= NEWTON_TOLERANCE:
+        if rel <= NEWTON_TOLERANCE and iteration >= least:
             if balanced is None:
                 return c, iteration, rel, J
             if balanced(c, G, J) or iteration == NEWTON_MAX_ITERATIONS:
@@ -1223,6 +1229,8 @@ def _newton(problem, stage, c0, what, balanced=None):
         else:
             if balanced is not None and balanced.best is not None:        # already met: at its rounding
                 return balanced.best, iteration, rel, J
+            if rel <= NEWTON_TOLERANCE:
+                return c, iteration, rel, J
             raise SpeciesTransportConvergenceError(f"{what}: the line search found no decrease", history)
     raise SpeciesTransportConvergenceError(f"{what}: Newton did not reach {NEWTON_TOLERANCE:g} in "
                                            f"{NEWTON_MAX_ITERATIONS} iterations", history)
@@ -1682,6 +1690,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     c[problem.fixed] = problem.fixed_values[problem.fixed]
     states = [_state(problem, c, {}, 0, 0.0, 0.0)]
     totals = None
+    held = least = 0
     sizes, accepted, rejected, cut = [], 0, 0, 0
     bounds = []
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
@@ -1748,7 +1757,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             continue
                         probe.flag(worst, t)
                 try:
-                    c_new, info = _tr_bdf2(problem, c, t, h_step, *ends)
+                    c_new, info = _tr_bdf2(problem, c, t, h_step, *ends, least=least)
                 except SpeciesTransportConvergenceError as error:
                     if time_stepping == "fixed":
                         raise
@@ -1771,6 +1780,12 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                         if h < 1e-14 * max(abs(target), 1.0):
                             raise floor_error(f"the step size fell below its floor at t = {t:.9g} s", [err])
                         continue
+                    # a step whose change is below Newton's tolerance beside a large concentration elsewhere is returned
+                    # unsolved, while its estimate, judged at the small concentrations, still grows with it: the steps then
+                    # stay at that size for good
+                    unsolved = info["iterations"] == 0 and err > 0 and target - t > HELD_SHARE * h_step
+                    held = held + 1 if unsolved else 0
+                    least = max(least, int(held >= HELD_STEPS))
                     clipped = h_step < h
                     h = max(h, h_step * factor) if clipped else h_step * factor
                 accepted += 1
@@ -1840,7 +1855,7 @@ def _error_norm(problem, estimate, c0, c1, rtol, atol):
     return float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
 
 
-def _tr_bdf2(problem, c_n, t, h, start_time=None, end_time=None):
+def _tr_bdf2(problem, c_n, t, h, start_time=None, end_time=None, least=0):
     """One TR-BDF2 step; returns the new state and the estimate, balance and Newton data. ``start_time`` and
     ``end_time`` replace ``t`` and ``t + h`` where the data are evaluated at the step's ends (a step at a breakpoint
     evaluates its data just inside the step, the one-sided limit of a load switched there)."""
@@ -1855,11 +1870,11 @@ def _tr_bdf2(problem, c_n, t, h, start_time=None, end_time=None):
     # stage 1 (trapezoidal to t + gamma h): M (c - c_n) + beta (F(c) + F(c_n)) = 0
     F_n, _, p_n = problem.residual(c_n, t0, tau, want_jacobian=False, parts=True)
     s1 = _Stage(problem, t + GAMMA * h, beta, c_n, extra=beta * F_n, tau=tau)
-    c_g, it1, rel1, _ = _newton(problem, s1, c_n, f"TR stage at t = {t:g} s")
+    c_g, it1, rel1, _ = _newton(problem, s1, c_n, f"TR stage at t = {t:g} s", least=least)
     # stage 2 (BDF2 to t + h): M (c - a1 c_g + a0 c_n) + beta F(c) = 0
     ref = _A1 * c_g - _A0 * c_n
     s2 = _Stage(problem, t1, beta, ref, tau=tau)
-    c_1, it2, rel2, J2 = _newton(problem, s2, c_g, f"BDF2 stage at t = {t + h:g} s")
+    c_1, it2, rel2, J2 = _newton(problem, s2, c_g, f"BDF2 stage at t = {t + h:g} s", least=least)
     M = problem.mass_matrix(tau, t + h)
     F_g, _, p_g = problem.residual(c_g, t + GAMMA * h, tau, want_jacobian=False, parts=True)
     F_1, _, p_1 = problem.residual(c_1, t1, tau, want_jacobian=False, parts=True)
