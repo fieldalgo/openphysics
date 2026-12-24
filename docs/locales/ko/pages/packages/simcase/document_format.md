@@ -243,6 +243,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PEAK-UNBOUNDED` | `results.mesh_check`가 있는 열·탄성 결과의 최대 응력이나 최대 열유속이, 정확한 값에 상한이 없는 모서리·지지의 끝·재료 경계의 모서리(3D에서는 모서리선이나 경계선)에 있고 그곳에서 커져야 하는 만큼 커짐: 메시를 곱게 해도 자리 잡지 않으므로 인용할 수가 아님([규칙](mesh_check.md#최대-응력과-최대-열유속)) |
 | `W-PRESSURE-UNCERTAIN` | 2D나 3D 유동을 푼 뒤. 복합 열전달, `species.transport2d`, `fsi.steady2d` 문서의 유동도 마찬가지(유체–구조에서는 고체가 받는 하중임). 반올림 때문에 어느 영역의 압력이나 `reaction_force`가 그 눈금의 약 1e-4보다 크게 불확실함. 영역의 나머지보다 훨씬 얇은 채널이나 크게 다른 점도가 있을 때 생김. 문구는 크기와, 기준 높이만 불확실한지 압력 차이도 그런지 말함. 결과는 그대로 돌려줌. `simcase run --strict`는 결과를 쓰고 3으로 끝남([압력의 오차](../galerkin/stokes.md#압력의-오차)) |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만. 온도 목록(연구 시각마다 주는 고정 온도 목록, 표의 온도 축, `valid` 범위)은 그 경로에서 한 번 경고하며, 축은 모든 점이 150 K 미만일 때만 경고합니다. 250 K 조건에는 고정 온도 목록은 원소 하나하나를, 축이나 범위는 모든 점이 150 K 이상일 때만 셉니다([목록](#목록에서-k로-쓴-섭씨-값)). `thermal.phase_change2d`나 `thermal.phase_change3d` 문서에서는 다른 온도와 상관없이 그런 온도가 150 K 미만이면 경로마다 한 번 경고하며, 연구 시각마다 주는 목록은 값 하나하나를 봅니다([범위 경고](thermal_phase_change2d.md#범위-경고)) |
+| `W-MATERIAL-PAIR` | 한 재료나 한 물리 항목의 물성 가운데 실제 재료가 함께 가질 수 없는 것. 영률 200 GPa 옆의 밀도 7.85 kg/m³ 등. 틀렸을 가능성이 가장 큰 값의 자리에, 맞을 값과 함께 나온다([아래](#함께-있을-수-없는-물성)) |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀌거나, 녹는 재료의 10 %보다 많이 녹거나 언 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 한계를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `W-PHASE-INEXACT` | 어떤 걸음이 부정확한 Newton 방향(엔진의 직접 풀이 대체 크기보다 커서 받아들여지지 않은 반복 선형 풀이)을 쓴 `thermal.phase_change3d` 결과. `study.time`에서, 개수와 걸음을 밝힘([3D 상변화](thermal_phase_change3d.md#결과)) |
@@ -323,7 +324,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-METAL-START` | 금속이 있는 몸체에 첫 시각부터 전압을 건 준정전 시간 실행: 금속의 전하가 움직이기 전이라 그때의 손실과 전도 전류는 뜻이 없음 |
 | `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | 시간 걸음(반으로 나눠 다시 풀어 판단) 때문에 전하나 전류가 약 3 %보다 많이, 또는 메시(요소 사이 전기장의 변화로 판단) 때문에 전하, 전류, 손실, 어드미턴스가 약 2 %보다 많이 틀린 준정전 결과([준정전](em_electroquasistatic2d.md#경고)) |
 
-아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
+`W-WIEDEMANN-FRANZ`와 `W-SOUND-SPEED`는 나오지 않습니다. 둘 다 `W-MATERIAL-PAIR`가 봅니다.
+아직 검사하지 않는 것: `W-TIME-SCALE`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,
 `W-EFFECTIVE-INDEX-RANGE`, `W-ANISOTROPY-MISSING`,
 `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`. 직사각형 문서에는 태그된 길이가 없으므로 잘못 밝힌
@@ -379,6 +381,62 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 C1 (g), 세 극저온 표: 규칙은 표의 온도 축만 읽으므로, 시험은 구리(4~300 K), 규소(77~400 K), 텔루르화 비스무트(100~400 K)의
 실제 온도 범위를 지어낸 물성값과 함께 쓰고 그렇다고 밝힙니다. 시험을 쓰기 전에 등록을 이렇게 고쳤습니다. 세 표는 300 K
 경계 온도 옆에서 경고하지 않습니다.
+
+### 함께 있을 수 없는 물성
+
+`W-MAGNITUDE`는 값을 하나씩 봅니다. 그 범위는 공기와 강철, 고무와 다이아몬드를 다 받아야 하므로 밀도 7.85 kg/m³과 영률 200 MPa가 지나갑니다.
+재료의 나머지 값과 함께 보면 있을 수 없는 값입니다. `W-MATERIAL-PAIR`는 실제 재료에서 범위가 좁은 조합을 봅니다.
+
+| 조합 | 볼 때 | 실제 재료 |
+|---|---|---|
+| √(E/ρ) | 모든 고체; ρ > 4500 kg/m³ | 5–25,000 m/s; ≥ 700 m/s |
+| E와 k | k ≥ 50 W/(m K) | ≥ 0.5 GPa |
+| E·α | 모두 | ≤ 10 MPa/K |
+| α와 k | k ≥ 8 W/(m K), 등방성 | ≥ 2e-7 1/K |
+| 항복 응력/E | 모두, 위쪽 한계는 E = 0.1 GPa부터 | 3e-6–0.3 |
+| k/(ρc) | 모두 | 1e-8–3e-3 m²/s |
+| ρc | k ≥ 2 W/(m K); ρ ≥ 500 kg/m³ | ≥ 3e4; ≥ 4e5 J/(m³ K) |
+| ρ와 k | k ≥ 2 W/(m K) | ≥ 30 kg/m³ |
+| 점성 | ρ < 100; 100–600; ≥ 600 kg/m³ | 3e-6–3e-4; ≥ 2e-6; ≥ 3e-5 Pa s |
+| 프란틀 수 | ρ < 100 kg/m³; 그 밖 | 0.1–5; ≥ 0.002 |
+| 음속 | 모두; ρ ≥ 900 kg/m³ | 50–12,000; ≥ 400 m/s |
+| ρ × 음속² | ρ < 50 kg/m³ | 100 Pa–100 MPa |
+| k/σ | σ ≥ 1e5 S/m, 위쪽 한계는 1e6부터 | 5e-7–2e-3 V²/K |
+| S²σ/k | 모두 | ≤ 0.01 1/K |
+| σ 옆의 ρ, E | σ ≥ 2e6 S/m | ≥ 200 kg/m³, ≥ 0.5 GPa |
+
+E는 `youngs_modulus`(또는 `elasticity_tensor`의 가장 큰 값), ρ는 `mass_density`, k는 `thermal_conductivity`, c는 `specific_heat_capacity`
+(ρc는 `volumetric_heat_capacity`도), α는 `linear_expansion_coefficient`, σ는 `electrical_conductivity`, S는 `seebeck_coefficient`입니다.
+
+```text
+with youngs_modulus 2e+11 Pa and mass_density 7.85 kg/m^3, the speed of sound in this solid is 159600 m/s; real materials have
+5 to 25000 m/s. Is mass_density 7850 kg/m^3 or youngs_modulus 2e+08 Pa meant?
+```
+
+문장은 값 하나를 1000배나 100만 배 키우거나 줄여서 모든 조합이 맞게 되는 후보를 모두 적습니다. 일부러 만든 재료라면 조합의 어느 값에나 적어
+받아들입니다: `{"value": "7.85 kg/m^3", "accept": {"W-MATERIAL-PAIR": "<이유>"}}`.
+
+보지 못하는 것:
+
+- **물성이 하나뿐이거나 E와 푸아송 비만 있는 재료.** 견줄 짝이 없습니다.
+- **다른 실제 재료처럼 보이는 실수.** 점성이 1 Pa s인 물은 기름일 수 있습니다. 10배 실수는 찾지 않습니다.
+- **무차원 유동.** 밀도가 정확히 1이면 점성을 보지 않습니다.
+- **아주 찬 부품.** 비열이 0으로 가므로, 100 K보다 낮은 온도가 있는 문서에서는 c가 든 조합과 k/σ를 보지 않습니다.
+- 온도 표는 전체가 범위 밖일 때만 알립니다. 조합의 값 하나에 이미 `W-MAGNITUDE`가 있으면 알리지 않습니다.
+
+얼마나 맞는가(2026-12-24, 띠와 기준은 코드보다 먼저 등록, 재료마다 검사 함수에 바로 넣음):
+
+| 기준 | 문턱 | 첫 목록 294종 | 한 번 고친 뒤 새 목록 461종 |
+|---|---|---|---|
+| 실제 재료에 필요 없이 알림 | 1 % 이하 | 9종, **3.1 %, 미충족** | 3종, 0.65 % |
+| 밀도를 1000배 작게 적음, 전에는 조용 | 80 % 이상 알림 | 87.8 % | 85.5 % |
+| 영률을 1000배 작게 적음, 전에는 조용 | 60 % 이상 | 82.3 % | 64.8 % |
+| 아무 물성이나 1000배 크거나 작게 적음, 전에는 조용 | 50 % 이상 | 62.3 % | 61.4 % |
+| 권한 값 가운데 옳은 값이 있음 | 95 % 이상 | 99.3 % | 99.4 % |
+
+새 목록의 실수 4,270개 가운데 46 %는 전에도 `W-MAGNITUDE`가 알렸고, 33 %를 이제 알리며, 21 %는 조용합니다. 고친 것은 고무의 강도, 아주 가벼운 고체,
+케블라입니다. 남은 셋은 4 K의 강철, 밀도 8 %인 구리 폼, 진공 속 달의 흙입니다. 두 목록은 띠를 모르는 작성자가 기억으로 적었고, 출처가 있는 표를
+옮긴 것이 아닙니다. 예제 문서 544개와 physmat의 재료에는 뜨지 않습니다.
 
 ## 진단
 

@@ -150,6 +150,27 @@ def test_a_temperature_table_is_told_only_when_all_of_it_is_outside():
 def test_the_thermal_combinations_are_left_out_of_a_cryogenic_document():
     r = record(G=8960, c=7.0, k=4000)
     assert mp.broken(r) and not mp.broken(r, thermal=False)
+    steel_at_4_kelvin = record(s=2e6, k=0.28)
+    assert mp.broken(steel_at_4_kelvin) and not mp.broken(steel_at_4_kelvin, thermal=False)
+
+
+def test_a_cold_temperature_in_the_document_switches_them_off():
+    d = json.loads((EXAMPLES / "thermoelectric_pulse_cooling.json").read_text(encoding="utf-8"))
+    leg = d["materials"]["leg"]
+    leg["thermal_conductivity"] = "15 W/(m K)"
+    leg["volumetric_heat_capacity"] = "1.2e4 J/(m^3 K)"
+    assert [x.path for x in found(d)] == ["materials.leg.thermal_conductivity"]
+    text = json.dumps(d).replace('"300 K"', '"60 K"')
+    assert '"60 K"' in text and not found(json.loads(text))
+
+
+def test_a_library_material_is_not_a_slip_of_the_author():
+    from types import SimpleNamespace
+    values = {"youngs_modulus": 2e11, "mass_density": 7.85}
+    resolved = SimpleNamespace(si={"materials": {"physmat:x": values}}, diagnostics=[], accepts={}, conversions={})
+    assert not mp.check(resolved)
+    resolved.conversions = {'materials["physmat:x"].mass_density': None}
+    assert len(mp.check(resolved)) == 1
 
 
 def test_an_anisotropic_solid_is_judged_by_its_stiffest_direction():

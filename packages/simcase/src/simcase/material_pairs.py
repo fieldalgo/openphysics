@@ -10,8 +10,8 @@ of a solid, the thermal diffusivity, the ratio of the two conductivities, and so
 
 The bands and what they were judged on are in docs/packages/simcase/document_format.md. A combination is not judged when one
 of its values is already outside its own band, and one is left alone where a real use cannot be told from a slip: a density of
-exactly 1, the way dimensionless flow benchmarks are written. Below 100 K the heat capacities fall to zero, so a document
-with such a temperature gets no thermal combination.
+exactly 1, the way dimensionless flow benchmarks are written. Below 100 K the heat capacities fall to zero and so does the
+ratio of the two conductivities, so a document with such a temperature gets no combination with either.
 """
 
 from __future__ import annotations
@@ -122,7 +122,7 @@ def pairs(r: dict, thermal: bool = True) -> list[tuple]:
             judge("the speed of sound in so dense a fluid", "m/s", (SPEED, G), r[SPEED], 400.0, INF)
         elif density and density[1] < 50:
             judge("density times the speed of sound squared", "Pa", (SPEED, G), _times(density, _power(r[SPEED], 2)), 1e2, 1e8)
-    if has(SIGMA, K) and r[SIGMA][0] >= 1e5:
+    if thermal and has(SIGMA, K) and r[SIGMA][0] >= 1e5:
         judge("thermal over electrical conductivity of this conductor", "V^2/K", (SIGMA, K),
               _times(r[K], _over(r[SIGMA])), 5e-7, 2e-3 if r[SIGMA][0] >= 1e6 else INF)
     if has(SIGMA, SEEBECK, K):
@@ -205,7 +205,7 @@ def check(result) -> list[tuple[Diagnostic, str | None]]:
     outside its band."""
     si = result.si if isinstance(result.si, dict) else {}
     magnitude = [d.path for d in result.diagnostics if d.code == "W-MAGNITUDE"]
-    thermal = not any(c.value is not None and c.value < CRYOGENIC for c in result.conversions.values()
+    thermal = not any(c.value < CRYOGENIC for c in result.conversions.values()
                       if hasattr(c, "quantity") and isinstance(c.value, float)
                       and units.quantity(c.quantity).unit == "K" and units.quantity(c.quantity).kind == "absolute")
     out = []
