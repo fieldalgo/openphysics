@@ -148,6 +148,7 @@ pub fn replay_commands(
         })
         .collect();
     for (index, cmd) in commands.into_iter().enumerate() {
+        model.forget_changed_cuts();
         match cmd {
             Command::Sketch {
                 id,

@@ -72,6 +72,11 @@ pub struct Features {
     /// contacts between them come from the construction while none has changed since (the same
     /// kernel record; `plc::meeting`).
     region_records: HashMap<String, (kernel::Body, Vec<kernel::Body>)>,
+    /// Per body whose last change was a `boolean` cut, the body as that cut made it, and the bodies left standing whose
+    /// kernel record was then the record of one of its tools, value for value (a part in the hole its own copy cut): the
+    /// hole's faces are theirs, as a region's are ([`plc::stands_in_its_cut`]), while none has changed since. The bodies
+    /// share what the model holds, so nothing is held twice; an entry goes as soon as one of them changes.
+    cut_records: HashMap<String, (kernel::Body, Vec<(String, kernel::Body)>)>,
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
@@ -290,6 +295,11 @@ fn named_face(message: &str) -> Option<usize> {
     rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
 }
 
+/// Whether two bodies are one kernel record: a feature that changes a body makes it a new one.
+fn same_record(a: &kernel::Body, b: &kernel::Body) -> bool {
+    std::ptr::eq(a.record(), b.record())
+}
+
 impl Features {
     /// Adds the analytic curved faces of `tools` (a hole's, or a pattern's copies of its features)
     /// to the time estimate F, and in a replay for meshing refuses the model before their boolean
@@ -426,7 +436,7 @@ impl Features {
     /// while the region and every one of them is the body it was then (the same kernel record: a later
     /// feature on any of them makes a new one); else empty.
     fn made_from_positions(&self, bodies: &[(&str, &Solid)]) -> Vec<Vec<usize>> {
-        let same = |a: &kernel::Body, b: &kernel::Body| std::ptr::eq(a.record(), b.record());
+        let same = same_record;
         bodies
             .iter()
             .map(|(id, solid)| {
@@ -444,6 +454,35 @@ impl Features {
                 at.unwrap_or_default()
             })
             .collect()
+    }
+
+    /// Per body of `bodies`, the positions of the bodies it was cut with copies of ([`Features::cut_records`]).
+    fn cut_from_positions(&self, bodies: &[(&str, &Solid)]) -> Vec<Vec<usize>> {
+        bodies
+            .iter()
+            .map(|(id, solid)| match self.cut_records.get(*id) {
+                Some((made, standing)) if same_record(made, &solid.body) => {
+                    let at = |(b, then): &(String, kernel::Body)| bodies.iter().position(|(x, s)| x == b && same_record(then, &s.body));
+                    standing.iter().filter_map(at).collect()
+                }
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// Forgets the cuts of [`Features::cut_records`] whose result, or a body that stands in it, is no longer as it was.
+    pub fn forget_changed_cuts(&mut self) {
+        if self.cut_records.is_empty() {
+            return;
+        }
+        let bodies = &self.bodies;
+        let now = |id: &String, then: &kernel::Body| bodies.iter().any(|(b, s)| b == id && same_record(then, &s.body));
+        self.cut_records.retain(|id, (made, standing)| {
+            now(id, made) && {
+                standing.retain(|(b, then)| now(b, then));
+                !standing.is_empty()
+            }
+        });
     }
 
     fn body(&self, id: &str) -> Option<&Solid> {
@@ -1906,9 +1945,16 @@ impl Features {
             BooleanOperation::Cut => BoolOp::Cut,
             BooleanOperation::Intersect => BoolOp::Intersect,
         };
+        let cutters: Vec<kernel::Body> = if op == BoolOp::Cut { taken.iter().map(|t| t.body.clone()).collect() } else { Vec::new() };
         self.apply(&body, op, taken, "CAD_BOOLEAN")
             .map_err(|e| at(&path, e))?;
         self.bodies.retain(|(b, _)| !tools.contains(b));
+        // the bodies still standing that are one of the cut's tools, to the last bit of every surface, curve and point
+        let copy = |s: &Solid| cutters.iter().any(|t| t.face_count() == s.body.face_count() && (same_record(t, &s.body) || t.record() == s.body.record()));
+        let standing: Vec<(String, kernel::Body)> = self.bodies.iter().filter(|(b, s)| *b != body && copy(s)).map(|(b, s)| (b.clone(), s.body.clone())).collect();
+        if let (false, Some(made)) = (standing.is_empty(), self.body(&body).map(|s| s.body.clone())) {
+            self.cut_records.insert(body, (made, standing));
+        }
         Ok(())
     }
 
@@ -1989,7 +2035,7 @@ impl Features {
         // section 5). A face's `?<body>/<n>` tag is its position in its body's face table.
         let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
         let ids: Vec<&str> = bodies.iter().map(|(b, _)| *b).collect();
-        let mut meeting = plc::meeting(&kernels, &self.made_from_positions(&bodies))?;
+        let mut meeting = plc::meeting(&kernels, &self.made_from_positions(&bodies), &self.cut_from_positions(&bodies))?;
         let name = |body: usize, face: usize| -> String {
             let n = tables[body].iter().position(|f| f.index == face);
             match n.and_then(|n| tables[body][n].reference.clone()) {
@@ -2047,7 +2093,7 @@ impl Features {
                     // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16
                     // sections 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
                     let loose = plc::loose_faces(&kernels, &sizing, &meeting);
-                    if let Some(refused) = plc::on_loose_torus(&ids, &name, &meeting, &loose, sizing.tolerance, &one_operation) {
+                    if let Some(refused) = plc::on_loose_torus(&ids, &name, &meeting, &loose, sizing.tolerance, &|c| one_operation(c) || c.from_cut) {
                         return Err(refused);
                     }
                     match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
@@ -2142,4 +2188,201 @@ fn unplace(imported: step::Imported, path: &str, occurrence: &[usize]) -> Result
             .with_params(json!({"reason": "history"})));
     }
     Ok(step::Imported { body: moved, ..imported })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BooleanOperation, Features, HashSet, Solid, Vec3, kernel, plc, same_record};
+
+    fn solid(id: &str, body: kernel::Body) -> Solid {
+        Solid { sources: (0..body.face_count()).map(|f| vec![format!("{id}/face/{f}")]).collect(), body }
+    }
+
+    fn block(at: [f64; 3], size: [f64; 3]) -> kernel::Body {
+        kernel::box_solid(Vec3::new(at[0], at[1], at[2]), Vec3::new(at[0] + size[0], at[1] + size[1], at[2] + size[2])).expect("a box")
+    }
+
+    /// A part of a plane-faced foot and a round post, as an import gives it: read from its record, every time anew.
+    fn part() -> kernel::Body {
+        let post = kernel::cylinder(Vec3::new(5., 5., 3.), Vec3::new(0., 0., 1.), 2., 4.).expect("a cylinder");
+        let made = kernel::boolean(&block([0., 0., 0.], [10., 10., 3.]), &post, kernel::api::BoolOp::Union).expect("the union").expect("a part");
+        kernel::Body::from_record(made.record().clone()).expect("the part")
+    }
+
+    /// The model of `bodies`, each with its id.
+    fn model(bodies: Vec<(&str, kernel::Body)>) -> Features {
+        let mut model = Features::default();
+        model.bodies = bodies.into_iter().map(|(id, body)| (id.to_string(), solid(id, body))).collect();
+        model
+    }
+
+    fn boolean(model: &mut Features, k: usize, body: &str, op: BooleanOperation, tools: &[&str]) {
+        model.forget_changed_cuts();
+        let tools = tools.iter().map(|t| t.to_string()).collect();
+        model.boolean(&mut HashSet::new(), k, format!("boolean{k}"), body.to_string(), op, tools).unwrap_or_else(|e| panic!("{}", e.code));
+    }
+
+    /// The model's `(body, cut from)` positions, and its contacts and overlaps found with them and without.
+    fn found(model: &Features) -> (Vec<Vec<usize>>, plc::Meeting, plc::Meeting) {
+        let bodies: Vec<(&str, &Solid)> = model.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+        let kernels: Vec<&kernel::Body> = bodies.iter().map(|(_, s)| &s.body).collect();
+        let from = model.cut_from_positions(&bodies);
+        let meet = |from: &[Vec<usize>]| plc::meeting(&kernels, &vec![Vec::new(); kernels.len()], from).unwrap_or_else(|e| panic!("{}", e.code));
+        let (with, without) = (meet(&from), meet(&[]));
+        (from, with, without)
+    }
+
+    fn same(x: &plc::Meeting, y: &plc::Meeting) {
+        let of = |m: &plc::Meeting| m.contacts.iter().map(|c| (c.a, c.b, c.area, c.pieces_a.clone(), c.pieces_b.clone(), c.whole, c.from_construction)).collect::<Vec<_>>();
+        assert_eq!(format!("{:?}", (of(x), &x.overlaps)), format!("{:?}", (of(y), &y.overlaps)));
+    }
+
+    const AROUND: ([f64; 3], [f64; 3]) = ([-5., -5., -5.], [20., 20., 20.]);
+
+    /// The part, its copy and the block cut with the copy, the part before the block or after it.
+    fn standing(copy: kernel::Body, block_first: bool) -> Features {
+        let around = ("block", block(AROUND.0, AROUND.1));
+        let mut bodies = vec![("part", part()), ("copy", copy)];
+        bodies.insert(if block_first { 0 } else { 2 }, around);
+        let mut model = model(bodies);
+        boolean(&mut model, 9, "block", BooleanOperation::Cut, &["copy"]);
+        model
+    }
+
+    #[test]
+    fn a_part_in_the_hole_its_copy_cut_has_the_contact_the_kernel_finds() {
+        for block_first in [false, true] {
+            let model = standing(part(), block_first);
+            let (from, with, without) = found(&model);
+            assert_eq!(from, if block_first { [vec![1], vec![]] } else { [vec![], vec![0]] });
+            assert!(with.contacts.len() == 1 && with.contacts[0].from_cut && !without.contacts[0].from_cut);
+            // no imprint was made
+            assert!(with.imprints.is_empty() && without.imprints.len() == 2);
+            same(&with, &without);
+        }
+    }
+
+    #[test]
+    fn a_copy_that_is_not_the_part_to_the_last_bit_is_asked_of_the_kernel() {
+        let moved = |by: f64| kernel::transform(&part(), Vec3::new(by, 0., 0.), Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), 0.).expect("moved");
+        let edited = |edit: &dyn Fn(&mut kernel::api::record::brep::Brep)| {
+            let mut record = part().record().clone();
+            edit(&mut record);
+            kernel::Body::from_record(record).expect("a body")
+        };
+        let scaled = |by: f64| kernel::transform_matrix(&part(), [[by, 0., 0., 0.], [0., by, 0., 0.], [0., 0., by, 0.], [0., 0., 0., 1.]]).expect("scaled");
+        let copies = [
+            ("moved by 1 mm", moved(1.)),
+            ("moved by 1e-13 mm", moved(1e-13)),
+            ("scaled", scaled(1.001)),
+            ("scaled by a hair", scaled(1. + 1e-14)),
+            ("of another tolerance", edited(&|r| r.tolerance *= 2.)),
+            ("with a vertex mended by one bit", edited(&|r| r.vertices[0].point[0] = f64::from_bits(r.vertices[0].point[0].to_bits() + 1))),
+        ];
+        for (how, copy) in copies {
+            let model = standing(copy, false);
+            assert!(model.cut_records.is_empty(), "{how}");
+            let (from, with, without) = found(&model);
+            assert!(from.iter().all(Vec::is_empty) && with.contacts.iter().all(|c| !c.from_cut), "{how}");
+            same(&with, &without);
+        }
+    }
+
+    #[test]
+    fn a_change_after_the_cut_asks_the_kernel() {
+        use BooleanOperation::{Cut, Intersect, Union};
+        let tool = |at: [f64; 3], size: [f64; 3]| solid("tool", block(at, size));
+        let changes: [(&str, &str, BooleanOperation, Solid); 5] = [
+            ("a second cut of the block, by another tool", "block", Cut, tool([14., 14., 14.], [5., 5., 5.])),
+            ("a union on the block", "block", Union, tool([15., 0., 0.], [3., 3., 3.])),
+            ("an intersection of the block", "block", Intersect, tool([-5., -5., -5.], [19., 20., 20.])),
+            ("a cut of the part", "part", Cut, tool([-1., -1., -1.], [3., 3., 3.])),
+            ("a union on the part, into the block", "part", Union, tool([9., 4., 1.], [3., 1., 1.])),
+        ];
+        for (how, body, op, by) in changes {
+            let mut model = standing(part(), false);
+            assert_eq!(model.cut_records.len(), 1);
+            model.bodies.push(("tool".into(), by));
+            boolean(&mut model, 10, body, op, &["tool"]);
+            let (from, with, without) = found(&model);
+            assert!(from.iter().all(Vec::is_empty) && with.contacts.iter().all(|c| !c.from_cut), "{how}");
+            same(&with, &without);
+            assert_eq!(with.overlaps.len(), usize::from(how.ends_with("into the block")), "{how}");
+            // and nothing of the cut is held on to
+            model.forget_changed_cuts();
+            assert!(model.cut_records.is_empty(), "{how}");
+        }
+        // a body put in the place of the block, or of the part, as a repair or a defeature does
+        for id in ["block", "part"] {
+            let mut model = standing(part(), false);
+            let now = model.body(id).expect("the body").clone();
+            model.replace_solid(id, Solid { body: kernel::Body::from_record(now.body.record().clone()).expect("a body"), ..now });
+            assert!(found(&model).0.iter().all(Vec::is_empty), "{id}");
+        }
+    }
+
+    #[test]
+    fn only_a_cut_is_remembered_and_what_it_holds_is_the_model_s_own() {
+        let mut model = standing(part(), false);
+        let (made, standing_in) = &model.cut_records["block"];
+        assert!(same_record(made, &model.body("block").expect("the block").body));
+        assert!(standing_in.len() == 1 && same_record(&standing_in[0].1, &model.body("part").expect("the part").body));
+        model.bodies.retain(|(b, _)| b != "part");
+        model.forget_changed_cuts();
+        assert!(model.cut_records.is_empty());
+        // the block joined with the copy, or kept only inside it, overlaps the part
+        for op in [BooleanOperation::Union, BooleanOperation::Intersect] {
+            let mut model = self::model(vec![("part", part()), ("block", block(AROUND.0, AROUND.1)), ("copy", part())]);
+            boolean(&mut model, 9, "block", op, &["copy"]);
+            assert!(model.cut_records.is_empty());
+            assert_eq!(found(&model).1.overlaps, [(0, 1)]);
+        }
+    }
+
+    #[test]
+    fn a_part_not_wholly_inside_the_block_is_asked_of_the_kernel() {
+        let cut = |around: kernel::Body| {
+            let mut model = model(vec![("part", part()), ("block", around), ("copy", part())]);
+            boolean(&mut model, 9, "block", BooleanOperation::Cut, &["copy"]);
+            model
+        };
+        // the block's top cuts the post's wall
+        let (from, with, without) = found(&cut(block([-5., -5., -5.], [20., 20., 10.])));
+        assert!(from[1] == [0] && !with.contacts[0].from_cut);
+        same(&with, &without);
+        // the part's foot flush with the block's lowest face: one of its faces is in no contact
+        let (from, with, without) = found(&cut(block([-5., -5., 0.], [20., 20., 20.])));
+        assert!(from[1] == [0] && !with.contacts[0].from_cut && with.contacts[0].whole);
+        assert_eq!(with.contacts[0].pieces_a.len(), part().face_count() - 1);
+        same(&with, &without);
+        // two parts, the first in the hole its copy cut, the second on the block: the pairs beside it as before
+        let mut two = standing(part(), false);
+        two.bodies.push(("on".into(), solid("on", block([0., 0., 15.], [4., 4., 4.]))));
+        let (_, with, without) = found(&two);
+        assert_eq!(with.contacts.iter().map(|c| c.from_cut).collect::<Vec<_>>(), [true, false]);
+        same(&with, &without);
+    }
+
+    #[test]
+    fn equal_faces_alone_prove_no_contact() {
+        // seen in recorded requests: a plate on its own shifted copy, two cubes side by side with one shifted by 0.0346 mm,
+        // a plug standing higher than the plate round it; and two bodies that overlap
+        let plate = |at: [f64; 3]| block(at, [40., 20., 6.]);
+        let cube = |at: [f64; 3]| block(at, [10., 10., 10.]);
+        let cases = [
+            ("a plate on its copy", plate([0., 0., 0.]), plate([3., 4., 6.]), Some(37. * 16.)),
+            ("cubes side by side", cube([0., 0., 0.]), cube([10., 0.03460637513522617, 0.]), Some(10. * (10. - 0.03460637513522617))),
+            ("overlapping cubes", cube([0., 0., 0.]), cube([5., 5., 5.]), None),
+        ];
+        for (how, a, b, area) in cases {
+            let model = model(vec![("a", a), ("b", b)]);
+            let (from, with, without) = found(&model);
+            assert!(from.iter().all(Vec::is_empty), "{how}");
+            same(&with, &without);
+            match area {
+                Some(area) => assert!((with.contacts[0].area.expect("the area") - area).abs() < 1e-9 * area, "{how}"),
+                None => assert_eq!(with.overlaps, [(0, 1)], "{how}"),
+            }
+        }
+    }
 }
