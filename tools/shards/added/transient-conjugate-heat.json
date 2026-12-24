@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_transient_conjugate_heat.py": 117.7
+  }
+ }
+}
