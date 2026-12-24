@@ -51,7 +51,7 @@ from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.constants import epsilon_0, mu_0
 from scipy.optimize import brentq
 from scipy.sparse.linalg import LinearOperator, onenormest, splu
-from scipy.special import hankel1, hankel2, j0, lpmv, spherical_jn, spherical_yn, y0
+from scipy.special import hankel1, hankel2, ive, j0, j1, kve, lpmv, spherical_jn, spherical_yn, y0, y1
 
 from .core.checks import finite_scalar
 from .core.materials import region_index
@@ -83,7 +83,11 @@ class AxisymmetricTM0Result(ResultSurface):
     loss); magnetic_field (F, P, M) H_phi in A/m and electric_field (F, P, M, 2), (E_r, E_z)
     in V/m, at the triangle centroids; incident_power (F, P) W, the power of the unit incident
     wave (Re Z0 / |Z0|; 1 on lossless ports); radiated_power (F, P) W through open_boundary;
-    joule_power (F, P) W lost in the volume (electric and magnetic loss). ``.units`` maps
+    joule_power (F, P) W lost in the volume (electric and magnetic loss); higher_mode_error
+    (F, P, P), [f, i, j] an estimate of what port i adds to the error of S for excitation j by
+    being a magnetic wall to its modes above TEM (five are counted): above about 0.03 in all,
+    move the ports away from the discontinuity; higher_mode_attenuation_constant (F, P) 1/m, the decay of the
+    slowest of them along the line, so that the estimate falls as exp(-2 alpha d). ``.units`` maps
     every quantity field to its SI unit.
     """
     mesh: Mesh
@@ -97,6 +101,8 @@ class AxisymmetricTM0Result(ResultSurface):
     incident_power: np.ndarray
     radiated_power: np.ndarray
     joule_power: np.ndarray
+    higher_mode_error: np.ndarray
+    higher_mode_attenuation_constant: np.ndarray
     ports: tuple
 
     coordinate_system = "axisymmetric"
@@ -105,7 +111,8 @@ class AxisymmetricTM0Result(ResultSurface):
     UNITS = MappingProxyType({
         "frequency": "Hz", "scattering_parameter": "1", "input_impedance": "Ohm",
         "characteristic_impedance": "Ohm", "propagation_constant": "1/m", "magnetic_field": "A/m",
-        "electric_field": "V/m", "incident_power": "W", "radiated_power": "W", "joule_power": "W"})
+        "electric_field": "V/m", "incident_power": "W", "radiated_power": "W", "joule_power": "W",
+        "higher_mode_error": "1", "higher_mode_attenuation_constant": "1/m"})
 
 
 def _frozen(a):
@@ -229,14 +236,53 @@ def _uniform(values, triangles, label, what):
     return v[0]
 
 
-def _coax_cutoff(a, b):
-    """The first root chi of J0(chi a) Y0(chi b) - J0(chi b) Y0(chi a): the TM01 cutoff of a coax."""
+def _coax_cutoffs(a, b, count):
+    """The first roots chi of J0(chi a) Y0(chi b) - J0(chi b) Y0(chi a): the TM0n cutoffs of a coax."""
     f = lambda x: j0(x*a)*y0(x*b) - j0(x*b)*y0(x*a)                       # noqa: E731
     step = np.pi/(b - a)/50
-    x = step
-    while f(x)*f(x + step) > 0:
+    x, out = step, []
+    while len(out) < count:
+        while f(x)*f(x + step) > 0:
+            x += step
+        out.append(brentq(f, x, x + step, xtol=1e-14*x))
         x += step
-    return brentq(f, x, x + step, xtol=1e-14*x)
+    return out
+
+
+#: the modes above TEM of a port that ``higher_mode_error`` counts
+_HIGHER_MODES = 5
+
+
+def _higher_modes(p, nodes, edges):
+    """``(cutoffs (n,), weights (n, port edges))`` of a port: weights @ (edge values) is the mode's part of the tangential E,
+    normalized so that its square is int |E_n|^2 dA over the port."""
+    ends = np.sort(nodes[edges][:, :, 0 if p.kind == "coax" else 1], axis=1)              # r or z of the edge ends
+    length = ends[:, 1] - ends[:, 0]
+    x, w = np.polynomial.legendre.leggauss(6)
+    points = ends[:, :1] + length[:, None]*(x + 1)/2
+    if p.kind == "coax":
+        cutoffs = np.array(_coax_cutoffs(p.a, p.b, _HIGHER_MODES))
+        profile = lambda c, r: j1(c*r)*y0(c*p.a) - y1(c*r)*j0(c*p.a)      # noqa: E731
+        area = 2*np.pi*points
+    else:
+        cutoffs = np.pi*np.arange(1, _HIGHER_MODES + 1)/(p.z2 - p.z1)
+        profile = lambda c, z: np.cos(c*(z - p.z1))                       # noqa: E731
+        area = np.full(points.shape, 2*np.pi*p.R)
+    values = np.array([profile(c, points) for c in cutoffs])
+    dA = area*w*length[:, None]/2
+    norm = np.sqrt(np.sum(values**2*dA, axis=(1, 2)))
+    return cutoffs, np.sum(values*dA, axis=2)/length*p.g/norm[:, None]    # E = g v / length on each edge
+
+
+def _higher_mode_admittance(p, cutoffs, k, omega):
+    """``(|H_phi / E| of the outgoing modes, their decay in 1/m)`` in the port's medium."""
+    kappa = np.sqrt(cutoffs**2 - k**2 + 0j)
+    ec = epsilon_0*p.eps - 1j*p.sigma/omega
+    ratio = 1.0
+    if p.kind == "radial":
+        x = kappa*p.R
+        ratio = ive(1, x)/ive(0, x) if p.inner else kve(1, x)/kve(0, x)
+    return np.abs(omega*ec/kappa*ratio), np.abs(kappa.real)
 
 
 class _Port:
@@ -293,7 +339,7 @@ def _ports(mesh, space, ports, eps, mu, sigma, axis, walls, allow_none=False):
         if p.kind == "radial" and (p.eps.imag != 0 or p.mu.imag != 0 or p.sigma != 0):
             raise ValueError(f"ports: the medium at radial port {tag!r} must be lossless")
         if p.kind == "coax":
-            p.cutoff = _coax_cutoff(p.a, p.b)
+            p.cutoff = _coax_cutoffs(p.a, p.b, 1)[0]
         out.append(p)
     return tuple(out)
 
@@ -709,6 +755,8 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
     P_inc = np.zeros((F, n_ports))
     P_rad = np.zeros((F, n_cols))
     P_loss = np.zeros((F, n_cols))
+    mode_error, mode_decay = np.zeros((F, n_ports, n_ports)), np.zeros((F, n_ports))
+    higher = [_higher_modes(p, nodes, space.edges[p.ids]) for p in port_list]
     for fi, f in enumerate(freq):
         omega = 2*np.pi*f
         eps_c = epsilon_0*eps - 1j*sigma/omega                     # kernel: exp(+i omega t)
@@ -793,6 +841,10 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         for j in range(n_ports):
             for i, p in enumerate(port_list):
                 S[fi, i, j] = _port_wave(p, p.g @ e[p.ids, j], incident[i], waves[i], i == j)
+        for i, (p, (cutoffs, weights)) in enumerate(zip(port_list, higher)):
+            admittance, decay = _higher_mode_admittance(p, cutoffs, ks[fi, i], omega)
+            mode_decay[fi, i] = decay.min()
+            mode_error[fi, i] = admittance @ np.abs(weights @ e[p.ids, :n_ports])**2/(4*P_inc[fi])
         if edges_out is not None:
             edges_out.append(e.copy())
         dofs = e[space.tri_edges]                                      # (T, 3, cols)
@@ -816,7 +868,8 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         input_impedance=_frozen(to_public(Zin)), characteristic_impedance=_frozen(to_public(Z0s)),
         propagation_constant=_frozen(to_public(ks)), magnetic_field=_frozen(to_public(Hs)),
         electric_field=_frozen(to_public(Es)), incident_power=_frozen(P_inc), radiated_power=_frozen(P_rad),
-        joule_power=_frozen(P_loss), ports=tuple(p.tag for p in port_list))
+        joule_power=_frozen(P_loss), higher_mode_error=_frozen(mode_error),
+        higher_mode_attenuation_constant=_frozen(mode_decay), ports=tuple(p.tag for p in port_list))
 
 
 _SWEEP_DEPENDENT = 1e-10   # a snapshot part is dropped when orthogonalization leaves less than this share of its norm

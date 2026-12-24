@@ -1973,7 +1973,7 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
 
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
-                   "radiated_power": "W"}
+                   "radiated_power": "W", "higher_mode_error": "1", "higher_mode_attenuation_constant": "1/m"}
 
 
 # The registry addition of galerkin.non_newtonian: the viscosity-law parameters, the shear rate and the output
@@ -3063,7 +3063,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
     # height loses the role water_level_: 855 and 1133 until then.
     assert "water_level_height" not in names
-    assert len(units._ENTRIES) == 855 and len(names) == 1132
+    # higher_mode_error and higher_mode_attenuation_constant of galerkin's ports: 845 and 1110 until then.
+    assert len(units._ENTRIES) == 857 and len(names) == 1134
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
