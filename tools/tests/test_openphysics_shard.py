@@ -443,6 +443,23 @@ def test_a_slow_test_missing_from_the_list_is_named_with_the_command(small_suite
         assert "test_changed.py::test_slow" in text and "test_listed" not in text and "test_quick" not in text
     summary.unlink()
     assert "not listed" not in run().stdout and not summary.exists()      # main runs everything on purpose
+    # a file whose unlisted slow tests add up to the limit fails the part, and the first line says which
+    plugin = small_suite / "small_plugin.py"
+    plugin.write_text(plugin.read_text(encoding="utf-8") + "s.UNLISTED_LIMIT = 0.5\n", encoding="utf-8")
+    assert run("--fast").returncode == 0                                  # 0.3 s in each of two files
+    (small_suite / "test_new.py").write_text("import time\ndef test_slow():\n    time.sleep(0.3)\n"
+                                             "def test_slower():\n    time.sleep(0.3)\n", encoding="utf-8")
+    summary.unlink()
+    failed = run("--fast")
+    assert failed.returncode == 1 and "FAILED: 0 min of slow tests of test_new.py" in failed.stdout
+    assert "test_changed.py" not in failed.stdout.split("FAILED:")[1].splitlines()[0]
+    assert summary.read_text(encoding="utf-8").startswith("## :x: `test_new.py`")
+    assert run().returncode == 0
+
+
+def test_only_files_with_much_unlisted_time_fail_a_pull_request():
+    found = [(400.0, "a.py::x"), (220.0, "a.py::y[1]"), (599.0, "b.py::x"), (50.0, "c.py::x")]
+    assert shard.unlisted_files(found) == {"a.py": 620.0}
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
