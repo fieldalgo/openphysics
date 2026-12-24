@@ -1181,10 +1181,10 @@ def _result(system, u, pressure, unknowns, temperature, history, path, steps_lim
             p_state, t_state, what = system.fill[k][0], system.fill[k][1], "fill state"
         else:
             p_state, t_state, what = system.given[k], system.t_ref, "given pressure at reference_temperature"
-        density = float(np.max(p_state / (part.gas * t_state)))
+        highest = float(np.max(p_state / (part.gas * t_state)))
         lowest = float(np.min(p_state / (part.gas * t_state)))
-        if lowest < GAS_DENSITY[0] or density > GAS_DENSITY[1]:
-            value = lowest if lowest < GAS_DENSITY[0] else density
+        if lowest < GAS_DENSITY[0] or highest > GAS_DENSITY[1]:
+            value = lowest if lowest < GAS_DENSITY[0] else highest
             warnings.append(f"gas density: the ideal-gas density P / (R T) of {part.label(k)} at its {what} "
                             f"({p_state:.6g} Pa, {t_state:.6g} K) is {value:.3g} kg/m^3, outside "
                             f"{GAS_DENSITY[0]:g} to {GAS_DENSITY[1]:g} kg/m^3 for a gas: check the units of the "
