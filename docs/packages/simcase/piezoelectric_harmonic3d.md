@@ -43,6 +43,12 @@ They are frequency independent and reach the engine as region tables (see
 | `traction`, `gauge_pressure`, `body_force_density`, `surface_charge_density` | in-phase load amplitudes, as in `piezoelectric.static3d` |
 | `element_order` | 1 (default) or 2 |
 
+**Use `element_order: 2` for anything that bends.** At order 1 the run reports `W-P1-LOCKING` when linear tetrahedra are too stiff at half of
+the frequencies or more: where [the estimate](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff), on c^E times the strain, passes 5 %, or 20 % when
+[each layer's even strain](../galerkin/stress_recovery.md#an-even-strain-that-hides-a-bending) is left out and the inertia is set against the rest. In 156 new
+strips and plates 78 of the 81 responses more than 10 % wrong were reported, for a sweep by its median error, and 7 of the 50 within 2 %, 4 of
+those on 12 to 16 elements through the thickness. The three missed ones lay close to or above the first resonance.
+
 Refused by name: the viscous damping keys (`loss_factor`, `damping_ratio`, `mass_proportional_damping_coefficient`,
 `stiffness_proportional_damping_coefficient`; the message names the material losses), the material loss keys on the
 entry, `mode_count`, `ground_electrodes` and

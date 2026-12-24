@@ -36,7 +36,8 @@ def thermal_stress(inputs, temperature):
 @contextmanager
 def engine_locking(doc, where):
     """Record the engine's ``LockingWarning`` raised inside as the diagnostic at ``where``, with the document's key for the engine's
-    quadratic mesh, and give every warning again as it came."""
+    quadratic mesh, and give every warning again as it came. A second one of the same document (a kind that solves twice) is
+    left out."""
     from . import _small_strain
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -46,6 +47,8 @@ def engine_locking(doc, where):
             told = list(caught)
     for w in told:
         if w.category.__name__ == "LockingWarning":
+            if any(d.code == CODE for d in doc.diagnostics):
+                continue
             _small_strain.add(doc, CODE, where, _QUADRATIC.sub("Set element_order to 2", str(w.message)))
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 

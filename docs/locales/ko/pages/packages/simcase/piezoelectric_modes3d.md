@@ -36,6 +36,9 @@
 | `supports` | `{경계: "fixed" \| "roller"}`, 선택; 움직일 수 있는 몸체는 0 Hz 강체 모드를 가짐 |
 | `element_order` | 1(기본) 또는 2 |
 
+**굽는 것에는 `element_order: 2`를 쓰십시오.** 차수 1에서는 선형 사면체가 진동수를 5 %쯤 넘게 높이면 `W-P1-LOCKING`이 납니다
+([추정과 한계](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때). 여기서는 c^E에 변형률을 곱한 값으로 잽니다).
+
 전극은 경계 하나이고 그 이름을 따릅니다. 경계 하나는 전극 하나까지입니다. 두 전극은 메시 절점을 공유할 수
 없습니다(이웃한 경계). 지지와 전극은 같은 면 집합일 때만 같은 경계를 가리킬 수 있습니다. 이름으로 거부:
 `frequency`와 `electric_potential`(조화 응답 [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)의 키), 하중(`traction`, `gauge_pressure`, `body_force_density`,

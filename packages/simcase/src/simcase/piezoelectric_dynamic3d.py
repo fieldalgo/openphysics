@@ -30,7 +30,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, piezoelectric3d as pz, thermal3d as t3, thermal3d_natural
+from . import _stiff_cells, mechanics3d as m3, piezoelectric3d as pz, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -574,8 +574,9 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     solved = []
     for kwargs in (short, open_):
-        try:
-            solved.append(solve_piezoelectric_modes_3d(tagged, **kwargs))
+        try:                                             # the open modes are the same shapes: one diagnostic
+            with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+                solved.append(solve_piezoelectric_modes_3d(tagged, **kwargs))
         except ValueError as exc:
             _engine_refusal(path, exc, "piezoelectric modal solve")
     t_solve = time.perf_counter() - t0
@@ -606,7 +607,8 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        response = solve_piezoelectric_harmonic_3d(tagged, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            response = solve_piezoelectric_harmonic_3d(tagged, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "piezoelectric harmonic solve")
     if not all(np.isfinite(np.asarray(a)).all() for a in (response.displacement, response.electric_potential,

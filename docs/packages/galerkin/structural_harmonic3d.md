@@ -58,4 +58,5 @@ warning. Nor is the small sideways drift seen that a mesh cut in one direction g
 
 `solve_vibroacoustic_3d` does the same for its solid. `solve_structural_transient_3d` warns above 7 % of the strain energy, at the
 stored time with the most of it, `solve_explicit_dynamics_3d` likewise until the material yields,
-and `solve_linear_buckling_3d` above 7 % in a mode.
+and `solve_linear_buckling_3d` above 7 % in a mode. `solve_piezoelectric_modes_3d` warns above 10 % in a mode, on the jumps of c^E times
+the strain; `solve_piezoelectric_harmonic_3d` has [limits of its own](../simcase/piezoelectric_harmonic3d.md).
