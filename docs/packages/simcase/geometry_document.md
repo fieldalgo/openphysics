@@ -326,7 +326,8 @@ A component is one geometric model with one dimension.
 forms:
 - a material name;
 - `null`: the rest of the domain is void. It is not meshed, and its border is
-  exterior boundary.
+  a boundary of the mesh. The selector word `"exterior"` does not take that border: it is the
+  outside of the domain only ([selector rules](#selector-rules-frozen)).
 - **no `material` key**: the background is a homogeneous body whose properties
   the physics supplies. This form is allowed only in a component without
   features, and only for physics kinds that take homogeneous properties. Those are
@@ -760,7 +761,7 @@ reserved list. They may not equal a region name or a mesh tag.
 | `{"feature": "via3"}` | the regions the feature owns; for `boundary`, every entity whose provenance names it |
 | `{"provenance": "via3.side"}` | the entities that carry that provenance name |
 | `{"material": "Cu"}` | the regions with that material; for `boundary`, their outer boundary |
-| `{"between": [A, B]}` | boundary only: entities with a cell of A on one side and a cell of B, or `"exterior"`, on the other |
+| `{"between": [A, B]}` | boundary only: entities with a cell of A on one side and a cell of B, or `"exterior"`, on the other. `"exterior"` is the outside of the domain: faces of A on void are not taken, and are reported (`W-SELECTION-VOID`). To take them too, name the void in a second `between`, or write `{"of": A}` where A touches no other region |
 | `{"of": A}` | boundary only: the boundary of the region set A |
 | `{"any": [...]}` | the union of the listed selectors; `any` takes a list, and a string, an object or a number under it is refused (`E-VALUE-FORM`) |
 
