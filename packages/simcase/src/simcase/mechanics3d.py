@@ -2821,9 +2821,11 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
                                                            response.reaction_force)):
         _refuse(nonfinite, path, "E-DOMAIN")
     t_solve = time.perf_counter() - t0
-    checked, spent = _note_skipped_resonance(doc, solve_mesh, response, {**kwargs, "traction": traction or None})
-    result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve, **spent}, built,
+    result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                  axes, quadratic)
+    # After any other warning about a frequency: its message reads on from W-ROUNDING-UNCERTAIN.
+    checked, spent = _note_skipped_resonance(doc, solve_mesh, response, {**kwargs, "traction": traction or None})
+    result.timings.update(spent)
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m" for f, a in
                                  zip(response.frequency, result.maximum_displacement_amplitude)] + checked
     from .thermal import log_lines_03
