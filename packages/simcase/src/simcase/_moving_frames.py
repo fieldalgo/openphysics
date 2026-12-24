@@ -143,7 +143,7 @@ def validate3d(p, path, check_name):
             _refuse(f"{name!r} must lie between a region with a moving frame and the gas", f"{at}.between")
 
 
-def _keys(faces, nodes):
+def _face_numbers(faces, nodes):
     """One number per face, whatever the order of its corners."""
     a, b, c = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1).T
     return (a * nodes + b) * nodes + c
@@ -156,13 +156,13 @@ def tagged3d(mesh, p, path, conditions, faces_of):
     condition's faces beside a frame part from the rest of them, under the condition's tag and the wall's."""
     n = int(mesh.num_nodes)
     tets = np.asarray(mesh.tets)[named(mesh.regions, list(mesh.region_names), moving(p))]
-    skin = np.unique(np.concatenate([_keys(np.delete(tets, k, axis=1), n) for k in range(4)]))
+    skin = np.unique(np.concatenate([_face_numbers(np.delete(tets, k, axis=1), n) for k in range(4)]))
     outside = np.asarray(mesh.outward_boundary_faces())
-    beside = np.intersect1d(_keys(outside, n), skin)
-    free = [_keys(conditions[f"acoustic:{b}"], n) for key in ("prescribed_acoustic_pressure", "specific_acoustic_impedance") for b in p.get(key) or {}]
+    beside = np.intersect1d(_face_numbers(outside, n), skin)
+    free = [_face_numbers(conditions[f"acoustic:{b}"], n) for key in ("prescribed_acoustic_pressure", "specific_acoustic_impedance") for b in p.get(key) or {}]
     free, owner = np.concatenate([np.zeros(0, dtype=np.int64), *free]), {}
     for name in p.get("frame_mounting") or {}:
-        at, own = f"{path}.frame_mounting.{name}", np.intersect1d(_keys(faces_of(name), n), beside)
+        at, own = f"{path}.frame_mounting.{name}", np.intersect1d(_face_numbers(faces_of(name), n), beside)
         if not len(own):
             _refuse(f"no moving frame touches {name!r}", at)
         if np.isin(own, free).any():
@@ -173,22 +173,22 @@ def tagged3d(mesh, p, path, conditions, faces_of):
         owner[name] = own
     left = np.setdiff1d(beside, np.concatenate([free, *owner.values()]))
     if len(left):
-        names = sorted(tag for tag, faces in mesh.tagged_faces.items() if np.isin(_keys(faces, n), left).any())
-        x, y, z = np.asarray(mesh.nodes)[outside[np.isin(_keys(outside, n), left)][0]].mean(axis=0) * 1e3
+        names = sorted(tag for tag, faces in mesh.tagged_faces.items() if np.isin(_face_numbers(faces, n), left).any())
+        x, y, z = np.asarray(mesh.nodes)[outside[np.isin(_face_numbers(outside, n), left)][0]].mean(axis=0) * 1e3
         _refuse(f"a moving frame touches a wall that has no entry (on {', '.join(map(repr, names)) or 'an unnamed face'}, near ({x:.4g}, {y:.4g}, {z:.4g}) mm): "
                 "\"bonded\" where it is glued, \"sliding\" on a symmetry plane or where it slides", f"{path}.frame_mounting", "E-KEY-MISSING")
     tags, source, held, taken = {}, {}, {}, np.concatenate([np.zeros(0, dtype=np.int64), *owner.values()])
     for tag, faces in conditions.items():
-        key = _keys(faces, n)
+        key = _face_numbers(faces, n)
         for name, on in ((None, ~np.isin(key, taken)), *((name, np.isin(key, own)) for name, own in owner.items())):
             if on.any():
                 part = tag if name is None else f"{tag}+frame:{name}"
                 tags[part], source[part] = np.asarray(faces)[on], tag
                 if name is not None:
                     held[part] = p["frame_mounting"][name]
-    driven = np.concatenate([np.zeros(0, dtype=np.int64), *(_keys(faces, n) for faces in conditions.values())])
+    driven = np.concatenate([np.zeros(0, dtype=np.int64), *(_face_numbers(faces, n) for faces in conditions.values())])
     for name, own in owner.items():
-        faces = outside[np.isin(_keys(outside, n), np.setdiff1d(own, driven))]
+        faces = outside[np.isin(_face_numbers(outside, n), np.setdiff1d(own, driven))]
         if len(faces):
             tags[f"frame:{name}"], held[f"frame:{name}"] = faces, p["frame_mounting"][name]
     return tags, source, held

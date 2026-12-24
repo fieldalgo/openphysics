@@ -101,7 +101,9 @@ def test_s2_other_types_refuse_the_loss_keys(key, example, entry):
     err = _refusal(lambda: Document.from_dict(data).validate())
     path = f"materials.{entry}.{key}"
     assert (err.code, err.path) == ("E-CONTRACT", path)
-    assert "piezoelectric.harmonic3d only" in str(err) and str(err).count(path) == 1
+    readers = {"loss_tangent": "piezoelectric.harmonic3d only",       # a porous frame that moves has the other one too
+               "mechanical_loss_factor": "piezoelectric.harmonic3d, acoustics.thermoviscous2d and acoustics.pressure3d "}
+    assert readers[key] in str(err) and str(err).count(path) == 1
 
 
 @pytest.mark.parametrize("key", ["mechanical_loss_factor", "loss_tangent"])
