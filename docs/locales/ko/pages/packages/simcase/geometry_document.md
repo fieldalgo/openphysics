@@ -290,6 +290,10 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
   서로게이트가 든 이름, UTF-8로 128바이트를 넘는 이름입니다(`packages/meshine/src/meshine/mesh3d.py:377-426`).
   이는 쓰기의 한계이지 문서 규칙이 아닙니다.
 
+**피처는 `name`을 씁니다.** 모든 피처에 `name`이 있어야 합니다; `id`는 선택인 두 번째 식별자이고 기본값은 이름입니다.
+`name` 없이 `id`만 쓴 피처는 거부됩니다: `"name"`을 쓰십시오. (이 쪽이 extrude의 인라인 `profile`처럼 "`id` 없는"이라고 할
+때, 그 도형은 피처가 아니며 두 키 모두 받지 않습니다.)
+
 **`id`**는 출처 이름과 선택자에 쓰는 식별자입니다.
 - ID 전체가 `[A-Za-z_][A-Za-z0-9_-]{0,63}`와 일치하고 구성 요소 안에서 유일합니다.
 - `name`이 이 문법에 맞고 예약어가 아니면 기본값은 `name`이고, 아니면 필수입니다.
@@ -360,7 +364,7 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 
 | `type` | 필드 | 부분 |
 |---|---|---|
-| `extrude` | `profile`(`id` 없는 인라인 2D 피처 하나), `zmin, zmax`; `axis: "z"` | `bottom, top`; 옆면은 프로파일 부분 이름(`pad.left`, `via.boundary`). 다만 `rect`·`trapezoid` 프로파일의 `bottom`·`top`은 `y0`·`y1`이 되고(`pad.y0`, 2026-11-27 보완), `polygon` 프로파일은 `bottom`·`top`이라는 변을 받지 않음(2026-11-29) |
+| `extrude` | `profile`(`name`도 `id`도 없는 인라인 2D 도형 하나), `zmin, zmax`; `axis: "z"` | `bottom, top`; 옆면은 프로파일 부분 이름(`pad.left`, `via.boundary`). 다만 `rect`·`trapezoid` 프로파일의 `bottom`·`top`은 `y0`·`y1`이 되고(`pad.y0`, 2026-11-27 보완), `polygon` 프로파일은 `bottom`·`top`이라는 변을 받지 않음(2026-11-29) |
 | `layers` | `z0`(바닥); `layers: [{name, thickness, material \| footprint + map, region?}]` | 아래 참고 |
 
 **`extrude`의 프로파일 부분(2026-11-27 보완).** `rect`·`trapezoid` 프로파일의 부분 `bottom`·`top`은
@@ -574,6 +578,24 @@ part       := [A-Za-z0-9_-]+
 `meshine.Circle` 객체를 받습니다. 이는 두 가지 어림 규칙, 곧 구멍의 5 % 넓이 맞춤과 `round(·, 12)` 키를
 대신합니다(`packages/simcase/src/simcase/geometry.py:187,223-227`). meshine은 아직 완전한 원만
 있으므로(`packages/meshine/src/meshine/geometry.py:60-81`) 메시의 원호는 2단계를 기다립니다.
+
+### 3D에서 layers 물체의 면 이름
+
+3D extrude 경로에서 메시를 만든 `layers` 물체에는 기본 면 태그가 여섯 있습니다. 넷은 2D 프로파일, 곧 도메인의 x–y 직사각형에서
+오고, 둘은 쌓음의 양 끝에서 옵니다:
+
+| 태그 | 면 | 바깥 법선 |
+|---|---|---|
+| `left` | x = xmin | −x |
+| `right` | x = xmax | +x |
+| `bottom` | y = ymin | −y |
+| `top` | y = ymax | +y |
+| `z0` | z = zmin, 쌓음의 바닥 | −z |
+| `z1` | z = zmax, 쌓음의 위 | +z |
+
+그러므로 3D에서 `bottom`과 `top`은 세로 옆면이며, 그것을 밀어낸 2D 프로파일에서처럼 이름 붙습니다. 쌓음의 아래와 위 면은 `z0`와
+`z1`입니다. z = zmin의 바닥 위에 선 물체는 `z0`로 바닥에 닿습니다. 층 자신의 가로 면의 출처 이름 `<name>.<layer>.bottom`과
+`<name>.<layer>.top`은 다른 것입니다: 층 사이와 층의 끝에 있는 면을 가리킵니다.
 
 ## 선택자 규칙(동결)
 

@@ -1463,6 +1463,7 @@
     "tests/simcase/test_flow3d_exports.py": 9.5,
     "tests/simcase/test_mechanics_contact2d.py": 128.4,
     "tests/simcase/test_mechanics_explicit3d.py": 51.5,
+    "tests/simcase/test_mechanics_explicit3d_contact_checks.py": 31.3,
     "tests/simcase/test_mechanics_frame_loads.py": 3.1,
     "tests/simcase/test_optimize_workers.py": 110.7,
     "tests/simcase/test_physmat_property_reference.py": 2.6,

@@ -15,6 +15,8 @@ one-way: no mechanical feedback to heat. Studio's
 [3D model](studio_3d.md#solid-mechanics-thermal-stress) builds and runs models of this
 kind, and **File › Open** opens a JSON document of it there.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",

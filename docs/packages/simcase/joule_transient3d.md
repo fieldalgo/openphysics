@@ -16,6 +16,8 @@ The geometry, mesh routes, boundary names and electric keys are those of
 [`joule.steady3d`](joule_steady3d.md); the study and the heat history are those of
 `thermal.transient3d`. Studio does not open the kind yet.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",

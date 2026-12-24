@@ -355,6 +355,10 @@ features.
   (`packages/meshine/src/meshine/mesh3d.py:377-426`). That is a limit of the
   writer, not a document rule.
 
+**Features use `name`.** Every feature needs a `name`; `id` is an optional second identifier and defaults to the
+name. A feature written with `id` and no `name` is refused: write `"name"`. (Where this page says "without `id`", as
+for an extrude's inline `profile`, that shape is not a feature and takes neither key.)
+
 **`id`** is the identifier used in provenance names and selectors.
 - The entire id matches `[A-Za-z_][A-Za-z0-9_-]{0,63}` and is unique within the component.
 - It defaults to `name` when `name` matches that grammar and is not reserved.
@@ -435,7 +439,7 @@ Rules:
 
 | `type` | Fields | Parts |
 |---|---|---|
-| `extrude` | `profile` (one inline 2D feature without `id`), `zmin, zmax`; `axis: "z"` | `bottom, top`; the sides take the profile's part names (`pad.left`, `via.boundary`), except that a `rect` or `trapezoid` profile's `bottom` and `top` become `y0` and `y1` (`pad.y0`; amended 2026-11-27), and a `polygon` profile takes no edge named `bottom` or `top` (2026-11-29) |
+| `extrude` | `profile` (one inline 2D shape, with neither `name` nor `id`), `zmin, zmax`; `axis: "z"` | `bottom, top`; the sides take the profile's part names (`pad.left`, `via.boundary`), except that a `rect` or `trapezoid` profile's `bottom` and `top` become `y0` and `y1` (`pad.y0`; amended 2026-11-27), and a `polygon` profile takes no edge named `bottom` or `top` (2026-11-29) |
 | `layers` | `z0` (base); `layers: [{name, thickness, material \| footprint + map, region?}]` | see below |
 
 **Profile parts in an `extrude` (amended 2026-11-27).** A `rect` or `trapezoid`
@@ -695,6 +699,25 @@ heuristics, the 5 % area match of holes and the `round(·, 12)` key
 (`packages/simcase/src/simcase/geometry.py:187,223-227`). meshine still has only
 full circles (`packages/meshine/src/meshine/geometry.py:60-81`), so arcs in the
 mesh wait for stage 2.
+
+### Face names of a layers body in 3D
+
+A `layers` body meshed on the 3D extrude route has six default face tags. Four come from its 2D profile, the domain's
+x–y rectangle, and two from the stack's ends:
+
+| Tag | Face | Outward normal |
+|---|---|---|
+| `left` | x = xmin | −x |
+| `right` | x = xmax | +x |
+| `bottom` | y = ymin | −y |
+| `top` | y = ymax | +y |
+| `z0` | z = zmin, the stack's base | −z |
+| `z1` | z = zmax, the stack's top | +z |
+
+So in 3D `bottom` and `top` are vertical sides, named as in the 2D profile they are extruded from, and the faces
+below and above the stack are `z0` and `z1`. A body standing on a floor at z = zmin touches it with `z0`. The
+provenance names of a layer's own horizontal faces, `<name>.<layer>.bottom` and `<name>.<layer>.top`, are a
+different thing: they name the faces between and at the ends of the layers.
 
 ## Selector rules (frozen)
 

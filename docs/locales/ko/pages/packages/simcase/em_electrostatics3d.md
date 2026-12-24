@@ -7,6 +7,8 @@
 [`solve_electrostatics_3d`와 `capacitance_matrix_3d`](../galerkin/electrostatics_3d.md)이며, 자유 전하 없이
 `−div(ε0 εr grad V) = 0`입니다. 전하는 C, 저장 에너지는 J, 행렬은 F입니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",

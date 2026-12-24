@@ -7,6 +7,8 @@
 `results.fatigue` asks a run how many times a part survives the stress history the run has just computed. It
 is post-processing, not a physics type. Two 3D types store the stress at every study time and take it:
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 - [`mechanics.transient_thermoelastic3d`](mechanics_transient_thermoelastic3d.md): thermal cycles, such as a
   heater that switches on and off;
 - [`mechanics.transient3d`](mechanics_transient3d.md): vibration after a step load.

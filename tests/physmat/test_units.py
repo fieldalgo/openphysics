@@ -998,10 +998,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
-    assert len(codes) == 187
+    # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
+    # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
+    # 100 and 30 until then.
+    assert len(codes) == 190
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 102
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1634,6 +1637,8 @@ EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
 EXPLICIT_ENERGY_CHECK_MENUS = {"largest_energy_balance_error": ("mJ", "J", "kJ"),
                                "largest_energy_balance_error_time": ("ns", "us", "ms", "s"),
                                "energy_scale": ("mJ", "J", "kJ")}
+#: explicit dynamics: the impulse of the contact forces alone (result), for the averaged contact force
+EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY = {"contact_impulse": "N s"}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1885,7 +1890,8 @@ def test_r11_every_menu_equals_the_design_table():
               MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
               EXPLICIT_PAIR_CONTACT_MENUS,
               EXPLICIT_BULK_VISCOSITY_MENUS,
-              EXPLICIT_ENERGY_CHECK_MENUS)
+              EXPLICIT_ENERGY_CHECK_MENUS,
+              EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1942,7 +1948,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY}.items():
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2704,7 +2710,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the energy balance warning of explicit dynamics adds largest_energy_balance_error, its time and energy_scale
     # (results): 802 and 1058 until then.
     assert units.quantity("energy_scale").places == ("result",)
-    assert len(units._ENTRIES) == 805 and len(names) == 1061
+    # explicit dynamics adds contact_impulse (result), the averaged contact force of the documents: 805 and 1061 until
+    # then.
+    assert units.quantity("contact_impulse").places == ("result",)
+    assert len(units._ENTRIES) == 806 and len(names) == 1062
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

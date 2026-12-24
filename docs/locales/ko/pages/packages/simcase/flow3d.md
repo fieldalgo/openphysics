@@ -7,6 +7,8 @@
 희소 LU로 풉니다. 관성이 없으므로 레이놀즈 수가 1보다 훨씬 작을 때 맞습니다. `flow.navier_stokes3d`는 관성을
 더합니다(아래).
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",

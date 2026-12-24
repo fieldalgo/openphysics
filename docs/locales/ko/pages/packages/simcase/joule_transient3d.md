@@ -12,6 +12,8 @@
 키는 [`joule.steady3d`](joule_steady3d.md)의 것이고, study와 열 이력은 `thermal.transient3d`의 것입니다. Studio는
 아직 이 종류를 열지 않습니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",

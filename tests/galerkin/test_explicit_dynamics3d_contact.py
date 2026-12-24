@@ -362,3 +362,22 @@ def test_a_surface_that_jumps_past_the_body_in_one_step_warns():
     with warnings.catch_warnings():
         warnings.simplefilter("error", ed.ContactStepWarning)
         ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-3], contact={"z1": slow}))
+
+
+def test_the_contact_impulse_is_the_impulse_of_a_free_body_and_its_momentum_change():
+    # a free bar thrown at a wall: contact is its only force, so contact_impulse equals impulse (at stepped and at
+    # interpolated outputs) and the change of linear momentum (at stepped outputs; interpolated ones take the momentum
+    # of the interpolated state and the impulse between the two steps)
+    mesh = box_mesh(0.2, 0.02, 0.02, 10, 1, 1)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 0] = -1.0
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e9, poisson_ratio=0.0, mass_density=1000.0,
+                                      time=4e-4*np.linspace(0.0, 1.0, 37)**1.3, initial_velocity=v0,
+                                      contact={"x0": ed.RigidPlane3D([-1e-6, 0.0, 0.0], [1.0, 0.0, 0.0])})
+    assert r.interpolated.any() and r.contact_impulse.shape == (len(r.time), 3)
+    scale = float(np.max(np.abs(r.impulse)))
+    assert scale > 0 and np.max(np.abs(r.contact_impulse - r.impulse)) <= 1e-12*scale
+    stepped = ~r.interpolated
+    change = r.linear_momentum[stepped] - r.linear_momentum[0]
+    assert np.max(np.abs(r.contact_impulse[stepped] - change)) <= 1e-9*scale
+    assert not r.contact_impulse.flags.writeable
