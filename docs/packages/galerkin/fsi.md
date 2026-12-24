@@ -281,6 +281,16 @@ first update (thousands of times r_0) still restarts at the next iterate. The tr
 the restart itself, the limit and the error text are the same under both rules, and where neither rule fires the
 results are the same bit for bit. The default stays `"step-growth"`.
 
+Measured on the 2D cases of this page (ρ∞ 0.8 and the consistent start unless stated), against the same runs with
+`restarts=0`:
+- Where the default fails through its trigger, the opt-in rule completes: the block channel M at Δt 0.002 and
+  0.001 (the default fails at step 1 or 2), and M at Δt 0.004 under Newmark with the default start (the default
+  restarts and then fails at t = 0.212 s through the solid). Every run that completes under the default completes
+  under the opt-in rule, bit for bit where neither restarts (the plate cavity E at Δt 0.01 to 0.0025, S from rest).
+- **Limit:** it still restarts at steps that the plain iteration converges. On M at Δt 0.002 it restarts at three
+  steps (sustained growths of 38 to 122 times at 2,000 to 100,000 times f) and completes; with Aitken at Δt 0.004
+  and under Newmark at Δt 0.002 it fails at t = 0.12 s and 0.214 s, while `restarts=0` completes both runs.
+
 At most `restarts` restarts are made per step. `coupling_restarts` gives the count of every step. When nothing
 restarts, the result is the same, bit for bit, as with `restarts=0`.
 
