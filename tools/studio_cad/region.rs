@@ -218,30 +218,10 @@ fn enclosed(
         let name = names(c).ok_or_else(|| kernel_refused(format!("Face {face} of the enclosure lies on none of its sides")))?;
         sources.push(vec![format!("{id}/{name}")]);
     }
-    let mut made = Solid { body: outer, sources };
+    let whole = Solid { body: outer, sources };
+    let mut made = whole.clone();
     if subtract {
-        for (b, tool) in named.iter().zip(solids) {
-            let before = made.body.clone();
-            made = faces::combine_with(&made, tool, BoolOp::Cut, "CAD_ENCLOSURE", false).map_err(|e| {
-                // One command, one body (section 6.1): a cut that leaves pieces meeting only along lines or
-                // at points (a plate whose edges lie on a cylinder at margin 0) is `pieces`.
-                if e.params.as_ref().and_then(|p| p["reason"].as_str()) == Some("disconnected") {
-                    let count = kernel::boolean(&before, &tool.body, BoolOp::Cut).ok().flatten().map(|r| r.material_region_count());
-                    let message = format!(
-                        "The enclosure falls into {} pieces around the bodies; give a margin above 0.",
-                        count.map_or_else(|| "several".to_string(), |n| n.to_string())
-                    );
-                    return refused("CAD_ENCLOSURE", "pieces", message, json!({"count": count, "bodies": named}));
-                }
-                // Section 6.1: a subtract that leaves no region (a box with margin 0 around a box) is `empty`.
-                if e.params.as_ref().and_then(|p| p["reason"].as_str()) == Some("empty") {
-                    let message = "Nothing is left of the enclosure around the bodies; give a margin above 0.";
-                    return refused("CAD_ENCLOSURE", "empty", message, json!({"bodies": named}));
-                }
-                let message = e.message.clone();
-                refused("CAD_ENCLOSURE", "kernel", message.clone(), json!({"message": message, "bodies": [b]}))
-            })?;
-        }
+        made = cut_all_out(&whole, named, solids, &kernel::Body::validity)?;
         // The faces the cut leaves lie on the enclosed bodies' faces: they carry no source of their own.
         let own = format!("{id}/");
         for s in &mut made.sources {
@@ -252,6 +232,49 @@ fn enclosed(
     if !invalid.is_empty() {
         let message = invalid.join("; ");
         return Err(refused("CAD_ENCLOSURE", "invalid", message.clone(), json!({"message": message})));
+    }
+    Ok(made)
+}
+
+/// `whole` with every one of `solids` (the bodies `named`) cut away, one after another, and only the last result checked as
+/// a solid by `faults`: the check measures the whole region's volume, so after each cut its time grew as the square of the
+/// bodies (73 bodies: 18 s of 51). Where a cut or that check fails, the bodies are cut again with each result checked, so
+/// that the refusal names the body it came with.
+fn cut_all_out(whole: &Solid, named: &[String], solids: &[Solid], faults: &faces::Soundness<'_>) -> Result<Solid, Error> {
+    if solids.len() > 1 {
+        if let Ok(made) = cut_in_turn(whole, named, solids, &faces::unchecked) {
+            if faults(&made.body).is_empty() {
+                return Ok(made);
+            }
+        }
+    }
+    cut_in_turn(whole, named, solids, faults)
+}
+
+/// `whole` with each of `solids` (the bodies `named`) cut away in turn, each result checked by `faults`.
+fn cut_in_turn(whole: &Solid, named: &[String], solids: &[Solid], faults: &faces::Soundness<'_>) -> Result<Solid, Error> {
+    let mut made = whole.clone();
+    for (b, tool) in named.iter().zip(solids) {
+        let before = made.body.clone();
+        made = faces::combined(&made, tool, BoolOp::Cut, "CAD_ENCLOSURE", false, faults).map_err(|e| {
+            // One command, one body (section 6.1): a cut that leaves pieces meeting only along lines or
+            // at points (a plate whose edges lie on a cylinder at margin 0) is `pieces`.
+            if e.params.as_ref().and_then(|p| p["reason"].as_str()) == Some("disconnected") {
+                let count = kernel::boolean(&before, &tool.body, BoolOp::Cut).ok().flatten().map(|r| r.material_region_count());
+                let message = format!(
+                    "The enclosure falls into {} pieces around the bodies; give a margin above 0.",
+                    count.map_or_else(|| "several".to_string(), |n| n.to_string())
+                );
+                return refused("CAD_ENCLOSURE", "pieces", message, json!({"count": count, "bodies": named}));
+            }
+            // Section 6.1: a subtract that leaves no region (a box with margin 0 around a box) is `empty`.
+            if e.params.as_ref().and_then(|p| p["reason"].as_str()) == Some("empty") {
+                let message = "Nothing is left of the enclosure around the bodies; give a margin above 0.";
+                return refused("CAD_ENCLOSURE", "empty", message, json!({"bodies": named}));
+            }
+            let message = e.message.clone();
+            refused("CAD_ENCLOSURE", "kernel", message.clone(), json!({"message": message, "bodies": [b]}))
+        })?;
     }
     Ok(made)
 }
@@ -348,4 +371,74 @@ fn hollow(id: &str, from: &str, source: &Solid, void: Option<u64>) -> Result<Sol
         return Ok(Solid { body: lump, sources });
     }
     Err(kernel_refused(format!("No piece of the cut around {from} lies on its void {k}.")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cut_all_out, cut_in_turn};
+    use crate::faces::Solid;
+    use kernel::Body;
+    use kernel::api::record::Vec3;
+    use solidcraft_kernel as kernel;
+    use std::cell::Cell;
+
+    fn block(low: [f64; 3], high: [f64; 3]) -> Solid {
+        let at = |p: [f64; 3]| Vec3::new(p[0], p[1], p[2]);
+        let body = kernel::box_solid(at(low), at(high)).expect("a box");
+        let sources = (0..body.face_count()).map(|f| vec![format!("f{f}")]).collect();
+        Solid { body, sources }
+    }
+
+    /// A box of 1000 and three unit cubes in it.
+    fn model() -> (Solid, Vec<String>, Vec<Solid>) {
+        let cubes = (1..4).map(|k| block([2. * k as f64, 1., 1.], [2. * k as f64 + 1., 2., 2.])).collect();
+        (block([0.; 3], [10.; 3]), (1..4).map(|k| format!("body{k}")).collect(), cubes)
+    }
+
+    /// Finds fault with a body of less volume than `least`, and counts how often it is asked.
+    fn faults(least: f64, asked: &Cell<usize>) -> impl Fn(&Body) -> Vec<String> + '_ {
+        move |b| {
+            asked.set(asked.get() + 1);
+            if b.volume_at(1e-9).expect("a volume") < least { vec!["too small".into()] } else { Vec::new() }
+        }
+    }
+
+    #[test]
+    fn a_region_round_several_bodies_is_checked_once() {
+        let (whole, named, cubes) = model();
+        let asked = Cell::new(0);
+        let made = cut_all_out(&whole, &named, &cubes, &faults(0., &asked)).unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!(asked.get(), 1);
+        assert!((made.body.volume_at(1e-9).expect("a volume") - 997.).abs() < 1e-9);
+        let each = cut_in_turn(&whole, &named, &cubes, &faults(0., &asked)).unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!(asked.get(), 4);
+        assert_eq!(made.sources, each.sources);
+    }
+
+    #[test]
+    fn a_refused_region_names_the_body_whose_cut_went_wrong() {
+        let (whole, named, cubes) = model();
+        // the result goes bad with the second cut, and with the last cut only
+        for (least, body) in [(998.5, "body2"), (997.5, "body3")] {
+            let asked = Cell::new(0);
+            let Err(e) = cut_all_out(&whole, &named, &cubes, &faults(least, &asked)) else { panic!("not refused at {body}") };
+            assert_eq!(e.code, "CAD_ENCLOSURE");
+            let params = e.params.expect("params");
+            assert_eq!((params["reason"].as_str(), &params["bodies"]), (Some("kernel"), &serde_json::json!([body])));
+        }
+    }
+
+    #[test]
+    fn a_cut_that_fails_is_refused_as_when_every_result_was_checked() {
+        // the second body leaves nothing of the region
+        let (whole, named, mut cubes) = model();
+        cubes[1] = block([-1.; 3], [11.; 3]);
+        let words = |r: Result<Solid, crate::document::Error>| match r {
+            Err(e) => (e.code, e.message, e.params),
+            Ok(_) => panic!("not refused"),
+        };
+        let now = words(cut_all_out(&whole, &named, &cubes, &Body::validity));
+        assert_eq!(now.2.as_ref().map(|p| p["reason"].clone()), Some("empty".into()));
+        assert_eq!(now, words(cut_in_turn(&whole, &named, &cubes, &Body::validity)));
+    }
 }
