@@ -993,7 +993,7 @@ class _SolidResult:
                             self, "unbounded_arrays", ()):
                         raise ValueError(f"mechanics raw array {key} must be finite")
                 owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
-            for name, data in getattr(self, "extra_files", dict)().items():
+            for name, data in getattr(self, "point_files", dict)().items():
                 owned.write(name, lambda f, data=data: f.write(data))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
@@ -2860,8 +2860,13 @@ class Harmonic3DRunResult:
         """m, per frequency: the largest |u| over the nodes, |u| = sqrt(sum_i |u_i|^2)."""
         return np.sqrt((np.abs(np.asarray(self.response.displacement)) ** 2).sum(axis=2)).max(axis=1)
 
-    def extra_files(self) -> dict:
-        """``response_points.csv`` when the document names response points."""
+    @property
+    def extra_files(self) -> tuple:
+        """The names of the files beside the standard ones, as ``simcase run`` lists them."""
+        return tuple(self.point_files())
+
+    def point_files(self) -> dict:
+        """``{file name: bytes}``: ``response_points.csv`` when the document names response points."""
         if not self.points:
             return {}
         r = self.response
@@ -3276,8 +3281,13 @@ class Transient3DRunResult:
         """m, per study time: the largest |u| over the nodes."""
         return np.linalg.norm(np.asarray(self.history.displacement, dtype=float), axis=2).max(axis=1)
 
-    def extra_files(self) -> dict:
-        """``response_points.csv`` when the document names response points."""
+    @property
+    def extra_files(self) -> tuple:
+        """The names of the files beside the standard ones, as ``simcase run`` lists them."""
+        return tuple(self.point_files())
+
+    def point_files(self) -> dict:
+        """``{file name: bytes}``: ``response_points.csv`` when the document names response points."""
         if not self.points:
             return {}
         h = self.history

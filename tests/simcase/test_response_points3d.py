@@ -168,3 +168,44 @@ def test_p5_refusals(kind):
         with pytest.raises(DocumentError) as err:
             solved(data)
         assert (err.value.code, err.value.path) == (code, path) and words in str(err.value)
+
+
+# -- P5: through the command line (review P1: `simcase run` read extra_files as a list of names) ----------------------
+
+def _cli(data, tmp_path, *flags):
+    import json
+    from simcase import cli
+    model = tmp_path / "model.json"
+    model.write_text(json.dumps(data), encoding="utf-8")
+    out = tmp_path / "out"
+    return cli.main(["run", str(model), "-o", str(out), "-q", *flags]), out
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("points", [None, END], ids=["without", "with"])
+def test_p5_simcase_run_exits_0_and_names_the_files(kind, points, tmp_path, capsys):
+    code, out = _cli(rod(kind, points=points), tmp_path)
+    closing = [line for line in capsys.readouterr().out.splitlines() if line.startswith("results written to")]
+    assert code == 0 and len(closing) == 1, closing
+    assert ("response_points.csv" in closing[0]) == (points is not None), closing
+    assert (out / "response_points.csv").exists() == (points is not None)
+
+
+def test_p5_a_run_warning_under_strict_exits_3_with_the_results_written(tmp_path, capsys):
+    # three study times over 40 us: far fewer than 10 steps per period of the rod's motion (W-FEW-TIME-STEPS, a warning
+    # the run raises), so --strict gives 3 after the results are written
+    data = rod(m3.TRANSIENT, points=END)
+    data["study"]["time"]["values"] = [0.0, 20.0, 40.0]
+    code, out = _cli(data, tmp_path, "--strict")
+    assert code == 3 and "W-FEW-TIME-STEPS" in capsys.readouterr().err
+    assert (out / "summary.json").exists() and (out / "response_points.csv").exists()
+
+
+def test_p5_random_vibration_through_the_command_line_exits_0(tmp_path, capsys):
+    import json
+    from pathlib import Path
+    data = json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" / "random_vibration_cantilever.json")
+                      .read_text(encoding="utf-8"))
+    del data["physics"]["shaker"]["element_order"]               # the linear mesh, as its own tests run it
+    code, _out = _cli(data, tmp_path)
+    assert code == 0 and "results written to" in capsys.readouterr().out
