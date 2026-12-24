@@ -3,7 +3,8 @@
   "seconds": {
    "tests/galerkin/test_cyclic_nodal_diameters3d.py": 12.0,
    "tests/simcase/test_cyclic_sector.py": 70.0,
-   "tests/simcase/test_mechanics_cyclic3d.py": 165.0
+   "tests/simcase/test_mechanics_cyclic3d.py": 165.0,
+   "tests/simcase/test_mechanics_cyclic_static3d.py": 9.0
   }
  },
  "slow_tests": {

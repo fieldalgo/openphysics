@@ -1,4 +1,4 @@
-# A wheel from one sector (`mechanics.cyclic_modes3d`)
+# A wheel from one sector (`mechanics.cyclic_modes3d`, `mechanics.cyclic_elasticity3d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_cyclic3d.md)
 
@@ -6,9 +6,10 @@
 
 `mechanics.cyclic_modes3d` finds the natural frequencies of a body made of N equal sectors around an axis, such as a bladed
 disc, from the mesh of one sector: at rest or at a list of speeds, under loads and a temperature rise that repeat in every
-sector. The symmetry costs no accuracy: the result is that of the whole wheel meshed with N copies of the sector.
-[`galerkin.cyclic_symmetry3d`](../galerkin/cyclic_symmetry3d.md) holds the method and its limits. Studio does not open this
-type.
+sector. [`mechanics.cyclic_elasticity3d`](#static-loads) finds the static displacement and stress of such a body, also under loads that differ between the
+sectors. The symmetry costs no accuracy: the result is that of the whole wheel meshed with N copies of the sector.
+[`galerkin.cyclic_symmetry3d`](../galerkin/cyclic_symmetry3d.md) holds the method and its limits. Studio does not open these
+types.
 
 The example [`cyclic_fan_modes.json`](../../../examples/simcase/cyclic_fan_modes.json) is one ninth of a fan, a hub with a
 blade on it that starts 4 mm above the lower face:
@@ -197,6 +198,43 @@ sector and
 
 `build_cyclic_sector(document)` gives the mesh, and `solve_cyclic_modes3d(document, mesh)` solves on it with the same bits as `run`.
 
+## Static loads
+
+`mechanics.cyclic_elasticity3d` takes the same geometry, `sector_count`, `rotation_axis`, `position`, `traction`, `gauge_pressure`,
+`body_force_density`, `element_order` and `mesh`. `angular_velocity` is one speed and adds the centrifugal force; only then is `mass_density` needed.
+`supports` is required and must hold the wheel, also against turning about its axis: rollers alone do not. There is no thermal strain.
+Two more keys load the sectors differently:
+
+| Key | Meaning |
+|---|---|
+| `physics.<name>.wheel_traction.<face>` | `{"all": [x, y, z]}`, the same vector on that face of every sector, or `{"0": [x, y, z], "4": …}` by the number of the sector; the others carry nothing |
+| `physics.<name>.wheel_body_force_density` | the same for a force density. The weight across the axis is `{"all": ["0 N/m^3", "-77 kN/m^3", "0 N/m^3"]}` for steel |
+
+These vectors are in the fixed axes of the document, while `traction` and `body_force_density` turn from sector to sector. Sector 0 is the one that is drawn, and
+the numbers run in the sense of `rotation_axis`. **With `angular_velocity` the wheel loads turn with the wheel.** A force that is fixed in space, such as
+the weight, makes a spinning wheel vibrate, which this static result does not cover; the summary says so.
+
+[`cyclic_fan_blade_force.json`](../../../examples/simcase/cyclic_fan_blade_force.json) is the fan at 6000 rpm with a pressure of 200 kPa on one blade:
+
+```json
+"physics": {"fan": {
+  "type": "mechanics.cyclic_elasticity3d",
+  "sector_count": 9,
+  "rotation_axis": [0, 0, 1],
+  "position": ["0 mm", "0 mm", "0 mm"],
+  "supports": {"bore": "fixed"},
+  "angular_velocity": "6000 rpm",
+  "wheel_traction": {"face": {"0": ["-68 kPa", "188 kPa", "0 kPa"]}},
+  "element_order": 2}}
+```
+
+The largest displacement, 0.051 mm, and the largest von Mises stress, 29.9 MPa, are in sector 0. The stress of ten-node tetrahedra is the mean over the element.
+
+The result format is `mechanics.cyclic_elasticity3d-result-v1`. The arrays have the sector as first axis and are in the axes of the document: `displacement`,
+`applied_force`, `reaction_force` (sectors, nodes, 3), `stress` (sectors, tetrahedra, 3, 3) and `von_mises_stress` (sectors, tetrahedra). At a node on the cut both
+sectors report the force of the whole wheel, so do not add sectors up; the summary has the sums for the wheel and their moment about the axis. The run refuses more than 50 million
+values in these arrays. `simcase.solve_cyclic_elasticity3d(document, mesh)` solves on a mesh of `build_cyclic_sector`.
+
 ## Accuracy and cost
 
 Frequencies fall towards the exact ones as the mesh is refined. The cells matter most along the radius: with ten-node tetrahedra, clamped
@@ -236,6 +274,15 @@ Python 3.12.
 | `W-CORIOLIS-LEFT-OUT` on 40 random wheels against `solve_rotating_modes_3d` on the whole wheel: silent though a frequency changes by more than 2 % / warned though none changes by 0.3 % | 0 / at most 2 | 0 / 1 |
 | `W-NEAR-BUCKLING` on 20 heated discs against a buckling solve of the whole wheel | silent below 0.8 and warned above 0.95 of the critical temperature | silent up to 0.88, warned from 0.92 |
 | Held out, run once: 11 sectors with hub, web, rim and titanium blades of three heights, hot: lowest 12 against the whole wheel | 1e-8 | 3.1e-11 |
+
+Static loads (`tests/simcase/test_mechanics_cyclic_static3d.py`):
+
+| Check | Threshold | Measured |
+|---|---|---|
+| The example and two more documents against the direct engine calls | identical arrays | identical |
+| Ring held at its bore under its own spin, plane strain, closed form: displacement of the rim | 1e-2, falling with the mesh | 1.3e-5, falling |
+| Weight across the axis: the reaction | 1e-9 of the weight | below it |
+| A force on one blade of five against the whole wheel solved by `solve_elasticity_3d`, both element orders | 1e-8 | 5.3e-13 |
 
 - A document that is turned or moved is meshed anew and then differs by its mesh error, up to a few per cent on coarse meshes.
 - The registered text said that `coriolis_shift` changes places when `rotation_axis` is reversed. The two values are named by the rotation, so they stay;
