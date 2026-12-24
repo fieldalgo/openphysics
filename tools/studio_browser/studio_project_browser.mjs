@@ -833,12 +833,28 @@ try {
     stage('R20 first screen', await assertFirstScreen(page, size, 'R20 pair', [1440, 900, false]));
     await noOverflow('R20 offers');
     await page.eval("document.getElementById('file-status').textContent=''");
-    // the server's model check answers after 2 s, as on a slower machine: longer than the first
+    // the server's model check answers after 5 s, as on a slow machine: longer than the first
     // restored model's automatic recovery save (0.7 s), which then writes during the second restore
     await page.call('Fetch.enable', {patterns: [{urlPattern: '*/api/multiphysics/validate*'}]});
-    page.onEvent = message => { if (message.method === 'Fetch.requestPaused') setTimeout(() => page.call('Fetch.continueRequest', {requestId: message.params.requestId}).catch(() => {}), 2000); };
+    page.onEvent = message => { if (message.method === 'Fetch.requestPaused') setTimeout(() => page.call('Fetch.continueRequest', {requestId: message.params.requestId}).catch(() => {}), 5000); };
+    const confirmLoad = () => page.eval("(()=>{const d=document.getElementById('load-confirm');if(d?.open){document.getElementById('confirm-load').click();return true;}return false;})()");
     await page.click('#resume-newest');
-    for (let i = 0; i < 2; i++) { await sleep(800); if (await page.eval("!!document.getElementById('load-confirm')?.open")) await page.eval("document.getElementById('confirm-load').click()"); }
+    await sleep(800); await confirmLoad();
+    // (12-24) File › Save while the server checks the second model: before, it wrote r20-both.json with the
+    // optical model alone and said nothing of the other. Now a save waits for both and says so; a file
+    // written holds both models, never the first alone
+    await sleep(1700);
+    const midBefore = await listDownloads();
+    await page.press('button', 'File'); await page.press('menuitem', 'Save'); await sleep(400);
+    if (await page.eval("!!document.getElementById('download-again')?.open")) await page.press('button', 'Download again');
+    await sleep(1500);
+    const midAfter = await listDownloads(), midNames = Object.keys(midAfter).filter(n => !(n in midBefore) || midAfter[n] !== midBefore[n]);
+    const midStatus = await status();
+    const midFiles = await Promise.all(midNames.map(async n => JSON.parse(await readFile(join(downloads, n), 'utf8'))));
+    stage('R20 save during the pair restore', {status: midStatus, files: midFiles.map(d => d.models?.map(m => m.title))});
+    for (const d of midFiles) assert.deepEqual(d.models.map(m => m.kind).sort(), ['multiphysics', 'workspace'], `R20: a save during the pair restore wrote ${JSON.stringify(d.models.map(m => m.title))}`);
+    if (!midFiles.length) assert.match(midStatus, /^Project not saved: both models are still being restored from this browser; save once they are both back\. Nothing was written\.$/, 'R20: the save during the pair restore neither wrote nor said why');
+    for (let i = 0; i < 40 && !(await page.eval("/^Restored Optical waveguide/.test(document.getElementById('file-status').textContent)")); i++) { await confirmLoad(); await sleep(500); }
     await page.until("/^Restored Optical waveguide \\(2 runs\\) and Heated silicon waveguide \\(1 run\\) from this browser/.test(document.getElementById('file-status').textContent)", 'R20 both restored', 60000);
     const restored = {message: await status(), title: await title(), page: await shownPage(), optical: await page.eval("document.querySelectorAll('.run-item').length")};
     await page.call('Fetch.disable'); page.onEvent = null;

@@ -2241,7 +2241,11 @@ step *Build sdists and validate installed wheels*).
    name different projects, the newer record's name); when both
    records still matched the same project file the header reads *… · saved …*. If the second restore
    fails, the first stays, Messages names the model not restored (*Heated silicon waveguide was not
-   restored: …*) and that model's record stays offered. While the tab holds runs of one of the models the
+   restored: …*) and that model's record stays offered. Between the two restores (the second model's
+   record read and checked by the server, then its question answered) a project save waits: *Project not saved:
+   both models are still being restored from this browser; save once they are both back. Nothing was written.*
+   Before, a save then wrote the project, under its remembered file name, with the first model alone and no
+   word of the other. While the tab holds runs of one of the models the
    offer restores its own model only, as before, and its line names the other *already in this tab*.
    Since round 21 the box does not list the other model's own record again while the newest offer
    restores the pair (now neither as a second button nor as an earlier copy), and an older entry
