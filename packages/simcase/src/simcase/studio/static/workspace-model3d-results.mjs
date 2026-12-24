@@ -7,7 +7,7 @@
 // hidden regions and face picking; a pick also keeps the point hit, for a probe.
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
-import {SHADE,decode,pick,rayAt,viewCamera} from '/model3d-assets/model3d-model.mjs';
+import {SHADE,decode,pick,rayAt,viewCamera,radiusOf} from '/model3d-assets/model3d-model.mjs';
 import {temperatureColor,cutColor,srgbToLinear,UNITS} from './workspace-model3d.mjs';
 
 /** 3D flow: the cut's arrows as line segments (a shaft and two head strokes each, in the plane x_axis = const):
@@ -49,7 +49,11 @@ export class TemperatureView3D extends View3D{
   this.rest=surface.rest_positions?decode(surface.rest_positions,Float32Array):null;   // S1: a deformed surface's undeformed positions
   // the camera's radius: the half extents of the triangles about origin_m (the run's answer has no display box)
   const half=[0,0,0];for(let i=0;i<this.positions.length;i++){const a=i%3;half[a]=Math.max(half[a],Math.abs(this.positions[i]));}
-  this.view={...surface,metres_per_unit:surface.metres_per_unit??UNITS[surface.unit],half_extent_m:surface.half_extent_m??half};
+  // a deformed surface (S1, with rest positions) can reach past the undeformed box its answer gives: the camera takes the
+  // larger of the two on each axis, so that the deformed shape stays in view (batch 13: a structure's deformed shape ran
+  // off the bottom of the view)
+  const given=surface.half_extent_m,extent=Array.isArray(given)?(this.rest?given.map((g,a)=>Math.max(g,half[a])):given):half;
+  this.view={...surface,metres_per_unit:surface.metres_per_unit??UNITS[surface.unit],half_extent_m:extent};
   this.indices=decode(surface.indices,Uint32Array);
   this.owner=decode(surface.triangle_faces,Uint32Array);
   this.temperature=decode(surface.temperature,Float32Array);
@@ -59,6 +63,8 @@ export class TemperatureView3D extends View3D{
   this.hidden=new Set([...this.hidden].filter(n=>n in this.regionsByName));
   if(this.selected!==null&&!surface.faces[this.selected])this.selected=null;
   if(!keep||!this.cam)this.cam=viewCamera(this.view,'iso');
+  // a kept camera (the deformation scale changed) keeps its direction, target and zoom, and widens to a larger shape
+  else{const r=radiusOf(this.view);if(r>this.cam.r)this.cam={...this.cam,r};}
   this.rebuild();
  }
 

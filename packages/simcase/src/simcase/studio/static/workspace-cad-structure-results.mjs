@@ -321,6 +321,21 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
  * deflection. Both name the bodies and advise second-order elements or a finer mesh. No key gives no words: its
  * absence is no proof of accuracy (the guide says so).
  */
+/**
+ * Batch 13 (the five-part walk, finding 8): a map's canvas, below its header, legend and notes, fits the room left in
+ * the pane that scrolls it (or the window), so that the whole shape shows without scrolling; `least` px at the least,
+ * and the stylesheet's own limit where there is more room. Returns the height set, or null.
+ */
+export function fitMapCanvas(canvas,{least=260,gap=8}={}){
+ if(!canvas?.isConnected||typeof getComputedStyle!=='function')return null;
+ let pane=canvas.parentElement;
+ while(pane&&pane!==document.body&&!/(auto|scroll)/.test(getComputedStyle(pane).overflowY))pane=pane.parentElement;
+ const bottom=Math.min(window.innerHeight,pane&&pane!==document.body?pane.getBoundingClientRect().bottom:window.innerHeight);
+ const room=Math.floor(bottom-canvas.getBoundingClientRect().top-gap);
+ canvas.style.maxHeight=room>=least?`${room}px`:`${least}px`;
+ return room>=least?room:least;
+}
+
 /** Version 16 section 22.4: the advice that ends the note of a largest stress in a nearly flat element; the one place it
  * is set. Half the size can keep the same flat element where the curve tolerance sets the triangles there, so the
  * tolerance follows. */
@@ -530,6 +545,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    if(values&&peakNote)cadText(values,{en:`${valuesNote.en} ${peakNote.en}`,ko:`${valuesNote.ko} ${peakNote.ko}`});
    host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word,loText,hiText}),
     legend,...values?[values]:[],...choice?[choice]:[],view);
+   fitMapCanvas(canvas);
    viewer.load(surface);
   };
   choose.onchange=()=>{
