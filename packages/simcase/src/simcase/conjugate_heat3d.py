@@ -398,7 +398,7 @@ def _solve(doc, prep, verbose):
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
     if verbose:
-        print("\n".join([*printed, *flow3d.pressure_lines(doc)]))
+        print("\n".join(printed))
     return result
 
 

@@ -139,4 +139,5 @@ def test_the_command_line_prints_it_once_and_strict_ends_with_3(name, size, monk
         assert code == 0
     else:
         assert code == 3 and "W-PRESSURE-UNCERTAIN" in printed.err
-    assert printed.out.count("warning W-PRESSURE-UNCERTAIN") == 1
+    # the 2D kinds also have it in the summary they print after the solve, as every diagnostic of the document
+    assert printed.out.partition("warnings raised by the run:")[2].count("warning W-PRESSURE-UNCERTAIN") == 1
