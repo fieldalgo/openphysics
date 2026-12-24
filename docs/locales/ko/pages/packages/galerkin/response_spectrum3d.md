@@ -20,7 +20,7 @@ spectrum = DesignSpectrum(modal_damping_ratio=0.05,             # the damping of
 result = solve_response_spectrum_3d(
     mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7800.0, prescribed_displacement=fixed,
     excitation_direction=[0.0, 1.0, 0.0], spectrum=spectrum, mode_count=8, combination="cqc",
-    zero_period_acceleration=3.0)
+    zero_period_acceleration=3.0, rigid_response="lindley_yow")
 print(result.cumulative_effective_mass_ratio[-1])               # mass captured by the 8 modes
 print(np.abs(result.displacement).max(), result.base_shear)     # m, N
 ```
@@ -83,6 +83,20 @@ CQC에서는 모드 최댓값의 부호가 중요하다. 변위, 응력(텐서 �
 u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀를 구한다. 그 응력, 반력, 밑면 전단(K u_r의 합력)을 알려 주고, 강체
 응답으로 보아 모드 조합에 하나하나 SRSS로 더한다.
 
+**강체 응답.** 스펙트럼의 정점보다 높은 모드는 일부가 바닥과 함께 움직인다. 모든 모드의 그 부분과 누락 질량은 같은 때에 오는데,
+SRSS와 CQC는 서로 무관하다고 본다. `rigid_response="lindley_yow"`는 그 부분을 따로 더한다. NRC Regulatory Guide 1.92 개정 3판
+(2012)의 C.1.3.2와 C.1.5이고, 바탕은 G.S. Lindley와 J.R. Yow(1980)다.
+
+- 모드 최댓값에서 바닥과 함께 움직이는 몫은 αᵢ = a₀ / Sa(fᵢ)이고 1을 넘지 않는다. 스펙트럼의 가장 낮은 정점보다 아래에서는
+  0이다. 정점은 가장 큰 Sa의 95 %에 처음 이르는 꺾임점에서 시작한다;
+- 강체 부분 αᵢRᵢ와 누락 질량 응답을 부호대로 더한다;
+- 주기 부분 √(1 − αᵢ²) Rᵢ는 `combination`으로 조합한다;
+- 두 합을 SRSS로 합친다.
+
+0보다 큰 `zero_period_acceleration`이 있어야 하고, 없으면 거부한다. a₀를 스펙트럼에서 어림하지 않는다. 기본값 None은 위와 같이
+조합한다. `rigid_response_coefficient(frequency=..., spectrum=..., zero_period_acceleration=...)`가 α를 주고,
+`combine_modal_responses`는 어디서 온 모드 결과에든 α와 `missing_mass_response`를 받는다.
+
 **이 선택들의 점검.** `combination_checks(result, spectrum=spectrum)`는 방향마다 가장 큰 변위와 밑면 전단, 그리고 가장
 큰 응력이 달라지는 비율을 준다. 결과는 바꾸지 않는다.
 
@@ -90,8 +104,9 @@ u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀를 구한다. 그 응력, �
   없으면 None. `frequency=next_natural_frequency(mesh, …)`를 주면(고유값 풀이 한 번 더) 다음 모드부터 위로 가장 높은 Sa로 본다.
   그 값이 a₀의 5 % 안이면 빠진 모드가 바닥과 함께 움직이므로 0이다.
 - `close_modes_change`: 같은 모드를 SRSS 대신 CQC로 조합할 때. CQC 결과이면 None.
-- `rigid_range_change`: 그 진동수부터 위로 Sa가 a₀의 5 % 안에 머무는 모드와 빠진 질량을 부호대로 더하고, 나머지 모드와는
-  SRSS로 더할 때. 그 구간의 몫이 둘보다 적으면 None. 그런 모드의 수는 `rigid_modes`이다.
+- `rigid_range_change`: `rigid_response="lindley_yow"`로 바꿀 때. 이미 그 결과이면 None. 양의 a₀가 없으면, 스펙트럼의 끝이 평평할
+  때만, 그 진동수부터 위로 Sa가 마지막 꺾임점의 5 % 안에 머무는 모드를 부호대로 더한다. 그런 모드가 둘보다 적으면 None.
+  `rigid_modes`는 그 진동수부터 위로 Sa가 a₀(또는 그 꺾임점)의 5 % 안에 머무는 모드의 수다.
 
 가장 큰 방향의 20 %에 못 미치는 방향은 견주지 않는다.
 
@@ -106,6 +121,7 @@ u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀를 구한다. 그 응력, �
 - 모드 최댓값 `modal_displacement` (n, N, 3), `modal_stress` (n, T, 3, 3), `modal_reaction_force`
   (n, N, 3), `modal_base_shear` (n, 3);
 - `zero_period_acceleration`과 `residual_*` 필드(보정이 없으면 None);
+- `rigid_response`와 `rigid_response_coefficient` (n,), 모드마다의 α(고르지 않으면 None);
 - 조합한 `displacement`, `stress`, `reaction_force`, `base_shear`.
 
 ## 검증
@@ -156,6 +172,27 @@ Euler–Bernoulli 모드와 비교한다. 그 유효 질량 비율은 0.6131, 0.
   고유 벡터 오차(고유쌍 잔차 최대 1.2e-10)가 이 상쇄로 커진다. 상쇄 전 크기 ‖K φᵢ‖ ‖K⁻¹ M r a₀‖에 대면
   직교성은 최대 1.1e-13이고, 사후에 더한 시험이 이를 1e-12로 묶는다.
 
+**강체 응답** (`tests/galerkin/test_rigid_response.py`; 문턱은 코드보다 먼저 정했다).
+
+- 빠진 것이 없는 모드 하나는 그 모드 그대로다(1e-12).
+- 모두 강체인 모드는 ρ a₀를 받는 `solve_elasticity_3d`의 정적 답과 같다(1e-9). 모드 1, 4, 12개에서 그렇다.
+- 모든 모드가 정점보다 위이면 강체 부분과 누락 질량의 합은 스펙트럼과 상관없이 그 정적 답이다(1e-9).
+- NUREG/CR-6645(1999)의 배관 기준 문제 BM3을 시험용으로 따로 쓴 골조 모델의 모드로 푼다. 진동수 14개가 0.55 % 안, 공개된 지지 반력
+  30개가 4.7 % 안, 중앙값 0.6 %다(문턱 5 %와 1 %, 식을 시험해 본 뒤 정함). 강체 부분이 없으면 차이의 중앙값이 25 %다.
+
+시간 이력과 견준 측정(2026-12-24): 사면체 막대와 판, 스펙트럼마다 지반 운동 12개, 가장 큰 밑면 전단과 응력의 평균. 스펙트럼은 그
+운동들의 평균 스펙트럼이다. `W-MODES-INCOMPLETE`가 알리는 실행은 뺐다.
+
+| 스펙트럼 | 가장 낮은 모드 | 실행 | 10 % 넘게 작음, 기본값 | `lindley_yow` | 10 % 넘게 큼 |
+|---|---|---|---|---|---|
+| 평평한 설계 모양 둘(NRC RG 1.60, 2–10 Hz가 평평한 것) | 정점 진동수의 0.35배부터 | 478 | 332 | 4 | 0 |
+| | 그보다 낮음 | 86 | 70 | 12 | 0 |
+| 정점이 1.7, 4.7, 10 Hz인 지반 셋 | 0.35배부터 | 112 | 31 | 7 | 0 |
+| | 그보다 낮음 | 320 | 174 | 87 | 0 |
+
+이 선택으로 밑면 전단이나 응력이 시간 이력에서 3 %보다 더 멀어진 적은 없다. 정점보다 훨씬 낮은 모드가 여럿인 경우는 다루지 못한다.
+그때는 이 선택이 없을 때와 마찬가지로 27 %까지 작다.
+
 **응력.** 모드 응력은 그 모드 변위를 모든 절점에 지정해 `solve_elasticity_3d`가 돌려주는 응력과 같다.
 
 **오류 주입.** 아래 일부러 넣은 실수 12가지가 저마다 시험을 2~8개 실패시킨다.
@@ -177,8 +214,9 @@ Euler–Bernoulli 모드와 비교한다. 그 유효 질량 비율은 0.6131, 0.
 
 - 한 번에 가진 방향 하나. 방향 조합(SRSS, 100-30-30)은 따로 한다.
 - 모든 모드에 감쇠비 하나, 스펙트럼의 감쇠비만 쓴다. 스펙트럼의 감쇠 보정이 없다.
-- SRSS와 CQC뿐이다. 강체·주기 분할(Gupta, Lindley–Yow), 절댓값 합, 묶음, 이중합 규칙이 없다. 누락 질량
-  항은 언제나 SRSS로 조합한다.
+- SRSS와 CQC, 그리고 거기에 더하는 Lindley–Yow 강체 응답뿐이다. Gupta 계수, 절댓값 합, 묶음, 이중합 규칙이 없다.
+- 강체 응답은 정점을 하나로 본다. 가장 큰 Sa의 95 %에 처음 이르는 꺾임점보다 낮은 모드에는 강체 몫이 없다. 그 진동수의 3분의 1쯤보다
+  낮은 모드가 여럿이면 조합한 최댓값이 여전히 작을 수 있다(검증 절의 측정).
 - 건축 기준 스펙트럼 모양이 없으니 꺾임점을 준다.
 - 선형 사면체는 굽힘에 너무 뻣뻣하다. 모서리가 곧은 `QuadraticMesh3D`를 쓰면 되고, 이때 응력은 요소마다의 부피 평균이다. 지지부 근처 응력은 느리게 수렴한다.
 - 조합한 von Mises·주응력이 없다.

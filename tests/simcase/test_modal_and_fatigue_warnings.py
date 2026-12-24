@@ -89,25 +89,54 @@ def test_rigid_modes_combined_as_unrelated_are_told():
     data = quake(30, [0, 0, 1], 8, "cqc", 200, 15)
     data["physics"]["p"]["design_spectrum"]["frequency"]["values"] = [1, 10, 33, 1e7]
     result, (found,) = told(data)
-    assert found.code == "W-RIGID-MODES" and "static answer" in found.message
-    assert result.base_shear[2] < 0.95 * 2 * result.response.all_mode_effective_mass
+    assert found.code == "W-RIGID-MODES" and 'rigid_response: "lindley_yow"' in found.message
+    static = 2 * result.response.all_mode_effective_mass
+    assert result.base_shear[2] < 0.95 * static
+    data["physics"]["p"]["rigid_response"] = "lindley_yow"
+    result, none = told(data)
+    assert not none and result.base_shear[2] == pytest.approx(static, rel=0.05)      # the mass at the clamp is coarse
 
 
-def test_the_two_warnings_ask_for_the_same_number_of_modes():
-    """The spectrum comes down between the second and the third mode of a 500 mm bar. Eight modes: ask two. One: ask more.
-    Two: nothing to say."""
+def test_a_flat_end_without_a_zero_period_acceleration_asks_for_both_keys():
+    data = quake(30, [0, 0, 1], 8, "cqc", 200, 15)
+    entry = data["physics"]["p"]
+    entry["design_spectrum"]["frequency"]["values"] = [1, 10, 33, 1e7]
+    del entry["zero_period_acceleration"]
+    _result, found = told(data)
+    rigid, = [d for d in found if d.code == "W-RIGID-MODES"]
+    assert "Give zero_period_acceleration and rigid_response" in rigid.message
+
+
+def test_a_mode_partly_moving_with_the_base_is_told():
+    """The spectrum comes down between the second and the third mode of a 500 mm bar, from only 1.3 times a0: the modes on
+    the plateau move with the base for a0/Sa of their peaks. With the key set the only thing left to say is a missing mode."""
     data = quake(30, [0, 0, 1], 8, "cqc")
     entry = data["physics"]["p"]
     entry["design_spectrum"]["frequency"]["values"] = [1, 200, 300, 1e7]
     entry["design_spectrum"]["spectral_acceleration"]["values"] = [2.6, 2.6, 2, 2]
     result, (found,) = told(data)
-    below = int((result.response.natural_frequency < 300).sum())
-    assert below == 2 and found.code == "W-RIGID-MODES" and "Ask only the 2 below" in found.message
+    assert int((result.response.natural_frequency < 300).sum()) == 2 and found.code == "W-RIGID-MODES"
+    entry["mode_count"] = 2
+    _result, (found,) = told(data)
+    assert found.code == "W-RIGID-MODES" and "below the peak" not in found.message
+    entry["rigid_response"] = "lindley_yow"
+    for count in (2, 8):
+        entry["mode_count"] = count
+        assert not told(data)[1]
     entry["mode_count"] = 1
     _result, (found,) = told(data)
     assert found.code == "W-MODES-INCOMPLETE" and "the next mode, at" in found.message
-    entry["mode_count"] = 2
-    assert not told(data)[1]
+
+
+def test_the_modes_below_the_peak_are_named():
+    """The first two modes of the 500 mm bar lie below the peak at 200 Hz."""
+    data = quake(30, [0, 0, 1], 8, "cqc")
+    spectrum = data["physics"]["p"]["design_spectrum"]
+    spectrum["frequency"]["values"], spectrum["spectral_acceleration"]["values"] = [1, 200, 400, 1e7], [0.005, 3, 2, 2]
+    result, found = told(data)
+    rigid, = [d for d in found if d.code == "W-RIGID-MODES"]
+    below = int((result.response.natural_frequency < 200).sum())
+    assert below == 2 and 'It leaves the 2 modes below the peak to "cqc"' in rigid.message
 
 
 COPPER = {"thermal_conductivity": "400 W/(m K)", "volumetric_heat_capacity": "3.4e6 J/(m^3 K)", "youngs_modulus": "120 GPa",

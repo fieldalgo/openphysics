@@ -32,6 +32,7 @@ the method and its limits. Geometry, mesh routes, boundary names, supports and m
     "mode_count": 8,
     "combination": "cqc",
     "zero_period_acceleration": "3 m/s^2",
+    "rigid_response": "lindley_yow",
     "element_order": 2}},
   "mesh": {"element_size": "20 mm"}
 }
@@ -70,6 +71,7 @@ order](#element-order)).
 | `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
 | `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
+| `physics.<name>.rigid_response` | optional, `"lindley_yow"`: adds the parts of the modes that move with the base, and the mass the modes leave out, with their signs ([rigid modes](#keys)). It needs `zero_period_acceleration` above 0. Absent: `combination` alone |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`, `{"W-CLOSE-MODES": "reason"}`, `{"W-RIGID-MODES": "reason"}`: acknowledges a warning below |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
@@ -101,13 +103,18 @@ all the missing mass at the highest value of the spectrum from there on. Ask mod
 bending modes of a square section, they are not. With `"srss"` the run forms CQC of the same modes too, and warns with
 `W-CLOSE-MODES` when it changes a largest displacement, stress or base shear by more than 5 %. The result stays SRSS. Use `"cqc"`.
 
-**Rigid modes.** Above the frequency where the spectrum comes down to the zero-period acceleration, a mode moves with the base,
-and all such modes peak together. SRSS and CQC take them as unrelated and come out too small. The run warns with `W-RIGID-MODES`
-when adding them, and the missing mass, with their signs changes a largest displacement, stress or base shear by more than 5 %. The
-result is unchanged. Ask the number of modes that the warning names, those below that range; then neither warning asks for
-more. A mode a little below that range also moves partly with the base, which no combination here covers: in two bodies checked against
-time histories the base shear stayed at 0.74 and 0.83 of the true one without a warning. The example of this page had every mode there until 2026-12-24, with a spectrum that came down at 0.03 s: its
-base shear was 76.9 N, against 116.7 N for the static answer under 3 m/s².
+**Rigid modes.** Above the peak of the spectrum a mode moves partly with the base, and the more so the closer the spectrum is to the
+zero-period acceleration. Those parts of all the modes and the missing mass come together, but SRSS and CQC take them as
+unrelated and mostly come out too small. The run warns with `W-RIGID-MODES` when adding them with their signs changes a largest
+displacement, stress or base shear by more than 5 %. The result is unchanged. Set `rigid_response: "lindley_yow"`: it adds them so
+(Lindley and Yow, as in NRC Regulatory Guide 1.92; [method](../galerkin/response_spectrum3d.md#method)), and the warning goes. Without
+a zero-period acceleration above 0 the key is refused, because the part of a mode that moves with the base is measured against it.
+
+The example of this page has a base shear of 176.5 N with the key and 153.1 N without. Against time histories 402 of 564 runs with
+two flat design spectra came out more than 10 % too small without the key, and 16 with it; none more than 10 % too large. What the
+key does not cover are several modes far below the peak, under about a third of its frequency: 87 of 320 such runs with three other
+spectra stayed more than 10 % too small, up to 27 %, 65 of them without a warning
+([measurements](../galerkin/response_spectrum3d.md#validation)).
 
 ## Element order
 
@@ -132,14 +139,15 @@ and the `missing_mass_` arrays (`residual_`):
   (n, N, 3), `modal_stress` (n, T, 3, 3), `modal_reaction_force` (n, N, 3), `modal_base_shear` (n, 3);
 - combined: `displacement` (N, 3), `stress` (T, 3, 3), `reaction_force` (N, 3), `base_shear` (3,);
 - with a zero-period acceleration, the missing-mass part `missing_mass_displacement`, `missing_mass_stress`,
-  `missing_mass_reaction_force`, `missing_mass_base_shear`.
+  `missing_mass_reaction_force`, `missing_mass_base_shear`;
+- with `rigid_response`, `rigid_response_coefficient` (n,), the share of each mode that moves with the base.
 
 `summary.json` has the envelope, field maps, route, regions, materials, mesh and supports of the 3D mechanics
 types, the spectrum and choices as read, and:
 
 | Summary key | Meaning |
 |---|---|
-| `modes` | per mode: frequency, participation factor, effective mass and its ratio, the cumulative ratio, Sa |
+| `modes` | per mode: frequency, participation factor, effective mass and its ratio, the cumulative ratio, Sa, and with `rigid_response` the share that moves with the base |
 | `total_mass`, `all_mode_effective_mass`, `missing_mass` | kg: the body, what every mode together would carry, and the part of it the modes leave out |
 | `peak_displacement_by_axis` | per axis: the largest combined displacement, its node and position |
 | `peak_stress_by_component` | on xx, yy, zz, yz, xz, xy: the largest combined stress in Pa, its tetrahedron and centroid |
@@ -193,17 +201,17 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). On the example, against the Euler–Bernoulli beam (40.90 Hz;
-  the stress of its first mode at the support for the same deflection is 2.61 MPa):
+  the stress of its first mode at the support for the same deflection is 2.60 MPa):
 
   | Elements | f₁ | Largest peak displacement | Largest peak stress component | Run time |
   |---|---|---|---|---|
-  | linear, 25 mm | 50.44 Hz | 82.8 µm | 1.92 MPa | 1 s |
-  | linear, 7.3 mm | 42.04 Hz | 138.5 µm | 3.47 MPa | 25 s |
-  | ten-node, 20 mm (the example) | 41.02 Hz | 148.5 µm | 2.54 MPa | 4 s |
+  | linear, 25 mm | 50.44 Hz | 82.4 µm | 1.99 MPa | 1 s |
+  | linear, 7.3 mm | 42.04 Hz | 138.1 µm | 3.58 MPa | 25 s |
+  | ten-node, 20 mm (the example) | 41.02 Hz | 148.1 µm | 2.62 MPa | 4 s |
 
   The largest stress is at the edge of the clamped face, where it is singular: with a Poisson's ratio above 0 it grows without
-  end as the elements shrink, about as size^-0.3 (2.01, 2.42, 2.54 and 2.60 MPa on 40, 25, 20 and 16.7 mm). Read a stress away
-  from the clamp: beyond 5 % of the length it moves by 0.2 % from 20 to 16.7 mm (2.18 and 2.19 MPa).
+  end as the elements shrink, about as size^-0.3 (2.06, 2.49, 2.62 and 2.67 MPa on 40, 25, 20 and 16.7 mm). Read a stress away
+  from the clamp: beyond 5 % of the length it moves by 0.3 % from 20 to 16.7 mm (2.22 and 2.23 MPa).
 - The size bound is 100,000 displacement unknowns (76,000 at `element_order: 2`), and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
 - Headless only: Studio does not open this type. No multiphysics coupling.
