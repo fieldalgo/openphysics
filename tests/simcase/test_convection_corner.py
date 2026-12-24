@@ -237,6 +237,38 @@ def test_the_power_beside_a_corner():
         assert math.tan(p * math.radians(a)) * math.tan(p * math.radians(b)) == pytest.approx(ratio, rel=1e-9)
 
 
+def bar_corners(stretch, conductivity, h_c, temperature=None):
+    """The corners of a 2 x 0.4 x 1 mm box, stretched along its axes, with x0 held at 400 K and z0 cooled."""
+    from galerkin.mesh3d import box_mesh
+    from galerkin.thermal3d import solve_steady_heat_3d
+    mesh = box_mesh(*(np.array([2e-3, 4e-4, 1e-3]) * stretch), 10, 2, 5)
+    fixed = {int(node): 400.0 for node in mesh.boundary["x0"]}
+    if temperature is None:
+        temperature = np.asarray(solve_steady_heat_3d(mesh, thermal_conductivity=conductivity, prescribed_temperature=fixed,
+                                                      convection={"z0": (h_c, 300.0)}).temperature)
+    if callable(conductivity):
+        conductivity = conductivity(mesh)
+    return convection_corner.corners(mesh, conductivity, fixed, {"z0": (h_c, 300.0)}, temperature), temperature
+
+
+def test_a_conductivity_that_depends_on_the_direction():
+    """In the coordinates x/sqrt(k_x), y/sqrt(k_y), z/sqrt(k_z) the heat equation is that of a number: the same corners."""
+    k = np.array([40.0, 7.0, 5.0])
+    stretch = k ** -0.5
+    (equal, rates), temperature = bar_corners(stretch, 1.0 / stretch.prod(), 2e5 / stretch[:2].prod())
+    turned = np.linalg.qr(np.random.default_rng(1).normal(size=(3, 3)))[0]
+    for given in (np.diag(k), k, lambda mesh: np.broadcast_to(np.diag(k), (len(mesh.tets), 3, 3))):
+        (found, same), _t = bar_corners(np.ones(3), given, 2e5, temperature)
+        assert same["z0"] == pytest.approx(rates["z0"], rel=1e-12) and len(found) == len(equal) > 0
+        for one, other in zip(found, equal):
+            assert one.power == pytest.approx(other.power, rel=1e-9)
+            assert one.excess() == pytest.approx(other.excess(), rel=1e-9)
+    (number, _rates), temperature = bar_corners(np.ones(3), 10.0, 2e5)
+    (matrix, _rates), _t = bar_corners(np.ones(3), 10.0 * turned @ turned.T, 2e5, temperature)
+    for one, other in zip(matrix, number):
+        assert (one.power, one.biot, one.excess()) == pytest.approx((other.power, other.biot, other.excess()), rel=1e-12)
+
+
 def pad(size, h_c, inner="10 W/(m K)"):
     """The floor of a plate held at 400 K for x < 1 mm and cooled beyond (180 degrees); ``inner`` conducts above the
     fixed part."""
