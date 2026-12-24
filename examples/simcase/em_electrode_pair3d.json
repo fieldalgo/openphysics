@@ -1,0 +1,85 @@
+{
+  "openphysics": "0.3",
+  "name": "Conductance and capacitance of two electrodes between grounded plates (3D)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cell": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -6,
+          "xmax": 6,
+          "ymin": -4,
+          "ymax": 4,
+          "zmin": -4,
+          "zmax": 4
+        },
+        "background": {
+          "material": "liquid"
+        },
+        "features": [
+          {
+            "name": "west_electrode",
+            "type": "sphere",
+            "cx": -2.5,
+            "cy": 0,
+            "cz": 0,
+            "r": 1,
+            "material": null
+          },
+          {
+            "name": "east_electrode",
+            "type": "sphere",
+            "cx": 2.5,
+            "cy": 0,
+            "cz": 0,
+            "r": 1,
+            "material": null
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "liquid": {
+      "relative_permittivity": 80,
+      "electrical_conductivity": "0.01 S/m",
+      "source": "document value (dilute salt water)"
+    }
+  },
+  "physics": {
+    "field": {
+      "type": "em.electroquasistatic3d",
+      "frequency": {
+        "unit": "Hz",
+        "values": [
+          1000,
+          1000000
+        ]
+      },
+      "prescribed_electric_potential": {
+        "west_electrode": "1 V",
+        "east_electrode": "-1 V",
+        "z0": "0 V",
+        "z1": "0 V"
+      },
+      "admittance_matrix": {
+        "ground": [
+          "z0",
+          "z1"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "1 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

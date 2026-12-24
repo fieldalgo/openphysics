@@ -267,6 +267,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PERFORATED-PLATE-RANGE` | 타공판이 모델의 범위 밖인 `acoustics.thermoviscous2d`나 `acoustics.pressure3d` 문서; `physics.<name>.perforated_plates.<plate>` 경로([타공판](acoustics_perforated_plates.md#경고와-거부)) |
 | `W-PERFORATED-PLATE-RIM` | 타공판이나 스크린이 기체 안에서 끝나는 `acoustics.pressure3d` 문서, 메시를 만든 뒤. 선형 요소가 그 자리에서 부정확함; 같은 경로([3차원](acoustics_perforated_plates.md#3차원)) |
 | `W-PERFORATED-PLATE-LEVEL` | 같은 문서에서, 풀이 뒤에, 구멍 안의 기체가 빨라 제트가 판의 저항을 10 % 넘게 늘린다고 추정될 때([큰 소리](acoustics_perforated_plates.md#큰-소리)) |
+| `W-POTENTIAL-JUMP` | 전위가 다른 두 도체가 틈 없이 맞닿은 `em.transient_electroquasistatic2d`, `em.electroquasistatic2d`, `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` 결과. 모서리 가까이의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값입니다. `admittance_matrix`에서는 적은 전위와 상관없이([준정전](em_electroquasistatic2d.md#경고)) |
+| `W-CHARGE-REVERSAL`, `W-QUASISTATIC` | 걸음이 너무 길어 이완하는 전하의 부호를 풀이가 뒤집은 `em.transient_electroquasistatic2d`(또는 `3d`) 결과, `study.time`에서. 빠진 유도나 파동 전파가 영향을 주는 주파수와 크기의 `em.electroquasistatic2d`(또는 `3d`) 결과, `physics.<이름>.frequency`에서([준정전](em_electroquasistatic2d.md#경고)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,

@@ -1,0 +1,77 @@
+{
+  "openphysics": "0.3",
+  "name": "Impedance of a cell with a conducting bead in an insulating liquid",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cell": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 4,
+          "ymin": -3,
+          "ymax": 3
+        },
+        "background": {
+          "material": "liquid"
+        },
+        "features": [
+          {
+            "name": "bead",
+            "type": "circle",
+            "cx": 0,
+            "cy": 0,
+            "r": 1.5,
+            "material": "bead"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "liquid": {
+      "relative_permittivity": 2.5,
+      "source": "document value"
+    },
+    "bead": {
+      "relative_permittivity": 6,
+      "electrical_conductivity": "1e-6 S/m",
+      "source": "document value"
+    }
+  },
+  "physics": {
+    "field": {
+      "type": "em.electroquasistatic2d",
+      "frequency": {
+        "unit": "Hz",
+        "values": [
+          50,
+          1000,
+          10000,
+          100000,
+          1000000
+        ]
+      },
+      "prescribed_electric_potential": {
+        "top": "1 V",
+        "bottom": "0 V"
+      },
+      "admittance_matrix": {
+        "ground": [
+          "bottom"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.3 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
