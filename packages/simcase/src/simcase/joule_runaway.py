@@ -18,7 +18,7 @@ import numpy as np
 
 CODE = "W-THERMAL-RUNAWAY"
 #: Krylov vectors, their relative residual, Newton steps, halvings of one, and the change of T/its rise that ends them
-VECTORS, RESIDUAL, NEWTON, HALVINGS, SETTLED = 40, 1e-5, 25, 7, 1e-6
+VECTORS, RESIDUAL, NEWTON, HALVINGS, SETTLED = 40, 1e-4, 25, 7, 1e-6
 #: the relative change of the conductivity over the temperature rise below which no end is near, and is not looked for
 FEEDBACK = 0.5
 #: temperatures further outside a conductivity's range than this share of the rise are no state of the document
@@ -30,6 +30,9 @@ HIDDEN, SPARE = 3.0, 0.01
 MOST_HIDDEN = 0.2
 #: tetrahedra above which the quadratic elements take too much memory, and the linear ones alone are judged
 LARGEST = 60_000
+#: unknowns of a quadratic mesh of tetrahedra above which its systems are solved by iteration, the residual over the right-hand
+#: side that ends it (for H, and for its derivatives, which RESIDUAL bounds anyway), and the steps after which the matrix is factored instead
+SPLIT_FROM, SPLIT_RESIDUAL, SPLIT_ROUGH, SPLIT_STEPS = 10_000, 1e-9, 1e-6, 300
 #: the distance to the end, in the logarithm of the drive, below which a stable answer is told
 NEAR = 0.005
 
@@ -66,6 +69,42 @@ def factored(matrix):
     return splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
 
 
+class Split:
+    """``solve`` of a matrix whose first ``nodes`` unknowns are at nodes and the rest on edges, by conjugate gradients: the nodes'
+    part is factored, and the edges' diagonal stands for theirs. Where that does not converge the whole matrix is factored."""
+
+    def __init__(self, matrix, nodes):
+        self.matrix, self.nodes, self.whole = matrix, nodes, None
+        self.coarse, self.fine = factored(matrix[:nodes][:, :nodes]), matrix.diagonal()[nodes:]
+
+    def near(self, right):
+        return np.concatenate([self.coarse.solve(right[: self.nodes]), right[self.nodes:] / self.fine])
+
+    def solve(self, right, residual=SPLIT_RESIDUAL):
+        if self.whole is None:
+            size = float(np.linalg.norm(right))
+            if not size > 0:
+                return np.zeros_like(right)
+            out, left = np.zeros_like(right), right / size
+            way = ahead = self.near(left)
+            slope = float(left @ ahead)
+            for _step in range(SPLIT_STEPS):
+                image = self.matrix @ way
+                length = slope / float(way @ image)
+                out, left = out + length * way, left - length * image
+                if np.linalg.norm(left) <= residual:
+                    return size * out
+                ahead = self.near(left)
+                slope, last = float(left @ ahead), slope
+                way = ahead + slope / last * way
+            self.whole = factored(self.matrix)
+        return self.whole.solve(right)
+
+
+def solved(factor, right, rough):
+    return factor.solve(right, SPLIT_ROUGH) if rough and isinstance(factor, Split) else factor.solve(right)
+
+
 class Problem:
     """The map H for the temperature and the potential, on the nodes alone or with an edge function on every edge.
 
@@ -100,8 +139,14 @@ class Problem:
         self.fixed_potential = np.where(live[0], live[1], 0.0)
         self.loose, self.free = np.flatnonzero(~live[0]), np.flatnonzero(~warm[0])
         self.base = np.where(warm[0], warm[1], 0.0)
-        self.heat = factored(heat[self.free][:, self.free])
+        self.split = size == 3 and quadratic and len(self.free) > SPLIT_FROM
+        self.nodes = len(nodes)
+        self.heat = self.solver(heat, self.free)
         self.base[self.free] = self.heat.solve((load - heat @ self.base)[self.free])               # without any current
+
+    def solver(self, matrix, unknown):
+        matrix, nodes = matrix[unknown][:, unknown], int(np.count_nonzero(unknown < self.nodes))
+        return Split(matrix, nodes) if self.split and nodes else factored(matrix)
 
     @staticmethod
     def area(nodes, faces):
@@ -129,7 +174,8 @@ class Problem:
 
     def field(self, potential):
         """(E, Q, d) the gradient at the points."""
-        return np.einsum("eqi,eid->eqd", np.einsum("eb,qbi->eqi", potential[self.cells], self.slopes), self.gradient)
+        q, b, c = self.slopes.shape
+        return (potential[self.cells] @ self.slopes.transpose(1, 0, 2).reshape(b, q * c)).reshape(-1, q, c) @ self.gradient
 
     def at_points(self, state):
         return state[self.cells] @ self.values.T
@@ -154,10 +200,10 @@ class Problem:
                 return low, high
         return None
 
-    def warmed(self, power):
+    def warmed(self, power, rough=False):
         """The change of the state that ``power`` (E, Q) W/m^3 makes."""
         out = np.zeros(self.count)
-        out[self.free] = self.heat.solve(self.gathered((power * self.volume[:, None] * self.weights) @ self.values)[self.free])
+        out[self.free] = solved(self.heat, self.gathered((power * self.volume[:, None] * self.weights) @ self.values)[self.free], rough)
         return out
 
     def at(self, state):
@@ -167,7 +213,7 @@ class Problem:
         whole = self.stiffness(sigma)
         potential, factor = self.fixed_potential.copy(), None
         if len(self.loose):
-            factor = factored(whole[self.loose][:, self.loose])
+            factor = self.solver(whole, self.loose)
             potential[self.loose] = factor.solve((self.current - whole @ self.fixed_potential)[self.loose])
         step = 1e-4 * np.maximum(1.0, np.abs(there))
         above, below = self.sigma(there + step), self.sigma(there - step)
@@ -180,8 +226,10 @@ class Problem:
         """The potential's answer to the changes ``sigma`` (E, Q) where its gradient is ``field``, terminals held."""
         out = np.zeros(self.count)
         if self.now["factor"] is not None:
-            flow = np.einsum("eqd,eid->eqi", field * (sigma * self.volume[:, None] * self.weights)[..., None], self.gradient)
-            out[self.loose] = -self.now["factor"].solve(self.gathered(np.einsum("eqi,qbi->eb", flow, self.slopes))[self.loose])
+            q, b, c = self.slopes.shape
+            flow = (field * (sigma * self.volume[:, None] * self.weights)[..., None]) @ self.gradient.transpose(0, 2, 1)
+            load = self.gathered(flow.reshape(-1, q * c) @ self.slopes.transpose(0, 2, 1).reshape(q * c, b))
+            out[self.loose] = -solved(self.now["factor"], load[self.loose], True)
         return out
 
     def first_order(self, change):
@@ -192,7 +240,7 @@ class Problem:
         return sigma, field, sigma * np.sum(now["field"] ** 2, axis=2) + 2 * now["sigma"] * np.sum(now["field"] * field, axis=2)
 
     def derivative(self, change):
-        return self.warmed(self.first_order(change)[2])
+        return self.warmed(self.first_order(change)[2], rough=True)
 
     def second_order(self, change):
         """d2/de2 of H(T + e change, x + e)."""
