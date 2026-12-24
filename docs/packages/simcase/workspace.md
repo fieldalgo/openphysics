@@ -589,9 +589,14 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   removes nothing and gives the body's holes, fillets and chamfers, for example "body3: 4 holes ⌀ 2–6 mm · 2 fillets
   R 1–2 mm · 1 chamfer 1.414 mm wide." Each group is listed with its size and number of faces. As a size is typed,
   the groups it would remove are marked *removed* and lit in the view ("At these sizes 3 of 7 groups would be
-  removed"). The others are marked as larger than the size. **Keep** on a group puts its face references in the
+  removed"). The others are marked as larger than the size. Where the sizes remove no group, the line says *Nothing is
+  removed at these sizes* and offers the smallest group not kept, for example **Use 0.107 mm, the smallest fillet
+  radius**: its size rounded up to three digits, so that it removes that group. A click types it into that kind's
+  field; the field is never filled by itself. **Keep** on a group puts its face references in the
   defeature's `keep`, and the group stays. **Preview** then shows the removal itself, which **Apply** adds as one
-  history entry. The survey is of the model as it stands, so a change of the model or of the body drops it. The
+  history entry. A preview that leaves the body with the same faces, volume and area (the kernel could not remove a
+  group, or none was of these sizes) says *Nothing is removed at these sizes: the body is unchanged, so there is
+  nothing to apply*, and **Apply** is off. The survey is of the model as it stands, so a change of the model or of the body drops it. The
   survey reports the groups found at the largest sizes, and a defeature at smaller sizes can group a face differently,
   so the preview is the answer. A body with none says "No hole, fillet or chamfer was found on body3: there is
   nothing to remove." A search stopped at its time limit (not possible in this version) would say that only what
