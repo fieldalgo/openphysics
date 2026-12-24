@@ -1851,7 +1851,7 @@ present with the key (`straight_faces` empty when every middle node is at its ex
 
 ## 18. A study's bodies
 
-**Status: accepted; built: the readers, Studio's edit rule, the worker's contact pairs, the server and Studio's study panel.** Studio's reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1). The worker gives the contact pairs with `--contact-pairs` (section 18.2.1). The server solves on the listed bodies at element order 1 and 2 (section 18.2: their own node numbering, contacts with left-out bodies free, anchor groups of listed bodies; section 18.3: the whole model's heat read at the listed nodes and edge nodes). It asks for the contact pairs, so a support or load on a face that left-out bodies cover, wholly or in part, acts on all of that face except the part another listed body covers, and the face is in the record's surface; a symmetry face takes its plane from its paired facets too. It gives the refusals of section 18.4 before meshing (`CAD_STUDY_BODIES` `condition`, a structural condition on faces of listed and left-out bodies; `coupled`, coupled heat and structure), sets aside the structural conditions wholly on left-out bodies, writes the record of section 18.5 (`mesh.solved_tetrahedra`, `values.unused_conditions`), keeps the list in the elastic solve's reuse key only, and estimates as on several meshes (section 18.5). Studio's study panel lists the model's bodies with a box each (every box ticked writes no key), names before the run the structural conditions a study leaves out and a condition the run refuses, and shows the result's bodies and unused conditions and the estimate's share. Not built: a study with the key on several meshes (version 15 section 8), refused with `CAD_STUDY_BODIES` `{"reason": "not_built", "study"}`. The coordinator accepted this section on 2026-12-23, after the
+**Status: accepted; built: the readers, Studio's edit rule, the worker's contact pairs, the server and Studio's study panel.** Studio's reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1). The worker gives the contact pairs with `--contact-pairs` (section 18.2.1). The server solves on the listed bodies at element order 1 and 2 (section 18.2: their own node numbering, contacts with left-out bodies free, anchor groups of listed bodies; section 18.3: the whole model's heat read at the listed nodes and edge nodes). It asks for the contact pairs, so a support or load on a face that left-out bodies cover, wholly or in part, acts on all of that face except the part another listed body covers, and the face is in the record's surface; a symmetry face takes its plane from its paired facets too. It gives the refusals of section 18.4 before meshing (`CAD_STUDY_BODIES` `condition`, a structural condition on faces of listed and left-out bodies), solves coupled heat and structure on one mesh with the thermoelastic term on the listed bodies only (section 18.4), sets aside the structural conditions wholly on left-out bodies, writes the record of section 18.5 (`mesh.solved_tetrahedra`, `values.unused_conditions`), keeps the list in the elastic solve's reuse key only, and estimates as on several meshes (section 18.5). Studio's study panel lists the model's bodies with a box each (every box ticked writes no key), names before the run the structural conditions a study leaves out and a condition the run refuses, and shows the result's bodies and unused conditions and the estimate's share. Not built: a study with the key on several meshes (version 15 section 8), refused with `CAD_STUDY_BODIES` `{"reason": "not_built", "study"}`. The coordinator accepted this section on 2026-12-23, after the
 readings of the server, the worker and Studio. It comes from a customer walk: a model with
 an air box cannot run a structural study today. The air covers every face of the part, so the part's supports and
 loads no longer lie on exposed faces (`CAD_CONDITION_INTERFACE`), and the air has no elastic values
@@ -1953,9 +1953,15 @@ conductivity.
   `CAD_STRUCTURE_ANCHOR` (section 18.2). A face of a listed body that other listed bodies cover wholly stays refused with
   `CAD_CONDITION_INTERFACE`, as today.
 - A study whose structure takes part in a two-way coupling (a `thermo_structural` study with
-  `coupling.thermoelastic`, version 14 section 5, or a structure inside a coupled Joule loop) is refused with
-  `CAD_STUDY_BODIES`, `params` `{"reason": "coupled"}`, before meshing: the heat would read a mechanical term that is
-  missing outside the listed bodies. A later version may allow it with that term zero there.
+  `coupling.thermoelastic`, version 14 section 5) solves on one mesh: the heat on every body, the structure on the
+  listed bodies at the same nodes. On the listed bodies the heat takes the thermoelastic term `−T₀ β tr(∂ε/∂t)` and
+  the capacity at constant strain `ρc − 3 T₀ α β` (version 14 section 9). A left-out body has no strain in the
+  study: it takes no thermoelastic term, its capacity is `ρc` as given, and `CAD_MATERIAL_PROPERTY` `capacity` is
+  checked on the listed bodies only (a left-out body whose own `ρc − 3 T₀ α β` would not be positive is not refused). A face that a left-out body covers stays inside the heat's model (the contact
+  conducts as without the key) and is free for the structure unless a condition holds it (section 18.2.1). Without
+  `coupling.thermoelastic`, a structure under a coupled Joule loop is fed one way: the loop does not read the
+  structure, and the listed bodies read its last temperature at their nodes. Element order 2 keeps section 15.3,
+  which refuses coupled thermo-elasticity. `CAD_STUDY_BODIES` `coupled` is no longer given.
 - Thermal conditions belong to the heat solve and are checked on the whole model, as today. Section 11's
   `no_triangle` check takes the structural conditions of the listed bodies.
 
@@ -1987,7 +1993,9 @@ conductivity.
   part of version 12's count, computed in full for each body. The estimate's reply gives that share as
   `solved_tetrahedra`, right after its `tetrahedra`, only with a key that leaves a body out, so that Studio can say why the structure's
   figures are smaller than the mesh's. After meshing, the structure counts the listed
-  bodies' tetrahedra and the nodes they use.
+  bodies' tetrahedra and the nodes they use. A coupled study (section 18.4) repeats its solves over the loop's
+  iterations as on one mesh, the structure's terms on the listed bodies' share, and gives `coupling` as version 14
+  section 9 does.
 
 ### 18.6 Registered cases (proposed)
 
@@ -2001,11 +2009,18 @@ conductivity.
 - **SB4**: `bodies` naming every body gives the record of the same study without the key, apart from the embedded
   document.
 - **SB5**: the refusals in order: the reader's (kind, empty list, unknown body, repeated body, order), a structural
-  condition with faces on the part and on the air, the key on a coupled study, a listed body without `young_modulus`; and an unlisted body without elastic values is
+  condition with faces on the part and on the air, a listed body without `young_modulus`; and an unlisted body without elastic values is
   accepted.
 - **SB6**: two parts and two structural studies in one document, each study listing one part and the document
   holding each part's own support and load. Each study gives the result of its part solved alone on the same mesh,
   and lists the other part's conditions in `unused_conditions`.
+- **SB7**: two bonded steel bars, insulated, both heated at q = ρc × 1 K/s, coupled thermo-elastically over a
+  transient heat study, the study listing one bar on rollers. Both bars rise at exactly 1 K/s: the listed bar expands
+  freely, so its thermoelastic heat gives `ρc` back, and the left-out bar has `ρc` by rule; the listed bar is free of
+  stress and its displacement is affine with strain `α t`.
+- **SB8**: the same coupling on two separate steel blocks, the listed one held on all its faces. The held block rises
+  at q / (ρc − 3 T₀ α β), 1.0183923705722 K/s for steel at 300 K, and the left-out block at q / ρc, 1 K/s; the held
+  block's principal stresses are −β (T − T₀).
 - A Studio scenario: the air box document of the customer walk runs with the part listed.
 
 ### 18.7 Who changes what
