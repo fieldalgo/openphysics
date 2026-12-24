@@ -142,7 +142,7 @@ def _text(tree) -> str:
 def values(result) -> dict:
     """The summary's values the screen shows (SI value objects as the summary writes them)."""
     s = result.summary()
-    keep = ("engine", "mesh", "strain_energy", "maximum_displacement", "reaction_force_total", "surface", "layers",
+    keep = ("engine", "mesh", "strain_energy", "maximum_displacement", "reaction_force_total", "supports", "surface", "layers",
             "laminate")
     return {k: s[k] for k in keep if k in s}
 
