@@ -6,6 +6,7 @@
 import {colourBarTitle} from './workspace-model3d.mjs';
 import {QUANTITIES as JOULE_QUANTITIES} from './workspace-model3d-fields.mjs';
 import {RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,MOVING_RECORD} from './workspace-model3d-session.mjs';
+import {recordKind} from './workspace-model3d-cells.mjs';
 import {QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {QUANTITIES as STRUCTURE_QUANTITIES} from './workspace-model3d-structure.mjs';
 import {QUANTITIES as MODES_QUANTITIES} from './workspace-model3d-modes.mjs';
@@ -27,7 +28,7 @@ export function quantitiesFor(rec){
  if(isNonlinearRecord(rec))return nlQuantitiesOf(rec);
  if(isExplicitRecord(rec))return exQuantitiesOf(rec);
  if(isPrestressedRecord(rec))return ['mode','static'].flatMap(view=>prestressedQuantitiesOf(view));
- return FIXED[rec?.result]??[];
+ return FIXED[recordKind(rec?.result)]??[];                            // on hexahedra as on tetrahedra
 }
 /**
  * The quantity a record's surface field is, or null when its kind names none. A surface without a field is the
