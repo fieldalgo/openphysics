@@ -50,7 +50,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError",
-           "limit_blas_threads"]
+           "limit_blas_threads", "prescribed_velocity_vectors"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
 _BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 _OPENMP_THREADS = "OMP_NUM_THREADS"
@@ -172,6 +172,7 @@ def _import_runner() -> None:
     from .acoustics3d import check_acoustics3d, solve_acoustics3d
     from .em_driven3d import check_em_driven3d, solve_em_driven3d
     from .topology3d import check_topology3d, solve_topology3d, topology3d_supports
+    from .velocity_profile import vectors as prescribed_velocity_vectors
     from .conjugate_heat3d import check_conjugate_heat3d, solve_conjugate_heat3d
     from .conjugate_heat2d import conjugate_heat2d_mesh, solve_conjugate_heat2d
     from .porous2d import porous2d_mesh, solve_porous2d
