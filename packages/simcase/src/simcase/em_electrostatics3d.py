@@ -387,21 +387,29 @@ LOOSE, SHARE = 1e-2, 1 / 3
 
 def _flag_mesh(doc, result, factor):
     """``W-FIELD-RESOLUTION``, as the electroquasistatic documents give it. ``factor``: what the solves shared: the matrix's columns, the
-    factor or the hierarchy of the iteration. What it could not judge is added to ``field_error_of``."""
+    factor or the hierarchy of the iteration. ``W-CHARGE-NOT-JUDGED`` names the conductors that the iterations did not suffice for; the
+    smallest charges, whose relative errors are the largest, come first."""
+    from . import em_harmonic as harmonic
     from galerkin.kernels import conductors_alone
-    from ._electroquasistatic_errors import electrostatic_mesh_errors
+    from ._electroquasistatic_errors import SMALL, electrostatic_mesh_errors
     from .em_electroquasistatic2d import _flag_field
-    held = {n: ids for n, (ids, _v) in result.solver_arguments["conductors"].items()}
+    charge = {n: abs(float(q)) for n, q in result.solved.charge.items()}
+    judged = SMALL * max(charge.values())                         # a smaller charge is not judged in any case
+    held = {n: result.solver_arguments["conductors"][n][0] for n in sorted(charge, key=lambda n: (charge[n] <= judged, charge[n]))}
     left = []
 
     def estimate(found):
         info = result.solved.solver_info
         alone, _used = conductors_alone(factor, held, rtol=LOOSE, iterations=0 if info is None else int(SHARE * info["iterations"]))
-        left.extend(n for n in held if n not in alone)
+        left.extend(n for n in held if n not in alone and charge[n] > judged)
         return electrostatic_mesh_errors(found, alone)
     _flag_field(doc, result, estimate)
     if left:
-        result.field_error_of = f"{result.field_error_of}; not judged, to save time: the charge of {', '.join(map(repr, left))}"
+        names, (name, _p, path) = ", ".join(map(repr, left)), common.entry(doc)
+        result.field_error_of = f"{result.field_error_of}; not judged, to save time: the charge of {names}"
+        harmonic.warn(doc, "W-CHARGE-NOT-JUDGED", path, (
+            f"to save time the mesh was not judged for the charge of {names}: it can be off by more than 5 % without a word. Ask for "
+            f"{path}.capacitance_matrix, and all are judged, or solve again on a finer mesh and compare"))
 
 
 # ----------------------------------------------------------------------------- results

@@ -305,6 +305,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 | `W-METAL-START` | 금속이 있는 몸체에 첫 시각부터 전압을 건 준정전 시간 실행: 금속의 전하가 움직이기 전이라 그때의 손실과 전도 전류는 뜻이 없음 |
 | `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | 시간 걸음(반으로 나눠 다시 풀어 판단) 때문에 전하나 전류가 약 3 %보다 많이, 또는 메시(요소 사이 전기장의 변화로 판단) 때문에 전하, 전류, 손실, 어드미턴스가 약 2 %보다 많이 틀린 준정전 결과([준정전](em_electroquasistatic2d.md#경고)). `em.electrostatics3d`에서는 메시만 보며, 전하, 정전 용량, 저장 에너지를 판단함([3D 정전기](em_electrostatics3d.md#경고-거친-메시)) |
+| `W-CHARGE-NOT-JUDGED` | `capacitance_matrix` 없이 `"solver": "amg-pcg"`로 푼 `em.electrostatics3d`: 이름을 댄 도체의 전하에 메시가 충분한지 판단하지 않음([3D 정전기](em_electrostatics3d.md#경고-거친-메시)) |
 
 `W-WIEDEMANN-FRANZ`와 `W-SOUND-SPEED`는 나오지 않습니다. 둘 다 `W-MATERIAL-PAIR`가 봅니다.
 아직 검사하지 않는 것: `W-TIME-SCALE`,
