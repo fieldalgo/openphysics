@@ -1884,15 +1884,23 @@
   - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
   - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
   - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "마찰과 열전달이 3–7 % 높게 나옵니다"
-- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T1 Stanton 수; 기준: Lienhard에 ±11 % 안; 결과(P2): +8.5, +10.9, +11.8, +10.9 %; 판정: 등록, 미충족
+- **항목** ([코드 검사(`tests/galerkin/test_turbulent_heat_code.py`, `test_turbulent_heat_channel.py`)](../packages/galerkin/turbulent_heat.md#코드-검사testsgalerkintest_turbulent_heat_codepy-test_turbulent_heat_channelpy)): 검사: H3 복합 벽; 기준: 판의 온도 낙차가 q t / k_s와 1e-6 안; 결과: 1.18e-6, 1.04e-6; 판정: 등록, 미충족
+  - **원인:** "이전의 1.1e-7은 더 큰 1D 매개변수가 이산화 오차를 상쇄한 결과이지,"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "1.18e-6, 1.04e-6"
+- **항목** ([코드 검사(`tests/galerkin/test_turbulent_heat_code.py`, `test_turbulent_heat_channel.py`)](../packages/galerkin/turbulent_heat.md#코드-검사testsgalerkintest_turbulent_heat_codepy-test_turbulent_heat_channelpy)): **H3(등록, 미충족, 2026-12-24).** 계량 SUPG 매개변수로는 판의 낙차가 q t / k_s에서 1.18e-6과 1.04e-6만큼 벗어나 등록 기준 1e-6을 넘습니다. 안정화 없는 Galerkin도 같은 값을 냅니다. 이전의 1.1e-7은 더 큰 1D 매개변수가 이산화 오차를 상쇄한 결과이지, 더 정확한 풀이가 아니었습니다. 시험은 값을 기록하고, 사후에 정한 회귀 한계 2e-6을 둡니다.
+  - **원인:** "이전의 1.1e-7은 더 큰 1D 매개변수가 이산화 오차를 상쇄한 결과이지,"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "1.18e-6과 1.04e-6"
+- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T1 Stanton 수; 기준: Lienhard에 ±11 % 안; 결과(P2): +8.3, +10.3, +12.2, +9.3 %; 판정: 등록, 미충족
   - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
   - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
   - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "T1 Stanton 수"
-- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T2 유사 인자 s; 기준: 행진 풀이에 ±3 % 안; 결과(P2): +5.0, +4.3, +5.5, +3.0 %; 판정: 등록, 미충족
+- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T2 유사 인자 s; 기준: 행진 풀이에 ±3 % 안; 결과(P2): +4.8, +3.7, +5.9, +1.5 %; 판정: 등록, 미충족
   - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
   - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
   - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "T2 유사 인자 s"
-- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T3 St(0.97)의 격자 수렴; 기준: 차이가 줄고 마지막이 2 % 이하; 결과(P2): −5.9 %, 이어 +6.7 %; 판정: 등록, 미충족
+- **항목** ([평판(`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#평판testsgalerkintest_turbulent_heat_platepy-slow)): 검사: T3 St(0.97)의 격자 수렴; 기준: 차이가 줄고 마지막이 2 % 이하; 결과(P2): +1.5 %, 이어 +6.9 %; 판정: 등록, 미충족
   - **원인:** "기준을 벗어난 것은 열 모형의 방정식이 아니라 그 메시를 따릅니다"
   - **다음 조치:** "다음 조치는 벽 셀의 가로세로비와 첫 간격이 M3의 c_f를 올리는지 묻는 등록 연구입니다"
   - **영향:** 2D 난류 강제 대류 열전달: 확립되지 않음: "T3 St(0.97)의 격자 수렴"

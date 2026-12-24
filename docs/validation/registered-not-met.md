@@ -1834,15 +1834,23 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the misses follow that mesh, not the heat model's equations"
   - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
   - **Impact:** 2D turbulent forced-convection heat transfer: not established: "the friction and the heat transfer come out 3–7 % high"
-- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T1 Stanton number; Criterion: within ±11 % of Lienhard; Result (P2): +8.5, +10.9, +11.8, +10.9 %; Verdict: registered, not met
+- **Item** ([Code checks (`tests/galerkin/test_turbulent_heat_code.py`, `test_turbulent_heat_channel.py`)](../packages/galerkin/turbulent_heat.md#code-checks-testsgalerkintest_turbulent_heat_codepy-test_turbulent_heat_channelpy)): Check: H3 conjugate wall; Criterion: slab drop against q t / k_s within 1e-6; Result: 1.18e-6, 1.04e-6; Verdict: registered, not met
+  - **Cause:** "The earlier 1.1e-7 came from the larger 1D parameter offsetting the discretization error, not from a more accurate solve"
+  - **Next action:** not documented
+  - **Impact:** 2D turbulent forced-convection heat transfer: not established: "1.18e-6, 1.04e-6"
+- **Item** ([Code checks (`tests/galerkin/test_turbulent_heat_code.py`, `test_turbulent_heat_channel.py`)](../packages/galerkin/turbulent_heat.md#code-checks-testsgalerkintest_turbulent_heat_codepy-test_turbulent_heat_channelpy)): **H3 (registered, not met, 2026-12-24).** With the metric SUPG parameter the slab drops are 1.18e-6 and 1.04e-6 from q t / k_s, above the registered 1e-6; plain Galerkin gives the same values. The earlier 1.1e-7 came from the larger 1D parameter offsetting the discretization error, not from a more accurate solve. The test records the values and holds a post hoc regression bound of 2e-6.
+  - **Cause:** "The earlier 1.1e-7 came from the larger 1D parameter offsetting the discretization error, not from a more accurate solve"
+  - **Next action:** not documented
+  - **Impact:** 2D turbulent forced-convection heat transfer: not established: "the slab drops are 1.18e-6 and 1.04e-6 from q t / k_s, above the registered 1e-6"
+- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T1 Stanton number; Criterion: within ±11 % of Lienhard; Result (P2): +8.3, +10.3, +12.2, +9.3 %; Verdict: registered, not met
   - **Cause:** "the misses follow that mesh, not the heat model's equations"
   - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
   - **Impact:** 2D turbulent forced-convection heat transfer: not established: "T1 Stanton number"
-- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T2 analogy factor s; Criterion: within ±3 % of the marching solution; Result (P2): +5.0, +4.3, +5.5, +3.0 %; Verdict: registered, not met
+- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T2 analogy factor s; Criterion: within ±3 % of the marching solution; Result (P2): +4.8, +3.7, +5.9, +1.5 %; Verdict: registered, not met
   - **Cause:** "the misses follow that mesh, not the heat model's equations"
   - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
   - **Impact:** 2D turbulent forced-convection heat transfer: not established: "T2 analogy factor s"
-- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T3 grid convergence of St(0.97); Criterion: differences fall; last ≤ 2 %; Result (P2): −5.9 %, then +6.7 %; Verdict: registered, not met
+- **Item** ([Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)](../packages/galerkin/turbulent_heat.md#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): Check: T3 grid convergence of St(0.97); Criterion: differences fall; last ≤ 2 %; Result (P2): +1.5 %, then +6.9 %; Verdict: registered, not met
   - **Cause:** "the misses follow that mesh, not the heat model's equations"
   - **Next action:** "The next action is a registered study of whether the wall cells' aspect ratio and first spacing raise c_f on M3"
   - **Impact:** 2D turbulent forced-convection heat transfer: not established: "T3 grid convergence of St(0.97)"

@@ -34,7 +34,9 @@ pytestmark = [pytest.mark.slow,
 XS = np.array([0.5, 0.97, 1.5, 1.9])
 ST_LIENHARD = np.array([1.7869e-3, 1.5937e-3, 1.4838e-3, 1.4281e-3])
 S_MARCHING = np.array([1.2146, 1.2126, 1.2113, 1.2107])                 # Pr_t 0.85
-ST_M3_PIN = np.array([1.9383e-3, 1.7677e-3, 1.6593e-3, 1.5840e-3])     # P2, Pr_t 0.85 (post hoc)
+# P2, Pr_t 0.85 (post hoc). Changed 2026-12-24 with the P2 metric SUPG parameter; the 1D parameter gave
+# [1.9383e-3, 1.7677e-3, 1.6593e-3, 1.5840e-3] (-0.16, -0.57, +0.34, -1.42 %).
+ST_M3_PIN = np.array([1.93512e-3, 1.75757e-3, 1.66497e-3, 1.56156e-3])
 
 
 @pytest.fixture(scope="module")

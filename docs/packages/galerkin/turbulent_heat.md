@@ -38,7 +38,7 @@ inward_heat_flux=None, convection=None, element_order=2, stabilization="supg")`
 | `specific_heat_capacity` c_p, `dynamic_viscosity` μ | The fluid's, for c_p μ_t / Pr_t, the Prandtl number μ c_p / k and the wall y⁺. With a flow that has `wall_shear_stress`, a μ that is not the flow's is refused: the flow's wall shear against μ times its velocity gradient tells (k and μ both ten times too large keep Pr but change the Stanton number). |
 | `turbulent_prandtl_number` Pr_t | A constant > 0, default 0.85; outside 0.5–2 the solve warns. |
 | `element_order` | 2 by default (`conjugate_heat`'s default is 1): on the validation plate M2 the wall heat flux of P1 departs from a smooth fit by up to 31 % away from the ends and P2's by 1 % (on M3 both alternate, P1 by 5 % and P2 by 10 %; see the plate). |
-| `prescribed_temperature` | As `conjugate_heat`, with one difference: where two tags give a shared corner dof different temperatures and exactly one of them is a wall (zero velocity at all its dofs), the wall's value holds the dof, as at the corner of a heated channel's inlet and wall; `wall_corner_dofs` lists such dofs. Two walls that disagree are refused. Every exterior edge through which the flow enters must have a prescribed temperature at all its dofs, otherwise the solve is refused with the edge's tag. |
+| `prescribed_temperature` | As `conjugate_heat`, with one difference: where two tags give a shared corner dof different temperatures and exactly one of them is a wall (zero velocity at all its dofs), the wall's value holds the dof, as at the corner of a heated channel's inlet and wall; `wall_corner_dofs` lists such dofs. Two walls that disagree are refused. A tag through which the flow only enters (an inlet) must have a prescribed temperature, otherwise the solve is refused with its tag; a tag through which part of the flow enters without a prescribed temperature (an outlet cutting a recirculation) issues `InflowWithoutInletValueWarning` with its share of the inflow, since the entering temperature is then undetermined. |
 | others | As `conjugate_heat`: dof temperatures, a heat source, inward heat fluxes, convection (a load on edges of two tags or of a prescribed temperature is refused), P1 or P2, SUPG or none. |
 
 Warnings:
@@ -60,9 +60,12 @@ and also:
   `prescribed_temperature`, recovered consistently from the reactions (the tag's boundary mass matrix solved against
   them), at `wall_heat_flux_points` `{tag: (D, 2)}` m;
 - `wall_corner_dofs` `(C,)`: the temperature dofs that took a wall's value at a corner (see Inputs);
-- `wall_heat_flux_near_an_end` `{tag: (D,)}`: True within `END_CELLS` = 3 edges of an end where the tag meets a
-  boundary without a prescribed temperature. The recovered flux oscillates there (see [the plate](#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): do not read it
+- `wall_heat_flux_near_an_end` `{tag: (D,)}`: True within `END_CELLS` = 3 edges of either end of the tag, where it
+  meets another boundary (an inlet, an outlet, an insulated wall or another wall; at a heated channel's inlet corner
+  P1's recovered flux changes sign). The recovered flux oscillates there (see [the plate](#flat-plate-testsgalerkintest_turbulent_heat_platepy-slow)): do not read it
   where it is marked.
+- `flow_density_checked`: False when the flow's density could not be recovered (μ_t ≡ 0, or a flow without the
+  Spalart–Allmaras working variable), so ρc_p / c_p was not compared with it.
 
 `heat_flux` is the flux −(k + c_p μ_t / Pr_t) ∇T at each centroid.
 
@@ -73,6 +76,13 @@ where the interpolant of nodal values ≥ 0 undershoots. That happens where μ_t
 layer; until 2026-12-23 the total conductivity went negative there and the temperature left its bounds (between
 boundary temperatures 0 and 1 and a step of μ_t/μ = 30 it reached 1.59). The SUPG residual contains the gradient term ∇k·∇T. Without that term the P2 order of a manufactured solution falls from 3 to about 2.2. With μ_t ≡ 0 the solve
 is that of `conjugate_heat`, bit for bit.
+
+The SUPG parameter is that of `conjugate_heat` (since 2026-12-24): for P2 the metric form
+τ = [2 u·G u + 2 (k/ρc_p)² G:G]^(-1/2), G = p² Σ ∇λ ∇λᵀ, whose diffusive limit takes the cell's shortest length; for
+P1 the 1D form along the streamline. The 1D form was too large in flat wall cells and made P2 overshoot at an inlet
+corner. P1 keeps the 1D form because the metric form lowers its manufactured L2 order from 2.0 to 1.67.
+When there is no heat source, heat flux or convection, a temperature more than 1 % of the held range outside the
+held temperatures issues a `TemperatureBoundsWarning` with its place and amount.
 
 ## Validation
 
@@ -85,11 +95,16 @@ of 2026-12-23.
 |---|---|---|---|
 | H1 laminar limit | μ_t ≡ 0 equals `conjugate_heat` within 1e-12 | bit-identical (P1, P2, with solid slabs) | met |
 | H2 heat balance | both heat-rate identities within 1e-9 of the input | met; the velocity-divergence term is reported (−0.47 % of the input on the plate) | met |
-| H3 conjugate wall | slab drop against q t / k_s within 1e-6 | 1.1e-7 | met |
+| H3 conjugate wall | slab drop against q t / k_s within 1e-6 | 1.18e-6, 1.04e-6 | registered, not met |
 | H4 units | L, T, M, temperature unit × 2^±10 bit-identical; × 10^±3 within 1e-8 | met | met |
 | H5 manufactured solution, varying μ_t | L2 order ≥ 1.8 (P1), ≥ 2.8 (P2) | 2.01, 3.00 | met |
 | H6 developed channel, given profiles | Nu within 1e-3 of the 1D quadrature | 38.5781 against 38.5790 | met |
 | H7 fault injection | c_p dropped, Pr_t inverted, ∇k·∇T dropped: each caught | caught | met |
+
+**H3 (registered, not met, 2026-12-24).** With the metric SUPG parameter the slab drops are 1.18e-6 and 1.04e-6 from
+q t / k_s, above the registered 1e-6; plain Galerkin gives the same values. The earlier 1.1e-7 came from the larger 1D
+parameter offsetting the discretization error, not from a more accurate solve. The test records the values and holds
+a post hoc regression bound of 2e-6.
 
 ### Flat plate (`tests/galerkin/test_turbulent_heat_plate.py`, slow)
 
@@ -105,10 +120,27 @@ The references:
 
 | Check | Criterion | Result (P2) | Verdict |
 |---|---|---|---|
-| T1 Stanton number | within ±11 % of Lienhard | +8.5, +10.9, +11.8, +10.9 % | registered, not met |
-| T2 analogy factor s | within ±3 % of the marching solution | +5.0, +4.3, +5.5, +3.0 % | registered, not met |
-| T3 grid convergence of St(0.97) | differences fall; last ≤ 2 % | −5.9 %, then +6.7 % | registered, not met |
+| T1 Stanton number | within ±11 % of Lienhard | +8.3, +10.3, +12.2, +9.3 % | registered, not met |
+| T2 analogy factor s | within ±3 % of the marching solution | +4.8, +3.7, +5.9, +1.5 % | registered, not met |
+| T3 grid convergence of St(0.97) | differences fall; last ≤ 2 % | +1.5 %, then +6.9 % | registered, not met |
 | T4 thermal sublayer | T⁺ = Pr y⁺ within 2 % for y⁺ ≤ 2 | 0.9994–1.0006 | met |
+
+T1–T3 were measured again on 2026-12-24 with the P2 metric SUPG parameter. With the 1D parameter they were T1 +8.5,
++10.9, +11.8, +10.9 %; T2 +5.0, +4.3, +5.5, +3.0 %; T3 −5.9 %, then +6.7 %; the verdicts are the same. The M3
+regression pin changed with them:
+
+| x | 0.5 | 0.97 | 1.5 | 1.9 |
+|---|---|---|---|---|
+| St, 1D parameter (old pin) | 1.9383e-3 | 1.7677e-3 | 1.6593e-3 | 1.5840e-3 |
+| St, metric parameter (new pin) | 1.93512e-3 | 1.75757e-3 | 1.66497e-3 | 1.56156e-3 |
+| change | −0.16 % | −0.57 % | +0.34 % | −1.42 % |
+
+The cause, the recovered-flux and the W1 measurements below were made with the 1D parameter.
+
+**The leading edge (post hoc, 2026-12-24).** Just upstream of the leading edge, where the wall temperature steps from
+the free stream's 0 to 1, the temperature undershoots, and `TemperatureBoundsWarning` reports it on every plate mesh:
+P1 −4.3, −5.8, −6.6 % and P2 −13.7, −14.6, −15 % of the range on M1, M2, M3, within 1.1e-3 of the edge. With the 1D
+parameter P2 gave −10.6 and −11.2 % on M1 and M2. The Stanton stations are at x ≥ 0.5.
 
 - **Pr_t = 0.9:** P2 gives St 2.4 to 2.9 % lower and s 1.210–1.245.
 - **The end of the heated wall:** P1 gives the same verdicts. The recovered wall heat flux oscillates at the end of
@@ -136,16 +168,19 @@ The references:
 
 **The readout of St (post hoc, 2026-12-23).** The same solutions read three ways: (a) the recovered flux at the
 station, as registered; (b) the flux integrated over the 2 or the 4 plate edges nearest the station; (c) the plate
-mean against the plate mean of Lienhard. With P2 on M3:
+mean against the plate mean of Lienhard. With P2 on M3 (the metric SUPG parameter, 2026-12-24; with the 1D
+parameter the values moved by at most 1.6 points, and T3's point readout was −5.9, +7.2 %):
 
 | check | (a) point | (b) 2 edges | (b) 4 edges | (c) plate mean |
 |---|---|---|---|---|
-| T1 St vs Lienhard (±11 %) | +8.5 to +11.8 % | +1.5 to +4.2 % | +1.8 to +5.6 % | +1.8 % |
-| T2 s vs marching (±3 %) | +3.0 to +5.5 % | −1.8 to −3.3 % | −1.5 to −2.5 % | — |
-| T3 St(0.97), M1→M2, M2→M3 (fall, last ≤ 2 %) | −6.3, +6.7 % | −3.9, +1.2 % | +2.6, −1.0 % | +1.6, +0.2 % |
+| T1 St vs Lienhard (±11 %) | +8.3 to +12.2 % | +1.4 to +4.0 % | +1.7 to +5.1 % | +1.6 % |
+| T2 s vs marching (±3 %) | +1.5 to +5.9 % | −1.9 to −4.1 % | −1.6 to −2.6 % | — |
+| T3 St(0.97), M1→M2, M2→M3 (fall, last ≤ 2 %) | +1.5, +6.9 % | −0.4, +1.2 % | +2.0, −1.0 % | +1.3, 0.0 % |
 
 With P2 the outcomes of T1 and T3 depend on the readout: the point readout misses them, every averaged one
-meets them; T2 is within its band only with the 4-edge average. The registered verdicts above use the point readout and
+meets them; T2 is within its band only with the 4-edge average. The plate mean is +1.6 % from Lienhard's, the point
+readout +8.3 to +12.2 %: the point value carries the two-cell alternation of the recovered flux on M3 (about ±10 %, see
+above), which an integral over whole edges cancels. The registered verdicts above use the point readout and
 stay. With P1, T3 misses in every readout.
 
 Wall resolution (W1): the registered M3 is the base, and its first spacing is stretched.
