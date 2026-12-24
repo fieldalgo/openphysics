@@ -26,6 +26,8 @@ import studio_shell_cases as c  # noqa: E402
 FIXTURES = HERE / "studio_session_fixtures"
 NAMES = {"p1": "plate-mindlin", "p2'": "plate-angle-ply-16", "p3": "plate-three-ply", "s1": "shell-cross-ply",
          "s2": "shell-roof"}
+#: the mesh a record was stored with, where the shipped example has a finer one since
+STORED_MESH = {"p1": {"subdivision_count": [16, 16]}}
 F64_TOL, F32_TOL = 1e-9, 1e-6
 NODE_TOL = 1e-12          # node coordinates on macOS and Windows; exact on Linux
 
@@ -38,6 +40,8 @@ def fresh_record(name) -> dict:
     from simcase import Document, run
     from simcase.studio import shell_runs
     doc = c.case(name)
+    if name in STORED_MESH:
+        doc["mesh"] = {**doc["mesh"], **STORED_MESH[name]}
     result = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
     return json.loads(json.dumps(shell_runs.record_of(f"fixture-{NAMES[name]}", doc, result)))
 

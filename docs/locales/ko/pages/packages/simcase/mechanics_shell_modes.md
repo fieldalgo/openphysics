@@ -91,11 +91,11 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 좌굴, `plate_shear_buckling.json`의 예:
 
 ```json
-"critical_load_factor": {"value": 11.092, "unit": "1"},
-"load_factor": {"unit": "1", "values": [11.092, 12.311]},
+"critical_load_factor": {"value": 11.380, "unit": "1"},
+"load_factor": {"unit": "1", "values": [11.380, 12.653]},
 "load_factor_scope": "each load factor multiplies every load of the document together",
-"reversed_load_factor": {"value": -3.701, "unit": "1"},
-"reversed_load_note": "the same loads reversed buckle the structure at 3.70097 times their size, ...",
+"reversed_load_factor": {"value": -3.647, "unit": "1"},
+"reversed_load_note": "the same loads reversed buckle the structure at 3.64693 times their size, ...",
 "buckling_scope": "linear buckling of the perfect shape: nothing after the first buckling is solved, ..."
 ```
 
