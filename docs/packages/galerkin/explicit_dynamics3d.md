@@ -870,8 +870,21 @@ are those of the judged runs.
     10 of 12 placements, a bar of one cell through a block in 6 of 18 (6 of 19 as a pair).
   - V2: two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling at 1 m/s, still
     warn; so does SC8(a).
-  - Validation (`tests/galerkin/test_explicit_dynamics3d_crossings.py`; XW2 and most of XW3(c) with
-    `OPENPHYSICS_EXPLICIT_CROSSING_LARGE=1`, about 9 minutes):
+  - **When the plates meet node on face, nothing is said.** If a node of one body lies on the other's face where
+    they cross (XW1 at offset 0), that node pairs, the edges at it are not checked, and the bodies can sink 1.4 to
+    1.8 mm (35 to 45 % of the 4 mm plates) into each other carried by the pairs, without a warning. Look at the
+    penetration the result reports: `minimum_gap` (and, in the simcase kind, `W-PENETRATION` at 5 % of the
+    smallest contact edge). A penetration of a fair share of a cell means the penalty is too soft for the impact:
+    raise `contact_penalty_factor` and compare.
+  - **Cost.** The check runs at each output, and is left out while twice the largest nodal motion since the last
+    check stays below that check's margin to `DEPTH` (the pair status unchanged): a point between the samples lies
+    at most a quarter of its chord deeper than the nearest sample. On D1 at 40 cells that halves it, 9 % to 4 % of
+    the run; on self-contact over a whole skin it does not help, since edges near the contact keep chords: 41 % of
+    SC4's tube, 58 % of SC2's cubes. For a whole-skin self-contact run, expect the check to take about as long as
+    the rest.
+  - Validation (`tests/galerkin/test_explicit_dynamics3d_crossings.py`; XW2 and most of XW3(c), about 8 minutes,
+    are listed as slow in `tools/shards/added/galerkin-explicit-crossing-depth.json`: pull requests leave them out
+    and main runs them):
 
 | | case | criterion | result |
 |---|---|---|---|
@@ -879,7 +892,7 @@ are those of the judged runs.
 | XW2 | a square bar of one cell (5 mm, 10 cells long) at 1 m/s into a block 30 mm in 6³ cells, 20 seeded placements, as a pair and as self-contact | every run that starts warns before the tip has passed 5 mm | **registered, not met as a test of the warning**: contact stops the bar in all 40 runs (its tip stays 0.7 to 1.5 mm above the block), so nothing passes and the silence is right. Post hoc: a bar 3 × 3 mm of one element along its 50 mm standing through the block with both ends outside, moving sideways, warns in 40 of 40 runs (the check before XW also: 40 of 40) |
 | XW3 | (a) the pair tests D1 to D7, D3, the tipping and table cases, V1; (b) SC1 to SC9 and HO; (c) the review's correct runs: coarse/fine at cell ratios 5 and 8, above and below; drops of a 4³-cell cube flat, at 45, 80 and 88 degrees, tilted 3 and 2 degrees and on a corner; slides over an edge and side-on; three loose sheets pressed together; a sheet's bent corner | silent; the bent corner silent unless a run at twice the cells shows a bent skin node inside the flat part deeper than 0.25 of the reference length | (a) silent; (c) silent, pair and self-contact; the bent corner warns, and at 24 cells a bent node lies 0.73 mm inside the flat part (above 0.375 mm): the warning is right. **Registered, not met** for (b): SC3(e), dished and domed, warns at 33 and 35 outputs (its coarse face's edges lie 1.35 mm inside the fine block, a contact pressed deeper than a fine cell on purpose), and SC5(b) at one output before its stop (the arms passing through each other) |
 | XW4 | V2 and SC8(a) | still warn | warn |
-| XW5 | the check's cost | at most 1.5 times the check before XW on D17a and on D1 at 40 cells; at most 10 % of D1 | D1: 1.56 against 1.35 s (1.16 times), 8.3 % of the run. **Registered, not met**: D17a 3.92 against 1.44 s (2.7 times; 0.8 % of the run), measured with another run beside it. Measured beyond the registration: on self-contact over a whole skin the check is far dearer, 4.0 of 9.8 s on SC4's tube (41 %), since most skin edges near the contact have a chord |
+| XW5 | the check's cost | at most 1.5 times the check before XW on D17a and on D1 at 40 cells; at most 10 % of D1 | D1: 1.56 against 1.35 s (1.16 times), 8.3 % of the run. **Registered, not met**: D17a 3.92 against 1.44 s (2.7 times; 0.8 % of the run), measured with another run beside it. Measured beyond the registration: on self-contact over a whole skin the check is far dearer, 4.0 of 9.8 s on SC4's tube (41 %), since most skin edges near the contact have a chord. With the skip added after (Cost, above): D1 0.52 s, 4 % of the run; the tube unchanged |
 | XW6 | the results of every run | bit for bit unchanged | the digests of an elastic, a rigid-contact, a pair and a plastic run are unchanged |
 
   - Faults injected: the margin restored fails XW1; entry and exit not paired, `DEPTH` at 0, and the chord's
@@ -1167,8 +1180,8 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   corner, with equal pair counts but for 28 against 29 at 3 degrees; a block sliding over an edge, and one striking
   side-on with 0.1 and 0.3 of a cell of height overlap, within 0.013 m/s at 2 to 4 m/s, energy errors at most
   1.3e-3. Those cases are not in the tests.
-- **Held out** (HO, registered after the review and before any run, not used to set the constants; behind the
-  switch since the depth check (XW) lengthened the default tests): a 10 mm cube in 2 × 2 × 2 cells dropped at
+- **Held out** (HO, registered after the review and before any run, not used to set the constants; among the
+  slow tests since the depth check (XW) lengthened the others): a 10 mm cube in 2 × 2 × 2 cells dropped at
   1 m/s onto a block 30 × 30 × 10 mm as one tag, against the declared pair (the cube's skin, the block's top); its
   final velocity within 0.03 m/s of the pair's (HO-a), both energy errors at most 1e-2 (HO-b), both rebounding
   (HO-c), the cube gone from the block at the end. The review amended the case after its first run: the cube
@@ -1176,9 +1189,9 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   condition added. The first run: flat 0.038 m/s, tilted 0.0048 (energy 2.4e-2), edge 0.0147, corner 0.0002. As
   amended: flat 0.0076 m/s, edge 0.0036, corner 0.0012, every energy error at most 2.1e-3, all rebounding and gone
   from the block. **Registered, not met**: tilted, 0.0325 m/s (0.881 against 0.849).
-- **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC3(e), SC6, SC9 and HO run with
-  `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1 python -m pytest -q tests/galerkin/test_explicit_dynamics3d_self_contact.py`
-  from the repository root, about 130 s in all; no workflow runs them yet):
+- **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC3(e), SC6, SC9 and HO, about
+  60 s, are listed as slow in `tools/shards/added/galerkin-explicit-self-contact.json`: pull requests leave them out
+  and main runs them):
 
 | | case | criterion | result |
 |---|---|---|---|

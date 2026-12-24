@@ -2,17 +2,15 @@
 at either end that passes through the other body (or, for self-contact, another part of its own) between the nodes
 is named when a point of its chord lies deeper than DEPTH of the reference length below the surface.
 
-XW1 X plates, XW3(c) two of the review's drops and XW4 by default; the rest of XW2 and XW3(c) runs with
-OPENPHYSICS_EXPLICIT_CROSSING_LARGE=1. XW3(a) and (b), XW5 and XW6 are measured over the pair and self-contact
-suites, and recorded on the page with the criteria not met."""
+XW1 X plates, XW2 bars and XW3(c) the review's correct runs; XW2 and most of XW3(c) are slow: tools/shards/added
+lists them, so pull requests leave them out and main runs them. XW3(a) and (b), XW5 and XW6 are measured over the
+pair and self-contact suites, and recorded on the page with the criteria not met."""
 
-import os
 
 import pytest
 
 import explicit_crossing_cases as xc
 
-LARGE = os.environ.get("OPENPHYSICS_EXPLICIT_CROSSING_LARGE") == "1"
 
 
 @pytest.mark.parametrize("mode", ["pair", "self"])
@@ -38,36 +36,35 @@ def test_xw3c_drops_stay_silent(mode, rotation):
     assert not xc.drop(rotation, mode)["warned"]
 
 
-if LARGE:
-    @pytest.mark.parametrize("mode", ["pair", "self"])
-    def test_xw2_a_bar_driven_into_a_block_is_stopped_by_contact(mode):
-        # registered, not met as a test of the warning (the page): contact stops the bar in all 20 placements, so
-        # nothing passes and the silence is right
-        for seed in range(20):
-            r = xc.bar_through_block(seed, mode)
-            assert r is not None and not r["warned"] and r["passed"] < 0
+@pytest.mark.parametrize("mode", ["pair", "self"])
+def test_xw2_a_bar_driven_into_a_block_is_stopped_by_contact(mode):
+    # registered, not met as a test of the warning (the page): contact stops the bar in all 20 placements, so
+    # nothing passes and the silence is right
+    for seed in range(20):
+        r = xc.bar_through_block(seed, mode)
+        assert r is not None and not r["warned"] and r["passed"] < 0
 
-    @pytest.mark.parametrize("mode", ["pair", "self"])
-    def test_xw2_post_hoc_a_bar_standing_through_a_block_warns(mode):
-        for seed in range(20):
-            r = xc.bar_across_block(seed, mode)
-            assert r is not None and r["warned"]
+@pytest.mark.parametrize("mode", ["pair", "self"])
+def test_xw2_post_hoc_a_bar_standing_through_a_block_warns(mode):
+    for seed in range(20):
+        r = xc.bar_across_block(seed, mode)
+        assert r is not None and r["warned"]
 
-    @pytest.mark.parametrize("mode", ["pair", "self"])
-    def test_xw3c_the_reviews_correct_runs_stay_silent(mode):
-        for a, b in ((3, 15), (4, 24)):
-            for below in (False, True):
-                assert not xc.coarse_fine(a, b, below, mode)["warned"]
-        for rotation in xc.DROPS:
-            assert not xc.drop(rotation, mode)["warned"]
-        for i in range(len(xc.SLIDES)):
-            assert not xc.slide(i, mode)["warned"]
+@pytest.mark.parametrize("mode", ["pair", "self"])
+def test_xw3c_the_reviews_correct_runs_stay_silent(mode):
+    for a, b in ((3, 15), (4, 24)):
+        for below in (False, True):
+            assert not xc.coarse_fine(a, b, below, mode)["warned"]
+    for rotation in xc.DROPS:
+        assert not xc.drop(rotation, mode)["warned"]
+    for i in range(len(xc.SLIDES)):
+        assert not xc.slide(i, mode)["warned"]
 
-    def test_xw3c_three_sheets_stay_silent():
-        assert not xc.sheets()["warned"]
+def test_xw3c_three_sheets_stay_silent():
+    assert not xc.sheets()["warned"]
 
-    def test_xw3c_the_bent_corner_warns_where_a_finer_run_shows_a_passage():
-        coarse = xc.bent_corner(12)
-        fine = xc.bent_corner(24, record=True)
-        assert coarse["warned"]
-        assert fine["deepest"] > 0.25*fine["reference"]      # decided before the run: then the warning is right
+def test_xw3c_the_bent_corner_warns_where_a_finer_run_shows_a_passage():
+    coarse = xc.bent_corner(12)
+    fine = xc.bent_corner(24, record=True)
+    assert coarse["warned"]
+    assert fine["deepest"] > 0.25*fine["reference"]      # decided before the run: then the warning is right

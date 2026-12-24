@@ -1,7 +1,34 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_explicit_dynamics3d_self_contact.py": 45.4
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py": 92.8
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc9_a_folded_strip_does_not_pass_through_itself": 23.6,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc6_cost": 7.8,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc3b_the_graded_cantilever_forms_no_pair": 6.4,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it[dished]": 6.0,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it[domed]": 4.6,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[tilted]": 2.9,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[flat]": 2.4,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[edge]": 2.0,
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[corner]": 1.7
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py": 35.4
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc9_a_folded_strip_does_not_pass_through_itself": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc6_cost": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc3b_the_graded_cantilever_forms_no_pair": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it[dished]": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it[domed]": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[tilted]": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[flat]": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[edge]": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s",
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py::test_ho_held_out_cube_drops_against_the_declared_pair[corner]": "moved with the other long tests of its file to bring the file's pull-request selection under 45 s"
   }
  }
 }

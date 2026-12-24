@@ -44,9 +44,15 @@ from ._contact_search import boxes_of_triangles, points_in_boxes
 
 #: largest depth (share of the master triangle's shortest edge) at which a pair may form on first detection
 FIRST_DEPTH = 0.25
+#: leave out the crossing check while no point can have come within reach of DEPTH since the last check: twice
+#: the largest nodal motion since then below the last check's margin (the pair status unchanged)
+CROSSING_SKIP = True
 #: an edge passing through the other body counts if a point of its chord lies deeper than this share of the
 #: reference length (the smaller of the shortest edge and the element's height) of the faces it crosses
 DEPTH = 0.25
+#: leave out the crossing check while no point can have come within reach of DEPTH since the last check: twice
+#: the largest nodal motion since then below the last check's margin (the pair status unchanged)
+CROSSING_SKIP = True
 #: depth (share of the shortest edge of the master triangle) beyond which a formed pair stops the run
 STOP_DEPTH = 0.5
 #: largest depth (share of the face's reference length) of a pair formed by the initial state; a deeper starting
@@ -275,15 +281,14 @@ def _points_deeper_than(points, limits, x, tri, ends=None, adjacency=None):
             v = tri[box, j]
             near |= np.asarray(adjacency[ends[point, 0], v]).ravel() | np.asarray(adjacency[ends[point, 1], v]).ravel()
         box, point = box[~near], point[~near]
-    deep = np.ones(len(points), dtype=bool)
+    depth = np.full(len(points), np.inf)
     if len(box):
         a, b, c = x[tri[box, 0]], x[tri[box, 1]], x[tri[box, 2]]
         q = points[point]
         w, _ = closest_points(q, a, b, c)
         xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
-        close = np.linalg.norm(q - xc, axis=1) <= limits[point]
-        deep[np.unique(point[close])] = False
-    return deep
+        np.minimum.at(depth, point, np.linalg.norm(q - xc, axis=1))
+    return depth > limits, depth
 
 
 def _depth_below(points, x, tri, skip=None):
@@ -552,6 +557,7 @@ class PairContact:
                               for name, body in self.body_tets.items()}
         self.searches = 0
         self.skin_checks = 0
+        self.cross_skipped = 0
         self._cache = None
         self.initial_reach = max(float(np.max(np.linalg.norm(x[t.edges[:, 0]] - x[t.edges[:, 1]], axis=1)))
                                  for t in tags.values())
@@ -567,26 +573,40 @@ class PairContact:
         reference length of the faces it crosses (for self-contact, the faces holding a node that shares an element
         with either end of the edge are left out of that distance): a contact penetration, however long its chord,
         stays shallow."""
-        out = []
+        last = getattr(self, "_cross_last", None)
+        if CROSSING_SKIP and last is not None and np.array_equal(last[2], status):
+            moved = float(np.max(np.linalg.norm(x - last[0], axis=1)))
+            if 2.0*moved < last[1]:
+                self.cross_skipped += 1
+                return [0]*len(self.passes)
+        out, margin = [], np.inf
         for (slave, master), sl in zip(self.passes, self.slices):
             edges = self.tags[slave].edges
             formed = np.zeros(self.n, dtype=bool)
             formed[self.node[sl][status[sl] == PAIRED]] = True
             edges = edges[~(formed[edges[:, 0]] | formed[edges[:, 1]])]
-            out.append(self._deep_crossings(x, edges, master, slave == master) if len(edges) else 0)
+            count, m = self._deep_crossings(x, edges, master, slave == master) if len(edges) else (0, np.inf)
+            # a pass with no unpaired edge now can get one only when the status changes, which ends the skip
+            out.append(count)
+            margin = min(margin, m)
+        self._cross_last = (x.copy(), margin, status.copy())
+        self.cross_checked = getattr(self, "cross_checked", 0) + 1
         return out
 
     def _deep_crossings(self, x, edges, master, own):
         """The number of edges (E, 2) that pass deeply through the body of tag master at x (see crossings)."""
         tri = self.body_faces[master]
         opposite = self.body_opposite[master]
+        reference = _face_reference(x, tri, opposite)
+        # with no chord now, a point's depth grows at most as fast as twice the nodes move: the margin is the bound
+        floor = DEPTH*float(np.min(reference))
         p0, p1 = x[edges[:, 0]], x[edges[:, 1]]
         half = 0.5*float(np.max(np.linalg.norm(p1 - p0, axis=1)))
         corners = x[tri]
         near = np.all(corners.max(axis=1) >= np.minimum(p0, p1).min(axis=0) - half, axis=1) & \
             np.all(corners.min(axis=1) <= np.maximum(p0, p1).max(axis=0) + half, axis=1)
         if not near.any():
-            return 0
+            return 0, floor
         ids = np.flatnonzero(near)
         lo, hi = boxes_of_triangles(x, tri[ids], inflation=half)
         box, edge = points_in_boxes(0.5*(p0 + p1), lo, hi)
@@ -595,12 +615,11 @@ class PairContact:
             touching = np.any(tri[box][:, :, None] == edges[edge][:, None, :], axis=(1, 2))
             box, edge = box[~touching], edge[~touching]
         if not len(box):
-            return 0
+            return 0, floor
         t, sign, ok = _segment_hits(p0[edge], p1[edge], x[tri[box]], x[opposite[box]])
         box, edge, t, sign = box[ok], edge[ok], t[ok], sign[ok]
         if not len(edge):
-            return 0
-        reference = _face_reference(x, tri, opposite)
+            return 0, floor
         # the chords of each edge; the ends that might lie inside, tested together
         per_edge = {}
         ends = []
@@ -616,7 +635,7 @@ class PairContact:
             per_edge[e] = (chords, want, DEPTH*float(np.min(reference[box[mine]])))
         inside = self._inside_nodes(x, master, np.unique(np.array(ends, dtype=np.int64))) if ends else set()
         # every chord's points, with the limit and the edge they belong to
-        points, limits, owner = [], [], []
+        points, limits, owner, lengths = [], [], [], []
         for e, (chords, want, limit) in per_edge.items():
             chords = chords + [c for node, c in want if node in inside]
             for a, b in chords:
@@ -624,11 +643,17 @@ class PairContact:
                     points.append(p0[e] + (a + f*(b - a))*(p1[e] - p0[e]))
                     limits.append(limit)
                     owner.append(e)
+                    lengths.append((b - a)*float(np.linalg.norm(p1[e] - p0[e])))
         if not points:
-            return 0
-        deep = _points_deeper_than(np.array(points), np.array(limits), x, tri,
-                                   edges[np.array(owner)] if own else None, self._adjacency(master) if own else None)
-        return int(np.unique(np.array(owner)[deep]).size)
+            return 0, floor
+        deep, depth = _points_deeper_than(np.array(points), np.array(limits), x, tri,
+                                          edges[np.array(owner)] if own else None,
+                                          self._adjacency(master) if own else None)
+        # the margin to the warning: a point between the samples lies at most a quarter of its chord deeper than
+        # the nearest sample (the distance changes at most as fast as the point moves along the edge)
+        owner, limits, lengths = np.array(owner), np.array(limits), np.array(lengths)
+        slack = np.min(limits - np.where(np.isfinite(depth), depth, np.inf) - 0.25*lengths) if len(depth) else floor
+        return int(np.unique(owner[deep]).size), float(min(floor, slack))
 
     def _inside_nodes(self, x, master, nodes):
         """The nodes of nodes that lie in a closed tetrahedron of master's body that does not have them as a vertex."""

@@ -1,7 +1,28 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_explicit_dynamics3d_crossings.py": 17.5
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py": 497.1
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw2_post_hoc_a_bar_standing_through_a_block_warns[self]": 183.0,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw3c_the_reviews_correct_runs_stay_silent[self]": 114.7,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw2_a_bar_driven_into_a_block_is_stopped_by_contact[self]": 57.4,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw3c_the_bent_corner_warns_where_a_finer_run_shows_a_passage": 41.7,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw2_a_bar_driven_into_a_block_is_stopped_by_contact[pair]": 28.1,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw3c_the_reviews_correct_runs_stay_silent[pair]": 28.0,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw3c_three_sheets_stay_silent": 16.7,
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw2_post_hoc_a_bar_standing_through_a_block_warns[pair]": 14.5
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py": 13.1
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw2_a_bar_driven_into_a_block_is_stopped_by_contact[pair]": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw3c_the_reviews_correct_runs_stay_silent[pair]": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw3c_three_sheets_stay_silent": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_explicit_dynamics3d_crossings.py::test_xw2_post_hoc_a_bar_standing_through_a_block_warns[pair]": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s"
   }
  }
 }
