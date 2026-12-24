@@ -210,3 +210,18 @@ def test_a_looser_newton_tolerance_loosens_the_bound_alike(monkeypatch):
     for tolerance in (1e-12, 1e-10, 1e-6):
         solve("transient", 1e-3, 4.0, newton_tolerance=tolerance)
     assert bounds == pytest.approx([1e-8] * 8 + [1e-4] * 4)
+
+
+def test_a_start_that_meets_the_residual_is_judged_too(monkeypatch):
+    """The state the residual's test alone ended with, given back as ``initial``: it came back after no solve, 1 % off."""
+    mesh, data = widening(1e-4, 50.0), arguments(1e-4, viscosity=0.005)
+    judge = Settled.__call__
+    monkeypatch.setattr(Settled, "__call__", lambda self, *state: True)
+    early = steady.solve_buoyant_flow(mesh, **data)
+    monkeypatch.setattr(Settled, "__call__", judge)
+    right = steady.solve_buoyant_flow(mesh, **data)
+    again = steady.solve_buoyant_flow(mesh, initial=early, **data)
+    off = lambda a: np.abs(a.velocity - right.velocity).max()/np.abs(right.velocity).max()
+    assert off(early) > 1e-3 and off(again) < 1e-7 and len(again.newton_residuals) > 1
+    kept = steady.solve_buoyant_flow(mesh, initial=right, **data)                       # a converged start stays as it is
+    assert np.array_equal(kept.velocity, right.velocity) and len(kept.newton_residuals) == 1
