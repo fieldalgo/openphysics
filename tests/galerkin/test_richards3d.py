@@ -251,6 +251,7 @@ def test_trtt_tracy_time_order(record_property):
 PHILIP_INFLOW = 5.5191135772e-6
 
 
+@pytest.mark.slow    # the registration's section 9 moves it to the slow tests after SP1 when the default run passes 60 s
 def test_ph_philip_point_source(record_property):
     d = {n: c.philip(n)[2] for n in (8, 16)}
     orders = {"l2": order(d[8]["l2"], d[16]["l2"]), "max": order(d[8]["max"], d[16]["max"])}

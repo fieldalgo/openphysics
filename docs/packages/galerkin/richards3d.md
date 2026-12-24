@@ -113,8 +113,8 @@ names Newton; a steep van Genuchten soil names `air_entry_head`; a closed body s
 
 Registered before any engine code (the study `openphysics-galerkin-richards3d`, with amendment 1 from its review
 and one addition of the reviewer for MON2). Tests: `tests/galerkin/test_richards3d.py`,
-`test_richards3d_references.py` (REF) and `test_richards3d_injections.py` (the fault injections), together about
-50 s on one thread; `test_richards3d_convergence.py` (`slow`, 702 s: PHs 230 s, TRSs 216 s, SP3s 144 + 8 s, TRTs 79 s, SP1
+`test_richards3d_references.py` (REF) and `test_richards3d_injections.py` (the fault injections), together 31 to 65 s on
+one thread as the machine is loaded, so PH is marked `slow` too (section 9's order is SP1, N1, PH; N1 shares its column with SY, ROT and M1 and stays); `test_richards3d_convergence.py` (`slow`, 702 s: PHs 230 s, TRSs 216 s, SP3s 144 + 8 s, TRTs 79 s, SP1
 16 s, the 2 × 2 column 8 s). The references are in
 `tests/galerkin/richards3d_references.py` (the Tracy-type 3D series and Philip's point source, derived in the
 study and checked by REF) and the 2D suite's `richards_references.py`. `box_mesh` uniform, `ĝ = (0, 0, −1)`,
@@ -139,7 +139,7 @@ reported, not gated.
 | TRT | Tracy transient, n = 8, dt τ/100 | L2 ≤ 4.8e-2 (0.2 τ), 2.7e-2 m (τ) | 1.41e-2, 1.05e-2 m | met |
 | TRTt | dt τ/25, τ/50, τ/100; successive differences at τ | order ≥ 0.9 | 0.97 | met |
 | TRTs | n = 12 and 16 (slow) | 12: ≤ 2.6e-2, 1.4e-2; 16: ≤ 1.85e-2, 9e-3 m; L2 at τ falls | 7.90e-3, 5.28e-3; 5.53e-3, 3.34e-3 m; falls | met |
-| PH | Philip point source above the unit cube, n = 8, 16 | L2(16) ≤ 3.2e-4, max ≤ 1.5e-3 m; orders ≥ 1.8, 1.7; inflow at 8 ≤ 1e-8 | 1.73e-4, 1.39e-3 m; 2.01, 1.87; 2.6e-9 | met |
+| PH | Philip point source above the unit cube, n = 8, 16 (moved to slow, section 9) | L2(16) ≤ 3.2e-4, max ≤ 1.5e-3 m; orders ≥ 1.8, 1.7; inflow at 8 ≤ 1e-8 | 1.73e-4, 1.39e-3 m; 2.01, 1.87; 2.6e-9 | met |
 | PHs | PH at n = 32 (slow) | orders L2 ≥ 1.9, max ≥ 1.8 | 4.32e-5, 3.62e-4 m; 2.00, 1.94 | met |
 | REF | the 3D references | PDE residual ≤ 1e-8; boundary ≤ 1e-14; x-only = 2D `Tracy2D` ≤ 1e-14 | Tracy ≤ 1.5e-10, Philip 2.9e-10; met; met | met |
 | EQS | saturated layer n = 8 against the 2D engine | ≤ 1e-10 of the span; rates = `dy` × 2D ≤ 1e-10 | 4.7e-16; 3.8e-15 | met |
