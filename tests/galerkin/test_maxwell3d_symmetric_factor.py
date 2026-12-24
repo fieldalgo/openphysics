@@ -10,6 +10,8 @@ zero pivot on macOS on a similar path) is not reproducible on Linux, so it is in
 cases below, P3 an exact zero pivot, P4 a failed check solve, P5 both factors failing. P3 and P4 agree with
 the uninjected run to 1e-10 relative. The fallbacks of the second-order and radiation cases are slow.
 """
+import hashlib
+
 import numpy as np
 import pytest
 
@@ -27,7 +29,10 @@ def _symmetric(kwargs):
 
 
 class _Spy:
-    """Records each factor call as "symmetric" or "pivoting"; ``fail`` maps a kind to an injected failure."""
+    """Records each factor call as "symmetric" or "pivoting"; ``fail`` maps a kind to an injected failure. The last factor with
+    partial pivoting is kept: the next injected failure of the same case asks for the same one."""
+
+    kept = {}
 
     def __init__(self, fail=()):
         self.calls, self.fail = [], dict(fail)
@@ -38,7 +43,15 @@ class _Spy:
         action = self.fail.get(kind)
         if action == "zero pivot":
             raise RuntimeError("Factor is exactly singular")
-        lu = _REAL_SPLU(matrix, **kwargs)
+        if kind == "symmetric":
+            lu = _REAL_SPLU(matrix, **kwargs)
+        else:
+            key = (matrix.shape, repr(sorted(kwargs.items())), *(hashlib.sha256(a.tobytes()).digest()
+                                                                 for a in (matrix.data, matrix.indices, matrix.indptr)))
+            if key not in self.kept:
+                self.kept.clear()                                 # the old one makes room for the new
+                self.kept[key] = _REAL_SPLU(matrix, **kwargs)
+            lu = self.kept[key]
         return _Perturbed(lu) if action == "residual" else lu
 
 
@@ -85,8 +98,9 @@ def test_p2_no_fallback_without_a_failure(name, reference, monkeypatch):
 SLOW = {"maxwell3d P2+PML m=3", "radiation3d PML 0.8 m"}
 
 
-@pytest.mark.parametrize("failure", ["zero pivot", "residual"])
-@pytest.mark.parametrize("name", [pytest.param(n, marks=pytest.mark.slow) if n in SLOW else n for n in CASES])
+@pytest.mark.parametrize("name, failure", [
+    pytest.param(name, failure, marks=[pytest.mark.slow] if name in SLOW else [], id=f"{name}-{failure}")
+    for name in CASES for failure in ("zero pivot", "residual")])
 def test_p3_p4_an_injected_failure_falls_back_to_partial_pivoting(name, failure, reference, monkeypatch):
     spy = _Spy({"symmetric": failure})
     monkeypatch.setattr(_maxwell3d_pml, "_splu", spy)
