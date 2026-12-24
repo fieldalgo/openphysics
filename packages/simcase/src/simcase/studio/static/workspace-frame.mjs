@@ -261,14 +261,18 @@ export function edit(doc,op){
 }
 export const applyEdits=(doc,ops)=>ops.reduce((d,op)=>edit(d,op),doc);
 
+const isTagged=v=>isObject(v)&&typeof v.unit==='string'&&Array.isArray(v.values)&&v.values.length>0&&v.values.every(x=>typeof x==='number');
 // -- units: the server rewrites; the page lists what to rewrite and writes the answers back
-/** Every quantity text of the document: [{path, index (null or the list item), quantity, text}]. */
+/** Every quantity text of the document: [{path, index (null or the list item), quantity, text}]. A vector written
+ * {unit, values} gives the text of each component (tagged: true), and {value, accept} the text of its value. */
 export function quantityTexts(form,doc){
  const out=[];
  const walk=(v,segs)=>{
   const f=fieldOf(form,segs);
   if(f?.quantity&&typeof v==='string')out.push({path:segs,index:null,quantity:f.quantity,text:v});
   else if(f?.quantity&&Array.isArray(v))v.forEach((x,i)=>{if(typeof x==='string')out.push({path:segs,index:i,quantity:f.quantity,text:x});});
+  else if(f?.quantity&&isTagged(v))v.values.forEach((x,i)=>out.push({path:segs,index:i,quantity:f.quantity,text:`${x} ${v.unit}`,tagged:true}));
+  else if(f?.quantity&&isObject(v)&&typeof v.value==='string')out.push({path:[...segs,'value'],index:null,quantity:f.quantity,text:v.value});
   else if(Array.isArray(v))v.forEach((x,i)=>walk(x,[...segs,i]));
   else if(isObject(v))for(const [k,x] of Object.entries(v))walk(x,[...segs,k]);
  };
@@ -294,6 +298,8 @@ export function applyConverted(doc,items,answers){
  items.forEach((t,i)=>{
   const a=answers[i];if(a.error)fail(`${pathText(t.path)}: ${a.error}`);
   if(t.index===null)out=setAt(out,t.path,a.text);
+  else if(t.tagged){const cut=a.text.indexOf(' '),v=getAt(out,t.path),values=[...v.values];values[t.index]=Number(a.text.slice(0,cut));
+   out=setAt(out,t.path,{...v,unit:a.text.slice(cut+1),values});}
   else{const list=[...getAt(out,t.path)];list[t.index]=a.text;out=setAt(out,t.path,list);}
  });
  return out;

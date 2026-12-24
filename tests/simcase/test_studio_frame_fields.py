@@ -5,6 +5,8 @@
 The page's own functions run in Node (studio_frame_runner.mjs, action "typed") with the form the server describes;
 the document they write goes to the check route, so a value of the wrong kind (a coordinate written as text) fails.
 """
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -104,3 +106,49 @@ def test_text_that_is_no_number_goes_to_the_reader_as_typed(client, form):
     assert at(doc, *BLOCK, "nodes", "tip") == ["2 m", 0, 0]
     answer = client.post("/api/frame/check", json={"doc": doc}).json()
     assert "geometry.frame.nodes.tip[0]" in str(answer)
+
+
+# ------------------------------------------------------------------ a unit switch rewrites every form of a value
+
+def tagged() -> dict:
+    """The case with point loads: every vector as {unit, values}, and the steel's modulus as an accepted value."""
+    doc = c.case("points")
+    doc["materials"] = {"steel": {"youngs_modulus": {"value": "210 GPa", "accept": {"W-MAGNITUDE": "as measured"}},
+                                  "poisson_ratio": 0.3, "mass_density": "7850 kg/m^3"}}
+    for member in doc["geometry"]["frame"]["members"].values():
+        member["material"] = "steel"
+    entry = next(iter(doc["physics"].values()))
+    for load in entry.get("nodal_loads", []) + entry["member_loads"]:
+        for key in ("force", "moment"):
+            if key in load:
+                parts = [text.split(" ", 1) for text in load[key]]
+                assert len({unit for _, unit in parts}) == 1
+                load[key] = {"unit": parts[0][1], "values": [float(number) for number, _ in parts]}
+    return doc
+
+
+def switch(client, form, doc, group, unit):
+    asked = c.page({"action": "units", "form": form, "doc": doc, "group": group, "unit": unit})
+    answers = client.post("/api/form/convert", json=asked["request"]).json()["items"]
+    return json.loads(c.page({"action": "apply", "doc": doc, "items": asked["items"], "answers": answers})["text"])
+
+
+def test_a_unit_switch_rewrites_vectors_with_their_unit_apart(client, form):
+    base = tagged()
+    want = checked(client, base)["loads"]
+    groups = c.page({"action": "groups", "form": form, "doc": base})["groups"]
+    menus = {name: g["menu"] for g in groups for name in g["names"]}
+    for name, key in (("force", "force"), ("applied_moment", "moment")):
+        for unit in menus[name]:
+            doc = switch(client, form, base, [name], unit)
+            loads = next(iter(doc["physics"].values()))["member_loads"]
+            values = [load[key] for load in loads if key in load]
+            assert values and all(set(v) == {"unit", "values"} and v["unit"] == unit for v in values)
+            assert checked(client, doc)["loads"] == want, unit
+
+
+def test_a_unit_switch_rewrites_an_accepted_value_and_keeps_its_reason(client, form):
+    doc = switch(client, form, tagged(), ["youngs_modulus"], "MPa")
+    assert doc["materials"]["steel"]["youngs_modulus"] == {"value": "210000 MPa",
+                                                           "accept": {"W-MAGNITUDE": "as measured"}}
+    checked(client, doc)
