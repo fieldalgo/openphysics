@@ -51,6 +51,8 @@ result.summary()["steps"]                          # per factor: Newton updates,
 result.save("out/")                                # summary.json, fields.npz, model.json, log.txt, force_displacement.csv
 ```
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 ## Keys
 
 | Key | Meaning |

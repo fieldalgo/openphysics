@@ -665,12 +665,14 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | C2 | names =1+1, @sum, a tab, a CR: response points (harmonic, transient), ports (em.driven3d, em.tm0_axisymmetric), coils, contacts | `E-NAME-FORMULA` at the name's path, at validation | met |
 | C3 | +x, -z, -x face, x, '=a; the fit reading a CSV with names starting "-" | accepted; read back as written | met |
 | C4 | the existing CSV tests | byte-identical | met |
-| C5 | the six CSV pages, EN and KO | the import-as-text sentence; no claim of safety | met |
+| C5 | the seven CSV pages, EN and KO (the finite-plasticity page since fit amendment 6c) | the import-as-text sentence; no claim of safety | met |
 | S1 | strict on the ν 0.495 cantilever with W-P1-LOCKING unaccepted | as many runs as without strict; `E-FIT-STRICT` with each code, path and run count; the result equal apart from timings; its files as a plain fit's | met |
 | S2 | the same with `accept` | no error; the result as without strict | met |
 | S3 | the Studio page with strict ticked | the record holds the result and the refusal; the page shows both | met |
 | S4 | F23, F24, F23d, F24c, M18 and the page's strict test | rewritten to finish, then refuse | met |
 | A1–A4 | W-FIT-REPEATED-ROWS without and with the spec's or the curve's `accept`; an accept without a reason or of another code; every fit warning code (fit amendment 6c) | strict refuses after the fit; accepted: no refusal, the reason carried; refused at `accept.<code>` before a run; all acceptable | met |
+| R1 | two lines without σ, A at noise 0.01, B at 1.0, 0.3, 0.1, 0.03; 150 draws each (fit amendment 6c) | a named at A at least 140 and 120 times, at most 15 and 3 | 150, 143, 0, 0 (median F 51.0 and 15.4 where named): met |
+| C1c, C1d | a finite-plasticity support named "=1+1", a prescribed displacement named "@x"; the CSV text written by hand | `E-NAME-FORMULA` at the name's path; every producer listed | met |
 | S5 | the fit's command line with `--strict` | files written before exit code 3 | **registered, not decidable**: simcase has no fit command line |
 | M23 | two curves of 2 exp(−0.8 t), 12 points, σ 0.02, each shifted by one draw of N(0, σ), seeds 0–199 (added after the code): b's 95 % interval without and with an offset per curve | at most 160 and at least 182 of 200 | 120 and 190 of 200 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |
