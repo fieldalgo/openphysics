@@ -277,6 +277,9 @@ THIN_FLOOR = 0.05
 #: point to them and fills the wall across its thickness. Measured on the box of case S1 shelled to
 #: t = 0.1-1.2 mm at h = 1 and 2 mm: 1.6-3.1 tetrahedra per locked triangle.
 LOCKED_THIN_TETRAHEDRA = 3.2
+#: the same on a flat face: a flat sheet one prism thick has 3 tetrahedra for its 2 surface triangles, 1.5 for each,
+#: of which LOCKED_TETRAHEDRA is counted with every locked triangle
+FLAT_LOCKED_THIN_TETRAHEDRA = 0.879
 
 
 def _surface_samples(tri, spacing):
@@ -387,7 +390,8 @@ def thin_wall_excess(plc, body, size):
     A wall whose facets are locked (the worker samples the planar faces of a thin wall into locked
     triangles, cad_document_v9.md section 7) is not refined: its samples add nothing to the integral,
     and each locked triangle of a tag with thin samples counts LOCKED_THIN_TETRAHEDRA tetrahedra
-    instead (divided by TETRAHEDRA_PER_VOLUME, the caller's factor). Returns (excess, thin samples)."""
+    instead, FLAT_LOCKED_THIN_TETRAHEDRA where the tag is flat (divided by TETRAHEDRA_PER_VOLUME, the
+    caller's factor). Returns (excess, thin samples)."""
     # the gap check of the same PLC has built it; taken, so that it is not held while the run solves
     tri, inward, names, owner_tag = plc.inward.pop(body, None) or _inward_surface(plc, body)
     if not len(tri):
@@ -404,8 +408,12 @@ def thin_wall_excess(plc, body, size):
     t = np.maximum(thickness[free], THIN_FLOOR * size)
     excess = float(np.sum(weights[free] * t / 2 * (1 / (THIN_SIZE * t) ** 3 - 1 / size ** 3)))
     locked_thin = {int(k) for k in np.unique(sample_tag[thin]) if locked_tag[k]}
-    count = sum(int((owner_tag == k).sum()) for k in locked_thin)
-    excess += LOCKED_THIN_TETRAHEDRA * count / TETRAHEDRA_PER_VOLUME
+    count = 0.0
+    for k in locked_thin:
+        facing = inward[owner_tag == k]
+        flat = np.abs(facing @ facing[0]).min() > 1 - 1e-6
+        count += (FLAT_LOCKED_THIN_TETRAHEDRA if flat else LOCKED_THIN_TETRAHEDRA) * len(facing)
+    excess += count / TETRAHEDRA_PER_VOLUME
     return excess, int(thin.sum())
 
 
@@ -500,7 +508,8 @@ def _counts_key(prepared):
     reads = dict(mesh=_identity(prepared)[0], bodies=[[b["id"], b["measure"]] for b in solid["bodies"]],
                  contacts=solid.get("contacts", []),
                  numbers=[GAP_FRACTION, GAP_SAMPLES, THIN_SIZE, THIN_FLOOR, LOCKED_THIN_TETRAHEDRA,
-                          SURFACE_GRADING_TETRAHEDRA, TETRAHEDRA_PER_VOLUME])
+                          FLAT_LOCKED_THIN_TETRAHEDRA, SURFACE_GRADING_TETRAHEDRA, FACE_GRADING_TETRAHEDRA,
+                          TETRAHEDRA_PER_VOLUME, TETRAHEDRA_PER_BODY_VOLUME, TETRAHEDRA_PER_SURFACE, LOCKED_TETRAHEDRA])
     return hashlib.sha256(json.dumps(reads, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -540,14 +549,21 @@ def gap_refusal(prepared):
                     reason="gap", bodies=pair, gap_mm=gap, limit_mm=limit, area_mm2=area, faces=faces)
 
 
+#: The count before meshing, n = 4.734 V/s³ + 2.415 A/s² + thin walls + 14.859 G + 0.621 B over the bodies: V a body's
+#: volume, s its size, A the area of the facets the mesher may cut itself, G the surface grading and B the locked
+#: triangles. The four numbers are a least squares fit of ln(mesh / n) over 192 meshes of the CAD tests, on which mesh / n
+#: is 0.58 to 1.60. A flat face has more tetrahedra beside it than the volume it bounds alone gives, which a count by volume
+#: leaves out: a plate as thick as the size has 1.7 times 6.3 V/s³.
+TETRAHEDRA_PER_BODY_VOLUME = 4.734
+TETRAHEDRA_PER_SURFACE = 2.415
+LOCKED_TETRAHEDRA = 0.621
 #: cad_stage7c.md section 3.1: tetrahedra per unit of the surface grading G (surface_grading). A face
 #: sampled finer than the size (a curved face at the curve tolerance) keeps its boundary triangles, and
-#: the mesher grades the volume from them up to the size. Measured on X3 (NIST CTC-05) at h 8 to 20 mm:
-#: 26.9 to 29.1 tetrahedra per unit of G. Over the 271 meshes of the CAD tests and the registered
-#: corpus, 20 leaves the 15 calibration meshes at 0.79 to 1.85 times the estimate (on the kernel before
-#: MQ4; 1.854 with it) and brings the parts
-#: with small curved features (MQ, MF, T, X3) from up to 101 times down to 0.55 to 1.66 times.
-SURFACE_GRADING_TETRAHEDRA = 20.0
+#: the mesher grades the volume from them up to the size.
+SURFACE_GRADING_TETRAHEDRA = 14.859
+#: what a mesh_size face's own excess is compared with, per unit of G: only what it has above this is added to the grading,
+#: since the grading counts the fine triangles of such a face too
+FACE_GRADING_TETRAHEDRA = 20.0
 
 
 def surface_grading(plc, body, size):
@@ -564,29 +580,43 @@ def surface_grading(plc, body, size):
     return float(np.sum(area * (1 / s ** 2 - 1 / size ** 2)) / 2)
 
 
+def surface_tetrahedra(plc, body, size):
+    """The surface term of ``estimate_tetrahedra`` for ``body``: TETRAHEDRA_PER_SURFACE A / size² with A the area of the
+    facets that are not locked, and LOCKED_TETRAHEDRA for each locked triangle."""
+    locked, area, count = set(plc.locked), 0.0, 0
+    for i in plc.body_facets[body]:
+        if i in locked:
+            count += len(plc.triangles[i])
+        else:
+            q = plc.points[plc.triangles[i]]
+            area += 0.5 * float(np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum())
+    return TETRAHEDRA_PER_SURFACE * area / size ** 2 + LOCKED_TETRAHEDRA * count
+
+
 def volume_tetrahedra(plc, sizes):
-    """The volume term of ``estimate_tetrahedra``: TETRAHEDRA_PER_VOLUME sum(V_b / s_b³) with each body's exact
+    """The volume term of ``estimate_tetrahedra``: TETRAHEDRA_PER_BODY_VOLUME sum(V_b / s_b³) with each body's exact
     volume and size s_b = min(h, mesh_size(b)), the tetrahedra the target sizes alone would make. Beside the full
     estimate it tells whether thin walls, graded surfaces and local sizes, rather than the target size, set the
     count (cad_document_v16.md section 15.6)."""
-    return sum(TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
+    return sum(TETRAHEDRA_PER_BODY_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies)
 
 
 def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT, parts=None):
-    """cad_document_v6.md section 8: 6.3 times the integral of dV / size(x)³ over the bodies, with the
-    size in a wall thinner than about the size taken as THIN_SIZE times the wall's thickness
-    (cad_document_v8.md section 7, thin_wall_excess), plus the surface grading of cad_stage7c.md
-    section 3.1 (SURFACE_GRADING_TETRAHEDRA times surface_grading, with each body's size).
+    """The tetrahedra expected of a mesh (cad_document_v6.md section 8), the sum over the bodies, each with its exact volume
+    V_b and size s_b = min(h, mesh_size(b)), of
 
-    The volume term is exact: 6.3 sum(V_b / s_b³) with each body's exact volume and size
-    s_b = min(h, mesh_size(b)). A mesh_size face only lowers the size within 2 (s_b - size_f) of it,
-    so the excess 6.3 integral of (1 / size³ - 1 / s_b³) is integrated on an octree over that zone,
-    each cell refined until its edge is no longer than the smallest size the field can take in it
-    (the field changes by at most half the distance), and counted for the body that holds its centre.
-    The surface grading also counts the fine triangles of such a face, so for each body the larger of
-    its two excesses is added, not their sum: base + sum over b of max(6.3 E_b, K G_b). The excesses
-    are never negative, so the integration stops as soon as the total passes ``limit``. ``parts``, a dict, is given
-    what ``count_tetrahedra`` found."""
+    - the volume term TETRAHEDRA_PER_BODY_VOLUME V_b / s_b³ (volume_tetrahedra);
+    - the surface term (surface_tetrahedra);
+    - the walls thinner than about the size (cad_document_v8.md section 7, TETRAHEDRA_PER_VOLUME thin_wall_excess);
+    - the surface grading SURFACE_GRADING_TETRAHEDRA G_b (cad_stage7c.md section 3.1, surface_grading);
+    - near mesh_size faces, what TETRAHEDRA_PER_VOLUME E_b has above FACE_GRADING_TETRAHEDRA G_b, since the grading
+      counts the fine triangles of such a face too.
+
+    E_b is the integral of (1 / size³ - 1 / s_b³). A mesh_size face only lowers the size within 2 (s_b - size_f) of it, so it
+    is integrated on an octree over that zone, each cell refined until its edge is no longer than the smallest size the
+    field can take in it (the field changes by at most half the distance), and counted for the body that holds its centre.
+    No term is negative, so the count stops as soon as the total passes ``limit``. ``parts``, a dict, is given what
+    ``count_tetrahedra`` found."""
     found = count_tetrahedra(plc, sizes, limit)
     if parts is not None:
         parts.update(found)
@@ -596,13 +626,13 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT, parts=Non
 def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     """``estimate_tetrahedra`` with its parts: ``{estimate, volume, fixed, graded, graded_share, whole}``. ``volume``
     is the volume term, ``graded`` the surface grading of the bodies (K G_b summed), counted in full even where the
-    count stops (it is one pass over the triangles), and ``fixed`` the rest: the volume term, the thin walls and the
-    mesh_size faces' excess. ``graded_share`` is ``graded`` over the count with it (the curved surfaces' share,
+    count stops (it is one pass over the triangles), and ``fixed`` the rest: the volume and surface terms, the thin walls
+    and the mesh_size faces' excess. ``graded_share`` is ``graded`` over the count with it (the curved surfaces' share,
     cad_document_v16.md section 21). ``whole`` is False when the count stopped part way past ``limit``: ``estimate``
     is then a lower bound, and ``fixed`` is not given (None)."""
     volume = volume_tetrahedra(plc, sizes)
-    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
-    graded = sum(grading.values())
+    grading = {b: surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+    graded = SURFACE_GRADING_TETRAHEDRA * sum(grading.values())
 
     def stopped(counted):
         # the grading is not in a count that stopped before it was added
@@ -611,6 +641,7 @@ def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
 
     base = volume
     # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
+    base += sum(surface_tetrahedra(plc, b, sizes.body_size(b)) for b in plc.bodies)
     if base > limit:
         return stopped(base)
     base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
@@ -620,28 +651,32 @@ def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
         total = base + graded
         return dict(volume=volume, estimate=total, fixed=base, graded=graded, whole=True,
                     graded_share=graded / total if total > 0 else 0.0)
-    excess = _face_excess(plc, sizes, lambda e: base + sum(max(TETRAHEDRA_PER_VOLUME * e[b], grading[b])
-                                                           for b in plc.bodies), limit)
-    total = base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
-    # each body's grading is in the total where it is larger than its faces' excess
-    share = sum(g for b, g in grading.items() if g >= TETRAHEDRA_PER_VOLUME * excess[b]) / total if total > 0 else 0.0
+    excess = _face_excess(plc, sizes, lambda e: base + graded + sum(_face_tetrahedra(e, grading).values()), limit)
+    above = sum(_face_tetrahedra(excess, grading).values())
+    total = base + graded + above
+    share = graded / total if total > 0 else 0.0
     if total > limit:                                    # _face_excess may have stopped part way
         return dict(volume=volume, fixed=None, graded=graded, whole=False, estimate=total, graded_share=share)
-    return dict(volume=volume, estimate=total, fixed=base + sum(TETRAHEDRA_PER_VOLUME * excess[b] for b in plc.bodies),
-                graded=graded, whole=True, graded_share=share)
+    return dict(volume=volume, estimate=total, fixed=base + above, graded=graded, whole=True, graded_share=share)
+
+
+def _face_tetrahedra(excess, grading):
+    """What the mesh_size faces add to each body beside its surface grading (``estimate_tetrahedra``), from the excess
+    integrals E_b and the gradings G_b."""
+    return {b: max(0.0, TETRAHEDRA_PER_VOLUME * excess[b] - FACE_GRADING_TETRAHEDRA * grading[b]) for b in grading}
 
 
 def body_shares(plc, sizes):
-    """Each body's part of ``estimate_tetrahedra``'s count, integrated in full (no stop at a limit): its volume
-    term, its thin-wall excess and the larger of its mesh_size face excess and its surface grading. They add up to
-    the estimate whenever the estimate stays under its limit. A study listing its bodies counts the listed bodies'
-    share for its elastic solve (cad_document_v16.md section 18.5)."""
-    share = {b: TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
-    for b in plc.bodies:
-        share[b] += TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0]
-    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
-    excess = _face_excess(plc, sizes, lambda e: 0.0, math.inf) if sizes.faces else dict.fromkeys(plc.bodies, 0.0)
-    return {b: share[b] + max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies}
+    """Each body's part of ``estimate_tetrahedra``'s count, all its terms, integrated in full (no stop at a limit). They
+    add up to the estimate whenever the estimate stays under its limit. A study listing its bodies counts the listed
+    bodies' share for its elastic solve (cad_document_v16.md section 18.5)."""
+    grading = {b: surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+    faces = _face_tetrahedra(_face_excess(plc, sizes, lambda e: 0.0, math.inf) if sizes.faces
+                             else dict.fromkeys(plc.bodies, 0.0), grading)
+    return {b: TETRAHEDRA_PER_BODY_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3
+            + surface_tetrahedra(plc, b, sizes.body_size(b))
+            + TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0]
+            + SURFACE_GRADING_TETRAHEDRA * grading[b] + faces[b] for b in plc.bodies}
 
 
 def _inside(plc, body):
@@ -1406,7 +1441,7 @@ def listed_share(prepared, listed):
         plc = _plc_of(prepared)
         sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
         shares = body_shares(plc, sizes)
-        volumes = {b: TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
+        volumes = {b: TETRAHEDRA_PER_BODY_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
         counted = dict(counted, shares=shares, volumes=volumes)
         _keep_counts(key, **counted)
     keep = set(listed)
