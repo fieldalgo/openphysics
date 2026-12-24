@@ -648,6 +648,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "at Pe 20 the temperature is already developed one diameter behind the inlet, and conduction along the duct does not change a developed profile; at Pe 50 it is still developing there."
   - **Next action:** not documented
   - **Impact:** Heat in liquid-metal flow: not established: "The same falls as Pe grows from 20 over 50 to 200"
+- **Item** ([The entry](../packages/galerkin/duct_heat.md#the-entry)): Gate: S2; Check: The same for a pulse a seventeenth of an interval long: **registered, not met**; Measured: 183 % said, 209 % true; Limit: 2e-3
+  - **Cause:** "64 points do not resolve so short a pulse."
+  - **Next action:** not documented
+  - **Impact:** Heat in liquid-metal flow: not established: "The same for a pulse a seventeenth of an interval long"
 
 ### [eddy_current.md](../packages/galerkin/eddy_current.md)
 
