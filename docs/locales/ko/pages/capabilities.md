@@ -90,7 +90,7 @@
 | 응답 스펙트럼 해석 | 3D | 모드 | 선형 | `response_spectrum3d` | `mechanics.response_spectrum3d` | 아니요 | [문서](packages/simcase/mechanics_response_spectrum3d.md#검증) |
 | 축소한 부품을 결합한 모드(Craig–Bampton) | 3D | 모드 | 선형 | `substructuring3d` | Python만 | 아니요 | [문서](packages/galerkin/substructuring3d.md#검증) |
 | 랜덤 기초 진동 | 3D | 주파수 | 선형 | `random_vibration3d` | `mechanics.random_vibration3d` | 아니요 | [문서](packages/simcase/mechanics_random_vibration3d.md#검증) |
-| 진동하는 부품의 상태 공간 모델과 부품 결합 | 3D | 과도, 주파수 | 선형 | `structural_state_space3d` | Python만 | 아니요 | [문서](packages/galerkin/structural_state_space3d.md#검증) |
+| 진동하는 부품의 상태 공간 모델과 부품 결합 | 3D | 과도, 주파수 | 선형 | `structural_state_space3d` | `mechanics.state_space3d` | 아니요 | [문서](packages/simcase/state_space3d.md#검증) |
 | 선형 좌굴 | 3D | 모드 | 선형 | `buckling3d` | `mechanics.buckling3d` | 아니요 | [문서](packages/simcase/mechanics_buckling3d.md#검증) |
 | 소성 | 3D | 정상(하중 단계) | 비선형 | `plasticity3d` | `mechanics.plasticity3d` | 예 | [문서](packages/simcase/mechanics_plasticity3d.md#검증) |
 | 금속의 반복 소성(Chaboche) | 3D | 정상(하중 단계) | 비선형 | `chaboche_plasticity3d` | Python만 | 아니요 | [문서](packages/galerkin/chaboche_plasticity3d.md#검증) |

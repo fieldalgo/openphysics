@@ -902,6 +902,7 @@ if (HARNESS / "compare.py").is_file():
     #: 174 until those pieces were joined with the species examples,
     #: 200 until the iterative Navier–Stokes duct
     #: 200 until the state-space model of heat conduction
+    #: 200 until the two state-space models
     PHASE3_CORPUS_SIZE = 202
 
     def test_the_phase3_corpus_size_matches_its_documents():
