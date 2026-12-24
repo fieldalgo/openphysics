@@ -698,6 +698,13 @@ def _submodel_elasticity_3d():
                                               outside_distance_limit=0.)
 
 
+def _compare_submodel_stress_3d():
+    from galerkin.submodel3d import compare_submodel_stress_3d
+    solve, kwargs = _submodel_elasticity_3d()
+    result = solve(**kwargs)
+    return compare_submodel_stress_3d, dict(first=result, second=result, position=[.2, .5, .5], outside_distance_limit=0.)
+
+
 def _submodel_steady_heat_3d():
     from galerkin import box_mesh
     from galerkin.submodel3d import solve_submodel_steady_heat_3d
@@ -2959,6 +2966,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
     "galerkin.cyclic_symmetry3d:solve_cyclic_modes_3d": _cyclic_modes_3d,
     "galerkin.cyclic_symmetry3d:WheelLoad3D": _wheel_load_3d,
     "galerkin.submodel3d:solve_submodel_elasticity_3d": _submodel_elasticity_3d,
+    "galerkin.submodel3d:compare_submodel_stress_3d": _compare_submodel_stress_3d,
     "galerkin.submodel3d:solve_submodel_steady_heat_3d": _submodel_steady_heat_3d,
     "galerkin.cyclic_symmetry3d:solve_cyclic_steady_heat_3d": _cyclic_steady_heat_3d,
     "galerkin.cyclic_symmetry3d:WheelHeatLoad3D": _wheel_heat_load_3d,
