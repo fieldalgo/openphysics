@@ -871,6 +871,16 @@ one, as the element-limit refusal does. *May still exceed* gets the same hint an
 tells for sure. The mesher's own refusal after meshing and the memory refusal of a run or an estimate follow the
 same rule, so they no longer say "use a larger size" where only the curve tolerance or a clean-up lowers the count.
 
+Heat and electric runs take larger meshes than a run with a structure
+([section 24](cad_document_v16.md#24-the-element-limit-by-kind-of-run)), and the line weighs the count against
+theirs. A count a little over it says the part is still meshed to see, since the count is a guess, and a mesh over
+the limit is then refused after the meshing time. Where the count, at 1.86 times, passes a structure run's limit,
+the line adds what that means for such a run; it names the size the server found for one, and **Use N mm for a
+structural run** types it in, or says that the size already named serves one too. A mesh with more tetrahedra
+than a structure run takes says under its counts that it serves heat and electric runs only; a structural or
+thermo-structural study on it is refused, the mesh stays kept, and the refusal asks for a larger size for that
+study.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
