@@ -106,6 +106,11 @@ L = 4.2e-102 m보다 작으면 거부됩니다. 한계 바로 위인 L = 5.2e-10
 | `gmshio.to_fem3d(generate(geo))` | physical volume 이름, 그 밖은 `-1`(거부) | physical surface 이름, 예: `geo.box_cavity`의 `pec`. 모든 면이 두 사면체 사이에 있는 그룹은 `interior_faces`로 가며 `from_mesher`는 이를 `interfaces`로 저장 |
 | `galerkin.read_msh`(3D) | 모든 사면체가 physical volume을 가질 때 그 이름 | physical surface 이름을 그대로. 모든 면이 두 사면체 사이에 있는 그룹은 `from_mesher`처럼 `interfaces`로 감 |
 
+`galerkin.write_msh`는 `Mesh3D`나 평면 `Mesh`를 Gmsh 2.2 파일로 쓰고, `read_msh`가 그대로 되돌려 줍니다: 절점, 요소, 영역 이름마다 부피(평면은
+면) 하나, 면 태그마다 면 하나, 그리고 `Mesh3D`의 `interfaces`를 `interface_names`의 이름이나 `"a|b"`로 씁니다. 경계면의 두 영역은 이름
+순서로 돌아오고, 면은 첫 영역에서 둘째 영역 쪽으로 감깁니다. 영역이 없는 메시는 부피 `domain` 하나입니다. 2026-12-24까지는 모든 `Mesh3D`를 부피
+`domain` 하나로 썼습니다. **재료가 여럿인 메시의 파일은 다시 쓰십시오.** 2차 메시와 육면체는 이름을 대고 거부합니다.
+
 ## 메시 파일의 둥근 곡면
 
 메시 파일에는 평평한 면만 있고, 그 면을 만든 곡면은 없습니다. `galerkin.read_msh`(3D)와 `simcase.mesh_formats`의 `read_abaqus`,
