@@ -2766,6 +2766,8 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   sends every text of that group to `POST /api/form/convert`, which rewrites it in the chosen unit with
   `physmat.units` (the SI value is kept exactly); the solved case is the same. A vector written `{"unit", "values"}`
   and a value written `{"value", "accept"}` are rewritten too, in their own form.
+- **Language.** The page is in English or Korean, chosen in the title bar or with `?lang=ko`. Document keys, names and
+  the reader's refusals stay as they are written.
 - **Run.** The check gives the number of galerkin members and an estimated solve time from runs measured on one
   machine. The run reads, solves and writes the record in a child process: **Cancel** ends it and keeps nothing.
   Studio runs at most 21,000 galerkin members. The registered bound was 23,000, from runs through this route
