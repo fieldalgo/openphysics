@@ -736,6 +736,42 @@ whose axial share was not checked.
   cyclic loads and shakedown, hinges inside members, prescribed displacements, springs, temperature loads and point
   moments inside members.
 
+### Validation of plastic hinges
+
+Registered before implementation, with an amendment and its review. Linux x86_64, Python 3.12, one thread, OpenBLAS
+Haswell and SkylakeX (the larger value shown). `tests/galerkin/test_frame3d_plastic.py` and
+`tests/galerkin/test_frame3d_plastic_lp.py`. The limit-analysis LP of the tests is built from the member geometry
+alone (the static theorem: equilibrium of the basic forces N, T, M_y and M_z at both ends, and every component
+within its capacity), solved by HiGHS with feasibility tolerances 1e-10, then polished by solving its active set as
+a linear system.
+
+| check | case | result |
+|---|---|---|
+| P1 | clamped beam (8 M_p/L) and propped cantilever (6 M_p/L) under a central load; Neal's portal at three load ratios (beam, sway and combined mechanism); two crossing clamped beams (8 M_p1/L₁ + 8 M_p2/L₂); the L-shaped space cantilever with clamp bending, torsion and corner bending governing in turn | ≤ 2.3e-13 (gate 1e-9) |
+| P1 | the propped cantilever's deflection under the load at collapse, 0.0625 M_p L²/(EI), shear made negligible (κ = 1e6, I/A = 5e-5 m²) | 1.9e-10 (gate 1e-9) |
+| P2 | clamped beam under uniform q, 16 M_p/L², n = 2 to 32 elements | ≤ 9.4e-15 (gate 1e-9) |
+| P2 | propped cantilever under uniform q against 2(L + x)M_p/(x L (L − x)) at its best node (x from the propped end), n = 2 to 32; and against 11.657 M_p/L² | ≤ 1.6e-14 (gate 1e-9); 2.6e-4 at n = 32 (gate 0.5 %) |
+| P3 | 40 held-out frames (15 planar portals of 1–3 bays and 1–4 storeys, 15 space frames with turned columns and random T_p, M_py, M_pz, 10 grillages of 3 × 3 to 4 × 4 beams) and 10 with ties (6 symmetric with equal capacities, 3 pitched portals, a braced bay), each solved once per kernel, against the LP | ≤ 3.9e-11 (gate 1e-8) |
+| P4 | those frames: the loads' work on the mechanism against Σ capacity × \|plastic rotation\|, and the sign of every active hinge's moment × plastic rotation | ≤ 1.5e-11 (gate 1e-8); smallest product −7.5e-13 of the largest (gate −1e-12) |
+| P5 | those frames at λ_c: every component within its capacity, every active hinge at it | exceeded by 1.3e-13 at most (gate 1e-9) |
+| P6 | the first event against the smallest capacity/\|moment\| of `solve_frame_3d` under the loads, three frames | ≤ 1.1e-15 (gate 1e-12) |
+| P7 | an unloading whose collapse load equals the LP's: 500 development frames searched | 326 and 331 of them (Haswell, SkylakeX); one is a test; 17 of the 50 held-out frames unload, and all meet the LP |
+| P8 | the span warning: the propped cantilever under uniform q warns at every n; its ratio falls with n | warns at every n; ratio 1.04, 1.04125, 1.00925, 1.0031, 1.00036 for n = 2, 4, 8, 16, 32: **registered, not met** from 2 to 4. Both n put the span hinge at the node L/2 (the best node at both), so the moment diagram at collapse is the same and the stations of n = 4 sample nearer its peak |
+| P8 | no warning: the clamped beam at even n, P1's cases, the 50 frames with nodal loads | none |
+| P9 | `solve_frame_3d` unchanged: the frame tests, and every static solve's results in them | 312 passed; all 359 solves bitwise equal to the previous engine's, both kernels |
+| P11 | the 50 frames at λ_c: the virtual work of the nodal displacements against the members' elastic deformation work and the plastic rotations times the virtual end moments, for the loads and three random virtual load sets | ≤ 3.2e-12 (gate 1e-8) |
+| P12 | `plastic_moments`: Z by ∫\|z\| dA on fine strips, T_p by the sand heap's volume on a grid, N_p = σ_y A; the rectangle with b > h too | ≤ 7.2e-7 (gate 1e-6); closed forms ≤ 2e-16 (gate 1e-12) |
+| P13 | the L cantilever with a = b warns, measure 2; an axial share of 0.2 warns and 0.1 does not | as stated; the interaction warning fires on 28 of the 50 frames (every space frame and grillage) |
+| fault | the sign check before collapse left out: the first of the 500 development frames that then misses the LP | 1.42e-3 too low; 33 of the 500 miss |
+
+Found on development frames and changed before the held-out run: `_factor`'s pivot test alone passed an exactly
+singular released portal (13 % too high a collapse load), so the singularity test has the eigenvalue estimate; and
+a grid cycled between an unloading and its re-yield at one λ, so the rule for an active set met again was added.
+
+Not covered by a gate: distributed loads other than the two uniform ones, the squash-load stop and the axial
+warning beyond one column frame (no held-out frame has squash loads), the free-motion branch on its own, and frames
+above 3000 free unknowns at a singular step.
+
 ## Validation
 
 Registered before implementation, in the beams/frames pre-registration and its amendment 1. Linux x86_64,
