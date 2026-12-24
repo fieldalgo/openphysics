@@ -5,6 +5,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location(
     "check_release_version", ROOT / "tools" / "check_release_version.py")
@@ -123,6 +125,28 @@ def test_release_refuses_pages_that_say_the_release_is_not_on_pypi(tmp_path):
     assert errors == [
         "docs/locales/ko/pages/packages/suite/overview.md still says the release is not on PyPI; update it before tagging",
         "packages/suite/README.md still says the release is not on PyPI; update it before tagging"]
+
+
+@pytest.mark.parametrize("page, text", [
+    ("README.md", "They are Alpha; they are not on PyPI, so install\nfrom the repository."),
+    ("README.md", "0.1.0 is not on\nPyPI yet."),
+    ("docs/architecture.md", "0.1.0 is not published yet: PyPI holds an empty name."),
+    ("docs/locales/ko/pages/architecture.md", "0.1.0은 아직 게시되지\n않았습니다."),
+    ("docs/locales/ko/pages/overview.md", "PyPI에 없으므로 저장소에서 설치합니다."),
+])
+def test_release_refuses_the_other_wordings_and_the_root_readme(tmp_path, page, text):
+    tree(tmp_path, changelog="## [0.1.0] - 2026-10-21\n")
+    write(tmp_path, page, text)
+    assert release.check(tmp_path)[1] == []
+    assert release.check(tmp_path, "v0.1.0")[1] == [
+        f"{page} still says the release is not on PyPI; update it before tagging"]
+
+
+def test_release_accepts_a_package_that_stays_unpublished_and_the_root_changelog(tmp_path):
+    tree(tmp_path, changelog="## [0.1.0] - 2026-10-21\n\n- 0.1.0 was not on PyPI yet.\n")
+    write(tmp_path, "README.md", "`mesher` is built from source and not on PyPI. The worker wheel is not published yet.\n")
+    write(tmp_path, "docs/locales/ko/pages/overview.md", "`mesher`는 PyPI에서 받을 수 없습니다.\n")
+    assert release.check(tmp_path, "v0.1.0")[1] == []
 
 
 def test_release_refuses_unassembled_changelog_fragments(tmp_path):
