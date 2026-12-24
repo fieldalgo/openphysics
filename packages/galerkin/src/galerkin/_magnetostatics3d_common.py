@@ -352,7 +352,7 @@ def check_driven_metal(mesh, sigma, walls, conductors):
                                  "with two terminals, or leave a gap that does not conduct")
     body = pieces(sigma > 0)
     for label, (mask, _terminals) in conductors.items():
-        around = tets[(sigma > 0) & ~mask]
+        around = tets[(sigma > 0) & ~(mask & own[label][tets[:, 0]])]        # also another piece of its own regions
         around = around[np.isin(body[around[:, 0]], np.unique(body[ends[label]]))]
         faces = np.concatenate([around[:, list(f)] for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))])
         held = np.setdiff1d(keys(walls), keys(np.concatenate([np.concatenate([np.reshape(f, (-1, 3)) for f in terminals])
