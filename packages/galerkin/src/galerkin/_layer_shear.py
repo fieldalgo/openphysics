@@ -33,10 +33,23 @@ class LayerShear:
     """Of a static solve, or of the mode of a frequency or a load factor. ``change``: the part by which the flexibility
     grows when the factor gives way to the plies' equilibrium. ``factor``: the shear_correction_factor with the same shear
     energy as the equilibrium. ``beyond``: the part by which first-order theory with that factor is too flexible because
-    of what the plies do beyond it."""
+    of what the plies do beyond it. ``over_limit``: a load factor
+    over the one at which the in-plane force reaches the shear stiffness, on nine tenths of the area. First-order theory gives a
+    wave no more than that however short it is, so near one the load is too low and many modes crowd. ``layers_over_limit``: the
+    same, estimated, once the factor gives way to the plies' equilibrium. Both None but for buckling."""
     change: float
     factor: float
     beyond: float
+    over_limit: float | None = None
+    layers_over_limit: float | None = None
+
+
+def _over_limit(geo, force, stiffness):
+    """The largest -n.N n / n.S n over the directions n, that nine tenths of the area do not exceed; N (T, 3), S (T, 2, 2)."""
+    tensor = -np.stack([force[:, 0], force[:, 2], force[:, 2], force[:, 1]], 1).reshape(-1, 2, 2)
+    largest = np.linalg.eigvals(np.linalg.solve(stiffness, tensor)).real.max(axis=1)
+    order = np.argsort(largest)
+    return float(largest[order][np.searchsorted(np.cumsum(geo.area[order]), 0.9 * geo.area.sum())])
 
 
 def _facets(geo, inputs, shell):
@@ -90,7 +103,7 @@ def layer_shear_effect(mesh, result, inputs) -> tuple:
     else:
         shapes = result.mode_displacement if hasattr(result, "mode_displacement") else result.buckling_displacement
     out = []
-    for u, r in zip(shapes, turns):
+    for i, (u, r) in enumerate(zip(shapes, turns)):
         u = np.asarray(u)
         if shell:
             inplane = np.einsum("tvc,tac->tva", u[geo.p2], geo.frame[:, :2])
@@ -122,5 +135,11 @@ def layer_shear_effect(mesh, result, inputs) -> tuple:
         along = inside / np.maximum(np.linalg.norm(inside, axis=-1, keepdims=True), np.finfo(float).tiny)
         product = np.einsum("tqa,tqb->tqab", inside, along).reshape(*inside.shape[:2], 4)
         left = float(np.einsum("tqa,ab,tqb,t->", product, rest, product, weight, optimize=True)) * squares[1] / squares[0]
-        out.append(LayerShear((true - used) / whole, plain / true, left / (whole + true - used)))
+        change, limits = (true - used) / whole, ()
+        if hasattr(result, "load_factor"):
+            force, factor = np.asarray(result.membrane_force_per_width), float(result.load_factor[i])
+            layers = np.einsum("tba,bc,tcd->tad", turn, np.linalg.inv(flexibility), turn)
+            limits = factor * _over_limit(geo, force, layers if k is None else float(k) * s), \
+                factor / (1.0 + change) * _over_limit(geo, force, layers)
+        out.append(LayerShear(change, plain / true, left / (whole + true - used), *limits))
     return tuple(out)
