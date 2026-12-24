@@ -364,14 +364,14 @@ def _uncached(table, path, tree, below: bool) -> list:
     return out
 
 
-def _paths(node, prefix=()):
+def _listed_paths(node, prefix=()):
     yield list(prefix)
     if isinstance(node, dict):
         for k, v in node.items():
-            yield from _paths(v, prefix + (k,))
+            yield from _listed_paths(v, prefix + (k,))
     elif isinstance(node, list):
         for i, v in enumerate(node):
-            yield from _paths(v, prefix + (i,))
+            yield from _listed_paths(v, prefix + (i,))
 
 
 def test_the_shape_cache_gives_the_slots_of_pattern_by_pattern_matching():
@@ -393,7 +393,7 @@ def test_the_shape_cache_gives_the_slots_of_pattern_by_pattern_matching():
         except Exception:
             kind = None
         for table in {id(t): t for t in (slots.table_for(None), slots.table_for(kind))}.values():
-            for p in _paths(tree):
+            for p in _listed_paths(tree):
                 assert table.match(p, tree) == _uncached(table, p, tree, False), (path.name, p)
                 assert table.children(p, tree) == _uncached(table, p, tree, True), (path.name, p)
                 checked += 1
