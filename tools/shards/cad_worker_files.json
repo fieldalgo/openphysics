@@ -81,6 +81,7 @@
   "tests/simcase/test_studio_cad_revolved_lines.py",
   "tests/simcase/test_studio_cad_round.py",
   "tests/simcase/test_studio_cad_runs.py",
+  "tests/simcase/test_studio_cad_sampling_cache.py",
   "tests/simcase/test_studio_cad_small_hole.py",
   "tests/simcase/test_studio_cad_sphere_caps.py",
   "tests/simcase/test_studio_cad_sphere_lattice.py",

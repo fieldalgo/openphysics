@@ -154,14 +154,19 @@ impl Surf {
                 }
                 let found = (|| {
                     let cut = &cuts[body];
-                    let c = match face_body(cut, face) {
+                    let c = match face_body(cut, body, face) {
                         Some(one) => one.closest_to_point(&[0], &[], [p.x, p.y, p.z]).ok()??,
                         None => cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??,
                     };
                     let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
-                    Some((q, normal_at(cut, face, q)?))
+                    Some((q, normal_at(cut, body, face, q)?))
                 })();
-                PROJECTED.with(|m| m.borrow_mut().insert(key, found));
+                PROJECTED.with(|m| {
+                    let mut m = m.borrow_mut();
+                    if m.len() < KEPT_CAP {
+                        m.insert(key, found);
+                    }
+                });
                 found
             }
             Surf::Plane { point, normal } => Some((p - normal * dot(p - point, normal), normal)),
@@ -575,14 +580,14 @@ impl Chart {
         })
     }
 
-    fn inside(&self, cut: &kernel::Body, face: usize, uv: [f64; 2], q: Vec3) -> bool {
+    fn inside(&self, cut: &kernel::Body, body: usize, face: usize, uv: [f64; 2], q: Vec3) -> bool {
         let uv = self.wrap(uv);
         match self.rect {
             Some(r) => (0..2).all(|d| {
                 let e = (r[d][1] - r[d][0]) * 1e-9;
                 (r[d][0] - e..=r[d][1] + e).contains(&uv[d])
             }),
-            None => normal_at(cut, face, q).is_some(),
+            None => normal_at(cut, body, face, q).is_some(),
         }
     }
 }
@@ -680,7 +685,22 @@ impl Sampler {
         let bits = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
         let uv = match self.found.borrow().get(&(body, face, bits)) {
             Some(&uv) => uv,
-            None => chart.uv(p)?,
+            None => {
+                let key = (body, face, bits);
+                match UVS.with(|m| m.borrow().get(&key).copied()) {
+                    Some(known) => known?,
+                    None => {
+                        let read = chart.uv(p);
+                        UVS.with(|m| {
+                            let mut m = m.borrow_mut();
+                            if m.len() < KEPT_CAP {
+                                m.insert(key, read);
+                            }
+                        });
+                        read?
+                    }
+                }
+            }
         };
         self.uv.borrow_mut().insert((body, face, v), uv);
         Some(uv)
@@ -718,7 +738,7 @@ impl Sampler {
         let reach = ps.iter().flat_map(|&x| ps.iter().map(move |&y| len(y - x))).fold(0., f64::max);
         for start in std::iter::once(mean).chain(uvs.iter().copied()) {
             let Some((uv, q)) = chart.foot(m, start) else { continue };
-            if len(q - m) <= reach && chart.inside(&self.cuts[body], face, uv, q) {
+            if len(q - m) <= reach && chart.inside(&self.cuts[body], body, face, uv, q) {
                 return Some((chart.wrap(uv), q));
             }
         }
@@ -1477,13 +1497,27 @@ impl Sampler {
 }
 
 thread_local! {
-    /// The projections of points onto free-form faces in the current sampling (`Surf::project`), by
-    /// cut body, face and the point's bits: a pure function of them for the sampling's cut bodies,
-    /// emptied when a sampling starts.
+    /// The projections of points onto free-form faces (`Surf::project`), by cut body, face and the point's bits: a
+    /// pure function of them for one request's cut bodies, which every sampling of one size starts from
+    /// ([`Prepared`]). Emptied when the samplings of a size start ([`build`]), kept from one sampling to the next
+    /// (the second asks most of the first's questions again: NIST FTC-07 rd at h 20.32, its second sampling 11.5 s
+    /// with the map emptied, 6.1 s kept), and given to the third sampling made beside the second. At most
+    /// [`KEPT_CAP`] entries: past it a projection is asked of the kernel each time, the same answer slower.
     static PROJECTED: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<(Vec3, Vec3)>>> = std::cell::RefCell::new(HashMap::new());
-    /// The kernel's outward normals of faces at points in the current sampling (`normal_at`), by the
-    /// cut body's address, face and the point's bits; emptied when a sampling starts.
+    /// The kernel's outward normals of faces at points (`normal_at`), by cut body, face and the point's bits; kept
+    /// and emptied as [`PROJECTED`] is.
     static NORMALS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
+    /// The kernel's parameters of points on free-form faces' charts ([`Chart::uv`]), by cut body, face and the
+    /// point's bits: a pure function of them, the chart being made from the face alone. Kept and emptied as
+    /// [`PROJECTED`] is.
+    static UVS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<[f64; 2]>>> = std::cell::RefCell::new(HashMap::new());
+    /// The deviation and boundary sag of a triangle on a plane or an analytic surface (the PLC's `curved`), by its
+    /// face, its corners' bits and its sides' curves: a pure function of them. Kept and emptied as [`PROJECTED`]
+    /// is; a free-form face's triangles are not kept.
+    static MEASURED: std::cell::RefCell<HashMap<Vec<u64>, (f64, f64)>> = std::cell::RefCell::new(HashMap::new());
+    /// Whether the whole cut body gives a face a normal at a point ([`on_face`]), by cut body, face and the point's
+    /// bits; kept and emptied as [`PROJECTED`] is.
+    static ON_FACE: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), bool>> = std::cell::RefCell::new(HashMap::new());
 }
 
 /// The first face the sampling's pieces `named` (body, its face, the body it touches there) leave out: a face of a
@@ -1531,25 +1565,69 @@ fn pair_at(
 /// a contact that cannot be computed (contract version 6 section 8, `contact`), with the face.
 pub const UNSHARED: &str = "unshared";
 
+/// The most entries each of [`PROJECTED`], [`NORMALS`], [`UVS`], [`MEASURED`] and [`ON_FACE`] keeps (tens of MB at most); past it a
+/// question is asked of the kernel (a triangle measured) each time, the same answer slower. The corpus requests keep
+/// a few thousand kernel answers and as many measures as triangles.
+const KEPT_CAP: usize = 1 << 18;
+
+/// Empties the kernel answers kept across samplings ([`PROJECTED`], [`NORMALS`], [`UVS`]).
+fn forget_kernel_answers() {
+    PROJECTED.with(|m| m.borrow_mut().clear());
+    NORMALS.with(|m| m.borrow_mut().clear());
+    UVS.with(|m| m.borrow_mut().clear());
+    MEASURED.with(|m| m.borrow_mut().clear());
+    ON_FACE.with(|m| m.borrow_mut().clear());
+    FACE_BODIES.with(|m| m.borrow_mut().clear());
+}
+
+/// Whether the whole cut body `cut` (body `body` of the sampling) gives face `face` a normal at `q`: the point lies on
+/// the face. Each query copies the whole body for its rollback (13.6 ms on a 663-face part); the answer is kept
+/// ([`ON_FACE`]). The whole body is asked, not the face alone, whose answer can differ in the last bits.
+fn on_face(cut: &kernel::Body, body: usize, face: usize, q: Vec3) -> bool {
+    let key = (body, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
+    if let Some(known) = ON_FACE.with(|m| m.borrow().get(&key).copied()) {
+        return known;
+    }
+    let found = matches!(cut.face_normal_at(face, q), Ok(Some(_)));
+    ON_FACE.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() < KEPT_CAP {
+            m.insert(key, found);
+        }
+    });
+    found
+}
+
+/// Whether [`PROJECTED`] is emptied at each sampling as before (`OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF`: for
+/// tests only, which compare a request's answer with the map kept and emptied).
+fn projections_per_sampling() -> bool {
+    std::env::var_os("OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF").is_some()
+}
+
 /// The kernel's outward normal of face `face` of `cut` at `q` (`None` off the face or where it has
 /// none), asked once per point and face in a sampling: each query copies the whole body for its
 /// rollback.
-fn normal_at(cut: &kernel::Body, face: usize, q: Vec3) -> Option<Vec3> {
-    let key = (cut as *const kernel::Body as usize, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
+fn normal_at(cut: &kernel::Body, body: usize, face: usize, q: Vec3) -> Option<Vec3> {
+    let key = (body, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
     if let Some(known) = NORMALS.with(|m| m.borrow().get(&key).copied()) {
         return known;
     }
-    let found = match face_body(cut, face) {
+    let found = match face_body(cut, body, face) {
         Some(one) => one.face_normal_at(0, q).ok().flatten(),
         None => cut.face_normal_at(face, q).ok().flatten(),
     };
-    NORMALS.with(|m| m.borrow_mut().insert(key, found));
+    NORMALS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() < KEPT_CAP {
+            m.insert(key, found);
+        }
+    });
     found
 }
 
 thread_local! {
-    /// Each free-form face asked in the current sampling, copied once into a body of its own
-    /// (`face_body`), by the cut body's address and the face; emptied when a sampling starts.
+    /// Each free-form face asked, copied once into a body of its own (`face_body`), by cut body and face; kept and
+    /// emptied as [`PROJECTED`] is, on its own thread (the third sampling made beside the second makes its own).
     static FACE_BODIES: std::cell::RefCell<HashMap<(usize, usize), Option<std::rc::Rc<kernel::Body>>>> = std::cell::RefCell::new(HashMap::new());
 }
 
@@ -1564,11 +1642,11 @@ pub(crate) const FACE_COPY_FACES: usize = 400;
 /// loops and their edges and vertices as `cut` has them. A kernel query copies the whole body it
 /// asks for its rollback, so the face's own body is asked in its place. `None` when the kernel
 /// refuses the copy; the whole body is asked then.
-fn face_body(cut: &kernel::Body, face: usize) -> Option<std::rc::Rc<kernel::Body>> {
+fn face_body(cut: &kernel::Body, body: usize, face: usize) -> Option<std::rc::Rc<kernel::Body>> {
     if cut.face_count() < FACE_COPY_FACES {
         return None;
     }
-    let key = (cut as *const kernel::Body as usize, face);
+    let key = (body, face);
     if let Some(known) = FACE_BODIES.with(|m| m.borrow().get(&key).cloned()) {
         return known;
     }
@@ -1860,6 +1938,8 @@ pub fn build(
     // point and normal in each face, and the normals across each contact, made once and given to each sampling
     // (their own copies of the same bodies) rather than made again for it.
     let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
+    // the kernel's answers for this size's samplings start empty: another size (`--h-list`) cuts its bodies again
+    forget_kernel_answers();
     let started = std::time::Instant::now();
     let pre = Prepared::new(bodies, meeting);
     if timing {
@@ -1885,11 +1965,14 @@ pub fn build(
                 Err(_) => "failed".to_string(),
             };
             eprintln!(
-                "sampling {tries} (laid again {}, rims {}, seeded {}): {:.3} s, {answer}",
+                "sampling {tries} (laid again {}, rims {}, seeded {}): {:.3} s, {answer}, kernel answers kept {} {} {}",
                 relay.faces.len(),
                 relay.rims.len(),
                 relay.seed.len(),
-                at.elapsed().as_secs_f64()
+                at.elapsed().as_secs_f64(),
+                PROJECTED.with(|m| m.borrow().len()),
+                NORMALS.with(|m| m.borrow().len()),
+                UVS.with(|m| m.borrow().len())
             );
         }
         out
@@ -1964,8 +2047,22 @@ pub fn build(
         let copies: Vec<kernel::Body> = bodies.iter().map(|b| (*b).clone()).collect();
         let pre_copy = pre.clone();
         let names: Vec<Vec<String>> = bodies.iter().enumerate().map(|(k, b)| (0..b.face_count()).map(|f| name(k, f)).collect()).collect();
+        // the projections asked so far, for the third's own thread: the same bodies by position, so the same answers
+        let known = (
+            PROJECTED.with(|m| m.borrow().clone()),
+            NORMALS.with(|m| m.borrow().clone()),
+            UVS.with(|m| m.borrow().clone()),
+            MEASURED.with(|m| m.borrow().clone()),
+            ON_FACE.with(|m| m.borrow().clone()),
+        );
         std::thread::scope(|scope| {
             let spare = scope.spawn(move || {
+                let (projected, normals, uvs, measured, on_face) = known;
+                MEASURED.with(|m| *m.borrow_mut() = measured);
+                ON_FACE.with(|m| *m.borrow_mut() = on_face);
+                PROJECTED.with(|m| *m.borrow_mut() = projected);
+                NORMALS.with(|m| *m.borrow_mut() = normals);
+                UVS.with(|m| *m.borrow_mut() = uvs);
                 let at = std::time::Instant::now();
                 let refs: Vec<&kernel::Body> = copies.iter().collect();
                 let named = |k: usize, f: usize| names.get(k).and_then(|n| n.get(f)).cloned().unwrap_or_default();
@@ -2149,9 +2246,11 @@ fn build_with(
     relay: &Relay,
     pre: &Prepared,
 ) -> Result<Result<Value, Unsampled>, Error> {
-    PROJECTED.with(|m| m.borrow_mut().clear());
-    NORMALS.with(|m| m.borrow_mut().clear());
-    FACE_BODIES.with(|m| m.borrow_mut().clear());
+    // The kernel's answers on the cut bodies, keyed by the body's position, are kept across a size's samplings: each
+    // starts from copies of the same cut bodies ([`Prepared`]).
+    if projections_per_sampling() {
+        forget_kernel_answers();
+    }
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
@@ -2494,7 +2593,7 @@ fn build_with(
                 let inner = |rev: &lattice::Revolution| {
                     let on: Vec<f64> = [1., -1.]
                         .into_iter()
-                        .filter(|&side| matches!(cut.face_normal_at(f, center + rev.axis() * (side * radius)), Ok(Some(_))))
+                        .filter(|&side| on_face(&cut, i, f, center + rev.axis() * (side * radius)))
                         .collect();
                     (on.len() == 1).then(|| on[0])
                 };
@@ -2633,7 +2732,7 @@ fn build_with(
                 for &k in t {
                     let q = mesh.positions[k as usize];
                     let edge = s.pool.find(q).is_some_and(|v| on_line.contains(&v));
-                    if !edge && !matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                    if !edge && !on_face(&cut, i, f, q) {
                         off.insert(k);
                     }
                 }
@@ -2664,7 +2763,7 @@ fn build_with(
                 }
                 for &k in t {
                     let q = mesh.positions[k as usize];
-                    if asked.insert(k) && !s.pool.find(q).is_some_and(|v| on_line.contains(&v)) && matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                    if asked.insert(k) && !s.pool.find(q).is_some_and(|v| on_line.contains(&v)) && on_face(&cut, i, f, q) {
                         inner.push(q);
                     }
                 }
@@ -3024,7 +3123,7 @@ fn build_with(
             let d = 0.01 * l;
             let moved = [uv[0] + d * angle.cos() / lu, uv[1] + d * angle.sin() / lv];
             let Some((q, ..)) = chart.at(moved) else { continue };
-            if chart.inside(&s.cuts[body], face, moved, q) {
+            if chart.inside(&s.cuts[body], body, face, moved, q) {
                 moves.push((v, q, (body, face), moved));
             }
         }
@@ -3156,39 +3255,76 @@ fn build_with(
         let piece = &s.pieces[s.tri_piece[t]];
         let surf = piece.surf.expect("curved piece");
         let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
-        let centroid = (a + b + c) / 3.;
-        let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
-            Some((q, _)) => len(q - centroid),
-            None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
-        };
-        // On a plane sampled into triangles (version 7 section 8): also each sample point's
-        // distance from the exact plane, as written in the PLC.
-        if let Surf::Plane { point, normal } = surf {
+        // On a plane or an analytic surface the triangle's deviation and sag below are a pure function of its
+        // corners, its face and the curves of its sides: kept across the samplings of a size ([`MEASURED`]), where
+        // the second and third meet most of the first's triangles again. A free-form face's measure reads the
+        // chart parameters the sampling kept for its points, so it is measured each time.
+        let curve_of = |k: usize| s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()).filter(|&&l| s.curved_line[l]).map(|&l| s.curves[l]);
+        let memo_key = (!matches!(surf, Surf::Other { .. })).then(|| {
+            let mut k: Vec<u64> = vec![piece.face.0 as u64, piece.face.1 as u64];
             for x in [a, b, c] {
-                d = d.max(dot(x - point, normal).abs());
+                k.extend([x.x.to_bits(), x.y.to_bits(), x.z.to_bits()]);
             }
-        }
-        // A side along a curved edge of the face: its chord's sag from the exact curve at its
-        // midpoint (cad_document_v9.md section 7, decided for stage 5d). It bounds how far the
-        // face's sampled boundary, and that of a planar face sharing the edge (a cap on a cone's
-        // rim), lies from the exact one; the deviation above is measured from the surface only.
-        let mut sag: f64 = 0.;
-        for (k, (x, y)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
-            let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
-            match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
-                Some(e) => d = d.max(e),
-                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
-            }
-            if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
-                if s.curved_line[l] {
-                    let m = mid(x, y);
-                    match s.curves[l].project(&s.cuts, m) {
-                        Some(q) => sag = sag.max(len(q - m)),
-                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+            for side in 0..3 {
+                match curve_of(side) {
+                    None => k.push(0),
+                    Some(Curve::Line { point, along }) => k.extend([1, point.x.to_bits(), point.y.to_bits(), point.z.to_bits(), along.x.to_bits(), along.y.to_bits(), along.z.to_bits()]),
+                    Some(Curve::Circle { center, axis, radius }) => {
+                        k.extend([2, center.x.to_bits(), center.y.to_bits(), center.z.to_bits(), axis.x.to_bits(), axis.y.to_bits(), axis.z.to_bits(), radius.to_bits()])
                     }
+                    Some(Curve::Other { body, edge }) => k.extend([3, body as u64, edge as u64]),
                 }
             }
-        }
+            k
+        });
+        let known = memo_key.as_ref().and_then(|k| MEASURED.with(|m| m.borrow().get(k).copied()));
+        let (d, sag) = match known {
+            Some(found) => found,
+            None => {
+                let centroid = (a + b + c) / 3.;
+                let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
+                    Some((q, _)) => len(q - centroid),
+                    None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                };
+                // On a plane sampled into triangles (version 7 section 8): also each sample point's
+                // distance from the exact plane, as written in the PLC.
+                if let Surf::Plane { point, normal } = surf {
+                    for x in [a, b, c] {
+                        d = d.max(dot(x - point, normal).abs());
+                    }
+                }
+                // A side along a curved edge of the face: its chord's sag from the exact curve at its
+                // midpoint (cad_document_v9.md section 7, decided for stage 5d). It bounds how far the
+                // face's sampled boundary, and that of a planar face sharing the edge (a cap on a cone's
+                // rim), lies from the exact one; the deviation above is measured from the surface only.
+                let mut sag: f64 = 0.;
+                for (k, (x, y)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
+                    let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
+                    match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
+                        Some(e) => d = d.max(e),
+                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                    }
+                    if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
+                        if s.curved_line[l] {
+                            let m = mid(x, y);
+                            match s.curves[l].project(&s.cuts, m) {
+                                Some(q) => sag = sag.max(len(q - m)),
+                                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                            }
+                        }
+                    }
+                }
+                if let Some(k) = memo_key {
+                    MEASURED.with(|m| {
+                        let mut m = m.borrow_mut();
+                        if m.len() < KEPT_CAP {
+                            m.insert(k, (d, sag));
+                        }
+                    });
+                }
+                (d, sag)
+            }
+        };
         // the triangle's smallest angle (version 9 section 7: cad_mesh refuses a curved face with
         // one below 15 degrees)
         let corner = |p: Vec3, q: Vec3, r: Vec3| {
@@ -3967,7 +4103,7 @@ mod tests {
     fn a_body_of_fewer_faces_is_asked_whole() {
         let body = u7_box();
         assert!(body.face_count() < FACE_COPY_FACES);
-        assert!((0..body.face_count()).all(|face| face_body(&body, face).is_none()));
+        assert!((0..body.face_count()).all(|face| face_body(&body, 0, face).is_none()));
     }
 
     #[test]
