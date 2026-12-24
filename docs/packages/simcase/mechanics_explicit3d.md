@@ -140,6 +140,9 @@ The engine's own contact warnings reach the document at its paths:
   the cap then shrinks the step by about its square root). It is also raised at `physics.<e>.contact.<c>.displacement`
   when a rigid surface moves farther in one step than the shortest edge of its faces and can pass nodes without a
   force.
+- **`W-CONTACT-COARSE`** at `physics.<e>.contact.<c>`: what the surface touched during the run has fewer than 3 elements from
+  its middle to its edge, so the contact time and the largest force can be far off
+  ([limits](../galerkin/explicit_dynamics3d.md#limits)). A sphere that `W-CONTACT-SPHERE-SIZE` names does not get it as well.
 
 All of them can be acknowledged with `accept`.
 
@@ -161,7 +164,8 @@ last output and the element. Other engine refusals become `E-VALUE` with the eng
   - the energy check;
   - the final energies and momenta;
   - the largest displacement and velocity;
-  - with contact: the peak total contact force, the smallest gap and the penetration ratio.
+  - with contact: the peak total contact force, the smallest gap, the penetration ratio and `elements_to_edge`, the elements
+    from the middle to the edge of what each surface touched (`null` for a whole face or no contact).
 
 **Read a contact force through its impulse.** On unstructured faces the contact nodes chatter in and out of contact
 at the penalty frequency. So a sampled contact force, its mean over the outputs and its median are not the contact

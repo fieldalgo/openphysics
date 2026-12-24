@@ -132,6 +132,9 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 - **`W-CONTACT-STEP`**: 계수가 기본값보다 훨씬 클 때(100 초과, 상한이 시간 간격을 그 제곱근쯤으로 줄임)
   `physics.<e>.contact_penalty_factor`에. 강체 면이 한 걸음에 그 면의 가장 짧은 변보다 멀리 움직여 힘 없이 절점을
   지나칠 수 있을 때도 `physics.<e>.contact.<c>.displacement`에 냅니다.
+- **`W-CONTACT-COARSE`**(`physics.<e>.contact.<c>`): 실행 동안 면이 닿은 자리의 가운데에서 가장자리까지 요소가 3개보다 적음. 접촉
+  시간과 가장 큰 힘이 크게 틀릴 수 있습니다([한계](../galerkin/explicit_dynamics3d.md#한계)). `W-CONTACT-SPHERE-SIZE`가 이름 붙인 구에는
+  겹쳐 내지 않습니다.
 
 모두 `accept`로 인정할 수 있습니다.
 
@@ -153,7 +156,8 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   - 에너지 확인;
   - 마지막 에너지와 운동량;
   - 가장 큰 변위와 속도;
-  - 접촉이 있으면 전체 접촉력의 최댓값, 가장 작은 틈, 침투 비.
+  - 접촉이 있으면 전체 접촉력의 최댓값, 가장 작은 틈, 침투 비, 그리고 `elements_to_edge`(면마다 닿은 자리의 가운데에서 가장자리까지의
+    요소 수. 면 전체가 닿거나 닿지 않으면 `null`).
 
 **접촉력은 충격량으로 읽으세요.** 비정렬 면에서는 접촉 절점이 벌칙 진동수로 붙었다 떨어졌다 합니다. 그래서
 출력에서 뽑은 접촉력, 그 평균, 그 중앙값은 접촉력이 아닙니다. 막대 예제에서 뽑은 최댓값은 ρcVA의 2.3배입니다.

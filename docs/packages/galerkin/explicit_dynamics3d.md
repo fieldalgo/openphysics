@@ -310,7 +310,9 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
     Limits);
   - `ContactStepWarning`: `contact_penalty_factor` above 100 (`CONTACT_PENALTY_WARNING`), which shrinks the step by
     about √κ under the step cap, and a surface that moves farther in one step than the shortest edge of its contact
-    faces, which can pass nodes without a force (warned once, with the time).
+    faces, which can pass nodes without a force (warned once, with the time);
+  - `CoarseContactWarning`: what a surface touches during the run has fewer than 3 elements from its middle to its edge
+    (see Limits).
 
   A node with one or two prescribed components (a symmetry plane) is allowed; the contact force on those
   components goes into their reaction. A node that reaches the centre of a sphere stops the run.
@@ -837,5 +839,11 @@ Post hoc, after the first review:
   nodes with no force. A 0.1 m cube with 0.05 m cells, pressed 0.02 m by a sphere of radius 0.02 m between its
   nodes, feels no force; Hertz gives about 590 N. A sphere whose radius is below twice the largest edge of its
   contact faces raises `ContactResolutionWarning`. Refine the faces to edges of at most half the radius.
+- **A contact patch of few elements.** A curved body touches a plane on a small patch, and with few elements across it the
+  contact is too stiff. An elastic ball on a rigid plane bounced off after 0.66 to 0.93 of Hertz's contact time with about 1 element from
+  the middle of the patch to its edge, and 0.93 to 0.94 with 3 or more (20 random balls). `contact_patch_elements` gives the count
+  per surface, over every node that the surface touched during the run (infinite when it touched the whole face, NaN when it
+  touched none), and fewer than 3 raise `CoarseContactWarning`. The edge of the contact faces counts as an open edge only when
+  the tag goes on around it, so give the contact only the faces that can touch.
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.

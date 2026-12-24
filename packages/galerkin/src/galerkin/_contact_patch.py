@@ -25,6 +25,8 @@ SHARP = np.pi/6
 FORCE_ELEMENTS, PRESSURE_ELEMENTS = 3.0, 6.0
 #: how far the largest nodal pressure may stand above the largest average around a node, as a fraction
 ALTERNATING = 0.12
+#: a count this close (relative) to a limit is at the limit: on a regular mesh it is a whole number but for rounding
+AT_LIMIT = 1e-9
 _REFINE = ("refine both surfaces there until several slave nodes lie inside the contact patch, and compare two meshes. Refining only "
            "one of two curved surfaces can give a false force")
 
@@ -120,12 +122,12 @@ class PatchCheck:
                               CoarseContactWarning, stacklevel=stacklevel)
             elif elements is not None:
                 at, (carrying, highest, above) = f"contact pair {pair}{f', step {step}' if path else ''}", elements
-                if carrying < FORCE_ELEMENTS:
+                if below(carrying, FORCE_ELEMENTS):
                     warnings.warn(f"{at}: the contact patch has only about {carrying:.2g} elements from its middle to its edge. Its "
                                   "force, or under a given force its approach, can be 5 to 40 % off (more at a Poisson's ratio near 0.5), and "
                                   f"its largest pressure up to about three times too high. {FORCE_ELEMENTS:g} are enough for the force and "
                                   f"{PRESSURE_ELEMENTS:g} for the pressure: {_REFINE}", CoarseContactWarning, stacklevel=stacklevel)
-                elif highest < PRESSURE_ELEMENTS:
+                elif below(highest, PRESSURE_ELEMENTS):
                     warnings.warn(f"{at}: the contact patch has about {highest:.2g} elements from its middle to its edge, enough for "
                                   "the force but not for the largest pressure, which can be 10 to 70 % too high (at a Poisson's "
                                   "ratio of 0.45 and more it can be twice too high, and the force about 10 %); "
@@ -136,6 +138,11 @@ class PatchCheck:
                                   "neighbouring nodes alternate, as they do with linear elements at a Poisson's ratio near 0.5. "
                                   "The largest pressure is too high by about that much or more",
                                   ContactPressureWarning, stacklevel=stacklevel)
+
+
+def below(elements, limit):
+    """Whether a count of elements lies below a limit; the same in every length unit."""
+    return elements < limit*(1 - AT_LIMIT)
 
 
 def patch_elements(points, facets, nodes, active, force, pressure):

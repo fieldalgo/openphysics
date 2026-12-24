@@ -697,6 +697,22 @@ def test_g5_a_sphere_smaller_than_its_faces_is_warned_of_before_the_solve(engine
     print("G5 small sphere:", found[0][:160])
 
 
+def test_g5_a_contact_patch_of_few_elements_is_named_at_its_contact(impact):
+    tree = json.loads((ROOT / "examples" / "simcase" / "explicit_sphere_indentation.json").read_text())
+    name = next(iter(tree["physics"]))
+    fine = run(Document.from_dict(tree), verbose=False)                      # 3 elements to the edge
+    assert not [d for d in fine.doc.diagnostics if d.code == "W-CONTACT-COARSE"]
+    assert fine.summary()["contact"]["elements_to_edge"] == {"ball": pytest.approx(3.0)}
+    tree["mesh"]["element_size"] = "5 mm"
+    tree["physics"][name]["contact"]["ball"]["rigid_sphere"]["radius"] = "20 mm"
+    tree["physics"][name]["contact"]["ball"]["rigid_sphere"]["center"][2] = "30.5 mm"
+    coarse = run(Document.from_dict(tree), verbose=False)
+    found = [d for d in coarse.doc.diagnostics if d.code == "W-CONTACT-COARSE"]
+    assert [d.path for d in found] == [f"physics.{name}.contact.ball"] and "elements" in found[0].message
+    assert coarse.summary()["contact"]["elements_to_edge"]["ball"] < 3
+    assert impact.summary()["contact"]["elements_to_edge"] == {"wall": None}               # a whole face has no edge
+
+
 def test_g5_accepting_the_warnings():
     tree = pressed_block()
     tree["physics"]["run"]["accept"] = {"W-PENETRATION": "a soft contact is intended",

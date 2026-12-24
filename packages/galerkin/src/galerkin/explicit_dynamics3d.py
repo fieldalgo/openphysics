@@ -27,6 +27,7 @@ from scipy import sparse
 from . import _elasticity3d
 from ._finite_strain_j2 import jacobian_excess
 from ._finite_strain_j2 import point_update as _implicit_point_update
+from ._contact_patch import FORCE_ELEMENTS, CoarseContactWarning, below, patch_elements
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
@@ -36,8 +37,8 @@ from . import _explicit_plasticity as _xp
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError",
-           "J2Plasticity", "LinearHardening", "RigidPlane3D", "RigidSphere3D", "TabularHardening", "VoceHardening",
+__all__ = ["CoarseContactWarning", "ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult",
+           "ExplicitDynamicsError", "J2Plasticity", "LinearHardening", "RigidPlane3D", "RigidSphere3D", "TabularHardening", "VoceHardening",
            "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
@@ -50,6 +51,8 @@ ESTIMATE_INTERVAL = 20
 ROLLBACK_LIMIT = 8
 #: the default largest omega_c dt of the contact penalty springs (contact_step_limit)
 DEFAULT_CONTACT_STEP_LIMIT = 0.5
+#: a node whose gap falls to this fraction of the shortest edge of its contact faces has touched, or rests there but for rounding
+TOUCHING = 1e-6
 _CHUNK = 4096
 #: elements per batch of the screened stable-step search
 _SCREEN = 1024
@@ -102,7 +105,9 @@ class ExplicitDynamics3DResult(ResultSurface):
     forces on the relative slip, rigid_surface_work W_s (J) the work of the moving surfaces on the body, and
     minimum_gap (m) the smallest gap of the contact nodes (negative while one penetrates; NaN without contact).
     contact_step_limited marks the outputs whose last step was set by the contact step cap, and
-    contact_step_product is omega_c dt of that step.
+    contact_step_product is omega_c dt of that step. contact_patch_elements (C,) has one value per surface, in the order
+    of ``contact``: the elements from the middle to the edge of the face nodes that the surface touched during the run
+    (``kernels.patch_elements``); inf when it touched the whole face, NaN when it touched none.
     """
 
     time: np.ndarray
@@ -132,6 +137,7 @@ class ExplicitDynamics3DResult(ResultSurface):
     contact_step_product: np.ndarray
     step_count: int
     rollback_count: int
+    contact_patch_elements: np.ndarray | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -141,7 +147,7 @@ class ExplicitDynamics3DResult(ResultSurface):
         "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
         "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
         "plastic_dissipated_energy": "J", "equivalent_plastic_strain": "1", "pressure": "Pa",
-        "contact_step_product": "1"})
+        "contact_step_product": "1", "contact_patch_elements": "1"})
 
 
 
@@ -282,7 +288,7 @@ class _Contact:
             raise ValueError("contact must map exterior face tags to RigidPlane3D or RigidSphere3D surfaces "
                              "(or lists of them)")
         nodes, surface_of, shortest = [], [], []
-        self.surfaces = []
+        self.surfaces, self.faces = [], []
         self.jump_warned = False
         for tag, value in contact.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
@@ -307,6 +313,7 @@ class _Contact:
                 nodes.append(on)
                 surface_of.append(np.full(len(on), len(self.surfaces)))
                 self.surfaces.append(surface)
+                self.faces.append((tag, faces))
                 shortest.append(float(np.min(lengths)))
         self.node = np.concatenate(nodes)
         self.surface = np.concatenate(surface_of)
@@ -323,6 +330,7 @@ class _Contact:
         self.multiplicity = int(np.bincount(self.node).max())
         self.k = kappa*body.mass[self.node]*omega0_sq
         self.extra = kappa*omega0_sq*self.multiplicity
+        self.points = body.nodes
         self.reference = body.nodes[self.node]
         self.mu = np.array([s.friction_coefficient for s in self.surfaces])[self.surface]
         self.sphere = np.array([isinstance(s, RigidSphere3D) for s in self.surfaces])[self.surface]
@@ -365,6 +373,7 @@ class _Contact:
         releases and the energy the projection drops on a curved surface.
         """
         gap, normal = self.geometry(u1, shift1)
+        self.gap = gap
         active = gap < 0
         k = self.k
         normal_force = np.where(active, -k*gap, 0.0)
@@ -388,6 +397,26 @@ class _Contact:
         forces = normal_force[:, None]*normal + new_stick
         energy = float(np.sum(0.5*k*np.minimum(gap, 0.0)**2 + np.einsum("pi,pi->p", new_stick, new_stick)/(2*k)))
         return forces, new_stick, float(np.sum(dissipated)), energy, float(np.min(gap))
+
+    def patches(self, push, nearest):
+        """The elements from the middle to the edge of what each surface touched (C,), from the impulse (N s) on every pair and
+        its smallest gap (m) during the run. Nodes on a face open and close at the penalty frequency, so one instant does not
+        show the patch. A node that came within rounding belongs to it."""
+        touched = nearest <= TOUCHING*self.shortest_edge[self.surface]
+        out = np.full(len(self.surfaces), np.nan)
+        for k, (_, faces) in enumerate(self.faces):
+            mine = self.surface == k
+            if push[mine].any():
+                out[k] = patch_elements(self.points, faces, self.node[mine], touched[mine], push[mine], push[mine])[0]
+        return out
+
+    def report(self, push, nearest):
+        for k, elements in enumerate(self.patches(push, nearest)):
+            if below(elements, FORCE_ELEMENTS):
+                warnings.warn(f"rigid surface {k} on contact[{self.faces[k][0]!r}] touches only about {elements:.2g} elements from the "
+                              "middle of the contact patch to its edge. The contact time and the largest force can be far off, "
+                              f"and the body bounces off too early or too late: refine the faces there to at least "
+                              f"{FORCE_ELEMENTS:g} elements, and compare two meshes", CoarseContactWarning, stacklevel=4)
 
     def nodal(self, forces):
         out = np.zeros((self.n, 3))
@@ -1023,9 +1052,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
-    cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan)
+    cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, push=np.zeros(0),
+              nearest=np.zeros(0))
     if touch is not None:
-        cs.update(pair=pair_force, stick=stick, gap=min_gap)
+        cs.update(pair=pair_force, stick=stick, gap=min_gap, push=np.zeros(len(touch.node)), nearest=gap0.copy())
     start_energy = 0.5*float(mass @ (v*v)) + energy
     last_dt = [0.0]
 
@@ -1085,13 +1115,14 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             equivalent_plastic_strain=arrays["ep"], pressure=arrays["p"],
             contact_step_limited=arrays["climit"].astype(bool), contact_step_product=arrays["cprod"],
             step_count=steps[0],
-            rollback_count=rollbacks_total[0])
+            rollback_count=rollbacks_total[0],
+            contact_patch_elements=np.zeros(0) if touch is None else touch.patches(cs["push"], cs["nearest"]))
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
                      "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
                      "plastic_dissipated_energy", "equivalent_plastic_strain", "pressure",
-                     "contact_step_limited", "contact_step_product"):
+                     "contact_step_limited", "contact_step_product", "contact_patch_elements"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -1289,7 +1320,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             body.commit()
         last_reaction[0] = r2
         if touch is not None:
-            cs.update(f_c=f_c_new, pair=pair_new, stick=stick_new, energy=contact_energy_new, gap=gap_new)
+            cs.update(f_c=f_c_new, pair=pair_new, stick=stick_new, energy=contact_energy_new, gap=gap_new,
+                      push=cs["push"] + dt*np.linalg.norm(pair_new, axis=1), nearest=np.minimum(cs["nearest"], touch.gap))
         steps[0] += 1
         last_dt[0] = dt
         max_used = max(max_used, dt)
@@ -1342,4 +1374,6 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             store(t, u, v, energy, estimate)
             output += 1
             plan = None
+    if touch is not None:
+        touch.report(cs["push"], cs["nearest"])
     return result()

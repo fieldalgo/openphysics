@@ -719,11 +719,18 @@ def sphere_sizes(doc, mesh, built):
 #: the engine's contact warnings, as the kind's codes
 _SPHERE_ON = re.compile(r"on contact\[(?P<tag>.+?)\] is below")
 _SURFACE_MOVES = re.compile(r"^rigid surface (?P<k>[0-9]+) moves ")
+_SURFACE_TOUCHES = re.compile(r"^rigid surface (?P<k>[0-9]+) on contact\[.+?\] touches ")
+
+
+def _surface_order(contact_tags):
+    """The document's contact names in the engine's order of surfaces: the tags in order of first use, each tag's surfaces in
+    the document's order."""
+    return [c for tag in dict.fromkeys(contact_tags.values()) for c, t in contact_tags.items() if t == tag]
 
 
 def engine_warnings(doc, caught, contact_tags, engine):
-    """The engine's ContactResolutionWarning and ContactStepWarning as the kind's diagnostics, at the document's paths:
-    W-CONTACT-RESOLUTION at the sphere's radius (none for a sphere the kind's W-CONTACT-SPHERE-SIZE already names:
+    """The engine's contact warnings as the kind's diagnostics, at the document's paths: W-CONTACT-COARSE at the contact and
+    W-CONTACT-RESOLUTION at the sphere's radius (neither for a sphere the kind's W-CONTACT-SPHERE-SIZE already names:
     one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. Any
     other warning is raised again as it came."""
     from physmat.units import Diagnostic
@@ -731,8 +738,7 @@ def engine_warnings(doc, caught, contact_tags, engine):
     name, p, path = _entry(doc)
     accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
     contact = p.get("contact") or {}
-    # the engine's surfaces in its order: the tags in order of first use, each tag's surfaces in the document's order
-    order = [c for tag in dict.fromkeys(contact_tags.values()) for c, t in contact_tags.items() if t == tag]
+    order = _surface_order(contact_tags)
     sized = {d.path for d in doc.diagnostics if d.code == "W-CONTACT-SPHERE-SIZE"}
 
     def add(code, where, words):
@@ -756,6 +762,11 @@ def engine_warnings(doc, caught, contact_tags, engine):
                 add("W-CONTACT-STEP", f"{path}.contact_penalty_factor", words)
             else:
                 add("W-CONTACT-STEP", f"{path}.contact", words)
+        elif issubclass(w.category, engine.CoarseContactWarning):
+            touching = _SURFACE_TOUCHES.search(words)
+            where = f"{path}.contact.{order[int(touching.group('k'))]}"
+            if f"{where}.rigid_sphere.radius" not in sized:
+                add("W-CONTACT-COARSE", where, f"the surface touches {words[touching.end():]}")
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
@@ -848,6 +859,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", engine.ContactResolutionWarning)
             warnings.simplefilter("always", engine.ContactStepWarning)
+            warnings.simplefilter("always", engine.CoarseContactWarning)
             solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
     except engine.ExplicitDynamicsError as exc:
         _stopped(path, exc)
@@ -856,7 +868,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     engine_warnings(doc, caught, contact_tags, engine)
     result = ExplicitDynamics3DRunResult(doc, mesh, solved, route, built, by_key, axes, cost,
-                                         contact_edge(doc, mesh, built), {"mesh": t_mesh, "solve": t_solve})
+                                         contact_edge(doc, mesh, built), {"mesh": t_mesh, "solve": t_solve},
+                                         _surface_order(contact_tags))
     result.check_warnings()
     printed = [doc.summary(), f"cost before the run: {_cost_words(cost, p.get('model'))}",
                f"{solved.step_count} steps ({solved.rollback_count} rollbacks) over {len(solved.time)} outputs; "
@@ -878,9 +891,10 @@ class ExplicitDynamics3DRunResult:
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
-    def __init__(self, doc, mesh, solved, route, built, by_key, axes, cost, edge, timings):
+    def __init__(self, doc, mesh, solved, route, built, by_key, axes, cost, edge, timings, surfaces=()):
         self.doc, self.mesh, self.solved, self.route, self.built = doc, mesh, solved, route, built
         self.supports, self.axes, self.cost, self.contact_edge, self.timings = by_key, axes, cost, edge, timings
+        self.surfaces = list(surfaces)
         self.log = []
 
     @property
@@ -1054,6 +1068,8 @@ class ExplicitDynamics3DRunResult:
                                  "smallest_contact_face_edge": vo(self.contact_edge, "length"),
                                  "penetration_ratio": self.penetration_ratio,
                                  "penetration_level": PENETRATION_FRACTION,
+                                 "elements_to_edge": {c: float(e) if np.isfinite(e) else None for c, e in
+                                                      zip(self.surfaces, np.asarray(s.contact_patch_elements))},
                                  "note": "the sampled contact force on unstructured faces chatters at the penalty "
                                          "frequency; its impulse (the momentum change) is the quantity to use"}
         result["supports"] = dict(p.get("supports") or {})

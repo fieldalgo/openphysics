@@ -9,6 +9,7 @@ explicit_contact_cases.py. The slow ladders are in test_explicit_dynamics3d_cont
 import contextlib
 import io
 import re
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -383,3 +384,41 @@ def test_a_surface_that_jumps_past_the_body_in_one_step_warns():
     with warnings.catch_warnings():
         warnings.simplefilter("error", ed.ContactStepWarning)
         ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-3], contact={"z1": slow}))
+
+# -- too few elements across what a surface touches ----------------------------------------------------------------
+
+def _pressed(n, radius, depth, **extra):
+    """A 1 m cube of n cells whose top is pressed by a rigid sphere, slowly enough for a full patch."""
+    mesh = box_mesh(1.0, 1.0, 0.5, n, n, max(1, n//2))
+    held = {(int(k), c): 0.0 for k in np.flatnonzero(np.isclose(mesh.nodes[:, 2], 0.0)) for c in range(3)}
+    top = ed.RigidSphere3D([0.5, 0.5, 0.5 + radius], radius=radius, displacement=lambda t: np.array([0.0, 0.0, -depth*t/0.05]))
+    return ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 0.05], prescribed_displacement=held, contact={"z1": top}, **extra))
+
+
+def test_a_patch_of_few_elements_is_reported_and_a_finer_one_is_not():
+    with pytest.warns(ed.CoarseContactWarning, match=r"rigid surface 0 on contact\['z1'\] touches only about 1\.\d elements"):
+        coarse = _pressed(4, 2.0, 0.02)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fine = _pressed(20, 2.0, 0.02)
+    assert coarse.contact_patch_elements.shape == (1,) and 1.0 <= coarse.contact_patch_elements[0] < 2.0
+    # the patch reaches from the axis to the first open node, one element or less beyond the contact radius
+    radius = np.hypot(*(fine_nodes(fine)[:, :2] - 0.5).T).max()
+    assert radius*20 <= fine.contact_patch_elements[0] <= radius*20 + 1.5
+
+
+def fine_nodes(result):
+    mesh = box_mesh(1.0, 1.0, 0.5, 20, 20, 10)
+    return mesh.nodes[np.any(result.contact_force != 0.0, axis=(0, 2))]
+
+
+def test_a_whole_face_has_no_edge_and_an_untouched_surface_no_patch():
+    mesh = _cube(2)
+    floor, far = ed.RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]), ed.RigidPlane3D([0.0, 0.0, 9.0], [0.0, 0.0, -1.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(contact={"z0": floor, "z1": far}, time=[0.0, 1e-2],
+                                                          initial_velocity=np.tile([0.0, 0.0, -0.1], (len(mesh.nodes), 1))))
+    assert np.isposinf(r.contact_patch_elements[0]) and np.isnan(r.contact_patch_elements[1])
+    assert not r.contact_patch_elements.flags.writeable
+    assert ed.solve_explicit_dynamics_3d(mesh, **_kwargs()).contact_patch_elements.shape == (0,)
