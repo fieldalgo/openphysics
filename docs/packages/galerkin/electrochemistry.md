@@ -141,8 +141,9 @@ the outward normals).
   - **A step against two half steps.** Where a step is judged, the same interval is also taken as two half steps
     from the same start, and each electrode is compared. A second solution of the full step is in general not one of
     the halves, and a step too coarse for the current is not reproduced by them either.
-    - **Which steps.** The first step where it was restarted, or where a species fell below its start by more than
-      half of it at a free node (`HALVING_FALL`). A later step where it is longer than twice the reference step
+    - **Which steps.** The first step, always: after a jump at the start it is the step least likely to be resolved.
+      Until 2026-12-24 it was judged only where it was restarted or a species fell by more than half. A later
+      step where it is longer than twice the reference step
       (`HALVING_GROWTH`; strict, so exact doubling is not judged), or where a species fell by more than half of its
       start of step at a free node. The reference step is the first step, then each later judged step: a judged step
       vouches for steps down to half its length. `halved_steps` lists the judged steps; `first_step_halved` says
@@ -163,6 +164,16 @@ the outward normals).
       and 298.15 K): the overpotential change that changes a Tafel current by a factor of two. Measured margins are
       thin: a set current of −0.06 and −0.02 A/m over one 10 s step is flagged at 63.2 and 41.5 mV, and open-circuit
       steps differ by at most 12.4 mV.
+    - **The step-doubling estimate.** For each electrode compared by its current, outside the dead band and the
+      floor, `step_error_estimates[k][electrode]` is 2 |I − I_half| / |I_half|. Backward Euler is of order p = 1, so
+      the full step's error is 2^p/(2^p − 1) times the difference. A judged step that does not disagree but whose
+      estimate exceeds `STEP_ERROR_THRESHOLD` (2 %) gets a `UserWarning` and a state warning ("the step to t = … s:
+      the step-doubling estimate of the error of the current at … is … %"). On a first step the warning adds that a
+      first step after a jump is always about that wrong and advises graded times. It never refuses. The threshold
+      serves a 5 % limit on the true error (`STEP_ERROR_LIMIT`) and was chosen on development cases before a
+      held-out judgement ([simcase validation](../simcase/electrochemistry2d.md#a-time-step-against-two-half-steps)).
+      The estimate is local: a later step also carries error from earlier steps, and steps that are not judged are
+      not estimated.
     - **The outcome.** A disagreement, or halves that stop, on a restarted first step is a stop (`reason =
       "step-halving"`: "the step does not resolve the current; it may be too coarse, or have more than one
       solution"). On any other judged step it is a `UserWarning` and a state warning ("the step to t = … s and the
@@ -182,7 +193,8 @@ the outward normals).
       other step sizes were refused or warned.
     - Cost, measured: over the tests and shipped examples, 2 later steps were judged in 8818 steps, their halves
       0.1 % of the transient time; 400 log-spaced steps of the accelerating cell judged 7 later steps, their halves
-      4 % of the run.
+      4 % of the run. Judging every first step adds two solves per run: the shipped porous transient (4 steps) makes
+      6 solves instead of 4.
   - **Line search.** A line-search trial whose porous kinetics are not finite (the
     Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
     makes the current non-finite) is rejected without assembling it: the step is halved, as its non-finite merit did

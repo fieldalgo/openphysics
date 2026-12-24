@@ -208,16 +208,43 @@ does not name the step. Two of the engine's stops have their own next step:
   collectors whose potentials minus U differ, drive one; a cell with none is accepted at zero current with
   `W-ROUNDING-RESOLUTION`. The next step: measure the potentials from a nearby level (an equilibrium potential and
   its collector lowered together), or ask for a larger current;
-- a restarted first step that reached a clearly negative concentration (next section), or one that the same interval in
-  two half steps does not reproduce (the step is too coarse, or has more than one solution): take smaller steps
-  throughout the study, or refine the steps where the current changes. A small first step alone does not help when
-  the next step is long. Any other judged step that its halves do not reproduce (a first step, or a later step longer
-  than twice the last judged one, or one where a species falls by more than half) gets `W-STEP-HALVES-DISAGREE`
-  instead: one per porous electrode (or at the entry for a boundary electrode), with the first such step's words and
-  the number of judged steps that disagree there. `simcase run --strict` then exits 3 (the results are written)
-  unless the physics block acknowledges it with `"accept": {"W-STEP-HALVES-DISAGREE": "<reason>"}`; the same `accept`
-  takes `W-NEGATIVE-CONCENTRATION`, and each code is acknowledged on its own (galerkin's electrochemistry page: which
-  steps are judged, and what it costs).
+- a restarted first step that reached a clearly negative concentration (next section), or one whose currents and
+  those of the same interval in two half steps have opposite signs or differ by a factor of two (the step is too
+  coarse, or has more than one solution): take smaller steps throughout the study, or refine the steps where the
+  current changes. A small first step alone does not help when the next step is long.
+
+**Is a time step fine enough?** The engine judges some steps by taking the same interval again as two half steps
+from the same start:
+- which steps: the first step always; a later step when it is longer than twice the last judged one, or when a
+  species falls by more than half of its start of step;
+- what is compared: each electrode's current (a porous electrode whose current is set: its mean solid potential).
+  Electrodes at rest, whose currents are within 1e-9 of the largest or of their own scale, are skipped.
+
+A judged step gets one of two warnings, one per porous electrode (or at the entry for a boundary electrode), with
+the first such step's words and the number of judged steps concerned:
+- `W-STEP-HALVES-DISAGREE`: the currents have opposite signs or differ by a factor of two (on a restarted first step,
+  the refusal above);
+- `W-STEP-ERROR-ESTIMATE`: otherwise, when the step-doubling estimate of the current's error,
+  2 |I − I_half| / |I_half| (backward Euler is first order), is above 2 %. The summary gives every judged step's
+  estimate in `step_error_estimates`.
+
+The threshold was chosen on development cases for a 5 % limit on the true error. The estimate is local: a later
+step also carries error from earlier steps, and unjudged steps are not estimated at all. The
+[validation](#a-time-step-against-two-half-steps) gives the measured rates.
+
+**A first step after a jump is wrong by nature.** A potential or concentration step at the start makes the current
+change faster than any one backward-Euler step resolves. At the limiting current (a Cottrell step) the first step's
+current is about 75 to 81 % too large whatever its length, and later steps carry that error until it decays:
+- with [0, 20] s, 0.1155 A/m against 0.0653;
+- with [0, 5, 10, 15, 20] s, +77 % at 5 s and +11 % at 20 s;
+- with 0.5 s steps, 81 % at the first step and still 5 % at 4 s, against fine steps on the same mesh.
+
+The warning says so on a first step. It does not hide the error: grade the times (a small first step, then steps
+growing by at most a factor of two), and do not read the first steps' currents.
+
+`simcase run --strict` exits 3 on either code (the results are written) unless the physics block acknowledges it
+with `"accept": {"<code>": "<reason>"}`. The same `accept` takes `W-NEGATIVE-CONCENTRATION`, and each code is
+acknowledged on its own (galerkin's electrochemistry page: which steps are judged, and what it costs).
 
 **A porous solid far from 0 V.** A steady solve starts from zero overpotential: each porous electrode's solid at its
 collector's potential, or at U plus the electrolyte's start where it has none, and, where no electrolyte potential is
@@ -236,8 +263,9 @@ second solution whose concentration is only slightly negative.
 
 The summary gives `first_step_restarted`, `first_attempt` (why the first attempt stopped, in the engine's words; empty
 when the step was not restarted), `first_step_halved` (whether the first step was also taken as two half steps to
-judge it), `halved_steps` (the indices of the steps taken again as two half steps to judge them, a list of ints, as
-the engine's `halved_steps`; empty when no step was judged) and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
+judge it; true since the first step is always judged), `halved_steps` (the indices of the steps taken again as two
+half steps to judge them, a list of ints, as the engine's `halved_steps`), `step_error_estimates` (per judged step,
+by its index as a string, each compared electrode's step-doubling estimate) and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
 states why the first attempt stopped, for example the Butler-Volmer exponent overflowing at an overpotential the Newton
 step reached. A first step
 that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an
@@ -288,9 +316,51 @@ each is caught by its registered check except G6.
   sign changes no output and K1's check cannot see it. Post hoc, a test of the per-node η of `overpotentials` was
   added; it catches G6.
 
+### A time step against two half steps
+
+`tests/simcase/test_electrochemistry_step_estimate.py` holds the checks of the step-doubling estimate, registered
+before implementation (2026-12-24, with one amendment that added four accurate held-out cases). Measured on Linux
+x86-64, Python 3.12, 2026-12-24.
+
+- **The limit and the threshold.** The limit L on the true relative error of a current is 5 %. The threshold τ on
+  the estimate 2 |I − I_half| / |I_half| was registered as the largest of {5, 4, 3, 2.5, 2, 1.5, 1} % that, on the
+  development cases alone, (a) exceeds the estimate of every judged step whose true error is above L and (b) makes
+  no run below L/2 warn. That rule gave τ = 2 %. At 2.5 %, one step (true error 7.2 %, estimate 2.50 %) is missed.
+- **The true error** is taken against the same document on the same mesh in 32 and 64 substeps per interval,
+  Richardson-extrapolated (uncertainty at most 7.4e-4). Spatial error is not part of it.
+- **The cases.** The development cases are copper deposition at the limiting and at a mixed-controlled current, in
+  one to 55 steps. Then 14 held-out cases were run once:
+  - Cottrell steps at other D and cell lengths;
+  - porous transients;
+  - Nernst–Planck deposition, coarse and graded;
+  - two galvanostatic steps;
+  - mixed control.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| P1 | held-out runs whose largest true error exceeds L | every one warns | 4 of 4 (true errors 0.73 to 0.77) |
+| P2 | held-out runs whose largest true error is below L/2 | at most 1 warns (at least 3 such runs) | 0 of 10 |
+| P3 | judged held-out steps whose true error exceeds L | reported | 3 of 3 above τ |
+| P4 | the shipped examples | none warns | none (the porous transient: estimate 1.4e-6) |
+
+The estimate against the true error at judged steps:
+- 1.07 to 1.23 at a first step at the limiting current;
+- 0.7 to 0.85 at a first step too short for the mesh to resolve;
+- 0.3 to 0.7 at later judged steps of a geometric grading, which carry error from unjudged steps.
+
+**A limit: unjudged steps can hide errors.** In a graded run at ratio 1.3 (geometric times from 0.01 s), steps 3
+to 6 were wrong by 10 to 73 % and none of them was judged. The growth rule never fires there: steps 2 to 9 are
+shorter than the first step (0.01 s), which stays the reference until a step exceeds 0.02 s. The run warned only
+through its first step (estimate 3.5 %).
+
+The porous and galvanostatic held-out cases have true errors below 1e-9 on these time scales, so they test false
+warnings only weakly.
+
 ## Limitations
 
 - **Engine limits:** planar 2D, P1, dilute solutions, one reaction per electrode, the engine's limits.
+- **Time steps:** backward Euler. The step check is local, and judges the first step and only some later ones: in a
+  graded run at ratio 1.3, steps wrong by 10 to 73 % were not judged ([above](#a-time-step-against-two-half-steps)).
 - **Constants only:** values are constants. Position callbacks and volume sources are galerkin-only.
 - **No convection** with a given flow.
 - **Studio:** no page.

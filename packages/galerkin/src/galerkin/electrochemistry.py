@@ -28,11 +28,12 @@ state; there is no continuation in the applied potential.
   solved once more from the zero-overpotential start (``first_step_restarted``). The potentials are algebraic, so
   where the step has a single solution the start does not choose it; a restarted first step that reaches a clearly
   negative concentration is refused, and an ordinary step that does warns (take smaller steps).
-  A judged step is also taken as two half steps: the first step where it was restarted or a species fell below its
-  start by more than half of it, a later step where it is more than twice the last judged step or a species fell by
-  more than half of its start of step. An electrode's current is compared (above a floor of its own scale; a porous
-  electrode whose current is set, by its mean solid potential). A disagreement refuses a restarted first step and
-  warns otherwise: the step does not resolve the current (``halved_steps``; the run keeps its own states).
+  A judged step is also taken as two half steps: the first step always, a later step where it is more than twice
+  the last judged step or a species fell by more than half of its start of step. An electrode's current is compared
+  (above a floor of its own scale; a porous electrode whose current is set, by its mean solid potential). A
+  disagreement (opposite signs or a factor of two) refuses a restarted first step and warns otherwise: the step does
+  not resolve the current (``halved_steps``; the run keeps its own states). Otherwise the step-doubling estimate
+  2 |I - I_half| / |I_half| of each compared current (``step_error_estimates``) warns above STEP_ERROR_THRESHOLD.
 - The scale of the two current rows is at least the rounding floor of their terms at the absolute level, so that a
   potential far from 0 V converges; the floor's excess over the rows' own scale is reported per row and per porous
   electrode, warned above 1e6, and refused above 1e10 (``ROUNDING_REFUSAL``) at an accepted state of a document
@@ -300,13 +301,17 @@ class TransientCurrentDistributionResult(ResultSurface):
     first_step_restarted: bool = False
     #: why the first attempt of a restarted first step stopped (the engine's words), else ""
     first_attempt: str = ""
-    #: whether the first step was also taken as two half steps to judge it (restarted, or a species fell below its
-    #: start by more than HALVING_FALL of it): the halves only judge, the states are the full steps'
+    #: whether the first step was also taken as two half steps to judge it (always, for a run of at least one step):
+    #: the halves only judge, the states are the full steps'
     first_step_halved: bool = False
-    #: the indices of the steps taken again as two half steps (the first step as above; a later step k that is longer
+    #: the indices of the steps taken again as two half steps (the first step; a later step k that is longer
     #: than HALVING_GROWTH times the last judged step, or where a species fell by more than HALVING_FALL of its start
     #: of step): the halves only judge
     halved_steps: tuple = ()
+    #: step index -> {electrode: the step-doubling estimate of the relative error of its current over that judged
+    #: step, 2 |I_full - I_half| / |I_half| (backward Euler, order 1)}; electrodes inside the dead band or the floor,
+    #: and porous electrodes whose current is set, are not estimated
+    step_error_estimates: Mapping = MappingProxyType({})
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -1634,7 +1639,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         relative_residual=0.0)]
     u, restarted, first = u0, False, ""
     largest = max(float(np.max(np.abs(c))) for c in c0)
-    halved = []
+    halved, estimates = [], {}
     reference = times[1] - times[0]  # dt_ref: the first step, then each later judged step (HALVING_GROWTH)
     tags = (ptags, btags, ctags, stags)
     for k in range(1, len(times)):
@@ -1649,21 +1654,25 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         _judge_step(asm, u, largest, times[k], restarted and k == 1, first)
         state = _result(asm, solver, u, it, rel, prev, dt, *tags)
         if k == 1:
-            judged = restarted or _fell(asm, solver, c0, u)
+            judged = True   # the first step always: after a jump at t0 it is the step least likely to be resolved
         else:
             judged = dt > HALVING_GROWTH * reference or _fell(asm, solver, prev, u)
         if judged:
             halved.append(k)
             if k > 1:
                 reference = dt
+            found = {}
             words = _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted and k == 1, first,
-                                  tags, times[k], k == 1)
+                                  tags, times[k], k == 1, estimates=found)
+            if found:
+                estimates[k] = MappingProxyType(dict(found))
             if words:
                 state = dataclasses.replace(state, warnings=tuple(state.warnings) + (words,))
         states.append(state)
     return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states), first_step_restarted=restarted,
                                               first_attempt=first, first_step_halved=1 in halved,
-                                              halved_steps=tuple(halved))
+                                              halved_steps=tuple(halved),
+                                              step_error_estimates=MappingProxyType(estimates))
 
 
 #: an accepted transient step whose smallest concentration is below -NEGATIVE_STEP times the largest initial
@@ -1693,8 +1702,8 @@ def _judge_step(asm, u, largest, t, restarted, first):
                   "a species it should produce: check its sign", UserWarning, stacklevel=3)
 
 
-#: a step is also judged against two half steps where a species fell below its start (of the run for the first step,
-#: of the step for a later one) by more than HALVING_FALL of it at a free node (or where the first step was restarted)
+#: a later step is also judged against two half steps where a species fell below its start of step by more than
+#: HALVING_FALL of it at a free node (the first step is always judged)
 HALVING_FALL = 0.5
 #: a later step is also judged where it is longer than HALVING_GROWTH times the reference step: the first step, then
 #: each later judged step (a judged step vouches for steps down to half its length; a longer one is unchecked)
@@ -1702,6 +1711,14 @@ HALVING_GROWTH = 2.0
 #: the full step and its halves disagree where an electrode's currents differ in sign, or by more than this share of
 #: the larger (backward Euler's own error over one step is of order dt; the halves differ by about half of it)
 HALVING_TOLERANCE = 0.5
+#: the registered limit on the true relative error of an electrode's current over a step
+STEP_ERROR_LIMIT = 0.05
+#: a judged step whose step-doubling estimate of an electrode's current error, 2 |I_full - I_half| / |I_half| (the
+#: Richardson estimate of backward Euler, order 1), exceeds STEP_ERROR_THRESHOLD warns: the step does not resolve the
+#: current to STEP_ERROR_LIMIT. The threshold was registered to be chosen on development cases (limiting-current and
+#: mixed-control steps): 2 %, because the estimate is local and a later judged step also carries error from earlier,
+#: unjudged ones (there it was 0.3 to 0.7 times the true error)
+STEP_ERROR_THRESHOLD = 0.02
 #: an electrode whose currents are within HALVING_DEAD_BAND of the largest electrode current is not compared
 HALVING_DEAD_BAND = 1e-9
 #: nor one whose currents are within HALVING_FLOOR of its own scale: the larger of its exchange current (i0 a times
@@ -1777,8 +1794,9 @@ def _electrode_currents(asm, state):
     return out
 
 
-def _compare_halves(asm, solver, prev, dt, state, half):
-    """The words of the first electrode at which the full step and its halves disagree, else None. A porous electrode
+def _compare_halves(asm, solver, prev, dt, state, half, estimates=None):
+    """The words of the first electrode at which the full step and its halves disagree, else None; ``estimates``
+    (a dict, when given) receives each compared electrode's step-doubling estimate (``_estimate``). A porous electrode
     whose current is set is compared by its mean solid potential (more than ln 2/(max alpha f) apart, the C2 factor
     of two in Tafel terms); every other electrode by its current (opposite signs, or apart by more than
     HALVING_TOLERANCE of the larger), outside the relative dead band and the floor of its own scale."""
@@ -1795,11 +1813,26 @@ def _compare_halves(asm, solver, prev, dt, state, half):
     compared = {name: a for name, a in full_i.items() if name not in floating}
     largest = max([abs(v) for v in (*full_i.values(), *half_i.values())], default=0.0)
     scales = _halving_scales(asm, prev, state, dt)
+    words = None
     for name, a in compared.items():
         b = half_i.get(name, 0.0)
-        if _currents_disagree(a, b, largest, scales.get(name, 0.0)):
-            return f"disagree at {name!r} ({a:.4g} against {b:.4g} A/m)"
-    return None
+        e = _estimate(a, b, largest, scales.get(name, 0.0))
+        if estimates is not None and e is not None:
+            estimates[name] = e
+        if words is None and _currents_disagree(a, b, largest, scales.get(name, 0.0)):
+            words = f"disagree at {name!r} ({a:.4g} against {b:.4g} A/m)"
+    return words
+
+
+def _estimate(a, b, largest, scale):
+    """The step-doubling estimate of the relative error of a full step's current ``a``, from the current ``b`` of
+    the same interval in two half steps: 2 |a - b| / |b| (backward Euler is of order p = 1, so the error of the full
+    step is 2^p / (2^p - 1) times the difference), or None inside the dead band or the floor of
+    ``_currents_disagree`` (an electrode at rest, or a current that is round-off), or for b = 0."""
+    big = max(abs(a), abs(b))
+    if big <= max(HALVING_DEAD_BAND * largest, HALVING_FLOOR * scale) or b == 0:
+        return None
+    return 2.0 * abs(a - b) / abs(b)
 
 
 def _currents_disagree(a, b, largest, scale):
@@ -1812,7 +1845,8 @@ def _currents_disagree(a, b, largest, scale):
     return a * b < 0 or abs(a - b) > HALVING_TOLERANCE * big
 
 
-def _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted, first, tags, t, is_first):
+def _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted, first, tags, t, is_first,
+                  estimates=None):
     """A step's interval taken again as two half steps from the same start: the first step's first half as the first
     step is solved (with its restart rule), a later step's by plain Newton from the accepted state before it. A
     disagreement (``_compare_halves``), or halves that stop, is a stop on a restarted first step (``reason =
@@ -1827,7 +1861,7 @@ def _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted
         mid = [m.copy() for m in mid]
         u2, it2, rel2 = solver.solve(u1, mid, dt / 2)
         half = _result(asm, solver, u2, it2, rel2, mid, dt / 2, *tags)
-        found = _compare_halves(asm, solver, prev, dt, state, half)
+        found = _compare_halves(asm, solver, prev, dt, state, half, estimates)
     except (ElectrochemistryConvergenceError, RuntimeError) as exc:
         if not _stopped_step(exc):
             raise
@@ -1835,7 +1869,7 @@ def _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted
         found = ("disagree" + (f" at {named[0]!r}" if len(named) == 1 else "")
                  + ": the half steps did not converge")
     if found is None:
-        return ""
+        return _estimate_words(estimates, t, is_first)
     if restarted:
         exc = ElectrochemistryConvergenceError(
             f"the restarted first step and the same interval in two half steps {found}: the step does not resolve "
@@ -1845,6 +1879,27 @@ def _judge_halves(asm, geo, solver, dirichlet, start, prev, dt, state, restarted
     words = (f"the step to t = {t:.6g} s and the same interval in two half steps {found}: the step does not resolve "
              "the current; it may be too coarse, or have more than one solution; take smaller steps throughout, or "
              "refine the steps where the current changes")
+    warnings.warn(words, UserWarning, stacklevel=3)
+    return words
+
+
+def _estimate_words(estimates, t, is_first):
+    """The warning of a judged step whose halves agree under the disagreement rule but whose step-doubling estimate
+    exceeds STEP_ERROR_LIMIT at some electrode (a UserWarning, and the words returned), else ""."""
+    import warnings
+    over = {name: e for name, e in (estimates or {}).items() if e > STEP_ERROR_THRESHOLD}
+    if not over:
+        return ""
+    name, e = max(over.items(), key=lambda item: item[1])
+    words = (f"the step to t = {t:.6g} s: the step-doubling estimate of the error of the current at {name!r} is "
+             f"{100 * e:.3g} % (2 |I - I_half| / |I_half| against the same interval in two half steps; above "
+             f"{100 * STEP_ERROR_THRESHOLD:g} %): the step does not resolve the current")
+    if is_first:
+        words += ("; a first step after a jump (a potential or concentration step at the start) is always wrong by "
+                  "about this much, and later steps carry the error until it decays: grade the times (a small first "
+                  "step, then growing steps) and do not read the first steps' currents")
+    else:
+        words += "; take smaller steps here, and later steps carry the error until it decays"
     warnings.warn(words, UserWarning, stacklevel=3)
     return words
 

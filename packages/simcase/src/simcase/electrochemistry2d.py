@@ -721,6 +721,7 @@ def run(doc, verbose=True):
     result.flag_negative_concentration()
     result.flag_rounding()
     result.flag_halves()
+    result.flag_step_estimate()
     result.flag_restart()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -1017,6 +1018,36 @@ class Electrochemistry2DRunResult:
             self.doc.diagnostics.append(diagnostic)
             self.diagnostics.append(diagnostic)
 
+    def flag_step_estimate(self):
+        """W-STEP-ERROR-ESTIMATE for each electrode at which a judged step's step-doubling estimate of the error of
+        its current (2 |I - I_half| / |I_half|, against the same interval in two half steps) exceeds the engine's
+        STEP_ERROR_THRESHOLD, at the porous electrode named, else at the physics entry: one per path, with the first
+        such step's words and the number of judged steps above it there. ``accept`` with the code acknowledges it."""
+        import re
+        from physmat.units import Diagnostic
+        from .diagnostics import acknowledge
+        if not self.transient:
+            return
+        name, entry, _path = common.entry(self.doc)
+        porous = set(entry.get("porous_electrodes") or {})
+        reason = (self.doc.data["physics"][name].get("accept") or {}).get("W-STEP-ERROR-ESTIMATE")
+        found = {}
+        for state in self.solved.states[1:]:
+            for text in getattr(state, "warnings", ()):
+                at = re.match(r"the step to t = \S+ s: the step-doubling estimate of the error of the current at "
+                              r"'([^']+)'", text)
+                if not at:
+                    continue
+                where = (f"physics.{name}.porous_electrodes.{at.group(1)}" if at.group(1) in porous
+                         else f"physics.{name}")
+                first, n = found.get(where, (text, 0))
+                found[where] = (first, n + 1)
+        for where, (text, n) in found.items():
+            diagnostic = Diagnostic("W-STEP-ERROR-ESTIMATE", where, f"{text} ({n} judged steps above it)")
+            diagnostic = diagnostic if reason is None else acknowledge(diagnostic, reason)
+            self.doc.diagnostics.append(diagnostic)
+            self.diagnostics.append(diagnostic)
+
     def result_lines(self) -> list:
         phi = self.electric_potential
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); "
@@ -1209,8 +1240,11 @@ class Electrochemistry2DTransientRunResult(Electrochemistry2DRunResult):
         # and whether the first step was also taken as two half steps to judge it
         out["first_attempt"] = str(getattr(self.solved, "first_attempt", "") or "")
         out["first_step_halved"] = bool(getattr(self.solved, "first_step_halved", False))
-        # the indices of the steps taken again as two half steps to judge them (the engine's halved_steps)
+        # the indices of the steps taken again as two half steps to judge them (the engine's halved_steps), and the
+        # step-doubling estimate of each judged step's current error per electrode
         out["halved_steps"] = [int(k) for k in getattr(self.solved, "halved_steps", ())]
+        out["step_error_estimates"] = {str(int(k)): {e: vo(float(v), "relative_error_estimate") for e, v in per.items()}
+                                       for k, per in getattr(self.solved, "step_error_estimates", {}).items()}
         out["save_fields"] = self.doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
