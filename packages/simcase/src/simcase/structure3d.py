@@ -226,9 +226,15 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     except ValueError as exc:
         if not hasattr(exc, "balance_error"):
             raise
-        # corrected once (cad_document_v11.md section 10, as v16 says): solved again with galerkin's correction
-        # against the element stresses' residual, every field taken from it, and checked again at the same bound
-        solution = solved(True)
+        # corrected once (cad_document_v16.md section 15.5): solved again with galerkin's correction against the
+        # element stresses' residual, every field taken from it, and checked again at the same bound; a failure of
+        # galerkin's own checks inside the corrected solve gives the first refusal, a balance refusal as before
+        try:
+            solution = solved(True)
+        except ValueError as second:
+            if hasattr(second, "balance_error"):
+                raise
+            raise exc from second
         checked(solution)
     return solution, solver_version
 
@@ -251,7 +257,7 @@ class LinearElastic3D:
         self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
         self.youngs_modulus, self.poisson_ratio, self.traction = youngs_modulus, poisson_ratio, traction
         self.preconditioner = preconditioner
-        self._operator = self._corrected = None
+        self._operator, self._corrected = None, False
 
     def _built(self, correction):
         from galerkin.thermoelasticity3d import ThermoelasticOperator3D
@@ -261,12 +267,13 @@ class LinearElastic3D:
             preconditioner=self.preconditioner, **self.body, **({"correction": True} if correction else {}))
 
     def solve(self, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
-        """A solve whose balance check fails is solved once more with the corrected operator (built at the first
-        such solve and kept) and checked again, as ``solve_linear_elastic3d`` does."""
+        """A solve whose balance check fails is solved once more with the corrected operator and checked again, as
+        ``solve_linear_elastic3d`` does. The first operator is dropped before the corrected one is built (one
+        factorization held at a time), and every later solve uses the corrected one."""
         from galerkin import __version__ as solver_version
         if self._operator is None:
             _check_supports(self.mesh, self.prescribed)
-            self._operator = self._built(False)
+            self._operator = self._built(self._corrected)
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         given = dict(temperature=np.asarray(temperature, dtype=float),
                      stress_free_temperature=float(stress_free_temperature),
@@ -278,11 +285,18 @@ class LinearElastic3D:
         try:
             checked(solution)
         except ValueError as exc:
-            if not hasattr(exc, "balance_error"):
+            if not hasattr(exc, "balance_error") or self._corrected:
                 raise
-            if self._corrected is None:
-                self._corrected = self._built(True)
-            solution = self._corrected.solve(**given)
+            # the first factorization is dropped before the corrected operator is built, so one is held at a time;
+            # every later solve uses the corrected operator (such runs were refused before: there are no bits to keep)
+            self._operator, self._corrected = None, True
+            try:
+                self._operator = self._built(True)
+                solution = self._operator.solve(**given)
+            except ValueError as second:
+                if hasattr(second, "balance_error"):
+                    raise
+                raise exc from second
             checked(solution)
         return solution, solver_version
 
