@@ -23,7 +23,7 @@ from scipy.io import netcdf_file
 
 from exodus_cases import case
 from meshine import TetMesh, check
-from simcase import Document, export, run
+from simcase import Document, export, export3d, run
 from simcase.examples import EXAMPLES as BUILT_IN
 from simcase.mesh_formats import read_exodus, read_exodus_variables, write_exodus
 
@@ -252,6 +252,19 @@ def exports(tmp_path_factory):
                         field_layout=np.array("em-driven3d-centroid-v1"))
     layouts.add("em-driven3d-centroid-v1")
     files.append(export.export_fields(driven, base / "driven.vtu"))
+    for layout in export3d.LAYOUTS:                      # the exports of runs are in test_export3d.py
+        transient = layout in export3d.TRANSIENT
+        lead, count = ("times_", 2) if transient else ("frequencies_", 1)
+        fields = {"potential": (lead + "nodes", "V", np.arange(4.0 * count).reshape(count, 4) * (1 if transient else 1 - 2j)),
+                  "flux_density": ("tetrahedra", "T", np.array([[0.5, -1.0, 2.0]]))}
+        summary = {"field_locations": {k: v[0] for k, v in fields.items()}, "field_units": {k: v[1] for k, v in fields.items()},
+                   "region_names": ["body"]}
+        target = base / f"{layout}.npz"
+        np.savez_compressed(target, node_coordinates=nodes, tetrahedra=np.array([[0, 1, 2, 3]]), tetrahedron_regions=np.array([0]),
+                            field_layout=np.array(layout), metadata_json=np.array(json.dumps(summary)),
+                            **({"time": np.array([0.0, 1e-3])} if transient else {}), **{k: v[2] for k, v in fields.items()})
+        layouts.add(layout)
+        files.append(export.export_fields(target, base / f"{layout}.vtu"))
     records = json.loads((DATA / "cad_records_small.json").read_text())
     for name, record in sorted(records.items()):
         saved = isinstance(record["field"].get("temperature_k"), list)

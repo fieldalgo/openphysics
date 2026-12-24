@@ -58,6 +58,10 @@ Supported layouts:
   tetrahedra on the saved ``node_coordinates`` (m) with cell data ``E_re_<port>`` and
   ``E_im_<port>`` per driven port (V/m at centroids, exp(-i omega t)); the FieldData block holds
   ``units`` and ``conventions`` (time convention, element order, port order)
+- 3D electromagnetics and acoustics, format 0.3 (``simcase.export3d``: ``acoustics.pressure3d`` and ``modes3d``, ``em.electrostatics3d``,
+  ``electroquasistatic3d``, ``transient_electroquasistatic3d``, ``magnetostatics3d``, ``eddy_current3d``, ``transient_eddy3d``,
+  ``moving_conductor3d`` and ``induction_heating3d``): every saved array at the nodes or the tetrahedra under its saved name, with the
+  integer cell data ``tetrahedron_regions``
 - electric conduction and Joule heating, format 0.3 (``electric-joule2d-p1-v2``, the
   layout of ``electric.steady2d``, ``joule.steady2d`` and ``joule.temperature2d``; and
   ``electric2d-p1-node-cell-regions-v2`` of region ``electric.steady2d`` and
@@ -138,6 +142,8 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
+from . import export3d
+
 __all__ = ["export_fields", "export_time_series", "export_sweep", "export_xdmf", "export_cad_xdmf", "VtuData",
            "read_vtu", "write_vtu",
            "SUPPORTED_LAYOUTS", "RETIRED_LAYOUTS", "NONLINEAR_HEAT_LAYOUTS",
@@ -204,7 +210,7 @@ _REGION_LAYOUTS = (_STEADY_REGIONS, _TRANSIENT_REGIONS, _AXISYMMETRIC_REGIONS, _
 SUPPORTED_LAYOUTS = (_STEADY, _STEADY_BOUNDARY, _TRANSIENT, _CAVITY, _STEADY_REGIONS, _TRANSIENT_REGIONS,
                      _ELECTRIC_JOULE, _CAVITY_COMPLEX, _TRANSIENT_BOUNDARY, _MODES, *_MECHANICS_LAYOUTS,
                      _AXISYMMETRIC_REGIONS, _TRANSIENT_AXISYMMETRIC_REGIONS, _ELECTRIC_REGIONS, _JOULE_REGIONS,
-                     _JOULE_TEMPERATURE_REGIONS, _DRIVEN)
+                     _JOULE_TEMPERATURE_REGIONS, _DRIVEN, *export3d.LAYOUTS)
 #: nodal arrays of the format 0.3 heat layouts; the steps rates start at the second stored time
 _RATES_03 = ("generated_heat_rate", "reaction_heat_rate", "residual_heat_rate", "heat_storage_rate",
              "outward_prescribed_heat_rate", "ambient_convective_heat_rate", "outward_convective_heat_rate",
@@ -601,6 +607,9 @@ def _layout(data):
     if layout in NONLINEAR_HEAT_LAYOUTS:
         raise ValueError(f"layout {layout!r} holds radiation and natural convection heat rates; its VTU export is "
                          "not supported yet: read them from fields.npz")
+    if layout in export3d.PATHS:
+        raise ValueError(f"layout {layout!r} holds {export3d.PATHS[layout]}, which are lines and not fields on the mesh; their VTU export "
+                         "is not supported: read position, path_position and path_offsets, where saved, from fields.npz")
     return layout
 
 
@@ -701,6 +710,11 @@ def _single(data, layout, time_index):
         return _modes(data)
     if layout == _DRIVEN:
         return _driven(data)
+    if layout in export3d.LAYOUTS:
+        points, cells, static = export3d.mesh(data)
+        index = range(len(export3d.times(data)))[time_index] if layout in export3d.TRANSIENT else None
+        point_data, cell_data = export3d.arrays_at(data, index)
+        return points, cells, point_data, {**cell_data, **static}
     if layout == _MODES_SUBSPACE:
         _refuse_subspace()
     raise ValueError(f"unsupported field layout {layout!r}; supported: {SUPPORTED_LAYOUTS}")
@@ -714,6 +728,8 @@ def _metadata(data, layout):
         return _modes_metadata
     if layout == _DRIVEN:
         return lambda names: _driven_metadata(data, list(names))
+    if layout in export3d.LAYOUTS:
+        return lambda names: export3d.metadata(data, names)
     return None
 
 
@@ -783,7 +799,7 @@ def _write_collection(output_dir, name, points, cells, count, frames, metadata=N
 
 
 def export_time_series(fields_npz, output_dir, *, name="fields"):
-    """Write every stored time of a transient heat result for ParaView.
+    """Write every stored time of a transient heat, 3D eddy-current or 3D electroquasistatic result for ParaView.
 
     Writes ``<name>_<k>.vtu`` for each stored time ``k`` (zero-padded) and the
     collection ``<name>.pvd`` into ``output_dir``, which must be new or empty;
@@ -798,8 +814,12 @@ def export_time_series(fields_npz, output_dir, *, name="fields"):
     output_dir = _collection_target(output_dir, name)
     data = _load(fields_npz)
     layout = _layout(data)
+    if layout in export3d.TRANSIENT:
+        points, cells, static = export3d.mesh(data)
+        steps = export3d.times(data)
+        return _write_collection(output_dir, name, points, cells, len(steps), _frames_3d(data, steps, static), _metadata(data, layout))
     if layout not in _TRANSIENT_LAYOUTS:
-        raise ValueError(f"time series export needs layout in {_TRANSIENT_LAYOUTS!r}, got {layout!r}")
+        raise ValueError(f"time series export needs layout in {(*_TRANSIENT_LAYOUTS, *export3d.TRANSIENT)!r}, got {layout!r}")
     times = np.asarray(data["time"], dtype=float)
     if times.ndim != 1 or not len(times):
         raise ValueError("time must be a non-empty 1D array")
@@ -817,6 +837,12 @@ def export_time_series(fields_npz, output_dir, *, name="fields"):
         return _unit_metadata([name for name in names if name not in _STRUCTURAL])
 
     return _write_collection(output_dir, name, points, cells, len(times), frames_03(), metadata)
+
+
+def _frames_3d(data, steps, static):
+    for index, time in enumerate(steps):
+        point_data, cell_data = export3d.arrays_at(data, index)
+        yield time, point_data, {**cell_data, **static}
 
 
 def export_sweep(fields_npz, output_dir, *, name="fields"):
@@ -900,7 +926,7 @@ def export_xdmf(fields_npz, output):
     """Write the fields of a saved result to one XDMF file ``output`` (``.xdmf``) for ParaView.
 
     Every layout ``export_fields`` writes, as a Temporal collection over one mesh grid with the data
-    inline as XML (no HDF5 file and no h5py): a transient heat layout holds every stored time (``Time``
+    inline as XML (no HDF5 file and no h5py): a transient layout holds every stored time (``Time``
     is the saved time in s, and each step the arrays its VTU holds), a waveguide mode result every
     study point (``Time`` is the ``.pvd`` timestep of ``export_sweep``: the vacuum wavelength in m for a
     strictly monotone wavelength sweep, else the point index), and every other layout one step at
@@ -925,6 +951,9 @@ def export_xdmf(fields_npz, output):
             point_data, cell_data = _transient_at_03(data, index)
             cell_data.update(region_data)
             frames.append((time, point_data, cell_data))
+    elif layout in export3d.TRANSIENT:
+        points, cells, static = export3d.mesh(data)
+        frames = _frames_3d(data, export3d.times(data), static)
     elif layout == _MODES:
         points, cells, static = _modes_mesh(data)
         count, arrays = _mode_arrays(data)

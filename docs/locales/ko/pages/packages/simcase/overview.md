@@ -401,7 +401,19 @@ study 지점이 여럿인 결과는 여기서 거절하고 `export_sweep`으로 
 그 파일과 `summary.json`에 남습니다. 이미 있는 VTU는 덮어쓰지 않습니다. 같은 배열을 XDMF 파일
 하나로 쓸 수도 있습니다([XDMF](#xdmf와-abaqusnastran-메시)).
 
-과도 열전도 결과는
+`export_fields`는 3D 결과인 `em.electrostatics3d`, `em.electroquasistatic3d`,
+`em.transient_electroquasistatic3d`, `em.magnetostatics3d`, `em.eddy_current3d`,
+`em.transient_eddy3d`, `em.moving_conductor3d`, `em.induction_heating3d`, `acoustics.pressure3d`,
+`acoustics.modes3d`도 씁니다. 저장된 배열은 모두 저장된 이름과 단위 그대로, 절점 배열은 점
+데이터로, 사면체 배열은 셀 데이터로 들어갑니다. 정수 셀 데이터 `tetrahedron_regions`(`conventions`
+블록에 있는 `region_names`의 색인)도 함께 씁니다. 주파수나 모드마다 장이 하나씩인 배열은
+`<name>_frequency_<k>`나 `<name>_mode_<k>`(0부터, 주파수 값은 `conventions`에 Hz로)로, 복소 배열은
+exp(−iωt)의 `_real`과 `_imag` 둘로 나눠 씁니다. 과도 결과는 저장된 시각 하나(`time_index`, 기본은
+마지막)를 씁니다. 임피던스 행렬이나 전력처럼 포트·도체·코일·영역마다 하나인 값은 메시 위의 장이
+아니므로 `fields.npz`와 `summary.json`에 남습니다. `em.charged_particles3d`와 `em.rays3d`의 경로는
+선이라서 그 까닭을 밝혀 거절합니다.
+
+과도 열전도 결과, `em.transient_eddy3d`, `em.transient_electroquasistatic3d`는
 `simcase.export.export_time_series("out/fields.npz", "out/paraview")`로 저장된 모든 시각을
 씁니다. `fields_00000.vtu`, `fields_00001.vtu`, …와 ParaView 컬렉션 `fields.pvd`가 생기며,
 컬렉션은 저장된 각 시각(초)을 timestep으로 기록합니다. ParaView에서 `fields.pvd`를 열면
@@ -424,7 +436,7 @@ study 지점마다 VTU 하나(`fields_00000.vtu`, …, 단일 지점에서 `expo
 
 `simcase.export.export_xdmf("out/fields.npz", "out/view.xdmf")`는 `export_fields`가 쓰는 모든
 배치를 XDMF 3 파일 하나로 씁니다. 메시 격자 하나 위의 시간 컬렉션이며, 배열과 이름은 VTU
-내보내기와 같습니다. 과도 열전도 결과는 저장된 모든 시각(초)을, 도파관 모드 결과는 모든
+내보내기와 같습니다. 과도 결과는 저장된 모든 시각(초)을, 도파관 모드 결과는 모든
 study 지점(`export_sweep`의 `.pvd` timestep: 미터 단위 진공 파장 또는 지점 색인)을, 그 밖의
 결과는 시각 0의 한 단계를 담습니다. `simcase.export.export_cad_xdmf(record, "out/run.xdmf")`는
 Studio CAD 실행 기록에 같은 일을 하며, 과도 기록이면 저장된 모든 시각을 담습니다. 데이터는

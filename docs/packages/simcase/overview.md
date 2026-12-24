@@ -707,7 +707,20 @@ the reference result; times, frequencies and units remain in it and in
 `summary.json`. An existing VTU is never overwritten. The same arrays can go to one XDMF
 file instead ([XDMF](#xdmf-and-abaqus-and-nastran-meshes)).
 
-For a transient heat result,
+`export_fields` also writes the 3D results of `em.electrostatics3d`, `em.electroquasistatic3d`,
+`em.transient_electroquasistatic3d`, `em.magnetostatics3d`, `em.eddy_current3d`,
+`em.transient_eddy3d`, `em.moving_conductor3d`, `em.induction_heating3d`, `acoustics.pressure3d`
+and `acoustics.modes3d`. Every saved array at the nodes becomes point data and every one at the
+tetrahedra cell data, under its saved name and with its saved unit, beside the integer cell data
+`tetrahedron_regions` (indices into `region_names`, which the `conventions` block holds). An array
+with one field per frequency or mode is written as `<name>_frequency_<k>` or `<name>_mode_<k>`
+(zero-based; `conventions` lists the frequencies in Hz), and a complex one as two, `_real` and
+`_imag`, under exp(−iωt). A transient result gives one stored time, `time_index`, default the last.
+Values of ports, conductors, coils and regions, such as an impedance matrix or a power, are not
+fields on the mesh and stay in `fields.npz` and `summary.json`. The paths of
+`em.charged_particles3d` and `em.rays3d` are lines and are refused with that reason.
+
+For a transient heat result, `em.transient_eddy3d` or `em.transient_electroquasistatic3d`,
 `simcase.export.export_time_series("out/fields.npz", "out/paraview")` writes
 every stored time: `fields_00000.vtu`, `fields_00001.vtu`, … and the ParaView
 collection `fields.pvd`, which records each stored time (seconds) as its
@@ -735,7 +748,7 @@ stay in `fields.npz`. The same directory, name and rollback rules apply.
 
 `simcase.export.export_xdmf("out/fields.npz", "out/view.xdmf")` writes every layout
 `export_fields` writes to one XDMF 3 file: a temporal collection over one mesh grid, with the
-arrays and names of the VTU export. A transient heat result holds every stored time (the time in
+arrays and names of the VTU export. A transient result holds every stored time (the time in
 seconds), a waveguide mode result every study point (the `.pvd` timestep of `export_sweep`: the
 vacuum wavelength in metres, or the point index), and every other result one step at time 0.
 `simcase.export.export_cad_xdmf(record, "out/run.xdmf")` does the same for a Studio CAD run record,

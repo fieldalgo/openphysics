@@ -138,7 +138,7 @@ def test_the_centroid_layout_exports_real_and_imaginary_parts(tmp_path):
     mesh = __import__("meshio").read(out)
     assert np.array_equal(mesh.cell_data["E_re_a"][0], field[0].real)
     assert np.array_equal(mesh.cell_data["E_im_b"][0], field[1].imag)
-    assert export.SUPPORTED_LAYOUTS[-1] == "em-driven3d-centroid-v1"
+    assert export.SUPPORTED_LAYOUTS[17] == "em-driven3d-centroid-v1"                      # later layouts go after it
 
 
 def test_a_square_port_is_refused_after_meshing_as_a_coded_kind_refusal():
