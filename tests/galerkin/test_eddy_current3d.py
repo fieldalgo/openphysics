@@ -65,10 +65,11 @@ def test_tree_size_is_the_kernel_dimension_with_conductors(shape, walls):
 
 
 def _bars(mesh_n=(6, 6, 4)):
+    """Two bars two cells apart: metal in contact is refused."""
     mesh = box_mesh(1.0, 1.0, 0.5, *mesh_n)
     cen = mesh.nodes[mesh.tets].mean(axis=1)
-    one = (np.abs(cen[:, 0] - 0.3) < 0.12) & (np.abs(cen[:, 1] - 0.5) < 0.2)
-    two = (np.abs(cen[:, 0] - 0.7) < 0.12) & (np.abs(cen[:, 1] - 0.5) < 0.2)
+    one = (np.abs(cen[:, 0] - 0.25) < 0.084) & (np.abs(cen[:, 1] - 0.5) < 0.2)
+    two = (np.abs(cen[:, 0] - 0.75) < 0.084) & (np.abs(cen[:, 1] - 0.5) < 0.2)
     regions = np.where(one, 1, np.where(two, 2, 0))
     m = Mesh3D(mesh.nodes, mesh.tets, regions=regions, region_names=["air", "one", "two"],
                tagged_faces=mesh.tagged_faces)
@@ -76,17 +77,18 @@ def _bars(mesh_n=(6, 6, 4)):
     def term(name, x0):
         f = m.tagged_faces[name]
         q = m.nodes[f].mean(axis=1)
-        return f[(np.abs(q[:, 0] - x0) < 0.12) & (np.abs(q[:, 1] - 0.5) < 0.2)]
+        return f[(np.abs(q[:, 0] - x0) < 0.084) & (np.abs(q[:, 1] - 0.5) < 0.2)]
 
-    conductors = [Conductor("one", (term("z0", 0.3), term("z1", 0.3))),
-                  Conductor("two", (term("z0", 0.7), term("z1", 0.7)))]
+    conductors = [Conductor("one", (term("z0", 0.25), term("z1", 0.25))),
+                  Conductor("two", (term("z0", 0.75), term("z1", 0.75)))]
     return m, conductors
 
 
 def test_reciprocity_power_balance_and_gauge_independence():
     m, conductors = _bars()
     sigma = region_conductivity(m, {"one": SIGMA, "two": 2 * SIGMA})
-    kw = dict(angular_frequency=2 * np.pi * 5e3, electrical_conductivity=sigma, flux_walls=BOX_WALLS,
+    # 50 Hz: at 5 kHz the power factor is 1e-4 and rounding alone leaves 2e-8 of the loss
+    kw = dict(angular_frequency=2 * np.pi * 50.0, electrical_conductivity=sigma, flux_walls=BOX_WALLS,
               conductors=conductors)
     r = solve_eddy_current_3d(m, **kw)
     Z = r.impedance
@@ -108,9 +110,56 @@ def test_dependent_conductors_are_refused():
     kw = dict(angular_frequency=2 * np.pi * 5e3, flux_walls=BOX_WALLS,
               electrical_conductivity=region_conductivity(m, {"one": SIGMA, "two": 1e-6 * SIGMA}))
     for dependent in ([one, one], [one, two, one]):
-        with pytest.raises(ValueError, match="conductors are not independent"):
+        with pytest.raises(ValueError, match="are one piece of metal"):
             solve_eddy_current_3d(m, conductors=dependent, **kw)
     assert solve_eddy_current_3d(m, conductors=[one, two], **kw).impedance.shape == (2, 2)
+
+
+def _touching(second_top):
+    """Two square bars of one metal side by side between z = 0 and 1; the second ends at ``second_top``. In air."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 8, 4, 4)
+    x, y, z = mesh.nodes[mesh.tets].mean(axis=1).T
+    inside = np.abs(y - 0.5) < 0.25
+    p, q = inside & (x > 0.25) & (x < 0.5), inside & (x > 0.5) & (x < 0.75) & (z > 1 - second_top) & (z < second_top)
+    m = Mesh3D(mesh.nodes, mesh.tets, regions=np.where(p, 1, np.where(q, 2, 0)), region_names=["air", "p", "q"],
+               tagged_faces=mesh.tagged_faces)
+    ends = {}
+    for name, mask in (("p", p), ("q", q)):
+        own = np.unique(m.tets[mask])
+        ends[name] = tuple(m.tagged_faces[w][np.isin(m.tagged_faces[w], own).all(axis=1)] for w in ("z0", "z1"))
+    return m, ends
+
+
+def test_metal_that_touches_a_driven_conductor():
+    """The unit potential is solved in the conductor alone, so what touches it must not carry a terminal or meet a wall:
+    each of two bars in contact had a fifth of its resistance, and so had one bar beside metal that is not driven."""
+    from galerkin.circuit_eddy_current3d import _conductor_potentials
+    from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
+    m, ends = _touching(1.0)
+    metal = region_conductivity(m, {"p": SIGMA, "q": SIGMA})
+    p, q = (Conductor(n, ends[n]) for n in "pq")
+    kw = dict(electrical_conductivity=metal, flux_walls=BOX_WALLS)
+    transient = dict(time=np.linspace(0.0, 1.0, 3), conductor_voltage={0: lambda t: t})
+    with pytest.raises(ValueError, match="are one piece of metal"):
+        solve_eddy_current_3d(m, angular_frequency=1e-3, conductors=[p, q], **kw)
+    with pytest.raises(ValueError, match="are one piece of metal"):
+        solve_transient_eddy_current_3d(m, conductors=[p, q], **transient, **kw)
+    with pytest.raises(ValueError, match="meets a flux wall"):
+        solve_eddy_current_3d(m, angular_frequency=1e-3, conductors=[p], **kw)
+    with pytest.raises(ValueError, match="meets a flux wall"):
+        solve_transient_eddy_current_3d(m, conductors=[p], **transient, **kw)
+    walls = np.concatenate([m.tagged_faces[w] for w in BOX_WALLS])
+    with pytest.raises(ValueError, match="meets a flux wall"):
+        _conductor_potentials(m, {"p": p}, metal, np.unique(walls), walls)
+    # the same bar where the other metal does not conduct: L / (sigma S)
+    alone = solve_eddy_current_3d(m, angular_frequency=1e-3, conductors=[p], flux_walls=BOX_WALLS,
+                                  electrical_conductivity=region_conductivity(m, {"p": SIGMA})).impedance[0, 0].real
+    assert alone == pytest.approx(1.0 / (SIGMA * 0.25 * 0.5), rel=1e-6)
+    # metal that ends short of the walls takes a part of the current: between one bar and the two side by side
+    m, ends = _touching(0.8)
+    part = solve_eddy_current_3d(m, angular_frequency=1e-3, conductors=[Conductor("p", ends["p"])], flux_walls=BOX_WALLS,
+                                 electrical_conductivity=region_conductivity(m, {"p": SIGMA, "q": SIGMA})).impedance[0, 0].real
+    assert 0.5 * alone < part < 0.99 * alone
 
 
 def test_refusals():

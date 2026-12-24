@@ -57,6 +57,7 @@ from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d, assemble_edge_grad_3d, assemble_edge_mass_3d
 from ._magnetostatics3d_common import EDGE_HEADS as _J
 from ._magnetostatics3d_common import EDGE_TAILS as _I
+from ._magnetostatics3d_common import check_driven_metal as _check_driven_metal
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
@@ -92,7 +93,11 @@ def region_conductivity(mesh: Mesh3D, values: dict, default: float = 0.0) -> np.
 
 @dataclass(frozen=True)
 class Conductor:
-    """A voltage-driven solid conductor: region name(s) and (inflow, outflow) terminal faces."""
+    """A voltage-driven solid conductor: region name(s) and (inflow, outflow) terminal faces.
+
+    Its metal must be its own. Refused: metal that another driven conductor shares or touches, and metal of other regions
+    that touches it and meets a flux wall. Other metal may touch it short of the walls; it then carries a part of the
+    current."""
     regions: object
     terminals: tuple
 
@@ -252,8 +257,8 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     else:
         wall_nodes = np.zeros(0, dtype=int)
 
-    potentials = []
-    for c in conductors:
+    potentials, driven = [], {}
+    for k, c in enumerate(conductors):
         if not isinstance(c, Conductor):
             raise TypeError("conductors must be Conductor(regions, terminals) entries")
         mask = _region_mask(mesh, c.regions)
@@ -262,8 +267,11 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         for f in c.terminals:
             if not np.isin(np.unique(np.asarray(f, dtype=int)), wall_nodes).all():
                 raise ValueError("a driven conductor's terminals must lie on flux walls")
+        driven[f"conductor {k} (region {c.regions!r})"] = (mask, c.terminals)
         _, info = conduction_current_density(mesh, c.regions, current=1.0, terminals=c.terminals)
         potentials.append(info["potential"])
+    if driven:
+        _check_driven_metal(mesh, sigma, walls, driven)
     phi = np.stack(potentials, axis=1) if potentials else np.zeros((mesh.num_nodes, 0))
     d = (phi[space.edges[:, 1]] - phi[space.edges[:, 0]])        # (E, n): grad phi0 as edge dofs
 
