@@ -384,3 +384,23 @@ def test_a_triangular_duct_document_with_one_cell_across_is_a_diagnostic(walls_f
             "results": {"save_fields": False, "plots": False}}
     [found] = [d for d in run(tree).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
     assert found["path"] == "mesh.element_size" and text in found["message"]
+
+
+def test_the_3d_inlet_that_loses_flow_is_told_to_come_before_the_walls():
+    """The shipped 3D example with one element across the duct: with the walls first the inlet cannot make up for its edges and
+    the warning says both ways out; written first it keeps its flow."""
+    data = copy.deepcopy(examples.EXAMPLES["conjugate_block_duct3d"])
+    data["mesh"]["element_size"] = "1.5 mm"
+    flow = next(iter(data["physics"].values()))["flow"]
+    given = flow["prescribed_velocity"]
+    assert list(given) == ["walls", "inlet"]
+
+    def told():
+        result = simcase.run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+        rate = result.prescribed_flow()["inlet"]
+        return rate["actual"]/rate["requested"], [d.message for d in result.doc.diagnostics if d.code == "W-PRESCRIBED-FLOW"]
+    share, messages = told()
+    assert share < 0.95 and len(messages) == 1 and "write 'inlet' before them" in messages[0]
+    flow["prescribed_velocity"] = {"inlet": given["inlet"], "walls": given["walls"]}
+    share, messages = told()
+    assert share == pytest.approx(1.0, abs=1e-12) and not messages
