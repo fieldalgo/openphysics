@@ -21,7 +21,8 @@
   P2, 약 6 s. Studio의 2D 물리 화면이 열고 고치고 실행합니다([Studio 2D 물리](workspace.md#2d-화면의-공액-열전달)).
 - [`examples/simcase/conjugate_block_duct3d.json`](../../../../../../examples/simcase/conjugate_block_duct3d.json)(3D):
   10 × 2 × 2 mm 물 덕트 바닥의 2 × 2 × 0.6 mm 구리 블록, 블록에 1e8 W/m³, 물은 10 mm/s, 300 K로 들어옵니다. meshloom
-  경로의 요소 0.4 mm(사면체 5,489개), P2, 1분 안. Studio의 3D 모형 페이지가 열고 실행합니다
+  경로의 요소 0.4 mm(사면체 5,489개), P2, 1분 안. 이 메시가 내는 두 경고의 크기를 예제의 `accept`에
+  적어 두었습니다. Studio의 3D 모형 페이지가 열고 실행합니다
   ([Studio 3D](studio_3d.md#공액-열전달)).
 
 ```python

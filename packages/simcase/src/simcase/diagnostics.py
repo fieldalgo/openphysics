@@ -27,7 +27,7 @@ from typing import Iterable
 from physmat.units import DIAGNOSTIC_CODES, Diagnostic
 
 __all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowledge", "forget",
-           "from_exception", "exit_code", "unacknowledged_warnings", "summary_warnings",
+           "from_exception", "exit_code", "note_unused_accepts", "unacknowledged_warnings", "summary_warnings",
            "count_codes", "render_text", "render_json", "error_lines"]
 
 #: an info diagnostic that ``--strict`` refuses like a warning (answer 3.8)
@@ -231,6 +231,36 @@ def forget(doc, *codes: str) -> None:
     the codes only that stage raises; call it before the stage, so that a silent run leaves none behind."""
     if any(d.code in codes for d in doc.diagnostics):
         doc.diagnostics = DiagnosticList(d for d in doc.diagnostics if d.code not in codes)
+
+
+def note_unused_accepts(doc) -> None:
+    """``I-ACCEPT-UNUSED`` for each ``accept`` that names the code of a warning which stays open: it stands where that warning
+    is not accepted. An ``accept`` whose code no open warning has is left alone; a later run may need it."""
+    from .reader import display_path
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    if not accepts:
+        return
+    entries = {display_path(["physics", name]) for name in doc.data.get("physics") or {}}
+    noted = {d.path for d in doc.diagnostics if d.code == "I-ACCEPT-UNUSED"}
+    for place, reasons in accepts.items():
+        for code, reason in reasons.items():
+            path = f"{place}.accept.{code}"
+            still = next((d for d in doc.diagnostics if d.code == code and d.acknowledged is None), None)
+            given = set(reason.values()) if isinstance(reason, dict) else {reason}
+            heard = any(d.code == code and d.acknowledged in given
+                        and (place in entries or d.path == place or d.path.startswith((f"{place}.", f"{place}[")))
+                        for d in doc.diagnostics)
+            if still is None or heard or path in noted:
+                continue
+            if place not in entries:
+                where = " or ".join(f"{entry}.accept" for entry in sorted(entries))
+                how = f"write it beside that value, or in {where} when the run raised it"
+            elif is_engine_code(code):
+                how = "name that warning by its class or by a part of its text"
+            else:
+                how = "write it beside that value"
+            doc.diagnostics.append(Diagnostic("I-ACCEPT-UNUSED", path, (
+                f"{code} at {still.path or 'the document'} stays open, because this accept does not reach it: {how}")))
 
 
 def exit_code(diagnostics: Iterable[Diagnostic], strict: bool = False) -> int:

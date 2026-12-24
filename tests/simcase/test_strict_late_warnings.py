@@ -410,9 +410,9 @@ def test_a_korean_name_on_a_picture_is_no_warning_of_the_run(tmp_path):
     assert got == 0 and warnings_in(summary) == []
 
 
-@pytest.mark.parametrize("name", ["phase_field_edge_crack", "shell_ply_discount_panel"])
+@pytest.mark.parametrize("name", ["conjugate_block_duct3d", "phase_field_edge_crack", "shell_ply_discount_panel"])
 def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
-    """Both warnings are real findings of a mesh kept small; the accept gives their size."""
+    """The warnings are real findings of a mesh kept small; the accept gives their size."""
     got, summary = strict_run(copy.deepcopy(examples.EXAMPLES[name]), tmp_path / "run", "--strict")
     assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
 
@@ -667,3 +667,55 @@ def test_forgetting_a_code_keeps_what_the_entry_accepts():
     assert not doc.diagnostics.warnings
     doc.diagnostics.append(warning)
     assert [d.acknowledged for d in doc.diagnostics.warnings] == ["known"]
+
+
+# ---------------------------------------------------------------- an accept that does not reach the warning it names
+
+def _outside_shape():
+    tree = copy.deepcopy(examples.EXAMPLES["soi_strip"])
+    tree["geometry"]["shapes"].append(
+        {"name": "far", "type": "rect", "x": 10.0, "y": 10.0, "w": 1.0, "h": 1.0, "material": "physmat:Si"})
+    return tree
+
+
+def _unheard(diagnostics):
+    return {d["path"]: d["message"] for d in diagnostics if d["code"] == "I-ACCEPT-UNUSED"}
+
+
+def test_an_accept_on_the_geometry_for_a_warning_of_the_mesh_is_reported(tmp_path, capsys):
+    tree = _outside_shape()
+    (name, only), = tree["physics"].items()
+    accept = {"W-SHAPE-DROPPED": "a shape outside on purpose"}
+    path = tmp_path / "model.json"
+
+    def strict():
+        path.write_text(json.dumps(tree), encoding="utf-8")
+        status = main(["run", str(path), "--strict", "-o", str(tmp_path / "out")])
+        summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+        return status, _unheard(summary["diagnostics"]), capsys.readouterr().out
+    tree["geometry"]["accept"] = accept
+    status, notes, printed = strict()
+    assert status == 3 and list(notes) == ["geometry.accept.W-SHAPE-DROPPED"]
+    assert f"physics.{name}.accept" in notes["geometry.accept.W-SHAPE-DROPPED"]
+    assert printed.count("geometry.accept.W-SHAPE-DROPPED") == 1
+    del tree["geometry"]["accept"]
+    only["accept"] = accept
+    assert strict()[:2] == (0, {})
+
+
+def test_an_accept_in_the_entry_for_a_value_is_reported_when_the_document_is_read():
+    tree = film_document()
+    entry(tree)["absolute_pressure"] = "1e13 Pa"
+    entry(tree)["accept"] = {"W-MAGNITUDE": REASON}
+    (name,) = tree["physics"]
+    notes = lambda: _unheard(d.as_dict() for d in Document.from_dict(copy.deepcopy(tree)).diagnostics)
+    assert list(notes()) == [f"physics.{name}.accept.W-MAGNITUDE"]
+    assert f"physics.{name}.absolute_pressure" in notes()[f"physics.{name}.accept.W-MAGNITUDE"]
+    entry(tree)["absolute_pressure"] = {"value": "1e13 Pa", "accept": {"W-MAGNITUDE": REASON}}
+    del entry(tree)["accept"]
+    assert notes() == {}
+
+
+def test_an_accept_for_a_warning_that_does_not_come_up_is_left_alone():
+    tree = _narrow_duct({"W-CELLS-ACROSS": "known", "W-PRESCRIBED-FLOW": "known", "W-LAMINAR-LIMIT": "for a faster run"})
+    assert not _unheard(d.as_dict() for d in simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics)
