@@ -1,0 +1,31 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mechanics_contact2d_exports.py": 3.6,
+   "tests/simcase/test_studio_physics2d_contact.py": 98.8
+  }
+ },
+ "slow_tests": {
+  "left_sharing_work": {
+   "tests/simcase/test_studio_physics2d.py::test_a_a_run_in_time_reports_its_progress_while_it_runs_and_cancel_still_ends_it": null,
+   "tests/simcase/test_studio_physics2d_contact.py::test_k_the_reader_still_refuses_at_the_row": null,
+   "tests/simcase/test_studio_physics2d_contact.py::test_n1_the_route_solves_what_simcase_run_solves": 3.2,
+   "tests/simcase/test_studio_physics2d_contact.py::test_n2_every_row_value_balance_and_profile_is_the_kinds_own_at_every_step": 0.0,
+   "tests/simcase/test_studio_physics2d_contact.py::test_n3_the_page_shows_the_records_numbers_to_six_digits": 0.1,
+   "tests/simcase/test_studio_physics2d_contact.py::test_r_the_kinds_refusals_at_the_check_route_and_their_rows": 0.9,
+   "tests/simcase/test_studio_physics2d_contact.py::test_r_the_node_step_bound_refuses_after_meshing_and_before_solving": 1.1,
+   "tests/simcase/test_studio_physics2d_contact.py::test_s13_s14_the_slider_and_the_last_step_only_fields": 0.1,
+   "tests/simcase/test_studio_physics2d_contact.py::test_the_check_route_reads_a_contact_document": 0.1,
+   "tests/simcase/test_studio_physics2d_contact.py::test_the_profile_runs_along_the_surface_not_by_node_id": 0.0,
+   "tests/simcase/test_studio_physics2d_contact.py::test_the_types_route_names_the_contact_adapter": 0.0,
+   "tests/simcase/test_studio_physics2d_contact.py::test_w_the_large_sliding_warning_marks_its_pair_row": 1.2,
+   "tests/simcase/test_studio_physics2d_semiconductor.py::test_the_mos_capacitor_at_equilibrium_draws_its_quasi_fermi_potentials_and_recombination_flat": null
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_studio_physics2d_contact.py": 14.6
+  },
+  "tests": {
+   "tests/simcase/test_studio_physics2d_contact.py::test_n1_n2_the_shipped_sliding_example": 84.2
+  }
+ }
+}
