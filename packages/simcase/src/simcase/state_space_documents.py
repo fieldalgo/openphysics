@@ -148,7 +148,9 @@ def check_points(mesh, points) -> None:
     place = SourceIndex(Mesh3D(mesh.nodes, mesh.tets.copy())).locate(np.array(list(points.values()), dtype=float))
     for where, tet in zip(points, place.tet):
         if tet < 0:
-            refuse("the point is outside the body", where, "E-SELECTION-UNKNOWN")
+            box = "; ".join(f"{a} = {lo:.6g} to {hi:.6g} m" for a, lo, hi in zip("xyz", mesh.nodes.min(axis=0), mesh.nodes.max(axis=0)))
+            at = ", ".join(f"{x:.6g}" for x in points[where])
+            refuse(f"{where}: the point ({at}) m is outside the body, which lies in {box}", where, "E-SELECTION-UNKNOWN")
 
 
 def tagged_mesh(doc, mesh, built, named, claims=None):

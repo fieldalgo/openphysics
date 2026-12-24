@@ -302,6 +302,13 @@ def _run(args, doc) -> int:
     return code
 
 
+def _open_strictly(found) -> list[str]:
+    """``<code> at <path>`` of each diagnostic that ``--strict`` refuses a document for, each once."""
+    from .diagnostics import STRICT_INFOS
+    return list(dict.fromkeys(f"{d.code} at {d.path or 'the document'}" for d in found
+                              if d.severity == "warning" and d.acknowledged is None or d.code in STRICT_INFOS))
+
+
 def _late_exit(late, strict: bool) -> int:
     """3 under ``--strict`` when the run itself added a warning nobody acknowledged, else 0."""
     if not strict or not late:
@@ -369,7 +376,8 @@ def _format_03(args, raw: bytes) -> int:
         return 2
     if code == 3:
         print("error: refused under --strict: the document has unacknowledged warnings (or an assumed library "
-              "datum); acknowledge them with accept, or run without --strict", file=sys.stderr)
+              f"datum): {'; '.join(_open_strictly(found))}; acknowledge them with accept, or run without --strict",
+              file=sys.stderr)
         return 3
     return _run(args, doc)
 

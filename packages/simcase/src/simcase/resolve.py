@@ -407,7 +407,7 @@ class _Walker:
 
     def obj(self, slot, value, path):
         if not isinstance(value, dict):
-            self.error("E-VALUE-FORM", path, "expected an object")
+            self.error("E-VALUE-FORM", path, "expected an object" + self.library_name_hint(value, path))
             return None
         out = {}
         keys = slot.get("keys") if slot else None
@@ -431,6 +431,16 @@ class _Walker:
         self.requirements(path, value)
         self.defaults(path, value, out)
         return out
+
+    @staticmethod
+    def library_name_hint(value, path) -> str:
+        """Where a library name goes, for one written in place of a record: ``"materials": {"wall": "physmat:copper"}``."""
+        from .materials import LIBRARY_PREFIX, library_names
+        if len(path) != 2 or path[0] != "materials" or not isinstance(value, str) or value.removeprefix(LIBRARY_PREFIX) not in library_names():
+            return ""
+        name = LIBRARY_PREFIX + value.removeprefix(LIBRARY_PREFIX)
+        return (f': a record of values, such as {{"thermal_conductivity": "1 W/(m K)"}}. A library material needs no record: write "{name}" where '
+                f'the geometry says "{path[1]}"')
 
     def foreign_model_key(self, path, key, value) -> str | None:
         """The refusal of a key that belongs to another ``model`` than this object's (``models`` slots)."""
