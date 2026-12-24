@@ -54,6 +54,7 @@ tube.arrays()["buckling_displacement"]     # (모드, N + E, 3), 가장 큰 성�
 | 키 | 형식 | 뜻 |
 |---|---|---|
 | `mode_count` | 모두, 필수 | 1부터 100까지 |
+| `accept` | 판 | `{"W-PLATE-MESH": "이유"}`: [메시 경고](mechanics_shell.md#메시가-충분한가)를 인정함 |
 | `mass_density` | 진동, 필수 | 등방 단면은 물리 항목에, 적층은 모든 층의 `materials.<m>`에. 층마다 제 밀도를 씀 |
 | `membrane_force_per_width` | 판 좌굴, 필수 | [N_xx, N_yy, N_xy], N/m, **인장이 양수**, 균일. 평형은 검사하지 않음 |
 | `gauge_pressure`, `traction`, `point_forces` | 쉘 좌굴 | `mechanics.shell3d`와 같음 |
