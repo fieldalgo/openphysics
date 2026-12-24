@@ -172,6 +172,7 @@ export const KOREAN=Object.freeze({
  "W-RADIATION-LAYER":"셀이 매질 속 복사의 경계층에 비해 거침.",
  "W-RADIATION-NEGATIVE":"풀이한 입사 복사나 방사도가 음수임.",
  "W-RADIATION-THIN":"광학적으로 얇은 매질에 P1 근사를 씀.",
+ "W-REGION-COVERED":"도메인보다 큰 모양이 도메인을 모두 덮어, 배경이나 앞선 모양이 모델에 남지 않음.",
  "W-RESOLUTION":"상장 메시에 길이 척도의 절반보다 긴 삼각형이 있거나(풀이 전), 하중 단계가 그만큼 긴 손상 삼각형을 남김. 그곳에서는 손상 띠가 해상되지 않음.",
  "W-REST-ABOVE-ONSET":"아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음.",
  "W-RICHARDS-EVAPORATION-RESOLUTION":"대기 경계가 그에 비해 너무 두꺼운 표면 요소에서 한계 수두까지 말랐음. 증발량이 10 %보다 더 크게 나왔다고 추정됨.",
