@@ -840,9 +840,9 @@ class ConjugateRunResult:
                                     "the temperatures"))
         notes += self.inlet_notes(flows, path)
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
-        corners = {t: c for t, c in self.corner_pressures().items() if t in flows and abs(flows[t]["flow"]) > self.floor(flows)}
+        corners = self.flow_corners(flows)
         share = self.pressure_drop_mesh_share(flows, corners)
-        if share > PRESSURE_DROP_MESH_SHARE:
+        if not share <= PRESSURE_DROP_MESH_SHARE:                       # also a share that is not a number
             fast = max(c["cell_reynolds_number"] for c in corners.values())
             notes.append(Diagnostic("W-PRESSURE-DROP-MESH", f"{path}.flow.prescribed_velocity",
                                     f"the mean pressure on {', '.join(map(repr, corners))}, and so the pressure drop, has no "
@@ -910,6 +910,10 @@ class ConjugateRunResult:
                           fluid_velocities(self.doc, prep.fluid_mesh), lambda value, point: flow2d._values(value, point)[0],
                           prep.flow_kwargs["dynamic_viscosity"], prep.flow_kwargs.get("mass_density"))
 
+    def flow_corners(self, flows) -> dict:
+        """``corner_pressures`` of the named boundaries that carry a net flow."""
+        return {t: c for t, c in self.corner_pressures().items() if t in flows and abs(flows[t]["flow"]) > self.floor(flows)}
+
     def pressure_drop_mesh_share(self, flows, corners) -> float:
         """The estimated change of the pressure drop by one halving of the mesh, over the pressure drop."""
         floor, change = self.floor(flows), 0.0
@@ -924,7 +928,7 @@ class ConjugateRunResult:
         names = {t: b for b, t in getattr(self.prepared, "tag_of", {}).items()}
         return {names.get(t, t): {"slow_flow_change_per_halving": results_common.value_object(c["per_halving"], "pressure"),
                                   "cell_reynolds_number": c["cell_reynolds_number"]}
-                for t, c in self.corner_pressures().items() if abs(flows[t]["flow"]) > self.floor(flows)}
+                for t, c in self.flow_corners(flows).items()}
 
     def arrays(self) -> dict:
         h = self.heat

@@ -130,6 +130,93 @@ def test_the_solved_mean_pressure_grows_by_that_amount():
     assert pressure[1] - pressure[0] == pytest.approx(predicted, rel=0.1)
 
 
+def _at(degrees, turn=0.0):
+    """r p / (mu U) on an inlet with a velocity along its normal; the fluid's angle to the wall is ``degrees``."""
+    from simcase.corner_pressure import _corner
+    a, t = math.radians(degrees), math.radians(turn)
+    turned = np.array([[math.cos(t), -math.sin(t)], [math.sin(t), math.cos(t)]])
+    inlet, into_fluid = np.array([math.cos(a), math.sin(a)]), np.array([math.sin(a), -math.cos(a)])
+    return _corner(turned @ into_fluid, turned @ [1.0, 0.0], turned @ inlet, turned @ [0.3, 1.0])
+
+
+@pytest.mark.parametrize("degrees, value", [(90, 2.1409), (180, 2 / math.pi), (181, 0.6366), (225, 0.5934), (270, 0.4444)])
+def test_the_angle_is_the_fluids_up_to_a_full_turn(degrees, value):
+    """The reviewer's exact values; the frame does not matter."""
+    for turn in (0, 17, 90, 200, 333):
+        assert _at(degrees, turn) == pytest.approx(value, abs=6e-5)
+
+
+@pytest.mark.parametrize("turn", [0, 25])
+def test_a_slot_in_a_flat_wall_has_its_value(turn):
+    """A jet 2 mm wide at 2 mm/s in the middle of a flat wall, also with the whole plane rotated: 2 / pi for each corner."""
+    from simcase.conjugate_heat2d import _exterior_edges
+    from simcase.corner_pressure import corners_2d
+    from galerkin.mesh import Mesh
+    h, nx, ny = 0.5, 20, 6
+    x, y = np.meshgrid(np.arange(nx + 1) * h, np.arange(ny + 1) * h, indexing="ij")
+    at = np.arange((nx + 1) * (ny + 1)).reshape(nx + 1, ny + 1)
+    triangles = np.concatenate([np.column_stack([v.ravel() for v in c]) for c in (
+        (at[:-1, :-1], at[1:, :-1], at[1:, 1:]), (at[:-1, :-1], at[1:, 1:], at[:-1, 1:]))])
+    top = np.column_stack([at[:-1, -1], at[1:, -1]])
+    edges = {"slot": top[8:12], "wall": np.concatenate([top[:8], top[12:]])}
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    nodes = np.column_stack([x.ravel(), y.ravel()]) @ np.array([[c, s], [-s, c]]) * 1e-3
+    mesh = Mesh(nodes, triangles, {k: np.unique(v) for k, v in edges.items()}, edges, np.zeros(len(triangles), dtype=int), ["water"])
+    velocity = {"wall": (0.0, 0.0), "slot": (2e-3 * s, -2e-3 * c)}
+    found = corners_2d(mesh, _exterior_edges(triangles), velocity, lambda value, _point: np.array(value), {"water": 1e-3}, None)
+    assert found["slot"]["per_halving"] == pytest.approx(math.log(2) * 2 * (2 / math.pi) * 1e-3 * 2e-3 / 2e-3, rel=1e-9)
+    assert found["slot"]["per_halving"] == pytest.approx(8.83e-4, abs=5e-7)
+
+
+def test_a_slot_jet_document_is_warned_about():
+    tree = channel()
+    block = tree["geometry"]["components"]["channel"]
+    block["domain"] = {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 4}
+    block["features"] = [{"name": n, "type": "rect", "x": x, "y": 1, "w": w, "h": 3, "material": "water", "region": "duct"}
+                         for n, x, w in (("low", 0, 4), ("mid", 4, 2), ("high", 6, 4))]
+    block["selections"] = {"slot": {"boundary": "mid.top"}, "one": {"boundary": "low.left"}, "two": {"boundary": "high.right"}}
+    entry = tree["physics"]["cooling"]
+    entry["flow"].update(prescribed_velocity={"slot": ["0 m/s", "-2 mm/s"]},
+                         traction={"one": ["0 Pa", "0 Pa"], "two": ["0 Pa", "0 Pa"]})
+    entry["prescribed_temperature"] = {"slot": "300 K"}
+    result, given, found = solved(tree)
+    assert given["slot"]["slow_flow_change_per_halving"]["value"] == pytest.approx(8.83e-4, abs=5e-7)
+    assert len(found) == 1 and not any(d.code == "W-ENGINE" for d in result.doc.diagnostics)
+
+
+def test_a_share_that_is_not_a_number_is_not_silence(monkeypatch):
+    from simcase.conjugate_heat2d import ConjugateRunResult
+    monkeypatch.setattr(ConjugateRunResult, "pressure_drop_mesh_share", lambda *_args: float("nan"))
+    assert len(solved(channel())[2]) == 1
+
+
+def test_a_3d_edge_takes_the_angle_of_the_fluid():
+    """The blowing face of a cube-shaped hole: 270 degrees in the fluid at each of its four edges."""
+    from galerkin.mesh3d import Mesh3D
+    from simcase.corner_pressure import corners_3d
+    at = np.arange(64).reshape(4, 4, 4)
+    nodes = np.stack(np.meshgrid(*[np.arange(4.0)] * 3, indexing="ij"), axis=-1).reshape(-1, 3) * 1e-3
+    tets = []
+    for i, j, k in np.ndindex(3, 3, 3):
+        if (i, j, k) == (1, 1, 1):
+            continue
+        for path in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)):
+            o, cell = [i, j, k], [at[i, j, k]]
+            for axis in path:
+                o[axis] += 1
+                cell.append(at[tuple(o)])
+            tets.append(cell)
+    mesh = Mesh3D(nodes, np.array(tets), regions=np.zeros(len(tets), dtype=int), region_names=["water"])
+    faces = mesh.outward_boundary_faces()
+    mid = nodes[faces].mean(axis=1) * 1e3
+    hole = np.all((mid > 0.9) & (mid < 2.1), axis=1)
+    blow = hole & (np.abs(mid[:, 0] - 2) < 1e-9)
+    mesh = Mesh3D(nodes, mesh.tets, regions=mesh.regions, region_names=["water"],
+                  tagged_faces={"blow": faces[blow], "hole": faces[hole & ~blow], "far": faces[~hole]})
+    found = corners_3d(mesh, {"hole": (0.0, 0.0, 0.0), "blow": (2e-3, 0.0, 0.0)}, {"water": 1e-3}, None)
+    assert found["blow"]["per_halving"] == pytest.approx(math.log(2) * 0.4444 * 1e-3 * 2e-3 * 4e-3 / 1e-6, rel=2e-4)
+
+
 def test_an_accepted_warning_of_a_3d_document_names_the_documents_boundary():
     tree = channel(3, element="1 mm", length=6)
     tree["physics"]["cooling"]["accept"] = {"W-PRESSURE-DROP-MESH": "only the temperatures are used"}

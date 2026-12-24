@@ -166,7 +166,8 @@ finer mesh does not remove it. The 2D example at its own size does not raise the
 A prescribed velocity jumps where the inlet meets a wall, and the pressure there goes as one over the distance r to the
 corner: 2.1409 μU/r at a right angle, for a jump U along the wall. The mean pressure of the inlet therefore grows with the
 logarithm of the element size, and so does `pressure_drop`. Halving the mesh between two walls a distance H apart adds
-2.968 μU/H, every time; the sum has no limit, so a finer mesh does not settle it.
+2.968 μU/H, every time; the sum has no limit, so a finer mesh does not settle it. A slot in a flat wall has 2/π = 0.6366 instead
+of 2.1409.
 
 `slow_flow_change_per_halving` is this change for the document's velocities and angles. It holds for a slow flow and is a
 lower estimate where `cell_reynolds_number`, U h/ν with the inlet's edge length h at the corner, is above about 1.

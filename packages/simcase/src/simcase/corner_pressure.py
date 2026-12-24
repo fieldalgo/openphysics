@@ -35,10 +35,11 @@ def _unit(v):
     return v / np.linalg.norm(v)
 
 
-def _corner(jump, along_wall, along_boundary):
-    """``corner_factor`` from the directions, away from the corner, of the neighbour and of the boundary."""
-    into = _unit(along_boundary - (along_boundary @ along_wall) * along_wall)
-    angle = math.acos(max(-1.0, min(1.0, float(along_wall @ along_boundary))))
+def _corner(jump, along_wall, along_boundary, inside):
+    """``corner_factor`` from the directions, away from the corner, of the neighbour and of the boundary, and one from the
+    neighbour to the ``inside`` of the fluid: the angle is the fluid's, from 0 to 2 pi (180 degrees: a slot in a flat wall)."""
+    into = _unit(inside - (inside @ along_wall) * along_wall)
+    angle = math.atan2(float(along_boundary @ into), float(along_boundary @ along_wall)) % (2.0 * math.pi)
     return corner_factor(float(jump @ along_wall), float(jump @ into), angle)
 
 
@@ -86,7 +87,8 @@ def corners_2d(mesh, exterior, velocities, value_at, viscosity, density) -> dict
                     continue
                 far = [nodes[k[0] if k[1] == n else k[1]] - nodes[n] for k in (other, e)]
                 region = mesh.region_names[int(mesh.regions[exterior[e][2]])]
-                rate = _corner(jump, _unit(far[0]), _unit(far[1]))
+                inside = nodes[np.asarray(mesh.triangles[exterior[other][2]], dtype=int)].mean(axis=0) - nodes[n]
+                rate = _corner(jump, _unit(far[0]), _unit(far[1]), inside)
                 re = 0.0 if density is None else float(np.linalg.norm(jump) * np.linalg.norm(far[1]) * density[region]
                                                        / viscosity[region])
                 corners.append((viscosity[region] * rate, re))
@@ -107,12 +109,12 @@ def corners_3d(mesh, velocities, viscosity, density) -> dict:
             owner[key] = tag
             for a, b in ((0, 1), (0, 2), (1, 2)):
                 at_edge.setdefault((key[a], key[b]), []).append(key)
-    region_of = {}
+    region_of, centre_of = {}, {}
     for t, r in zip(np.sort(np.asarray(mesh.tets, dtype=int), axis=1).tolist(), np.asarray(mesh.regions).tolist()):
         for skip in range(4):
             key = tuple(t[:skip] + t[skip + 1:])
             if key in owner:
-                region_of[key] = mesh.region_names[int(r)]
+                region_of[key], centre_of[key] = mesh.region_names[int(r)], nodes[t].mean(axis=0)
     scale = max((float(np.linalg.norm(v)) for v in velocities.values()), default=0.0)
     corners, areas = {}, {}
     for key, tag in owner.items():
@@ -135,7 +137,8 @@ def corners_3d(mesh, velocities, viscosity, density) -> dict:
         across = jump - (jump @ line) * line
         for mine, other, sign in ((0, 1, 1.0), (1, 0, -1.0)):
             region = region_of[faces[mine]]
-            rate = _corner(sign * across, _unit(away[other]), _unit(away[mine]))
+            inside = centre_of[faces[other]] - nodes[i]
+            rate = _corner(sign * across, _unit(away[other]), _unit(away[mine]), inside - (inside @ line) * line)
             re = 0.0 if density is None else float(np.linalg.norm(jump) * np.linalg.norm(away[mine]) * density[region]
                                                    / viscosity[region])
             corners.setdefault(tags[mine], []).append((length * viscosity[region] * rate, re))
