@@ -87,7 +87,7 @@ __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransie
            "AcousticCellsWarning",
            "PMLBox", "NarrowDuct",
            "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d",
-           "AcousticSample3DResult", "solve_acoustic_sample_3d", "hemisphere_directions"]
+           "AcousticSample3DResult", "AcousticSampleWarning", "solve_acoustic_sample_3d", "hemisphere_directions"]
 
 @dataclass(frozen=True, eq=False)
 class AcousticPressure3DResult(ResultSurface):
@@ -130,6 +130,10 @@ class AcousticPressure3DResult(ResultSurface):
 
 class AcousticDispersionWarning(UserWarning):
     """The time step delays or the cells advance the waves of a transient result noticeably; the result is unchanged."""
+
+
+class AcousticSampleWarning(UserWarning):
+    """The gas mesh or the absorbing layer of a finite sample is unfit for the wavelength, or an area came out negative; the result is unchanged."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -364,16 +368,22 @@ def _pml_matrices(linear, quad, rho, c, setup, omega, rule=None):
     points = np.einsum("qa,tad->tqd", bary, corners)                           # (T', Q, 3)
     lam, factor = _pml_coefficients(_stretch(setup, points, omega))
     if quad is None:
-        phi = np.broadcast_to(bary, (len(outer),) + bary.shape)                # (T', Q, 4)
+        phi = bary                                                             # (Q, 4)
         dphi = np.broadcast_to(grad[:, None], (len(outer), len(weights), 4, 3))
     else:
-        phi = np.broadcast_to(_p2_basis(bary), (len(outer), len(weights), 10))
+        phi = _p2_basis(bary)
         dphi = _p2_basis_gradients(grad, bary)
     w = weights[None, :] * volume[:, None]                                     # (T', Q)
-    k_loc = np.einsum("tq,tqd,tqid,tqjd->tij", w / rho[outer, None], lam, dphi, dphi)
-    m_loc = np.einsum("tq,tq,tqi,tqj->tij", w / (rho[outer] * c[outer] ** 2)[:, None], factor, phi, phi)
     t = tets[outer]
     nloc, n = t.shape[1], k.shape[0]
+    k_loc = np.empty((len(outer), nloc, nloc), dtype=complex)
+    lam = lam * (w / rho[outer, None])[..., None]
+    for some in np.array_split(np.arange(len(outer)), len(outer) // 4000 + 1):  # (T', i, Q d) times (T', Q d, j), part by part for the memory
+        g = dphi[some].transpose(0, 2, 1, 3)
+        by = g.reshape(len(some), nloc, -1).transpose(0, 2, 1)
+        k_loc.real[some] = (g * lam.real[some][:, None]).reshape(len(some), nloc, -1) @ by
+        k_loc.imag[some] = (g * lam.imag[some][:, None]).reshape(len(some), nloc, -1) @ by
+    m_loc = ((w / (rho[outer] * c[outer] ** 2)[:, None] * factor) @ (phi[:, :, None] * phi[:, None]).reshape(len(phi), -1))
     rows, cols = np.repeat(t, nloc, axis=1).ravel(), np.tile(t, (1, nloc)).ravel()
     k = k + sp.coo_matrix((k_loc.ravel(), (rows, cols)), shape=(n, n)).tocsr()
     m = m + sp.coo_matrix((m_loc.ravel(), (rows, cols)), shape=(n, n)).tocsr()
@@ -1098,9 +1108,11 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
     lies on the floor. Outside it the unknown is the scattered field, which ``pml``, a PMLBox, takes up. porous_regions and interior_impedances
     (cloths, perforated plates, limp plates) as in ``solve_acoustic_pressure_3d``, inside the surface; no MovingFrame. Untagged and tagged
     exterior faces are hard; the gas outside may touch hard faces other than the floor only where every direction lies in them, such as a
-    plane of symmetry or the side of a slab. One factorization serves all directions. Returns an AcousticSample3DResult.
+    plane of symmetry or the side of a slab. One factorization serves all directions. Returns an AcousticSample3DResult. Issues one
+    AcousticSampleWarning when the gas elements are too long for the wavelength, when the PML returns too much of the waves or has too few cells
+    for its strength, or when an area is negative.
     """
-    linear, quad, _order = _space(mesh)
+    linear, quad, order = _space(mesh)
     f = _positive(frequency, "frequency")
     omega = 2.0 * np.pi * f
     density, speed = _positive(mass_density, "mass_density"), _positive(speed_of_sound, "speed_of_sound")
@@ -1131,6 +1143,11 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
         for name, (cells, *_fluid) in fluids.items():
             if not np.all(inside[cells]):
                 raise ValueError(f"porous_regions: {name!r} lies outside enclosing_surface, where only gas may be")
+    gas = np.ones(len(linear.tets), dtype=bool)
+    for cells, *_fluid in fluids.values():
+        gas[cells] = False
+    # the nodes of what sends waves off: absorbers, layers, and hard faces that are no part of the floor
+    whole, sample = linear, [np.unique(linear.tets[~gas]), _hard_faces_off_the_floor(linear, inside, travel, normal, middle, setup)]
     cut, layers = None, {}
     if interior_impedances:
         refuse_tagged_text("interior_impedances", interior_impedances)
@@ -1143,7 +1160,10 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
         _touch_absorbers(interior_impedances, layers, cut, fluids, rho, omega)
         if np.isin(cut.origin[(mesh.num_nodes if quad is None else quad.num_nodes):], faces).any():
             raise ValueError("interior_impedances: a layer meets enclosing_surface: draw the surface in the gas a little above it")
+        sample += [np.unique(_interior_tag_faces(linear, tag, "interior_impedances")) for tag in interior_impedances]
         linear, quad = cut.linear, cut.space
+    sample = np.unique(np.concatenate(sample))
+    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), sample, order, setup, f, speed)
     nodes = np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes)
     size = len(nodes)
     # inside: the sample and its gas; outside: the gas and the absorbing layer
@@ -1204,9 +1224,78 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
     in_nodes = np.unique(cells[inside])
     field_[in_nodes] = total[in_nodes]
     result = (travel, taken * per, sent * per, field_.T.copy(), normal)
+    rounding = 1e-9 * (np.abs(result[1]) + np.abs(result[2])) + 1e-10 * area.sum()
+    for name, value in (("equivalent_absorption_area", result[1]), ("equivalent_scattering_area", result[2])):
+        if np.any(value < -rounding):
+            unfit.append(f"{name} is negative, {value.min():.2g} m^2 at the least, which no sample can have")
+    if unfit:
+        warnings.warn(f"the areas can be far off: {'; '.join(unfit)}", AcousticSampleWarning, stacklevel=2)
     for array in (*result, *(() if cut is None else (cut.origin,))):
         array.flags.writeable = False
     return AcousticSample3DResult(*result, None if cut is None else cut.origin)
+
+
+#: limits of ``solve_acoustic_sample_3d`` for linear and for quadratic elements, set from runs against the exact field of a half sphere on the floor:
+#: the longest edge in the gas over the wavelength; the cells across the PML; and the exponent of its reflection per cell
+SAMPLE_EDGE = {1: 0.1, 2: 0.3}
+SAMPLE_LAYER_CELLS = {1: 3, 2: 2}
+SAMPLE_LAYER_STRENGTH = {1: 4.5, 2: 12.5}
+SAMPLE_LAYER_REFLECTION = 1e-3
+SAMPLE_LAYER_THICKNESS = 0.02           # over the wavelength; the thinnest that was tried, and it did as well as the thick ones
+
+
+SAMPLE_GAP = 0.1                        # of gas between the sample and the PML, over the wavelength
+SAMPLE_NEXT_EDGE = 0.7                  # the longest edge of the gas elements at the sample, over the sample's largest extent
+
+
+def _hard_faces_off_the_floor(linear, inside, travel, normal, point, setup):
+    """The nodes of the hard faces inside the surface that the waves ``travel`` meet and that do not lie in the floor through ``point``."""
+    every, both = linear.faces()
+    walls = every[both == 1]
+    walls = walls[inside[face_owners(linear.tets, linear.num_nodes, walls)[0].max(axis=1) // 4]]
+    p = linear.nodes[walls]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    met = np.abs(n @ travel.T).max(axis=1, initial=0) > 1e-9 * np.linalg.norm(n, axis=1)
+    return np.unique(walls[met & np.any(np.abs((p - point) @ normal) > setup[-1], axis=1)])
+
+
+def _unfit_sample_mesh(linear, gas, sample, order, setup, frequency, speed):
+    """What is unfit for the wavelength and for the sample, whose nodes are ``sample``, in the cells ``gas`` and in the PML: a list of texts."""
+    wave, found = speed / frequency, []
+    longest = _longest_edge(linear, gas)
+    if longest > SAMPLE_EDGE[order] * wave:
+        found.append(f"the longest edge in the gas is {longest:.3g} m, {longest / wave:.2g} wavelengths; keep it below {SAMPLE_EDGE[order] * wave:.3g} m")
+    at = linear.nodes[sample] if len(sample) else np.full((1, 3), np.nan)      # nothing in the gas: no comparison with nan holds
+    first, last = at.min(axis=0), at.max(axis=0)
+    beside = gas[np.isin(linear.tets[gas], sample).any(axis=1)]
+    extent, longest = float((last - first).max()), _longest_edge(linear, beside) if len(beside) else 0.0
+    if longest > SAMPLE_NEXT_EDGE * extent:
+        found.append(f"the gas elements at the sample have edges of up to {longest:.3g} m for a sample of {extent:.3g} m; keep them below {SAMPLE_NEXT_EDGE * extent:.3g} m")
+    lower, upper, thickness, sigma, tol = setup
+    x, layers = linear.nodes[linear.tets], {}
+    low, high = x.min(axis=1), x.max(axis=1)
+    for axis, end in np.argwhere(sigma > 0):
+        d, texts = thickness[axis, end], []
+        there = high[:, axis] > upper[axis] + tol if end else low[:, axis] < lower[axis] - tol
+        cells = d / (high - low)[there, axis].max()
+        exponent = 2 * sigma[axis, end] * d / (3 * speed)
+        gap = float(upper[axis] - last[axis] if end else first[axis] - lower[axis])
+        if gap < SAMPLE_GAP * wave * (1 - 1e-6):
+            texts.append(f"begins {gap:.3g} m from the sample, {gap / wave:.2g} wavelengths; its near field needs at least {SAMPLE_GAP * wave:.3g} m, "
+                         "or the scattering area can be wrong")
+        if np.exp(-exponent) > SAMPLE_LAYER_REFLECTION:
+            needed = -np.log(SAMPLE_LAYER_REFLECTION) * 3 * speed / (2 * d)
+            texts.append(f"returns exp(-2 rate thickness / (3 c)) = {np.exp(-exponent):.2g} of a wave; its pml_absorption_rate has to be at least {needed:.3g} 1/s")
+        if cells < SAMPLE_LAYER_CELLS[order] - 1e-6:
+            texts.append(f"has a cell of 1/{cells:.2g} of its thickness; no cell may be longer across it than 1/{SAMPLE_LAYER_CELLS[order]}")
+        if exponent > SAMPLE_LAYER_STRENGTH[order] * cells * (1 + 1e-6):
+            texts.append(f"is too strong for its cells, which send waves back; with these cells its pml_absorption_rate may be "
+                         f"{SAMPLE_LAYER_STRENGTH[order] * cells * 3 * speed / (2 * d):.3g} 1/s at most")
+        if d < SAMPLE_LAYER_THICKNESS * wave * (1 - 1e-6):
+            texts.append(f"is {d / wave:.2g} wavelengths thick; less than {SAMPLE_LAYER_THICKNESS} was never tried")
+        for text in texts:
+            layers.setdefault(text, []).append("xyz"[axis] + str(end))
+    return found + [f"the PML at {', '.join(sides)} {text}" for text, sides in layers.items()]
 
 
 def _taken(matrix, pressure, omega):

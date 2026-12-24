@@ -498,6 +498,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "AbsorbingLayerWarning": "maxwell3d's absorbing layer: no document type",
         "AcousticDispersionWarning": "acoustics3d documents: W-ENGINE",
         "AxialConductionWarning": "heating along a duct: no document type",
+        "AcousticSampleWarning": "acoustics3d.solve_acoustic_sample_3d: no document type",
         "CellsAcrossWarning": "the kind gives it its own code, W-CELLS-ACROSS",
         "CircuitChatterWarning": "circuit_eddy_current: no document type",
         "CircuitStepWarning": "circuit_eddy_current: no document type",
