@@ -35,6 +35,7 @@ from ._magnetostatics3d_common import check_driven_metal, current_load, curls, r
 from ._magnetostatics3d_common import gauge as _gauge
 from .core.backend import is_live
 from .core.checks import readonly_copy, real_array
+from .core.solve import spd_factor
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -105,11 +106,11 @@ def _checked(matrix, x, b, c):
 
 
 class _Factorized:
-    """Checked solves with a sparse LU."""
+    """Checked solves with a sparse LU of the symmetric positive definite matrix."""
 
     def __init__(self, matrix, c):
         self.matrix, self.c = matrix, c
-        self.lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A")
+        self.lu = spd_factor(splu, matrix.tocsc())
 
     def solve(self, b):
         return _checked(self.matrix, self.lu.solve(b), b, self.c)

@@ -386,6 +386,14 @@ def _switched_wire(**more):
         cec.Capacitor("bank", "x", "y", capacitance=100*c), FieldBranch("w", "y", "0")]), **field, **more), 100*c
 
 
+def test_the_factor_is_made_in_the_symmetric_mode(monkeypatch):
+    """Without it SuperLU stored three to six times the entries."""
+    seen, splu = [], c3.splu
+    monkeypatch.setattr(c3, "splu", lambda matrix, **options: seen.append(options) or splu(matrix, **options))
+    _switched_wire()
+    assert seen and all(options["options"] == {"SymmetricMode": True} for options in seen)
+
+
 def test_v8_one_factorization(record_property):
     (two, _), (pair, system) = _switched_wire(), _seen(lambda: _switched_wire(factorizations="one"))
     one, c = pair

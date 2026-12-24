@@ -574,3 +574,12 @@ def test_axis_gradients_have_zero_curl_and_the_static_field_is_reproduced():
     static = (4*fields[0] - fields[1])/3
     assert np.max(np.abs(fields[0] - [0.0, -1.0])) <= 1e-5                # (k L)^2 = 4.4e-6 at 100 MHz
     assert np.max(np.abs(static - [0.0, -1.0])) <= 1e-7, np.max(np.abs(static - [0.0, -1.0]))
+
+
+def test_the_factor_stores_few_zeros(monkeypatch):
+    """Without SuperLU's symmetric mode the factor held twice its nonzeros here and seven times on a finer graded mesh."""
+    made, splu = [], tm.splu
+    monkeypatch.setattr(tm, "splu", lambda matrix, **options: made.append(splu(matrix, **options)) or made[-1])
+    solve_axisymmetric_tm0(_flange_mesh(1), frequency=30e9, ports=("port",), open_boundary="sky")
+    (lu,) = made
+    assert lu.nnz <= 1.2 * (lu.L.nnz + lu.U.nnz)

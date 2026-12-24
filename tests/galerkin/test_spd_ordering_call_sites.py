@@ -11,6 +11,9 @@ system is not known to be symmetric positive definite: transient heat with therm
 spring interface, Stokes. In ``_elasticity3d`` and ``_thermal3d`` the module's ``splu`` takes the symmetric
 options when called without options, so the spy watches ``_scipy_splu`` there.
 """
+import ast
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -158,3 +161,34 @@ def test_an_exactly_singular_factor_without_pivoting_is_retried_with_the_default
     assert np.array_equal(elastic.displacement, solve_elasticity_3d(
         mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=held_z,
         body_force_density=(0.0, 0.0, -1e4)).displacement)
+
+
+#: Calls that take SuperLU's symmetric ordering without its symmetric mode, by module. They pivot partially, for unsymmetric
+#: matrices or as the way back from a factor that failed. Where this repository's tests make such factors, the mode saved at
+#: most a sixth of the entries (measured 2026-12-24), but for small systems of transient_eddy_current3d.
+PIVOTING = {"_frame_second_order", "_maxwell3d_pml", "_stokes3d_iterative", "contact3d", "material_cavity",
+            "phase_field_fracture2d", "piezoelectric3d", "species_transport", "transient_eddy_current3d"}
+
+
+def _without_the_mode(source):
+    tree = ast.parse(source)
+    names = {target.id for node in ast.walk(tree) if isinstance(node, ast.Assign) for target in node.targets
+             if isinstance(target, ast.Name) and isinstance(node.value, ast.Constant)
+             and node.value.value == "MMD_AT_PLUS_A"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            order = next((k.value for k in node.keywords if k.arg == "permc_spec"), None)
+            symmetric = (isinstance(order, ast.Constant) and order.value == "MMD_AT_PLUS_A"
+                         or isinstance(order, ast.Name) and order.id in names)
+            if symmetric and "SymmetricMode" not in ast.unparse(node):
+                yield node.lineno
+
+
+def test_the_symmetric_ordering_comes_with_the_symmetric_mode():
+    """Without the mode SuperLU can store several times the entries: it cost the axisymmetric TM0 solve minutes per
+    frequency. New symmetric solves take ``core.solve.spd_options``."""
+    package = Path(core_solve.__file__).resolve().parents[1]
+    found = {path.stem for path in package.rglob("*.py") if any(_without_the_mode(path.read_text(encoding="utf-8")))}
+    assert found == PIVOTING
+    assert list(_without_the_mode('splu(a, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)')) == [1]
+    assert not list(_without_the_mode('splu(a, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True})'))
