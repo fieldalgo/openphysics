@@ -38,6 +38,7 @@ import test_mechanics_explicit3d as explicit
 import test_mechanics_finite_plasticity3d as plasticity
 import test_mechanics_laminate as laminate
 import test_mechanics_phase_field_fracture2d as fracture
+import test_mhd2d as mhd
 import test_participating_radiation2d as radiation
 import test_species_transport2d as species
 import test_thermal_phase_change2d as phase_change
@@ -125,6 +126,7 @@ CASES = {
     "mechanics.finite_strain_plasticity3d": (lambda: plasticity.bar(element_order=1), "W-P1-LOCKING"),
     "mechanics.contact2d": (contact_document, "W-CONTACT-LARGE-SLIDING"),
     "flow.thin_film2d": (film_document, "W-THIN-FILM"),
+    "flow.mhd2d": (lambda: mhd.changed(mhd.BRAKE, {"mesh": {"element_size": "5 mm"}}), "W-MHD-HARTMANN-LAYER"),
     "em.modes2d, the mesher": (sliver_document, "W-SHAPE-DROPPED"),
 }
 
@@ -431,6 +433,10 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "rotating_modes3d: no document type",
+        "MhdFactorizationWarning": "mhd3d: no document type",
+        "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
+        "MhdSizeWarning": "mhd3d: no document type",
+        "MhdWallWarning": "the kind gives it its own code, W-MHD-WALL",
         "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
         "MovingConductorBoundaryWarning": "the kind gives it one of its codes by its text, W-MOVING-ENGINE if none fits",
         "MovingConductorPecletWarning": "the kind gives it its own code, W-MOVING-PECLET",

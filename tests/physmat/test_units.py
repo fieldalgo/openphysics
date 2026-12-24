@@ -1044,6 +1044,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then.
     # W-ENGINE (any engine warning without a code), W-ROTOR-STEP, W-LENGTH-SCALE and W-STATIC-MODES of
     # simcase.engine_warnings: 183 and 96 until then.
+    # W-THIN-FILM of flow.thin_film2d (its warnings were in the summary only, without a diagnostic): 187 and 100 until
+    # simcase.engine_warnings: 188 and 101 until then.
     assert len(codes) == 209
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 120
