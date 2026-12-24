@@ -24,6 +24,7 @@ from galerkin import structural_state_space3d as engine
 from galerkin.state_space_export import load_state_space
 from simcase import Document, DocumentError, build_thermal3d_mesh, run
 from simcase import mechanics_state_space3d as kind
+from simcase.cli import main
 from simcase.examples import EXAMPLES
 
 EXAMPLE = EXAMPLES["state_space_arm"]
@@ -339,13 +340,25 @@ def test_an_output_that_cannot_move_and_an_input_that_moves_nothing(tmp_path):
     assert len(json.loads((result.save(tmp_path / "result") / "summary.json").read_text(encoding="utf-8"))["warnings"]) == 2
 
 
-def test_an_undamped_model_says_that_its_resonances_were_not_checked(example):
-    assert example.summary()["resonances_checked"] is True
+def test_an_undamped_model_is_checked_with_a_trial_damping(example):
+    """Its resonances were not checked at all (review of 2026-12-23)."""
     result = solve(document(modal_damping_ratio=None))
-    (found,) = [d for d in result.doc.diagnostics if d.code == "I-RESONANCES-UNCHECKED"]
-    assert found.path == ARM and found.severity == "info" and result.model.notes == ()
-    assert result.summary()["resonances_checked"] is False
-    assert not [d for d in example.doc.diagnostics if d.code == "I-RESONANCES-UNCHECKED"]
+    assert "trial_damping_ratio" not in example.summary() and result.summary()["trial_damping_ratio"] == 0.02
+    assert np.all(result.model.damping_rate == 0) and result.model.notes == ()
+    assert result.model.checked_frequency[0] == pytest.approx(result.model.natural_frequency[0], rel=1e-12)
+    tree = strip(4000)
+    del tree["physics"]["arm"]["modal_damping_ratio"]
+    (found,) = [d for d in solve(tree).doc.diagnostics if d.code == "W-MODEL-ERROR"]
+    assert "no damping; the estimate uses a trial damping ratio of 2%" in found.message
+
+
+@pytest.mark.parametrize("reason", [None, "compared with a hand calculation"])
+def test_strict_refuses_a_large_estimated_error_without_a_reason(reason, tmp_path, capsys):
+    tree = strip(4000, None if reason is None else {"W-MODEL-ERROR": reason, "W-FREQUENCY-ROUNDING": reason})
+    (tmp_path / "strip.json").write_text(json.dumps(tree), encoding="utf-8")
+    code = main(["run", str(tmp_path / "strip.json"), "--strict", "-o", str(tmp_path / "result")])
+    assert code == (3 if reason is None else 0)
+    assert ("W-MODEL-ERROR" in capsys.readouterr().err) == (reason is None)
 
 
 def test_an_error_that_is_no_number_is_refused(example):

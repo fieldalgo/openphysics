@@ -131,8 +131,8 @@ def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3
                       "amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load "
                       "takes one); the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
     elif loads and part > STATIC_LOCKING:
-        warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by about that much (estimated from the "
-                      "stress jumps between elements). Use a QuadraticMesh3D, which removes this, or a finer mesh; the rounding estimate does not "
+        warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by at least roughly that "
+                      "much (estimated from the stress jumps between elements). Use a QuadraticMesh3D, which removes this, or a finer mesh; the rounding estimate does not "
                       "contain this error", LockingWarning, stacklevel=stacklevel)
     elif not loads and part > LOCKING:
         warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {part:.0%} of the strain energy of a mode, so its "

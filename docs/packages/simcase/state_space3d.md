@@ -94,12 +94,13 @@ interface; the six of each interface count towards the limits of 50 and 200.
 
 | Warning | When |
 |---|---|
-| `W-P1-LOCKING` | linear tetrahedra are too stiff: from about 10 % under a load, with the estimated amount, or from a frequency about 12 % too high; `element_order` 2 removes this |
+| `W-P1-LOCKING` | linear tetrahedra are too stiff: under a load when the estimate, which is too low, reaches 10 %, with that amount, or from a frequency about 12 % too high; `element_order` 2 removes this |
 | `W-FREQUENCY-ROUNDING` | rounding may move a natural frequency of a very slender body by more than 1 % |
 | `W-MODEL-ERROR` | the estimated error of a pair of input and output is above 1 % of their largest responses. The estimate is an order of magnitude. In a very slender body, or a stiff one on a soft support, the full solve that the model is compared with can be the wrong one: for a strip of 4 m × 40 mm × 1 mm the estimate was 32 % and the error 0.7 % ([table](../galerkin/structural_state_space3d.md#very-slender-bodies)) |
 | `W-NO-EFFECT` | supports hold every node that an input acts on, or the point of an output, in its direction. That entry then does nothing and its estimated error is 0 |
 
-**Without damping** the estimated error is not checked at the resonances; the summary says `resonances_checked: false` and the run gives the information `I-RESONANCES-UNCHECKED`.
+**Without damping** the error is estimated with a trial damping ratio of 2 %, since the response at a resonance has no bound; the summary then gives `trial_damping_ratio`, and the text of
+`W-MODEL-ERROR` says so. An estimate above 10 is refused with or without damping.
 
 `python -m simcase run --strict` ends with an error when one of them is not acknowledged.
 
@@ -181,6 +182,6 @@ Vibrating parts:
   [engine's page](../galerkin/state_space3d.md#limits).
 - The FMU gives no warning when it is used outside its range.
 - The model does not contain the error of the mesh. Compare two element sizes.
-- **Linear tetrahedra can be about 10 % too stiff without a warning** in nearly incompressible bodies; see the [engine's page](../galerkin/structural_state_space3d.md#validation).
+- **Linear tetrahedra can be far too stiff without a warning**, up to 31 % in the cases of a review, in nearly incompressible or thick bodies; see the [engine's page](../galerkin/structural_state_space3d.md#validation).
 - One component. Heat uses linear tetrahedra. Models of several vibrating parts are joined in Python with `join_state_space`; heat models cannot be joined.
 - Studio does not open these types yet.
