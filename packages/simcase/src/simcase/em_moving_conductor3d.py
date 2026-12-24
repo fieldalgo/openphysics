@@ -447,7 +447,7 @@ def _thin_warnings(doc, mesh, entries, masks, path):
         thick = f"{t / unit_m:.4g} {comp.length_unit}"
         note = Diagnostic("W-MOVING-THIN", f"{path}.motion.{mname}",
                           f"{region!r} is {thick} thick along {'xyz'[axis]} and the mesh has about {n:.2g} element(s) "
-                          f"through it (fewer than {THIN_MIN_THROUGH}): the drag may be too high. On a 4 mm copper "
+                          f"through its thickness (fewer than {THIN_MIN_THROUGH}): the drag may be too high. On a 4 mm copper "
                           "plate under a coil, with 5 mm cells in the plane, it was up to +12.2 % with one element "
                           "through and +3.6 % with two. Give the region more elements through its thickness (a "
                           "smaller mesh.element_size, or split the layer)")

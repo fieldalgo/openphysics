@@ -100,7 +100,9 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
 - **Elements through a moving body.** Fewer than two elements through its thinnest axis carry `W-MOVING-THIN` at
   the motion entry, with the count (below).
   - n = t / l: t is the body's smallest bounding-box extent, and l the median extent of its tetrahedra along that
-    axis. On the `layers` route, n is the exact sub-layer count.
+    axis. n counts the elements through the thickness in the mesh, not the layers the document writes: on the
+    `layers` route a layer thicker than the element size is already split (a 4 mm layer at 2.5 mm has two elements
+    through it).
 - Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own
   nodes on a common face, which the engine sees as a gap with n × H = 0) carry `W-MOVING-COINCIDENT-FACES` at the
   physics entry, with the engine's count, regions and box.
