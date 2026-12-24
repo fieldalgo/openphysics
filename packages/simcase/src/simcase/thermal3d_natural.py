@@ -79,6 +79,11 @@ def tagged(mesh, claims):
                   tagged_faces={t: np.asarray(v, dtype=int).reshape(-1, 3) for t, v in out.items()})
 
 
+def share_words(other, key) -> str:
+    """The refusal of two natural-condition names on one face."""
+    return f"{other} and {key} share faces; give each outer face one heat flux or convection key."
+
+
 def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> dict:
     """``{(group, name): faces}`` of the natural-condition names of the document's sole physics, in
     document order, the faces those of ``mesh``, after the checks:
@@ -109,8 +114,7 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
             sharers = {owner[f] for f in keys if f in owner} - {key}
             other = next((k for _g, k in claims if k in sharers), None)        # the first name read before
             if other is not None:
-                _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
-                        where)
+                _refuse(share_words(other, key), where)
             for f in keys:
                 owner.setdefault(f, key)
             claims[(group, key)] = faces
