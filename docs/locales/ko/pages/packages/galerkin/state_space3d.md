@@ -85,4 +85,4 @@ exp(−iωt)를 씁니다.
 - 열전도율과 열전달 계수는 모델 안에 고정됩니다. 열전도율을 바꿔 가며 풀려면 [축소 기저](reduced_basis.md)를 쓰십시오. 이어 붙인 부품의 진동 모드는 [Craig–Bampton 부분
   구조](substructuring3d.md)가 다룹니다. 그것은 경계면의 모든 절점을 남기고 진동수를 주며, 입력과 출력이 있는 계가 아닙니다.
 
-[구조물](structural_state_space3d.md) · [과도 열전도](transient_heat3d.md) · [정상 열전도](thermal3d.md)
+[파일과 FMU](state_space_export.md) · [구조물](structural_state_space3d.md) · [과도 열전도](transient_heat3d.md) · [정상 열전도](thermal3d.md)

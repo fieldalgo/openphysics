@@ -1,0 +1,65 @@
+# State-space models as files and FMUs
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/state_space_export.md)
+
+`galerkin.state_space_export` stores a state-space model of [heat](state_space3d.md) or of a [structure](structural_state_space3d.md) in a file, reads it back, and
+exports it as a Functional Mock-up Unit (FMU) for system simulation tools.
+
+```python
+import numpy as np
+
+from galerkin.mesh3d import box_mesh
+from galerkin.state_space3d import AmbientTemperatureInput, HeatFluxInput, MeanTemperatureOutput, reduce_heat_3d
+from galerkin.state_space_export import export_fmu, load_state_space, save_state_space
+
+plate = box_mesh(0.06, 0.04, 0.02, 12, 8, 4)
+model = reduce_heat_3d(
+    plate, thermal_conductivity=200.0, volumetric_heat_capacity=2.4e6,
+    inputs={"flux": HeatFluxInput("z1"), "air": AmbientTemperatureInput("z0", heat_transfer_coefficient=500.0)},
+    outputs={"top": MeanTemperatureOutput(faces="z1")}, time_range=(1.0, 1e4), initial_temperature=300.0)
+
+save_state_space(model, "plate.npz")                              # or "plate.mat" for MATLAB
+again = load_state_space("plate.npz")
+print(np.array_equal(again.decay_rate, model.decay_rate))         # True: bit for bit
+
+export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
+```
+
+## NumPy and MATLAB files
+
+`save_state_space` writes the arrays of the model under their own names and one JSON text `metadata` with the format, its version, the kind of model
+and the names and units. In MATLAB, `load plate.mat` and `jsondecode(metadata)` give everything; the equations are on the page of the model.
+
+- `load_state_space` returns the model bit for bit. It runs no code from the file, and refuses unknown formats, versions and entries.
+- The shapes of the mesh are not stored, so `rebuild` does not work on a loaded model.
+
+## Functional Mock-up Units
+
+`export_fmu` writes an FMU for **Co-Simulation, FMI 3.0, with C sources and no binaries**. The importing tool must be able to compile it.
+
+- The names of inputs and outputs are those of the model, with their units.
+- **Inputs are constant over a communication step**, as in `simulate(..., hold=True)`. The step is then exact for any size, also a varying one. An input that changes
+  smoothly needs steps short enough to follow it.
+- **The unit gives no warning when it is used outside the range of the model**, as `simulate` does. The range is in its description.
+- `input_start` sets inputs before the tool does. It is required for ambient temperatures, which would otherwise start at 0 K; other inputs start at 0.
+- The C file needs no library beyond the C99 mathematics functions. It carries the Apache-2.0 notice of galerkin. The headers of FMI are not inside, as the
+  standard asks.
+- Not supported: Model Exchange, saving and restoring the state of the unit, derivatives, FMI 2.0.
+
+## Validation
+
+The criteria were registered before the first run. Tests: `tests/galerkin/test_state_space_export.py`.
+
+| Case | Measured | Criterion |
+|---|---|---|
+| Models of heat, a free and a clamped part, through `.npz` and `.mat` | every number bit for bit | bit for bit |
+| Every number in the C text, read back in Python | equal to the model | equal |
+| Compiled C against `simulate`, 200 uneven steps, relative to the range of each output | 9.2e-15 | 1e-12 |
+| Compiled C, 12 single modes from rigid to heavily damped, 10 step sizes, against 40 digits | 6.9e-14 | 1e-12 |
+| Three units in FMPy 0.3.32: validation | no message | no message |
+| The same: simulation against `simulate`, 300 uneven steps | 9.8e-15 | 1e-9 |
+
+- **The C code was compiled on Linux only** (GCC, and CMake through FMPy). Windows and macOS are not verified.
+- FMPy ran in a study, not in the tests. Both XML files also pass the schemas of FMI 3.0.2.
+- The `.mat` file was read back with SciPy only, not with MATLAB.
+- **No other tool was tried.** Whether Simulink, OpenModelica or others import a unit with sources only is not verified.

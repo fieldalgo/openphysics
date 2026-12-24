@@ -106,4 +106,4 @@ Time on one core (reported, no criterion): with 7,749 displacement components 7 
 - Interfaces are rigid and must not share nodes. [Craig–Bampton substructuring](substructuring3d.md) keeps every interface node elastic, but gives frequencies only.
 - Material and geometry are fixed in the model.
 
-[State-space models of heat](state_space3d.md) · [Structural modes](structural_modes3d.md) · [Harmonic response](structural_harmonic3d.md)
+[Files and FMUs](state_space_export.md) · [State-space models of heat](state_space3d.md) · [Structural modes](structural_modes3d.md) · [Harmonic response](structural_harmonic3d.md)
