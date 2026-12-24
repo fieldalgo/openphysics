@@ -286,8 +286,9 @@ def _field(surface, value):
     return x
 
 
-def _layer_terms(surface, x):
-    """Per-layer-tetrahedron data of E: local coefficients (L, 6), curl E (L, 3) and int E dV (L, 3)."""
+def _edge_weights(surface, x):
+    """The weights (S,) of the edge coefficients c of a field F_c on S in int_S (n x curl E) . F_c dS and in
+    int_S (n x E) . F_c dS: both are linear in c, so the tetrahedra beside S are summed once for all F."""
     te = surface.space.tet_edges[surface.layer]
     signs = surface.space.signs[surface.layer]
     a = signs * x[te]                                                           # (L, 6)
@@ -300,37 +301,23 @@ def _layer_terms(surface, x):
     mass = (surface.volumes[:, None, None] / 20.0) * (
         (1 + delta[i][:, i])[None] * gg[:, j][:, :, j] - (1 + delta[i][:, j])[None] * gg[:, j][:, :, i]
         - (1 + delta[j][:, i])[None] * gg[:, i][:, :, j] + (1 + delta[j][:, j])[None] * gg[:, i][:, :, i])
-    return te, signs, a, curls, means, mass
+    curl_e, mean_e = (a[:, None, :] @ curls)[:, 0], (a[:, None, :] @ means)[:, 0]  # (L, 3)
+    curl_curl = (curls @ curl_e[:, :, None])[:, :, 0] * surface.volumes[:, None]   # (L, 6)
+    flux = curl_curl - surface.k0 ** 2 * (a[:, None, :] @ mass)[:, 0]
+    trace = (curls @ mean_e[:, :, None] - means @ curl_e[:, :, None])[:, :, 0]
+    out = np.zeros((2, surface.space.num_edges), dtype=complex)
+    np.add.at(out[0], te, signs * flux)
+    np.add.at(out[1], te, signs * trace)
+    return out[:, surface.edges]
 
 
-def _functionals(surface, terms, coefficients):
-    """int_S (n x curl E) . F_c dS and int_S (n x E) . F_c dS for edge coefficients c (S, K) on S."""
-    te, signs, a, curls, means, mass = terms
-    full = np.zeros((surface.space.num_edges, coefficients.shape[1]), dtype=complex)
-    full[surface.edges] = coefficients
-    f = signs[:, :, None] * full[te]                                            # (L, 6, K)
-    curl_e = np.einsum("te,ted->td", a, curls)                                   # (L, 3)
-    mean_e = np.einsum("te,ted->td", a, means)                                   # (L, 3)
-    curl_f = np.einsum("tek,ted->tdk", f, curls)                                 # (L, 3, K)
-    mean_f = np.einsum("tek,ted->tdk", f, means)                                 # (L, 3, K)
-    k2 = surface.k0 ** 2
-    volume = surface.volumes[:, None]
-    curl_curl = np.einsum("td,tdk->tk", curl_e, curl_f) * volume                 # (L, K)
-    mass_term = np.einsum("te,tef,tfk->tk", a, mass, f)
-    flux = (curl_curl - k2 * mass_term).sum(axis=0)                              # int_S (n x curl E) . F
-    trace = -(np.einsum("td,tdk->tk", curl_e, mean_f) - np.einsum("td,tdk->tk", mean_e, curl_f)).sum(axis=0)
-    return flux, trace
-
-
-def _plane_wave_coefficients(mesh, edges, k0, directions, vectors):
-    """c[e, m] = int_e vectors[m] exp(-i k0 directions[m] . r) . dl, closed form, (S, M)."""
-    a = mesh.nodes[edges[:, 0]]
-    t = mesh.nodes[edges[:, 1]] - a
+def _phase(a, t, k0, directions):
+    """int_0^1 exp(-i k0 directions[m] . (a + s t)) ds of each edge from a along t, closed form, (S, M)."""
     alpha = k0 * (t @ directions.T)                                              # (S, M)
     small = np.abs(alpha) < 1e-6
     safe = np.where(small, 1.0, alpha)
     shape = np.where(small, 1.0 - 0.5j * alpha - alpha ** 2 / 6.0, (1.0 - np.exp(-1j * safe)) / (1j * safe))
-    return (t @ vectors.T) * np.exp(-1j * k0 * (a @ directions.T)) * shape
+    return np.exp(-1j * k0 * (a @ directions.T)) * shape
 
 
 def _directions(value):
@@ -360,23 +347,21 @@ def _spherical_units(rhat):
     return (np.stack([ct * cp, ct * sp_, -st], axis=1), np.stack([-sp_, cp, np.zeros_like(phi)], axis=1))
 
 
-def _far(surface, terms, rhat):
+def _far(surface, weights, rhat):
     """F (N, 3) V in the unit directions rhat: (ik / 4 pi) [eta0 A_perp + rhat x B], with A = int (n x H) e,
     B = int (n x E) e, e = exp(-ik rhat . r')."""
     mesh = surface.space.mesh
     k0 = surface.k0
     out = np.zeros((len(rhat), 3), dtype=complex)
     edges = surface.space.edges[surface.edges]
-    eye = np.eye(3)
+    start_points = mesh.nodes[edges[:, 0]]
+    tangents = mesh.nodes[edges[:, 1]] - start_points
+    flux, trace = weights
     for start in range(0, len(rhat), _BATCH):
         part = rhat[start:start + _BATCH]
-        a = np.zeros((len(part), 3), dtype=complex)
-        b = np.zeros((len(part), 3), dtype=complex)
-        for axis in range(3):
-            c = _plane_wave_coefficients(mesh, edges, k0, part, np.repeat(eye[axis][None], len(part), axis=0))
-            flux, trace = _functionals(surface, terms, c)
-            a[:, axis] = flux / (1j * k0 * _ETA0)                                # n x H = n x curl E / (i omega mu0)
-            b[:, axis] = trace
+        waves = _phase(start_points, tangents, k0, part)                          # (S, M): int_e e dl over its tangent
+        a = (tangents * flux[:, None]).T @ waves / (1j * k0 * _ETA0)             # n x H = n x curl E / (i omega mu0)
+        a, b = a.T, ((tangents * trace[:, None]).T @ waves).T
         a_perp = a - np.sum(a * part, axis=1)[:, None] * part
         out[start:start + _BATCH] = (1j * k0 / (4.0 * np.pi)) * (_ETA0 * a_perp + np.cross(part, b))
     return out
@@ -407,12 +392,12 @@ def far_field_pattern_3d(mesh, field, *, frequency, enclosed, relative_permittiv
     x = _field(surface, field)
     rhat = _directions(directions)
     count = _polar_points(polar_points)
-    terms = _layer_terms(surface, x)
+    weights_on_s = _edge_weights(surface, x)
     nodes, weights = np.polynomial.legendre.leggauss(count)
     theta = np.repeat(np.arccos(nodes), 2 * count)
     phi = np.tile(np.arange(2 * count) * (np.pi / count), count)
     grid = np.stack([np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)], axis=1)
-    far = _far(surface, terms, np.concatenate([rhat, grid]))
+    far = _far(surface, weights_on_s, np.concatenate([rhat, grid]))
     size = len(rhat)
     intensity = np.sum(np.abs(far) ** 2, axis=1) / (2.0 * _ETA0)
     power = float(np.sum(np.repeat(weights, 2 * count) * (np.pi / count) * intensity[size:]))
@@ -482,14 +467,12 @@ def radiated_electric_field_3d(mesh, field, *, frequency, enclosed, relative_per
     surface = _surface(mesh, frequency, enclosed, relative_permittivity)
     x = _field(surface, field)
     targets = _points(surface, points)
-    terms = _layer_terms(surface, x)
+    flux, trace = _edge_weights(surface, x)
     edges = surface.space.edges[surface.edges]
     out = np.zeros((len(targets), 3), dtype=complex)
     for n, point in enumerate(targets):
         cw, cv = _green_coefficients(surface.space.mesh, edges, surface.k0, point)
-        flux_w, _ = _functionals(surface, terms, cw)
-        _, trace_v = _functionals(surface, terms, cv)
-        out[n] = flux_w / (1j * surface.k0 * _ETA0) + trace_v
+        out[n] = flux @ cw / (1j * surface.k0 * _ETA0) + trace @ cv
     targets.flags.writeable = False
     out.flags.writeable = False
     return RadiatedElectricField3DResult(points=targets, electric_field=out)
