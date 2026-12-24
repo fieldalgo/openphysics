@@ -1975,6 +1975,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [ray_tracing.md](../packages/galerkin/ray_tracing.md)
 
+- **Item** ([Limitations](../packages/galerkin/ray_tracing.md#limitations)): - With an index linear on each tetrahedron the gradient is constant there, which limits the accuracy to that of the mesh. With 4, 8 and 16 cells across a graded rod rays ended 137, 50 and 6 % of their amplitude off after 1.3 periods. A `RuntimeWarning` says when the gradient varies by more than 8 % within a tetrahedron. In 60 random rods it passed none more than 10 % off. **Registered criterion not met:** at most 10 % of the rods whose rays are right within 3 % were to be warned about; 9 of 13 are, because short rods hide a rough gradient. Refine, or give the index as a callable.
+  - **Cause:** "short rods hide a rough gradient"
+  - **Next action:** "Refine, or give the index as a callable"
+  - **Impact:** Ray tracing through 3D regions of given index: not established: "at most 10 % of the rods whose rays are right within 3 % were to be warned about"
 - **Item** ([Validation](../packages/galerkin/ray_tracing.md#validation)): Check: G6 layered index: n sin θ kept; Criterion: 1e-11; Measured: rms 3.0e-6 to 5.0e-5 for steps of 0.01 to 0.04 m: registered, not met
   - **Cause:** "because |p| = n holds only to that order"
   - **Next action:** "A shorter step reduces the error; no change of the method is planned"

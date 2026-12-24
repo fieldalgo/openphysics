@@ -121,6 +121,7 @@ _REFUSED = {
         "step_length": f"{RAYS} takes a constant index per region, where paths are straight and need no step; graded "
                        "media are not taken in documents (use galerkin.ray_tracing.trace_rays_3d)",
         "steps_per_interval": f"{RAYS} has no time steps",
+        "check_steps": f"{RAYS} has no steps to halve: its paths are straight in each region",
         "refractive_index": f"{RAYS} takes refractive_index from materials.<m>",
         **{key: _NO_FIELD for key in (POTENTIAL, *UNIFORM[CHARGED], *FLOW_KEYS, "advection_velocity",
                                       "gravitational_acceleration", "drag_law")},
@@ -189,7 +190,9 @@ def _entry_slots(type_name):
         out += [{"pattern": f"{p}.electric_field", "kind": "quantity", "quantity": "electric_field",
                  "forms": ["SL", "TA"], "default": None, "default_reason": "absent: no uniform electric field"},
                 {"pattern": f"{p}.steps_per_interval", "kind": "index", "default": 1,
-                 "default_reason": "numerical default: one step per output interval"}]
+                 "default_reason": "numerical default: one step per output interval"},
+                {"pattern": f"{p}.check_steps", "kind": "bool", "default": False,
+                 "default_reason": "the paths are not traced again with half the step; the summary says so"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED[type_name].items()]
     return out
@@ -708,7 +711,7 @@ def _trace(doc, p, path, where, mesh, released, tag_of, materials, solved):
                       maximum_path_length=None if limit is None else float(limit))
         return kwargs, _traced(doc, path, where, ray_tracing.trace_rays_3d, mesh, **kwargs)
     kwargs.update(time=np.array(study_times_03(doc), dtype=float), steps_per_interval=p["steps_per_interval"],
-                  **{key: _constant(p, key) for key in UNIFORM[p["type"]]})
+                  check_steps=bool(p.get("check_steps")), **{key: _constant(p, key) for key in UNIFORM[p["type"]]})
     if p["type"] == CHARGED:
         if solved.solved is not None:
             kwargs["electric_field"] = ParticleField(solved.solved.electric_field, "element")
@@ -921,7 +924,8 @@ class ParticleTracing3DRunResult(_Tracing3DRunResult):
                 **({"step_rotation": r.step_resolution, "step_velocity_change": r.step_velocity_change}
                    if self.physics_type == CHARGED else
                    {"steps_per_relaxation_time": r.step_resolution,
-                    "particle_reynolds_number": r.maximum_reynolds_number})}
+                    "particle_reynolds_number": r.maximum_reynolds_number}),
+                **({} if r.half_step_change is None else {"half_step_change": r.half_step_change})}
 
     def _specs(self) -> dict:
         xyz = ["x", "y", "z"]
@@ -933,9 +937,16 @@ class ParticleTracing3DRunResult(_Tracing3DRunResult):
                 "final_tetrahedron": (None, "particles", None),
                 **{key: (key, "particles", None)
                    for key in ("step_rotation", "step_velocity_change", "steps_per_relaxation_time",
-                               "particle_reynolds_number")}}
+                               "particle_reynolds_number")},
+                "half_step_change": ("length", "particles", None)}
 
     _time_axes = {"position": "time", "velocity": "time"}
+
+    def result_lines(self) -> list:
+        change = self.traced.half_step_change
+        return super().result_lines() + [
+            "steps: not checked against half of them (check_steps)" if change is None else
+            f"steps: with half of them the paths move by up to {float(change.max()):.3g} m"]
 
     def _study(self) -> dict:
         p = common.entry(self.doc)[1]
@@ -950,11 +961,13 @@ class ParticleTracing3DRunResult(_Tracing3DRunResult):
     def _limits(self) -> dict:
         vo = results_common.value_object
         r = self.traced
+        check = {"step_check": "not checked" if r.half_step_change is None else "checked with half the step",
+                 "largest_half_step_change": None if r.half_step_change is None else vo(float(r.half_step_change.max()), "length")}
         if self.physics_type == CHARGED:
-            return {"step_rotation": vo(float(r.step_resolution.max()), "step_rotation"),
+            return {**check, "step_rotation": vo(float(r.step_resolution.max()), "step_rotation"),
                     "step_velocity_change": vo(float(r.step_velocity_change.max()), "step_velocity_change")}
         given = self.solver_arguments
-        return {"drag_law": given["drag_law"], **{key: vo(given[key], key) for key in FLUID_KEYS},
+        return {**check, "drag_law": given["drag_law"], **{key: vo(given[key], key) for key in FLUID_KEYS},
                 "steps_per_relaxation_time": vo(float(r.step_resolution.min()), "steps_per_relaxation_time"),
                 "particle_reynolds_number": vo(float(r.maximum_reynolds_number.max()), "particle_reynolds_number")}
 
