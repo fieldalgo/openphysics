@@ -106,7 +106,7 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 |---|---|
 | `porous_regions.<region>.frame` | `rigid`, `limp` or `moving`. Left out: limp with a `frame_mass_density`, else rigid. **`moving` is never taken from the material**: a `frame_youngs_modulus` alone changes nothing and is reported (`I-UNUSED-PROPERTY`), so one material can serve all three |
 | `frame_mounting` {boundary: `bonded` or `sliding`} | how the moving frame sits on **every** wall it touches; one left out is refused by name. `bonded` is glued and follows the wall's `outward_normal_velocity`; `sliding` follows it along the normal only, as on a symmetry line. It stands beside the wall's own condition |
-| `bonded_sheets.<selection>.surface_mass_density` | an airtight limp sheet glued to the frame's face towards the gas. For a film that only rests there use [`acoustic_screens`](acoustic_screens.md) |
+| `bonded_sheets.<selection>.surface_mass_density` | an airtight limp sheet glued to the frame's face towards the gas. A film that only rests on a moving frame is not modelled: draw it with a small gap, as an [`acoustic_screens`](acoustic_screens.md) entry in the gas |
 
 - `moving` needs `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. Outside 1 kPa to 10 MPa `frame_youngs_modulus` gives `W-MAGNITUDE`. A `youngs_modulus` in a porous material is refused.
 - The results gain `frame_dissipation_per_depth`, a part of `porous_dissipation_per_depth`, and `frame_displacement` in the saved fields (nan where no frame moves).
@@ -115,11 +115,12 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 
 | Entry | `frame_contact` | Meaning |
 |---|---|---|
-| [`perforated_plates.<name>`](acoustics_perforated_plates.md) | `bonded` | the plate is at rest and the frame's face is glued to it; the holes end in the pores |
+| [`perforated_plates.<name>`](acoustics_perforated_plates.md) | `bonded` | the plate holds the frame: it is at rest and the frame's face is glued to it; the holes end in the pores |
 | | `gap` | the plate is at rest, with a narrow gap, not drawn, before a free frame |
-| [`acoustic_screens.<name>`](acoustic_screens.md) | `bonded` | a cloth glued to the frame, which carries it; the air passes it relative to the frame |
+| [`acoustic_screens.<name>`](acoustic_screens.md) | `bonded` (the engine's `"carried"`) | the frame holds the cloth: it is glued on and moves with the frame; the air passes it relative to the frame |
 
-  `porous_contact` follows from it and is refused beside it. A cloth that stands off is drawn with its gap. An airtight sheet goes into `bonded_sheets`. A plate that vibrates or only leans on the foam, and a cloth that lies loose, are not modelled.
+  Glued on or with a gap, a plate gives very different results: over 50 mm of stiff foam at 367 Hz the absorption was 0.66 and 0.48. If the mounting is not known, run both; the difference is the uncertainty.
+  `porous_contact` follows from `frame_contact` and is refused beside it. A cloth that stands off is drawn with its gap. An airtight sheet goes into `bonded_sheets`. A plate that vibrates or only leans on the foam, and a cloth that lies loose, are not modelled.
 
 ### A moving frame in 3D
 
