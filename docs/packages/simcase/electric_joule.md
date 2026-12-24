@@ -573,6 +573,9 @@ one-dimensional solve that shares no code with the engine. The rule was chosen o
 | No shipped example warns | the three Joule examples | met |
 | At most 10 % more time | documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra | 5 % in the median, but up to 4.4 times the run on small meshes near the end; 2 to 10 % on the two finer 3D bars, 45 % (Picard) and 271 % (Newton) on the coarsest: **registered, not met** |
 
+101 plane conductors with a neck, against the end on a mesh 6 or more elements across the neck, gave no answer above V\* to judge: all 54 such
+documents were refused. None of their 35 answers at 0.97 V\* or less was told of.
+
 Between 0.97 V\* and V\*, which was not judged, 10 of 70 warned. All 50 answers above V\* came from the mesh: each was found again with a
 tolerance of 1e-8 K. None came from a loose tolerance.
 
