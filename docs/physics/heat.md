@@ -15,6 +15,8 @@ Choose steady or transient heat, then rectangular or material-region geometry. B
 - [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
 - [First 3D heat document: a chip on a cooled plate](../packages/simcase/thermal_steady3d_tutorial.md)
 - [First 3D heat document in time: a chip that warms up](../packages/simcase/thermal_transient3d_tutorial.md)
+- [First 3D Joule heating documents: a copper strip that carries 232 A](../packages/simcase/joule3d_tutorial.md)
+- [First unit cell: a circuit board with copper vias](../packages/simcase/homogenization_tutorial.md)
 - [First freezing calculation: ice growing from a cold wall](../packages/galerkin/phase_change_tutorial.md)
 
 ## Execution routes and limits

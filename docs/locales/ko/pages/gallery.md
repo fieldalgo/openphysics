@@ -96,6 +96,9 @@ PNG 하나를 씁니다.
 | [시간에 따른 첫 3D 열 문서: 데워지는 칩](packages/simcase/thermal_transient3d_tutorial.md) | [`chip_warmup.py`](../../../../examples/simcase/chip_warmup.py) | 전원을 켠 뒤 칩의 온도, 실행 결과와 손 계산, 짧은 시간 간격과 긴 시간 간격 |
 | [첫 3D 열응력 문서: 두 금속을 붙인 띠](packages/simcase/mechanics_thermoelastic3d_tutorial.md) | [`bimetal_strip.py`](../../../../examples/simcase/bimetal_strip.py) | 데운 강철·황동 띠의 처짐, 그리고 두 금속을 지나는 응력 |
 | [첫 3D 진동 문서: 강철 팔의 울림](packages/simcase/mechanics_modes3d_tutorial.md) | [`arm_modes.py`](../../../../examples/simcase/arm_modes.py) | 한쪽 끝을 붙잡은 팔의 가장 낮은 여섯 움직임과 진동수 |
+| [첫 3D 줄 발열 문서: 232 A가 흐르는 구리 띠](packages/simcase/joule3d_tutorial.md) | [`current_strip.py`](../../../../examples/simcase/current_strip.py) | 전류가 흐르는 띠를 따라 본 온도, 데워지고 식는 과정 |
+| [첫 수분 문서: 습한 공기 속의 구리 위 플라스틱](packages/simcase/moisture3d_tutorial.md) | [`damp_strip.py`](../../../../examples/simcase/damp_strip.py) | 네 주 동안 봉지재에 차는 수분, 부푸는 띠의 휨 |
+| [첫 단위 셀: 구리 비아가 있는 회로 기판](packages/simcase/homogenization_tutorial.md) | [`via_cell.py`](../../../../examples/simcase/via_cell.py) | 기판 비아 둘레의 온도, 비아 방향과 가로 방향의 열전도율 |
 
 ## 한계
 

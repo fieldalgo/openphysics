@@ -1,0 +1,83 @@
+{
+  "openphysics": "0.3",
+  "name": "1 mm of moulding compound on copper takes up moisture from air of 85 % relative humidity",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "package": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 0.25,
+          "ymin": 0,
+          "ymax": 0.25,
+          "zmin": 0,
+          "zmax": 1.5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "frame",
+                "thickness": 0.5,
+                "material": "copper"
+              },
+              {
+                "name": "mould",
+                "thickness": 1,
+                "material": "compound"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "impermeable": true
+    },
+    "compound": {
+      "diffusion_coefficient": "1e-12 m^2/s",
+      "saturated_moisture_concentration": "4 kg/m^3"
+    }
+  },
+  "physics": {
+    "moisture": {
+      "type": "moisture.transient3d",
+      "initial_relative_humidity": "0 %",
+      "prescribed_relative_humidity": {
+        "z1": "85 %"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.125 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "h",
+      "values": [
+        0,
+        24,
+        96,
+        168,
+        336,
+        672
+      ],
+      "maximum_step": "2 h"
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

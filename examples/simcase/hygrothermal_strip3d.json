@@ -1,0 +1,89 @@
+{
+  "openphysics": "0.3",
+  "name": "A strip of moulding compound on copper bends as it takes up moisture",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "package": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 6,
+          "ymin": 0,
+          "ymax": 0.25,
+          "zmin": 0,
+          "zmax": 1.5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "frame",
+                "thickness": 0.5,
+                "material": "copper"
+              },
+              {
+                "name": "mould",
+                "thickness": 1,
+                "material": "compound"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "impermeable": true,
+      "youngs_modulus": "120 GPa",
+      "poisson_ratio": 0.34
+    },
+    "compound": {
+      "diffusion_coefficient": "1e-12 m^2/s",
+      "saturated_moisture_concentration": "4 kg/m^3",
+      "youngs_modulus": "24 GPa",
+      "poisson_ratio": 0.3,
+      "hygroscopic_expansion_coefficient": "2e-4 m^3/kg"
+    }
+  },
+  "physics": {
+    "moisture": {
+      "type": "mechanics.hygrothermal3d",
+      "initial_relative_humidity": "0 %",
+      "prescribed_relative_humidity": {
+        "z1": "85 %"
+      },
+      "supports": {
+        "left": "fixed"
+      },
+      "element_order": 2
+    }
+  },
+  "mesh": {
+    "element_size": "0.25 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "h",
+      "values": [
+        0,
+        168,
+        672
+      ],
+      "maximum_step": "4 h"
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

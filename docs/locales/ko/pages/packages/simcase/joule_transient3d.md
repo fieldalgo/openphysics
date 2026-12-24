@@ -4,6 +4,8 @@
 
 [문서 홈](../../index.md)
 
+처음이라면 [따라 하는 안내](joule3d_tutorial.md)부터 보세요.
+
 `joule.transient3d`는 형식 0.3 문서에서 버전 1 형상 블록의 `3d` 구성 요소 하나에 대해, 직류 전도
 −∇·(σ(T)∇V) = 0으로 가열되는 과도 열전도 C ∂T/∂t − ∇·(k∇T) = J·E를 풉니다. 전기 전도도는 온도에 따라 바뀔 수
 있고([`joule.temperature2d`](electric_joule.md#재료-영역-온도-의존-joule-가열)의 `linear_resistivity` 모델, 또는 거기처럼 읽는 `"physmat:copper_vs_temperature"` 같은 physmat 표), 구간마다
