@@ -2420,10 +2420,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "whose errors of about 0.7 % have opposite signs and nearly cancel"
   - **Next action:** not documented
   - **Impact:** Submodelling: a fine piece of a coarse model: not established: "the flux error at the insulated hole was to fall at each refinement"
-- **Item** ([Validation](../packages/galerkin/submodel3d.md#validation)): Case: Left out, stress error of 5 % or more, face compared; Criterion: all warn; Measured: **47 of 50, not met**
-  - **Cause:** "all compared vertices of the forgotten support lay on an edge with a loaded face"
-  - **Next action:** "such faces are now listed in `faces_not_compared`"
-  - **Impact:** Submodelling: a fine piece of a coarse model: not established: "Left out, stress error of 5 % or more, face compared"
+- **Item** ([Validation](../packages/galerkin/submodel3d.md#validation)): Case: The same with three earlier forms of the rule, a draw of 40 each; Criterion: no warning; Measured: **1 of 40 in each draw, not met**
+  - **Cause:** "one false warning in 40 each, from a piece hardly finer than the global mesh and twice from a rule for body forces given twice, which is gone"
+  - **Next action:** "With the final rule the earlier draws have no false warning either and miss nothing"
+  - **Impact:** Submodelling: a fine piece of a coarse model: not established: "The same with three earlier forms of the rule, a draw of 40 each"
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 

@@ -52,7 +52,7 @@ the detail makes the body softer, so the cut must then be farther away.
 
 A load, support or heat source of the global model that the piece lacks gives a wrong result that the cut need not show. The solve therefore
 compares the external forces of both models, loads and reactions together, at the global vertices whose tetrahedra all lie in the piece. A
-`SubmodelLoadWarning` names what is missing, has the opposite direction or is more than 1.5 times too large, with its place and force:
+`SubmodelLoadWarning` names what is missing, has the opposite direction or, on a face, is more than 1.5 times too large, with its place and force. `load_differences` keeps the texts:
 
     on the global face 'z1' around (0.15, 0.025, 0.02) m the piece lacks a load of 375 N along z
 
@@ -60,9 +60,9 @@ compares the external forces of both models, loads and reactions together, at th
 - Forces below 0.1 % of what the cuts carry are not compared. A small lateral load can still bend a slender piece: one of 0.16 % changed the stress
   of a slender bar by 2 %.
 - **The comparison cannot see everything.** `compared_vertices` is the number of global vertices compared. It is 0 when the piece is about as small as one
-  or two global cells. `faces_not_compared` lists global faces that the piece touches but of which it holds no vertex away from their edges: a
-  force along the same axis on the next face can hide a missing one there. `summary()` says both. Check these loads and supports yourself.
-- A body force that varies between regions, or a load that is only partly missing, can stay unnoticed.
+  or two global cells; a warning then says that nothing was checked. `faces_not_compared` lists global faces that the piece touches but of which it holds no vertex away from their edges: a
+  force along the same axis on the next face can hide a missing one there. `summary()` begins with all this. Check these loads and supports yourself.
+- A load that is only partly missing, a body force given twice, or a support that is there but too soft or too stiff is not noticed.
 
 ## Cut nodes outside the global mesh
 
@@ -150,17 +150,21 @@ small remainder does not show the convergence. The worse side alone (a reading c
 Faults were put into the code on purpose: linear interpolation of a quadratic field, the local stress on both sides, the wrong tetrahedron, cut nodes moved silently to the boundary, a cut
 that overrides a support, no warning, one submodel compared with itself. The tests caught each of them.
 
-Forgotten loads and supports: `tests/galerkin/test_submodel3d_forgotten_loads.py`. 40 random boxes with random pieces, supports and loads, half of them
-clamped and bent, the pieces up to 5 times finer than the global mesh; then every load and support left out in turn:
+Forgotten loads and supports: `tests/galerkin/test_submodel3d_forgotten_loads.py`. random boxes with random pieces, supports and loads, half of
+them clamped and bent, the pieces up to 5 times finer than the global mesh, body forces that vary linearly; then every load and support left out in turn.
+The last draw of 40:
 
 | Case | Criterion | Measured |
 |---|---|---|
-| Pieces that lack nothing | no warning | 0 of 40, and 0 of 40 in an earlier draw |
-| Left out, stress error of 5 % or more, face compared | all warn | **47 of 50, not met** |
-| Left out, stress error of 5 % or more, nothing compared | `summary()` says so | 21 of 21 |
+| Pieces that lack nothing | no warning | 0 of 40 |
+| The same with three earlier forms of the rule, a draw of 40 each | no warning | **1 of 40 in each draw, not met** |
+| Left out, stress error of 5 % or more, something to compare | all warn | 36 of 36 |
+| Left out, stress error of 5 % or more, nothing to compare | `summary()` says so | 30 of 30 |
 
-In the three misses, with stress errors of 7, 40 and 54 %, all compared vertices of the forgotten support lay on an edge with a loaded face; such faces
-are now listed in `faces_not_compared`. An earlier form of the comparison, before body and surface forces were separated, named 39 of 49 in the first draw.
+**It took seven draws, and the rule was changed after five of them**, each time to be judged on a new one. The first form named 39 of 49 omissions; the second, now also
+on uniform body forces, 47 of 50. With body forces that vary, a review found false warnings on every correct piece; the three draws after its correction had
+one false warning in 40 each, from a piece hardly finer than the global mesh and twice from a rule for body forces given twice, which is gone. With the final
+rule the earlier draws have no false warning either and miss nothing, but only the last one, with 8 boxes under a body force, judged it independently.
 
 ## Limits
 
