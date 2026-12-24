@@ -5128,6 +5128,7 @@
   "station_rotation": "station_rotation",
   "step_length": "step_length",
   "step_rotation": "step_rotation",
+  "step_signal_speed": "step_signal_speed",
   "step_time": "step_time",
   "step_velocity_change": "step_velocity_change",
   "steps_per_relaxation_time": "steps_per_relaxation_time",
