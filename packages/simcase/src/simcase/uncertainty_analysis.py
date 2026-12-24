@@ -91,6 +91,9 @@ MORRIS_LEVELS = 4
 CONDITIONAL = "conditional on the run succeeding: {k} of {n} samples failed and are excluded"
 RULE_OF_THREE = ("no sample exceeds the threshold; the upper limit 3 / (N R) is a conservative figure from the rule "
                  "of three (which assumes independent samples), not an exact bound for this design")
+ONE_SAMPLE = ("every replicate counts the same number of samples above the threshold, so the replicates give no "
+              "spread; the interval is one sample either side, +-1/N for N samples per replicate: the resolution of "
+              "the count, not a confidence interval")
 
 _SPEC_KEYS = {"model", "inputs", "outputs", "design", "analysis", "failures", "max_runs", "max_nodes"}
 _INPUT_KEYS = {"name", "path", "distribution"}
@@ -646,14 +649,32 @@ def _interval(estimates, confidence: float) -> dict:
     return {"value": m, "interval": [m - half, m + half], "replicates": [float(v) for v in e]}
 
 
+def _beyond(q: float, n: int) -> str | None:
+    """Why the quantile q is withheld for n samples per replicate, or None: Hazen's plotting positions (k - 0.5)/n run
+    from 1/(2n) to 1 - 1/(2n), and a q outside them would return the smallest or largest sample. Exact in rationals."""
+    f, edge = Fraction(repr(q)), Fraction(1, 2 * n)
+    if edge <= f <= 1 - edge:
+        return None
+    needed = math.ceil(1 / (2 * min(f, 1 - f)))
+    outer = 1 - edge if f > Fraction(1, 2) else edge
+    return (f"q = {q!r} lies beyond the outermost plotting position {float(outer)!r} of N = {n} samples per "
+            f"replicate (the smallest replicate); it needs at least {needed} samples per replicate")
+
+
+def _quantile(per_replicate: list, q: float, c: float) -> dict:
+    import numpy as np
+    why = _beyond(q, min(len(y) for y in per_replicate))
+    if why is not None:
+        return {"value": None, "interval": None, "replicates": None, "withheld": why}
+    return _interval([np.quantile(y, q, method="hazen") for y in per_replicate], c)
+
+
 def _moments(per_replicate: list, analysis: _Analysis, threshold, unit: str, n_rows: int) -> dict:
     """Statistics of one output from the replicate samples ``[array]``."""
-    import numpy as np
     c = analysis.confidence
     out = {"unit": unit, "mean": _interval([y.mean() for y in per_replicate], c),
            "std": _interval([y.std(ddof=0) for y in per_replicate], c),
-           "quantiles": {repr(q): _interval([np.quantile(y, q, method="hazen") for y in per_replicate], c)
-                         for q in analysis.quantiles}}
+           "quantiles": {repr(q): _quantile(per_replicate, q, c) for q in analysis.quantiles}}
     if threshold is not None:
         fractions = [float((y > threshold[0]).mean()) for y in per_replicate]
         found = _interval(fractions, c)
@@ -661,6 +682,11 @@ def _moments(per_replicate: list, analysis: _Analysis, threshold, unit: str, n_r
             found["interval"] = [max(0.0, found["interval"][0]), min(1.0, found["interval"][1])]
         if not any(fractions):
             found = {"value": 0.0, "interval": [0.0, 3.0 / n_rows], "replicates": fractions, "note": RULE_OF_THREE}
+        elif len(set(fractions)) == 1:
+            step = 1.0 / min(len(y) for y in per_replicate)
+            p = fractions[0]
+            found = {"value": p, "interval": [max(0.0, p - step), min(1.0, p + step)], "replicates": fractions,
+                     "note": ONE_SAMPLE}
         out["exceedance"] = {"threshold": threshold[1], **found}
     return out
 
@@ -761,6 +787,9 @@ class UncertaintyResult:
                          f"std {sd['value']:.6g}")
             if "note" in s:
                 lines.append(f"    ({s['note']})")
+            for q, entry in s.get("quantiles", {}).items():
+                if entry.get("withheld"):
+                    lines.append(f"    quantile {q} withheld ({entry['withheld']})")
         for name, by_input in self.sobol_indices.items():
             if "withheld" in by_input:
                 lines.append(f"  {name}: Sobol indices withheld ({by_input['withheld']})")

@@ -120,10 +120,19 @@ The estimates, per replicate:
 - **Standard deviation.** `ddof = 0`. In a stratified or QMC sample, `ddof = 1` would overestimate the
   variance by nearly V/N.
 - **Quantile.** `numpy.quantile(method="hazen")`, the plotting position (k − 0.5)/n, which is the centre
-  of each equal-probability cell of a stratified sample.
+  of each equal-probability cell of a stratified sample. The positions run from 1/(2N) to 1 − 1/(2N), N the
+  smallest replicate's count of samples; a q outside them would return the smallest or largest sample with a
+  narrow interval that is wrong (q 0.9999 at N × R = 256 × 8 of a standard normal: 2.97 against 3.72, 0 of 40
+  intervals covering). Such a quantile is withheld: `value`, `interval` and `replicates` are `null`, and
+  `withheld` says that it needs at least ⌈1/(2 min(q, 1 − q))⌉ samples per replicate (q 0.999: 500; q 0.9999:
+  5000), in exact rationals of q as written. The report adds a line for it. The ends themselves are kept.
 - **Exceedance P(Y > t).** The fraction of samples above t. When no sample exceeds t, the upper limit
   3/(N R) is reported as a conservative figure from the rule of three. The rule assumes independent
-  samples, so this is not an exact bound for these designs.
+  samples, so this is not an exact bound for these designs. When every replicate counts the same nonzero
+  number of samples above t, the replicates give no spread and the t interval would have zero width (at N = 64,
+  R = 4: 19 of 100 seeds at P = 0.0234, each missing the truth). The interval is then p ± 1/N, clipped to
+  [0, 1], the resolution of a count of N samples, and its `note` says it is not a confidence interval; a note
+  alone would leave a zero width to every program that reads the interval.
 - **First-order index S_i.** mean(y(B) (y(AB_i) − y(A))) / V (Saltelli 2010). y is the output centred
   by its replicate mean over every row (A, B and all AB_i), and V is the variance (`ddof = 0`) of the A
   and B rows.
@@ -246,6 +255,11 @@ thread). The analytic models are Python callables through `uncertainty()`.
 | G10 mm and m, W/m² and kW/m², degC and K | bit-identical samples and statistics | identical |
 | G11 SALib 1.6.0 on the same outputs | S, S_T ≤ 1e-12; Morris ≤ 1e-12 relative | 2.2e-16; 2.5e-16 |
 | G12 k ~ uniform(40, 60) W/(m K) in the material record | G6's thresholds | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S and S_T ≤ 4.8e-3 |
+| T1 q 0.999 and 0.9999 at 64 × 4, q 0.9999 at 256 × 8, standard normal, Sobol, 40 seeds | withheld in 40 of 40; 500, 5000, 5000 samples named | 40 of 40 in each; as named |
+| T2 N = 64: q = 1/(2N), 1 − 1/(2N), 0.99, 0.01 kept; 0.0078, 0.9922 withheld; N the smallest replicate (63) | exactly | met |
+| T3 P = 0.0234 and 0.01 at 64 × 4, seeds 0–99: coverage of the 95 % interval | at least 89 of 100 each (0.95 − 3 binomial SD) | 100 and 100 (equal fractions in 19 and 21); main 81 and 79 |
+| T4 equal fractions; all above; none above | p ± 1/N clipped with the note; [1 − 1/N, 1]; the rule of three | met |
+| T5 200 seeded configurations inside the range | bit for bit against numpy's Hazen quantile and the t interval | identical |
 
 G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was
 checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss is the estimate's
@@ -255,7 +269,8 @@ bias is −0.0016 ± 0.0009 and its spread is 0.018 (one replicate's: 0.036), so
 0.02. This was measured after the registration; the verdict does not change, and the threshold stays.
 
 Tests: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
-`test_uncertainty_salib.py`, `test_uncertainty_edges.py` (the cases above found in review), and the material cases of `test_sweep_point.py`. SALib is not a
+`test_uncertainty_salib.py`, `test_uncertainty_edges.py` (the cases above found in review), `test_uncertainty_tails.py`
+(T1–T5, registered with their thresholds before the code; SkylakeX and Haswell alike), and the material cases of `test_sweep_point.py`. SALib is not a
 dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its values.
 
 ## Limits
