@@ -2418,8 +2418,8 @@ the table above, also when the count is over the limit. A refusal that comes bef
 `CAD_MESH_SIZE`, `CAD_MESH`, a gap) is its answer. Like a mesh, it waits on the worker's replay at the given curve
 tolerance, so it can take tens of seconds on a large file and can be stopped.
 
-`margin` is `cad_limits.ESTIMATE_FACTOR`, 1.86: the largest ratio of a mesh's tetrahedra to the estimate's
-measured, which the memory estimate of version 12 section 8 already uses. The parts of the guide had 0.81 (the
+`margin` is `cad_limits.ESTIMATE_FACTOR`, 1.86, a safety factor on the count, which the memory estimate of version 12
+section 8 already uses. The parts of the guide had 0.81 (the
 bar), 1.25 (CTC-04) and 1.39 (the board); plates about as thick as the size and very small meshes, of a few
 thousand tetrahedra, come closest to it or pass it. No new constant is set: when a better estimate is measured,
 `ESTIMATE_FACTOR` is measured again. Studio's mesh form has **Count tetrahedra** beside **Generate tetrahedra**. It

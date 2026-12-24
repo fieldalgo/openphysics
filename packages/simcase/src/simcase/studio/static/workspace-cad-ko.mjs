@@ -1129,7 +1129,7 @@ export function assemblyRefusalText({code, params = {}} = {}) {
 /**
  * The words of a count before meshing (POST /api/model3d/cad/count, version 16 section 21.2): {verdict, en, ko},
  * verdict 'refused' (counted over the limit, or a count that stopped past it), 'fits' (within the element limit even
- * at the margin times the count, the largest ratio of a mesh's tetrahedra to its count measured) or 'maybe' (within
+ * at the margin times the count, the safety factor used here) or 'maybe' (within
  * the limit, but not at the margin). The count is the estimate's, not a mesh's; 'fits' is said of the element limit
  * only, not of meshing time, mesh quality or a run's memory. The margin is the reply's (cad_limits.ESTIMATE_FACTOR),
  * not set here. Null for a reply without a count.
@@ -1147,10 +1147,10 @@ export function cadMeshCount(r = {}) {
       ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.`};
   const most = Math.ceil(r.estimate * margin);
   if (most <= r.limit)
-    return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the most a mesh has had over its count, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
-      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 메시가 센 수보다 가장 많았던 ${mm(margin)}배를 해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
-  return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: a mesh can have up to ${mm(margin)} times its count, about ${n(most)} here.`,
-    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 메시는 센 수의 ${mm(margin)}배까지 될 수 있고, 여기서는 약 ${nk(most)}개입니다.`};
+    return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the safety factor used here, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
+      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
+  return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.`,
+    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.`};
 }
 
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
