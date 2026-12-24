@@ -283,26 +283,28 @@ gradients in 80-bit arithmetic:
 
 | Check | Criterion | Measured |
 |---|---|---|
-| Error of an accepted pressure | `<= 1e-6` | met by all 6320: 1.6e-7. Before: up to 3.8e-2 |
-| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 16 of 6336, all at 5000 widths and 1e-7; those that used to be solved were more than 1e-6 wrong |
+| Error of an accepted pressure | `<= 1e-6` | met by all 6322: 1.7e-7. Before: up to 3.6e-2 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 14 of 6336, all at 5000 widths and 1e-7; those that used to be solved were more than 1e-6 wrong |
 | Solutions without a correction | same bits | met |
 | Time without a correction, 11,849 and about 44,000 nodes | at most 10 % more | met: at most 6.3 % and 4.9 %, P1 and P2 |
-| Metres and millimetres | same decision | **registered, not met**: 4 of 3168 pairs differ |
+| Metres and millimetres | same decision | **registered, not met**: 2 of 3168 pairs differ (4 when first measured) |
 
 These ducts all lie along an axis. A review found that in P1 ducts askew to the axes the first version, which used the matrix without its
 diagonal everywhere, was up to 5.7e-5 wrong while it said 1e-6: flat elements that lie askew cancel within the assembled entries.
 The table is that of the present version, with the elements' gradients. New criteria were registered before it was judged on new
 random ducts, turned and moved at will: 10 to 5000 widths long, 20 to 60 cells, some widening, driven by a pressure or a velocity, 1e-8 to
-1e-2 from one of the first three resonances, 5995 solves on the three kernels:
+1e-2 from one of the first three resonances, 5994 solves on the three kernels:
 
 | Check | Criterion | Measured |
 |---|---|---|
-| Error of an accepted pressure | `<= 1e-6` | met by all 5918: 1.4e-7. Before any correction: up to 1.9e-2 |
-| Error over what the solve says rounding can still do | `<= 10` | met: 0.98 |
-| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 77, all within 7.2e-8 of the resonance |
+| Error of an accepted pressure | `<= 1e-6` | met by all 5918: 1.5e-7. Before any correction: up to 1.9e-2 |
+| Error over what the solve says rounding can still do | `<= 10` | met: 0.70 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 76, all within 7.2e-8 of the resonance |
 
-Both tables were measured with SciPy's default ordering, which these meshes keep. With every matrix factored in the nested-dissection
-order, half of the askew ducts gave the same verdicts (987 accepted, 1.3e-7 at most; 13 refused).
+Both tables were measured again on 2026-12-24 with the choice of order above. The ducts along an axis keep SciPy's default ordering; about 70 % of the
+askew ones are factored in the nested-dissection order, or with partial pivoting where that is within 1e-12 of singular. With that order asked
+of every matrix, half of the askew ducts gave 987 accepted, 1.2e-7 at most, and 12 refused, all within 5.9e-8 of the resonance. On 88 more solves
+within 1e-8 of it both orders refused the same 44, and the others were right to 2.0e-7.
 
 `solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 
