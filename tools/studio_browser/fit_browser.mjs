@@ -19,6 +19,10 @@
 //  M9g  at 1440 × 900 and 390 × 844: two rows of the slab left out (Fit disabled, with its words, until each has a
 //       reason), the fit run, the line of the points left out shown as the record gives it, two hollow markers; no
 //       console error, no CSP violation, no horizontal scroll at 390 (FIT_BROWSER_ONLY=left runs only these).
+//  C11  at 1440 × 900 and 390 × 844: the slab with 19 probes whose data carry a smooth wiggle: the fit flags
+//       W-FIT-CORRELATED; the page shows the sentence and the sentence that only positive correlation is tested, as
+//       correlationLines gives them from the record, the mark beside every interval in English and in Korean, no
+//       console error, no CSP violation, no horizontal scroll at 390 (FIT_BROWSER_ONLY=correlated runs only these).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -249,8 +253,57 @@ async function leftOutCheck(browser, viewport, tag) {
   await page.close();
 }
 
+// the slab's temperatures at x = 1..19 mm plus 0.3 K sin(2 pi x / 20 mm), rounded to 1 mK
+const WIGGLE = [319.829, 339.164, 357.978, 376.265, 394.055, 411.265, 427.978, 444.161, 459.822, 475.005, 489.637,
+  503.809, 517.492, 530.694, 543.455, 555.694, 567.492, 578.812, 589.649];
+async function correlatedCheck(browser, viewport, tag) {
+  const {page, seen} = await openPage(browser, viewport);
+  await page.evaluate(async values => {
+    const x = window.fitPage.state.examples.find(e => e.id === 'slab'), doc = JSON.parse(JSON.stringify(x.document));
+    doc.results.derived[0].points = values.map((_, i) => [`${i + 1} mm`, '1 mm']);
+    const csv = 'name,value,unit,sigma\n' + values.map((v, i) => `T${i},${v},K,0.05`).join('\n') + '\n';
+    await window.fitPage.open(doc, {title: 'slab-wiggle', spec: x.spec, csvText: csv});
+  }, WIGGLE);
+  await waitReady(page);
+  const rec = await runFit(page);
+  const read = () => page.evaluate(() => {
+    const M = window.fitPage.model, r = window.fitPage.state.records.at(-1);
+    return {lines: [...document.querySelectorAll('[data-fit-correlated]')].map(p => p.textContent), want: M.correlationLines(r),
+      marks: [...document.querySelectorAll('[data-fit-correlated-mark]')].map(s => s.textContent),
+      intervals: document.querySelectorAll('[data-fit-interval]').length,
+      scroll: document.documentElement.scrollWidth - window.innerWidth, csp: window.__csp.slice(),
+      styled: document.querySelectorAll('[style]').length};
+  });
+  const dom = await read();
+  await page.screenshot({path: join(out, `correlated-${tag}.png`), fullPage: true});
+  const flagged = (rec.fit.warnings ?? []).some(w => w.code === 'W-FIT-CORRELATED');
+  check(`C11 ${tag}: the fit flags W-FIT-CORRELATED and the page shows its sentences as the record gives them`,
+    rec.fit.status === 'converged' && flagged && dom.lines.length === 2 && JSON.stringify(dom.lines) === JSON.stringify(dom.want) &&
+    /^the residuals are correlated in row order \(Durbin–Watson d = /.test(dom.lines[0]) &&
+    /the model misses a smooth trend/.test(dom.lines[0]) && /^only positive correlation is tested/.test(dom.lines[1]), dom);
+  check(`C11 ${tag}: the mark beside every interval`, dom.intervals === 2 && dom.marks.length === 2 &&
+    dom.marks.every(m => m === 'too narrow if the residuals are correlated (W-FIT-CORRELATED)'), dom);
+  check(`C11 ${tag}: no console error, no CSP violation, no inline style`, seen.console.length === 0 &&
+    seen.pageErrors.length === 0 && dom.csp.length === 0 && dom.styled === 0, {seen, csp: dom.csp});
+  if (viewport.width === 390) check('C11 390: no horizontal scroll', dom.scroll <= 0, {overflow: dom.scroll});
+  if (viewport.width === 1440) {
+    await page.selectOption('#language', 'ko');
+    await page.waitForFunction(() => document.documentElement.lang === 'ko' || /잔차/.test(document.body.textContent), null, {timeout: 20000});
+    const ko = await read();
+    check('C11 1440: in Korean, the sentences and the mark', ko.lines.length === 2 && JSON.stringify(ko.lines) === JSON.stringify(ko.want) &&
+      /^잔차가 행 순서로 상관되어 있습니다/.test(ko.lines[0]) && ko.marks.length === 2 &&
+      ko.marks.every(m => m === '잔차가 상관되어 있으면 너무 좁음 (W-FIT-CORRELATED)'), ko);
+  }
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
+  if (process.env.FIT_BROWSER_ONLY === 'correlated') {   // only the checks of correlated residuals
+    await correlatedCheck(browser, {width: 1440, height: 900}, '1440');
+    await correlatedCheck(browser, {width: 390, height: 844}, '390');
+    throw null;
+  }
   if (process.env.FIT_BROWSER_ONLY === 'left') {   // only the checks of the points left out
     await leftOutCheck(browser, {width: 1440, height: 900}, '1440');
     await leftOutCheck(browser, {width: 390, height: 844}, '390');
@@ -276,6 +329,8 @@ try {
   await earlyCancelAndRefusalCheck(browser);
   await leftOutCheck(browser, {width: 1440, height: 900}, '1440');
   await leftOutCheck(browser, {width: 390, height: 844}, '390');
+  await correlatedCheck(browser, {width: 1440, height: 900}, '1440');
+  await correlatedCheck(browser, {width: 390, height: 844}, '390');
 } catch (e) {
   if (e !== null) check('the browser run completed', false, {error: String(e && e.stack || e)});
 } finally {

@@ -56,7 +56,11 @@ export const STRINGS=Object.freeze({
   leave_out:'Leave out',reason:'Reason',reason_needed:'Give a reason for each point left out.',
   left_out_some:'Points left out (not in the fit): {k} of {m} — {items}',left_out_none:'Points left out: none of {m}',
   left_out_item:'{name} (line {line}): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'left out: {reason}',
-  strict:'Strict: stop at a run warning the document does not acknowledge',run_warnings:'Warnings of the runs',
+  strict:'Strict: stop at a run warning the document does not acknowledge, or at the fit\'s own warning the spec does not accept',run_warnings:'Warnings of the runs',
+  correlated:'the residuals{of} are correlated in row order (Durbin–Watson d = {d}, lag-1 correlation about {phi}, p = {p}): either the noise is correlated or the model misses a smooth trend in the data; the intervals assume independent residuals and a right model, and are too narrow then',
+  correlated_of:' of curve {name}',correlated_acknowledged:' (accepted: {reason})',
+  correlated_tail:'only positive correlation is tested; negative correlation would make the intervals too wide, not too narrow',
+  correlated_mark:'too narrow if the residuals are correlated (W-FIT-CORRELATED)',
   run_warning_line:'{code} at {path} ({said}), in {runs} of {total} run(s){last}: {message}',unacknowledged:'unacknowledged',
   acknowledged:'acknowledged: {reason}',last_included:', the last run included',last_not:', not in the last run',
   beside_warning:'unacknowledged in the last run: {codes}'}),
@@ -98,7 +102,11 @@ export const STRINGS=Object.freeze({
   leave_out:'제외',reason:'이유',reason_needed:'제외한 점마다 이유를 적으세요.',
   left_out_some:'제외한 점 (맞춤에 쓰지 않음): {m}개 중 {k}개 — {items}',left_out_none:'제외한 점: {m}개 중 없음',
   left_out_item:'{name} ({line}행): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'제외: {reason}',
-  strict:'엄격: 문서가 인정하지 않은 실행 경고에서 멈춤',run_warnings:'실행의 경고',
+  strict:'엄격: 문서가 인정하지 않은 실행 경고, 또는 명세가 받아들이지 않은 맞춤 자체의 경고에서 멈춤',run_warnings:'실행의 경고',
+  correlated:'{of}잔차가 행 순서로 상관되어 있습니다(Durbin–Watson d = {d}, 지연 1 상관 약 {phi}, p = {p}): 잡음이 상관되어 있거나 모델이 데이터의 매끄러운 추세를 놓칩니다. 구간은 잔차가 독립이고 모델이 옳다고 가정하므로 그때는 너무 좁습니다',
+  correlated_of:'곡선 {name}의 ',correlated_acknowledged:' (받아들임: {reason})',
+  correlated_tail:'양의 상관만 검사합니다. 음의 상관은 구간을 너무 좁게가 아니라 너무 넓게 만듭니다',
+  correlated_mark:'잔차가 상관되어 있으면 너무 좁음 (W-FIT-CORRELATED)',
   run_warning_line:'{code}, 위치 {path} ({said}), 실행 {total}회 중 {runs}회{last}: {message}',unacknowledged:'인정되지 않음',
   acknowledged:'인정됨: {reason}',last_included:', 마지막 실행 포함',last_not:', 마지막 실행에는 없음',
   beside_warning:'마지막 실행에서 인정되지 않은 경고: {codes}'}),
@@ -179,7 +187,15 @@ export function conditionalOf(entry){
 export const shownFlags=entry=>(entry?.flags??[]).filter(f=>!BESIDE_INTERVAL.test(f)).map(f=>({flag:f,text:flagWords(f)}));
 /** The fit's sentence that an interval is not at its stated level (``interval_warning`` of the entry, written by
  * simcase.fit when an estimate is at a bound), verbatim, or null; the page decides nothing about it. */
-export const intervalWarningOf=entry=>typeof entry?.interval_warning==='string'&&entry.interval_warning?entry.interval_warning:null;
+export const intervalWarningOf=entry=>{
+ if(typeof entry?.interval_warning!=='string'||!entry.interval_warning)return null;
+ const parts=entry.interval_warning.split('; ').filter(part=>part!==CORRELATED_MARK);
+ return parts.length?parts.join('; '):null;
+};
+/** The fit's mark that an interval is too narrow if the residuals are correlated (W-FIT-CORRELATED), in the page's
+ * language, or null; the page shows it only where the fit's ``interval_warning`` carries it. */
+export const CORRELATED_MARK='too narrow if the residuals are correlated (W-FIT-CORRELATED)';
+export const correlatedMarkOf=entry=>typeof entry?.interval_warning==='string'&&entry.interval_warning.split('; ').includes(CORRELATED_MARK)?words('correlated_mark'):null;
 /** The fit's flags that reach a bound, shown beside the interval (amendment 1d), verbatim from the entry. */
 export const reachFlags=entry=>(entry?.flags??[]).filter(f=>/^interval reaches the (lower|upper) bound$/.test(f)).map(f=>({flag:f,text:flagWords(f)}));
 
@@ -308,7 +324,7 @@ export function parameterRows(r,{units={},fullPrecision=false}={}){
   return {name:p.name,unit,units:[p.unit,...(si[p.name]&&si[p.name]!==p.unit?[si[p.name]]:[])],
    value:formatValue(v,se,opt),standardError:se===null||se===undefined?null:formatValue(se,se,opt),
    interval:Array.isArray(iv)?iv.map(e=>formatValue(e,se,opt)):null,intervalLabel:words('interval',{level}),
-   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),runWarning,
+   conditional:conditionalOf(p),reach:reachFlags(p),warning:intervalWarningOf(p),correlated:correlatedMarkOf(p),runWarning,
    boundNotes:Array.isArray(iv)?atBound.filter(n=>n!==p.name).map(n=>words('bound_note',{name:n})):[],flags:shownFlags(p)};
  });
 }
@@ -350,6 +366,23 @@ export function leftOutLine(r){
  const items=left.map(e=>e.line!==null&&e.line!==undefined?words('left_out_item',{name:e.name,line:e.line,reason:e.reason})
   :words('left_out_item_no_line',{name:e.name,reason:e.reason}));
  return words('left_out_some',{k:left.length,m,items:items.join('; ')});
+}
+/** Each curve's test of correlation in row order (``goodness_of_fit.correlation``, the curve's own with several
+ * curves): a sentence per flagged curve with the record's numbers, and, when any curve was tested, the sentence that
+ * only positive correlation is tested. */
+export function correlationLines(r){
+ const f=r.fit,several=(f.curves??[]).length>1;
+ const entries=several?f.curves.map(c=>({name:c.name,c:c.goodness_of_fit?.correlation})):[{name:null,c:f.goodness_of_fit?.correlation}];
+ const accepted=new Map((f.warnings??[]).filter(w=>w.code==='W-FIT-CORRELATED').map(w=>[w.path,w.acknowledged]));
+ const out=[];
+ entries.forEach((e,i)=>{
+  if(!isObject(e.c)||!e.c.flagged)return;
+  const reason=accepted.get(several?`curves[${i}].data`:'data');
+  out.push(words('correlated',{of:several?words('correlated_of',{name:e.name}):'',d:formatNumber(e.c.d).text,
+   phi:formatNumber(e.c.phi).text,p:formatNumber(e.c.probability).text})+(reason?words('correlated_acknowledged',{reason}):''));
+ });
+ if(entries.some(e=>isObject(e.c)&&e.c.tested))out.push(words('correlated_tail'));
+ return out;
 }
 /** The misfit sentence when the record's report() text holds it, else null. */
 export const misfitOf=r=>typeof r.report==='string'&&r.report.split('\n').some(l=>l.trim()===MISFIT)?words('misfit'):null;

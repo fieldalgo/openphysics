@@ -152,3 +152,49 @@ test('F23 reader: an unacknowledged warning of the last run is named beside ever
  assert.equal(M.specOf({parameters:[],strict:true}).strict,true);
  assert.equal('strict' in M.specOf({parameters:[]}),false);
 });
+
+test('C11 reader: a curve flagged W-FIT-CORRELATED gives its sentence and the mark beside every interval, in English and Korean',()=>{
+ const MARK='too narrow if the residuals are correlated (W-FIT-CORRELATED)';
+ const r=record();
+ r.fit.goodness_of_fit={dof:18,chi_square:20,reduced_chi_square:1.1,probability:0.3,
+  correlation:{order:'rows',d:0.557,phi:0.7215,probability:1.7e-16,method:'exact',tested:true,reason:null,flagged:true}};
+ for(const p of r.fit.parameters)p.interval_warning=MARK;
+ r.fit.warnings=[{code:'W-FIT-CORRELATED',path:'data',message:'…',acknowledged:null}];
+ const lines=M.correlationLines(r);
+ assert.equal(lines.length,2);
+ assert.match(lines[0],/^the residuals are correlated in row order \(Durbin–Watson d = 0\.557/);
+ assert.match(lines[0],/either the noise is correlated or the model misses a smooth trend/);
+ assert.equal(lines[1],'only positive correlation is tested; negative correlation would make the intervals too wide, not too narrow');
+ const rows=M.parameterRows(r);
+ assert.ok(rows.every(row=>row.correlated===MARK&&row.warning===null));
+ r.fit.parameters[0].interval_warning='with an estimate at a bound the interval is not a 95 % one; '+MARK;
+ assert.equal(M.parameterRows(r)[0].warning,'with an estimate at a bound the interval is not a 95 % one');
+ r.fit.warnings[0].acknowledged='a slow drift';
+ assert.match(M.correlationLines(r)[0],/\(accepted: a slow drift\)$/);
+ try{
+  M.setLanguage('ko');
+  const ko=M.correlationLines(r);
+  assert.match(ko[0],/^잔차가 행 순서로 상관되어 있습니다/);
+  assert.match(ko[0],/매끄러운 추세/);
+  assert.match(ko[1],/음의 상관/);
+  assert.equal(M.parameterRows(r)[1].correlated,'잔차가 상관되어 있으면 너무 좁음 (W-FIT-CORRELATED)');
+ }finally{M.setLanguage('en');}
+ r.fit.goodness_of_fit.correlation={...r.fit.goodness_of_fit.correlation,flagged:false};
+ for(const p of r.fit.parameters)p.interval_warning=null;
+ assert.deepEqual(M.correlationLines(r),['only positive correlation is tested; negative correlation would make the intervals too wide, not too narrow']);
+ assert.ok(M.parameterRows(r).every(row=>row.correlated===null));
+ delete r.fit.goodness_of_fit.correlation;                 // a record saved before: nothing is said
+ assert.deepEqual(M.correlationLines(r),[]);
+});
+
+test('C11 reader: with several curves the flagged curve is named',()=>{
+ const r=record();
+ const c=(name,flagged)=>({name,goodness_of_fit:{correlation:{order:'rows',d:flagged?0.6:1.9,phi:flagged?0.7:0.05,
+  probability:flagged?1e-6:0.4,method:'exact',tested:true,reason:null,flagged}}});
+ r.fit.curves=[c('A',false),c('B',true)];
+ r.fit.warnings=[{code:'W-FIT-CORRELATED',path:'curves[1].data',message:'…',acknowledged:'B drifts'}];
+ const lines=M.correlationLines(r);
+ assert.equal(lines.length,2);
+ assert.match(lines[0],/^the residuals of curve B are correlated in row order/);
+ assert.match(lines[0],/\(accepted: B drifts\)$/);
+});
