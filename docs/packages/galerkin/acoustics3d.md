@@ -65,6 +65,7 @@ A lossless system that is exactly singular, for example when the frequency is a
 resonance, is refused with "singular acoustic system". The test is a LU pivot at
 rounding level. The pivots, whose reading copies the whole factor, are read only when a condition estimate from
 three solves is at most 1e-9; the refusal is always decided by the pivots.
+[Beside a resonance](#beside-a-resonance) the direct solution is corrected, or refused in the same words.
 
 `solver="gmres"` replaces the sparse LU by right-preconditioned restarted GMRES (restart 300, at most 3,000
 iterations, zero start) on the free block. The preconditioner is one PyAMG smoothed-aggregation V-cycle for complex
@@ -241,6 +242,32 @@ The thresholds are ratios of norms, so they do not follow the last bits of a CPU
 backward-stable LU leaves a backward error near n ε, and ARPACK at machine-precision tolerance an
 eigen-residual of the same order. The file also runs in CI with OpenBLAS forced to the Haswell and
 Sandybridge kernels (met there by hand too: at most 1.2e-16 and 4.3e-15).
+
+## Beside a resonance
+
+The rounding of the assembled stiffness moves the resonances of a long duct, and the pressure beside a resonance changes by that
+shift over the distance to it. Without a sign of it, a duct 1000 times as long as wide was up to 5.1e-5 wrong at 1e-5 from its first or
+third resonance, and one 5000 times as long 9.6e-4.
+
+The direct solve therefore judges its solution by the stiffness applied to pressure differences, `(K p)_i = Σ_j K_ij (p_j − p_i)`,
+which leaves out the rounded diagonal. When the correction this still asks for is at most 1e-8 of the largest pressure, the
+solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
+frequency is refused when rounding can still move the pressure by more than 1e-6 of itself.
+
+Criteria registered on 2026-12-24 before the implementation, for closed ducts of 5 to 5000 widths, P1 and P2, driven by a
+pressure or a velocity, rigid or with an impedance of 1e9 Pa s/m at the end, in metres and millimetres, ±1e-3 to ±1e-7 from the
+first and third resonance of the mesh, on OpenBLAS's SkylakeX, Haswell and Prescott kernels, against the same mesh with pressure
+gradients in 80-bit arithmetic:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | met by all 5963: 3.7e-7. Before: up to 3.6e-2 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 373 of 6336, all P2 and from 300 widths on; 352 of the 360 that used to be solved were more than 1e-6 wrong |
+| Solutions without a correction | same bits | met |
+| Time without a correction, 11,849 and 44,375 nodes | at most 10 % more | met: 2.0 % and 0.8 % |
+| Metres and millimetres | same decision | **registered, not met**: 35 of 3168 pairs differ |
+
+`solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 
 ## Iterative solver (GMRES)
 

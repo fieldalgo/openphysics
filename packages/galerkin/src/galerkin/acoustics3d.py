@@ -50,6 +50,7 @@ from scipy.sparse.linalg import eigsh, splu
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
 from ._pivot_check import pivots_accepted as _pivots_accepted
+from ._resonant_correction import UNRESOLVED, corrected
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
@@ -449,6 +450,52 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
+class _Differences:
+    """The products of a stiffness matrix whose rows sum to zero, from pressure differences: (K p)_i = sum_j K_ij (p_j - p_i).
+
+    The assembled diagonal carries the rounding of the row sums; in a long duct it moves the resonances."""
+
+    def __init__(self, stiffness):
+        matrix = stiffness.tocoo()
+        beside = matrix.row != matrix.col
+        self.rows, self.columns, self.values = matrix.row[beside], matrix.col[beside], matrix.data[beside]
+
+    def __call__(self, pressure):
+        part = self.values * (pressure[self.columns] - pressure[self.rows])
+        n = len(pressure)
+        return np.bincount(self.rows, part.real, n) + 1j * np.bincount(self.rows, part.imag, n)
+
+    def cancellation(self, pressure):
+        """How many times the sum of the sizes of the terms of p^H K p exceeds the sum."""
+        terms = self.values * np.abs(pressure[self.columns] - pressure[self.rows]) ** 2
+        total = np.abs(terms.sum())
+        return np.abs(terms).sum() / total if total > 0 else 1.0
+
+
+def _corrected_pressure(solved, lu, held, free, stiffness, rest, load):
+    """``corrected`` for the free pressures of (stiffness - rest) p = load with the pressures ``held`` elsewhere."""
+    elastic = _Differences(stiffness)
+    zero = np.zeros(len(held), dtype=complex)
+
+    def field(values, start):
+        out = start.copy()
+        out[free] = values
+        return out
+
+    def forces(p):
+        return (elastic(p) - rest @ p)[free]
+
+    def sizes(step, values):
+        size = np.max(np.abs(step), initial=0.0)
+        return size / np.max(np.abs(field(values, held))) if size else 0.0
+
+    def moved(values):
+        p = field(values, held)
+        return np.finfo(float).eps * elastic.cancellation(p) * sizes(lu.solve(elastic(p)[free]), values)
+
+    return corrected(solved, lu.solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
+
+
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None):
@@ -560,6 +607,10 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     sol = lu.solve(rhs[free])
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
+    sol, left = _corrected_pressure(sol, lu, p, free, k_mat, omega ** 2 * m_mat + 1j * omega * b_imp, 1j * omega * load)
+    if not left <= UNRESOLVED:
+        raise ValueError(f"singular acoustic system to double precision: the frequency {f:g} Hz is too close to a resonance of the "
+                         f"cavity; rounding can still move the pressure by {left:.1e} of itself, more than {UNRESOLVED:g}")
     p[free] = sol
     p.flags.writeable = False
     return AcousticPressure3DResult(acoustic_pressure=p)
