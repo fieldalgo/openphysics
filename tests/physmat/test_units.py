@@ -996,9 +996,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MOVING-BODIES of em.moving_conductor3d (one motion region of several bodies): 172 and 86 until then.
     # W-MOVING-RESOLUTION of em.moving_conductor3d (motion not resolved on the mesh): 173 and 87 until then.
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
-    assert len(codes) == 182
+    # W-MESH-SLIVERS (slivers next to cylinder sides with aligned rings): 182 and 95 until then.
+    assert len(codes) == 183
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 95
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 96
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

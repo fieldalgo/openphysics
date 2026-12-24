@@ -128,7 +128,10 @@ def all_slots():
            {"pattern": f"{p}.flux_walls[]", "kind": "string"},
            {"pattern": f"{p}.accept_peclet", "kind": "bool", "default": False,
             "default_reason": "an element magnetic Peclet number above 1 is refused"},
-           {"pattern": f"{p}.accept", "kind": "accept"}]
+           {"pattern": f"{p}.accept", "kind": "accept"},
+           {"pattern": "mesh.cylinder_rings", "kind": "enum", "values": ["staggered", "aligned"],
+            "default": "staggered", "default_reason": "meshloom's rings rotated by half a step (strictly Delaunay); "
+                                                      "aligned only when the document writes it"}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
@@ -613,6 +616,41 @@ def _refusal_path(path, message, entries):
     return path
 
 
+def _rings_hint(doc, message, entries):
+    """The next step when a translation along z is refused for a face on a cylinder side sampled with
+    staggered rings (meshloom's default): ``mesh.cylinder_rings: "aligned"``. Never chosen for the document."""
+    if "the body's shape changes under the motion" not in message or not message.startswith("motion["):
+        return ""
+    k = message[len("motion["):message.index("]")]
+    if not k.isdigit() or int(k) >= len(entries) or entries[int(k)][2] != "translation":
+        return ""
+    if (doc.data.get("mesh") or {}).get("cylinder_rings") == "aligned":
+        return ""
+    v = np.asarray(entries[int(k)][3]["velocity"], dtype=float)
+    if not np.hypot(v[0], v[1]) <= 1e-9 * np.linalg.norm(v):
+        return ""
+    found = re.search(r"the face at \[([^\]]+)\]", message)
+    if found is None:
+        return ""
+    try:
+        x, y, z = (float(t) for t in found.group(1).split())
+    except ValueError:
+        return ""
+    for f in doc.component.features:
+        if f.type != "cylinder":
+            continue
+        d = f.data
+        r = d["r"] * 1e-12
+        on_side = abs(math.hypot(x - d["cx"] * 1e-12, y - d["cy"] * 1e-12) - r) <= 0.05 * r
+        if on_side and d["zmin"] * 1e-12 - 0.05 * r <= z <= d["zmax"] * 1e-12 + 0.05 * r:
+            stop = "" if message.rstrip().endswith((".", ":")) else "."
+            return (f"{stop} The face lies on the side of cylinder {f.name!r}, sampled with rings rotated by half a "
+                    'step (mesh.cylinder_rings "staggered", the default), so no side triangle is parallel to the '
+                    'axis. Write mesh.cylinder_rings: "aligned" to sample every side triangle parallel to the axis '
+                    "(tetrahedra near the side are then less well shaped).")
+    return ""
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from physmat.units import Diagnostic
     name, _p = next(iter(doc.si["physics"].items()))
@@ -631,7 +669,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             solved = solve_engine(inputs)
         except ValueError as exc:
             where = _refusal_path(path, str(exc), inputs.entries)
-            raise DocumentError(f"{where}: the {TYPE} solve refused the document: {exc}", path=where,
+            raise DocumentError(f"{where}: the {TYPE} solve refused the document: {exc}"
+                                f"{_rings_hint(doc, str(exc), inputs.entries)}", path=where,
                                 code="E-CONTRACT") from exc
     notes = []
     for w in caught:
@@ -700,6 +739,14 @@ class MovingConductor3DRunResult:
         self.warnings = list(warnings)
         self.log = []
         self._cache = {}
+
+    def _rings_report(self) -> dict:
+        """With mesh.cylinder_rings "aligned" only: the key and meshloom's count of slivers left (smallest
+        dihedral angle below 15 degrees), so a default summary is unchanged."""
+        if (self.doc.data.get("mesh") or {}).get("cylinder_rings") != "aligned":
+            return {}
+        raw = getattr(self.built, "raw", None) or {}
+        return {"cylinder_rings": "aligned", "slivers": int((raw.get("stats") or {}).get("slivers_left", 0))}
 
     @property
     def motion_names(self) -> list:
@@ -861,7 +908,8 @@ class MovingConductor3DRunResult:
                            for i, r in enumerate(self.mesh.region_names)},
                "materials": results_common.material_summary(doc.si["materials"]),
                "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
-                        "edges": int(self.solved.space.num_edges), "boundary_tags": sorted(self.mesh.tagged_faces)},
+                        "edges": int(self.solved.space.num_edges), "boundary_tags": sorted(self.mesh.tagged_faces),
+                        **self._rings_report()},
                "study": {"type": "single"},
                "flux_walls": list(p.get("flux_walls") or []),
                "other_boundaries": "natural (n x H = 0)",
