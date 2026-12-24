@@ -885,6 +885,34 @@ def _per_part(parts, value, name, positive=True):
     return out
 
 
+def _refuse_through_flow(system, prescribed_velocity):
+    """ValueError for a prescribed velocity with a normal component on any fluid edge (an inlet or an outlet), naming
+    its tag: the weak continuity -int rho u . grad q has no boundary term, which is exact only when u . n = 0 on the
+    whole boundary, so a prescribed through-flow would be forced to zero mass flux inside. A tangential wall velocity
+    (a moving lid) is allowed."""
+    for k, part in enumerate(system.parts):
+        fl = part.flow
+        u = np.zeros(2 * fl.n2)
+        if len(fl.fixed):
+            values = np.array([fl.held[d] for d in fl.fixed.tolist()], dtype=float)
+            u[fl.fixed], u[fl.fixed + fl.n2] = values[:, 0], values[:, 1]
+        swept = fl.swept(u)
+        if not swept > 0:
+            continue
+        for tag in prescribed_velocity:
+            if tag not in fl.mesh.boundary_edges and tag not in fl.mesh.boundary:
+                continue
+            edges = fl.tag_edges(tag, "prescribed_velocity")
+            if not len(edges):
+                continue
+            crossing = fl.boundary_flux(u, edges, absolute=True)
+            if crossing > 1e-9 * swept:
+                raise ValueError(f"prescribed_velocity {tag!r} of {part.label(k)} crosses the boundary (int |u . n| ds "
+                                 f"= {crossing:.3e} m^2/s per metre of depth): an inlet or outlet is an open boundary, "
+                                 f"and {OPEN}. The weak continuity has no boundary term, so a prescribed through-flow "
+                                 "would be forced to zero mass flux; a wall may move only along itself")
+
+
 def _without_fluid_conductivity(mesh, names, k_input):
     solids = [n for n in mesh.region_names if n not in names]
     if k_input is None:
@@ -910,7 +938,8 @@ def solve_low_mach_buoyant_flow(mesh, *, fluid_regions, dynamic_viscosity, speci
 
     mesh: a galerkin.mesh.Mesh with named regions, in metres; fluid_regions: the fluid region name(s). Each
         edge-connected part of the fluid must be enclosed: prescribed_velocity on its whole boundary (walls (0, 0),
-        tangential lids); the fluid–solid interface is no-slip. An open boundary is refused.
+        tangential lids); the fluid–solid interface is no-slip. An open boundary is refused, and so is a prescribed
+        velocity with a normal component (an inlet or an outlet).
     dynamic_viscosity mu (Pa s): a constant, a galerkin.property_laws.SutherlandLaw or TemperatureLaw (or a
         galerkin.thermal.ThermalConductivityModel), alone or {fluid region: ...}.
     thermal_conductivity k (W/(m K)): the same forms, alone or {region: ...}; or prandtl_number Pr > 0 (scalar or
@@ -1012,6 +1041,7 @@ def _prepared(mesh, fluid_regions, dynamic_viscosity, specific_heat_capacity, sp
         if not part.gauge:
             raise ValueError(f"{part.label(k)} has an edge with no prescribed velocity: {OPEN} (prescribe the "
                              "velocity on the whole boundary of every fluid part)")
+    _refuse_through_flow(system, prescribed_velocity or {})
     gas = _common.fluid_property(system.fluid, specific_gas_constant, "specific_gas_constant", positive=True)
     cp = _common.fluid_property(system.fluid, specific_heat_capacity, "specific_heat_capacity", positive=True)
     if np.any(cp <= gas):
