@@ -215,6 +215,8 @@ Notes:
 
 ## Limits
 
+- An inlet that shares a point with a solid takes heat out of it there, as in
+  [`thermal.buoyant2d`](buoyant_flow.md#limits): start the duct before the solid.
 - Constant in time: the inward heat flux, the convection, the velocities, the traction and the body force; only
   prescribed temperatures and the source may follow a table.
 - Uniform steps, no adaptivity; rest is the only initial velocity; no restart from a saved run.

@@ -75,6 +75,8 @@ export const KOREAN=Object.freeze({
  "W-INFLOW-CLIPPED":"아음속 유입의 속도가 일부 모서리-단계에서 0으로 잘림: 안의 기체가 바깥으로 밀어냄.",
  "W-INFLOW-NO-INLET":"화학종의 유입 값이 없는 경계로 속도가 들어옴.",
  "W-INFLOW-SUBSONIC-EDGES":"초음속 유입 상태가 경계의 일부 모서리로 음속보다 느린 수직 속도로 들어옴: 아음속 입구가 더 적게 받는 곳에서 모든 변수를 고정함.",
+ "W-INLET-CONDUCTION":"유체가 들어오는 경계의 지정 온도가, 함께 붙잡은 고체나 유체를 통해 열의 큰 몫을 전도로 옮김.",
+ "W-INLET-TEMPERATURE":"고체 옆에 있는 입구 요소에서 유체가 지정 온도가 아니라 일부 고체의 온도로 들어옴.",
  "W-INPUT-JUMP":"시간에 따라 바뀌는 입력이 실행 중에 불연속으로 뜀: 그 뒤로 BDF2가 시간 1차가 됨. 메시지가 그 시각을 알림.",
  "W-ITERATIVE-STRETCHED-CELLS":"메시에 반복 유동 풀이를 검증한 범위보다 늘어난 셀이 있음: 수렴하지 못하고 멈출 수 있음.",
  "W-ITERATIVE-VISCOSITY-CONTRAST":"영역의 점도 차이가 커서 반복 유동 풀이의 속도 오차가 직접 풀이 대비 1e-4를 넘게 측정됨.",
