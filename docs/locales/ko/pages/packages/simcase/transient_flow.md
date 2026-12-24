@@ -80,9 +80,14 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
 요약에는 모든 시각에서 각 경계 이름과 각 응력 없는 경계의 바깥 방향 체적 유량이 들어 있습니다(2D는
 `volumetric_flow_rate_per_depth`이며 구성 요소에 `depth`가 있으면 전체 값도, 3D는 `volumetric_flow_rate`). 각
 `prescribed_velocity` 이름에 대해서는 단계마다 유체가 가하는 힘이 들어 있습니다(2D `wall_force_per_depth` N/m,
-3D `wall_force` N; 행 k는 `time[k + 1]`). 그 밖에 `mass_balance_residual`, galerkin의 `newton_residuals`(단계마다의
+3D `wall_force` N; 행 k는 `time[k + 1]`). 그 밖에 `prescribed_flow`, `mass_balance_residual`, galerkin의 `newton_residuals`(단계마다의
 최종 잔차), `iteration_count`가 들어 있습니다.
 
+- **지정 유량:** `prescribed_flow`는 지정한 속도에 어느 시각이든 알짜 유량이 있는 이름마다, 단계별로 밖으로 나가는 유량의
+  `requested`와 `actual`을 줍니다(행 k는 `time[k + 1]`). 벽보다 나중에 적은 입구는 벽과 함께 갖는 점에서 벽의 속도 0을
+  가지므로 지정한 것보다 적게 흐릅니다. 덕트를 요소 두 개가 가로지르면 21 % 적습니다. 그 이름이 지정한 가장 큰 유량의
+  1 %를 넘게 다르면 차이가 가장 큰 시각과 함께 `W-PRESCRIBED-FLOW`로 경고합니다. 벽이 입구의 속도와 나란하면 입구를 먼저
+  적으세요.
 - **벽 힘:** 이름의 변 또는 면 위 속도 자유도의 일관 반력에 부호를 바꾼 값입니다. 두 이름이 공유하는 자유도
   (모서리 절점, 3D에서는 공유 모서리의 절점과 중점)는 둘 다에 들어갑니다. 그래서 만나는 이름들의 합은 합집합의
   힘과 다릅니다. 합집합의 힘이 필요하면 합집합을 한 이름으로 지정하십시오.

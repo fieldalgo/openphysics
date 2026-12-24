@@ -86,9 +86,15 @@ The summary holds, at every instant, the outward volumetric flow rate of every b
 stress-free boundary (`volumetric_flow_rate_per_depth` in 2D, with the total for a component `depth`;
 `volumetric_flow_rate` in 3D). For every `prescribed_velocity` name it holds the force the fluid exerts at
 every step (`wall_force_per_depth` in 2D, N/m; `wall_force` in 3D, N; row k belongs to `time[k + 1]`). It also
-holds `mass_balance_residual`, the galerkin `newton_residuals` (the final residual of every step) and
+holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals` (the final residual of every step) and
 `iteration_count`.
 
+- **Prescribed flow:** `prescribed_flow` gives, for each name whose prescribed velocity has a net flow at some time, the
+  `requested` and the `actual` outward flow rate at every step (row k belongs to `time[k + 1]`). An inlet written after the
+  walls keeps their zero velocity at the points it shares with them and carries less than it prescribes: 21 % less with two
+  elements across a duct. A difference above 1 % of the largest flow rate the name prescribes adds the warning
+  `W-PRESCRIBED-FLOW` with the time at which it is largest. Where the walls are parallel to the inlet's velocity, write
+  the inlet first.
 - **Wall force:** the wall force is minus the consistent reactions of the velocity dofs on the name's edges or
   faces. A dof that two names share, such as a corner node, or in 3D the nodes and midpoints of a shared edge,
   counts in both. Names that meet therefore do not add up to their union; to get the force on the union,

@@ -36,6 +36,7 @@ step and Newton count. See docs/packages/simcase/transient_flow.md.
 
 from __future__ import annotations
 
+import functools
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -589,6 +590,7 @@ def run(doc, verbose=True):
         common.solver_refusal(exc, path)
     result = TransientFlowRunResult(doc, mesh, quadratic, route, region_materials, kwargs, taken, solved,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split, tag_of)
+    result.flag_prescribed_flow()
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -786,6 +788,45 @@ class TransientFlowRunResult:
                 "pressure": {"quantity": "pressure", "location": "vertices", "shape": [nt - 1, nv],
                              "time_axis": "time[1:]"}}
 
+    @functools.cached_property
+    def prescribed_flow(self) -> dict:
+        """``{boundary name: {"requested", "actual"}}`` of each name whose prescribed velocity has a net flow at some time:
+        (instants - 1,) outward m^2/s (2D) or m^3/s (3D), row k at ``time[k + 1]`` (the first time holds the initial
+        velocity)."""
+        d, steps, rates = self.dimension, self.time[1:], self.flow_rate
+        given = _entry(self.doc)[1]["prescribed_velocity"]
+        names = {(self.tag_of or {}).get(b, b): b for b in given}
+        parts = {tag: parts_of(given[b], d) for tag, b in names.items()}
+        out, seen = {}, {}
+        for k, t in enumerate(steps):
+            values = {tag: tuple(vector_at(p, t).tolist()) for tag, p in parts.items()}
+            key = tuple(values.values())
+            if key not in seen:
+                seen[key] = (flow3d.requested_flow(self.mesh, values) if d == 3 else
+                             {tag: f["requested"] for tag, f in flow2d.boundary_values(self.mesh, values)[2].items()})
+            for tag, requested in seen[key].items():
+                entry = out.setdefault(names[tag], {"requested": np.zeros(len(steps)), "actual": rates[names[tag]][1:]})
+                entry["requested"][k] = requested
+        return {b: out[b] for b in given if b in out}
+
+    def flag_prescribed_flow(self):
+        """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one at some time by more than
+        ``flow2d.FLOW_RATE_LIMIT`` of the largest it prescribes over the times; the solution is not changed."""
+        from physmat.units import Diagnostic
+        path, unit, steps = _entry(self.doc)[2], "m^2/s" if self.dimension == 2 else "m^3/s", self.time[1:]
+        for name, flow in self.prescribed_flow.items():
+            off = flow["actual"] - flow["requested"]
+            k = int(np.argmax(np.abs(off)))
+            share = abs(float(off[k])) / float(np.max(np.abs(flow["requested"])))
+            if share > flow2d.FLOW_RATE_LIMIT:
+                self.doc.diagnostics.append(Diagnostic(
+                    "W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}",
+                    f"the solved flow rate through {name!r} at {float(steps[k]):.6g} s is {float(flow['actual'][k]):.6g} "
+                    f"{unit}, not the {float(flow['requested'][k]):.6g} {unit} of its prescribed velocity: the difference is "
+                    f"{100 * share:.3g} % of the largest flow rate it prescribes. The points it shares with a boundary "
+                    "written before it keep that boundary's velocity. Use a finer mesh near the walls, or, only if the "
+                    f"walls are parallel to its velocity, write {name!r} before them in prescribed_velocity"))
+
     def result_lines(self) -> list:
         d = self.dimension
         t = self.time
@@ -834,7 +875,9 @@ class TransientFlowRunResult:
                "steps": int(len(t) - 1),
                "time": ta(t, "time"),
                "pressure_time_axis": "pressure[k] belongs to time[k + 1]",
-               flow_q: {b: ta(v, flow_q) for b, v in self.flow_rate.items()}}
+               flow_q: {b: ta(v, flow_q) for b, v in self.flow_rate.items()},
+               "prescribed_flow": {b: {q: ta(v, flow_q) for q, v in f.items()} for b, f in self.prescribed_flow.items()},
+               "prescribed_flow_time_axis": "row k belongs to time[k + 1]"}
         if d == 2:
             from .thermal_regions import depth_03
             depth = depth_03(doc)
