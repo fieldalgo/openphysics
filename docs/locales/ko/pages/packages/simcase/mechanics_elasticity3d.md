@@ -74,7 +74,7 @@ result.save("out/")                                           # summary.json, fi
 | `materials.<m>.youngs_modulus` | E > 0, 예: `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | 맨 숫자, −1 < ν < 0.5(양쪽 모두 제외, 밖이면 `E-DOMAIN`) |
 | `materials.<m>.orthotropic`, `physics.<name>.material_axes` | E와 ν 대신: [직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)와 영역별 재료 축 |
-| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}`. `"fixed"`로 잡은 볼트 구멍은 볼트의 힘을 주지 않음: [강체 링크](mechanics_connections3d.md#받침을-잡는-볼트의-힘)를 쓸 것 |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
 | `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
@@ -234,6 +234,7 @@ galerkin의 [대수 다중격자](../galerkin/elasticity3d.md#선택-amg-전처�
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | 가장 큰 절점 \|u\|(m), 그 절점과 위치 |
 | `maximum_von_mises_stress_by_region` | 영역마다 사면체별 von Mises 응력의 최댓값(Pa) |
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#지지별-반력)처럼 나눔 |
+| `reaction_moment_by_support` | `{지지: {"moment": {"unit": "N m", …}, "about": {"unit": "m", …}}}`: 지지 면의 도심 `about`에 대한 지지 견인력의 모멘트. 힘과 함께 어느 점에 대해서도 하중과 평형을 이룸. 볼트의 힘은 [받침을 잡는 볼트](mechanics_connections3d.md#받침을-잡는-볼트의-힘)를 볼 것 |
 | `reaction_sign` | 부호 규약을 문장으로, `mechanics.thermoelastic3d`와 같음 |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | 전체 반력, 가한 힘과 반력의 합, 가장 큰 자유 잔차(N) |
 | `rounding` | `checked`와, 반올림이 변위와 변형률을 아직 얼마나 움직였을 수 있는지의 상대값([가늘고 긴 물체의 반올림](../galerkin/elasticity3d.md#가늘고-긴-물체의-반올림)). `checked`가 false이면 숫자는 null이고 인쇄되는 보고에도 적습니다 |

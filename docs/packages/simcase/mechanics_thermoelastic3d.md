@@ -456,6 +456,7 @@ and these values:
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | the largest nodal \|u\| (m), its node (the first on ties) and its position (m) |
 | `maximum_von_mises_stress_by_region` | the largest per-tetrahedron von Mises stress of each region (Pa) |
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, the force the support exerts on the body; the supports add up to `reaction_force` |
+| `reaction_moment_by_support` | `{support: {"moment": {"unit": "N m", …}, "about": {"unit": "m", …}}}`: the moment of the support's traction about the centroid of its faces, `about`; with the forces it balances the loads about any point |
 | `reaction_sign` | the sign convention, in words: "reaction_force: force the support exerts on the body, positive along each axis; a prescribed (node, component) that two supports hold is split between them by the consistent boundary traction" |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | the total reaction, applied plus reaction force, and the largest free residual (N) |
 | `rounding` | `checked`, and how far rounding can still have moved the displacement and the strain, relative ([rounding in slender bodies](../galerkin/elasticity3d.md#rounding-in-slender-bodies)); the numbers are null when `checked` is false, and the printed report says so |

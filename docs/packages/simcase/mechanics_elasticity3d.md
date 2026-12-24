@@ -80,7 +80,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `materials.<m>.youngs_modulus` | E > 0, such as `"170 GPa"` |
 | `materials.<m>.poisson_ratio` | a bare number, −1 < ν < 0.5 (both exclusive; outside is `E-DOMAIN`) |
 | `materials.<m>.orthotropic`, `physics.<name>.material_axes` | in place of E and ν: [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials) and their axes per region |
-| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`. A bolt hole held `"fixed"` does not give the force of its bolt: use [rigid links](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket) |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
@@ -255,6 +255,7 @@ regions, materials and mesh of `mechanics.thermoelastic3d`, the echoed `supports
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | the largest nodal \|u\| (m), its node and its position |
 | `maximum_von_mises_stress_by_region` | the largest per-tetrahedron von Mises stress of each region (Pa) |
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, split as in [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#reaction-force-per-support) |
+| `reaction_moment_by_support` | `{support: {"moment": {"unit": "N m", …}, "about": {"unit": "m", …}}}`: the moment of the support's traction about the centroid of its faces, `about`; with the forces it balances the loads about any point. For the force of a bolt see [the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket) |
 | `reaction_sign` | the sign convention, in words, as in `mechanics.thermoelastic3d` |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | the total reaction, applied plus reaction force, and the largest free residual (N) |
 | `rounding` | `checked`, and how far rounding can still have moved the displacement and the strain, relative ([rounding in slender bodies](../galerkin/elasticity3d.md#rounding-in-slender-bodies)); the numbers are null when `checked` is false, and the printed report says so |
