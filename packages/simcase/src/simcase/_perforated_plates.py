@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Perforated plates inside the gas of ``acoustics.thermoviscous2d`` and ``acoustics.pressure3d`` documents: the key
 ``perforated_plates``, its checks and its results. The plate is ``galerkin.perforated_plates.PerforatedPlate``. In 2D an entry's name is
-a boundary selection between two regions; in 3D its ``between`` names the two, since a stack of layers has no selections."""
+a boundary selection between two regions; in 3D its ``between`` names the two, since a stack of layers has no selections.
+
+``layers`` lists the plates together with the ``acoustic_screens`` of ``_acoustic_screens``: both lie, are meshed and are cut alike."""
 import copy
 import math
 import warnings
 
 import numpy as np
 
+from . import _acoustic_screens as screens
 from .diagnostics import DocumentError
 from ._porous_absorbers import accepted, note
 
@@ -34,9 +37,22 @@ def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(f"{path}: {message}", path=path, code=code)
 
 
-def _say(doc, code, path, name, message):
+def _say(doc, code, path, name, message, key="perforated_plates"):
     """A warning of the plate ``name``, acknowledged by its own ``accept``."""
-    note(doc, code, f"{path}.perforated_plates.{name}", message, accepted(doc, path, "perforated_plates", name))
+    note(doc, code, f"{path}.{key}.{name}", message, accepted(doc, path, key, name))
+
+
+def layers(p):
+    """[(key, name, entry)] of the plates and the screens."""
+    return [(key, name, entry) for key in ("perforated_plates", "acoustic_screens") for name, entry in (p.get(key) or {}).items()]
+
+
+def _between(allowed):
+    """The slots of ``between`` in an entry: required where ``allowed``, else refused."""
+    if allowed:
+        return lambda e: [{"pattern": f"{e}.between", "kind": "structural", "forms": ["LIST"], "required": True}, {"pattern": f"{e}.between[]", "kind": "string"}]
+    return lambda e: [{"pattern": f"{e}.between", "kind": "refused", "code": "E-CONTRACT", "message":
+                       "in 2D the entry's name is itself a boundary selection between two regions; between belongs to acoustics.pressure3d"}]
 
 
 def slots(p, between=False):
@@ -51,9 +67,7 @@ def slots(p, between=False):
             {"pattern": f"{e}.hole_ends", "kind": "enum", "values": [COMPUTED, GIVEN], "required": True},
             bare("end_resistance_factor"), bare("end_mass_factor"), {"pattern": f"{e}.porous_contact", "kind": "bool"},
             {"pattern": f"{e}.accept", "kind": "accept"},
-            *([{"pattern": f"{e}.between", "kind": "structural", "forms": ["LIST"], "required": True}, {"pattern": f"{e}.between[]", "kind": "string"}]
-              if between else [{"pattern": f"{e}.between", "kind": "refused", "code": "E-CONTRACT", "message":
-                                "in 2D the plate's name is itself a boundary selection between two regions; between belongs to acoustics.pressure3d"}])]
+            *_between(between)(e), *screens.slots(p, _between(between))]
 
 
 # ----------------------------------------------------------------------------- the plate
@@ -96,28 +110,32 @@ def plates(p, gas):
 def validate(doc, h, p, path, gas, frequencies):
     """Every check before meshing. ``h`` is the region hand-off, ``gas`` the document's gas."""
     from .em_axisymmetric import boundary_choices, interior_selections
-    entries = p.get("perforated_plates") or {}
+    entries = layers(p)
     if entries and p["wall_model"] != "boundary_layer":
-        _refuse('the resolved model takes no perforated plate; use "wall_model": "boundary_layer"', f"{path}.perforated_plates")
+        _refuse('the resolved model takes no perforated plate or screen; use "wall_model": "boundary_layer"', f"{path}.{entries[0][0]}")
     allowed, axis = boundary_choices(h)
     inside, rc, owner = interior_selections(h), h.complex() if entries else None, {}
-    for name, entry in entries.items():
-        where = f"{path}.perforated_plates.{name}"
+    for key, name, entry in entries:
+        where = f"{path}.{key}.{name}"
         if name in allowed or name == axis:
-            _refuse(f"{name!r} is a boundary of the gas; a plate lies inside it, on a selection between two regions, such as "
+            _refuse(f"{name!r} is a boundary of the gas; a plate or a screen lies inside it, on a selection between two regions, such as "
                     '{"boundary": {"between": ["cavity", "background"]}}. The end of the gas takes specific_acoustic_impedance', where)
         if name not in inside:
             _refuse(f"{name!r} is not a boundary selection between two regions (such selections here: {sorted(inside) or 'none'})", where,
                     "E-SELECTION-UNKNOWN")
         curves = rc.selections[name][1]
         if set(curves) & set(rc.exterior_curves()):
-            _refuse(f"a part of {name!r} is a boundary of the gas or of a void; a plate has gas or an absorber on both sides", where)
+            _refuse(f"a part of {name!r} is a boundary of the gas or of a void; a plate or a screen has gas or an absorber on both sides", where)
         for i in curves:
-            if owner.setdefault(i, name) != name:
-                _refuse(f"{name!r} and {owner[i]!r} share a part; one plate lies at one place", where)
+            if owner.setdefault(i, (key, name)) != (key, name):
+                _refuse(f"{name!r} and {owner[i][1]!r} of {owner[i][0]} share a part; one plate or screen lies at one place", where)
+        beside = [[rc.cells[k].region for k in (rc.curves[i].left, rc.curves[i].right)] for i in curves]
+        if key == "acoustic_screens":
+            screens.check_entry(entry, where)
+            screens.check_frame(doc, p, path, name, entry, sum(beside, []), frequencies)
+            continue
         _check_entry(entry, where)
-        _check_contact(entry, where, [[rc.cells[k].region for k in (rc.curves[i].left, rc.curves[i].right)] for i in curves],
-                       p, {c.region: c.material for c in rc.cells})
+        _check_contact(entry, where, beside, p, {c.region: c.material for c in rc.cells})
         _check_range(doc, path, name, entry, gas, frequencies)
 
 
@@ -231,8 +249,9 @@ def _check_pores(doc, p, path, material_of, beside):
 
 # ----------------------------------------------------------------------------- 3D
 
-#: the engine's name of a plate on the mesh, apart from the names of its outer faces
-TAG = "plate:"
+#: the engine's name of a plate or a screen on the mesh, apart from the names of its outer faces
+TAGS = {"perforated_plates": "plate:", "acoustic_screens": "screen:"}
+TAG, SCREEN_TAG = TAGS.values()
 
 
 def gas3d(doc, p, regions, entry):
@@ -244,8 +263,8 @@ def gas3d(doc, p, regions, entry):
 def validate3d(doc, regions, p, path, frequencies):
     """Every check before meshing. ``regions`` {region: material} are the meshed ones."""
     records, owner = doc.si["materials"], {}
-    for name, entry in (p.get("perforated_plates") or {}).items():
-        where, pair = f"{path}.perforated_plates.{name}", entry["between"]
+    for key, name, entry in layers(p):
+        where, pair = f"{path}.{key}.{name}", entry["between"]
         at = f"{where}.between"
         if len(pair) != 2 or pair[0] == pair[1]:
             _refuse("names two different regions, such as [\"gas\", \"foam\"]. In a stack of layers a region is a material, so for the same gas on both "
@@ -253,10 +272,14 @@ def validate3d(doc, regions, p, path, frequencies):
         for region in pair:
             if region not in regions:
                 _refuse(f"{region!r} is not a region of the component (its regions: {', '.join(sorted(regions))})", at, "E-SELECTION-UNKNOWN")
-            if region in (p.get("narrow_ducts") or {}):
+            if key == "perforated_plates" and region in (p.get("narrow_ducts") or {}):
                 _refuse(f"region {region!r} is in narrow_ducts; the end of a hole inside a narrow duct is not modelled", at)
-        if owner.setdefault(frozenset(pair), name) != name:
-            _refuse(f"{name!r} and {owner[frozenset(pair)]!r} lie between the same regions; one plate lies at one place", at)
+        if owner.setdefault(frozenset(pair), (key, name)) != (key, name):
+            _refuse(f"{name!r} and {owner[frozenset(pair)][1]!r} of {owner[frozenset(pair)][0]} lie between the same regions; one plate or screen lies at one place", at)
+        if key == "acoustic_screens":
+            screens.check_entry(entry, where)
+            screens.check_frame(doc, p, path, name, entry, pair, frequencies)
+            continue
         sides = [(p.get("porous_regions") or {}).get(region, {}).get("gas", regions[region]) for region in pair]
         for gas in sides:
             value = records[gas].get("dynamic_viscosity")
@@ -264,9 +287,9 @@ def validate3d(doc, regions, p, path, frequencies):
                 _refuse(f"the holes of plate {name!r} need the gas's dynamic_viscosity", f"materials.{gas}.dynamic_viscosity", "E-PROPERTY-MISSING")
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not (value > 0 and math.isfinite(value)):
                 _refuse("one constant value above 0", f"materials.{gas}.dynamic_viscosity", "E-DOMAIN")
-        for key in ("mass_density", "speed_of_sound", "dynamic_viscosity"):
-            if records[sides[0]][key] != records[sides[1]][key]:
-                _refuse(f"{sides[0]!r} and {sides[1]!r} differ in {key}; the holes hold one gas", at)
+        for what in ("mass_density", "speed_of_sound", "dynamic_viscosity"):
+            if records[sides[0]][what] != records[sides[1]][what]:
+                _refuse(f"{sides[0]!r} and {sides[1]!r} differ in {what}; the holes hold one gas", at)
         _check_entry(entry, where)
         _check_contact(entry, where, [pair], p, regions)
         _check_range(doc, path, name, entry, records[sides[0]], frequencies)
@@ -279,26 +302,27 @@ def plates3d(doc, p, regions):
 
 
 def tagged3d(mesh, p, path):
-    """A shallow copy of ``mesh`` with the faces between the two regions of every plate among its ``interior_faces``."""
+    """A shallow copy of ``mesh`` with the faces between the two regions of every plate and screen among its ``interior_faces``."""
     faces = dict(mesh.interior_faces)
-    for name, entry in (p.get("perforated_plates") or {}).items():
+    for key, name, entry in layers(p):
         one, two = entry["between"]
         held = [np.asarray(f).reshape(-1, 3) for pair, f in mesh.interfaces.items() if set(pair) == {one, two}]
         if not sum(map(len, held)):
-            _refuse(f"the regions {one!r} and {two!r} share no face", f"{path}.perforated_plates.{name}.between", "E-SELECTION-UNKNOWN")
-        faces[TAG + name] = np.concatenate(held)
+            _refuse(f"the regions {one!r} and {two!r} share no face", f"{path}.{key}.{name}.between", "E-SELECTION-UNKNOWN")
+        faces[TAGS[key] + name] = np.concatenate(held)
     out = copy.copy(mesh)
     out.interior_faces = faces
     return out
 
 
 def opened3d(mesh, p, path):
-    """``mesh`` cut along its plates: the namespace of ``galerkin.kernels.cut_along_interfaces_3d``."""
+    """``mesh`` cut along its plates and screens: the namespace of ``galerkin.kernels.cut_along_interfaces_3d``."""
     from galerkin.kernels import cut_along_interfaces_3d
+    at = f"{path}.{layers(p)[0][0]}"
     try:
-        return cut_along_interfaces_3d(mesh, None, [TAG + name for name in p["perforated_plates"]], f"{path}.perforated_plates")
+        return cut_along_interfaces_3d(mesh, None, [TAGS[key] + name for key, name, _entry in layers(p)], at)
     except ValueError as exc:
-        raise DocumentError(str(exc), path=f"{path}.perforated_plates", code="E-CONTRACT") from exc
+        raise DocumentError(str(exc), path=at, code="E-CONTRACT") from exc
 
 
 def _edges(faces):
@@ -313,20 +337,23 @@ def check_shape3d(doc, mesh, p, path):
     n = int(mesh.num_nodes)
     key = lambda edges: edges[:, 0].astype(np.int64) * n + edges[:, 1]
     outside = np.unique(key(_edges(mesh.outward_boundary_faces())))
-    everywhere = [key(_edges(mesh.interior_faces[TAG + name])) for name in p["perforated_plates"]]
-    for (name, entry), edges in zip(p["perforated_plates"].items(), everywhere):
-        q = np.asarray(mesh.nodes)[mesh.interior_faces[TAG + name]]
+    everywhere = {TAGS[kind] + name: key(_edges(mesh.interior_faces[TAGS[kind] + name])) for kind, name, _entry in layers(p)}
+    for kind, name, entry in layers(p):
+        own = TAGS[kind] + name
+        edges, q = everywhere[own], np.asarray(mesh.nodes)[mesh.interior_faces[own]]
         area = float(np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum() / 2)
         once = [e[c == 1] for e, c in [np.unique(edges, return_counts=True)]][0]
         ends = np.stack([once // n, once % n], axis=1)
         length = np.linalg.norm(np.asarray(mesh.nodes)[ends[:, 0]] - np.asarray(mesh.nodes)[ends[:, 1]], axis=1)
-        others = [e for other, e in zip(p["perforated_plates"], everywhere) if other != name]
+        others = [e for other, e in everywhere.items() if other != own]
         free = ~np.isin(once, outside) & ~np.isin(once, np.concatenate(others) if others else [])
         if length[free].sum() > 0:
             _say(doc, "W-PERFORATED-PLATE-RIM", path, name,
                  f"{length[free].sum() * 1e3:.3g} mm of its rim end inside the gas. The pressure jump dies out there like the square root of the distance, and these "
-                 "linear elements leave the triangles in its corners open: the loss in the plate can be several percent off. Let the plate reach the walls, or "
-                 "solve a planar or axisymmetric acoustics.thermoviscous2d document")
+                 "linear elements leave the triangles in its corners open: the loss there can be several percent off. Let it reach the walls, or "
+                 "solve a planar or axisymmetric acoustics.thermoviscous2d document", kind)
+        if kind != "perforated_plates":
+            continue
         width = 4 * area / length.sum() if len(length) else math.inf
         if width < LEAST_SPACINGS * spacing(entry) * (1 - 1e-9):
             _say(doc, "W-PERFORATED-PLATE-RANGE", path, name,
@@ -337,29 +364,29 @@ def check_shape3d(doc, mesh, p, path):
 # ----------------------------------------------------------------------------- after meshing
 
 def tagged(mesh, p, path):
-    """``mesh`` with the edges of the plates as tags, and the same mesh cut along them with {plate: its two sides}."""
+    """``mesh`` with the edges of the plates and screens as tags, and the same mesh cut along them with {name: its two sides}."""
     from galerkin.kernels import cut_along_interfaces
     from galerkin.mesh import Mesh
-    entries = p.get("perforated_plates") or {}
+    entries = layers(p)
     if not entries:
         return mesh, mesh, None
     edges, held = dict(mesh.boundary_edges), mesh.selection_edges or {}
-    for name in entries:
+    for key, name, _entry in entries:
         edges[name] = np.asarray(held.get(name, ()), dtype=int).reshape(-1, 2)
         if not len(edges[name]):
-            _refuse(f"no mesh edge lies on {name!r}", f"{path}.perforated_plates.{name}", "E-SELECTION-UNKNOWN")
+            _refuse(f"no mesh edge lies on {name!r}", f"{path}.{key}.{name}", "E-SELECTION-UNKNOWN")
     out = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, edges, mesh.regions, mesh.region_names,
                provenance_edges=mesh.provenance_edges, selection_edges=mesh.selection_edges)
     try:
-        cut, sides = cut_along_interfaces(out, list(entries), f"{path}.perforated_plates")
+        cut, sides = cut_along_interfaces(out, [name for _key, name, _entry in entries], f"{path}.{entries[0][0]}")
     except ValueError as exc:
-        raise DocumentError(str(exc), path=f"{path}.perforated_plates", code="E-CONTRACT") from exc
+        raise DocumentError(str(exc), path=f"{path}.{entries[0][0]}", code="E-CONTRACT") from exc
     return out, cut, sides
 
 
 def sides_of(mesh, p):
-    """{plate: its two sides} of the engine's cut mesh, whose tags list one side after the other."""
-    return {name: tuple(np.split(np.asarray(mesh.boundary_edges[name]), 2)) for name in p.get("perforated_plates") or {}} or None
+    """{plate or screen: its two sides} of the engine's cut mesh, whose tags list one side after the other."""
+    return {name: tuple(np.split(np.asarray(mesh.boundary_edges[name]), 2)) for _key, name, _entry in layers(p)} or None
 
 
 def check_width(doc, mesh, p, path, axisymmetric):

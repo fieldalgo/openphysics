@@ -89,6 +89,7 @@ slip walls and its backing rigid.
 - `W-POROUS-MESH`: the longest element edge in a porous region is too long for the wave **in the material** at the highest frequency; the message gives the size to use.
 - `W-POROUS-FRAME`: a nonzero `outward_normal_velocity` drives a face of a porous region. If that is a wall that vibrates, the frame moves with it and can ring, which neither the rigid nor the limp frame does
   ([how much it matters](../galerkin/porous_acoustics.md#when-the-frame-matters)). A bare stiff foam at rest can be wrong by up to 0.5 too, **without a warning**: its stiffness is not in the document.
+  An [`acoustic_screens`](acoustic_screens.md) film on the region gives it too.
 - Acknowledging them: a porous region takes `"accept": {code: reason}` for its `W-POROUS-RANGE`, `W-POROUS-MESH` and `W-POROUS-FRAME`, and
   `absorption` takes one for `W-ABSORPTION-PLANE-WAVE`, as a quantity's `accept` does. An acknowledged warning is listed
   with its reason, and `--strict` passes it.
