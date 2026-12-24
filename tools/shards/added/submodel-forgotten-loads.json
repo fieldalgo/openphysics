@@ -1,0 +1,15 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_submodel3d_forgotten_loads.py": 19.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_submodel3d_forgotten_loads.py::test_l4_l5_random_pieces": 38.0
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_submodel3d_forgotten_loads.py": 19.0
+  }
+ }
+}

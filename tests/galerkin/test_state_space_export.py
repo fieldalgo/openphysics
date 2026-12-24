@@ -389,10 +389,16 @@ if sys.platform != "win32":
         assert compiled.move(compiled.c.fmi3GetFloat64, np.array([99], dtype=np.uint32), np.zeros(1)) == 3 and "unknown value" in compiled.logged[-1]
         assert compiled.step(0.0, 0.0)[0] == 3 and "must be positive" in compiled.logged[-1]
         assert compiled.c.fmi3GetFMUState(compiled.me, None) == 3 and "fmi3GetFMUState is not supported" in compiled.logged[-1]
-        assert compiled.step(5.0, 2.0) == (0, 7.0)
-        compiled.move(compiled.c.fmi3SetFloat64, compiled.inputs, np.array([np.nan, 300.0]))
-        assert compiled.step(7.0, 1.0) == (3, 7.0) and "not finite" in compiled.logged[-1]
-        assert compiled.step(7.0, 1.0)[0] == 3
+        assert compiled.step(0.0, 7.0) == (0, 7.0)
+        for start in (0.0, 5.0, 7.1, np.nan):      # neither back nor ahead
+            assert compiled.step(start, 1.0) == (3, 7.0) and "must start at the time that the unit has reached" in compiled.logged[-1]
+        assert compiled.step(7.0 * (1 + 1e-12), 1.0)[0] == 0      # rounding of the tool's own clock
+        compiled.move(compiled.c.fmi3SetFloat64, compiled.inputs, np.array([5.0, 300.0]))
+        for wrong in (np.nan, np.inf, -np.inf):
+            assert compiled.move(compiled.c.fmi3SetFloat64, compiled.inputs, np.array([wrong, 400.0])) == 3 and "not a finite number" in compiled.logged[-1]
+        kept = np.zeros(2)
+        assert compiled.move(compiled.c.fmi3GetFloat64, compiled.inputs, kept) == 0 and kept.tolist() == [5.0, 300.0]
+        assert compiled.step(8.0, 1.0)[0] == 0
         compiled.c.fmi3FreeInstance(compiled.me)
 
 

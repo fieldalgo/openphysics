@@ -65,6 +65,7 @@ On the axis, index 0 leaves only the axial displacement free, index 1 only the t
 
 - `traction`, `body_force_density` and `prescribed_displacement` are given on the meshed sector, as for
   [`solve_elasticity_3d`](elasticity3d.md), and turn with every copy. A constant `body_force_density` is therefore **not** gravity across the axis.
+- A static solve without any load gives zeros and a `NoLoadWarning`.
 - `angular_velocity` (rad/s) with `mass_density` adds the centrifugal force at the undeformed positions.
 - `wheel_load=WheelLoad3D(...)` adds a load that differs between sectors, in fixed global axes: one vector for all sectors (gravity), one
   per sector `(N, 3)`, or for tractions a function of the points and outward normals. **With `angular_velocity` this load turns with the wheel.** Gravity on a

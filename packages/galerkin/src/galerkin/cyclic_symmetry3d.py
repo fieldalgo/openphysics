@@ -7,6 +7,7 @@ node to node and triangle to triangle. The field is a Fourier sum over the harmo
 is a separate problem on the one sector (:mod:`galerkin._cyclic3d`). An index n holds the circumferential orders n, N - n,
 N + n, ...: it is the number of nodal diameters only for the lowest family of modes.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -27,7 +28,7 @@ from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicSteadyHeat3DResult", "CyclicWheel3D",
-           "OpenCutWarning", "WheelHeatLoad3D", "WheelLoad3D", "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d",
+           "NoLoadWarning", "OpenCutWarning", "WheelHeatLoad3D", "WheelLoad3D", "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d",
            "solve_cyclic_steady_heat_3d"]
 
 #: a harmonic load below this fraction of the largest nodal load is rounding
@@ -39,6 +40,10 @@ SHIFT = 1e-4
 
 
 _INSEPARABLE = _structural_eigen.CAUSES.replace("a body so", "a wheel so")
+
+
+class NoLoadWarning(RuntimeWarning):
+    """A static solve got no load and no prescribed motion, so its result is zero everywhere."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -344,6 +349,9 @@ def solve_cyclic_elasticity_3d(mesh, *, cut_faces, sector_count, rotation_axis, 
                                  "for example about nodes shared by two parts") from None
         components[n] = (w if given is None else w + given).reshape(-1, 3)
     turned = sector.sectors(components) if components else np.zeros((count, mesh.num_nodes, 3))
+    if not components:
+        warnings.warn("the wheel has no load and no prescribed motion other than zero, so every displacement and stress is zero: give a traction, "
+                      "body_force_density, angular_velocity or wheel_load", NoLoadWarning, stacklevel=2)
     return _static_result(sector, solid, held, turned, forces, sorted(components))
 
 

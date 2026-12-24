@@ -27,6 +27,9 @@ print(fine.cuts["x1"].force, fine.cuts["x1"].global_force)                # N, t
 print(fine.local.stress.shape)                                            # an ordinary Elasticity3DResult
 ```
 
+The axial force through "x1" should be 0. It comes out as 182 N in the piece and 1214 N in the global model, because `force` and `global_force`
+integrate element stresses, and those of a coarse mesh in bending are not in balance. `reaction_force` sums nodal forces: 15 N.
+
 ## What to give
 
 - `mesh` is the piece, in the same position as in the global model. Its mesh need not match the global one. `cut_faces` are its face tags
@@ -44,6 +47,22 @@ print(fine.local.stress.shape)                                            # an o
 
 The piece may contain detail that the global model lacks, such as a hole or a fillet. The global model does not know that
 the detail makes the body softer, so the cut must then be farther away.
+
+## Forgotten loads and supports
+
+A load, support or heat source of the global model that the piece lacks gives a wrong result that the cut need not show. The solve therefore
+compares the external forces of both models, loads and reactions together, at the global vertices whose tetrahedra all lie in the piece. A
+`SubmodelLoadWarning` names what is missing, has the opposite direction or is more than 1.5 times too large, with its place and force:
+
+    on the global face 'z1' around (0.15, 0.025, 0.02) m the piece lacks a load of 375 N along z
+
+- A support that you replaced by the traction it carries, and a load that you left out on a held face, are no fault and give no warning.
+- Forces below 0.1 % of what the cuts carry are not compared. A small lateral load can still bend a slender piece: one of 0.16 % changed the stress
+  of a slender bar by 2 %.
+- **The comparison cannot see everything.** `compared_vertices` is the number of global vertices compared. It is 0 when the piece is about as small as one
+  or two global cells. `faces_not_compared` lists global faces that the piece touches but of which it holds no vertex away from their edges: a
+  force along the same axis on the next face can hide a missing one there. `summary()` says both. Check these loads and supports yourself.
+- A body force that varies between regions, or a load that is only partly missing, can stay unnoticed.
 
 ## Cut nodes outside the global mesh
 
@@ -130,6 +149,18 @@ small remainder does not show the convergence. The worse side alone (a reading c
 
 Faults were put into the code on purpose: linear interpolation of a quadratic field, the local stress on both sides, the wrong tetrahedron, cut nodes moved silently to the boundary, a cut
 that overrides a support, no warning, one submodel compared with itself. The tests caught each of them.
+
+Forgotten loads and supports: `tests/galerkin/test_submodel3d_forgotten_loads.py`. 40 random boxes with random pieces, supports and loads, half of them
+clamped and bent, the pieces up to 5 times finer than the global mesh; then every load and support left out in turn:
+
+| Case | Criterion | Measured |
+|---|---|---|
+| Pieces that lack nothing | no warning | 0 of 40, and 0 of 40 in an earlier draw |
+| Left out, stress error of 5 % or more, face compared | all warn | **47 of 50, not met** |
+| Left out, stress error of 5 % or more, nothing compared | `summary()` says so | 21 of 21 |
+
+In the three misses, with stress errors of 7, 40 and 54 %, all compared vertices of the forgotten support lay on an edge with a loaded face; such faces
+are now listed in `faces_not_compared`. An earlier form of the comparison, before body and surface forces were separated, named 39 of 49 in the first draw.
 
 ## Limits
 

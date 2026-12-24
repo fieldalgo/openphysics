@@ -46,7 +46,7 @@ print(abs(deflection).max(), arm.rebuild(history.state[-1], body="tip").shape)
 - A **`RigidInterface`** makes the faces of a tag move as one rigid body with a reference point (default: their centroid). It gives six inputs, `name.force_x` ...
   `name.moment_z` (N, N m), and six outputs, `name.displacement_x` ... `name.rotation_z` (m, rad). **Rigid faces stiffen the body**; use them where a
   stiff flange or bolted block sits.
-- Further **inputs**: `TractionInput` (Pa) on faces and `BodyForceInput` (N/m³), each along a direction. Further **outputs**: `PointDisplacementOutput` (m) along a direction.
+- Further **inputs**: `TractionInput` (Pa) on faces and `BodyForceInput` (N/m³), each along a direction. Further **outputs**: `PointDisplacementOutput` (m) along a direction. The length of `direction` does not count: (0, 0, 2) means the same as (0, 0, 1).
 - **Supports**: `prescribed_displacement` with zeros. A part with an interface may be free; its rigid motions come first, with frequency exactly 0.
 - **Damping**: `mass_proportional_damping_coefficient` and `stiffness_proportional_damping_coefficient` as in the [harmonic solver](structural_harmonic3d.md), or one
   `modal_damping_ratio` for all modes.
