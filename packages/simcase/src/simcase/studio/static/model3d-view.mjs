@@ -9,6 +9,8 @@ import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,fram
  clickAction,regionColor,segmentFaces,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
 /** How a body a study leaves out is drawn: its colour this far toward the background (CAD version 16 section 18). */
 const DIM_TOWARD=new THREE.Color(0xfbfcfd),DIM_SHARE=0.72;
+/** The colour of a study's acceleration arrow (section 19). */
+const ARROW_COLOUR=0xb91c1c;
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
@@ -33,8 +35,8 @@ export class View3D{
   this.edgeMaterial=new THREE.LineBasicMaterial({color:0x374151});
   this.outlineMaterial=new THREE.LineBasicMaterial({color:0xd1242f});
   this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.marked=new Set();this.cam=null;
-  // CAD version 16 section 18: the bodies a study leaves out, drawn washed out
-  this.dimmed=new Set();
+  // CAD version 16 sections 18 and 19: bodies a study leaves out, drawn washed out, and the study's acceleration as an arrow
+  this.dimmed=new Set();this.arrowVector=null;this.arrow=null;
   this.mesh=null;this.edges=null;this.outline=null;
   // CAD stage 5a: edge picking (edgePick(px, py) while edge mode is on) and the highlighted edges
   this.edgePick=null;this.picked=null;this.pickedMaterial=new THREE.LineBasicMaterial({color:0xd1242f,depthTest:false});
@@ -95,6 +97,7 @@ export class View3D{
   const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(seg),3));
   this.edges=new THREE.LineSegments(eg,this.edgeMaterial);
   this.scene.add(this.mesh,this.edges);
+  this.drawArrow();
   this.drawPicked();
   this.applySection();
   this.render();
@@ -154,6 +157,29 @@ export class View3D{
   const next=new Set(names??[]);
   if(next.size===this.dimmed.size&&[...next].every(n=>this.dimmed.has(n)))return;
   this.dimmed=next;if(this.view)this.rebuild();
+ }
+ /** An arrow along a study's acceleration [x, y, z] (model axes), from the middle of the model, drawn over it; null removes it. */
+ setArrow(vector){
+  const a=Array.isArray(vector)&&vector.length===3&&vector.every(Number.isFinite)&&vector.some(x=>x!==0)?[...vector]:null;
+  if(JSON.stringify(a)===JSON.stringify(this.arrowVector))return;
+  this.arrowVector=a;if(this.view){this.drawArrow();this.render();}
+ }
+ drawArrow(){
+  if(this.arrow){this.scene.remove(this.arrow);this.arrow.traverse(o=>{o.geometry?.dispose?.();o.material?.dispose?.();});this.arrow=null;}
+  if(!this.arrowVector||!this.positions?.length)return;
+  const p=this.positions,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<p.length;i+=3)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],p[i+k]);hi[k]=Math.max(hi[k],p[i+k]);}
+  const size=Math.hypot(...hi.map((h,k)=>h-lo[k]))||1,centre=lo.map((l,k)=>(l+hi[k])/2);
+  // from the middle of the model's box, drawn over it, so it stays in view at any zoom that shows the model
+  const dir=new THREE.Vector3(...this.arrowVector).normalize();
+  // a solid rod and head, not a one-pixel line, which an edge of the model in line with it would hide
+  const length=0.4*size,head=0.09*size,material=new THREE.MeshBasicMaterial({color:ARROW_COLOUR,depthTest:false});
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.012*size,0.012*size,length-head,12),material);rod.position.y=(length-head)/2;
+  const tip=new THREE.Mesh(new THREE.ConeGeometry(0.04*size,head,16),material);tip.position.y=length-head/2;
+  this.arrow=new THREE.Group();this.arrow.add(rod,tip);this.arrow.position.set(...centre);
+  this.arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+  this.arrow.name='acceleration';this.arrow.traverse(o=>{o.renderOrder=7;});
+  this.scene.add(this.arrow);
  }
  setHidden(names){
   this.hidden=new Set(names);if(!this.view)return;
