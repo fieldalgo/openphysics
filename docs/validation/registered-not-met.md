@@ -2000,10 +2000,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 
-- **Item** ([Slender bodies](../packages/galerkin/structural_modes3d.md#slender-bodies)): **Registered, not met:** the bound was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres. It contains the residual that rounding happens to leave, and that differs: the bounds differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
+- **Item** ([Slender bodies](../packages/galerkin/structural_modes3d.md#slender-bodies)): **Registered, not met:** the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres. It contains the residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
   - **Cause:** "It contains the residual that rounding happens to leave, and that differs"
   - **Next action:** not documented
-  - **Impact:** Natural frequencies of a supported 3D solid: not established: "the bound was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres"
+  - **Impact:** Natural frequencies of a supported 3D solid: not established: "the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres"
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 

@@ -56,7 +56,7 @@ def euler_bernoulli(slender):
 def test_s1_a_slender_clamped_bar_follows_euler_bernoulli(slender):
     coarse, fine = (bar(slender, cells) for cells in (40, 80))
     errors = [np.abs(r.frequency / euler_bernoulli(slender) - 1) for r in (coarse, fine)]
-    print(slender, errors, fine.relative_rounding_bound)
+    print(slender, errors, fine.relative_rounding_estimate)
     assert np.all(errors[1] <= 0.005)
     assert np.all(errors[1] < errors[0])
 
@@ -68,13 +68,13 @@ def test_s2_a_bar_beyond_the_reach_of_double_precision_is_refused():
 
 @pytest.mark.parametrize("solver", SOLVERS)
 @pytest.mark.parametrize("slender", EXACT)
-def test_s3_s8_the_bound_holds_against_fifty_digits_and_no_mode_is_missed(slender, solver):
+def test_s3_s8_the_estimate_holds_against_fifty_digits_and_no_mode_is_missed(slender, solver):
     mesh = box_mesh(1.0, 1 / slender, 1 / slender, 20, 1, 1)
     result = quiet(SOLVERS[solver], mesh, prescribed_displacement=clamp(mesh), mode_count=4, **STEEL)
     error = np.abs(2 * np.pi * result.frequency / np.sqrt(EXACT[slender]) - 1)
-    print(slender, solver, error, result.relative_rounding_bound)
+    print(slender, solver, error, result.relative_rounding_estimate)
     # 1e-13: the reference of the assembled doubles themselves, for stout bars.
-    assert np.all(error <= result.relative_rounding_bound + 1e-13)
+    assert np.all(error <= result.relative_rounding_estimate + 1e-13)
 
 
 @pytest.mark.parametrize("slender", [1000, pytest.param(100, marks=pytest.mark.slow), pytest.param(10, marks=pytest.mark.slow)])
@@ -139,9 +139,9 @@ def test_s6_near_buckling_the_frequency_follows_the_linear_law(buckling, gap):
     mesh, supports, critical, unloaded = buckling
     result = solve_prestressed_modes_3d(mesh, traction=axial(critical * (1 - gap)), **supports, **C.STEEL)
     error = abs(C.omega2(result)[0] / unloaded / gap - 1)
-    print(gap, error, result.relative_rounding_bound)
+    print(gap, error, result.relative_rounding_estimate)
     assert error <= 1e-4
-    assert error <= 2 * result.relative_rounding_bound[0] + 1e-6
+    assert error <= 2 * result.relative_rounding_estimate[0] + 1e-6
 
 
 def test_s7_a_load_that_rounding_cannot_tell_from_buckling_is_refused(buckling):
@@ -153,11 +153,11 @@ def test_s7_a_load_that_rounding_cannot_tell_from_buckling_is_refused(buckling):
 @pytest.mark.parametrize("unit", [1e3, 1e6])
 @pytest.mark.parametrize("slender", [100, 300, 1000])
 def test_s9_the_unit_of_length_does_not_change_the_decision(slender, unit):
-    """Registered: the bound within 1e-3 as well. Not met (docs/packages/galerkin/structural_modes3d.md): it holds the residual that
-    rounding happens to leave, which differs by up to 50 % between units. Asserted here: both accepted, bounds within a factor 2."""
+    """Registered: the estimate within 1e-3 as well. Not met (docs/packages/galerkin/structural_modes3d.md): it holds the residual that
+    rounding happens to leave, which differs by up to 50 % between units. Asserted here: both accepted, estimates within a factor 2."""
     metres, other = bar(slender, 80), bar(slender, 80, unit)
-    print(slender, unit, metres.relative_rounding_bound, other.relative_rounding_bound)
-    ratio = other.relative_rounding_bound / metres.relative_rounding_bound
+    print(slender, unit, metres.relative_rounding_estimate, other.relative_rounding_estimate)
+    ratio = other.relative_rounding_estimate / metres.relative_rounding_estimate
     assert np.all((ratio > 0.5) & (ratio < 2))
 
 
@@ -180,8 +180,8 @@ def pencil(slender):
 def test_the_repaired_search_agrees_with_fifty_digits(slender):
     k, m = pencil(slender)
     values, vectors = _structural_eigen.resolved_modes((k,), m, 4)
-    residual, bound = _structural_eigen.rounding((k,), m, values, vectors)
-    assert np.all(np.abs(np.sqrt(values / EXACT[slender]) - 1) <= bound + 1e-13)
+    residual, estimate = _structural_eigen.rounding((k,), m, values, vectors)
+    assert np.all(np.abs(np.sqrt(values / EXACT[slender]) - 1) <= estimate + 1e-13)
     assert np.all(residual <= _structural_eigen.RESIDUAL)
 
 
@@ -210,7 +210,7 @@ def test_the_repaired_search_returns_every_copy_of_equal_bars():
     np.testing.assert_allclose(values, np.repeat(EXACT[100][:2], 5), rtol=1e-7)
 
 
-def test_a_disturbed_mode_raises_the_bound():
+def test_a_disturbed_mode_raises_the_estimate():
     k, m = pencil(10)
     values, vectors = _structural_eigen.lowest_modes(k, m, 2)
     disturbed = vectors + 1e-5 * vectors[::-1]
@@ -218,7 +218,7 @@ def test_a_disturbed_mode_raises_the_bound():
     assert np.all(moved > 1e3 * clean)
 
 
-def test_a_slender_bar_warns_with_its_bound():
+def test_a_slender_bar_warns_with_its_estimate():
     mesh = QuadraticMesh3D(box_mesh(1.0, 1 / 1200, 1 / 1200, 40, 1, 1))
-    with pytest.warns(FrequencyRoundingWarning, match="relative_rounding_bound"):
+    with pytest.warns(FrequencyRoundingWarning, match="relative_rounding_estimate"):
         solve_prestressed_modes_3d(mesh, prescribed_displacement=clamp(mesh), **STEEL)
