@@ -10,7 +10,7 @@ import pytest
 from scipy import integrate, linalg
 from scipy.spatial.transform import Rotation
 
-from galerkin import _cyclic3d
+from galerkin import _cyclic3d, cyclic_symmetry3d
 from galerkin.cyclic_symmetry3d import (CoriolisWarning, NearBucklingWarning, WheelLoad3D, solve_cyclic_elasticity_3d,
                                         solve_cyclic_modes_3d)
 from galerkin.mesh3d import Mesh3D
@@ -139,21 +139,22 @@ def test_c4_the_shift_is_the_first_order_of_the_whole_solution():
     for part in (0.01, 0.03, 0.1):
         found = quiet(solve_cyclic_modes_3d, sector, **wheel.geometry, **UNIT, prescribed_displacement=hold, mode_count=3, angular_velocity=part * base)
         full = solve_rotating_modes_3d(whole, **UNIT, **AXIS, prescribed_displacement=ring_held(whole, radius), angular_velocity=part * base, mode_count=18).frequency
-        signs = [found.frequency + s * found.coriolis_shift for s in (1, -1)]
+        signs = [found.frequency + found.coriolis_shift[..., wave] for wave in (0, 1)]
         for value, size in zip(np.concatenate(signs), np.concatenate([found.relative_coriolis_size] * 2)):
             for f, c in zip(value, size):
                 if f < 0.97 * full.max():
                     apart = np.min(np.abs(full - f)) / f
                     seen.append((part, apart, c))
                     assert apart <= 3 * c + 1e-4
-        moving = np.unravel_index(np.argmax(np.abs(found.coriolis_shift)), found.coriolis_shift.shape)
-        assert abs(found.coriolis_shift[moving]) > 0.2 * part * base / 2 / np.pi and moving[0] in (1, 2)
+        shift = found.coriolis_shift[..., 0]
+        moving = np.unravel_index(np.argmax(np.abs(shift)), shift.shape)
+        assert abs(shift[moving]) > 0.2 * part * base / 2 / np.pi and moving[0] in (1, 2)
         errors.append(max(np.min(np.abs(full - s[moving])) / s[moving] for s in signs))
     orders = np.diff(np.log(errors)) / np.diff(np.log([0.01, 0.03, 0.1]))
     print("C4 errors", errors, "orders", orders, "largest gap over size", max(a / c for _, a, c in seen if c > 1e-6))
     assert np.all(orders >= 1.9)
     still = np.argmax(found.relative_coriolis_size[0])      # index 0: no first order, but a second
-    assert found.relative_coriolis_size[0, still] > 0.01 and abs(found.coriolis_shift[0, still]) < 1e-9 * found.frequency[0, still]
+    assert found.relative_coriolis_size[0, still] > 0.01 and abs(found.coriolis_shift[0, still, 0]) < 1e-9 * found.frequency[0, still]
     with pytest.warns(CoriolisWarning, match="harmonic index 0"):
         solve_cyclic_modes_3d(sector, **wheel.geometry, **UNIT, prescribed_displacement=hold, harmonic_indices=[0], mode_count=3, angular_velocity=0.1 * base)
 
@@ -165,16 +166,63 @@ def test_c4_pairs_of_one_index_split(count):
     sector, whole = QuadraticMesh3D(wheel.sector), QuadraticMesh3D(wheel.whole)
     hold, speed = ring_held(sector, 0.5), 0.005
     found = quiet(solve_cyclic_modes_3d, sector, **wheel.geometry, **UNIT, prescribed_displacement=hold, harmonic_indices=[0], mode_count=12, angular_velocity=speed)
-    pairs = [i for i in range(11) if np.isclose(found.frequency[0, i], found.frequency[0, i + 1], rtol=1e-3) and abs(found.coriolis_shift[0, i]) > 1e-6]
+    pairs = [i for i in range(11) if np.isclose(found.frequency[0, i], found.frequency[0, i + 1], rtol=1e-3) and abs(found.coriolis_shift[0, i, 0]) > 1e-6]
     assert pairs
     full = solve_rotating_modes_3d(whole, **UNIT, **AXIS, prescribed_displacement=ring_held(whole, 0.5), angular_velocity=speed, mode_count=60).frequency
     for i in pairs:
         if found.frequency[0, i + 1] < 0.97 * full.max():
-            assert found.coriolis_shift[0, i] == pytest.approx(-found.coriolis_shift[0, i + 1], rel=1e-2)
+            assert found.coriolis_shift[0, i, 0] == pytest.approx(-found.coriolis_shift[0, i + 1, 0], rel=1e-2)
             for k in (i, i + 1):
-                value = found.frequency[0, k] + found.coriolis_shift[0, k]
-                print("C4 pair", count, found.frequency[0, k], found.coriolis_shift[0, k], np.min(np.abs(full - value)))
-                assert np.min(np.abs(full - value)) <= 0.05 * abs(found.coriolis_shift[0, k])
+                shift = found.coriolis_shift[0, k, 0]
+                value = found.frequency[0, k] + shift
+                print("C4 pair", count, found.frequency[0, k], shift, np.min(np.abs(full - value)))
+                assert np.min(np.abs(full - value)) <= 0.05 * abs(shift)
+
+
+def lobed(size):
+    """A disc of three sectors whose radius has six waves that grow towards the rim: it splits the pairs of index 0 a little."""
+    move = lambda r, angle, z: (r * (1 + size * (r - 0.5) / 0.5 * np.cos(6 * angle)), angle, z)                  # noqa: E731
+    return C.Wheel(3, [0.5, 0.75, 1.0], 4, [0.0, 0.3], move=move)
+
+
+@pytest.mark.parametrize("speed", [0.02, 0.05])
+def test_c4c_a_pair_cut_by_the_number_of_modes(speed):
+    wheel = lobed(0.0)
+    sector = QuadraticMesh3D(wheel.sector)
+    data = dict(**wheel.geometry, **UNIT, prescribed_displacement=ring_held(sector, 0.5), harmonic_indices=[0], angular_velocity=speed)
+    whole = quiet(solve_cyclic_modes_3d, sector, **data, mode_count=6)
+    assert np.isclose(whole.frequency[0, 4], whole.frequency[0, 5], rtol=1e-9) and whole.coriolis_shift[0, 5, 0] > 0.2 * speed / 2 / np.pi
+    for count in range(1, 6):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            found = solve_cyclic_modes_3d(sector, **data, mode_count=count)
+        assert np.max(np.abs(found.coriolis_shift - whole.coriolis_shift[:, :count])[0] / found.frequency[0, :, None]) <= 1e-9
+        large = max(np.max(np.abs(found.coriolis_shift[0]) / found.frequency[0, :, None]), found.relative_coriolis_size.max()) > 0.01
+        assert any(issubclass(w.category, CoriolisWarning) for w in caught) == large
+
+
+@pytest.mark.parametrize("size", [0.0, 0.002, 0.01, 0.02])
+def test_c4d_a_pair_that_the_shape_splits_a_little(size):
+    wheel = lobed(size)
+    sector, whole = QuadraticMesh3D(wheel.sector), QuadraticMesh3D(wheel.whole)
+    found = quiet(solve_cyclic_modes_3d, sector, **wheel.geometry, **UNIT, prescribed_displacement=ring_held(sector, 0.5), mode_count=6, angular_velocity=0.02)
+    full = solve_rotating_modes_3d(whole, **UNIT, **AXIS, prescribed_displacement=ring_held(whole, 0.5), angular_velocity=0.02, mode_count=30).frequency
+    waves = found.frequency[..., None] + found.coriolis_shift
+    judged = (np.abs(found.coriolis_shift) > 1e-3 * found.frequency[..., None]) & (waves < 0.97 * full.max())
+    gaps = np.min(np.abs(full - waves[judged][:, None]), axis=1) / waves[judged]
+    print("C4d", size, "waves", judged.sum(axis=(1, 2)), "split", found.frequency[0, 5] / found.frequency[0, 4] - 1, "largest gap", gaps.max())
+    assert judged[0].any() and judged[1].any() and gaps.max() <= 5e-4
+
+
+def test_a_shift_that_cannot_be_determined_is_not_zero(monkeypatch):
+    """Without the further modes a returned one may have a neighbour that nobody has seen."""
+    wheel = lobed(0.0)
+    sector = QuadraticMesh3D(wheel.sector)
+    data = dict(**wheel.geometry, **UNIT, prescribed_displacement=ring_held(sector, 0.5), harmonic_indices=[0], mode_count=5, angular_velocity=0.05)
+    monkeypatch.setattr(cyclic_symmetry3d, "NEIGHBOURS", 0)
+    with pytest.warns(CoriolisWarning, match="not determined for . mode.*too many modes lie close together"):
+        found = solve_cyclic_modes_3d(sector, **data)
+    assert np.isnan(found.coriolis_shift[0, 4]).all()
 
 
 # ---- C5, C6: closed forms ---------------------------------------------------------------------------------------------
@@ -294,13 +342,13 @@ def test_c8_position_axis_sign_unit_and_no_preload():
     base = quiet(solve_cyclic_modes_3d, sector, **wheel.geometry, **UNIT, **load)
     back = quiet(solve_cyclic_modes_3d, sector, **wheel.geometry, **UNIT, **{**load, "angular_velocity": -0.1})
     np.testing.assert_allclose(back.frequency, base.frequency, rtol=1e-12)
-    np.testing.assert_allclose(back.coriolis_shift[1:3], -base.coriolis_shift[1:3], rtol=1e-6, atol=1e-12)
+    np.testing.assert_allclose(back.coriolis_shift, base.coriolis_shift[..., ::-1], rtol=1e-6, atol=1e-12)      # C4e
     turn = Rotation.from_rotvec([0.4, -0.7, 0.3]).as_matrix()
     linear = wheel.sector
     moved = QuadraticMesh3D(Mesh3D(linear.nodes @ turn.T + [1.0, 2.0, -0.5], linear.tets, tagged_faces=linear.tagged_faces))
     other = quiet(solve_cyclic_modes_3d, moved, cut_faces=("low", "high"), sector_count=6, rotation_axis=turn[:, 2], position=(1.0, 2.0, -0.5), **UNIT, **load)
     np.testing.assert_allclose(other.frequency, base.frequency, rtol=1e-9)
-    np.testing.assert_allclose(np.abs(other.coriolis_shift[1:3]), np.abs(base.coriolis_shift[1:3]), rtol=1e-6, atol=1e-10)
+    np.testing.assert_allclose(other.coriolis_shift, base.coriolis_shift, rtol=1e-6, atol=1e-10)
     tiny = QuadraticMesh3D(Mesh3D(linear.nodes * 1e-3, linear.tets, tagged_faces=linear.tagged_faces))
     scaled = quiet(solve_cyclic_modes_3d, tiny, **wheel.geometry, **UNIT, **{**load, "angular_velocity": 100.0})
     np.testing.assert_allclose(scaled.frequency, 1e3 * base.frequency, rtol=1e-9)

@@ -90,12 +90,12 @@ print(hot.frequency, hot.coriolis_shift, hot.relative_coriolis_size)
 - The loads repeat in every sector and turn with it. A traction keeps its direction while the wheel vibrates. A `WheelLoad3D` is refused.
 - `prestress_displacement` gives other supports, all zero, for the static state. `displacement` of the result is the static one.
 - **The Coriolis force is not in the frequencies.** It splits the two waves of an index that run with and against the spin. `coriolis_shift` (Hz) is
-  that change to first order: add it for the wave in the positive sense about the axis, subtract it for the other. Modes of nearly equal frequency are
-  treated together. Its terms of second order grow with Ω² like K_σ and K_c; `relative_coriolis_size` is their size, not their value. **For motion
-  across the axis the change with Ω² is therefore wrong without them, even in its sign; for motion along the axis it is right.** A `CoriolisWarning` comes when
+  that change to first order, `[..., 0]` for the wave in the positive sense about the axis and `[..., 1]` for the other: add it to the frequency. Modes close to each
+  other are taken together, also with modes above those you asked for; where that is not possible the shift is nan and a warning says so. Its terms of second order grow with Ω² like K_σ and K_c; `relative_coriolis_size` is their scale, neither their value nor a bound. **For motion
+  across the axis the change with Ω² is therefore wrong without them, even in its sign; for motion purely along the axis, as in a flat disc, it is right.** On a cone or a leaning blade most modes move both ways. A `CoriolisWarning` comes when
   either passes 1 %. Then use [`solve_rotating_modes_3d`](rotating_modes3d.md) on the whole wheel, `modes.wheel().mesh`.
 - **Refused:** loads that have buckled the wheel in any index, also one you did not ask for; a speed above a critical speed of an index you asked for, where only the
-  Coriolis terms give an answer; a spinning wheel that can move across its axis or tilt. A `NearBucklingWarning` comes when less than 10 % of a mode's elastic
+  Coriolis terms give an answer (**other indices are not checked for critical speeds**); a spinning wheel that can move across its axis or tilt. A `NearBucklingWarning` comes when less than 10 % of a mode's elastic
   stiffness is left.
 - The static displacement must be small: a `LargeStaticDeformationWarning` comes above 0.01 rad or a strain of 0.01.
 
@@ -145,11 +145,13 @@ Modes under a preload (`tests/galerkin/test_cyclic_modes_preload3d.py`, `test_cy
 | Lowest 8 frequencies under an uneven temperature and under a traction, against `solve_prestressed_modes_3d` on the whole wheel | 1e-8 | 2.2e-13 |
 | 7 sectors with an asymmetric blade, spinning and hot, run once: lowest 14 | 1e-9 | 3.7e-13 |
 | Frequencies plus `coriolis_shift` against `solve_rotating_modes_3d`: order of the difference in Ω | ≥ 1.9 | 2.04 |
+| Pairs of index 0 on a disc whose six lobes split them by 0 to 2 %: frequencies plus `coriolis_shift`, against the same | 5e-4 | 6.5e-5 |
+| A pair cut by `mode_count`: shift against that with the whole pair | 1e-9 | below it |
 | Thin spinning disc, 2 and 3 nodal diameters, change of ω² over Lamb and Southwell's membrane value, no nodal circle | ≥ 0.98 | 0.998 |
 | The same at 8 times the bending frequency, no and one nodal circle | 0.05 | 0.038 |
 | Clamped disc heated to buckling, against 14.682 D/(h R²) | 3e-2 | 1.0e-2 |
 
-One sector of 24 took 1.1 s where the whole wheel took 9.8 s for 20 modes (8,160 nodes, one thread). Flat thin discs need narrow sectors: with 12 sectors
+One sector of 24 took 1.8 s where the whole wheel took 9.8 s for 20 modes (8,160 nodes, one thread). Flat thin discs need narrow sectors: with 12 sectors
 the buckling temperature of the last case came out 2.7 times too high, with 36 it was 5 % off, with 60 1 %.
 
 Faults were put into the code on purpose: reversed phase in the joint, missing rotation, cut-face loads or mass counted twice, wrong treatment of the axis or of index N/2, wrong
