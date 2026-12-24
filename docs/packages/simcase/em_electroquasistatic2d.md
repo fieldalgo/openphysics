@@ -63,9 +63,12 @@ frequencies.
 conduction: potentials divide as between capacitors, and **the charge of a metal has not moved yet**. A floating metal is one
 potential from the first step on, and the loss and the conduction currents at index 0 mean nothing. **Where metal touches an
 electrode**, that electrode's `current` means nothing at index 1 either: in a strip 1 mm wide, 100 V on 1 mm of copper over 1 mm of a dielectric gave
-3.7e11 W/m and 4.6e9 A/m at index 0, and the steady current is 1.0e-9 A/m. `charge` is right at every index, and its change over
+3.7e11 W/m and 4.6e9 A/m at index 0, and the steady current is 1.0e-9 A/m. `charge` and `stored_energy` at index 0 are those of
+a body with an insulator in place of the metal: in random plates of a dielectric and copper that charge was 62 to 94 % too small. From index 1 on `charge` is right, and its change over
 a step gives the total current. `W-METAL-START` names those values. A table or a sine that starts from 0 V has no such peak: index 0
 is then zero throughout, and the current of an electrode on metal is read from index 1 on.
+Where a table **jumps later on**, the current of such an electrode is the charge of the jump over the length of that step: it grows as the step shrinks, and
+`W-CHARGE-TIME-STEP` stays whatever the steps. Read `charge` there.
 
 Not taken, and refused by name: `free_charge_density`, `initial_electric_potential`, `reference_electric_potential`,
 `element_order`, `open_boundary`, library materials other than vacuum, tensors, conductivities that depend on temperature,

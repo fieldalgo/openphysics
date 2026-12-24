@@ -573,8 +573,8 @@ def _warn_metal_start(doc, result) -> None:
     harmonic.warn(doc, "W-METAL-START", "study.time", (
         f"region {', '.join(map(repr, regions))} is metal for these steps: its charge moves in far less than the first one, and has not moved "
         f"yet at the first instant. The loss ({float(result.joule_power[0]):.3g} W{'' if result.totals else '/m'}) and the conduction currents at "
-        f"index 0 mean nothing{current}. Read them later on. The charge of the conductors is right at every index, and its "
-        "difference over a step gives the total current. A voltage that starts from 0 V avoids this"))
+        f"index 0 mean nothing{current}; the charge and the energy at index 0 are those with an insulator in its place. Read them later on. "
+        "From index 1 on the charge of the conductors is right, and its difference over a step gives the total current. A voltage that starts from 0 V avoids this"))
 
 
 def _step_divisor(result) -> int:
@@ -602,10 +602,14 @@ def _time_error(result, solve):
     mine = judged(result)
     largest, n = np.max(np.abs(mine), axis=0), len(result.conductors)
     current = (np.arange(len(largest)) >= n) & (np.arange(len(largest)) < 2 * n)
+    # a current that would take 1e9 steps to carry the charge there is, is the rounding of a metal's
+    step = np.diff(t, prepend=2 * t[0] - t[min(1, len(t) - 1)])
+    carried = np.ones(len(largest), dtype=bool)
+    carried[n:2 * n] = np.any(np.abs(mine[:, n:2 * n]) * step[:, None] > 1e-9 * np.max(np.abs(result.charge)), axis=0)
 
     def counted(size):
         """Charges and currents are judged apart: one that is small against the largest of its kind is not judged."""
-        return size > SMALL * np.where(current, np.max(size[current], initial=0.0), np.max(size[~current], initial=0.0))
+        return carried & (size > SMALL * np.where(current, np.max(size[current], initial=0.0), np.max(size[~current], initial=0.0)))
     counts = counted(largest)
     if not counts.any():
         return 0.0, "nothing moves"
@@ -1149,10 +1153,11 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
 
     @property
     def terminals(self) -> dict:
-        """``{potential: [the conductors held at it]}``, in the order of the document."""
-        out = {}
+        """``{potential: [the conductors held at it]}``, in the order of the document. Potentials that differ by rounding are one."""
+        out, near = {}, 1e-12 * max(abs(v) for v in self.voltages.values())
         for n in self.conductors:
-            out.setdefault(self.voltages[n], []).append(n)
+            same = next((v for v in out if abs(v - self.voltages[n]) <= near), self.voltages[n])
+            out.setdefault(same, []).append(n)
         return out
 
     @property
