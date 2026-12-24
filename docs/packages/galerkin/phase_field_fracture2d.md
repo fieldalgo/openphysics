@@ -105,15 +105,32 @@ node (h_e the longest edge).
   a node in no triangle, a part of the body free to move rigidly (a translation or the rotation not held by
   `prescribed_displacement`), and **a mesh too coarse for l**: no triangle with a longest edge of at most l/2
   (`RESOLUTION_LIMIT`).
-- `PhaseFieldLengthScaleWarning` (a `UserWarning`) when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
-  m; a homogeneous bar of half a length scale is a valid body.
-- `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
-  band is not resolved there.
+- `PhaseFieldLengthScaleWarning` (a `UserWarning`) when l is more than a quarter of the body's smaller extent H (`LENGTH_SCALE_WARNING` 0.25): the
+  damage band no longer fits across it, and a crack across that extent keeps about tanh(H / (2 l)) of Gc (AT2:
+  0.965 to 0.124 Gc at l/H = 0.25 to 4, measured on a 20 × 1 strip by an independent check, where a rule on the
+  larger extent stayed silent). A unit slip such as mm for m is the extreme case. A uniform state that does not
+  localise, such as the closed-form bars of G1, is not affected.
+- `PhaseFieldResolutionWarning` after a step (1) in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
+  band is not resolved there; or (2) in which any of the triangles whose damage driving force (1 − d̄) ψ⁺ is at
+  least half the largest (`DRIVING_SHARE`) is longer than l/2: a crack would start in a coarse region, which
+  carries a larger load before any damage reaches 0.5 (in an independent 3D check of a notched strip, AT1: 0.601
+  of the reference load with l/4 at the tip, 0.685 with l, 0.804 with 2 l). The second warns at the first loaded
+  step; a uniform body with a coarse region warns from the start, since its crack can start anywhere. A run warns
+  once, after its last step (also when it stops), listing the load factors and each different condition with the
+  first factor it appeared at; `step_indices` and `load_factors` on the warning list the steps.
+- `PhaseFieldLoadStepWarning` after a step in which the crack grew by more than 2 l (`JUMP_LENGTH`; the growth of the
+  area with d ≥ 0.5 over the band's width there, 2 l ln 2 for AT2 and 4 l (1 − 1/√2) for AT1, from the damage
+  relaxed at zero load for the first step; diffuse damage below 0.5, which AT2 makes from zero load, does not
+  count) while the load factor rose
+  by more than 10 % of its size (`JUMP_LOAD`): the crack path and its length then depend on the load step (an
+  independent check: one step to 4 or 16 times a load spread the crack to y = 0.32 and 0.63 mm, fracture energy
+  3.71 and 4.19 J/m against 3.24 J/m in small steps). A crack that runs at a small load increase past the peak is
+  not warned; it is the unstable growth of the body. Once per run, with `step_indices` and `load_factors`.
 - `PhaseFieldConvergenceError` when a converged step under a traction has separated: the residual stiffness
   carries more than half of the strain energy, k Σ area ψ⁺ / Σ area (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`), so k
   alone carries the load. The share was 1 in every separated case measured (k = 1e-6 and 1e-3) and at most 0.05
   in valid ones (a closed crack in compression with either split, a crack mouth on the loaded edge). With k = 0 a
-  separated body has no solution and the displacement Newton step fails instead. A fully broken band keeps only
+  separated body has no solution: the piece check or the singular-matrix error below stops it. A fully broken band keeps only
   what the split keeps: with `"volumetric-deviatoric"` only volumetric compression, so a through-cracked plate
   with free sides cannot pass a compressive traction across it and the displacement Newton step fails (with the
   sides held in x it converges and the reaction equals the traction); the error then says how many nodes are
@@ -122,6 +139,100 @@ node (h_e the longest edge).
   plate). A traction cannot follow a crack through the body; prescribe a displacement there. Without a traction
   nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.
   The converged steps before it are kept in the error.
+- `PhaseFieldConvergenceError` also when a piece is cut off: the nodes with d ≥ 0.99 (`PIECE_DAMAGE`) cut the
+  body into pieces, and a piece under a traction that does work on a rigid motion its prescribed components leave
+  free (a piece held only in y along a symmetry line, pulled in x; a piece on y rollers loaded in y is held), and
+  whose band (the broken triangles that touch it
+  and those joined to them through broken nodes) carries more than `SEPARATION_SHARE` of the energy of the piece and
+  its band in the residual stiffness, k Σ ψ⁺, has separated, even when another load stores more energy elsewhere
+  (the body-wide share above then misses it). With k = 0 the share is taken for k = 1e-6: a crack pressed shut
+  (no ψ⁺ in the band, spectral split) holds its piece and converges, one pulled open stops; a k = 0 piece whose
+  displacement solve fails is named in the error.
+- `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when a crack is
+  pressed shut and the split drops part of its contact. The check, on the broken triangles (mean d ≥ 0.9):
+  - The band normal n of each triangle is the principal direction of the damage-gradient structure tensor over the
+    triangles within 2 l. The core of a band, where ∇d = 0, takes it from the flanks.
+  - A triangle is closed where the undamaged normal stress s = n·(C ε)·n is negative. A stress and not a strain, so
+    a crack parallel to a pull is not "closed" by Poisson contraction.
+  - A frictionless closed face keeps at least s²/(2M), M the constrained modulus. The split loses
+    max(s²/(2M) − ψ⁻_split, 0) there.
+  - Each connected piece of broken triangles is measured against the strain energy within 3 l of it, so energy
+    stored elsewhere in the body does not hide a closing crack.
+  - The warning comes at `CLOSURE_LOSS` (1 %). A step with less than 1e-8 of the run's largest strain energy is not
+    judged.
+  - The reaction there is too low (under a traction, the displacement too large). The warning advises `"spectral"`
+    (with `residual_stiffness` 1e-4 if its displacement solve does not converge), unless that run warns
+    `PhaseFieldBandLockingWarning`. Then no split of this engine models the contact, and the reaction is only a
+    bound.
+- `PhaseFieldBandLockingWarning` (once per run, every split) when the stress a split keeps undegraded puts on the
+  broken band a traction a frictionless crack cannot carry:
+  - shear across the band, a tension across a closed band, or any traction across an open band;
+  - with energy t_t²/(2μ) + t_n²/(2M) at least `LOCKING_SHARE` (1 %) of the strain energy near the piece.
+  Split `"spectral"` locks this way under sliding, and `"volumetric-deviatoric"` across an open band. The reaction
+  there is too large, and no split of this engine releases a sliding crack.
+
+  The same warning also measures the reaction itself where no crack is closed (every piece's contact energy below
+  1 % of the energy near it). An open crack's faces carry nothing, so one more displacement solve with the step's
+  damage and split `"none"` is the reference. The warning comes when the reaction (the norm over the prescribed
+  degrees of freedom; under a traction, the work of the traction) differs from it by more than `SPLIT_STIFFNESS`
+  (5 %). Spectral is too stiff this way on open cracks that are oblique or sheared, with a locking energy below 1 %:
+  - an edge crack of half the width, sheared and opened 1:1: 11 % (2:1: 22 %);
+  - an oblique edge crack pushed open: 20 %;
+  - an oblique through crack pulled: 42 %;
+  - inner cracks at 0 to 60°: 6 to 11 %;
+  - a 30° inner crack pulled by a traction: 6 %.
+
+  All of these warn. Spectral is silent on a straight edge crack in pure opening (2.2 %), a beam with the crack on its
+  pulled side (0.6 %) and an inclined crack under biaxial pull (0.2 %). Volumetric-deviatoric stays within 1 % of
+  "none" on all of them. The extra solve is one linear solve per load step.
+- Measured on 1 mm plates (l = 0.05 mm, h = l/4). Each value is the force on the loaded part over the intact
+  plate's, or over split `"none"`'s for an open crack:
+
+  | Case | none | volumetric-deviatoric | spectral |
+  |---|---|---|---|
+  | through crack, free sides, pressed | 1e-4, closing | 0.78, closing | 0.97 |
+  | 1.25 mm plate held in a middle column, left pulled 1 µm, right crack pressed | 0.69, closing | 0.89, closing | 0.98 |
+  | through crack sheared 0.1 µm, pressed 0.01 µm (normal force) | 1e-4, closing | 0.77, closing | 9.4, locking |
+  | through crack sheared 0.1 µm, pressed 0.1 µm (normal force) | 1e-4, closing | 0.78, closing | 1.39, locking |
+  | through crack opened 1 µm, slid 3 µm, irregular mesh (normal force; none 23 N/m) | 1 | −85, locking | −950, locking |
+  | crack parallel to the pull | 0.87, closing | 0.87, closing | 0.88 |
+
+  With split "none", the "closing" in the parallel crack is the band interpenetrating sideways. Spectral differs from
+  "none" by 1.4 % there.
+
+  Not caught:
+  - Spectral is 11 to 19 % low on a pressed half-width crack, a pressed and sheared crack and a pressed oblique crack.
+    The oblique one warns locking.
+  - For through cracks, the reference was checked against a frictionless contact solution (`galerkin.contact2d`, the
+    two halves touching). Sheared and pressed, contact equals the intact plate within 0.2 to 1.7 %. On a half-open
+    rocking crack it is 5.6 % above intact, and spectral is within 3 % of it. Partial cracks have no contact reference
+    here, since `contact2d` does not take self-contact.
+  - Volumetric-deviatoric carries a small pressing force (−46 against 23 N/m) across an opened and slid crack without
+    a warning.
+  - Wrongly flagged: spectral warns 12.5 % on a half-open rocking crack, where it is within 3 % of a frictionless
+    contact solution. The closed part's contact energy is below 1 % there, so "none" is taken as the reference.
+  - Wrongly flagged: on irregular meshes, open and sliding cracks are called "pressed shut", because single kinked
+    triangles there are in compression:
+    - volumetric-deviatoric, opened 1 µm and slid 2.5 or 3 µm. The locking warning comes as well, and is the right
+      one.
+    - "none" and volumetric-deviatoric, opened 0.5 µm and slid 2 µm at a larger jitter. Reading "closed" over the band (a mean over 2 l) removed this, but silenced a pressed oblique crack at
+    4 % of its reaction, so it is not used.
+
+  A crack that opens a little and then slides is not modelled faithfully by any split here. The partly damaged
+  triangles beside the broken band keep their undegraded compressive energy, so a normal force remains across the
+  open crack: 2247 N/m with "none" and residual_stiffness 1e-4, on a crack opened 1 µm and slid 3 µm. A directional
+  split in the band itself, tried as a study, still left 2536 to 2888 N/m there. A contact model on a real crack face
+  (`galerkin.contact2d`, with the crack as a boundary) is the alternative where that force matters.
+
+  Against a sharp crack (a split-node solution of the same plate), the diffuse band is softer still. Split "none" at
+  l = 0.05 mm on a 0.5 mm edge crack is 11 % low in opening and 20 % low in shear. It is 29 % low on the beam and
+  28 % low on a pushed oblique crack. At half the length scale the last two sheared cases are 11 % and 15 % low.
+
+  The rule was chosen before these cases.
+- `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
+  stiffness): the message names `residual_stiffness`, and the converged steps are kept. With split `"spectral"`
+  and k below 1e-4 a broken band can stall the displacement Newton iteration (its energy is only piecewise
+  smooth); the error then advises k = 1e-4, which converges on the shipped example and on an opened oblique crack.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
 
 ## Validation
@@ -147,7 +258,7 @@ the two schemes see [Staggered scheme and tolerance](#staggered-scheme-and-toler
 | G2b | the same: the last step's reaction | ≤ 1e-6 of the peak (full separation) | 3.2e-2 to 2.9e-1 | **registered, not met**: the rest is the residual stiffness k of the broken row stretched by the whole opening (k E′ U/c ≈ 7e5 Pa of 1e6 Pa at c = l/4); with k = 1e-6 the condition cannot hold. Post hoc, c = l/4 (AT2): k = 1e-8 gives 3.2e-4 against 3.2e-2 at k = 1e-6 (8.0e3 → 80 N/m), the same with a damage tolerance of 1e-7, so it is the residual stiffness and not the irreversibility or an unsettled iteration; choose 1e-8 or less when the reaction after a break matters. |
 | G3 | surfing: mode I field K = √(E′ Gc_eff) moving 2 units along a strip, l = 0.025, c = l/4, 80 steps (AT1, AT2) | crack speed in [0.95, 1.05]; d(fracture energy)/d(tip) within 3 % of Gc_eff; crack within l of its line | AT2 (44,229 nodes, 87,040 triangles, 9357 s): speed 1.0000, release 1.0081 Gc_eff, 0.125 l off the line; AT1 (the same mesh, 10,380 s): speed 1.0000, release 0.9908 Gc_eff, 0.125 l off the line. Reduced case (l = 0.05, 30 steps, AT2): 1.0005, 1.0025 Gc_eff, 0.125 l | met (AT1, AT2) |
 | G3 | the same: energy balance at every step | \|E_el + E_frac − E_frac(0) − W\| ≤ 0.02 W | AT2: 4.4 % after the first step, at most 2.02 % for t ≥ 0.5, 0.74 % at the end; each step's increment balances to 0.23 %. AT1: 3.57 % after the first step, above 2 % up to t = 0.35, at most 1.69 % for t ≥ 0.5, 0.62 % at the end; each step's increment balances to 0.20 %. Reduced case 7.8 %; the first step jumps from zero to the full field, and the trapezoidal work misses the damage formed in it (0.26 of W at l = 0.1); after it each step balances to under 1 %. Post hoc: the first step split into 2 and 4 equal ramps of the field gives 2.05 % and 0.54 % after it (7.8 % in one; l = 0.1: 18.0, 4.6, 1.2 %), falling with the square of the ramp step, as the trapezoidal rule's error does. Load the first step in smaller ramps: 2 ramps gave 2.05 %, 4 ramps 0.54 %. | **registered, not met** (AT2: 4.4 % at the first step, 2.02 % in the window; AT1: 3.57 % at the first step, 1.69 % in the window) |
-| G4 | Griffith load of an edge-cracked plate (a = 0.3, initial crack one broken row) against `crack_tip_integrals` on a sharp notch, U_c = U √(Gc_eff/J(U)) | initiation (tip 2 l past a) within 5 % (AT1), 10 % (AT2) of U_c at l/a = 0.05; energy balance ≤ 0.02 W below initiation | no split: AT1 0.968 U_c (3.2 %), AT2 0.966 U_c (3.4 %); balance 4.9e-5 and 2.8e-4; spectral (AT1, AT2): running, not judged (the runs had used 4.6 h and 3.4 h of one core each on 2026-12-22, and continue). Reduced case (l/a = 0.1, AT1, no split): 0.952 U_c, balance 1.1e-4. Probes near onset took up to 2041 staggered iterations (last damage change 9.97e-5); with the default limit of 2000 such a probe raises | no split met (AT1, AT2); spectral running, not judged |
+| G4 | Griffith load of an edge-cracked plate (a = 0.3, initial crack one broken row) against `crack_tip_integrals` on a sharp notch, U_c = U √(Gc_eff/J(U)) | initiation (tip 2 l past a) within 5 % (AT1), 10 % (AT2) of U_c at l/a = 0.05; energy balance ≤ 0.02 W below initiation | no split: AT1 0.968 U_c (3.2 %), AT2 0.966 U_c (3.4 %); balance 4.9e-5 and 2.8e-4; spectral (AT1, AT2), run on 2026-12-23: AT1 0.967 U_c (3.3 %), AT2 0.963 U_c (3.7 %); balance 5.2e-5 and 2.4e-4; 5.9 h and 7.6 h of one core, the probes near onset up to 5164 and 6056 staggered iterations. Reduced case (l/a = 0.1, AT1, no split): 0.952 U_c, balance 1.1e-4. Probes near onset took up to 2041 staggered iterations (last damage change 9.97e-5); with the default limit of 2000 such a probe raises | met (AT1, AT2; no split and spectral) |
 | G5 | homogeneous compression, 10 steps to 10 ε_c (AT1) | spectral: d ≤ 1e-12 (equibiaxial, oedometric); volumetric–deviatoric: the closed form with \|dev ε\|² = (2/3) e² to 1e-8; none: oedometric compression equals tension to 1e-10 | spectral d exactly 0; volumetric–deviatoric within 2.8e-15 of its closed form, which reaches d = 0.95 (AT2) and 0.98 (AT1) under compression; none: equal to tension exactly (d up to 0.98) | met |
 | G6 | single-edge-notched shear (1 × 1 mm, notch to the centre, l = 0.015 mm, AT2, spectral, 2000 steps of 1e-5 mm) | kink angle in [−80°, −40°]; reaches the bottom at x in [0.7, 1.0] mm; against the independent implementation (coarse case) | stopped by hand at step 800 of 2000 (ux = 0.008 mm, 1 h 59 min on one thread, about 8 s per step beside three other runs) to free its core for G3 and G4: reaction 4.2e5 N/m on a linear curve, two staggered iterations per step, no crack growth yet | **partial** (not decided; it supports no conclusion); comparison **not run** |
 | G7 | energy | every staggered half-step lowers E (≤ 1e-12 increase); balance ≤ 0.02 W in stable propagation; brutal jumps measured | no increase in any run (it would raise); balance: see G3, G4; the notched block of G9 1.6e-3 (post hoc); brutal jumps: pending (G6) | see G3 |
@@ -158,6 +269,7 @@ the two schemes see [Staggered scheme and tolerance](#staggered-scheme-and-toler
 | G12 | stress and tangent of the three splits against central differences at d = 0, 0.3, 0.9 (20 random strains; nearly equal principal strains) | ≤ 1e-6 | within 1e-6 | met |
 | cost | CI: the fast checks and the reduced G3 (l = 0.05, 30 steps) and G4 (l/a = 0.1) | ≤ 6 min in all | CI checks 86 s in all (G1, G2 to c = l/32, G2b at c = l/4, G5, G8, G9, G12, refusals and the Griffith bracket below); reduced G3 1300 s and G4 1623 s, so they are in the study script, not in CI | **registered, not met** (the reduced G3 and G4) |
 | CI, post hoc | the crack driving force: the G4 plate at l/a = 0.2 loaded in one step to 0.9 and 1.1 U_c (AT1, AT2) | below: tip advance < 2 l; above: ≥ 2 l | 0 and 10.3 l (AT1), 0 and 11.8 l (AT2); onset between 0.9 and 1.1 U_c in both; a damage step driven by 1.3 ψ⁺ raises (the energy rises in the damage half-step) | met |
+| G13, post hoc | unloading and reloading a surfing crack (study script, l = 0.05, 37,760 triangles, AT2, split "none"): at t = 1 the field is held at s = 1 twice, unloaded to 0.5 and 0, reloaded to 0.5 and 1, then moved on to t = 2 beside a monotonic run | (a) damage change between those steps ≤ 1e-10; (b) reaction ∝ s within 1e-6; (c) damage at the reload equals that at the first arrival within 1e-8; (d) beyond, the tip within l/4 and the fracture energy within 1 % of the monotonic run | (a) 3.1e-11 (one hold step stopped at damage tolerance 1e-11, the rounding fallback of the script); (b) 9.6e-12; (c) 8.6e-11; (d) tip 0, fracture energy 1.6e-15. The field leads the crack here, so (d) shows only that the crack moves again when the field does; a crack re-initiating under a load that grows alone is not tested | met |
 
 Post hoc notes:
 
@@ -203,6 +315,28 @@ document tests (with the closed-form split and cross-check files) runs 133 tests
 (2026-12-23, beside three other runs); `tests/galerkin/test_phase_field_fracture2d_cracks.py`
 (G2b at c = l/4 and the Griffith bracket; its module fixture alone takes about 40 s) and the document read-back
 test are marked `slow` (5 tests, about 70 s) and run with the full suite on main.
+
+### Measured runs
+
+The runs of this page, one thread (OpenBLAS, Linux, a four-core machine often shared with other runs, so the times
+may be high); staggered iterations summed over the steps:
+
+| Case | Triangles | Steps (solves) | Staggered iterations | Wall time | Per iteration |
+|---|---|---|---|---|---|
+| G2b, c = l/4, AT2, the default scheme | 5,120 | 200 | 368 | 21.7 s | 0.06 s |
+| the shipped document example, 7 load factors past the peak | 7,534 | 7 | 761 | 372 s | 0.49 s |
+| the example before 2026-12-23 (l = 0.06 mm, 3 factors) | 3,024 | 3 | 70 | 9.9 s | 0.14 s |
+| the edge-cracked plate at 0.9 U_c (l/a = 0.1), one step | 22,876 | 1 | 17 | 4.8 s | 0.28 s |
+| the same at 0.96 U_c, one step | 22,876 | 1 | 935 | 305 s | 0.33 s |
+| G4 probes, l/a = 0.1, AT1, no split | 22,876 | 21 | 8,149 | 1,639 s | 0.20 s |
+| G4 probes, l/a = 0.05, AT1, spectral | 49,662 | 22 | 14,227 | 21,222 s | 1.49 s |
+| G4 probes, l/a = 0.05, AT2, spectral | 49,662 | 22 | 19,118 | 27,365 s | 1.43 s |
+| G3 surfing, AT1, 80 steps | 87,040 | 80 | not recorded | 10,380 s | – |
+| G3 surfing, AT2, 80 steps | 87,040 | 80 | not recorded | 9,357 s | – |
+
+The time per iteration grows with the triangle count and, with the spectral split, by about 3 to 10 times (see the scale table above); the
+iteration count grows near a crack's onset (hundreds to thousands in one step). Estimate a run as iterations ×
+time per iteration from the rows nearest in size and split.
 
 ## Staggered scheme and tolerance
 
@@ -256,6 +390,17 @@ and it did not lower the G2b floor.
   50,176 triangles ended with the crack 3.7 l further and the energy 1.8e-4 lower under the default (see
   [Staggered scheme and tolerance](#staggered-scheme-and-tolerance)). Neither is the better solution; compare
   such steps with `staggered_scheme="alternate"`, or load them in smaller steps.
+- With split `"none"` a compressed fibre damages as a stretched one (G5c). A thin arm bent in compression damages
+  there before a crack grows along its plane: in a double cantilever beam the bending stress at the arm's root at the
+  crack's onset is √(3 E′ Gc / h), whatever the crack length, 5.33 √(l / h) times the AT2 strength, so unless the
+  arm is at least about 60 l high (the ratio below 0.7) the arms break instead of the crack running (measured: at
+  h = 10 l and 20 l the tip stayed put while the arms damaged). Use the spectral split for bending, or arms well above
+  60 l.
+- A narrow remaining section is not warned: a ligament of l left the reaction 54 % below that of a fine sharp-crack
+  reference, one of 2 l 30 % below (an independent check). The band takes part of the section; keep the ligament
+  several l wide, or treat such loads as an upper bound of the damage and a lower bound of the strength.
+- A hole smaller than l barely changes the result: the band smears it (an independent check); model such holes only
+  when l is well below their size.
 - Alternate minimisation is slow at a crack's onset (thousands of iterations); each iteration factorises the
   displacement matrix. The registered shear case took hours on one thread; see
   [Cost and practical size](#cost-and-practical-size).

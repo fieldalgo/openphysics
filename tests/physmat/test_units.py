@@ -1140,9 +1140,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
     # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 282 and 58 until then.
     # I-MHD-FIELD-IDLE and I-MHD-FIELD-ALONG-FLOW of flow.mhd2d (a field that does not brake): 283 and 37 until then.
-    assert len(codes) == 285
+    # W-LOAD-STEP, W-CRACK-CLOSING and W-BAND-LOCKING of mechanics.phase_field_fracture2d (a crack that jumped more
+    # than 2 l in a step that raised the load; a crack pressed shut with a split that drops its contact; a broken band
+    # carrying a traction a frictionless crack cannot): 285 and 187 until then.
+    assert len(codes) == 288
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 190
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -18,7 +18,8 @@ import numpy as np
 import pytest
 
 from galerkin.mesh import Mesh, rectangle_mesh
-from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
+from galerkin.phase_field_fracture2d import (PhaseFieldBandLockingWarning, PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
+                                            PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
                                              PhaseFieldResolutionWarning, _Body, energy_density,
                                              solve_phase_field_fracture_2d)
 import phase_field_cases as cases
@@ -243,10 +244,62 @@ def test_g8b_damage_in_a_coarse_region_warns():
     mesh = tensor_mesh(xs, np.linspace(0, ELL / 4, 3))
     length = xs[-1]
     ec = _critical_strain("AT2")
-    with pytest.warns(PhaseFieldResolutionWarning, match="damaged triangle"):
+    with pytest.warns(PhaseFieldResolutionWarning) as caught:
         r = _solve(mesh, poisson_ratio=0.0, plane="stress", prescribed_displacement={
             ("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): length}, load_factors=[ec, 2 * ec])
+    messages = [str(w.message) for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)]
+    assert any("damaged triangle" in m for m in messages)
+    # the uniform bar can break anywhere, so the coarse region is among the largest driving forces from the start
+    assert "driving force" in messages[0] and "load factor" in messages[0]
     assert r.resolution.max() > 0.5
+
+
+def _notched_plate(fine_at_tip):
+    """[0, 16 l] x [-8 l, 8 l], damage held at 1 on the grid line nearest y = 0 for x <= 6 l, the top pulled a little: the mesh is fine
+    (l/4) along the crack and around the tip, or fine far from it with cells of 0.8 l at the tip."""
+    if fine_at_tip:
+        xs = graded(0.0, 16 * ELL, 0.0, 8 * ELL, ELL / 4, 0.8 * ELL)
+        ys = graded(-8 * ELL, 8 * ELL, -2 * ELL, 2 * ELL, ELL / 4, 0.8 * ELL)
+    else:
+        xs = graded(0.0, 16 * ELL, 13 * ELL, 16 * ELL, ELL / 4, 0.8 * ELL)
+        ys = graded(-8 * ELL, 8 * ELL, 6 * ELL, 8 * ELL, ELL / 4, 0.8 * ELL)
+    mesh = tensor_mesh(xs, ys)
+    y0 = ys[np.argmin(np.abs(ys))]                       # the grid line nearest the middle
+    crack = np.flatnonzero(np.isclose(mesh.nodes[:, 1], y0, atol=1e-9 * ELL) & (mesh.nodes[:, 0] <= 6 * ELL * (1 + 1e-9)))
+    assert len(crack) > 3
+    return mesh, dict(prescribed_damage={int(n): 1.0 for n in crack}, load_factors=[1.0],
+                      prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): 1e-7})
+
+
+def test_a_load_step_that_raises_the_load_and_runs_the_crack_far_warns():
+    mesh, kw = _notched_plate(fine_at_tip=True)
+    kw["prescribed_displacement"][("top", 1)] = 4e-5              # a crack run of about 17 l in one step
+    with pytest.warns(Warning) as caught:              # also the coarse damaged triangles of the run-away band
+        _solve(mesh, **kw)
+    jumps = [w.message for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning)]
+    assert len(jumps) == 1 and jumps[0].step_indices == [0] and jumps[0].load_factors == [1.0]
+    assert "the crack grew by about" in str(jumps[0])
+    kw["prescribed_displacement"][("top", 1)] = 1e-5              # below the onset: the band forms, no crack grows
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PhaseFieldLoadStepWarning)
+        _solve(mesh, **kw)
+
+
+def test_a_coarse_crack_tip_warns_at_the_first_step_and_a_fine_one_does_not():
+    coarse, kw = _notched_plate(fine_at_tip=False)
+    with pytest.warns(PhaseFieldResolutionWarning) as caught:
+        r = _solve(coarse, **dict(kw, load_factors=[0.5, 1.0]))
+    resolution = [w.message for w in caught if isinstance(w.message, PhaseFieldResolutionWarning)]
+    # one warning for the run, listing its steps and naming both the coarse damaged triangles of the held crack and
+    # the coarse tip
+    assert len(resolution) == 1 and resolution[0].step_indices == [0, 1] and resolution[0].load_factors == [0.5, 1.0]
+    assert "damaged triangle" in str(resolution[0]) and "largest damage driving force" in str(resolution[0])
+    assert str(resolution[0]).startswith("load factors [0.5, 1.0]: ")
+    assert r.damage.max() == 1.0 and np.sort(r.damage)[-len(kw["prescribed_damage"]) - 1] < 0.5   # no crack grown
+    fine, kw = _notched_plate(fine_at_tip=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PhaseFieldResolutionWarning)
+        _solve(fine, **kw)
 
 
 # ------------------------------------------------------------------------------------------------ refusals
@@ -437,11 +490,61 @@ def test_prescribed_damage_below_the_initial_damage_is_refused():
 
 def test_a_length_scale_far_larger_than_the_body_warns():
     mesh, base = _small_bar()
-    with pytest.warns(UserWarning, match="250 times the body"):
+    with pytest.warns(UserWarning, match="500 times the body's smaller extent"):
         solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=1.0))
+    with pytest.warns(UserWarning, match="4 times the body's smaller extent.*does not fit"):
+        solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))
+    # the smaller extent decides: the bar is 4 l long but 2 l across, so l = 1e-3 is half of it
+    with pytest.warns(UserWarning, match=r"0\.5 times the body's smaller extent.*tanh"):
+        solve_phase_field_fracture_2d(mesh, **base)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        solve_phase_field_fracture_2d(mesh, **dict(base, length_scale=8e-3))   # twice the bar: no warning
+        fine = rectangle_mesh(4e-3, 2e-3, 40, 20)
+        solve_phase_field_fracture_2d(fine, **dict(base, length_scale=4e-4))   # a fifth of the width: no warning
+
+
+def _cut_off_end(k):
+    """A strip 8 l x 2 l held at its left end and pulled in y over its left half (storing most of the energy), with
+    a broken row at x = 6 l and a small traction on the piece beyond it."""
+    mesh = rectangle_mesh(8 * ELL, 2 * ELL, 32, 8)
+    x, y = mesh.nodes.T
+    cut = np.flatnonzero(np.isclose(x, 6 * ELL) | np.isclose(x, 6.25 * ELL))
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(np.isclose(x, 0.0)) for c in (0, 1)}
+    held.update({(int(n), 1): 2e-6 for n in np.flatnonzero(np.isclose(y, 2 * ELL) & (x < 4 * ELL))})
+    return mesh, dict(prescribed_damage={int(n): 1.0 for n in cut}, prescribed_displacement=held,
+                      traction={"right": (1e5, 0.0)}, load_factors=[0.5, 1.0], residual_stiffness=k)
+
+
+def test_a_cut_off_piece_on_a_symmetry_line_is_not_held_by_it():
+    """The piece beyond the broken row is held in y along the bottom (a symmetry line) but free in x, the direction
+    of its traction: it is not held, and it stops."""
+    mesh, kw = _cut_off_end(1e-6)
+    x, y = mesh.nodes.T
+    beyond = np.flatnonzero(np.isclose(y, 0.0) & (x > 6.3 * ELL))
+    kw["prescribed_displacement"].update({(int(n), 1): 0.0 for n in beyond})
+    with pytest.raises(PhaseFieldConvergenceError, match="separated under the traction"):
+        _solve(mesh, **kw)
+    # held in x as well, the piece carries the traction through its own support: no stop
+    kw["prescribed_displacement"].update({(int(n), 0): 0.0 for n in beyond[:1]})
+    _solve(mesh, **kw)
+
+
+@pytest.mark.parametrize("k", [1e-6, 0.0])
+def test_a_cut_off_piece_under_a_traction_stops_beside_a_load_that_stores_more_energy(k):
+    mesh, kw = _cut_off_end(k)
+    with pytest.raises(PhaseFieldConvergenceError, match="a piece of 63 node.*separated under the traction") as caught:
+        _solve(mesh, **kw)
+    assert caught.value.step_index == 0 and caught.value.damage.shape == (len(mesh.nodes),)
+
+
+def test_a_singular_displacement_matrix_names_the_residual_stiffness():
+    mesh = rectangle_mesh(8 * ELL, 2 * ELL, 32, 8)
+    x = mesh.nodes[:, 0]
+    mid = np.flatnonzero(np.isclose(x, 4 * ELL))
+    with pytest.raises(PhaseFieldConvergenceError, match="singular.*residual_stiffness 0") as caught:
+        _solve(mesh, residual_stiffness=0.0, prescribed_damage={int(n): 1.0 for n in mid}, load_factors=[0.5, 1.0],
+               prescribed_displacement={("left", 0): 0.0, ("left", 1): 0.0, ("right", 0): 1e-6})
+    assert caught.value.step_index == 0 and caught.value.displacement.shape == (len(mesh.nodes), 2)
 
 
 @pytest.mark.parametrize("model", ["AT1", "AT2"])
@@ -504,11 +607,107 @@ def test_a_closed_through_crack_in_compression_carries_the_traction(split):
     """A laterally confined plate with a through crack, compressed by a traction: the closed crack carries the
     load (the reaction equals it) and the residual stiffness carries almost none of the energy: no separation."""
     mesh, base, size = _through_cracked_plate()
-    r = solve_phase_field_fracture_2d(mesh, split=split, traction={"top": (0.0, -7.53e7)},
-                                      prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0,
-                                                               ("right", 0): 0.0}, **base)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, split=split, traction={"top": (0.0, -7.53e7)},
+                                          prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0,
+                                                                   ("right", 0): 0.0}, **base)
     reaction = r.reaction_force_per_depth_history[-1][mesh.boundary["bottom"], 1].sum()
     assert reaction == pytest.approx(7.53e7 * size, rel=1e-9)
+    # the traction fixes the reaction, but volumetric-deviatoric drops the deviatoric part of the contact, so the
+    # displacement across the band is too large: it warns; spectral keeps the contact and is silent
+    closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    assert len(closing) == (1 if split == "volumetric-deviatoric" else 0)
+
+
+@pytest.mark.parametrize("split, ratio, warns", [("none", (0.0, 1e-3), True),
+                                                 ("volumetric-deviatoric", (0.15, 0.3), True),
+                                                 ("spectral", (0.75, 0.9), False)])
+def test_a_crack_pressed_shut_by_a_displacement_warns_where_the_split_loses_the_contact(split, ratio, warns):
+    """Review K1 in 2D: a plate with a through crack and free sides, pressed by a prescribed displacement. The
+    reaction against the intact plate: 0 with "none", 0.21 with "volumetric-deviatoric", 0.83 with "spectral"; the
+    first two warn PhaseFieldCrackClosureWarning, spectral does not."""
+    mesh, base, size = _through_cracked_plate()
+    bottom = mesh.boundary["bottom"]
+    corner = int(bottom[np.argmin(mesh.nodes[bottom, 0])])
+    press = {("bottom", 1): 0.0, (corner, 0): 0.0, ("top", 1): -1e-7}
+    intact = {key: value for key, value in base.items() if key != "prescribed_damage"}
+    r0 = solve_phase_field_fracture_2d(mesh, split="none", prescribed_displacement=press, **intact)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, split=split, prescribed_displacement=press, **base)
+    measured = (r.reaction_force_per_depth_history[-1][bottom, 1].sum()
+                / r0.reaction_force_per_depth_history[-1][bottom, 1].sum())
+    assert ratio[0] <= measured <= ratio[1], measured
+    closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    assert len(closing) == int(warns)
+    if warns:
+        assert "pressed shut" in str(closing[0].message) and "spectral" in str(closing[0].message)
+        assert "residual_stiffness 1e-4" in str(closing[0].message)
+
+
+@pytest.mark.parametrize("split", ["volumetric-deviatoric", "spectral"])
+def test_a_side_held_crack_pressed_shut_warns_with_volumetric_deviatoric(split):
+    """Review B1: a 1 x 1 mm plate with a through crack, its sides held, pressed uniformly; one punch-free case
+    where the earlier strain-scale rule stayed silent. Volumetric-deviatoric carries 0.92 of the intact reaction
+    and warns; spectral carries it all and is silent."""
+    ell, mm = 5e-5, 1e-3
+    mesh = rectangle_mesh(mm, mm, 80, 80)
+    x, y = mesh.nodes.T
+    ys = np.unique(y)
+    j = int(np.argmin(np.abs(ys - 0.5 * mm)))
+    held = {int(i): 1.0 for i in np.flatnonzero(np.isclose(y, ys[j]) | np.isclose(y, ys[j + 1]))}
+    press = {("bottom", 1): 0.0, ("left", 0): 0.0, ("right", 0): 0.0, ("top", 1): -1e-7}
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC, length_scale=ell,
+                load_factors=[1.0], prescribed_displacement=press)
+    bottom = mesh.boundary["bottom"]
+    r0 = solve_phase_field_fracture_2d(mesh, split="none", **base)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, split=split, prescribed_damage=held, **base)
+    ratio = (r.reaction_force_per_depth_history[-1][bottom, 1].sum()
+             / r0.reaction_force_per_depth_history[-1][bottom, 1].sum())
+    closing = [w for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    if split == "spectral":
+        assert ratio == pytest.approx(1.0, abs=2e-3) and not closing
+    else:
+        assert 0.9 < ratio < 0.95 and len(closing) == 1
+
+
+def test_a_cut_off_piece_on_rollers_loaded_across_them_and_a_pressed_crack_at_k_0_converge():
+    """Review R1: a piece whose rollers hold the direction of its traction is in equilibrium (no stop); and with
+    residual_stiffness 0 a crack pressed shut (spectral) converges without a stop."""
+    mesh, kw = _cut_off_end(1e-6)
+    x, y = mesh.nodes.T
+    beyond = np.flatnonzero(np.isclose(y, 0.0) & (x > 6.3 * ELL))
+    kw["prescribed_displacement"].update({(int(n), 1): 0.0 for n in beyond})
+    kw["traction"] = {"right": (0.0, 1e5)}
+    r = _solve(mesh, **kw)
+    right = mesh.boundary["right"]
+    assert np.abs(r.displacement[right]).max() < 1e-6        # the end piece barely moves (1.9e-4 l in the review)
+    plate, base, size = _through_cracked_plate()
+    r = solve_phase_field_fracture_2d(plate, **dict(base, residual_stiffness=0.0), split="spectral",
+                                      traction={"top": (0.0, -7.53e7)},
+                                      prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0, ("right", 0): 0.0})
+    assert r.reaction_force_per_depth_history[-1][plate.boundary["bottom"], 1].sum() == pytest.approx(7.53e7 * size,
+                                                                                                       rel=1e-9)
+
+
+def test_uniform_at2_damage_below_the_peak_is_not_a_crack_growth():
+    """Review R2: AT2 damages from zero load; uniform damage of about 0.16 before the peak is not a crack and does
+    not warn PhaseFieldLoadStepWarning, however large the body."""
+    ell = 1e-4
+    mesh = rectangle_mesh(20 * ell, 20 * ell, 80, 80)
+    ec = np.sqrt(GC / (3 * E * ell))                           # the AT2 strain scale of this length scale
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, youngs_modulus=E, poisson_ratio=0.0, plane="stress",
+                                          critical_energy_release_rate=GC, length_scale=ell, residual_stiffness=0.0,
+                                          prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0,
+                                                                   ("right", 0): 20 * ell},
+                                          load_factors=[0.8 * ec])
+    assert 0.1 < r.damage.mean() < 0.3 and np.ptp(r.damage) < 1e-8          # diffuse and uniform
+    assert not [w for w in caught if issubclass(w.category, PhaseFieldLoadStepWarning)]
 
 
 @pytest.mark.parametrize("traction", [1e5, 1e6])
@@ -532,3 +731,155 @@ def test_a_free_sided_volumetric_deviatoric_band_names_why_the_displacement_solv
                                                          "keeps only volumetric compression"):
         solve_phase_field_fracture_2d(mesh, split="volumetric-deviatoric", traction={"top": (0.0, -7.53e7)},
                                       prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0}, **base)
+
+
+def test_a_spectral_newton_stall_advises_a_residual_stiffness_of_1e_4():
+    """Review F1: an opened oblique crack held broken stalls the spectral displacement solve with k = 1e-6; the error
+    advises residual_stiffness 1e-4, which converges."""
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 4 * ell, 20, 20)
+    x, y = mesh.nodes.T
+    bottom = mesh.boundary["bottom"]
+    corner = int(bottom[np.argmin(x[bottom])])
+    held = {int(i): 1.0 for i in np.flatnonzero(np.abs(y - x) <= 0.75 * 4 * ell / 20)}
+    arguments = dict(youngs_modulus=210e9, poisson_ratio=0.3, plane="strain", critical_energy_release_rate=2.7e3,
+                     length_scale=ell, load_factors=[1.0], split="spectral", prescribed_damage=held,
+                     prescribed_displacement={("bottom", 1): 0.0, (corner, 0): 0.0, ("top", 1): 1e-7})
+    with pytest.raises(PhaseFieldConvergenceError, match="residual_stiffness 1e-4"):
+        solve_phase_field_fracture_2d(mesh, **arguments)
+    solve_phase_field_fracture_2d(mesh, residual_stiffness=1e-4, **arguments)
+
+
+def _review_plate(width, jitter=0.0):
+    """The re-review's plates: 0.05 mm length scale, h = 1/80 mm, inner nodes moved at random (seed 0)."""
+    h = 1e-3 / 80
+    mesh = rectangle_mesh(width, 1e-3, round(width / h), 80)
+    if jitter:
+        p = mesh.nodes.copy()
+        inner = (p[:, 0] > 1e-12) & (p[:, 0] < width - 1e-12) & (p[:, 1] > 1e-12) & (p[:, 1] < 1e-3 - 1e-12)
+        p[inner] += np.random.default_rng(0).uniform(-jitter, jitter, (int(inner.sum()), 2)) * h
+        mesh = Mesh(p, mesh.triangles, mesh.boundary, mesh.boundary_edges)
+    return mesh, h
+
+
+def _row(mesh, h, x0, x1, y):
+    """One broken element row: the nodes within h/2 of the lines y and y + h from x0 to x1."""
+    x, yy = mesh.nodes.T
+    near = (x >= x0 - 1e-12) & (x <= x1 + 1e-12) & ((np.abs(yy - y) <= 0.5001 * h) | (np.abs(yy - y - h) <= 0.5001 * h))
+    return {int(i): 1.0 for i in np.flatnonzero(near)}
+
+
+def _review_run(mesh, held, pd, split):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
+                                          critical_energy_release_rate=2.7e3, length_scale=0.05e-3, split=split,
+                                          load_factors=[1.0], prescribed_displacement=pd, prescribed_damage=held,
+                                          residual_stiffness=1e-4 if split == "spectral" else 1e-6)
+    names = {w.category for w in caught}
+    return r, PhaseFieldCrackClosureWarning in names, PhaseFieldBandLockingWarning in names
+
+
+def test_a_closing_crack_beside_a_loaded_part_warns():
+    """Re-review B1: energy stored elsewhere does not hide a closing crack. A 1.25 mm plate held in a middle column,
+    its left top pulled 1 um, its right top (with an inner 0.45 mm crack) pressed 0.01 um: split "none" carries 0.69
+    of the intact reaction there and warns; the share is taken against the energy near the crack."""
+    mesh, h = _review_plate(1.25e-3)
+    x, y = mesh.nodes.T
+    pd = {}
+    for i in np.flatnonzero(y < 1e-12):
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    for i in np.flatnonzero((x > 0.55e-3) & (x < 0.65e-3)):
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    right = np.flatnonzero((y > 1e-3 - 1e-12) & (x > 0.7e-3))
+    pd.update({(int(i), 1): 1e-6 for i in np.flatnonzero((y > 1e-3 - 1e-12) & (x < 0.5e-3))})
+    pd.update({(int(i), 1): -1e-8 for i in right})
+    intact = _review_run(mesh, None, pd, "none")[0]
+    r, closing, locking = _review_run(mesh, _row(mesh, h, 0.75e-3, 1.2e-3, 0.5e-3), pd, "none")
+    ratio = (r.reaction_force_per_depth_history[-1][right, 1].sum()
+             / intact.reaction_force_per_depth_history[-1][right, 1].sum())
+    assert 0.6 < ratio < 0.75, ratio
+    assert closing and not locking
+
+
+def test_an_opened_and_slid_crack_locks_where_the_split_keeps_a_traction():
+    """Re-review B1 and B3 on an irregular mesh: a through crack opened 1 um and slid 3 um. Split "none" carries the
+    near-zero normal force and is silent; "volumetric-deviatoric" and "spectral" keep a compressive traction across
+    the open band (a pressing force where the crack is open) and warn PhaseFieldBandLockingWarning. Spectral does not
+    warn closing; volumetric-deviatoric also does, from single kinked triangles (registered, not met)."""
+    mesh, h = _review_plate(1e-3, jitter=0.2)
+    pd = {("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 3e-6, ("top", 1): 1e-6}
+    held = _row(mesh, h, 0.0, 1e-3, 0.5e-3)
+    top = mesh.boundary["top"]
+    force = {}
+    for split in ("none", "volumetric-deviatoric", "spectral"):
+        r, closing, locking = _review_run(mesh, held, pd, split)
+        force[split] = r.reaction_force_per_depth_history[-1][top, 1].sum()
+        assert closing == (split == "volumetric-deviatoric"), split          # the vd closing: a known miss
+        assert locking == (split != "none"), split
+    assert 0 < force["none"] < 30 and force["volumetric-deviatoric"] < -1000 and force["spectral"] < -10000, force
+
+
+def test_a_sheared_and_pressed_crack_locks_with_spectral():
+    """Re-review B3: a through crack sheared 0.1 um and pressed 0.001 um. Spectral carries 9 times the intact normal
+    force (its band keeps the shear) and warns PhaseFieldBandLockingWarning; "none" loses the contact and warns
+    PhaseFieldCrackClosureWarning."""
+    mesh, h = _review_plate(1e-3)
+    bottom = mesh.boundary["bottom"]
+    corner = int(bottom[np.argmin(mesh.nodes[bottom, 0])])
+    pd = {("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 1e-7, ("top", 1): -1e-9}
+    held = _row(mesh, h, 0.0, 1e-3, 0.5e-3)
+    top = mesh.boundary["top"]
+    intact = _review_run(mesh, None, pd, "none")[0].reaction_force_per_depth_history[-1][top, 1].sum()
+    r, closing, locking = _review_run(mesh, held, pd, "spectral")
+    assert r.reaction_force_per_depth_history[-1][top, 1].sum() / intact > 5
+    assert locking and not closing
+    _r, closing, locking = _review_run(mesh, held, pd, "none")
+    assert closing and not locking
+
+
+def test_a_crack_open_at_one_end_and_closed_and_sliding_at_the_other_meets_both_warnings():
+    """Re-review: a through crack whose top is slid 0.1 um, lifted 0.1 um at its left end and pressed 0.01 um at its
+    right end. Split "none" loses the contact where it is pressed and warns closing; spectral keeps it, but its band
+    shears and it warns locking instead."""
+    mesh, h = _review_plate(1e-3)
+    x, y = mesh.nodes.T
+    pd = {}
+    for i in np.flatnonzero(y < 1e-12):
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    for i in np.flatnonzero(y > 1e-3 - 1e-12):
+        pd[(int(i), 0)] = 1e-7
+        pd[(int(i), 1)] = 1e-7 if x[i] < 0.3e-3 else (-1e-8 if x[i] > 0.7e-3 else 0.0)
+    held = _row(mesh, h, 0.0, 1e-3, 0.5e-3)
+    _r, closing, locking = _review_run(mesh, held, pd, "none")
+    assert closing and not locking
+    _r, closing, locking = _review_run(mesh, held, pd, "spectral")
+    assert locking and not closing
+
+
+def test_an_open_sheared_crack_warns_where_spectral_is_too_stiff():
+    """Re-review F1 (amendment 4): an edge crack of half the width, its top moved 0.1 um in x and in y. The crack is
+    open, so split "none" with the same damage is the reference; spectral's reaction is 11 % above it (in the norm
+    over the prescribed degrees of freedom) and warns PhaseFieldBandLockingWarning with the percentage;
+    volumetric-deviatoric is within 1 % and silent."""
+    h = 0.016e-3
+    mesh = rectangle_mesh(1e-3, 1e-3, 62, 62)
+    x, y = mesh.nodes.T
+    held = {int(i): 1.0 for i in np.flatnonzero((x <= 0.5e-3 + 0.75 * h) & (np.abs(y - 0.5e-3) <= 0.75 * h))}
+    pd = {}
+    for i in mesh.boundary["bottom"]:
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    for i in mesh.boundary["top"]:
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 1e-7
+    for split, warns in (("spectral", True), ("volumetric-deviatoric", False)):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            solve_phase_field_fracture_2d(mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
+                                          critical_energy_release_rate=2.7e3, length_scale=0.05e-3, split=split,
+                                          load_factors=[1.0], prescribed_displacement=pd, prescribed_damage=held,
+                                          residual_stiffness=1e-4)
+        stiff = [str(w.message) for w in caught if issubclass(w.category, PhaseFieldBandLockingWarning)
+                 and "differs by" in str(w.message)]
+        assert bool(stiff) == warns, (split, stiff)
+        if warns:
+            assert "split 'none' with the same damage" in stiff[0]
