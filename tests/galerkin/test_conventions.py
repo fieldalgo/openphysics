@@ -234,7 +234,7 @@ def test_the_allowlist_is_closed_and_complete():
     # Small-signal AC analysis of the 2D drift-diffusion solver adds two parts of a public admittance
     # (C = -Im Y / omega in galerkin.semiconductor, and the corner condition -Im Y = Re Y in
     # galerkin._small_signal), listed when that module met this check.
-    # One-third octave bands add one right singular vector (simcase._acoustic_bands.RationalFit), listed when that
+    # One-third octave bands add one right singular vector (simcase._acoustic_bands._null_vector), listed when that
     # module met this check.
     assert sites == {"galerkin": 51, "simcase": 21, "refsol": 2}, sites
     assert len(entries) == 67
