@@ -116,8 +116,9 @@ heated shows places colder than it started. A 10 mm slab (k 1 W/(m K), ρc 1e6 J
 stepped to 400 K falls to 262 K with steps of 1 ms and stays above 300 K with steps of 0.1 s. Without a heat sink among the sources and inward
 fluxes no temperature can fall below the lowest initial, prescribed or ambient temperature so far, and without a heat source
 none can rise above the highest. A run that leaves this range by more than 1 % of its temperature span adds the warning
-at `study.time`, with the instant and the temperature. It also names a step that is long enough, h² ρc/(6 k) with the longest edge h of
-the elements there, and the element edge that suits the step taken. The solution is not changed, and the absence of the warning does not show that the steps are fine enough:
+at `study.time`, with the instant and the temperature. It also names the element edge that suits the step taken in every material, and a step that is
+long enough for every element, the largest h² ρc/(6 k) with the longest edge h of each. Such a step can be too long for the history (next warning). With a heat source anywhere the upper side is not checked: in one stack
+with a heated layer the highest temperature was 310.4 K in place of 300.1 K, without a warning. The solution is not changed, and the absence of the warning does not show that the steps are fine enough:
 one step of 50 s on this slab is 17 K off without leaving the range. The next warning is for that.
 
 ### Time error of long steps
