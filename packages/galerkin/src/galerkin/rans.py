@@ -799,7 +799,7 @@ def _positive(value, name):
 
 
 
-def _march(problem, x, held, *, label, max_steps, stokes_start):
+def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0):
     """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
     velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
     problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones."""
@@ -967,7 +967,7 @@ def _march(problem, x, held, *, label, max_steps, stokes_start):
         else:
             history.append(res)
             if previous is not None:
-                cfl = min(_CFL_MAX, cfl * min(max(previous / control, 0.1), _CFL_GROWTH))
+                cfl = min(_CFL_MAX, cfl * min(max(growth * previous / control, 0.1), _CFL_GROWTH))
             previous, saved = control, x.copy()
         if res <= _TOLERANCE:
             break
