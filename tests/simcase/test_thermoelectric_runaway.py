@@ -50,6 +50,24 @@ def test_a_current_without_a_steady_state_is_told(count, share):
         told(leg(share, 16))
 
 
+def test_a_leg_cooled_along_its_sides_is_told():
+    """With h P/A on the sides the largest current is ((h P/A + k (pi/L)^2) / (rho0 a))^(1/2) A. One element thick, every edge of
+    the leg lies on a cooled surface."""
+    film = 400.0
+    cooled = math.sqrt(1 + film * 4 / SIDE / (KAPPA * (math.pi / LENGTH) ** 2))
+    assert cooled > 1.3
+
+    def with_air(share, count):
+        document = leg(share * cooled, count)
+        document["physics"]["te"]["convection"] = {side: {
+            "heat_transfer_coefficient": f"{film} W/(m^2 K)", "ambient_temperature": "300 K"} for side in ("left", "right", "bottom", "top")}
+        return document
+    assert "may have no steady state" in told(with_air(1.03, 3))[1][0].message
+    with pytest.raises(DocumentError):
+        told(with_air(1.03, 16))
+    assert not told(with_air(0.8, 8))[1]
+
+
 def test_a_steady_leg_is_left_alone():
     for share, count in ((0.5, 2), (0.8, 8), (0.9, 16)):
         result, notes = told(leg(share, count, seebeck="200 uV/K"))

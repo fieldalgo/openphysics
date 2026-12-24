@@ -56,6 +56,36 @@ def test_a_voltage_without_a_steady_state_is_told():
             told(document)
 
 
+def test_a_conductivity_that_ends_below_the_temperature_is_named():
+    """One element between two cold sides knows no rise at all; a mesh of 24 has 173 K. A conductivity given up to 60 K above the
+    sides is the reason that is told, not the voltage; given further, there is a steady state."""
+    assert float(told(bar(24, 3.5, across=True))[0].fields["temperature"].max()) == pytest.approx(472.7, abs=1.0)
+    notes = told(bar(1, 3.5, across=True, high=360.0, method="picard"))[1]
+    assert "may have no steady state" in notes[0].message
+    assert "leaves the range of the electrical conductivity, 250 to 360 K" in notes[0].message
+    assert not told(bar(1, 3.5, across=True))[1]
+
+
+def test_a_bar_cooled_along_its_sides_ends_where_the_closed_form_does():
+    """Insulated ends and a film h on both sides: theta (1 - a theta) = sigma0 E^2 W / (2 h), at most 1/(4 a), at theta = 1/(2 a)."""
+    film = 20.0
+    largest = LENGTH * math.sqrt(2 * film / WIDTH / (4 * FALL * SIGMA))
+
+    def cooled(share):
+        document = bar(4, 1.0, high=790.0)
+        physics = document["physics"]["bar"]
+        physics["prescribed_electric_potential"]["left"] = f"{share * largest!r} V"
+        physics["prescribed_temperature"] = {}
+        physics["convection"] = {side: {"heat_transfer_coefficient": f"{film} W/(m^2 K)", "ambient_temperature": "300 K"}
+                                 for side in ("bottom", "top")}
+        return told(document)
+    result, notes = cooled(0.95)
+    assert result.fields["temperature"].max() == pytest.approx(300 + (1 - math.sqrt(1 - 0.95 ** 2)) / (2 * FALL), rel=0.005) and not notes
+    assert "the steady states end about 0." in cooled(0.996)[1][0].message
+    with pytest.raises(JouleConvergenceError):
+        cooled(1.02)
+
+
 def test_a_steady_bar_is_left_alone():
     for share in (0.5, 0.9):
         for count in (2, 24):
