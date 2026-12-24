@@ -145,19 +145,25 @@ def test_the_estimate_route_refuses_order_2_where_order_1_is_accepted(native, mo
         return cad_study.estimate(d, "study99", h, None)
     coarse = estimate(2.0, 2)
     assert coarse["ok"] and coarse["element_order"] == 2 and coarse["limits"]["unknowns"] == 820_000
-    # the plate at h 2: its estimate 787.5 tetrahedra
-    assert coarse["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(787.5))
+    # the plate at a size over none of its walls is the volume and surface terms alone
+    def count(h):
+        return cad_mesh.TETRAHEDRA_PER_BODY_VOLUME * volume / h ** 3 + cad_mesh.TETRAHEDRA_PER_SURFACE * area / h ** 2
+    prepared, refusal = cad_mesh.prepare(doc, 2.0, None)
+    assert refusal is None, refusal
+    volume, area = (prepared["solid"]["bodies"][0]["measure"][k] for k in ("volume", "area"))
+    assert volume == pytest.approx(1000.0)
+    assert coarse["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(count(2.0)))
     assert "element_order" not in estimate(2.0, None) and "unknowns" not in estimate(2.0, None)["limits"]
-    # the plate (1000 mm³, estimate 6300 / h³): over 820 000 unknowns at order 2 below h = 0.3149 mm, where order 1 is
-    # still accepted
-    assert estimate(0.32, 2)["ok"]
-    refused = estimate(0.3, 2)
+    # over 820 000 unknowns at order 2 between h = 0.30 and 0.28 mm, where order 1 is still accepted
+    assert cad_limits.unknowns_before_meshing(count(0.3)) < 820_000 < cad_limits.unknowns_before_meshing(count(0.28))
+    assert estimate(0.3, 2)["ok"]
+    refused = estimate(0.28, 2)
     assert (refused["code"], refused["params"]["reason"], refused["params"]["element_order"]) == (
         "CAD_MESH_LIMIT", "unknowns", 2)
-    # the volume term 6.3 V / h³ of the 1000 mm³ plate at its target size, and the full estimate, never below it
-    assert refused["params"]["volume_tetrahedra"] == math.ceil(6.3 * 1000.0 / 0.3 ** 3)
+    # the volume term of the plate at its target size, and the full estimate, never below it
+    assert refused["params"]["volume_tetrahedra"] == math.ceil(cad_mesh.TETRAHEDRA_PER_BODY_VOLUME * volume / 0.28 ** 3)
     assert refused["params"]["tetrahedra"] >= refused["params"]["volume_tetrahedra"]
-    assert estimate(0.3, None)["ok"] and estimate(0.3, 1)["ok"]
+    assert estimate(0.28, None)["ok"] and estimate(0.28, 1)["ok"]
 
 
 FACTOR = json.loads((Path(__file__).parent / "data" / "cad_factor_calibration_p2.json").read_text())

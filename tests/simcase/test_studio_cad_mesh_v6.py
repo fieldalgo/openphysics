@@ -103,15 +103,19 @@ def test_estimate_integrates_the_size_field(mesher):
         knee = 2 * (h - s)
         graded = (1 / (s + x0 / 2) ** 2 - 1 / (s + min(x1, knee) / 2) ** 2) if x0 < knee else 0.0
         return graded + max(0.0, x1 - max(x0, knee)) / h ** 3
-    expected = cad_mesh.TETRAHEDRA_PER_VOLUME * (10 * 5 * along(0, 10) + 6 * 3 * along(2, 8))
+    volumes, surfaces = (500 + 108) / h ** 3, sum(cad_mesh.surface_tetrahedra(plc, b, h) for b in plc.bodies)
+    # the volume and surface terms at the size, and the face's excess over the size, apart from what the grading counts
+    excess = 10 * 5 * along(0, 10) + 6 * 3 * along(2, 8) - volumes
+    expected = cad_mesh.TETRAHEDRA_PER_BODY_VOLUME * volumes + surfaces + cad_mesh.TETRAHEDRA_PER_VOLUME * excess
+    assert all(cad_mesh.surface_grading(plc, b, h) == 0.0 for b in plc.bodies)
     got = cad_mesh.estimate_tetrahedra(plc, sizes, limit=math.inf)
     assert got == pytest.approx(expected, rel=0.01)
     # a unit change scales the document sizes: 0.04 cm is the same field
     cm = dict(doc, unit="cm", conditions=[dict(doc["conditions"][0], size=0.04)])
     assert cad_mesh.SizeField(cm, plc, h).faces[0][0] == pytest.approx(s)
-    # without a mesh_size face the estimate is exact: 6.3 sum(V / h³)
+    # without a mesh_size face the estimate is exact: the volume and surface terms
     assert cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(DOC, plc, h)) == pytest.approx(
-        cad_mesh.TETRAHEDRA_PER_VOLUME * (500 + 108) / h ** 3)
+        cad_mesh.TETRAHEDRA_PER_BODY_VOLUME * volumes + surfaces)
 
 
 def test_bodies_mesh_as_regions_and_the_node_split_follows_the_interfaces(mesher):
