@@ -107,9 +107,15 @@ A bar as wide as it is thick is already near the plate, because the two layers h
 - Static and linear only. Resonance and antiresonance are
   [`piezoelectric.modes3d`](piezoelectric_modes3d.md); the lossless harmonic response is
   [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
-- **Linear tetrahedra are too stiff in bending, and the run does not say so**: use [`element_order: 2`](#element-order). In 100 random strips
-  against the engine's second-order element, voltage-driven bimorphs with 2, 4, 6 and 8 elements through the thickness bent 0.56 to 0.62, 0.82,
-  0.90 to 0.91 and 0.94 to 0.95 of the true amount, layers bonded to metal 0.45 to 0.66, 0.76 to 0.86, 0.86 to 0.93 and 0.93 to 0.95.
+- **Linear tetrahedra are too stiff in bending**: use [`element_order: 2`](#element-order). In 100 random strips against the engine's
+  second-order element, voltage-driven bimorphs with 2, 4, 6 and 8 elements through the thickness bent 0.56 to 0.62, 0.82, 0.90 to 0.91 and
+  0.94 to 0.95 of the true amount, layers bonded to metal 0.45 to 0.66, 0.76 to 0.86, 0.86 to 0.93 and 0.93 to 0.95. The run reports `W-P1-LOCKING` at
+  `mesh.element_size` below 0.96 of [the estimate](../galerkin/stress_recovery.md), taken on c^E times the strain because a voltage leaves
+  little stress, or below 0.86 [without the even strain of each layer](../galerkin/stress_recovery.md#an-even-strain-that-hides-the-rest),
+  which finds a layer on a soft plate, a patch, and a strip that should only stretch but **turns sideways**. The second counts only where more than
+  0.05 % of the energy is in question. Against ten-node tetrahedra on the same mesh, 250 of 253 new strips, patches and blocks with a node more
+  than 10 % of the largest displacement off were reported. Of 109 right within 2 %, 17 were as well, sandwiches that only stretch: solve those
+  once with `element_order: 2`. The limits were chosen on other samples of the same kinds. The shipped example accepts it.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.

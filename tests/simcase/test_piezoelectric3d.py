@@ -311,6 +311,62 @@ def test_report_tip_deflection_against_the_1d_series_bimorph(example, record_pro
     assert np.isfinite(fe) and fe != 0.0
 
 
+def _locking(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+
+
+def test_a_bimorph_on_few_elements_says_it_is_too_stiff(example):
+    """2 elements through the thickness: 0.61 of the beam formula (the report above); the shipped document accepts the warning."""
+    [shipped] = _locking(example)
+    assert shipped.path == "mesh.element_size" and "strain energy is about 39 % off" in shipped.message and shipped.acknowledged
+    [plain] = _locking(run(Document.from_dict(bimorph(accept=None)), verbose=False))
+    assert plain.acknowledged is None
+
+
+def test_a_layer_on_a_soft_plate_is_reported_although_most_energy_is_even():
+    """The upper layer passive, 3 GPa, and of a permittivity that leaves it no voltage: the lower one stretches evenly, the pair bends 0.58
+    of what it should."""
+    data = bimorph()
+    shear, first = 3.0/2.7, 0.35*3.0/(1.35*0.3)
+    tensor = np.diag([2*shear]*3 + [shear]*3)
+    tensor[:3, :3] += first
+    data["materials"]["pzt4_poled_down"] = {"elasticity_tensor": {"unit": "GPa", "values": tensor.ravel().tolist()},
+                                            "piezoelectric_stress_coefficient": {"unit": "C/m^2", "values": [0]*18},
+                                            "relative_permittivity": {"values": (1e6*np.eye(3)).ravel().tolist()}}
+    [found] = _locking(run(Document.from_dict(data), verbose=False))
+    energy, uneven = (float(part.split(" %")[0]) for part in found.message.split("about ")[1:3])
+    assert energy < 4 and uneven > 20 and "without the even strain" in found.message
+    data["physics"]["bimorph"]["element_order"] = 2
+    data["mesh"]["element_size"] = "1 mm"
+    assert not _locking(run(Document.from_dict(data), verbose=False))
+
+
+def test_a_plate_that_only_thickens_says_nothing():
+    """The thickness mode of D4, exact on linear tetrahedra; its material is strained evenly and stressed only by its supports."""
+    assert not _locking(run(Document.from_dict(_plate()), verbose=False))
+
+
+def test_a_single_strip_that_turns_sideways_is_reported():
+    """100 V stretch it by 97 nm; on 2 linear elements its end moves 29 nm sideways as well, and 1 nm
+    on a fine second-order one."""
+    data = _plate()
+    comp = data["geometry"]["components"]["bimorph"]
+    comp["domain"] = {"xmin": 0, "xmax": 8, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1}
+    comp["features"][0]["layers"] = [{"name": "plate", "thickness": 1, "material": "pzt4_poled_up"}]
+    data["mesh"]["element_size"] = "0.5 mm"
+    data["physics"]["bimorph"]["supports"] = {"left": "fixed"}
+
+    def end(order):
+        data["physics"]["bimorph"]["element_order"] = order
+        r = run(Document.from_dict(data), verbose=False)
+        return r, r.displacement[np.isclose(r.node_coordinates[:, 0], 8e-3)].mean(axis=0)
+
+    (linear, coarse), (quadratic, right) = end(1), end(2)
+    assert abs(coarse[2]) > 0.25*abs(coarse[0]) and abs(right[2]) < 0.05*abs(right[0]) and coarse[0] == pytest.approx(right[0], rel=0.03)
+    [found] = _locking(linear)
+    assert "turn sideways" in found.message and not _locking(quadratic)
+
+
 # ----------------------------------------------------------------------------- E2, element_order 2 (registered 2026-12-24)
 
 def _second_order(data, size):
@@ -322,7 +378,7 @@ def _second_order(data, size):
 
 def test_e2_the_document_equals_the_direct_second_order_solve(tmp_path):
     from galerkin import QuadraticMesh3D
-    data = _second_order(bimorph(), "1.5 mm")
+    data = _second_order(bimorph(accept=None), "1.5 mm")
     r = run(Document.from_dict(data), verbose=False)
     mesh = build_thermal3d_mesh(data)
     direct = solve_piezoelectric_3d(mesh, **_materials(data), prescribed_displacement={"left": (0.0, 0.0, 0.0)},
@@ -330,6 +386,7 @@ def test_e2_the_document_equals_the_direct_second_order_solve(tmp_path):
     for mine, theirs in ((r.displacement, direct.displacement), (r.electric_potential, direct.electric_potential),
                          (r.solid.stress, direct.stress), (r.charge["z1"], direct.charge["z1"])):
         assert np.max(np.abs(np.asarray(mine) - theirs)) <= 1e-10*np.max(np.abs(theirs))
+    assert not _locking(r)
     nodes = QuadraticMesh3D(mesh).num_nodes
     out = r.save(tmp_path / "out")
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
@@ -359,7 +416,7 @@ def test_e2_a_mesh_above_the_bound_is_refused_before_the_solve(no_solve):
 def test_e2_the_beam_formula_holds_where_its_field_is_even(even, ratio):
     """A bimorph as wide as it is thick. The formula leaves out that the bending strain makes the field vary through a layer, which stiffens
     it; a permittivity 1000 times larger keeps the field even."""
-    data = _second_order(bimorph(), "0.5 mm")
+    data = _second_order(bimorph(accept=None), "0.5 mm")
     data["geometry"]["components"]["bimorph"]["domain"]["ymax"] = 1
     for material in data["materials"].values():
         values = material["relative_permittivity"]["values"]
