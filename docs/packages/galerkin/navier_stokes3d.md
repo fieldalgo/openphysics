@@ -89,6 +89,18 @@ Each linear system is solved to a relative residual of `max(1e-12, min(1e-4, 1e-
 before the step (inexact Newton; `1e-8` for the Stokes start). A linear system that does not reach it within 1,000
 iterations raises `NavierStokesConvergenceError`. The iterative solver is validated up to Re = 100.
 
+Before it iterates, each linear solve computes the pressure whose gradient best balances the momentum right side
+(least squares through the pressure Laplacian `B D^-1 B^T` above). When that pressure alone, with no velocity change,
+meets the solve's tolerance, it is returned after 0 iterations. That is a load balanced by pressure, such as a closed
+box of liquid at rest under gravity. Without the check GMRES stopped there with a velocity error of order
+`eta ||b|| / |F|`, a velocity with no flow to compare it with: `8.5e-4` m/s after the Stokes start in a 1 m water box
+and `2.1e-5` m/s in a 1 mm one (n = 4). The continuity part of the normalized residual, relative to `|B| |u|`, never
+accepted it, and the convection of that velocity made the next systems harder: the 1 m box stopped with a GMRES stall
+and the 1 mm box with "Newton stagnated". With the check both give a velocity of exactly zero and the hydrostatic
+pressure within `1e-12` of `rho g L`, at a normalized residual of `1.3e-13`; the direct solve gives `3.8e-11` and `6.8e-17` m/s. In
+every other case measured the check fails and the solve is the one before, bit for bit: the velocity and pressure
+SHA-256 and the iteration counts of the G1 cases with both Schur options and of the transient K and TB cases.
+
 With `velocity_block="two_level"`, `F^-1` is one P2 → P1 two-level cycle instead of the V-cycle: two block
 Gauss–Seidel sweeps over the 3 × 3 node blocks, a coarse correction on the vertex velocities (the P2 interpolation
 `P`, one smoothed-aggregation V-cycle on `P^T F P`), and two sweeps back. The cycle is not a fixed linear operator,

@@ -87,6 +87,7 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
   smoothed aggregation V-cycle 한 번, `"lsc"` 또는 `"pressure_mass"` Schur 보수의 블록 상삼각 전처리).
   - 풀이마다 현재 반복값(속도와 압력; 단계 첫 풀이는 시작 속도와 앞 단계 압력, 첫 단계 전에는 0)에서의 Newton 보정을 풀고,
     그 보정 계의 상대 잔차 `max(1e-12, min(1e-4, 1e-2 r))`에서 멈춥니다. `r`은 반복값의 정규화 잔차입니다(비정밀 Newton).
+  - [정상 풀이](navier_stokes3d.md#반복-풀이gmres)의 압력 균형 검사가 모든 풀이 앞에 돕니다.
   - 1,000회 안에 닿지 못하면 그 단계의 `TransientNavierStokes3DConvergenceError`를 냅니다. 안내는 `solver="direct"`를
     권하고, `"two_level"` 풀이 뒤에는 `velocity_block=None`도, 어떤 질량 밀도가 양수이면 더 작은 시간 간격도 권합니다.
     어떤 사면체의 가장 긴 모서리가 가장 짧은 모서리의 4배를 넘으면, 그 대신 셀이 늘어났다는 사실을 알립니다. 가장 큰 요소 점도가 가장 작은 것의 1e3배 이상이면 점도 차이를 가장 그럴듯한 원인으로 듭니다(사후 결정,

@@ -93,7 +93,9 @@ raises `TransientNavierStokes3DConvergenceError` for that step. Its advice names
 `velocity_block=None` after a `"two_level"` solve, and a smaller time step when some mass density is positive. When
 some tetrahedron's longest edge is more than 4 times its shortest, it states the stretched cells instead; when the
 largest element viscosity is at least 1e3 times the smallest, it names the viscosity contrast as the likely cause
-(post hoc, as in [the steady solver](navier_stokes3d.md)). The result agrees with the direct solve's to about
+(post hoc, as in [the steady solver](navier_stokes3d.md)). The
+pressure-balance check of the [steady solver](navier_stokes3d.md#iterative-solver-gmres) runs before every solve.
+The result agrees with the direct solve's to about
 `1e-9` of the pressure scale or better (see Validation). Systems above 470,799 unknowns, the largest size measured within
 13 GiB and one hour, are refused.
 
