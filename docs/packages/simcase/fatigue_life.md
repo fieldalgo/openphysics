@@ -35,7 +35,12 @@ into cycles, and Miner's rule sums their damage over the material's Basquin curv
     "heat_source_density": "2e7 W/m^3", "heat_source_window": ["0 s", "10 s"],
     "convection": {"z1": {"heat_transfer_coefficient": "2000 W/(m^2 K)", "ambient_temperature": "300 K"}},
     "supports": {"x0": "roller", "x1": "roller", "y0": "roller", "z0": "roller"}}},
-  "study": {"type": "transient", "time": {"unit": "s", "values": [0, 2, 4, 6, 8, 10, 15, 20, 30, 45, 60, 90]}},
+  "study": {"type": "transient", "time": {"unit": "s", "values": [
+    0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5,
+    10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 42.5, 45, 47.5, 50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 82.5, 85, 87.5,
+    90]}},
   "results": {"fatigue": {
     "periodic": true, "equivalent_stress_measure": "signed_von_mises", "mean_stress_correction": "none"}},
   "mesh": {"element_size": "5 mm"}
@@ -50,7 +55,7 @@ python -m simcase example fatigue_power_cycle > cycle.json
 python -m simcase run cycle.json
 ```
 
-The run ends with `fatigue: largest Miner sum 3.28725e-09 per period, 3.04206e+08 repeats to failure,
+The run ends with `fatigue: largest Miner sum 4.24171e-09 per period, 2.35754e+08 repeats to failure,
 tetrahedron 206`. The fatigue constants are for illustration only: physmat has no fatigue data, so take them
 from a source for your material and its condition.
 
@@ -113,11 +118,13 @@ of the worst tetrahedron.
 
 | Study times | 5 mm | 2.5 mm |
 |---|---|---|
-| the example's 12 | 3.04e8 | 3.00e8 |
-| each interval halved, 23 | 2.57e8 | 2.54e8 |
+| 12, the example's until 2026-12-24 | 3.04e8 | 3.00e8 |
+| the example's 81 | 2.36e8 | 2.33e8 |
+| each interval halved, 161 | 2.26e8 | 2.23e8 |
 
-Halving the time intervals changes the peak stress by 2 % and the life by 16 %, because the life goes with the
-stress to the power 1/b = −8.3. Check a life this way before using it.
+Halving the example's intervals changes the stress range by 0.5 % and the life by 4 %, because the life goes with the
+stress to the power 1/b = −8.3. With the 12 times the bar was 1.6 K too cool at its peak and the life 35 % too long; a run with them warns
+`W-TIME-STEP` ([long steps](thermal_transient2d.md#time-error-of-long-steps)). No warning does not mean that a life is right: check it this way before using it.
 
 ## Limitations
 
