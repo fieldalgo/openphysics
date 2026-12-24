@@ -81,7 +81,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
   예외는 [측정과 비교한 5건](validation/index.md#측정과-비교한-사례)이며, [실리콘 띠의 휨](packages/galerkin/public_benchmarks.md#측정-사례-20-µm-구리막을-올린-실리콘-띠의-휨)이
   그 하나입니다. 낱낱의 사례이고 체계적인 실험 검증은 아닙니다.
 - **성숙도.** 패키지는 0.0.2 버전이고 Alpha로 분류됩니다([galerkin 메타데이터](../../../../packages/galerkin/pyproject.toml)).
-  PyPI에 없으므로 저장소에서 설치합니다.
+  PyPI에서 설치하거나(`pip install openphysics`) [소스에서 설치](#소스에서-설치)합니다.
 
 ## 패키지 구성
 
@@ -101,10 +101,9 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 
 아홉 번째 배포인 [openphysics](packages/openphysics/overview.md)는 0.0.2부터 완제품입니다.
 위 패키지들을 Studio와 함께 설치하고, Studio를 여는 `openphysics` 명령을 제공합니다.
-0.0.2는 아직 PyPI에 없고 PyPI에는 빈 `0.0.1` 이름 예약만 있으므로, PyPI에서
-`pip install openphysics`를 해도 도구 모음이 설치되지 않습니다. 저장소 루트 자체도
-설치 가능한 배포가 아닙니다. **아래 소스 설치 방법을 쓰거나,
-[작업 공간 빠른 시작](packages/simcase/workspace_quickstart.md)처럼 wheelhouse에서 0.0.2를 설치하세요.**
+`pip install openphysics`로 설치하며, [작업 공간 빠른 시작](packages/simcase/workspace_quickstart.md)이 한 단계씩
+보여 줍니다. 모든 이름의 `0.0.1`은 빈 이름 예약이었습니다. 저장소 루트 자체는 설치 가능한 배포가 아닙니다.
+**코드를 고치거나 이 문서들의 예제를 돌리려면 아래 소스 설치 방법을 쓰세요.**
 
 ## 소스에서 설치
 

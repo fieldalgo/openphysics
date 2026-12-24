@@ -4,6 +4,10 @@
 
 [Suite documentation](https://github.com/fieldalgo/openphysics/blob/main/docs/README.md)
 
+```bash
+pip install galerkin-refsol   # Python 3.12 or later; imported as refsol
+```
+
 Closed-form solutions and published high-accuracy benchmarks used as the
 answer key for the [galerkin](https://github.com/fieldalgo/openphysics/blob/main/packages/galerkin/README.md)
 FEM engine. It is a separate package in the same monorepo;

@@ -103,8 +103,8 @@ Compared with commercial finite-element tools:
   [warpage of a silicon strip](docs/packages/galerkin/public_benchmarks.md#measured-case-warpage-of-a-silicon-strip-with-a-20-µm-copper-film);
   they are single cases, not a systematic validation against experiments.
 - **Maturity.** The packages are version 0.0.2 and classified Alpha
-  ([galerkin metadata](packages/galerkin/pyproject.toml)); they are not on PyPI, so install
-  from the repository.
+  ([galerkin metadata](packages/galerkin/pyproject.toml)); install them from PyPI
+  (`pip install openphysics`) or [from source](#install-from-source).
 
 ## Packages
 
@@ -124,11 +124,10 @@ package has its own distribution, version, dependencies and license notices.
 
 The ninth distribution, [openphysics](packages/openphysics/README.md)
 is the complete product from 0.0.2: it installs these packages with Studio and
-provides the `openphysics` command, which opens Studio. 0.0.2 is not on PyPI yet;
-PyPI holds only an empty `0.0.1` name reservation, so `pip install openphysics` from
-PyPI does not install the toolkit. The repository root is not an installable
-distribution. **Use the checkout installation below, or install 0.0.2 from a
-wheelhouse as in the [workspace quick start](docs/packages/simcase/workspace_quickstart.md).**
+provides the `openphysics` command, which opens Studio. Install it with
+`pip install openphysics`; the [workspace quick start](docs/packages/simcase/workspace_quickstart.md) shows it step by step.
+Version `0.0.1` of every name was an empty name reservation. The repository root is not an installable
+distribution. **To work on the code or run the examples of these pages, use the checkout installation below.**
 
 ## Install from source
 

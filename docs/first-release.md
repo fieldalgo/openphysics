@@ -27,7 +27,7 @@ Of these, 83 can be run from JSON documents, and the other 42 from Python only. 
 
 ## How to start
 
-You need Git and Python 3.12 or later. On Linux or macOS:
+`pip install openphysics` installs everything but the 3D mesher `meshloom`, and the command `openphysics` opens Studio. To run the examples, take the repository. You need Git and Python 3.12 or later. On Linux or macOS:
 
 ```sh
 git clone https://github.com/fieldalgo/openphysics.git

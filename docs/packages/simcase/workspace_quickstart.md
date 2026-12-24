@@ -5,37 +5,22 @@
 Install the Studio workspace, design two silicon waveguides, compare them and keep
 the work across a restart. The [workspace guide](workspace.md) is the full reference.
 
-OpenPhysics 0.0.2 is not on PyPI yet (only empty `0.0.1` name reservations are), so
-you install from a folder of wheel files built from the repository (a *wheelhouse*).
-Third-party packages such as NumPy and FastAPI still come from PyPI, so the computer
-needs internet access during installation.
+Everything comes from PyPI, so the computer needs internet access during installation.
 
-## 1. Get a wheelhouse
-
-Someone with the repository builds it once, at the commit you are asked to use:
-
-```sh
-git clone https://github.com/fieldalgo/openphysics.git
-cd openphysics
-git checkout <commit>
-python3.12 -m venv ../op-build
-../op-build/bin/python -m pip wheel --no-deps -w ../wheelhouse packages/galerkin packages/meshine packages/physmat packages/simcase packages/gmshio packages/galerkin-refsol packages/sipi packages/openphysics
-```
-
-Copy the `wheelhouse` folder to your home folder.
-
-## 2. Install
+## 1. Get Python
 
 You need Python 3.12 or newer from [python.org](https://www.python.org/downloads/)
 (on macOS also `brew install python@3.12`). The version check comes first so that an
 older Python stops with a clear message; pip would refuse the pinned version on it.
+
+## 2. Install
 
 Linux and macOS:
 
 ```sh
 python3.12 -c "import sys; assert sys.version_info >= (3, 12), sys.version"
 python3.12 -m venv ~/op-studio
-~/op-studio/bin/python -m pip install --find-links ~/wheelhouse "openphysics==0.0.2"
+~/op-studio/bin/python -m pip install "openphysics==0.0.2"
 ~/op-studio/bin/openphysics --help
 ```
 
@@ -45,7 +30,7 @@ activation script or execution policy change is needed):
 ```powershell
 py -3.12 -c "import sys; assert sys.version_info >= (3, 12), sys.version"
 py -3.12 -m venv "$HOME\op-studio"
-& "$HOME\op-studio\Scripts\python.exe" -m pip install --find-links "$HOME\wheelhouse" "openphysics==0.0.2"
+& "$HOME\op-studio\Scripts\python.exe" -m pip install "openphysics==0.0.2"
 & "$HOME\op-studio\Scripts\openphysics.exe" --help
 ```
 

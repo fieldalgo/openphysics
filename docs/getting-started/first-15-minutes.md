@@ -10,7 +10,8 @@ a 30 mm × 20 mm plate with 280 K on its left side, 315 K on its right side and 
 other two sides insulated, so the answer is known in advance: a linear temperature
 from left to right and a uniform heat flux.
 
-The packages are not on PyPI yet: install them from a clone of the repository.
+The packages are also on PyPI (`pip install openphysics`). This page installs from a clone of the repository
+because it uses the example models there.
 
 ## How this page is checked
 

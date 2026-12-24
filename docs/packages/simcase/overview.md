@@ -37,8 +37,8 @@ vector, PML, bends, tracked and subspace sweeps) and for rectangular cavities (`
 vacuum PEC box, box materials and conducting walls). No kind reads format 0.2 any more: a 0.2
 document is refused by name (`E-FORMAT`) with what to write instead: [document format 0.3](document_format.md). The separate
 `openphysics` distribution is the complete product from 0.0.2: it installs the
-OpenPhysics packages with Studio and provides the `openphysics` command; the 0.0.1
-on PyPI is an empty name reservation. See the
+OpenPhysics packages with Studio and provides the `openphysics` command. Version 0.0.1 of every name
+was an empty name reservation. See the
 [repository setup](https://github.com/fieldalgo/openphysics/blob/main/README.md)
 for the full development install. The editable paths above require a monorepo
 checkout; an individual sdist does not contain sibling packages or the repository
