@@ -71,6 +71,8 @@ solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocity=No
   `TransientSpeciesTransport3DResult`(`time`, `states`, `step_sizes`, `accepted_steps`, `rejected_steps`, 전체 계산의
   `balance`)를 줍니다.
 - `MAX_DIRECT_UNKNOWNS`는 풀이를 시작할 때 읽습니다.
+- `InflowFluxPecletWarning`은 사면체의 셀 Péclet 수가 `INFLOW_FLUX_PECLET_LIMIT`(1)를 넘는, 입구 값 없는 유입면을
+  이름으로 댑니다. 이유와 측정은 검증(S3c)에 있습니다.
 
 ## 검증
 
@@ -152,6 +154,16 @@ S3d, S3a, S3b, S3c 실행의 S4, S4의 표면 반응 경우, n = 8의 S4c, S7b�
 그 면에 고정하면 오차 0.0160, 0.00359, 0.000876, 차수 2.16과 2.03입니다. 다음 조치: 유입면에 입구 값을 준 S3c를 새로
 등록.
 
+**강제적인 유입 조건과 경고(검토 뒤).** 높은 셀 Péclet 수에서 문제를 강제적으로 유지하는 유입 조건은 고정한 입구 값(또는
+k_m = u·n인 Danckwerts 물질 전달)입니다. 그것을 준 사후 S3c 변형은 차수 2.16과 2.03입니다. 그곳의 확산 플럭스나 조건
+없음은 그렇지 않습니다. 유입면은 에너지에 −½∮|u·n| c²를 더하는데, 그 면의 사면체에서 확산은 단위 면적당 약 D c²/h이므로
+비는 2 Pe이고, 셀 Péclet 수가 약 1을 넘으면 면 항이 이깁니다. S3c의 경우(모든 면에 플럭스, 수준 n = 4와 8, 아래의 Péclet
+수는 n = 4와 n = 8의 값)에서: 0.5와 0.25일 때 오차 0.0420, 0.0106, 차수 1.98; 1과 0.5일 때 0.125, 0.0317, 차수 1.98; 2와
+1일 때 0.381, 0.109, 차수 1.81; 4와 2일 때 0.728, 0.331, 차수 1.14. 그래서 `solve_species_transport_3d`는 입구 값 없는
+유입면의 사면체에서 셀 Péclet 수가 `INFLOW_FLUX_PECLET_LIMIT` = 1을 넘으면 그 면, 화학종, 값을 대며
+`InflowFluxPecletWarning`(`InflowWithoutInletValueWarning`의 일종)으로 경고합니다. 시험은 4 × 1 × 1 상자에서 0.5(경고
+없음)와 2(경고)를 확인합니다.
+
 **셀 Péclet 100의 S6a.** SUPG는 가장 성긴 수준에서만 1.24% 넘칩니다(더 고운 수준은 1.004, 0.9994; 셀 Péclet 50, 25).
 수정안에 적은 대로 SUPG의 절점 정확성은 1D 성질입니다. 상자를 가로질러 셀이 두 개인 Kuhn 사면체에서는 이산 해가 가로
 방향으로 균일하지 않으며, V8b와 같습니다. 더 시험하지 않음. 다음 조치: 이 등록에서는 없음(놓쳤을 때 어떻게 기록할지 수정안이
@@ -176,8 +188,9 @@ n = 99 실행의 어디에서 한계에 닿았는지. 다음 조치: 요소별 �
 
 ## 한계
 
-- **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달을 주십시오. 그곳의 플럭스 조건은 높은 셀 Péclet 수에서 강제적이지
-  않습니다(S3c). `InflowWithoutInletValueWarning`이 그런 면을 이름으로 댑니다.
+- **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달을 주십시오. 그곳의 플럭스 조건은 셀 Péclet 수가 약 1을 넘으면
+  강제적이지 않습니다(S3c). `InflowWithoutInletValueWarning`이 그런 면을, `InflowFluxPecletWarning`이
+  `INFLOW_FLUX_PECLET_LIMIT`를 넘는 면을 이름으로 댑니다.
 - **SUPG:** 경계층 없는 반응기에서 성긴 메시, 셀 Péclet 100일 때 1.24%까지(S6a), 유출 경계층에서는 33%까지(S6b) 넘침이
   남으며 2D와 같습니다. `minimum_concentration`과 최대값을 확인하십시오.
 - **고정 값은 시간에 일정합니다**(절점만의 함수), 2D와 같습니다.
