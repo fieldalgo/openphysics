@@ -1,13 +1,13 @@
-# 한 조각으로 푸는 바퀴 (`mechanics.cyclic_modes3d`)
+# 한 조각으로 푸는 바퀴 (`mechanics.cyclic_modes3d`, `mechanics.cyclic_elasticity3d`)
 
 [English](../../../../../packages/simcase/mechanics_cyclic3d.md) | **한국어**
 
 [문서 홈](../../index.md)
 
 `mechanics.cyclic_modes3d`는 날개 달린 원판처럼 축 둘레에 똑같은 조각 N개로 된 물체의 고유진동수를 조각 하나의 메시로 구합니다.
-멈춰 있을 때와 여러 회전수에서, 모든 조각에 똑같이 걸리는 하중과 온도 상승을 넣어 풉니다. 대칭 때문에 잃는 정확도는 없습니다. 결과는 조각을
+멈춰 있을 때와 여러 회전수에서, 모든 조각에 똑같이 걸리는 하중과 온도 상승을 넣어 풉니다. [`mechanics.cyclic_elasticity3d`](#static-loads)는 그런 물체의 정적 변위와 응력을, 조각마다 다른 하중에서도 구합니다. 대칭 때문에 잃는 정확도는 없습니다. 결과는 조각을
 N번 복사해 만든 바퀴 전체의 결과와 같습니다. 방법과 한계는 [`galerkin.cyclic_symmetry3d`](../galerkin/cyclic_symmetry3d.md)에 있습니다.
-Studio는 이 유형을 열지 않습니다.
+Studio는 이 두 유형을 열지 않습니다.
 
 예제 [`cyclic_fan_modes.json`](../../../../../../examples/simcase/cyclic_fan_modes.json)은 팬의 9분의 1입니다. 허브에 날개가 하나 있고,
 날개는 아랫면에서 4 mm 위에서 시작합니다.
@@ -193,6 +193,42 @@ print(modes.frequency)                                                          
 
 `build_cyclic_sector(document)`는 메시를 주고, `solve_cyclic_modes3d(document, mesh)`는 그 위에서 `run`과 비트까지 같은 결과를 냅니다.
 
+<a id="static-loads"></a>
+## 정적 하중
+
+`mechanics.cyclic_elasticity3d`는 같은 기하와 `sector_count`, `rotation_axis`, `position`, `traction`, `gauge_pressure`, `body_force_density`,
+`element_order`, `mesh`를 받습니다. `angular_velocity`는 회전수 하나이며 원심력을 더합니다. `mass_density`는 그때만 필요합니다. `supports`는 필수이고
+바퀴를 축 둘레로 도는 것까지 막아야 합니다. 롤러만으로는 안 됩니다. 열변형률은 없습니다. 조각마다 다른 하중은 다음 두 키로 줍니다.
+
+| 키 | 뜻 |
+|---|---|
+| `physics.<name>.wheel_traction.<면>` | `{"all": [x, y, z]}`이면 모든 조각의 그 면에 같은 벡터, `{"0": [x, y, z], "4": …}`이면 번호로 고른 조각에만. 나머지에는 하중이 없음 |
+| `physics.<name>.wheel_body_force_density` | 힘 밀도도 마찬가지. 축에 수직인 무게는 강철에서 `{"all": ["0 N/m^3", "-77 kN/m^3", "0 N/m^3"]}` |
+
+이 벡터는 문서의 고정된 축을 따르고, `traction`과 `body_force_density`는 조각에서 조각으로 돌아갑니다. 조각 0은 그린 조각이고 번호는 `rotation_axis`의 방향으로
+늘어납니다. **`angular_velocity`가 있으면 이 하중은 바퀴와 함께 돕니다.** 무게처럼 공간에 고정된 힘은 도는 바퀴를 진동시키며, 이 정적 결과는 그것을 다루지 않습니다. 요약도 그렇게
+알립니다.
+
+[`cyclic_fan_blade_force.json`](../../../../../../examples/simcase/cyclic_fan_blade_force.json)은 6000 rpm으로 돌면서 날개 하나에 200 kPa의 압력을 받는 팬입니다.
+
+```json
+"physics": {"fan": {
+  "type": "mechanics.cyclic_elasticity3d",
+  "sector_count": 9,
+  "rotation_axis": [0, 0, 1],
+  "position": ["0 mm", "0 mm", "0 mm"],
+  "supports": {"bore": "fixed"},
+  "angular_velocity": "6000 rpm",
+  "wheel_traction": {"face": {"0": ["-68 kPa", "188 kPa", "0 kPa"]}},
+  "element_order": 2}}
+```
+
+가장 큰 변위 0.051 mm와 가장 큰 폰 미제스 응력 29.9 MPa는 조각 0에 있습니다. 열 절점 사면체의 응력은 요소 평균입니다.
+
+결과 형식은 `mechanics.cyclic_elasticity3d-result-v1`입니다. 배열의 첫 축은 조각이고 값은 문서의 축을 따릅니다. `displacement`, `applied_force`, `reaction_force` (조각, 절점, 3),
+`stress` (조각, 사면체, 3, 3), `von_mises_stress` (조각, 사면체)입니다. 절단면의 절점에서는 두 조각이 모두 바퀴 전체의 힘을 적으므로 조각끼리 더하지 마십시오. 바퀴의 합과 축에 대한
+모멘트는 요약에 있습니다. 이 배열의 값이 5천만 개를 넘으면 거부합니다. `simcase.solve_cyclic_elasticity3d(document, mesh)`는 `build_cyclic_sector`의 메시에서 풉니다.
+
 <a id="accuracy-and-cost"></a>
 ## 정확도와 비용
 
@@ -231,6 +267,15 @@ print(modes.frequency)                                                          
 | 무작위 바퀴 40개의 `W-CORIOLIS-LEFT-OUT`, 바퀴 전체의 `solve_rotating_modes_3d`와 비교: 2 % 넘게 바뀌는데 조용함 / 0.3 %도 안 바뀌는데 경고 | 0 / 2개 이하 | 0 / 1 |
 | 가열한 원판 20개의 `W-NEAR-BUCKLING`, 바퀴 전체의 좌굴 풀이와 비교 | 임계 온도의 0.8 아래에서 조용, 0.95 위에서 경고 | 0.88까지 조용, 0.92부터 경고 |
 | 따로 남겨 한 번만 돌림: 허브, 웹, 림, 높이가 셋인 티타늄 날개의 조각 11개, 가열: 바퀴 전체와 가장 낮은 12개 | 1e-8 | 3.1e-11 |
+
+정적 하중(`tests/simcase/test_mechanics_cyclic_static3d.py`):
+
+| 확인 | 기준 | 측정 |
+|---|---|---|
+| 예제와 문서 둘을 더해 엔진을 직접 부른 결과와 비교 | 배열이 같음 | 같음 |
+| 보어를 고정한 고리가 스스로 도는 경우, 평면 변형률, 닫힌 식: 림의 변위 | 1e-2, 메시와 함께 줄어듦 | 1.3e-5, 줄어듦 |
+| 축에 수직인 무게: 반력 | 무게의 1e-9 | 그 아래 |
+| 날개 다섯 중 하나에 준 힘, `solve_elasticity_3d`로 바퀴를 통째로 푼 결과와 비교, 두 요소 차수 | 1e-8 | 5.3e-13 |
 
 - 돌리거나 옮긴 문서는 메시를 새로 만들므로 메시 오차만큼, 거친 메시에서는 몇 %까지 달라집니다.
 - 등록한 글에는 `rotation_axis`를 뒤집으면 `coriolis_shift`의 두 값이 자리를 바꾼다고 썼습니다. 두 값의 이름은 회전을 따르므로 그대로입니다. 시험은 이것을 1e-6까지

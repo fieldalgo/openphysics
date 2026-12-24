@@ -54,6 +54,16 @@ def wheel(count, *, start=0.0, outer=100.0, inner=20.0, at=(0.0, 0.0), layers=((
             "mesh": {"element_size": size}}
 
 
+def loaded_wheel(count, *, order=2, supports=None, **more):
+    """A ``mechanics.cyclic_elasticity3d`` document of the same shapes; what ``wheel`` does not know of goes to the physics entry."""
+    shape = {key: more.pop(key) for key in ("start", "outer", "inner", "at", "layers", "chords", "blade", "digits", "size") if key in more}
+    document = wheel(count, order=order, **shape)
+    entry = document["physics"]["wheel"]
+    entry.pop("mode_count")
+    entry.update(type="mechanics.cyclic_elasticity3d", supports=supports or {"bore": "fixed"}, **more)
+    return document
+
+
 def random_sector(seed, digits=9):
     """(geometry block, layers, sector count, axis position in mm, element size in mm): the registered draws of gate K2."""
     q = np.random.default_rng(seed)

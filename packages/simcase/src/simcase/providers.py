@@ -506,6 +506,9 @@ _BUILTIN_MANIFEST = {
     # one sector of a wheel: its shapes are complex and on the sector only, so no displacement of a body to pass on
     "cyclic_wheel3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                        "ports": [_out("frequency", "frequency", "Hz", "scalar")]},
+    # the same wheel under static loads: the displacement of every sector
+    "cyclic_wheel_static3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("displacement", "displacement", "m", "node")]},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),

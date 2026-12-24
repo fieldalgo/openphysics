@@ -5,7 +5,7 @@
 `galerkin.cyclic_symmetry3d`는 날개 달린 원판이나 플랜지처럼 같은 조각 N개가 축을 둘러싼 물체를 한 조각의 메시로 풉니다.
 `solve_cyclic_elasticity_3d`는 정적 변위와 응력을, `solve_cyclic_modes_3d`는 조화 지수별 고유진동수를,
 `solve_cyclic_steady_heat_3d`는 정상 온도를 줍니다. 대칭을 쓰면서 근사하는 것은
-없습니다. 결과는 조각을 N번 복사해 만든 바퀴 전체의 결과와 같습니다. 고유진동수는 JSON 문서로도 구합니다: [`mechanics.cyclic_modes3d`](../simcase/mechanics_cyclic3d.md).
+없습니다. 결과는 조각을 N번 복사해 만든 바퀴 전체의 결과와 같습니다. 고유진동수와 정적 하중은 JSON 문서로도 풉니다: [`mechanics.cyclic_modes3d`와 `mechanics.cyclic_elasticity3d`](../simcase/mechanics_cyclic3d.md).
 
 ```python
 import numpy as np

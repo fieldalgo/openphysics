@@ -529,7 +529,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "MovingConductorBoundaryWarning": "the kind gives it one of its codes by its text, W-MOVING-ENGINE if none fits",
         "MovingConductorPecletWarning": "the kind gives it its own code, W-MOVING-PECLET",
         "NoEffectWarning": "the kinds give it their own code, W-NO-EFFECT",
-        "NoLoadWarning": "cyclic symmetry: no document type",
+        "NoLoadWarning": "the kind refuses such a document (E-KEY-MISSING)",
         "PairResolutionWarning": "as EdgeCrossingWarning",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
         "PhaseChange3DBoundWarning": "the kind gives it its own code, W-PHASE-BOUNDS",

@@ -348,7 +348,7 @@ def test_every_warning_class_of_the_engine_functions_has_a_code():
              if isinstance(thing, type) and issubclass(thing, Warning) and thing.__module__.startswith("galerkin")}
     assert {"CoriolisWarning", "NearBucklingWarning", "OpenCutWarning", "LockingWarning", "FrequencyRoundingWarning"} <= found
     own = {"CoriolisWarning", "NearBucklingWarning", "LargeStaticDeformationWarning", "LockingWarning", "FrequencyRoundingWarning"}
-    assert found - own - set(CODES) == {"NoLoadWarning"}, "NoLoadWarning belongs to the static kind"
+    assert found - own - set(CODES) == {"NoLoadWarning"}, "mechanics.cyclic_elasticity3d refuses a document without a load"
     source = open(mechanics_cyclic3d.__file__, encoding="utf-8").read()
     assert all(f'"{name}": (' in source for name in own)
 

@@ -127,6 +127,7 @@ DOCUMENTS = {
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "frame_cantilever_tip_load.json").read_text(encoding="utf-8")),
     "cyclic_wheel3d": lambda: examples.EXAMPLES["cyclic_heated_ring_modes"],
+    "cyclic_wheel_static3d": lambda: examples.EXAMPLES["cyclic_fan_blade_force"],
     "structural_dynamics3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "response_spectrum_cantilever.json").read_text(encoding="utf-8")),

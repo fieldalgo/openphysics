@@ -48,6 +48,8 @@
   견인력, 압력, 체적력이나 열응력, 4절점·10절점 사면체
 - [한 조각으로 푸는 바퀴의 고유진동수(`mechanics.cyclic_modes3d`)](../packages/simcase/mechanics_cyclic3d.md):
   멈추거나 돌거나 뜨거운 날개 달린 원판, 조화 지수별
+- [한 조각으로 푸는 바퀴의 정적 응력(`mechanics.cyclic_elasticity3d`)](../packages/simcase/mechanics_cyclic3d.md#static-loads):
+  스스로 도는 힘과 조각마다 다른 하중
 - [도는 3D 구성 요소의 진동(`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   캠벨 선도, 두 좌표계의 선회, 안정성, 임계 회전수
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):

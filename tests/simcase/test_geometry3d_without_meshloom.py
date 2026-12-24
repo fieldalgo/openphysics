@@ -229,7 +229,7 @@ ENTRIES = {
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
-                   "thermal.conjugate3d", "mechanics.cyclic_modes3d"}
+                   "thermal.conjugate3d", "mechanics.cyclic_modes3d", "mechanics.cyclic_elasticity3d"}
 
 
 def _renamed(value, names):
