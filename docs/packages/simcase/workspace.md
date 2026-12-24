@@ -823,9 +823,10 @@ the estimate's tetrahedra, on NIST CTC-04 at 7.5 mm 1.25 times, and on a 200 × 
 | CTC-02 rc | 1,002,275 | 549,277 | 624,574, still refused | not tried |
 
 To try a setting before meshing, change the target size or the curve tolerance and press **Count tetrahedra**
-([version 16 section 21.2](cad_document_v16.md#212-the-count-before-meshing)). The line says **about** N (or **at
-least** N) against the limit. It says **expected to pass** only when 1.39 times the count, the most a mesh has had
-over its estimate, is within the limit; otherwise the mesh may still be refused. The count waits on the CAD worker
+([version 16 section 21.2](cad_document_v16.md#212-the-count-before-meshing)). The line gives the count, **about** N
+(or **at least** N), against the limit. It says the mesh is **expected to fit the element limit** only when 1.86
+times the count, the largest ratio of a mesh to its count measured, is within the limit; otherwise the mesh may
+still exceed it. Meshing time, mesh quality and the run's memory are checked only when it runs. The count waits on the CAD worker
 like a mesh, and can be stopped.
 
 ### Meshes per study (version 15)
