@@ -229,7 +229,8 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `reaction_heat_source_density`, `balance`, `minimum_concentration`, `negative_node_count`,
   `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`.
 - `time` 수열을 주면 `TransientSpeciesTransportResult`: `time`, `states`(출력 시각마다 정상형 결과 하나), `step_sizes`,
-  `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit`(s, 출력 구간마다), 계산 전체의 `balance`.
+  `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit`(s, 출력 구간마다),
+  `step_error_estimates`(스텝 × 화학종, mol/m³: TR-BDF2가 스텝마다 어림한 오차의 절점 최댓값. `"adaptive"`는 이것을 제어하고 `"fixed"`는 기록만 합니다), 계산 전체의 `balance`.
 - `InflowWithoutInletValueWarning`(`UserWarning`)은 유입 값이 없는 유입 경계를 알립니다. 한계 절을 보십시오.
 - `LoadResolutionWarning`(`UserWarning`)은 스텝이 분해하지 못하는 시간 의존 자료의 이름을 댑니다. 위의 시간 자료
   탐침을 보십시오.
