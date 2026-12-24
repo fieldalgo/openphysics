@@ -471,7 +471,7 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent, in
 
 def _parallel(admittance, frequency):
     """``(G, C)`` of ``Y = G - i omega C``."""
-    return admittance.real, -admittance.imag / (2 * np.pi * frequency)
+    return admittance.real, (1j * admittance).real / (2 * np.pi * frequency)
 
 
 def run(doc, verbose=True):
@@ -906,7 +906,7 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
 
     def apparent_power(self, k) -> float:
         """|S| of the terminals at frequency k, W (planar: W/m)."""
-        return abs(0.5 * sum(self.voltages[n] * np.conj(self.current[k, j]) for j, n in enumerate(self.conductors)))
+        return abs(0.5 * np.vdot(self.current[k], [self.voltages[n] for n in self.conductors]))
 
     def inductive_part(self):
         """``(solved, frequency) ->`` the reactive power of the magnetic field of a solution's currents, to compare with the
