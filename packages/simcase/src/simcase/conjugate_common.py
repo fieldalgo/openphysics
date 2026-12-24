@@ -321,16 +321,17 @@ def _signs(heat_kwargs) -> set:
     return out
 
 
-def temperature_beyond_given(mesh, temperature, order, heat_kwargs, dimension) -> dict:
+def temperature_beyond_given(mesh, temperature, order, heat_kwargs, dimension, outside_text=None) -> dict:
     """How far the solution leaves the given temperatures (the prescribed temperatures and the convection ambient
     temperatures): ``{"below_coldest": ..., "above_hottest": ...}``, each ``{"judged": True, "given", "extreme",
     "amount", "share", "warned", "region", "at"}`` or ``{"judged": False, "reason"}``. By the maximum principle, with
     every heat source and inward flux >= 0 no temperature lies below the coldest given one, and with every one <= 0
     none above the hottest; ``amount`` (K, >= 0) is the discretization's excess and ``share`` its part of the range
     max(T_max, hottest given) - min(T_min, coldest given). These are the definitions of the engine's resolution
-    warning (``galerkin._conjugate_resolution``, W-TEMPERATURE-OUTSIDE-DATA): ``warned`` is True where its share
-    ``OUTSIDE`` is exceeded, so the summary and the warning state one fact."""
-    from galerkin._conjugate_resolution import OUTSIDE
+    warning (W-TEMPERATURE-OUTSIDE-DATA, 1 % of that range); ``warned`` is True where the engine's text
+    ``outside_text`` (the run's ``temperature_outside_data``) names that side, so the summary and the warning state
+    one fact."""
+    said = outside_text or ""
     T = np.asarray(temperature, dtype=float)
     given = [float(v) for v in (heat_kwargs.get("prescribed_temperature") or {}).values()]
     given += [float(a) for h, a in (heat_kwargs.get("convection") or {}).values() if float(h) > 0]
@@ -360,6 +361,6 @@ def temperature_beyond_given(mesh, temperature, order, heat_kwargs, dimension) -
         amount = max(0.0, (limit - T[i]) if bad == 1 else (T[i] - limit))
         out[side] = {"judged": True, "given": limit, "extreme": float(T[i]), "amount": amount,
                      "share": amount / span if span > 0 else 0.0, "region": region_of(i),
-                     "warned": bool(span > 0 and amount > OUTSIDE * span),
+                     "warned": ("falls to" if bad == 1 else "rises to") in said,
                      "at": [float(c) for c in xyz[i]]}
     return out
