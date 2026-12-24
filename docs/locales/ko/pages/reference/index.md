@@ -109,6 +109,7 @@
 - [2D 계면의 박리(`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md)
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
 - [판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md)
+- [큰 처짐의 쉘, 좌굴을 지나서(`mechanics.shell_large_displacement3d`)](../packages/simcase/shell_large_displacement3d.md)
 - [판과 쉘의 적층과 파손](../packages/simcase/mechanics_laminate.md)
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md)
 - [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)

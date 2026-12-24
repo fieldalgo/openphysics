@@ -89,6 +89,7 @@ BUILTIN = {
     "em.transient_electroquasistatic3d": {"em.transient_electroquasistatic3d"},
     "em.electroquasistatic3d": {"em.electroquasistatic3d"},
     "thermal_phase_change3d": {"thermal.phase_change3d"},
+    "shell_large_displacement3d": {"mechanics.shell_large_displacement3d"},
 }
 
 
@@ -155,6 +156,8 @@ def test_stage_refusals_keep_their_messages():
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
         "frame_large_displacement3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
+        "shell_large_displacement3d": "{stage} is an EM 2D stage; use run(document) for "
+                                      "mechanics.shell_large_displacement3d",
         "thermal.conjugate2d": "{stage} is not a conjugate heat stage; use run(document)",
         "thermal.conjugate3d": "{stage} is not a conjugate heat stage; use run(document)",
         "transient_flow": "{stage} is not a flow stage; use run(document) for transient flow",
@@ -211,7 +214,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
         "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
-        "em.electroquasistatic3d", "thermal_phase_change3d"]
+        "em.electroquasistatic3d", "thermal_phase_change3d", "shell_large_displacement3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -300,7 +303,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 102 until the four electroquasistatics types
     # 106 until flow.mhd3d
     # 107 until thermal.phase_change3d
-    assert len(listed) == 109
+    # 108 until mechanics.shell_large_displacement3d
+    assert len(listed) == 110
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

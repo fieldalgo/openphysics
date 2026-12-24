@@ -193,7 +193,8 @@ the theory it was solved with. Results do not change.
 
 A cantilever with an end load is about 4 % off in deflection at an end rotation of 0.3 rad and 10 % at 0.5. A document whose
 deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
-[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation.
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation, and
+[`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) that of plates and shells.
 
 **No warning is not a proof against buckling.** A column above its buckling load is reported only when a side load bends it
 enough, except in `mechanics.frame3d`, which tests it. Use [`mechanics.buckling3d`](mechanics_buckling3d.md) or

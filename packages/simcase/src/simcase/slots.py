@@ -516,15 +516,17 @@ def _materials() -> list[dict]:
     out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
-    out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
+    out += material_slots(m, ORTHOTROPIC_PLY_TYPES, LAMINATE_TYPES)
     return out
 
 
 #: the plate, shell and laminate damage types, which read the ply strengths beside an ``orthotropic`` record
 ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
+#: every type that takes a stack of plies
+LAMINATE_TYPES = [*ORTHOTROPIC_PLY_TYPES, "mechanics.shell_large_displacement3d"]
 
 #: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
-ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d", "mechanics.elasticity3d",
+ORTHOTROPIC_TYPES = [*LAMINATE_TYPES, "mechanics.elasticity3d",
                      "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
 
 
@@ -534,6 +536,7 @@ def orthotropic_slots(m: str) -> list[dict]:
     (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_TYPES,
                  unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.laminate_damage2d, "
+                                "mechanics.shell_large_displacement3d, "
                                 "mechanics.elasticity3d, mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the "
                                 "properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
