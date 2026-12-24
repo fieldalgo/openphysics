@@ -1852,6 +1852,10 @@
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 물체의 상장 취성 파괴: 확립되지 않음: "눌린 가장자리 균열의 spectral이 반력이 온전의 0.92인데 잠김(균열 근처 에너지의 0.024)도 경고합니다"
+- **항목** ([한계](../packages/galerkin/phase_field_fracture3d.md#한계)): 경우: 위 블록, 관통 균열을 100 nm 당김; volumetric-deviatoric: 0.09 %; spectral: 13.2 %, 경고: 거짓 경보(등록했으나 충족하지 못함)
+  - **원인:** "지정 자유도의 반력 노름은 옆 성분에서 다릅니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 물체의 상장 취성 파괴: 확립되지 않음: "관통 균열을 100 nm 당김"
 
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 
@@ -3246,6 +3250,7 @@
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`): 확립되지 않음: "다음 경우는 조용하며"
+
 ### [mechanics_phase_field_fracture3d.md](../packages/simcase/mechanics_phase_field_fracture3d.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_phase_field_fracture3d.md#검증)): S6; 확인: 비용 추정 대 측정한 엇갈림 반복당 시간; 기준: 3배 이내; 측정: 예제(사면체 12,288개, 체적–편차) 추정의 1.9~2.2배; S4 판(16,178개, `"none"`) 1.7~2.6배: 충족. 다른 테스트가 푸는 작은 메시: 사면체 3,072개 한 단계에서 4.8배(12단계에서 2.8배), 768개 5.6~7.9배, 사면체 192개 봉 25배: 이것들은 **등록, 미충족**. 테스트 사례가 아님: 스펙트럼 분할의 예제 8.3배

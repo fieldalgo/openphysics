@@ -46,7 +46,7 @@ from .phase_field_fracture2d import (ACTIVE_SET_BAND, ENERGY_CHECK_ROUNDING, ENE
 from .phase_field_fracture2d import DRIVING_SHARE, PIECE_DAMAGE, pieces_held_by_broken_nodes
 from .phase_field_fracture2d import JUMP_LENGTH, JUMP_LOAD, PhaseFieldLoadStepWarning
 from .phase_field_fracture2d import (CLOSURE_FLOOR, CLOSURE_LOSS, CLOSURE_REACH, LOCKING_SHARE, NORMAL_REACH,
-                                     PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning)
+                                     SPLIT_STIFFNESS, PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning)
 from .phase_field_fracture2d import C_W as _C_W
 from .phase_field_fracture2d import SubproblemFailure as _Failure
 from .phase_field_fracture2d import check_load_factors as _load_factors
@@ -76,7 +76,11 @@ _EPS = np.finfo(float).eps
 #: CLOSURE_LOSS of the strain energy within CLOSURE_REACH l of the piece; every split warns
 #: (PhaseFieldBandLockingWarning) when the undegraded kept stress sigma- puts on the band a traction a frictionless
 #: crack cannot carry, sum vol (t_t^2 / 2 mu + t_n^2 / 2M) (t = sigma- n; t_n only its tension where closed), at least
-#: LOCKING_SHARE of that energy. A step whose strain energy is at most CLOSURE_FLOOR of the run's largest is not judged
+#: LOCKING_SHARE of that energy. Where no crack is closed (every piece's contact share s^2 / 2M below CLOSURE_LOSS),
+#: split "volumetric-deviatoric" or "spectral" also warns PhaseFieldBandLockingWarning when its reaction over the
+#: prescribed dofs (or the work of the traction) differs by more than SPLIT_STIFFNESS from one more displacement solve
+#: with the step's damage and split "none" (the planar B4 rule; post hoc for 3D). A step whose strain energy is at
+#: most CLOSURE_FLOOR of the run's largest is not judged
 #: a private hook for long study runs, not part of the API (None in normal use): an object whose start(step) returns
 #: None or (iteration, displacement (N, 3), damage (N,)) to resume that step's staggered loop from a saved iterate,
 #: and whose iteration(step, iteration, displacement, damage) is called after every staggered iteration
@@ -701,8 +705,9 @@ def _solve_u(body, linear, u, d, s, load, fixed, values, rtol):
 
 
 def _band_shares(body, d, u, state, split):
-    """Per connected piece of broken tetrahedra: (closure loss share, locking share of this split), each over the
-    strain energy within CLOSURE_REACH * l of the piece; the planar rule on the tetrahedra."""
+    """Per connected piece of broken tetrahedra: (closure loss share, locking share of this split, contact share),
+    each over the strain energy within CLOSURE_REACH * l of the piece; the contact share is the normal compression
+    s^2 / 2M of the closed tetrahedra. The planar rule on the tetrahedra."""
     from scipy.spatial import cKDTree
     broken = np.flatnonzero(d[body.t].mean(axis=1) >= 0.9)
     if not len(broken):
@@ -759,7 +764,9 @@ def _band_shares(body, d, u, state, split):
         if around[c] <= 0:
             continue
         mine = label == c
-        found.append((float(vol[mine] @ lost[mine]) / around[c], float(vol[mine] @ lock[mine]) / around[c]))
+        shut = mine & closed
+        found.append((float(vol[mine] @ lost[mine]) / around[c], float(vol[mine] @ lock[mine]) / around[c],
+                      float(vol[shut] @ (s0[shut] ** 2 / (2 * m))) / around[c]))
     return found
 
 
@@ -787,7 +794,9 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     uniform_strength (PhaseFieldStrengthWarning), a step that grows the crack by more than (2 l)^2 while raising
     the load factor by more than 10 % (PhaseFieldLoadStepWarning), a crack compressed shut with split "none" or
     "volumetric-deviatoric" (PhaseFieldCrackClosureWarning), a broken band that carries a traction a
-    frictionless crack cannot, with any split (PhaseFieldBandLockingWarning); these are emitted once per run, also when it
+    frictionless crack cannot, with any split, or, where no crack is closed, a response of split
+    "volumetric-deviatoric" or "spectral" more than SPLIT_STIFFNESS from one more displacement solve with the same
+    damage and split "none" (PhaseFieldBandLockingWarning); these are emitted once per run, also when it
     stops, with step_indices and load_factors. The staggered loop and its
     stopping rule, the damage QP and the errors are those of solve_phase_field_fracture_2d; an iterative solve
     that is not accepted and a step that separated under a traction raise PhaseFieldConvergenceError.
@@ -842,6 +851,9 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
     _check_supports(mesh, fixed)
     body = _Body(mesh, e, nu, split, gc, ell, model, k)
+    # the reference of an open crack (B4 of the planar engine): split "none" with the same damage, built when needed
+    reference_body = (lambda: _Body(mesh, e, nu, "none", gc, ell, model, k)) if split != "none" else None
+    reference = None
     size = float(np.sort(np.ptp(mesh.nodes, axis=0))[1])
     if ell > LENGTH_SCALE_WARNING * size:
         warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body's middle extent ({size:g} m): the "
@@ -993,14 +1005,46 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
                 lock = max((c[1] for c in shares), default=0.0)
                 if split != "spectral" and loss >= CLOSURE_LOSS:
                     advice = ("use split='spectral' (with residual_stiffness 1e-4 if its displacement solve does not "
-                              "converge); if that run warns that the band locks (the faces slide), no split of this "
-                              "engine models the contact and the reaction is only a bound")
+                              "converge); spectral is itself 5 to 27 % too stiff where a crack is open and oblique or "
+                              "sheared, and that run warns then, as it does when the band locks (the faces slide): no "
+                              "split of this engine models the contact there, and the reaction is only a bound")
                     notes[PhaseFieldCrackClosureWarning].append(
                         (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
                                          f"drops contact energy {loss:.3g} of the strain energy near the crack ("
                                          + ("none of the contact is kept" if split == "none" else
                                             "only its volumetric part is kept")
                                          + f"): the reaction is too low; {advice}"))
+                contact = max((c[2] for c in shares), default=0.0)
+                if reference_body is not None and shares and contact < CLOSURE_LOSS:
+                    # no crack closed: an open crack's faces carry nothing, so split "none" with the same damage is the
+                    # reference; one more displacement solve, from the converged displacement (its linear iterations
+                    # are not counted in the step's)
+                    if reference is None:
+                        reference = reference_body()
+                    counted = linear.iterations, linear.residual
+                    try:
+                        u_none, state_none = _solve_u(reference, linear, u, d, s, load, fixed, values, rtol)
+                    except _Failure:
+                        u_none = None
+                    linear.iterations, linear.residual = counted
+                    if u_none is not None:
+                        parts = []
+                        if np.any(values != 0):
+                            r_none = (state_none["force"] - s * load)[fixed]
+                            size = float(np.linalg.norm(r_none))
+                            if size > 0:
+                                parts.append(float(np.linalg.norm((state["force"] - s * load)[fixed] - r_none)) / size)
+                        if np.any(load != 0):
+                            size = abs(float(load @ u_none))
+                            if size > 0:
+                                parts.append(abs(float(load @ (u - u_none))) / size)
+                        stiff = max(parts, default=0.0)
+                        if stiff > SPLIT_STIFFNESS:
+                            notes[PhaseFieldBandLockingWarning].append(
+                                (step, float(s), f"load factor {s:g}: the crack is open, and the response with split "
+                                                 f"{split!r} differs by {100 * stiff:.3g} % from split 'none' with the "
+                                                 "same damage, whose broken band carries nothing: the reaction is too "
+                                                 "large (a sharp crack is softer still)"))
                 if lock >= LOCKING_SHARE:
                     notes[PhaseFieldBandLockingWarning].append(
                         (step, float(s), f"load factor {s:g}: the broken band carries a traction a frictionless crack "

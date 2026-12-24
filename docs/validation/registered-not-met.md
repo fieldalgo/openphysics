@@ -1829,6 +1829,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "spectral on the pressed edge crack also warns locking (0.024 of the energy near the crack) at 0.92 of the intact reaction"
+- **Item** ([Limits](../packages/galerkin/phase_field_fracture3d.md#limits)): Case: the block above, through crack pulled 100 nm; volumetric-deviatoric: 0.09 %; spectral: 13.2 %, warns: a false alarm (registered, not met)
+  - **Cause:** "the norm over the prescribed degrees of freedom differs in their lateral components"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "through crack pulled 100 nm"
 
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 
@@ -3188,6 +3192,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`): not established: "These cases stay silent"
+
 ### [mechanics_phase_field_fracture3d.md](../packages/simcase/mechanics_phase_field_fracture3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_phase_field_fracture3d.md#validation)): S6; Check: the cost estimate against the measured time per staggered iteration; Criterion: within a factor 3; Measured: the example (12,288 tetrahedra, volumetric–deviatoric) 1.9 to 2.2 times the estimate; the S4 slab (16,178, `"none"`) 1.7 to 2.6 times: met. The small meshes the other tests solve: 3,072 tetrahedra 4.8 times in one step (2.8 over 12 steps), 768 tetrahedra 5.6 to 7.9 times, the 192-tetrahedron bar 25 times: **registered, not met** for these. Not a test case: the example with the spectral split, 8.3 times
