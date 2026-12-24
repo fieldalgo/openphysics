@@ -70,6 +70,26 @@ def test_like_bodies_share_one_warning():
     assert "spheres 's0', 's1', 's2', 's3' and 2 more" in note.message and note.path.endswith("features[0]")
 
 
+def test_the_advised_size_of_aligned_rings():
+    """A side of aligned rings is a prism: 2.55 % at 16 sides, where turned rings lose 1.92 %."""
+    size = 4
+    for share in (9.97, 2.55, None):
+        data = document("cylinder", 1.2 if share == 2.55 else size, beside=True)
+        data["mesh"]["cylinder_rings"] = "aligned"
+        notes = [d.message for d in thermal3d.build_thermal3d_mesh(data).diagnostics if d.code == "W-CURVED-VOLUME"]
+        assert len(notes) == (share is not None), (share, notes)
+        if notes:
+            assert float(re.search(r"(\S+) % less", notes[0])[1]) == pytest.approx(share, abs=0.01)
+            size = f"{1e3 * float(re.search(r'size of (.+?) m', notes[0])[1]):.6g}"
+
+
+def test_a_plain_run_prints_the_warning(tmp_path, capsys):
+    (tmp_path / "d.json").write_text(json.dumps(document("sphere", 2.5)), encoding="utf-8")
+    assert cli.main(["run", str(tmp_path / "d.json"), "-o", str(tmp_path / "o")]) == 0
+    out = "".join(capsys.readouterr())
+    assert "W-CURVED-VOLUME" in out and "sphere 'body'" in out and "An element size of" in out
+
+
 def test_accept_and_strict(tmp_path):
     for accept, code in ((None, 3), ({"W-CURVED-VOLUME": "a first look"}, 0)):
         (tmp_path / "d.json").write_text(json.dumps(document("sphere", 2.5, accept=accept)), encoding="utf-8")
