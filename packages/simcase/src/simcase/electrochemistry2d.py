@@ -270,7 +270,7 @@ def validate(doc) -> None:
     if tertiary:
         _check_tertiary_values(doc, p, path, species, transport)
         for at, rx in _reactions(p, path):
-            _note_reaction(doc, name, rx, at, transport)
+            _note_reaction(doc, name, rx, at, transport, p)
 
 
 def _check_study(doc, type_name):
@@ -462,12 +462,13 @@ def _note(doc, entry, code, at, words):
         doc.diagnostics.append(found)
 
 
-def _note_reaction(doc, entry, rx, at, transport):
+def _note_reaction(doc, entry, rx, at, transport, p=None):
     """The warnings of a tertiary reaction that runs but is probably not the one meant: it names no species (it moves
     nothing: W-REACTION-NO-SPECIES), its current depends on no concentration (no reaction order, or linear kinetics:
     W-REACTION-CONCENTRATION-INDEPENDENT), or, in the supporting-electrolyte mode, a species' stoichiometric sign is
-    the opposite of its order's (W-STOICHIOMETRY-SIGN). Nernst-Planck already refuses a sign that breaks
-    sum z nu = n for charged species."""
+    the opposite of its order's (W-STOICHIOMETRY-SIGN), or sum z nu over the listed species is not the electron number
+    (W-ELECTRONS-MISMATCH: a forgotten or doubled n, or nu). Nernst-Planck already refuses both for charged species
+    through sum z nu = n. Signs are checked only for species with an order, and through sum z nu for charged ones."""
     nu = {nm: float(v) for nm, v in (rx.get("stoichiometry") or {}).items()}
     anodic = {nm: float(v) for nm, v in (rx.get("anodic_orders") or {}).items()}
     cathodic = {nm: float(v) for nm, v in (rx.get("cathodic_orders") or {}).items()}
@@ -488,6 +489,21 @@ def _note_reaction(doc, entry, rx, at, transport):
               "exists); give the order of each reacting species, with its reference_concentration")
     if transport != "supporting-electrolyte" or not any(nu.values()):
         return
+    species = (p or {}).get("species") or {}
+    if all(nm in species for nm in nu):
+        balance = sum(_charge(species[nm]["charge_number"], "") * v for nm, v in nu.items())
+        n = int(rx.get("electrons", 1))
+        defaulted = any(d["path"] == f"{at}.electrons" for d in doc.defaults_applied)
+        if abs(balance - n) > 1e-12 * max(1, n):
+            _note(doc, entry, "W-ELECTRONS-MISMATCH", at,
+                  f"{at}: sum z nu over the listed species is {balance:g}, but electrons = {n}"
+                  + (" (the default: electrons is not given)" if defaulted else "") + ": the current per mole "
+                  f"reacted is {n / balance:.3g} times the balanced one if the electron number is wrong, or the species "
+                  "move at the wrong rate if a stoichiometric number is; give electrons = sum z nu (Cu2+ + 2e -> Cu: "
+                  "electrons 2, nu +1). A reaction whose other ions are not listed as species is the honest "
+                  'exception: then acknowledge this with "accept"' if balance else
+                  f"{at}: the listed species carry no charge (sum z nu = 0), but electrons = {n}; give the charged "
+                  'species of the reaction, or, if they are not listed on purpose, acknowledge this with "accept"')
     wrong = []
     for nm in sorted(set(cathodic) | set(anodic)):
         v = nu.get(nm, 0.0)

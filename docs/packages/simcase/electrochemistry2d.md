@@ -106,6 +106,15 @@ At this cathode i_n < 0, so Cu leaves the electrolyte (ν i_n/(n F) < 0) and is 
 - `W-REACTION-CONCENTRATION-INDEPENDENT`. The reaction has no `anodic_orders` or `cathodic_orders`, or linear
   kinetics. Its current depends on no concentration and has no limiting current. In the cell above that gave
   0.0222 A/m.
+- `W-ELECTRONS-MISMATCH` (supporting-electrolyte mode). Σ z ν over the listed species differs from `electrons`.
+  With `electrons` left at its default of 1 for Cu²⁺ (z = 2, ν = 1), a mole reacted carries half the charge.
+  At fixed concentrations the current is exactly half; in the steady deposition cell of the tests it fell to
+  0.58 times. ν = 2 with
+  n = 2 is the same fault from the other side. A reaction whose other ions are not listed as species is the
+  honest exception: acknowledge it with `accept`.
+
+Signs are checked only for species with a reaction order, and through Σ z ν for charged species. A neutral product
+written with the wrong sign is not seen.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: every species. With Nernst–Planck
   it must be electroneutral to 1e-12.
 - `prescribed_concentration` (supporting mode only) and `inward_species_flux`. On shared mesh edges a species takes one concentration, and no
