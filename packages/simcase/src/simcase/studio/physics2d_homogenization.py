@@ -15,7 +15,7 @@ import numpy as np
 import simcase
 
 from . import physics2d_solids as solids
-from .physics2d_runs import b64
+from .physics2d_child import b64
 
 ID = "homogenization2d"
 TITLE = "Effective properties of a periodic cell"

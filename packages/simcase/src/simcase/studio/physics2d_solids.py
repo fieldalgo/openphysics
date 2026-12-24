@@ -11,7 +11,7 @@ import numpy as np
 
 from simcase import Document
 
-from .physics2d_runs import b64
+from .physics2d_child import b64
 
 
 def read(doc: dict) -> Document:

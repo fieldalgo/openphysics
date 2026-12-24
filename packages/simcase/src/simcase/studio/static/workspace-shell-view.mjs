@@ -170,9 +170,9 @@ export function createShellView(ctx){
   const isPath=kindOf(doc)===PATH,mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc,sent:written(),isPath,seconds:600};render();
   if(isPath)$('canvas').querySelector('[data-shell-progress]')?.focus?.();
   try{
+   const start=await ctx.request('/api/shell/run',{doc:mine.sent});
    const id=mine.id=start.run;let status;mine.seconds=start.path?.seconds??mine.seconds;
    if(mine.asked)await ask(mine,mine.asked);            // pressed before the server had named the run
-   const start=await ctx.request('/api/shell/run',{doc:mine.sent});
    for(;;){
     status=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}`);
     if(status.status!=='running')break;
@@ -191,7 +191,7 @@ export function createShellView(ctx){
    if(isPath){const end=ending(record),count=record.path.state_count;
     if(end.complete)say(pathWords('run_done',{n:runCount,count,time:shown(status.seconds)}));else say(pathWords('run_stopped',{n:runCount,count,label:end.label}),'error');return;}
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
-  }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');if(!mine.id){running=null;await lookForOther();}}}
+  }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');}if(!mine.id){running=null;await lookForOther();}}
   finally{const there=globalThis.document?.activeElement?.matches?.('[data-shell-progress]');running=null;render();if(there)($('canvas').querySelector('[data-shell-state]')??$('canvas').querySelector('[data-shell-run]'))?.focus();}
  }
  const showProgress=()=>{const el=$('canvas').querySelector('[data-shell-progress]');if(el&&running?.isPath)el.textContent=progressText({...running,now:Date.now()});};
@@ -317,7 +317,7 @@ export function createShellView(ctx){
  }
  const followHtml=()=>`<p class="note">${esc(W.to_path_note)}</p><button type="button" data-shell-follow>${esc(W.to_path)}</button>`;
  /** The warnings of the path shown, while the document still has the values of its run: they stand at their rows too. */
- const current=()=>{const r=viewed===null?null:records[viewed];return r&&canonicalJson(keeper.plainly(r.document))===canonicalJson(doc)?r:null;};
+ const current=()=>{const r=viewed===null?null:records[viewed];return r&&canonicalJson(r.document)===canonicalJson(written())?r:null;};
  const warningsOf=()=>{const r=current();return r?.kind===PATH?r.warnings??[]:[];};
  const rowOf=w=>fieldOfPath(doc,w.path).row;
  const estimateNow=()=>!checked?.ok?'':checked.path?pathEstimateText(checked.path,doc,{kept:records.reduce((s,r)=>s+recordBytes(r),0),limit:MAX_BYTES}):estimateText(checked.estimated_seconds,checked.triangles);

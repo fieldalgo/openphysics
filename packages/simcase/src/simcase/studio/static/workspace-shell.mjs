@@ -132,7 +132,7 @@ export const layered=doc=>Array.isArray(entryOf(doc).e.layers);
 
 export const UNITS=Object.freeze({
  length:unitsOf(['thickness','length'],['m','cm','mm','um']),modulus:unitsOf(['youngs_modulus','shear_modulus'],['Pa','kPa','MPa','GPa']),pressure:unitsOf(['gauge_pressure'],['Pa','kPa','MPa']),
- held_displacement:{m:1,mm:1e-3,um:1e-6,nm:1e-9,pm:1e-12,in:0.0254,mil:2.54e-5},held_rotation:{rad:1,deg:Math.PI/180,mrad:1e-3,urad:1e-6},
+ held_displacement:unitsOf(['prescribed_displacement'],['m','mm','um']),held_rotation:unitsOf(['rotation'],['rad','deg']),
  traction:unitsOf(['traction'],['Pa','kPa','MPa']),force:unitsOf(['force'],['N','mN','kN']),angle:unitsOf(['rotation'],['deg','rad']),temperature_change:unitsOf(['temperature_change'],['K']),
  temperature_gradient:unitsOf(['temperature_gradient'],['K/m','K/mm']),expansion:unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K'])});
 /** each quantity key of a physics entry: its unit kind and sign rule */
