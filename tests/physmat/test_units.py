@@ -1067,10 +1067,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PATH-END-UNSTABLE and W-PATH-BRANCH-UNSURE of the same kind (an arc-length path that ends on an unstable
     # state; an arc-length step at the minimum arc length that fails the branch-continuity test): 220 and 131 until
     # then.
-    assert len(codes) == 223
+    # I-RICHARDS-ATMOSPHERIC-LIMIT of flow.richards2d (an atmospheric name held at its ponding or critical head): 223,
+    # 134 and 31 until then.
+    assert len(codes) == 224
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 134
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1737,7 +1739,8 @@ TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
 # material inputs and the pore pressure (an output with display units).
 POROELASTICITY_MENUS = {"permeability": ("m^2",), "biot_coefficient": ("1",), "storage_coefficient": ("1/Pa",),
                         "pore_pressure": ("Pa", "kPa", "MPa"),
-                        "volumetric_flux": ("mm/day", "cm/day", "m/day", "m/s"),  # the day units: flow.richards2d
+                        # the day units: flow.richards2d; mm/h: its atmospheric evaporation potential
+                        "volumetric_flux": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"),
                         "fluid_source_density": ("1/s",), "fluid_mass_density": ("kg/m^3",)}
 POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa", "total_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
@@ -2807,7 +2810,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "api" in units.quantity(name).places, name
     assert units.quantity("potential_inward_volumetric_flux").rank == ("scalar",)
     assert units.quantity("water_level_height").places == ("document", "api")
-    assert len(units._ENTRIES) == 813 and len(names) == 1075
+    # simcase's flow.richards2d atmospheric and water-level documents add the direction word potential_outward_ of
+    # volumetric_flux (the evaporation potential, a document input) and mm/h on its menu, and on existing result bases
+    # potential_inward_ and the roles runoff_, unmet_evaporation_ and seepage_ of volumetric_flow_rate_per_depth and
+    # runoff_ of fluid_volume_per_depth (no new base): 806 and 1068 until then.
+    assert "document" in units.quantity("potential_outward_volumetric_flux").places
+    for name in ("potential_inward_volumetric_flow_rate_per_depth", "runoff_volumetric_flow_rate_per_depth",
+                 "unmet_evaporation_volumetric_flow_rate_per_depth", "seepage_volumetric_flow_rate_per_depth",
+                 "runoff_fluid_volume_per_depth"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 813 and len(names) == 1081
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

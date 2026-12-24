@@ -1,8 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped variably saturated flow example (``examples/simcase/richards_rain_ditch.json``), as
-``simcase.examples`` lists it: rain on a block of the Celia et al. (1990) sand above a water table, draining to an empty
-ditch through a seepage face."""
+"""The shipped variably saturated flow examples, as ``simcase.examples`` lists them:
+``examples/simcase/richards_rain_ditch.json``, rain on a block of the Celia et al. (1990) sand above a water table,
+draining to an empty ditch through a seepage face; and ``examples/simcase/richards_dam_rain.json``, a loam dam between
+a pool and a tailwater (water levels) with rain and then evaporation on its crest and its 1:1 slope (atmospheric
+names, rates per unit length of the boundary: the slope's are the crest's times cos 45 degrees)."""
 
 RICHARDS_RAIN_DITCH = {
     'openphysics': '0.3',
@@ -22,4 +24,38 @@ RICHARDS_RAIN_DITCH = {
         'seepage_face': ['right']}},
     'mesh': {'subdivision_count': [20, 10]},
     'study': {'type': 'transient', 'time': {'unit': 'min', 'values': list(range(0, 361, 5))}},
+    'results': {'save_fields': True, 'plots': False}}
+
+
+def _hours(values, unit="mm/h"):
+    return {'waveform': 'table', 'time': {'unit': 'h', 'values': [0, 2, 2.01]}, 'values': {'unit': unit,
+                                                                                         'values': values}}
+
+
+RICHARDS_DAM_RAIN = {
+    'openphysics': '0.3',
+    'name': 'Rain and evaporation on a dam with a sloped crest (2D Richards equation)',
+    'geometry': {'version': 1, 'components': {'dam': {
+        'dimension': '2d', 'length_unit': 'm', 'depth': None,
+        'domain': {'xmin': 0, 'xmax': 4, 'ymin': 0, 'ymax': 2}, 'background': {'material': 'loam'},
+        'features': [{'name': 'cut', 'type': 'polygon', 'points': [[3, 2], [4, 2], [4, 1]], 'material': None},
+                     {'name': 'crest_line', 'type': 'segment', 'points': [[0, 2], [3, 2]]}],
+        'boundary_tags': [{'tag': 'slope', 'select': {'boundary': {'feature': 'cut'}}},
+                          {'tag': 'crest', 'select': {'boundary': {'feature': 'crest_line'}}}]}}},
+    'materials': {'loam': {
+        'soil_model': {'type': 'van_genuchten_mualem', 'residual_water_content': 0.078,
+                       'saturated_water_content': 0.43, 'van_genuchten_alpha': '3.6 1/m',
+                       'van_genuchten_exponent': 1.56, 'pore_connectivity': 0.5,
+                       'saturated_hydraulic_conductivity': '0.2496 m/day', 'air_entry_head': '-2 cm'},
+        'source': 'Carsel and Parrish (1988) loam, with an air-entry head of -2 cm'}},
+    'physics': {'dam': {
+        'type': 'flow.richards2d', 'gravity_direction': [0, -1],
+        'initial_water_table': ['0 m', '1.8 m'],
+        'water_level_height': {'left': '1.8 m', 'right': '0.3 m'},
+        'atmospheric_boundary': {
+            'crest': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])},
+            'slope': {'rainfall_rate': _hours([7.071, 7.071, 0]),
+                      'potential_outward_volumetric_flux': _hours([0, 0, 0.2121])}}}},
+    'mesh': {'element_size': '0.1 m'},
+    'study': {'type': 'transient', 'time': {'unit': 'min', 'values': list(range(0, 1441, 30))}},
     'results': {'save_fields': True, 'plots': False}}

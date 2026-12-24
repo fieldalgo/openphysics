@@ -66,7 +66,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.transient_navier_stokes3d` | `flow.navier_stokes3d` 문서로 `3d` 구성 요소에서 같은 계산 | `transient_duct_startup3d` | [과도 유동 문서](transient_flow.md) |
 | `fsi.steady2d` | `2d` 구성 요소 하나의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 평면 변형률 St. Venant–Kirchhoff 고체와 움직이는 유체 메시의 Navier–Stokes, 지정 속도와 지정 변위, 변위 탐침, 유체 힘, 연성 반복 수 | `fsi_flap_steady` | [유체-구조 문서](fsi2d.md) |
 | `fsi.transient2d` | 같은 문서의 과도 계산: 정지 상태에서 시작, 시간표 지정 속도, 고체 밀도와 체적력, 에너지와 경계면 일률 이력, 경계면 일률 점검 | `fsi_flap_startup` | [유체-구조 문서](fsi2d.md) |
-| `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 초기 수두 또는 지하수면; 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch` | [변포화 유동](richards2d.md) |
+| `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 전환하는 대기 경계(담수·증발 한계가 있는 비와 증발)와 수위, 초기 수두 또는 지하수면; 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch`, `richards_dam_rain` | [변포화 유동](richards2d.md) |
 | `flow.compressible2d` | 2D 재료 영역에서 이상기체 하나의 압축성 비점성 유동(Euler): 삼각형별 셀 평균, 모든 경계가 초음속·아음속 유입과 유출, 미끄럼 벽, 주기 중 하나; 잘못 쓴 유입·유출 조건은 이름으로 거부하거나 경고; 끝 시각까지 전진 또는 과도; 첫 걸음 전 비용 예측(headless) | `compressible_wedge_oblique_shock` | [압축성 유동](compressible_flow2d.md) |
 | `flow.mhd_duct2d` | 균일 자기장 속에서 `2d` 구성 요소가 단면인 관로를 따라 흐르는 액체금속의 완전 발달 유동: 압력 기울기나 유량, 얇은·고체·완전 전도 벽, 대칭면; Hartmann 수, 전력, 층의 칸 수 | `mhd_duct_lithium_hunt`, `mhd_duct_thick_walls` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
