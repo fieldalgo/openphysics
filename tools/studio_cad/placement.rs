@@ -538,13 +538,8 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
             Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                 .with_params(json!({"reason": "contact", "bodies": [ids[c.a], ids[c.b]]}))
         };
-        // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16 sections 6.3
-        // and 11)
-        let sizing_now = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: false, contact_pairs: false };
-        let loose = plc::loose_faces(&kernels, &sizing_now, &meeting);
         let other = |c: &plc::Contact| {
-            c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face) || loose[c.a].contains(&p.face))
-                || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face) || loose[c.b].contains(&p.face))
+            c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face)) || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
         };
         if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
             return Err(contact(c));
@@ -579,6 +574,12 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         let mut fresh = requests.into_iter();
         let each = |request: plc::Request, kept: Option<&mesh_input::MeshInput>| -> Result<Value, Error> {
             let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
+            // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16 sections
+            // 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
+            let loose = plc::loose_faces(&kernels, &sizing, &meeting);
+            if let Some(c) = meeting.contacts.iter().find(|c| c.pieces_a.iter().any(|p| loose[c.a].contains(&p.face)) || c.pieces_b.iter().any(|p| loose[c.b].contains(&p.face))) {
+                return Err(contact(c));
+            }
             match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                 Ok(built) => {
                     let mut reply = reply.clone();
