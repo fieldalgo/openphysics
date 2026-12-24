@@ -101,7 +101,7 @@ every liquid region or for none. Different liquids are averaged by area for thes
 
 `fields.npz` has the potential, the current density and the velocity; the duct adds the sheet current of the wall edges
 and `flow.mhd2d` the pressure. In `flow.mhd2d` the potential and the current density are means of each triangle. The summary has
-the **Hartmann number** `B H sqrt(sigma/mu)`, the powers, the electrode currents (positive into the liquid), the cells across each layer
+the **Hartmann number** `B H sqrt(sigma/mu)`, the powers, the electrode currents (positive into the liquid), the cells across each layer, `velocity_recovery_share`
 and the relative gap of the power balance, and
 
 - for a duct: pressure gradient, flow rate, mean velocity, hydraulic diameter and, with the density, Reynolds number and Darcy
@@ -124,10 +124,31 @@ channel from `pressure` in `fields.npz` away from the inlet, or drive the flow b
 ## Mesh the layers
 
 A magnetic field makes thin layers at the walls: `H/Ha` at walls that it crosses, `H/sqrt(Ha)` at walls along it. When a layer has too
-few cells, `W-MHD-HARTMANN-LAYER` or `W-MHD-SIDE-LAYER` names the wall and **writes out the `mesh.controls` entry to
+few cells and the solved velocity is too coarse as well (below), `W-MHD-HARTMANN-LAYER` or `W-MHD-SIDE-LAYER` names the wall and **writes out the `mesh.controls` entry to
 add**. The layer rule asks for a height of cells across the wall and `near` is an edge length; the entry sets the edge to
-that height, so the cells come out about 13 % thinner than needed. The warning does not check how much such a layer carries.
-What its silence means is measured on the [engine's page](../galerkin/mhd.md#mesh-the-layers).
+that height, so the cells come out about 13 % thinner than needed.
+
+**When a thin layer is told.** A layer with few cells need not spoil the flow: at small Hartmann numbers it is as thick as the liquid is
+wide. The run therefore compares the gradient of the solved velocity with its own average at the nodes. The summary's
+`velocity_recovery_share` is `int |grad u - average|^2 / int |grad u|^2` over the liquid, and the two warnings are given only where it is
+above 0.02. The Python warning of `galerkin` counts cells alone, and so does a document whose solve fails.
+
+The rule was registered and judged on 420 new random documents (ducts with thin, perfect and thick walls, trapezoids and L shapes, fields at
+any angle, electrodes, plane flow over steps; Hartmann number 1 to 300) against cells a quarter as large. The error is the largest
+of the flow rate or pressure, the wall and electrode currents and the voltage; 285 references were settled.
+
+| Error | Documents | Told | Told by the cell count alone |
+| --- | --- | --- | --- |
+| above 10 % | 11 | 11 | 11 |
+| 5 to 10 % | 14 | 11 | 14 |
+| within 1 % | 202 | 6 | 87 |
+
+- **Registered, not met: at most 5 % of the documents 5 to 10 % off were to be silent; 3 of 14 were.** In all three only the largest sheet current of a thin
+  wall was 5.2 to 5.9 % off, at Hartmann numbers of 3 to 5, and the flow rate, the voltage and the walls' loss were within 2.6 %. Compare the largest
+  `wall_sheet_current_density` with a run on half the cells.
+- Every fifth warned document was run again with the printed entries: all 11 lost the warning and came within 0.4 %.
+- Not settled, and so not judged: 77 documents whose refined runs did not finish and 34 whose two refined runs differed by more than 3 %; the 34 were all
+  told. 3D flow (`galerkin.mhd3d`) was not judged.
 
 The mesher makes triangles of nearly equal sides, so a thin layer costs triangles along its whole wall. A square duct with
 insulating walls, graded with the entries of the warnings, took
@@ -144,8 +165,8 @@ equal.** A longer wall across the field needs proportionally more. For more, use
 
 | Code | When |
 | --- | --- |
-| `W-MHD-HARTMANN-LAYER` | less than 1 cell across a Hartmann layer |
-| `W-MHD-SIDE-LAYER` | fewer than 2 cells across a side layer |
+| `W-MHD-HARTMANN-LAYER` | less than 1 cell across a Hartmann layer, and `velocity_recovery_share` above 0.02 |
+| `W-MHD-SIDE-LAYER` | fewer than 2 cells across a side layer, and `velocity_recovery_share` above 0.02 |
 | `W-MHD-TURBULENT` | in a duct with a density, the Reynolds number is above the larger of 2,000 and 200 Ha, both on the hydraulic diameter: laminar flow is not certain. The range Re/Ha from 200 to 500 for transition in insulating ducts is from Smolentsev et al. (2015). Between conducting walls the flow may become unstable far earlier. `flow.mhd2d` gives no such caution |
 | `W-MHD-WALL` | `flow.mhd2d`: a thin wall that joins electrodes, one of them floating, conducts so well (S above 1e8 of the liquid's conductivity times the size of the domain) that rounding spoils its current; at that wall's `wall_sheet_conductance` |
 | `W-MHD-ENGINE` | any other warning of the solver |

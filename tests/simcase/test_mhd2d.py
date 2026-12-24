@@ -280,12 +280,43 @@ def pasted(tree):
 
 
 @pytest.mark.parametrize("tree", [
-    changed(HUNT, {"mesh.controls": None}), changed(THICK, {"mesh": {"element_size": "8 mm"}}),
+    changed(HUNT, {"mesh.controls": None}), changed(THICK, {"mesh": {"element_size": "16 mm"}}),
     changed(SLOW_BRAKE, {"mesh.controls": None, "mesh.element_size": "3 mm"})])
 def test_d9_the_control_in_the_warning_silences_it(tree):
     found, better = pasted(tree)
     assert found
     assert warned(run(better)) == {}
+
+
+def test_the_velocity_recovery_share_of_known_fields():
+    """0 for a quadratic velocity. For u = x^4 on equal cells of size h the slopes of neighbours differ by h^3, so it falls as h^6."""
+    from galerkin.mesh import rectangle_mesh
+
+    def share(cells, velocity):
+        mesh = rectangle_mesh(1.0, 1.0, cells, cells)
+        edges = np.unique(np.sort(np.concatenate([mesh.triangles[:, k] for k in ([0, 1], [1, 2], [2, 0])]), axis=1), axis=0)
+        points = np.concatenate([mesh.nodes, mesh.nodes[edges].mean(axis=1)])
+        everywhere = np.ones(len(mesh.triangles), dtype=bool)
+        shuffled = np.random.default_rng(1).permutation(len(edges))               # the order of the edges is the caller's
+        points[len(mesh.nodes):] = points[len(mesh.nodes):][shuffled]
+        return mhd2d.velocity_recovery_share(mesh, edges[shuffled][:, ::-1], velocity(*points.T), everywhere)
+    assert share(4, lambda x, y: 3*x**2-x*y+2*y) < 1e-28
+    assert share(4, lambda x, y: np.stack([x*y, y**2], axis=1)) < 1e-28
+    assert share(4, lambda x, y: 0*x) == 0.0
+    coarse, fine = share(16, lambda x, y: x**4), share(32, lambda x, y: x**4)
+    assert 50 < coarse/fine < 80
+
+
+def test_a_layer_with_few_cells_is_told_only_where_the_velocity_is_coarse():
+    """THICK has a third of a cell across its Hartmann layers at 8 mm, and yet a flow rate within 1 %; at 16 mm it is 4 % off."""
+    fine = run(THICK).solved
+    for size, told, off in (("8 mm", False, (0.0, 0.01)), ("16 mm", True, (0.03, 0.05))):
+        result = run(changed(THICK, {"mesh": {"element_size": size}}))
+        assert min(result.solved.hartmann_layer_cells.values()) < 0.5
+        assert off[0] < abs(result.solved.volumetric_flow_rate/fine.volumetric_flow_rate-1) < off[1]
+        share = result.summary()["velocity_recovery_share"]
+        assert (share > mhd2d.RECOVERY_LIMIT) is told
+        assert ("W-MHD-HARTMANN-LAYER" in warned(result)) is told
 
 
 def test_d10_a_saved_result_loads_and_repeats(tmp_path, solved):
