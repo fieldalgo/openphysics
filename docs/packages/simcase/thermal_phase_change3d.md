@@ -111,11 +111,22 @@ The engine's `preconditioner`, `monitor` and `stored_steps` are not exposed: the
 - The summary gives the region table (material, `phase_change` or `inert`, volume, the last time's latent and
   sensible heat and melted volume), the per-step totals, the balance equation and the latent and melted definitions
   in words, and `insulated`, the boundaries without a condition.
+- When the engine gives it, the summary also has `temperature_bounds`: the engine's `lower`, `upper` (K, the range of
+  the start, prescribed and ambient temperatures), `lower_checked`, `upper_checked`, `minimum`, `maximum` and `causes`
+  (a list), with `minimum_at` and `maximum_at` as `{"node", "time_index", "time"}` (time in s, `time[time_index]`). A
+  float that is not finite is written as `null`. `fields.npz` and the result format are unchanged.
 
 **Warnings and notes.**
 
 - `W-PHASE-STEP`, as in the 2D kind: more than `PHASE_STEP_SHARE` = 0.05 of the melting regions' nodes go from fully
   solid to fully liquid, or back, within one step. Exactly 0.05 gives no warning.
+- `W-PHASE-BOUNDS` at `physics.<n>`, one for each `PhaseChange3DBoundWarning` of the engine, with its text: a solved
+  temperature left the range of the start, prescribed and ambient temperatures on a side where no source or flux adds
+  or removes heat. The text names the causes that apply (`obtuse` dihedral angles, `convection` with h dx/k > 1, the
+  `consistent mass`). It is a warning, not a refusal, and it can appear on ordinary runs: the meshes of both routes
+  are not the engine's Kuhn `box_mesh`, and their obtuse angles alone can push a temperature past its bound. The
+  engine's warning is not passed on as a Python warning; any other warning of the solve is. `run --strict` exits 3
+  on it unless the entry's `accept` names `W-PHASE-BOUNDS`.
 - `W-PHASE-INEXACT`: some step took an inexact Newton direction (an iterative solve that was not accepted, above the
   engine's `DIRECT_FALLBACK_NODES` free nodes). It names the count and the steps.
 - `I-DEFAULT-BOUNDARY` for each insulated boundary and `I-STEP-SIZES` for more than one step size, as
@@ -145,6 +156,12 @@ differ, both are given (SkylakeX first).
 | K6 saved files | K1 through `python -m simcase run` | the four files; `fields.npz` = the result bit for bit; every array a registry quantity or structural | met | met |
 | K7 refusals | each item of "Refused"; the engine's interior-node and table refusals; a one-iteration cap | path and code; `E-CONTRACT` at the entry; `E-SOLVE` with the time index | met (the codes as listed above) | met |
 | K8 warnings | a one-step melt; K3 (a); 4, 5 and 6 of 100 nodes flipping; inexact directions forced; K1's insulated faces | `W-PHASE-STEP` there and not in K3 (a), share > 0.05; `W-PHASE-INEXACT` only when forced; `I-DEFAULT-BOUNDARY` on y1 and z0 | met | met |
+| K10 (a) bound warning | the engine's case W6 as a document: 8 × 8 × 40 mm bar, extrude route, 2 mm, k 0.55 W/(m K), c 4e6 J/(m³ K), 293.15 K, z0 held at 293.15 K, convection 5000 W/(m² K) to 393.15 K on `top` (the engine's y1), times 0, 1, …, 10 s | every `W-PHASE-BOUNDS` with the engine's text; `temperature_bounds` = the engine's (floats bitwise), times = `time[time index]`; `causes` has `convection`, maximum > upper = 393.15 K | as registered: texts equal, floats bitwise, times right; causes `obtuse` and `convection`; 28.48 K above | met |
+| K10 (a) count | as above | exactly one `W-PHASE-BOUNDS`, on the upper side | two: the upper side (28.48 K above) and the lower side (5.9e-3 K below 293.15 K at time index 5), as the engine itself warns on this mesh | **registered, not met** (see Limitations) |
+| K10 (b) | K1 (both runs), K2 (both), K3 (a) | the kind's count = the direct engine call's count, expected 0 | 0 = 0 in every case | met |
+| K10 (c) | K10 (a), and a patched engine that also issues a `UserWarning` | no `PhaseChange3DBoundWarning` escapes `run()`; the foreign warning escapes with its category, text and file | none escapes; the foreign one does | met |
+| K10 (d) | K10 (a) through `simcase run --strict` | exit 3; with `accept` for `W-PHASE-BOUNDS` exit 0 | 3; 0 | met |
+| K6 for K10 (a) | the K10 (a) run saved | `summary.json` parses with `json.loads` and has `temperature_bounds` | met | met |
 | K9 repository | the slot table, the units and registry tests, the rules and preflight checks | pass | pass | met |
 
 **K3 (b), (c) and (e) post hoc.** With the value limit lifted in a scratch run (not a test), the n = 128 bar gives
@@ -172,6 +189,10 @@ registered case is over it.
 | 14 | the time and value limits off by one | K7 | K7 |
 | 15 | `W-PHASE-INEXACT` never raised | K8 | K8 |
 | 16 | `heat_flux` left out of the value count | K7 | K7 |
+| 17 | the bound warning dropped | K10 (a) | K10 (a), (c), (d) |
+| 18 | every warning of the solve swallowed | K10 (c) | K10 (c), (a), (d) |
+| 19 | `minimum_at`'s time taken as `time[i + 1]` | K10 (a) | K10 (a) |
+| 20 | `--strict` ignoring `W-PHASE-BOUNDS` (simulated: the kind writes the diagnostic as already acknowledged, since `--strict` has no list of its own to leave the code out of) | K10 (d) | K10 (d) |
 
 Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 still holds; K1 catches both.
 
@@ -187,6 +208,10 @@ Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 
   their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead
   of 1, so the mean is off by 0.179 and 0.333. Their enthalpy, temperature and stored heat are right (K2 (a)–(c)
   met), and so is every other time.
+- **Registered, not met: K10 (a)'s count.** The engine's case W6 warns once, on the upper side, on its own
+  `box_mesh`. Rebuilt as a document on the extrude route, the engine warns twice on the kind's mesh: the upper side
+  (28.48 K above the ambient, convection named) and the lower side (5.9e-3 K below the start, at time index 5),
+  with `obtuse` named too. The kind passes on both, as registered; only the expected count differs.
 - The value limit counts the heat flux: at 151 times a mesh holds at most about 132,000 values per time
   (nodes + 3 × tetrahedra), so K3's n = 128 bar is refused.
 - One temperature per node at an interface; constant flux, convection, radiation and source; one source for the whole

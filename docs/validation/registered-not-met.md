@@ -3748,6 +3748,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the registered limit counts the heat flux, so the registered case is over it"
   - **Next action:** not documented
   - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "e_s(128) < e_s(64)"
+- **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K10 (a) count; Case: as above; Threshold: exactly one `W-PHASE-BOUNDS`, on the upper side; Measured: two: the upper side (28.48 K above) and the lower side (5.9e-3 K below 293.15 K at time index 5), as the engine itself warns on this mesh; Verdict: **registered, not met** (see Limitations)
+  - **Cause:** "as the engine itself warns on this mesh"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "exactly one `W-PHASE-BOUNDS`, on the upper side"
 - **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - The engine's own gates include items it records as **registered, not met** (G1 and injection (d) among them, see [its gates](../packages/galerkin/phase_change3d.md#gates)), and its heavy tier (meshes of 74,000 to 1,000,000 nodes) has [not been run yet](../packages/galerkin/phase_change3d.md#not-run-yet).
   - **Cause:** not documented
   - **Next action:** not documented
@@ -3756,6 +3760,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead of 1"
   - **Next action:** not documented
   - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "so the mean is off by 0.179 and 0.333"
+- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - **Registered, not met: K10 (a)'s count.** The engine's case W6 warns once, on the upper side, on its own `box_mesh`. Rebuilt as a document on the extrude route, the engine warns twice on the kind's mesh: the upper side (28.48 K above the ambient, convection named) and the lower side (5.9e-3 K below the start, at time index 5), with `obtuse` named too. The kind passes on both, as registered; only the expected count differs.
+  - **Cause:** "the engine warns twice on the kind's mesh"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "The engine's case W6 warns once, on the upper side, on its own `box_mesh`"
 
 ### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
 
