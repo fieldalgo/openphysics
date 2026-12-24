@@ -2129,7 +2129,7 @@ export function createModel3dView(ctx){
    `<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${esc(solvedPhysics(doc))}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
   followNode();
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>{if(shown)ctx.render();});
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>{if(shown)ctx.render();});
   const host=$('canvas');
   if(page==='Applications')ctx.applications(host);
   else if(page==='Compare')comparePage(host);

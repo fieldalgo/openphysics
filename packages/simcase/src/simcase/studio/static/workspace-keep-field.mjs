@@ -51,12 +51,15 @@ const TEXT='textarea,input:not([type=range]):not([type=checkbox]):not([type=radi
 let step=null;                                  // the user's step being handled: {field: the one changed}, or null while an answer is
 let tab=0;                                      // the Tab being handled: 1, -1 with Shift, else 0
 let applied=null;                               // the field or form whose text was last applied, until it is typed in again
+const sent=new WeakSet();                       // every field whose text was applied, until it is typed in again
 /** Coming to a text field and typing in it change nothing yet: an answer that comes at that moment is still an answer. */
 const onlyTyping=ev=>(ev.type==='click'||ev.type==='keydown'&&ev.key!=='Enter')&&!!ev.target.matches?.(TEXT);
 function follow(ev){
- if(ev.type==='input'){if(applied?.contains(ev.target))applied=null;return;}
+ if(ev.type==='input'){if(applied?.contains(ev.target))applied=null;sent.delete(ev.target);return;}
+ if(ev.type==='submit')for(const field of ev.target.elements??[])sent.add(field);
  if(ev.type==='change'||ev.type==='submit')applied=ev.target;
  if(ev.type==='keydown'&&ev.key==='Tab'){const mine=tab=ev.shiftKey?-1:1;setTimeout(()=>{if(tab===mine)tab=0;},0);return;}
+ if(ev.type==='click')for(const field of ev.target.closest?.('[data-shell-ply-apply]')?.closest('[data-shell-ply]')?.querySelectorAll('input,select')??[])sent.add(field);
  if(onlyTyping(ev))return;
  const mine=step={field:ev.type==='change'?ev.target:step?.field??null};setTimeout(()=>{if(step===mine)step=null;},0);
 }
@@ -65,26 +68,75 @@ const FOCUSABLE='input,select,textarea,button,a[href],summary';
 const focusables=host=>[...host.querySelectorAll(FOCUSABLE)].filter(e=>!e.disabled&&e.tabIndex>=0&&e.getClientRects().length>0);
 /** The host has the focus in a text field whose text is not applied yet, or that was only just come to. */
 const inUse=host=>{const el=host.ownerDocument?.activeElement;return !!el&&host.contains(el)&&el.matches(TEXT)&&!applied?.contains(el);};
-const drawn=new WeakMap();                      // host → what its panel shows
+const drawn=new WeakMap();                      // host → [the document, what its panel shows]
 const waiting=new WeakMap();                    // host → the drawing that waits, or null
 
 /**
- * Draws a panel with ``draw``. what: a text naming what the panel shows. An answer of the server that arrives while a
- * text field of the same panel is in use does not draw it: the field, its text and the focus stay, and ``later`` is
- * called once the field was left. A step of the user draws at once; when it was Tab out of a changed field, the focus
- * goes on to the next field of the new panel.
+ * Whether the drawing of a panel is to wait: an answer arrived while a text field of it is in use. ``later`` is then
+ * called once the field was left. false: draw now.
  */
-export function drawPanel(host,what,draw,later){
- if(!step&&drawn.get(host)===what&&inUse(host)){
-  if(waiting.has(host)){waiting.set(host,later);return false;}
-  waiting.set(host,later);
-  const left=()=>setTimeout(()=>{                // after the click that took the focus, if one did
-   if(inUse(host))return;
-   host.removeEventListener('focusout',left);const go=waiting.get(host);waiting.delete(host);go?.();},150);
-  host.addEventListener('focusout',left);return false;
- }
+export function waits(host,later){
+ if(step||!inUse(host))return false;
+ if(waiting.has(host)){waiting.set(host,later);return true;}
+ waiting.set(host,later);
+ const left=()=>setTimeout(()=>{                // after the click that took the focus, if one did
+  if(inUse(host))return;
+  host.removeEventListener('focusout',left);const go=waiting.get(host);waiting.delete(host);go?.();},150);
+ host.addEventListener('focusout',left);return true;
+}
+
+// -- text of a form that no Apply or Enter has sent
+/** What has an Apply of its own: a form, or a ply of a laminate. */
+const APPLIED_WHOLE='form,[data-shell-ply]';
+/** The fields of those: [form, field, its key in the panel]. */
+function formFields(host){
+ const seen=new Map(),out=[];
+ for(const form of host.querySelectorAll?.(APPLIED_WHOLE)??[])for(const field of form.querySelectorAll('input[name],select[name],textarea[name]')){
+  const name=[...form.attributes].filter(a=>a.name.startsWith('data-')).map(a=>a.name+'='+a.value).join(' ')+' '+field.name,n=seen.get(name)??0;
+  seen.set(name,n+1);out.push([form,field,name+' '+n]);}
+ return out;
+}
+const boxed=el=>el.type==='checkbox'||el.type==='radio',shows=el=>boxed(el)?el.checked:el.value;
+const drawnWith=new WeakMap();                  // field → what it showed when the panel was drawn
+const changed=el=>drawnWith.has(el)&&drawnWith.get(el)!==shows(el);
+/** Draws; keep: the fields typed in and not applied get their text again, where the model's value is as it was. */
+function drawForms(host,draw,keep){
+ // a ply goes by its place, and another ply may have come there
+ const typed=new Map(keep?formFields(host).filter(([form,el])=>form.nodeName==='FORM'&&!sent.has(el)&&changed(el)).map(([,el,key])=>[key,[drawnWith.get(el),shows(el)]]):[]);
+ draw();
+ for(const [,el,key] of formFields(host)){
+  drawnWith.set(el,shows(el));const was=typed.get(key);if(!was||was[0]!==shows(el))continue;
+  if(boxed(el))el.checked=was[1];else el.value=was[1];}
+}
+/** Forms that add a new thing: what is typed in them is in no model yet, and nobody takes it for the model's. */
+const ADDS='[data-frame-op],[data-frame-add-key]';
+const NOT_APPLIED={en:(does,names)=>`${does}: ${names} on this page ${names.includes(', ')?'are':'is'} changed but not applied. Press its Apply button, then try again.`,
+ ko:(does,names)=>`${does}: 이 화면에서 고친 ${names} 값이 아직 적용되지 않았습니다. 그 칸의 Apply(적용) 단추를 누른 뒤 다시 하십시오.`};
+const DOES={save:{en:'Nothing was saved',ko:'저장하지 않았습니다'},run:{en:'Not run',ko:'실행하지 않았습니다'}};
+/**
+ * What the page says instead of saving or running while a form of its panel shows a value the model does not have, or
+ * null. The first such field gets the focus.
+ */
+export function notApplied(host,does){
+ const go=waiting.get(host);if(go){waiting.set(host,null);const mine=step=step??{field:null};try{go();}finally{if(step===mine)step=null;}}
+ const fields=formFields(host).filter(([form,el])=>!form.matches(ADDS)&&changed(el)).map(([,el])=>el);
+ if(!fields.length)return null;
+ fields[0].focus();
+ const lang=globalThis.document?.documentElement?.lang==='ko'?'ko':'en';
+ const label=el=>(el.getAttribute('aria-label')||el.labels?.[0]?.textContent||el.name).replace(/\s+/g,' ').trim();
+ return NOT_APPLIED[lang](DOES[does][lang],[...new Set(fields.map(label))].map(n=>`“${n}”`).join(', '));
+}
+
+/**
+ * Draws a panel with ``draw``. of: the document it is of; what: a text naming what it shows. An answer of the server
+ * that arrives while a text field of the panel is in use does not draw it: the field, its text and the focus stay, and
+ * ``later`` is called once the field was left. A step of the user draws at once; when it was Tab out of a changed
+ * field, the focus goes on to the next field of the new panel. Text typed in a form and not applied stays in it.
+ */
+export function drawPanel(host,of,what,draw,later){
+ const was=drawn.get(host);if(was&&was[0]===of&&waits(host,later))return false;
  const from=tab&&step?.field&&host.contains(step.field)?{at:focusables(host).indexOf(step.field),by:tab}:null;
- if(waiting.has(host))waiting.set(host,null);draw();drawn.set(host,what);
+ if(waiting.has(host))waiting.set(host,null);drawForms(host,draw,!!was&&was[0]===of&&was[1]===what);drawn.set(host,[of,what]);
  if(from&&from.at>=0)setTimeout(()=>{const active=host.ownerDocument.activeElement;if(active&&active!==host.ownerDocument.body&&active.isConnected)return;
   const next=focusables(host)[from.at+from.by];next?.focus();if(next?.matches('input'))next.select?.();},0);
  return true;

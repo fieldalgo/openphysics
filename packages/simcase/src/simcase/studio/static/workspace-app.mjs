@@ -1,3 +1,4 @@
+import {notApplied} from './workspace-keep-field.mjs';
 import {renderConnectionGraph,installConnectionGraph} from './workspace-graph.mjs';
 import {LatestWorkspaceLoad} from './workspace-load.mjs';
 import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restoreTreeFocus,resultsGroup} from './workspace-tree.mjs';
@@ -1119,7 +1120,8 @@ function completeLoad(pending){
  }else{loadedSession=null;newModelInputs=null;applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.`);}
 }
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}
- const own=ownPage();if(own){const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
+ const own=ownPage();if(own){const kept=notApplied($('inspector'),'save');if(kept){notice(kept);return;}
+  const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
   downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice(`Saved ${name}: the model only, without runs.`);return;}
  try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
@@ -2531,8 +2533,9 @@ function contactsConfirmed(){
 // particles and rays), or null. Its document is in no project: Save and Export write the page's own files, not the other models'.
 const ownPage=()=>[magView,shellView,p2dView,frameView,traceView].find(v=>v.active()&&v.document())??null;
 /** Writes the page's session; a page that keeps none says so. */
-function saveOwn(page){if(page.saveSession){page.saveSession();return true;}
- notice('Nothing was saved: this page has no session file. File › Export › Model file writes its document; a run is made again from it.');return false;}
+/** What the page said when its session was written, or null. */
+function saveOwn(page){if(page.saveSession)return page.saveSession();
+ notice('Nothing was saved: this page has no session file. File › Export › Model file writes its document; a run is made again from it.');return null;}
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(ownPage()){saveOwn(ownPage());return Promise.resolve();}
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
@@ -2661,7 +2664,7 @@ function deliverProject(makeText,{saveAs}){
 }
 // On a page of its own Save writes that page's session; the project's other models, if any, are saved from their own pages.
 const saveShown=({saveAs})=>{const own=ownPage();if(!own){saveProjectFile({saveAs});return;}
- if(saveOwn(own)&&projectModels().length)notice($('file-status').textContent+'. The other models of this project are not in it; Save on their pages keeps them.');};
+ const said=saveOwn(own);if(said&&projectModels().length)notice(said+'. The other models of this project are not in it; Save on their pages keeps them.');};
 $('save-session').onclick=()=>saveShown({saveAs:false});
 $('menu-save').onclick=()=>saveShown({saveAs:false});
 $('menu-save-as').onclick=()=>saveShown({saveAs:true});

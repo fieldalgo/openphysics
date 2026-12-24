@@ -15,7 +15,7 @@ import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,se
  roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
-import {drawPanel} from './workspace-keep-field.mjs';
+import {drawPanel,notApplied} from './workspace-keep-field.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=30*60*1000;
@@ -130,6 +130,7 @@ export function createFrameView(ctx){
  }
  async function run(){
   if(running)return say(words('running'));
+  const kept=notApplied($('inspector'),'run');if(kept)return say(kept,'error');
   if(refusal)return say(refusal.detail,'error');
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
   const mine=opened,runTitle=title,elsewhere=()=>mine!==opened;
@@ -153,8 +154,11 @@ export function createFrameView(ctx){
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message,'error');}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
- function saveDocument(){const name=`${slug(title)}.json`;download(savedText(doc,source),name);say(`Saved ${name}`);}
- function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title);download(text,name);say(`Saved ${name}`);}catch(e){say(e.message,'error');}}
+ function saveDocument(){const kept=notApplied($('inspector'),'save');if(kept)return say(kept,'error');const name=`${slug(title)}.json`;download(savedText(doc,source),name);say(`Saved ${name}`);}
+ /** What it said when the file was written, or null. */
+ function saveSession(){
+  const kept=notApplied($('inspector'),'save');if(kept){say(kept,'error');return null;}
+  try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title);download(text,name);const said=`Saved ${name}`;say(said);return said;}catch(e){say(e.message,'error');return null;}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -424,7 +428,7 @@ export function createFrameView(ctx){
   $('breadcrumb').textContent=`${words('app')} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('polyline');
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

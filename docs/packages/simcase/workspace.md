@@ -97,7 +97,8 @@ Transient magnetics, Plates and shells, 2D physics and 3D frames have pages of t
 project file. While such a page shows a document, **File › Save**, **Save As…** and **Export › Model with runs** write
 that page's session file (as its own **Save session** does, without asking for a name), and **Export › Model file…**
 writes its document. **Particles and rays** has no session file: there Save says so, and **Export › Model file…** writes
-the document.
+the document. On the first four pages a value counts once its **Apply** was pressed (or Enter in its field). While a typed
+value is not applied, saving, exporting and **Run** stop and name the field: the file and the run would have the value before.
 
 Session files and model files are byte for byte what Studio wrote before project files for the same
 model and runs. Messages calls an inputs-only file a *model file*, one model with its runs a
