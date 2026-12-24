@@ -181,6 +181,29 @@ export const kindFields=(kind,transient=true)=>kind==='transient_heat'||(kind===
 const DEFAULTS={initial_kelvin:293.15,time:{end_s:60,steps:60},reference_kelvin:293.15};
 
 /**
+ * What becomes of a study form's entries not yet applied when the panel is drawn again (a mesh made, a material
+ * edited, an undo, a run finished): 'restore' when the study is as it was when they were entered, 'applied' when
+ * the form's own Apply changed it (the entries are now the study's), 'dropped' when something else changed it
+ * (they would no longer read against it), 'none' without entries.
+ */
+export function draftFate(saved,study){
+ if(!saved||!study)return 'none';
+ if(saved.base===JSON.stringify(study))return 'restore';
+ return saved.applied?'applied':'dropped';
+}
+/** The controls of a form as [[key, value, checked]], keyed by id, else name and data-body, with their position. */
+export function formEntries(form){
+ return [...form.elements].filter(c=>c.matches('input,select,textarea')).map((c,i)=>[c.id||`${c.name}|${c.dataset.body??''}|${i}`,c.value,!!c.checked]);
+}
+/** Puts entries from formEntries back on the controls with the same keys; a select keeps a value only if it offers it. */
+export function restoreEntries(form,entries){
+ const by=new Map(entries.map(([k,v,c])=>[k,[v,c]]));
+ [...form.elements].filter(c=>c.matches('input,select,textarea')).forEach((c,i)=>{
+  const e=by.get(c.id||`${c.name}|${c.dataset.body??''}|${i}`);if(!e)return;
+  if(c.type==='checkbox'||c.type==='radio')c.checked=e[1];else if(c.tagName!=='SELECT'||[...c.options].some(o=>o.value===e[0]))c.value=e[0];
+ });
+}
+/**
  * The edit of a study's kind (section 7): {set, kept}. `set` changes `kind` and gives the new kind's
  * fields from the study, else from `kept` (the values the panel holds from earlier kind changes), else
  * defaults; the fields the new kind does not take go into `kept`. A Joule study becomes transient when
@@ -331,8 +354,8 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
  * for what a study at second order costs and its curved faces that carry conditions. onLook({dimmed}) is called as the open
  * study's form changes, with the bodies it leaves out, for the model view.
  */
-export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],run:runMesh=null,onSelect=()=>{},meshStats=null,reply=null,onLook=()=>{}}){
- state.kept??={};
+ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],run:runMesh=null,onSelect=()=>{},meshStats=null,reply=null,onLook=()=>{}}){
+  state.kept??={};state.entries??={};
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const studies=doc.studies??[];
  if(!studies.some(s=>s.id===state.selected))state.selected=studies[0]?.id??null;
@@ -551,7 +574,26 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
   form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,couplingBox,overlap,size,el('p',{},go,' ',del));
-  box.append(form);sync();
+  // the entries not yet applied outlive a redraw of the panel: put back while the study is as it was, else said to be
+  // dropped (an undo or another edit changed it); a note says the form holds entries Apply has not used yet
+  const unapplied=el('p',{id:'cad-study-unapplied',className:'validation-warning',hidden:true});
+  cadText(unapplied,{en:'Not applied yet: these entries change the study only when you press Apply.',ko:'아직 적용하지 않았습니다. 이 입력은 적용을 눌러야 스터디를 바꿉니다.'});
+  form.append(unapplied);
+  const asApplied=JSON.stringify(draft());
+  const fate=draftFate(state.entries[s.id],s);
+  if(fate==='restore')restoreEntries(form,state.entries[s.id].controls);
+  else{
+   if(fate==='dropped')say({en:`Entries not applied to ${s.name} were dropped, because the study changed (an undo or another edit). Enter them again if they are still wanted.`,
+    ko:`스터디가 바뀌어(되돌리기나 다른 편집) ${s.name}에 적용하지 않은 입력을 버렸습니다. 아직 필요하면 다시 입력하세요.`});
+   delete state.entries[s.id];
+  }
+  const keep=()=>{
+   const changed=JSON.stringify(draft())!==asApplied;unapplied.hidden=!changed;
+   if(changed)state.entries[s.id]={base:JSON.stringify(s),controls:formEntries(form)};else delete state.entries[s.id];
+  };
+  form.addEventListener('input',keep);form.addEventListener('change',keep);
+  form.addEventListener('submit',()=>{if(state.entries[s.id])state.entries[s.id].applied=true;});
+  box.append(form);sync();keep();
  }
  box.append(note);
  if(!ops)for(const c of box.querySelectorAll('form button,form input,form select,#cad-study-add,#cad-study-new-kind,#cad-study-delete'))c.disabled=true;
