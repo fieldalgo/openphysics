@@ -52,10 +52,77 @@ print(thermal_conductivity)
 | Young 탄성계수·Poisson 비·열팽창계수 | Pa·무차원·1/K | 역학 가정과 무응력 기준 온도 |
 
 광학 소광계수 `k`는 열전도율이 아니며, 광학 유전율이 DC 전기전도율을 제공하지도
-않습니다. `physmat`에는 일부 비광학 핸드북 물성이 있지만 열·Joule·역학 모델을
-자동으로 채우지 않습니다. 선택한 API나 문서 계약에 필요한 값만 단위와 출처를
-명시해 옮기세요. 없는 물성은 `KeyError`를 발생시키며, 관련 없는 광학 값으로
+않습니다. `physmat`에는 열·역학·전기 물성도 있습니다. 이름으로 읽는 문서 종류가 있고,
+나머지는 수치를 옮겨야 합니다([다음 절](#라이브러리-재료를-문서에-넣기)). 없는 물성은 `KeyError`를 발생시키며, 관련 없는 광학 값으로
 대체하면 안 됩니다.
+
+## 라이브러리 재료를 문서에 넣기
+
+먼저 라이브러리에 무엇이 있는지 봅니다. 이름은 정확히 같아야 하고, 목록은 셋입니다.
+
+```python
+import json
+import physmat
+
+print(physmat.names())                      # 광학 레코드: SiO2, Si, Cu, H2O, ...
+print(physmat.thermomechanical_names())     # 물성마다 293.15 K 상수 하나: copper, silicon, liquid_water, ...
+print(physmat.temperature_table_names())    # 온도 표: copper_vs_temperature, ...
+for key, prop in physmat.material("copper").properties.items():
+    print(key, prop.value, prop.unit, prop.relative_uncertainty)
+```
+
+같은 물질이 세 목록에 모두 있을 수 있고 이름은 서로 다릅니다. `Cu`는 광학 레코드, `copper`는 상수,
+`copper_vs_temperature`는 표입니다. 열과 역학에서는 상수부터 쓰십시오.
+
+**이름을 그대로 받는 물리가 있습니다.** 영역의 재료 자리에 `"physmat:copper"`라고 씁니다. `materials`에는 아무것도 넣지 않습니다.
+
+| 물리 종류 | 라이브러리에서 읽는 것 |
+|---|---|
+| `em.modes2d` | `refractive_index` |
+| `thermal.steady2d`, `thermal.steady3d`, `thermal.buoyant2d` | `thermal_conductivity` |
+| `thermal.transient_buoyant2d` | `thermal_conductivity`, `mass_density`, `specific_heat_capacity` |
+| `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
+| `fsi.steady2d`, `fsi.transient2d` | `youngs_modulus`, `poisson_ratio`, `mass_density` |
+
+부력 유동과 `fsi`에서는 고체에만 해당합니다. 유체에는 문서 자신의 레코드가 필요합니다.
+
+[layered_wall.json](../../../../../examples/simcase/layered_wall.json)을 `copper_wall.json`으로 복사하고, `left_layer` 도형의
+`"material": "high_k"`를 `"material": "physmat:copper"`로 바꿔 실행해 보십시오.
+
+```sh
+python -m simcase run copper_wall.json -o copper_wall
+```
+
+로그에 쓰인 값이 나옵니다(293.15 K에서 396.9 W/(m K)). 벽의 오른쪽 면은 319.990 K이며, 직렬 열저항
+0.01/396.9 + 0.03/1 + 1/50 m² K/W로 계산한 값과 같습니다.
+
+**그 밖의 물리는 이름을 거부합니다**(`E-CONTRACT`. 전자기 종류는 대부분 `physmat:vacuum`만 받습니다). 이때는 수치를 문서의
+레코드로 옮깁니다. 문서의 키와 `physmat`의 키는 이름이 다른 것이 있습니다.
+
+```python
+KEYS = {"youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio", "mass_density": "density",
+        "linear_expansion_coefficient": "thermal_expansion", "thermal_conductivity": "thermal_conductivity",
+        "specific_heat_capacity": "specific_heat"}          # 문서 키: physmat 키
+
+def record(name, *keys):
+    properties = physmat.material(name).properties
+    out = {}
+    for key in keys:
+        prop = properties[KEYS[key]]                        # KeyError: 라이브러리에 없는 물성
+        out[key] = prop.value if prop.unit == "-" else f"{prop.value!r} {prop.unit}"
+    return {**out, "source": f"physmat {name}, constants at 293.15 K"}
+
+print(json.dumps(record("copper", "youngs_modulus", "poisson_ratio"), indent=2))
+```
+
+출력된 객체를 `materials`에 원하는 이름으로 넣고, 영역의 재료에는 그 이름을 `physmat:` 없이 씁니다. 그 물리가 읽는
+키만 옮기십시오. 읽는 키는 각 문서에 있고, 다른 키 가운데에는 거부되는 것이 있습니다. 과도 열은
+`volumetric_heat_capacity`를 읽으며, 이는 `density`와 `specific_heat`의 곱입니다. 물리가 표를 읽는 경우에는 물성 하나만 표
+이름으로 줄 수도 있습니다. 예:
+[`"thermal_conductivity": "physmat:copper_vs_temperature"`](../packages/simcase/thermal_conductivity_table.md#physmat의-표).
+
+`simcase material`은 다른 일을 합니다. [3D 균질화](../packages/simcase/homogenization.md#결과를-재료로-쓰기)의 결과를
+재료로 바꾸는 명령입니다.
 
 ## 모델에 배정하기
 
