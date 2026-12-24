@@ -654,8 +654,8 @@ export function createPhysics2dView(ctx){
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,mayReplace,
-  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
+  saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writePhysics2dSession(written(),records),
   streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
   isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);

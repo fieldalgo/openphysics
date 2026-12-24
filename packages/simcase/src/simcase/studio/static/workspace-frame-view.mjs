@@ -543,7 +543,7 @@ export function createFrameView(ctx){
   /** File › Save on this page: the session when there are runs, else the document */
   save:()=>{if(records.length)saveSession();else saveDocument();},
   saveState:()=>words(!doc?'state_empty':unsaved()?'state_unsaved':edited()?'state_edited':records.length?'state_saved':'state_document',{count:unsaved()}),
-  document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };
 }

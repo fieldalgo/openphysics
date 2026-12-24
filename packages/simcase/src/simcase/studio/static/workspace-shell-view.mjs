@@ -501,7 +501,7 @@ export function createShellView(ctx){
   show(){visible=true;ctx.onShow?.();looked=false;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
-  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
+  saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
   sessionText:()=>writeShellSession(written(),records),documentText:()=>documentText(written()),
  };
 }

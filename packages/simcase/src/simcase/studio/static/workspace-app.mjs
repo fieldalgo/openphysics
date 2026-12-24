@@ -1167,7 +1167,10 @@ function completeLoad(pending){
   pending.then?.();
  }else{loadedSession=null;newModelInputs=null;const left=applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.${left}`);}
 }
-$('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}try{
+$('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}
+ const own=ownPage();if(own){const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
+  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice(`Saved ${name}: the model only, without runs.`);return;}
+ try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
   const name=modelFileName(applicationSlug());downloadFile(blob,name);
   edits.record(doc);edits.markSaved();newModelInputs=null;refreshPersistence();notice(`Model file ${name} sent to your browser's Downloads. It has the inputs but no computed results`+(runs.length?'; File › Save keeps the runs too, in the project file.':'.'));
@@ -2585,7 +2588,13 @@ function contactsConfirmed(){
  if(!asked)return true;
  return globalThis.confirm(document.documentElement.lang==='ko'?asked.ko:asked.en);
 }
+// The page of its own that is shown with a document (transient magnetics, plates and shells, 2D physics, 3D frames), or
+// null. Its document is in no project: Save and Export write the page's own files, not the other models'.
+const ownPage=()=>[magView,shellView,p2dView,frameView].find(v=>v.active()&&v.document())??null;
+/** Save of such a page: its session; the 3D frames page without a run writes its document instead. */
+const saveOwn=own=>own.save?own.save():own.saveSession();
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
+ if(ownPage()){saveOwn(ownPage());return Promise.resolve();}
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
  if(m3View.active()&&!contactsConfirmed()){notice('Session not saved: nothing was written.');return Promise.resolve();}
  if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());
@@ -2712,9 +2721,12 @@ function deliverProject(makeText,{saveAs}){
   return {written:true,name,via:'download',after:''};
  }).finally(()=>{savingFile=false;nameDialogContents=null;});
 }
-$('save-session').onclick=()=>{saveProjectFile({saveAs:false});};
-$('menu-save').onclick=()=>{saveProjectFile({saveAs:false});};
-$('menu-save-as').onclick=()=>{saveProjectFile({saveAs:true});};
+// On a page of its own Save writes that page's session; the project's other models, if any, are saved from their own pages.
+const saveShown=({saveAs})=>{const own=ownPage();if(!own){saveProjectFile({saveAs});return;}
+ saveOwn(own);if(projectModels().length)notice($('file-status').textContent+'. The other models of this project are not in it; Save on their pages keeps them.');};
+$('save-session').onclick=()=>saveShown({saveAs:false});
+$('menu-save').onclick=()=>saveShown({saveAs:false});
+$('menu-save-as').onclick=()=>saveShown({saveAs:true});
 // Export › Model with runs (session file): the shown model alone, as Save As wrote it before P3
 $('menu-export-session').onclick=()=>{saveSessionFile({saveAs:true});};
 $('menu-open').onclick=()=>$('open-session').click();
