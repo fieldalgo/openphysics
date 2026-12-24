@@ -264,9 +264,9 @@ not run it. Its jobs run in parallel:
 |---|---|---|
 | `repository-rules` | Ubuntu 24.04 | The repository's own rules, first and in a minute or two (`python tools/check_rules.py`, below) |
 | `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
-| `linux-py312-tests` | Ubuntu 24.04, forty jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
-| `linux-py312-cad-tests` | Ubuntu 24.04, four jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
-| `installed-tests` | Ubuntu 24.04, twelve jobs; main pushes and manual dispatch only | The Python tests in `tests/`, without the slow ones (`tools/shards/slow_tests.json`), against all nine wheels, built from sdists and installed with all their extras outside the checkout, in twelve time-balanced parts run at the same time |
+| `linux-py312-tests` | Ubuntu 24.04, twenty-five jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
+| `linux-py312-cad-tests` | Ubuntu 24.04, three jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
+| `installed-tests` | Ubuntu 24.04, twenty-eight jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in twenty-eight time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels; on a pull request the Haswell job also runs the fast tests nearest to the change |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
@@ -447,8 +447,8 @@ two, not at the end of a source part. It is an early answer, not a replacement: 
 part run the same checks again. A new test that only reads the repository's files belongs in the list in that tool.
 
 **Source tests** (`linux-py312-tests`). The whole suite, `python -m pytest` with
-the root configuration (every test in `tests/` and `tools/tests/`), runs in forty-four
-jobs at once, four of them `linux-py312-cad-tests`. Each job runs the test files that
+the root configuration (every test in `tests/` and `tools/tests/`), runs in twenty-eight
+jobs at once, three of them `linux-py312-cad-tests`. Each job runs the test files that
 `tools/shards/openphysics_shard.py` assigns to its part: whole files (large ones by test, below), largest
 first, each to the part with the least time so far, by the per-file seconds in
 `tools/shards/durations.json` (a file missing from the table counts as the
@@ -519,15 +519,7 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/28
 The parts reuse meshloom's compiled kernel from a cache whose key hashes every file of
 `packages/meshloom/`; when one changed, each part compiles it (about a minute).
 
-**The installed parts leave out the slow tests** since 2026-12-24, and the source parts have their runners. Almost every
-installed test also runs in the source parts, and 582 slow ones were 70 % of the installed time. In run 51516920760 each
-test's opened files were recorded: the other 41,000 tests opened all 923 files of the wheels, and no slow test opened a file,
-an entry point or another distribution that they had not. What is given up is the slow tests' answers with the installed
-packages; the files that `node` opens by itself were not recorded. The repository variable `INSTALLED_SLOW_TESTS=run` brings
-those tests back on every run, and the input `installed_slow_tests` on a manual one, with the numbers of parts from before:
-25 source, 3 CAD and 28 installed.
-
-From 2026-12-23 to 2026-12-24 both suites ran in twenty-eight parts on main (the source tests in 25 and 3 CAD parts): with eighteen, two full runs took 79 and 87
+Since 2026-12-23 both suites run in twenty-eight parts on main (the source tests in 25 and 3 CAD parts): with eighteen, two full runs took 79 and 87
 minutes, almost all of it the longest parts, and a release waits for that run. The number stops there because
 in two days of runs no more than 180 jobs of the repository ran at once: those that started then had waited
 two minutes in the median and up to ten, against two seconds in the median below 180. A main run now has at
@@ -546,7 +538,7 @@ workflow does not call `apt-get` itself.
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a
 slow solve with them (432 of about 32,000 tests). Nothing is
-skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux (without these tests),
+skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux,
 the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
 test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone,
 or to a file several tests share (`*_cases.py`, `conftest.py`, stored reference values),
@@ -563,8 +555,7 @@ gh workflow run validate.yml --ref <branch>
 **Large files are split by test.** A test file that takes more than five minutes in a run no longer goes to
 one part as a whole: each of its tests listed in `slow_tests.json` is assigned on its own, and the rest of
 the file together, so a pull request that changes such a file does not wait for one part to run all of it. Every
-test still runs in exactly one part. The installed parts split the same files since 2026-12-24: whole, the longest took 29 minutes
-by the table, where a part has 24. There a part also checks that exactly its own tests of a split file gave results. A file whose tests share work (a module or session fixture that several
+test still runs in exactly one part. A file whose tests share work (a module or session fixture that several
 tests use, a cache, or a module-level container that functions fill, also in the test modules it imports)
 stays whole, because each part would repeat the work. `tools/shards/split_files.json` records the files
 somebody has looked at: whether to split them, which tests, or single cases of a test, to keep together, and why. An entry may also divide the tests
@@ -645,16 +636,6 @@ longer than the others, set them from the newest runs, five or more because the 
 ```bash
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
-
-The listed tests run on `main` only, so full runs of `main` correct their times and those of whole files. Every test runs
-there in a source part and in an installed one, on two runners, which differ by up to 1.7 times. The script estimates how slow
-each was from the tests they have in common and takes that out. It replaces a value that is missing or off by more than 10 %:
-
-```bash
-python tools/shards/refresh_from_runs.py --main <run id of main>
-```
-
-Do not give such a run without `--main`: there the listed tests do the work the others of their file share.
 
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
 give its time in `tests` and the reason in `listed_below_the_limit` of the piece. Rebuilding the list keeps these entries.
@@ -748,8 +729,8 @@ and `PHYSMAT_RII_PATH`, because tests that need them skip otherwise and a skip
 fails the run. It is verified on Linux only. The source suite runs in
 `linux-py312-tests`.
 
-In CI the job runs as twelve parts, `installed-tests (1/12)` to `(12/12)`, with
-`--shard K/12 --without-slow-tests`. Each part builds and installs its own wheels (about 2 minutes)
+In CI the job runs as twenty-eight parts, `installed-tests (1/28)` to `(28/28)`, with
+`--shard K/28`. Each part builds and installs its own wheels (about 2 minutes)
 and passes pytest the test files `tools/shards/openphysics_shard.py` assigns to
 it from every copied test file, by the same table as the source tests; the
 result check then requires results from each of those files. The parts

@@ -234,9 +234,9 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 |---|---|---|
 | `repository-rules` | Ubuntu 24.04 | 저장소의 규칙을 1~2분 안에 가장 먼저 확인(`python tools/check_rules.py`, 아래) |
 | `linux-py312` | Ubuntu 24.04, job 세 개: `checks`, `distributions`, `studio` | 라이선스·release 버전·변경 기록 조각·meshloom 커널·Markdown 링크 검사; 빠른 사전 검사 묶음; 배포물 아홉 개; Studio Node 검사; 정상·과도·영역 Studio 자원 관측 각 1회 |
-| `linux-py312-tests` | Ubuntu 24.04, job 마흔 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
-| `linux-py312-cad-tests` | Ubuntu 24.04, job 네 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
-| `installed-tests` | Ubuntu 24.04, job 열두 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험을 느린 시험(`tools/shards/slow_tests.json`)만 빼고 시간이 고르게 나뉜 열두 부분으로 동시에 실행 |
+| `linux-py312-tests` | Ubuntu 24.04, job 스물다섯 개, pull request에서는 서른 개 | 고정 RII 데이터베이스로 소스 시험을, CAD 작업기를 돌리는 시험 파일만 빼고, 시간이 고르게 나뉜 그 수만큼의 부분으로 동시에 실행. main push와 수동 실행에서는 모든 시험, pull request에서는 30초 이상 걸리는 시험을 뺀 빠른 시험(아래) |
+| `linux-py312-cad-tests` | Ubuntu 24.04, job 세 개, pull request에서는 여섯 개 | 소스 시험의 나머지, 곧 CAD 작업기를 돌리는 시험 파일을 같은 방식으로 실행. 이 job들은 `cad-worker`를 기다림 |
+| `installed-tests` | Ubuntu 24.04, job 스물여덟 개; main push와 수동 실행에서만 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 스물여덟 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·음향 독립 조립·광섬유 기준·길이 단위 독립성·반도체 drift-diffusion 시험을 OpenBLAS 커널 두 개로 강제해 실행. pull request에서는 Haswell job이 바뀐 곳에 가장 가까운 빠른 시험도 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 세 개; main push와 수동 실행에서만 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험. OS마다 작업 공간 세션, 독립된 광학 브라우저 시나리오, 나머지 소비자 검사를 병렬 실행. Windows와 macOS 소비자 작업은 이어서 고정된 `gmsh` 휠을 설치하고(`--gmsh`, 검사 `installed-gmsh`) 라이선스를 다시 감사한 뒤, 휠이 PATH에 없고 임시 폴더(`%TEMP%`, `TMPDIR`)가 ASCII가 아닌 폴더 이름 아래에 있는 상태에서 gmshio의 Gmsh 사례를 실제 Gmsh로 실행. skip이 하나라도 있으면 실패 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
@@ -390,7 +390,7 @@ Markdown 링크, 등록부, 변경 기록 조각, release 버전, 워크플로�
 읽는 새 시험은 그 도구의 목록에 넣으십시오.
 
 **소스 시험** (`linux-py312-tests`). 루트 설정의 `python -m pytest` 전체(`tests/`와
-`tools/tests/`의 모든 시험)를 job 마흔네 개(그중 넷은 `linux-py312-cad-tests`)에서 동시에 돌립니다. 각 job은 이름으로 찾은 시험 파일 중
+`tools/tests/`의 모든 시험)를 job 스물여덟 개(그중 셋은 `linux-py312-cad-tests`)에서 동시에 돌립니다. 각 job은 이름으로 찾은 시험 파일 중
 `tools/shards/openphysics_shard.py`가 자기 부분에 배정한 것만 읽습니다(모두 읽을 때는 부분마다 1분쯤 걸렸습니다). 파일은 통째로(큰 파일은 아래처럼 시험별로),
 큰 것부터, 그때까지 시간이 가장 적은 부분에 배정하며, 시간은
 `tools/shards/durations.json`의 파일별 초를 씁니다(표에 없는 파일은 중앙값으로 셉니다).
@@ -433,14 +433,7 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/28
 각 부분은 `packages/meshloom/`의 모든 파일을 해시한 키의 캐시에서 meshloom의 컴파일된 커널을 다시 씁니다. 파일이 하나라도
 바뀌었으면 부분마다 컴파일합니다(1분쯤).
 
-**설치 부분은 2026-12-24부터 느린 시험을 뺍니다.** 그 러너는 소스 부분이 씁니다. 설치 시험은 거의 모두 소스 부분에서도 돌고,
-느린 시험 582개가 설치 쪽 시간의 70 %였습니다. 실행 51516920760에서 시험마다 여는 파일을 기록하니, 나머지 시험
-41,000여 개가 wheel의 파일 923개를 모두 열었습니다. 느린 시험만 여는 파일, 진입점, 다른 배포판은 없었습니다. 잃는 것은 느린
-시험의 답을 설치한 패키지로 확인하는 일입니다. `node`가 스스로 여는 파일은 기록하지 못했습니다. 저장소 변수
-`INSTALLED_SLOW_TESTS=run`은 모든 실행에, 수동 실행의 입력 `installed_slow_tests`는 그 실행에 이 시험들을 되돌립니다. 그때는 부분의
-수도 전처럼 소스 25, CAD 3, 설치 28입니다.
-
-2026-12-23부터 2026-12-24까지 main에서는 두 시험 모두 스물여덟 부분으로 돌았습니다(소스 시험은 25부분과 CAD 3부분). 열여덟 부분일 때 전체 실행 두 번이 79분과 87분
+2026-12-23부터 main에서는 두 시험 모두 스물여덟 부분으로 돕니다(소스 시험은 25부분과 CAD 3부분). 열여덟 부분일 때 전체 실행 두 번이 79분과 87분
 걸렸고, 거의 전부가 가장 긴 부분의 시간이었습니다. 릴리스가 이 실행을 기다립니다. 더 늘리지 않은 까닭은 이틀 동안의
 실행에서 저장소의 job이 동시에 180개를 넘지 못했기 때문입니다. 그때 시작한 job은 중앙값 2분, 길게는 10분을 기다렸고,
 180개 아래에서는 중앙값이 2초였습니다. 이제 main 실행은 동시에 많아야 90개쯤의 job을 쓰므로
@@ -471,8 +464,7 @@ gh workflow run validate.yml --ref <branch>
 
 **큰 파일은 시험별로 나눕니다.** 한 실행에서 5분이 넘는 시험 파일은 이제 통째로 한 부분에 가지 않습니다. 그 파일의 시험 중
 `slow_tests.json`에 적힌 것은 하나씩 따로, 나머지는 함께 배정합니다. 그래서 그런 파일을 바꾼 pull request가 한 부분이 그
-파일을 다 돌릴 때까지 기다리지 않습니다. 모든 시험은 전처럼 정확히 한 부분에서 돕니다. 설치 부분도 2026-12-24부터 같은 파일을 나눕니다.
-통째로 두면 시간표로 부분마다 24분인데 가장 긴 파일이 29분이었습니다. 설치 부분은 나눈 파일에서 자기 몫의 시험만 정확히 결과를 냈는지도 확인합니다. 시험들이 일을 함께 쓰는 파일(여러
+파일을 다 돌릴 때까지 기다리지 않습니다. 모든 시험은 전처럼 정확히 한 부분에서 돕니다. 시험들이 일을 함께 쓰는 파일(여러
 시험이 쓰는 module·session fixture, 캐시, 함수가 채우는 모듈 수준 컨테이너. 불러오는 시험 모듈의 것도 포함)은 부분마다 그 일을
 되풀이하게 되므로 통째로 둡니다. `tools/shards/split_files.json`에는 사람이 살펴본 파일을 적습니다. 나눌지, 어느 시험이나 시험의 어느 사례를 함께
 둘지, 그 이유입니다. 목록에 없는 시험도 `"rest": 3`처럼 나눌 수 있습니다. 시험마다 이름에 따라 세 덩어리 중 하나로
@@ -544,16 +536,6 @@ python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```bash
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
-
-목록의 시험은 `main`에서만 돕니다. 그래서 그 시험과 파일 전체의 시간은 `main`의 전체 실행으로 고칩니다. 거기서는 모든 시험이
-소스 부분과 설치 부분에서 한 번씩, 서로 다른 러너에서 돕니다. 러너는 최대 1.7배 차이가 나므로, 스크립트가 함께 돈 시험들로
-러너마다 얼마나 느렸는지 추정해 그만큼을 뺍니다. 값이 없거나 10 % 넘게 틀린 것을 바꿉니다.
-
-```bash
-python tools/shards/refresh_from_runs.py --main <main의 run id>
-```
-
-이런 실행을 `--main` 없이 주지 마십시오. 거기서는 같은 파일의 시험들이 함께 쓰는 일을 목록의 시험이 대신합니다.
 
 기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. 조각의 `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
@@ -629,7 +611,7 @@ sdist에서), 압축본을 배포 검사와 같은 규칙으로 확인합니다.
 `PHYSMAT_RII_PATH`가 필요합니다. 없으면 그 시험이 건너뛰어지고, 건너뛴 시험이 있으면
 실패하기 때문입니다. Linux에서만 확인했습니다. 소스 시험은 `linux-py312-tests`에서 돕니다.
 
-CI에서는 이 job을 `--shard K/12 --without-slow-tests`로 열두 부분, `installed-tests (1/12)`~`(12/12)`로 돌립니다.
+CI에서는 이 job을 `--shard K/28`로 스물여덟 부분, `installed-tests (1/28)`~`(28/28)`로 돌립니다.
 각 부분은 자기 wheel을 빌드·설치하고(약 2분), 복사한 시험 파일 전체에서
 `tools/shards/openphysics_shard.py`가 소스 시험과 같은 표로 자기에게 배정한 시험 파일을 pytest에
 넘깁니다. 결과 검사는 그 파일마다 결과가 있는지 확인합니다. 부분을 합치면 모든 시험 파일을

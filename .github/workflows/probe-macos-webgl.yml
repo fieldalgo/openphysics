@@ -5,175 +5,52 @@ on:
 permissions:
   contents: read
 jobs:
-  cad-worker:
-    # The optional Studio CAD worker (openphysics-cad-worker) that tests/simcase/test_studio_cad_heat.py,
-    # test_studio_cad_mesh.py and studio_cad_document.cjs drive. It is built from the SolidCraft commit
-    # pinned in tools/studio_cad/build.py, kept in the Actions cache under a key of that folder's files,
-    # and handed to the jobs that need it as an artifact; without it those tests skip, and the installed parts
-    # fail on any skip. A pull request reads the cache main wrote, so only a change under
-    # tools/studio_cad/ (or an evicted entry) rebuilds it.
-    runs-on: ubuntu-24.04
-    # A cache hit takes well under a minute; a rebuild compiles SolidCraft (5-6.5 min on an Apple M4,
-    # 2026-12-08, not yet measured on a hosted Linux runner). The limit only stops hung jobs.
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: ./.github/actions/cad-worker
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: cad-worker
-          path: |
-            ${{ runner.temp }}/cad-worker/openphysics-cad-worker
-            ${{ runner.temp }}/cad-worker/openphysics-cad-worker.notices.txt
-          if-no-files-found: error
-
-  linux-py312-tests:
-    # The source suite (python -m pytest, every test in tests/ and tools/tests/) without the test files
-    # that run the CAD worker, which linux-py312-cad-tests runs: these parts do not wait for the worker, and
-    # one whose test calls it fails (openphysics_shard.py --cad-worker without). Forty parts on as many
-    # runners at once, and on a pull request, which runs no installed parts, thirty. Each part imports and runs the
-    # test files tools/shards/openphysics_shard.py assigns to it, balanced by the per-file
-    # times in tools/shards/durations.json; together the parts of the two jobs
-    # run every test exactly once. On a pull request the parts leave out the tests tools/shards/slow_tests.json
-    # lists (30 s or longer), except those in test files the pull request changes; main pushes and
-    # manual dispatch run every test.
-    name: linux-py312 tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-24.04
-    # About 5.5 min of tests per part by the table, the floor being its largest file
-    # (tools/tests/test_examples_smoke.py, 5.7 min); the whole suite took 44-70 min in one
-    # job on 2026-11-20 and its four parts 10-21 min on 2026-11-21, depending on the runner
-    # CPU. Plus about 3 min of setup; the limit only stops hung jobs. Sixteen parts since the
-    # boundary- and corner-panel tests landed (2026-11-25): with them the suite is about 378 min
-    # (run 45536602993), and twelve balanced parts still ran 21-42 min of tests because the
-    # runners' speed varies. On an EPYC 7763 runner the corner-harmonic solves run about 2.3
-    # times slower (run 45553196144: a part balanced to 23.5 min took 40.7 min of tests and
-    # 43 min in all), so the limit was 60 min. Since 2026-12-10 it is 90 min: the registered
-    # MINRES iteration and memory test (tests/galerkin/test_stokes3d_minres.py) took 40 min on
-    # one thread locally, and the installed part that ran it did not finish within 60 min on a
-    # runner (run 48649842429, part 7). It still only stops hung jobs.
-    timeout-minutes: 90
-    # On main since 2026-12-24 forty, four CAD and twelve installed parts: the installed ones leave out the slow tests,
-    # which run here. The repository variable INSTALLED_SLOW_TESTS=run, or the input of a manual run, brings those back
-    # to the installed parts, with the numbers from before: twenty-five, three and twenty-eight. No more
-    # than 180 jobs of the repository ran at once (there they waited 2 min in the median, up to 10); one main
-    # run then has at most about 90 jobs at once, which leaves room for two pull requests of 44.
+  units-batch-equivalence:
+    # Check P3-1 of the galerkin step (tools/units_batch/README.md, "Phase 3"): every example
+    # and frozen fixture, the same document on the merge-base code and on this commit, bit for
+    # bit, with every recorded call equal by parameter name under phase3_rules.json, on each OS
+    # in turn. Phase 2 (P2-1 of the units batch) needs that batch's own baseline and runs
+    # locally. Manual dispatch only (gh workflow run validate.yml --ref <branch>), so pushes and
+    # pull requests allocate no runner for it; outside the tests gate, so each platform is
+    # reported on its own.
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]' || (vars.INSTALLED_SLOW_TESTS == 'run' || false) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]') }}
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    # Two recordings of 87 documents took about 2.5 min on a Linux workstation (2026-11-09);
+    # the limit only stops hung jobs.
+    timeout-minutes: 60
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENPHYSICS_BATCH_PHASE: "3"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          # a pull request's merge commit and its first parent, the base, to list the changed files
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - uses: ./.github/actions/source-tests
-        with:
-          shard: ${{ matrix.shard }}
-          parts: ${{ strategy.job-total }}
-          cad-worker: without
-          processes: "2"
-
-  linux-py312-cad-tests:
-    # The test files listed in tools/shards/cad_worker_files.json: those with a test that runs the CAD worker,
-    # which these parts therefore wait for. Otherwise like linux-py312-tests.
-    name: linux-py312 CAD tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: cad-worker
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6]' || (vars.INSTALLED_SLOW_TESTS == 'run' || false) && '[1, 2, 3]' || '[1, 2, 3, 4]') }}
-    env:
-      MPLBACKEND: Agg
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "1"
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          # a pull request's merge commit and its first parent, the base, to list the changed files
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - uses: ./.github/actions/source-tests
-        with:
-          shard: ${{ matrix.shard }}
-          parts: ${{ strategy.job-total }}
-          cad-worker: only
-          processes: "2"
-
-  installed-tests:
-    # The whole tests/ folder against wheels built from the sdists and installed
-    # outside the checkout, in twelve parts on as many runners at once. Each part builds and
-    # installs its own wheels (about 2 min) and runs the test files, and of the large ones the tests, that
-    # tools/shards/openphysics_shard.py assigns to it from every copied test file, so the
-    # parts together run every test once, without those tools/shards/slow_tests.json lists: they run in the
-    # source parts, and on 2026-12-24 none of them opened a file of the wheels that the others had not (run 51516920760;
-    # INSTALLED_SLOW_TESTS, at linux-py312-tests, brings them back). Main pushes and manual
-    # dispatch only: on a pull request linux-py312 still builds the nine distributions and checks the wheels.
-    name: installed-tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: cad-worker
-    runs-on: ubuntu-24.04
-    # In one job the step took 39-71 min on 2026-11-20, following the runner CPU (EPYC
-    # 9V45 39, Xeon 8573C 51, EPYC 7763 63 and over 74, Xeon 8370C 71); the eight parts of
-    # the 63-min run would be 7.1-10.9 min, the longest being one test
-    # (test_cavity_mesh_slab_refinement.py). 60 min, like the source parts, for the slow
-    # runners with the corner-panel tests; 90 min since 2026-12-10, like the source parts, for the
-    # registered MINRES test (tests/galerkin/test_stokes3d_minres.py, 40 min on one thread locally;
-    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs, and it
-    # took the log with it in run 51434332266 (part 25), so the script stops 15 min before it and says
-    # which tests ran (--minutes). 75 min goes with --processes 2, by which the longest part takes about 30 min;
-    # with one process it took up to 70, so change the two together.
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON((vars.INSTALLED_SLOW_TESTS == 'run' || false) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
-    env:
-      MPLBACKEND: Agg
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "1"
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: cad-worker
-          path: ${{ runner.temp }}/cad-worker
-      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
-      - name: Point the CAD worker tests at the worker
-        run: |
-          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12.14"
-      - name: Install Gmsh system libraries
-        timeout-minutes: 8
-        uses: ./.github/actions/gmsh-libraries
-      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
-      - name: Install the Rust toolchain
-        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      - name: Install pinned build and validation tools
-        run: python -m pip install -r tools/requirements-py312-linux.txt
-      - name: Record CPU model and BLAS kernel
+          python-version: "3.12.10"
+      # and PyAMG at its pin: a compared document asks for the solver "gmres", which needs it
+      - name: Install the portable validation pins
+        shell: bash
+        run: python -m pip install -r tools/requirements-py312-windows-thermal.txt "$(grep '^pyamg==' tools/requirements-py312-linux.txt)"
+      - name: Name the baseline (the merge base with main) and the commit under test
+        shell: bash
         run: |
-          mkdir -p .validation
-          python tools/report_numeric_runtime.py --json .validation/installed-numeric-runtime.json
-      - name: Fetch pinned RII database
-        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run part ${{ matrix.shard }} of ${{ strategy.job-total }} of the installed wheel tests
+          baseline="$(git merge-base HEAD origin/main)"
+          echo "OPENPHYSICS_BATCH_BASELINE=$baseline" >> "$GITHUB_ENV"
+          echo "baseline $baseline; HEAD $(git rev-parse HEAD); github.sha $GITHUB_SHA"
+      - name: Compare old documents on the baseline with new documents on this commit
         env:
-          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
-          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
-          OPENPHYSICS_CROSSCHECK_DIR: .validation/installed-crosscheck
-        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2 --minutes 75 ${{ (vars.INSTALLED_SLOW_TESTS == 'run' || false) && ' ' || '--without-slow-tests' }}
+          OPENPHYSICS_BATCH_REPORT: ${{ runner.temp }}/units-batch-equivalence
+        run: python -X utf8 -m pytest -q -ra -s tests/simcase/test_units_batch_equivalence.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: installed-test-results-${{ matrix.shard }}-of-${{ strategy.job-total }}
-          path: .validation/
-          include-hidden-files: true
+          name: units-batch-equivalence-${{ matrix.os }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/units-batch-equivalence/
           if-no-files-found: warn
-
