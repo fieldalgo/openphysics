@@ -2815,13 +2815,14 @@ and 390 pixels wide).
 
 Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
 three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), `mechanics.frame_modes3d` and
-`mechanics.frame_buckling3d`, through `/api/frame/run`. It opens with the portal frame under a lateral load.
+`mechanics.frame_buckling3d`, and the path of [large-displacement frames](frame_large_displacement3d.md)
+(`mechanics.frame_large_displacement3d`, below), through `/api/frame/run`. It opens with the portal frame under a lateral load.
 Its routes (`/api/frame/check`, `/api/frame/run` and the unit switch's `/api/form/convert`) take only
 `application/json` bodies (else 415) up to 32,000,000 bytes (else 413), a frame at the run bound and its unit
 switch being megabytes; the other pages' body routes keep 1 MiB.
 
-- **Open.** **Open example** lists the four shipped documents: the portal frame, the cantilever with a tip load, the
-  beam's modes and the column's buckling. **Open document** reads a document file; **Open session** reads a session
+- **Open.** **Open example** lists the five shipped documents: the portal frame, the cantilever with a tip load, the
+  beam's modes, the column's buckling and Lee's frame (large displacement). **Open document** reads a document file; **Open session** reads a session
   file of this page. Before another frame takes the place of runs that no file holds, the page asks. File › Save
   (Ctrl+S) saves the session when there are runs and the document otherwise, unless the tab holds a project, whose
   file has no frame in it. **Save document** (on the document row) writes the file's own text while the document is
@@ -2896,6 +2897,42 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   significant digits.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 1, application: "frames",
   document, source, runs}` with up to four runs (`studio-frame-run-v1` records), and **Open session** reads it back.
+- **Large-displacement paths.** A `mechanics.frame_large_displacement3d` document runs its path (load control or arc
+  length) on the same page, with its own estimate, progress and results:
+  - *Estimate and time.* A path takes about t = c + S·a·(M/1000)^p seconds for S converged states of M galerkin
+    members: c = 1.60 s, a = 7.44 s, p = 1.73. The law was fitted after the runs (post hoc) through the route, on one
+    thread, on Lee's frame split in 1, 2 and 4 parts and a 4 × 4 space grid at 480 and 1,800 members. On three runs
+    held out of the fit it was within a factor of 2: Lee in 3 parts with 20 load factors (5.6 s, estimated 5.6 s),
+    Lee in 3 parts by arc length (23.3 s, 24.5 s) and a pyramid of truss bars on beam columns (2.0 s, 1.7 s). The page
+    says "about" with the range from half to twice the estimate. Studio runs a path for up to 60 s on the machine of
+    the fit. Under load control S is known, and a path over 60 s is refused before solving, in size words. Under arc
+    length S is not known, and a path is refused only when 10 states alone would take longer. Otherwise it starts, and
+    Studio ends it after 60 s, keeping the states so far ("stopped by Studio after 60 s at state k, λ = …").
+  - *Progress.* While it runs, the toolbar shows the latest state and its λ; **Cancel** ends it and keeps nothing.
+  - *Stopped paths.* A path that stops (`E-PATH-STOPPED`: a step that does not converge, `max_steps` before the stop
+    condition, or Studio's 60 s) is a result. The page shows "stopped at λ … (state k) on its way to …: reason" in red,
+    with the states so far, and never says it is complete. A path stopped before its first step shows state 0 and says
+    so.
+  - *States.* A slider runs over the states and shows each state's own number; λ is shown, never used to find a state.
+    Each state shows λ, its stability from the negative-eigenvalue count of the symmetric tangent (0 stable, more
+    unstable with the count, "not determined" when it was not computed or could not be verified, never "stable"), the
+    signed σ at the place of the largest |σ| (member, part, node and section point; "not available" for sections
+    without section points), why it is kept, and the warnings that name it.
+  - *Curve.* λ against one displacement component of a node chosen from every node, interior split nodes included
+    (at first, the node and component of the largest displacement at the last state). Every state is a point;
+    unstable stretches are red and dashed; critical points are diamonds at their own displacement
+    (`critical_point_displacement`). The critical points are listed with the states of their bracket, or the search
+    says "not searched" (`critical_points` false) or "not placed under load control".
+  - *Drawing and end values.* The deformed state is drawn at scale 1: each galerkin part is straight between its
+    displaced nodes, and the page says so. A kept state lists the forces and moments at both ends of every galerkin
+    part in that part's own corotational axes, which are shown, and the reactions at the held nodes (those with every
+    component 0 are counted, not listed).
+  - *The record.* It keeps every state's λ, negative-eigenvalue count, signed largest σ and its place, and
+    displacement (S, N, 3) in float64 (32·N bytes a state in base64), and the critical points with their
+    displacement. The rotations, reactions, end forces and axes are kept for every state that fits in 64 MB. Always
+    kept: the first and last states, both ends of every critical point's bracket, every state a warning names, and the
+    states of the largest |σ| and the largest λ; the others are evenly spaced. A path whose always-kept states do not
+    fit is refused in size words. The page says how many states are kept in full.
 
 The record `studio-frame-run-v1` holds the document, the summary's values, the galerkin nodes and members, each
 document member's axes, every station array the page shows or draws in float64, the nodal arrays, and for modes and
