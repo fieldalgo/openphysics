@@ -68,13 +68,8 @@ def pillar(x, y):
     return lines[:start] + [f"#{i + 1}={line};" for i, line in enumerate(w.lines)]
 
 
-def board(n, spline=False):
-    """The file's text and the entity number of each solid, the board's first, then the packages' row by row."""
-    m = (CELL - SIDE) / 2
-    lows = [(CELL * (i % n) + m, CELL * (i // n) + m) for i in range(n * n)]
-    files = [box((0, 0, 0), (CELL * n, CELL * n, THICK))]
-    files += [pillar(x + SIDE / 2, y + SIDE / 2) if spline else box((x, y, THICK), (x + SIDE, y + SIDE, THICK + TALL))
-              for x, y in lows]
+def joined(files):
+    """One file's text with the solid of each of ``files`` (lines as ``box`` gives them), and the solids' entity numbers."""
     start = files[0].index("DATA;") + 1
     out, solids, representation = files[0][:start + SHARED], [], ""
     for lines in files:
@@ -92,6 +87,16 @@ def board(n, spline=False):
     out.append(re.sub(r"^#\d+=(.*\(#\d+,)#\d+\)", rf"#{k}=\g<1>{items})", representation))
     out.append(f"#{k + 1}=SHAPE_DEFINITION_REPRESENTATION(#14,#{k});")
     return "\n".join([*out, "ENDSEC;", "END-ISO-10303-21;", ""]), solids
+
+
+def board(n, spline=False):
+    """The file's text and the entity number of each solid, the board's first, then the packages' row by row."""
+    m = (CELL - SIDE) / 2
+    lows = [(CELL * (i % n) + m, CELL * (i // n) + m) for i in range(n * n)]
+    files = [box((0, 0, 0), (CELL * n, CELL * n, THICK))]
+    files += [pillar(x + SIDE / 2, y + SIDE / 2) if spline else box((x, y, THICK), (x + SIDE, y + SIDE, THICK + TALL))
+              for x, y in lows]
+    return joined(files)
 
 
 def document(n, spline=False):

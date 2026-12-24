@@ -509,7 +509,7 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
     // Contacts and overlaps among every placed body (sections 7 and 9).
     // An assembly's bodies take no region route yet: regions of an assembly are planned (version 16
     // section 6.1), and a part definition's region is placed as its instance's other bodies are.
-    let meeting = plc::meeting(&kernels, &vec![Vec::new(); kernels.len()])?;
+    let mut meeting = plc::meeting(&kernels, &vec![Vec::new(); kernels.len()])?;
     let mut reply = json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "kind": "assembly"});
     reply["parts"] = json!(replayed.iter().map(|r| json!({"id": r.id, "sketches": r.sketches, "points_mm": r.points_mm,
         "unresolved_sources": r.part.unresolved_sources})).collect::<Vec<_>>());
@@ -534,15 +534,14 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
             }
             return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.").with_params(params));
         }
-        let contact = |c: &plc::Contact| {
-            Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
-                .with_params(json!({"reason": "contact", "bodies": [ids[c.a], ids[c.b]]}))
-        };
-        let other = |c: &plc::Contact| {
-            c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face)) || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
-        };
-        if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
+        let contact = |c: &plc::Contact| plc::contact_refused([ids[c.a], ids[c.b]], None);
+        if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
             return Err(contact(c));
+        }
+        // Version 16 section 6.3: a contact on free-form faces is measured, and refused where they are not the same.
+        if let Some((at, areas)) = meeting.measure(&kernels, &|_| false) {
+            let c = &meeting.contacts[at];
+            return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Area(areas))));
         }
         // Section 7: a contact meshes only where its two faces lie within the PLC's merge distance
         // (1e-9 of the largest body's size, at least 1e-9 mm: sample.rs's point pool), the placement
@@ -590,6 +589,8 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
                     }
                     Ok(reply)
                 }
+                // a contact on free-form faces that are not the same
+                Err(plc::Unsampled(_, _, Some(cause @ (plc::APART | plc::RIM)), Some(off))) => Err(plc::off_partner(&kernels, &ids, &name, cause, &off)),
                 // the sampling and the contacts above do not agree on a shared face
                 Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
                     let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
