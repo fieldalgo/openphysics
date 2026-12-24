@@ -40,21 +40,22 @@ Face names: for a `layers` body, `left` and `right` are the sides at x min and m
   "physics": {"load": {"type": "mechanics.elasticity3d",
     "supports": {"z0": "fixed"},
     "traction": {"x1": ["1 MPa", "0 MPa", "0 MPa"]},
-    "body_force_density": ["0 N/m^3", "0 N/m^3", "-1e9 N/m^3"]}},
-  "mesh": {"element_size": "40 um"}
+    "body_force_density": ["0 N/m^3", "0 N/m^3", "-1e9 N/m^3"],
+    "element_order": 2}},
+  "mesh": {"element_size": "1 um", "element_type": "hexahedron"}
 }
 ```
 
 ```python
 from simcase import Document, run
 result = run(Document.load("via_load.json"))
-result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3, 3) Pa, (T,) Pa
+result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (cells, 3, 3) Pa, (cells,) Pa
 result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}}
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-This run warns, and it should: with elements this large the largest displacement error is 13 %.
-Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 4 % or more
+It takes about two seconds on [hexahedra](#hexahedra), and no node is off by more than 1.1 % of the largest displacement (against cells half as
+long). Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 4 % or more
 ([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
 and 3.5 % less with 10.
@@ -411,7 +412,7 @@ only (largest displacement 9.07e-11 m at order 2 and 0.5 µm against 9.02e-11 m 
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
-| ME1 | The document above (`model3d-via-stack.json` with z0 fixed and a traction on x1; meshloom route) through `simcase.run`, against `solve_elasticity_3d` called directly; also through `solve_elasticity3d` on the `mesh3d_from_arrays` read-back | SHA-256 of u, σ and the reactions identical | identical |
+| ME1 | The document above on tetrahedra (`model3d-via-stack.json` with z0 fixed and a traction on x1; meshloom route) through `simcase.run`, against `solve_elasticity_3d` called directly; also through `solve_elasticity3d` on the `mesh3d_from_arrays` read-back | SHA-256 of u, σ and the reactions identical | identical |
 | ME2 | One material (E 200 GPa, ν 0.3), rollers on x0, y0, z0, a 10 MPa traction on x1, on the extrude, meshloom and builder routes, against σ = t eₓeₓ, u = (t x/E, −ν t y/E, −ν t z/E) | u ≤ 1e-10 relative; σ ≤ 1e-9 t | u ≤ 2.3e-15, σ ≤ 8.6e-15 |
 | ME3 | ME2 with a 10 MPa gauge pressure on x1, and on x0 with the roller moved to x1 | as ME2; the loaded face moves into the body | as ME2 |
 | Cube | Rollers on x0, y0, z0, the same pressure on x1, y1, z1 (extrude, meshloom), against σ = −p I and ε = −p(1 − 2ν)/E I | u ≤ 1e-10; σ ≤ 1e-9 p; ε ≤ 1e-10 | ≤ 2.2e-15; ≤ 3.9e-15; ≤ 7.6e-15 |
