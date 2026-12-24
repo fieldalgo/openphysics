@@ -814,6 +814,14 @@ const ELECTRIC_REASONS = {
 function unlikeFaces(p) {
   const bodies = (p.bodies ?? []).map(String), b = bodies.join(' and '), bk = bodies.join('와(과) ');
   const mm = x => String(Number(Number(x).toPrecision(2)));
+  // a body made by Enclosure has its contacts from its construction: neither of these two causes arises there
+  const around = [`If one of them was cut to fit round the other, make it with Enclosure around that body instead`, `한 바디를 다른 바디에 맞게 잘라 만들었다면, 자르는 대신 그 바디를 감싸는 외곽 영역으로 만드세요`];
+  if (p.cause === 'kernel')
+    return [`the contact area of ${b} cannot be computed: the geometry kernel failed to find where their faces meet. ${around[0]}; otherwise move or resize the cut a little`,
+      `${bk}의 맞닿은 면적을 계산할 수 없습니다: 형상 커널이 두 바디의 면이 만나는 곳을 찾지 못했습니다. ${around[1]}. 그렇지 않으면 자르는 자리나 크기를 조금 바꾸세요`];
+  if (p.cause === 'loose_torus')
+    return [`${b} touch on face ${p.face ?? ''}, a free-form face close to a torus but up to ${mm(p.distance_mm)} mm off it, and such a contact is meshed only where that is within the curve tolerance (${mm(p.tolerance_mm)} mm). ${around[0]}, or run with a curve tolerance a little above ${mm(p.distance_mm)} mm`,
+      `${bk}이(가) 면 ${p.face ?? ''}에서 닿습니다. 이 면은 원환면에 가까운 자유 곡면이지만 원환면에서 최대 ${mm(p.distance_mm)} mm 벗어나 있고, 이런 접촉은 그 차이가 곡선 허용 오차(${mm(p.tolerance_mm)} mm) 안일 때만 메시로 만듭니다. ${around[1]}. 아니면 곡선 허용 오차를 ${mm(p.distance_mm)} mm보다 조금 크게 주고 실행하세요`];
   const cure = ['Cut one body with the other, or export both from the same model with all digits', '한 바디를 다른 바디로 잘라 내거나, 두 바디를 같은 모델에서 모든 자릿수로 내보내세요'];
   if (p.cause === 'area') {
     const [one, two] = (p.areas_mm2 ?? []).map(x => String(Number(Number(x).toPrecision(9))));
@@ -832,7 +840,7 @@ const V6_MESH_REASONS = {
     ? [`the volumes of ${list(p.bodies ?? [])} overlap. Move instance ${list(p.instances)} apart, or change their constraints`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 인스턴스 ${list(p.instances)}을(를) 떼어 놓거나 구속을 바꾸세요`]
     : [`the volumes of ${list(p.bodies ?? [])} overlap. Join, cut or move them`, `${list(p.bodies ?? [])}의 부피가 겹칩니다. 합치거나 빼거나 옮기세요`],
   // version 13 (section 7): a thin penetration between placed bodies is also refused as contact
-  contact: p => ['distance', 'area', 'rim'].includes(p.cause) ? unlikeFaces(p)
+  contact: p => ['distance', 'area', 'rim', 'kernel', 'loose_torus'].includes(p.cause) ? unlikeFaces(p)
     : (p.bodies ?? []).some(b => String(b).includes(':'))
     ? [`${list(p.bodies ?? [])} press into each other by a hair (more than 1e-8 mm, less than 1e-4 mm), which the kernel cannot mesh as a contact. Let their faces touch exactly (a mate with offset 0) or move them apart`, `${list(p.bodies ?? [])}이(가) 아주 조금(1e-8 mm 초과, 1e-4 mm 미만) 파고들어 커널이 접촉으로 메시를 만들 수 없습니다. 면이 정확히 닿게 하거나(offset 0인 맞댐) 떼어 놓으세요`]
     : [`the contact area of ${list(p.bodies ?? [])} cannot be computed`, `${list(p.bodies ?? [])}의 맞닿은 면적을 계산할 수 없습니다`],
