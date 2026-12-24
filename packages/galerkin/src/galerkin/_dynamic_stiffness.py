@@ -8,7 +8,8 @@ from scipy.sparse.linalg import LinearOperator, aslinearoperator, onenormest
 
 #: SuperLU's options on ten-node tetrahedra: a symmetric minimum-degree ordering for these structurally symmetric
 #: matrices, pivoting off the diagonal only below a tenth of the column. Against the default ordering a plate of
-#: 37,020 unknowns has 0.63 times the factor entries. Linear tetrahedra keep the default, and so their bits.
+#: 37,020 unknowns has 0.63 times the factor entries. Linear tetrahedra keep the default, and so their bits, in
+#: response_spectrum3d and vibroacoustics3d; structural_harmonic3d and structural_transient3d state their own rule.
 SYMMETRIC_ORDERING = dict(permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.1, options=dict(SymmetricMode=True))
 
 
