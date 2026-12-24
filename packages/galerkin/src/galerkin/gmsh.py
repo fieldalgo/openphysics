@@ -596,17 +596,51 @@ def _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d) -> N
                 f"drops; got {name!r}")
 
 
+def _interface_groups(mesh, taken) -> dict:
+    """``{group name: faces}`` of the interfaces of a tetrahedral ``mesh``: its ``interface_names``, else ``"a|b"``.
+
+    ``read_msh`` tells an interface from a boundary by the two tetrahedra beside each face, so faces that do not lie
+    between the two regions of their key, and a name already in ``taken`` (the boundary names), are refused."""
+    out = {}
+    if not mesh.interfaces:
+        return out
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("write_msh: mesh.interfaces needs mesh.regions and mesh.region_names")
+    corners = np.sort(mesh.tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    order = np.lexsort(corners.T)
+    same = np.flatnonzero((corners[order[1:]] == corners[order[:-1]]).all(axis=1))
+    beside = {tuple(corners[order[i]].tolist()): {int(mesh.regions[order[i] // 4]), int(mesh.regions[order[i + 1] // 4])}
+              for i in same if mesh.regions[order[i] // 4] != mesh.regions[order[i + 1] // 4]}
+    for key, faces in mesh.interfaces.items():
+        name = mesh.interface_names.get(key, "|".join(map(str, key)))
+        where = f"mesh.interfaces[{key!r}]"
+        _check_name(f"the name of {where}", name)
+        if name in taken or name in out:
+            raise ValueError(f"write_msh: {where} is written as the surface name {name!r}, which another surface group has; "
+                             f"give it a name of its own in mesh.interface_names; got {name!r}")
+        ids = {k for k, region in enumerate(mesh.region_names) if region in key}
+        wrong = sum(beside.get(tuple(sorted(face))) != ids for face in faces.tolist())
+        if wrong or not len(faces):
+            raise ValueError(f"write_msh: {where} holds {wrong} of {len(faces)} faces that do not lie between these two regions, "
+                             "so it would not come back from read_msh as this interface")
+        out[name] = faces
+    return out
+
+
 def write_msh(mesh, path, physical: dict[str, int] | None = None):
     """Write a Mesh3D or Mesh as ASCII .msh 2.2.
 
     Boundary tags are written as physical groups on the surface elements, so a
     read-back mesh carries the same named boundaries — otherwise a round trip
-    would quietly lose every boundary condition. A planar mesh with regions
-    writes one physical surface per region name (triangles outside every
+    would quietly lose every boundary condition. A mesh with regions
+    writes one physical surface (volume for a Mesh3D) per region name (triangles outside every
     region, index -1, get physical tag 0); without regions every cell goes into
     one physical group called "domain", which `read_msh` then reports as the
-    single region of the file. ``physical`` fixes the boundary tags by name;
-    region tags follow after the largest boundary tag. Each physical group gets its
+    single region of the file. The ``interfaces`` of a Mesh3D are written as physical surfaces
+    named by ``interface_names``, or ``"a|b"``, and come back as ``interfaces``.
+    First-order meshes only: the file format's second-order cells and hexahedra are not written,
+    and such a mesh raises ``TypeError``. ``physical`` fixes the boundary tags by name;
+    region tags follow after the largest boundary tag, and interface tags after those. Each physical group gets its
     own elementary entity, numbered from 1 per dimension in the order the groups are
     written (a cell outside every region gets the next one): Gmsh keeps physical groups
     per entity, so groups sharing one would come back merged after Gmsh saves the file.
@@ -627,6 +661,9 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     is written under one group and the other name would come back smaller. All of this is
     checked before the file is opened.
     """
+    if not isinstance(mesh, (Mesh, Mesh3D)):
+        raise TypeError(f"write_msh takes a first-order galerkin.Mesh or Mesh3D, not {type(mesh).__name__}: second-order "
+                        "cells and hexahedra are not written")
     is3d = hasattr(mesh, "tets")
     cells = mesh.tets if is3d else mesh.triangles
     cell_type, dim = (_TET, 3) if is3d else (_TRI, 2)
@@ -646,8 +683,8 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     first_cell_tag = (max(physical.values()) + 1) if physical else 1
 
     # one physical group per region when the mesh carries them, else "domain"
-    region_names = None if is3d else getattr(mesh, "region_names", None)
-    regions = None if is3d else getattr(mesh, "regions", None)
+    region_names = getattr(mesh, "region_names", None)
+    regions = getattr(mesh, "regions", None)
     if regions is not None and region_names is not None:
         for i, name in enumerate(region_names):
             _check_name(f"mesh.region_names[{i}]", name)
@@ -672,6 +709,7 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
         exterior = mesh.outward_boundary_faces()
         inside = {name: np.isin(exterior, mesh.boundary[name]).all(axis=1) for name in physical}
         _refuse_shared_faces(inside)
+        between = _interface_groups(mesh, physical)
         for f, *hits in zip(exterior, *inside.values()):
             for (name, tag), hit in zip(physical.items(), hits):
                 if hit:
@@ -683,6 +721,12 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
                 faces.append(e); face_tags.append(tag)
 
     _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d)
+    if is3d and between:
+        after = max(cell_groups.values()) + 1
+        physical = {**physical, **{name: after + i for i, name in enumerate(between)}}
+        for name, group in between.items():
+            faces.extend(group)
+            face_tags.extend([physical[name]] * len(group))
 
     # LF on every OS: text mode would write CRLF on Windows, so the file's bytes, and
     # tools that split it at LF, would depend on the OS that wrote it
