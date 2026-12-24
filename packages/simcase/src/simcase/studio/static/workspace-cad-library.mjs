@@ -90,7 +90,8 @@ export function mountLibraryPicker(host,{word,state,version,pick=()=>{},load=fet
   if(!m)return;
   for(const r of valueRows(m))values.append(el('li',{dataset:{property:r.key}},
    `${word(...LIBRARY_WORDS[r.key])} ${r.value}${r.unit?' '+r.unit:''}, ${word(r.temperature.en,r.temperature.ko)} · `,
-   el('small',{className:'cad-library-source'},word('source: ','출처: ')+r.source)));
+   // the source folds away: its summary and text read as before ("source: …"), and a click opens it
+   el('details',{className:'cad-library-source'},el('summary',{},word('source: ','출처: ')),r.source)));
   const {later}=libraryProperties(m,version);
   const parts=[];
   const gap=missingText(m);if(gap)parts.push(word(gap.en,gap.ko));
