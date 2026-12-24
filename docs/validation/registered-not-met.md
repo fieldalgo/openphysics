@@ -2808,6 +2808,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Electric and Joule heating documents: not established: "At most 5 % more time"
+- **Item** ([No steady state (thermal runaway)](../packages/simcase/electric_joule.md#no-steady-state-thermal-runaway)): Gate: At most 10 % more time; Cases: documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra; Measured: 5 % in the median, but up to 4.4 times the run on small meshes near the end; 2 to 10 % on the two finer 3D bars, 45 % (Picard) and 271 % (Newton) on the coarsest: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Electric and Joule heating documents: not established: "At most 10 % more time"
 
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
