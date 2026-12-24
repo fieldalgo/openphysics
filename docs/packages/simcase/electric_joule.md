@@ -578,7 +578,7 @@ one-dimensional solve that shares no code with the engine. The rule was chosen o
 | At most 1 % of the answers at 0.97 V\* or less warn, with convection along the sides | bars of one to three materials under a voltage, against the fin equation, 301 answers | 5 of 301 (1.7 %), all on one element and 30 to 69 % off: **registered, not met** |
 | Stored fields unchanged | one document | bit for bit: met |
 | No shipped example warns | the three Joule examples | met |
-| At most 10 % more time | documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra | 1 to 10 % on the bars and 5 % in the median of the documents, but over 10 % on 37 % of them and up to 7.2 times the run: **registered, not met** |
+| At most 10 % more time | documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra | 1 to 10 % on the bars and 5 % in the median of the documents, but over 10 % on 35 % of them and up to 4.4 times the run: **registered, not met** |
 
 Under a voltage, the bars with cooled sides gave only 3 answers above V\*, all told of: too few to judge the first gate. Their closed form
 with a given current is J\*² ρ₀ a = h P/A + k (π/L)², P/A the cooled perimeter over the section.
@@ -589,8 +589,8 @@ documents were refused. None of their 35 answers at 0.97 V\* or less was told of
 Between 0.97 V\* and V\*, which was not judged, 10 of 70 warned. All 50 answers above V\* came from the mesh: each was found again with a
 tolerance of 1e-8 K. None came from a loose tolerance.
 
-In seconds, that worst document took 0.27 s and the check added 1.9 s (3D, 8 elements along the bar, 1.4 % above V\*). The most time added was 93 s
-to a run of 20 s, 1.3 % below V\* in 3D with 24 elements along the bar. Both need the quadratic elements: they are near the end.
+In seconds, that worst document took 0.28 s and the check added 1.3 s (3D, 8 elements along the bar, 1.4 % above V\*). The most time added was 15 s
+to a run of 23 s (93 s before large meshes were solved by iteration, with the same warnings on 1,698 answers), 1.3 % below V\* in 3D with 24 elements along the bar. Both need the quadratic elements: they are near the end.
 
 When these elements may be left out was narrowed after the table was measured, to a linear distance above 3 times the hidden share of the
 rise plus 0.01 (5 times plus 0.03 before). The 608 documents, on which it was chosen, and 1,228 new ones give the same warnings either
