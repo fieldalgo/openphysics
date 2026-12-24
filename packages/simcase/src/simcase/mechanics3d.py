@@ -3472,14 +3472,6 @@ class Harmonic3DRunResult:
                 "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
                 "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
 
-    def _point_summary(self, point, node) -> dict:
-        from . import results_common
-        u = np.asarray(self.response.displacement)[:, node]
-        return {**_response_points.place(self.doc, self.node_coordinates, point, node),
-                "displacement_amplitude": results_common.tagged_array(np.sqrt((np.abs(u) ** 2).sum(axis=1)),
-                                                                       "displacement"),
-                "displacement": [results_common.complex_array(row, "displacement") for row in u]}
-
     def summary(self) -> dict:
         from . import results_common
         vo = results_common.value_object
@@ -3533,7 +3525,8 @@ class Harmonic3DRunResult:
             for j, f in enumerate(self.response.frequency)]
         result["maximum_relative_residual"] = float(np.max(self.response.relative_residual))
         if self.points:
-            result["response_points"] = {point: self._point_summary(point, node) for point, node in self.points.items()}
+            result["response_points"] = {point: _response_points.harmonic_summary(
+                doc, self.node_coordinates, point, node, self.response.displacement) for point, node in self.points.items()}
         if self.response.rounding_correction:           # by frequency: null, or what the correction of a slender body left
             result["rounding_correction"] = [None if not left else _left_over(left, "displacement", "strain")
                                              for left in self.response.rounding_correction]

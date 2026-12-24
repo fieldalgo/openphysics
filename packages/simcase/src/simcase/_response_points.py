@@ -71,6 +71,15 @@ def place(doc, coordinates, point, node) -> dict:
             "distance": results_common.value_object(distance, "position")}
 
 
+def harmonic_summary(doc, coordinates, point, node, displacement) -> dict:
+    """The place and, per frequency, |u| and the complex components of ``displacement`` (F, N, 3)."""
+    from . import results_common
+    u = np.asarray(displacement)[:, node]
+    return {**place(doc, coordinates, point, node),
+            "displacement_amplitude": results_common.tagged_array(np.sqrt((np.abs(u) ** 2).sum(axis=1)), "displacement"),
+            "displacement": [results_common.complex_array(row, "displacement") for row in u]}
+
+
 def _csv(header, rows) -> bytes:
     """Numbers are written with ``repr``: reading them back gives the same floats."""
     text = io.StringIO(newline="")

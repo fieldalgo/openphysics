@@ -12,6 +12,7 @@ to the engine and back:
 - R8: refusals, before any solve; R9: observation points and the saved files.
 """
 import copy
+import csv
 import json
 from pathlib import Path
 import warnings
@@ -95,6 +96,32 @@ def test_saved_files_hold_the_arrays(shipped, tmp_path):
     assert row["radiated_power"] == {"value": shipped.radiated_power[1], "unit": "W"}
     assert row["sound_power_level"]["value"] == pytest.approx(10 * np.log10(shipped.radiated_power[1] / 1e-12), abs=1e-9)
     assert row["observation_points"]["above"]["re"] == shipped.observation_point_pressure[1, 0].real
+
+
+CORNER = {"corner": ["0 m", "0 m", "0 m"], "top": ["1 m", "0.8 m", "0.3 m"]}
+
+
+def test_response_points_read_the_motion_of_the_solid(shipped, tmp_path):
+    """The named corners, against the saved displacement; naming them changes no array and adds one file."""
+    named = solved(example(response_points=CORNER))
+    a, b = shipped.arrays(), named.arrays()
+    assert set(a) == set(b) and all(np.array_equal(a[key], b[key]) for key in a)
+    assert shipped.extra_files == () and "response_points" not in shipped.summary()
+    assert named.extra_files == ("response_points.csv",) and "response points corner, top" in "\n".join(named.log)
+    out = Path(named.save(tmp_path / "out"))
+    with open(out / "response_points.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))["response_points"]
+    assert [(r["point"], float(r["frequency_Hz"])) for r in rows] == [(p, f) for p in CORNER for f in (50.0, 100.0)]
+    for k, (point, at) in enumerate(CORNER.items()):
+        entry = summary[point]
+        assert b["node_coordinates"][entry["node"]] == pytest.approx([float(v.split()[0]) for v in at], abs=1e-9)
+        u = b["displacement"][:, entry["node"]]
+        assert np.array_equal(np.array([np.array(v["re"]) + 1j * np.array(v["im"]) for v in entry["displacement"]]), u)
+        for r, value, size in zip(rows[2 * k:2 * k + 2], u, entry["displacement_amplitude"]["values"]):
+            assert float(r["displacement_amplitude_m"]) == size == np.sqrt((np.abs(value) ** 2).sum()) > 0
+            assert float(r["displacement_z_amplitude_m"]) == abs(value[2])
+            assert float(r["displacement_z_phase_deg"]) == pytest.approx(np.degrees(np.angle(value[2])), abs=1e-9)
 
 
 def test_load_scale_and_length_unit(shipped):
@@ -233,7 +260,10 @@ REFUSALS = [
      "physics.response.specific_acoustic_impedance"),
     (lambda d, p: p.update(gravitational_acceleration=["0 m/s^2", "0 m/s^2", "9.8 m/s^2"]), "E-CONTRACT",
      "physics.response.gravitational_acceleration"),
-    (lambda d, p: p.update(response_points={"top": ["0.5 m", "0.4 m", "0.3 m"]}), "E-CONTRACT", "physics.response.response_points"),
+    (lambda d, p: p.update(response_points={"off": ["0.51 m", "0.43 m", "0.3 m"]}), "E-DOMAIN",
+     "physics.response.response_points.off"),
+    (lambda d, p: p.update(response_points={"flat": ["0.5 m", "0.4 m"]}), "E-VALUE-FORM", "physics.response.response_points.flat"),
+    (lambda d, p: p.update(response_nodes=[1]), "E-CONTRACT", "physics.response.response_nodes"),
     (lambda d, p: d["mesh"].update(element_size="20 mm"), "E-MESH-COUNT", "mesh.element_size"),
 ]
 

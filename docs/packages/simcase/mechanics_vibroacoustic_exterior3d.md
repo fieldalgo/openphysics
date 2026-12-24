@@ -57,12 +57,12 @@ a frequency is above 0 Hz and no support is needed: inertia holds a free body.
 | `physics.<name>.fluid_loading` | `true` (default), or `false`: the radiated sound does not push back on the solid. Good for heavy solids in air, wrong in water |
 | `physics.<name>.incident_plane_wave` | `{"direction": [x, y, z], "acoustic_pressure": "1 Pa"}`: a sound wave that arrives along `direction`, its phase zero at the coordinate origin |
 | `physics.<name>.observation_points` | `{name: [x, y, z]}`, at most 1,000 points in the fluid |
+| `physics.<name>.response_points` | `{name: [x, y, z]}`, nodes of the solid whose motion is read out, with the rules and the `response_points.csv` of [`mechanics.harmonic3d`](mechanics_harmonic3d.md#response-points) |
 | `physics.<name>.accept` | `{"<W-CODE>": "<reason>"}` acknowledges a warning of the table below |
 
 A load or an incident wave is required. Every region is solid; the walls of a closed cavity touch a vacuum. A point in the
 solid, on its surface or in a cavity is refused before the solve, and so is a mesh over 100,000 displacement unknowns
-(76,000 at order 2) or fluid matrices over 4 GiB (about 9,000 wet nodes). `response_points` of `mechanics.harmonic3d` is
-refused here: read the motion of the solid from the saved fields.
+(76,000 at order 2) or fluid matrices over 4 GiB (about 9,000 wet nodes).
 
 ## Warnings
 
