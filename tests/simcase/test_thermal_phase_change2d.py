@@ -61,7 +61,8 @@ def strip(n=400, steps=800, *, unit_set="si", t_end=T_END):
         temps = {"melting_temperature": f"{TM!r} K"}, f"{TI!r} K"
         known = {"accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}
         props = ({"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": {"value": "1.5 J/(m^3 K)", **known}},
-                 {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": {"value": "1 J/(m^3 K)", **known}}, "10 J/m^3")
+                 {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": {"value": "1 J/(m^3 K)", **known}},
+                 {"value": "10 J/m^3", **known})
         study = {"unit": "s", "values": times}
     else:
         geometry = {"length_unit": "mm", "depth": None,
@@ -70,7 +71,7 @@ def strip(n=400, steps=800, *, unit_set="si", t_end=T_END):
         temps = {"melting_temperature": "0 degC"}, "-10 degC"
         props = ({"thermal_conductivity": "0.02 W/(cm K)", "volumetric_heat_capacity": "1.5e-6 MJ/(m^3 K)"},
                  {"thermal_conductivity": "0.01 W/(cm K)", "volumetric_heat_capacity": "1e-6 MJ/(m^3 K)"},
-                 "1e-5 MJ/m^3")
+                 {"value": "1e-5 MJ/m^3", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}})
         study = {"unit": "ms", "values": [1000 * t for t in times]}
     return {"openphysics": "0.3", "name": "neumann_strip", "geometry": geometry,
             "materials": {"pcm": {"source": "the two-phase Neumann problem's nondimensional values (not a material)",
