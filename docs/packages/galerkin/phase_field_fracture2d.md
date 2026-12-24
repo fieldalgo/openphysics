@@ -143,23 +143,56 @@ node (h_e the longest edge).
   (no ψ⁺ in the band, spectral split) holds its piece and converges, one pulled open stops; a k = 0 piece whose
   displacement solve fails is named in the error.
 - `PhaseFieldCrackClosureWarning` (once per run) with split `"none"` or `"volumetric-deviatoric"` when a crack is
-  pressed shut and the split drops part of its contact: in the broken triangles (mean d ≥ 0.9) with negative
-  volumetric strain, the compressive energy the split drops against the spectral split's, Σ area ·
-  max(ψ⁻_spectral − ψ⁻_split, 0), is at least `CLOSURE_LOSS` (1 %) of the strain energy of the step. The reaction
-  there is too low (or, under a traction, the displacement too large). Use `"spectral"`; on the shipped example
-  its displacement solve needs `residual_stiffness` 1e-4 (17,060 against 16,970 N/m at the first factor), and the
-  warning says so. Measured in 2D (reaction over the intact plate's, volumetric-deviatoric / spectral): a through
-  crack with a 0.05 mm punch 0.83 / 0.97, an inner crack with a 0.2 mm punch 0.83 / 0.97 and with a 0.05 mm punch
-  0.86 / 0.97, a beam with a crack on its pressed side 0.97 / 1.00, a side-held through crack pressed uniformly
-  0.92 / 1.00; volumetric-deviatoric warns in all five, spectral in none. An open crack (positive volumetric strain
-  in the band) is not counted: spectral keeps compressive principal energy across an open band too, which is no
-  lost contact. The rule and its 1 % were set post hoc, after the cases above and after a first form (the share of
-  the broken area compressed beyond twice the body's largest strain) stayed silent where the reaction was 6–17 %
-  low; the restriction to negative volumetric strain was added after an opened oblique crack warned. Spectral is
-  not exact under closure either: it carries 0.97 to 1.00 of the intact reaction in these cases and 0.81 to 0.89 with an oblique, a
-  half-width and a sheared crack pressed (its band keeps
-  the compressive principal strains, not the shear and the lateral coupling across it), and it stays silent
-  because it keeps the contact itself.
+  pressed shut and the split drops part of its contact. The check, on the broken triangles (mean d ≥ 0.9):
+  - The band normal n of each triangle is the principal direction of the damage-gradient structure tensor over the
+    triangles within 2 l. The core of a band, where ∇d = 0, takes it from the flanks.
+  - A triangle is closed where the undamaged normal stress s = n·(C ε)·n is negative. A stress and not a strain, so
+    a crack parallel to a pull is not "closed" by Poisson contraction.
+  - A frictionless closed face keeps at least s²/(2M), M the constrained modulus. The split loses
+    max(s²/(2M) − ψ⁻_split, 0) there.
+  - Each connected piece of broken triangles is measured against the strain energy within 3 l of it, so energy
+    stored elsewhere in the body does not hide a closing crack.
+  - The warning comes at `CLOSURE_LOSS` (1 %). A step with less than 1e-8 of the run's largest strain energy is not
+    judged.
+  - The reaction there is too low (under a traction, the displacement too large). The warning advises `"spectral"`
+    (with `residual_stiffness` 1e-4 if its displacement solve does not converge), unless that run warns
+    `PhaseFieldBandLockingWarning`. Then no split of this engine models the contact, and the reaction is only a
+    bound.
+- `PhaseFieldBandLockingWarning` (once per run, every split) when the stress a split keeps undegraded puts on the
+  broken band a traction a frictionless crack cannot carry:
+  - shear across the band, a tension across a closed band, or any traction across an open band;
+  - with energy t_t²/(2μ) + t_n²/(2M) at least `LOCKING_SHARE` (1 %) of the strain energy near the piece.
+  Split `"spectral"` locks this way under sliding, and `"volumetric-deviatoric"` across an open band. The reaction
+  there is too large, and no split of this engine releases a sliding crack.
+- Measured on 1 mm plates (l = 0.05 mm, h = l/4). Each value is the force on the loaded part over the intact
+  plate's, or over split `"none"`'s for an open crack:
+
+  | Case | none | volumetric-deviatoric | spectral |
+  |---|---|---|---|
+  | through crack, free sides, pressed | 1e-4, closing | 0.78, closing | 0.97 |
+  | 1.25 mm plate held in a middle column, left pulled 1 µm, right crack pressed | 0.69, closing | 0.89, closing | 0.98 |
+  | through crack sheared 0.1 µm, pressed 0.01 µm (normal force) | 1e-4, closing | 0.77, closing | 9.4, locking |
+  | through crack sheared 0.1 µm, pressed 0.1 µm (normal force) | 1e-4, closing | 0.78, closing | 1.39, locking |
+  | through crack opened 1 µm, slid 3 µm, irregular mesh (normal force; none 23 N/m) | 1 | −85, locking | −950, locking |
+  | crack parallel to the pull | 0.87, closing | 0.87, closing | 0.88 |
+
+  With split "none", the "closing" in the parallel crack is the band interpenetrating sideways. Spectral differs from
+  "none" by 1.4 % there.
+
+  Not caught:
+  - Spectral is 11 to 19 % low on a pressed half-width crack, a pressed and sheared crack and a pressed oblique crack.
+    The oblique one warns locking.
+  - Spectral is 9 % high on a half-open rocking crack, without a warning.
+  - Volumetric-deviatoric carries a small pressing force (−46 against 23 N/m) across an opened and slid crack without
+    a warning.
+  - Wrongly flagged: on irregular meshes, open and sliding cracks are called "pressed shut", because single kinked
+    triangles there are in compression:
+    - volumetric-deviatoric, opened 1 µm and slid 2.5 or 3 µm. The locking warning comes as well, and is the right
+      one.
+    - "none" and volumetric-deviatoric, opened 0.5 µm and slid 2 µm at a larger jitter. Reading "closed" over the band (a mean over 2 l) removed this, but silenced a pressed oblique crack at
+    4 % of its reaction, so it is not used.
+
+  The rule was chosen before these cases.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
   stiffness): the message names `residual_stiffness`, and the converged steps are kept. With split `"spectral"`
   and k below 1e-4 a broken band can stall the displacement Newton iteration (its energy is only piecewise

@@ -521,8 +521,8 @@ def _resolution_after(doc, solid, caught=()):
 def _engine_warnings(doc, caught):
     """The engine's other warnings as document diagnostics: the length scale (W-LENGTH-SCALE) and the load steps in
     which the crack jumped (W-LOAD-STEP, one for all steps); any other warning is passed on unchanged."""
-    from galerkin.phase_field_fracture2d import (PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
-                                                 PhaseFieldResolutionWarning)
+    from galerkin.phase_field_fracture2d import (PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning,
+                                                 PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning)
     from physmat.units import Diagnostic
     _name, _p, path = _entry(doc)
     seen = set()
@@ -539,10 +539,16 @@ def _engine_warnings(doc, caught):
         steps = sorted({int(i) for w in closing for i in w.step_indices})
         _warn(doc, Diagnostic("W-CRACK-CLOSING", f"{path}.split", (
             f"at load steps {steps} a crack is pressed shut and the split drops part of its contact; the reaction "
-            f"there is too low: use split 'spectral' ({closing[0]})")))
+            f"there is too low ({closing[0]})")))
+    locking = [w.message for w in caught if isinstance(w.message, PhaseFieldBandLockingWarning)]
+    if locking:
+        steps = sorted({int(i) for w in locking for i in w.step_indices})
+        _warn(doc, Diagnostic("W-BAND-LOCKING", f"{path}.split", (
+            f"at load steps {steps} the broken band carries a traction a frictionless crack cannot (it slides, or it "
+            f"is open); the reaction there is too large ({locking[0]})")))
     for w in caught:
         if isinstance(w.message, (PhaseFieldResolutionWarning, PhaseFieldLoadStepWarning,
-                                  PhaseFieldCrackClosureWarning)):
+                                  PhaseFieldCrackClosureWarning, PhaseFieldBandLockingWarning)):
             continue
         text = str(w.message)
         if not (isinstance(w.message, UserWarning) and text.startswith("length_scale")):

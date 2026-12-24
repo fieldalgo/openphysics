@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from galerkin.mesh import Mesh, rectangle_mesh
-from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
+from galerkin.phase_field_fracture2d import (PhaseFieldBandLockingWarning, PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
                                             PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
                                              PhaseFieldResolutionWarning, _Body, energy_density,
                                              solve_phase_field_fracture_2d)
@@ -748,3 +748,110 @@ def test_a_spectral_newton_stall_advises_a_residual_stiffness_of_1e_4():
     with pytest.raises(PhaseFieldConvergenceError, match="residual_stiffness 1e-4"):
         solve_phase_field_fracture_2d(mesh, **arguments)
     solve_phase_field_fracture_2d(mesh, residual_stiffness=1e-4, **arguments)
+
+
+def _review_plate(width, jitter=0.0):
+    """The re-review's plates: 0.05 mm length scale, h = 1/80 mm, inner nodes moved at random (seed 0)."""
+    h = 1e-3 / 80
+    mesh = rectangle_mesh(width, 1e-3, round(width / h), 80)
+    if jitter:
+        p = mesh.nodes.copy()
+        inner = (p[:, 0] > 1e-12) & (p[:, 0] < width - 1e-12) & (p[:, 1] > 1e-12) & (p[:, 1] < 1e-3 - 1e-12)
+        p[inner] += np.random.default_rng(0).uniform(-jitter, jitter, (int(inner.sum()), 2)) * h
+        mesh = Mesh(p, mesh.triangles, mesh.boundary, mesh.boundary_edges)
+    return mesh, h
+
+
+def _row(mesh, h, x0, x1, y):
+    """One broken element row: the nodes within h/2 of the lines y and y + h from x0 to x1."""
+    x, yy = mesh.nodes.T
+    near = (x >= x0 - 1e-12) & (x <= x1 + 1e-12) & ((np.abs(yy - y) <= 0.5001 * h) | (np.abs(yy - y - h) <= 0.5001 * h))
+    return {int(i): 1.0 for i in np.flatnonzero(near)}
+
+
+def _review_run(mesh, held, pd, split):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_phase_field_fracture_2d(mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
+                                          critical_energy_release_rate=2.7e3, length_scale=0.05e-3, split=split,
+                                          load_factors=[1.0], prescribed_displacement=pd, prescribed_damage=held,
+                                          residual_stiffness=1e-4 if split == "spectral" else 1e-6)
+    names = {w.category for w in caught}
+    return r, PhaseFieldCrackClosureWarning in names, PhaseFieldBandLockingWarning in names
+
+
+def test_a_closing_crack_beside_a_loaded_part_warns():
+    """Re-review B1: energy stored elsewhere does not hide a closing crack. A 1.25 mm plate held in a middle column,
+    its left top pulled 1 um, its right top (with an inner 0.45 mm crack) pressed 0.01 um: split "none" carries 0.69
+    of the intact reaction there and warns; the share is taken against the energy near the crack."""
+    mesh, h = _review_plate(1.25e-3)
+    x, y = mesh.nodes.T
+    pd = {}
+    for i in np.flatnonzero(y < 1e-12):
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    for i in np.flatnonzero((x > 0.55e-3) & (x < 0.65e-3)):
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    right = np.flatnonzero((y > 1e-3 - 1e-12) & (x > 0.7e-3))
+    pd.update({(int(i), 1): 1e-6 for i in np.flatnonzero((y > 1e-3 - 1e-12) & (x < 0.5e-3))})
+    pd.update({(int(i), 1): -1e-8 for i in right})
+    intact = _review_run(mesh, None, pd, "none")[0]
+    r, closing, locking = _review_run(mesh, _row(mesh, h, 0.75e-3, 1.2e-3, 0.5e-3), pd, "none")
+    ratio = (r.reaction_force_per_depth_history[-1][right, 1].sum()
+             / intact.reaction_force_per_depth_history[-1][right, 1].sum())
+    assert 0.6 < ratio < 0.75, ratio
+    assert closing and not locking
+
+
+def test_an_opened_and_slid_crack_locks_where_the_split_keeps_a_traction():
+    """Re-review B1 and B3 on an irregular mesh: a through crack opened 1 um and slid 3 um. Split "none" carries the
+    near-zero normal force and is silent; "volumetric-deviatoric" and "spectral" keep a compressive traction across
+    the open band (a pressing force where the crack is open) and warn PhaseFieldBandLockingWarning. Spectral does not
+    warn closing; volumetric-deviatoric also does, from single kinked triangles (registered, not met)."""
+    mesh, h = _review_plate(1e-3, jitter=0.2)
+    pd = {("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 3e-6, ("top", 1): 1e-6}
+    held = _row(mesh, h, 0.0, 1e-3, 0.5e-3)
+    top = mesh.boundary["top"]
+    force = {}
+    for split in ("none", "volumetric-deviatoric", "spectral"):
+        r, closing, locking = _review_run(mesh, held, pd, split)
+        force[split] = r.reaction_force_per_depth_history[-1][top, 1].sum()
+        assert closing == (split == "volumetric-deviatoric"), split          # the vd closing: a known miss
+        assert locking == (split != "none"), split
+    assert 0 < force["none"] < 30 and force["volumetric-deviatoric"] < -1000 and force["spectral"] < -10000, force
+
+
+def test_a_sheared_and_pressed_crack_locks_with_spectral():
+    """Re-review B3: a through crack sheared 0.1 um and pressed 0.001 um. Spectral carries 9 times the intact normal
+    force (its band keeps the shear) and warns PhaseFieldBandLockingWarning; "none" loses the contact and warns
+    PhaseFieldCrackClosureWarning."""
+    mesh, h = _review_plate(1e-3)
+    bottom = mesh.boundary["bottom"]
+    corner = int(bottom[np.argmin(mesh.nodes[bottom, 0])])
+    pd = {("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 1e-7, ("top", 1): -1e-9}
+    held = _row(mesh, h, 0.0, 1e-3, 0.5e-3)
+    top = mesh.boundary["top"]
+    intact = _review_run(mesh, None, pd, "none")[0].reaction_force_per_depth_history[-1][top, 1].sum()
+    r, closing, locking = _review_run(mesh, held, pd, "spectral")
+    assert r.reaction_force_per_depth_history[-1][top, 1].sum() / intact > 5
+    assert locking and not closing
+    _r, closing, locking = _review_run(mesh, held, pd, "none")
+    assert closing and not locking
+
+
+def test_a_crack_open_at_one_end_and_closed_and_sliding_at_the_other_meets_both_warnings():
+    """Re-review: a through crack whose top is slid 0.1 um, lifted 0.1 um at its left end and pressed 0.01 um at its
+    right end. Split "none" loses the contact where it is pressed and warns closing; spectral keeps it, but its band
+    shears and it warns locking instead."""
+    mesh, h = _review_plate(1e-3)
+    x, y = mesh.nodes.T
+    pd = {}
+    for i in np.flatnonzero(y < 1e-12):
+        pd[(int(i), 0)] = pd[(int(i), 1)] = 0.0
+    for i in np.flatnonzero(y > 1e-3 - 1e-12):
+        pd[(int(i), 0)] = 1e-7
+        pd[(int(i), 1)] = 1e-7 if x[i] < 0.3e-3 else (-1e-8 if x[i] > 0.7e-3 else 0.0)
+    held = _row(mesh, h, 0.0, 1e-3, 0.5e-3)
+    _r, closing, locking = _review_run(mesh, held, pd, "none")
+    assert closing and not locking
+    _r, closing, locking = _review_run(mesh, held, pd, "spectral")
+    assert locking and not closing

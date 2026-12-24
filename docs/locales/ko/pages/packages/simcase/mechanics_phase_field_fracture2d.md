@@ -70,7 +70,7 @@ result.save("out/")                                         # summary.json, fiel
 | `physics.<name>.residual_stiffness` | [0, 0.01]의 k, 없으면 1e-6: 부서진 요소가 강성의 k배를 남김 |
 | `physics.<name>.damage_tolerance`, `energy_tolerance` | 엇갈림 반복의 정지 규칙, 없으면 1e-5와 1e-8(엔진의 기본인 과완화 방식) |
 | `physics.<name>.staggered_iteration_limit` | 1 이상, 없으면 2000: 한 하중 단계의 반복 수 |
-| `physics.<name>.accept` | `{코드: 이유}`: 이 종류의 경고(`W-RESOLUTION`, `W-LOAD-STEP`, `W-LENGTH-SCALE`, `W-CRACK-CLOSING`)를 `--strict`에 대해 승인 |
+| `physics.<name>.accept` | `{코드: 이유}`: 이 종류의 경고(`W-RESOLUTION`, `W-LOAD-STEP`, `W-LENGTH-SCALE`, `W-CRACK-CLOSING`, `W-BAND-LOCKING`)를 `--strict`에 대해 승인 |
 | `mesh.element_size`, `mesh.controls`, `mesh.minimum_angle` | 영역 경로; 균열이 달릴 수 있는 곳을 세분(경로 위 `segment` 특징과 거리 등급, 또는 자기 `element_size`를 가진 영역) |
 
 구성 요소의 재료는 하나입니다(빈 공간 특징은 구멍). 두 번째 재료, `supports`, `gauge_pressure`, 체적력, 중력, 열 키,
@@ -132,8 +132,10 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 있는 단계(거친 균열 끝은 더 큰 하중을 견딤)는 `physics.<name>.load_factors`에서 `W-RESOLUTION`, 하중이 10 % 넘게 오르며
 균열이 2 l 넘게 자란 단계(그러면 균열 경로와 길이가 단계에 따라 달라짐)는 같은 곳에서 `W-LOAD-STEP`, l이 몸체의 작은 쪽
 길이의 4분의 1을 넘으면 `physics.<name>.length_scale`에서 `W-LENGTH-SCALE`, 분할 `"none"`이나 `"volumetric-deviatoric"`에서
-균열이 눌려 닫히고 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다(그곳의
-반력이 너무 낮음; `"spectral"`을 쓰고, 그 변위 풀이가 수렴하지 않으면 `residual_stiffness` 1e-4). 경로가
+균열이 눌려 닫히고 근처 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다(그곳의
+반력이 너무 낮음; `"spectral"`을 쓰고, 그 변위 풀이가 수렴하지 않으면 `residual_stiffness` 1e-4). 부서진 띠가 마찰 없는 균열이
+견딜 수 없는 견인력(전단, 열린 띠를 가로지르는 견인력; 미끄러지는 `"spectral"`)을 지니면 같은 곳에서 `W-BAND-LOCKING`입니다(반력이
+너무 크며, 엔진의 어떤 분할도 그 접촉을 모형화하지 못함). 경로가
 멈춰도 남고, `simcase run --strict`는 승인되지 않은 이 경고가 하나라도 난 실행을 거부합니다. `physics.<name>.accept`
 (`{코드: 이유}`)는 그 이유로 경고를 승인합니다. 예: `"accept": {"W-RESOLUTION": "the far field is coarse on purpose"}`.
 승인된 경고도 출력되고 저장되며, `--strict`는 그것을 통과시킵니다.
