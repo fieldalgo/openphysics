@@ -617,17 +617,31 @@ last.residual_history                                    # the scaled residual o
   exactly on a change of the clip topology, for example a slave boundary edge exactly
   on a master edge, Newton converges linearly and the topology can alternate between
   zero-area pieces. The step then stops on the residual (above).
-- **The large-sliding solvers check the slave surface too.** They do not take the
-  check of the small-sliding solvers above; after a solve they look at the final
-  positions: a master vertex inside the slave body, on slave faces away from every
-  active node, deeper than `PENETRATION_FRACTION` = 1e-3 of the face size raises
-  `MissedContactWarning`, and a patch of fewer than `MIN_PATCH_NODES` = 5 active slave
-  nodes that is not the whole slave surface raises `CoarseContactWarning`. A rigid
-  sphere (R 50, pressed 0.02, contact radius a = 1) on a block 10 × 10 × 5 gave no force
-  and `MissedContactWarning` at all five positions with slave faces of 2.5a, and no
-  warning with 0.5a (1.33 times the half-space Hertz force, the block being 5a thick);
-  with the small-sliding solver every face size of 1a to 3.3a raises one of these at
-  all five positions.
+- **The large-sliding solvers check the slave surface too**, both the frictionless and
+  the frictional one. They do not take the check of the small-sliding solvers above;
+  after a solve they look at the final positions. A master triangle that lies inside the
+  slave body, at the vertices of its overlap with a slave face away from every active
+  node, deeper than `PENETRATION_FRACTION` = 1e-3 of the face size raises
+  `MissedContactWarning`; so does a master edge or face without a vertex inside (a rigid
+  ridge 0.02 deep between two node lines, with its vertices 25 m outside the block, on
+  4 to 16 cells). Patches of active slave nodes no more than one node wide (none of
+  their nodes has all its slave-surface neighbours active) that carry more than
+  `THIN_SHARE` = 50 % of the pair's force raise `CoarseContactWarning`, with that share.
+  A rigid sphere (R 50, pressed 0.02, contact radius a = 1) on a block 10 × 10 × 5 gave
+  no force and `MissedContactWarning` at all five positions with slave faces of 2.5a and
+  3.3a, `CoarseContactWarning` at every position from 1a to 1.67a but one (no force,
+  `MissedContactWarning`), and at three of five with 0.5a (1.33 times the half-space
+  Hertz force, the block being 5a thick), as the small-sliding check does. A rigid
+  cylinder (R 10, 0.02 deep) with its axis over a node line gives 9 active nodes in one
+  line and `CoarseContactWarning` on 8 to 32 cells across, where its force was 27 % to
+  45 % too low in the small-sliding solver.
+- **Fragments beside a resolved patch.** Under a flat punch whose edges do not lie on
+  mesh lines, the partly covered slave faces at its edge leave small open regions and
+  fragments inside the punch (patches of 1 to 13 nodes beside one of 78). They are
+  reported only when the thin patches carry more than half of the force.
+- **A rigid surface wound the wrong way round** faces away from the slave and is never
+  paired: the force is 0 and the large-sliding solvers do not say so (a plane 0.02
+  inside a block). Wind the triangles with their normals toward the elastic body.
 - **Coinciding mesh lines.** Two blocks whose mesh lines coincide on the contact face
   (4 × 4 × 2 on 8 × 8 × 2 cells, pressed 1 mm) put the solution on such a boundary: the
   active set repeats while the clip topology changes in every iteration, and the residual
@@ -639,15 +653,25 @@ last.residual_history                                    # the scaled residual o
   most `TOPOLOGY_CHECK_FACTOR` = 1e5 times the tolerance (1.0e4 on those blocks);
   otherwise ContactConvergenceError says to offset one body by a small fraction of an
   element. The blocks then settle in 17 iterations, within 2.5e-9 of the same blocks
-  offset by 1e-9 m, and `frozen_topology_steps` counts the step. A step that settled
+  offset by 1e-9 m, and the step's `fixed_topology` is true (`frozen_topology_steps`
+  counts only the line-search repeats on a fixed topology near the floor). A step that settled
   before is not changed (the fix only follows the cap).
 - **A turned body is strained spuriously.** The large-sliding solvers are linear in the
   strain. A wheel sector (R 1 m, half angle 0.6 rad, 0.2 m thick, E 1 MPa, ν 0.3,
   30 × 2 × 6 cells) pressed 10 mm on a rigid plane and rolled frictionlessly by its held
   top has a normal force 3.7 % too large at 0.025 rad, 31 % at 0.1, 124 % at 0.2 and
   450 % at 0.4 rad; 1 % is reached at 0.008 rad (0.019 rad on 60 × 2 × 12 cells). A
-  body whose mean rotation exceeds `ROTATION_LIMIT` = 0.005 rad raises
-  `ContactRotationWarning`. With friction 0.3 the tangential force of that wheel does
+  body whose mean rotation exceeds `ROTATION_LIMIT` = 0.005 rad, or whose elements turn
+  by more than `ELEMENT_ROTATION_LIMIT` = 0.03 rad (the volume-weighted 95th percentile),
+  raises `ContactRotationWarning`. The second limit is for bending, where the mean stays
+  near 0: a strip 1 × 0.1 × 0.05 m clamped at both ends and pressed at mid-span by a
+  rigid cylinder by one and two thicknesses turns its elements by 0.146 and 0.286 rad
+  (mean 1.4e-4 and 2.5e-4) and keeps F/w at 3.57e5 N/m, where the membrane force of a
+  clamped beam makes the stiffness 1.70 and 3.68 times the linear one (an independent
+  check). The wheel pressed without rolling already turns its elements by 0.0225 rad, so
+  bending below the limit is not reported: by the same beam, about 3 % at a fifth of a
+  thickness (an estimate). The small-sliding solvers do not check rotation: that wheel
+  turned by 0.1 rad in one step gives 2080 N against 1669 N. With friction 0.3 the tangential force of that wheel does
   not settle: T/N is −0.018 after pressing, −0.075 at 0.06 rad and −0.115 at 0.1 rad,
   still growing. The tangential force of rolling in 3D is not usable.
 

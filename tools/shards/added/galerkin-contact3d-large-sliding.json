@@ -2,7 +2,7 @@
  "durations": {
   "seconds": {
    "tests/galerkin/test_contact3d_large_sliding.py": 370.6,
-   "tests/galerkin/test_contact3d_coverage.py": 52.7
+   "tests/galerkin/test_contact3d_coverage.py": 94.3
   }
  },
  "slow_tests": {
@@ -19,13 +19,27 @@
    "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[True]": 20.8,
    "tests/galerkin/test_contact3d_large_sliding.py::test_q1_tangent_mixed_stick_slip_on_a_rigid_cap": 9.1,
    "tests/galerkin/test_contact3d_large_sliding.py::test_schur_and_bordered_newton_solves_agree": 18.3,
-   "tests/galerkin/test_contact3d_coverage.py::test_coinciding_mesh_lines_settle_on_a_fixed_topology": 36.1,
-   "tests/galerkin/test_contact3d_coverage.py::test_a_resolved_sphere_is_silent": 10.7,
-   "tests/galerkin/test_contact3d_coverage.py::test_a_patch_of_few_nodes_warns": 4.4
+   "tests/galerkin/test_contact3d_coverage.py::test_coinciding_mesh_lines_settle_on_a_fixed_topology": 35.1,
+   "tests/galerkin/test_contact3d_coverage.py::test_a_resolved_sphere_is_silent": 13.1,
+   "tests/galerkin/test_contact3d_coverage.py::test_a_patch_of_few_nodes_warns": 4.3,
+   "tests/galerkin/test_contact3d_coverage.py::test_a_bent_strip_warns_although_it_does_not_turn_as_a_whole": 31.9,
+   "tests/galerkin/test_contact3d_coverage.py::test_a_line_contact_one_node_wide_warns": 19.9
   },
   "other_tests_seconds": {
    "tests/galerkin/test_contact3d_large_sliding.py": 57.2,
-   "tests/galerkin/test_contact3d_coverage.py": 1.0
+   "tests/galerkin/test_contact3d_coverage.py": 2.1
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_contact3d_large_sliding.py::test_g2_registered_path": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_large_sliding.py::test_l_small_sliding_limit[False]": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_large_sliding.py::test_p_d_full_slip_along_the_aligned_points_post_hoc": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[False]": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[True]": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_large_sliding.py::test_q1_tangent_mixed_stick_slip_on_a_rigid_cap": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_large_sliding.py::test_schur_and_bordered_newton_solves_agree": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_coverage.py::test_a_resolved_sphere_is_silent": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_coverage.py::test_a_patch_of_few_nodes_warns": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s",
+   "tests/galerkin/test_contact3d_coverage.py::test_a_line_contact_one_node_wide_warns": "moved with the other long tests of its file to bring the file's pull-request selection under 60 s"
   }
  }
 }
