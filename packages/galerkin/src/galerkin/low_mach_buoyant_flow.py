@@ -13,8 +13,8 @@ thermodynamic pressure P_k (uniform over the part),
 
 with u = 0 on the whole boundary of every fluid part (walls, lids and the fluid–solid interface: the part is
 enclosed) and T continuous across the interface. p is the hydrodynamic pressure (zero mean over each part); the full
-pressure is P_k + p - rho_ref g . x. Neglected, as in the low-Mach form: p in the equation of state, viscous
-dissipation, bulk viscosity and dP_k/dt (steady). A part named in ``thermodynamic_pressure`` (vented) takes its P_k
+pressure is P_k + p + rho_ref g . x (at rest grad p = (rho - rho_ref) g, so its gradient is rho g). Neglected, as in
+the low-Mach form: p in the equation of state, viscous dissipation, bulk viscosity and dP_k/dt (steady). A part named in ``thermodynamic_pressure`` (vented) takes its P_k
 as given and drops its mass row; its mass is then a result.
 
 Taylor–Hood P2/P1 velocity and pressure on the fluid regions' sub-mesh, P2 temperature on the whole mesh, as
