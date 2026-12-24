@@ -12,6 +12,9 @@
 //     button, and Enter opens the example, keeps focus on Open and the list shows the open example. ArrowDown on
 //     Problem types opens nothing either. After a run, ArrowDown on Colour by and on Colour range redraws the map and
 //     keeps focus on the list.
+//  A3 text at phone width: at 390 pixels every visible note is at least 12px, and the page heading's detail is at least
+//     12px and wraps (not cut: its text fits its box, no ellipsis); at both widths the detail and the notes read at
+//     4.5:1 or more, and the page does not scroll sideways.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -70,7 +73,7 @@ async function viewLists(page, v, seen) {
 
 async function refusedEdit(page, v, seen) {
   const field = '#inspector form [name="Value"]';
-  await page.click('[data-p2d-select="collector.right"]'); await page.waitForSelector(field);
+  await page.click('[data-p2d-select="collector.right"]'); await page.waitForSelector(field); await settle(page, 400);   // the row takes focus in a frame
   await page.focus(field); await page.keyboard.press('Control+A'); await page.keyboard.type('abc'); await page.keyboard.press('Enter');
   await settle(page, 800);
   const state = () => page.evaluate(sel => {
@@ -91,6 +94,25 @@ async function refusedEdit(page, v, seen) {
   record(`A1 refused edit ${v.name}`, ok, d);
 }
 
+async function text(page, v, seen) {
+  const d = await page.evaluate(() => {
+    const parse = c => c.match(/[\d.]+/g).map(Number);
+    const lum = ([r, g, b]) => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const bg = e => { for (; e; e = e.parentElement) { const p = parse(getComputedStyle(e).backgroundColor); if (p.length < 4 || p[3] > 0) return p.slice(0, 3); } return [255, 255, 255]; };
+    const ratio = e => { const a = lum(parse(getComputedStyle(e).color).slice(0, 3)), b = lum(bg(e)); return +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2); };
+    const size = e => parseFloat(getComputedStyle(e).fontSize);
+    const notes = [...document.querySelectorAll('#canvas .note, #inspector .note, .workspace > .note')].filter(e => e.textContent.trim() && e.getClientRects().length);
+    const detail = document.getElementById('view-detail'), cs = getComputedStyle(detail);
+    return {notes: notes.length, noteSizes: [...new Set(notes.map(size))], noteRatio: Math.min(...notes.map(ratio)),
+      detail: {size: size(detail), ratio: ratio(detail), cut: detail.scrollWidth > detail.clientWidth + 1, ellipsis: cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap',
+        text: detail.textContent}, sideways: document.scrollingElement.scrollWidth > innerWidth + 1};
+  });
+  const phone = v.viewport.width < 600;
+  const ok = d.notes > 3 && d.noteRatio >= 4.5 && d.detail.ratio >= 4.5 && !d.detail.cut && !d.sideways && /porous electrode/.test(d.detail.text) &&
+    (!phone || (d.noteSizes.every(x => x >= 12) && d.detail.size >= 12 && !d.detail.ellipsis)) && !seen.pageErrors.length;
+  record(`A3 text ${v.name}`, ok, d);
+}
+
 async function check(browser, v) {
   const page = await browser.newPage({viewport: v.viewport});
   const seen = {console: [], pageErrors: []};
@@ -103,6 +125,7 @@ async function check(browser, v) {
   await openByKeys(page, EXAMPLE, v, seen);
   await refusedEdit(page, v, seen);
   await viewLists(page, v, seen);
+  await text(page, v, seen);
   await page.close();
 }
 
