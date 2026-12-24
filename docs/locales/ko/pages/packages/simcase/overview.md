@@ -336,8 +336,6 @@ result = solve_point(model, point.si["physics"]["em1"])   # effective_index, vec
 
 `build_domain(doc)`은 meshine이 메시하는 종류(열, 전기 전도, 정상 줄 가열, 기계의 재료 영역과 모든 `em.modes2d` 형태)의 형식 0.3 문서를 읽고, `run`이 `meshine.generate`에 넘기는 것과 똑같은 `(Domain, namer, materials)`를 문서가 선언한 `length_unit`과 관계없이 마이크로미터 메시 기준틀로 반환합니다. galerkin이 구조 격자로 메시하는 사각형·공진기 상자 문서는 이름을 밝혀 거부하고(`E-CONTRACT`), 다른 형식의 문서도 거부합니다(`E-FORMAT`). `MeshedModel.solver_mesh`는 마이크로미터 커널 메시(내부)입니다. `run`과 `solve_point`는 모드 커널에 같은 double을 넘깁니다(`soi_strip`에서 테스트로 확인). 추적 sweep은 `search_mode_count`개 후보를 탐색하고 `solve_point`는 `mode_count`개를 요청합니다. `simcase.physics_em_modes2d.solve`와 `simcase.mode_postprocessing`은 커널 기준틀(마이크로미터, exp(+iωt))의 내부 구현이며 공개 API가 아닙니다.
 
-`prescribed_velocity_vectors(value)`는 `Document.si`의 `prescribed_velocity` 값 하나가 말하는 속도를 m/s로 모두 돌려줍니다. 일정한 벡터는 그 자신, 다 발달한 유동은 평균, 표는 그 값들이며, 시간표가 있으면 적힌 시각마다 하나씩입니다. Studio는 이것으로 Reynolds 수를 어림합니다.
-
 `preview_mesh2d(doc)`는 풀기 전에 2D 문서를 풀 메시를 미터 단위로 `(mesh, {영역: 재료})`로 돌려줍니다. 버전 1 `2d`나 `axisymmetric` 구성 요소의 유동, 주기 셀(homogenization), 위상 최적화, 정전 구동, 정전기, 정자기, 와전류 종류를 받고(`simcase.preview.TYPES`), 다른 종류는 이름을 밝혀 거부합니다(`E-CONTRACT`). 주기 셀 문서는 셀의 4분의 1만 그렸어도 셀 전체를 돌려줍니다. 유동 문서는 이 메시의 모서리를 나눈 뒤 풉니다. Studio의 2D 물리 화면은 이것으로 실행의 크기를 확인합니다.
 
 `prescribed_velocity_vectors(value)`는 `Document.si`의 `prescribed_velocity` 값 하나가 말하는 속도를 m/s로 모두 돌려줍니다. 일정한 벡터는 그 자신, 다 발달한 유동은 평균, 표는 그 값들이며, 시간표가 있으면 적힌 시각마다 하나씩입니다. Studio는 이것으로 Reynolds 수를 어림합니다.

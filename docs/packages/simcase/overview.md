@@ -583,9 +583,6 @@ tracked sweep searches `search_mode_count` candidates where `solve_point` asks f
 `mode_count`. `simcase.physics_em_modes2d.solve` and `simcase.mode_postprocessing` are
 kernel-frame internals (micrometres, exp(+iωt)), not public API.
 
-`prescribed_velocity_vectors(value)` lists the velocities, in m/s, that one `prescribed_velocity` of `Document.si` names: a constant vector
-itself, the mean of a developed flow, those of a table, each at the times it gives. Studio estimates the Reynolds number from them.
-
 `preview_mesh2d(doc)` returns `(mesh, {region: material})`, in metres: the mesh a 2D document is solved on, before the solve. It takes the
 flow, homogenization, topology, electrostatic actuation, electrostatics, magnetostatics and eddy-current types of a version 1 `2d` or
 `axisymmetric` component (`simcase.preview.TYPES`); any other type is refused by name (`E-CONTRACT`). A homogenization document gives the full
