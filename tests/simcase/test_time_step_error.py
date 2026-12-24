@@ -71,7 +71,7 @@ def test_bad_input_is_refused(bad):
 def test_the_advised_step_brings_the_error_under_the_limit():
     t, y, exact = decay(0.5, 8)
     note = time_step_note(t, y, span=1.0)
-    step = float(note.message.split("Steps of ")[1].split(" s")[0])
+    step = float(note.message.split("steps of ")[1].split(" s")[0])
     t, y, exact = decay(step, int(4/step))
     assert np.abs(y-exact).max() < 0.015 and time_step_note(t, y, span=1.0) is None
 
@@ -122,14 +122,14 @@ def test_a_held_side_that_jumps_is_not_counted_itself():
     assert not [d for d in result.summary()["diagnostics"] if d["code"] == CODE]
 
 
-def test_a_drive_that_changes_is_told_as_a_most():
+def test_a_drive_that_changes_is_told():
     data = document(2, 50.0, 4)
     del data["physics"]["heat"]["convection"]
     def told(values):
         data["physics"]["heat"]["prescribed_temperature"] = {"left": {"unit": "K", "values": values}}
         return next(d["message"] for d in run(Document.from_dict(data), verbose=False).summary()["diagnostics"] if d["code"] == CODE)
-    assert "off by an estimated" in told([300.0, 400.0, 400.0, 400.0, 400.0])
-    assert "off by at most about" in told([300.0, 400.0, 300.0, 400.0, 300.0])
+    assert "usually too large" not in told([300.0, 400.0, 400.0, 400.0, 400.0])
+    assert "usually too large where what drives the run changes" in told([300.0, 400.0, 300.0, 400.0, 300.0])
 
 
 def switched(on, off, h=0.1, steps=30):
@@ -150,11 +150,11 @@ def test_the_sums_start_again_at_a_switch():
     assert np.array_equal(time_error(t, y), time_error(t, y, switches=[0.0, t[-1], 99.0]))
 
 
-def test_a_window_of_one_step_is_told_as_a_most():
+def test_a_window_of_one_step_is_told():
     t, y, _exact = switched(15, 16)
-    assert "off by at most about" in time_step_note(t, y, span=float(y.max()), switches=[t[15], t[16]]).message
+    assert "usually too large for a single step" in time_step_note(t, y, span=float(y.max()), switches=[t[15], t[16]]).message
     t, y, _exact = switched(5, 25, h=0.5)
-    assert "off by an estimated" in time_step_note(t, y, span=float(y.max()), switches=[t[5], t[25]]).message
+    assert "usually too large" not in time_step_note(t, y, span=float(y.max()), switches=[t[5], t[25]]).message
 
 
 def test_a_switch_between_steps_and_one_under_bdf2_are_refused():
