@@ -16,10 +16,16 @@ labels its line "smoke", which the verdicts ignore):
     verdicts            the registered verdicts and reports from the lines of --out
     e2 RESULTS          the E2 gate: an independent tool's JSON against the e1 lines of --out
 
-The E2 JSON (keys are tool-agnostic; f_m and the hot-wall heat integral in the units of Case #3, H = 1):
+The E2 JSON (keys are tool-agnostic; f_m and the total heat taken up through the hot wall, int Nu dtau, in the
+units of Case #3, H = 1). The registered pairs are named (amendment 3): the engine's 1/32g and 1/64g, the other
+tool's 128 and 256; any other resolution (192) is ignored:
 
     {"tool": "...", "resolutions": [{"cells": 128, "f_m_t4": ..., "nu_integral_t4": ..., "x_f_half_t4": ...},
                                     {"cells": 256, ...}]}
+
+Rules of amendment 3, section 8: a case whose key is already in --out (with the same label) is refused; when reading,
+the first line of a key is used and the others are listed; a judged run that is missing or stopped gives
+"registered, not met: the run did not finish".
 
 The judged runs are long (projections from T0 in docs/packages/galerkin/melting_convection.md#cost-t0); nothing
 here runs in CI. Record: docs/packages/galerkin/melting_convection.md#validation.
@@ -159,8 +165,25 @@ def _solve(mesh, kwargs, inject=()):
     return result, failure, time.perf_counter() - start
 
 
+def case_key(args):
+    """The key of a run: the case and every parameter that makes it a different run (amendment 3, section 8)."""
+    v, base = args.values, [DTAU, True, 1e8, 1e-6, 0.01, []]
+    if args.case == "e1":
+        return ["e1", v[0], *base]
+    if args.case == "e1b":
+        return ["e1b", v[0], DTAU, False, 1e8, 1e-6, 0.01, []]
+    if args.case == "dtau":
+        return ["e1", "64g", float(v[0]), True, 1e8, 1e-6, 0.01, []]
+    if args.case == "d":
+        return ["d", "32g", DTAU, True, float(v[0]), float(v[1]), args.delta, []]
+    if args.case == "inject":
+        return ["inject", "32g", DTAU, True, 1e8, 1e-6, 0.01, [v[0]]]
+    return [args.case]
+
+
 def _record(name, args, mesh, extra, result, failure, wall, **scales):
-    record = dict(case=name, label="smoke" if args.smoke else "registered", nodes=int(mesh.num_nodes),
+    record = dict(case=name, key=case_key(args), label="smoke" if args.smoke else "registered",
+                  nodes=int(mesh.num_nodes),
                   triangles=int(len(mesh.triangles)), wall_s=wall,
                   peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
                   threads=os.environ.get("OPENBLAS_NUM_THREADS"), **extra)
@@ -195,10 +218,12 @@ def run_e1(args, label, *, dtau=DTAU, gravity=True, last_output=4, cstar=1e8, of
 
 def run_e3(args):
     """Octadecane after Okada (registration E3): Ra 3.27e5, Pr 56.2, Ste 0.045, T_h = 1, T_m = 0, T_c = T_0 = -0.01, on
-    the uniform 1/64, dt = 0.1 H^2/nu to t = 78.7 H^2/nu; the fronts at t = 39.9 and 78.7. Not fixed by the
-    registration and taken from E1: delta = 0.01, C* = 1e8, b = 1e-6, SUPG, T_ref = T_m."""
+    the uniform 1/64, dt = 0.1 H^2/nu to t = 78.7 H^2/nu; the fronts at t = 39.9 and 78.7. Ra and Ste are both formed
+    with dT = T_h - T_m = 1 (amendment 3, section 5), so gravity is Ra Pr / beta; the cold wall and the start stay at
+    -0.01 (with T_h - T_c = 1.01 in Ra gravity would differ by 1 %; not used). Taken from E1 (amendment 3):
+    delta = 0.01, C* = 1e8, b = 1e-6, SUPG, T_ref = T_m."""
     ra, pr, ste, t_c = 3.27e5, 56.2, 0.045, -0.01
-    dT = 1.0 - t_c
+    dT = 1.0                                                 # T_h - T_m, the scale of Ra, Ste and Nu
     mesh = _square("64", args.smoke)
     steps = SMOKE_STEPS if args.smoke else 787
     dt = 0.1 / pr                                            # H^2 / nu with alpha = 1, nu = Pr
@@ -209,7 +234,7 @@ def run_e3(args):
     kwargs = dict(thermal_conductivity=1.0, volumetric_heat_capacity=1.0, volumetric_latent_heat=1.0 / ste,
                   solidus_temperature=0.0, liquidus_temperature=0.01, mass_density=1.0, dynamic_viscosity=pr,
                   isobaric_expansion_coefficient=cases.BETA, reference_temperature=0.0,
-                  gravitational_acceleration=(0.0, -ra * pr / (cases.BETA * dT)), porosity_constant=1e8 * pr,
+                  gravitational_acceleration=(0.0, -ra * pr / cases.BETA), porosity_constant=1e8 * pr,
                   porosity_offset=1e-6, time=np.arange(steps + 1) * dt, initial_temperature=T0,
                   prescribed_temperature={**{i: 1.0 for i in hot}, **{i: t_c for i in cold}})
     result, failure, wall = _solve(mesh, kwargs)
@@ -252,16 +277,49 @@ def run_e4(args):
 
 # -- verdicts ------------------------------------------------------------------------------------------------------
 
+NOT_FINISHED = "registered, not met: the run did not finish"
+#: amendment 3, section 1: the mesh flag at one third of the amended widths (3.33 % and 0.333 % of the references)
+E1A_FLAG, E1B_FLAG = E1A_WIDTH / 3, E1B_WIDTH / 3
+E1A_NOTE = ("When the +-10 % gate was fixed, the reviewer's solver was known to give about 0.205 (+3.8 %); it is "
+            "judged with the finite-volume tool's 0.2086 at 192^2 (+5.7 %) also known (amendment 3, section 8)")
+
+
+def _lines(path):
+    path = Path(path)
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+
+
 def _load(path):
-    rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()] if Path(path).exists() \
-        else []
-    return [r for r in rows if r.get("label") == "registered" and "failed" not in r], \
-        [r for r in rows if r.get("label") == "registered" and "failed" in r]
+    """{key: the first registered line of that key} and the later lines of a key already seen (amendment 3,
+    section 8: the first is used, the others are listed). Smoke lines are ignored."""
+    first, repeated = {}, []
+    for r in _lines(path):
+        if r.get("label") != "registered":
+            continue
+        key = json.dumps(r.get("key"))
+        if key in first:
+            repeated.append(dict(key=r.get("key"), wall_s=r.get("wall_s"), failed=r.get("failed")))
+        else:
+            first[key] = r
+    return first, repeated
 
 
-def _find(rows, **match):
-    hits = [r for r in rows if all(r.get(k) == v for k, v in match.items())]
-    return hits[-1] if hits else None
+def _key(*parts):
+    return json.dumps(list(parts))
+
+
+def _e1_key(mesh, dtau=DTAU):
+    return _key("e1", mesh, dtau, True, 1e8, 1e-6, 0.01, [])
+
+
+def _get(runs, key):
+    """(the run of the key if it finished, else None; and its failure or "missing")."""
+    r = runs.get(key)
+    if r is None:
+        return None, "missing"
+    if "failed" in r:
+        return None, r["failed"]
+    return r, None
 
 
 def _gate(value, ok, threshold, note=None):
@@ -271,28 +329,31 @@ def _gate(value, ok, threshold, note=None):
     return out
 
 
-def _e1(rows, mesh, **extra):
-    return _find(rows, case="e1", mesh=mesh, dtau=DTAU, gravity=True, cstar=1e8, offset=1e-6, delta=0.01, inject=[],
-                 **extra)
-
-
 def _tilt(r):
     a, b = r["front"].get("0.9"), r["front"].get("0.1")
     return None if a is None or b is None else a - b
 
 
 def verdicts(path):
-    rows, failed = _load(path)
-    out = {"failed_runs": [dict(case=r["case"], mesh=r.get("mesh"), failed=r["failed"]) for r in failed]}
-    judged, coarse, uniform = _e1(rows, "64g"), _e1(rows, "32g"), _e1(rows, "128")
-    if judged:
+    runs, repeated = _load(path)
+    out = {"failed_runs": [dict(key=r["key"], failed=r["failed"]) for r in runs.values() if "failed" in r],
+           "repeated_lines_not_used": repeated}
+    judged, why = _get(runs, _e1_key("64g"))
+    coarse, why_coarse = _get(runs, _e1_key("32g"))
+    uniform, _ = _get(runs, _e1_key("128"))
+    if judged is None:
+        for gate in ("E1a", "E1d"):
+            out[gate] = dict(verdict=NOT_FINISHED, run="1/64g", reason=why, **({"note": E1A_NOTE} if gate == "E1a"
+                                                                                else {}))
+    else:
         value = judged["nu_integral"][3]
         relative = value / E1A_REFERENCE - 1
         gate = _gate(relative, abs(relative) <= E1A_WIDTH, E1A_WIDTH,
-                     note=f"int Nu dtau {value:.6g} with the wall strip ({judged['wall_strip']:.4g}); reaction only "
-                          f"{judged['nu_integral_reaction'][3]:.6g}. Known before the runs: the independent finite-"
-                          "volume solver gives about 0.205 (+3.8 %), so the gate is not blind")
-        if coarse and abs(value - coarse["nu_integral"][3]) > E1A_WIDTH / 3 * E1A_REFERENCE:
+                     note=f"{E1A_NOTE}. int Nu dtau {value:.6g} with the wall strip ({judged['wall_strip']:.4g}); "
+                          f"reaction only {judged['nu_integral_reaction'][3]:.6g}")
+        if coarse is None:
+            gate["mesh_flag"] = f"{NOT_FINISHED} (1/32g: {why_coarse})"
+        elif abs(value - coarse["nu_integral"][3]) > E1A_FLAG * E1A_REFERENCE:
             gate["mesh_flag"] = (f"not mesh-converged at the judged mesh: 1/32g {coarse['nu_integral'][3]:.6g}, "
                                  f"1/64g {value:.6g}")
         if uniform:
@@ -315,42 +376,56 @@ def verdicts(path):
             nu_against_correlation=[[t, n, correlation_nu(t)] for t, n in
                                     list(zip(judged["nu_tau"], judged["nu"]))[::20]])
         out["E1e (reported)"] = _gate(judged["max_solid_speed"], judged["max_solid_speed"] <= SOLID_SPEED, SOLID_SPEED)
-    e1b, e1b_coarse = _find(rows, case="e1b", mesh="64g"), _find(rows, case="e1b", mesh="32g")
-    if e1b:
+    e1b, why_b = _get(runs, _key("e1b", "64g", DTAU, False, 1e8, 1e-6, 0.01, []))
+    e1b_coarse, why_b_coarse = _get(runs, _key("e1b", "32g", DTAU, False, 1e8, 1e-6, 0.01, []))
+    if e1b is None:
+        out["E1b"] = dict(verdict=NOT_FINISHED, run="1/64g, g = 0", reason=why_b)
+    else:
         value = e1b["melted_fraction"][1]
         relative = value / E1B_REFERENCE - 1
         gate = _gate(relative, abs(relative) <= E1B_WIDTH, E1B_WIDTH, note=f"f_m(t2) = {value:.6g}")
-        if e1b_coarse and abs(value - e1b_coarse["melted_fraction"][1]) > E1B_WIDTH / 3 * E1B_REFERENCE:
+        if e1b_coarse is None:
+            gate["mesh_flag"] = f"{NOT_FINISHED} (1/32g, g = 0: {why_b_coarse})"
+        elif abs(value - e1b_coarse["melted_fraction"][1]) > E1B_FLAG * E1B_REFERENCE:
             gate["mesh_flag"] = (f"not mesh-converged at the judged mesh: 1/32g {e1b_coarse['melted_fraction'][1]:.6g}, "
                                  f"1/64g {value:.6g}")
         out["E1b"] = gate
-    # injections, on 1/32g against the uninjected 1/32g run
-    b, c = _find(rows, case="inject", inject=["b"]), _find(rows, case="inject", inject=["c"])
+    # injections on 1/32g, against the uninjected 1/32g run (amendment 3, sections 2 and 3)
     for letter in ("b", "c"):
-        broken = _find(failed, case="inject", inject=[letter])
-        if broken and _find(rows, case="inject", inject=[letter]) is None:
-            out[f"injection ({letter})"] = dict(failed=broken["failed"], verdict="the injected run did not finish: "
-                                                "no registered measure was evaluated")
-    if b:
-        caught = {}
-        if judged:
-            healthy = judged["max_solid_speed"]
-            caught["max_solid_speed"] = ("not decidable: the uninjected E1 exceeds 1e-2 (E1e)" if healthy > SOLID_SPEED
-                                         else ("caught" if b["max_solid_speed"] > SOLID_SPEED else "missed"))
-        relative = b["nu_integral"][3] / E1A_REFERENCE - 1
-        healthy_ok = coarse is not None and abs(coarse["nu_integral"][3] / E1A_REFERENCE - 1) <= E1A_WIDTH
-        caught["E1a"] = (("caught" if abs(relative) > E1A_WIDTH else "missed") if healthy_ok
-                         else "not decidable: the uninjected 1/32g run fails E1a (or is missing)")
-        out["injection (b)"] = dict(max_solid_speed=b["max_solid_speed"], nu_integral_relative=relative, **caught)
-    if c:
-        tilt, healthy = _tilt(c), (_tilt(coarse) if coarse else None)
-        if healthy is None or healthy <= 1 / 16:
-            verdict = "not decidable: the uninjected 1/32g run does not pass E1d there (> 1/16)"
+        injected, why_i = _get(runs, _key("inject", "32g", DTAU, True, 1e8, 1e-6, 0.01, [letter]))
+        if injected is None:
+            out[f"injection ({letter})"] = dict(
+                reason=why_i, verdict="missing" if why_i == "missing" else
+                "the injected run did not finish: no registered measure evaluated; not caught, registered, not met")
+            continue
+        if letter == "b":
+            checks = dict(max_solid_speed=injected["max_solid_speed"],
+                          nu_integral_relative=injected["nu_integral"][3] / E1A_REFERENCE - 1)
+            if coarse is None:
+                checks["solid_speed"] = checks["E1a"] = f"not decidable: the uninjected 1/32g run ({why_coarse})"
+            else:
+                checks["uninjected_max_solid_speed"] = coarse["max_solid_speed"]
+                checks["solid_speed"] = ("not decidable: the uninjected 1/32g run exceeds 1e-2"
+                                         if coarse["max_solid_speed"] > SOLID_SPEED else
+                                         "caught" if injected["max_solid_speed"] > SOLID_SPEED else "missed")
+                healthy_ok = abs(coarse["nu_integral"][3] / E1A_REFERENCE - 1) <= E1A_WIDTH
+                checks["E1a"] = (("caught" if abs(checks["nu_integral_relative"]) > E1A_WIDTH else "missed")
+                                 if healthy_ok else "not decidable: the uninjected 1/32g run fails E1a")
+            out["injection (b)"] = checks
         else:
-            verdict = "caught" if tilt is None or tilt <= 1 / 16 else "missed"
-        out["injection (c)"] = dict(tilt=tilt, uninjected_tilt=healthy, threshold=1 / 16, verdict=verdict)
-    # D, F (reported)
-    d_rows = [r for r in rows if r["case"] == "d"]
+            tilt, healthy = _tilt(injected), (_tilt(coarse) if coarse else None)
+            if coarse is None:
+                verdict = f"not decidable: the uninjected 1/32g run ({why_coarse})"
+            elif tilt is None or healthy is None:
+                verdict = "not decidable: a run has no front at 0.1 H or 0.9 H"
+            elif healthy <= 1 / 16:
+                verdict = "not decidable: the uninjected 1/32g run does not pass E1d there (> 1/16)"
+            else:
+                verdict = "caught" if tilt <= 1 / 16 else "missed"
+            out["injection (c)"] = dict(tilt=tilt, uninjected_tilt=healthy, threshold=1 / 16, verdict=verdict)
+    # D, F, E3, E4 (reported)
+    done = [r for r in runs.values() if "failed" not in r]
+    d_rows = [r for r in done if r["case"] == "d"]
     if d_rows:
         out["D (reported)"] = [dict(cstar=r["cstar"], offset=r["offset"], delta=r["delta"], f_m=r["melted_fraction"],
                                     nu_integral_t4=r["nu_integral"][3], front_t4=r["front"],
@@ -361,12 +436,12 @@ def verdicts(path):
             pts = sorted((r["cstar"], r["max_solid_speed"]) for r in d_rows if r["offset"] == offset and
                          r["delta"] == 0.01 and r["max_solid_speed"] > 0)
             if len(pts) >= 2:
-                x, y = np.log10([p[0] for p in pts]), np.log10([p[1] for p in pts])
+                x, y = np.log10([q[0] for q in pts]), np.log10([q[1] for q in pts])
                 slopes[f"b={offset:g}"] = float(np.polyfit(x, y, 1)[0])
         out["D (reported)"].append({"max_solid_speed_slope_against_cstar": slopes})
-    out["F (reported)"] = _ladders(rows)
+    out["F (reported)"] = _ladders(runs)
     for name in ("e3", "e4"):
-        r = _find(rows, case=name)
+        r, _why = _get(runs, _key(name))
         if r:
             out[f"{name.upper()} (reported)"] = dict(f_m=r["melted_fraction"], nu_integral=r["nu_integral"],
                                                      front=r["front"], **({"reported": r["reported"]}
@@ -394,54 +469,92 @@ def _quantities(r):
                 x_f_half=r["front"].get("0.5"), x_f_top=r["front"].get("1"))
 
 
-def _ladders(rows):
+def _ladders(runs):
     out = {}
-    meshes = [_e1(rows, m) for m in ("16g", "32g", "64g")]
+    meshes = [_get(runs, _e1_key(m))[0] for m in ("16g", "32g", "64g")]
     if all(meshes):
         q = [_quantities(r) for r in meshes]
         out["mesh 1/16g, 1/32g, 1/64g"] = {k: _orders([x[k] for x in q]) for k in q[0]}
-    steps = [_find(rows, case="e1", mesh="64g", dtau=d, gravity=True, cstar=1e8, offset=1e-6, delta=0.01, inject=[])
-             for d in (5e-5, DTAU, 1.25e-5)]
+    steps = [_get(runs, _e1_key("64g", d))[0] for d in (5e-5, DTAU, 1.25e-5)]
     if all(steps):
         q = [_quantities(r) for r in steps]
         out["dtau 5e-5, 2.5e-5, 1.25e-5 on 1/64g"] = {k: _orders([x[k] for x in q]) for k in q[0]}
-    uniform = _e1(rows, "128")
+    uniform = _get(runs, _e1_key("128"))[0]
     if uniform:
         out["uniform 1/128 (appended, not in the orders)"] = _quantities(uniform)
     return out
 
 
+#: the registered pairs of E2, named (amendment 3, section 6): 192^2 is never part of a pair
+ENGINE_PAIR = ("32g", "64g")
+TOOL_PAIR = (128, 256)
+E2_KEYS = ("f_m_t4", "nu_integral_t4", "x_f_half_t4")
+
+
+def _settled(previous, fine, strict=False):
+    """Whether each quantity's finest-pair change is within its settling limit: 1 % of f_m and of int Nu, and
+    0.01 H for x_f(0.5) (or, ``strict``, 1 % of x_f itself)."""
+    out = {}
+    for k in E2_KEYS:
+        if k == "x_f_half_t4" and not strict:
+            change = abs(fine[k] - previous[k])
+        else:
+            change = abs(fine[k] / previous[k] - 1)
+        out[k] = dict(change=change, settled=change <= E2_SETTLED)
+    return out
+
+
 def e2(results_path, path):
-    """The E2 gate as registered: |delta| <= 3 % for f_m(t4) and int_0^t4 Nu, <= 0.03 H for x_f(0.5 H) at t4, judged
-    only if each tool's own finest-pair change is <= 1 %, else "not decidable at the registered resolution". The
-    engine's values are its judged 1/64g run (the hot-wall heat with the wall-strip correction); its finest pair is
-    1/32g and 1/64g. A tool's finest pair is its two finest resolutions; the change is relative for each quantity."""
+    """The E2 gate, one gate (amendment 3, section 6): judged only if all three quantities settle in both tools'
+    registered pairs (the engine's 1/32g and 1/64g, the other tool's 128 and 256), else "not decidable at the
+    registered resolution" with the three comparisons reported beside it; |delta| <= 3 % for f_m(t4) and
+    int_0^t4 Nu, <= 0.03 H for x_f(0.5 H) at t4. Without the other tool's 256: "registered resolution not run". The
+    engine's int Nu is the hot-wall reaction plus the wall strip, the total heat taken up."""
     other = json.loads(Path(results_path).read_text())
-    resolutions = sorted(other["resolutions"], key=lambda r: r["cells"])
-    rows, _failed = _load(path)
-    judged, coarse = _e1(rows, "64g"), _e1(rows, "32g")
-    if judged is None or coarse is None or len(resolutions) < 2:
-        print(json.dumps(dict(E2="needs the e1 runs on 1/32g and 1/64g and two resolutions of the other tool")))
-        return None
-    keys = ("f_m_t4", "nu_integral_t4", "x_f_half_t4")
+    by_cells = {int(r["cells"]): r for r in other["resolutions"]}
+    runs, repeated = _load(path)
+    engine_runs = {m: _get(runs, _e1_key(m)) for m in ENGINE_PAIR}
+    out = dict(repeated_lines_not_used=repeated)
+    if TOOL_PAIR[1] not in by_cells:
+        out["E2"] = dict(verdict="registered resolution not run", missing=f"the other tool's {TOOL_PAIR[1]}^2")
+        print(json.dumps(out, indent=1))
+        return out
+    unfinished = {m: why for m, (r, why) in engine_runs.items() if r is None}
+    if unfinished or TOOL_PAIR[0] not in by_cells:
+        out["E2"] = dict(verdict=NOT_FINISHED, engine=unfinished,
+                         **({"missing": f"the other tool's {TOOL_PAIR[0]}^2"} if TOOL_PAIR[0] not in by_cells else {}))
+        print(json.dumps(out, indent=1))
+        return out
 
     def engine(r):
         return dict(f_m_t4=r["melted_fraction"][3], nu_integral_t4=r["nu_integral"][3], x_f_half_t4=r["front"]["0.5"])
 
-    fine, previous = engine(judged), engine(coarse)
-    tool_fine, tool_previous = resolutions[-1], resolutions[-2]
-    change = {"engine": {k: abs(fine[k] / previous[k] - 1) for k in keys},
-              other.get("tool", "other"): {k: abs(tool_fine[k] / tool_previous[k] - 1) for k in keys}}
-    decidable = all(v <= E2_SETTLED for c in change.values() for v in c.values())
-    delta = dict(f_m_t4=abs(fine["f_m_t4"] / tool_fine["f_m_t4"] - 1),
-                 nu_integral_t4=abs(fine["nu_integral_t4"] / tool_fine["nu_integral_t4"] - 1),
-                 x_f_half_t4=abs(fine["x_f_half_t4"] - tool_fine["x_f_half_t4"]))
-    met = delta["f_m_t4"] <= E2_RELATIVE and delta["nu_integral_t4"] <= E2_RELATIVE and \
-        delta["x_f_half_t4"] <= E2_FRONT
-    verdict = ("met" if met else "registered, not met") if decidable else "not decidable at the registered resolution"
-    out = dict(E2=dict(engine=fine, other=tool_fine, delta=delta, thresholds=dict(
-        f_m_t4=E2_RELATIVE, nu_integral_t4=E2_RELATIVE, x_f_half_t4=E2_FRONT), finest_pair_change=change,
-        settled_threshold=E2_SETTLED, verdict=verdict))
+    coarse, fine = (engine(engine_runs[m][0]) for m in ENGINE_PAIR)
+    tool_coarse, tool_fine = ({k: float(by_cells[c][k]) for k in E2_KEYS} for c in TOOL_PAIR)
+    tool = other.get("tool", "other")
+    settling = {"engine": _settled(coarse, fine), tool: _settled(tool_coarse, tool_fine)}
+    strict = {"engine": _settled(coarse, fine, True), tool: _settled(tool_coarse, tool_fine, True)}
+    comparisons = dict(f_m_t4=abs(fine["f_m_t4"] / tool_fine["f_m_t4"] - 1),
+                       nu_integral_t4=abs(fine["nu_integral_t4"] / tool_fine["nu_integral_t4"] - 1),
+                       x_f_half_t4=abs(fine["x_f_half_t4"] - tool_fine["x_f_half_t4"]))
+    thresholds = dict(f_m_t4=E2_RELATIVE, nu_integral_t4=E2_RELATIVE, x_f_half_t4=E2_FRONT)
+    met = all(comparisons[k] <= thresholds[k] for k in E2_KEYS)
+
+    def verdict(table):
+        if all(v["settled"] for t in table.values() for v in t.values()):
+            return "met" if met else "registered, not met"
+        return "not decidable at the registered resolution"
+
+    out["E2"] = dict(engine=fine, other=tool_fine, pairs=dict(engine=list(ENGINE_PAIR), other=list(TOOL_PAIR)),
+                     thresholds=thresholds, settling_limits=dict(f_m_t4="1 %", nu_integral_t4="1 %",
+                                                                 x_f_half_t4="0.01 H"),
+                     finest_pair_change=settling, verdict=verdict(settling))
+    if out["E2"]["verdict"].startswith("not decidable"):
+        out["E2"]["comparisons (reported, no verdict)"] = comparisons
+    else:
+        out["E2"]["comparisons"] = comparisons
+    out["E2 under the stricter reading (x_f settling at 1 % of x_f itself; reported)"] = dict(
+        finest_pair_change=strict, verdict=verdict(strict))
     print(json.dumps(out, indent=1))
     return out
 
@@ -460,6 +573,10 @@ def main(argv=None):
         return e2(args.values[0], args.out)
     if os.environ.get("OPENBLAS_NUM_THREADS") != "1":
         print("warning: set OPENBLAS_NUM_THREADS=1 (the registered runs use one thread)", flush=True)
+    label = "smoke" if args.smoke else "registered"
+    if any(r.get("key") == case_key(args) and r.get("label") == label for r in _lines(args.out)):
+        sys.exit(f"refused: {args.out} already holds a {label} line of {case_key(args)}; a repeated run of the same "
+                 "case is refused (amendment 3, section 8)")
     if args.case == "e1":
         record = run_e1(args, args.values[0])
     elif args.case == "e1b":

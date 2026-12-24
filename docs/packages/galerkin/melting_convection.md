@@ -171,7 +171,7 @@ gates below were measured on 2026-12-24 on Linux (Python 3.12, one thread). Test
 | C3 | injection (a): P2 interpolant of T(H) advected, E1 case, none (reported) | — | the per-step imbalance reaches 1.8e-6 of the step's rates | reported |
 | D | porosity constant, offset and mushy width on 1/32g (reported) | — | not run yet (heavy) | — |
 | E0 | scikit-fem cross-check (optional) | rel ≤ 1e-9 | not run: no script was written before the engine's results | — |
-| E1a | ∫₀^{t₄} Nu dτ with the wall-strip correction, 1/64g | within ±10 % of 0.19727 | not run yet (heavy) | — |
+| E1a | ∫₀^{t₄} Nu dτ with the wall-strip correction, 1/64g | within ±10 % of 0.19727 | not run yet (heavy). Known when the ±10 % gate was fixed: the reviewer's solver gives about 0.205 (+3.8 %); known before the run: the finite-volume tool gives 0.2086 at 192² (+5.7 %) | — |
 | E1b | f_m(t₂) with g = 0, 1/64g | within ±1 % of 0.062230 | not run yet (heavy) | — |
 | E1b-g, E1c, E1e | f_m(t₂) with gravity; f_m(t₁…t₄), Nu(τ), fronts; max_solid_speed of the healthy run (reported) | — | not run yet (heavy) | — |
 | E1d | x_f(0.9 H) − x_f(0.1 H) at t₄, 1/64g | > 1/32 | not run yet (heavy) | — |
