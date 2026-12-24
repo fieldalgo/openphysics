@@ -128,6 +128,12 @@ def test_an_electrode_beside_a_held_species_its_reaction_does_not_use_solves():
     assert "the concentration of 'M' is held there" in refusal(data)[1]
 
 
+def test_an_electrode_on_a_bulk_with_a_potential_is_refused_by_the_engine():
+    """There the whole reaction is dropped, not its species alone, and the engine's refusal says so."""
+    path, words = refusal(layer(electrodes={"top": REACTION}, bulk={"outer": BULK, "ends": BULK}))
+    assert path == "physics.p" and "electrodes tag 'top' and bulk with an electric_potential tag 'ends' share" in words
+
+
 def test_an_electrode_that_meets_a_held_concentration_in_a_corner_solves():
     solve(layer(electrodes={"right": REACTION}, prescribed_concentration={"top": m(50)}))
 

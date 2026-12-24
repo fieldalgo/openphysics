@@ -559,12 +559,15 @@ def _refuse_after_meshing(doc, mesh):
 def _refuse_electrodes_on_held_edges(mesh, p, path):
     """An electrode under one name on mesh edges where another name holds the concentration of a species its reaction makes or uses
     (``bulk`` holds every species, ``prescribed_concentration`` those it lists): that species would be dropped there. Under one name
-    ``_check_boundaries`` refuses the pair. The other pairs under two names all act, as a current and the flux of a species it uses do."""
+    ``_check_boundaries`` refuses the pair. The other pairs under two names all act, as a current and the flux of a species it uses do. A
+    ``bulk`` that holds the potential too drops the whole reaction, and is left to the engine, whose words say so."""
     from ._shared_boundaries import edge_keys
     electrodes = {tag: (edge_keys(mesh.boundary_edges[tag]), {nm for nm, nu in (rx.get("stoichiometry") or {}).items() if float(nu) != 0})
                   for tag, rx in (p.get("electrodes") or {}).items()}
     for key in ("bulk", "prescribed_concentration"):
         for tag, given in (p.get(key) or {}).items():
+            if key == "bulk" and given.get("electric_potential") is not None:
+                continue
             for electrode, (edges, reacting) in electrodes.items():
                 lost = "" if key == "bulk" else ", ".join(map(repr, sorted(reacting & set(given))))
                 shared = len(edges & edge_keys(mesh.boundary_edges[tag]))
