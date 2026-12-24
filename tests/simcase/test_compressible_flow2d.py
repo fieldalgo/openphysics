@@ -924,6 +924,10 @@ def test_the_change_of_a_force_that_cancels_counts_against_the_pressure_on_the_w
     assert "a range of up to 9.1 %" in still(force=[0.0, 0.0]) and "a range of up to 20 %" in still(force_range=[0.0, 4.4e4])
 
 
+def test_a_share_is_printed_in_whole_percent_from_100_on():
+    assert [kind.percent(x) for x in (0.0312, 0.091, 0.42, 0.996, 1.0, 1.234, 31.4)] == ["3.1", "9.1", "42", "100", "100", "123", "3140"]
+
+
 def test_a_wedge_too_steep_for_its_end_time_says_how_far_its_walls_still_move():
     """The shipped wedge turned to 35.5 degrees pushes its shock off the tip: at end_time the density residual is still 0.15 of
     the first, and the pressure on the floor has grown by half in the last transit. The numbers are those of the last state."""

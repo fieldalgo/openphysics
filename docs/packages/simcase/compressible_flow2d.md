@@ -152,11 +152,11 @@ registered case, a 70 % taper at Mach 1.6, stopped before its end with a zero de
 boundary and says what broke, when and where. The remedy is a longer channel behind the body, or an outflow pressure at which the gas leaves everywhere. The rule
 (entropy and total enthalpy against what the initial state and the inflows give, not the pressure) is on the [engine page](../galerkin/compressible_flow.md#formulation). Such runs used to return a result.
 
-In 800 random shock tubes, blasts, wedges, steps, corners and pistons the rule refused none. Of 120 subsonic channels with tall bumps near
-the outlet it refused 65 and 54 came back. None of those should have held a cell above twice the given total enthalpy, but three did
-(registered, not met), and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few
-hot cells were left, too little gas for the rule. All three carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use
-the result.
+Of 1,304 random right flows (shock tubes, blasts, wedges, steps, corners, pistons, streams into gas of another density) the rule refused
+none. Of 120 subsonic channels with tall bumps near the outlet it refused 66 and 52 came back. None of those should have held a cell above
+twice the given total enthalpy, but two did (registered, not met), in 0.1 and 0.3 % of the mass; in an earlier sample of 54 it was three,
+and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few hot cells were left,
+too little gas for the rule. All five carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use the result.
 
 **The back pressure of a supersonic exit.** A `subsonic_outflow` that supersonic gas leaves applies its pressure only
 above the normal-shock pressure of the state inside, `p (1 + 2 γ/(γ + 1) (M_n² − 1))`; at or below it the pressure is

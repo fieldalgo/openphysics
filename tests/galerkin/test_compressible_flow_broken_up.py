@@ -76,3 +76,16 @@ def test_a_strong_blast_against_walls_is_returned():
             mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0, initial_velocity=(0.0, 0.0),
             initial_pressure=np.where(np.hypot(x - 0.4, y - 0.4) < 0.15, 200.0, 1.0), boundary_conditions=walls, end_time=0.1)
     assert result.pressure[-1].max() > 5.0
+
+
+@pytest.mark.parametrize("density, mach", [(0.1, 5.0), (0.2, 5.0), (0.05, 3.0)])
+def test_a_stream_that_pushes_a_lighter_gas_ahead_is_returned(density, mach):
+    """Equal pressures, but the stream's rho u^2 is 13 to 35 times larger: it works on the light gas like a piston and raises its
+    total enthalpy rightly (found in review, against a 1D solve)."""
+    mesh = rectangle_mesh(1.0, 0.05, 60, 3)
+    stream = cf.SupersonicInflow(mass_density=1.0, prescribed_velocity=(mach * 1.4 ** 0.5, 0.0), pressure=1.0)
+    walls = {side: cf.SlipWall() for side in ("right", "bottom", "top")}
+    result = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=density, initial_velocity=(0.0, 0.0),
+                                           initial_pressure=1.0, boundary_conditions={"left": stream, **walls},
+                                           end_time=0.4 / mach)
+    assert result.density[-1].max() > 1.0
