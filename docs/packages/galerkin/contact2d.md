@@ -1040,18 +1040,28 @@ result.doubtful_steps        # large steps whose two-sub-step answer differs
   corner); this is open. Make the body with the corners the slave: with a wide lower
   block as the slave under sharp corners the solve stopped with an error in all 8 runs
   of one comparison, and with the other choice all 8 passed.
-- **Rolling between two deformable bodies: the tangential force is not validated; one
-  independent comparison was off.** An elastic wheel sector (R 1 m, half angle
-  0.6 rad, height 0.35 m, E 1 MPa, ν 0.3, μ 0.5) rolled by 0.3 rad gave T/N at the
-  end (half way) of −0.179 (−0.197) on 60 × 8 cells, −0.164 at 120 and −0.154 at 240
-  cells against an independent −0.125 (−0.098); on an elastic block three times
-  stiffer −0.148 (−0.180) with the wheel as the slave and −0.014 (+0.068) with the
-  block as the slave. More steps did not help, and the normal force was right. With
-  the rolling prescribed by displacement on a rigid plane (pressed 10 mm, then the top
-  turned and moved rigidly) the solver agrees with an independent node-to-plane
-  solution: −0.0571 (−0.0991) against −0.0574 (−0.1001) at 120 × 16 cells. Compare
-  both choices of the slave. On that wheel the first press step did not converge at
-  240 × 32 cells on the rigid plane, nor at 120 × 16 on the elastic block.
+- **A large rotation inside one contact step.** The tangential force depends on how a
+  step that turns a contact surface far is split, not on rolling or on the choice of
+  the slave. In one review case the first step turned an elastic wheel sector (R 1 m,
+  half angle 0.6 rad, height 0.35 m, E 1 MPa, ν 0.3, μ 0.5) by 0.3 rad, moved it
+  0.3 m and pressed it 5 mm at once. After it rolled back by 0.3 rad on a rigid plane,
+  T/N at the end (half way) was −0.179 (−0.197) on 60 × 8 cells, −0.164 at 120 and
+  −0.154 at 240; on an elastic block three times stiffer it was −0.148 (−0.180) with
+  the wheel as the slave and −0.014 (+0.068) with the block as the slave. Two
+  independent node-to-plane references of that case disagree with each other:
+  −0.125 (−0.098) and −0.047 (+0.049). Coulomb friction depends on the path, and a
+  one-step history of that size is measured differently in a fixed frame and in the
+  frame that turns with each slave edge. With the wheel turned and moved before it
+  touches, the solver agrees with an independent node-to-plane solution within 4 %
+  (9 % half way) at 120 × 16 cells, −0.1056 (−0.0642) against −0.1096 (−0.0704); on
+  the elastic block the two choices of the slave are 15 % apart, −0.066 (−0.030) and
+  −0.076 (−0.044). The tangential force of rolling between two deformable bodies is
+  therefore known only to about 15 %. Turn bodies before they touch, keep the
+  rotation of a contact step small, and compare both choices of the slave. A wheel
+  pressed before it turns agrees with the node-to-plane solution within 1 % at
+  120 × 16 cells. The first press step of that wheel did not converge at 240 × 32
+  cells on a rigid plane, nor at 120 × 16 on an elastic block, and a step without
+  contact whose held faces only move rigidly does not converge either.
 - **Small contact forces** were checked down to 10⁻⁶ of the bulk stress elsewhere.
 - **Mesh distortion.** Under the 0.3 R cylinder of H1 the smallest current angle falls
   with h (11.5° to 1.8° at k = 0 to 3), about 3.3 contact half-widths from the
@@ -1094,7 +1104,7 @@ outputs outside the repository). "Post hoc" marks a check added after the result
 | E1–E7, injected errors | each fails ≥ 1 test of the new file | met: E1 17, E2 26, E3 11, E4 3, E5 8, E6 11, E7 33 failing tests; each fails its target (E1 Q1 and Q2, E2 Q1 and B1, E3 R1, E4 R2, E5 P_s, E6 Q0, E7 B1) |
 | K, kernels | the new tests and B0 under Haswell and SkylakeX: same verdicts; H1 at k = 0, 1 within 1e-9 and the same sets | met: the new tests pass under the default, Haswell and SkylakeX kernels; B0 identical under each; H1 at k = 0, 1 (both modes): forces within 2.5e-16 and the same sets in every step |
 | I1, ironing | — | removed by amendment 1 (no legal copy of the article) |
-| K1, rolling (registered after the result) | T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other | **registered, not met**: −0.179 (−0.197) at 60 × 8 cells against −0.125 (−0.098) on a rigid plane; on an elastic block −0.148 (−0.180) with the wheel and −0.014 (+0.068) with the block as the slave. On a rigid plane with the rolling prescribed by displacement: within 1 % at 120 × 16 (−0.0571 against −0.0574 half way, −0.0991 against −0.1001 at the end) |
+| K1, rolling (registered after the result) | T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other | **registered, not met**: with a first step that turns the wheel by 0.3 rad and slides it 0.3 m in contact, −0.179 (−0.197) at 60 × 8 cells, while the two independent references of that case differ, −0.125 (−0.098) and −0.047 (+0.049), and the slave choices give −0.148 (−0.180) and −0.014 (+0.068). Cause: the slip of a step with a large rotation depends on its frame. With the wheel turned before it touches: within 4 % (9 % half way) of the node-to-plane reference at 120 × 16, met; the two choices of the slave 15 % apart, not met |
 
 Review checks, added after an independent review of the first stage (post hoc):
 
