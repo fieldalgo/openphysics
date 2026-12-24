@@ -210,17 +210,16 @@ def test_a_condition_across_listed_and_left_out_bodies_is_refused_before_meshing
         reason="condition", condition="bc1", face="body7/extrude6/sketch5/side/r-left", body="body7")
 
 
-def test_a_heat_coupled_back_to_the_structure_is_refused_with_the_key_only():
-    listed = dict(id="study99", kind="thermo_structural", bodies=["body3"], coupling=dict(thermoelastic=True))
-    transient = dict(id="study5", kind="transient_heat", end_time_s=1.0, steps=2)
-    steady_joule = dict(id="study6", kind="joule")
-    table = dict(kelvin=[300.0, 400.0], values=[1e6, 2e6])
-    doc = dict(materials=[dict(id="m", electrical_conductivity=table)])
-    assert cad_structure.coupled_refusal(doc, listed, transient)["params"] == dict(reason="coupled")
-    assert cad_structure.coupled_refusal(doc, dict(listed, coupling={}), steady_joule)["params"] == dict(reason="coupled")
-    assert cad_structure.coupled_refusal(dict(materials=[dict(id="m", electrical_conductivity=1e6)]),
-                                         dict(listed, coupling={}), steady_joule) is None
-    assert cad_structure.coupled_refusal(doc, dict(listed, coupling={}), transient) is None
+def test_a_heat_coupled_back_to_the_structure_is_checked_with_the_key(native, built):
+    """Section 18.4 as this batch writes it: coupled thermo-elasticity on listed bodies is solved on one mesh (the
+    term on the listed bodies only), so the key on a coupled study is checked, not refused."""
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    heat = dict(id="study98", name="Heat", kind="transient_heat", initial_kelvin=300.0,
+                time=dict(end_s=1.0, steps=1, save_every=1))
+    study = dict(id="study99", name="S", kind="thermo_structural", reference_kelvin=300.0, heat="study98",
+                 bodies=["body3"], coupling=dict(thermoelastic=True))
+    checked = cad_study.check(dict(doc, conditions=ROLLERS, studies=[heat, study]), "study99", 2.0, None)
+    assert "refusal" not in checked, checked
 
 
 def test_a_condition_wholly_on_left_out_bodies_takes_no_part_and_is_listed(native, built):
@@ -748,11 +747,6 @@ BETA = E * ALPHA / (1.0 - 2.0 * NU)
 STRAIN_CAPACITY = RHO_C - 3.0 * 300.0 * ALPHA * BETA
 
 
-@pytest.fixture
-def coupled(monkeypatch):
-    monkeypatch.setattr(cad_structure, "COUPLED_LISTED", True)
-
-
 def _coupled_study(**extra):
     return dict(id="study99", name="S", kind="thermo_structural", reference_kelvin=300.0, heat="study98",
                 bodies=["body3"], coupling=dict(thermoelastic=True, tolerance_k=1e-10), **extra)
@@ -766,7 +760,7 @@ def _heat_bodies(record):
     return record["values"]["heat"]["bodies"]
 
 
-def test_a_free_listed_body_heated_with_a_left_out_one_rises_at_q_over_rho_c_without_stress(native, built, coupled):
+def test_a_free_listed_body_heated_with_a_left_out_one_rises_at_q_over_rho_c_without_stress(native, built):
     """The bimetal's two steel bars bonded, the listed one on rollers, both heated at q = rho c, insulated: in the
     listed bar free expansion gives the thermoelastic heat back to the capacity at constant strain, rho c dT/dt = q;
     the left-out bar takes rho c dT/dt = q by section 18.4. Both rise 1 K/s, exactly with backward Euler, and the
@@ -795,7 +789,7 @@ def test_a_free_listed_body_heated_with_a_left_out_one_rises_at_q_over_rho_c_wit
             assert misfit <= 1e-12 and np.abs(np.diag(coef[:3]) - ALPHA * t).max() <= 1e-9 * ALPHA * t
 
 
-def test_a_held_listed_body_takes_the_capacity_at_constant_strain_and_a_left_out_one_rho_c(native, built, coupled):
+def test_a_held_listed_body_takes_the_capacity_at_constant_strain_and_a_left_out_one_rho_c(native, built):
     """Two separate steel blocks heated at q = rho c, insulated; the listed one held on all six faces. Without strain
     the listed block takes no thermoelastic heat and rises at q / (rho c - 3 T0 alpha beta), the left-out one at
     q / rho c; the held block's stress is -beta (T - T0) in every direction."""
@@ -824,7 +818,7 @@ def test_a_held_listed_body_takes_the_capacity_at_constant_strain_and_a_left_out
     assert body["max_principal_pa"] == pytest.approx(stress, rel=1e-9)
 
 
-def test_coupled_listed_bars_reach_the_steady_state_of_the_one_way_study(native, built, coupled):
+def test_coupled_listed_bars_reach_the_steady_state_of_the_one_way_study(native, built):
     """The two bonded bars held at 350 K under the listed bar and 300 K over the left-out one, from 300 K: after
     100 s (about 14 times L^2 / kappa, backward Euler in 5 s steps) the coupled run is at its steady state, where the
     strain no longer changes and the thermoelastic heat vanishes: its temperature and displacement equal the one-way
@@ -847,7 +841,7 @@ def test_coupled_listed_bars_reach_the_steady_state_of_the_one_way_study(native,
     _, misfit = _affine(_unpack(o["nodes_m"], "<f8").reshape(-1, 3), t_o[:, None])
     assert misfit <= 1e-12 and (t_o.min(), t_o.max()) == (pytest.approx(325.0, rel=1e-12), pytest.approx(350.0, rel=1e-12))
 
-def test_a_coupled_joule_loop_feeds_the_listed_bodies_the_whole_models_temperature(native, built, coupled):
+def test_a_coupled_joule_loop_feeds_the_listed_bodies_the_whole_models_temperature(native, built):
     """A steady Joule study with sigma a table under the heat-structure study: the loop (electric and heat, the whole
     model) does not read the structure, so listing the bodies leaves it as it is, bit for bit, and the listed bar
     reads its temperature at its own nodes."""
@@ -880,7 +874,7 @@ def test_a_coupled_joule_loop_feeds_the_listed_bodies_the_whole_models_temperatu
     assert np.array_equal(t_part, t_whole[[index[tuple(p)] for p in nodes_part]])
 
 
-def test_a_coupled_record_on_the_second_body_names_it_alone_and_studio_reads_it(native, built, coupled, tmp_path):
+def test_a_coupled_record_on_the_second_body_names_it_alone_and_studio_reads_it(native, built, tmp_path):
     """The stacked blocks, the coupled study listing body6 (the second body) on rollers of its own, body3's rollers
     left unused, both heated at q = rho c: the record's field and surface name body6 alone, the unused conditions
     are with the structure's values, Studio reads the record, and both blocks rise 1 K/s."""
@@ -906,7 +900,7 @@ def test_a_coupled_record_on_the_second_body_names_it_alone_and_studio_reads_it(
     assert _studio_reads(record, tmp_path)["read"] is True
 
 
-def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(native, built, coupled):
+def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(native, built):
     """As without the list, a coupled study's estimate gives the loop's iterations and repeats the solve terms; the
     structure's terms on the listed bodies' share, so it is not above the same study without the list, and above the
     study without the coupling."""
@@ -923,7 +917,7 @@ def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(nat
     assert listed["solved_tetrahedra"] < listed["tetrahedra"] == plain["tetrahedra"]
 
 
-def test_a_coupled_study_with_air_left_out_checks_the_capacity_on_the_listed_bodies_only(native, built, coupled):
+def test_a_coupled_study_with_air_left_out_checks_the_capacity_on_the_listed_bodies_only(native, built):
     """The plate and the cube in a box of air, the coupled study listing the plate: the air has no thermal expansion
     or Young's modulus, and the capacity at constant strain is checked on the listed bodies alone (section 18.4), so
     the study runs; the plate on its rollers, all three bodies heated at their own rho c, rises with the air."""
