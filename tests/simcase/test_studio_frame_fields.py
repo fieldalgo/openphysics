@@ -70,6 +70,35 @@ def test_a_value_without_a_unit_is_written_as_numbers(client, form, path, text, 
     checked(client, doc)
 
 
+# ------------------------------------------------------------------ the text of a field
+
+def test_the_text_a_field_shows_reads_back_as_its_value(client, form):
+    for base in (general(), c.case("points"), c.case("segments"), c.case("springs")):
+        checked(client, base)
+        fields = c.page({"action": "fields", "form": form, "doc": base})["fields"]
+        assert len(fields) > 10
+        for f in fields:
+            assert f["back"] == f["value"], f
+
+
+def test_section_points_keep_their_pairs(client, form):
+    path = "geometry.frame.sections.bar.section_points"
+    answer = typed(form, general(), path, "150 mm, 50 mm; -150 mm, 25 mm;0 mm,0 mm")
+    assert answer["before"] == "150 mm, 50 mm; -150 mm, -50 mm"
+    assert at(answer["doc"], *path.split(".")) == [["150 mm", "50 mm"], ["-150 mm", "25 mm"], ["0 mm", "0 mm"]]
+    checked(client, answer["doc"])
+    assert at(typed(form, general(), path, "1 mm, 2 mm")["doc"], *path.split(".")) == [["1 mm", "2 mm"]]
+
+
+def test_an_object_without_a_text_shows_its_json(form):
+    doc = cantilever()
+    load = doc["physics"]["frame"]["nodal_loads"][0]
+    for value, text in (({"value": "-20 kN", "accept": {"W": "why"}}, '{"value":"-20 kN","accept":{"W":"why"}}'),
+                        (["0 kN", {"value": 1}], '0 kN, {"value":1}')):
+        load["force"] = value
+        assert typed(form, doc, "physics.frame.nodal_loads[0].force", "")["before"] == text
+
+
 def test_text_that_is_no_number_goes_to_the_reader_as_typed(client, form):
     doc = typed(form, cantilever(), "geometry.frame.nodes.tip", "2 m, 0, 0")["doc"]
     assert at(doc, *BLOCK, "nodes", "tip") == ["2 m", 0, 0]
