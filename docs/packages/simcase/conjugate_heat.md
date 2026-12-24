@@ -65,6 +65,8 @@ one solid region.
 | `stabilization` | `supg` (default) or `none` |
 
 Names that share mesh edges must give them the same velocity, and a traction on edges with a prescribed velocity is refused.
+A point that two names share, where an inlet meets a wall, takes the smaller velocity, so a wall keeps its points at
+rest. The order of the keys does not matter (in the flow kinds the name written first keeps the point).
 Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall, also the rest of a side
 that a selection names in part; `I-DEFAULT-BOUNDARY` names these boundaries. It keeps the points it shares with a named
 boundary at rest. Only a `flow.traction` opens a face, so an inlet without one is refused (`E-CONTRACT` at

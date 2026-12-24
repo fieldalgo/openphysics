@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """``thermal.conjugate2d`` and ``thermal.conjugate3d``: a border of the fluid that no flow key names is a no-slip wall
-(docs/packages/simcase/conjugate_heat.md), not an open one. Water over a heated copper plate, 20 mm/s at the left."""
+(docs/packages/simcase/conjugate_heat.md), not an open one, and a point two boundaries share does not depend on the order
+of the keys. Water over a heated copper plate, 20 mm/s at the left."""
 import copy
 
 import numpy as np
@@ -87,3 +88,14 @@ def test_an_inlet_without_an_outlet_is_refused(dimension):
     with pytest.raises(DocumentError, match="bring more fluid in than out, and no boundary is open") as caught:
         simcase.run(Document.from_dict(channel(dimension, {"left": INLET}, ())), verbose=False)
     assert caught.value.code == "E-CONTRACT" and caught.value.path == "physics.cooling.flow.traction"
+
+
+@pytest.mark.parametrize("dimension, walls", [(2, ["top"]), (3, ["bottom", "top", "z1"])])
+def test_the_order_of_the_keys_does_not_change_the_flow(dimension, walls):
+    """The points an inlet shares with a wall are the wall's, whichever is written first."""
+    still = {w: WALL for w in walls}
+    first = solved(channel(dimension, {"left": INLET, **still}))[0]
+    last = solved(channel(dimension, {**still, "left": INLET}))[0]
+    for name, values in last.arrays().items():
+        assert np.array_equal(first.arrays()[name], values), name
+    assert first.pressure_drop(first.boundary_flows()) == last.pressure_drop(last.boundary_flows())

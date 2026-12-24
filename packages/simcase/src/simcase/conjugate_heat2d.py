@@ -17,7 +17,7 @@ and needs ``thermal_conductivity``. The fluid–solid border is a no-slip wall t
 border of the fluid that no flow key names is a no-slip wall too (``I-DEFAULT-BOUNDARY``): only ``traction`` opens one.
 
 The entry's ``flow`` block takes the keys and meanings of ``flow.stokes2d`` / ``flow.navier_stokes2d``
-(``prescribed_velocity``, ``traction``, ``body_force_density``; the first name written wins at a shared point) and
+(``prescribed_velocity``, ``traction``, ``body_force_density``; at a shared point the slower name wins, whatever the order of the keys) and
 ``model``, the flow type that solves it. The heat keys are those of a ``thermal.steady2d`` region document
 (``prescribed_temperature``, ``inward_heat_flux``, ``convection``, ``heat_source_density``), with the engine's
 ``element_order`` and ``stabilization``. Radiation, natural convection, temperature tables, buoyancy, turbulence,
@@ -301,10 +301,16 @@ def refuse_no_outlet(path, traction, requested):
 
 def fluid_velocities(doc, fluid_mesh) -> dict:
     """The velocities of the fluid's borders in the order that settles a shared point: the interface and the borders
-    without a flow condition at rest first."""
+    without a flow condition at rest first, then the document's (``slowest_first``)."""
     prescribed = {tag: (0.0, 0.0) for tag in (INTERFACE, DEFAULT_WALLS) if tag in fluid_mesh.boundary_edges}
     given = common.entry(doc)[1]["flow"]["prescribed_velocity"]
-    return prescribed | {tag: tuple(float(c) for c in v) for tag, v in given.items()}
+    return prescribed | slowest_first({tag: tuple(float(c) for c in v) for tag, v in given.items()})
+
+
+def slowest_first(velocities) -> dict:
+    """``{name: velocity}`` by speed, then by components and name: a point two names hold keeps the first one's value,
+    a wall's before an inlet's, and the order of the document's keys decides nothing."""
+    return dict(sorted(velocities.items(), key=lambda item: (sum(c * c for c in item[1]), item[1], item[0])))
 
 
 def flow_arguments(doc, fluid_mesh, region_materials):
