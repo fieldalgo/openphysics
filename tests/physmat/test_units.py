@@ -1196,9 +1196,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-PHASE-CONDUCTION-ONLY of thermal.phase_change3d (a melt modelled by conduction alone): 277 and 37 until then.
     # I-PHASE-HEAT-STEP and I-PHASE-NOT-REACHED of thermal.phase_change3d (the largest step's share of the heat moved at
     # the nodes; a melting range never reached): 328 and 44 until then.
-    assert len(codes) == 330
+    # W-FORCE-PAST-PEAK, W-UNSTABLE-BEFORE-LOAD and W-FACET-ROTATION of mechanics.shell_large_displacement3d (a pushing force that
+    # peaks; temperatures that buckle the shell; a mesh too coarse for its turning): 330 and 224 until then.
+    assert len(codes) == 333
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 224
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 227
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3219,7 +3221,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.shell_path adds imperfection_amplitude, first_load_factor_step, largest_step and stop_load_factor (api) and
     # unstable_from, highest_stable_load_factor, largest_strain and largest_facet_rotation (results): 889 and 1179 until then.
     for name in SHELL_PATH_MENUS:
-        assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
+        # simcase's mechanics.shell_large_displacement3d reads and reports the amplitude
+        assert units.quantity(name).places == {"largest_facet_rotation": ("result",),
+                                               "imperfection_amplitude": ("document", "api", "result")}.get(name, ("api",)), name
     # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
     # flow.richards2d saves hydraulic_head (result): 902 and 1193 until then.
     # galerkin.semiconductor's impact ionisation adds the four Chynoweth coefficients (material, api): 884 and 1173

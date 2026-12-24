@@ -115,6 +115,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
 - [Large-displacement 3D frames (`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
   the static path of the same frames under large displacements and rotations, by load control or arc length; limit points, bifurcations and stopped paths
+- [Shells with large deflection, through buckling (`mechanics.shell_large_displacement3d`)](../packages/simcase/shell_large_displacement3d.md):
+  the document of a shell followed while its load grows, past buckling and snap-through
 
 ## Python contracts and formulations
 

@@ -10,6 +10,18 @@ import numpy as np
 
 CODE = "W-SMALL-STRAIN"
 FOLLOW = "use a 3D body of mechanics.hyperelasticity3d"
+
+def shell_path(p, plate=False) -> str:
+    """What to change in a plate or shell document to follow its large deflection (``p``: its physics entry)."""
+    said = 'follow the large deflection with "type": "mechanics.shell_large_displacement3d"'
+    if plate:
+        return said + ', which takes the plate as "surface": {"type": "plane"} with held sides'
+    more = ['with "pressure_load": "fixed_direction"'] if "gauge_pressure" in p else []
+    if "failure" in p:
+        more.append("without failure, its study and the strengths, because that type evaluates no ply failure")
+    return said + (f" ({' and '.join(more)})" if more else "") + ", which reads the rest of this document as it is"
+
+
 #: rad; a cantilever's deflection is then about 4 % off (0.42 times the square of its end rotation)
 LARGEST_ROTATION = 0.3
 #: lengths and areas are then 5 % off
@@ -75,7 +87,7 @@ def note_cells(doc, nodes, cells, displacement, **words) -> None:
         note(doc, *_measures(gradient, size), **words)
 
 
-def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which follows large deformation") -> None:
+def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which follows large deformation", follow=None) -> None:
     """Append the diagnostic at the physics entry when ``rotation`` (rad) or ``strain`` is above its bound."""
     if not (rotation > LARGEST_ROTATION or strain > LARGEST_STRAIN):
         return
@@ -83,7 +95,8 @@ def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which 
                         + [f"strains by {100*strain:.2g} %"]*(strain > LARGEST_STRAIN))
     add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
         f"the body {what}, too much for the small-strain theory of this type: the deflection of a bent bar is about 4 % off at "
-        f"0.3 rad and 10 % at 0.5, and a strain is off by about its own size. Check the loads and units, or use {instead}")
+        f"0.3 rad and 10 % at 0.5, and a strain is off by about its own size. Check the loads and units, or "
+        f"{follow or 'use ' + instead}")
 
 
 def _amount(ratio):
@@ -110,7 +123,7 @@ def note_heated_plate(doc, deflection) -> None:
         add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
             f"the plate deflects by {deflection:.2g} times its thickness. Linear theory leaves out the stretching of its middle "
             "surface: where the edges cannot move in, the deflection of a clamped plate is about 10 % too large at half the "
-            f"thickness and 30 % at one thickness. Check the loads and units, or {FOLLOW}")
+            f"thickness and 30 % at one thickness. Check the loads and units, or {shell_path({}, plate=True)}")
 
 
 def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
@@ -127,7 +140,7 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
     if held:
         found = estimate_plate_large_deflection(mesh, deflection=solved.deflection, extensional_stiffness=membrane_stiffness,
                                                 strain_energy=solved.strain_energy, held=held)
-        note_ratio(doc, found.ratio, FOLLOW, "" if given is not None else
+        note_ratio(doc, found.ratio, shell_path(p, plate=True), "" if given is not None else
                    " This takes the supported edges to be unable to move in, which a plate document cannot say: if the "
                    "supports let the edges move in, accept this warning.")
 
