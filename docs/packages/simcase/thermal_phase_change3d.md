@@ -146,7 +146,8 @@ code and path (`error E-CONTRACT at physics.<n>.prescribed_temperature.<b>`), th
   same line is in the log.
 - `I-PHASE-NOT-REACHED` at `physics.<n>` for each melting region none of whose nodes changes its liquid fraction
   during the run: it names the region's highest nodal temperature against its solidus (or, for a region that starts
-  liquid, its lowest against its liquidus).
+  liquid, its lowest against its liquidus). A region that starts inside its melting range and does not move is told
+  that it stays partly molten, with its liquid fraction and temperatures.
 - `I-DEFAULT-BOUNDARY` for each insulated boundary and `I-STEP-SIZES` for more than one step size, as
   `thermal.transient3d` gives them.
 - An `accept` in the physics entry acknowledges a warning of the run, under `--strict` as well. This kind raises no

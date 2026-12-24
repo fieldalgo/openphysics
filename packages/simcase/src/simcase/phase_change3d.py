@@ -830,13 +830,20 @@ class PhaseChange3DRunResult:
             law = self.inputs["regions"][rname]
             mname = self.region_materials[rname]
             if np.all(f[0, nodes] == 1.0):
-                words = (f"its lowest nodal temperature is {float(T[:, nodes].min()):.6g} K, above its liquidus "
+                words = (f"never reaches its melting range: its lowest nodal temperature is "
+                         f"{float(T[:, nodes].min()):.6g} K, above its liquidus "
                          f"{float(law['liquidus_temperature']):.6g} K: it stays liquid")
-            else:
-                words = (f"its highest nodal temperature is {float(T[:, nodes].max()):.6g} K, below its solidus "
+            elif np.all(f[0, nodes] == 0.0):
+                words = (f"never reaches its melting range: its highest nodal temperature is "
+                         f"{float(T[:, nodes].max()):.6g} K, below its solidus "
                          f"{float(law['solidus_temperature']):.6g} K: it stays solid")
-            out.append(Diagnostic("I-PHASE-NOT-REACHED", path,
-                                  f"region {rname!r} (material {mname!r}) never reaches its melting range: {words}"))
+            else:                                   # a start inside the melting range that does not move
+                words = (f"does not change phase during the run: its liquid fraction stays between "
+                         f"{float(f[0, nodes].min()):.6g} and {float(f[0, nodes].max()):.6g} at every node "
+                         f"(temperatures {float(T[:, nodes].min()):.6g} to {float(T[:, nodes].max()):.6g} K, melting "
+                         f"range {float(law['solidus_temperature']):.6g} to {float(law['liquidus_temperature']):.6g} K): "
+                         "it stays partly molten")
+            out.append(Diagnostic("I-PHASE-NOT-REACHED", path, f"region {rname!r} (material {mname!r}) {words}"))
         return out
 
     def melting_regions(self) -> list:
