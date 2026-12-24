@@ -847,6 +847,13 @@ def solve_thermal_line_contact(*, reduced_radius, force_per_depth, wall_velocity
     return _thermal_result(line, contact, pair.p, pair.h0, oil, body_heat, speeds, sign, faces, rise, pair.wall, pair.balance, start[3], turns + pair.turns)
 
 
+def _attempt(pair, guess):
+    """``settle`` to 1e-3 on the way to the answer. Too large a step may overflow: it does not settle and is taken again, smaller, so numpy keeps
+    silent here. The last ``settle``, which gives the result, is not covered."""
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        return _thermal_film.settle(pair, guess, 1e-3 * max(1.0, float(np.max(guess))), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+
+
 def _refined(line, state, count, oil, body_heat, speeds, faces):
     """``_warmed_up``'s answer, from the answer ``state`` on fewer nodes: at most twice as many at a time, then gathered where the pressure needs them."""
     (contact, p, h0, rise), edge, turns, gathered = state, line.a / line.c, 0, 0
@@ -859,7 +866,7 @@ def _refined(line, state, count, oil, body_heat, speeds, faces):
             gathered += 1
             contact, p, h0, rise = _gather_warm(line, *old, edge)
         pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, 1.0)
-        found, settled = _thermal_film.settle(pair, rise, 1e-3 * max(1.0, float(np.max(rise))), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+        found, settled = _attempt(pair, rise)
         turns += pair.turns
         if settled and not (more and contact.n < size):
             p, h0, rise = pair.p, pair.h0, found
@@ -877,7 +884,6 @@ def _warmed_up(line, start, oil, body_heat, faces, legs):
     contact, p, h0 = start[:3]
     contact.eased, contact.swept = np.ones(contact.n - 1), np.ones(contact.n)
     rise, edge, turns = np.zeros((contact.n, len(faces) - 1)), line.a / line.c, 0
-    near = lambda t: 1e-3 * max(1.0, float(np.max(t)))
     for number, leg in enumerate(legs):
         done, stride = 0.0, FIRST_SHARE
         while done < 1.0:
@@ -886,7 +892,7 @@ def _warmed_up(line, start, oil, body_heat, faces, legs):
             kept = contact, p, h0, rise, contact.eased, contact.swept
             guess = rise * strength / leg(done)[0] if done else rise
             pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, strength)
-            found, settled = _thermal_film.settle(pair, guess, near(guess), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+            found, settled = _attempt(pair, guess)
             turns += pair.turns
             if not settled:
                 contact, p, h0, rise, contact.eased, contact.swept = kept
@@ -904,7 +910,7 @@ def _warmed_up(line, start, oil, body_heat, faces, legs):
                 old = contact, p, h0, rise
                 contact, p, h0, rise = _gather_warm(line, contact, p, h0, rise, edge)
                 pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, strength)
-                found, settled = _thermal_film.settle(pair, rise, near(rise), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+                found, settled = _attempt(pair, rise)
                 turns += pair.turns
                 if not settled:
                     contact, p, h0, rise = old
