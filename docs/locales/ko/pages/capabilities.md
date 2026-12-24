@@ -200,6 +200,9 @@ Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Stud
   [소스에서 빌드](packages/meshloom/overview.md#플랫폼과-빌드)하세요. 없으면 `run`이 문서를 거부하고,
   `python -m simcase validate`는 원기둥과 구면 거부하고 그 밖의 형상이면 경고(`W-MESHER-MISSING`)합니다.
 
+상자와 평평한 층으로 된 물체는 [`mesh.element_type`](packages/simcase/mechanics_elasticity3d.md)을 받는 유형에서 메셔 없이
+육면체 격자로도 풉니다. 온도만 필요할 때도 됩니다. [회로 기판](packages/simcase/circuit_board_tutorial.md)을 보십시오.
+
 단순한 상자는 층 하나로 쓸 수 있습니다.
 
 ```json

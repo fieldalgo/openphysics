@@ -81,6 +81,7 @@ from __future__ import annotations
 import itertools
 import math
 import reprlib
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import NamedTuple
@@ -416,6 +417,11 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     T = _orient_ccw(P, T)
 
     mesh = _assemble(P, T, rid, regions, segs, on_segment)
+    lost = [name for i, name in enumerate(mesh.region_names) if not np.any(mesh.regions == i)]
+    if lost:
+        warnings.warn(f"generate: region {', '.join(map(repr, lost))} has no triangle: another region that was added before "
+                      "covers it. Where regions overlap the first one added keeps the ground; add the small ones first",
+                      stacklevel=2)
     if smooth > 0:
         _laplacian_smooth(mesh, on_segment[_used_nodes(P, T)], sweeps=smooth, min_angle_deg=min_angle,
                           segment_edges=_segment_edges(mesh))

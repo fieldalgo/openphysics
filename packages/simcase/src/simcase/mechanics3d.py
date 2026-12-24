@@ -1089,8 +1089,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
+    from .thermal import hottest_lines, in_celsius
     printed = [doc.summary(),
-               f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
+               f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K" + in_celsius(doc, heat.temperature),
+               *hottest_lines(doc, result.hottest_by_region()),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
                *rounding_lines(rounding_summary([solid])),
@@ -1174,9 +1176,11 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     result = Mechanics3DP2RunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                     {"mesh": t_mesh, "solve": t_solve}, built, axes, quadratic)
     i = result.maximum_displacement_node
+    from .thermal import hottest_lines, in_celsius
     printed = [doc.summary(),
                f"element_order 2: {quadratic.num_nodes} ten-node dofs",
-               f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K",
+               f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K" + in_celsius(doc, temperature),
+               *hottest_lines(doc, result.hottest_by_region()),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
                *rounding_lines(rounding_summary([solid])),
@@ -1407,6 +1411,11 @@ class Mechanics3DRunResult(_SolidResult):
                 "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
                 "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
 
+    def hottest_by_region(self) -> dict:
+        from .thermal import hottest_by_region
+        cells = getattr(self, "hexahedra", None) if self.cells == "hexahedra" else self.tetrahedra
+        return hottest_by_region(self.temperature, cells, self.mesh.regions, self.mesh.region_names)
+
     def summary(self) -> dict:
         from . import results_common
         vo = results_common.value_object
@@ -1473,6 +1482,7 @@ class Mechanics3DRunResult(_SolidResult):
         result["maximum_thermal_conductivity"] = vo(highest, "maximum_thermal_conductivity")
         result["minimum_temperature"] = vo(heat.temperature.min(), "minimum_temperature")
         result["maximum_temperature"] = vo(heat.temperature.max(), "maximum_temperature")
+        result["maximum_temperature_by_region"] = {r: vo(v, "maximum_temperature") for r, v in self.hottest_by_region().items()}
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
         result["outward_reaction_heat_rate"] = vo(outward_reaction, "outward_reaction_heat_rate")
         result["outward_prescribed_heat_rate"] = vo(float(out_p.sum()), "outward_prescribed_heat_rate")

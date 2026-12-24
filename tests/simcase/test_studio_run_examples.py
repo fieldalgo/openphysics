@@ -49,6 +49,8 @@ SAID = {"multiphysics": ("This workspace does not run ",
         "physics2d": ('physics.sound.wall_model: Studio\'s 2D page runs acoustics.thermoviscous2d with wall_model "boundary_layer"',)}
 #: the 3D examples that the 3D page does not run, each with what it says
 NOT_ON_THE_3D_PAGE = {"bolted_plates": "The 3D model does not run a document with bolts yet. Run it with simcase run.",
+                      "circuit_board_cooling": 'mesh.element_type: "hexahedron" is meshed and solved by simcase.run only '
+                                               "(simcase.build_hexahedra3d gives the grid); this mesh is of tetrahedra",
                       "motor_bracket_modes": "The 3D model does not run a document with connections yet. Run it with simcase run."}
 
 

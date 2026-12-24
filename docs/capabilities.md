@@ -203,6 +203,9 @@ meshed first, by a route its shape decides ([mesh routes](packages/simcase/therm
   Without it `run` refuses the document, and `python -m simcase validate` refuses it (cylinders and
   spheres) or warns (`W-MESHER-MISSING`, the other shapes).
 
+A body of boxes and slab layers also runs without it on a grid of hexahedra, in the types that take
+[`mesh.element_type`](packages/simcase/mechanics_elasticity3d.md), also for its temperatures alone: see [the circuit board](packages/simcase/circuit_board_tutorial.md).
+
 A plain box can be written as one layer instead:
 
 ```json

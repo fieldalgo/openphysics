@@ -143,6 +143,22 @@ def layers_hint(comp, document=None) -> str:
             "names, and the region is named after its material instead of background")
 
 
+def grid_hint(comp, document=None) -> str:
+    """How a body of boxes and slab layers runs on a grid of hexahedra without meshloom, or "": for the types that take the
+    grid, and for steady heat, which ``mechanics.thermoelastic3d`` solves on it."""
+    from . import mesh3d_hexahedra as grid3
+    physics = (getattr(document, "data", document) or {}).get("physics")
+    types = {p.get("type") for p in (physics.values() if isinstance(physics, dict) else ()) if isinstance(p, dict)}
+    if not comp.features or not types or not grid3.fits(comp):
+        return ""
+    grid = 'on a grid of hexahedra: "mesh": {"element_type": "hexahedron", ...} and "element_order": 2 in the physics entry'
+    if types <= set(grid3.KINDS):
+        return f". A body of boxes needs no meshloom {grid}"
+    if types == {"thermal.steady3d"}:
+        return (f". The temperatures of a body of boxes need no meshloom as mechanics.thermoelastic3d {grid}; "
+                "python -m simcase example circuit_board_cooling is one")
+    return ""
+
 def mesher_missing(document) -> list:
     """The diagnostic ``W-MESHER-MISSING`` for each ``3d`` component of a version 1 geometry block that meshes through meshloom
     while meshloom is not installed: ``run`` will refuse it (``need_meshloom``). ``simcase validate`` adds it. None for a
@@ -167,7 +183,7 @@ def mesher_missing(document) -> list:
 
 def _missing_words(comp, document=None) -> str:
     return ("meshing it needs meshloom, which is not installed (build it from source: packages/meshloom of "
-            f"github.com/fieldalgo/openphysics){layers_hint(comp, document)}")
+            f"github.com/fieldalgo/openphysics){layers_hint(comp, document) or grid_hint(comp, document)}")
 
 
 def need_meshloom(comp: Component, document=None):
