@@ -91,3 +91,65 @@ def test_a_thin_grid_may_be_factored_where_a_cube_may_not():
     assert not may(22, 22, 9) and not may(20, 20, 20) and not may(54, 42, 4)      # the first took 4.54 GiB
     with pytest.raises(DocumentError, match="the limit is 73,000"):
         hexahedra._size(nodes, 2, True, blocks.cuts)                             # frequencies keep the bound
+
+
+def board(**boxes):
+    document = examples.document("circuit_board_cooling")
+    for feature in document["geometry"]["components"]["board"]["features"]:
+        feature.update(boxes.get(feature["name"], {}))
+    return document
+
+
+def test_boxes_beyond_the_domain_are_cut_and_named():
+    """In x this was a KeyError, in z nothing said that the part lost its heat."""
+    larger = Document.from_dict(board(pcb={"xmax": 100}, copper_plane={"xmax": 100}, processor={"zmax": 5}))
+    found = [d for d in larger.diagnostics if d.code == "I-SHAPE-CLIPPED"]
+    assert len(found) == 3 and "x = 0 to 100 mm, the domain x = 0 to 80 mm" in found[0].message
+    plain = Document.from_dict(board())
+    assert not [d for d in plain.diagnostics if d.code == "I-SHAPE-CLIPPED"]
+    hot = [run(d, verbose=False).summary()["maximum_temperature"]["value"] for d in (larger, plain)]
+    assert hot[0] == hot[1]
+
+
+def test_the_report_gives_the_watts_of_each_part():
+    """The same W/m^3 in a part of four times the area is four times the power."""
+    def heat(document):
+        (line,) = [x for x in run(Document.from_dict(document), verbose=False).log if x.startswith("heat made in the body: ")]
+        return line.split(": ")[1]
+    assert heat(board()) == "processor 2 W, regulator 1 W; together 3 W"
+    assert heat(board(regulator={"xmax": 20, "ymax": 20})) == "regulator 4 W, processor 2 W; together 6 W"
+
+
+def test_too_many_tetrahedra_are_refused_with_the_grid_named():
+    document = board()
+    entry = document["physics"]["cooling"]
+    document["physics"]["cooling"] = {"type": "thermal.steady3d", **{k: entry[k] for k in ("heat_source_density", "convection")}}
+    document["mesh"] = {"element_size": "4 mm"}
+    with pytest.raises(DocumentError, match=r"the limit is 600000.*hexahedron.*circuit_board_cooling is one"):
+        run(Document.from_dict(document), verbose=False)
+
+
+@pytest.mark.parametrize("xmin, xmax", [(70, 95), (80, 90), (101, 109)])
+def test_a_box_at_or_beyond_a_side_is_cut(xmin, xmax):
+    """Partly outside, touching the side from outside, and away from it: each stopped the grid with a KeyError."""
+    from simcase import mesh3d_hexahedra
+    block = {"name": "block", "type": "box", "xmin": 0, "ymin": 0, "zmin": 0, "xmax": 80, "ymax": 60, "zmax": 20, "material": "fr4"}
+    extra = {**block, "name": "extra", "xmin": xmin, "xmax": xmax, "ymin": 20, "ymax": 40, "zmin": 10, "material": "copper"}
+    def document(*boxes, **mesh):
+        made = board()
+        component = made["geometry"]["components"]["board"]
+        component["features"], component["domain"]["zmax"] = list(boxes), 20
+        made["materials"] = {k: made["materials"][k] for k in ("fr4", "copper")}
+        made["physics"]["cooling"]["heat_source_density"] = {"block": "1e5 W/m^3"}
+        del made["physics"]["cooling"]["convection"]["void"]
+        made["mesh"] = {"element_size": "10 mm", **mesh}
+        return Document.from_dict(made)
+    grid = mesh3d_hexahedra.Grid(document(block, extra, element_type="hexahedron")).linear
+    corners = grid.nodes[grid.hexes]
+    volume = np.prod(corners.max(axis=1) - corners.min(axis=1), axis=1)
+    copper = volume[grid.regions == grid.region_names.index("extra")].sum() if "extra" in grid.region_names else 0.0
+    assert volume.sum() == pytest.approx(80 * 60 * 20e-9, rel=1e-9)
+    assert copper == pytest.approx(max(0, 80 - xmin) * 20 * 10e-9, rel=1e-9)
+    alone = run(document(block, element_type="hexahedron"), verbose=False).summary()["maximum_temperature"]["value"]
+    both = run(document(block, extra, element_type="hexahedron"), verbose=False).summary()["maximum_temperature"]["value"]
+    assert (both == alone) == (xmin >= 80)

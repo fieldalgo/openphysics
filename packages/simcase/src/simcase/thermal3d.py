@@ -1350,10 +1350,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
-    from .thermal import hottest_lines, in_celsius
+    from .thermal import hottest_lines, in_celsius, source_lines
     printed = [doc.summary(),
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K"
                + in_celsius(doc, solution.temperature), *hottest_lines(doc, result.hottest_by_region()),
+               *source_lines(mesh, mesh.tets, kwargs.get("heat_source_density")),
                f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
                f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W",
                *solver_lines(solver_report(doc, solution), "heat")]

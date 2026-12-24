@@ -1044,7 +1044,7 @@ class _Walker:
             self.extend(from_exception(exc), ["geometry"])
             return
         self.r.geometry_model = model
-        self.extend([d for d in model.diagnostics if d.code in ("I-PM-ROUNDING", "W-PM-ROUNDING", "I-LAYER-CLIPPED")], ["geometry"])
+        self.extend([d for d in model.diagnostics if d.code in ("I-PM-ROUNDING", "W-PM-ROUNDING", "I-LAYER-CLIPPED", "I-SHAPE-CLIPPED")], ["geometry"])
         units_of = {}
         for cname, comp in model.components.items():
             units_of[f"geometry.components.{cname}"] = comp.length_unit

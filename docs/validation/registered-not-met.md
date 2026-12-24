@@ -4378,7 +4378,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_elasticity3d.md](../packages/simcase/mechanics_elasticity3d.md)
 
-- **Item** ([Hexahedra](../packages/simcase/mechanics_elasticity3d.md#hexahedra)): - A static solve of order 2 above 73,000 unknowns may still be factored when its memory is estimated at 3 GiB or less. The estimate counts the smallest cross-section of the grid, so a board of 41 × 31 × 3 cells (80,463 unknowns) is solved in seconds, where the iteration alone gave up after 80 s because of its flat cells. A first limit of 4 GiB was registered, not met: a grid of 22 × 22 × 9 cells took 4.54 GiB, above the 4,096 MiB it was to stay in. With 3 GiB six new shapes took 3.38 GiB at most.
+- **Item** ([Hexahedra](../packages/simcase/mechanics_elasticity3d.md#hexahedra)): - A static solve of order 2 above 73,000 unknowns may still be factored when its memory is estimated at 3 GiB or less. The estimate counts the smallest cross-section of the grid, so a board of 41 × 31 × 3 cells (80,463 unknowns) is solved in 14 s in all (other shapes near the limit took 17 to 116 s), where the iteration alone gave up after 80 s because of its flat cells. A first limit of 4 GiB was registered, not met: a grid of 22 × 22 × 9 cells took 4.54 GiB, above the 4,096 MiB it was to stay in. With 3 GiB six new shapes took 3.38 GiB at most.
   - **Cause:** not documented
   - **Next action:** "With 3 GiB six new shapes took 3.38 GiB at most."
   - **Impact:** Static stress under loads on a 3D component (`mechanics.elasticity3d`): not established: "a grid of 22 × 22 × 9 cells took 4.54 GiB"
