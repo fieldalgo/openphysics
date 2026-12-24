@@ -89,31 +89,38 @@ in resonance between two reflections can be off by more than the estimate.
 
 ## Is a port far enough from the dielectric?
 
-An obstacle that does not fill the cross-section, or not evenly, sends out higher modes besides TE10. They die away along the
-guide, but a port that is near absorbs what is left with the constant of TE10, which is wrong for them. The solve then
-converges to a wrong scattering matrix: with a slab of half the width 0.2 widths from the ports it was 0.54 off on a mesh whose
-own error was 2e-4. A run measures the higher modes on each port and warns with `W-PORT-NEAR` (at `physics.<name>.ports`;
+An obstacle that does not fill the cross-section, or not evenly, sends out higher modes besides TE10. The ports absorb each of
+them, up to a cutoff wavenumber of 5.5 π/a, with its own constant (`higher_modes=True` of the solver), so a port may be near the
+dielectric. Until this was so they were absorbed with the constant of TE10, and the solve converged to a wrong scattering
+matrix: with a slab of half the width 0.2 widths from the ports it was 0.54 off on a mesh whose own error was 2e-4, and near the
+second cutoff 0.5 off with a thin slab.
+
+| Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count) | Threshold | Measured |
+|---|---|---|
+| largest error of S | ≤ 0.03 | **not met**: 1 of 60, 0.104 (0.302 before; 8 of 60 were above 0.03) |
+| the same at 0.90 to 0.98 of the next cutoff, 60 guides (39 solved, 19 count) | ≤ 0.03 | 0.018 (0.116 before) |
+| S12 = S21 | ≤ 1e-9 | 1.5e-13 |
+| lossless power, the sum of \|S\|² less 1 | ≤ 1e-9 | **not met**: at most 6.1e-2 at order 1 and 1.1e-2 at order 2, median 1.5e-2 and 3.6e-4 (up to 0.40 before) |
+| change of S with far ports (39 guides) | ≤ 1e-3 | 5.9e-5 |
+| change of S with the modes up to 8 π/a | ≤ 0.005 | **not met**: 1 of 175, 0.0079 on a mesh that is itself 1.0 off |
+| time and memory on four hollow guides | ≤ 10 %, ≤ 5 % | **not met**: 1 to 28 % more time; memory within 1 % |
+
+The one guide above 0.03 has a narrow resonance, where 0.1 % of the frequency changes the exact S by 0.043; its error falls with
+the mesh, 0.111, 0.104 and 0.050. The power is short by the part of the field on the port that the mesh does not resolve into
+modes; it falls with the mesh and was more than the error of S in one of 106 lossless guides. Ports built of the modes alone keep the power to 1e-14 with
+the same error of S, but took 155 s for 92 s on an order-2 guide of 15,360 tetrahedra.
+
+A run still measures the modes that are left out, up to 8 π/a, and warns with `W-PORT-NEAR` (at `physics.<name>.ports`;
 `--strict` ends with 3) when
 
 ```text
 sum over ports and modes of |gamma - beta| / (2 beta) |c|^2 / (a b / 2) > 0.03
 ```
 
-for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10, over the modes
-of cutoff wavenumber up to 5.5 pi / a. The message says how much empty guide to add at which port. A slab over the whole
-cross-section makes no higher modes and may be as near as you like.
-
-| Judged on 191 new random guides (dielectric boxes over a part of the width, the height or both, or over all; 0.03 to 1.2 widths from the ports) | Threshold | Measured |
-|---|---|---|
-| ports that absorb each mode by its own constant change S by more than 0.05, without the warning | none | 0 of 36 (the largest change was 0.79) |
-| they change it by less than 0.01, with it | ≤ 5 % | 0 of 119 |
-| 58 warned guides solved again with the lengths to try | no warning, change ≤ 0.05 | **not met**: 1 still warns; the largest change is 0.042 |
-
-**Near the next cutoff the estimate is too small.** Above 0.97 of it a thin slab at 14.716 GHz (cutoff 14.99 GHz) had
-|S11| = 0.081 for 0.495 without the warning. Move the ports away and compare there, warned or not.
-
-The length assumes that the obstacle sends out the same modes when the port moves, which a strong one near a resonance need
-not do. Solve again with the lengths: a warning that stays names what is left. No run changes its scattering matrix for this.
+for some driven port, with c the mode's amplitude on the port, gamma its own constant and beta that of TE10. The largest value
+on 32 guides with a box 0.005 to 0.1 widths from a port was 0.016. Judged on 191 guides while the ports still absorbed every
+mode with the TE10 constant, the warning missed 0 of 36 changes of S above 0.05 and was false in 0 of 119 below 0.01; 1 of 58
+warned guides still warned at the lengths to try, where none should have (**registered, not met**).
 
 ## Results
 
