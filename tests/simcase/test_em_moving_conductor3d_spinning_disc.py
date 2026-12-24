@@ -87,3 +87,49 @@ def test_the_count_rule_rounds_ties_and_the_estimate_does_not_depend_on_the_axis
     turned = potential_error(X @ R.T, T, np.ones(len(T), bool), J @ R.T, B @ R.T, sigma, vv @ R.T)
     assert first["status"] == turned["status"] == "ok"
     assert abs(turned["gamma"] / first["gamma"] - 1) < 1e-10 and abs(turned["G"] / first["G"] - 1) < 1e-10
+
+
+def _plate_mesh(n=6, lx=0.05, ly=0.05, lz=0.004):
+    import numpy as np
+    xs, ys, zs = np.linspace(0, lx, n + 1), np.linspace(0, ly, n + 1), np.linspace(0, lz, 3)
+    X = np.array([[x, y, z] for x in xs for y in ys for z in zs])
+    idx = lambda i, j, k: (i * (n + 1) + j) * 3 + k                                   # noqa: E731
+    T = []
+    for i in range(n):
+        for j in range(n):
+            for k in range(2):
+                v = [idx(i + a, j + b, k + c) for a in (0, 1) for b in (0, 1) for c in (0, 1)]
+                T += [[v[0], v[1], v[3], v[7]], [v[0], v[1], v[5], v[7]], [v[0], v[2], v[3], v[7]],
+                      [v[0], v[2], v[6], v[7]], [v[0], v[4], v[5], v[7]], [v[0], v[4], v[6], v[7]]]
+    return X, np.array(T)
+
+
+def test_a_uniform_current_through_flux_walls_is_no_error_and_without_the_walls_it_is_not_usable():
+    # the exact current of a plate moving through a uniform field normal to it, leaving through flux walls at y = 0
+    # and y = ly: uniform, so a gradient; psi = 0 on the walls keeps it (G = 0), a free surface would remove it all
+    import numpy as np
+    from simcase.moving_conductor_potential import potential_error
+    X, T = _plate_mesh()
+    sigma, v, B0 = np.full(len(T), 5.8e7), np.array([0.01, 0.0, 0.0]), np.array([0.0, 0.0, 0.01])
+    vv = np.broadcast_to(v, (len(T), 4, 3)).copy()
+    B = np.tile(B0, (len(T), 1))
+    J = sigma[:, None] * np.cross(vv.mean(axis=1), B)
+    faces = np.concatenate([T[:, f] for f in ((1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2))])
+    ys = X[faces][:, :, 1]
+    walls = faces[np.all(ys < 1e-12, axis=1) | np.all(ys > 0.05 - 1e-12, axis=1)]
+    kept = potential_error(X, T, np.ones(len(T), bool), J, B, sigma, vv, zero_faces=walls)
+    assert kept["status"] == "ok" and kept["G"] <= 1e-12 * kept["P"] and kept["gamma"] <= 1e-12
+    free = potential_error(X, T, np.ones(len(T), bool), J, B, sigma, vv)
+    assert free["status"] == "not usable" and free["gamma"] is None
+
+
+def test_a_round_off_current_is_below_the_floor():
+    # where the exact current is zero, gamma would be noise: P below 1e-6 of sigma |v x B|^2 V is not judged
+    import numpy as np
+    from simcase.moving_conductor_potential import potential_error
+    X, T = _plate_mesh()
+    sigma, v, B0 = np.full(len(T), 5.8e7), np.array([0.01, 0.0, 0.0]), np.array([0.0, 0.01, 0.0])
+    vv = np.broadcast_to(v, (len(T), 4, 3)).copy()
+    J = 1e-12 * 5.8e7 * 0.01 * 0.01 * np.random.default_rng(0).standard_normal((len(T), 3))
+    r = potential_error(X, T, np.ones(len(T), bool), J, np.tile(B0, (len(T), 1)), sigma, vv)
+    assert r["status"] == "below the floor" and r["gamma"] is None
