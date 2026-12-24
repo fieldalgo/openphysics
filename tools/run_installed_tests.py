@@ -147,6 +147,29 @@ def least_memory(path, done):
             path.write_text(f"{least} MB\n", encoding="utf-8")
 
 
+# A pytest plugin for the tests' environment. pytest prints why a test failed when all have run, and a part that is
+# stopped never comes to that.
+FAILURES_AT_ONCE = '''"""Print why a test failed as soon as it has."""
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(Failures(config), "failures-at-once")
+
+
+class Failures:
+    def __init__(self, config):
+        self.config = config
+
+    def pytest_runtest_logreport(self, report):
+        if report.failed:
+            out = self.config.pluginmanager.get_plugin("terminalreporter")
+            out.write_line("")
+            out.write_line(f"{report.nodeid} failed ({report.when}):")
+            out.write_line(report.longreprtext)
+            out.flush()
+'''
+
+
 def stop(process):
     """End a pytest process and what it started; Python first writes where each of its threads is (SIGABRT)."""
     if os.name == "nt":
@@ -310,6 +333,10 @@ def main():
         distributions.run(python, "-I", probe, output / "installed-origins.json", suite,
                           cwd=suite, env=env)
 
+        site = subprocess.run([python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], check=True,
+                              capture_output=True, text=True, env=env).stdout.strip()
+        (Path(site) / "failures_at_once.py").write_text(FAILURES_AT_ONCE, encoding="utf-8")
+
         runs = [(None, output / "installed-tests.xml")]
         if args.shard is not None:
             part, parts = map(int, args.shard.split("/"))
@@ -330,7 +357,7 @@ def main():
         # Keep what passing tests print (numerical diagnostics) in the JUnit file.
         def command(files, junit):
             # -v names each test before it runs, so that the log of a hung one ends with its name
-            return [python, "-I", "-m", "pytest", "-v", "-ra", "-p", "no:cacheprovider",
+            return [python, "-I", "-m", "pytest", "-v", "-ra", "-p", "no:cacheprovider", "-p", "failures_at_once",
                     "-o", "junit_logging=all", "-o", "junit_log_passing_tests=true",
                     "--confcutdir", suite / "tests", f"--junitxml={junit}", *(files or ["tests"])]
 

@@ -13,8 +13,8 @@ jobs:
     timeout-minutes: 95
     strategy:
       fail-fast: false
-      matrix: {copy: [1, 2, 3, 4, 5, 6, 7, 8]}
-    env: {MPLBACKEND: Agg, OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1"}
+      matrix: {copy: [1, 2, 3, 4, 5, 6]}
+    env: {OPENBLAS_CORETYPE: Haswell, OPENBLAS_L2_SIZE: "2048", MPLBACKEND: Agg, OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1"}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
