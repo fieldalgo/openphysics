@@ -47,7 +47,8 @@ CONSTANTS = MappingProxyType({
 
 _G_FLOOR = 1e-3                 # the floor of g where the model divides by it, relative to the element's largest |g|
 _CFL_FACTOR = 1.5               # the pseudo time step grows by this factor where the momentum residual stays the same
-_DAMPED_RESIDUAL = 1e-3         # the normalized residual above which the production's rate damps the k equation
+_DAMPED_RESIDUAL = 1e-2         # the normalized residual below which the damping of the k equation falls in proportion to it
+_CAPTURING = 1.0                # the coefficient of the discontinuity capturing of k and g across the flow
 _LARGEST_RATIO = 3.0            # of g after a step of the iteration to g before it, and its inverse
 _SMALLEST_K = 0.01              # a step may take k below 0 by this part of the largest k
 _ARGUMENT_CAP = 10.0            # tanh(x^2) and tanh(x^4) are 1 to rounding beyond it
@@ -157,7 +158,42 @@ class _SstProblem(_rans._Problem):
         N = self.N
         project = np.linalg.solve(np.einsum("q,qi,qj->ij", weights, N, N), (weights[:, None] * N).T)      # (6, Q')
         self._projected = np.stack([np.einsum("qi,ij->qj", d, project) for d in _barycentric_slopes(bary)], axis=-1)
+        self._positive_scale()
         self._edges()
+
+    def _positive_scale(self):
+        """The linear interpolant of the vertices' wall distances in each triangle: at its 6 nodes, at the quadrature points, and its
+        gradient. g over it is smooth up to the wall, while ln g varies as ln y in every row of cells near it. A triangle with
+        all three vertices on walls takes 1."""
+        d = self.dofs_distance
+        t = self.t
+        largest = d[t].max(axis=1, keepdims=True)
+        corner = np.where(d[t] > 1e-9 * largest, d[t], 0.0)                     # a point on a wall may be off by rounding
+        corner = np.where(largest > 1e-9 * self.h[:, None], corner, 1.0)
+        self.scale_nodes = np.concatenate([corner, *(0.5 * (corner[:, [i]] + corner[:, [j]]) for i, j in _p2.LOCAL_EDGES)], axis=1)
+        self.scale_points = corner @ self.P1.T
+        self.scale_gradient = np.einsum("ta,tad->td", corner, self.lam_grad)
+        self.wall_nodes = self.scale_nodes == 0
+
+    def _log_ratio(self, values, triangles=slice(None)):
+        """(size (T, 1), (T, 6)): the largest nodal g/scale of a triangle and ln(g/scale/size) at its nodes, so that a change of units
+        does not reach the logarithm. At a wall g/scale has the limit sqrt(beta_1/(6 nu)) in every flow."""
+        wall, scale = self.wall_nodes[triangles], self.scale_nodes[triangles]
+        limit = np.sqrt(BETA_1 / (6.0 * self.nu))
+        ratio = np.where(wall, limit, values / np.where(wall, 1.0, scale))
+        size = _largest(ratio)
+        ratio = ratio / size
+        smallest = 1e-30
+        return size, np.log(np.where(np.real(ratio) > smallest, ratio, smallest))
+
+    def positive_g(self, values):
+        """(g, grad g) at the quadrature points for the model terms: scale exp(P2 interpolant of ln(g/scale)). It has the nodal
+        values of g and its order of accuracy, and is positive wherever they are, which the P2 interpolant of g is not
+        where g falls by more than a few times within a triangle, as at a leading edge."""
+        size, ratio = self._log_ratio(values)
+        g = size * self.scale_points * np.exp(np.einsum("qi,ti->tq", self.N, ratio))
+        slope = np.einsum("tqid,ti->tqd", self.G, ratio) + self.scale_gradient[:, None] / self.scale_points[..., None]
+        return g, g[..., None] * slope
 
     def _held_scalar(self, table, first):
         held, on_wall = {}, set()                                             # at a shared point the wall's 0 holds
@@ -189,6 +225,8 @@ class _SstProblem(_rans._Problem):
             at = np.arange(len(tri))[:, None], np.arange(3)[None, :]
             lam[at[0], at[1], np.argmax(t[tri] == shared[:, [0]], axis=1)[:, None]] = 1.0 - gs[None, :]
             lam[at[0], at[1], np.argmax(t[tri] == shared[:, [1]], axis=1)[:, None]] = gs[None, :]
+            if tri is left:
+                self.edge_bary = lam
             g = self.lam_grad[tri]
             vert = [(4 * lam[:, :, i] - 1)[..., None] * g[:, None, i, :] for i in range(3)]
             edge = [4 * (lam[:, :, j][..., None] * g[:, None, i, :] + lam[:, :, i][..., None] * g[:, None, j, :])
@@ -233,7 +271,8 @@ class _SstProblem(_rans._Problem):
         k, g = (np.einsum("qi,ti->tq", self.N, L[:, a:a + 6]) for a in (15, 21))
         gk, gg = (np.einsum("tqid,ti->tqd", self.G, L[:, a:a + 6]) for a in (15, 21))
         S, vorticity = _sum_tensors(gu)
-        return U, gu, k, g, gk, gg, S, sst_terms(k, g, gk, gg, S, vorticity, self.dq, self.nu, _largest(L[:, 21:27]))
+        positive, slope = self.positive_g(L[:, 21:27])
+        return U, gu, k, g, gk, gg, S, sst_terms(k, positive, gk, slope, S, vorticity, self.dq, self.nu, _largest(L[:, 21:27]))
 
     def residual(self, L, magnitude=False, stokes=False):
         """Element residuals (T, 27) for local unknowns L (T, 27), as ``rans._Problem.residual``."""
@@ -264,8 +303,12 @@ class _SstProblem(_rans._Problem):
         if self.force is not None:
             m_terms.append(-np.einsum("tq,qi,tqc->tic", W, N, self.force))
         continuity = -np.einsum("tq,qa,tq->ta", W, self.P1, div)
-        omega = 1.0 / _larger(g, _G_FLOOR * _largest(L[:, 21:27])) ** 2
+        omega = 1.0 / self.positive_g(L[:, 21:27])[0] ** 2
         rates = (BETA_STAR * omega, 0.5 * m.beta * omega)
+        speed2 = np.einsum("tqd,tqd->tq", w, w)
+        still = np.real(speed2) <= 0
+        speed = np.sqrt(np.where(still, 1.0, speed2))
+        crosswind = np.stack([np.where(still, 0.0, -w[..., 1] / speed), np.where(still, 0.0, w[..., 0] / speed)], axis=-1)
         scalars = []
         for a, gradient, sigma, right, source, rate in (
                 (15, gk, m.sigma_k, (m.k_production, -m.k_destruction), self.source, rates[0]),
@@ -277,8 +320,11 @@ class _SstProblem(_rans._Problem):
             curved = np.einsum("tidd,ti->t", H, L[:, a:a + 6])
             strong_scalar = (convected - D * curved[:, None] - np.einsum("tqd,tqd->tq", self.slope(D), gradient) - sum(right))
             tau = self.tau(w, D, rate)
+            captured = self.capturing(strong_scalar, _largest(L[:, a:a + 6]), crosswind)
+            across = np.einsum("tqd,tqd->tq", crosswind, gradient)
             scalars.append([np.einsum("tq,qi,tq->ti", W, N, convected), *(-np.einsum("tq,qi,tq->ti", W, N, r) for r in right),
                             np.einsum("tq,tqid,tqd->ti", W * D, G, gradient),
+                            np.einsum("tq,tqid,tqd->ti", W * captured * across, G, crosswind),
                             np.einsum("tq,tqi,tq->ti", W * tau, test, strong_scalar)])
         momentum = sum(m_terms)
         out = np.concatenate([momentum[..., 0], momentum[..., 1], continuity, sum(scalars[0]), sum(scalars[1])], axis=1)
@@ -288,6 +334,16 @@ class _SstProblem(_rans._Problem):
         speed = np.sqrt(np.abs(np.einsum("tqc,tqc->tq", w, w)))
         ac = np.einsum("tq,qa,tq,t->ta", W, self.P1, speed, np.sqrt(np.abs(np.trace(self.metric, axis1=1, axis2=2))))
         return out, np.concatenate([am[..., 0], am[..., 1], ac, *(sum(np.abs(t) for t in terms) for terms in scalars)], axis=1)
+
+    def capturing(self, strong, size, crosswind):
+        """(T, Q) the diffusivity C |R| h^2/size of the discontinuity capturing across the flow, for a scalar with the strong
+        residual R: h is the triangle's length along ``crosswind`` (1/h^2 = e . G e with the metric G) and ``size`` the
+        scalar's largest nodal value. It vanishes with the residual, as h^3 where the solution is smooth. Along the flow
+        the streamline stabilization acts."""
+        across = np.einsum("tqd,tde,tqe->tq", crosswind, self.metric, crosswind)
+        flat = np.real(across) <= 0
+        h2 = np.where(flat, 0.0, 1.0 / np.where(flat, 1.0, across))
+        return _CAPTURING * np.where(np.real(strong) >= 0, strong, -strong) * h2 / size
 
     def jacobian(self, L, stokes=False):
         """(T, 27, 27) exact element Jacobians by complex-step differentiation."""
@@ -309,6 +365,10 @@ class _SstProblem(_rans._Problem):
                 for a in (0, 6, 12, 18)]
         k, g = (np.einsum("eqi,ei->eq", self.cip_basis_a, sides[0][:, a:a + 6]) for a in (12, 18))
         S, vorticity = _sum_tensors(np.stack(mean[:2], axis=-2))
+        left = self.cip_tri[:, 0]
+        size, ratio = self._log_ratio(sides[0][:, 18:24], left)
+        g = (size * np.einsum("eqv,ev->eq", self.edge_bary, self.scale_nodes[left][:, :3])
+             * np.exp(np.einsum("eqi,ei->eq", self.cip_basis_a, ratio)))
         scale = _largest(np.concatenate([sides[0][:, 18:24], sides[1][:, 18:24]], axis=1))
         m = sst_terms(k, g, mean[2], mean[3], S, vorticity, self.edge_distance, self.nu, scale)
         weight = (_rans._CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :]
@@ -333,14 +393,13 @@ class _SstProblem(_rans._Problem):
 
     def damping(self, x, residual):
         """While the state is far from the solution, the k equation gets the rate P/k of its production as an additional pseudo-time
-        term: a step longer than 1/(P/k) would otherwise multiply k by a negative number where it still grows."""
-        if residual < _DAMPED_RESIDUAL:
-            return {}
-        _U, _gu, k, g, _gk, _gg, _S, m = self.point_terms(x[self.dof_map()])
-        floor = _G_FLOOR * _largest(x[self.dof_map()][:, 21:27])
-        limit = PRODUCTION_LIMIT * BETA_STAR / np.maximum(g, floor) ** 2
+        term: a step longer than 1/(P/k) would otherwise multiply k by a negative number where it still grows. It fades with the
+        residual, so that the last steps are Newton's."""
+        L = x[self.dof_map()]
+        _U, _gu, k, _g, _gk, _gg, _S, m = self.point_terms(L)
+        limit = PRODUCTION_LIMIT * BETA_STAR / self.positive_g(L[:, 21:27])[0] ** 2
         rate = np.where(k > 0, m.k_production / np.where(k > 0, k, 1.0), 0.0)
-        return {0: np.minimum(rate, limit).max(axis=1)}
+        return {0: min(1.0, residual / _DAMPED_RESIDUAL) * np.minimum(rate, limit).max(axis=1)}
 
     def advanced(self, x, change):
         """A step changes no nodal g by more than a factor of 3, and k by no more than it and the largest k: a state far from
@@ -360,8 +419,7 @@ class _SstProblem(_rans._Problem):
         w = np.einsum("qi,tic->tqc", self.N, U)
         speed = np.sqrt(np.einsum("tqc,tqc->tq", w, w)).max(axis=1)
         shear = np.sqrt(np.einsum("tqcd,tqcd->tq", gu, gu)).max(axis=1)
-        floor = _G_FLOOR * _largest(L[:, 21:27])
-        turbulent = (BETA_STAR / np.maximum(g, floor) ** 2).min(axis=1)
+        turbulent = (BETA_STAR / self.positive_g(L[:, 21:27])[0] ** 2).min(axis=1)
         rate = speed / self.h + (self.nu + m.eddy_viscosity).max(axis=1) / self.h_min ** 2 + shear + turbulent
         return cfl / (rate + np.finfo(float).tiny)
 
