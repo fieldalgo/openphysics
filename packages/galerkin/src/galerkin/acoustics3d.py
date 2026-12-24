@@ -1675,8 +1675,9 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     parts, label = connected_components(m_mat, directed=False)
     stored, lost, start = np.zeros((len(times), parts)), np.zeros((len(times), parts)), p
     energy[0] = 0.5 * p @ (m_mat @ p)
+    spring = k_mat @ phi
     for i in range(1, len(times)):
-        rhs = keep @ p - k_mat @ phi + 0.5 * (load[i] + load[i - 1]) + constant
+        rhs = keep @ p - spring + 0.5 * (load[i] + load[i - 1]) + constant
         p_new = lu.solve(rhs)
         phi = phi + 0.5 * dt * (p + p_new)
         middle = 0.5 * (p + p_new)
