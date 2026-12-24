@@ -2808,6 +2808,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The size then took the error to fall as h²"
   - **Next action:** "at the right-angled edge of a step it falls as h^(4/3), and the size now follows that"
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "3 of 53 still warned at the size to try"
+- **Item** ([TM0 ports (`em.tm0_axisymmetric`)](../packages/simcase/em_axisymmetric.md#tm0-ports-emtm0_axisymmetric)): **Registered, not met** on 120 documents before these, with the region's length taken as the plain mean of its edges: 1 of 47 errors above 0.05 was silent, at 0.053, and 2 of 58 warned documents ended without the warning at 0.053. The rule for the warning itself has not changed since.
+  - **Cause:** "with the region's length taken as the plain mean of its edges"
+  - **Next action:** not documented
+  - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "2 of 58 warned documents ended without the warning at 0.053"
 - **Item** ([Measured](../packages/simcase/em_axisymmetric.md#measured)): Check: D2 unchanged; Measured: `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the 35 earlier examples, run with `python -m simcase run` on the base and on this change: the same output files (the two new examples add theirs); every file identical after removing wall times and the output path; byte for byte, every file is identical except those that also differ between two runs of the base, and two `log.txt` files (`hadley_rib`, `vector_slab`) whose only difference is a wall time that two base runs happened to print alike (registered, not met in letter for those two files)
   - **Cause:** not documented
   - **Next action:** not documented
@@ -2923,6 +2927,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "An earlier form of the rule counted a wire's voltage by its inside alone"
   - **Next action:** "the table is of the corrected rule on new ones"
   - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "missed 4 of 28 on its own 60 documents"
+- **Item** ([Is the time step short enough?](../packages/simcase/em_transient_eddy3d.md#is-the-time-step-short-enough)): An independent review of 150 more linear documents found 0 of 42 wrong ones silent, and 9 of 53 right ones warned (≤ 5 %: **registered, not met**): the rule is an upper limit, and in a wire thin against the skin depth or a circuit of large resistance the resistance alone sets the answer. `accept` it there.
+  - **Cause:** "in a wire thin against the skin depth or a circuit of large resistance the resistance alone sets the answer"
+  - **Next action:** "`accept` it there"
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "9 of 53 right ones warned"
+- **Item** ([Is the time step short enough?](../packages/simcase/em_transient_eddy3d.md#is-the-time-step-short-enough)): 24 new documents, a conducting iron rod in a coil, 8 to 300 steps a period, against 480 steps with `bdf2`: both within 0.01 with it; Threshold: ≤ 5 %; Measured: not decidable: none of the 24 was within 0.01
+  - **Cause:** "none of the 24 was within 0.01"
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "both within 0.01 with it"
 - **Item** ([Saturable iron: validation](../packages/simcase/em_transient_eddy3d.md#saturable-iron-validation)): Check: S4; Case: the two linear examples before and after; Threshold: arrays SHA-256 equal; summary: the old keys plus two, old values unchanged; Measured: arrays equal; **registered, not met** on the summary: `defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`; every other value is unchanged
   - **Cause:** "`defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`"
   - **Next action:** not documented
