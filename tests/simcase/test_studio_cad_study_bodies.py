@@ -936,3 +936,40 @@ def test_a_coupled_study_with_air_left_out_checks_the_capacity_on_the_listed_bod
     times = np.array(heat["times_s"])
     for b in ("body3", "body6", "body51"):
         assert np.abs(np.array(heat["bodies"][b]["maximum_k"]) - (300.0 + times)).max() <= 1e-9
+
+
+def test_thermoelasticity_with_a_coupled_joule_loop_on_listed_bodies_follows_the_implicit_rise(native, built,
+                                                                                               tmp_path):
+    """The three fields on listed bodies: the bimetal's bars, the listed one on rollers and free to expand, carry a
+    current along x (0.1 V over L) with sigma a linear table a + b T, insulated, under a coupled thermo-elastic study
+    over the transient Joule study. Every field is uniform: the listed bar's free expansion gives its thermoelastic
+    heat back and the left-out bar takes rho c by rule, so both follow backward Euler's
+    rho c (T_n - T_n-1) / dt = sigma(T_n) E^2, i.e. T_n = (rho c T_n-1 + dt a E^2) / (rho c - dt b E^2)."""
+    sigma = {"kelvin": [250.0, 600.0], "values": [50000.0, 400000.0]}           # a = -2e5 S/m, b = 1000 S/(m K)
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    steel = dict(doc["materials"][0], electrical_conductivity=sigma)
+    left, right = [PART + "side/left", "body7/extrude6/sketch5/side/r-left"], \
+        [PART + "side/right", "body7/extrude6/sketch5/side/r-right"]
+    volts = 0.1
+    conditions = ROLLERS + [dict(id="bc91", kind="potential", volts=volts, faces=left, unresolved=[]),
+                            dict(id="bc92", kind="potential", volts=0.0, faces=right, unresolved=[])]
+    joule = dict(id="study98", name="Joule", kind="joule", initial_kelvin=300.0,
+                 time=dict(end_s=4.0, steps=4, save_every=2))
+    record = cad_study.run(dict(doc, materials=[steel], conditions=conditions, studies=[joule, _coupled_study()]),
+                           "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    field, values = record["field"], record["values"]
+    length = float(np.ptp(_unpack(field["nodes_m"], "<f8").reshape(-1, 3)[:, 0]))
+    e2, a, b = (volts / length) ** 2, -2e5, 1000.0
+    exact = [300.0]
+    for _ in range(4):
+        exact.append((RHO_C * exact[-1] + 1.0 * a * e2) / (RHO_C - 1.0 * b * e2))
+    for body in ("body3", "body7"):
+        for key in ("minimum_k", "maximum_k"):
+            assert np.abs(np.array(values["heat"]["bodies"][body][key]) - exact).max() <= 1e-9
+    assert values["coupling"]["iterations"] == [values["coupling"]["iterations"][0]] * 4 > [1] * 4
+    for i, t in enumerate(field["saved_s"]):
+        rise = exact[int(round(t))] - 300.0
+        assert np.abs(_unpack(field["von_mises_pa"][i], "<f8")).max() <= 1e-12 * BETA * max(rise, 1.0)
+    assert record["field"]["region_names"] == ["body3"] and _studio_reads(record, tmp_path)["read"] is True
