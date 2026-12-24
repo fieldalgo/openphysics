@@ -250,3 +250,12 @@ energy_to_substrate = np.dot(dt, power_to_substrate)  # J
 The rate history has shape (S−1, N) and is read-only. Omitting the contact map gives `None`. The [pulsed heater example](../../../examples/galerkin/transient_thermal_contact_3d.py) uses the Joule solver and reads these fields from `result.heat`.
 
 On the example's 2,304 tetrahedra, a 1 V pulse supplies 2 W for 1 s. With a contact area of 80 mm², conductance of 5,000 W/(m² K) and a base held at 300 K, the heater and substrate faces reach 306.386 K and 301.462 K at switch-off using a 1/128 s step. Electrical input then drops to zero. During the next second 0.4163 J crosses from the heater into the substrate. A 1/32 s step gives 0.4135 J for the same interval.
+
+## Strong convection on coarse meshes
+
+On coarse meshes near an edge where the surface temperature jumps, the heat through a convective or radiating face is
+the larger error: +8.6 % at h dx/k = 1 and above +100 % at 50 in every engine measured, with or without a
+temperature out of bounds. This solve issues `galerkin.TemperatureBoundWarning` after the solve and records
+`temperature_bounds` on its result; no number changes. The measured table, the advice (h dx/k of about 1 or less
+near an edge where the surface temperature jumps), the causes and the limits are in
+[Steady 2D boundary heat flux and convection](thermal_flux_robin.md).

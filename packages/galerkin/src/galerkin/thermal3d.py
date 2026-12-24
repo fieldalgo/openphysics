@@ -18,6 +18,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
+from . import _temperature_bounds
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from ._heat_balance import FloorOnlyAcceptance, balance_decision
 from .core.p1csr import edges as _p1_edges
@@ -107,6 +108,7 @@ class SteadyHeat3DResult(ResultSurface):
     newton_residuals: tuple | None = None
     outward_natural_convective_heat_rate: np.ndarray | None = None
     outward_enclosure_radiative_heat_rate: np.ndarray | None = None
+    temperature_bounds: dict | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2", "generated_heat_rate": "W",
@@ -736,3 +738,8 @@ def enclosure_view_factors_3d(mesh: Mesh3D, *, boundary_tags) -> EnclosureViewFa
         raise ValueError("boundary_tags must name at least one exterior face tag")
     faces, surfaces, area, af = view_factors(mesh, tags)
     return EnclosureViewFactors3D(faces, tuple(surfaces), area, af/area[:, None])
+
+
+# after the solve, the temperature bound check and the heat warning of the convective faces (they change no number)
+solve_steady_heat_3d = _temperature_bounds.checked(_temperature_bounds.steady_3d)(
+    solve_steady_heat_3d)

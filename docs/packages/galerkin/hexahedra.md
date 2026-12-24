@@ -350,3 +350,12 @@ time. This is a record, not an acceptance criterion.
   stiffness is of the size of rounding (2e-14 of the largest, and 3e-15 in a second sample), so it cannot be told from a zero
   mode in double precision. At 0.4999 it is 2e-13, at 0.3 2.5e-10.
 - Measured on Linux x86_64 only.
+
+## Strong convection on coarse meshes
+
+On coarse meshes near an edge where the surface temperature jumps, the heat through a convective or radiating face is
+the larger error: +8.6 % at h dx/k = 1 and above +100 % at 50 in every engine measured, with or without a
+temperature out of bounds. This solve issues `galerkin.TemperatureBoundWarning` after the solve and records
+`temperature_bounds` on its result; no number changes. The measured table, the advice (h dx/k of about 1 or less
+near an edge where the surface temperature jumps), the causes and the limits are in
+[Steady 2D boundary heat flux and convection](thermal_flux_robin.md).
