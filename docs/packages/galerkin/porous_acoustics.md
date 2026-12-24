@@ -80,7 +80,7 @@ and C, a stiff foam (46 kg/m³, 214 kPa), measured by Doutres and others (2008):
 | C on that wall | 10, 14 dB | 11, 18 dB |
 
 - Both formulations rest on Biot's theory and on the pore formulas above; no measurement of such a layer was compared. Materials: O. Doutres, N. Dauchez, J.-M. Génevaux, O. Dazel, *Acta Polytechnica* **48** (3), 2008, [arXiv:0810.3126](https://arxiv.org/abs/0810.3126), table 1.
-- `PorousMaterialWarning` comes when `outward_normal_velocity` drives a face of a porous region, and when an interior impedance on one is a mass (−Im Z above 10 Re Z): a vibrating wall and a bonded film. [Absorbers whose frame moves](moving_frame.md) covers both, and the bare stiff foam, in planar and round meshes.
+- `PorousMaterialWarning` comes when `outward_normal_velocity` drives a face of a porous region, and when an interior impedance on one is a mass (−Im Z above 10 Re Z): a vibrating wall and a bonded film. [Absorbers whose frame moves](moving_frame.md) covers both, and the bare stiff foam, in planar and round meshes and on tetrahedra.
 - **A bare stiff foam at rest gives no warning**, since its stiffness is not known here. `frame_resonance_frequency(*, thickness, frame_mass_density, frame_youngs_modulus, poisson_ratio)` tells where to be careful: 989 Hz for 20 mm of C, 214 Hz for B; in full they
   ring at 1033 and 222 Hz on a vibrating wall. Stiffness and loss of foams are uncertain: E 20 to 25 % off moves the absorption of C at its resonance by 0.06, and a value measured at 5 Hz is not the one at 1000 Hz.
 
@@ -89,7 +89,7 @@ and C, a stiff foam (46 kg/m³, 214 kPa), measured by Doutres and others (2008):
 - **A model is not the material.** The Johnson–Champoux–Allard–Lafarge form is exact for slow and for fast oscillation and interpolates between. For a single round pore the engine compares it with the exact
   solution: the attenuation is **up to 11.5 % off**, worst where the pore is 6.5 viscous layers in radius, the wavenumber up to 3 %, the bulk modulus 1.3 % and the density 5 %. That is the model's error, and no mesh reduces it.
 - **Delany–Bazley–Miki** is a fit. Its density has a negative real part, which no material has, below f/σ = 0.0065 m³/kg (refused); it warns below 0.01 and above 1.
-- **The frame does not ring.** A rigid frame stands still and a limp one has no stiffness; a real one can resonate, and carries what is bonded to it ([how much that matters](#when-the-frame-matters)). [`MovingFrame`](moving_frame.md) solves that with Biot's equations, in planar and round meshes.
+- **The frame does not ring.** A rigid frame stands still and a limp one has no stiffness; a real one can resonate, and carries what is bonded to it ([how much that matters](#when-the-frame-matters)). [`MovingFrame`](moving_frame.md) solves that with Biot's equations, in planar and round meshes and on tetrahedra.
   ρ₁ is the bulk density of the dry frame, not that of the solid it is made of.
 - Isotropic, linear, at rest. Perforated facings are in [perforated plates](perforated_plates.md); `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
 

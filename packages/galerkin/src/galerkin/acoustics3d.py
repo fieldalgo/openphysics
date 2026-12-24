@@ -40,8 +40,11 @@ continuous reflection exp(-2 sigma_max d / (3 c)) at normal incidence is the tar
 Thin layers inside the gas (``interior_impedances``), such as a perforated plate, on named faces inside the mesh: with
 Z = (p1 - p2) / v_n, v_n from side 1 to side 2, both sides together add -(i omega / Z) int (p1 - p2)(q1 - q2) dS to the weak
 form. The nodes of those faces are doubled where the layer parts the gas (galerkin._interior_interfaces3d).
+
+A porous absorber whose frame moves (``MovingFrame`` in ``porous_regions``, on ten-node tetrahedra) adds the frame's three
+displacements as unknowns: Biot's equations in displacement and pore pressure (galerkin._moving_frame3d).
 """
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from itertools import product
 from math import factorial
@@ -55,14 +58,16 @@ from scipy.sparse.linalg import eigsh, splu
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
 from ._interior_interfaces3d import Jumps as _Jumps, cut as _cut
+from . import _moving_frame3d
+from ._moving_frame3d import cost as moving_frame_cost
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
 from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
 from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
-from .porous_acoustics import (SHEET_RATIO, PorousMaterialWarning, lies_on as _lies_on, moving_wall_text as _moving_wall_text,
-                               region_fluids as _region_fluids, sheet_text as _sheet_text)
+from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on, moving_frames as _moving_frames,
+                               moving_wall_text as _moving_wall_text, region_fluids as _region_fluids, sheet_text as _sheet_text)
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
@@ -84,7 +89,10 @@ class AcousticPressure3DResult(ResultSurface):
     is the mesh's node behind each value, cells (T, 4) or (T, 10) the tetrahedra in this numbering, and
     interior_impedance_faces {tag: (side 1, side 2)}, (F, 3) or (F, 6) each, the faces with their nodes in the same order,
     wound so that their normal points from side 1 to side 2; side 1 is one side of each connected piece of a layer, the one
-    that its first face as given points out of."""
+    that its first face as given points out of. A tag of ``surface_mass_density`` doubles the nodes in the same way.
+
+    With a MovingFrame in ``porous_regions``, else None or 0: frame_displacement (N, 3) m, nan off the frames, and
+    frame_dissipation (W), the part of porous_dissipation that is lost in the frame's own damping."""
 
     acoustic_pressure: np.ndarray
     porous_dissipation: float = 0.0
@@ -93,10 +101,12 @@ class AcousticPressure3DResult(ResultSurface):
     interior_impedance_faces: dict = None
     cells: np.ndarray = None
     node_origin: np.ndarray = None
+    frame_displacement: np.ndarray = None
+    frame_dissipation: float = 0.0
 
     BASIS = "3d"
     UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W", "interior_impedance_dissipation": "W",
-                              "interior_transfer_impedance": "Pa s/m"})
+                              "interior_transfer_impedance": "Pa s/m", "frame_displacement": "m", "frame_dissipation": "W"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -427,7 +437,7 @@ def _longest_edge(linear, cells):
 def _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, frequency):
     """``(K, M, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
     fluids = _region_fluids(porous_regions, linear.regions, linear.region_names, lambda cells: _longest_edge(linear, cells),
-                            frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2, 4)
+                            frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2, 4, moving=True)
     both = sorted(set(fluids) & set(narrow_regions or {}))
     if both:
         raise ValueError(f"regions {both} are given in porous_regions and in narrow_regions")
@@ -508,17 +518,23 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
+#: the most unknowns (pressures, and three displacements per node of the frame) of a solve with a MovingFrame, factored directly: measured
+#: 6.6 GB and 214 s on one core for 91,390 on an unstructured mesh, 7.2 GB and 159 s for 133,122 on a regular one
+MAX_MOVING_FRAME_UNKNOWNS = 150_000
 #: share of a tag's area on linear elements without a jump above which a solve warns
 LARGEST_OPEN_SHARE = 0.05
 
 
-def _interior_layers(linear, quad, given, omega, rho, c, taken, narrow_regions, setup):
-    """``(the cut mesh, {tag: Z})`` of ``interior_impedances``, checked; Z without what an absorber beside a plate adds."""
+def _interior_layers(linear, quad, given, sheets, omega, rho, c, taken, narrow_regions, setup):
+    """``(the mesh cut along the layers and ``sheets``, {tag: Z})`` of ``interior_impedances``, checked; Z without what an absorber beside
+    a plate adds."""
     name = "interior_impedances"
-    for tag in given:
+    for tag in (*given, *sheets):
         if tag in taken:
-            raise ValueError(f"tag {tag!r} is given more than one condition: in {name} and in {taken[tag]}")
-    cut = _cut(linear, quad, given, name)
+            raise ValueError(f"tag {tag!r} is given more than one condition: in {name if tag in given else 'surface_mass_density'} and in "
+                             f"{taken[tag]}")
+    cut = _cut(linear, quad, [*given, *sheets], " and ".join(
+        what for what, tags in ((name, given), ("surface_mass_density", sheets)) if tags))
     narrow = np.zeros(len(linear.tets), dtype=bool)
     if isinstance(narrow_regions, Mapping) and linear.region_names is not None:
         narrow = np.isin(linear.regions, [i for i, n in enumerate(linear.region_names) if n in narrow_regions])
@@ -573,31 +589,110 @@ def _solve_direct(matrix, rhs):
     return sol
 
 
-def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
-    """(p, {tag: W}) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
+def _with_layers(system, fixed, cut, impedance, omega):
+    """(the jumps, the matrix of their unknowns with the layers, {tag: (jump, mass)}) of the cut mesh."""
     jumps = _Jumps(cut, fixed)
     matrix = jumps.T.T @ sp.csr_matrix(system) @ jumps.T
     layers = {}
     for tag, z in impedance.items():
         layers[tag] = jump, mass = jumps.jump(tag)
         matrix = matrix - 1j * omega / z * (jump.T @ mass @ jump)
-    matrix = sp.csr_matrix(matrix)
+    return jumps, sp.csr_matrix(matrix), layers
+
+
+def _lost_in_layers(y, layers, impedance):
+    """{tag: W}"""
+    lost = {}
+    for tag, (jump, mass) in layers.items():
+        step = jump @ y                                              # p1 - p2 itself, not a difference of two pressures
+        lost[tag] = float(0.5 * (1 / impedance[tag]).real * sum(x @ (mass @ x) for x in (step.real, step.imag)))
+    return lost
+
+
+def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
+    """(p, {tag: W}) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
+    jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
     y, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
     scale = jumps.scale(matrix, ~fixed)
     rhs = scale * (jumps.T.T @ rhs - matrix @ y)
     matrix = sp.diags(scale) @ matrix @ sp.diags(scale)
     y[free] = scale[free] * _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
-    lost = {}
-    for tag, (jump, mass) in layers.items():
-        step = jump @ y                                              # p1 - p2 itself, not a difference of two pressures
-        lost[tag] = float(0.5 * (1 / impedance[tag]).real * sum(x @ (mass @ x) for x in (step.real, step.imag)))
-    return jumps.T @ y, lost
+    return jumps.T @ y, _lost_in_layers(y, layers, impedance)
+
+
+def _sheets(value, given, porous_regions, linear, quad, others):
+    """{tag: kg/m^2} of ``surface_mass_density``, and the names of the regions whose frame moves, checked before anything is assembled."""
+    regions = porous_regions if isinstance(porous_regions, Mapping) else {}
+    moving = {name for name, material in regions.items() if isinstance(material, MovingFrame)}
+    refuse_tagged_text("surface_mass_density", value)
+    if value is not None and not isinstance(value, Mapping):
+        raise ValueError("surface_mass_density must map tags of faces inside the mesh to kg/m^2")
+    sheets = {tag: _positive(mass, f"surface_mass_density[{tag!r}]") for tag, mass in (value or {}).items()}
+    for name, tags in (("surface_mass_density", sheets), *others.items()):
+        if isinstance(tags, str) or not isinstance(tags, Iterable):
+            raise TypeError(f"{name} must be a sequence of exterior face tags, such as ('z1',); got {tags!r}")
+        if tags and not moving:
+            raise ValueError(f"{name} belongs to a MovingFrame in porous_regions, and there is none")
+    if moving and quad is None:
+        raise ValueError("a MovingFrame needs ten-node tetrahedra, galerkin.QuadraticMesh3D(mesh): linear ones are far too stiff for the "
+                         "bending and shear of a frame")
+    for tag in sheets:
+        if tag in given:
+            raise ValueError(f"{tag!r} is in interior_impedances and in surface_mass_density")
+    if moving and linear.regions is not None and linear.region_names is not None:
+        cells = np.isin(linear.regions, [i for i, name in enumerate(linear.region_names) if name in moving])
+        count = quad.num_nodes + 3 * len(np.unique(quad.tets[cells]))
+        if count > MAX_MOVING_FRAME_UNKNOWNS:
+            raise ValueError(f"the system has {count:,} unknowns, one pressure per node and three displacements per node of the moving frame, "
+                             f"above the limit of {MAX_MOVING_FRAME_UNKNOWNS:,} for a moving frame in 3D. It would take {moving_frame_cost(count)}: "
+                             f"{_moving_frame3d.HELPS}, or solve_boundary_layer_acoustics where a planar or round model will do")
+    return sheets, moving
+
+
+def _frames(mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, frequency, rho, velocity, free, bonded, sliding):
+    """The ``_moving_frame3d.Frames`` of a solve, checked. ``mesh`` is the linear mesh before the cut, ``linear`` and ``quad`` the one after."""
+    omega, filled, materials = 2 * np.pi * frequency, np.zeros(len(quad.tets), dtype=int), []
+    for name, (cells, *_fluid) in fluids.items():
+        filled[cells] = 2 if name in moving else 1
+        if name in moving:
+            materials += _moving_frames(porous_regions, {name: fluids[name]}, frequency, float(rho[cells[0]]),
+                                        lambda own: _longest_edge(linear, own), 4)
+    skins = []
+    for tag, beside in (cut.beside if cut is not None else {}).items():
+        kinds = filled[beside]                                                    # (2, F)
+        if tag in sheets and np.any(np.sort(kinds, axis=0) != [[0], [2]]):
+            raise ValueError(f"surface_mass_density: {tag!r} must lie between a region with a MovingFrame and the gas")
+        if tag not in sheets and np.any(kinds == 2):
+            raise ValueError(f"interior_impedances: {tag!r} lies on a region with a MovingFrame. An airtight sheet that is bonded to it goes "
+                             "into surface_mass_density; a perforated plate on a moving frame is not modelled")
+        if tag in sheets:
+            (one, two), first = cut.faces[tag], kinds[0] == 2
+            for on, frame, gas in ((first, one, two), (~first, two[:, _TURNED], one[:, _TURNED])):
+                skins.append((frame[on], gas[on], sheets[tag]))
+    walls = _moving_frame3d.mounting(mesh, quad.tets, np.flatnonzero(filled == 2), bonded, sliding,
+                                     {tag: 1j * complex(v) / omega for tag, (_faces, v) in velocity.items()}, free)
+    return _moving_frame3d.Frames(linear, quad.tets, quad.num_nodes, omega, materials, skins, walls)
+
+
+#: a six-node face wound the other way
+_TURNED = [0, 2, 1, 5, 4, 3]
+
+
+def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, frames, points):
+    """(p, u, {tag: W}): the pressure, the frames' displacement and the power lost in the layers. ``points`` are the nodes before the cut."""
+    if cut is None:
+        y, u = frames.solve(system, rhs, pressure, fixed, np.ones(len(pressure)), None, np.arange(len(pressure)), points)
+        return y, u, {}
+    jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
+    y, u = frames.solve(matrix, jumps.T.T @ rhs, jumps.unknowns(pressure), fixed, jumps.scale(matrix, ~fixed), jumps.T, cut.origin, points)
+    return jumps.T @ y, u, _lost_in_layers(y, layers, impedance)
 
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None,
-                               porous_regions=None, interior_impedances=None):
+                               porous_regions=None, interior_impedances=None, bonded_walls=(), sliding_walls=(),
+                               surface_mass_density=None):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
@@ -619,6 +714,13 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     Re Z >= 0}, thin layers on faces inside the mesh across which the pressure jumps; a tag is a name of mesh.interior_faces
     or of mesh.interface_names. The nodes on them are doubled in the result. A PerforatedPlate beside one of
     ``porous_regions`` needs its ``porous_contact``. Needs solver="direct"; with pml, layers inside the inner box only.
+
+    A MovingFrame in ``porous_regions`` needs a QuadraticMesh3D, and every exterior face it touches, tagged or not, in ``bonded_walls`` (the
+    frame is glued to the wall and follows its outward_normal_velocity) or ``sliding_walls`` (it follows along the normal only; a symmetry
+    plane slides), beside whatever condition the wall has for the gas; a face with a pressure or an impedance leaves the frame free. A
+    sliding wall is flat and may face any way. surface_mass_density {tag of faces inside the mesh: kg/m^2} glues an airtight limp sheet
+    to its face towards the gas. At most 150,000 unknowns, one pressure per node and three displacements per node of the frame:
+    about 13 GB of memory and ten minutes per frequency on one core, less on a regular mesh.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -630,18 +732,20 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     f = _positive(frequency, "frequency")
     omega = 2.0 * np.pi * f
     rho, c = _material(linear, mass_density, speed_of_sound)
-    cut = None
+    sheets, moving = _sheets(surface_mass_density, interior_impedances or (), porous_regions, linear, quad,
+                             {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
+    cut, given_mesh, given_space = None, linear, quad
     if interior_impedances is not None:
         refuse_tagged_text("interior_impedances", interior_impedances)
         if not isinstance(interior_impedances, Mapping):
             raise ValueError("interior_impedances must map tags of faces inside the mesh to a PerforatedPlate or a number")
-    if interior_impedances:
-        if solver != "direct":
+    if interior_impedances or sheets:
+        if solver != "direct" and interior_impedances:
             raise ValueError('interior_impedances needs solver="direct"')
         taken = {tag: name for name, tags in (("prescribed_acoustic_pressure", prescribed_acoustic_pressure),
                                               ("outward_normal_velocity", outward_normal_velocity),
                                               ("specific_acoustic_impedance", specific_acoustic_impedance)) for tag in tags or ()}
-        cut, layers = _interior_layers(linear, quad, interior_impedances, omega, rho, c, taken, narrow_regions,
+        cut, layers = _interior_layers(linear, quad, interior_impedances or {}, sheets, omega, rho, c, taken, narrow_regions,
                                        None if pml is None else _pml_setup(pml, linear))
         linear, quad = cut.linear, cut.space
     space_nodes = quad.num_nodes if quad is not None else linear.num_nodes
@@ -668,10 +772,10 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         setup = _pml_setup(pml, linear)
         k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
     if cut is not None:
-        _touch_absorbers(interior_impedances, layers, cut, fluids or {}, rho, omega)
-        for tag, value in interior_impedances.items():
+        _touch_absorbers(interior_impedances or {}, layers, cut, fluids or {}, rho, omega)
+        for tag, value in (interior_impedances or {}).items():
             for name, (cells, *_fluid) in (fluids or {}).items():
-                if not isinstance(value, PerforatedPlate) and complex(value).imag < -SHEET_RATIO * complex(value).real and np.isin(
+                if name not in moving and not isinstance(value, PerforatedPlate) and complex(value).imag < -SHEET_RATIO * complex(value).real and np.isin(
                         cut.beside[tag], cells).any():
                     warnings.warn(f"interior_impedances[{tag!r}]: {_sheet_text(name)}", PorousMaterialWarning, stacklevel=2)
     seen = set()
@@ -705,7 +809,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
                 layer_load += _layer_face_load(linear, quad, space_nodes, in_layer, v, setup, omega)
         vel_groups.append((faces, v))
         for name, (cells, *_fluid) in (fluids or {}).items():
-            if v != 0 and _lies_on(faces[:, :3], linear.tets[cells]):
+            if v != 0 and name not in moving and _lies_on(faces[:, :3], linear.tets[cells]):
                 warnings.warn(f"outward_normal_velocity[{tag!r}]: {_moving_wall_text(name)}", PorousMaterialWarning, stacklevel=2)
     b_imp, _ = _boundary(linear, quad, space_nodes, imp_groups)
     _, load = _boundary(linear, quad, space_nodes, vel_groups)
@@ -719,6 +823,18 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         nodes = np.unique(faces)
         p[nodes] = _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]")
         fixed[nodes] = True
+    if moving & set(fluids or {}):
+        frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, f, rho, velocity, [*pressure, *impedance],
+                         tuple(bonded_walls), tuple(sliding_walls))
+        p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes)
+        frame, pores = frames.powers(p, u, omega)
+        more = {} if cut is None else dict(interior_impedance_dissipation=lost, interior_transfer_impedance=layers,
+                                           interior_impedance_faces=cut.faces, cells=cut.cells, node_origin=cut.origin)
+        shift = frames.displacement(u)
+        for array in (p, shift, *(() if cut is None else (cut.cells, cut.origin, *(side for sides in cut.faces.values() for side in sides)))):
+            array.flags.writeable = False
+        return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=_porous_dissipation(linear, quad, fluids, p, omega) + frame + pores,
+                                        frame_displacement=shift, frame_dissipation=frame, **more)
     if cut is not None:
         p, lost = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega)
         for array in (p, cut.cells, cut.origin, *(side for sides in cut.faces.values() for side in sides)):
