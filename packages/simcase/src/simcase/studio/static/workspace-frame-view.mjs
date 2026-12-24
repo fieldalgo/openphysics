@@ -180,7 +180,8 @@ export function createFrameView(ctx){
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
    records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=[STATIC,LARGE].includes(record.kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;
-   const n=records.length;say(()=>words('complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)}));
+   // a stopped path is a result, never "complete" (its status line says where and why it stopped)
+   const n=records.length;say(()=>words(status.status==='stopped'?'stopped_run':'complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)}));
   }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message);}
   finally{running=null;render();}
  }
