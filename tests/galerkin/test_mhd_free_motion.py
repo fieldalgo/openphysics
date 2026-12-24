@@ -102,3 +102,17 @@ def test_a_strong_field_at_an_angle_does_not_hide_the_motion_along_itself(hartma
         field = tuple(hartmann*direction/np.linalg.norm(direction))
         with pytest.raises(ValueError, match="nothing holds a uniform velocity along "):
             box(field, prescribed_electric_potential=everywhere)
+
+
+def test_a_velocity_that_rounding_has_taken_is_refused():
+    """No velocity, electrode or wall holds the liquid, only what its field varies by. At 0.3 % the solve gave a velocity of which
+    rounding decided some percent; at 10 % it keeps its digits. Under a uniform pressure the liquid is at rest: nothing is lost."""
+    def field(share):
+        slope = np.array([[1.0, 2.0, 0.0], [-1.0, 0.5, 1.0], [0.5, 0.0, -1.5]])
+        return lambda p: 100.0*(np.array([0.36, 0.48, 0.8])+share*(p-0.5)@slope.T)
+    push = dict(traction=None, body_force_density=(1.0, 2.0, 3.0))
+    with pytest.raises(ValueError, match="current that alone holds the fluid as a whole is too weak.*prescribed_velocity"):
+        box(field(3e-3), **push)
+    assert np.isfinite(box(field(0.1), **push).velocity).all()
+    pressed = {f"{axis}{side}": tuple(np.eye(3)["xyz".index(axis)]*(1.0-2.0*side)) for axis in "xyz" for side in (0, 1)}
+    assert np.abs(box(field(3e-3), traction=pressed).velocity).max() < 1e-5

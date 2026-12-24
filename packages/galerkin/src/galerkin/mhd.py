@@ -262,9 +262,9 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
     layers = plane_layers(mesh, problem, used, conductivity)
     warn_walls(electric, stacklevel=3)
-    refuse_unopposed_motion(flow, electric, problem.coords, np.arange(2*problem.n2).reshape(2, -1).T)
+    loose = refuse_unopposed_motion(flow, electric, problem.coords, np.arange(2*problem.n2).reshape(2, -1).T)
     try:
-        solution = solve_coupled(flow, electric, initial_velocity=start)
+        solution = solve_coupled(flow, electric, initial_velocity=start, loose=loose)
     except (ValueError, MhdConvergenceError):
         warn_layers(layers, stacklevel=3)
         raise
