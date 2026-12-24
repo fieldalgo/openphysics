@@ -3043,6 +3043,45 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Forced vibration of a supported 3D solid: not established: "On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7"
 
+### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
+
+- **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: Range: 0, 0.5, 0.99, 1.01 and 2.5 times the first frequency; Criterion: no refusal; Measured: **registered, not met**: 12 of 840 refused as "numerically singular", an undamped cantilever of ratio 5000 at a Poisson ratio of 0.49 within 1 % of its resonance
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no refusal"
+- **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: Estimate; Criterion: no error above 1e−12 is more than 10 times it; Measured: **registered, not met**: 2 of 372 corrected frequencies, errors 7.9e−12 and 3.9e−11 with estimates of 4.0e−13 and 5.7e−13
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no error above 1e−12 is more than 10 times it"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Error of an accepted answer; Criterion: ≤ 1e−7 of the displacement; Measured: **registered, not met** by 71 of 6090 answers, all with a damping ratio of 1e−8 or 1e−6, from 300 thicknesses on and within 1e−6 of the resonance: up to 1.2e−6, each reported in `rounding_correction` to within a factor of 8.9. Undamped: at most 5.8e−8. Without a reported correction: at most 1.1e−8
+  - **Cause:** "are the rounding of the element stresses themselves, multiplied by the resonance"
+  - **Next action:** "Give the damping, or compare two meshes and two nearby frequencies."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "≤ 1e−7 of the displacement"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Refusals up to 1000 thicknesses, 1e−5 or more from the resonance; Criterion: none; Measured: **registered, not met**: 60 undamped solves, from 300 thicknesses on, refused as "numerically singular", as before
+  - **Cause:** "It counts the rounding of the assembled matrices, although the correction could resolve many of these."
+  - **Next action:** "Give the damping, or move the frequency."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "none"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Estimate; Criterion: no error above 1e−11 is more than 10 times it; Measured: **registered, not met**: 2 answers, errors of 6.2e−9 and 8.6e−9 with estimates of 5.5e−10 and 7.7e−10
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no error above 1e−11 is more than 10 times it"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: in 131 of 3360 pairs one is corrected and the other is not; no pair has one refused
+  - **Cause:** "depends on the last digits of the coordinates, and so on the unit of length"
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "same decision"
+- **Item** ([On ten-node tetrahedra and against the solver before](../packages/galerkin/structural_harmonic3d.md#on-ten-node-tetrahedra-and-against-the-solver-before)): - **registered, not met**: accepted answers right to 1e−6 on ten-node tetrahedra; 2 of 317 are not.
+  - **Cause:** "are the rounding of the element stresses themselves, multiplied by the resonance"
+  - **Next action:** "Give the damping, or move the frequency."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "accepted answers right to 1e−6 on ten-node tetrahedra"
+- **Item** ([On ten-node tetrahedra and against the solver before](../packages/galerkin/structural_harmonic3d.md#on-ten-node-tetrahedra-and-against-the-solver-before)): - **registered, not met**: no refusal up to 1000 thicknesses and 1e−4 or more from the resonance on ten-node tetrahedra; 20 of 205 undamped solves from 168 thicknesses on are "numerically singular". On linear tetrahedra there is none.
+  - **Cause:** "counts the rounding of the assembled matrices, which is larger for ten-node tetrahedra"
+  - **Next action:** "Give the damping, or move the frequency."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no refusal up to 1000 thicknesses and 1e−4 or more from the resonance on ten-node tetrahedra"
+- **Item** ([On ten-node tetrahedra and against the solver before](../packages/galerkin/structural_harmonic3d.md#on-ten-node-tetrahedra-and-against-the-solver-before)): - **registered, not met**: no error more than 10 times its estimate; one of 1.6e−7 with an estimate of 8.1e−9.
+  - **Cause:** not documented
+  - **Next action:** "Give the damping, or move the frequency."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no error more than 10 times its estimate"
+
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 
 - **Item** ([Slender bodies](../packages/galerkin/structural_modes3d.md#slender-bodies)): **Registered, not met:** the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres. It contains the residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
@@ -3076,6 +3115,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The earlier result is itself 1.1e-9 away from the 80-bit one"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "were to stay within 1e-9 of those before this change"
+
+### [structural_transient3d.md](../packages/galerkin/structural_transient3d.md)
+
+- **Item** ([Slender bodies](../packages/galerkin/structural_transient3d.md#slender-bodies)): Check: Estimate; Criterion: no error above 1e-12 is more than 10 times it; Measured: **registered, not met**: one of 329 corrected paths, an error of 2.0e-12 with an estimate of 1.9e-13
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Transient structural response in 3D: not established: "no error above 1e-12 is more than 10 times it"
 
 ### [submodel3d.md](../packages/galerkin/submodel3d.md)
 

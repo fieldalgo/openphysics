@@ -50,6 +50,8 @@ COMPONENTS = ("x", "y", "z")
 SUPPORT_KEYS = ("supports", "prescribed_displacement")
 #: ``physics.<name>.element_order``: 1 (linear tetrahedra, the default when absent) or 2 (ten-node tetrahedra)
 ELEMENT_ORDERS = (1, 2)
+#: a run warns when rounding can still have moved its dynamic response by more than this, relative
+ROUNDING_WARNED = 1e-6
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
 #: a roller face's triangle normals and node coordinates must agree within this fraction of the extent
 PLANE_TOLERANCE = 1e-9
@@ -849,6 +851,17 @@ def rounding_lines(summary) -> list:
     """The line of a printed report when ``rounding_summary`` holds no estimate; none when it holds one."""
     return [] if summary["checked"] else [
         "rounding: not checked; a body much longer than it is thick can be wrong without a sign of it"]
+
+
+def warn_rounding(doc, where, size, at, advice) -> None:
+    """``W-ROUNDING-UNCERTAIN`` at the path ``where``."""
+    _small_strain.add(doc, "W-ROUNDING-UNCERTAIN", where, (
+        f"rounding can still have moved the result by {size:.1e} of itself {at}, more than {ROUNDING_WARNED:g}: {advice}"))
+
+
+def _left_over(sizes, *names) -> dict:
+    """galerkin's ``rounding_correction`` with a name for each size."""
+    return {f"relative_{name}": float(size) for name, size in zip(names, sizes)}
 
 
 def free_residual_ratio(solid, fixed, scale) -> float:
@@ -3075,45 +3088,67 @@ PEAK_SPACING = 0.8
 RESONANCE_FREQUENCIES = 3
 
 
-def _note_skipped_resonance(doc, mesh, response, inputs):
-    """``W-RESONANCE-SKIPPED`` or ``I-RESONANCE-SKIPPED`` when a resonance between the frequencies of a harmonic ``response`` moves the
-    body more than any of them (``galerkin.structural_harmonic3d.skipped_resonance``). Returns the log lines and the time spent."""
+def _uncertain_frequency(response):
+    """(size, Hz, how many) of the frequency whose answer rounding can have moved most, when that is above ``ROUNDING_WARNED``; else None."""
+    left = [(max(sizes), float(f)) for f, sizes in zip(response.frequency, response.rounding_correction) if sizes]
+    many = sum(size > ROUNDING_WARNED for size, _f in left)
+    return (*max(left), many) if many else None
+
+
+def _look_between(mesh, response, inputs):
+    """galerkin's ``skipped_resonance`` or None, the log line about the search and ``{"resonance_check": s}``, empty without one."""
     from galerkin.structural_harmonic3d import skipped_resonance
     from scipy.sparse.linalg import ArpackError
-    given = np.unique(response.frequency)
-    if len(given) < 2:
-        return [], {}
-    if len(given) < RESONANCE_FREQUENCIES:
-        return ["resonances between the frequencies: not checked (that takes longer than 2 frequencies)"], {}
+    given = len(np.unique(response.frequency))
+    if given < 2:
+        return None, [], {}
+    if given < RESONANCE_FREQUENCIES:
+        return None, ["resonances between the frequencies: not checked (that takes longer than 2 frequencies)"], {}
     start = time.perf_counter()
     try:
         found = skipped_resonance(mesh, response=response, **{k: v for k, v in inputs.items() if k != "frequency"})
     except (ValueError, ArpackError, MemoryError) as exc:
-        return [f"resonances between the frequencies: not checked ({str(exc).splitlines()[0] if str(exc) else type(exc).__name__})"], {}
-    spent = {"resonance_check": time.perf_counter() - start}
-    lines = [f"resonances between the frequencies: looked for in {spent['resonance_check']:.3g} s"
-             + ("" if found is None or found.searched_to is None else f", up to {found.searched_to:.4g} Hz only")]
+        return None, ["resonances between the frequencies: not checked "
+                      f"({str(exc).splitlines()[0] if str(exc) else type(exc).__name__})"], {}
+    spent = time.perf_counter() - start
+    return found, [f"resonances between the frequencies: looked for in {spent:.3g} s"
+                   + ("" if found is None or found.searched_to is None else f", up to {found.searched_to:.4g} Hz only")], {"resonance_check": spent}
+
+
+def _note_frequencies(doc, mesh, response, inputs):
+    """What the frequencies of a harmonic ``response`` leave open: ``W-ROUNDING-UNCERTAIN`` for one beside a resonance, and
+    ``W-RESONANCE-SKIPPED`` or ``I-RESONANCE-SKIPPED`` when a resonance between them moves the body more than any of them. One warning
+    when both are about the same resonance. Returns the log lines and the time spent."""
+    path = f"physics.{next(iter(doc.si['physics']))}.frequency"
+    found, lines, spent = _look_between(mesh, response, inputs)
     largest = np.sqrt((np.abs(np.asarray(response.displacement)) ** 2).sum(axis=2)).max()
-    if found is None or (found.displacement_amplitude is not None
-                         and found.displacement_amplitude <= (1 + RESONANCE_CHANGE) * largest):
+    if found is not None and found.displacement_amplitude is not None and found.displacement_amplitude <= (1 + RESONANCE_CHANGE) * largest:
+        found = None
+    unsure = _uncertain_frequency(response)
+    if unsure is not None:
+        size, hz, many = unsure
+        same = found is not None and abs(found.frequency - hz) <= 0.01 * found.frequency
+        warn_rounding(doc, path, size, f"at {hz:.12g} Hz" + (
+            f" (and by more than {ROUNDING_WARNED:g} at {many - 1} other frequencies)" if many > 1 else ""), (
+            "give the damping, or move the frequency away from the resonance" + ("" if not same else
+            f", which is at {found.frequency:.9g} Hz: " + (
+                "without damping the response there has no limit" if found.displacement_amplitude is None else
+                f"the largest |u| there is {found.displacement_amplitude:.3g} m, {found.displacement_amplitude / largest:.2g} times the largest one listed"))))
+        if same:
+            return lines, spent
+    if found is None:
         return lines, spent
-    name = next(iter(doc.si["physics"]))
-    path = f"physics.{name}.frequency"
-    which = "a resonance at"
     if found.displacement_amplitude is None:
-        nearest = min(found.frequency - found.below, found.above - found.frequency)
-        if nearest <= 0.01 * found.frequency and any(d.code == "W-ROUNDING-UNCERTAIN" and d.path == path for d in doc.diagnostics):
-            which = "the resonance beside the frequency that W-ROUNDING-UNCERTAIN names, at"      # reads on from that warning
         said = ("without damping the response has no limit there, and the amplitudes listed depend on how near their frequencies are "
                 "to it. Give the damping, or read the resonances from mechanics.modes3d")
     else:
-        times = found.displacement_amplitude / largest
-        said = (f"the largest |u| there is {found.displacement_amplitude:.3g} m, {times:.2g} times the largest one listed. For the peak, "
-                f"add frequencies around it no more than {PEAK_SPACING * found.damping_ratio * found.frequency:.2g} Hz apart "
-                f"(the damping ratio there is {100 * found.damping_ratio:.2g} %)")
-    said = (f"{which} {found.frequency:.6g} Hz{',' if which[0] == 't' else ''} lies between {found.below:.6g} and {found.above:.6g} Hz"
+        said = (f"the largest |u| there is {found.displacement_amplitude:.3g} m, {found.displacement_amplitude / largest:.2g} times the "
+                f"largest one listed. For the peak, add frequencies around it no more than "
+                f"{PEAK_SPACING * found.damping_ratio * found.frequency:.2g} Hz apart (the damping ratio there is {100 * found.damping_ratio:.2g} %)")
+    said = (f"a resonance at {found.frequency:.6g} Hz lies between {found.below:.6g} and {found.above:.6g} Hz"
             + (f", the strongest of {found.count} between the frequencies" if found.count > 1 else "") + f": {said}")
-    _small_strain.add(doc, "W-RESONANCE-SKIPPED" if len(given) >= SWEEP_FREQUENCIES else "I-RESONANCE-SKIPPED", path, said)
+    sweep = len(np.unique(response.frequency)) >= SWEEP_FREQUENCIES
+    _small_strain.add(doc, "W-RESONANCE-SKIPPED" if sweep else "I-RESONANCE-SKIPPED", path, said)
     return lines, spent
 
 
@@ -3191,6 +3226,8 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
         if "singular" in text:
             _refuse(f"{path}.frequency: {text} (a natural frequency without damping; move the frequency or give "
                     "damping)", f"{path}.frequency", "E-DOMAIN")
+        if "rounding leaves" in text:
+            _refuse(f"{path}.frequency: {text}", f"{path}.frequency", "E-DOMAIN")
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
             _refuse(nonfinite, path, "E-DOMAIN")
         raise DocumentError(f"{path}: the harmonic solve failed: {text}", path=path, code="E-CONTRACT") from exc
@@ -3200,8 +3237,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                  axes, quadratic, points)
-    # After any other warning about a frequency: its message reads on from W-ROUNDING-UNCERTAIN.
-    checked, spent = _note_skipped_resonance(doc, solve_mesh, response, {**kwargs, "traction": traction or None})
+    checked, spent = _note_frequencies(doc, solve_mesh, response, {**kwargs, "traction": traction or None})
     result.timings.update(spent)
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m" for f, a in
                                  zip(response.frequency, result.maximum_displacement_amplitude)] + checked
@@ -3381,6 +3417,9 @@ class Harmonic3DRunResult:
         result["maximum_relative_residual"] = float(np.max(self.response.relative_residual))
         if self.points:
             result["response_points"] = {point: self._point_summary(point, node) for point, node in self.points.items()}
+        if self.response.rounding_correction:           # by frequency: null, or what the correction of a slender body left
+            result["rounding_correction"] = [None if not left else _left_over(left, "displacement", "strain")
+                                             for left in self.response.rounding_correction]
         results_common.dumps_summary(result)
         return result
 
@@ -3650,6 +3689,9 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, history.displacement[largest])
     result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
                                   axes, quadratic, points)
+    if history.rounding_correction and max(history.rounding_correction) > ROUNDING_WARNED:
+        warn_rounding(doc, f"{path}.supports", max(history.rounding_correction), "in the velocity or strain rate of a step",
+                      "use a frame, plate or shell document for the slender part")
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), history.stress)
     amplitude = result.maximum_displacement_magnitude
     printed = [doc.summary(), f"{len(history.time)} times, {history.time[0]:.12g} to {history.time[-1]:.12g} s; "
@@ -3812,6 +3854,8 @@ class Transient3DRunResult:
             result["fatigue"] = self.fatigue.summary(doc, self.mesh, np.asarray(h.time, dtype=float))
         if self.points:
             result["response_points"] = {point: self._point_summary(point, node) for point, node in self.points.items()}
+        if h.rounding_correction:
+            result["rounding_correction"] = _left_over(h.rounding_correction, "velocity", "strain_rate")
         results_common.dumps_summary(result)
         return result
 
