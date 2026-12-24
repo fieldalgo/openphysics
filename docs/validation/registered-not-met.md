@@ -2827,7 +2827,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "order 1, off by 0.01 or less with the warning"
-- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides against mode matching: the estimate's part of the solve's time; Threshold: ≤ 5 %; Measured: **not met**: 2.4 to 6.0 %, most on small meshes
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides against mode matching: the estimate's part of the solve's time; Threshold: ≤ 5 %; Measured: **not met**: at order 1 with 6, 8, 10, 14 and 18 cells over the width 18, 9.5, 8.7, 4.9 and 2.6 %; at order 2 with 6, 8 and 10 cells 8.1, 6.1 and 4.5 %
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "the estimate's part of the solve's time"
