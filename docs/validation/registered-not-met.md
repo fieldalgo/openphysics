@@ -1937,6 +1937,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [shell_path.md](../packages/galerkin/shell_path.md)
+
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A1 five shells at 1e-6 of their buckling load (flat, cylinder, fold, moved fold, heated; [0/90] with coupling); Reference: the linear solver; Criterion: 1e-5; Result: **registered, not met: displacement up to 1.3e-5, membrane force up to 3.3e-4.** The two theories differ there by so much. The difference falls in proportion to the load, to 2e-9 at loads ten thousand times smaller
+  - **Cause:** "The two theories differ there by so much"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A1 five shells at 1e-6 of their buckling load"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A10 perfect plate; Reference: linear buckling load inside the reported bracket; Criterion: inside; Result: **registered, not met: bracket 1.0001 to 1.0002 of it.** Linear buckling leaves out the strain before buckling, which is of that size
+  - **Cause:** "Linear buckling leaves out the strain before buckling, which is of that size"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A10 perfect plate"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A11 NASA plates; Reference: below; Criterion: below; Result: **registered, not met: in part**, below
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A11 NASA plates"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: Fold of 2 mm plies, one edge turned by 1.5 rad, the other held in `uz`; Reference: balance of the supports; all of the turn; Criterion: 1e-8; arrives; Result: balance met, 4e-13. **Registered, not met: it stops at 0.83 to 0.88 of the turn**, with 5 % strain and 0.5 rad between a point and its facet, which the function refuses. Post hoc a fold of 0.4 mm arrives
+  - **Cause:** "with 5 % strain and 0.5 rad between a point and its facet, which the function refuses"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Fold of 2 mm plies, one edge turned by 1.5 rad"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: A1 aluminium; Buckling load, lb: calculated: 1942; report's analysis (criterion 2 %): 1773: **registered, not met: +9.5 %**; test: 1872; Stiffness after buckling, 1000 lb/in: calculated: 339; test: 329; After over before: calculated: 0.477; test (criterion 15 %): 0.608: **registered, not met: −22 %**
+  - **Cause:** "so its analysis used E = 10.0 million psi"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: A1 aluminium"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: B1 [0]₂₀; Buckling load, lb: calculated: 9148; report's analysis (criterion 2 %): 9272: met, −1.3 %; test: 9256; Stiffness after buckling, 1000 lb/in: calculated: 703; test: 482; After over before: calculated: 0.346; test (criterion 15 %): 0.238: **registered, not met: +45 %**
+  - **Cause:** "The criterion compares two different slopes."
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: B1 [0]₂₀"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: C1 [90]₂₀; Buckling load, lb: calculated: 2416; report's analysis (criterion 2 %): 2473: **registered, not met: −2.3 %**; test: 2292; Stiffness after buckling, 1000 lb/in: calculated: 71; test: 63; After over before: calculated: 0.402; test (criterion 15 %): 0.477, no criterion
+  - **Cause:** "The mesh: post hoc 2442 lb with 72 × 24 cells and 2451 lb with 96 × 32, −0.9 %."
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: C1 [90]₂₀"
+
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
 - **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone: 1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each step, not the run's accumulated one. 200 seeded pulses of 0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs): constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88 and warns once.

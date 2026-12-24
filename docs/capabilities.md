@@ -105,6 +105,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |
 | Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | Python only | no | [page](packages/galerkin/plate_shell_buckling.md#validation) |
+| Shells with large deflection, through buckling | 3D shell | steady | nonlinear (geometry) | `shell_path` | Python only | no | [page](packages/galerkin/shell_path.md#validation) |
 | Damage of composite laminates with a fracture energy per mode (crack band) | 3D shell, 2D laminate | steady | nonlinear (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | no | [page](packages/galerkin/laminate_crack_band.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | yes | [page](packages/simcase/frame3d.md#validation) |
 | Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | `mechanics.topology2d` | no | [page](packages/simcase/mechanics_topology2d.md#validation) |

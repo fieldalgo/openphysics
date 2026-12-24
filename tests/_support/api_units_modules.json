@@ -43,6 +43,7 @@
       "galerkin.laminate_failure",
       "galerkin.laminate_crack_band",
       "galerkin.shell",
+      "galerkin.shell_path",
       "galerkin.plate_shell_modes",
       "galerkin.plate_shell_buckling",
       "galerkin.frame3d",

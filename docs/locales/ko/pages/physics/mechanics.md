@@ -99,6 +99,7 @@
 
 - [판과 쉘의 고유진동수](../packages/galerkin/plate_shell_modes.md)
 - [판과 쉘의 선형 좌굴](../packages/galerkin/plate_shell_buckling.md)
+- [큰 처짐의 쉘, 좌굴을 지나서](../packages/galerkin/shell_path.md)
 - [2차원 소변형률 탄성](../packages/galerkin/elasticity2d.md)
 - [2D 탄성의 직교좌표계 경계 traction](../packages/galerkin/elasticity_traction.md)
 - [처방 온도장 열탄성: 2D 기계 단계](../packages/galerkin/prescribed_temperature_thermoelasticity.md)
