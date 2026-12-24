@@ -146,7 +146,9 @@ export function createModel3dView(ctx){
    h.setState({...(h.state??{}),contacts:cadContacts.snapshot()});
   // the refused document goes along: its path names a command the model on screen may not have
   }else{if(edit&&h.state?.contacts)cadContacts.restore(h.state.contacts);      // a refused choice confirms nothing
-   cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
+   cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null,
+    // the walk of batch 13: the refused edit is named, so that a value typed into its form is not lost without a word
+    label:edit&&typeof label?.en==='string'?label:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
   // the replay's bodies go along with an accepted answer: a STEP import reads how its surfaces were read
   return answer.ok?{ok:true,bodies:answer.reply?.bodies??[]}:{ok:false};
