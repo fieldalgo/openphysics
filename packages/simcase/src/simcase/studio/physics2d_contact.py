@@ -49,7 +49,8 @@ SECONDS_PER_NODE_STEP = {"frictionless": 1.5e-4, "frictional": 2.2e-4, "large": 
 REFERENCE_NODES, GROWTH = 8353, 0.72
 #: bytes of a record before base64: the mesh once; per node and kept step u (3 fields) and the deformation (2); the
 #: stresses once per triangle; the contact arrays (float64) per kept step; the rows per kept step
-MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE, BYTES_PER_NODE_STEP, BYTES_PER_TRIANGLE = 17, 12, 20, 16
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_runs.regions_of)
+MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE, BYTES_PER_NODE_STEP, BYTES_PER_TRIANGLE = 17, 16, 20, 16
 BYTES_PER_CONTACT_NODE_STEP, JSON_BYTES_PER_STEP, RECORD_MARGIN = 26, 5000, 1.05
 FORCE_NOTE = ("Forces are per metre of depth (N/m: newtons per metre of depth), from the run's summary; a contact "
               "row's force is the force on the slave body. A boundary's reaction is the sum of the kind's nodal "
