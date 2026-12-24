@@ -324,7 +324,8 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
 /**
  * Batch 13 (the five-part walk, finding 8): a map's canvas, below its header, legend and notes, fits the room left in
  * the pane that scrolls it (or the window), so that the whole shape shows without scrolling; `least` px at the least,
- * and the stylesheet's own limit where there is more room. Returns the height set, or null.
+ * the pane then scrolled to show the canvas's bottom, and the stylesheet's own limit where there is more room. Returns
+ * the height set, or null.
  */
 export function fitMapCanvas(canvas,{least=260,gap=8}={}){
  if(!canvas?.isConnected||typeof getComputedStyle!=='function')return null;
@@ -333,6 +334,9 @@ export function fitMapCanvas(canvas,{least=260,gap=8}={}){
  const bottom=Math.min(window.innerHeight,pane&&pane!==document.body?pane.getBoundingClientRect().bottom:window.innerHeight);
  const room=Math.floor(bottom-canvas.getBoundingClientRect().top-gap);
  canvas.style.maxHeight=room>=least?`${room}px`:`${least}px`;
+ // the walk of batch 13: long header lines leave less than the least height; the pane is scrolled so that the canvas's
+ // bottom is in view, rather than the shape running below the pane
+ if(room<least&&pane&&pane!==document.body&&Number.isFinite(pane.scrollTop))pane.scrollTop+=least-room;
  return room>=least?room:least;
 }
 
