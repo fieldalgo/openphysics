@@ -377,6 +377,17 @@ def _support_values(doc, mesh, built, tags):
     return out
 
 
+def _held(doc, mesh, tagged, prescribed, route) -> bool:
+    """Whether the supports ``{tag: (u_x, u_y, u_z)}`` hold every part of the mesh against its six rigid motions."""
+    fixed = {(int(node), axis): 0.0 for tag, components in (prescribed or {}).items() for node in np.unique(tagged.faces_tagged(tag))
+             for axis, value in enumerate(components) if value is not None}
+    try:
+        m3.check_rigid_motions(doc, mesh, fixed, route)
+    except DocumentError:
+        return False
+    return True
+
+
 def material_inputs(doc, mesh):
     table = t3._region_materials(doc, mesh)
     tensors = {r: pz.material_tensors(doc, mat) for r, mat in table.items()}
@@ -605,7 +616,9 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     stiffness, density = ([np.asarray(v, dtype=float) for v in (x.values() if isinstance(x, dict) else [x])]
                           for x in (short["elasticity_tensor"], short["mass_density"]))
     speed = np.sqrt(max(v.max() for v in stiffness) / min(v.min() for v in density))
-    rigid_below = RIGID_SCALE * float(speed / np.linalg.norm(np.ptp(mesh.nodes, axis=0)))
+    # a body held against every rigid motion has none, however softly it is held
+    rigid_below = 0.0 if _held(doc, mesh, tagged, short["prescribed_displacement"], route) else (
+        RIGID_SCALE * float(speed / np.linalg.norm(np.ptp(mesh.nodes, axis=0))))
     result = Modes3DRunResult(doc, mesh, solved[0], solved[1], route, {"mesh": t_mesh, "solve": t_solve}, built,
                               quadratic, rigid_below)
     rows = [f"  {k + 1}: f_r {fr:.10g} Hz, " + (f"pairing ambiguous: {result.unpaired_reason(k)}" if st == AMBIGUOUS else

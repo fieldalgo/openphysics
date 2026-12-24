@@ -328,6 +328,26 @@ def test_a_rigid_motion_has_no_coupling_factor(count):
     assert all(m["electromechanical_coupling_factor"] is None and "raise mode_count" in m["reason"] for m in result.summary()["modes"])
 
 
+def test_a_softly_held_body_has_no_rigid_motion():
+    """A PZT block on a layer of 100 Pa: its six lowest modes, a few Hz, are real, because the clamped layer holds it. Free, they are rigid motions."""
+    data = resonator()
+    box = lambda name, z0, z1, material: {"name": name, "type": "box", "xmin": 0, "xmax": 5, "ymin": 0, "ymax": 5, "zmin": z0, "zmax": z1,      # noqa: E731
+                                          "material": material}
+    data["geometry"]["components"] = {"part": {"dimension": "3d", "length_unit": "mm", "background": {"material": None},
+        "domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 5, "zmin": -1, "zmax": 2}, "features": [box("layer", -1, 0, "soft"), box("block", 0, 2, "pzt4")]}}
+    soft = np.diag([134.6]*3 + [38.5]*3)
+    soft[:3, :3] += 57.7 - 57.7*np.eye(3)
+    data["materials"]["soft"] = {"elasticity_tensor": {"unit": "Pa", "values": soft.ravel().tolist()}, "mass_density": "1000 kg/m^3",
+                                 "piezoelectric_stress_coefficient": {"unit": "C/m^2", "values": [0]*18}, "relative_permittivity": {"values": [3, 0, 0, 0, 3, 0, 0, 0, 3]}}
+    [entry] = data["physics"].values()
+    entry.update(ground_electrodes=["block.x0"], terminal_electrode="block.x1", mode_count=3, element_order=1, supports={"layer.z0": "fixed"})
+    data["mesh"] = {"element_size": "1 mm"}
+    held = run(Document.from_dict(data), verbose=False)
+    assert RIGID not in held.status and 1 < held.resonant_frequency[0] < 20
+    entry["supports"] = {"layer.z0": "roller"}
+    assert run(Document.from_dict(data), verbose=False).status[0] == RIGID
+
+
 @pytest.mark.slow
 def test_oq2_a_thin_disc_against_the_plane_stress_solution():
     """Radial mode of a thin disc: eta J0(eta) = (1 - s) J1(eta) shorted; ((1 - s) J1 - eta J0)/((1 + s) J1) = kp^2/(1 - kp^2) open."""
