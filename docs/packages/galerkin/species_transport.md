@@ -96,7 +96,9 @@ of nodes below zero.
   minimum is below −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of that species' largest |c|, Newton is restarted from
   a uniform state: the composition that the volume reactions reach in a closed, well-mixed batch from the start
   values (SciPy's BDF at the mean temperature, run to its steady state: from 1e6 s the horizon doubles until two
-  ends agree to 1e-8; a fixed 1e6 s stopped slow chemistry, k = 5e-7 m³/(mol s), before it converted). The root whose most negative species is the smaller share
+  ends agree to 1e-8; a fixed 1e6 s stopped slow chemistry, k = 5e-7 m³/(mol s), before it converted). It stops after
+  `BATCH_EVALUATIONS` (20,000) of the rates and starts from the composition reached: near the equilibrium of a fast
+  reversible reaction round-off can hold the integrator's steps, and such a solve did not end. The root whose most negative species is the smaller share
   of its own size is returned. For A + B → 2B (k = 50, D = 1, inlet A = 1, B = 0.01, 1 m bar) the first root had B
   between −0.014 and 0.014; the restart gives B from 0.01 to 1.007, within 7e-4 of SciPy's `solve_bvp` at 32 cells
   (independent review, 2026-12-23). The restart is a heuristic: it does not prove that a root is unique.
