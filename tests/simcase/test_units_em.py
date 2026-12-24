@@ -604,6 +604,9 @@ KERNEL_FRAME = {
 #: cavity functions, which take and return exp(-i omega t), so it converts nothing (units batch C9's
 #: _to_kernel and _to_public are gone).
 BOUNDARY = {"runner.py": {"_to_kernel", "_to_public", "_public_open_boundary", "_public_candidate", "_shown"}}
+#: functions whose conjugation is linear algebra and changes no convention: _null_vector undoes the Hermitian transpose of
+#: NumPy's right singular vectors (also in tests/galerkin's allowlist, with its reason)
+MATHEMATICAL = {"_acoustic_bands.py": {"_null_vector"}}
 CONJUGATION = re.compile(r"np\.conj(?:ugate)?\(|\.conj\(\)|0\.0 - [\w\[\]\"'.]*imag|-\s*\w+\.imag\b")
 
 
@@ -616,7 +619,7 @@ def _functions(tree):
 def test_p2_15_only_the_boundary_functions_conjugate_on_the_simcase_surface():
     """Interpretation (stated in the commit): P2-15's grep covers the simcase surface. The modules
     of KERNEL_FRAME run in the kernel frame and are exempt by name; on every other module a
-    conjugation or a sign flip of an imaginary part occurs only inside BOUNDARY."""
+    conjugation or a sign flip of an imaginary part occurs only inside BOUNDARY or MATHEMATICAL."""
     found = []
     modules = sorted(SIMCASE.rglob("*.py"))
     assert {"cavity.py", "runner.py", *KERNEL_FRAME} <= {p.name for p in modules}, SIMCASE   # the scan reads the package
@@ -631,7 +634,7 @@ def test_p2_15_only_the_boundary_functions_conjugate_on_the_simcase_surface():
             if not CONJUGATION.search(code) or code.strip().startswith(('"', "'")):
                 continue
             owners = [name for start, end, name in spans if start <= number <= end]
-            if not owners or not set(owners) & BOUNDARY.get(path.name, set()):
+            if not owners or not set(owners) & (BOUNDARY.get(path.name, set()) | MATHEMATICAL.get(path.name, set())):
                 found.append(f"{path.relative_to(SIMCASE)}:{number}: {line.strip()}")
     assert not found, "conjugation outside the boundary functions:\n" + "\n".join(found)
     # em.cavity3d converts nothing (route S, D2): no conversion function, and no conjugation (the scan above)

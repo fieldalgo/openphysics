@@ -111,6 +111,11 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md). Contact and friction do not count as supports,
+  not even where they would stop such a part: contact holds along the normal while it presses, friction until it slips. Earlier
+  releases returned displacements of 2.8e7 m for a 1 mm body hanging on one node.
 - **A body held only through contact is refused.** Each body must be held against
   all six rigid motions by its own `prescribed_displacement`. Otherwise a ValueError
   names the body. Load such a body by a prescribed displacement, for example the
@@ -154,6 +159,10 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   active neighbours on the slave surface (a symmetry plane is no edge of the patch, and gaps of one node are bridged), and such patches carry more than half of the force.
   On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force; the first two are
   reported. Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
+- **Rounding in a slender body is neither corrected nor reported.** `solve_elasticity_3d` does both
+  ([rounding in slender bodies](elasticity3d.md#rounding-in-slender-bodies)); the contact solves do not. Cantilevers of 40 cells
+  under their own weight, the contact open, differed from it by up to 7.6e-6 of the deflection at a length/thickness of
+  1000 and 1.4e-2 at 50,000 (Poisson ratio 0.49; 4.7e-7 and 1.1e-3 at 0.3; two OpenBLAS kernels).
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a

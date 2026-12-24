@@ -55,14 +55,31 @@ outer sphere surface (`shell`). `examples/simcase/em_electrostatics3d_layered_pl
   `prescribed_electric_potential` and form the 0 V reference; the matrix conductors are the other
   names, in the order written. Column `j` is the solve with conductor `j` at 1 V and every other
   conductor and the ground at 0 V; entry `(i, j)` is the charge on conductor `i`. The potentials
-  written in `prescribed_electric_potential` do not enter the matrix.
+  written in `prescribed_electric_potential` do not enter the matrix. The solve and the matrix share one
+  factorization, so asking for the matrix costs little more than the solve.
+- **`solver`** (optional): `"direct"` (default) or `"amg-pcg"`, galerkin's
+  [iterative solve](../galerkin/electrostatics_3d.md#iterative-solve-amg-pcg), which needs `galerkin[amg]` and
+  raises the limit from 100,000 to 1,500,000 mesh nodes. `mesh.element_count_limit`, 600,000 tetrahedra unless the
+  document says otherwise, stops a mesh long before that, so a large document must raise it too. Up to 100,000 nodes an iteration that is not
+  accepted is solved by the factorization, and the printed lines and the summary say so. Above that it is
+  refused. A document without the key gives the same bits as before.
 
 ## Shared nodes: the order of `prescribed_electric_potential` decides
 
 As in [2D](em_electrostatics2d.md), **a node that two names both hold takes the potential of the
 name written first**; the later conductor leaves it out (galerkin refuses conductors that share a
 node). The summary's `corner_nodes_taken_from` counts these nodes per name. A name left with no node
-of its own is refused. Two names that share mesh faces are refused unless they give the same potential.
+of its own is refused. Two names that share mesh faces are refused unless they give the same potential. The charge of nodes that two names hold at one potential is divided between them in proportion to
+the area of their faces there (whole to the first name until 2026-12-23).
+
+The gate registered for the division, equal values of two mirrored terminals within 0.1 %, is met in 2D (7e-5 at most).
+In 3D it is **registered, not met**: two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and
+9 % before), on a tetrahedral mesh that is not itself mirrored.
+
+**`W-POTENTIAL-JUMP`** (as in [2D](em_electrostatics2d.md)): two names at different potentials whose faces share an
+edge have charges that grow without bound as the elements shrink; so do the stored energy and the largest |E|. The `capacitance_matrix` holds its conductors 1 V apart whatever potentials are written, so conductors of the
+matrix that share an edge, with each other or with the ground, get the warning at `capacitance_matrix`. A common
+vertex alone leaves the charge finite and gives none.
 
 ## Not taken in documents
 
@@ -79,8 +96,8 @@ Before the solve: no `prescribed_electric_potential` (`E-KEY-MISSING`); an unkno
 (`E-DOMAIN`) permittivity; a material that is neither local nor `"physmat:vacuum"`
 (`E-MATERIAL-UNKNOWN`); a ground name that is not a conductor or is listed twice, or a ground that
 leaves no matrix conductor; a component that is not `3d`; a study other than `{"type": "single"}`;
-`results.plots`. After meshing: a mesh above 100,000 nodes (`E-MESH-COUNT` at `mesh.element_size`:
-every solve factors the stiffness), a name that selects no face or none of its own, and galerkin's
+`results.plots`; `"solver": "amg-pcg"` without PyAMG (`E-CONTRACT`). After meshing: a mesh above 100,000 nodes (`E-MESH-COUNT` at `mesh.element_size`:
+every solve factors the stiffness; above 1,500,000 with `"solver": "amg-pcg"`), a name that selects no face or none of its own, and galerkin's
 own refusals at `physics.<n>` (`E-CONTRACT`) in its words.
 
 ## Results
@@ -101,7 +118,9 @@ own refusals at `physics.<n>` (`E-CONTRACT`) in its words.
 The summary gives the mesh route, each region's material, volume and εr, each conductor's node count
 and potential, `corner_nodes_taken_from`, the minimum and maximum potential, the largest |E|, the
 `charge` on each conductor (C) and the `stored_energy` (J), and with `capacitance_matrix` the matrix
-`capacitance` (`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground` and `matrix_layout`. Studio's 3D run does not take these
+`capacitance` (`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground` and `matrix_layout`.
+With `"solver": "amg-pcg"` it gives `solver`: `requested`, `path` (`amg-pcg`, or `direct-fallback` when the solve
+or a column of the matrix was factored), and the solve's `iterations` and `last_correction`. Studio's 3D run does not take these
 documents (it refuses them by kind); they run headless (`results.plots` false).
 
 ## Validation (2026-12-16)
@@ -120,4 +139,6 @@ The positive sign of the ES3-3 error is not a theorem: the discretization raises
 spheres pull C both ways (a smaller inner sphere lowers it, a smaller outer one raises it). The criterion
 rests on galerkin's EC3 measurements on the same meshes.
 
-Not verified: Studio, VTU export, installed wheels, macOS and Windows; meshes above 26,000 nodes.
+Not verified: Studio, VTU export, installed wheels, macOS and Windows; meshes above 26,000 nodes with
+the direct solve. With `"solver": "amg-pcg"` a two-layer document of 1,347,921 nodes, two matrix conductors, ran
+in 127 and 134 s with its files saved, at 6.6 GiB (one thread, 2026-12-23).

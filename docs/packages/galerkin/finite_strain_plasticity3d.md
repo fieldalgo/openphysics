@@ -166,12 +166,22 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md).
 - Linear isotropic hardening only. No kinematic hardening: the small-strain Prager back stress has
   several non-equivalent finite-strain extensions. No saturation hardening, rate dependence,
   temperature, damage, anisotropy or plastic spin.
 - Dead loads only: no follower pressure; no contact.
 - Linear tetrahedra lock in isochoric plastic flow (above); use ten-node tetrahedra with the mean
   dilatation. There is no F-bar for linear tetrahedra.
+- **The mean dilatation is much too soft in bending with few elements across the thickness.** It averages the
+  volume change over the element, which bending varies across it. An elastic cantilever of 1 × 0.1 × 0.1 under its own
+  weight deflected 72 %, 8 % and 4 % more than beam theory with one, two and three cells across the thickness at a
+  Poisson ratio of 0, and 58 %, 6 % and 2 % more at 0.3; with `mean_dilatation=False` it was within 2.2 %. No warning is
+  given. Use at least three elements across the thickness, or `mean_dilatation=False` where little of it yields. A bar one
+  element thick also moves sideways when it is only pulled: by 49 to 76 % of its stretch, against 0 to 3 % with
+  `mean_dilatation=False`.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
 - With perfect plasticity the result depends on how the load path is divided into increments,

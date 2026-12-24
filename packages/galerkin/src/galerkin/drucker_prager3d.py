@@ -36,6 +36,7 @@ class DruckerPrager3DResult(ResultSurface):
     the plastic volume strain, equivalent_plastic_strain accumulates sqrt(2/3 d eps_p : d eps_p),
     cohesion is the current c + H kappa and apex_points (T,) counts the integration points of each
     element whose last return went to the apex.
+    stopping_correction_history is that of J2Plasticity3DResult.
     """
 
     displacement: np.ndarray
@@ -56,6 +57,7 @@ class DruckerPrager3DResult(ResultSurface):
     residual_history: tuple
     geometry_nodes: np.ndarray
     load_case_names: tuple = ()
+    stopping_correction_history: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -63,7 +65,8 @@ class DruckerPrager3DResult(ResultSurface):
         "equivalent_plastic_strain": "1", "von_mises_stress": "Pa", "applied_force": "N", "reaction_force": "N",
         "residual_force": "N", "load_factor": "1", "displacement_history": "m",
         "equivalent_plastic_strain_history": "1", "reaction_force_history": "N", "residual_history": "N",
-        "geometry_nodes": "m"})
+        "geometry_nodes": "m",
+        "stopping_correction_history": "1"})
 
 
 def _cone_constants(friction, dilation, cone):

@@ -118,6 +118,8 @@ def _material_line(doc, mname, spec):
         if isinstance(value, dict) and 'record' in value:
             from .materials import library_table_note
             out.append(f'{k} {value["record"]} ({library_table_note(value["record"][len("physmat:"):], k, value)})')
+        elif isinstance(value, dict) and value.get('model') != 'linear_resistivity':       # not read here
+            out.append(f'{k} {value["model"]} (not read)' if 'model' in value else f'{k} (not read)')
         elif isinstance(value, dict):
             m = f'{where}.{k}'
             lo, hi = doc.authored(f'{m}.valid.temperature')
@@ -225,12 +227,14 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
         raise ValueError('Joule calculation inputs changed during the solve')
     coupled = nonlinear.coupled
     electric, heat = coupled.electrical, coupled.thermal
+    from . import convection_corner
+    convection_corner.flag(doc, mesh, kwargs, heat.temperature)
     fixed, held = kwargs['prescribed_electric_potential'], kwargs['prescribed_temperature']
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held,
                            evaluated=nonlinear.evaluation_temperature)
     balance = electric_balance(electric, fixed, mesh)
     balance['outward_current_per_depth'] = outward_terminal_currents(electric, fixed_by,
-                                                                     doc.si['physics'][name]['prescribed_electric_potential'])
+                                                                     doc.si['physics'][name]['prescribed_electric_potential'], mesh)
     balance.update(heat_balance(coupled, held, mesh))
     metadata = summary_03(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT, arrays=arrays, balance=balance,
                           timings={'mesh': t_mesh, 'solve': t_solve}, mesh=mesh, depth=depth_03(doc),

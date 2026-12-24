@@ -30,7 +30,7 @@ accumulation; ``closure`` uses the advection term as assembled, ``int (u.grad c)
 ``integration_by_parts_defect`` is the boundary form minus the assembled one (non-zero for a velocity that
 is not exactly solenoidal, and from quadrature) and has no bound.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from collections.abc import Mapping
 import inspect
 from types import MappingProxyType
@@ -74,6 +74,10 @@ LINE_SEARCH_HALVINGS = 30
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
 # much as SciPy's default COLAMD (nx = 128, three species: 9.2e6 against 1.7e7 entries of L + U)
 _ORDERING = "MMD_AT_PLUS_A"
+#: two concentrations of one node that differ by at most this share of the larger are the same value
+_SAME_VALUE = 1e-12
+#: inflows into one node that differ by at most this share of the larger are equal
+_SAME_INFLOW = 1e-9
 GAMMA = 2.0 - np.sqrt(2.0)
 #: the default bound of an adaptive step, as a share of the output interval it lies in (read at call time): from the
 #: initial state's small error estimate the controller grew a step over a whole interval, so a source pulse of 1 s at
@@ -218,11 +222,17 @@ class SpeciesTransportResult(ResultSurface):
     maximum_cell_peclet_number: float
     iteration_count: int
     relative_residual: float
+    #: {species: {tag: {"requested", "actual"}}} of the tags with a prescribed concentration where the velocity
+    #: enters: int c max(0, -u . n) ds of the tag's own values and of the solution, mol/(m s)
+    prescribed_inflow: Mapping = field(default_factory=dict)
+    #: {species: {tag: {other tag: nodes}}}: the nodes of ``tag`` that hold the different value of ``other tag``
+    shared_nodes: Mapping = field(default_factory=dict)
 
     BASIS = "planar"
     UNITS = MappingProxyType({"concentration": "mol/m^3", "reaction_rate": "mol/(m^3 s)",
                               "reaction_heat_source_density": "W/m^3", "minimum_concentration": "mol/m^3",
                               "maximum_cell_peclet_number": "1", "relative_residual": "1",
+                              "prescribed_inflow": "mol/(m s)",
                               "balance": "mol/(m s) (steady) or mol/m per step (transient)"})
 
 
@@ -231,7 +241,9 @@ class TransientSpeciesTransportResult(ResultSurface):
     """``time (K+1,)`` and ``states`` (index 0 the initial state), the accepted step sizes, the accepted and
     rejected step counts (``rejected_steps`` includes the ``probe_cut_steps``, the adaptive steps the time-data
     probe cut), ``time_step_limit (K,)``, the bound of the steps in each output interval (a fixed run without
-    ``time_step_limit``: the interval), and ``balance`` summed over the run's steps."""
+    ``time_step_limit``: the interval), and ``balance`` over the run, with ``first_instant_inflow``:
+    what the prescribed nodes took up at the first time because the given initial state differs there (part of
+    ``diffusive_inflow``)."""
     time: np.ndarray
     states: tuple
     step_sizes: np.ndarray
@@ -512,12 +524,19 @@ class _Velocity:
         return mid, cen, div
 
 
+def _entering(u, normal):
+    """``max(0, -u . n)`` at the edge quadrature points, 0 below 1e-12 of the largest speed."""
+    out = -_einsum("eqi,ei->eq", u, normal)
+    out[out <= 1e-12 * np.abs(u).max(initial=0.0)] = 0.0
+    return out
+
+
 # ---- the discrete problem --------------------------------------------------------------------------------
 
 class _Problem:
     def __init__(self, mesh, species, reactions, advection_velocity, temperature, prescribed_concentration,
                  inward_species_flux, mass_transfer, surface_reactions, species_source_density, stabilization,
-                 transient):
+                 transient, times=(0.0,)):
         if not isinstance(mesh, Mesh):
             raise TypeError("mesh must be a galerkin.mesh.Mesh")
         if not species or not all(isinstance(s, DilutedSpecies) for s in species):
@@ -572,11 +591,7 @@ class _Problem:
         self.source = self._source(species_source_density)
         self.edge_geometry = {}
         self._refuse_doubled_edges()
-        self.fixed = np.zeros(self.N * self.S, dtype=bool)
-        self.fixed_values = np.zeros(self.N * self.S)
-        for (i, tag), (nodes, values) in self.dirichlet.items():
-            self.fixed[i * self.N + nodes] = True
-            self.fixed_values[i * self.N + nodes] = values
+        self._fix(times)
         self.free = np.flatnonzero(~self.fixed)
         self._pattern()
 
@@ -656,6 +671,85 @@ class _Problem:
                 out[(i, tag)] = (nodes, values)
         return out
 
+    def _fix(self, times):
+        """The fixed dofs, their values and the tag each belongs to (``owner``, ``{dof: tag}``).
+
+        Where tags meet with different values, the node takes that of the tag through whose edges at the node the
+        most fluid enters, integrated over ``times``: the inlet beside a wall carries the concentration it prescribes
+        whatever the order of the tags. Equal inflows take the larger concentration; without inflow at the node, the
+        tag given last sets the value. (Tags that share an edge were refused before.)"""
+        N = self.N
+        self.fixed = np.zeros(N * self.S, dtype=bool)
+        self.fixed_values = np.zeros(N * self.S)
+        given = {}                                                  # dof -> [(tag, value)] in the order given
+        for (i, tag), (nodes, values) in self.dirichlet.items():
+            self.fixed[i * N + nodes] = True
+            self.fixed_values[i * N + nodes] = values
+            for dof, value in zip((i * N + nodes).tolist(), values.tolist()):
+                given.setdefault(dof, []).append((tag, value))
+        # a node whose tags agree is counted at the first tag, sorted, so that corners are not counted twice
+        self.owner = {dof: min((tag for tag, _ in held), key=str) for dof, held in given.items()}
+        self.shared_nodes = {}
+        inflow = {}
+        for dof, held in given.items():
+            values = [v for _, v in held]
+            if len(held) == 1 or max(values) - min(values) <= _SAME_VALUE * max(map(abs, values)):
+                continue
+            node = dof % N
+            for tag, _ in held:
+                if tag not in inflow:
+                    inflow[tag] = self._node_inflow(tag, times)
+            entering = [inflow[tag].get(node, 0.0) for tag, _ in held]
+            top, winner = max(entering), len(held) - 1
+            if top > 0:
+                winner = max((k for k, q in enumerate(entering) if q >= (1 - _SAME_INFLOW) * top),
+                             key=lambda k: values[k])
+            tag, value = held[winner]
+            self.owner[dof], self.fixed_values[dof] = tag, value
+            counts = self.shared_nodes.setdefault(self.names[dof // N], {})
+            for other, v in held:
+                if abs(v - value) > _SAME_VALUE * max(abs(v), abs(value)):
+                    of = counts.setdefault(other, {})
+                    of[tag] = of.get(tag, 0) + 1
+
+    def _node_inflow(self, tag, times):
+        """``{node: int max(0, -u . n) phi ds}`` over the tag's edges; for a velocity callback in time, its integral
+        over ``times`` by the trapezoidal rule. An inflow below 1e-12 of the largest speed on the tag is left out."""
+        edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
+        if self.velocity.kind == "none" or not len(edges):
+            return {}
+        edges, pts, shape, wq, normal = self._edge_geo(tag)
+        out = np.zeros(self.N)
+        weights = [1.0]
+        if self.velocity.kind == "callback" and self.transient and len(times) > 1:
+            steps = np.diff(times)
+            weights = 0.5 * (np.append(steps, 0.0) + np.insert(steps, 0, 0.0))
+        for time, weight in zip(times, weights):
+            u = self.boundary_velocity(edges, pts, shape, time)
+            np.add.at(out, edges.ravel(), weight * _einsum("eq,qa,eq->ea", wq, shape, _entering(u, normal)).ravel())
+        return {int(n): float(out[n]) for n in np.flatnonzero(out)}
+
+    def prescribed_inflow(self, c, time):
+        """``{species: {tag: {"requested", "actual"}}}``: ``int c max(0, -u . n) ds``, what the velocity carries in
+        through each tag with a prescribed concentration, of the tag's own values and of ``c``. What leaves through
+        the same tag is not subtracted."""
+        out = {}
+        if self.velocity.kind == "none":
+            return out
+        for (i, tag), (nodes, values) in self.dirichlet.items():
+            if tag not in (self.mesh.boundary_edges or {}):
+                continue
+            edges, pts, shape, wq, normal = self._edge_geo(tag)
+            entering = _entering(self.boundary_velocity(edges, pts, shape, time), normal)
+            if not np.any(entering):
+                continue
+            asked = c[i * self.N:(i + 1) * self.N].copy()
+            actual = float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], entering))
+            asked[nodes] = values
+            requested = float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], entering))
+            out.setdefault(self.names[i], {})[tag] = {"requested": requested, "actual": actual}
+        return out
+
     def _flux_value(self, v, label):
         if callable(v):
             return v
@@ -690,7 +784,7 @@ class _Problem:
             out[self.names.index(name)] = v if callable(v) else _real(v, f"species_source_density[{name!r}]")
         return out
 
-    def time_probe(self, concentration_tolerance=1e-12, fixed=False):
+    def time_probe(self, concentration_tolerance=1e-12, fixed=False, origin=0.0):
         """The time-data probe of a transient run: the callables of time among the data, each reduced to its values
         at its own points (sources at the edge midpoints, fluxes at the edge quadrature points, a velocity callback at
         the edge midpoints), all rate data. Numbers, arrays, a flow result and the prescribed concentrations
@@ -699,7 +793,8 @@ class _Problem:
         A source or velocity is judged per mesh region (its points grouped by the region of their triangle; one
         group without regions), a flux per tag. A source's tolerance is ``concentration_tolerance`` (mol/m^3 over a
         step), a flux's that divided by the largest ``1.5 L / A`` of its edges (L the edge's length, A the area of
-        its triangle: a bound of the concentration change of the edge's lumped nodes); a velocity has none."""
+        its triangle: a bound of the concentration change of the edge's lumped nodes); a velocity has none.
+        ``origin``: the time the solver counts its steps from."""
         data, groups, tolerance = {}, {}, {}
         mid = self.geo.midpoints
         regions = None if self.mesh.regions is None else np.asarray(self.mesh.regions, dtype=int)
@@ -723,7 +818,7 @@ class _Problem:
             data["advection_velocity"] = (_time_data.RATE, lambda t: self.velocity.call(mid, t, check=False))
             if regions is not None:
                 groups["advection_velocity"] = regions[:, None, None]
-        return _time_data.DataProbe(data, groups=groups, tolerance=tolerance, fixed=fixed)
+        return _time_data.DataProbe(data, groups=groups, tolerance=tolerance, fixed=fixed, origin=origin)
 
     def _edge_geo(self, tag):
         if tag not in self.edge_geometry:
@@ -1185,20 +1280,10 @@ def _integral(problem, c):
     return _einsum("t,sta->s", problem.geo.area / 3.0, C[:, problem.geo.triangles])
 
 
-def _dirichlet_tags(problem):
-    """Each prescribed dof assigned to one tag (the first, sorted), so corners are not counted twice."""
-    owner = {}
-    for (i, tag) in sorted(problem.dirichlet, key=lambda k: (k[0], str(k[1]))):
-        nodes, _ = problem.dirichlet[(i, tag)]
-        for n in nodes.tolist():
-            owner.setdefault(i * problem.N + n, tag)
-    return owner
-
-
 def _balance(problem, residual, parts_list, weights, accumulation):
     """Species (and element) balance tables from all-dof residuals and per-stage integrals."""
     S, N = problem.S, problem.N
-    owner = _dirichlet_tags(problem)
+    owner = problem.owner
     combined = {k: sum(w * parts[k] for w, parts in zip(weights, parts_list))
                 for k in ("production", "source", "assembled_advection", "divergence_term")}
     tables = {}
@@ -1241,7 +1326,7 @@ def _balance(problem, residual, parts_list, weights, accumulation):
 
 # ---- results ---------------------------------------------------------------------------------------------
 
-def _state(problem, c, balance, iterations, relative, pe_max):
+def _state(problem, c, balance, iterations, relative, pe_max, time):
     S, N = problem.S, problem.N
     C = c.reshape(S, N)
     concentration = {n: C[i].copy() for i, n in enumerate(problem.names)}
@@ -1256,7 +1341,8 @@ def _state(problem, c, balance, iterations, relative, pe_max):
         reaction_heat_source_density=heat, balance=MappingProxyType(balance),
         minimum_concentration={n: float(C[i].min()) for i, n in enumerate(problem.names)},
         negative_node_count={n: int((C[i] < 0).sum()) for i, n in enumerate(problem.names)},
-        maximum_cell_peclet_number=pe_max, iteration_count=iterations, relative_residual=relative)
+        maximum_cell_peclet_number=pe_max, iteration_count=iterations, relative_residual=relative,
+        prescribed_inflow=problem.prescribed_inflow(c, time), shared_nodes=problem.shared_nodes)
 
 
 def _initial(problem, given, what):
@@ -1461,7 +1547,9 @@ def _batch_start(problem, start):
     def jacobian(_t, y):
         return _einsum("js,jk->sk", nu, _rates(problem.reactions, y[:, None], temp)[1][:, :, 0])
     y = start.reshape(problem.S, problem.N).mean(axis=1)
-    atol = 1e-12 * max(1.0, float(np.abs(y).max()))
+    atol = 1e-12 * float(np.abs(y).max())
+    if atol == 0:                                   # nothing is there, and nothing reacts
+        return None
     t, horizon = 0.0, 1e6
     while t < 1e30:
         with np.errstate(all="ignore"):
@@ -1508,13 +1596,19 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     ``LoadResolutionWarning``; a datum that switches exactly at an output time makes that time a breakpoint; a datum
     that does not settle under halving (noise) is not cut for; a fixed run is judged at its end and warns once with
     the count of such steps. A step-floor error names the datum the probe last found unresolved.
+
+    A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
+    beside the node (integrated over the output times, for a velocity callback); equal inflows take the larger concentration,
+    and without inflow the tag given last. ``shared_nodes`` of a result counts these nodes and ``prescribed_inflow``
+    has the requested and the actual advective inflow of each inlet.
     """
     _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
             time_step_limit=time_step_limit, breakpoint_times=breakpoint_times)
     transient = time is not None
+    given_times = np.asarray(time, dtype=float).ravel() if transient else np.zeros(1)
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
                        prescribed_concentration, inward_species_flux, mass_transfer, surface_reactions,
-                       species_source_density, stabilization, transient)
+                       species_source_density, stabilization, transient, given_times[np.isfinite(given_times)])
     entering = problem.natural_inflow(0.0 if time is None else float(np.asarray(time, dtype=float).ravel()[0]))
     if entering:
         warnings.warn("advection_velocity enters through "
@@ -1574,7 +1668,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         _warn_peclet(problem, pe)
         _warn_negative(problem, [c])
-        return _state(problem, c, balance, iterations, rel, pe)
+        return _state(problem, c, balance, iterations, rel, pe, 0.0)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
         raise ValueError("time must be an increasing sequence of at least two finite times (s)")
@@ -1596,26 +1690,42 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         warnings.warn(f"initial_concentration does not give {', '.join(missing)}: "
                       f"{'it starts' if len(missing) == 1 else 'they start'} at 0 mol/m^3", MissingInitialConcentrationWarning,
                       stacklevel=2)
+    given = c.copy()
     c[problem.fixed] = problem.fixed_values[problem.fixed]
-    states = [_state(problem, c, {}, 0, 0.0, 0.0)]
+    states = [_state(problem, c, {}, 0, 0.0, 0.0, float(times[0]))]
     totals = None
     sizes, accepted, rejected, cut = [], 0, 0, 0
     bounds = []
+    # the steps count the time from the start of the run: a short run that starts late would be lost in the rounding of t
+    origin = float(times[0])
+    marks = times - origin
+    clock = {float(b - origin): float(b) for b in breaks}         # the breakpoints as given, by the time since the start
+    breaks = np.array(list(clock))
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
     # not resolve them is halved while halving resolves them, down to the step floor, where it is accepted and
     # flagged; a fixed run's steps are judged at its end
-    probe = problem.time_probe(atol, fixed=time_stepping == "fixed")
+    probe = problem.time_probe(atol, fixed=time_stepping == "fixed", origin=origin)
     # the times at which the data are evaluated one-sided (1e-9 of the step inside it): the breakpoints, an output
     # time among them included on both sides, and an output time at which the probe finds a datum switching
-    breakset = {float(b) for b in breaks}
-    outputs = {float(x) for x in times}
+    breakset = set(clock)
+    outputs = {float(m) for m in marks}
+    exact = {**{float(m): float(x) for m, x in zip(marks, times)}, **clock}     # those times as the caller wrote them
+
+    def inside_start(t, h):
+        # at least the next number: late in time 1e-9 of a step is lost in rounding, and the data would be those of the
+        # other side
+        return max(origin + (t + 1e-9 * h), float(np.nextafter(exact[t], np.inf)))
+
+    def inside_end(t, h, target):
+        return min(origin + (t + h - 1e-9 * h), float(np.nextafter(exact[float(target)], -np.inf)))
 
     def floor_error(text, history):
         return SpeciesTransportConvergenceError(text + probe.explain(t), history)
-    t = float(times[0])
+    t = 0.0
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
-    span = float(times[-1] - times[0])
-    for start, output in zip(times[:-1], times[1:]):
+    span = float(marks[-1])
+    small = min(1.0, span)                          # with t, what the smallest step is measured by: never above the run
+    for start, output in zip(marks[:-1], marks[1:]):
         # an adaptive step is at most time_step_limit, by default MAX_STEP_SHARE of its output interval; a fixed
         # run takes equal steps of at most time_step_limit between consecutive output times and breakpoints (one
         # without time_step_limit)
@@ -1627,37 +1737,37 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             first, pieces = t, 1
             if time_stepping == "fixed" and limit is not None:
                 pieces = max(1, int(np.ceil((target - t) / limit * (1 - 1e-12))))
-            # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
-            # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
-            while target - t > 1e-14 * max(abs(target), span):
+            while target - t > 1e-14 * span:
                 if time_stepping == "fixed":
                     taken = int(round((t - first) * pieces / (target - first)))
                     h_step = target - t if taken >= pieces - 1 else (target - first) / pieces
                 else:
                     h_step = min(h, target - t, limit)
-                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it
+                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it (inside_start, inside_end)
                 reaches = h_step >= target - t
-                ends = (t + 1e-9 * h_step if t in breakset else None,
-                        t + h_step - 1e-9 * h_step if reaches and float(target) in breakset else None)
+                ends = (inside_start(t, h_step) if t in breakset else None,
+                        inside_end(t, h_step, target) if reaches and float(target) in breakset else None)
                 if probe.active:
                     stages = t + _STAGE_SHARES * h_step
-                    stages[0] = stages[0] if ends[0] is None else ends[0]
-                    stages[2] = stages[2] if ends[1] is None else ends[1]
+                    stages[0] = stages[0] if ends[0] is None else ends[0] - origin
+                    stages[2] = stages[2] if ends[1] is None else ends[1] - origin
                     worst = probe.judge(t, h_step, stages, _STAGE_WEIGHTS)
                     # a datum that switches exactly at an output time: judged again with the stage there 1e-9 of the
                     # step inside it; if that resolves it, the output time is a breakpoint from then on
                     start_side = t in outputs and ends[0] is None
                     end_side = reaches and float(target) in outputs and ends[1] is None
                     if worst is not None and time_stepping == "adaptive" and (start_side or end_side):
-                        sided = stages.copy()
-                        sided[0] = t + 1e-9 * h_step if start_side else sided[0]
-                        sided[2] = t + h_step - 1e-9 * h_step if end_side else sided[2]
-                        if probe.judge(t, h_step, sided, _STAGE_WEIGHTS) is None:
+                        sided = (inside_start(t, h_step) if start_side else ends[0],
+                                 inside_end(t, h_step, target) if end_side else ends[1])
+                        inner = stages.copy()
+                        inner[0] = sided[0] - origin if start_side else inner[0]
+                        inner[2] = sided[1] - origin if end_side else inner[2]
+                        if probe.judge(t, h_step, inner, _STAGE_WEIGHTS) is None:
                             breakset.update(([t] if start_side else []) + ([float(target)] if end_side else []))
-                            ends = (sided[0] if start_side else ends[0], sided[2] if end_side else ends[1])
+                            ends = sided
                             worst = None
                     if worst is not None:
-                        if time_stepping == "adaptive" and h_step / 2 >= 1e-14 * max(abs(target), 1.0):
+                        if time_stepping == "adaptive" and h_step / 2 >= 1e-14 * max(target, small):
                             rejected += 1
                             cut += 1
                             probe.cut(worst, t, (start, output))
@@ -1665,13 +1775,13 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             continue
                         probe.flag(worst, t)
                 try:
-                    c_new, info = _tr_bdf2(problem, c, t, h_step, *ends)
+                    c_new, info = _tr_bdf2(problem, c, origin + t, h_step, *ends)
                 except SpeciesTransportConvergenceError as error:
                     if time_stepping == "fixed":
                         raise
                     rejected += 1
                     h = h_step / 2
-                    if h < 1e-14 * max(abs(target), 1.0):
+                    if h < 1e-14 * max(target, small):
                         if probe.explain(t):
                             raise floor_error(str(error), error.history) from error
                         raise
@@ -1679,14 +1789,14 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 if time_stepping == "adaptive":
                     err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
                     if not np.isfinite(err):
-                        raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
+                        raise SpeciesTransportConvergenceError(f"the step from t = {origin + t:g} s has a non-finite error "
                                                                "estimate", [err])
                     factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
                     if err > 1.0:
                         rejected += 1
                         h = h_step * factor
-                        if h < 1e-14 * max(abs(target), 1.0):
-                            raise floor_error(f"the step size fell below its floor at t = {t:.9g} s", [err])
+                        if h < 1e-14 * max(target, small):
+                            raise floor_error(f"the step size fell below its floor at t = {origin + t:.9g} s", [err])
                         continue
                     clipped = h_step < h
                     h = max(h, h_step * factor) if clipped else h_step * factor
@@ -1698,14 +1808,45 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 c = c_new
                 totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
                 last = info
-        pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
-        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
+        now = float(times[len(states)])
+        pe = _peclet(problem, c, now) if problem.velocity.kind != "none" else 0.0
+        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe, now))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
     _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states])
     probe.warn(time_stepping == "fixed", stacklevel=2)
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                                            accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut,
-                                           time_step_limit=np.array(bounds), balance=MappingProxyType(totals or {}))
+                                           time_step_limit=np.array(bounds),
+                                           balance=MappingProxyType(_run_balance(problem, totals or {}, given, c)))
+
+
+def _run_balance(problem, totals, given, last):
+    """The run's balance from the sum of its steps. The steps start from the prescribed values; where those differ from
+    the given initial state, the prescribed nodes take up ``int (c - given) dA`` in the first instant, which no step
+    counts: it is ``first_instant_inflow``, part of ``diffusive_inflow``. ``accumulation`` is the content of the last state
+    minus that of the given one, not the sum of the steps, so that ``closure`` compares two separate counts."""
+    share = np.bincount(problem.geo.triangles.ravel(), np.repeat(problem.geo.area / 3.0, 3), problem.N)
+    names = {**{n: {n: 1.0} for n in problem.names},
+             **{f"element {e}": {n: float(problem.composition[i, k]) for i, n in enumerate(problem.names)}
+                for k, e in enumerate(problem.element_names or ())}}
+    first = {n: {} for n in problem.names}
+    for dof, tag in problem.owner.items():
+        i, node = divmod(dof, problem.N)
+        taken = first[problem.names[i]]
+        taken[tag] = taken.get(tag, 0.0) + float(share[node] * (problem.fixed_values[dof] - given[dof]))
+    change = dict(zip(problem.names, _integral(problem, last) - _integral(problem, given)))
+    out = {}
+    for key, table in totals.items():
+        table, parts = dict(table), names[key]
+        tags = [tag for tag in table["diffusive_inflow"] if any(tag in first[n] for n in parts)]
+        instant = {tag: sum(v * first[n].get(tag, 0.0) for n, v in parts.items()) for tag in tags}
+        table["diffusive_inflow"] = {tag: value + instant.get(tag, 0.0) for tag, value in table["diffusive_inflow"].items()}
+        table["first_instant_inflow"] = instant
+        table["accumulation"] = float(sum(v * change[n] for n, v in parts.items()))
+        table["closure"] = (sum(table["diffusive_inflow"].values()) - table["assembled_advection"] + table["production"]
+                            + table["source"] - table["accumulation"])
+        out[key] = table
+    return out
 
 
 def _add_balance(a, b):

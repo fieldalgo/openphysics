@@ -12,14 +12,17 @@ Two models of the same problem, time dependence exp(-i omega t):
 
 See docs/packages/galerkin/thermoviscous_acoustics.md.
 """
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 
 from . import _flow_coordinates
 from ._acoustics3d_common import complex_value as _complex_value
-from ._public import ResultSurface, refuse_text
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._thermoviscous2d import UNTAGGED as _UNTAGGED
 from ._thermoviscous2d import Boundary as _Boundary
 from ._thermoviscous2d import Gas as _Gas
 from ._thermoviscous2d import solve_full as _solve_full
@@ -27,7 +30,14 @@ from ._thermoviscous2d import solve_layer as _solve_layer
 from ._thermoviscous2d import tag_mapping as _tag_mapping
 from ._thermoviscous2d import warn as _warn
 from .core.checks import finite_scalar, readonly_copy
+from ._interior_interfaces2d import cut as _cut
+from ._moving_frame2d import Frames as _Frames
 from .mesh import Mesh
+from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
+from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
+from .porous_acoustics import (GAS_TOLERANCE, SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on,
+                               frame_contacts as _frame_contacts, moving_frames as _moving_frames, moving_wall_text as _moving_wall_text,
+                               region_fluids as _region_fluids, sheet_text as _sheet_text)
 
 __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
            "BoundaryLayerAcousticResult", "ThermoviscousResolutionWarning", "ThermoviscousResult",
@@ -61,9 +71,13 @@ class ThermoviscousResolutionWarning(UserWarning):
     boundary-layer condition."""
 
 
-def _units(names, per_depth):
+def _units(names, per_depth, porous=False):
     out = {n: _UNITS[n] for n in names}
     out.update({n + ("_per_depth" if per_depth else ""): "W/m" if per_depth else "W" for n in _POWERS})
+    if porous:
+        for name in ("porous_dissipation", "interior_impedance_dissipation"):
+            out[name + ("_per_depth" if per_depth else "")] = "W/m" if per_depth else "W"
+        out["interior_transfer_impedance"] = "Pa s/m"
     out[_FLOW + ("_per_depth" if per_depth else "")] = "m^2/s" if per_depth else "m^3/s"
     return MappingProxyType(out)
 
@@ -133,7 +147,8 @@ class AxisymmetricThermoviscousResult(ResultSurface):
 @dataclass(frozen=True)
 class BoundaryLayerAcousticResult(ResultSurface):
     """A planar solution with the wall condition, per metre of depth: acoustic_pressure (N + E,) at the nodes, then
-    the midpoints of ``edges``. The powers are time averages: input = viscous + thermal + impedance-absorbed;
+    the midpoints of ``edges``. The powers are time averages: input = viscous + thermal + impedance-absorbed + porous +
+    every interior impedance's; interior_transfer_impedance is the {tag: Z} that was solved with;
     acoustic_volume_velocity_per_depth is the complex flow out of the gas through each driven or impedance tag."""
     mesh: Mesh
     edges: np.ndarray
@@ -145,11 +160,16 @@ class BoundaryLayerAcousticResult(ResultSurface):
     acoustic_volume_velocity_per_depth: dict
     viscous_boundary_layer_thickness: float
     thermal_boundary_layer_thickness: float
+    porous_dissipation_per_depth: float = 0.0
+    interior_impedance_dissipation_per_depth: dict = field(default_factory=dict)
+    interior_transfer_impedance: dict = field(default_factory=dict)
+    frame_displacement: np.ndarray = None
+    frame_dissipation_per_depth: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "powers"
-    UNITS = _units(_LAYER, True)
+    UNITS = MappingProxyType({**_units(_LAYER, True, True), "frame_displacement": "m", "frame_dissipation_per_depth": "W/m"})
 
 
 @dataclass(frozen=True)
@@ -165,11 +185,16 @@ class AxisymmetricBoundaryLayerAcousticResult(ResultSurface):
     acoustic_volume_velocity: dict
     viscous_boundary_layer_thickness: float
     thermal_boundary_layer_thickness: float
+    porous_dissipation: float = 0.0
+    interior_impedance_dissipation: dict = field(default_factory=dict)
+    interior_transfer_impedance: dict = field(default_factory=dict)
+    frame_displacement: np.ndarray = None
+    frame_dissipation: float = 0.0
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
     PER_DEPTH_KIND = "powers"
-    UNITS = _units(_LAYER, False)
+    UNITS = MappingProxyType({**_units(_LAYER, False, True), "frame_displacement": "m", "frame_dissipation": "W"})
 
 
 def _number(name, value, least=None):
@@ -324,11 +349,142 @@ def solve_thermoviscous_acoustics(mesh, *, frequency, mass_density, speed_of_sou
                readonly_copy(temperature), *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t, *resolution)
 
 
+def _interior(value, gas):
+    """{tag: Z} of ``interior_impedances`` at the solve's frequency."""
+    out = {}
+    for tag, given in _tag_mapping("interior_impedances", value).items():
+        where = f"interior_impedances[{tag!r}]"
+        if isinstance(given, PerforatedPlate):
+            if abs(given.dynamic_viscosity / gas.eta - 1) > GAS_TOLERANCE:
+                warnings.warn(f"{where} was made with dynamic_viscosity={given.dynamic_viscosity:.6g} and the solve has {gas.eta:.6g}: the "
+                              "holes hold the same gas", PerforatedPlateWarning, stacklevel=3)
+        out[tag] = _layer_impedance(where, given, gas.omega, gas.rho, gas.c, 3)
+    return out
+
+
+def _touch_absorbers(given, interior, interfaces, triangles, porous, gas):
+    """Add to ``interior`` {tag: Z} what the absorbers that touch a PerforatedPlate do to it, by its ``porous_contact``."""
+    density = np.full(len(triangles), gas.rho, dtype=complex)
+    for cells, rho, _bulk in porous.values():
+        density[cells] = rho
+    plates = {tag: plate for tag, plate in _tag_mapping("interior_impedances", given).items() if isinstance(plate, PerforatedPlate)}
+    wanted = {frozenset(pair) for tag in plates for side in interfaces[tag] for pair in side.tolist()}
+    beside = {pair: density[i] for i, t in enumerate(triangles.tolist()) for k in range(3)
+              if (pair := frozenset((t[k], t[k - 1]))) in wanted}
+    for tag, plate in plates.items():
+        where, excess = f"interior_impedances[{tag!r}]", np.array(
+            [[beside[frozenset(pair)] - gas.rho for pair in side.tolist()] for side in interfaces[tag]])
+        interior[tag] += _absorber_contact(where, plate, gas.omega, gas.rho, excess)
+
+
+def _check_frames(velocity, given, interfaces, boundary, porous):
+    """Warn where a frame that is rigid or limp would have to follow a wall or carry a sheet."""
+    triangles = np.asarray(boundary.mesh.triangles)
+    for name, (cells, _rho, _bulk) in porous.items():
+        for tag, v in velocity.items():
+            if v != 0 and np.isin(boundary.owner[boundary.groups["outward_normal_velocity", tag]], cells).any():
+                warnings.warn(f"outward_normal_velocity[{tag!r}]: {_moving_wall_text(name)}", PorousMaterialWarning, stacklevel=3)
+        for tag, z in _tag_mapping("interior_impedances", given).items():
+            if not isinstance(z, PerforatedPlate) and complex(z).imag < -SHEET_RATIO * complex(z).real and any(
+                    _lies_on(side, triangles[cells]) for side in interfaces[tag]):
+                warnings.warn(f"interior_impedances[{tag!r}]: {_sheet_text(name)}", PorousMaterialWarning, stacklevel=3)
+
+
+def _mounting(b, tags, cells):
+    """[(edges, displacement along the normal, slides)] for ``tags`` {tag: slides} of walls beside the moving frames ``cells``: every
+    wall that touches a frame needs one."""
+    beside = np.isin(b.owner, cells)
+    closed = beside & np.isin(b.kind, ("porous wall", "outward_normal_velocity", "slip_walls"))
+    left, out = closed.copy(), {}
+    for tag, slides in tags.items():
+        name = "sliding_walls" if slides else "bonded_walls"
+        index = b.tag(tag, name)
+        if not np.any(beside[index]):
+            raise ValueError(f"{name}: no edge of {tag!r} is a wall beside a moving frame")
+        index = index[beside[index]]
+        if np.any(b.axis[index]):
+            raise ValueError(f"{name}: {tag!r} lies on the axis, where the frame moves along it alone without being asked: leave it out")
+        if not np.all(closed[index]):
+            raise ValueError(f"{name}: {tag!r} has a pressure or an impedance beside the moving frame, where the frame is free")
+        if not np.all(left[index]):
+            raise ValueError(f"{name}: {tag!r} shares an edge with another tag of bonded_walls or sliding_walls")
+        if slides and np.any(np.min(np.abs(b.normal[index]), axis=1) > 1e-12):
+            raise ValueError(f"sliding_walls: {tag!r} is not parallel to a coordinate axis")
+        left[index], out[tag] = False, index
+    if np.any(left):
+        where = sorted(set(b.wall_tags(np.flatnonzero(left))) - {_UNTAGGED})
+        x, y = b.points[np.flatnonzero(left)[0], 2]
+        raise ValueError(f"a wall touches a moving frame near ({x:.4g}, {y:.4g}) m" + (f" (tag {', '.join(map(repr, where))})" if where else "")
+                         + " and is in neither bonded_walls nor sliding_walls: say whether the frame is glued to it")
+    return out
+
+
+def _sheets(value, interior, porous_regions, others):
+    """{tag: kg/m^2} of ``surface_mass_density``, and the names of the regions whose frame moves."""
+    regions = porous_regions if isinstance(porous_regions, Mapping) else {}
+    moving = {name for name, material in regions.items() if isinstance(material, MovingFrame)}
+    sheets = {tag: _number(f"surface_mass_density[{tag!r}]", mass) for tag, mass in _tag_mapping("surface_mass_density", value).items()}
+    for name, given in (("surface_mass_density", sheets), *others.items()):
+        if isinstance(given, str) or not isinstance(given, Iterable):
+            raise TypeError(f"{name} must be a sequence of boundary tags, such as ('top',); got {given!r}")
+        if given and not moving:
+            raise ValueError(f"{name} belongs to a MovingFrame in porous_regions, and there is none")
+    return sheets, moving
+
+
+def _beside_frames(b, sheets, moving, porous, given, contact):
+    """``frame_contact`` checked, and a sheet or a cloth that does not lie between a moving frame and the gas refused."""
+    filled = np.zeros(len(b.t), dtype=int)
+    for name, (cells, _rho, _bulk) in porous.items():
+        filled[cells] = 2 if name in moving else 1
+    beside = {tag: np.sort([filled[b.owner[b.index_of(side[:, :2])]] for side in sides[1:]], axis=0) for tag, sides in b.interfaces.items()}
+
+    def on_frame(tag):
+        sides = np.sum(beside[tag] == 2, axis=0)
+        return int(sides[0]) if np.all(sides == sides[0]) else -1
+
+    contact = _frame_contacts(contact, given, sheets, on_frame, bool(moving))
+    for tag in {*sheets, *(t for t, how in contact.items() if how == "carried")}:
+        if np.any(beside[tag] != [[0], [2]]):
+            raise ValueError(f"surface_mass_density: {tag!r} must lie between a region with a MovingFrame and the gas" if tag in sheets else
+                             f"frame_contact: the cloth {tag!r} must lie between a region with a MovingFrame and the gas")
+    return contact
+
+
+def _frames(b, gas, porous_regions, porous, sheets, contact, velocity, bonded, sliding):
+    """The ``_moving_frame2d.Frames`` of a solve, checked."""
+    mounts = {**dict.fromkeys(bonded, False), **dict.fromkeys(sliding, True)}
+    materials = _moving_frames(porous_regions, porous, gas.omega / (2 * np.pi), gas.rho, b.longest_edge_of, 4)
+    if len(mounts) < len(bonded) + len(sliding):
+        raise ValueError("a tag is given twice in bonded_walls and sliding_walls")
+    speed = np.zeros(len(b.edges), dtype=complex)
+    for tag, v in velocity.items():
+        speed[b.groups["outward_normal_velocity", tag]] = v
+    mounting = _mounting(b, mounts, np.concatenate([cells for cells, *_ in materials]))
+    carried = {tag: 0.0 for tag, how in contact.items() if how == "carried"}
+    return _Frames(b, gas, materials, {**carried, **sheets}, [(index, 1j * speed[index] / gas.omega, mounts[tag]) for tag, index in mounting.items()],
+                   [tag for tag, how in contact.items() if how == "bonded"])
+
+
+def _check_pore_gas(porous_regions, gas):
+    """Warn where a material was made with another gas than the solver's, which fills the pores too."""
+    for name, material in porous_regions.items():
+        material = getattr(material, "absorber", material)
+        for key, value in (("dynamic_viscosity", gas.eta), ("thermal_conductivity", gas.k), ("specific_heat_capacity", gas.cp),
+                           ("ambient_temperature", gas.t0)):
+            own = getattr(material, key, value)
+            if abs(own / value - 1) > GAS_TOLERANCE:
+                warnings.warn(f"porous_regions[{name!r}] was made with {key}={own:.6g} and the solve has {value:.6g}: the pores hold the "
+                              "same gas", PorousMaterialWarning, stacklevel=3)
+
+
 def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_sound, dynamic_viscosity,
                                    thermal_conductivity, specific_heat_capacity, ambient_temperature,
                                    isobaric_expansion_coefficient=None, outward_normal_velocity=None,
                                    prescribed_acoustic_pressure=None, specific_acoustic_impedance=None,
-                                   slip_walls=(), adiabatic_walls=(), coordinate_system="cartesian"):
+                                   slip_walls=(), adiabatic_walls=(), coordinate_system="cartesian",
+                                   porous_regions=None, interior_impedances=None, bonded_walls=(), sliding_walls=(),
+                                   surface_mass_density=None, frame_contact=None):
     """Solve the Helmholtz equation for the pressure with viscous and thermal wall losses as a boundary condition.
 
     On every exterior edge that no argument names (n outward, lap_t the Laplacian along the wall)
@@ -337,8 +493,20 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
 
     outward_normal_velocity {tag: v_n} (m/s, positive out of the fluid), prescribed_acoustic_pressure {tag: p} and
     specific_acoustic_impedance {tag: Z = p/v_n} drive and end the domain; slip_walls are lossless rigid walls, and
-    adiabatic_walls keep the viscous part of the condition only. The losses at corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of
-    curvature of one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
+    adiabatic_walls keep the viscous part of the condition only. porous_regions {region name: material of
+    galerkin.porous_acoustics} fills mesh regions with sound absorbers; a wall beside one is plain rigid. interior_impedances
+    {tag of edges inside the mesh: a PerforatedPlate, or a complex Z = (p1 - p2) / v_n, v_n from side 1 to side 2} puts a
+    thin layer there across which the pressure jumps; the result's mesh has its nodes doubled. A PerforatedPlate beside
+    one of ``porous_regions`` needs its ``porous_contact``.
+
+    A MovingFrame in ``porous_regions`` needs every wall it touches in ``bonded_walls`` (the frame is glued to the wall
+    and follows its outward_normal_velocity) or ``sliding_walls`` (it follows along the normal only; a symmetry line slides), tags of
+    exterior edges, beside whatever condition the wall has for the gas. surface_mass_density {tag of edges inside the mesh: mass per area in
+    kg/m^2} glues an airtight limp sheet to its face towards the gas. A layer of interior_impedances on a moving frame needs frame_contact {tag: ...}:
+    "bonded", at rest and the frame's face glued to it; "gap", at rest and the frame free behind a gap that the mesh leaves out; "carried", a
+    cloth of real flow resistance that is glued to the frame and moves with it, with a mass if it is in surface_mass_density too. The losses at
+    corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of curvature of
+    one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
     AxisymmetricBoundaryLayerAcousticResult.
     """
     gas = _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, None, thermal_conductivity,
@@ -348,9 +516,29 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     pressure = _complex_map("prescribed_acoustic_pressure", prescribed_acoustic_pressure)
     impedance = _impedances(specific_acoustic_impedance)
     _check_drive(velocity, pressure)
+    interior, interfaces = _interior(interior_impedances, gas), None
+    sheets, moving = _sheets(surface_mass_density, interior, porous_regions, {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
+    if interior or sheets:
+        mesh, interfaces = _cut(mesh, list(dict.fromkeys([*interior, *sheets])), " and ".join(
+            name for name, given in (("interior_impedances", interior), ("surface_mass_density", sheets)) if given))
     boundary = _Boundary(mesh, axisymmetric, {
         "outward_normal_velocity": velocity, "prescribed_acoustic_pressure": pressure,
-        "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls)
+        "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls, interfaces)
+    porous, frames = None, None
+    if porous_regions is not None:
+        refuse_tagged_text("porous_regions", porous_regions)
+        porous = _region_fluids(porous_regions, mesh.regions, mesh.region_names, boundary.longest_edge_of,
+                                gas.omega / (2 * np.pi), lambda cells: (gas.rho, gas.c), 2, 3, moving=True)
+        _check_pore_gas(porous_regions, gas)
+        for cells, _rho, _bulk in porous.values():
+            boundary.back_with(cells)
+    contact = _beside_frames(boundary, sheets, moving, porous or {}, _tag_mapping("interior_impedances", interior_impedances), frame_contact)
+    if interior:
+        _touch_absorbers(interior_impedances, interior, interfaces, np.asarray(mesh.triangles), porous or {}, gas)
+    if porous:
+        _check_frames(velocity, interior_impedances, interfaces, boundary, {k: v for k, v in porous.items() if k not in moving})
+    if moving & set(porous or {}):
+        frames = _frames(boundary, gas, porous_regions, porous, sheets, contact, velocity, tuple(bonded_walls), tuple(sliding_walls))
     limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
     for what, size in (("distance between walls", boundary.least_wall_distance()),
                        ("radius of curvature of a wall", boundary.least_curvature_radius())):
@@ -358,7 +546,9 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
             _warn(ThermoviscousResolutionWarning, f"the {what}, {size:.3g} m, is under {LAYER_CLEARANCE:g} boundary-layer "
                   "thicknesses, where the wall condition loses accuracy: use solve_thermoviscous_acoustics")
     _check_wavelength(boundary, gas, 2)
-    p, powers, flow = _solve_layer(boundary, gas, velocity, pressure, impedance)
+    p, powers, flow, displacement = _solve_layer(boundary, gas, velocity, pressure, impedance, porous, interior, frames)
     cls = AxisymmetricBoundaryLayerAcousticResult if axisymmetric else BoundaryLayerAcousticResult
     return cls(_snapshot(mesh), readonly_copy(boundary.space.edges), readonly_copy(p),
-               *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t)
+               *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t, powers["porous_dissipation"],
+               powers["interior_impedance_dissipation"], interior,
+               *(() if frames is None else (readonly_copy(displacement), powers["frame_dissipation"])))

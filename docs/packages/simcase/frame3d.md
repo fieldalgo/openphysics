@@ -118,8 +118,10 @@ A key of another shape is refused naming the shape that takes it (`E-KEY-UNKNOWN
 
 A split member's interior nodes are named `<member>#1` … `<member>#(n−1)` and follow the document nodes in the
 result arrays; its releases go on its first part's start and its last part's end. A node that lies on a member it
-is not an end of is reported, not refused: `I-NODE-ON-MEMBER` names the node and the member (the member does not
-connect to it).
+is not an end of is reported, not refused: `W-NODE-ON-MEMBER` names the node and the member (the member does not
+connect to it and passes it no force). A node counts as on a member within a tenth of the cross-section's smallest
+dimension (at most a thousandth of the member's length), so rounded coordinates are caught. To join them, end the member at the node and start another there; where two
+members only cross, accept the warning.
 
 ## Materials
 
@@ -137,8 +139,8 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 
 | Key | Types | Meaning |
 |---|---|---|
+| `accept` | all | `{"W-NODE-ON-MEMBER": "reason"}`: acknowledges a warning of [this page](#what-a-run-says-about-its-own-answer): `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION` or `W-SMALL-STRAIN` |
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
-| `accept` | all | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), which `mechanics.frame3d` can give. A member above its Euler load turns little and gets no warning: use `mechanics.frame_buckling3d` |
 | `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
 | `prescribed` | static, buckling | `{node: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | static, buckling | `[{"node": n, "force": [..], "moment": [..]}]` in global axes; one entry per node |
@@ -147,7 +149,6 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 | `station_count` | static | the points along each galerkin member where results are reported (absent 11) |
 | `mode_count` | modes, buckling | required |
 | `torsional_buckling` | buckling | the axial-force torsion term (absent `true`) |
-| `accept` | buckling | `{"W-BENDING-BUCKLING": "reason"}`: acknowledges the warning below |
 
 Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged arrays
 (`{"values": [10, 0, 0], "unit": "kN"}`).
@@ -157,14 +158,10 @@ Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged ar
 - On a member split into parts, a point load goes into the part it falls in, or onto the interior node it falls on,
   and a partial or linear load is cut at the parts' ends with its values interpolated there.
 - Natural frequencies take no loads.
-- A buckling document needs at least one load, and the engine refuses loads that put no member in compression.
-- **Buckling follows the axial forces only.** A frame that its loads bend or twist can buckle sideways with twist at a
-  much lower load, and the solve leaves that out
-  ([what is left out](../galerkin/frame3d.md#model)). An L-shaped strip of a published problem buckles at 0.680 N where this document
-  gives 1.648 N. Where the moments could change the load factor by more than about 1 %, the run warns
-  `W-BENDING-BUCKLING` (acknowledge it with `"accept": {"W-BENDING-BUCKLING": "reason"}` in the physics entry), and a
-  refusal such as "nothing to buckle" says that the loads need not be safe. For such a frame use
-  [`mechanics.buckling3d`](mechanics_buckling3d.md) on the solid shape, which has these terms.
+- A buckling document needs at least one load, and the engine refuses loads that neither compress nor bend nor twist a member.
+- Buckling includes lateral–torsional buckling by bending and twisting moments. Warping stiffness, sections without two
+  axes of symmetry and the height of a load are left out ([model](../galerkin/frame3d.md#model)); a load on a top flange
+  buckles a beam earlier than the document says.
 
 ## Results
 
@@ -203,13 +200,90 @@ saves `load_factor`, `buckling_displacement`, `buckling_rotation`, `torsion_ener
 - `equilibrium_residual`: |Σ applied + Σ reactions + Σ springs + Σ member loads| over the sum of their magnitudes,
   for forces and for moments about the origin.
 
-Modes and buckling list the frequencies, modal masses or load factors and `torsion_energy_fraction`.
+Modes and buckling list the frequencies, modal masses or load factors and `torsion_energy_fraction`. Buckling also has
+`load_factor_note`, which says what the factor leaves out and in which direction: loads off the axis, other sections and flat
+frames can buckle earlier; warping stiffness alone would raise the factor.
 
 **Refusals of the engine** are passed on with galerkin's reason, as `E-CONTRACT` at the document path of the
 member or node they name. Every member and node index in the text is followed by its document name, for example
 "member 0 (m): orientation is parallel to the member" or "node 1 (tip)". A mechanism lists its free motions.
 
+## What a run says about its own answer
+
+Two warnings are raised after the solve. Neither changes a result; `--strict` stops at them and `accept` lets them
+through.
+
+**`W-FRAME-SUBDIVISION`** (modes, buckling): a frequency or load factor that falls by more than 2 % when every beam
+is split in two again. The message names the modes and gives a `subdivision_count` that is enough (further halving
+changes no value by 1 % or more). Without `subdivision_count` high enough the values are too high, never too low.
+A closed-form estimate on each member skips the second solve where the split is clearly enough. In 200 random single
+members, 200 frames and 100 buckling documents no value more than 5 % off went unnamed, no document within 1 % was
+warned about, and the largest error without a warning was 2.6 %; in a lattice of thick posts and thin rails a review found
+3.6 %. Truss bars are not split, and their own bending is
+not part of the model.
+
+**`W-SMALL-STRAIN`** (static): the code that every linear mechanics document uses when its
+[theory does not hold](mechanics_elasticity3d.md#small-strain-theory), with a test of its own for frames. The solve is linear, so it is right only while the deflections are small.
+After it a cheap test looks at the rotations, the work of the axial forces on them and the margin to buckling, sideways
+buckling of a member bent about its stronger axis included; if that does not settle it, the frame is solved again with
+8 or more parts per member and equilibrium on the deformed members (large rotations, small strains, loads that keep
+their directions). Reported are:
+
+- a largest displacement that this changes by more than 2.5 %;
+- a displacement that this changes, in any direction, by more than 10 % of the largest one: a bent or turned member draws
+  its ends in, which the linear answer leaves out (a limit chosen after a review; an end moment that turns a cantilever by
+  0.3 rad reaches it while the deflection is still right within 1 %);
+- a force or moment that moves a support (`prescribed`) changed by more than 2.5 %;
+- a member whose own deflection, across it or its bow from the line between its ends, is more than 5 % off, however far the
+  rest of the frame moves;
+- a member whose largest bending moment is more than 10 % too small, when the stress that it lacks is more than 5 % of the
+  member's largest normal stress ([below](#moments-of-members-in-compression));
+- no equilibrium near the linear answer, an unstable one, or loads above the linear buckling load. From 0.9 of that load on, a warning says that buckling is near.
+
+Linear errors for scale:
+
+| Case | 1 % off | 5 % off |
+|---|---|---|
+| cantilever, end force P | P L²/(E I) = 0.3 | 0.7 |
+| beam or column with an axial force of r times its buckling load | r = 0.01 | 0.05 |
+| beam between ends that cannot pull in | deflection 0.2 times the radius of gyration | 0.5 times |
+
+Against an elastica solved apart, 600 random cantilevers, beams and columns gave no miss above 5 %.
+
+- **Registered criterion not met:** at most 1 % of the documents whose deflection is right within 1 % were to be warned about; 2 of 114 (1.8 %) are. One is
+  the limit on a drawn-in end, added after a review, and one a column above the buckling load of its weak axis, which the plane reference does not see.
+
+What it leaves out:
+
+- torsional buckling, plasticity and warping: without warping, sideways buckling of an open section (I) comes at a lower
+  load than it really does, so such a warning may be early;
+- a member's deflection below a thousandth of the largest displacement (its bow between the ends: a hundredth) or, unless it
+  is the frame's largest or the member carries more than 0.3 of its own buckling load π² E I/L², below 1/1000 of the member's length. This limit and the 5 % for one member were chosen after the
+  check had been seen to warn about single columns of ordinary buildings, and the 0.3 after a review;
+- a moment that the axial forces make smaller (tension), so that the linear one is on the safe side;
+- reactions of supports that do not move, and the static state of a buckling document.
+
+The second solve takes longer than the linear one: 2.2 s against 0.2 s for 576 members, about 10 s against 0.6 s for 2,250
+heavily loaded ones. A frame of more than 10,000 unknowns above its buckling load is warned about after the first attempt. The summary gives its time as `timing.wall_time.checks`. A frame whose finer split would pass
+20,000 galerkin members is checked with its own split; one that has more itself only gets a notice.
+
+### Moments of members in compression
+
+An axial force N times the deflection adds to a column's moment, by about 1/(1 − N/P) for a load N of a buckling load P. A slender
+column can hardly bow, so that no deflection is reported, and still have a moment a third too small. The check takes the axial forces of
+the linear answer, lets the nodes move under their stiffness (the sway of a frame), and adds N times the distance from the line between a
+member's ends. It is one more solve, and none for a frame that is stable under 20 times its loads.
+
+- **How well it does:** against exact beam-columns solved apart, in 900 random documents with a slender column beside a much softer
+  cantilever, none of the 121 whose moment was more than 15 % too small was passed over and none of the 443 within 5 % was reported; the
+  number in the message was within 0.9 percentage points of the exact one. The deflection rules alone had passed over 7 of 37.
+- **Registered criterion not met:** no miss at all was asked for in 600 single beams and columns as well; 4 of 261 were missed. In all four the linear moment of
+  a part of the beam is exactly zero and the right one is below 1 % of the moment next to it.
+- **What it is not:** a design check. Codes ask for the imperfection of the member too, which is not in the model.
+
 ## Validation
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
 
 `tests/simcase/test_mechanics_frame.py` holds the gates registered before the implementation:
 

@@ -154,7 +154,7 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 - 물리 항목이 스스로 내는 경고(확인, 메시, 해석, 결과에서 나는 것)는 그 물리 항목의 `accept`로 인정합니다:
   `physics.<name>.accept: {"W-THIN-FILM": "<이유>"}`. 모든 물리 종류가 받습니다. **그 항목이 내는 같은 코드의 경고를
   모두 인정하며**, 나중 실행에서 처음 나오는 것도 포함합니다. 보통 범위를 벗어난 값(`W-MAGNITUDE`)과 아래의 교차 검사에는 미치지 않으므로, 그것은 값 옆이나
-  형상에서 인정하십시오.
+  형상에서 인정하십시오. 자리가 틀린 `accept`는 경고를 인정하지 못하며, `I-ACCEPT-UNUSED`가 그 사실과 적을 자리를 알립니다.
 
 ## 재료
 
@@ -176,7 +176,7 @@ hi]}, "reference_medium": "vacuum"}`도 받습니다.
 `physmat.names()`, `physmat.thermomechanical_names()`, `physmat.temperature_table_names()`와 정확히 맞춥니다(`E-LIBRARY-UNKNOWN`과 "did you mean": `physmat:sio2` →
 `physmat:SiO2`). 어떤 라이브러리 참조를 쓸 수 있는지는 종류마다 정합니다(도파 모드: 모두; 공진기:
 `physmat:vacuum`; 정상 열전도: `thermal_conductivity`가 상수인 라이브러리 재료, 그 300 K 핸드북 값 또는 열·기계
-레코드의 출처 있는 293.15 K 값([열 영역](thermal_regions2d.md)), 또는 [`temperature_table`](thermal_conductivity_table.md#physmat의-표)로 읽는 physmat 온도 표; 과도 열·전기·Joule·역학: 없음, `E-CONTRACT`). 출처가 온도를 밝히지 않은 라이브러리
+레코드의 출처 있는 293.15 K 값([열 영역](thermal_regions2d.md)), 또는 [`temperature_table`](thermal_conductivity_table.md#physmat의-표)로 읽는 physmat 온도 표; 과도 열·전기·Joule·고체 역학: 없음, `E-CONTRACT`; [전체 표](../../modeling/materials.md#라이브러리-재료를-문서에-넣기)). 출처가 온도를 밝히지 않은 라이브러리
 기록은 그 참조에서 `I-DATUM-ASSUMED`입니다.
 
 ## 기본값
@@ -211,33 +211,44 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 
 | 코드 | 조건 |
 |---|---|
-| `E-MESH-ESTIMATE` | 추정 삼각형 수(영역의 2A/h², 자기 크기를 가진 도형·형상 요소·제어마다 같은 값, 반경 grading)가 `mesh.element_count_limit`를 넘음. 메시지는 적당한 수를 주는 `length_unit`을 알림. 제곱할 수 없을 만큼 작은 크기는 무한 개수가 되어 이 코드를 받고, 제곱이 double을 넘는 크기는 그 크기의 경로에서 `E-DOMAIN`, double로 계산할 수 없는 grading은 `mesh.grading`에서 `E-DOMAIN` |
+| `E-MESH-ESTIMATE` | 추정 삼각형 수(영역의 2A/h², 자기 크기를 가진 도형·형상 요소·제어마다 같은 값, `em.modes2d`의 반경 grading)가 `mesh.element_count_limit`를 넘음. 메시지는 적당한 수를 주는 `length_unit`을 알림. 제곱할 수 없을 만큼 작은 크기는 무한 개수가 되어 이 코드를 받고, 제곱이 double을 넘는 크기는 그 크기의 경로에서 `E-DOMAIN`, double로 계산할 수 없는 grading은 `mesh.grading`에서 `E-DOMAIN` |
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
+| `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
+| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)) |
+| `W-SOURCE-RESOLUTION` | 정상 열을 푼 뒤: 영역에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함. 메시지가 쓸 요소 크기를 줌([얇은 층에서 생기는 열](thermal_regions2d.md#얇은-층에서-생기는-열)) |
+| `W-CONDUCTIVITY-RESOLUTION` | 정상 열을 푼 뒤: 요소는 평균 온도의 열전도도를 쓰는데 `thermal_conductivity`의 온도 표가 요소 하나 안에서 너무 많이 바뀌어 열량이 크게 틀릴 수 있음. 메시지가 영역과 온도를 줌([급히 바뀌는 표](thermal_conductivity_table.md#급히-바뀌는-표)) |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
+| `W-MESH-INPUT-UNUSED` | 문서에 `mesh.grading`이 있지만 읽는 물리가 없음. 이 키로 메시를 조절하는 것은 `em.modes2d`뿐이고, 다른 2D 종류의 메시는 키가 없는 것과 같게 만들어짐. 키를 지우고, 촘촘히 하려면 버전 1 형상 블록의 `mesh.controls`나 더 작은 `element_size`를 쓸 것. `em.modes2d` 항목이 함께 있는 문서에서는 경고하지 않음. `accept`로 인정할 수 없으니 키를 지울 것. 넓이가 없는 선분의 `element_size`와, 메시하는 영역과 닿지 않는 빈 곳(3D에서는 모든 빈 곳)의 `element_size`에도 같은 코드를 냄: 거기서는 크기가 효과가 없음. 이것은 값에서 인정할 수 있음 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
-| `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0 그대로임(다른 경고처럼 `--strict`에서는 3) |
+| `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`, `fsi.steady2d`, `fsi.transient2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이나 고체가 받는 힘이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0 그대로임(다른 경고처럼 `--strict`에서는 3) |
 | `W-FILTER-RADIUS` | `mechanics.topology2d`와 `mechanics.topology3d`: `filter_radius` 안에 든 다른 삼각형이 평균 3개(사면체는 1개)보다 적어, 필터가 거의 일하지 않고 설계가 메시에 따라 달라짐. 설계는 돌려줍니다. 요소 크기의 두 배 이상을 쓰세요 |
-| `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤, 두 이름이 함께 갖는 점이 먼저 적힌 이름의 속도를 가져 유량이 `prescribed_velocity`와 다름. 입구가 1 % 넘게 다르면 요소가 너무 적은 것이니 벽 근처 메시를 촘촘히 하세요. 벽으로 가장 큰 지정 유량의 1 %를 넘게 지나가면 입구를 그 벽보다 먼저 적은 것입니다. 벽을 먼저 적으세요. 입구를 먼저 적는 것은 벽이 입구의 속도와 나란하고 입구의 유량 경고가 날 때만입니다. 결과는 돌려줍니다 |
+| `W-CONVECTION-CORNER` | 대류 경계가 고정 온도와 만나는 열, 줄 발열, 열전, 복합 열전달, 부력 유동, 열탄성, 유도 가열 풀이의 결과에서, 모서리의 요소가 열전달 계수나 모서리의 각에 비해 거칠어 어림으로 대류 열량의 5 %보다 많은 열이 더 지나감. 5 % 아래로 내리는 요소 길이를 알려 주며, `heat_transfer_coefficient`에서 받아들임([고정 온도 옆의 대류](thermal_regions2d.md#고정-온도-옆의-대류)) |
+| `W-PRESCRIBED-FLOW` | 2D나 3D 유동, 유체–구조를 푼 뒤, 두 이름이 함께 갖는 점이 먼저 적힌 이름의 속도를 갖고 고체와 함께 갖는 점은 멈춰 있어 유량이 `prescribed_velocity`와 다름. 입구가 1 % 넘게 다르면 요소가 너무 적은 것이니 벽 근처 메시를 촘촘히 하세요. 벽으로 가장 큰 지정 유량의 1 %를 넘게 지나가면 입구를 그 벽보다 먼저 적은 것입니다. 벽을 먼저 적으세요. 입구를 먼저 적는 것은 벽이 입구의 속도와 나란하고 입구의 유량 경고가 날 때만입니다. 결과는 돌려줍니다 |
 | `W-MESH-CHANGE` | `results.mesh_check`가 있는 결과의 변위(강체 운동을 넣거나 뺀 채로)나 온도, 또는 상한이 없는 점에서 떨어진 최대 응력이나 최대 열유속이 두 메시 사이에서 5 % 넘게 달라짐: 메시가 옳다고 확인되지 않음. `mesh.subdivision_count`나 `mesh.element_size` 경로에서 다음에 시도할 메시를 알림([판과 쉘](mechanics_shell.md#메시가-충분히-고운가), [열·탄성](mesh_check.md)). 3D에서는 최대 응력이나 최대 열유속에만 |
 | `W-PEAK-UNBOUNDED` | `results.mesh_check`가 있는 열·탄성 결과의 최대 응력이나 최대 열유속이, 정확한 값에 상한이 없는 모서리·지지의 끝·재료 경계의 모서리(3D에서는 모서리선이나 경계선)에 있고 그곳에서 커져야 하는 만큼 커짐: 메시를 곱게 해도 자리 잡지 않으므로 인용할 수가 아님([규칙](mesh_check.md#최대-응력과-최대-열유속)) |
+| `W-PRESSURE-UNCERTAIN` | 2D나 3D 유동을 푼 뒤. 복합 열전달, `species.transport2d`, `fsi.steady2d` 문서의 유동도 마찬가지(유체–구조에서는 고체가 받는 하중임). 반올림 때문에 어느 영역의 압력이나 `reaction_force`가 그 눈금의 약 1e-4보다 크게 불확실함. 영역의 나머지보다 훨씬 얇은 채널이나 크게 다른 점도가 있을 때 생김. 문구는 크기와, 기준 높이만 불확실한지 압력 차이도 그런지 말함. 결과는 그대로 돌려줌. `simcase run --strict`는 결과를 쓰고 3으로 끝남([압력의 오차](../galerkin/stokes.md#압력의-오차)) |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
+| `I-ACCEPT-UNUSED` | `accept`가 가리키는 경고가 인정되지 않고 남음. 그 경고를 인정하는 자리가 아닌 곳에 적혀 있기 때문: 형상에 적은 `W-PIECE-DROPPED`(메시가 내므로 물리 항목에 적음), 물리 항목에 적은 `W-MAGNITUDE`(값 옆에 적음). 메시지가 적을 자리를 알려 줍니다. 나지 않은 경고의 `accept`와, 다른 값의 경고만 남아 있을 때 값 옆에 적은 `accept`는 알리지 않습니다 |
 | `I-CHECKED-AT-RUN` | `simcase validate`에서만, `thermal.phase_change2d` 영역 문서에서: 영역의 등온 녹는점에 고정한 벽, 또는 메시 변을 함께 쓸 수 있는 두 경계 이름(변과 그 위의 selection, 또는 고정 온도 옆의 자연 조건). 벽이 어느 영역에 닿는지, 이름이 어느 변을 갖는지는 메시에서만 알 수 있으므로 `run`이 확인하고 거기서 거부합니다. 종료 코드는 0 그대로입니다([상변화](thermal_phase_change2d.md#재료-영역)) |
 | `W-P1-LOCKING` | 1차 셀이 하중에 비해 지나치게 뻣뻣한(굽힘이나 비압축성 근처) 정적 역학 문서(`mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`), 또는 `element_order` 1에서 [잠기는](../galerkin/plastic_locking.md#문서에서) 소성 문서(`mechanics.plasticity3d`, `mechanics.finite_strain_plasticity3d`; `physics.<name>.element_order`에). 풀이 뒤 `mesh.element_size`나 `mesh.subdivision_count`에, 추정한 오차와 함께 ([추정과 한계](../galerkin/stress_recovery.md#문서에서)) |
-| `W-SMALL-STRAIN` | 0.3 rad보다 크게 돌거나, 5 %보다 크게 변형되거나, 큰 변형 이론이라면 처짐이 10 %쯤 넘게 달라질 선형 정적·골조·판·쉘·`mechanics.transient3d` 결과. 풀이 뒤 `physics.<name>`에 ([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)) |
+| `W-SMALL-STRAIN` | 0.3 rad보다 크게 돌거나, 5 %보다 크게 변형되거나, 큰 변형 이론이라면 처짐이 10 %쯤 넘게 달라질 선형 정적·판·쉘·`mechanics.transient3d` 결과, 또는 [자기 검사](frame3d.md#실행이-자기-답에-대해-알리는-것)에서 처짐이나 안정이 틀린 골조. 풀이 뒤 `physics.<name>`에 ([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)) |
 | `W-FEW-TIME-STEPS` | 한 주기에 시간 단계가 10개보다 적은 `mechanics.transient3d` 운동. 풀이 뒤 `study.time`에 ([시간 단계가 모자랄 때](../galerkin/structural_transient3d.md#시간-단계가-모자랄-때)) |
 | `W-CELLS-ACROSS` | 메시가 통로를 막거나, 마주 보는 점착 벽 사이를 가로지르는 셀이 1.5개보다 적거나, 가장 좁은 단면의 자유 속도 절점이 4개보다 적거나, 앞선 이름이 모든 절점을 가져가 정상 입구가 유체를 들이지 않는 3D 흐름 문서(`flow.stokes3d`, `flow.navier_stokes3d`, `flow.transient_navier_stokes3d`, `thermal.conjugate3d`); 풀이 뒤 `mesh.element_size`에 위치를 적음([3D 흐름](flow3d.md#한계)) |
 | `W-INFLOW-NO-INLET` | 지정 농도도 물질 전달도 없는 화학종이 있는 경계로 속도가 들어오는 `species.transport2d` 문서나 결과; 그 경계의 `prescribed_concentration` 경로에서 화학종을 이름으로 댐([화학종 수송](species_transport2d.md#결과)) |
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | `thermal.participating_radiation2d` 풀이에 대한 엔진의 경고: 얇은 매질의 P1, 경계층에 비해 거친 셀, 음의 복사, 그 밖의 것([거부와 경고](participating_radiation2d.md#거부와-경고)) |
+| `W-AXISYMMETRIC-FLUX` | 축대칭 `em.magnetostatics2d`, `em.eddy_current_axisymmetric`, `em.transient_eddy2d` 풀이의 메시가 투자율이 큰 재료 옆의 자속을 나타내기에 너무 거칢. `physics.<name>`에서, 인덕턴스와 에너지가 작게 나오는 몫과 요소를 몇 배 줄여야 하는지를 말함([까닭](../galerkin/magnetostatics.md#투자율이-큰-재료-옆의-자속)) |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE` | `flow.mhd_duct2d`나 `flow.mhd2d`의 풀이: Hartmann 층이나 측벽층의 칸이 모자람(더할 `mesh.controls` 항목 포함), 층류라고 확신할 수 없음, 전도도가 계산에 너무 큰 얇은 벽, 엔진의 그 밖의 경고([액체금속 문서](mhd2d.md#진단)) |
 | `W-ENCLOSURE-BALANCE` | `enclosure_radiation`이 있는 `thermal.steady3d` 결과에서, 닫혔거나 거의 닫힌 함체가 면끼리 교환하는 열의 3 %를 넘는 열을 주변 온도와 주고받음; `physics.<name>.enclosure_radiation` 경로([면 사이 복사 교환](thermal_enclosure_radiation.md#결과)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
-| `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)) |
+| `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)); 또는 파장당 칸 수가 모자란 `em.cavity3d` 모드, 풀이 뒤([공진기](cavity3d.md#메시가-충분히-고운가)) |
+| `W-PORT-NEAR` | 포트가 불연속에 너무 가까워 고차 모드가 닿는 `em.driven3d` 문서: 메시가 고와도 산란 계수가 틀릴 수 있음; 풀이 뒤, `physics.<name>.ports` 경로([구동 도파관](em_driven3d.md#포트가-유전체에서-충분히-먼가)); 또는 TEM 위의 모드가 포트에 닿는 `em.tm0_axisymmetric` 문서([TM0 포트](em_axisymmetric.md#tm0-포트emtm0_axisymmetric)) |
+| `W-MOVING-AXIAL-FIELD` | 균일한 외부 자기장에 회전하는 몸의 축 방향 성분이 있는 `em.moving_conductor3d` 문서: 메시가 만든 손실이 몸의 나머지 손실의 5 %를 넘음; 풀이 뒤, `physics.<name>.motion.<entry>` 경로([움직이는 도체](em_moving_conductor3d.md#한계)) |
 | `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
@@ -250,6 +261,20 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-INFLOW-DIRECTION`, `E-INFLOW-SUBSONIC`, `E-EXTRAPOLATED-INFLOW` | 아음속 유입 방향이 어떤 모서리에서 영역 안을 향하지 않거나, 초음속 유입 상태가 아음속이거나(메시지가 그 전압과 전온도를 알림), 초기 상태가 수직 마하수 1 이상으로 초음속 유출에 들어오는 `flow.compressible2d` 문서; 첫 걸음 전에 조건의 경로에서 거부([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-INFLOW-SUBSONIC-EDGES`, `W-EXTRAPOLATED-INFLOW`, `W-OUTFLOW-PRESSURE-IGNORED`, `W-OUTFLOW-BACKFLOW`, `W-OUTFLOW-SHOCK-HELD`, `W-INFLOW-CLIPPED` | 유입·유출 조건을 잘못 쓴 `flow.compressible2d` 문서나 결과: 문서가 증명하는 곳은 검증에서 초기 상태로, 실행에서는 경계 태그별 엔진의 오용 계수로; 조건의 경로([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-LOW-MACH`, `W-SHORT-END-TIME`, `W-WEAK-SHOCK-LIMITER` | 가장 큰 유입 마하수가 0.2 미만이거나(또는 실행이 엔진의 저마하 경고로 끝남), 단일 연구가 영역을 한 번 지나는 시간보다 짧거나, 기본 제한자에 압력비 1.3 미만의 도약이 있는 `flow.compressible2d` 문서([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
+| `W-POROUS-RANGE` | 다공성 흡음재가 적힌 주파수에서 모델의 범위 밖이거나 점성 길이가 열 길이보다 긴 `acoustics.pressure3d`·`acoustics.thermoviscous2d` 문서; `physics.<name>.porous_regions.<region>` 경로([다공성 흡음재](acoustics_porous_regions.md#경고와-거절)) |
+| `W-POROUS-MESH` | 같은 문서에서 가장 높은 주파수일 때 다공성 영역의 가장 긴 변이 재료 안의 파동에 비해 너무 김; `mesh.element_size` 경로 |
+| `W-POROUS-FRAME` | 같은 문서에서 `outward_normal_velocity`가 다공성 영역의 면을 구동하거나, `acoustic_screens`의 스크린이 그 위에서 질량으로 작용함. 진동하는 벽 위의 골격은 함께 움직이지만 모델은 이를 다루지 않음; `physics.<name>.porous_regions.<region>` 경로([골격이 중요할 때](../galerkin/porous_acoustics.md#골격이-중요할-때)) |
+| `W-ABSORPTION-PLANE-WAVE` | `absorption`이 있는 같은 문서에서 그 경계의 소리가 평면파가 아니거나(계수를 주지 않음) 주파수가 첫 차단 주파수보다 높음; `physics.<name>.absorption` 경로([결과](acoustics_porous_regions.md#결과)) |
+| `W-BAND-RESOLUTION` | [1/3 옥타브 대역](acoustic_bands.md)을 쓴 같은 문서에서, 푼 주파수 사이의 공진이 대역 값을 틀리게 만들거나 이를 판단하지 못했을 때. 위치는 `physics.<name>.frequency` |
+| `W-PERFORATED-PLATE-RANGE` | 타공판이 모델의 범위 밖인 `acoustics.thermoviscous2d`나 `acoustics.pressure3d` 문서; `physics.<name>.perforated_plates.<plate>` 경로([타공판](acoustics_perforated_plates.md#경고와-거부)) |
+| `W-PERFORATED-PLATE-RIM` | 타공판이나 스크린이 기체 안에서 끝나는 `acoustics.pressure3d` 문서, 메시를 만든 뒤. 선형 요소가 그 자리에서 부정확함; 같은 경로([3차원](acoustics_perforated_plates.md#3차원)) |
+| `W-PERFORATED-PLATE-LEVEL` | 같은 문서에서, 풀이 뒤에, 구멍 안의 기체가 빨라 제트가 판의 저항을 10 % 넘게 늘린다고 추정될 때([큰 소리](acoustics_perforated_plates.md#큰-소리)) |
+| `W-POTENTIAL-JUMP` | 전위가 다른 두 도체가 틈 없이 맞닿은 `em.transient_electroquasistatic2d`, `em.electroquasistatic2d`, `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` 결과. 모서리 가까이의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값입니다. `admittance_matrix`에서는 적은 전위와 상관없이([준정전](em_electroquasistatic2d.md#경고)) |
+| `W-CHARGE-REVERSAL`, `W-QUASISTATIC` | 걸음이 너무 길어 이완하는 전하의 부호를 풀이가 뒤집은 `em.transient_electroquasistatic2d`(또는 `3d`) 결과, `study.time`에서. 빠진 유도나 파동 전파가 영향을 주는 주파수와 크기의 `em.electroquasistatic2d`(또는 `3d`) 결과, `physics.<이름>.frequency`에서([준정전](em_electroquasistatic2d.md#경고)) |
+| `W-POTENTIAL-JUMP` | 전위가 다른 두 경계가 틈 없이 맞닿은 `em.electrostatics2d`, `em.electrostatics3d`, `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` 결과. 모서리의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값임. `em.charged_particles3d`에서는 전기장이 그렇고, 가장 큰 전기장과 모서리 가까이 지나는 궤적이 메시의 값임. 적은 전위와 상관없이 도체를 1 V 차이로 두는 `capacitance_matrix`에도 붙음([정전기](em_electrostatics2d.md#공유-절점-prescribed_electric_potential의-순서가-정함)) |
+| `W-CONCENTRATION-JUMP` | 두 경계가 한 화학종을 다른 농도로 고정하고 틈 없이 맞닿은 `species.transport2d`나 `electrochemistry.tertiary2d` 결과. 각 경계의 확산 유입이 요소를 줄일수록 끝없이 커지므로 메시의 값임. 둘의 합은 영향을 받지 않음([화학종 수송](species_transport2d.md#결과)) |
+| `W-CONCENTRATION-OVERSHOOT` | 반응도 지정 플럭스도 없는 화학종이 지정 농도, bulk 농도, 초기 농도의 범위를 그 폭의 5 %보다 많이 벗어난 `species.transport2d` 결과. 농도가 빨리 변하는 곳의 메시가 너무 거침([화학종 수송](species_transport2d.md#결과)) |
+| `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,

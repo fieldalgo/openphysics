@@ -52,9 +52,9 @@ mcp = ["mcp>=2.3,<3"]
 test = ["pytest", "httpx", "galerkin-refsol>=0.0.2,<0.1"]
 
 [project.scripts]
-simcase = "simcase.cli:main"
-simcase-studio = "simcase.studio.server:main"
-simcase-run = "simcase.cli:main"
+simcase = "simcase.__main__:main"
+simcase-studio = "simcase.studio.__main__:main"
+simcase-run = "simcase.__main__:main"
 # MCP server for AI agents; needs the mcp extra and says how to install it when missing
 simcase-mcp = "simcase.mcp_server:main"
 

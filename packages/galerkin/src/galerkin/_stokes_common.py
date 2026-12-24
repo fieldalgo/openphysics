@@ -11,15 +11,13 @@ from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
-from . import _electrostatics_p2 as _p2
+from . import _electrostatics_p2 as _p2, _pressure_error, _saddle_point
 from .core.backend import is_live
 from .core.checks import readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
-from ._saddle_point import refusal, unresolved
 from ._public import refuse_text
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
@@ -35,32 +33,6 @@ _DIVERGENCE_R_TERM = True       # the -int q v_r term of b(v, q) (from d_r(r v_r
 _AXIS_CONDITION = True          # u_r = 0 at every velocity dof on the axis r = 0
 _ORDERING = "COLAMD"            # SuperLU column ordering of the saddle-point system
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
-
-
-class _EnclosedFactor:
-    """The LU of an enclosed flow's system [[K, c], [c^T, 0]], c the zero-mean pressure condition.
-
-    c couples every pressure, and that dense row and column makes the LU of the whole system several times larger
-    than that of K. With the velocity held on the whole boundary the constant pressure spans the null space of K and
-    of K^T (the sum of the continuity rows is the net flux of a velocity that vanishes there), so the condition is
-    solved exactly instead: the sum of the pressure rows gives the multiplier, K without its first pressure row and
-    column gives the fields with that pressure zero, and a constant shift gives the mean."""
-
-    def __init__(self, system, first_pressure, mean):
-        n = system.shape[0] - 1
-        self.first, self.mean, self.total = first_pressure, mean, float(np.sum(mean))
-        self.kept = np.delete(np.arange(n), first_pressure)
-        self.lu = splu(system[:, self.kept][self.kept], permc_spec=_ORDERING)
-
-    def solve(self, b):
-        x = np.zeros(len(b))
-        x[-1] = np.sum(b[self.first:-1]) / self.total
-        rhs = b[:-1].copy()
-        rhs[self.first:] -= x[-1] * self.mean
-        x[self.kept] = self.lu.solve(rhs[self.kept])
-        pressure = x[self.first:-1]
-        pressure += (b[-1] - self.mean @ pressure) / self.total
-        return x
 
 
 # -- element integrals -----------------------------------------------------------------------
@@ -95,6 +67,13 @@ def rounded_mesh_hint(flux, swept):
 
 
 class Stokes:
+    #: whether ``solve`` keeps its factors for ``error``; they are released before the next solve computes its own
+    keep_factors = False
+    #: the flow's name in a refusal of its linear solve
+    solver = "Stokes"
+    #: the largest speed of the states a time step starts from, set by the transient solves
+    earlier_speed = 0.0
+
     def __init__(self, mesh, viscosity, prescribed, traction, force, axisymmetric=False):
         if not isinstance(mesh, Mesh):
             raise ValueError("mesh must be a galerkin.mesh.Mesh")
@@ -102,6 +81,8 @@ class Stokes:
         if components != 1:
             raise ValueError("the mesh must be connected")
         self.mesh, self.t = mesh, t
+        self.factors, self.last_matrix = [], None                                    # of the last solve, see error()
+        self.defect = self.estimate = self.terms = None
         self.space = _p2.space(mesh)
         n1, n2 = len(p), self.space.size
         self.n1, self.n2 = n1, n2
@@ -255,6 +236,7 @@ class Stokes:
             bcols.append(np.tile(cells, (1, 3)).ravel())
             bvals.append(block.ravel())
         self.B = sp.csr_matrix((np.concatenate(bvals), (np.concatenate(brows), np.concatenate(bcols))), (self.n1, n_u))
+        self.aspect = _saddle_point.thinness(self.B, [slice(self.n2), slice(self.n2, None)])
         if self.axisymmetric:                                  # int psi_q 2 pi r: not a third of the weighted area
             self.mean = np.bincount(t.ravel(), weights=np.einsum("tq,qa->ta", weights, p1).ravel(), minlength=self.n1)
         else:
@@ -342,7 +324,7 @@ class Stokes:
         if len(self.fixed):
             values = np.array([self.held[d] for d in self.fixed.tolist()])
             u[self.fixed], u[self.fixed + self.n2] = values[:, 0], values[:, 1]
-        free = np.setdiff1d(np.arange(n_u), fixed_u)
+        self.free = free = np.setdiff1d(np.arange(n_u), fixed_u)
         gauge = self.enclosed()
         if gauge:
             flux = self.boundary_flux(u)
@@ -352,29 +334,74 @@ class Stokes:
                                  f"(it carries {flux:.3e} m^2/s): incompressible flow has nowhere to go"
                                  + rounded_mesh_hint(flux, self.swept(u)))
         A, B = (self.A if matrix is None else matrix), self.B
+        self.factors.clear()                                 # the last solve's, before the next are computed
+        self.defect = self.estimate = self.terms = None
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
-        blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
-        rhs = [rhs_u, rhs_p]
-        if gauge:
-            c = sp.csr_matrix(self.mean[None, :])
-            blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
-            rhs.append(np.zeros(1))
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate(rhs)
-        lu = _EnclosedFactor(system, len(free), self.mean) if gauge else splu(system, permc_spec=_ORDERING)
-        x = lu.solve(b)
-        for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
-            x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
-        part = unresolved(system, x, b, len(free), n1)
-        if part is not None:
-            raise ValueError(refusal(part))
-        u[free] = x[:len(free)]
-        pressure = x[len(free):len(free) + n1]
-        multiplier = float(x[-1]) if gauge else 0.0
+        u[free], pressure, multiplier = _saddle_point.solve(A[free][:, free], B[:, free], self.mean if gauge else None,
+                                                            rhs_u, rhs_p, self.aspect, _ORDERING,
+                                                            _REFINEMENT_STEPS, held=u,
+                                                            keep=self.factors if self.keep_factors else None, solver=self.solver,
+                                                            speed=self.earlier_speed)
+        self.last_matrix = A if self.keep_factors else None
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
+
+    def error(self):
+        """The estimated errors (velocity, pressure) of the solution, computed minus exact, or None: of the last
+        ``solve``, or of the state whose nonlinear residual was evaluated last (``defect``)."""
+        if self.estimate is None and self.factors:
+            estimate = self.factors[-1].error(self.defect)
+            if estimate is not None:
+                self.estimate = self._everywhere(estimate)
+        return self.estimate
+
+    def _everywhere(self, estimate):
+        du = np.zeros(2 * self.n2)
+        du[self.free] = estimate[0]
+        return du, estimate[1]
+
+    def errors(self):
+        """``error`` and the samples of the rounding of the same state ([] without an estimate)."""
+        first = self.error()
+        return [] if first is None else [first, *self.rounding()]
+
+    def rounding(self):
+        """What roundings of the usual size do to the solution of the same state: [(velocity, pressure)]."""
+        return [self._everywhere(sample) for sample in self.factors[-1].samples(self.terms)]
+
+    @property
+    def at_rest(self):
+        """Whether the last solve accepted its answer as a fluid at rest."""
+        return bool(self.factors) and self.factors[-1].at_rest
+
+    def pressure_error(self, solver, u, pressure, reaction=None, viscosity=None, stacklevel=2):
+        """The estimated pressure error at the nodes (read-only) or None, after the warning it may call for.
+        ``viscosity`` is mu at the quadrature points where it is not the element's."""
+        errors = self.errors()
+        if not errors:
+            return None
+        pressures = [dp for _du, dp in errors]
+        cells = self.space.cells
+        local = np.stack([u[:self.n2][cells], u[self.n2:][cells]], axis=-1)
+        if viscosity is None:             # the strain is linear in the element, so its largest entries are at the vertices
+            corners = _p2.basis_gradients(_p2.barycentric_gradients(self.mesh)[0], np.eye(3))
+        else:
+            corners = self.gradients
+        gradient = np.einsum("tqid,tic->tqcd", corners, local)
+        scales = _pressure_error.element_scales(local, gradient, self.mu if viscosity is None else viscosity)
+        found = _pressure_error.findings(pressure, pressures, self.t, self.mesh.nodes, self.weights.sum(axis=1), *scales,
+                                         *_pressure_error.regions_of(self.mesh, len(self.t)))
+        forces = []
+        if self.axisymmetric and reaction is not None:
+            size = self.axial_reactions(abs(self.last_matrix) @ np.abs(u) + abs(self.B.T) @ np.abs(pressure)
+                                        + np.abs(self.load))                          # the terms a reaction is left of
+            wrong = [self.axial_reactions(self.last_matrix @ du + self.B.T @ dp) for du, dp in errors]
+            forces = [(f"reaction_force[{str(tag)!r}]", value, max((w[tag] for w in wrong), key=abs), size[tag])
+                      for tag, value in self.axial_reactions(reaction).items()]
+        _pressure_error.warn(solver, found, _pressure_error.uncertain_forces(forces), stacklevel=stacklevel + 1)
+        return readonly_copy(_pressure_error.largest(pressures))
 
     def enclosed(self):
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural

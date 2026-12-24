@@ -23,6 +23,10 @@ __all__ = ["MAX_HALVINGS", "MAX_ITERATIONS", "STAGNATION_ACCEPT", "HeatNewtonErr
 STAGNATION_ACCEPT = 1e-8
 MAX_ITERATIONS = 50
 MAX_HALVINGS = 30
+#: the second try, for a conductivity that changes steeply with the temperature: the solves after which no
+#: stage starts (the last one may take MAX_ITERATIONS more: 200 in all), those of one stage, and the smallest advance
+SECOND_SOLVES, STAGE_SOLVES, SMALLEST_ADVANCE = 150, 20, 1e-3
+TOO_STEEP = "the conductivity changes too steeply with the temperature for these elements"
 
 
 class HeatNewtonError(RuntimeError):
@@ -50,7 +54,69 @@ class MaterialStateError(ValueError):
 
 
 def newton(offsets, increment, fixed, free, residual_of, solve_increment, scale_of, *, tangent_of, admissible,
-           subject, inadmissible, error=HeatNewtonError, max_iterations=MAX_ITERATIONS):
+           subject, inadmissible, error=HeatNewtonError, max_iterations=MAX_ITERATIONS, softened=None):
+    """``_first_try``; where it fails and ``softened`` is given (a conductivity law's context manager), ``_second_try``
+    from the same start. A solve that the first try finishes is returned as it is."""
+    arguments = (fixed, free, residual_of, solve_increment, scale_of)
+    options = dict(tangent_of=tangent_of, admissible=admissible, subject=subject, inadmissible=inadmissible, error=error)
+    start = increment.copy()
+    try:
+        return _first_try(offsets, increment, *arguments, **options, max_iterations=max_iterations)
+    except HeatNewtonError as first:
+        if softened is None or not admissible(start+offsets):
+            raise
+        found = _second_try(offsets, start, arguments, options, softened, max_iterations)
+        if found is None:
+            raise
+        if isinstance(found, HeatNewtonError):
+            if first.reason == inadmissible:         # the range is not the cause: say what is
+                raise found from None
+            raise error(f"{first.reason}; {TOO_STEEP}", first.history, temperature=first.last_temperature) from first.__cause__
+        return found
+
+
+def _second_try(offsets, increment, arguments, options, softened, max_iterations):
+    """The solution by way of milder conductivities, or None.
+
+    A conductivity that changes steeply with the temperature sends Newton's step past the law's range or to and fro across
+    the change. ``softened(power)`` makes the law k(T)^power k_0^(1 - power), k_0 a constant of each region: at 0 the solve
+    is linear, and each stage starts from the solution of the one before. The advance grows after a stage
+    that converges and halves after one that does not. The last stage is the law itself with ``_first_try``'s acceptance."""
+    power, advance, solves, failure = 0.0, 0.25, 0, None
+    state = None
+    while solves < SECOND_SOLVES:
+        target = 0.0 if state is None else min(1.0, power+advance)
+        try:
+            with softened(target):
+                found, history = _first_try(offsets, (increment if state is None else state).copy(), *arguments, **options,
+                                            max_iterations=max_iterations if target == 1.0 else min(STAGE_SOLVES, max_iterations))
+        except HeatNewtonError as exc:
+            solves, failure = solves+max(len(exc.history), 1), exc
+            advance /= 2
+            if state is None or advance < SMALLEST_ADVANCE:
+                break
+            continue
+        solves += len(history)
+        if target == 1.0:
+            return found, history
+        state, power = found, target
+        advance *= 1.5
+    return _not_the_range(failure, options) if state is not None else None
+
+
+def _not_the_range(failure, options):
+    """The failure of the last stage, unless its temperatures are at the end of the law's range."""
+    around = failure.last_temperature
+    span = float(np.ptp(around))
+    if options["admissible"](around-0.02*span) and options["admissible"](around+0.02*span):
+        return options["error"](f"{options['subject']} did not converge: {TOO_STEEP}; last normalized free residual "
+                                f"{failure.history[-1]:.3e}",
+                                failure.history, temperature=around)
+    return None
+
+
+def _first_try(offsets, increment, fixed, free, residual_of, solve_increment, scale_of, *, tangent_of, admissible,
+               subject, inadmissible, error, max_iterations):
     """Newton's method for an increment u with absolute temperature u + offsets.
 
     ``residual_of(u)`` is the full (N,) residual; ``tangent_of(T)`` the derivative of its nonlinear

@@ -90,6 +90,9 @@
 깊이에 대한 `magnetic_energy`, `flux_linkage`, `secant_inductance`, 축대칭은 회전 전체 합계입니다. Studio는 이 문서를
 열지 않습니다.
 
+축대칭 구성 요소에서 `W-AXISYMMETRIC-FLUX`는 메시가 투자율이 큰 재료 옆의 자속을 나타내기에 너무 거칠다는 뜻입니다. 인덕턴스와 에너지가 대략 경고가 말하는 몫만큼
+작습니다([까닭과 크기](../galerkin/magnetostatics.md#투자율이-큰-재료-옆의-자속)).
+
 ## 검증(2026-12-16)
 
 구현 전에 등록, `tests/simcase/test_em_magnetostatics2d.py`.

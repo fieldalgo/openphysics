@@ -31,6 +31,11 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _acoustic_bands as bands
+from . import _acoustic_screens as screens
+from . import _moving_frames as frames
+from . import _perforated_plates as plates
+from . import _porous_absorbers as porous
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
@@ -82,7 +87,7 @@ def thermoviscous_slots():
     q = lambda key, quantity, forms=("QS", "AV"), **extra: {"pattern": f"{p}.{key}", "kind": "quantity",
                                                             "quantity": quantity, "forms": list(forms), **extra}
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
+           *bands.frequency_slots(p, q("frequency", "frequency", ("QS", "AV", "TA"), required=True)),
            q("ambient_temperature", "ambient_temperature", required=True),
            {"pattern": f"{p}.wall_model", "kind": "enum", "values": list(WALL_MODELS), "default": WALL_MODELS[0],
             "default_reason": "the model that holds in ducts of any width; the wall condition is for wide ducts"}]
@@ -91,8 +96,10 @@ def thermoviscous_slots():
     for key in WALL_LISTS:
         out += [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"]},
                 {"pattern": f"{p}.{key}[]", "kind": "string"}]
+    out += porous.slots(p, own_temperature=False) + plates.slots(p)
     out += [obj("transmission"), {"pattern": f"{p}.transmission.from", "kind": "string", "required": True},
-            {"pattern": f"{p}.transmission.to", "kind": "string", "required": True}]
+            {"pattern": f"{p}.transmission.to", "kind": "string", "required": True},
+            *({"pattern": f"{p}.{key}.bands", "kind": "bool"} for key in bands.NAMES)]
     refused = {
         "prescribed_velocity": f"{PHYSICS} is driven by outward_normal_velocity (m/s, positive leaving the gas); the "
                                "Python engine takes velocity vectors",
@@ -147,7 +154,13 @@ def validate(doc) -> None:
     mesh_controls_03(doc, h)
     _check_gas(doc, h, p, where)
     _check_frequencies(p, path)
+    porous.validate(doc, p, path, _region_materials(h), common.frequencies(p), own_temperature=False)
+    porous.validate_absorption(p, path, CONDITIONS[:2])
     _check_boundaries(doc, h, p, path, name)
+    if plates.layers(p):
+        plates.validate(doc, h, p, path, _gas(doc), common.frequencies(p))
+        plates.check_pores(doc, p, path, h)
+    frames.validate(h, p, path, plates.layers(p))
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}} (list the frequencies in '
                 "physics.<name>.frequency)", "study.type")
@@ -155,12 +168,31 @@ def validate(doc) -> None:
         _refuse(f"results.plots: {PHYSICS} is headless; set results.plots to false", "results.plots")
 
 
+def _region_materials(h):
+    """{region: material} of the hand-off, the background included."""
+    return {"background": h.background["material"],
+            **{r["name"]: r["material"] for r in h.regions() if r["material"] is not None}}
+
+
 def _check_gas(doc, h, p, where):
-    used = list(dict.fromkeys([h.background["material"]] + [r["material"] for r in h.regions()
-                                                            if r["material"] is not None]))
+    held, name = _region_materials(h), common.entry(doc)[0]
+    records = doc.si.get("materials") or {}
+    if porous.is_porous(records.get(h.background["material"]) or {}):
+        _refuse(f"{where}.background.material: the background is the gas; give the porous absorber to a feature",
+                f"{where}.background.material")
+    if p.get("porous_regions") and p["wall_model"] == "resolved":
+        _refuse(f'physics.{name}.porous_regions: the resolved model has no porous material; use "wall_model": "boundary_layer"',
+                f"physics.{name}.porous_regions")
+    for region, entry in (p.get("porous_regions") or {}).items():
+        if entry["gas"] != h.background["material"]:
+            _refuse(f"physics.{name}.porous_regions.{region}.gas: {PHYSICS} solves one gas, {h.background['material']!r}; the pores hold "
+                    "it too", f"physics.{name}.porous_regions.{region}.gas")
+    absorbers = p.get("porous_regions") or {}
+    used = list(dict.fromkeys([h.background["material"]] + [m for r, m in held.items() if r not in absorbers
+                                                            and not porous.is_porous(records.get(m) or {})]))
     if len(used) > 1:
         _refuse(f"{where}: the regions hold {used}; {PHYSICS} solves one gas", f"{where}.features")
-    material, records = used[0], doc.si.get("materials") or {}
+    material = used[0]
     if material not in records:
         _refuse(f"{where}: material {material!r} is not a name of materials", "materials", "E-MATERIAL-UNKNOWN")
     record, at = records[material], f"materials.{material}"
@@ -192,6 +224,7 @@ def _check_gas(doc, h, p, where):
 
 
 def _check_frequencies(p, path):
+    bands.validate(p, path, MAXIMUM_FREQUENCIES)
     at, f = f"{path}.frequency", common.frequencies(p)
     if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
         _refuse(f"{at}: give 1 to {MAXIMUM_FREQUENCIES} frequencies (found {len(f)})", at, "E-DOMAIN")
@@ -252,10 +285,17 @@ def _check_boundaries(doc, h, p, path, name):
 
 # ----------------------------------------------------------------------------- mesh and its checks
 
-def _kernel(mesh, p, axisymmetric):
+def _kernel(mesh, p, axisymmetric, sides=None):
+    """The boundary of ``mesh``; ``sides`` {plate: its two sides} of a mesh cut along perforated plates."""
     from galerkin.kernels import ThermoviscousBoundary
     return ThermoviscousBoundary(mesh, axisymmetric, {key: p.get(key) or {} for key in CONDITIONS},
-                                 tuple(p.get("slip_walls") or ()), tuple(p.get("adiabatic_walls") or ()))
+                                 tuple(p.get("slip_walls") or ()), tuple(p.get("adiabatic_walls") or ()),
+                                 sides)
+
+
+def _held(doc):
+    from .thermal_regions import handoff_03
+    return _region_materials(handoff_03(doc))
 
 
 def _layers(doc, frequency):
@@ -306,12 +346,17 @@ def _split_corners(mesh, p, axisymmetric):
     return (out, count) if count else (mesh, 0)
 
 
-def _check_layers(doc, mesh, p, path, axisymmetric):
+def _check_layers(doc, mesh, p, path, axisymmetric, sides=None):
     """The checks between meshing and solving: the size, and the walls against the boundary layers."""
     f = common.frequencies(p)
-    b = _kernel(mesh, p, axisymmetric)
+    b = _kernel(mesh, p, axisymmetric, sides)
+    if p.get("porous_regions"):
+        names, held = list(mesh.region_names), _held(doc)
+        b.back_with(np.flatnonzero(porous.named(mesh.regions, names, p["porous_regions"])))
+        porous.check_mesh(doc, p, held, mesh.nodes, mesh.triangles, mesh.regions, names, f, 2)
+        porous.check_walls(doc, p, path, mesh.boundary_edges, mesh.triangles, mesh.regions, names)
     resolved = p["wall_model"] == "resolved"
-    unknowns = 3 * b.n2 + b.n1 if resolved else b.n2
+    unknowns = 3 * b.n2 + b.n1 if resolved else b.n2 + frames.more_unknowns(b, mesh, p)
     if unknowns > MAXIMUM_UNKNOWNS:
         _refuse(f"mesh.element_size: the mesh gives {unknowns} complex unknowns, above {MAXIMUM_UNKNOWNS}; use a larger "
                 'size away from the walls, or wall_model "boundary_layer" in wide ducts', "mesh.element_size",
@@ -351,7 +396,9 @@ def thermoviscous2d_mesh(doc):
     split = 0
     if p["wall_model"] == "resolved":
         mesh, split = _split_corners(mesh, p, axisymmetric)
-    _check_layers(doc, mesh, p, path, axisymmetric)
+    mesh, cut, sides = plates.with_layer_edges(mesh, p, path)
+    plates.check_width(doc, mesh, p, path, axisymmetric)
+    _check_layers(doc, cut, p, path, axisymmetric, sides)
     return mesh, split, region_materials, seconds
 
 
@@ -382,11 +429,23 @@ def solver_arguments(doc, mesh):
     velocity = real("outward_normal_velocity")
     if p["wall_model"] == "boundary_layer":
         out.pop("bulk_viscosity", None)
-        return {**out, "outward_normal_velocity": velocity}
+        if p.get("porous_regions"):
+            out["porous_regions"] = porous.materials(doc, p, _held(doc))
+        if p.get("perforated_plates"):
+            out["interior_impedances"] = plates.plates(p, _gas(doc))
+        return {**out, **frames.arguments(p), "outward_normal_velocity": velocity}
     if velocity:
         b = _kernel(mesh, p, axisymmetric)
         velocity = {tag: _outward(b, b.groups["outward_normal_velocity", tag], v) for tag, v in velocity.items()}
     return {**out, "prescribed_velocity": velocity}
+
+
+def interior_impedances(p, arguments, frequency):
+    """The ``interior_impedances`` of the engine call at ``frequency``, with the screens, or {} where ``arguments`` has them all."""
+    held = p.get("acoustic_screens") or {}
+    if not held:
+        return {}
+    return {"interior_impedances": {**arguments.get("interior_impedances", {}), **{name: screens.impedance(entry, frequency) for name, entry in held.items()}}}
 
 
 def _check_ends(doc, result, path):
@@ -426,6 +485,8 @@ def _check_transmission(doc, result, path):
 
 def run(doc, verbose=True):
     from galerkin import thermoviscous_acoustics as engine
+    from galerkin.perforated_plates import PerforatedPlateWarning
+    from galerkin.porous_acoustics import PorousMaterialWarning
     mesh, split, region_materials, mesh_seconds = thermoviscous2d_mesh(doc)
     _name, p, path = common.entry(doc)
     kwargs = solver_arguments(doc, mesh)
@@ -438,18 +499,26 @@ def run(doc, verbose=True):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             try:
-                solved.append(solve(mesh, frequency=f, **kwargs))
+                solved.append(solve(mesh, frequency=f, **{**kwargs, **interior_impedances(p, kwargs, f)}))
             except ValueError as exc:
+                frames.refusal(exc, path)
                 common.solver_refusal(exc, path)
         for w in caught:
             engine_warnings.append((f, str(w.message)))
             if issubclass(w.category, engine.ThermoviscousResolutionWarning):   # validate has noted a cold gas itself
                 _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
+            elif issubclass(w.category, (PorousMaterialWarning, PerforatedPlateWarning)):
+                pass                                                        # noted as W-POROUS-... and W-PERFORATED-PLATE-...
             elif "degrees Celsius" not in str(w.message):
                 _note(doc, "W-ENGINE", path, f"{w.category.__name__}: {w.message}")
+    if plates.layers(p) or p.get("bonded_sheets"):
+        mesh = solved[0].mesh                                               # cut open along plates and screens: both sides are saved
     result = ThermoviscousRunResult(doc, mesh, region_materials, kwargs, solved, engine_warnings, split,
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     _check_ends(doc, result, path)
+    result.absorption()
+    result.bands()
+    plates.check_levels(doc, p, path, _gas(doc), result.frequency, result.hole_velocities())
     _check_transmission(doc, result, path)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -472,6 +541,8 @@ class ThermoviscousRunResult:
     split_corner_triangles: int
     timings: dict
     log: list
+    _absorption: object = None
+    _bands: object = None
 
     result_format = RESULT_FORMAT
 
@@ -505,9 +576,17 @@ class ThermoviscousRunResult:
         end = "" if self.axisymmetric else "_per_depth"
         return np.array([getattr(s, name + end) for s in self.solved])
 
+    def kernel(self):
+        """``galerkin.kernels.ThermoviscousBoundary`` of the mesh of the results."""
+        return _kernel(self.mesh, self.entry, self.axisymmetric, plates.sides_of(self.mesh, self.entry))
+
+    def hole_velocities(self) -> dict:
+        """{perforated plate: (largest peak velocity in a hole, the limit of the linear model)}, (F,) each in m/s."""
+        return plates.levels(self.kernel(), self.entry, _gas(self.doc), self.frequency, self.solved) if self.entry.get("perforated_plates") else {}
+
     def boundary_means(self) -> dict:
         """{boundary: (mean p, mean outward v_n, (F,) complex each)} of the driven and impedance boundaries."""
-        b = _kernel(self.mesh, self.entry, self.axisymmetric)
+        b = self.kernel()
         flow = "acoustic_volume_velocity" + ("" if self.axisymmetric else "_per_depth")
         p = self.acoustic_pressure
         if self.resolved:                                                    # the linear pressure at the midpoints too
@@ -530,12 +609,96 @@ class ThermoviscousRunResult:
         means, g = self.boundary_means(), _gas(self.doc)
         (p1, v1), (p2, v2) = means[ends["from"]], means[ends["to"]]
         zc = g["mass_density"] * g["speed_of_sound"]
-        b = _kernel(self.mesh, self.entry, self.axisymmetric)
+        b = self.kernel()
         area = {end: float(b.measure[next(v for (_k, n), v in b.groups.items() if n == ends[end])].sum()) for end in ends}
         incident = area["from"] * np.abs((p1 - zc * v1) / 2) ** 2 / (2 * zc)
         coefficient = self._absorbed(b, ends["to"]) / incident
         with np.errstate(divide="ignore"):
             return p2 / p1, coefficient, -10 * np.log10(coefficient)
+
+    def normal_velocity_into(self, b, index):
+        """(F, len(index) * Q) complex normal velocity into the gas at the quadrature points of the boundary edges
+        ``index`` with the wall condition: grad p / (i omega rho) of the P2 pressure in each edge's triangle
+        (exp(-i omega t))."""
+        from galerkin.kernels import p2_local_edges
+        nodes, tri = np.asarray(self.mesh.nodes), np.asarray(self.mesh.triangles)
+        cells = tri[b.owner[index]]                                                       # (E, 3)
+        x = nodes[cells]
+        d1, d2 = x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]
+        det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+        gx = np.stack([d2[:, 1], -d2[:, 0]], axis=1) / det[:, None]                      # grad xi
+        ge = np.stack([-d1[:, 1], d1[:, 0]], axis=1) / det[:, None]                      # grad eta
+        grad = np.stack([-gx - ge, gx, ge], axis=1)                                       # (E, 3, 2)
+        r = b.points[index] - x[:, None, 0]                                               # (E, Q, 2)
+        xi, eta = np.einsum("eqd,ed->eq", r, gx), np.einsum("eqd,ed->eq", r, ge)
+        lam = np.stack([1 - xi - eta, xi, eta], axis=2)[..., None]                        # (E, Q, 3, 1)
+        g = grad[:, None]                                                                 # (E, 1, 3, 2)
+        shape = [(4 * lam - 1) * g] + [4 * (lam[:, :, j:j + 1] * g[:, :, i:i + 1] + lam[:, :, i:i + 1] * g[:, :, j:j + 1])
+                                       for i, j in p2_local_edges]
+        shape = np.concatenate([np.broadcast_to(shape[0], (*lam.shape[:3], 2)), *shape[1:]], axis=2)  # (E, Q, 6, 2)
+        dofs = b.space.cells[b.owner[index]]                                              # (E, 6)
+        gas = _gas(self.doc)
+        out = []
+        for f, s in zip(self.frequency, self.solved):
+            gradient = np.einsum("eqkd,ek->eqd", shape, np.asarray(s.acoustic_pressure)[dofs])
+            outward = np.einsum("eqd,ed->eq", gradient, b.normal[index]) / (1j * 2 * np.pi * f * gas["mass_density"])
+            out.append(-outward.ravel())
+        return np.array(out)
+
+    def absorption(self):
+        """([coefficient or None] per frequency, the first cut-on in Hz) at the boundary of ``absorption``, or None
+        without the key."""
+        if not self.entry.get("absorption"):
+            return None
+        if self._absorption is None:
+            at, g = self.entry["absorption"]["at"], _gas(self.doc)
+            b, path = self.kernel(), common.entry(self.doc)[2]
+            index = next(v for (_key, name), v in b.groups.items() if name == at)
+            q = b.p[np.unique(b.edges[index])]
+            ends = q[[np.lexsort(q.T)[0], np.lexsort(q.T)[-1]]]
+            if (np.ptp(b.normal[index], axis=0).max() > 1e-9 or self.axisymmetric and abs(b.normal[index[0], 0]) > 1e-9
+                    or b.length[index].sum() > np.linalg.norm(ends[1] - ends[0]) * (1 + 1e-9)
+                    or len(q) != len(index) + 1):
+                _refuse(f"{path}.absorption.at: {at!r} is one straight boundary" + (" at right angles to the axis" if self.axisymmetric
+                                                                                   else ""), f"{path}.absorption.at")
+            inside = {list(self.mesh.region_names)[r] for r in np.unique(np.asarray(self.mesh.regions)[b.owner[index]])}
+            if inside & set(self.entry.get("porous_regions") or {}):
+                _refuse(f"{path}.absorption.at: {at!r} lies on a porous region; the coefficient is of the wave in the gas",
+                        f"{path}.absorption.at")
+            p, (mean, v) = self.acoustic_pressure, self.boundary_means()[at]
+            nodes = np.unique(b.dofs[index]) if p.shape[1] == b.n2 else np.unique(b.edges[index])
+            cut_on = porous.planar_cut_on(ends, self.axisymmetric, g["speed_of_sound"])
+            held = at in (self.entry.get("prescribed_acoustic_pressure") or {})
+            if held and self.resolved:
+                porous.note(self.doc, "W-ABSORPTION-PLANE-WAVE", f"{path}.absorption",
+                            accept=porous.accepted(self.doc, path, "absorption"), message=
+                            f"{at!r} carries a prescribed pressure, which is uniform there by definition, and with wall_model "
+                            "\"resolved\" the velocity there has the no-slip profile of the walls: whether the sound there is a "
+                            "plane wave is not checked. Drive it with outward_normal_velocity to have it checked")
+            self._absorption = (porous.absorption(self.doc, path, at, self.frequency, p[:, nodes], mean, -v,
+                                                  g["mass_density"] * g["speed_of_sound"], cut_on,
+                                                  velocities=self.normal_velocity_into(b, index)
+                                                  if held and not self.resolved else None), cut_on)
+        return self._absorption
+
+    def bands(self):
+        """{"transmission" and "absorption" where asked for: the one-third octave band rows of ``simcase.band_average``}."""
+        if self._bands is None:
+            p, path, self._bands = self.entry, common.entry(self.doc)[2], {}
+            g, means = _gas(self.doc), self.boundary_means()
+            zc = g["mass_density"] * g["speed_of_sound"]
+            if bands.wanted(p, "transmission"):
+                (p1, v1), (p2, _v2) = (means[p["transmission"][end]] for end in ("from", "to"))
+                coefficient = self.transmission()[1]
+                through = p2 / ((p1 - zc * v1) / 2)
+                j = int(np.argmax(np.abs(through)))                          # to the power's size by one constant
+                self._bands["transmission"] = bands.rows(self.doc, p, path, "transmission", self.frequency, coefficient.tolist(),
+                                                         through * np.sqrt(coefficient[j]) / np.abs(through[j]))
+            if bands.wanted(p, "absorption"):
+                mean, out = means[p["absorption"]["at"]]
+                self._bands["absorption"] = bands.rows(self.doc, p, path, "absorption", self.frequency, self.absorption()[0],
+                                                       (mean + zc * out) / (mean - zc * out))
+        return self._bands
 
     def _absorbed(self, b, tag):
         """(F,) the time-averaged power absorbed by one impedance boundary, int Re(Z) |v_n|^2 / 2."""
@@ -563,11 +726,19 @@ class ThermoviscousRunResult:
                  f"{self.split_corner_triangles} corner triangle(s) split; wall_model {self.entry['wall_model']}"]
         rows = [self.power(n) for n in ("acoustic_input_power", "viscous_dissipation", "thermal_dissipation",
                                         "impedance_absorbed_power")]
-        sent = self.transmission()
+        sent, taken = self.transmission(), self.absorption()
+        lost = self.power("porous_dissipation") if self.entry.get("porous_regions") else None
+        holes = self.hole_velocities()
+        name, cloths = "interior_impedance_dissipation" + ("" if self.axisymmetric else "_per_depth"), self.entry.get("acoustic_screens") or {}
         for j, f in enumerate(self.frequency):
             lines.append(f"{f:.12g} Hz: input {rows[0][j]:.6g} {unit} = viscous {rows[1][j]:.6g} + thermal {rows[2][j]:.6g} "
-                         f"+ absorbed {rows[3][j]:.6g}"
+                         f"+ absorbed {rows[3][j]:.6g}" + ("" if lost is None else f" + porous {lost[j]:.6g}" + (f" (frame {self.power('frame_dissipation')[j]:.6g})" if porous.moving(self.entry) else ""))
+                         + (f" + plates {sum(getattr(self.solved[j], name)[tag] for tag in holes):.6g}" if holes else "")
+                         + (f" + screens {sum(getattr(self.solved[j], name)[tag] for tag in cloths):.6g}" if cloths else "")
+                         + ("" if taken is None or taken[0][j] is None else f"; absorption coefficient {taken[0][j]:.6g}")
                          + ("" if sent is None else f"; transmission loss {sent[2][j]:.6g} dB"))
+            lines += [f"  holes of {tag}: up to {v[j]:.3g} m/s (peak), linear up to {limit[j]:.3g} m/s" for tag, (v, limit) in holes.items()]
+        lines += bands.lines(self.bands())
         lines += [f"warning at {f:.6g} Hz: {message}" for f, message in self.engine_warnings]
         return lines
 
@@ -580,6 +751,8 @@ class ThermoviscousRunResult:
         if self.resolved:
             out["particle_velocity"] = np.array([s.particle_velocity for s in self.solved])
             out["temperature_change"] = np.array([s.temperature_change for s in self.solved])
+        if porous.moving(self.entry):
+            out["frame_displacement"] = np.array([s.frame_displacement for s in self.solved])
         return out
 
     def field_specs(self) -> dict:
@@ -589,7 +762,8 @@ class ThermoviscousRunResult:
                 "triangle_regions": (None, "triangles", None), "edges": (None, "edge_connectivity", None),
                 "frequency": ("frequency", "requested_frequencies", None),
                 "acoustic_pressure": ("acoustic_pressure", "nodes" if self.resolved else p2, None),
-                "particle_velocity": ("particle_velocity", p2, c), "temperature_change": ("temperature_change", p2, None)}
+                "particle_velocity": ("particle_velocity", p2, c), "temperature_change": ("temperature_change", p2, None),
+                "frame_displacement": ("frame_displacement", p2, c)}
         out = {}
         for key, value in a.items():
             quantity, location, components = rows[key]
@@ -598,16 +772,35 @@ class ThermoviscousRunResult:
                 out[key]["components"] = components
         return out
 
+    def _plate_row(self, j, solved, holes, depth) -> dict:
+        vo, power, out = results_common.value_object, "interior_impedance_dissipation", {}
+        for tag, (velocity, limit) in holes.items():
+            row = out[tag] = {"interior_transfer_impedance": results_common.complex_value(
+                solved.interior_transfer_impedance[tag], "interior_transfer_impedance")}
+            if self.axisymmetric:
+                row[power] = vo(float(getattr(solved, power)[tag]), power)
+            else:
+                value = float(getattr(solved, power + "_per_depth")[tag])
+                row[power + "_per_depth"] = vo(value, power + "_per_depth")
+                if depth is not None:
+                    row[power] = vo(value * depth, power)
+            row["hole_particle_velocity"] = vo(float(velocity[j]), "hole_particle_velocity")
+            row["hole_particle_velocity_limit"] = vo(float(limit[j]), "hole_particle_velocity_limit")
+        return out
+
     def summary(self) -> dict:
         from .thermal_regions import depth_03
         vo, cv = results_common.value_object, results_common.complex_value
         doc, p = self.doc, self.entry
         depth = None if self.axisymmetric else depth_03(doc)
-        means, sent = self.boundary_means(), self.transmission()
+        means, sent, taken, holes = self.boundary_means(), self.transmission(), self.absorption(), self.hole_velocities()
+        powers = ("viscous_dissipation", "thermal_dissipation", "acoustic_input_power", "impedance_absorbed_power")
+        powers += ("porous_dissipation",) if p.get("porous_regions") else ()
+        powers += ("frame_dissipation",) if porous.moving(p) else ()
         rows = []
         for j, (f, s) in enumerate(zip(self.frequency, self.solved)):
             row = {"index": j + 1, "frequency": vo(f, "frequency")}
-            for power in ("viscous_dissipation", "thermal_dissipation", "acoustic_input_power", "impedance_absorbed_power"):
+            for power in powers:
                 value = float(self.power(power)[j])
                 if self.axisymmetric:
                     row[power] = vo(value, power)
@@ -615,6 +808,10 @@ class ThermoviscousRunResult:
                     row[power + "_per_depth"] = vo(value, power + "_per_depth")
                     if depth is not None:
                         row[power] = vo(value * depth, power)
+            if holes:
+                row["perforated_plates"] = self._plate_row(j, s, holes, depth)
+            if p.get("acoustic_screens"):
+                row["acoustic_screens"] = screens.rows(p, s, depth, not self.axisymmetric)
             row.update({key: vo(getattr(s, key), key) for key in ("viscous_boundary_layer_thickness",
                                                                   "thermal_boundary_layer_thickness")})
             if self.resolved:
@@ -631,6 +828,9 @@ class ThermoviscousRunResult:
                 row["pressure_transfer_ratio"] = cv(sent[0][j], "pressure_transfer_ratio")
                 row["power_transmission_coefficient"] = vo(sent[1][j], "power_transmission_coefficient")
                 row["transmission_loss"] = vo(sent[2][j], "transmission_loss")
+            if taken is not None:
+                a = taken[0][j]
+                row["sound_absorption_coefficient"] = None if a is None else vo(a, "sound_absorption_coefficient")
             rows.append(row)
         name = common.entry(doc)[0]
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
@@ -658,6 +858,18 @@ class ThermoviscousRunResult:
                "frequencies": rows, "save_fields": doc.si["results"]["save_fields"]}
         if p.get("transmission"):
             out["transmission"] = dict(p["transmission"])
+        if taken is not None:
+            out["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
+        if self.bands():
+            out["bands"] = bands.summary(p, self.bands())
+        if p.get("porous_regions"):
+            out["porous_regions"] = porous.summary(doc, p, _held(doc), self.frequency)
+        if porous.moving(p):
+            out.update(frames.summary(p))
+        if holes:
+            out["perforated_plates"] = plates.summary(p)
+        if p.get("acoustic_screens"):
+            out["acoustic_screens"] = screens.summary(p)
         results_common.dumps_summary(out)
         return out
 
@@ -691,6 +903,12 @@ def summary_text(doc) -> str:
     lines += [f"  {key} on {', '.join(p[key])}" for key in CONDITIONS + WALL_LISTS if p.get(key)]
     if p.get("transmission"):
         lines.append(f"  transmission from {p['transmission']['from']} to {p['transmission']['to']}")
+    if p.get("porous_regions"):
+        lines.append("  porous absorbers in region(s) " + ", ".join(sorted(p["porous_regions"])))
+    if p.get("perforated_plates"):
+        lines.append("  perforated plates on " + ", ".join(sorted(p["perforated_plates"])))
+    if p.get("acoustic_screens"):
+        lines.append("  screens on " + ", ".join(sorted(p["acoustic_screens"])))
     lines += ["  other boundaries: rigid, no-slip, isothermal walls",
               f"  element_size {common.shown(doc, 'mesh.element_size')}",
               f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUTS[p['wall_model']]}"]

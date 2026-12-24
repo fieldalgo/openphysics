@@ -24,6 +24,7 @@ from .core.checks import readonly_copy
 from .mesh import Mesh
 from ._shared_edges import refuse_shared_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rigid_parts import separate_parts_2d, where_2d
 
 __all__ = ["DarcyResult", "TransientDarcyResult", "solve_darcy", "solve_transient_darcy"]
 
@@ -56,6 +57,10 @@ class DarcyResult(ResultSurface):
     UNITS = MappingProxyType({"pore_pressure": "Pa", "darcy_velocity": "m/s",
                               "outward_volumetric_flow_rate_per_depth": "m^2/s",
                               "fluid_source_rate_per_depth": "m^2/s", "balance_residual": "1"})
+
+
+#: largest error of a pressure level that only storage carries on, over the size of the pressure
+LEVEL_ERROR = 1e-6
 
 
 @dataclass(frozen=True)
@@ -184,6 +189,81 @@ def velocity(scalar, mob, rho_g, pressure):
     return -np.einsum("tde,te->td", mob, grad)
 
 
+def parts_without_pressure_level(mesh, scalar, rows, storage=None):
+    """(numbers of the separate parts of the mesh whose pressure level nothing sets, the part of each triangle).
+
+    rows: the prescribed pressure rows. storage: (T,) 1/Pa in a transient flow, where the stored fluid carries the
+    level on from the initial state."""
+    part = separate_parts_2d(mesh.triangles, len(mesh.nodes))
+    held = np.zeros(scalar.size, dtype=bool)
+    held[list(rows)] = True
+    sets = held[scalar.cells].any(axis=1)
+    if storage is not None:
+        sets |= storage > 0
+    return np.setdiff1d(np.arange(part.max() + 1), part[sets]), part
+
+
+def _refuse_parts_without_pressure_level(mesh, scalar, rows, storage=None):
+    loose, part = parts_without_pressure_level(mesh, scalar, rows, storage)
+    if len(loose):
+        more = f" (and of {len(loose) - 1} more)" if len(loose) > 1 else ""
+        where = where_2d(mesh, part == loose[0])
+        raise ValueError(f"nothing sets the pressure level of {where}{more}: prescribe a pressure on a tag of every separate "
+                         "part (prescribed_pore_pressure)" + ("" if storage is None else " or give it a storage_coefficient above 0"))
+
+
+class StoredLevels:
+    """Refuses a step whose storage is lost in rounding, in the parts where it alone carries the pressure level on.
+
+    The rows of such a part add up to its stored fluid, for diffusion adds up to zero. The sum of the residual, over the
+    storage of the part, is therefore the error of its pressure level."""
+
+    def __init__(self, mesh, scalar, rows, mass, what, skeleton=None):
+        self.levels, part = parts_without_pressure_level(mesh, scalar, rows)
+        self.mesh, self.triangle_part, self.what = mesh, part, what
+        self.off = np.zeros((2, int(part.max()) + 2))                  # errors of the levels at the last two instants
+        self.judged = np.ones(scalar.size, dtype=bool)                 # the other parts: ``constrained_solve`` judges them
+        self.judged[scalar.cells[np.isin(part, self.levels)]] = False
+        if not len(self.levels):
+            return
+        count = int(part.max()) + 1
+        self.part = np.full(scalar.size, count)                        # a node of no triangle is in no part
+        self.part[scalar.cells] = part[:, None]
+        self.count, ones = count + 1, np.ones(scalar.size)
+        self.capacity = np.bincount(self.part, mass @ ones, self.count)
+        if skeleton is not None:                                       # a uniform pressure also compresses the skeleton:
+            stiffness, coupling, held = skeleton                       # g K^-1 g >= (g g)^2 / (g K g)
+            push = coupling @ ones
+            push[held] = 0.0
+            owner = np.full(len(push), count)
+            entries = coupling.tocoo()
+            owner[entries.row] = self.part[entries.col]
+            square, energy = np.bincount(owner, push ** 2, self.count), np.bincount(owner, push * (stiffness @ push), self.count)
+            self.capacity += np.divide(square ** 2, energy, out=np.zeros(self.count), where=energy > 0)
+
+    def check(self, residual, pressure, previous, coefficients, step):
+        """residual: of the pressure rows, as flow rates; coefficients: (a0, a1, a2) of the time scheme.
+
+        The level error of a step stays in the stored fluid, so the errors follow the scheme and add up with their signs."""
+        if not len(self.levels):
+            return
+        size = np.zeros(self.count)
+        np.maximum.at(size, self.part, np.maximum(np.abs(pressure), np.abs(previous)))
+        a0, a1, a2 = coefficients
+        new = np.divide(step * np.bincount(self.part, residual, self.count), self.capacity, out=np.zeros(self.count),
+                        where=self.capacity > 0)
+        self.off = np.stack([(new - a1 * self.off[0] - a2 * self.off[1]) / a0, self.off[0]])
+        error = np.abs(self.off[0])
+        lost = self.levels[error[self.levels] > LEVEL_ERROR * size[self.levels]]
+        if len(lost):
+            first = lost[0]
+            off = error[first] / size[first]
+            raise ValueError(f"{self.what}: the pressure level of {where_2d(self.mesh, self.triangle_part == first)} is lost in rounding "
+                             f"(off by about {off:.1g} of the pressure, all steps together): the fluid that a time step of {step:.4g} s stores there is too "
+                             "small against what could flow. Take shorter time steps, check storage_coefficient, or prescribe a pressure on "
+                             "the part")
+
+
 def _check_mesh(mesh):
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
@@ -217,7 +297,7 @@ def solve_darcy(mesh, *, permeability, dynamic_viscosity, prescribed_pore_pressu
     fluid_mass_density (kg/m^3, scalar or region table) with gravitational_acceleration ((2,) m/s^2): together,
         the gravity part of the flux; give both or neither.
     element_order: 1 (P1) or 2 (P2).
-    Raises ValueError for invalid input or a singular system (no prescribed pressure).
+    Raises ValueError for invalid input or a separate part of the mesh without a prescribed pressure.
     """
     for name, value in (("permeability", permeability), ("dynamic_viscosity", dynamic_viscosity),
                         ("fluid_source_density", fluid_source_density), ("fluid_mass_density", fluid_mass_density),
@@ -239,13 +319,15 @@ def solve_darcy(mesh, *, permeability, dynamic_viscosity, prescribed_pore_pressu
     data = PressureBoundary(mesh, scalar, boundary, prescribed_pore_pressure, inward_volumetric_flux, transient=False)
     if not data.rows.entries:
         raise ValueError("prescribed_pore_pressure must hold at least one tag: a steady Darcy flow needs a pressure level")
+    _refuse_parts_without_pressure_level(mesh, scalar, data.rows.entries)
     H = pc.diffusion(scalar, mob)
     src_fn = source_sampler(mesh, fluid_source_density, transient=False)
     src, source_rate = source_load(scalar, src_fn, None)
     flux, given = data.flux_load(None)
     rhs = src + flux + pc.gravity_load(scalar, mob, rho_g)
     p, residual = pc.constrained_solve(H, rhs, data.rows.values(None), {}, 0, "solve_darcy",
-                                       apply=lambda v: pc.level_free_product(H, v))
+                                       apply=lambda v: pc.level_free_product(H, v),
+                                       pressure=(0, np.ones(scalar.size, dtype=bool), scalar.points))
     flows = data.flows(residual, given)
     return DarcyResult(pore_pressure=_frozen(p), edges=_frozen(scalar.space.edges) if order == 2 else None,
                        element_order=order, darcy_velocity=_frozen(velocity(scalar, mob, rho_g, p)),
@@ -273,7 +355,8 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
     """Solve S dp/dt - div((kappa/mu)(grad p - rho_f g)) = Q_f; returns a TransientDarcyResult.
 
     The arguments of solve_darcy, plus:
-    storage_coefficient: S in 1/Pa >= 0, a scalar or region table (S = 0 makes every step a steady solve).
+    storage_coefficient: S in 1/Pa >= 0, a scalar or region table (S = 0 makes every step a steady solve;
+        a separate part of the mesh with S = 0 needs a prescribed pressure).
     time: increasing nonnegative instants in s (at least two); time_integration "bdf2" (the default: one
         backward-Euler step, then BDF2; a uniform grid, to rounding) or "backward_euler" (any grid).
     initial_pore_pressure: Pa, a scalar or (n,) at the pressure dofs (n = N, or N + E with P2).
@@ -307,6 +390,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
     if not data.rows.entries and not np.any(S > 0):
         raise ValueError("with storage_coefficient 0 everywhere every step is a steady flow: prescribe a "
                          "pressure on at least one tag (prescribed_pore_pressure)")
+    _refuse_parts_without_pressure_level(mesh, scalar, data.rows.entries, S)
     H = pc.diffusion(scalar, mob)
     Ms = pc.mass(scalar, S)
     gravity_rhs = pc.gravity_load(scalar, mob, rho_g)
@@ -317,6 +401,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
     _, source0 = source_load(scalar, src_fn, times[0])
     sources, volumes, balances = [source0], [float(np.sum(Ms @ history[0]))], [0.0]
     cache = {}
+    levels = StoredLevels(mesh, scalar, data.rows.entries, Ms, "solve_transient_darcy")
     storage_product = dd.Product(Ms)
     for step in range(1, len(times)):
         dt = times[step] - times[step - 1]
@@ -332,7 +417,9 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
         p, residual = pc.constrained_solve(A, rhs, data.rows.values(times[step]), cache, pc.step_key(nominal or dt, a0),
                                            "solve_transient_darcy",
                                            apply=lambda v, c=a0 / dt: dd.add(dd.scale(storage_product(v), c),
-                                                                                   pc.level_free_product(H, v)))
+                                                                                   pc.level_free_product(H, v)),
+                                           pressure=(0, levels.judged, scalar.points))
+        levels.check(residual, p, previous, (a0, a1, a2), dt)
         history.append(p)
         step_flows = data.flows(residual, given)
         for tag in tags:

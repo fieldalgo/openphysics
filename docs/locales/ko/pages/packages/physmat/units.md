@@ -265,16 +265,20 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `W-SHAPE-DROPPED`, `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), 다중 물리 루프의 `E-LOOP-DIVERGED`,
 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
-전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`,
+가리키는 경고에 닿지 않는 `accept`의 `I-ACCEPT-UNUSED`,
+전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
-`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`,
-`mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`,
-`em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
-`W-INFLOW-NO-INLET`, `em.driven3d`의 `W-WAVELENGTH-MESH`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`, `W-MESHER-MISSING`,
+`mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`,
+`em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의
+`W-INFLOW-NO-INLET`, `em.driven3d`·`em.cavity3d`의 `W-WAVELENGTH-MESH`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`acoustics.pressure3d`·`acoustics.thermoviscous2d`의 `W-POROUS-RANGE`·`W-POROUS-MESH`·`W-POROUS-FRAME`·`W-ABSORPTION-PLANE-WAVE`·`W-BAND-RESOLUTION`,
+`acoustics.thermoviscous2d`·`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RANGE`·`W-PERFORATED-PLATE-LEVEL`,
+`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RIM`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `results.mesh_check`를 받는 문서의 `W-MESH-CHANGE`와 `W-PEAK-UNBOUNDED`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
 `I-FSI-THIN-SOLID`, `flow.richards2d`의 `W-RICHARDS-PONDING`·`W-RICHARDS-HEAD-NOT-LEVEL`·`I-RICHARDS-SUBSTEPS`, `flow.compressible2d`의 오용·저마하·끝 시각·약한 충격파 코드 11개(`E-INFLOW-DIRECTION`부터
-`W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE` 등이고, 그 밖에
+`W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE`, 축대칭 자기장 종류의 `W-AXISYMMETRIC-FLUX` 등이고, 그 밖에
 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와
 `convert_complex`에서). 영역 문서의 `I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의
 `I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함),

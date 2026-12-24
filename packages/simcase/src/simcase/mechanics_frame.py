@@ -17,11 +17,9 @@ from __future__ import annotations
 import difflib
 import re
 import time
-import warnings
 
 import numpy as np
 
-from . import prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .slots import FRAME_SECTION_KEYS, FRAME_TYPES
@@ -32,6 +30,12 @@ KIND_NAME = "frame3d"
 RESULT_FORMATS = {STATIC: "mechanics.frame3d-result-v1", MODES: "mechanics.frame_modes3d-result-v1",
                   BUCKLING: "mechanics.frame_buckling3d-result-v1"}
 FIELD_LAYOUT = "frame3d-member-v1"
+#: What a buckling run leaves out and in which direction, in its summary and in the text of ``simcase summary``.
+LIMITS_NOTE = ("loads act on the members' axes, sections count as symmetric about both axes and the frame's shape before "
+                "buckling is the undeformed one; a load on a top flange, another section or a flat frame that snaps through "
+                "can buckle at a lower load than this (a mid-span load on the top flange of an IPE300 of 6 to 12 m: the "
+                "factor is 12 to 15 % too high). Warping stiffness is left out, which by itself makes the factor lower: "
+                "4.0 % for a narrow clamped cantilever (L/h = 10, h/b = 5), more for open sections")
 ENGINES = {STATIC: "solve_frame_3d", MODES: "solve_frame_modes_3d", BUCKLING: "solve_frame_buckling_3d"}
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
 BLOCK = "geometry.frame"
@@ -39,17 +43,17 @@ BLOCK = "geometry.frame"
 MAX_ELEMENTS = 200_000
 #: node-on-member check: distance and end margin as fractions of the member's length; skipped above this many pairs
 ON_MEMBER_TOLERANCE = 1e-9
+#: and, for a node whose coordinates were rounded: a distance as a fraction of the cross-section's smallest dimension
+ON_MEMBER_SECTION = 0.1
 #: a load position within this fraction of a member's length of a split point is on it (rounding of j L / parts)
 SPLIT_TOLERANCE = 1e-12
 ON_MEMBER_PAIRS = 10_000_000
 MATERIAL_KEYS = ["youngs_modulus", "poisson_ratio", "shear_modulus", "mass_density", "linear_expansion_coefficient"]
 LOAD_KEYS = ("prescribed", "nodal_loads", "member_loads", "gravitational_acceleration")
 ENTRY_KEYS = {
-    STATIC: frozenset({"type", "held", "springs", *LOAD_KEYS, "station_count"}),
-    MODES: frozenset({"type", "held", "springs", "mode_count"}),
-    BUCKLING: frozenset({"type", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling", "accept"})}
-#: the static state has moments whose geometric terms, left out of the buckling solve, could change the load factor
-BENDING_BUCKLING = "W-BENDING-BUCKLING"
+    STATIC: frozenset({"type", "accept", "held", "springs", *LOAD_KEYS, "station_count"}),
+    MODES: frozenset({"type", "accept", "held", "springs", "mode_count"}),
+    BUCKLING: frozenset({"type", "accept", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
 #: the keys of the three kinds of member load
 POINT_KEYS = frozenset({"member", "distance", "force", "moment", "axes"})
 SEGMENT_KEYS = frozenset({"member", "from", "to", "line_force_density", "line_force_density_end", "axes"})
@@ -252,8 +256,9 @@ def _counts(block, mname, member):
     return int(n)
 
 
-def build_model(doc) -> FrameModel:
-    """The galerkin nodes and members of a validated document (no solve)."""
+def build_model(doc, parts=None) -> FrameModel:
+    """The galerkin nodes and members of a validated document (no solve); ``parts``, a function of a beam's own
+    subdivision count, gives another one."""
     from galerkin.frame3d import Member
     block = _block(doc)
     node_names = list(block["nodes"])
@@ -265,6 +270,8 @@ def build_model(doc) -> FrameModel:
     members, element_member, element_part = [], [], []
     for j, ((mname, rec), section) in enumerate(zip(items, sections)):
         n = _counts(block, mname, rec)
+        if parts is not None and rec.get("kind", "beam") == "beam":
+            n = parts(n)
         xs, xe = coords[index[rec["start"]]], coords[index[rec["end"]]]
         chain = [index[rec["start"]]]
         for k in range(1, n):
@@ -671,9 +678,24 @@ def _doc_length(block, mname):
     return float(np.linalg.norm(np.subtract(block["nodes"][rec["end"]], block["nodes"][rec["start"]], dtype=float)))
 
 
+def _section_size(rec):
+    """The smallest outer dimension (m) of a section record, or None when it gives none."""
+    sizes = {"rectangle": ("width", "height"), "circle": ("radius",), "tube": ("tube_outer_radius",),
+             "i": ("height", "flange_width")}.get(rec.get("shape"))
+    if sizes is None:
+        area = rec.get("cross_section_area")
+        return None if area is None else float(area) ** 0.5
+    return min(float(rec[k]) * (2.0 if k.endswith("radius") else 1.0) for k in sizes)
+
+
 def _node_on_member(doc, block):
-    """``I-NODE-ON-MEMBER`` for each document node that lies inside a document member it is not an end of."""
+    """``W-NODE-ON-MEMBER`` for each document node that lies inside a document member it is not an end of
+    (``I-NODE-ON-MEMBER`` when the check is skipped)."""
     from physmat.units import Diagnostic
+
+    from .diagnostics import acknowledge
+    (entry,) = doc.data["physics"].values()
+    reason = (entry.get("accept") or {}).get("W-NODE-ON-MEMBER")
     names = list(block["nodes"])
     x = np.array([block["nodes"][n] for n in names], dtype=float)
     members = list(block["members"].items())
@@ -689,13 +711,18 @@ def _node_on_member(doc, block):
         length2 = float(d @ d)
         t = (x - x[a]) @ d / length2
         dist = np.linalg.norm(x - x[a] - t[:, None] * d[None, :], axis=1)
-        hit = (t > ON_MEMBER_TOLERANCE) & (t < 1 - ON_MEMBER_TOLERANCE) & (dist <= ON_MEMBER_TOLERANCE
-                                                                           * np.sqrt(length2))
+        near = ON_MEMBER_TOLERANCE * np.sqrt(length2)
+        size = _section_size(block["sections"][rec["section"]])
+        if size is not None:
+            near = max(near, min(ON_MEMBER_SECTION * size, 1e-3 * np.sqrt(length2)))
+        hit = (t > ON_MEMBER_TOLERANCE) & (t < 1 - ON_MEMBER_TOLERANCE) & (dist <= near)
         hit[[a, b]] = False
         for k in np.flatnonzero(hit):
-            found = Diagnostic("I-NODE-ON-MEMBER", f"{BLOCK}.nodes.{names[k]}",
-                               f"node {names[k]} lies on member {mname} but is not one of its ends; the member does "
-                               "not connect to it")
+            found = Diagnostic("W-NODE-ON-MEMBER", f"{BLOCK}.nodes.{names[k]}",
+                               f"node {names[k]} lies on member {mname} but is not one of its ends, so the member does "
+                               "not connect to it and passes it no force; to join them, end the member at the node "
+                               "and start another there")
+            found = found if reason is None else acknowledge(found, reason)
             if not any(dd.code == found.code and dd.message == found.message for dd in doc.diagnostics):
                 doc.diagnostics.append(found)
 
@@ -807,21 +834,15 @@ def run_frame(doc, verbose=True):
     t_build = time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            solved = _engine(function)(model.nodes, model.members, **kw)
+        solved = _engine(function)(model.nodes, model.members, **kw)
     except ValueError as exc:
         raise _refused_solve(exc, model, path, kind) from exc
-    for w in caught:
-        if w.category is _engine("FrameMomentWarning"):
-            prestress_notes.warn(doc, name, "type", BENDING_BUCKLING, str(w.message))
-        else:
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
-    if kind == STATIC:
-        from . import _small_strain
-        _small_strain.note(doc, max(float(np.linalg.norm(np.asarray(turn), axis=-1).max(initial=0.0))
-                                    for turn in (solved.rotation, solved.station_rotation)))
-    result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": time.perf_counter() - t0})
+    t_solve = time.perf_counter() - t0
+    from ._frame_checks import after_solve
+    t0 = time.perf_counter()
+    after_solve(doc, model, solved, function, kw)
+    t_checks = time.perf_counter() - t0
+    result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": t_solve, "checks": t_checks})
     printed = [doc.summary(), result.headline()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -1071,8 +1092,7 @@ class FrameRunResult:
         del maps["field_time_axes"]
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": kind,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
-                                            timing_=results_common.timing(self.timings["mesh"],
-                                                                          self.timings["solve"])),
+                                            timing_=results_common.timing_of(self.timings)),
                   **maps,
                   "engine": f"galerkin.frame3d.{self.function}",
                   "frame": {"nodes": m.doc_nodes, "interior_nodes": len(m.node_names) - m.doc_nodes,
@@ -1089,6 +1109,7 @@ class FrameRunResult:
             result["torsion_energy_fraction"] = ta(s.torsion_energy_fraction, "torsion_energy_fraction")
         if kind == BUCKLING:
             result["load_factor"] = ta(s.load_factor, "load_factor")
+            result["load_factor_note"] = LIMITS_NOTE
             result["torsion_energy_fraction"] = ta(s.torsion_energy_fraction, "torsion_energy_fraction")
         if kind == STATIC:
             st = self.static
@@ -1160,6 +1181,8 @@ def summary_frame(doc) -> str:
     out.append("  held " + (", ".join(f"{node} {'/'.join(comps)}" for node, comps in held.items()) or "nothing"))
     loads = [k for k in LOAD_KEYS if p.get(k)]
     out.append("  loads " + (", ".join(loads) if loads else "none"))
+    if kind == BUCKLING:
+        out.append("  assumes " + LIMITS_NOTE)
     out.append(f"  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUT}")
     return "\n".join(out)
 

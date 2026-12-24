@@ -6,10 +6,11 @@ Run `openphysics` (installed with the `openphysics` distribution) or, with the
 optional `simcase[studio]` dependencies, `simcase-studio --workspace` to open this
 workspace directly in your browser.
 For another port, use `simcase-studio --workspace --port 8770`; add `--no-browser`
-to print the address without opening a browser.
+to print the address without opening a browser. Studio solves with
+[one BLAS thread](../../guide/execution-paths.md#blas-threads) unless you set a number.
 You can also follow **Open experimental model workspace** from the classic home
 page, or open `/workspace` on the same local server. The existing optical and heat editors
-remain at `/`. No separate proxy, JavaScript build, CDN or new dependency is needed.
+remain at `/`; **Open…** there hands a document of another type to this workspace. No separate proxy, JavaScript build, CDN or new dependency is needed.
 
 New to the workspace? Start with the [quick start](workspace_quickstart.md). For build reviews and first-user checks, use the [acceptance checklist](workspace_acceptance.md).
 
@@ -75,7 +76,7 @@ opens the previous menu), Escape closes one level and returns focus, and Tab clo
 
 | Item | Shortcut | What it does |
 |---|---|---|
-| **Open…** | Ctrl+O (⌘O) | Opens a project file, a session file or a model file of any model. The ribbon's **Open…** (whose accessible name is its visible *Open…* since round 17; it was *Open*) and the Library's **Open file…** are the same. A bare JSON document (what `simcase run` reads) with one physics entry opens on the page that runs its type: the 3D model, Transient magnetics, Plates and shells, 2D physics or 3D frames, and a session file saved by one of those four pages opens on it with its runs, as the page's own Open session opens it or Particles and rays. Any other document opens in the multiphysics view, where Run is off and says so for a type this workspace does not run. |
+| **Open…** | Ctrl+O (⌘O) | Opens a project file, a session file or a model file of any model. The ribbon's **Open…** (whose accessible name is its visible *Open…* since round 17; it was *Open*) and the Library's **Open file…** are the same. A bare JSON document (what `simcase run` reads) with one physics entry opens on the page that runs its type: the 3D model, Transient magnetics, Plates and shells, 2D physics, 3D frames (a document with its `geometry.frame` block) or Particles and rays. A session file saved by one of the four pages from Transient magnetics to 3D frames opens on it with its runs, as the page's own Open session opens it. Any other document opens in the multiphysics view, where Run is off and says so for a type this workspace does not run. |
 | **Save** | Ctrl+S (⌘S) | Saves the [project file](#project-files): every model of the tab with its runs. After a Save As through the browser's save dialog it writes that file again without asking. Where Studio downloads instead, it downloads under the project file's name (the name chosen in Save As or Save, or the project file opened); a file this tab already downloaded asks first, **Download again**, **Save As…** or **Cancel** (round 25). With no project file it asks, as Save As does. The ribbon's **Save** is the same. |
 | **Save As…** | Shift+Ctrl+S (⇧⌘S) | Saves the project file under a name you choose; it starts with the project file's name, else the project name's (`untitled-project.json` for an untitled project). |
 | **Export › Model file…** | | Downloads the model file of the model shown (inputs only), named after the model, for example `optical-waveguide.json`. |
@@ -329,14 +330,17 @@ tab unchanged (V-P3). With `--old-python`, it also opens the file in an older St
 ## Warnings of a run
 
 A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
-limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells, 2D physics and Particles and rays show **every** warning of the document and
+limit. Steady heat, Joule heating, 3D models, Transient magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
 of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
+
+A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
+that moved onto the picometre grid (`W-PM-ROUNDING`).
 
 The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
 page), the heading and a short Korean sentence for the code come first.
 
-The runs of 3D models, magnetics, plates and shells and 2D physics keep their warnings in `warnings` of the record, so a session file has them
+The runs of 3D models, magnetics, plates and shells, 3D frames and 2D physics keep their warnings in `warnings` of the record, so a session file has them
 too; a particle or ray run has them there but is not saved. A run without a warning has no such key. The classic page at `/`, the optical results and the multiphysics results do not have this list yet.
 
 Checks: `tests/simcase/test_studio_run_warnings.py` and `studio_run_warnings.cjs`.
@@ -2811,7 +2815,9 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
 
 - **Open.** **Open example** lists the four shipped documents: the portal frame, the cantilever with a tip load, the
   beam's modes and the column's buckling. **Open document** reads a document file; **Open session** reads a session
-  file of this page. **Save document** (on the document row) writes the file's own text while the document is
+  file of this page. Before another frame takes the place of runs that no file holds, the page asks. File › Save
+  (Ctrl+S) saves the session when there are runs and the document otherwise, unless the tab holds a project, whose
+  file has no frame in it. **Save document** (on the document row) writes the file's own text while the document is
   unedited, and two-space JSON with a final newline after an edit.
 - **Fields from the slot table.** The page has no rules of its own about values. `GET /api/form/{type}` answers, for
   any registered physics type, the slots that apply to its documents: each path pattern, its slot kind, value forms,
@@ -2820,11 +2826,18 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   the document as typed (a number and its unit) and `POST /api/frame/check` answers every edit. The page itself
   checks only that a field is filled and the structure it adds or removes: a node, a member, a section, a nodal or
   member load, a spring, a held list, a release, or a key the slot table offers there.
+- **Language.** The page follows the workspace's language choice (English or Korean) at once. A change keeps the
+  document, the runs, the shown diagram and its scale, the turned view, and a text typed into a field and not yet
+  applied. Numbers, units, the document's own keys and names and the saved files are the same in both languages. The
+  reader's messages are English; in Korean, a short Korean sentence for the message's code comes first.
 - **Edit.** The tree lists the document, the nodes, sections, members, supports (held components, springs and
   prescribed values), loads (static and buckling), the study values (length unit, subdivision, station count, mode
-  count, torsional buckling) and the units. A refusal is shown in the kind's words at the field its path names, or
+  count, torsional buckling) and the units. A support takes `clamped` (all six components), `pinned` (ux, uy, uz) or a
+  list of components, and the page says so beside the field. Removing a member removes its member loads too; the
+  supports, springs and loads of its nodes stay, and the page names a node that no member holds any more. **Undo** and
+  **Redo** (Ctrl+Z, Ctrl+Y) step through the edits of the open frame, 100 at most. A refusal is shown in the kind's words at the field its path names, or
   at the object it names (a member, a section, a load, the physics entry) when no field holds the path, and its tree
-  row is marked. `I-NODE-ON-MEMBER` is shown as information on its node. A modes or buckling document with a member
+  row is marked. `W-NODE-ON-MEMBER` is shown on its node, and the warnings of a run above its values. A modes or buckling document with a member
   solved in one part shows a line recommending at least 16 parts for it, since that member's own modes are not
   resolved (the first bending frequency of a pinned beam is within 4e-5 of its closed form at 16 parts).
 - **Units.** The **Units** row offers one menu per group of quantities that share an SI unit and a menu. A choice

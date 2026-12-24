@@ -44,7 +44,7 @@ The slit's physics and mesh:
 
 | Key of `physics.<name>` | Meaning |
 |---|---|
-| `frequency` | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once |
+| `frequency` | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once; or [one-third octave bands](acoustic_bands.md) |
 | `ambient_temperature` | required |
 | `prescribed_acoustic_pressure` | `{boundary: pressure}` |
 | `outward_normal_velocity` | `{boundary: v_n}`, positive leaving the gas; a wall that moves into the gas is negative. Straight boundaries only; under one name, parallel faces each move along their own normal |
@@ -53,6 +53,10 @@ The slit's physics and mesh:
 | `adiabatic_walls` | no-slip walls without heat flux |
 | `wall_model` | `"resolved"` (default) or `"boundary_layer"`, see below |
 | `transmission` | `{"from": driven boundary, "to": impedance boundary}` |
+| `porous_regions`, `absorption` | foam or fibrous material in regions (`boundary_layer` only), and the absorption coefficient at a boundary: [porous absorbers](acoustics_porous_regions.md) |
+| `perforated_plates` | plates with round holes between two regions (`boundary_layer` only): [perforated plates](acoustics_perforated_plates.md) |
+| `acoustic_screens` | cloths, wire meshes and films between two regions (`boundary_layer` only): [thin screens](acoustic_screens.md) |
+| `frame_mounting`, `bonded_sheets` | the walls of an absorber whose frame moves, and films glued to it: [a frame that moves](acoustics_porous_regions.md#a-frame-that-moves) |
 
 - Every other exterior boundary is a rigid, no-slip wall at the ambient temperature (`I-DEFAULT-BOUNDARY`).
 - The gas's material gives `mass_density`, `speed_of_sound`, `dynamic_viscosity`, `thermal_conductivity` and
@@ -134,5 +138,5 @@ from the solver.
 
 ## Limits
 
-One gas at rest, linear sound, rigid walls without slip. No 3D, Studio, complex drives, perfectly matched layer or export to other formats. macOS
+One gas at rest besides porous absorbers, linear sound, rigid walls without slip. No 3D, Studio, complex drives, perfectly matched layer or export to other formats. macOS
 and Windows are not verified.

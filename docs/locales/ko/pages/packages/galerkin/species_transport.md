@@ -39,6 +39,16 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   `inward_species_flux`와 `mass_transfer`는 **확산** 플럭스 `n·D∇c`(n은 바깥 법선)이며, 물체 안쪽이 양입니다. 방정식이 이류형이므로,
   전체 플럭스가 `u c_in`인 Danckwerts 입구에는 `k_m = u`, `c_b = c_in`인 `mass_transfer`를 줍니다. 확산 플럭스
   `u (c_in − c)`와 이류 `u c`를 더하면 `u c_in`이 됩니다.
+- **지정 농도가 다른 태그가 만나는 곳.** 함께 갖는 절점은 태그의 순서와 상관없이, 그 절점 옆에서 유체가 가장 많이 들어오는
+  태그의 값을 갖습니다. 들어오는 양은 그 절점에 닿은 태그의 변에서 구한 `∫ max(0, −u·n) φ ds`입니다. 그래서 벽 옆의
+  입구는 자기 농도의 `∫ c max(0, −u·n) ds`를 반올림 안에서 그대로 싣습니다.
+  - 시간에 따른 속도 콜백에서는 들어오는 양을 출력 시각에 걸쳐 사다리꼴로 적분하고, 전체 해석에 태그 하나를 정합니다. 속도의
+    변화를 담을 만큼 출력 시각을 주십시오.
+  - 들어오는 양이 같으면 큰 농도를 씁니다. 그 절점으로 들어오는 양이 없으면 나중에 준 태그가 값을 정합니다.
+  - 만나는 입구 둘은 둘 다 지킬 수 없습니다. 한 절점은 한 값만 가지며, 유입이 작은 쪽은 길이 h인 끝 변에서
+    `|Δc| |u·n| h/2`만큼 어긋납니다. 결과의 `prescribed_inflow`가 입구마다 `∫ c max(0, −u·n) ds`의 요청값과 실제 값을 주고(같은
+    태그로 나가는 양은 빼지 않습니다),
+    `shared_nodes`가 이런 절점을 셉니다.
 - **속도**(`advection_velocity`): 상수 벡터, 콜백 `(x, y)` 또는 `(x, y, t)`, 절점 `(N, 2)` 배열, 또는 같은 메시의
   `StokesResult`나 `NavierStokesResult`. 흐름 결과의 P2 속도는 적분점에서 P2 기저로 계산합니다.
 - **온도:** 스칼라 또는 절점 필드(K)이며, Arrhenius 상수에만 쓰입니다.
@@ -99,6 +109,8 @@ SUPG 시험 함수의 가중 속도 u_K도 함께 고정하여 두 단계와 질
   - `breakpoint_times`(s): 어떤 스텝도 이 시각을 넘지 않습니다. 계산 안의 각 시각에서 스텝이 정확히 끝나고, 그곳에서
     시작하거나 끝나는 스텝은 스텝의 1e-9만큼 안쪽에서 자료를 계산합니다(그곳에서 바뀌는 하중의 한쪽 극한). 위 펄스에
     [5, 6]을 주면 적응이든 고정이든 1e-12까지 1을 더합니다.
+  - 스텝은 계산의 시작부터 지난 시간을 셉니다. 그래서 늦게 시작해도 됩니다. 1 s부터 1e-10 s 동안, 또는 1e8 s부터 1 s 동안 푼
+    결과는 출력 시각의 반올림 안에서 0에서 시작한 것과 같습니다. 시간의 함수로 준 자료에는 그대로 시각이 전달됩니다.
   - 출력 시각에 있는 중단점은 양쪽 모두 한쪽 극한으로 계산합니다. 시간 자료 탐침이 출력 시각에서 시작하거나 끝나는
     적응 스텝을 지목하고, 그 단계 시각을 스텝의 1e-9만큼 안쪽으로 옮기면 스텝이 분해되면, 그 출력 시각은 그때부터
     중단점입니다. 출력 시각에서 정확히 바뀌는 자료는 주어진 중단점에서처럼 다룹니다.
@@ -183,9 +195,15 @@ SUPG 시험 함수의 가중 속도 u_K도 함께 고정하여 두 단계와 질
     25배를 다섯 위치 가운데 넷에서 놓쳤습니다. 기본 허용오차에서는 그 한계가 2.5e-12입니다). 척도는 영역마다이므로, 같은 영역의 큰
     일정한 값 옆의 작은 펄스는 큰 값에 대해 판정합니다.
 - **수지**(`balance`), 화학종별, 깊이 1 m당 mol/s(정상) 또는 깊이 1 m당 mol(스텝별, 그리고 계산 전체 합):
-  - 태그별 `diffusive_inflow`: 지정 절점에서는 잔차에서, 다른 곳에서는 조건에서 읽습니다;
+  - 태그별 `diffusive_inflow`: 지정 절점에서는 잔차에서, 다른 곳에서는 조건에서 읽습니다. 여러 태그에 든 절점은 값을 정한
+    태그에 셉니다(값이 같으면 이름순으로 첫 태그);
   - 태그별 `advective_inflow` `−∫ c u·n ds`와 `divergence_term` `∫ c ∇·u_h dA`;
   - `production`, `source`, `accumulation`;
+  - 태그별 `first_instant_inflow`(계산 전체의 수지에만): 준 초기 농도가 지정 농도와 달라, 지정 절점이 첫 시각에 받아들인 양입니다.
+    `diffusive_inflow`에 들어 있으며 요소 크기와 함께 절반으로 줄어듭니다. 2026-12-24 전에는 `diffusive_inflow`와 `accumulation` 양쪽에서
+    빠져 있어, 시각 0부터 한쪽 끝을 붙든 판의 유입이 거친 메시에서 71 %까지 적게 나오는데도 `closure`는 반올림 수준이었습니다. 농도는
+    바뀌지 않습니다. 계산 전체의 `accumulation`은 이제 마지막 상태의 양에서 준 초기 상태의 양을 뺀 값이라 스텝과 따로 셉니다. 그래서 그런
+    누락이 있으면 `closure`에 나타납니다;
   - `closure`: 보고한 항의 합, 즉 확산 유입 − 조립된 이류 `∫ (u·∇c) w dA` + 생성 + 원천 − 축적. 풀이와 표를 함께
     잽니다;
   - `integration_by_parts_defect`: 경계 형식에서 조립된 이류를 뺀 값. 정확히 솔레노이드가 아닌 속도와 적분 때문에
@@ -212,7 +230,8 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `species_source_density`는 `{species: value 또는 callback(points, time)}`입니다.
 - `time=None`이면 `SpeciesTransportResult`: `concentration`, `reaction_rate`(반응 × 절점),
   `reaction_heat_source_density`, `balance`, `minimum_concentration`, `negative_node_count`,
-  `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`.
+  `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`, `prescribed_inflow`
+  (`{화학종: {태그: {"requested", "actual"}}}`, mol/(m s)), `shared_nodes`(`{화학종: {태그: {다른 태그: 절점 수}}}`).
 - `time` 수열을 주면 `TransientSpeciesTransportResult`: `time`, `states`(출력 시각마다 정상형 결과 하나), `step_sizes`,
   `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit`(s, 출력 구간마다), 계산 전체의 `balance`.
 - `InflowWithoutInletValueWarning`(`UserWarning`)은 유입 값이 없는 유입 경계를 알립니다. 한계 절을 보십시오.

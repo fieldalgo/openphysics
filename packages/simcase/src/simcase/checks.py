@@ -9,7 +9,7 @@ is visible before any warning. Then the scale checks the tagged element size mak
 (rule 2.2), each at the component's path:
 
 - ``E-MESH-ESTIMATE``: the estimated triangle count, N = 2A/h^2 over the domain plus the same
-  for every shape, feature or mesh control with its own size, plus the radial grading,
+  for every shape, feature or mesh control with its own size, plus the radial grading where the kind reads it,
   exceeds ``mesh.element_count_limit``; the message names a ``length_unit`` that would give
   a sane count;
 - ``W-GEOMETRY-SCALE``: N below 10; the millimetres-as-metres pattern (``length_unit`` m,
@@ -18,7 +18,9 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
-  another one of the document is at least 250 K.
+  another one of the document is at least 250 K;
+- ``W-MESH-INPUT-UNUSED``: a mesh input without effect: ``mesh.grading`` in a document none of whose physics reads
+  it, and the ``element_size`` of a segment or of a void that no meshed region touches (``unmeshed_sizes``).
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -36,6 +38,7 @@ from physmat.units import Diagnostic, Suggestion
 from .diagnostics import acknowledge
 
 SPEED_OF_LIGHT = 299792458.0
+MESH_INPUT_UNUSED = "W-MESH-INPUT-UNUSED"
 
 
 def _g(x) -> str:
@@ -147,7 +150,7 @@ def _version_1(result) -> list[_Component]:
                 area = (_m(d["w"]) + _m(d["w_top"])) / 2 * _m(d["h"])
             side = _feature_extent(f)
             shapes.append((area, None if side is None else _m(side),
-                           None if f.mesh_size is None else _m(f.mesh_size), f.region))
+                           None if f.mesh_size is None or f.material is None else _m(f.mesh_size), f.region))   # a void is not meshed
         bg = comp.background.get("mesh_size")
         numbers = [k for p, k in model.pm_values.items() if p.startswith(path + ".")
                    and ".element_size" not in p]
@@ -178,6 +181,13 @@ def _quantity_values(result, name: str) -> list[tuple[str, object]]:
 def _mesh(result) -> dict:
     mesh = result.si.get("mesh") if isinstance(result.si, dict) else None
     return mesh if isinstance(mesh, dict) else {}
+
+
+def reads_grading(kind) -> bool:
+    """Whether ``kind`` grades its mesh by ``mesh.grading``: of the built-in kinds only em.modes2d. A kind
+    of another provider may read it, so nothing is said about that one."""
+    from . import providers, registry
+    return kind.name == "em.modes2d" or registry._OWNERS.get(kind.name) != providers.BUILTIN
 
 
 class _NoEstimate(Exception):
@@ -254,7 +264,7 @@ def _estimate(result, comp: _Component) -> float | None:
             select = control.get("select")
             areas = [a for a, _s, _h, name in comp.shapes if name == select and a is not None]
             n += _count(result, sum(areas) if areas else comp.area, size, ["mesh", "controls", i, "element_size"])
-    grading = mesh.get("grading")
+    grading = mesh.get("grading") if reads_grading(result.kind) else None        # a mesh that ignores it is not graded
     if isinstance(grading, dict) and all(isinstance(grading.get(k), float) for k in ("near", "far",
                                                                                       "refinement_distance")):
         a, far, d = grading["near"], grading["far"], grading["refinement_distance"]
@@ -351,6 +361,41 @@ def _accepted(result, path: str, d: Diagnostic) -> Diagnostic:
     return acknowledge(d, reason) if reason is not None and d.severity != "error" else d
 
 
+def _acts_on_an_edge(doc, comp, name) -> bool:
+    """Whether the size of the void ``name`` ("background" too) of a 2D component acts on the mesh: a void has no triangles,
+    and its size is that of its edge with a meshed region (``geometry_engine._void_edge_sizes``)."""
+    from .diagnostics import CodedError
+    from .geometry_document import GeometryError
+    from .thermal_regions import _sizes_a_mesh, handoff_03
+    if comp.dimension == "3d":
+        return False
+    try:
+        rc = handoff_03(doc).complex()
+        return _sizes_a_mesh(rc, rc.select(name)[1])
+    except (CodedError, GeometryError, ValueError):
+        return True                                                      # not known: nothing is claimed
+
+
+def unmeshed_sizes(result, doc) -> list[Diagnostic]:
+    """The ``element_size`` that a version 1 component gives to what neither is meshed nor has an edge that is."""
+    model = result.geometry_model if components(result) else None
+    out = []
+    for name, comp in (model.components.items() if model is not None else ()):
+        at = f"geometry.components.{name}"
+        around = "to refine the mesh around it, give a mesh.controls entry with near, far and refinement_distance"
+        for i, f in enumerate(comp.features):
+            if f.mesh_size is not None and (f.type == "segment" or f.material is None and not _acts_on_an_edge(doc, comp, f.name)):
+                what = "a segment, which has no area to mesh" if f.type == "segment" else (
+                    "void, which is not meshed" if comp.dimension == "3d" else "void and no meshed region touches it")
+                out.append(Diagnostic(MESH_INPUT_UNUSED, f"{at}.features[{i}].element_size",
+                                      f"{f.name!r} is {what}, so its element_size has no effect; remove it, or {around}"))
+        if comp.background.get("mesh_size") is not None and comp.background.get("material", "") is None \
+                and not _acts_on_an_edge(doc, comp, "background"):
+            out.append(Diagnostic(MESH_INPUT_UNUSED, f"{at}.background.element_size",
+                                  "the background is void, which is not meshed, so its element_size has no effect; remove it"))
+    return out
+
+
 def cross_checks(result, doc) -> None:
     """Append the extent lines (``result.extent``) and the cross-check diagnostics."""
     found: list[Diagnostic] = []
@@ -404,6 +449,12 @@ def cross_checks(result, doc) -> None:
                 found.append(Diagnostic("W-DEPTH-RATIO", f"{comp.path}.depth", (
                     f"depth over the in-plane diagonal is {_g(ratio)}, outside 1e-6..1e6; check the depth's unit")))
     found += _celsius_as_kelvin(result)
+    if mesh.get("grading") and not reads_grading(result.kind) and not result.diagnostics.errors:
+        found.append(Diagnostic(MESH_INPUT_UNUSED, "mesh.grading", (
+            "no physics of this document reads mesh.grading (em.modes2d does), so the mesh is not graded; remove it. "
+            "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
+    if not result.diagnostics.errors:
+        found += unmeshed_sizes(result, doc)
     for d in found:
         owner = d.path[:-len(".depth")] if d.path.endswith(".depth") else d.path
         d = _accepted(result, owner, d)

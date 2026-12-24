@@ -26,6 +26,7 @@ import numpy as np
 
 from . import thermal3d, thermal3d_natural
 from .diagnostics import DocumentError
+from .heat_range import add_range_note, add_time_note, diffusivities
 from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.transient3d"
@@ -361,6 +362,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                 solver_mesh, times)
         raise (refusal or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
+    from . import convection_corner
+    convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
     from galerkin.transient_heat3d import uniform_shift_terms
     from .transient_checks import check_transient_result
     shift = {k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity", "prescribed_temperature",
@@ -386,6 +389,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = Transient3DRunResult(doc, mesh, solution, route, kwargs, by_key, faces_of,
                                   {"mesh": t_mesh, "solve": t_solve}, built)
     T = solution.temperature
+    add_range_note((doc,), next(iter(doc.si["physics"].values())), solution.time, T, solver_mesh.nodes, solver_mesh.tets,
+                   diffusivities(doc.si["materials"], thermal3d._region_materials(doc, solver_mesh), solver_mesh))
+    add_time_note((doc,), next(iter(doc.si["physics"].values())), solution.time, T, solver_mesh.nodes,
+                  diffusivities(doc.si["materials"], thermal3d._region_materials(doc, solver_mesh), solver_mesh),
+                  list(kwargs.get("prescribed_temperature") or {}))
     printed = [doc.summary(),
                f"transient heat: {len(solution.time)} times, {mesh.num_nodes} nodes; temperature "
                f"{T.min():.6g} K to {T.max():.6g} K; stored heat {solution.stored_heat[0]:.6g} J to "

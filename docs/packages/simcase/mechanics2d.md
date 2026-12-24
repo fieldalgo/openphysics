@@ -309,6 +309,38 @@ Use `"alternating"` when K_II matters. The remaining 1e-5 does not fall with n; 
 not exactly symmetric about the crack. The summary's `mesh` repeats the key when it is given. The other rectangle types and
 region documents refuse it. [More on cell diagonals](../galerkin/mesh_diagonals.md).
 
+### Grids too coarse for the crack
+
+**A grid that is too coarse gives a K_I that is, nearly always, too low**, and J twice as far. The run estimates by how much and
+warns with `W-CRACK-GRID` at `mesh.subdivision_count` when the estimate is above 4.2 %. It names a grid that should bring the error
+below 5 %; where that is above 200,000 triangles it says so. The solve and its numbers are the same with and without the warning.
+
+**This was judged only for a strip pulled at its ends.** An independent review tried other loads (shear, mixed loads, tractions on
+the long sides, pressure, bending): of 172 results more than 5 % off, 27 had no warning, among them 12 of 15 with a traction on a
+side, one of them 32 % low. There the parts of the load nearly cancel in K_I and not in the energy that the estimate compares
+with. **With any load but a plain pull, double the grid and compare**, warning or not. The named grid was not enough in 5 of 170
+cases, two of them still 21 and 23 % off. K_I was too high in 2 of 194. The warning says nothing about the error of K_II.
+
+- The estimate is the energy of the difference between each triangle's stress and its nodal average, over the energy of the
+  stress, in the disc around the tip that reaches the mouth or the far side, whichever is nearer. A factor fitted to closed-form
+  cases is added in plane strain, where these triangles become too stiff as `poisson_ratio` nears 0.5.
+- As a rule of thumb, count the cells in the crack and in the width ahead of it. With fewer than 8 in either, 329 of 336
+  cases were more than 5 % off. In plane strain at a `poisson_ratio` of 0.49 or more even 25 are not enough.
+  There `"cell_diagonals": "alternating"` helps most: at a `poisson_ratio` of 0.49 and 20 cells across it took a K_I that was 22 % too low to 7 %.
+- Two integration annuli that agree say nothing about this error.
+
+**Overlapping faces.** A linear solution lets the crack faces pass through each other. The run warns with `W-CRACK-FACES-OVERLAP` at
+`physics.<name>.edge_crack` in two cases:
+
+- K_I is below −1 % of the tip's K, √(K_I² + K_II²), on any annulus.
+- The tip is open, but two facing nodes behind it overlap by more than 2 % of the largest relative displacement of the faces.
+  This happens near the mouth when bending closes a crack that the rest of the load opens.
+
+The values are not changed, and they do not describe a closed crack. Where K_I is nearly zero, or the grid is coarse, the warning can be wrong
+either way ([validation](#validation-of-the-crack-tip-values)): refine the grid before you rely on it.
+
+Both warnings can be acknowledged under `accept` in the physics entry.
+
 ### Validation of the crack-tip values
 
 `tests/simcase/test_mechanics_edge_crack.py`, pre-registered before the first result; measured on
@@ -322,7 +354,7 @@ disturbance.
 | Gate | Criterion | Measured |
 |---|---|---|
 | F1 | at n = 128, K_I within 1.5 % of Tada, both annuli and planes, a/b = 0.5 | −1.25 % (plane strain), −1.27 % (plane stress) |
-| F1, a/b = 0.25 | the same | **registered, not met**: −1.59 % (strain), −1.61 % (stress); n = 32, 64, 128 give −4.7 %, −2.65 %, −1.59 %, converging at about first order |
+| F1, a/b = 0.25 | the same | **registered, not met**: −1.59 % (strain), −1.61 % (stress); n = 64, 128 give −2.65 %, −1.59 %, converging at about first order |
 | F2 | \|K_II\| ≤ 1e-2 K_I at n = 128 | ≤ 1.2e-3 |
 | F3 | K_I of the two annuli within 5e-3 at n = 128 | ≤ 2e-4 |
 | F4 | \|J − (K_I² + K_II²)/E'\|/J ≤ 1e-2 at n = 128 | ≤ 5.4e-3 |
@@ -335,6 +367,34 @@ document refuses it; a/b = 0.25 was added before it was run. Post hoc: a crack f
 and the strip turned a quarter with a crack from the bottom give the left crack's K_I within 1e-3.
 The uniform grid limits the accuracy: K_I converges at about first order in the grid spacing, so
 1 % needs a spacing near a/100 or below.
+
+**The coarse-grid warning** (2026-12-24). The rule was chosen on 391 random documents and judged on 640 others, with criteria
+registered first: 6 to 180 cells across, crack 0.05 to 0.85 of the width from any side, height 3 to 5 widths, cells 0.4 to 3 times
+as high as wide, `poisson_ratio` 0 to 0.499, both planes, against Tada's equation.
+
+| Criterion | Measured |
+|---|---|
+| no error above 5 % without the warning | none of 539, all pulled at the ends; the largest unwarned error is 4.6 % |
+| at most 5 % warnings among errors below 1 % | 0 of 1 (the limit of 200,000 triangles leaves hardly any); 0 of 32 between 1 and 2.5 %, 9 of 34 between 2.5 and 4 % |
+| the named grid gives at most 5 % | 66 of 66, worst 4.1 %; for 193 of 579 warnings it is above the limit |
+| arrays and summary unchanged | bit for bit in 40 documents |
+| no warning on this page's own cases where they are within 5 % | **registered, not met**: a/b = 0.25 at n = 32 is 4.7 and 4.8 % off and warns |
+
+The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass. The validation above now shows that case from
+n = 64 on, where nothing warns. Next: estimate the errors of K_I and K_II themselves, for any load.
+
+**The overlap warning** (2026-12-24), against the same rule on a grid 4 times finer, criteria registered first. The first sample has 440 documents with nine
+loads, 202 of them overlapping. The second has 120,000 sums of four unit tractions on 60 geometries; in half of them the load was turned so that K_I is
+within 10 % of the tip's K, the hardest case. Arrays and summary are unchanged.
+
+| Criterion | Measured |
+|---|---|
+| overlaps that pass without the warning: at most 2 %, none deeper than 5 % | **registered, not met**: 1 of 202, and that one is deep; of the sums 0.8 % (random) and 3.7 % (K_I near zero) |
+| the same where only the faces behind the tip overlap | **registered, not met**: 193 of 1,545 random sums and 990 of 20,073 with K_I near zero pass; before the rule for the faces nearly all did |
+| open cracks that are warned: at most 2 % | **registered, not met**: 5 of 238 documents; of the sums 2.7 % (random) and 52 % (K_I near zero) |
+
+The errors come from the grid: a coarse grid can turn the sign of a small K_I. With 1 to 3 cells in the crack or ahead of it, 128 of 381 random overlaps behind
+the tip pass; with 4 to 7 cells, 22 of 655. Next: nothing is planned; warn too often rather than too seldom.
 
 ## Material regions and named boundaries
 
@@ -384,8 +444,8 @@ name now). A missing property is `E-PROPERTY-MISSING`; a property this run does 
 (such as `thermal_conductivity` for an elasticity document) is reported as
 `I-UNUSED-PROPERTY`. `shear_modulus`, `bulk_modulus`, `elasticity_tensor` and the mean or
 volumetric expansion coefficients are refused by name. The `materials` table is shared with the
-other region physics; library materials (`physmat:...`) carry no mechanical properties for
-these kinds yet and are refused by name. In `physics`, `youngs_modulus`, `poisson_ratio`,
+other region physics; library materials (`physmat:...`) are refused
+by name in these kinds: [copy their numbers](../../modeling/materials.md#put-a-library-material-into-a-document). In `physics`, `youngs_modulus`, `poisson_ratio`,
 `linear_expansion_coefficient` and `thermal_conductivity` are refused by name ("from
 materials.<m>").
 

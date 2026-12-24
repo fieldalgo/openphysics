@@ -7,7 +7,7 @@ One route runs the three frame document types (``mechanics.frame3d``, ``mechanic
 from ``GET /api/form/{type}`` (``form_api``).
 
 - The check answers the reader's verdict (code, path and message), the counts (document and galerkin members, nodes),
-  the information items (``I-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
+  the information and warning items (``W-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
   metres, the document members' ends and each document member's local axes from ``simcase.frame_member_axes``),
   the members of a modes or buckling document that are solved in one part, and an estimated solve time.
 - Studio runs at most ``N_RUN`` galerkin members. The registered bound was 23,000, from static runs through the route
@@ -26,7 +26,7 @@ local axes (float64, rows x̂ ŷ ẑ); for a static run (and a buckling run's pr
 array the page shows or draws, float64: ``position``, ``station_displacement``, ``station_rotation`` and the six section
 forces, with the nodal displacement, rotation, reactions, applied loads and spring forces; for modes and buckling the
 factors (float64) and the shape vectors (float32, drawn only). ``result_sha256`` is the SHA-256 of every full-precision
-result array.
+result array; ``warnings`` (``run_warnings``), when the document or the run raised any.
 """
 from __future__ import annotations
 
@@ -46,6 +46,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from physmat.units import DIAGNOSTIC_CODES
 from simcase import Document, DocumentError, frame_member_axes, frame_model
 
 from . import run_warnings
@@ -235,7 +236,7 @@ def check(doc: dict) -> dict:
     model = model_of(document)
     count = len(model.members)
     info = [{"code": d.code, "path": d.path, "message": d.message} for d in document.diagnostics
-            if str(d.code).startswith("I-")]
+            if str(d.code).startswith(("I-", "W-")) and d.acknowledged is None]
     over = size_refusal(count)
     drawn = drawn_model(model, document)
     return {"ok": True, "kind": kind_of(doc), "members": len(model.member_names), "galerkin_members": count,
@@ -457,7 +458,7 @@ class FrameRuns:
         if run.members is not None:
             out["galerkin_members"] = run.members
         if run.error:
-            out["error"] = run.error
+            out["error"] = {**run.error, **_korean(run.error.get("code"))}
         if run.status == "done":
             out["seconds"] = run.seconds
         return out
@@ -477,8 +478,15 @@ class FrameRuns:
 runs = FrameRuns()
 
 
+def _korean(code) -> dict:
+    """``{"korean": the registry's short Korean sentence of a code}``, or nothing: the page shows it before the refusal's
+    own words, which are English."""
+    entry = DIAGNOSTIC_CODES.get(code) if code else None
+    return {"korean": entry["ko"]} if entry else {}
+
+
 def _refusal(exc: Refused):
-    body = {"detail": exc.message}
+    body = {"detail": exc.message, **_korean(exc.code)}
     if exc.code:
         body["code"] = exc.code
     if exc.path:
@@ -499,11 +507,12 @@ async def frame_check(request: Request):
         return exc.reply()
     if found:
         d = found[0]
-        return JSONResponse({"ok": False, "detail": _found(found), "code": d.code, "path": d.path}, headers=NO_STORE)
+        return JSONResponse({"ok": False, "detail": _found(found), "code": d.code, "path": d.path, **_korean(d.code)},
+                            headers=NO_STORE)
     try:
         return exact_json(await run_in_threadpool(check, tree["doc"]))
     except Refused as exc:
-        return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path},
+        return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path, **_korean(exc.code)},
                             headers=NO_STORE)
 
 

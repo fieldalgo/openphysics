@@ -38,6 +38,13 @@ differs from a more precise one. Times given in single precision are not grouped
 differ by far more than the tolerance (`linspace(0, 7, 201)` in `float32` is factored 9 times, as
 before).
 
+Without thermal contact and a conductivity model, `M/dt + K` is symmetric positive definite and is factored with a
+symmetric ordering and no partial pivoting. From about 500 cells in the section of the mesh on (a cube of 22 cells a side)
+that is a nested-dissection order made once from the node positions: 100 steps on 42,315 nodes went from 17 to 10 s and
+from 0.82 to 0.70 GB. A factor that fails its pivot test or a check solve is made again in the minimum-degree order,
+which smaller and slender meshes keep with the same bits. The temperatures of the others changed by rounding on
+2026-12-24, by at most 1e-15 of the largest in the compared cases.
+
 At most four factorizations that have not been reused are held, and up to eight in all. A
 factorization counts as reused once a later step uses it, or when its size matches one of the last
 64 factored sizes. So a float grid such as `numpy.linspace(0, 7, 201)`, whose step sizes differ

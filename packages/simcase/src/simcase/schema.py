@@ -109,6 +109,8 @@ class Document:
     _read_json: str | None = field(default=None, init=False, repr=False, compare=False)
     #: ``simcase.run`` has run this document, or the one it is a copy of: its diagnostics may hold notes of that run
     _was_run: bool = field(default=False, init=False, repr=False, compare=False)
+    #: the warnings of the run that the kind itself has printed; the command line does not print them again
+    told: list = field(default_factory=list, init=False, repr=False, compare=False)
     #: a multiphysics document: each physics entry's single-physics view (``simcase.multiphysics``)
     views: dict | None = field(default=None, init=False, repr=False, compare=False)
 
@@ -174,8 +176,9 @@ class Document:
         if fresh is None:
             raise DocumentError(refusal, diagnostics=list(again.diagnostics))
         seen = {(d.code, d.path, d.message) for d in self.diagnostics}
-        self.diagnostics.accepts = dict(fresh.diagnostics.accepts)
+        self.diagnostics.accepts = {}                # what the reader found has its own accepts, not the entry's
         self.diagnostics.extend(d for d in fresh.diagnostics if (d.code, d.path, d.message) not in seen)
+        self.diagnostics.accepts = dict(fresh.diagnostics.accepts)
         self.si, self.defaults_applied, self._resolution = fresh.si, fresh.defaults_applied, fresh._resolution
         self.geometry_model, self.geometry_flat, self.source_bytes = fresh.geometry_model, fresh.geometry_flat, None
         self.views = fresh.views
@@ -209,6 +212,9 @@ class Document:
 
     @diagnostics.setter
     def diagnostics(self, value: DiagnosticList) -> None:
+        # a stage that starts a new list (a second run, a second look at the mesh) keeps what the entry accepts
+        if self._diagnostics is not None and not value.accepts:
+            value.accepts = dict(self._diagnostics.accepts)
         self._diagnostics = value
 
     @property

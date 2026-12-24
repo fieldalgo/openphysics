@@ -42,6 +42,7 @@ returned. See docs/packages/simcase/flow2d.md.
 from __future__ import annotations
 
 import time
+import warnings
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -460,6 +461,37 @@ def solve(doc, mesh, kwargs):
     return solve_stokes(mesh, **kwargs)
 
 
+def solve_noting_pressure(doc, path, function, *args):
+    """``function(*args)``, a galerkin flow solve, with its warning that the computed pressure or a force is uncertain
+    as one ``W-PRESSURE-UNCERTAIN`` diagnostic at the physics entry; any other warning is given on."""
+    from physmat.units import Diagnostic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solved = function(*args)
+    for w in caught:
+        if issubclass(w.category, RuntimeWarning) and " uncertain" in str(w.message):
+            found = Diagnostic("W-PRESSURE-UNCERTAIN", path, str(w.message).split(": ", 1)[1])
+            if found not in list(doc.diagnostics):                               # the same document run again
+                doc.diagnostics.append(found)
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return solved
+
+
+def pressure_uncertain(doc) -> bool:
+    """Whether the run's solve found its pressure or a force uncertain; the estimate is then saved with the fields."""
+    return any(d.code == "W-PRESSURE-UNCERTAIN" for d in doc.diagnostics)
+
+
+def print_run(doc, printed) -> None:
+    """The lines of a verbose run whose kind prints no diagnostics of the solve, and its ``W-PRESSURE-UNCERTAIN``.
+    ``doc.told`` keeps the warning from the command line's own list of what the run raised."""
+    from .diagnostics import render_text
+    told = [d for d in doc.diagnostics if d.code == "W-PRESSURE-UNCERTAIN"]
+    print("\n".join([*printed, *([render_text(told)] if told else [])]))
+    doc.told = told
+
+
 def convergence_refusal(exc, path):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
     from .diagnostics import DocumentError
@@ -509,7 +541,7 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
-        solved = solve(doc, mesh, kwargs)
+        solved = solve_noting_pressure(doc, path, solve, doc, mesh, kwargs)
     except NavierStokesConvergenceError as exc:
         convergence_refusal(exc, path)
     except ValueError as exc:
@@ -526,9 +558,10 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
 
 # ----------------------------------------------------------------------------- results
 
-def flow_rate_messages(prescribed_flow, unit="m^2/s"):
+def flow_rate_messages(prescribed_flow, unit="m^2/s", solid=False):
     """``{name: message}`` of ``W-PRESCRIBED-FLOW``: the names whose solved flow rate is off the prescribed one by more
-    than ``FLOW_RATE_LIMIT``, from ``{name: {"requested", "actual", ...}}``."""
+    than ``FLOW_RATE_LIMIT``, from ``{name: {"requested", "actual", ...}}``. ``solid``: a 3D flow, whose inlet also
+    keeps its velocity up to the edge when it is written before the walls."""
     out = {}
     for tag, flow in prescribed_flow.items():
         off = flow["actual"] / flow["requested"] - 1.0
@@ -536,15 +569,17 @@ def flow_rate_messages(prescribed_flow, unit="m^2/s"):
             out[tag] = (f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
                         f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
                         "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
-                        "to make up for it; use a smaller element_size")
+                        "to make up for it; use a smaller element_size"
+                        + (f" near the walls or, only if the walls are parallel to its velocity, write {tag!r} before them in "
+                           "prescribed_velocity" if solid else ""))
     return out
 
 
-def flow_rate_notes(prescribed_flow, path, unit="m^2/s"):
+def flow_rate_notes(prescribed_flow, path, unit="m^2/s", solid=False):
     """``W-PRESCRIBED-FLOW`` of a kind that solves this flow in its ``flow`` block, at ``path``."""
     from physmat.units import Diagnostic
     return [Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}", message)
-            for tag, message in flow_rate_messages(prescribed_flow, unit).items()]
+            for tag, message in flow_rate_messages(prescribed_flow, unit, solid).items()]
 
 
 def flow_rate_values(prescribed_flow, quantity="volumetric_flow_rate_per_depth"):
@@ -704,7 +739,9 @@ class FlowRunResult:
                 "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
                 "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "edges": np.asarray(self.edges, dtype=np.int64),
-                "velocity": self.velocity, "pressure": self.pressure}
+                "velocity": self.velocity, "pressure": self.pressure,
+                **({"pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
+                   if pressure_uncertain(self.doc) else {})}
 
     def field_specs(self) -> dict:
         comps = ["r", "z"] if self.axisymmetric else ["x", "y"]
@@ -716,7 +753,9 @@ class FlowRunResult:
                 "edges": {"quantity": None, "location": "edge_connectivity", "shape": [e, 2]},
                 "velocity": {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints", "shape": [n + e, 2],
                              "components": comps},
-                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]}}
+                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]},
+                **({"pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
+                   if pressure_uncertain(self.doc) else {})}
 
     def summary(self) -> dict:
         from .thermal_regions import depth_03
@@ -745,7 +784,9 @@ class FlowRunResult:
                "split_corner_triangles": self.split_corner_triangles,
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
-               "maximum_pressure": vo(float(self.pressure.max()), "pressure")}
+               "maximum_pressure": vo(float(self.pressure.max()), "pressure"),
+               "maximum_pressure_error_estimate": vo(float(np.max(np.abs(self.solved.pressure_error_estimate))),
+                                                     "pressure_error_estimate")}
         walls = {tag: {"minimum": vo(float(np.min(v)), "wall_shear_stress"),
                        "maximum": vo(float(np.max(v)), "wall_shear_stress")}
                  for tag, v in s.wall_shear_stress.items() if tag in p["prescribed_velocity"] and len(v)}

@@ -21,6 +21,7 @@ from ._solid_section3d import measure_section
 from ._solid_section_field3d import snapshot_geometry
 from .elasticity3d import SectionResultant3D
 from .core.checks import optional_nonnegative_scalar, real_array, sample_indices as _sample_indices
+from .core.solve import DEFAULT_ORDERING, spd_factor
 
 __all__ = ["FewStepsWarning", "StructuralTransient3DResult", "solve_structural_transient_3d"]
 
@@ -170,6 +171,11 @@ class _Loads:
         return force.ravel()
 
 
+def _splu(matrix, ordering):
+    """Linear tetrahedra (``ordering`` empty): symmetric positive definite, so a symmetric ordering without pivoting."""
+    return splu(matrix, **ordering) if ordering else spd_factor(splu, matrix)
+
+
 def _factor(matrix, ordering):
     diagonal = matrix.diagonal()
     if not np.all(np.isfinite(matrix.data)) or not np.all(diagonal > 0.):
@@ -177,7 +183,7 @@ def _factor(matrix, ordering):
     scale = 1. / np.sqrt(diagonal)
     scaling = sparse.diags(scale)
     try:
-        lu = splu((scaling @ matrix @ scaling).tocsc(), **ordering)
+        lu = _splu((scaling @ matrix @ scaling).tocsc(), ordering)
     except RuntimeError as exc:
         raise ValueError("structural time integration operator is numerically singular") from exc
 
@@ -231,8 +237,11 @@ class _Dynamics:
         self.kf, self.mf = self.k[self.free], self.m[self.free]
         # Endpoint equilibrium already supplies physical nodal forces. Its
         # mass solve is best conditioned in the original nodal coordinates.
-        self.mass_solve = _factor(self.mf, self.ordering) if self.free.size else None
         transform = self.coordinates.transform
+        if transform is not None and not solid.quadratic:
+            # the dense rows of the rigid coordinates fill more in the symmetric ordering than in SciPy's own
+            self.ordering = {"permc_spec": DEFAULT_ORDERING}
+        self.mass_solve = _factor(self.mf, self.ordering) if self.free.size else None
         if transform is not None:
             # Prescribed displacements are zero. Test physical mass forces on
             # all coordinates, but assemble stiffness on deformations alone.

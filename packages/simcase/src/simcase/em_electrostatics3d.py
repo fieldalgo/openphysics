@@ -15,7 +15,7 @@ one. Each name is one conductor: the nodes of the exterior faces it selects (a d
 id or a part name on the meshloom routes). A void feature is a hole; its wall, named by the feature id, is a
 solid conductor. Every exterior face no name holds is insulated (zero normal D), reported per mesh tag as
 ``I-DEFAULT-BOUNDARY``. A node two names hold takes the potential of the name written first; the later
-conductor leaves it out (``corner_nodes_taken_from``).
+conductor leaves it out (``corner_nodes_taken_from``), and ``W-POTENTIAL-JUMP`` warns where the two potentials differ.
 
 ``capacitance_matrix: {"ground": [name, ...]}`` asks for ``galerkin.electrostatics3d.capacitance_matrix_3d``
 on the same node sets: the ground names are names of ``prescribed_electric_potential`` and form the 0 V
@@ -47,6 +47,11 @@ MATRIX = "capacitance_matrix"
 #: the most mesh nodes a document solves: every solve factors the scalar stiffness (SuperLU); the engine's
 #: largest validated mesh has 72,258 nodes (1.89 GiB peak)
 MAXIMUM_NODES = 100_000
+#: ``solver`` of a document; absent: the direct solve
+SOLVERS = ("direct", "amg-pcg")
+#: the most mesh nodes with ``"solver": "amg-pcg"``, which factors nothing: 1,347,921 nodes took 6.6 GiB. Above
+#: MAXIMUM_NODES an iteration that is not accepted is refused instead of factored
+MAXIMUM_ITERATED_NODES = 1_500_000
 #: keys of galerkin's solvers that a document does not take, with the reason
 _REFUSED = {
     "free_charge_density": "free charge is not taken in documents (conductors in charge-free dielectrics only); "
@@ -87,7 +92,8 @@ def electrostatics3d_slots():
            {"pattern": f"{p}.{MATRIX}", "kind": "structural", "forms": ["OBJECT"], "default": None,
             "default_reason": "absent: no capacitance matrix (the summary gives each conductor's charge)"},
            {"pattern": f"{p}.{MATRIX}.ground", "kind": "structural", "forms": ["LIST"], "required": True},
-           {"pattern": f"{p}.{MATRIX}.ground[]", "kind": "string"}]
+           {"pattern": f"{p}.{MATRIX}.ground[]", "kind": "string"},
+           {"pattern": f"{p}.solver", "kind": "enum", "values": list(SOLVERS)}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
@@ -183,7 +189,7 @@ def validate(doc) -> None:
 
 # ----------------------------------------------------------------------------- solving
 
-def conductor_nodes(doc, mesh, built):
+def conductor_nodes(doc, mesh, built, value=float):
     """``({name: (node ids, volts)}, {name: {earlier name: count}}, {name: faces})``: each name's conductor is
     the nodes of the exterior faces it selects; a node an earlier name holds stays with that name (the first
     written keeps it). Two names that share a face and give it different potentials are refused."""
@@ -202,7 +208,7 @@ def conductor_nodes(doc, mesh, built):
         keys = face_keys(faces)
         for other, held in keys_by.items():
             shared = held & keys
-            if shared and float(p[KEY][other]) != float(volts):
+            if shared and p[KEY][other] != volts:
                 _refuse(f"{where}: {tag!r} and {other!r} share {len(shared)} mesh face(s) and give them different potentials; "
                         "give the shared faces one value (or one name)", where)
         keys_by[tag] = keys
@@ -219,7 +225,7 @@ def conductor_nodes(doc, mesh, built):
         if not own:
             _refuse(f"{where}: every node of {tag!r} is held by a name written before it; it holds no node of "
                     "its own", where)
-        out[tag] = (np.array(own, dtype=np.int64), float(volts))
+        out[tag] = (np.array(own, dtype=np.int64), value(volts))
     return out, taken, faces_by
 
 
@@ -239,7 +245,37 @@ def solver_arguments(doc, mesh, built):
     return kwargs, matrix, taken, faces
 
 
-def _insulated(doc, mesh, faces_by):
+def _flag_potential_jump(doc, faces_by):
+    """``W-POTENTIAL-JUMP`` where the faces of two names at different potentials share a mesh edge (a common vertex
+    alone leaves the charge finite), and, for the capacitance matrix, where two of its conductors do, or one and the
+    ground: a column holds them 1 V apart whatever potentials are written."""
+    _name, p, path = common.entry(doc)
+    volts = {tag: float(v) for tag, v in p[KEY].items()}
+    edges = {}
+    for tag, faces in faces_by.items():
+        f = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1)
+        edges[tag] = set(map(tuple, np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [0, 2]]]).tolist()))
+    common.warn_potential_jump(doc, f"{path}.{KEY}",
+                               common.meeting_potentials({t: (edges[t], v) for t, v in volts.items()}), volts, "charge",
+                               "their charges, the stored energy and the largest field")
+    if p.get(MATRIX) is None:
+        return
+    from physmat.units import Diagnostic
+    names, ground = matrix_names(p)
+    apart = {**{g: (edges[g], 0.0) for g in ground}, **{n: (edges[n], 1.0 + k) for k, n in enumerate(names)}}
+    pairs = common.meeting_potentials(apart)
+    if pairs:
+        found = Diagnostic(
+            "W-POTENTIAL-JUMP", f"{path}.{MATRIX}",
+            "these conductors meet with no gap between them: " + ", ".join(f"{a!r} and {b!r}" for a, b in pairs)
+            + ". The matrix holds them 1 V apart, and the charge near their common edge grows without bound as the "
+              "elements shrink, so their capacitances are values of this mesh, not of the problem. Leave a gap "
+              "between them, or put both in one conductor or in the ground")
+        if found not in list(doc.diagnostics):
+            doc.diagnostics.append(found)
+
+
+def _insulated(doc, mesh, faces_by, meaning="they are insulated (zero normal electric flux density D)"):
     """``I-DEFAULT-BOUNDARY`` for each mesh tag with an exterior face no conductor holds."""
     from physmat.units import Diagnostic
     from .thermal3d_natural import face_keys
@@ -250,23 +286,39 @@ def _insulated(doc, mesh, faces_by):
         if free:
             where = f"physics.{name}.{KEY}.{tag}"
             found = Diagnostic("I-DEFAULT-BOUNDARY", where,
-                               f"{len(free)} exterior face(s) of tag {tag!r} have no potential: they are insulated "
-                               "(zero normal electric flux density D); name the boundary to hold it at a potential")
+                               f"{len(free)} exterior face(s) of tag {tag!r} have no potential: {meaning}; "
+                               "name the boundary to hold it at a potential")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
 
 
-def check_size(mesh):
+def check_solver(doc):
+    """Refuse, before any mesh, a ``solver`` whose optional dependency is not installed."""
+    from importlib.util import find_spec
+    _name, p, path = common.entry(doc)
+    if p.get("solver") == "amg-pcg" and find_spec("pyamg") is None:
+        _refuse('solver amg-pcg needs PyAMG, an optional dependency: pip install "galerkin[amg]"', f"{path}.solver")
+
+
+def check_size(mesh, solver="direct", path=None):
     n = int(mesh.num_nodes)
+    if solver == "amg-pcg":
+        if n > MAXIMUM_ITERATED_NODES:
+            _refuse(f"mesh.element_size: {n:,} nodes; the limit of {TYPE} with solver amg-pcg is "
+                    f"{MAXIMUM_ITERATED_NODES:,}. Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+        return
     if n > MAXIMUM_NODES:
+        other = "" if path is None or n > MAXIMUM_ITERATED_NODES else \
+            f', or set {path}.solver to "amg-pcg" (up to {MAXIMUM_ITERATED_NODES:,} nodes; needs galerkin[amg])'
         _refuse(f"mesh.element_size: {n:,} nodes; the limit of {TYPE} is {MAXIMUM_NODES:,} (every solve factors the "
-                "stiffness). Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+                f"stiffness). Use a larger mesh.element_size{other}.", "mesh.element_size", "E-MESH-COUNT")
 
 
 def run(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    check_solver(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -280,28 +332,48 @@ def solve_electrostatics3d(doc, mesh, verbose=True):
     """Solve an ``em.electrostatics3d`` document on an existing mesh (``build_thermal3d_mesh``'s result for the
     document, or its ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
     doc, mesh, route, built = m3._accepted(doc, mesh, "solve_electrostatics3d", TYPE)
+    check_solver(doc)
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.electrostatics3d import capacitance_matrix_3d, solve_electrostatics_3d
-    _name, _p, path = common.entry(doc)
+    from galerkin.electrostatics3d import (ElectrostaticFactor3D, capacitance_matrix_3d,
+                                           solve_electrostatics_3d)
+    _name, p, path = common.entry(doc)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh)
+    solver = p.get("solver", "direct")
+    check_size(mesh, solver, path)
+    how = {} if solver == "direct" else {"solver": solver, "direct_fallback": mesh.num_nodes <= MAXIMUM_NODES}
     kwargs, matrix_kwargs, taken, faces = solver_arguments(doc, mesh, built)
     _insulated(doc, mesh, faces)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solved = solve_electrostatics_3d(mesh, **kwargs)
-        matrix = None if matrix_kwargs is None else np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs))
+        if matrix_kwargs is None:
+            solved, matrix, fallen = solve_electrostatics_3d(mesh, **kwargs, **how), None, False
+        else:
+            # the matrix holds the same nodes (its conductors and ground are all the conductors of the solve)
+            # in the same dielectric: one factor serves both
+            factor = ElectrostaticFactor3D()
+            solved = solve_electrostatics_3d(mesh, **kwargs, **how, shared_factor=factor)
+            matrix = np.asarray(capacitance_matrix_3d(mesh, **matrix_kwargs, **how, shared_factor=factor))
+            fallen = factor.direct_fallbacks > 0
+            del factor
     except ValueError as exc:
         common.solver_refusal(exc, path)
+    _flag_potential_jump(doc, faces)
     result = Electrostatics3DRunResult(doc, mesh, route, built, kwargs, taken, solved, matrix,
-                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, faces)
+    result.matrix_fell_back = fallen
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
+    if result.solver_report is not None:
+        report = result.solver_report
+        printed.append("solver amg-pcg: not accepted; solved by the direct factorization instead"
+                       if report["path"] == "direct-fallback" else
+                       f"solver amg-pcg: {report['iterations']} iteration(s), last correction "
+                       f"{report['last_correction']:.3g}")
     result.log = log_lines_03(doc, printed)
     if verbose:
         print("\n".join(printed))
@@ -318,11 +390,25 @@ class Electrostatics3DRunResult:
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
-    def __init__(self, doc, mesh, route, built, solver_arguments, taken, solved, matrix, timings):
+    def __init__(self, doc, mesh, route, built, solver_arguments, taken, solved, matrix, timings, conductor_faces):
         self.doc, self.mesh, self.route, self.built = doc, mesh, route, built
         self.solver_arguments, self.corner_nodes_taken_from = solver_arguments, taken
         self.solved, self.capacitance_matrix, self.timings = solved, matrix, timings
-        self.log = []
+        self.conductor_faces = conductor_faces       # {name: (F, 3) faces}
+        self.log, self.matrix_fell_back = [], False
+
+    @property
+    def solver_report(self) -> dict | None:
+        """What an ``amg-pcg`` document's solve did: ``path`` ("amg-pcg", or "direct-fallback" when the solve or a
+        column of the matrix was factored), and the solve's ``iterations`` and ``last_correction``; None for a direct
+        one."""
+        info = self.solved.solver_info
+        if info is None:
+            return None
+        accepted = info["path"] == "amg-pcg"
+        return {"path": info["path"] if not self.matrix_fell_back else "direct-fallback",
+                "iterations": int(info["iterations"]),
+                "last_correction": float(info["last_correction"]) if accepted else None}
 
     @property
     def matrix_conductors(self) -> list:
@@ -347,7 +433,14 @@ class Electrostatics3DRunResult:
     @property
     def charge(self) -> dict:
         """{conductor: C}."""
-        return {k: float(v) for k, v in self.solved.charge.items()}
+        from . import shared_nodes
+        out = {k: float(v) for k, v in self.solved.charge.items()}
+        if self.corner_nodes_taken_from:         # names at one potential that meet divide their nodes between them
+            volts = {t: v for t, (_nodes, v) in self.solver_arguments["conductors"].items()}
+            faces = {t: np.asarray(self.conductor_faces[t], dtype=int).reshape(-1, 3) for t in volts}
+            sizes = {t: shared_nodes.measures(self.mesh.nodes, f) for t, f in faces.items()}
+            out.update(shared_nodes.divided(faces, sizes, self.solved.reaction_charge, volts))
+        return out
 
     @property
     def stored_energy(self) -> float:
@@ -418,6 +511,8 @@ class Electrostatics3DRunResult:
                                   "values": [[float(v) for v in row] for row in self.capacitance_matrix]}
             out["matrix_layout"] = ("[i][j]: the charge on conductor i of capacitance_conductors for 1 V on conductor "
                                     "j, every other conductor and the ground at 0 V")
+        if self.solver_report is not None:
+            out["solver"] = {"requested": "amg-pcg", **self.solver_report}
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

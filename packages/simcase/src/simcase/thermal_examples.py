@@ -55,6 +55,6 @@ TRANSIENT_THERMAL_REGIONS = {
                           'heat_source_density': {'steel_plate': '200000 W/m^3', 'background': '50000 W/m^3'},
                           'prescribed_temperature': {'left': '300 K', 'right': '300 K'}}},
     'mesh': {'element_size': '2 mm', 'minimum_angle': '28 deg'},
-    'study': {'type': 'transient', 'time': {'unit': 's', 'values': [0., 5., 10., 20., 40., 60., 90., 120., 180.]}},
+    'study': {'type': 'transient', 'time': {'unit': 's', 'values': [5.*i for i in range(37)]}},
     'results': {'save_fields': True, 'plots': False},
 }

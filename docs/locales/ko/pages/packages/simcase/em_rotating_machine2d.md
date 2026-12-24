@@ -64,7 +64,7 @@ cogging.torque                     # (9,) N m, 코깅 주기 15° 한 번
 - **영역 이름.** 회전자와 고정자 전체에서 고유합니다.
 - **메시.** galerkin의 `disk_mesh`(회전자)와 `layered_annulus_mesh`(고정자)를 같은 N으로 만들고, 요소마다 영역 이름을
   바꿉니다. `simcase.machine_meshes(doc)`가 메시를 돌려주고, `simcase.solve_rotating_machine2d(doc, meshes)`가 그
-  메시에서 풉니다.
+  메시에서 풉니다. 메시는 `geometry.machine`의 분할 수가 정하며, `mesh`의 키는 거부합니다(`E-KEY-UNKNOWN`).
 - **원판 회전자만.** 구멍이 있는 회전자는 받지 않습니다.
 
 ### 칸의 대각선

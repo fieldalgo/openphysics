@@ -48,7 +48,7 @@ def stack(kind="thermal.steady3d") -> dict:
     if kind == "thermal.transient3d":
         entry = doc["physics"]["heat"]
         entry.update(type=kind, initial_temperature="300 K")
-        doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1e-6, 2e-6]}}
+        doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [5e-6 * i for i in range(41)]}}
         for m in doc["materials"].values():
             m["volumetric_heat_capacity"] = "1.6e6 J/(m^3 K)"
     return doc
@@ -115,6 +115,68 @@ def test_a_flow_run_keeps_the_warning_of_its_solve(client):
     from test_flow2d_laminar_limit import pipe
     assert [w["code"] for w in record(client, "physics2d", pipe(0.5))["warnings"]] == ["W-LAMINAR-LIMIT"]
     assert "warnings" not in record(client, "physics2d", pipe(0.05))
+
+
+def heavy(doc) -> dict:
+    """The document with a material that nothing uses and whose density is outside the usual range."""
+    doc.setdefault("materials", {})["spare"] = {"mass_density": "1e6 kg/m^3"}
+    return doc
+
+
+def a_node_off_the_grid(doc):
+    doc["geometry"]["frame"]["nodes"]["A"][0] = 4.938e-13                  # m: 0.49 pm, stored as 0
+    return doc
+
+
+def a_weak_gravity(doc):
+    doc["physics"]["frame"]["gravitational_acceleration"] = ["0 m/s^2", "0 m/s^2", "-1e-3 m/s^2"]
+    return doc
+
+
+#: the two warnings a frame document can get, W-MAGNITUDE at each of its places (the solve's own are in test_frame_warnings.py)
+FRAMES = {"material, static": ("frame_portal_lateral_load", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
+          "material, modes": ("frame_beam_modes", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
+          "material, buckling": ("frame_column_buckling", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
+          "gravity": ("frame_portal_lateral_load", a_weak_gravity, "W-MAGNITUDE", "physics.frame.gravitational_acceleration[2]"),
+          "node": ("frame_portal_lateral_load", a_node_off_the_grid, "W-PM-ROUNDING", "geometry.frame.nodes.A[0]")}
+
+
+@pytest.mark.parametrize("case", list(FRAMES))
+def test_a_frame_run_keeps_the_warnings_of_its_document(client, case):
+    name, change, code, path = FRAMES[case]
+    assert "warnings" not in record(client, "frame", example(name))
+    doc = change(example(name))
+    (said,) = [d for d in Document.from_dict(copy.deepcopy(doc)).diagnostics if d.severity == "warning"]
+    assert record(client, "frame", doc)["warnings"] == [{"code": code, "path": path, "message": said.message, "acknowledged": None}]
+
+
+def solved_in_a_child() -> dict:
+    """A document per kind of the 3D page that is solved in a process of its own, with the warnings of its run."""
+    from simcase.flow3d import NAVIER_STOKES, STOKES
+    from test_flow3d import ordered_duct
+    from test_moisture3d_documents import DIFFUSION, STRESS, package
+    heat = stack("thermal.transient3d")
+    inlet = ("W-PRESCRIBED-FLOW", "physics.f.prescribed_velocity.z0")
+    coarse = ("W-CELLS-ACROSS", "mesh.element_size")
+    spare = ("W-MAGNITUDE", "materials.spare.mass_density")
+    return {"thermal.transient3d": (heavy(heat), [spare]),
+            STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, coarse, inlet]),
+            NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, coarse, inlet]),
+            "moisture.transient3d": (heavy(package(DIFFUSION)), [spare]),
+            "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare]),
+            "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare]),
+            "em.moving_conductor3d": (heavy(example("moving_conductor3d_plate_under_coil")), [spare])}
+
+
+def test_a_run_solved_in_its_own_process_keeps_every_warning(client):
+    """Its result comes back without a document: until 2026-12-23 3D flow and moisture runs said nothing."""
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("the 3D page meshes with meshloom's kernel")
+    cases = solved_in_a_child()
+    assert set(cases) == {k for k, row in run_kinds.RUN_KINDS.items() if row.child_solve}
+    for kind, (doc, want) in cases.items():
+        assert next(iter(doc["physics"].values()))["type"] == kind
+        assert [(w["code"], w["path"]) for w in record(client, "model3d", doc)["warnings"]] == want, kind
 
 
 @pytest.mark.parametrize("name", ["thermal_slab", "joule_rectangle"])

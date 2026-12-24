@@ -21,7 +21,8 @@
   P2, 약 6 s. Studio의 2D 물리 화면이 열고 고치고 실행합니다([Studio 2D 물리](workspace.md#2d-화면의-공액-열전달)).
 - [`examples/simcase/conjugate_block_duct3d.json`](../../../../../../examples/simcase/conjugate_block_duct3d.json)(3D):
   10 × 2 × 2 mm 물 덕트 바닥의 2 × 2 × 0.6 mm 구리 블록, 블록에 1e8 W/m³, 물은 10 mm/s, 300 K로 들어옵니다. meshloom
-  경로의 요소 0.4 mm(사면체 5,489개), P2, 1분 안. Studio의 3D 모형 페이지가 열고 실행합니다
+  경로의 요소 0.4 mm(사면체 5,489개), P2, 1분 안. 이 메시가 내는 두 경고의 크기를 예제의 `accept`에
+  적어 두었습니다. Studio의 3D 모형 페이지가 열고 실행합니다
   ([Studio 3D](studio_3d.md#공액-열전달)).
 
 ```python
@@ -76,8 +77,9 @@ s["energy_balance"]["relative_energy_balance"]
 그 경계의 유입 몫과 함께 `W-BACKFLOW-TEMPERATURE`를 경고하고, 혼합 평균 온도는 순유량으로 잡습니다.
 
 `W-PRESCRIBED-FLOW`: 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다릅니다.
-입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못한 것입니다(2D 덕트를 요소 하나가 가로지르면 3분의 1을,
-3D 덕트는 그보다 많이 잃음). `mesh.element_size`를 줄이세요. 요약의 `prescribed_flow`가 밖으로 나가는 유량의 `requested`와 `actual`을 줍니다.
+입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못한 것입니다(2D 덕트를 요소 하나가 가로지르면 3분의 1을, 3D 덕트는 43 %까지 잃음).
+`mesh.element_size`를 줄이세요. 3D에서는 `flow.prescribed_velocity`에서 입구를 벽보다 먼저 쓰면 모서리까지 제 속도를 가져 잃지 않습니다. 벽이 그 속도와 나란할 때만 그렇게 하세요.
+그렇지 않으면 유체가 벽을 지납니다. 요약의 `prescribed_flow`가 밖으로 나가는 유량의 `requested`와 `actual`을 줍니다.
 [`flow.stokes2d`](flow2d.md), [`flow.stokes3d`](flow3d.md)와 같습니다.
 
 이름을 밝혀 거부(`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`, `turbulence`,
@@ -91,7 +93,9 @@ s["energy_balance"]["relative_energy_balance"]
 
 - `temperature_by_region`: 영역마다 그 온도 미지수의 최솟값과 최댓값, 넓이(2D) 또는 부피(3D) 가중 평균.
 - `inward_heat_rate`: 이름 붙은 경계마다 들어오는 열(3D는 W). 2D에서는 모든 열률과 유량이 깊이 1 m당 값이며 키가
-  `_per_depth`로 끝납니다(`inward_heat_rate_per_depth` 등).
+  `_per_depth`로 끝납니다(`inward_heat_rate_per_depth` 등). 두 이름이 함께 고정한 점의 열은 그곳에 닿은 변의 길이(3D는 면의 넓이)로
+  둘에 나눕니다. 2026-12-23까지는 먼저 적은 이름에 세어, 흐름 속에 나란한 320 K의 1.5 mm 패드 둘이 적는 순서에 따라 80.9와 48.6,
+  또는 78.8과 50.7 W/m로 나왔습니다. 이제는 어느 순서에서나 79.9와 49.7 W/m입니다. 합은 바뀌지 않았습니다.
 - `solid_to_fluid_heat_rate`와 `solid_balance`: 고체 영역마다 유체에 주는 열과 그 자신의 수지(열원 + 바깥 면으로
   들어온 열 − 유체로 간 열, 가장 큰 항에 대한 비).
 - 유동 경계마다 `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure`; `pressure_drop`(유입 경계의 유량
@@ -116,6 +120,8 @@ s["energy_balance"]["relative_energy_balance"]
 `simcase.check_conjugate_heat3d(doc, mesh)`는 풀이 전에 `run`처럼 거부합니다.
 
 ## 검증
+
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
 
 `tests/simcase/test_conjugate_heat.py`와 `tests/simcase/test_studio_conjugate3d.py`가 구현 전(2026-12-22)에 등록한
 검사를 담습니다. 닫힌 해는 두께 t인 고체 층 위 높이 H의 평면 Couette 유동이며, 유체는 고체 바닥의 열유속 q로

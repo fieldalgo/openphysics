@@ -59,6 +59,8 @@ MAXIMUM_UNKNOWNS = {1: 27_000, 2: 83_000}
 PHASE_ERROR = {1: 0.02, 2: 3e-4}
 #: the estimated error of the scattering parameters above which the mesh is reported (W-WAVELENGTH-MESH)
 PHASE_ERROR_LIMIT = 0.05
+#: the sum over the ports of the solver's ``higher_mode_error`` above which a port is too near (W-PORT-NEAR)
+HIGHER_MODE_LIMIT = 0.03
 _CSV_HEADER = ("frequency_hz", "port_out", "port_in", "magnitude", "phase_degrees", "re", "im")
 _PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
                  "permeability; remove relative_permeability")
@@ -129,6 +131,10 @@ def validate(doc) -> None:
         _refuse(f"{TYPE} takes one version 1 3d geometry component meshed by mesh.element_size", "geometry")
     if "subdivision_count" in (doc.data.get("mesh") or {}):
         _refuse(f"mesh.subdivision_count: {TYPE} is meshed by mesh.element_size only", "mesh.subdivision_count")
+    for key in ("minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {TYPE} does not take {key}; use mesh.controls to refine the mesh "
+                    "somewhere", f"mesh.{key}", "E-KEY-UNKNOWN")
     comp = doc.component
     where = f"geometry.components.{comp.name}"
     if builders.has_curved(comp):
@@ -313,7 +319,7 @@ def mesh_error_estimate(mesh, kwargs) -> tuple:
 def warn_wavelength(doc, mesh, kwargs) -> None:
     """``W-WAVELENGTH-MESH``, once for a document, when ``mesh_error_estimate`` is above ``PHASE_ERROR_LIMIT``."""
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
+    from .diagnostics import report_late
     error, region, count, mean = mesh_error_estimate(mesh, kwargs)
     if error <= PHASE_ERROR_LIMIT:
         return
@@ -334,11 +340,31 @@ def warn_wavelength(doc, mesh, kwargs) -> None:
         f"element_size is {size:.3g} m; "
         + (f"try {' or '.join(advice)}, which aims below {PHASE_ERROR_LIMIT:g}, and compare" if advice else
            "a mesh fine enough is over this kind's limit of unknowns: shorten the guide or lower the frequency")))
-    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
-    reason = (accepts.get(path) or {}).get(found.code)
-    found = found if reason is None else acknowledge(found, reason)
-    if not any((d.code, d.path, d.message) == (found.code, found.path, found.message) for d in doc.diagnostics):
-        doc.diagnostics.append(found)
+    report_late(doc, found)
+
+
+def warn_near_ports(doc, mesh, kwargs, error) -> None:
+    """``W-PORT-NEAR`` when the ports' ``higher_mode_error`` (P, P) of the solve adds up to more than ``HIGHER_MODE_LIMIT`` for
+    a driven port. It falls as exp(-2 alpha d) with the distance d, alpha the decay of the slowest higher mode, which gives
+    the length to add at each port that has more than its share of half the limit."""
+    from physmat.units import Diagnostic
+    from scipy.constants import speed_of_light
+    from .diagnostics import report_late
+    total = float(np.sum(error, axis=0).max())
+    if total <= HIGHER_MODE_LIMIT:
+        return
+    names, share = _names(entry(doc)[1], "ports"), 0.5 * HIGHER_MODE_LIMIT / len(error)
+    k0, near = 2.0 * np.pi * float(kwargs["frequency"]) / speed_of_light, []
+    for name, tag, worst in zip(names, kwargs["port_faces"], np.max(error, axis=1)):
+        if worst > share:
+            corner = np.asarray(mesh.nodes, dtype=float)[np.unique(mesh.tagged_faces[tag])]
+            _flat, short, long_ = np.sort(np.ptp(corner, axis=0))
+            alpha = np.sqrt(min(2.0 * np.pi / long_, np.pi / short) ** 2 - k0 ** 2)
+            near.append(f"{name!r} by {np.log(worst / share) / (2.0 * alpha):.2g} m")
+    report_late(doc, Diagnostic("W-PORT-NEAR", f"{entry(doc)[2]}.ports", (
+        "a port is too near a discontinuity: higher modes reach it and are absorbed with the TE10 constant, so the scattering "
+        f"parameters may be off by about {min(total, 1.0):.2g} however fine the mesh is. Lengthen the empty guide at "
+        f"{' and '.join(near)} or more, and compare (the phase reference moves with the port)")))
 
 
 def _geometry_refusal(exc, doc, tags):
@@ -409,6 +435,7 @@ def _solve(doc, mesh, route, built, start, verbose):
     except ValueError as exc:
         _geometry_refusal(exc, doc, tags)
     warn_wavelength(doc, solve_mesh, kwargs)
+    warn_near_ports(doc, solve_mesh, kwargs, matrix.higher_mode_error)
     fields = []
     if doc.si["results"]["save_fields"]:
         for tag in kwargs["port_faces"]:

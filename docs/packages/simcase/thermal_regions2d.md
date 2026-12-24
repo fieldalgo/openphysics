@@ -150,8 +150,9 @@ fan's or free convection's value: it decides the answer far more than k does.
   [Named boundaries](#named-boundaries).
 - `mesh`: `element_size` (a length, required) and `minimum_angle` (default `"28 deg"`,
   at most 33 degrees); `element_count_limit` (default 600000) refuses a mesh whose
-  estimated element count is larger (`E-MESH-ESTIMATE`). `subdivision_count` and
-  `grading` are refused. A version 1 block may add `mesh.controls`
+  estimated element count is larger (`E-MESH-ESTIMATE`). `subdivision_count` is
+  refused, and `grading`, which only `em.modes2d` reads, is not used and gives the warning
+  `W-MESH-INPUT-UNUSED`. A version 1 block may add `mesh.controls`
   (`element_size`, `refinement_distance`, `circle_segment_count` on its selections).
 - `study` `{"type": "single"}`; `results.plots` must be false. `results.mesh_check` (steady heat, not axisymmetric) solves
   the document again on a finer mesh: [Is the mesh fine enough?](mesh_check.md).
@@ -245,6 +246,39 @@ previous non-um document's discretization; analytical accuracy and convergence
 criteria still apply. meshine itself does not promise unit-invariant node
 positions.
 
+## Heat generated in a thin layer
+
+Heat generated uniformly in a layer of thickness h bends the temperature across it by q h²/(8 k), and a linear element is
+straight. A heated layer one element thick therefore loses the rise inside it and shares its heat unevenly between its two faces.
+A 0.05 mm layer of 0.01 W/(m K) that generates 1e4 W/m² between two 1 mm plates rises 10.4 K; with 0.5 mm elements the 2D answer
+was 7.3 K and the 3D one 7.8 K.
+
+**`W-SOURCE-RESOLUTION`** says so at `physics.<name>.heat_source_density` (with the region's name when it has its own value),
+when the bend q h²/(8 k) of an element, h its smallest height, exceeds 1.5 % of the temperature span. It gives the bend and the element size
+that removes the warning, with the number of such elements through the region along the heat flow. Give that size to the region as its `element_size` in 2D. In a 3D `layers` feature split the layer into that many
+layers of its material. The span includes the ambient temperatures of convection, natural convection and radiation. The result is
+returned as it is. [`thermal.steady3d`](thermal_steady3d.md) and the rectangle documents are checked alike; transient, Joule and
+coupled documents are not.
+
+The gates were registered before the code (2026-12-24). The error is the largest difference from the closed form anywhere, inside the elements too,
+over the temperature span. The first limit, 3 %, missed 2 of 33 errors above 5 % on 78 random layered cases; the limit was
+lowered to 1.5 % after that and judged on new cases:
+
+| Gate | Cases | Measured |
+|---|---|---|
+| Every error above 5 % warns | 120 new layered cases, 2D and 3D; 32 heated cylinders | 51 of 51; 10 of 10: met |
+| No warning where the error is below 1 % | the same | 0 of 41; 0 of 9: met |
+| The advised size removes the warning and leaves less than 5 % | the 15 warned cylinders and 19 warned layers | met, at most 1.7 % |
+| The bend is 0.3 to 1.5 times the error, where that is above 2 % | the 120 cases | 0.2 to 23 times: registered, not met |
+
+- An independent sample found misses: about 20 of about 375 errors above 5 % had no warning, each below 11 % and mostly inside the elements.
+- In 3D the number of layers removed the warning in 51 of 51 new random stacks (first version: 22 of 61).
+- `physics.<name>.accept`: `{"W-SOURCE-RESOLUTION": "<reason>"}` acknowledges the warning, so that `run --strict` passes it. It takes
+  `W-CONDUCTIVITY-RESOLUTION` and, in transient documents, `W-TRANSIENT-OVERSHOOT` and `W-TIME-STEP` as well.
+- The last gate is **registered, not met.** A layer that loses its rise also shortens the temperature span the bend is
+  measured against, so the largest errors read far too large. The bend says that the mesh is too coarse, not by how much the
+  temperatures are off.
+
 ## Results
 
 `result_format` is `thermal.steady2d-regions-result-v2` and `field_layout`
@@ -296,6 +330,86 @@ read them from fields.npz`.
 A planar steady region document also takes `enclosure_radiation`: listed boundaries (such as the
 boundary of a void feature) exchange radiation with each other and the surroundings, with galerkin's view
 factors; see [radiation exchange between surfaces](thermal_enclosure_radiation.md).
+
+### Convection beside a fixed temperature
+
+Where a boundary at a fixed temperature T₀ meets one with convection, the temperature leaves T₀ as the distance to a power
+p, and the convection limits the flux beside the corner only within k/h_c of it (h_c the `heat_transfer_coefficient`, k the
+conductivity). For one material that meets the corner with the angle α, p = 90°/α: 1 at a right angle, 1/2 on a flat side (a
+heated pad beside a cooled surface), 1/3 at an inward corner of 270°. Elements that are coarse for either let through too much
+heat: a 40 mm × 20 mm sheet of insulation (0.04 W/(m K)) with 200 W/(m² K) along one side and 2 mm elements loses about 35 %
+more than it should. The answer converges as the elements shrink, but the smaller p, the more slowly.
+
+**`W-CONVECTION-CORNER`** says so, at `physics.<name>.convection.<boundary>.heat_transfer_coefficient`, when the estimated
+excess is more than 5 % of the convective heat rate. It gives the estimate and the element length at the corner that brings
+it below 5 %, or says that finer elements will not help where p is so small that this length would be under a thousandth of
+the present one. The result is returned as it is. `run --strict` stops on it; write the coefficient as
+`{"value": "200 W/(m^2 K)", "accept": {"W-CONVECTION-CORNER": "<reason>"}}` to accept it.
+
+The estimate reads the solved temperatures. The change of the heat rate is the energy that the error of the temperature shares
+with the error of w, the share of T₀ − T_amb that reaches each point when nothing else heats the body. Without a source or a
+flux the two are one, and the change is `A / |T₀ − T_amb|` per metre with `A = c E + b h_c e (T₀ − T)²`: E is the sum of
+k |∇T|² over the elements around the corner, e the length of the first convective element edge and T the temperature at its
+far end. A source or a flux makes A larger, mostly by a smooth temperature that the elements hold exactly. So A is compared
+with what w gives by itself, `k (T₀ − T_amb)² G(h_c e/k)`, G being the change measured in wedges much larger than k/h_c (the
+table `LARGEST` of `simcase/convection_corner.py`; less where the convective side is shorter than k/(2 h_c)). Where A is the
+larger, the estimate is the geometric mean of the two for p up to 2/3 and the smaller one from p = 1. A source can also turn
+the change round, and the warning then says "too little". p follows from the angles and conductivities of the elements around
+the corner, so corners where materials meet are covered. A conductivity that depends on the direction counts as the geometric
+mean of its two principal values across the corner, with the angles taken in the coordinates in which it does not depend on it.
+c, b and G depend on p and on the order of the elements:
+
+| Corner angle of one material | 45° | 60° | 90° | 135° | 180° | 270° |
+|---|---|---|---|---|---|---|
+| p | 2 | 1.5 | 1 | 0.67 | 0.5 | 0.33 |
+| c, b with linear elements | 0.074, 0.132 | 0.065, 0.146 | 0.216, 0.164 | 0.401, 0.182 | 0.544, 0.190 | 0.843, 0.196 |
+| c, b with quadratic elements | 0, 0.045 | 0, 0.050 | 0, 0.069 | 0.024, 0.099 | 0.116, 0.113 | 0.246, 0.132 |
+
+They are interpolated in 1/p; for p below 1/3, c and b follow the line of the last two as far as p = 0.1, and G the power 2p of
+the element length. The estimate is also used in 3D, along the common edge, by [`thermal.steady3d`](thermal_steady3d.md),
+[`thermal.transient3d`](thermal_transient3d.md), [`joule.steady3d`](joule_steady3d.md),
+[`joule.transient3d`](joule_transient3d.md) and [`thermoelectric.*`](thermoelectric3d.md), and in 2D by
+[`thermal.transient2d`](thermal_transient2d.md), read at the last time, `joule.steady2d` and `joule.temperature2d`. The heat
+stage of the thermoelastic kinds, of `mechanics.buckling3d` and `mechanics.prestressed_modes3d` with a thermal prestress and of
+[`em.induction_heating3d`](em_induction_heating3d.md) is checked in the same way.
+[`thermal.conjugate2d`, `thermal.conjugate3d`](conjugate_heat.md) by default, [`thermal.buoyant2d`](buoyant_flow.md) and
+`element_order` 2 of the 3D mechanics kinds use quadratic elements.
+
+Two earlier forms were withdrawn after reviews. One (2026-12-23), fitted to a right angle alone, stayed silent at errors of 10 to
+24 % for angles of 150° and more and of 39 % where materials meet. The next counted the smooth temperature of a source as an
+error and warned of 8 to 4700 % on results that were right to 0.14 %. The gates below were registered on 2026-12-24 before
+the present form was measured. c, b and G were fitted only to wedges of one material without a source, h_c e/k up to 20 for c
+and b and 130 for G. Changes made after a first look are **post hoc**: the length under which a body counts as small (chosen on
+234 of the documents with a source) and the slope of G below p = 1/3; each was then judged on cases not seen before. Error is
+the convective heat rate against that of a mesh graded into the corner, or of a much finer one:
+
+| Gate | Cases | Measured |
+|---|---|---|
+| Every error above 7 % warns | 2,030 wedges of 20° to 330°, one or two materials with conductivity ratios of 0.01 to 100, linear and quadratic; 416 cooled fins of 0.5 to 3 mm | met: 1,082 and 105 errors above 7 % |
+| The same | 393 random plates, pads, slanted sides and inward corners with a source or a flux and T₀ within 1 to 10 K of T_amb | 137 of 138 warn; one at 7.1 % does not: **registered, not met** |
+| No warning where the error is below 3 % | the wedges and the fins | one wedge warns, at 2.0 %: **registered, not met** |
+| The same | the 393 with a source or a flux | 7 of 211 warn: **registered, not met** |
+| The estimate is 0.6 to 1.6 times the change where the error is above 7 % | the wedges | 0.75 to 1.6 in 1,050 of 1,082, up to 2.1 in the others: **registered, not met** |
+| The same | the fins | 0.52 to 1.51, below 0.6 in three with h_c e/k ≥ 45: **registered, not met** |
+| The same | the 393 with a source or a flux | 103 of 138; 0.53 to 3.1 in all: **registered, not met** |
+| Solved again with the recommended length, no warning and an error below 7 % | the wedges, 617 solved again | no error above 7 %; 4 warn once more: **registered, not met** |
+| The same | the 393 with a source or a flux, 169 solved again | two errors above 7 % (7.4 and 12.3 %), 5 warn once more: **registered, not met** |
+| No shipped example warns and no result changes | shipped examples | met |
+
+Documents measured in the same way: a pad on a flat side, plane and axisymmetric, an insulated solid and a wall under a flow in
+`thermal.conjugate2d`, `thermal.buoyant2d` and `thermal.conjugate3d` warn at every error above 7 %, with estimates of 0.6 to 1.3
+times the change there.
+
+**Limit: a heated pad with strong cooling.** On a flat side (a pad at T₀ beside a cooled surface) with a strong source, T₀ close to
+T_amb and h_c e/k above 1, false warnings are common. An independent review found none in 35 cases with h_c e/k below 1, 8 in 26 from 1 to
+5, and 21 in 31 above 5: 29 of the 57 above 1. The estimates were 5 to 31 % where the change was 0.3 to 2.9 %, and finer elements left the ratio as large.
+The 7 of 211 above comes from a sample that does not single out this condition. No error above 7 % was missed. Compare the heat rate with that of
+elements half as long before you refine further.
+
+In 3D on coarse meshes, with one or two elements across the depth of a bar, two gates are **registered, not met**: the
+estimate is 0.54 to 0.58 times the change in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an
+error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.7 to 1.2 times the change. Where two
+convective sides with different ambient temperatures meet, the same kind of error arises and is not counted.
 
 ## Named boundaries
 

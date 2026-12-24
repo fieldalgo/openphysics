@@ -90,7 +90,7 @@ via.z0 is inside".
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
 사용한 재료는 모두 네 상수, 또는 열전도율과 `orthotropic` 기록을 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
-coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없어 이름을 들어 거절합니다.
+coefficient". 라이브러리 재료(`physmat:...`)는 이름을 들어 거절합니다. [수치를 옮기십시오](../../modeling/materials.md#라이브러리-재료를-문서에-넣기).
 
 다음은 이름을 들어 거절합니다.
 - physics 항목의 재료 상수
@@ -409,6 +409,7 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
 | `reaction_force_by_support` | `{지지: {"unit": "N", "values": [Fx, Fy, Fz]}}`, 지지가 물체에 가하는 힘; 지지들의 합이 `reaction_force` |
 | `reaction_sign` | 부호 규약을 글로 적은 것: "reaction_force: force the support exerts on the body, positive along each axis; a prescribed (node, component) that two supports hold is split between them by the consistent boundary traction" |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | 전체 반력, 가한 힘과 반력의 합, 자유 성분의 최대 잔차(N) |
+| `rounding` | `checked`와, 반올림이 변위와 변형률을 아직 얼마나 움직였을 수 있는지의 상대값([가늘고 긴 물체의 반올림](../galerkin/elasticity3d.md#가늘고-긴-물체의-반올림)). `checked`가 false이면 숫자는 null이고 인쇄되는 보고에도 적습니다 |
 
 `fields.npz`에 들어 있는 배열:
 - 메시: `node_coordinates`, `tetrahedra`, `tetrahedron_regions`

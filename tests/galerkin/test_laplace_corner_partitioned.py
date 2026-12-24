@@ -8,7 +8,7 @@ import pytest
 
 from galerkin.laplace_corner import power_panel_linear_constant_log
 from galerkin.laplace_corner_partitioned import power_panel_linear_constant_log_partitioned as solve
-from galerkin import laplace_corner_partitioned as module
+from galerkin import laplace_corner as corner, laplace_corner_partitioned as module
 
 CASES = [([1.,0.],[1.,0.],[1.,0.],2/3),
          ([1.,0.],[-1.,0.],[0.,0.],2/3),
@@ -140,3 +140,13 @@ def test_explicit_refinement_failure_has_no_retry(monkeypatch,fault):
     monkeypatch.setattr(module,'_integrate',changed)
     with pytest.raises(ValueError,match='quadrature'):solve([1.,0.],[1.,0.],[0.,.5],2/3)
     assert calls==[64,128]
+
+
+def test_potentials_taken_together_equal_the_separate_ones_to_the_last_bit():
+    rng=np.random.default_rng(7);angle=2*np.pi*rng.random(400)
+    points=10.**rng.uniform(-9,6,400)*np.exp(1j*angle)
+    special=np.array([0,-1,-.5,2,-2,2j,-3,1e-300,-1+1e-12j,np.nextafter(2,3)],dtype=complex)
+    for z in (points,special,points[abs(points)>2],points[abs(points)<1],*(points[:n] for n in (1,2,3,5,64,193))):
+        constant,linear=module._constant_segment_logs(z)
+        assert constant.tobytes()==corner.constant_segment_log(z).tobytes()
+        assert linear.tobytes()==corner.constant_linear_segment_log(z).tobytes()

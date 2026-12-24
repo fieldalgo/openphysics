@@ -173,6 +173,22 @@ class Plc:
         return self.points[np.concatenate(rows)]
 
 
+#: point-triangle pairs taken at once below: blocks that stay in the processor's cache
+_PAIRS = 16_384
+
+
+def _dot(a, b):
+    """The scalar product of two vectors given by their three component arrays."""
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _blocks(x, tri):
+    """The slices of ``x`` that make about ``_PAIRS`` pairs with ``tri``, each with its three component columns."""
+    step = max(1, _PAIRS // max(1, len(tri)))
+    for lo in range(0, len(x), step):
+        yield slice(lo, lo + step), x[lo:lo + step].T[:, :, None]
+
+
 def point_triangle_distance(x, tri):
     """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3), by every triangle."""
     best = np.full(len(x), np.inf)
@@ -239,15 +255,13 @@ def winding_inside(x, tri):
     its generalized winding number (the solid angles of the triangles, Van Oosterom and Strackee)
     exceeds one half. Robust on rays through edges and vertices, unlike a parity count."""
     w = np.zeros(len(x))
-    step = max(1, 4_000_000 // max(1, len(tri)))
-    for lo in range(0, len(x), step):
-        p = x[lo:lo + step][:, None, :]
-        a, b, c = tri[None, :, 0] - p, tri[None, :, 1] - p, tri[None, :, 2] - p
-        la, lb, lc = (np.linalg.norm(v, axis=-1) for v in (a, b, c))
-        num = np.einsum("...i,...i", a, np.cross(b, c))
-        den = la * lb * lc + np.einsum("...i,...i", a, b) * lc + np.einsum("...i,...i", b, c) * la \
-            + np.einsum("...i,...i", c, a) * lb
-        w[lo:lo + step] = np.arctan2(num, den).sum(axis=1) / (2 * math.pi)
+    corners = [tri[:, k].T.copy() for k in range(3)]
+    for part, p in _blocks(x, tri):
+        a, b, c = ([corner[k] - p[k] for k in range(3)] for corner in corners)
+        la, lb, lc = (np.sqrt(_dot(v, v)) for v in (a, b, c))
+        num = _dot(a, (b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]))
+        den = la * lb * lc + _dot(a, b) * lc + _dot(b, c) * la + _dot(c, a) * lb
+        w[part] = np.arctan2(num, den).sum(axis=1) / (2 * math.pi)
     return np.abs(w) > 0.5
 
 

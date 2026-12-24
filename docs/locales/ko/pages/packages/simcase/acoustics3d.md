@@ -14,7 +14,7 @@
 - `acoustics.modes3d`: 공동의 가장 낮은 고유 주파수와 그 압력 모드. `galerkin.acoustics3d.solve_acoustic_modes_3d`를
   부릅니다.
 
-둘 다 선형(P1) 사면체에서 풀고, 다른 3D 형식과 형상·메시 경로·경계 이름을 함께 씁니다. 유체 옆에서 진동하는 고체는
+둘 다 선형(P1) 사면체에서 풀고([움직이는 골격](acoustics_porous_regions.md#3d에서-움직이는-골격)이 있는 문서만 10절점 사면체), 다른 3D 형식과 형상·메시 경로·경계 이름을 함께 씁니다. 유체 옆에서 진동하는 고체는
 [`mechanics.vibroacoustic3d`](mechanics_vibroacoustic3d.md)입니다. Studio의
 [3D 모델](studio_3d.md#전자기와-음향-종류)은 둘 다 만들어 실행합니다.
 
@@ -80,7 +80,7 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 | `physics.<name>.prescribed_acoustic_pressure` | 둘 다 | `{경계: 압력}`; 모드 형식은 0 Pa만 받음(압력 해제 면) |
 | `physics.<name>.outward_normal_velocity` | 압력 | `{경계: v_n}`, 유체를 떠나는 쪽이 양수 |
 | `physics.<name>.specific_acoustic_impedance` | 압력 | `{경계: Z > 0}`, Z = p / v_n; Z = ρc는 법선을 따라 나가는 파를 흡수 |
-| `physics.<name>.frequency` | 압력 | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과이고 한 번씩 |
+| `physics.<name>.frequency` | 압력 | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과이고 한 번씩; 또는 [1/3 옥타브 대역](acoustic_bands.md) |
 | `physics.<name>.mode_count` | 모드 | 필수: 1–100, 자유 절점 수보다 적게 |
 | `mesh.element_size` | 둘 다 | 필수 |
 
@@ -90,6 +90,14 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 `outward_normal_velocity`, `specific_acoustic_impedance`를, 압력 형식은 `mode_count`를 이름으로 거부합니다. 둘 다
 고체 키(`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
 `gravitational_acceleration`), 항목에 적은 재료 키, `plane`, `pml`, `element_order`를 거부합니다.
+
+## 다공성 흡음재
+
+`physics.<name>.porous_regions`는 영역을 폼이나 섬유 재료로 채우고, `physics.<name>.absorption`은 구동 경계의 흡음 계수를 구합니다(압력 유형에서만). [다공성 흡음재](acoustics_porous_regions.md)를 보십시오.
+
+## 타공판과 스크린
+
+`physics.<name>.perforated_plates`는 두 영역 사이의 기체 안이나 흡음재 위에 타공판 또는 미세 타공판을 놓습니다(pressure 유형만): [타공판](acoustics_perforated_plates.md#3차원). `physics.<name>.acoustic_screens`는 천, 철망, 필름을 같은 방법으로 놓습니다: [얇은 스크린](acoustic_screens.md).
 
 ## 좁은 관과 틈
 
@@ -179,7 +187,7 @@ Linux에서 2026-12-21에 측정:
 ## 한계
 
 - P1만: A3에서 파장당 요소 20개는 한 파장 진행 뒤 ρcv의 2.6 %, 40개는 0.67 %를 남겼습니다. 엔진의 10절점
-  사면체는 노출하지 않습니다.
+  사면체는 움직이는 골격이 있을 때만 씁니다.
 - 실수 값만: 비음향 임피던스는 양의 실수이고 구동은 모두 같은 위상입니다.
 - 완전 정합층 없음(`pml` 거부). 열린 영역은 `specific_acoustic_impedance`로 닫으며, 이것은 법선을 따라 들어오는 파만
   흡수합니다.

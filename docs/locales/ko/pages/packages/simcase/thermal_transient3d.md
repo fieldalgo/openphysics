@@ -49,6 +49,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |
 | `physics.<name>.heat_source_density` | W/m³. 키는 [thermal.steady3d](thermal_steady3d.md#키)와 같습니다 |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, 예: `["1 s", "3 s"]`, t_on < t_off. 두 끝은 모두 study 시각이어야 합니다. 창 안의 구간에서만 열원이 켜집니다. 없으면 항상 켜져 있습니다 |
+| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-TIME-STEP`과 `W-TRANSIENT-OVERSHOOT` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
 | `physics.<name>.radiation` | `{경계 이름: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε는 [0, 1]의 단위 없는 수, T_∞ > 0 K, 상수. 면이 면적당 ε σ (T⁴ − T_∞⁴)를 잃습니다([복사](#복사)) |
@@ -379,6 +380,10 @@ Python 3.12.3, 2026-12-01) 가장 큰 값은 기본 커널과 numpy 기준선에
   요구하고, 초기 온도는 균일합니다. 따라서 한 문서의 모든 `prescribed_temperature`가 같은 값입니다.
 - **열유속 이력이 없습니다.** galerkin의 3D 과도 솔버는 온도와 절점 열률을 돌려주고 사면체마다의 열유속은
   돌려주지 않으므로, `fields.npz`에 `heat_flux`가 없습니다.
+- **너무 짧은 단계.** 한 단계 동안 열이 요소 하나를 지나지 못하면 온도가 주어진 모든 온도 밖으로 나갑니다. 실행이
+  `W-TRANSIENT-OVERSHOOT`로 경고합니다([2D 문서](thermal_transient2d.md#경계-표본과-초기-일치)).
+- **너무 긴 단계.** 실행이 이웃한 단계에서 시간 오차를 어림해, 온도 폭의 2.5 %를 넘으면 `W-TIME-STEP`으로
+  경고합니다([2D 문서](thermal_transient2d.md#긴-단계의-시간-오차)).
 - **초기 온도는 균일한 값만 받습니다.** 아핀 초기장이나 절점별 초기장은 없습니다.
 - **시간 간격마다 분해가 하나씩입니다.** galerkin은 반올림만 다른 간격을 하나로 세어 서로 다른 시간 간격마다
   분해하고, 한 번에 보관하는 분해 수를 제한합니다. `linspace` 시각은 간격 하나이고, 등비 시각은 구간 수만큼

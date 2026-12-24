@@ -50,6 +50,7 @@ from . import _actuation_vibration as _vibration
 from . import _p2_geometry as _p2
 from . import _surface_waves as _waves
 from ._public import ResultSurface, refuse_text
+from ._rigid_parts import free_motions_2d, separate_parts_2d
 from .core.checks import positive_integer, readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
@@ -74,13 +75,17 @@ SYMMETRY_NOTE = ("stable within the symmetry of the model only: a sliding_bounda
                  "at a lower voltage; the whole structure shows them")
 
 
-#: a motion with an unresolved share from here on, where it is first lost, is one of single elements
+#: a motion with an unresolved share from here on, where it is first lost, is one of single elements if the solid itself ripples
 _SINGLE_ELEMENTS = 0.5
+# A curve that ended before any limit is followed on to this travel when a motion taken for one of single elements has been lost
+_LOOK_ON_TO = 0.9
+_NEAR_THE_MAXIMUM = 0.05            # and nothing is said when it is lost this close to the voltage maximum
 
 
 class UnjudgedMotionWarning(RuntimeWarning):
     """A state is called stable although a motion has lost its stiffness that this mesh resolves too poorly to tell a motion of the solid
-    from an error of the mesh. The limit may be too high, on the unsafe side; refine the mesh, first where cells are long."""
+    from an error of the mesh. The limit may be too high, on the unsafe side; give each overhang at least two
+    cells along it and the air beside it shorter ones, and avoid distorted cells: those can also raise it falsely, and refining alone does not help."""
 
 
 class ActuationConvergenceError(RuntimeError):
@@ -131,8 +136,8 @@ class ElectrostaticActuation2DResult(ResultSurface):
     of the elements at the surface, on both of its sides, and their neighbours. symmetry_note: with a sliding_boundary or a
     side of the solid held in one direction only, that
     "stable" means stable within that symmetry; otherwise None. unjudged_motion_electric_potential (V): the voltage
-    from which a motion has lost its stiffness that is neither resolved nor one of single elements, or None: states above it are
-    called stable and the limit may be too high (UnjudgedMotionWarning)."""
+    from which a motion has lost its stiffness that the mesh resolves too poorly to judge, or None: states above it are
+    called stable and the limit may be too high (UnjudgedMotionWarning); stability_limit_electric_potential is not lowered to it."""
     mesh: Mesh
     edges: np.ndarray
     electric_potential: np.ndarray
@@ -457,6 +462,20 @@ class _Model:
                         raise ValueError("prescribed_displacement leaves a part of the solid free to move rigidly")
                 elif not np.any(np.isin(part, ground)) and not np.any(np.isin(part, surface)):
                     raise ValueError("a part of the gap touches neither electrode")
+        # parts of one component that meet at a node only turn about it: the solid's stiffness is singular at 0 V
+        cells = tri[in_solid]
+        owner = np.full(n, -1)
+        owner[cells] = np.arange(len(cells))[:, None]
+        held = [np.flatnonzero(~free[k*self.n:k*self.n + n] & (owner >= 0)) for k in (0, 1)]
+        nodes = np.concatenate(held)
+        loose, moving = free_motions_2d(self.points[:n], cells, separate_parts_2d(cells, n),
+                                        (self.points[nodes], np.repeat([0, 1], [len(h) for h in held]), owner[nodes]))
+        if loose:
+            count = sum(loose.values())
+            x, y = np.asarray(self.mesh.nodes)[np.unique(cells[moving])].mean(axis=0)
+            raise ValueError(f"prescribed_displacement leaves {count} free motion{'s' if count > 1 else ''} of parts of the solid that "
+                             f"meet the rest only at a point (one about x = {x:.6g} m, y = {y:.6g} m): join such a part to the "
+                             "rest by an edge or hold a tagged edge of it")
 
     def _moving_gap(self, sliding, exterior, surface, field_dofs):
         """Per axis, the gap's dofs that follow the extension: the interior, and along ``sliding`` walls."""
@@ -695,6 +714,11 @@ class _Check(NamedTuple):
         """Just past the first loss over the mesh: whether the lost motion is neither counted nor one of single elements."""
         return self.modes > 0 and not self.lost and self.share < _SINGLE_ELEMENTS
 
+    @property
+    def single_elements(self):
+        """Just past the first loss over the mesh: whether the lost motion looks like one of single elements."""
+        return self.modes > 0 and not self.lost and self.share >= _SINGLE_ELEMENTS
+
 
 # ============================================================================= the curve
 
@@ -757,13 +781,15 @@ def _between(model, state, ds, function, xtol=1e-16):
     return found[root]
 
 
-def _trace(model, *, stop_beta, stop_travel, targets, step):
-    """(states, pull-in index or None, reason, target states)."""
-    z = model.start.copy()
-    K, d = model.tangent(z, 0.0)
-    rate = model.factor(K).solve(-d)*model.beta_scale
-    length = np.sqrt(np.sum(model.metric*rate**2) + 1.0)
-    state = _State(z, 0.0, rate/length, 1.0/length)
+def _trace(model, *, stop_beta, stop_travel, targets, step, start=None):
+    """(states, pull-in index or None, reason, target states), from V = 0 or from the state ``start`` of the curve."""
+    state = start
+    if start is None:
+        z = model.start.copy()
+        K, d = model.tangent(z, 0.0)
+        rate = model.factor(K).solve(-d)*model.beta_scale
+        length = np.sqrt(np.sum(model.metric*rate**2) + 1.0)
+        state = _State(z, 0.0, rate/length, 1.0/length)
     states, pull_in, found = [state], None, []
     waiting = list(targets)
     ds = step
@@ -874,9 +900,23 @@ def _volts(model, beta):
     return float(np.sqrt(max(beta, 0.0)/epsilon_0*model.E)*model.L)
 
 
-def _path(model, states, pull_in, mesh_limit=True):
+def _ripples(model, states, checks, pull_in, step, at):
+    """Whether single elements can have lost their stiffness at the voltage ``at``: the solid itself gives way to a counted motion or to short
+    waves before the voltage has its maximum, or it has that maximum within _NEAR_THE_MAXIMUM of ``at``. A curve that ended earlier is
+    followed on to the travel _LOOK_ON_TO."""
+    if pull_in is None:
+        states, pull_in, _, _ = _trace(model, stop_beta=None, stop_travel=_LOOK_ON_TO, targets=[np.inf], step=step, start=states[-1])
+        checks = [model.check(s.z, s.beta) for s in states]
+    found = _loss(model, states, checks, pull_in, lambda c: c.lost, lambda c: _stiffness(c, checks[0]))
+    if found is None:
+        return False
+    return found[2] is not None or _volts(model, states[pull_in].beta)*(1 - _NEAR_THE_MAXIMUM) <= at
+
+
+def _path(model, states, pull_in, step, mesh_limit=True, up_to=np.inf):
     """The result of a curve: the check of every state, with the state where stability is first lost before pull-in located
-    on the curve and put into it. mesh_limit: also locate the loss over all motions of the mesh."""
+    on the curve and put into it. mesh_limit: also locate the loss over all motions of the mesh. up_to: the highest
+    voltage asked for; whether single elements give way above it is not looked into."""
     checks = [model.check(s.z, s.beta) for s in states]
     on_mesh = unjudged = first = None
     # judged where the motion is first lost: its unresolved share grows with the voltage
@@ -890,6 +930,13 @@ def _path(model, states, pull_in, mesh_limit=True):
     if first is not None and first[2] is not None and first[2].lost and (
             found is None or _volts(model, (found[1] or states[found[0]]).beta) > at*(1 + 1e-4)):
         found = first                       # counted where it is lost, and not at the next state, where its share has grown
+    # single elements give way in solids that ripple; where the solid does not, the motion may be a tilt on a very coarse mesh
+    if first is not None and first[2] is not None and first[2].single_elements and at <= up_to and (
+            found is None or found[2] is None):
+        try:
+            unjudged = None if _ripples(model, states, checks, pull_in, step, at) else at
+        except ActuationConvergenceError:
+            unjudged = at
     if found is None:
         return _result(model, states, None, None, checks, mesh_limit=on_mesh, unjudged=unjudged)
     k, limit, beyond = found
@@ -981,8 +1028,8 @@ def _warn_unjudged(result, stacklevel=3):
     volts = result.unjudged_motion_electric_potential
     if volts is not None:
         warnings.warn(f"from {volts:.6g} V on a motion has lost its stiffness that this mesh resolves too poorly to judge: it may be a tilt of "
-                      "the solid. States above that voltage are called stable and the limit may be too high, on the unsafe side; refine the "
-                      "mesh, first where cells beside the solid are long",
+                      "the solid. States above that voltage are called stable and the limit may be too high, on the unsafe side; give "
+                      "each overhang at least two cells along it, shorten long cells beside the solid, and avoid distorted ones",
                       UnjudgedMotionWarning, stacklevel=stacklevel)
 
 
@@ -997,7 +1044,7 @@ def _judged_states(model, volts, step):
     targets = epsilon_0/model.E*(volts/model.L)**2
     states, pull_in, reason, found = _trace(model, stop_beta=None, stop_travel=None, targets=targets.tolist(),
                                             step=step)
-    path = _path(model, states, pull_in, mesh_limit=False)
+    path = _path(model, states, pull_in, step, mesh_limit=False, up_to=volts[-1])
     limit = path.stability_limit_electric_potential
     checks = [model.check(s.z, s.beta) for s in found]
     # the first requested voltage without a stable state: past the loss of stability, or not reached at all
@@ -1047,7 +1094,7 @@ def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, grou
         stop = epsilon_0/model.E*(_positive(electric_potential, "electric_potential")/model.L)**2
     states, pull_in, reason, _ = _trace(model, stop_beta=stop, stop_travel=float(maximum_travel), targets=[],
                                         step=_step(arc_step))
-    result = _path(model, states, pull_in)
+    result = _path(model, states, pull_in, _step(arc_step))
     _warn_unjudged(result)
     if result.stability_limit_index != result.pull_in_index:
         limit, top = result.stability_limit_electric_potential, result.pull_in_electric_potential

@@ -94,7 +94,7 @@ component is refused by name.
 
 Every used material gives all four constants, or the conductivity and an `orthotropic` record; a missing one is `E-PROPERTY-MISSING`, for
 example "copper gives no thermal expansion coefficient". Library materials (`physmat:...`)
-carry no mechanical constants and are refused by name. The material constants on the physics
+are refused by name: [copy their numbers](../../modeling/materials.md#put-a-library-material-into-a-document). The material constants on the physics
 entry, `prescribed_displacement`, `traction`, `gauge_pressure`, `body_force_density`,
 `gravitational_acceleration`, `force` and `plane` are refused by name: this kind takes no loads
 yet, and the thermal strain is its only source of stress. `outward_heat_flux` is refused with
@@ -448,6 +448,7 @@ and these values:
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, the force the support exerts on the body; the supports add up to `reaction_force` |
 | `reaction_sign` | the sign convention, in words: "reaction_force: force the support exerts on the body, positive along each axis; a prescribed (node, component) that two supports hold is split between them by the consistent boundary traction" |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | the total reaction, applied plus reaction force, and the largest free residual (N) |
+| `rounding` | `checked`, and how far rounding can still have moved the displacement and the strain, relative ([rounding in slender bodies](../galerkin/elasticity3d.md#rounding-in-slender-bodies)); the numbers are null when `checked` is false, and the printed report says so |
 
 `fields.npz` holds:
 

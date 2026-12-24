@@ -47,7 +47,8 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, wall_leaks
+from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, pressure_uncertain, print_run, solve_noting_pressure,
+                     wall_leaks)
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -519,7 +520,8 @@ def split_corner_tetrahedra(mesh, tags):
                    np.concatenate([tets[keep], np.array(added_tets, dtype=int)]),
                    regions=np.concatenate([regions[keep], np.array(added_regions, dtype=regions.dtype)]),
                    region_names=list(mesh.region_names),
-                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()})
+                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()},
+                   interior_faces={k: np.array(v, copy=True) for k, v in mesh.interior_faces.items()})
     return split, int(len(corner))
 
 
@@ -727,7 +729,7 @@ def solve_reported(doc, quadratic, kwargs, tag_of):
     authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
     try:
         with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
-            return solve(doc, quadratic, kwargs)
+            return solve_noting_pressure(doc, path, solve, doc, quadratic, kwargs)
     except NavierStokesConvergenceError as exc:
         history = getattr(exc, "history", ())
         if "iterative linear solve did not converge" in str(exc):
@@ -844,7 +846,7 @@ def _finish(doc, mesh, route, built, t0, verbose):
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
     if verbose:
-        print("\n".join(printed))
+        print_run(doc, printed)
     result.summary()
     return result
 
@@ -982,7 +984,9 @@ class Flow3DRunResult:
                 "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "edges": np.asarray(self.edges, dtype=np.int64),
-                "velocity": self.velocity, "pressure": self.pressure}
+                "velocity": self.velocity, "pressure": self.pressure,
+                **({"pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
+                   if pressure_uncertain(self.doc) else {})}
 
     def field_specs(self) -> dict:
         comps = ["x", "y", "z"]
@@ -994,7 +998,9 @@ class Flow3DRunResult:
                 "edges": {"quantity": None, "location": "edge_connectivity", "shape": [e, 2]},
                 "velocity": {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints", "shape": [n + e, 3],
                              "components": comps},
-                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]}}
+                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]},
+                **({"pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
+                   if pressure_uncertain(self.doc) else {})}
 
     def summary(self) -> dict:
         vo = results_common.value_object
@@ -1024,6 +1030,9 @@ class Flow3DRunResult:
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
                "maximum_pressure": vo(float(self.pressure.max()), "pressure"),
+               **({} if s.pressure_error_estimate is None else {                 # None: an iterative solve has none
+                   "maximum_pressure_error_estimate": vo(float(np.max(np.abs(s.pressure_error_estimate))),
+                                                         "pressure_error_estimate")}),
                "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate")
                                         for b, v in self.volumetric_flow_rate.items()},
                "viscous_dissipation": vo(float(s.viscous_dissipation), "viscous_dissipation")}

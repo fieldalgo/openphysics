@@ -189,6 +189,19 @@ solved by the direct solve: SuperLU with a symmetric ordering and no pivoting
 ([factor ordering](elasticity3d.md#factor-ordering)), which agrees with the earlier `spsolve` to rounding;
 with thermal contact as before. A result does not say which path produced it.
 
+The Newton solves with radiation or natural convection (steady, and transient with radiation) use the same symmetric ordering without
+pivoting since 2026-12-24: on 35,904 nodes one radiating solve went from 49 to 18 s and from 0.72 to 0.52 GB. The
+tangent of a temperature-dependent conductivity is not symmetric; in the steady solve it takes the symmetric ordering with pivots of at least a
+tenth of the largest entry of their column (63 to 32 s, 0.96 to 0.73 GB). The results changed by rounding, by at most
+1.1e-14 of the largest value in five compared cases, with the same Newton iterations. A large conductivity ratio or a very
+thin layer lets them differ by more, as any two pivot orders do there: over 2,805 random problems (ratios 1e-6 to 1e6, layers
+down to 1e-5) half of the temperatures changed by less than 9.0e-14 of their span and 99 % by less than 6.9e-6. In 24 extreme
+problems at the edge of the balance and residual tolerances the refusal changed: 18 refused before are solved, 6 solved
+before are refused. An exactly singular factor, every solve
+with `enclosure_radiation`, whose exchange couples all its faces, and the transient solve with a conductivity model take
+SciPy's default ordering as before: with the symmetric one that transient solve took a fourth correction, at rounding
+level, where at most three are registered.
+
 The iteration, on the free block of the system for the increment from the reference temperature:
 
 0. The iteration is entered only when every diagonal entry of the block is at least 2^-960 (about
@@ -340,6 +353,18 @@ unknowns) the AMG iteration is accepted after 46 iterations and one correction (
 (last correction 2.5e-13, the same error) with the diagonal preconditioner (Linux x86_64, PyAMG 5.4.1,
 2026-12-07). PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux aarch64 or
 Windows ARM64. macOS and Windows were not run.
+
+**For a large model, take `"amg"`.** The diagonal iteration's count grows with the mesh, the AMG one's hardly. A unit cube of
+one material, held on one face and heated throughout, on one thread, one run each (2026-12-23):
+
+| Free unknowns | `"diagonal"`: iterations, whole solve, peak memory | `"amg"` |
+|---|---|---|
+| 67,240 | 769, 2.1 s, 0.2 GiB | 55, 1.9 s, 0.3 GiB |
+| 223,260 | 1,175, 9.5 s, 0.5 GiB | 62, 6.9 s, 0.7 GiB |
+| 1,248,048 | 1,967, 98.9 s, 2.5 GiB | 78, 48.2 s, 3.0 GiB |
+
+Both are accepted by the same rule and their temperatures differ at rounding level. simcase heat documents use the diagonal
+preconditioner and have no key for this choice.
 
 ### Iteration for the ten-node solve
 

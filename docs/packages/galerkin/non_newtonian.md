@@ -88,7 +88,8 @@ and the convection's Newton part, from a Newtonian solve with each law's start v
 residual does not fall by the factor `1 - 1e-4 s` (at most 10 halvings). If Newton stops (30 steps, 5 slow
 steps in a row, or the line search exhausted), the solve continues in stages: the flow behaviour index from 1
 to its value in 8 equal steps, and the Papanastasiou time from `1/gamma_scale` up by factors of 10
-(`gamma_scale` the largest shear rate of the start solution). The tolerance is a normalized residual of
+(`gamma_scale` the largest shear rate of the start solution). A stage ends when
+[the velocity has converged](navier_stokes.md#convergence-of-the-velocity) at a normalized residual of
 `1e-10`: the momentum residual at the free velocity degrees of freedom, the continuity residual and the
 pressure gauge are each divided by their own scale (the sums of absolute terms), and the largest ratio is
 taken. One common scale would mix N/m with m²/s: in a 1 m cavity at `mu_0 = 1e-7` Pa s it stopped one step
@@ -115,6 +116,7 @@ tighter tolerance they agree to rounding.
 | `yielded` | `(T, 36)` bool or `None` | `equivalent_stress > tau_y` where the law has a yield stress, `True` elsewhere; `None` when no law has one |
 | `volumetric_flow_rate_per_depth`, `wall_shear_stress` | dicts | as `StokesResult`; the wall viscosity is taken at the edge midpoint from the owning triangle |
 | `viscous_dissipation_per_depth` | float | W/m, `int mu gamma^2` |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([error of the pressure](stokes.md#error-of-the-pressure)); `None` when `initial_velocity` was already the solution |
 | `newton_residuals`, `iteration_count`, `continuation` | | the residual after every Newton step, their number, the stages solved (`("target",)` without continuation) |
 
 The yielded map depends on the regularization: with Papanastasiou's law the fluid is never rigid, and the map

@@ -51,6 +51,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`, constant in time; it must equal `initial_temperature`. Default `{}` |
 | `physics.<name>.heat_source_density` | W/m³; the keys of [thermal.steady3d](thermal_steady3d.md#keys) |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, such as `["1 s", "3 s"]`, with t_on < t_off. Both ends must be study times. The source is on in the intervals inside the window and off elsewhere. Absent: always on |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-TIME-STEP` and `W-TRANSIENT-OVERSHOOT` warnings of the run, so that `run --strict` passes them |
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}`, W/m², positive into the body, constant |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, constant |
 | `physics.<name>.radiation` | `{boundary name: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε a bare number in [0, 1], T_∞ > 0 K, constant: the faces lose ε σ (T⁴ − T_∞⁴) per area ([radiation](#radiation)) |
@@ -420,6 +421,10 @@ level, not an accuracy guarantee.
   `prescribed_temperature` in a document has the same value.
 - **No heat-flux history.** galerkin's transient 3D solver returns temperatures and nodal heat
   rates, not the flux in each tetrahedron, so `fields.npz` has no `heat_flux`.
+- **Too short a step.** A step too short for heat to cross an element gives temperatures below or above every given one; the
+  run warns `W-TRANSIENT-OVERSHOOT` ([2D page](thermal_transient2d.md#boundary-samples-and-initial-agreement)).
+- **Too long a step.** The run estimates its time error from neighbouring steps and warns `W-TIME-STEP` above 2.5 % of the
+  temperature range ([2D page](thermal_transient2d.md#time-error-of-long-steps)).
 - **Uniform initial temperature only.** There is no affine or nodal initial field.
 - **One factorization per step size.** galerkin factors each distinct step size, counting sizes
   that differ only by rounding as one, and holds a bounded number of factorizations at a time.

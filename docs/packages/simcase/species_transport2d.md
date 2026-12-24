@@ -149,7 +149,8 @@ once.
 `concentration` (species × nodes; in a transient run, times × species × nodes, the first the initial state),
 `reaction_rate_density` (reactions × nodes, mol/(m^3 s), of the last state) and, with an enthalpy,
 `heat_source_density` (W/m^3). The summary gives, per species, the engine's balance (diffusive and advective inflow
-per boundary, production, accumulation and the closure, per metre of depth), the minimum concentration and the count
+per boundary, production, accumulation and the closure, per metre of depth; of a transient run also `first_instant_inflow`, the part of
+`diffusive_inflow` that the prescribed boundaries take up at the first time where the initial concentration differs), the minimum concentration and the count
 of negative nodes, the largest cell Péclet number, and the Newton iterations or the accepted and rejected steps.
 With a `flow` block, `fields.npz` also holds `edges`, the flow's `velocity` at the P2 degrees of freedom (nodes, then
 edge midpoints) and its `pressure` at the nodes, and the summary has a `flow` block with the reports above, so the
@@ -173,7 +174,39 @@ warning at `physics.<name>.species.<species>`, with the lowest value and that sp
 `summary.json`, and `simcase run --strict` then exits 3 (the results are written). Acknowledge it with
 `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}` in the physics block.
 
+**Prescribed concentrations that meet at a corner.** A node of two boundaries with different
+`prescribed_concentration` values takes that of the boundary through which the more fluid enters beside it, whatever
+is written first, so an inlet beside a wall carries the concentration it prescribes
+([the rule](../galerkin/species_transport.md#formulation)). Without inflow there, the boundary written last sets the
+value. The summary has `corner_nodes_taken_from`, `{species: {boundary: {the boundary whose value it holds: nodes}}}`,
+and `prescribed_inflow`, the requested and the actual advective inflow `∫ c max(0, −u·n) ds` (mol/(m s)) of each inlet
+with a prescribed concentration; what leaves through the same boundary is not subtracted.
+
+Keeping the inflow makes the jump at the corner sharper for a document that had the inlet written first: the largest
+concentration beside it rises, for an inlet at 1 mol/m^3, from 1.081 to 1.096
+in the channel above at 0.5 mm, and at a cell Péclet number of 63 (8 elements across, D = 10⁻³ u H) from 1.017 to 1.182
+with `supg` and from 1.019 to 1.457 without. These are the values the
+same document always gave with the walls first, and the excess falls with the mesh: 1.182, 1.165, 1.136 and 1.088 with 8, 16, 32 and 64
+elements across.
+
+**`W-PRESCRIBED-INFLOW`.** Two inlets that meet with different concentrations cannot both be kept. The one with the
+smaller inflow gets this warning when its actual inflow is off by more than 1 % of the largest one prescribed for the
+species. The difference falls in proportion to the element size.
+
+**`W-CONCENTRATION-JUMP`.** Where two boundaries prescribe different concentrations and meet with no gap, an inlet
+beside an absorbing wall among them, the diffusive flux beside the corner is D Δc/(θ r) for an angle θ. The
+`diffusive_inflow` of one grows, and that of the other falls, by (D Δc/θ) ln 2 at every halving of the element
+(2 D Δc/π · ln 2 at a right angle): each is a value of the mesh. Their sum, the advective inflow and the concentrations
+away from the corner are not affected. Use the sum, or leave a gap between the two boundaries.
+
+**`W-CONCENTRATION-OVERSHOOT`.** A species that takes part in no reaction and has no prescribed diffusive flux cannot
+leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
+output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
+The solution is returned as it is. A species that reacts has no such range and is not checked.
+
 ## Validation
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for
 the solver). The tests are `tests/simcase/test_species_transport2d.py`. Measured on 2026-12-22:
@@ -196,6 +229,15 @@ The `flow` block was added by amendment 1 (registered before its first run):
 | Diagnostics | `I-DEFAULT-BOUNDARY` of the flow; a Navier–Stokes iteration that does not converge; an inlet without an inlet value | at `physics.<name>.flow…`; `E-DOMAIN` at `physics.<name>.flow`; `W-INFLOW-NO-INLET` in validate and run | met |
 | Fields | velocity, pressure and edges saved | equal to the flow result | met |
 | Example | The shipped channel | closure ≤ 1e-10 of the largest balance term | 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance |
+
+Prescribed concentrations that meet at a corner (criteria registered before the code, 2026-12-23; tests
+`tests/simcase/test_species_transport2d_corners.py` and `tests/galerkin/test_species_transport_corners.py`):
+
+| Case | Gate | Measured |
+|---|---|---|
+| A 2 mm channel, inlet 1 and walls 0 mol/m^3, the boundaries in three orders: constant velocity and `flow` block at 0.5, 0.25 and 0.125 mm; transient at 0.5 mm | the inlet's advective inflow within 1e-10 of c u H; the same concentrations bit for bit in every order | to rounding; equal: met. Before the change an inlet written first lost 20.8 % (0.5 mm) to 5.2 % (0.125 mm) with the `flow` block |
+| The walls written first, and the shipped examples | concentrations bitwise as before the change; the sum of the diffusive inflows within 1e-12 | equal; 3e-17: met |
+| Two inlets at a corner | the loss within 1e-10 of \|Δc\| u h/2, in either order; a warning above 1 % | met |
 
 ## Limits
 

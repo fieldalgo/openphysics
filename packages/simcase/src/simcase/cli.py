@@ -25,6 +25,10 @@ failed (they are listed), 2 when the spec is refused. Both take ``--strict`` (ex
 
 from __future__ import annotations
 
+if __name__ == "__main__":                                     # python -m simcase.cli: as simcase.__main__, before NumPy
+    from . import limit_blas_threads
+    limit_blas_threads()
+
 import argparse
 import json
 import os
@@ -171,7 +175,8 @@ def _derive(args) -> int:
 
 
 def _material(args) -> int:
-    from .effective_material import HomogenizedMaterialError, homogenized_material, write_with_material
+    from .effective_material import (HomogenizedMaterialError, document_problems, homogenized_material,
+                                     write_with_material)
     given = [args.into is not None, args.name is not None, args.out is not None]
     if any(given) and not all(given):
         print("error: --into, --name and --out go together", file=sys.stderr)
@@ -187,6 +192,8 @@ def _material(args) -> int:
         print(json.dumps(found.material, indent=2, ensure_ascii=False))
     else:
         print(f"wrote {out} with materials.{args.name}: {found.material['source']}")
+        for problem in document_problems(out):               # written all the same: the rest may be edited next
+            print(f"note: {out} does not run as it stands: {problem}", file=sys.stderr)
     return 0
 
 
@@ -252,7 +259,11 @@ def _run(args, doc) -> int:
     late = unacknowledged_warnings(doc.diagnostics if doc.si is not None else (),
                                    getattr(getattr(result, "doc", None), "diagnostics", ()))
     code = _late_exit(late, getattr(args, "strict", False))
-    raised = [d for d in late if (d.code, d.path, str(d.message)) not in checked]
+    told = [d for one in (doc, getattr(result, "doc", None)) for d in getattr(one, "told", ())]      # printed by the run
+    raised = [d for d in late if (d.code, d.path, str(d.message)) not in checked and d not in told]
+    unheard = {d.path: d for one in (doc, getattr(result, "doc", None)) if doc.si is not None and one is not None
+               for d in one.diagnostics if d.code == "I-ACCEPT-UNUSED" and (d.code, d.path, str(d.message)) not in checked}
+    raised += unheard.values()
     if raised and not args.quiet:
         from .diagnostics import render_text
         print("warnings raised by the run:")

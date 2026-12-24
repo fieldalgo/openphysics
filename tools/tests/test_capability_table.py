@@ -115,3 +115,11 @@ def test_a_page_on_another_windows_drive_gets_a_full_path(monkeypatch):
     monkeypatch.setattr(table.os.path, "relpath", relpath)
     target = table.ROOT / "docs" / "capabilities.md"
     assert table.relative(target, table.ROOT) == target.as_posix()
+
+
+def test_a_capability_inside_another_rows_documents():
+    i = _index(lambda r: r.engine == ("porous_acoustics",))
+    assert table.ROWS[i].documents == () and table.ROWS[i].keys_of == ("acoustics.pressure3d", "acoustics.thermoviscous2d")
+    line = next(l for l in table.render("en").splitlines() if "`porous_acoustics`" in l)
+    assert "`acoustics.pressure3d`, `acoustics.thermoviscous2d`" in line and "Python only" not in line
+    assert any("keys_of names thermal.steady4d" in p for p in table.check(_with(i, keys_of=("thermal.steady4d",))))

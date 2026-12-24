@@ -152,5 +152,6 @@ def solve_path(body, mesh, prescribed_displacement, factors, load_cases, body_fo
                    applied_force=body.applied.reshape(body.applied.shape[:-1] + (-1, 3)),
                    reaction_force=reaction.reshape(-1, 3), residual_force=residual.reshape(-1, 3),
                    geometry_nodes=np.array(body.geometry, dtype=float), load_case_names=path.names,
-                   load_factor=recorded_factors(history["load_factor"], path.names))
+                   load_factor=recorded_factors(history["load_factor"], path.names),
+                   stopping_correction_history=tuple(newton.corrections))
     return common, state, means

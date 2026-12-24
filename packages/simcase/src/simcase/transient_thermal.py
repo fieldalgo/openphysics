@@ -22,6 +22,7 @@ from .transient_thermal_contract import (
     PHYSICS, V1_03, V2_03, transient_solver_inputs,
     transient_thermal_summary, validate_transient_rectangle_03,
 )
+from .heat_range import add_range_note, add_time_note
 from .registry import PhysicsKind, register
 
 
@@ -331,7 +332,7 @@ def run_transient_thermal(doc, verbose=True, *, mesh_limits=None):
     from galerkin import rectangle_mesh
     from galerkin.transient_heat import solve_transient_heat
     doc.validate()
-    doc = doc.copy()
+    given, doc = doc, doc.copy()
     doc.validate()
     name, p = doc.sole_physics()
     if p['type'] != PHYSICS:
@@ -349,10 +350,17 @@ def run_transient_thermal(doc, verbose=True, *, mesh_limits=None):
     except (ValueError, RuntimeError) as exc:
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     solve_seconds = time.perf_counter()-started
+    from . import convection_corner
+    convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(inputs), solution.temperature)
     printed = (doc.summary(), f'transient heat: {len(solution.time)} requested times; full histories retained')
     if has_natural_conditions_03(p):
         printed += (f'boundary layout {V2_03[1]}: per-step outward_prescribed_heat_rate_per_depth and '
                     'outward_convective_heat_rate_per_depth; inward_heat_flux and convection are constant',)
+    entry = next(iter(doc.si['physics'].values()))
+    add_range_note((given, doc), entry, solution.time, solution.temperature, mesh.nodes, mesh.triangles,
+                   entry['thermal_conductivity'] / entry['volumetric_heat_capacity'])
+    add_time_note((given, doc), entry, solution.time, solution.temperature, mesh.nodes,
+                  entry['thermal_conductivity'] / entry['volumetric_heat_capacity'], solution.prescribed_node_ids)
     log = tuple(log_lines_03(doc, printed))
     result = TransientThermalRunResult(doc, solution, {'mesh': mesh_seconds, 'solve': solve_seconds}, log)
     result.summary()  # reject malformed/nonfinite results even when no save is requested

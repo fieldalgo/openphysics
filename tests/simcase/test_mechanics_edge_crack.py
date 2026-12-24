@@ -236,3 +236,151 @@ def test_a_document_without_a_crack_has_no_crack_tip_block():
     doc = strip(8, 0.5)
     del doc['physics']['strip']['edge_crack']
     assert 'crack_tip' not in run(Document(doc), verbose=False).summary()
+
+
+# ---------------------------------------------------------------- W-CRACK-GRID: a grid too coarse for K_I
+def grid_warnings(document):
+    result = run(Document(document), verbose=False)
+    return result, [d for d in result.doc.diagnostics if d.code == 'W-CRACK-GRID']
+
+
+def coarse(n=16, a=0.5, plane='strain', nu=NU, **crack):
+    """The strip with one wide annulus, which a grid of 10 cells across still takes."""
+    document = strip(n, 0.5, plane, length=f'{a * B} mm', integration_annulus_radii={
+        'unit': 'mm', 'values': [[0.6 * B * min(a, 1 - a), 0.9 * B * min(a, 1 - a)]]}, **crack)
+    document['physics']['strip']['poisson_ratio'] = nu
+    return document
+
+
+def k_error(result, a):
+    return result.summary()['crack_tip']['opening_stress_intensity_factor']['values'][0] / tada(a * B) - 1
+
+
+@pytest.mark.parametrize('n, a, plane, nu', [
+    (12, 0.5, 'stress', 0.3), (20, 0.75, 'stress', 0.3), (20, 0.25, 'strain', 0.0), (20, 0.5, 'strain', 0.45)])
+def test_a_coarse_grid_is_told_and_the_named_grid_is_enough(n, a, plane, nu):
+    """The error was silent: 8 to 23 % too low. (20, 0.75) has few cells ahead of the tip, not in the crack."""
+    document = coarse(n, a, plane, nu)
+    result, told = grid_warnings(document)
+    error = k_error(result, a)
+    assert error < -0.05 and len(told) == 1 and told[0].path == 'mesh.subdivision_count'
+    said = float(told[0].message.split('is off by about ')[1].split(' %')[0]) / 100
+    assert 0.8 < said / -error < 2.5
+    assert ('too stiff in plane strain' in told[0].message) == (nu == 0.45)
+    named = [int(v) for v in told[0].message.split('About [')[1].split(']')[0].split(',')]
+    if a == 0.75:                                      # its named grid takes 20 s
+        assert named[0] >= 80 and named[1] == 4 * named[0]
+        return
+    document['mesh']['subdivision_count'] = named
+    finer, again = grid_warnings(document)
+    assert abs(k_error(finer, a)) <= 0.05 and not again
+
+
+def test_a_grid_that_is_fine_enough_is_not_doubted():
+    result, told = grid_warnings(strip(64, 0.5))
+    assert not told and abs(k_error(result, 0.5)) < 0.03
+
+
+def test_the_named_grid_may_be_above_the_limit():
+    _result, told = grid_warnings(coarse(16, 0.25, nu=0.499))
+    assert 'the limit is 200,000 triangles' in told[0].message and 'by about half or more' in told[0].message
+
+
+@pytest.mark.parametrize('nu', [0.0, 0.3, 0.49])
+@pytest.mark.parametrize('plane', ['strain', 'stress'])
+def test_the_error_estimate_against_its_definition(nu, plane):
+    """The energy of the smoothed stress error, integrated here with the compliance matrix and another quadrature."""
+    from simcase.mechanics import crack_error_estimate, crack_geometry, cut_edge_crack, build_rectangle
+    document = Document(coarse(10, 0.4 if nu else 0.6, plane, nu))      # 4 cells in the crack, or ahead of it
+    document.validate()
+    crack = crack_geometry(document)
+    mesh, tip = cut_edge_crack(build_rectangle(document), crack)
+    rng = np.random.default_rng(3)
+    stress = rng.normal(size=(mesh.num_triangles, 3)) * 1e6
+    ratio, modulus = (nu / (1 - nu), 1 / (1 - nu ** 2)) if plane == 'strain' else (nu, 1.0)
+    compliance = np.array([[1, -ratio, 0], [-ratio, 1, 0], [0, 0, 2 * (1 + ratio)]]) / modulus
+    points = np.array([[4, 1, 1], [1, 4, 1], [1, 1, 4]]) / 6                       # the interior rule of degree 2
+    area = lambda t: abs(np.linalg.det(np.column_stack([mesh.nodes[t], np.ones(3)]))) / 2
+    shared = [[] for _ in mesh.nodes]
+    for t, tri in enumerate(mesh.triangles):
+        for k in tri:
+            shared[k].append(t)
+    nodal = np.array([np.average(stress[ts], axis=0, weights=[area(mesh.triangles[t]) for t in ts]) for ts in shared])
+    error = whole = 0.0
+    for t, tri in enumerate(mesh.triangles):
+        if np.linalg.norm(mesh.nodes[tri].mean(axis=0) - mesh.nodes[tip]) < 0.4 * B / 1000:
+            off = points @ nodal[tri] - stress[t]
+            error += area(tri) * np.einsum('pi,ij,pj->', off, compliance, off) / 3
+            whole += area(tri) * stress[t] @ compliance @ stress[t]
+    locking = 1.3 * (1 / math.sqrt(1 - 2 * nu) - 1) / 4 if plane == 'strain' else 0.0
+    assert crack_error_estimate(mesh, stress, crack, tip, poisson_ratio=nu, plane=plane) == pytest.approx(
+        error / whole * (1 + locking), rel=1e-12)
+
+
+def test_loads_that_close_the_crack_are_told_and_can_be_accepted():
+    """K_I < 0 came without a word: the faces pass through each other."""
+    document = strip(32, 0.5)
+    told = lambda d: [x for x in run(Document(d), verbose=False).doc.diagnostics if x.code == 'W-CRACK-FACES-OVERLAP']
+    assert not told(document)
+    document['physics']['strip']['traction'] = {'top': ['0 MPa', '-1 MPa']}
+    found, = told(document)
+    assert found.path == 'physics.strip.edge_crack' and 'the crack faces overlap' in found.message and found.acknowledged is None
+    document['physics']['strip']['accept'] = {'W-CRACK-FACES-OVERLAP': 'the sign of the load is studied'}
+    assert told(document)[0].acknowledged == 'the sign of the load is studied'
+
+
+def test_a_small_negative_k_beside_shear_is_not_an_overlap():
+    from simcase.mechanics import crack_geometry, warn_crack_closed
+    document = Document(strip(32, 0.5))
+    document.validate()
+    block = lambda k1, k2: {f'{m}_stress_intensity_factor': {'values': v} for m, v in (('opening', k1), ('sliding', k2))}
+    count = lambda: sum(d.code == 'W-CRACK-FACES-OVERLAP' for d in document.diagnostics)
+    still, crack = np.zeros((33 * 129 + 16, 2)), crack_geometry(document)
+    warn_crack_closed(document, block([1.0, -0.0099], [1.0, 1.0]), still, crack)
+    assert count() == 0
+    warn_crack_closed(document, block([1.0, -0.0102], [1.0, 1.0]), still, crack)
+    assert count() == 1
+
+
+def overlapping_at_the_mouth(side, bend='0.29 MPa'):
+    """100 mm wide, a 40 mm crack, sheared at the end and bent by a traction along the far side; drawn for each side."""
+    document = strip(20, 0.5, 'stress', length='40 mm')
+    entry = document['physics']['strip']
+    box, cells, mouth = {'xmax': B, 'ymax': 2 * B}, [20, 40], [0.0 if side == 'left' else B, B]
+    held, end, far, shear, along = 'bottom', 'top', {'left': 'right', 'right': 'left'}.get(side), ['0.07 MPa', '0 MPa'], ['0 MPa', bend]
+    if side == 'right':
+        shear = ['-0.07 MPa', '0 MPa']
+    if side in ('bottom', 'top'):                      # the same body with x and y exchanged
+        box, cells, mouth = {'xmax': 2 * B, 'ymax': B}, [40, 20], [B, 0.0 if side == 'bottom' else B]
+        held, end, far, along = 'left', 'right', 'top' if side == 'bottom' else 'bottom', [bend, '0 MPa']
+        shear = ['0 MPa', '0.07 MPa' if side == 'bottom' else '-0.07 MPa']
+    document['geometry']['domain'].update(box)
+    document['mesh'].update(subdivision_count=cells, cell_diagonals='alternating')
+    entry['prescribed_displacement'] = {held: {'x': '0 mm', 'y': '0 mm'}}
+    entry['traction'] = {end: shear, far: along}
+    entry['edge_crack'].update(side=side, mouth_position=[f'{v} mm' for v in mouth])
+    entry['edge_crack']['integration_annulus_radii']['values'] = [[12.0, 30.0]]
+    return document
+
+
+@pytest.mark.parametrize('side', ['left', 'right', 'bottom', 'top'])
+def test_faces_that_overlap_only_near_the_mouth_are_told(side):
+    """Open at the tip, so K_I does not show it (silent until 2026-12-24)."""
+    result = run(Document(overlapping_at_the_mouth(side)), verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code == 'W-CRACK-FACES-OVERLAP']
+    assert result.summary()['crack_tip']['opening_stress_intensity_factor']['values'][0] > 0
+    assert len(found) == 1 and 'overlap by up to' in found[0].message and ', 0 m from the mouth' in found[0].message
+    opened = run(Document(overlapping_at_the_mouth(side, '0.1 MPa')), verbose=False)
+    assert not [d for d in opened.doc.diagnostics if d.code == 'W-CRACK-FACES-OVERLAP']
+
+
+@pytest.mark.parametrize('least, told', [(-0.019, False), (-0.021, True)])
+def test_the_overlap_behind_the_tip_is_told_from_two_percent_on(least, told):
+    from simcase.mechanics import crack_geometry, crack_line_nodes, warn_crack_closed
+    document = Document(strip(32, 0.5))
+    document.validate()
+    crack = crack_geometry(document)
+    moved = np.zeros((33 * 129 + 16, 2))
+    moved[crack_line_nodes(crack)[:2]] = [[0.8, 0.6], [0.0, least]]        # the faces are 1 apart at the mouth
+    warn_crack_closed(document, {f'{m}_stress_intensity_factor': {'values': [1.0]} for m in ('opening', 'sliding')}, moved, crack)
+    assert any(d.code == 'W-CRACK-FACES-OVERLAP' for d in document.diagnostics) == told

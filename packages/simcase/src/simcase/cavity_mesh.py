@@ -112,6 +112,10 @@ def validate(doc) -> None:
     if "subdivision_count" in mesh_keys:
         _refuse("mesh.subdivision_count: a cavity meshed by mesh.element_size takes no subdivision_count; give one "
                 "of the two", "mesh.subdivision_count")
+    for key in ("minimum_angle", "grading"):
+        if key in mesh_keys:
+            _refuse(f"mesh.{key}: a cavity meshed by mesh.element_size does not take {key}; use "
+                    "mesh.controls to refine the mesh somewhere", f"mesh.{key}", "E-KEY-UNKNOWN")
     comp = doc.component
     where = f"geometry.components.{comp.name}"
     if builders.has_curved(comp):
@@ -261,7 +265,7 @@ def solver_call(doc, mesh, built):
 def run(doc, verbose=True):
     import galerkin
     from . import results_common, thermal3d as t3
-    from .cavity import CavityRunResult
+    from .cavity import CavityRunResult, warn_wavelength
     from .geometry_document import GeometryError
     doc.validate()
     start = time.perf_counter()
@@ -279,6 +283,7 @@ def run(doc, verbose=True):
                             code="E-CONTRACT") from exc
     timings = {"mesh_and_solve": time.perf_counter() - start}
     walls = _walls(doc, solve_mesh, kwargs, magnetic_tags)
+    warn_wavelength(doc, cavity, float(doc.si["mesh"]["element_size"]))
     result = CavityRunResult(doc, cavity, timings, [], np.asarray(solve_mesh.nodes, dtype=float),
                              mesh_route={"route": route, "tags": sorted(solve_mesh.tagged_faces), "walls": walls,
                                          "free_edges": free})

@@ -58,6 +58,19 @@ adjacent sides meet. galerkin itself refuses two conductors that share a node. T
 simcase reads and writes them. Only corners follow this rule: two names that share mesh edges, such as a
 side and a selection on it, are refused unless they give the same potential.
 
+Where the two names are at **one potential**, the charge of the shared node is divided between them in proportion to the
+length of their edges there, times 2πr on an axisymmetric component. If three or more names meet at a node and one of them
+has another potential, the node is not divided: it counts for the name written first. It counted whole for the name written first until 2026-12-23: two equal electrodes side by
+side read 8.85 and 6.38 pC/m with 0.25 mm elements, and read 7.61 and 7.61 pC/m now. The sum has not changed.
+
+**`W-POTENTIAL-JUMP`.** Where two names at different potentials share a node, the order hardly matters but the
+charge has no limit: beside the corner D is ε V/(θ r) for an angle θ, so each name's charge grows by
+(ε V/θ) ln 2 per metre at every halving of the element (2 ε V/π · ln 2 at a right angle). The charge, the stored
+energy and the largest |E| are then values of the mesh, and the result carries this warning at the name written later.
+Leave a gap between the two electrodes, or use the charge of an electrode away from the corner. Equal potentials and
+electrodes with a gap give no warning; nor does a common point on the symmetry axis, where the charge is finite.
+The largest |E| still grows as 1/h at such a point on the axis, so read it away from there.
+
 ## Not taken in documents
 
 galerkin's solve takes more than a document gives; these keys are refused by name (`E-CONTRACT`):

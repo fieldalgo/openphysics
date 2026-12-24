@@ -15,6 +15,12 @@ Arrhenius rates), the boundary maps ``prescribed_concentration``, ``inward_speci
 ``stabilization`` and, in a transient study, ``initial_concentration``, ``time_stepping``, ``relative_tolerance``
 and ``concentration_tolerance``. A boundary that no map names has zero diffusive flux (``I-DEFAULT-BOUNDARY``).
 
+A node that two names of ``prescribed_concentration`` hold with different values takes that of the name through which
+the more fluid enters beside the node, whatever their order, so an inlet beside a wall carries the concentration it
+prescribes; without inflow there it takes the value of the name written last. The summary counts those nodes
+(``corner_nodes_taken_from``) and gives the requested and the actual advective inflow (``prescribed_inflow``); a
+difference above ``flow2d.FLOW_RATE_LIMIT`` adds ``W-PRESCRIBED-INFLOW``.
+
 Instead of ``advection_velocity`` the entry may hold a ``flow`` block (amendment 1), read as ``thermal.conjugate2d``
 reads its own: ``model`` (``flow.navier_stokes2d`` or ``flow.stokes2d``), ``prescribed_velocity``, ``traction`` and
 ``body_force_density`` with ``flow2d``'s meanings. The flow is solved once, steady, before the species (one way: the
@@ -34,6 +40,7 @@ the CLI). See docs/packages/simcase/species_transport2d.md.
 
 from __future__ import annotations
 
+import functools
 import math
 import time
 import warnings
@@ -58,6 +65,9 @@ FLOW_MODELS = ("flow.navier_stokes2d", "flow.stokes2d")
 FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
 FLOW_MATERIAL_KEYS = {"flow.navier_stokes2d": ("dynamic_viscosity", "mass_density"),
                       "flow.stokes2d": ("dynamic_viscosity",)}
+#: how far outside the range it cannot leave a solved concentration may lie, relative to that range's width, before
+#: ``W-CONCENTRATION-OVERSHOOT``
+OVERSHOOT_LIMIT = 0.05
 #: (total order, place) -> the registry quantity a rate constant of that order is read as
 RATE_QUANTITIES = {(0, "volume"): "zeroth_order_rate_constant", (1, "volume"): "first_order_rate_constant",
                    (2, "volume"): "second_order_rate_constant", (3, "volume"): "third_order_rate_constant",
@@ -702,7 +712,7 @@ def flow_arguments(doc, mesh, region_materials):
 
 def solve_flow(doc, region_mesh, region_materials):
     """The ``FlowSolve`` of a validated document with a ``flow`` block; its refusals are at ``physics.<name>.flow``
-    and the flow's own Python warnings pass through unchanged."""
+    a pressure that rounding leaves uncertain is a diagnostic there, and the flow's other Python warnings pass through."""
     from . import flow2d
     from galerkin.navier_stokes import NavierStokesConvergenceError
     _name, p, path = common.entry(doc)
@@ -729,10 +739,10 @@ def solve_flow(doc, region_mesh, region_materials):
     try:
         if model == "flow.navier_stokes2d":
             from galerkin.navier_stokes import solve_navier_stokes
-            solved = solve_navier_stokes(mesh, **kwargs)
+            solved = flow2d.solve_noting_pressure(doc, fpath, functools.partial(solve_navier_stokes, mesh, **kwargs))
         else:
             from galerkin.stokes import solve_stokes
-            solved = solve_stokes(mesh, **kwargs)
+            solved = flow2d.solve_noting_pressure(doc, fpath, functools.partial(solve_stokes, mesh, **kwargs))
     except NavierStokesConvergenceError as exc:
         flow2d.convergence_refusal(exc, fpath)
     except ValueError as exc:
@@ -791,6 +801,9 @@ def run(doc, verbose=True):
     if flow is not None:
         timings["flow"] = flow.seconds
     result = SpeciesRunResult(doc, mesh, region_materials, kwargs, solved, timings, [], flow)
+    result.flag_prescribed_inflow()
+    result.flag_overshoot()
+    _flag_concentration_jump(doc, mesh)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -820,6 +833,17 @@ def _entering_text(caught):
 def _species_engine():
     from galerkin import species_transport as st
     return st
+
+
+def _flag_concentration_jump(doc, mesh):
+    """``W-CONCENTRATION-JUMP`` where two names of ``prescribed_concentration`` meet at different concentrations."""
+    _name, p, path = common.entry(doc)
+    given = {}
+    for tag, per in (p.get("prescribed_concentration") or {}).items():
+        nodes = np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int)).tolist()
+        for nm, value in per.items():
+            given.setdefault(nm, {})[tag] = (f"{path}.prescribed_concentration.{tag}", nodes, float(value))
+    common.warn_concentration_jump(doc, given, "the diffusive inflows of the two in the balance")
 
 
 def _warned_tags(message):
@@ -870,6 +894,64 @@ class SpeciesRunResult:
     def concentration(self) -> dict:
         """``{species: (N,)}`` mol/m^3 at the nodes (the last state of a transient run)."""
         return {nm: np.asarray(v) for nm, v in self.final.concentration.items()}
+
+    def flag_prescribed_inflow(self):
+        """``W-PRESCRIBED-INFLOW`` at a name whose advective inflow of a species is off that of its prescribed
+        concentration by more than ``flow2d.FLOW_RATE_LIMIT`` of the largest one prescribed for the species. The
+        velocity and the concentrations of a document are constant, so it is the same at every time."""
+        from .flow2d import FLOW_RATE_LIMIT
+        path = common.entry(self.doc)[2]
+        for nm, inlets in self.final.prescribed_inflow.items():
+            largest = max(abs(v["requested"]) for v in inlets.values())
+            for tag, v in inlets.items():
+                off = v["actual"] - v["requested"]
+                if largest > 0 and abs(off) > FLOW_RATE_LIMIT * largest:
+                    others = ", ".join(repr(t) for t in self.final.shared_nodes.get(nm, {}).get(tag, {}))
+                    _note(self.doc, "W-PRESCRIBED-INFLOW", f"{path}.prescribed_concentration.{tag}.{nm}",
+                          f"the velocity carries {v['actual']:.6g} mol/(m s) of {nm} in through {tag!r}, not the "
+                          f"{v['requested']:.6g} mol/(m s) of its prescribed concentration: the difference is "
+                          f"{100 * abs(off) / largest:.3g} % of the largest inflow prescribed for {nm}. The corner node "
+                          f"it shares with {others} holds the concentration given there, and one node cannot hold two "
+                          "values; the difference falls with the element size, so use a smaller element_size, or give "
+                          "both inlets one concentration at the corner")
+
+    def concentration_range(self, nm):
+        """``(least, greatest)`` of the concentrations given for species ``nm`` (prescribed, bulk and initial), which
+        its exact solution cannot leave; None where it can, because a reaction takes part or a diffusive flux is
+        prescribed, or where nothing is given."""
+        kw = self.solver_arguments
+        reactions = [*kw["reactions"], *(rx for rxs in (kw["surface_reactions"] or {}).values() for rx in rxs)]
+        if any(rx.stoichiometry.get(nm) for rx in reactions) \
+                or any(per.get(nm) for per in (kw["inward_species_flux"] or {}).values()):
+            return None
+        given = [per[nm] for per in (kw["prescribed_concentration"] or {}).values() if nm in per]
+        given += [per[nm].bulk_concentration for per in (kw["mass_transfer"] or {}).values() if nm in per]
+        if self.transient:
+            given.append(kw["initial_concentration"][nm])
+        return (min(given), max(given)) if given else None
+
+    def flag_overshoot(self):
+        """``W-CONCENTRATION-OVERSHOOT`` at a species whose solved concentration lies outside ``concentration_range`` by
+        more than ``OVERSHOOT_LIMIT`` of its width (of the largest value, where all are equal), at the worst time."""
+        path = common.entry(self.doc)[2]
+        states = self.solved.states if self.transient else (self.solved,)
+        for nm in self.species:
+            bounds = self.concentration_range(nm)
+            if bounds is None:
+                continue
+            low, high = bounds
+            scale = high - low or abs(high)
+            worst, value, k = max((off, float(c), k) for k, s in enumerate(states)
+                                  for v in (np.asarray(s.concentration[nm]),)
+                                  for off, c in ((v.max() - high, v.max()), (low - v.min(), v.min())))
+            if worst > OVERSHOOT_LIMIT * scale:
+                when = f" at {float(self.solved.time[k]):.6g} s" if self.transient else ""
+                _note(self.doc, "W-CONCENTRATION-OVERSHOOT", f"{path}.species.{nm}",
+                      f"the solved concentration of {nm} reaches {value:.6g} mol/m^3{when}, {worst:.3g} mol/m^3 outside "
+                      f"the {low:.6g} to {high:.6g} mol/m^3 of its prescribed, bulk and initial values, which it cannot leave without a "
+                      "reaction: the mesh is too coarse where the concentration changes fast, as beside a corner of an "
+                      "inlet and a wall. Use a smaller element_size there"
+                      + ("" if self.solver_arguments["stabilization"] == "supg" else ', and stabilization "supg"'))
 
     def result_lines(self) -> list:
         f = self.final
@@ -991,6 +1073,10 @@ class SpeciesRunResult:
                "minimum_concentration": {nm: vo(float(v), "concentration") for nm, v in f.minimum_concentration.items()},
                "negative_node_count": {nm: int(v) for nm, v in f.negative_node_count.items()},
                "maximum_cell_peclet_number": float(f.maximum_cell_peclet_number),
+               "corner_nodes_taken_from": {nm: {t: dict(of) for t, of in tags.items()}
+                                           for nm, tags in f.shared_nodes.items()},
+               "prescribed_inflow": {nm: {t: {k: vo(float(x), "species_rate_per_depth") for k, x in v.items()}
+                                          for t, v in inlets.items()} for nm, inlets in f.prescribed_inflow.items()},
                "balance_basis": ("per metre of depth, SI: mol/s (steady)" if not self.transient else
                                  "per metre of depth, SI: mol over the run (transient)"),
                "balance": {k: table(v) for k, v in self.solved.balance.items()},

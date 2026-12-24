@@ -19,6 +19,7 @@ from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
 from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
+from ._rigid_parts import rank_by_parts
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
@@ -38,8 +39,30 @@ from ._tetra_materials import region_property
 
 
 CORRECTION_LIMIT = 1e-10
+# Rounding of a static solve. The assembled stiffness holds each entry to a few ulps of the largest forces of rigid
+# motion, which in a slender body are (length / thickness)**2 or more times those of its bending: its solution can be
+# wrong while its residual is small. The residual of the element stresses, from displacements relative to each
+# element's first node, does not have that rounding. One solve with it measures the error twice: the correction
+# relative to the largest displacement, and its strain relative to the largest strain of similar elements (the same
+# region, connected body and size within a factor of two), since the motion of a large body hides the error of a small
+# part on it.
+# Above ROUNDING_KEPT (displacement, strain) the correction is applied and repeated until both are ROUNDING_SETTLED or
+# they stop shrinking; a solve whose last correction is above ROUNDING_REFUSED is refused.
+ROUNDING_KEPT = np.array([1e-8, 1e-6])
+ROUNDING_SETTLED = np.array([1e-12, 1e-9])
+ROUNDING_REFUSED = np.array([1e-4, 1e-2])
+ROUNDING_STEPS = 30
+ROUNDING_PATIENCE = 3
+# What is left after the last correction is its size times r + r^2 + ... = r / (1 - r) when each correction is r times
+# the one before: more than the correction itself above r = 0.5. Larger ratios than this are taken as this.
+ROUNDING_RATE = 0.99
+# Strains below this many ulps of displacement per element size are noise around zero, not a part's own strain.
+ROUNDING_STRAIN_FLOOR = 1e3 * np.finfo(float).eps
+# Elements whose strains are compared at once.
+ROUNDING_BLOCK = 65_536
 REACH_LIMIT = 3.5
-_PART_RANK_TOLERANCE = 1e-9
+#: rigid parts of a body whose free motions are found from one dense matrix (``free_part_motions``)
+DENSE_PARTS = 300
 # One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
 _KEY_LIMIT = 2 ** 63
 
@@ -285,6 +308,51 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
     rest only along a line or at a point, and has no supports of its own that hold it, does not. Each part
     turns about its own centre, coordinates over the component's largest extent; the rank tolerance is
     1e-9, as for the supports check of simcase's mechanics.thermoelastic3d."""
+    for component, count, blocks, *_where in _part_equations(mesh, fixed, merged, labels, body_of):
+        rank = rank_by_parts(blocks, count, 6)
+        if rank < 6 * count:
+            free = 6 * count - rank
+            raise ValueError(f"component {component} has unconstrained rigid-body modes: {free} free "
+                             f"motion{'' if free == 1 else 's'} of parts that meet the rest only along a line "
+                             "or at a point")
+
+
+def free_part_motions(mesh, fixed):
+    """(3 N, F) orthonormal displacements without strain energy that the supports leave to parts of the mesh that meet
+    the rest only along a line or at a point; F = 0 when every part is held. Every separate part has its supports."""
+    parts, part_of = _rigid_parts(mesh)
+    components, labels = solid_components(mesh)
+    motions = [np.zeros((3 * mesh.num_nodes, 0))]
+    if parts == components:
+        return motions[0]
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    for _component, count, blocks, first_part, centres, scale in _part_equations(mesh, fixed, None, labels, part_of):
+        free = 6 * count - rank_by_parts(blocks, count, 6)
+        if not free:
+            continue
+        if count > DENSE_PARTS:
+            raise ValueError(f"{free} free motions of parts that meet the rest only along a line or at a point, in a body of "
+                             f"{count} such parts; more than {DENSE_PARTS} are not followed: support them")
+        dense = np.zeros((sum(len(rows) for _members, rows in blocks), 6 * count))
+        at = 0
+        for members, rows in blocks:
+            for k, part in enumerate(members):
+                dense[at:at + len(rows), 6 * part:6 * part + 6] = rows[:, 6 * k:6 * k + 6]
+            at += len(rows)
+        null = np.linalg.svd(np.vstack((dense, np.zeros((max(0, 6 * count - len(dense)), 6 * count)))))[2][6 * count - free:].T
+        members = np.array(list(first_part))
+        owner = np.array([first_part[int(n)][0] for n in members])
+        turned = np.zeros((3 * mesh.num_nodes, free))
+        for axis in range(3):
+            modes = _modes((nodes[members] - centres[owner]) / scale, np.full(len(members), axis))
+            turned[3 * members + axis] = np.einsum("nk,nkf->nf", modes, null.reshape(count, 6, free)[owner])
+        motions.append(np.linalg.qr(turned)[0])
+    return np.hstack(motions)
+
+
+def _part_equations(mesh, fixed, merged, labels, body_of):
+    """For each component of several rigid parts, the equations of ``check_parts_held``: (component, parts, blocks for
+    ``rank_by_parts``, {tied node: (part, node)}, centres of the parts, length unit)."""
     tets = np.asarray(mesh.tets)
     identity = np.arange(mesh.num_nodes) if merged is None else np.asarray(merged)
     component_of = labels[tets[:, 0]]
@@ -308,18 +376,16 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
         centres /= np.bincount(triples[:, 1], minlength=count)[:, None]
         blocks = []
         mine = labels[held_nodes] == component
+        # a prescribed component holds every part at its node; one part per node suffices with the ties
+        first_part = {}
+        for node_id, part_id, node in triples.tolist():
+            first_part.setdefault(node_id, (part_id, node))
         if np.any(mine):
-            # a prescribed component holds every part at its node; one part per node suffices with the ties
-            first_part = {}
-            for node_id, part_id, node in triples:
-                first_part.setdefault(int(node_id), (int(part_id), int(node)))
             where = np.array([first_part[int(identity[n])] for n in held_nodes[mine]])
             for part_id in np.unique(where[:, 0]):
                 chosen = where[:, 0] == part_id
                 rows = _modes((nodes[held_nodes[mine][chosen]] - centres[part_id]) / scale, held_axes[mine][chosen])
-                block = np.zeros((min(len(rows), 6), 6 * count))
-                block[:, 6 * part_id:6 * part_id + 6] = np.linalg.qr(rows, mode="r")[:6]
-                blocks.append(block)
+                blocks.append(((int(part_id),), np.linalg.qr(rows, mode="r")[:6]))
         pairs = np.unique(triples[:, :2], axis=0)
         ident, first, size = np.unique(pairs[:, 0], return_index=True, return_counts=True)
         representative = np.empty(int(identity.max()) + 1, dtype=int)
@@ -329,17 +395,9 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
             p0 = pairs[start, 1]
             base = _modes(np.repeat(((point - centres[p0]) / scale)[None], 3, axis=0), np.arange(3))
             for q in pairs[start + 1:start + k, 1]:
-                row = np.zeros((3, 6 * count))
-                row[:, 6 * p0:6 * p0 + 6] = base
-                row[:, 6 * q:6 * q + 6] -= _modes(np.repeat(((point - centres[q]) / scale)[None], 3, axis=0),
-                                                   np.arange(3))
-                blocks.append(row)
-        rank = np.linalg.matrix_rank(np.vstack(blocks), tol=_PART_RANK_TOLERANCE) if blocks else 0
-        if rank < 6 * count:
-            free = 6 * count - rank
-            raise ValueError(f"component {component} has unconstrained rigid-body modes: {free} free "
-                             f"motion{'' if free == 1 else 's'} of parts that meet the rest only along a line "
-                             "or at a point")
+                there = _modes(np.repeat(((point - centres[q]) / scale)[None], 3, axis=0), np.arange(3))
+                blocks.append(((int(p0), int(q)), np.hstack((base, -there))))
+        yield component, count, blocks, first_part, centres, scale
 
 
 def check_constraints(mesh, fixed, bonds):
@@ -387,6 +445,36 @@ def _reference_translations(mesh, fixed, bonds, springs):
             known = np.isin(labels, label)
             translation[known, axis] = offsets[labels[known]]
     return translation, bodies
+
+
+def refuse_free_parts(mesh, fixed):
+    """Refuse supports that leave a separate part of the mesh, or a part that meets the rest only along a line
+    or at a point, a rigid motion: the stiffness at the start of a solve is then singular, and the factorization
+    does not always say so. ``fixed``: the held components, 3 node + axis."""
+    try:
+        check_constraints(mesh, fixed, None)
+    except ValueError as exc:
+        if solid_components(mesh)[0] == 1:
+            raise ValueError(f"{exc}: prescribed_displacement does not hold the body against its six rigid "
+                             "motions") from None
+        raise ValueError(f"{exc}: prescribed_displacement does not hold this separate part of the mesh; support "
+                         "every separate part against its six rigid motions") from None
+    parts, part_of = _rigid_parts(mesh)
+    if parts == 1:
+        return
+    components, labels = solid_components(mesh)
+    if parts != components:
+        try:
+            check_parts_held(mesh, fixed, None, labels, part_of)
+        except ValueError as exc:
+            raise ValueError(f"{exc}; join them to the rest by a face, or support each of them") from None
+
+
+def held_dofs(mesh, prescribed):
+    """``constrained_dofs`` of a solve that starts from the undeformed stiffness, with ``refuse_free_parts``."""
+    fixed = constrained_dofs(mesh, prescribed, allow_rigid_modes=True)
+    refuse_free_parts(mesh, fixed)
+    return fixed
 
 
 def supported_dofs(mesh, prescribed, *, allow_rigid_modes=False):
@@ -634,6 +722,93 @@ def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacemen
         refuse_text(name, value)
 
 
+def refine(step, sizes, apply, correction):
+    """Apply ``step`` and further corrections until they are settled or stop shrinking; the sizes of what is left.
+
+    apply(step) changes the solution; correction() returns the next (step, sizes) of the changed solution. The
+    largest component need not shrink at every step of a converging refinement: it has stopped only when
+    ``ROUNDING_PATIENCE`` steps in a row bring no new smallest correction. What is left is the size of the last
+    correction, or the sum of those that would follow at the ratio of the last two where that is more."""
+    smallest, waited, before, applied = np.max(sizes / ROUNDING_REFUSED), 0, None, None
+    for count in range(1, ROUNDING_STEPS + 1):
+        apply(step)
+        before, applied = applied, step
+        if np.all(sizes <= (ROUNDING_KEPT if count == 1 else ROUNDING_SETTLED)) or count == ROUNDING_STEPS:
+            break
+        step, following = correction()
+        size = np.max(following / ROUNDING_REFUSED)
+        waited = 0 if size < smallest else waited + 1
+        smallest = min(size, smallest)
+        if waited == ROUNDING_PATIENCE or not np.isfinite(size):
+            break
+        sizes = following
+    return sizes * _following(before, applied)
+
+
+def _following(before, applied):
+    """The corrections still to come over the last one, ``applied``, at its signed ratio to the one ``before``; at
+    least 1, which corrections of alternating sign do not reach."""
+    largest = 0.0 if before is None else np.max(np.abs(before), initial=0.0)
+    if not largest > 0.0:
+        return 1.0
+    before = before / largest
+    ratio = min(before @ (applied / largest) / (before @ before), ROUNDING_RATE)
+    return max(1.0, ratio / (1 - ratio))
+
+
+def accepted_rounding(sizes):
+    """``sizes`` of the last correction as a tuple; ``ValueError`` above ``ROUNDING_REFUSED``."""
+    if not np.all(sizes <= ROUNDING_REFUSED):
+        raise ValueError("elasticity: rounding leaves the displacement unresolved: the correction left is "
+                         f"{sizes[0]:.1e} of the largest displacement (limit {ROUNDING_REFUSED[0]:g}) and "
+                         f"{sizes[1]:.1e} of the largest strain among similar elements (limit {ROUNDING_REFUSED[1]:g}). "
+                         "The body is too slender or its stiffness contrast too large for double precision; use a "
+                         "frame, plate or shell model of the slender part, or shorten its unsupported length")
+    return tuple(float(v) for v in sizes)
+
+
+def similar_elements(volumes, regions, bodies):
+    """``(group of each element, number of groups, element size)``: one group per region, connected body (``bodies``:
+    the number of each element's) and octave of size."""
+    length = np.cbrt(volumes)
+    octave = np.floor(np.log2(length)).astype(np.int64)
+    octave -= octave.min()
+    regions = np.zeros(len(length), dtype=np.int64) if regions is None else np.asarray(regions)
+    kind = regions * (int(np.max(bodies)) + 1) + bodies
+    _, group = np.unique(kind * (int(octave.max()) + 1) + octave, return_inverse=True)
+    return group, int(group.max()) + 1, length
+
+
+def correction_sizes(change, displacement, scale, corners, similar, gradient, free_strain=None):
+    """``[displacement, strain]`` size of the nodal correction ``change`` (N, 3): its largest component relative to
+    ``scale``, and, over the groups of ``similar_elements``, the largest of its strain relative to theirs.
+
+    corners: the vertices of each element; gradient(part, values): displacement gradients (..., 3, 3) of the elements
+    ``part`` from their vertex values, one or several points an element. free_strain: the thermal strain by element
+    (T, ...), which sets a strain and, over an element, a displacement where the supports leave no other: a heated
+    block held all round has stress and no displacement."""
+    group, count, length = similar
+    size = np.max(np.abs(change), initial=0.0)
+    largest = np.zeros((3, count))                              # strain of the correction, of the solution, its floor
+    if free_strain is not None:
+        free = np.abs(free_strain).reshape(len(length), -1).max(axis=1)
+        scale = max(scale, np.max(free * length))
+        np.maximum.at(largest[1], group, free)
+    for start in range(0, len(corners), ROUNDING_BLOCK):
+        part = slice(start, start + ROUNDING_BLOCK)
+        for row, field in enumerate((change, displacement)):
+            values = field[corners[part]]
+            slope = gradient(part, values - values[:, :1])
+            strain = np.abs(slope + slope.swapaxes(-1, -2)).reshape(len(values), -1).max(axis=1) / 2
+            np.maximum.at(largest[row], group[part], strain)
+        np.maximum.at(largest[2], group[part], np.max(np.abs(values), axis=(1, 2)) / length[part])
+    reference = np.maximum(largest[1], ROUNDING_STRAIN_FLOOR * largest[2])
+    strained = largest[0] > 0.0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.array([np.divide(size, scale) if size else 0.0,
+                         np.max(largest[0][strained] / reference[strained], initial=0.0)])
+
+
 class ElasticEquilibrium:
     """One elastic operator, factored on the supported independent displacements."""
 
@@ -774,6 +949,27 @@ class ElasticEquilibrium:
             self.factor = (None if not self.free.size else factor_operator(operator) if self.spring is None
                            else factor_operator(operator, spd=False))
 
+    _similar = None
+
+    def _correction_sizes(self, step, independent, displacement, free_strain):
+        """``correction_sizes`` of a step of the free unknowns. Displacements are measured from the reference
+        translation where there is one, but not below its rounding."""
+        linear = getattr(self.mesh, "linear_mesh", self.mesh)
+        if self._similar is None:
+            # the straight elements with the same vertices: strains are compared, not integrated
+            self._straight = (self.gradients, self.volumes) if linear is self.mesh else element_geometry(linear)
+            volumes = self._straight[1]
+            self._similar = similar_elements(volumes, linear.regions, solid_components(linear)[1][linear.tets[:, 0]])
+        scale = np.max(np.abs(independent), initial=0.0)
+        if self.translation is not None:
+            scale = max(scale, 1e-12 * np.max(np.abs(self.translation), initial=0.0))
+        change = np.zeros(len(self.prescribed))
+        change[self.free] = step
+        gradients = self._straight[0]
+        return correction_sizes(change[self.dofs].reshape(-1, 3), displacement, scale, linear.tets, self._similar,
+                                lambda part, values: np.einsum("tai,taj->tij", values[:, 1:], gradients[part, 1:]),
+                                free_strain)
+
     def _body_maximum(self, grouped):
         """Free-equation infinity norm on each solid connected by perfect ties."""
         values = np.zeros(self.num_bodies)
@@ -809,6 +1005,7 @@ class ElasticEquilibrium:
                                     swelling=swelling)
         out["_solver_path"] = self.solver_path()
         out["_refinement"] = self.refinement
+        out["_rounding"] = self.rounding
         return out
 
     def solver_path(self):
@@ -855,35 +1052,58 @@ class ElasticEquilibrium:
             if spring is not None:
                 scaled_jump[spring.unknown] += solution[self.free.size:]
         spring_force = None
-        if self.bond_sides is None and not self.refine_unbonded:
-            displacement = independent[self.dofs].reshape(-1, 3)
-            strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain,
-                                           self.tensor)
-            residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
-        else:
+
+        def evaluate():
+            nonlocal displacement, strain, stress, residual, element_force, spring_force, face_loads
             displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)
+            if not checked and thermal_strain is not None:
+                # against the load as it was assembled: a correction must not hide that the two differ
+                residual = self._bonded_fields(independent, None)[3] + self.applied - rhs
             if spring is not None:
                 spring_force, face_loads = spring.forces(scaled_jump)
-            if self.factor is not None:
-                # A small interface resultant can be sensitive to cancellation
-                # in the assembled stiffness and thermal load. Refine once
-                # against the physical element stresses, reusing the same LU.
-                effective = residual if spring is None else residual - spring_force
-                imbalance = np.bincount(self.dofs, weights=effective.ravel(), minlength=independent.size)[self.free]
-                if spring is not None:
-                    imbalance = np.r_[imbalance, spring.compatibility_error(displacement, scaled_jump)]
-                # On ten-node tetrahedra an imbalance no larger than what the load's own iteration may leave is not
-                # solved: it would cost as much as the load. One check fewer: an error of the load's solve that moves a
-                # loosely held body almost as a whole leaves so little force that it can stay unseen (to 3e-8 of the largest).
-                self.refinement = ("skipped" if self.refine_unbonded and isinstance(self.factor, _spd_solve.RepeatedSolve)
-                                   and self.factor.negligible(imbalance, free_load) else "solved")
-                if self.refinement == "solved":
-                    correction = self.factor.solve(imbalance)
-                    independent[self.free] -= correction[:self.free.size]
-                    if spring is not None:
-                        scaled_jump[spring.unknown] -= correction[self.free.size:]
-                        spring_force, face_loads = spring.forces(scaled_jump)
-                    displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)
+
+        def correction():
+            effective = residual if spring is None else residual - spring_force
+            imbalance = np.bincount(self.dofs, weights=effective.ravel(), minlength=independent.size)[self.free]
+            if spring is not None:
+                imbalance = np.r_[imbalance, spring.compatibility_error(displacement, scaled_jump)]
+            # On ten-node tetrahedra an imbalance no larger than what the load's own iteration may leave is not
+            # solved: it would cost as much as the load. One check fewer: an error of the load's solve that moves a
+            # loosely held body almost as a whole leaves so little force that it can stay unseen (to 3e-8 of the largest).
+            if (self.refinement is None and self.refine_unbonded and isinstance(self.factor, _spd_solve.RepeatedSolve)
+                    and self.factor.negligible(imbalance, free_load)):
+                self.refinement = "skipped"
+                return None, None
+            step = self.factor.solve(imbalance)
+            return step, self._correction_sizes(step[:self.free.size], independent, displacement, thermal_strain)
+
+        def apply(step):
+            independent[self.free] -= step[:self.free.size]
+            if spring is not None:
+                scaled_jump[spring.unknown] -= step[self.free.size:]
+            evaluate()
+
+        displacement = strain = stress = residual = element_force = face_loads = None
+        checked = self.bond_sides is not None or self.refine_unbonded
+        evaluate()
+        sizes = np.zeros(2) if self.factor is None else None    # nothing solved: nothing rounded by a solve
+        if checked and self.factor is not None:
+            # A small interface resultant can be sensitive to cancellation in the assembled stiffness and thermal
+            # load: one correction against the physical element stresses is always applied, reusing the same LU.
+            step, sizes = correction()
+            if step is not None:
+                self.refinement = "solved"
+                sizes = refine(step, sizes, apply, correction)
+        elif not checked:
+            refined = False
+            if self.factor is not None and not isinstance(self.factor, _spd_solve.RepeatedSolve):
+                step, sizes = correction()
+                refined = not np.all(sizes <= ROUNDING_KEPT)
+                if refined:
+                    sizes = refine(step, sizes, apply, correction)
+            if not refined:
+                residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
+        self.rounding = None if sizes is None else accepted_rounding(sizes)
         # Summing virtual work on equal displacements gives the external support
         # reaction. The remaining force on each original trace node is the net
         # force exerted on it by its neighbors, also at a multi-body junction.

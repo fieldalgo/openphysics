@@ -134,7 +134,7 @@ def _elastic_problem_3d(mesh, youngs_modulus, poisson_ratio, prescribed_displace
     ratio = _fraction(minimum_stiffness_ratio, "minimum_stiffness_ratio", low=0.0, high=1.0, low_open=True,
                       high_open=True)
     gradients, volumes = _elasticity3d.element_geometry(mesh)
-    fixed = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+    fixed = _elasticity3d.held_dofs(mesh, prescribed_displacement)
     if any(value != 0 for value in fixed.values()):
         raise ValueError("minimum compliance takes zero prescribed displacements (supports), not imposed motion")
     load = _elasticity3d.applied_load(mesh, volumes, body_force_density, _traction(traction)).ravel()

@@ -43,7 +43,7 @@
 
 | `physics.<name>`의 키 | 뜻 |
 |---|---|
-| `frequency` | 필수. 주파수 하나 또는 1–100개의 태그 배열. 모두 0 Hz보다 크고 한 번씩만 |
+| `frequency` | 필수. 주파수 하나 또는 1–100개의 태그 배열. 모두 0 Hz보다 크고 한 번씩만. 또는 [1/3 옥타브 대역](acoustic_bands.md) |
 | `ambient_temperature` | 필수 |
 | `prescribed_acoustic_pressure` | `{경계: 압력}` |
 | `outward_normal_velocity` | `{경계: v_n}`, 양수는 기체에서 나가는 방향. 기체 쪽으로 움직이는 벽은 음수. 곧은 경계만. 한 이름의 평행한 면들은 각자의 법선을 따라 움직임 |
@@ -52,6 +52,10 @@
 | `adiabatic_walls` | 열유속이 없는 점착 벽 |
 | `wall_model` | `"resolved"`(기본) 또는 `"boundary_layer"`, 아래 참조 |
 | `transmission` | `{"from": 구동 경계, "to": 임피던스 경계}` |
+| `porous_regions`, `absorption` | 영역에 넣는 폼이나 섬유 재료(`boundary_layer`에서만)와 경계의 흡음 계수: [다공성 흡음재](acoustics_porous_regions.md) |
+| `perforated_plates` | 두 영역 사이에 놓는, 둥근 구멍이 뚫린 판(`boundary_layer`에서만): [타공판](acoustics_perforated_plates.md) |
+| `acoustic_screens` | 두 영역 사이에 놓는 천, 철망, 필름(`boundary_layer`에서만): [얇은 스크린](acoustic_screens.md) |
+| `frame_mounting`, `bonded_sheets` | 골격이 움직이는 흡음재의 벽과 거기 접착된 필름: [움직이는 골격](acoustics_porous_regions.md#움직이는-골격) |
 
 - 그 밖의 바깥 경계는 모두 주변 온도의 강체 점착 벽입니다(`I-DEFAULT-BOUNDARY`).
 - 기체의 재료는 `mass_density`, `speed_of_sound`, `dynamic_viscosity`, `thermal_conductivity`, `specific_heat_capacity`를 줍니다.

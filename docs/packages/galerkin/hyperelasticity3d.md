@@ -63,6 +63,13 @@ stiffness is symmetric.
 - **Supports.** `prescribed_displacement={(node, component): m}` at load factor 1; each
   disconnected part must have its six rigid modes held (the check of the linear solver).
 
+The code evaluates these laws from `H = F - I`, with `F - F^-T = H + H^T F^-T` and `ln J = log1p(J - 1)`. The
+formulas above subtract numbers of order one, so at strains near 1e-9 they keep half of the digits: the own weight of a
+1 m steel cantilever used to be refused as not converging. Against 50-digit arithmetic, for `|H|` from 1e-14 to 1, stress
+and energy are now within 1e-14 and the tangent within 2e-14 of their largest entry. Loads from the own weight of
+steel down to 1e-12 of it, and end displacements down to 1e-15 m on a 1 m bar, converge and agree with
+`solve_elasticity_3d` within 1e-9 or ten times the largest `|H|`, in metres and in millimetres.
+
 ## Mooney–Rivlin and Ogden models
 
 ```python
@@ -160,7 +167,9 @@ tangent and SciPy's sparse LU. An iterate is converged when the norm of the free
 - at most `relative_tolerance` (default `1e-10`) times the larger of the norms of the internal
   force and the applied force, or
 - at most 16 eps times the larger of that scale and the step's first residual, or
-- at least 1e-9 below the step's first residual and no longer halving (a rounding plateau).
+- at least 1e-9 below the step's first residual and no longer halving (a rounding plateau), or
+- stalled at the rounding of the displacements, with a small Newton correction left
+  ([the rule](plasticity3d.md#residuals-that-stall-at-rounding)).
 
 Each update tries the fractions 1, 1/2, ..., 1/256 and takes the first with `J > 0` at every
 integration point and a free-residual norm reduced by at least 1e-4 times the fraction. A step
@@ -212,6 +221,9 @@ to 2.73, all with full steps). The registered cut at 1e-12 sits at the floor: th
 and two P2 pairs that end at 1.0e-12 to 1.5e-12 give 1.00 to 1.40 and fail it. The criterion is kept as
 registered; a post hoc test checks the pairs that end above 1e-10.
 
+Measured again after the laws were written with `F - I` (post hoc), the verdict of H4c does not change: the last residuals are
+1.8e-13 to 1.0e-12 for P1 and 1.2e-12 to 4.8e-12 for P2, and the smallest ratios 1.14 and 1.42.
+
 H7 (reported, no criterion) is the locking table under Limits.
 
 H5 independence: the scikit-fem script imports no openphysics package and has its own forms,
@@ -255,6 +267,9 @@ S8 hash comparison, a measurement outside the test suite).
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md).
 - **Volumetric locking.** Linear tetrahedra become too stiff as the Poisson ratio approaches
   0.5, and in bending on coarse meshes (the H5 cantilever: P1 tip 0.208 m, P2 0.369 m). Prefer
   ten-node tetrahedra; a mixed u–p formulation for nearly incompressible rubber is not provided.
@@ -274,4 +289,9 @@ S8 hash comparison, a measurement outside the test suite).
 - One sparse LU factorization (SuperLU) per Newton update, on a 4-core Linux machine: H2's
   P1 n = 16 (14,739 unknowns) takes 13 s for four load steps, P1 n = 32 (107,811) 26 min and
   P2 n = 16 (107,811) 52 min; the H7 P2 20×4×4 cantilever (9,963) about 1 min for five steps.
-  Large meshes are slow; there is no iterative solver.
+  Large meshes are slow; there is no iterative solver. Those times are from before 2026-12-24. Since then the tangents
+  of all but small and slender meshes are factored with diagonal pivots in a nested-dissection order made once from the
+  node positions: one load step of a block with 11,000 nodes went from 33 to 12 s and from 0.95 to 0.78 GB. A factor
+  that fails its pivot test or a check solve is made again as before. Results change by rounding (at most 8e-13 of the
+  largest value in the compared cases, with the same load steps and Newton iterations); below about 80 cells in the
+  section of the mesh they keep their bits.

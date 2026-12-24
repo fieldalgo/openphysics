@@ -36,6 +36,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
+from . import shared_nodes
 from ._shared_boundaries import edge_keys, refuse_contradictions
 from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
@@ -457,7 +458,7 @@ def _finish(doc, prep, verbose):
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
     try:
-        flow = solve_flow(prep.flow_model, prep.fluid_mesh, prep.flow_kwargs)
+        flow = flow2d.solve_noting_pressure(doc, path, solve_flow, prep.flow_model, prep.fluid_mesh, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
         flow2d.convergence_refusal(exc, path)
     except ValueError as exc:
@@ -577,6 +578,7 @@ class ConjugateRunResult:
 
     physics_type = TYPE
     flow_rate_unit = "m^2/s"
+    flow_in_3d = False
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -654,14 +656,13 @@ class ConjugateRunResult:
                 total += float(h * np.linalg.norm(nodes[b] - nodes[a]) * (_EDGE_WEIGHTS @ (ambient - shape @ T[dofs])))
             out[tag] = total
         reaction = np.asarray(self.heat.reaction_heat_rate_per_depth, dtype=float)
-        claimed = set()
-        for tag in hk["prescribed_temperature"]:            # a shared dof counts to the name written first
-            dofs = set()
-            for a, b, _k in tag_edge_rows(self.mesh, tag, exterior).tolist():
-                dofs.update([a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else []))
-            dofs -= claimed
-            claimed |= dofs
-            out[tag] = float(reaction[sorted(dofs)].sum()) if dofs else 0.0
+        rows, sizes = {}, {}
+        for tag in hk["prescribed_temperature"]:
+            rows[tag] = np.array([[a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else [])
+                                  for a, b, _k in tag_edge_rows(self.mesh, tag, exterior).tolist()], dtype=int)
+            sizes[tag] = shared_nodes.measures(nodes, rows[tag][:, :2])
+            out[tag] = float(reaction[np.unique(rows[tag])].sum())
+        out.update(shared_nodes.divided(rows, sizes, reaction))         # a dof of two names is divided between them
         return out
 
     def energy_balance(self, flows=None) -> dict:
@@ -699,8 +700,17 @@ class ConjugateRunResult:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
 
+    def flag_convection_corner(self):
+        """``W-CONVECTION-CORNER`` of the heat solve."""
+        from . import convection_corner
+        T = np.asarray(self.heat.temperature, dtype=float)
+        midpoint = (convection_corner.midpoints(self.heat.edges, len(self.mesh.nodes), T)
+                    if self.heat.element_order == 2 else None)
+        convection_corner.flag(self.doc, self.mesh, self.prepared.heat_kwargs, T, midpoint=midpoint)
+
     def add_warnings(self):
         from physmat.units import Diagnostic
+        self.flag_convection_corner()
         name, p, path = common.entry(self.doc)
         h = self.heat
         pe = np.asarray(h.peclet_number)
@@ -727,7 +737,7 @@ class ConjugateRunResult:
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare "
                                     "the temperatures"))
-        notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit, self.flow_in_3d)
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
         for tag, v in self.backflow(flows).items():

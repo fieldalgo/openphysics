@@ -214,6 +214,15 @@ def test_aitken_reaches_the_same_state(coupled):
     assert np.max(np.abs(a - b)) <= 1e-6 * np.max(np.abs(a))
 
 
+def test_the_coupling_says_once_that_the_pressure_is_uncertain(monkeypatch, recwarn):
+    """Every iteration solves the flow; only the last one's pressure is the answer's."""
+    from galerkin import _pressure_error
+    monkeypatch.setattr(_pressure_error, "LEVEL", 1e-16)
+    result = _solve()
+    assert len(result.coupling_history) > 1
+    assert len([w for w in recwarn if "pressure is uncertain" in str(w.message)]) == 1
+
+
 def test_an_unconverged_coupling_raises_with_its_history():
     with pytest.raises(FsiConvergenceError) as err:
         _solve(iteration_limit=1)

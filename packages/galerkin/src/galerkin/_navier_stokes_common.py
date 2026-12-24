@@ -16,6 +16,8 @@ from .core.materials import region_property
 
 
 class NavierStokes(_stokes.Stokes):
+    solver = "Navier–Stokes"
+
     def __init__(self, mesh, density, viscosity, prescribed, traction, force, axisymmetric=False):
         super().__init__(mesh, viscosity, prescribed, traction, force, axisymmetric)
         rho = region_property(mesh, density, "mass_density")
@@ -84,4 +86,6 @@ class NavierStokes(_stokes.Stokes):
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
+        self.defect, self.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
+        self.terms = scales[0], scales[1]
         return _flow_residual.normalized(parts, scales)

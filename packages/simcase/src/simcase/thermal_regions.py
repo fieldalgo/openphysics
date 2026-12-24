@@ -398,11 +398,12 @@ def region_materials_table_03(doc, h, required, label, properties='thermal prope
              for i, r in enumerate(h.regions()) if r['material'] is not None]
     for where, mname in used:
         if mname.startswith('physmat:'):
-            from .materials import library_property_note
+            from .materials import _same_material, library_property_note
             for key in required:
                 if key not in (materials.get(mname) or {}):
+                    other = "".join(f'write "physmat:{n}", or ' for n in _same_material(mname[len("physmat:"):], (key,))[:1])
                     _refuse(f'{where}: {library_property_note(mname[len("physmat:"):], key)}; {label} needs one '
-                            f'constant {key}: describe the material as a local record in materials with your '
+                            f'constant {key}: {other}describe the material as a local record in materials with your '
                             'value', where if where.startswith('geometry') else 'materials', 'E-PROPERTY-MISSING')
             continue
         if mname not in materials:
@@ -530,8 +531,8 @@ def _sizes_a_mesh(rc, chosen):
 
 def mesh_controls_03(doc, h):
     """Each ``mesh.controls`` entry selects something the component has (an empty selection is refused
-    unless it is a named selection marked ``optional``); an element_size goes on a region (the reader has
-    checked the entries' own values)."""
+    unless it is a named selection marked ``optional``); an element_size goes on a region that is meshed, or on a
+    void beside one, whose edge it acts on (the reader has checked the entries' own values)."""
     from .geometry_document import GeometryError, written
     for i, entry in enumerate((doc.si.get('mesh') or {}).get('controls') or []):
         where = f'mesh.controls[{i}]'
@@ -1205,8 +1206,13 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
             raise refusal from exc
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     t_solve = time.perf_counter()-t0
+    from . import convection_corner
+    convection_corner.flag(doc, mesh, arguments, solution.temperature, axisymmetric)
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('thermal calculation inputs changed during the solve')
+    from . import conductivity_resolution, source_resolution
+    source_resolution.flag(doc, mesh, arguments, solution.temperature)
+    conductivity_resolution.flag(doc, mesh, arguments, solution.temperature, region_materials)
     fixed = np.array(list(kwargs['dirichlet']), dtype=int)
     G = views.heat_field(solution, 'outward_prescribed_heat_rate_per_depth')
     C = views.heat_field(solution, 'outward_convective_heat_rate_per_depth')

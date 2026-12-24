@@ -1093,10 +1093,50 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # state): 243, 151 and 34 until then.
     # W-RICHARDS-RUNOFF-NOT-JUDGED of flow.richards2d (an atmospheric name that ran off without the resolution check):
     # 248 and 154 until then.
-    assert len(codes) == 249
+    # W-POROUS-RANGE, W-POROUS-MESH and W-ABSORPTION-PLANE-WAVE of porous absorbers in acoustic documents: 164 and 78
+    # W-PERFORATED-PLATE-RANGE and W-PERFORATED-PLATE-LEVEL of perforated plates in acoustic documents: 132 and 56 until then.
+    # W-POROUS-FRAME of the same documents: 131 and 56 until then.
+    # W-PERFORATED-PLATE-RIM of perforated plates in 3D acoustic documents: 135 and 59 until then.
+    # W-BAND-RESOLUTION of one-third octave bands in acoustic documents: 194 and 107 until then.
+    # W-TRANSIENT-OVERSHOOT of the transient heat documents (a temperature outside the range conduction allows): 240 and 149 until then.
+    # W-SOURCE-RESOLUTION of the steady heat documents (a heated layer about one element thick): 241 and 150 until then.
+    # W-CONDUCTIVITY-RESOLUTION of the steady heat documents (a temperature table steeper than the elements): 242 and 151 until then.
+    # W-TIME-STEP of the transient heat documents (steps too long for the history): 243 and 152 until then.
+    # W-CONVECTION-CORNER of the heat kinds (elements too long for the convection beside a fixed temperature): 244 and 153 until then.
+    # W-FRAME-SUBDIVISION of the frame documents (too few parts for the modes asked for): 187 and 100 until then.
+    # W-FRAME-SUBDIVISION and W-FRAME-LARGE-DISPLACEMENT of the frame documents (too few parts for the modes asked
+    # for; a linear answer the deformed frame changes): 187 and 100 until then.
+    # W-FRAME-SUBDIVISION, W-FRAME-LARGE-DISPLACEMENT and W-NODE-ON-MEMBER of the frame documents (too few parts for
+    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 187 and
+    # 100 until then.
+    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 189 and
+    # 101 until then.
+    # W-FRAME-SUBDIVISION and W-NODE-ON-MEMBER of the frame documents (too few parts for the modes asked for; a node on
+    # a member it does not join): 210 and 121 until then.
+    # a member it does not join): 237 and 147 until then.
+    # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 240 and 149 until then.
+    # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
+    # W-MOVING-AXIAL-FIELD of em.moving_conductor3d (a loss of the mesh in the field along the axis): 240 and 149 until then.
+    # W-PORT-NEAR of em.driven3d (higher modes reach a port): 241 and 150 until then.
+    # W-CRACK-GRID of the edge crack of mechanics.elasticity2d (a grid too coarse for its K_I): 240 and 149 until then.
+    # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
+    # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
+    # until then.
+    # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
+    # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
+    # W-PRESCRIBED-INFLOW of species.transport2d (an inlet that meets another one's concentration at a corner): 120 and
+    # 49 until then.
+    # W-POTENTIAL-JUMP of the electrostatic and electrochemistry kinds (two potentials that meet without a gap): 121 and
+    # 50 until then.
+    # W-CONCENTRATION-OVERSHOOT of species.transport2d (a species without reactions outside the values given for it): 122
+    # and 51 until then.
+    # W-CONCENTRATION-JUMP of species.transport2d and electrochemistry.tertiary2d (two concentrations that meet without
+    # a gap): 123 and 52 until then.
+    # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 154 and 77 until then.
+    assert len(codes) == 278
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 155
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 183
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1502,6 +1542,23 @@ THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_pe
                              "acoustic_volume_velocity": "m^3/s", "acoustic_volume_velocity_per_depth": "m^2/s",
                              "pressure_transfer_ratio": "1", "power_transmission_coefficient": "1",
                              "transmission_loss": "dB"}
+# The registry addition of galerkin.porous_acoustics: the parameters of a porous absorber and the power lost in it.
+POROUS_MENUS = {"airflow_resistivity": ("Pa s/m^2", "kPa s/m^2"), "tortuosity": BARE,
+                "viscous_characteristic_length": ("um", "mm", "m"), "thermal_characteristic_length": ("um", "mm", "m"),
+                "static_thermal_permeability": ("m^2",), "frame_mass_density": ("kg/m^3", "g/cm^3")}
+POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth": "W/m",
+                      "sound_absorption_coefficient": "1"}
+# The registry addition of the moving frame of galerkin.porous_acoustics.
+MOVING_FRAME_MENUS = {"frame_youngs_modulus": ("Pa", "kPa", "MPa"), "surface_mass_density": ("kg/m^2", "g/m^2")}
+# The registry addition of one-third octave bands in simcase's acoustic documents.
+ACOUSTIC_BAND_MENUS = {"frequencies_per_band": BARE}
+MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
+# The registry addition of galerkin.perforated_plates and interior impedances.
+PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
+                    "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE, "hole_spacing": ("um", "mm", "m")}
+PLATE_HOLE_OUTPUT_ONLY = {"interior_impedance_dissipation": "W", "interior_impedance_dissipation_per_depth": "W/m",
+                          "interior_transfer_impedance": "Pa s/m", "hole_particle_velocity": "m/s",
+                          "hole_particle_velocity_limit": "m/s"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -1857,7 +1914,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rpm", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"volumetric_flow_rate_per_depth": "m^2/s",
-                      "wall_shear_stress": "Pa", "moment_per_depth": "N"}
+                      "wall_shear_stress": "Pa", "moment_per_depth": "N", "pressure_error_estimate": "Pa"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.acoustics3d: the complex acoustic pressure (input with the role prescribed,
@@ -1953,7 +2010,7 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
 
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
-                   "radiated_power": "W"}
+                   "radiated_power": "W", "higher_mode_error": "1", "higher_mode_attenuation_constant": "1/m"}
 
 
 # The registry addition of galerkin.non_newtonian: the viscosity-law parameters, the shear rate and the output
@@ -2053,41 +2110,17 @@ def test_r11_every_menu_equals_the_design_table():
               FRACTURE_ANGLE_MENUS,
               THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
-              THIN_FILM_OUTPUT_ONLY,
-              THIN_FILM_DOCUMENT_MENUS,
-              THERMOVISCOUS_MENUS,
-              THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS,
-              FSI_DOCUMENT_OUTPUT_ONLY,
-              RICHARDS_MENUS,
-              RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY,
-              COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
-              COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-              MOVING_CONDUCTOR3D_MENUS,
-              MOVING_CONDUCTOR3D_OUTPUT_ONLY,
-              MHD_DUCT_MENUS,
-              MHD_DUCT_OUTPUT_ONLY,
-              DUCT_HEAT_MENUS,
-              DUCT_HEAT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS,
-              MHD_FLOW_OUTPUT_ONLY,
-              FLOW3D_LINEAR_OUTPUT_ONLY,
-              STATE_SPACE_MENUS,
-              FRAME_LARGE_DISPLACEMENT_MENUS,
-              EXPLICIT_PAIR_CONTACT_MENUS,
-              EXPLICIT_BULK_VISCOSITY_MENUS,
-              EXPLICIT_ENERGY_CHECK_MENUS,
-              EHL_MENUS,
-              EHL_OUTPUT_ONLY,
-              EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
-              ORTHOTROPIC_DOCUMENT_MENUS,
-              ACTUATION_MENUS,
-              ROTATING_MODES_MENUS,
-              ROTATING_MODES_OUTPUT_ONLY,
-              LOW_MACH_MENUS,
-              SMALL_SIGNAL_MENUS,
-              SMALL_SIGNAL_OUTPUT_ONLY)
+              THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
+              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+              MOVING_CONDUCTOR3D_MENUS, MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
+              DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
+              FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
+              EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
+              EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
+              ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
+              SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
+              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2125,28 +2158,15 @@ def test_r11_every_menu_equals_the_design_table():
                        **LAMINATE_FAILURE_MENUS,
                        **CRACK_BAND_MENUS,
                        **FRACTURE_ANGLE_MENUS,
-                       **THIN_FILM_MENUS,
-                       **THIN_FILM_DOCUMENT_MENUS,
-                       **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS,
-                       **RICHARDS_MENUS,
-                       **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS,
-                       **COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
-                       **MOVING_CONDUCTOR3D_MENUS,
-                       **MHD_DUCT_MENUS,
-                       **MHD_FLOW_MENUS,
-                       **DUCT_HEAT_MENUS,
-                       **STATE_SPACE_MENUS,
-                       **FRAME_LARGE_DISPLACEMENT_MENUS,
-                       **EXPLICIT_PAIR_CONTACT_MENUS,
-                       **EXPLICIT_BULK_VISCOSITY_MENUS,
-                       **EXPLICIT_ENERGY_CHECK_MENUS,
-                       **EHL_MENUS,
-                       **ORTHOTROPIC_DOCUMENT_MENUS,
-                       **ROTATING_MODES_MENUS,
-                       **LOW_MACH_MENUS,
-                       **SMALL_SIGNAL_MENUS}.items():
+                       **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
+                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
+                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS,
+                       **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
+                       **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
+                       **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
+                       **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
+                       **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
+                       **ACOUSTIC_BAND_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2158,7 +2178,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY,
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY, **POROUS_OUTPUT_ONLY, **PLATE_HOLE_OUTPUT_ONLY, **MOVING_FRAME_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
@@ -2603,7 +2623,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's piezoelectric.harmonic3d documents add admittance (a complex result): 468 and 618 until then.
     assert (units.quantity("admittance").unit, units.quantity("admittance").complex) == ("S", True)
     # galerkin.piezoelectric3d's harmonic loss adds mechanical_loss_factor (material, api): 469 and 619 until then.
-    assert units.quantity("mechanical_loss_factor").places == ("material", "api")
+    # The summary of an acoustic run with a porous frame that moves repeats the frame's factor (result).
+    assert units.quantity("mechanical_loss_factor").places == ("material", "api", "result")
     # simcase's em.magnetostatics3d B-H tables add the document place of magnetic_field (the H column).
     assert units.quantity("magnetic_field").places == ("document", "api", "result")
     # galerkin.topology_optimization3d adds the outputs compliance and compliance_sensitivity: 470 and 620 until then.
@@ -3043,7 +3064,44 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
     # height loses the role water_level_: 855 and 1133 until then.
     assert "water_level_height" not in names
-    assert len(units._ENTRIES) == 855 and len(names) == 1132
+    # galerkin.porous_acoustics adds six material parameters and two results, simcase its
+    # documents' sound_absorption_coefficient (a result) and the material and result places of porosity: 772 and 1027 until then.
+    for name in POROUS_MENUS:                            # a result place too: a 3D summary echoes the materials
+        assert units.quantity(name).places == ("material", "api", "result"), name
+    assert units.quantity("porosity").places == ("material", "document", "api", "result")
+    for name in POROUS_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    # galerkin.perforated_plates adds six parameters and interior impedances three results: 731 and 926 until then.
+    # simcase's perforated_plates adds the spacing of the holes and two velocities, and takes the plate's own
+    # parameters in documents, whose summary echoes them: 740 and 935 until then.
+    for name in PLATE_HOLE_MENUS:
+        assert units.quantity(name).places == {"perforation_constant": ("api",), "hole_spacing": ("document", "result")}.get(
+            name, ("document", "api", "result")), name
+    for name in (*PLATE_HOLE_OUTPUT_ONLY, *MOVING_FRAME_OUTPUT_ONLY):
+        assert units.quantity(name).places == ("result",), name
+    # the moving frame of a porous absorber adds two results and the mass per area of a sheet: 743 and 938 until then.
+    assert units.quantity("surface_mass_density").places == ("document", "api", "result")
+    # the moving frame of a porous absorber adds three results, the mass per area of a sheet and its own Young's modulus: 743 and 938 until then.
+    assert units.quantity("frame_youngs_modulus").places == ("material", "api", "result")
+    # one-third octave bands add the number of frequencies in each: 824 and 1080 until then.
+    assert (units.quantity("frequencies_per_band").kind, units.quantity("frequencies_per_band").places) == ("count", ("document", "result"))
+    # higher_mode_error and higher_mode_attenuation_constant of galerkin's ports: 845 and 1110 until then.
+    # galerkin's transient electroquasistatics takes the initial value of electric_potential and of
+    # free_charge_density: 845 and 1110 until then.
+    for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
+        assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
+    # simcase's electroquasistatics documents save admittance_per_depth (small-signal analysis has it too), the loss of each region, the free charge of each
+    # interface (its positive and negative parts too) and the smallest and largest potential of each region: 845 and 1112
+    # until then.
+    for name, unit in {"region_joule_power": "W", "region_joule_power_per_depth": "W/m", "interface_free_charge": "C",
+                       "interface_free_charge_per_depth": "C/m", "interface_positive_free_charge": "C",
+                       "interface_negative_free_charge_per_depth": "C/m"}.items():
+        assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
+    assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
+    assert units.quantity("admittance_per_depth").complex
+    # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 764 and 1023 until then.
+    assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 885 and len(names) == 1175
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3071,7 +3129,8 @@ def test_p3_l2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("design_velocity").rank == ("vector",) and units.quantity("thickness").rank == ("scalar",)
     assert units.quantity("displacement_gradient").rank == ("tensor",)
     # not added in L2 commit 5 (radius, also listed here then, is added by L3 commit 11d0: P3_L3_RADIUS)
-    for name in ("reference_time", "initial_electric_potential", "inner_radius", "energy_density",
+    # (initial_electric_potential, listed too, by galerkin's transient electroquasistatics)
+    for name in ("reference_time", "inner_radius", "energy_density",
                  "heat_flux_rate", "inward_heat_flux_rate", "electric_potential_difference"):
         assert name not in names, name
     assert q("2 ms", "initial_time") == 0.002 and q("1 mV", "reference_electric_potential") == 1e-3
@@ -3173,7 +3232,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
-                                        "curve", "unbiased"]
+                                        "curve", "unbiased", "region", "interface", "interface_positive",
+                                        "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

@@ -620,7 +620,8 @@ def _steady_of(data):
 
 def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_reports_it():
     """E1 at 0.8 mm: the 0.5 mm core gets about 1 element through it. The run's diagnostics are the
-    reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry."""
+    reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry, then the W-TIME-STEP of its four
+    long steps (14 % of the temperature range off against 47 times as many)."""
     data = e1()
     thin = [(d.code, d.path, d.message) for d in run(Document.from_dict(_steady_of(data)), verbose=False).doc.diagnostics
             if d.code == "I-THIN-LAYER"]
@@ -631,7 +632,7 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
         "to add elements through it"]
     read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
     got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
-    assert got == read + thin
+    assert got[:-1] == read + thin and got[-1][:2] == ("W-TIME-STEP", "study.time")
 
 
 # ----------------------------------------------------------------------------- the relative residual

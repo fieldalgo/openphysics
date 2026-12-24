@@ -135,8 +135,10 @@ later points have already run. These runs:
 run at one BLAS thread. A serial run with a threaded BLAS can round a large model's solve differently
 from a worker's one-thread solve. Measured on a 20,000-node slab with 4 OpenBLAS threads: a 4-start
 run's objective differs by 1.2e-10 relative at its 13th evaluation, and the later iterates move with
-it. At one thread the two reports are byte-identical. Set `OPENBLAS_NUM_THREADS=1` (and
-`OMP_NUM_THREADS=1`) for a serial run that must match a parallel one bit for bit.
+it. At one thread the two reports are byte-identical. `simcase optimize` starts with
+[one thread](../../guide/execution-paths.md#blas-threads) unless you set a number. For a serial run from
+your own Python program that must match a parallel one bit for bit, set `OPENBLAS_NUM_THREADS=1` (and
+`OMP_NUM_THREADS=1`).
 
 **Time.** Measured on 4 cores, with the flat slab meshed 200 × 100 (about 20,000 nodes, about 0.45 s a
 run) and an SLSQP target (`studies/parallel_optimize_measurements.py`):

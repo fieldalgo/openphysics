@@ -82,7 +82,8 @@ d/du [int 2 mu eps(u):eps(v)] [w] = int 2 mu eps(w):eps(v) + int (4 mu'(gamma)/g
 `mu_p + tau_y m_r`; 이동이 있으면 `a_T`를 곱함)으로 푼 뉴턴 유동입니다. 정규화 잔차가 `1 - 1e-4 s` 배로 줄지 않는
 동안 단계를 반으로 줄입니다(최대 10번). Newton이 멈추면(30단계, 느린 단계 5번 연속, 또는 선탐색 소진) 단계별로
 이어 풉니다. 유동 거동 지수는 1에서 목표값까지 8등분하고, Papanastasiou 시간은 `1/gamma_scale`에서 10배씩
-키웁니다(`gamma_scale`은 시작 해의 최대 전단율). 허용 오차는 정규화 잔차 `1e-10`입니다.
+키웁니다(`gamma_scale`은 시작 해의 최대 전단율). 각 단계는 정규화 잔차가 `1e-10` 이하이고
+[속도도 수렴](navier_stokes.md#속도의-수렴)하면 끝납니다.
 자유 속도 자유도의 운동량 잔차, 연속 방정식 잔차, 압력 게이지를 각각 자기 척도(절댓값 항의 합)로 나누고, 그중
 가장 큰 비를 씁니다. 척도 하나를 함께 쓰면 N/m와 m²/s가 섞입니다. 1 m 공동에서 `mu_0 = 1e-7` Pa s일 때 한 단계 일찍
 멈춰, 다른 단위 척도에서 푼 같은 무차원 문제의 해와 `1.0e-7`(상대 속도) 차이가 났습니다. 지금은 `1.3e-15`까지 같습니다.
@@ -107,6 +108,7 @@ d/du [int 2 mu eps(u):eps(v)] [w] = int 2 mu eps(w):eps(v) + int (4 mu'(gamma)/g
 | `yielded` | `(T, 36)` bool 또는 `None` | 법칙에 항복 응력이 있으면 `equivalent_stress > tau_y`, 없는 곳은 `True`. 항복 응력이 있는 법칙이 없으면 `None` |
 | `volumetric_flow_rate_per_depth`, `wall_shear_stress` | dict | `StokesResult`와 같음. 벽 점성은 그 변을 가진 삼각형에서 변 중점 값으로 계산 |
 | `viscous_dissipation_per_depth` | float | W/m, `int mu gamma^2` |
+| `pressure_error_estimate` | (N,) | Pa, `pressure`의 추정 오차([압력의 오차](stokes.md#압력의-오차)). `initial_velocity`가 이미 답이면 `None` |
 | `newton_residuals`, `iteration_count`, `continuation` | | Newton 단계마다의 잔차, 그 수, 푼 단계(이어 풀기가 없으면 `("target",)`) |
 
 항복 지도는 정칙화에 따라 달라집니다. Papanastasiou 법칙에서 유체는 결코 강체가 되지 않고, 지도는 응력이 `tau_y`를

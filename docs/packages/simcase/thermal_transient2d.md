@@ -111,6 +111,55 @@ temperature may still go below 0 K: the linear model does not clamp it. Consiste
 not promise positivity or a discrete maximum principle. Signed Q permits heating and
 cooling.
 
+**Too short a step (`W-TRANSIENT-OVERSHOOT`).** Where a step is too short for heat to cross an element, a body that is only
+heated shows places colder than it started. A 10 mm slab (k 1 W/(m K), ρc 1e6 J/(m³ K), 1 mm elements) at 300 K whose side is
+stepped to 400 K falls to 262 K with steps of 1 ms and stays above 300 K with steps of 0.1 s. Without a heat sink among the sources and inward
+fluxes no temperature can fall below the lowest initial, prescribed or ambient temperature so far, and without a heat source
+none can rise above the highest. A run that leaves this range by more than 1 % of its temperature span adds the warning
+at `study.time`, with the instant and the temperature. It also names the element edge that suits the step taken in every material, and a step that is
+long enough for every element, the largest h² ρc/(6 k) with the longest edge h of each. Such a step can be too long for the history (next warning). With a heat source anywhere the upper side is not checked: in one stack
+with a heated layer the highest temperature was 310.4 K in place of 300.1 K, without a warning. The solution is not changed, and the absence of the warning does not show that the steps are fine enough:
+one step of 50 s on this slab is 17 K off without leaving the range. The next warning is for that.
+
+### Time error of long steps
+
+Backward Euler lags behind the true history, by about half a step times the rate of change of the temperature's rate. A run estimates this error
+at every node and time from its own steps, without solving again. Where the largest estimate exceeds 2.5 % of the temperature range (initial, prescribed and ambient
+temperatures included), it adds **`W-TIME-STEP`** at `study.time`, with the instant, the size in K and a step that would bring the
+error to about 1 %. The solution is not changed. [`thermal.transient3d`](thermal_transient3d.md) and the region documents do the same; coupled, Joule and phase change documents do not.
+
+`simcase.time_step_error.time_error(time, values, scheme="backward_euler")` returns the estimate, computed minus true, for every value and
+time of any stored history that holds every step. `scheme="bdf2"` is for BDF2 after one backward-Euler step. At constant drive the error at a time is y″ there times
+Σh²/2 up to it; y″ is the change of the rate between neighbouring steps. Under a drive that changes the estimate reads too large (limits below). Give
+`memory`, the slowest decay time in s, if you know it.
+
+A single step has no neighbour. The warning then gives the largest error one step of a decay can have, 0.28 times the change.
+
+The gates were registered before the code (2026-12-24). Each case is a random 10 mm plate or bar (2D or 3D, one or two materials), compared with the same mesh at
+16 and 32 times (3D: 8 and 16 times) as many steps, extrapolated. The bound on the estimate was changed twice after the first two sets (post hoc); the table is from new cases:
+
+| Gate | Measured |
+|---|---|
+| Convection, flux or source, steps of 0.02 to 1 decay time: the largest estimate is 0.5 to 2 times the largest error in at least 90 % of the cases | 112 of 116: met |
+| The same at each time with an error above 1 % | 953 of 976: met |
+| Every error above 5 % warns, with sudden temperatures, radiation, temperature tables and single steps too | 119 of 119: met |
+| No warning where the error is below 1 % | 0 of 38 warned: met |
+| A prescribed temperature that follows a sine: the last two gates | 11 of 11 above 5 % warned: met. None was below 1 %, so the other gate was not tested; the estimate was up to about 3 times the error |
+| BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force | constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met |
+| The estimate takes at most 5 % of the solve time | at most 1 %: met |
+
+- **Limit: a drive that changes.** With a prescribed temperature that follows a sine or a ramp the estimate reads too large and the
+  warning is often false. An independent review found it false in 30 of 32 sine runs less than 1 % off, with estimates up to 31 times the error; a sample here of 90
+  runs had none in 10 and at most 3.3 times. The real error can also be the larger one, in about 9 % of the reviewed cases. No error above 5 % was
+  missed in the sample here (post hoc). The message says that the estimate is usually too large. Compare with a run at half the steps before you spend more on them.
+- **Limit: steps that grow fast.** The runs above grow by at most 1.15 from step to step. For random decays whose steps grow 1.1 to 3 times the estimate was more than
+  twice the error in 55 % of 600 cases, and never less than half of it (post hoc).
+- **Switched sources** (`heat_source_window`): the sums start again at each switch, which is always a study time. The rule is post hoc, registered before it was measured on 120 new 3D
+  cases: all 19 errors above 5 % warned, none of 19 below 1 % did (14 without the rule), and 89 % of the estimates were 0.5 to 2 times the error. A window or
+  a rest of a single step has only the upper bound, up to 22 times the error; the message then says that the estimate is usually too large. `time_error` takes the times as `switches`.
+- The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes.
+  The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
+
 ### Inward heat flux and convection sides
 
 `inward_heat_flux` and `convection` are the keys of the
@@ -179,7 +228,7 @@ second adjacent side requires the same sequence at the shared corner.
 The shipped `transient_thermal_boundary` example (`python -m simcase example
 transient_thermal_boundary`) is a 0.05 m x 0.01 m slab at 400 K, insulated
 except for `"convection": {"right": {"heat_transfer_coefficient": "500 W/(m^2 K)", "ambient_temperature": "300 K"}}`
-(k = 50 W/(m K), c = 3.6e6 J/(m^3 K), Bi = 0.5), saved at 10, 20, 40 and 80 s.
+(k = 50 W/(m K), c = 3.6e6 J/(m^3 K), Bi = 0.5), solved and saved every 5 s to 80 s.
 Its field is one-dimensional in x and comparable with the convective slab
 series of `refsol.transient_heat_robin`; the
 [gates](#limitations-and-validation-stages) below record the measured agreement.

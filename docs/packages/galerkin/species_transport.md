@@ -40,6 +40,15 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   `inward_species_flux` and `mass_transfer` are **diffusive** fluxes, `n·D∇c` (n the outward normal), positive into the body. The equation is
   advective, so a Danckwerts inlet, whose total flux is `u c_in`, takes `mass_transfer` with `k_m = u` and
   `c_b = c_in`: the diffusive flux `u (c_in − c)` plus the advective `u c` gives `u c_in`.
+- **Tags that meet with different prescribed concentrations.** The shared node takes the value of the tag through
+  which the most fluid enters beside it, `∫ max(0, −u·n) φ ds` over the tag's edges at the node, whatever the order of
+  the tags. An inlet beside a wall therefore carries `∫ c max(0, −u·n) ds` of its own concentration, to rounding.
+  - With a velocity callback in time, the inflow is integrated over the output times (trapezoidal rule), and one tag
+    is chosen for the whole run. Give output times that resolve the velocity.
+  - Equal inflows take the larger concentration. Without inflow at the node, the tag given last sets the value.
+  - Two inlets that meet cannot both be kept: one node holds one value, and the one with the smaller inflow is off by
+    `|Δc| |u·n| h/2` for an end edge of length h. A result's `prescribed_inflow` gives the requested and the actual
+    `∫ c max(0, −u·n) ds` of every inlet (what leaves through the same tag is not subtracted), and `shared_nodes` counts these nodes.
 - **Velocity** (`advection_velocity`): a constant vector, a callback `(x, y)` or `(x, y, t)`, a nodal `(N, 2)` array,
   or a `StokesResult` or `NavierStokesResult` on the same mesh, whose P2 velocity is evaluated at the quadrature
   points with the P2 basis.
@@ -108,6 +117,8 @@ of nodes below zero.
   - `breakpoint_times` (s): no step crosses one; a step ends exactly at each breakpoint inside the run, and the data
     of a step that starts or ends there are evaluated 1e-9 of the step inside it (the one-sided limit of a load
     switched there). The pulse above with breakpoints [5, 6] adds 1 to 1e-12, adaptive or fixed.
+  - The steps count the time from the start of the run, so a run may start late: 1e-10 s from 1 s, or 1 s from 1e8 s, gives
+    the run that starts at 0 up to the rounding of the output times. Your functions of time still receive the time itself.
   - A breakpoint at an output time is one-sided on both sides. When the time-data probe names an adaptive step that
     starts or ends at an output time and the step is resolved with that stage 1e-9 of the step inside it, the output
     time is a breakpoint from then on: a switch exactly at an output time is taken as at a given breakpoint.
@@ -206,9 +217,16 @@ of nodes below zero.
     the large one.
 - **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
   and summed over a run):
-  - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere;
+  - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere; a node
+    of several tags counts at the one that set its value (at the first by name where they agree);
   - `advective_inflow` per tag, `−∫ c u·n ds`, and `divergence_term`, `∫ c ∇·u_h dA`;
   - `production`, `source` and `accumulation`;
+  - `first_instant_inflow` per tag, only in the balance of a whole run: what the nodes with a prescribed concentration take up
+    at the first time because the given initial concentration differs there. It is part of `diffusive_inflow`, and it halves
+    with the element size. Before 2026-12-24 it was left out of both `diffusive_inflow` and `accumulation`, so a slab whose end
+    is held from time 0 reported up to 71 % too little inflow on coarse meshes while `closure` stayed at rounding. The
+    concentrations are unchanged. `accumulation` of a run is now the content of the last state minus that of the given initial
+    one, a count apart from the steps, so that `closure` would show such a loss;
   - `closure`, the sum of the reported terms: diffusive inflow − assembled advection `∫ (u·∇c) w dA` + production +
     source − accumulation. It measures the solve and the table together;
   - `integration_by_parts_defect`, the boundary form minus the assembled advection. It is non-zero for a velocity
@@ -235,7 +253,8 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `species_source_density` is `{species: value or callback(points, time)}`.
 - `time=None` gives a `SpeciesTransportResult`: `concentration`, `reaction_rate` (reactions × nodes),
   `reaction_heat_source_density`, `balance`, `minimum_concentration`, `negative_node_count`,
-  `maximum_cell_peclet_number`, `iteration_count` and `relative_residual`.
+  `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`, `prescribed_inflow`
+  (`{species: {tag: {"requested", "actual"}}}`, mol/(m s)) and `shared_nodes` (`{species: {tag: {other tag: nodes}}}`).
 - A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
   time), `step_sizes`, `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit` (s, per output interval)
   and `balance` over the run.

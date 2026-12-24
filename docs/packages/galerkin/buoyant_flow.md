@@ -120,7 +120,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   only where it no longer halves and is no larger than what roundings of the rows' terms do to the solution, or where the speed
   or the range is itself only that rounding. When the solves run out, or three in a row gain nothing, the best state
   is returned if its estimate is at most 1e-4; otherwise the error says that the velocity or the temperature is not
-  converged. The smaller fractions of a gravity ramp are not judged. See
+  converged. The smaller fractions of a gravity ramp are not judged. A start from `initial=` that already meets the residual is
+  judged alike (before 2026-12-24 it was returned as it was). See
   [the checks](#convergence-of-the-velocity-and-the-temperature).
 - **Start.** Newton starts from the prescribed velocities at rest, zero pressure, and every free temperature at
   the mean of the prescribed temperatures in its connected component. A component with none starts at the mean

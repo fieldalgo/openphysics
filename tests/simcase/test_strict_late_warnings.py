@@ -410,9 +410,9 @@ def test_a_korean_name_on_a_picture_is_no_warning_of_the_run(tmp_path):
     assert got == 0 and warnings_in(summary) == []
 
 
-@pytest.mark.parametrize("name", ["phase_field_edge_crack", "shell_ply_discount_panel"])
+@pytest.mark.parametrize("name", ["conjugate_block_duct3d", "phase_field_edge_crack", "shell_ply_discount_panel"])
 def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
-    """Both warnings are real findings of a mesh kept small; the accept gives their size."""
+    """The warnings are real findings of a mesh kept small; the accept gives their size."""
     got, summary = strict_run(copy.deepcopy(examples.EXAMPLES[name]), tmp_path / "run", "--strict")
     assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
 
@@ -501,7 +501,6 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
         "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
-        "FrameMomentWarning": "the kind gives it its own code, W-BENDING-BUCKLING",
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",
@@ -517,6 +516,8 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "OpenCutWarning": "cyclic symmetry: no document type",
         "PairResolutionWarning": "as EdgeCrossingWarning",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
+        "PerforatedPlateWarning": "the kinds give it their own codes, W-PERFORATED-PLATE-RANGE and -RIM",
+        "PorousMaterialWarning": "the kinds give it their own codes, W-POROUS-RANGE, -MESH and -FRAME",
         "RansExperimentalWarning": "rans: no document type",
         "RansInflowWarning": "rans: no document type",
         "RansResolutionWarning": "rans: no document type",
@@ -617,3 +618,147 @@ def test_resumed_samples_keep_their_warnings(tmp_path, capsys):
     path, out = spec_file(tmp_path / "plain", "uncertainty", film_document()), str(tmp_path / "out")
     assert main(["uncertainty", path, "--strict", "-o", out]) == 3
     assert main(["uncertainty", path, "--strict", "-o", out, "--resume"]) == 3          # every sample is a kept one
+
+
+# ---------------------------------------------------------------- a stage that starts a new list of diagnostics
+
+def _narrow_duct(accept):
+    """One square of elements across a duct: too few cells, and an inlet that cannot carry its flow beside the walls."""
+    wall = ["0 m/s", "0 m/s", "0 m/s"]
+    layers = [{"name": "water", "thickness": 2, "material": "water"}]
+    duct = {"dimension": "3d", "length_unit": "mm", "background": {"material": None},
+            "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 2},
+            "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": layers}]}
+    entry = {"type": "flow.stokes3d", "prescribed_velocity": {
+        **dict.fromkeys(("left", "right", "bottom", "top"), wall), "z0": ["0 m/s", "0 m/s", "1 mm/s"]}}
+    if accept:
+        entry["accept"] = accept
+    return {"openphysics": "0.3", "name": "duct", "geometry": {"version": 1, "components": {"duct": duct}},
+            "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s"}}, "physics": {"flow": entry},
+            "mesh": {"element_size": "2 mm"}}
+
+
+def test_a_3d_flow_run_hears_accept(tmp_path, capsys):
+    """Its look at the cells across starts a new list of diagnostics."""
+    codes = {"W-CELLS-ACROSS", "W-PRESCRIBED-FLOW"}
+    for name, accept, status in (("plain", {}, 3), ("accepted", dict.fromkeys(codes, "a coarse first look"), 0)):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(_narrow_duct(accept)), encoding="utf-8")
+        assert main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / name)]) == status
+        found = json.loads((tmp_path / name / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
+        found = [d for d in found if d["severity"] == "warning"]
+        assert {d["code"] for d in found} == codes and {d.get("acknowledged") for d in found} == {accept.get("W-CELLS-ACROSS")}
+
+
+def test_a_second_run_of_a_document_hears_accept():
+    doc = Document.from_dict(_narrow_duct({"W-CELLS-ACROSS": "known", "W-PRESCRIBED-FLOW": "known"}))
+    for _ in range(2):
+        found = [d for d in simcase.run(doc, verbose=False).doc.diagnostics if d.severity == "warning"]
+        assert len(found) == 2 and all(d.acknowledged == "known" for d in found)
+
+
+def test_forgetting_a_code_keeps_what_the_entry_accepts():
+    from physmat.units import Diagnostic
+
+    from simcase.diagnostics import forget
+    doc = Document.from_dict(_narrow_duct({"W-CELLS-ACROSS": "known"}))
+    warning = Diagnostic("W-CELLS-ACROSS", "mesh.element_size", "too few")
+    doc.diagnostics.append(warning)
+    forget(doc, "W-CELLS-ACROSS")
+    assert not doc.diagnostics.warnings
+    doc.diagnostics.append(warning)
+    assert [d.acknowledged for d in doc.diagnostics.warnings] == ["known"]
+
+
+# ---------------------------------------------------------------- an accept that does not reach the warning it names
+
+def _outside_shape():
+    tree = copy.deepcopy(examples.EXAMPLES["soi_strip"])
+    tree["geometry"]["shapes"].append(
+        {"name": "far", "type": "rect", "x": 10.0, "y": 10.0, "w": 1.0, "h": 1.0, "material": "physmat:Si"})
+    return tree
+
+
+def _unheard(diagnostics):
+    return {d["path"]: d["message"] for d in diagnostics if d["code"] == "I-ACCEPT-UNUSED"}
+
+
+def test_an_accept_on_the_geometry_for_a_warning_of_the_mesh_is_reported(tmp_path, capsys):
+    tree = _outside_shape()
+    (name, only), = tree["physics"].items()
+    accept = {"W-SHAPE-DROPPED": "a shape outside on purpose"}
+    path = tmp_path / "model.json"
+
+    def strict():
+        path.write_text(json.dumps(tree), encoding="utf-8")
+        status = main(["run", str(path), "--strict", "-o", str(tmp_path / "out")])
+        summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+        return status, _unheard(summary["diagnostics"]), capsys.readouterr().out
+    tree["geometry"]["accept"] = accept
+    status, notes, printed = strict()
+    assert status == 3 and list(notes) == ["geometry.accept.W-SHAPE-DROPPED"]
+    assert f"physics.{name}.accept" in notes["geometry.accept.W-SHAPE-DROPPED"]
+    assert printed.count("geometry.accept.W-SHAPE-DROPPED") == 1
+    del tree["geometry"]["accept"]
+    only["accept"] = accept
+    assert strict()[:2] == (0, {})
+
+
+def test_an_accept_in_the_entry_for_a_value_is_reported_when_the_document_is_read():
+    tree = film_document()
+    entry(tree)["absolute_pressure"] = "1e13 Pa"
+    entry(tree)["accept"] = {"W-MAGNITUDE": REASON}
+    (name,) = tree["physics"]
+    notes = lambda: _unheard(d.as_dict() for d in Document.from_dict(copy.deepcopy(tree)).diagnostics)
+    assert list(notes()) == [f"physics.{name}.accept.W-MAGNITUDE"]
+    assert f"physics.{name}.absolute_pressure" in notes()[f"physics.{name}.accept.W-MAGNITUDE"]
+    entry(tree)["absolute_pressure"] = {"value": "1e13 Pa", "accept": {"W-MAGNITUDE": REASON}}
+    del entry(tree)["accept"]
+    assert notes() == {}
+
+
+def test_an_accept_for_a_warning_that_does_not_come_up_is_left_alone():
+    tree = _narrow_duct({"W-CELLS-ACROSS": "known", "W-PRESCRIBED-FLOW": "known", "W-LAMINAR-LIMIT": "for a faster run"})
+    assert not _unheard(d.as_dict() for d in simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics)
+
+
+def test_an_accept_beside_a_value_is_not_reported_for_a_warning_about_another_value():
+    tree = copy.deepcopy(examples.EXAMPLES["transient_thermal_boundary"])
+    material = entry(tree)
+    material["volumetric_heat_capacity"] = {"value": "3.6e6 J/(m^3 K)", "accept": {"W-MAGNITUDE": "measured"}}
+    material["thermal_conductivity"] = "1e9 W/(m K)"
+    found = Document.from_dict(tree).diagnostics
+    assert [d.acknowledged for d in found if d.code == "W-MAGNITUDE"] == [None]
+    assert not _unheard(d.as_dict() for d in found)
+
+
+def test_with_several_physics_the_note_names_the_entry_that_raised_the_warning():
+    from types import SimpleNamespace
+
+    from physmat.units import Diagnostic
+
+    from simcase.diagnostics import note_unused_accepts
+    doc = SimpleNamespace(_resolution=SimpleNamespace(accepts={"physics.heat": {"W-P1-LOCKING": "thick"}}),
+                          data={"physics": {"heat": {}, "structure": {}}})
+    for path in ("physics.structure.element_order", "mesh.element_size"):
+        doc.diagnostics = DiagnosticList([Diagnostic("W-P1-LOCKING", path, "locks")])
+        note_unused_accepts(doc)
+        (said,) = _unheard(d.as_dict() for d in doc.diagnostics).values()
+        assert "physics.structure.accept" in said and "physics.heat.accept" not in said
+
+
+def test_a_document_changed_after_it_was_read_keeps_the_readers_warnings_open():
+    tree = film_document()
+    entry(tree)["accept"] = {"W-MAGNITUDE": REASON}
+    doc = Document.from_dict(tree)
+    entry(doc.data)["absolute_pressure"] = "1e13 Pa"
+    doc.validate()
+    assert [d.acknowledged for d in doc.diagnostics if d.code == "W-MAGNITUDE"] == [None]
+    assert len(_unheard(d.as_dict() for d in doc.diagnostics)) == 1
+
+
+def test_an_accept_on_a_component_for_a_warning_about_the_mesh_size_is_reported():
+    tree = _narrow_duct({"W-PRESCRIBED-FLOW": "known"})
+    tree["geometry"]["components"]["duct"]["accept"] = {"W-CELLS-ACROSS": "a coarse first look"}
+    notes = _unheard(d.as_dict() for d in simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics)
+    assert list(notes) == ["geometry.components.duct.accept.W-CELLS-ACROSS"] and "physics.flow.accept" in notes[list(notes)[0]]

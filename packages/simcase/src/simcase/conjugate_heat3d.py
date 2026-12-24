@@ -25,6 +25,7 @@ from . import conjugate_heat2d as c2
 from . import flow3d
 from . import mechanics3d as m3
 from . import results_common
+from . import shared_nodes
 from . import thermal3d as t3
 from . import thermal3d_natural
 from .diagnostics import DocumentError
@@ -227,7 +228,8 @@ def split_fluid_corners(mesh, fluid_regions, prescribed_tags):
                    np.concatenate([tets[keep], np.array(added_tets, dtype=int)]),
                    regions=np.concatenate([regions[keep], np.array(added_regions, dtype=regions.dtype)]),
                    region_names=list(mesh.region_names),
-                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()})
+                   tagged_faces={k: np.array(v, copy=True) for k, v in mesh.tagged_faces.items()},
+                   interior_faces={k: np.array(v, copy=True) for k, v in mesh.interior_faces.items()})
     return split, int(len(corner))
 
 
@@ -378,7 +380,7 @@ def _solve(doc, prep, verbose):
         authored = {b: tuple(float(c) for c in v) for b, v in _p["flow"]["prescribed_velocity"].items()}
         with flow3d.cells_across_noted(doc, flow3d.dry_inlets(prep.quadratic, authored,
                                                               prep.flow_kwargs["prescribed_velocity"], prep.tag_of)):
-            flow = solve_flow(prep.flow_model, prep.quadratic, prep.flow_kwargs)
+            flow = flow3d.solve_noting_pressure(doc, path, solve_flow, prep.flow_model, prep.quadratic, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
         c2.flow2d.convergence_refusal(exc, path)
     except ValueError as exc:
@@ -397,7 +399,7 @@ def _solve(doc, prep, verbose):
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
     if verbose:
-        print("\n".join(printed))
+        flow3d.print_run(doc, printed)
     return result
 
 
@@ -488,6 +490,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
 
     physics_type = TYPE
     flow_rate_unit = "m^3/s"
+    flow_in_3d = True
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -558,12 +561,14 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
             out[names.get(tag, tag)] = float(h * np.einsum("f,q,fq->", area, _FACE_WEIGHTS, ambient - Tq))
         reaction = np.asarray(self.heat.reaction_heat_rate, dtype=float)
         quad = QuadraticMesh3D(self.mesh) if order == 2 else None
-        claimed = set()
+        faces, sizes = {}, {}
         for tag in hk["prescribed_temperature"]:
             f = np.asarray(self.mesh.tagged_faces[tag], dtype=int)
-            dofs = set(np.unique(quad.lift_faces(f) if order == 2 else f).tolist()) - claimed
-            claimed |= dofs
-            out[names.get(tag, tag)] = float(reaction[sorted(dofs)].sum()) if dofs else 0.0
+            name = names.get(tag, tag)
+            faces[name] = np.asarray(quad.lift_faces(f) if order == 2 else f)
+            sizes[name] = shared_nodes.measures(nodes, f)
+            out[name] = float(reaction[np.unique(faces[name])].sum())
+        out.update(shared_nodes.divided(faces, sizes, reaction))        # a dof of two names is divided between them
         return out
 
     def energy_balance(self, flows=None) -> dict:

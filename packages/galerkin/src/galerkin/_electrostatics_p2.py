@@ -17,9 +17,9 @@ degree 3), so stiffness and load are exact for piecewise-constant coefficients.
 import numpy as np
 
 from .core.backend import is_live, namespace, scatter_add
-from .core.quadrature import triangle_product_rule
-from ._p2_geometry import (CURVE_TOLERANCE, LOCAL_EDGES, P2Space, affine_geometry, basis, basis_gradients,
-                           curve, curved_midpoints, edge_shape, element_nodes, iso_geometry, measure,
+from .core.quadrature import triangle_product_rule, triangle_symmetric_rule
+from ._p2_geometry import (CURVE_TOLERANCE, LOCAL_EDGES, P2Space, affine_geometry, barycentric_gradients, basis,
+                           basis_gradients, curve, curved_midpoints, edge_shape, element_nodes, iso_geometry, measure,
                            reference_gradients, space)
 
 # The geometry lives in galerkin._p2_geometry (shared with the heat and elasticity P2 solves); these
@@ -54,6 +54,28 @@ def load_of(mesh, space_, axisymmetric):
 def gradient_of(mesh, space_, values):
     return centroid_gradient(mesh, space_, values) if space_.geometry is None else \
         iso_centroid_gradient(space_.geometry, space_, values)
+
+
+def centroid_basis_gradients(mesh, space_):
+    """(T, 6, 2) gradients of the P2 basis at each triangle's centroid."""
+    centre = np.full((1, 3), 1/3)
+    return (basis_gradients(affine_geometry(mesh)[0], centre) if space_.geometry is None
+            else iso_geometry(space_.geometry, centre)[1])[:, 0]
+
+
+def integration_basis_gradients(mesh, space_, axisymmetric):
+    """(T, Q) weights (times 2 pi r when axisymmetric) and (T, Q, 6, 2) P2 basis gradients at the points of a rule for
+    the product of two gradients: exact on straight triangles (three points for degree 2, six with r), the stiffness's
+    own rule on curved."""
+    if space_.geometry is None:
+        grad, area = affine_geometry(mesh)[:2]
+        bary, weights = (triangle_symmetric_rule(4) if axisymmetric else
+                         (np.array([[0.5, 0.5, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5]]), np.full(3, 1/3)))
+        points = np.einsum("qa,tad->tqd", bary, np.asarray(mesh.nodes)[np.asarray(mesh.triangles)])
+        return weights[None, :]*area[:, None]*_measure(points, axisymmetric), basis_gradients(grad, bary)
+    bary, weights = triangle_product_rule()
+    points, gradients, det = iso_geometry(space_.geometry, bary)
+    return weights[None, :]*det/2*_measure(points, axisymmetric), gradients
 
 
 def unit_stiffness(mesh, axisymmetric):

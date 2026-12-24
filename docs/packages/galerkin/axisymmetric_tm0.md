@@ -66,7 +66,9 @@ system splits into a gauged curl-curl block and a Laplace block. Every solve est
   projected on the TEM profile `1/r`, so `V = int_a^b E_r dr` and `Z0 = eta ln(b/a)/(2 pi)`.
   S uses voltage waves, `a = V_in / sqrt(2 Z0)`, referred to Z0 or to a real
   `reference_impedance`. Other profiles see a magnetic wall there, so evanescent TM0n
-  modes decay back; place the port where they are small.
+  modes decay back; place the port where they are small. `higher_mode_error` (F, P, P) estimates what they add to the
+  error of S at each port, and `higher_mode_attenuation_constant` (F, P) in 1/m how fast it falls with the distance d, as exp(−2αd).
+  The wall doubles the mode that it throws back, so the estimate is up to about twice the error.
 - **Radial port.** A segment r = R between two plates. `E_z = V/d` is projected on the
   radial TEM mode, the incoming and outgoing Hankel waves `H_phi ~ H_1(k r)`. The waves are
   normalised to unit power: `a = N A` and `b = -N B` for the incoming and outgoing

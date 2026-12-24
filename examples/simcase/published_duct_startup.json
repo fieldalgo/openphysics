@@ -1,0 +1,120 @@
+{
+  "openphysics": "0.3",
+  "name": "Start-up of flow in a square duct driven by a body force",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1,
+          "zmin": 0,
+          "zmax": 6
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "fluid",
+                "thickness": 6,
+                "material": "fluid"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "fluid": {
+      "mass_density": "1 kg/m^3",
+      "dynamic_viscosity": "1 Pa s"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.transient_navier_stokes3d",
+      "prescribed_velocity": {
+        "left": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "right": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "bottom": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "top": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ]
+      },
+      "traction": {
+        "z0": [
+          "0 Pa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "z1": [
+          "0 Pa",
+          "0 Pa",
+          "0 Pa"
+        ]
+      },
+      "body_force_density": [
+        "0 N/m^3",
+        "0 N/m^3",
+        "1 N/m^3"
+      ]
+    }
+  },
+  "mesh": {
+    "element_size": "0.34 m"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0.0,
+        0.01,
+        0.02,
+        0.03,
+        0.04,
+        0.05,
+        0.06,
+        0.07,
+        0.08,
+        0.09,
+        0.1,
+        0.11,
+        0.12,
+        0.13,
+        0.14,
+        0.15,
+        0.16,
+        0.17,
+        0.18,
+        0.19,
+        0.2
+      ]
+    }
+  }
+}

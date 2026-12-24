@@ -732,11 +732,15 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
     except (ValueError, RuntimeError) as exc:
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     t_solve = time.perf_counter()-t0
+    from . import convection_corner
+    convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(kwargs), solution.temperature)
     if (doc.canonical_json(separators=(',', ':')) != calculation_json
             or not np.array_equal(mesh.nodes, calculation_nodes)
             or not np.array_equal(mesh.triangles, calculation_triangles)
             or prescribed != calculation_prescribed):
         raise ValueError('thermal calculation inputs changed during the solve')
+    from . import source_resolution
+    source_resolution.flag(doc, mesh, views.galerkin_heat_arguments(kwargs), solution.temperature)
     if boundary_enabled:
         for attr in ('outward_prescribed_heat_rate_per_depth', 'ambient_convective_heat_rate_per_depth',
                      'outward_convective_heat_rate_per_depth', 'applied_heat_rate_per_depth'):

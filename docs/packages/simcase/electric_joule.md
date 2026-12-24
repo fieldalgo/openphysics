@@ -158,8 +158,12 @@ The result format is `electric.steady2d-regions-result-v2` with field layout
 The summary adds `region_names`, `regions.<region>.{material, electrical_conductivity}`,
 `mesh.minimum_triangle_angle` (rad) and `balance.outward_current_per_depth.<name>`, the current
 leaving the conductor through each fixed boundary in A per metre of depth (**positive out of
-the body**: the 0.2 `diagnostics.terminal_reaction_current_a_per_m`, positive in, negated; a
-node fixed by two boundaries counts for the first in name order). Two potential names on the
+the body**: the 0.2 `diagnostics.terminal_reaction_current_a_per_m`, positive in, negated). The
+current of a node fixed by two boundaries is divided between them in proportion to the length of
+their edges there, in the Joule kinds as well. It counted whole for the first in name order until
+2026-12-23, so two equal terminals side by side on a flat side, 0.5 mm each with 0.25 mm elements,
+read 99.9 and 72.1 A/m; they read 86.0 and 86.0 A/m now. Their sum has not changed, nor has any
+terminal that meets no other. Two potential names on the
 same mesh edges and a conductor part with no fixed potential are refused by name. A region
 result exports to VTU like the rectangle one, plus the cell data `triangle_regions`. Steady
 Joule heating on regions is the [next section](#material-regions-steady-joule-heating), and

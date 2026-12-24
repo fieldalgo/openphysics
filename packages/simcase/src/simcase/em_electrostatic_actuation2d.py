@@ -574,7 +574,7 @@ class ElectrostaticActuation2DRunResult:
             add(Diagnostic("W-ACTUATION-UNJUDGED-MOTION", path,
                            f"from {self.unjudged_volts:.6g} V on a motion has lost its stiffness that this mesh resolves too poorly to judge: it may "
                            "be a tilt of the solid. States above that voltage are called stable and the limit may be too high, on the unsafe "
-                           "side; refine the mesh, first where elements beside the solid are long"))
+                           "side; give each overhang at least two elements along it, shorten long elements beside the solid, and avoid distorted ones"))
         if self.soft_with_corners:
             add(Diagnostic("W-ACTUATION-CORNERS", path,
                            f"the surface has corners and the solid is soft (electric pressure over Young's modulus "

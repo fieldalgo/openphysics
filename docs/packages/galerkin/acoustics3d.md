@@ -17,7 +17,8 @@ normal of the fluid.
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
   specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
-  narrow_regions=None)` returns
+  narrow_regions=None, porous_regions=None, interior_impedances=None, bonded_walls=(),
+  sliding_walls=(), surface_mass_density=None, frame_contact=None)` returns
   `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
   the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -32,6 +33,13 @@ normal of the fluid.
   width) of a gas. Its `effective_fluid(*, frequency, mass_density, speed_of_sound)` returns the complex
   effective density and bulk modulus. `narrow_regions={region name: NarrowDuct}` puts that fluid in mesh
   regions; see [Narrow tubes and slits](#narrow-tubes-and-slits-viscous-and-thermal-losses).
+- `porous_regions={region name: material}` puts a foam or fibrous sound absorber in mesh regions, and the result then has
+  `porous_dissipation` (W); see [Porous sound absorbers](porous_acoustics.md).
+  With a `MovingFrame` there, on ten-node tetrahedra, `bonded_walls`, `sliding_walls`, `surface_mass_density` and `frame_contact` say how its frame is held and covered, and the
+  result has `frame_displacement` (m) and `frame_dissipation` (W); see [moving frames](moving_frame.md#in-three-dimensions).
+- `interior_impedances={tag: PerforatedPlate or complex Z}` puts a thin layer, across which the pressure jumps by Z v_n, on named
+  faces inside the mesh. The nodes there are doubled, so `acoustic_pressure` has more values than the mesh has nodes; see
+  [Perforated plates](perforated_plates.md#in-three-dimensions).
 
 `frequency` is in Hz. `mass_density` (kg/m³) and `speed_of_sound` (m/s) are positive
 real scalars or `{region name: value}` maps.
@@ -446,7 +454,10 @@ it with d'Alembert's solution p(x, t) = −ρc v_n(t − x/c).
 - **Integration.** The system is integrated once in time, M p′ + C p + KΦ = −F(t) + C p(0) + F(0) with
   Φ′ = p. It is stepped with the trapezoidal rule (Crank–Nicolson; Newmark's average acceleration):
   second order and unconditionally stable. One sparse LU factorization of M/dt + C/2 + dt K/4 is reused at
-  every step, and F enters as the average of its values at the two ends of the step.
+  every step, and F enters as the average of its values at the two ends of the step. From about 250 cells in the
+  section of the mesh on, that matrix is factored with diagonal pivots in the nested-dissection order of the
+  [direct solve](#discretization): 100 steps on 42,315 nodes went from 25 to 7.5 s and from 0.97 to 0.49 GB.
+  Results changed by rounding on 2026-12-24, by at most 2.1e-12 of the largest pressure in the compared cases.
 - **Energy.** `acoustic_energy` is E = ½ pᵀMp + ½ ΦᵀKΦ (J), the discrete acoustic energy. On rigid
   and velocity faces it is conserved exactly while the drive is off. On absorbing faces it decreases by
   dt p̄ᵀC p̄ per step, with p̄ the mean of the two ends.
@@ -602,8 +613,9 @@ below the bound.
 P1 errors and the C3 levels m = 4, 8 post hoc (not the gates). The study runs are not part of the repository.
 The R3 runs used OpenBLAS one thread on Linux.
 
-**Possible later step, not in R3:** factoring the transient step matrix in SuperLU's symmetric mode
-(`galerkin.core.solve.spd_splu`) took 348 s against 1,431 s for C3 at m = 16, with a similar peak (11.4 GB).
+**After R3:** factoring the transient step matrix in SuperLU's symmetric mode (`galerkin.core.solve.spd_splu`) took
+348 s against 1,431 s for C3 at m = 16, with a similar peak (11.4 GB). Since 2026-12-24 the solve uses a
+nested-dissection order instead (above); C3 at m = 16 was not run again with it.
 
 ## Limits
 

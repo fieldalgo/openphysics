@@ -23,8 +23,8 @@ Two examples:
   ([Studio 2D physics](workspace.md#conjugate-heat-on-the-2d-page)).
 - [`examples/simcase/conjugate_block_duct3d.json`](../../../examples/simcase/conjugate_block_duct3d.json) (3D): a
   copper block 2 × 2 × 0.6 mm on the floor of a 10 × 2 × 2 mm water duct, 1e8 W/m³ in the block, water entering
-  at 10 mm/s and 300 K. 0.4 mm elements on the meshloom route (5,489 tetrahedra), P2, under a minute. Studio's 3D
-  model page opens and runs it ([Studio 3D](studio_3d.md#conjugate-heat)).
+  at 10 mm/s and 300 K. 0.4 mm elements on the meshloom route (5,489 tetrahedra), P2, under a minute; its `accept` gives
+  the size of the two warnings this mesh raises. Studio's 3D model page opens and runs it ([Studio 3D](studio_3d.md#conjugate-heat)).
 
 ```python
 from simcase import Document, run
@@ -82,7 +82,9 @@ inflow, and the mixing-cup temperature is taken on the net flow.
 
 `W-PRESCRIBED-FLOW`: the solved flow rate through an inlet is more than 1 % off that of its
 `prescribed_velocity`. Its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it
-(one element across a 2D duct loses a third, a 3D duct more). Use a smaller `mesh.element_size`. The summary's `prescribed_flow` gives the
+(one element across a 2D duct loses a third, a 3D duct up to 43 %). Use a smaller `mesh.element_size`. In 3D an inlet that is written before the walls in
+`flow.prescribed_velocity` keeps its velocity up to the edge and loses nothing; do that only where the walls are parallel to its velocity, or fluid crosses them.
+The summary's `prescribed_flow` gives the
 `requested` and the `actual` outward flow rate, as in [`flow.stokes2d`](flow2d.md) and [`flow.stokes3d`](flow3d.md).
 
 Refused by name (`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`,
@@ -98,7 +100,10 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
 - `temperature_by_region`: per region, the minimum and maximum over its temperature unknowns and the
   area- (2D) or volume-weighted (3D) mean.
 - `inward_heat_rate`: the heat entering through each named boundary (W in 3D). In 2D every heat rate and flow rate
-  is per metre of depth, and its key ends in `_per_depth` (`inward_heat_rate_per_depth` and so on).
+  is per metre of depth, and its key ends in `_per_depth` (`inward_heat_rate_per_depth` and so on). The heat of a point
+  that two names fix is divided between them by the length (in 3D the area) of their edges there. It counted for the
+  name written first until 2026-12-23: two 1.5 mm pads at 320 K side by side in the flow read 80.9 and 48.6 W/m in one
+  order and 78.8 and 50.7 W/m in the other, and read 79.9 and 49.7 W/m in both now. The sum has not changed.
 - `solid_to_fluid_heat_rate` and `solid_balance`: per solid region, the heat it gives the fluid and its own balance
   (source + heat in through its outer faces − heat to the fluid, relative to the largest term).
 - `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure` per flow boundary; `pressure_drop` (the
@@ -129,6 +134,8 @@ flow nodes, then the edge midpoints) and `pressure` (at the flow nodes).
 `simcase.check_conjugate_heat3d(doc, mesh)` refuses as `run` does before the solve.
 
 ## Validation
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
 
 `tests/simcase/test_conjugate_heat.py` and `tests/simcase/test_studio_conjugate3d.py` hold the checks, registered
 before implementation (2026-12-22). The closed form is plane Couette flow of height H over a solid layer of

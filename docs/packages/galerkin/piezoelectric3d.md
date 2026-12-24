@@ -265,6 +265,8 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
 
 ## Limits
 
+- The static solve, and the harmonic one at 0 Hz, refuse a part that meets the rest only along a line or at a point and that no support holds: the piezoelectric
+  coupling does not resist a rigid motion.
 - Linear; static, modal and harmonic. Loss is two frequency-independent material factors, harmonic only.
   There is no viscous (Rayleigh) damping and no piezoelectric loss factor. A lossless harmonic solve at an
   undamped resonance, or [too close to one](#beside-a-resonance), is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
@@ -273,3 +275,6 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
   nested-dissection order). There is no iterative path.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or
   stiffness of its own.
+- Electrode charges lose digits when permittivities differ greatly and no check reports it. Two dielectric layers in
+  series without piezoelectric coupling, the dense one on the driven electrode (four cells a layer): relative charge
+  error up to `2e-11` at a ratio of `1e4`, `5e-9` at `1e6` and `4e-7` at `1e8`.

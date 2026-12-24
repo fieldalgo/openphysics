@@ -21,7 +21,7 @@ Pre-registered (fixed before implementation, 2026-12-22; never loosened; amendme
   in SI and global axes (computed here); local axes equal member_axes; every point load is marked at its position
   (amendment 4); mode shapes are x + s φ.
 - F6: at least 20 refusals (the check's, the run's, Studio's size bound) shown with the kind's message at the field
-  its path names; I-NODE-ON-MEMBER shown on its node; a one-part member of a modes document gives the information
+  its path names; W-NODE-ON-MEMBER shown on its node; a one-part member of a modes document gives the information
   line (amendment 5).
 - F7: the five record fixtures (studio_frame_fixtures.py) under Haswell and SkylakeX.
 """
@@ -31,6 +31,7 @@ import copy
 import hashlib
 import json
 import math
+import time
 
 import numpy as np
 import pytest
@@ -505,7 +506,7 @@ def test_f6_a_node_on_a_member_is_shown_as_information_on_the_node(client):
     doc = _m("portal", add)
     answer = client.post("/api/frame/check", json={"doc": doc}).json()
     assert answer["ok"], answer
-    info = [i for i in answer["information"] if i["code"] == "I-NODE-ON-MEMBER"]
+    info = [i for i in answer["information"] if i["code"] == "W-NODE-ON-MEMBER"]
     assert info and info[0]["path"] == "geometry.frame.nodes.M" and "lies on member top" in info[0]["message"]
     lines = c.page({"action": "info", "check": answer})["lines"]
     assert any(x["path"] == "geometry.frame.nodes.M" and x["text"] == info[0]["message"] for x in lines)
@@ -525,6 +526,16 @@ def test_f6_a_one_part_member_of_a_modes_document_gives_the_information_line(cli
     assert ok["one_part_members"] == []
     static = client.post("/api/frame/check", json={"doc": c.case("cantilever")}).json()
     assert static["one_part_members"] == []                       # a static member of one part is exact at its ends
+
+
+def test_a_runs_warnings_are_in_its_record():
+    doc = _m("beam_modes", lambda d: Gb(d).__setitem__("subdivision_count", 1))
+    entry = next(iter(doc["physics"].values()))
+    found, = json.loads(json.dumps(fr.record_of("w1", doc, fr.record_body(direct(doc)))))["warnings"]
+    assert found["code"] == "W-FRAME-SUBDIVISION" and "too high" in found["message"] and found["acknowledged"] is None
+    entry["accept"] = {"W-FRAME-SUBDIVISION": "a rough look"}
+    found, = fr.record_of("w2", doc, fr.record_body(direct(doc)))["warnings"]
+    assert found["acknowledged"] == "a rough look"
 
 
 def test_f6_counts_at_least_twenty_refusals():
@@ -605,3 +616,18 @@ def test_f7_the_comparison_catches_a_changed_value():
     got = copy.deepcopy(want)
     got["stations"]["bending_moment"]["values"] = __import__("base64").b64encode(a.tobytes()).decode()
     assert any(p.startswith("stations.bending_moment.values") for p in fx.compare(got, want)[0])
+
+
+def test_a_refusal_comes_with_the_korean_sentence_of_its_code(client):
+    """The page shows it before the reader's English; a refused word that is not ASCII is quoted as it was typed."""
+    from physmat.units import DIAGNOSTIC_CODES
+    doc = c.case("portal")
+    next(iter(doc["physics"].values()))["held"]["A"] = ["고정"]
+    checked = client.post("/api/frame/check", json={"doc": doc}).json()
+    run, end = client.post("/api/frame/run", json={"doc": doc}).json()["run"], time.monotonic() + 60
+    while (status := client.get(f"/api/frame/runs/{run}").json())["status"] == "running" and time.monotonic() < end:
+        time.sleep(0.05)
+    for answer in (checked, status["error"]):
+        assert answer["code"] == "E-VALUE-FORM"
+        assert answer["korean"] == DIAGNOSTIC_CODES["E-VALUE-FORM"]["ko"]
+        assert '"고정" is not one of' in answer["detail"] and "\\u" not in answer["detail"]

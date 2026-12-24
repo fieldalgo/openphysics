@@ -16,7 +16,8 @@
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
   specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
-  narrow_regions=None)`는
+  narrow_regions=None, porous_regions=None, interior_impedances=None, bonded_walls=(),
+  sliding_walls=(), surface_mass_density=None, frame_contact=None)`는
   `AcousticPressure3DResult.acoustic_pressure`를 돌려줍니다. 메시 공간의 모든 절점에 대한
   (N,) 복소 배열입니다.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -31,6 +32,11 @@
   `effective_fluid(*, frequency, mass_density, speed_of_sound)`는 복소 등가 밀도와 체적 탄성률을 돌려줍니다.
   `narrow_regions={영역 이름: NarrowDuct}`는 그 유체를 메시 영역에 넣습니다.
   [좁은 관과 틈](#좁은-관과-틈-점성열-손실)을 보십시오.
+- `porous_regions={영역 이름: 재료}`는 폼이나 섬유 흡음재를 메시 영역에 넣습니다. 그때 결과에 `porous_dissipation`(W)이 있습니다.
+  [다공성 흡음재](porous_acoustics.md)를 보십시오. 10절점 사면체에서 `MovingFrame`을 넣으면 `bonded_walls`, `sliding_walls`, `surface_mass_density`, `frame_contact`로
+  골격을 어떻게 붙들고 덮는지 적고, 결과에 `frame_displacement`(m)와 `frame_dissipation`(W)이 있습니다. [움직이는 골격](moving_frame.md#3차원)을 보십시오.
+- `interior_impedances={태그: PerforatedPlate 또는 복소 Z}`는 메시 안쪽의 이름 붙은 면에 압력이 Z v_n만큼 뛰는 얇은 층을 놓습니다.
+  그 위의 절점은 둘로 나뉘므로 `acoustic_pressure`의 값은 메시의 절점보다 많습니다. [타공판](perforated_plates.md#3차원)을 보십시오.
 
 `frequency`는 Hz입니다. `mass_density`(kg/m³)와 `speed_of_sound`(m/s)는 양의 실수 스칼라나
 `{영역 이름: 값}` 매핑입니다.
@@ -402,7 +408,9 @@ p(x, t) = −ρc v_n(t − x/c)와 비교합니다.
 - **적분.** 계를 시간에 대해 한 번 적분하여 M p′ + C p + KΦ = −F(t) + C p(0) + F(0), Φ′ = p로 두고
   사다리꼴 규칙(Crank–Nicolson, Newmark 평균 가속도)으로 전진합니다. 2차이고 무조건 안정입니다.
   M/dt + C/2 + dt K/4의 희소 LU 분해 하나를 모든 걸음에서 다시 쓰고, F는 걸음 양 끝 값의 평균으로
-  들어갑니다.
+  들어갑니다. 메시의 단면이 약 250칸 이상이면 이 행렬을 직접 풀이와 같은 중첩 분할 순서와 대각 피벗으로 분해합니다. 절점
+  42,315개에서 100걸음이 25초에서 7.5초로, 0.97 GB에서 0.49 GB로 줄었습니다. 결과는 2026-12-24에 반올림만큼 바뀌었고, 견준
+  경우에서 가장 큰 음압의 2.1e-12 이하입니다.
 - **에너지.** `acoustic_energy`는 이산 음향 에너지 E = ½ pᵀMp + ½ ΦᵀKΦ(J)입니다. 강체·속도 면에서는
   구동이 꺼진 동안 정확히 보존됩니다. 흡수 면에서는 걸음마다 dt p̄ᵀC p̄만큼 줄며, p̄는 양 끝의
   평균입니다.
@@ -542,8 +550,9 @@ m = 16으로 상자를 다시 등록합니다.
 `tests/galerkin/test_acoustics3d_reregistration.py`는 충족 조항을 확인하고, 미달 조항은 출력하며, P1 오차와 C3의 m = 4, 8
 단계를 사후로 고정합니다(문턱이 아님). 연구 실행은 저장소에 없습니다. R3 실행은 Linux에서 OpenBLAS 한 스레드로 했습니다.
 
-**R3에 없는 가능한 다음 단계:** 과도 단계 행렬을 SuperLU 대칭 모드(`galerkin.core.solve.spd_splu`)로 분해하면 m = 16의 C3에서
-1,431 s 대신 348 s가 걸렸고 최대 메모리는 비슷했습니다(11.4 GB).
+**R3 뒤:** 과도 단계 행렬을 SuperLU 대칭 모드(`galerkin.core.solve.spd_splu`)로 분해하면 m = 16의 C3에서
+1,431 s 대신 348 s가 걸렸고 최대 메모리는 비슷했습니다(11.4 GB). 2026-12-24부터는 그 대신 중첩 분할 순서를 씁니다(위). 그
+순서로 m = 16의 C3을 다시 돌리지는 않았습니다.
 
 ## 한계
 

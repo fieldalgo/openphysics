@@ -183,6 +183,8 @@ the flag.
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_semiconductor2d.py` and `tests/simcase/test_crosscheck_semiconductor2d_devsim.py` hold the
 checks registered before implementation (2026-12-22, with one amendment). Measured on Linux x86-64, Python
 3.12, one BLAS thread, 2026-12-22. Every number below is the same under `OPENBLAS_CORETYPE=SkylakeX` and

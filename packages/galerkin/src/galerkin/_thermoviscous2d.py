@@ -81,10 +81,11 @@ class Boundary:
     """The exterior edges by condition. Every exterior edge that no condition names is a wall; edges on the axis
     r = 0 of an axisymmetric mesh are no boundary at all."""
 
-    def __init__(self, mesh, axisymmetric, conditions, slip_walls, adiabatic_walls=()):
+    def __init__(self, mesh, axisymmetric, conditions, slip_walls, adiabatic_walls=(), interfaces=None):
         if not isinstance(mesh, Mesh):
             raise TypeError("mesh must be a galerkin.mesh.Mesh")
-        nodes, triangles, _area, _boundary, _components, _labels = triangle_geometry(mesh)
+        # a mesh cut along interfaces has coincident nodes; ``_interior_interfaces2d.cut`` has checked it before the cut
+        nodes, triangles = triangle_geometry(mesh)[:2] if interfaces is None else (mesh.nodes, mesh.triangles)
         self.mesh, self.axisymmetric = mesh, axisymmetric
         self.p, self.t = np.asarray(nodes), np.asarray(triangles)
         tolerance = AXIS_TOLERANCE * float(np.max(np.abs(self.p[:, 0])))
@@ -128,7 +129,39 @@ class Boundary:
             index = self._claim("adiabatic_walls", tag)
             self.kind[index], self.adiabatic[index] = "wall", True
             self.groups["adiabatic_walls", tag] = index
+        self.interfaces = {}                             # {tag: (measure's edges, dofs of side 1, dofs of side 2)}
+        for tag, (one, two) in (interfaces or {}).items():
+            index = [self.index_of(side) for side in (one, two)]
+            for i in index:
+                if np.any(self.kind[i] != "wall"):
+                    raise ValueError(f"interior_impedances: {tag!r} also carries another condition")
+                self.kind[i] = "interior"
+            middle = [self.dofs[i, 2:] for i in index]
+            self.interfaces[tag] = index[0], np.hstack([one, middle[0]]), np.hstack([two, middle[1]])
         self.wall = np.flatnonzero(self.kind == "wall")
+        self.surface = np.zeros((0, 2), dtype=int)       # edges between a porous region and the gas
+
+    def back_with(self, cells):
+        """Make the walls beside the triangles ``cells`` (a porous region) plain rigid ones: no air layer there. The region's
+        surface stands opposite the other walls as a slip wall does (``wall_distances``)."""
+        inside = np.zeros(len(self.t), dtype=bool)
+        inside[cells] = True
+        edges = np.sort(np.concatenate([self.t[:, [0, 1]], self.t[:, [1, 2]], self.t[:, [2, 0]]]), axis=1)
+        order = np.lexsort(edges.T)
+        edges, inside = edges[order], np.tile(inside, 3)[order]
+        between = np.all(edges[1:] == edges[:-1], axis=1) & (inside[1:] != inside[:-1])
+        self.surface = np.concatenate([self.surface, edges[1:][between]])
+        beside = self.wall[np.isin(self.owner[self.wall], cells)]
+        self.kind[beside] = "porous wall"
+        self.wall = np.flatnonzero(self.kind == "wall")
+
+    def index_of(self, pairs):
+        """The indices into ``edges`` of (E, 2) node pairs."""
+        return np.array([self._index[min(p), max(p)] for p in np.asarray(pairs).tolist()], dtype=int)
+
+    def longest_edge_of(self, cells):
+        q = self.p[self.t[cells]]
+        return float(np.max(np.linalg.norm(q - np.roll(q, 1, axis=1), axis=2)))
 
     def tag(self, tag, name):
         """The indices into ``edges`` of a tag of mesh.boundary_edges or mesh.boundary."""
@@ -185,6 +218,16 @@ class Boundary:
         d = self.dofs[index]
         return sp.csr_matrix((local.ravel(), (np.repeat(d, 3, axis=1).ravel(), np.tile(d, (1, 3)).ravel())),
                              (self.n2, self.n2))
+
+    def jump_mass(self, tag):
+        """(n2, n2) int [phi_i] [phi_j] over an interior interface, [phi] the difference of its two sides."""
+        index, one, two = self.interfaces[tag]
+        # the traces along side 1 as its nodes are listed, whichever way its edges run
+        table = np.where((self.edges[index, :1] == one[:, :1])[:, None, :], _TRACE[None], _TRACE[None][:, :, [1, 0, 2]])
+        local = np.einsum("bs,bsi,bsj->bij", self.measure[index], table, table)
+        local = np.block([[local, -local], [-local, local]])
+        d = np.hstack([one, two])
+        return sp.csr_matrix((local.ravel(), (np.repeat(d, 6, axis=1).ravel(), np.tile(d, (1, 6)).ravel())), (self.n2, self.n2))
 
     def edge_load(self, index, weight):
         """(n2,) int w phi_i over the edges, ``weight`` (len(index),) per edge."""
@@ -281,16 +324,20 @@ class Boundary:
         return float(np.min(self.wall_distances()[0], initial=np.inf))
 
     def wall_distances(self):
-        """Per edge of ``wall``: the distance along the inward normal from its midpoint to another wall, a slip wall or
-        the axis in between counting as a mirror (twice the distance), inf without one; and whether it is the axis."""
+        """Per edge of ``wall``: the distance along the inward normal from its midpoint to another wall, a slip wall, the
+        surface of a porous region or the axis in between counting as a mirror (twice the distance), inf without one; and whether it is the axis."""
         mid = self.points[:, 2]
         out, round_axis = np.full(len(self.wall), np.inf), np.zeros(len(self.wall), dtype=bool)
-        a, d = self.p[self.edges[:, 0]], self.p[self.edges[:, 1]] - self.p[self.edges[:, 0]]
-        factor = np.where(self.kind == "wall", 1.0, np.where((self.kind == "slip_walls") | self.axis, 2.0, np.inf))
+        ends, more = np.concatenate([self.edges, self.surface]), np.zeros(len(self.surface), dtype=bool)
+        a, d = self.p[ends[:, 0]], self.p[ends[:, 1]] - self.p[ends[:, 0]]
+        length, axis = np.linalg.norm(d, axis=1), np.concatenate([self.axis, more])
+        factor = np.where(np.isin(self.kind, ("wall", "porous wall", "interior")), 1.0,
+                          np.where((self.kind == "slip_walls") | self.axis, 2.0, np.inf))
+        factor = np.concatenate([factor, np.full(len(self.surface), 2.0)])
         for k, i in enumerate(self.wall.tolist()):
             ray = -self.normal[i]
             det = ray[0] * d[:, 1] - ray[1] * d[:, 0]
-            ok = np.abs(det) > 1e-9 * self.length
+            ok = np.abs(det) > 1e-9 * length
             rel = a[ok] - mid[i]
             t = (rel[:, 0] * d[ok, 1] - rel[:, 1] * d[ok, 0]) / det[ok]
             s = (rel[:, 0] * ray[1] - rel[:, 1] * ray[0]) / det[ok]
@@ -298,7 +345,7 @@ class Boundary:
             if np.any(hit):
                 first = np.argmin(np.where(hit, t, np.inf))
                 out[k] = t[first] * factor[ok][first]
-                round_axis[k] = self.axis[ok][first]
+                round_axis[k] = axis[ok][first]
         return out, round_axis
 
     def channel_steps(self, gas):
@@ -354,10 +401,13 @@ def _assemble(rows, cols, local, shape):
     return sp.csr_matrix((local.ravel(), (np.repeat(rows, m, axis=1).ravel(), np.tile(cols, (1, n)).ravel())), shape)
 
 
-def _scalar_matrices(b, vol):
-    """The P2 mass and stiffness matrices with the measure."""
+def _scalar_matrices(b, vol, light=None, soft=None):
+    """The P2 mass and stiffness matrices with the measure; ``soft`` and ``light`` (T,) weight them per triangle."""
     g, w, phi, _psi, _points = vol
     cells, shape = b.space.cells, (b.n2, b.n2)
+    if light is not None:
+        return (_assemble(cells, cells, np.einsum("t,tq,qi,qj->tij", soft, w, phi, phi, optimize=True), shape),
+                _assemble(cells, cells, np.einsum("t,tq,tqid,tqjd->tij", light, w, g, g, optimize=True), shape))
     mass = _assemble(cells, cells, np.einsum("tq,qi,qj->tij", w, phi, phi, optimize=True), shape)
     stiff = _assemble(cells, cells, np.einsum("tq,tqid,tqjd->tij", w, g, g, optimize=True), shape)
     return mass, stiff
@@ -556,9 +606,24 @@ def solve_full(b, gas, velocity, pressure, impedance, boundary_temperature_chang
 
 # -- the boundary-layer condition --------------------------------------------------------------
 
-def _split_reactions(b, x, reaction, tags):
+def _jump_unknowns(b, held):
+    """(n2, n2) T with p = T y: y is p itself but on all but one of the dofs that share a point of an interface, where it is the
+    difference from that one. The one is a held dof where there is any, so that ``held`` means the same for y."""
+    pairs = np.concatenate([np.stack([one.ravel(), two.ravel()], axis=1) for _index, one, two in b.interfaces.values()])
+    pairs = np.unique(pairs[pairs[:, 0] != pairs[:, 1]], axis=0)             # a rim is one dof on both sides
+    graph = sp.csr_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), (b.n2, b.n2))
+    label = connected_components(graph, directed=False)[1]
+    dofs = np.unique(pairs)
+    order = dofs[np.lexsort((dofs, ~held[dofs], label[dofs]))]
+    first = np.concatenate([[True], np.diff(label[order]) != 0])
+    base = order[np.maximum.accumulate(np.where(first, np.arange(len(order)), 0))]
+    return sp.identity(b.n2, format="csr") + sp.csr_matrix(
+        (np.ones(np.count_nonzero(~first)), (order[~first], base[~first])), (b.n2, b.n2))
+
+
+def _split_reactions(b, x, reaction, tags, light):
     """{tag: int dp/dn} over touching prescribed-pressure boundaries: the reactions of the dofs of each, those shared by
-    two divided between their edges.
+    two divided between their edges. ``light`` (T,) or None weights dp/dn by the triangle's rho0 / rho.
 
     An edge's part is its own int dp/dn phi of the solution plus a share, by int phi, of what those parts miss of the
     reaction, so the parts add up to it exactly and a uniform flow divides exactly."""
@@ -578,6 +643,7 @@ def _split_reactions(b, x, reaction, tags):
             t = b.owner[e]
             bary = 1 / 3 + (b.points[e] - b.p[b.t[t]].mean(axis=0)) @ grad[t].T
             slope = np.einsum("sid,i,d->s", _p2.basis_gradients(grad[t:t + 1], bary)[0], x[b.space.cells[t]], b.normal[e])
+            slope = slope if light is None else light[t] * slope
             for local, d in enumerate(b.dofs[e].tolist()):
                 if d in parts:
                     size = b.measure[e] * _TRACE[:, local]
@@ -590,11 +656,24 @@ def _split_reactions(b, x, reaction, tags):
     return out
 
 
-def solve_layer(b, gas, velocity, pressure, impedance):
-    """(p (n2,), powers, {tag: int v_n}) of the Helmholtz equation with, on the walls (n outward),
-    dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p]."""
+def solve_layer(b, gas, velocity, pressure, impedance, porous=None, interior=None, frames=None):
+    """(p (n2,), powers, {tag: int v_n}, the frames' displacement or None) of the Helmholtz equation with, on the walls (n outward),
+    dp/dn = -(1 + i)/2 [delta_v lap_t p - (gamma - 1) delta_t k^2 p].
+
+    ``porous`` {name: (cells, rho, K)}: triangles with their own complex fluid. The equation is div((rho0 / rho) grad p) +
+    k0^2 (K0 / K) p = 0, whose natural condition keeps p and the normal velocity continuous at their surface.
+    ``interior`` {tag: Z}: the interfaces of ``b``, where the pressure jumps by Z times the velocity through them.
+    ``frames``: the ``_moving_frame2d.Frames`` of the porous regions whose frame moves."""
     n2, w = b.n2, gas.omega
-    mass, stiff = _scalar_matrices(b, _volume(b))
+    vol, light = _volume(b), None
+    if porous:
+        light, soft = np.ones(len(b.t), dtype=complex), np.ones(len(b.t), dtype=complex)
+        for cells, rho, bulk in porous.values():
+            light[cells], soft[cells] = gas.rho / rho, gas.rho * gas.c ** 2 / bulk
+        mass, stiff = _scalar_matrices(b, vol, light, soft)
+        lossy_mass, lossy_stiff = _scalar_matrices(b, vol, light.imag, soft.imag)
+    else:
+        mass, stiff = _scalar_matrices(b, vol)
     k2 = (w / gas.c) ** 2
     wall_slope, wall_mass = b.edge_stiffness(b.wall), b.edge_mass(b.wall[~b.adiabatic[b.wall]])
     layer = gas.delta_v * wall_slope + (gas.gamma - 1) * gas.delta_t * k2 * wall_mass
@@ -609,22 +688,50 @@ def solve_layer(b, gas, velocity, pressure, impedance):
         end = b.edge_mass(b.groups["specific_acoustic_impedance", tag])
         matrix = matrix - 1j * w * gas.rho / z * end
         absorbed = absorbed + (1 / z).real * end
+    jumps = {tag: b.jump_mass(tag) for tag in interior or {}}
+    for tag, jump in jumps.items():
+        matrix = matrix - 1j * w * gas.rho / interior[tag] * jump
     x, held = np.zeros(n2, dtype=complex), np.zeros(n2, dtype=bool)
     for tag, p0 in pressure.items():
         dofs = np.unique(b.dofs[b.groups["prescribed_acoustic_pressure", tag]])
         if np.any(held[dofs] & (x[dofs] != p0)):
             raise ValueError(f"prescribed_acoustic_pressure[{tag!r}] disagrees with another tag at a shared corner")
         held[dofs], x[dofs] = True, p0
-    matrix = matrix.tocsr()
-    x = _solve_symmetric(matrix, load, x, np.flatnonzero(~held), np.ones(n2))
-    source = drive + np.where(held, matrix @ x - load, 0.0)                   # i w rho v_n, given or reacted
+    matrix, scale = matrix.tocsr(), np.ones(n2)
+    if frames is not None:
+        matrix, load, x, held, scale = frames.extend(matrix, load, x, held)
+    if jumps:
+        # the pressure on one side of an interface and the jumps to the others: a small Z then weighs on the jumps alone,
+        # not on the difference of two large entries
+        turn = _jump_unknowns(b, held[:n2])
+        if frames is not None:
+            turn = sp.block_diag([turn, sp.identity(len(x) - n2)], format="csr")
+        start = x.copy()
+        rows = turn.tocoo()
+        off = rows.row != rows.col
+        start[rows.row[off]] -= x[rows.col[off]]
+        x = turn @ _solve_symmetric((turn.T @ matrix @ turn).tocsr(), turn.T @ load, np.where(held, start, 0.0),
+                                    np.flatnonzero(~held), scale)
+    else:
+        x = _solve_symmetric(matrix, load, x, np.flatnonzero(~held), scale)
+    residual = matrix @ x - load
+    x, u, reaction = x[:n2], x[n2:], residual[n2:]
+    source = drive + np.where(held[:n2], residual[:n2], 0.0)                   # i w rho v_n, given or reacted
     powers = {"viscous_dissipation": gas.delta_v / (4 * w * gas.rho) * _energy(x, wall_slope),
               "thermal_dissipation": (gas.gamma - 1) * gas.delta_t * w / (4 * gas.rho * gas.c ** 2)
               * _energy(x, wall_mass),
               "acoustic_input_power": -0.5 * _work(x, source / (1j * w * gas.rho)),
-              "impedance_absorbed_power": 0.5 * _energy(x, absorbed)}
+              "impedance_absorbed_power": 0.5 * _energy(x, absorbed),
+              "interior_impedance_dissipation": {tag: 0.5 * (1 / interior[tag]).real * _energy(x, jump)
+                                                 for tag, jump in jumps.items()},
+              "porous_dissipation": 0.0 if not porous else
+              0.5 * (w / (gas.rho * gas.c ** 2) * _energy(x, lossy_mass) - _energy(x, lossy_stiff) / (gas.rho * w))}
+    if frames is not None:
+        powers["frame_dissipation"], pores, pushed = frames.powers(x, u, reaction, w)
+        powers["porous_dissipation"] += pores + powers["frame_dissipation"]
+        powers["acoustic_input_power"] += pushed
     flow = {}
-    reacted = _split_reactions(b, x, matrix @ x - load, pressure)
+    reacted = _split_reactions(b, x, residual[:n2], pressure, light)
     for (name, tag), index in b.groups.items():
         ones = b.edge_load(index, np.ones(len(index)))
         if name == "outward_normal_velocity":
@@ -633,7 +740,7 @@ def solve_layer(b, gas, velocity, pressure, impedance):
             flow[tag] = complex(ones @ x / impedance[tag])
         elif name == "prescribed_acoustic_pressure":                         # the reacted flux
             flow[tag] = complex(reacted[tag] / (1j * w * gas.rho))
-    return x, powers, flow
+    return x, powers, flow, None if frames is None else frames.displacement(u)
 
 
 def warn(category, message):
@@ -641,3 +748,4 @@ def warn(category, message):
 
 
 tag_mapping = _tag_mapping
+TRACE, assemble, energy, hoop_mass, volume, work = _TRACE, _assemble, _energy, _hoop_mass, _volume, _work  # for _moving_frame2d

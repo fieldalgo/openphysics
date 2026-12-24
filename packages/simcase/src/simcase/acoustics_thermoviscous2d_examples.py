@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The shipped ``acoustics.thermoviscous2d`` examples (``examples/simcase/thermoviscous_*.json``), as
 ``simcase.examples`` lists them."""
+import copy
 
 AIR = {"source": "document value: dry air near 20 degC, 1 atm", "mass_density": "1.2043 kg/m^3",
        "speed_of_sound": "343.2 m/s", "dynamic_viscosity": "1.814e-5 Pa s", "thermal_conductivity": "0.02587 W/(m K)",
@@ -45,3 +46,72 @@ THERMOVISCOUS_MICROPHONE_GAP = _document(
     {"outward_normal_velocity": {"bottom": "-1 mm/s"}, "prescribed_acoustic_pressure": {"right": "0 Pa"},
      "frequency": {"unit": "kHz", "values": [1, 10, 100]}},
     {"element_size": "0.4 um"})
+
+FOAM = {"source": "document value: an open-cell foam", "porosity": 0.9996, "airflow_resistivity": "18709 Pa s/m^2", "tortuosity": 1.001,
+        "viscous_characteristic_length": "70.93 um", "thermal_characteristic_length": "159.07 um"}
+
+#: half of a silencer (``bottom`` is its centre plane): a duct 40 mm high, 25 mm of foam on both sides over 200 mm
+POROUS_LINED_DUCT = _document(
+    "Silencer: a duct lined with foam",
+    {"silencer": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 320, "ymin": 0, "ymax": 45},
+                  "background": {"material": "air"},
+                  "features": [
+                      {"name": "wall_before", "type": "rect", "x": 0, "y": 20, "w": 60, "h": 25, "material": None},
+                      {"name": "lining", "type": "rect", "x": 60, "y": 20, "w": 200, "h": 25, "material": "foam"},
+                      {"name": "wall_after", "type": "rect", "x": 260, "y": 20, "w": 60, "h": 25, "material": None}]}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "specific_acoustic_impedance": {"right": "413.31576 Pa s/m"},
+     "slip_walls": ["bottom", "top", "outer"], "wall_model": "boundary_layer",
+     "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air"}},
+     "frequency": {"unit": "Hz", "values": [250, 500, 1000, 2000]}, "transmission": {"from": "left", "to": "right"}},
+    {"element_size": "4 mm"})
+POROUS_LINED_DUCT["materials"]["foam"] = FOAM
+
+#: a tube 20 mm high with a microperforated plate 50 mm before its rigid end
+PERFORATED_ABSORBER = _document(
+    "Microperforated absorber: a plate with 0.3 mm holes before a rigid wall",
+    {"tube": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20},
+              "background": {"material": "air"},
+              "features": [{"name": "cavity", "type": "rect", "x": 50, "y": 0, "w": 50, "h": 20, "material": "air"}],
+              "selections": {"plate": {"boundary": {"between": ["cavity", "background"]}}}}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "slip_walls": ["bottom", "top", "right"], "wall_model": "boundary_layer",
+     "perforated_plates": {"plate": {"hole_diameter": "0.3 mm", "plate_thickness": "0.5 mm", "open_area_ratio": 0.01,
+                                     "hole_ends": "computed_sharp_edges"}},
+     "frequency": {"unit": "Hz", "values": [250, 500, 750, 1000, 1500]}, "absorption": {"at": "left"}},
+    {"element_size": "5 mm"})
+
+#: the silencer of ``POROUS_LINED_DUCT`` with a perforated facing that the foam touches
+PERFORATED_LINED_DUCT = copy.deepcopy(POROUS_LINED_DUCT)
+PERFORATED_LINED_DUCT["name"] = "Silencer: a duct lined with foam behind a perforated facing"
+PERFORATED_LINED_DUCT["geometry"]["components"]["silencer"]["selections"] = {
+    "facing": {"boundary": {"between": ["lining", "background"]}}}
+PERFORATED_LINED_DUCT["physics"]["sound"]["perforated_plates"] = {
+    "facing": {"hole_diameter": "0.5 mm", "plate_thickness": "0.5 mm", "hole_spacing": "2.2156 mm", "hole_pattern": "square",
+               "hole_ends": "computed_sharp_edges", "porous_contact": True}}
+
+#: a limp cloth 50 mm before the rigid end of the same tube: the plate's document with a screen in its place
+SCREEN_ABSORBER = copy.deepcopy(PERFORATED_ABSORBER)
+SCREEN_ABSORBER["name"] = "Screen absorber: a limp cloth before a rigid wall"
+SCREEN_ABSORBER["geometry"]["components"]["tube"]["selections"] = {"cloth": {"boundary": {"between": ["cavity", "background"]}}}
+del SCREEN_ABSORBER["physics"]["sound"]["perforated_plates"]
+SCREEN_ABSORBER["physics"]["sound"].update(
+    acoustic_screens={"cloth": {"specific_acoustic_impedance": "400 Pa s/m", "surface_mass_density": "0.1 kg/m^2"}},
+    frequency={"unit": "Hz", "values": [200, 500, 1000, 1716]})
+
+#: 50 mm of stiff foam whose frame moves, with an airtight film glued to its face, behind 50 mm of air
+BONDED_FILM_ABSORBER = _document(
+    "Stiff foam with a film glued to its face: its frame moves",
+    {"tube": {"dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20},
+              "background": {"material": "air"},
+              "features": [{"name": "lining", "type": "rect", "x": 50, "y": 0, "w": 50, "h": 20, "material": "foam"}],
+              "selections": {"face": {"boundary": {"between": ["lining", "background"]}}}}},
+    {"prescribed_acoustic_pressure": {"left": "1 Pa"}, "slip_walls": ["bottom", "top", "right"], "wall_model": "boundary_layer",
+     "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air", "frame": "moving"}},
+     "frame_mounting": {"right": "bonded", "bottom": "sliding", "top": "sliding"},
+     "bonded_sheets": {"face": {"surface_mass_density": "0.5 kg/m^2"}},
+     "frequency": {"unit": "Hz", "values": [200, 367, 1000]}, "absorption": {"at": "left"}},
+    {"element_size": "4 mm"})
+BONDED_FILM_ABSORBER["materials"]["foam"] = {
+    "source": "Doutres, Dauchez, Genevaux, Dazel, Acta Polytechnica 48(3), 2008, table 1, foam C; the modulus measured at 5 Hz",
+    "porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54, "viscous_characteristic_length": "24.6 um",
+    "thermal_characteristic_length": "73.8 um", "frame_mass_density": "46 kg/m^3", "frame_youngs_modulus": "214 kPa", "poisson_ratio": 0.3,
+    "mechanical_loss_factor": 0.115}

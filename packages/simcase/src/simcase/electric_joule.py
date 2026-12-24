@@ -720,6 +720,9 @@ def run_electric_joule(doc, verbose=True, *, mesh_limits=None):
             coupled = solve_steady_joule_heat(mesh, electrical_result=electric,
                                               **views.galerkin_heat_arguments(heat_args))
     solve_time = time.perf_counter()-start
+    if coupled is not None:
+        from . import convection_corner
+        convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature)
     arrays = result_arrays(mesh, electric, electric_fixed, heat=None if coupled is None else coupled.thermal,
                            heat_fixed=None if coupled is None else heat_args['dirichlet'],
                            evaluated=None if nonlinear is None else nonlinear.evaluation_temperature)

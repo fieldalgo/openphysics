@@ -237,7 +237,7 @@ TRANSIENT_THERMAL_BOUNDARY = {
                          'convection': {'right': {'heat_transfer_coefficient': '500 W/(m^2 K)',
                                                   'ambient_temperature': '300 K'}}}},
     'mesh': {'subdivision_count': [20, 2]},
-    'study': {'type': 'transient', 'time': {'unit': 's', 'values': [0., 10., 20., 40., 80.]}},
+    'study': {'type': 'transient', 'time': {'unit': 's', 'values': [5.*i for i in range(17)]}},
     'results': {'save_fields': True, 'plots': False},
 }
 EXAMPLES['transient_thermal_boundary'] = TRANSIENT_THERMAL_BOUNDARY
@@ -263,6 +263,12 @@ EXAMPLES.update(em_electrostatics_two_layer_capacitor=ELECTROSTATICS_TWO_LAYER_C
 
 from .em_electrostatic_actuation_examples import ACTUATED_BEAM, RIPPLING_LAYER
 EXAMPLES.update(em_actuated_beam=ACTUATED_BEAM, em_rippling_layer=RIPPLING_LAYER)
+
+from .em_electroquasistatic_examples import (CHARGING_LAYERED_PLATE3D, CHARGING_TWO_LAYER_INSULATION, ELECTRODE_PAIR3D,
+                                             LOSSY_BEAD_AXISYMMETRIC)
+EXAMPLES.update(em_charging_two_layer_insulation=CHARGING_TWO_LAYER_INSULATION,
+                em_lossy_bead_axisymmetric=LOSSY_BEAD_AXISYMMETRIC, em_charging_layered_plate3d=CHARGING_LAYERED_PLATE3D,
+                em_electrode_pair3d=ELECTRODE_PAIR3D)
 
 from .em_magnetostatics_examples import MAGNETOSTATICS_BUSBAR_PAIR, MAGNETOSTATICS_SOLENOID_AXISYMMETRIC
 EXAMPLES.update(em_magnetostatics_busbar_pair=MAGNETOSTATICS_BUSBAR_PAIR,
@@ -353,10 +359,12 @@ from .participating_radiation2d_examples import (PARTICIPATING_FIBROUS_INSULATIO
                                                  PARTICIPATING_GAS_SLAB)
 EXAMPLES.update(participating_gas_slab=PARTICIPATING_GAS_SLAB, participating_furnace_square=PARTICIPATING_FURNACE_SQUARE,
                 participating_fibrous_insulation=PARTICIPATING_FIBROUS_INSULATION)
-from .acoustics_thermoviscous2d_examples import (THERMOVISCOUS_MICROPHONE_GAP, THERMOVISCOUS_RESONATOR,
-                                                 THERMOVISCOUS_SLIT)
+from .acoustics_thermoviscous2d_examples import (BONDED_FILM_ABSORBER, PERFORATED_ABSORBER, PERFORATED_LINED_DUCT, POROUS_LINED_DUCT, SCREEN_ABSORBER,
+                                                 THERMOVISCOUS_MICROPHONE_GAP, THERMOVISCOUS_RESONATOR, THERMOVISCOUS_SLIT)
 EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=THERMOVISCOUS_RESONATOR,
-                thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
+                thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP, porous_lined_duct=POROUS_LINED_DUCT,
+                perforated_absorber=PERFORATED_ABSORBER, perforated_lined_duct=PERFORATED_LINED_DUCT,
+                screen_absorber=SCREEN_ABSORBER, bonded_film_absorber=BONDED_FILM_ABSORBER)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
 from .richards2d_examples import RICHARDS_DAM_RAIN, RICHARDS_RAIN_DITCH

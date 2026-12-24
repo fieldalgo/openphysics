@@ -60,6 +60,85 @@ Coordinates that are off by more than rounding, such as a mesh file written with
 wall fail the check (a turned square did at 15, 14 and 12 digits). Write 17 digits, or put the nodes back on the line or plane.
 The error says so when the flux is at most 1e-6 of `int |u|` over the boundary.
 
+## Units and thin domains
+
+`A` grows with the viscosity and `B` with the mesh size, and in a long thin gap the entries of `B` along the gap are smaller
+than those across it. The direct solve therefore multiplies the pressure and the continuity rows by
+`2^-3 a max|A| / max|B|`, rounded to a power of two. `a` is the aspect ratio of the domain, read from `B` in a way that does
+not depend on the axes. The mean-pressure condition stays outside the factors, in 2D and 3D. Units that differ by powers of two give the same
+bits. The direct solves of the 2D and 3D Navier–Stokes, non-Newtonian and two-phase flows use the same scales.
+
+Before 2026-12-23 the system was factored without this. A velocity in a 12×12 cavity was `3e-6` off at a viscosity over
+size of `1e13 Pa s/m` and wrong by 55 lid speeds at `1e15` (the Earth's mantle), without an error; so were flows in long
+thin gaps.
+
+An answer is accepted only when both of these hold; otherwise the solve raises `ValueError`:
+- it satisfies momentum and continuity, each to `1e-10` of its own terms;
+- its velocity is estimated to be right to `1e-4` of the largest speed; in a time step, now or in the states the step starts
+  from, because a flow that turns back is nearly still for a moment. The estimate is the correction of one more
+  refinement step, which is not added to the answer. In the cases below it was within a factor of about 3 of the error. It says
+  nothing about the pressure.
+
+**What the one scale cannot do.** The aspect ratio is that of the whole domain, so two kinds of problem stay ill-conditioned. Their
+accepted velocities are right to the estimate, and the others are refused:
+- **a thin channel joined to a bulk.** A flow squeezed from a unit square into a channel of height `h` had errors of `2e-11` at
+  `h = 1e-2`, `4e-7` at `1e-4` and `2e-5` at `1e-6`, and is refused at `1e-8`; with a channel 10 or 100 long it is refused from
+  `1e-6`. A lid-driven bulk, whose channel hardly moves, was right to `2e-6` at `1e-8`;
+- **a large viscosity contrast.** Two layers under a lid, on 6×6 to 40×40 cells, were accepted with errors of at most `1e-10` up to a
+  contrast of `1e12`. From `1e13` they can be refused, earlier on fine meshes and with the thin fluid on top. Units that
+  differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
+  velocity is right in every one.
+
+| Check (registered 2026-12-23) | Criterion | Measured |
+|---|---|---|
+| The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
+| Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends | velocity error at most `1e-15 r + 1e-12`, or refused | `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8` and `1e7`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit. At `1e7`, `1.15e-8` against `1.00e-8` with OpenBLAS's AVX2 kernels, `5.6e-9` with AVX-512) |
+| The channel turned by 0.3 rad and 45°, `r = 1e6` | `1e-8` | `1e-9`: met |
+| A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
+| Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
+
+### Error of the pressure
+
+An accepted velocity can come with a wrong pressure. In the lid-driven bulk above, only the thin channel ties the pressure to the
+outlet, and the rounding of the flux times the channel's resistance shifts the whole bulk by a constant: by `7e-3` of its
+largest pressure at `h = 1e-5` with a channel of length 1, and by `0.3` with length 100. Differences inside the bulk
+stayed right to `5e-12`. In two layers of very different viscosity the thin fluid's level can be off in the same way. The matrices themselves are rounded
+there, so no solver fixes the level.
+
+The result therefore gives `pressure_error_estimate` (Pa, one value per pressure node): an estimated error, computed minus exact.
+The last factors are applied to four right-hand sides: what the returned velocity and pressure leave of the equations, and three
+roundings of the size every row can have (its sum of absolute terms times `2^-52`) with random signs. One residual alone
+can be small by chance just where the system is sensitive. The signs are drawn from a fixed seed, so the same input gives the same
+answer. The field is the largest of the four, whole, so that differences of it are those of one possible error.
+It is an estimate, not a bound, and it errs on the large side: typically ten times the error, a few hundred times now and then. The solve is not refused and no value changes. It gives one `RuntimeWarning` when in some mesh region the estimate exceeds
+`1e-4` of that region's scale, the largest of:
+- the mean of `|p|` over the region (not the largest `|p|`, which grows without bound at a lid's corner as the mesh is refined);
+- the mean over the elements of their largest viscous stress;
+- viscosity × largest speed / region size.
+
+The text says whether only the level is uncertain or also the differences inside the region, which are held against the pressure without its
+mean (this last rule was added after the results were seen, post hoc; it only adds warnings). The four estimates must agree that the
+differences hold. A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
+wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value
+(and the rounding of the terms the forces are summed from, `100 × 2^-52` of the largest such sum, so that a force that is zero is not named); the
+force on a closed body does not feel the level. The 3D and Navier–Stokes, non-Newtonian and two-phase direct solves do the same,
+each with its nonlinear equations (the two-phase flow by phase); the iterative 3D solvers give `None`, and the
+transient Navier–Stokes and turbulent flows give no estimate yet.
+
+| Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements) | Criterion | Measured |
+|---|---|---|
+| 152 chosen regions (the first version, one residual): bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100, one step of a two-phase flow with ratios of 1000 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met. **Registered, not met beyond these**: two independent reviews found 9 of 3,990 random regions, and 19 of 547 renumberings of one mesh, missed. The four samples answer that |
+| Four samples, registered before measuring: 1,061 new random regions and 286 renumbered ones, with an exact enough reference of the same matrices | at most 0.1 % of the regions missed, at most 0.1 % false | none missed; 1 false, its error `3e-7` of the scale (0.09 %): met. Left out because the reference was too coarse: 139 and 214 more regions |
+| Four samples on 1,043 further renumbered regions, post hoc: drawn after the result above because so many had been left out; none left out here | (not registered) | none of 176 missed (one residual: 4); 3 false (0.29 %, over the registered 0.1 %), their errors 5 to `6e-7` of the scale |
+| Four samples on the 152 chosen regions | none missed, none false | met |
+| Four samples on the review's 3,990 random regions, against its own reference with 80-bit matrices | (not registered) | none missed (9 before), 1 false, none understated more than 20 times |
+| The registered sample: errors over `1e-4` understated more than 20 times | at most 1 % | none of 432: met. Overstated: median 9 to 10 times, 99th percentile 220 to 310 |
+| The 152 regions, one residual | estimate over error between 0.05 and 20 where the error exceeds `1e-10` | met there; outside for 62 of 563 in the review |
+| A block in a container behind a channel, `h` to `1e-6` | its force not reported and right to `1e-4` | right to `6e-11`: met |
+| Velocity and pressure of six flows | the same bits as before | met |
+| CPU time added to a 64×64 Stokes solve | at most 1 %, with four samples at most 5 % | 3.8 % (median of 7): met. One residual: first 4.2 %, not met, then 0.86 % |
+| Viscosity in units that differ by powers of two | the same bits and the same verdict | met; with other units the verdict can differ where the estimate is near `1e-4` |
+
 ## Results
 
 `StokesResult` (frozen; `.units` maps each quantity field to its unit):
@@ -72,6 +151,7 @@ The error says so when the flux is at most 1e-6 of `int |u|` over the boundary.
 | `volumetric_flow_rate_per_depth` | dict | `{tag: m²/s}`, the outward flux `int u . n ds` through every boundary edge tag |
 | `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, the shear the fluid exerts on the wall: the component of the wall traction `-sigma n` (`n` the fluid's outward normal) along each edge as listed in `mesh.boundary_edges[tag]` (first node to second), at the edge midpoints. With edges listed along `+x`: `+mu du/dy` on a lower wall, `-mu du/dy` on an upper wall |
 | `viscous_dissipation_per_depth` | float | `int 2 mu eps(u):eps(u)`, W/m |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([Error of the pressure](#error-of-the-pressure)) |
 
 ## Stability and refusals
 
@@ -208,17 +288,8 @@ These diagnoses were made after results and do not replace the judgement:
 - Steady creeping flow only: no inertia (Navier–Stokes), no time dependence, no free surface.
 - Planar 2D or axisymmetric without swirl, Newtonian, incompressible; no 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
-- Viscosity over size: the system is factored without scaling, so mass conservation is lost to rounding when
-  the viscosity over the mesh size is large. On a 12×12 closed cavity the velocity was `1.7e-9` off at
-  `1e12 Pa s/m`, `3e-6` at `1e13` and by 55 times the lid speed at `1e15` (the Earth's mantle: `1e21 Pa s` over 1000 km). Until
-  2026-12-23 such answers were returned without an error; they are now refused with a `ValueError`. Water, air
-  and oils are far from this range. To solve such a flow, divide the viscosity, the density, the tractions and the body
-  forces by one number that brings the viscosity over the smallest dimension (a gap, a radius) near 1 Pa s/m: the
-  velocity stays the same and the pressure is divided by it. For a non-Newtonian law divide its yield stress and its
-  viscosity limits too. A finer mesh is refused earlier: from about `1e11 Pa s/m` on a 24×24 cavity and `1e10` on 64×64.
-- Very thin domains: the check can still accept a wrong velocity when the length is 1e4 gaps or more and the viscosity
-  over the gap is far from 1 Pa s/m. The largest accepted velocity errors found were `9e-6` at a length of 1e3 gaps, `8e-4`
-  at 1e4, `1.4e-2` at 1e5, and orders of magnitude from 1e6. Scale such a problem as above, or use a lubrication model.
+- Thin domains and large viscosity contrasts: the velocity error of the direct solve grows with the length over the gap, about `3e-16` times it
+  ([Units and thin domains](#units-and-thin-domains)).
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
 - Very flat cells lose pressure digits to rounding. In an enclosed axisymmetric pipe flow (`8 × 8` rectangles split into
   triangles, radius over length raised) the relative pressure error is `4e-9` at a cell aspect ratio of 100, `8e-5` at

@@ -42,13 +42,44 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "semiconductor2d_mesh", "solve_semiconductor2d",
            "solve_explicit_dynamics3d", "check_explicit_dynamics3d",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
+           "band_average", "band_frequencies",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
            "too_stiff_bodies",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
-           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError"]
+           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError",
+           "limit_blas_threads"]
+#: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
+_BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
+_OPENMP_THREADS = "OMP_NUM_THREADS"
+
+
+def limit_blas_threads() -> bool:
+    """One BLAS thread for this process and the ones it starts. Call it before NumPy or SciPy is imported.
+
+    Returns whether it set them. After that import it is too late for this process: it warns, changes nothing and
+    returns False. BLAS reads the variables once, and SciPy's own copy may be read later than NumPy's.
+
+    The ``simcase`` and Studio commands call it. When other work keeps the processors busy, the BLAS threads of
+    a sparse direct solve wait for each other at every small matrix product, and the solve can take many times
+    as long. When the environment already has one of the thread variables, OpenMP's included and whatever its
+    value, nothing changes and the result is False, without a warning. OpenMP's own is never set: other programs read it too.
+    ``import simcase`` does not call this.
+    """
+    import os
+    import sys
+    if any(name in os.environ for name in (*_BLAS_THREADS, _OPENMP_THREADS)):
+        return False
+    if "numpy" in sys.modules or "scipy" in sys.modules:
+        import warnings
+        warnings.warn("limit_blas_threads() came after NumPy or SciPy was imported, so the number of BLAS threads is "
+                      "unchanged; call it at the top of the program, before that import, or set OPENBLAS_NUM_THREADS=1 "
+                      "before the program starts (in a notebook, restart the kernel first)", RuntimeWarning, stacklevel=2)
+        return False
+    os.environ.update(dict.fromkeys(_BLAS_THREADS, "1"))
+    return True
 
 
 _loading = False
@@ -143,6 +174,7 @@ def _import_runner() -> None:
     from .porous2d import porous2d_mesh, solve_porous2d
     from .richards2d import richards2d_mesh, solve_richards2d
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
+    from ._acoustic_bands import band_average, band_frequencies
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d
@@ -158,7 +190,7 @@ def _import_runner() -> None:
     from .points import RunPointsError, run_points
     from .effective_material import HomogenizedMaterial, HomogenizedMaterialError, homogenized_material
     names = dict(locals())
-    globals().update({k: names[k] for k in __all__ if k != "__version__"})
+    globals().update({k: names[k] for k in __all__ if k not in ("__version__", "limit_blas_threads")})
 
 
 def __getattr__(name: str):

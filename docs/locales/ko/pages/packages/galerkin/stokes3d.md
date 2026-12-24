@@ -37,7 +37,8 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   적분합니다.
 - **결과.** `Stokes3DResult`에는 꼭짓점과 변 중점의 속도, 꼭짓점의 압력이 있습니다. 면 태그별 바깥 방향
   `volumetric_flow_rate`, 면 중심의 `wall_shear_stress`(`-sigma n`의 접선 성분), W 단위의
-  `viscous_dissipation`도 줍니다. `"minres"`나 `"minres-amg"`이면 `linear_iterations`가 MINRES 반복 수,
+  `viscous_dissipation`, 압력의 추정 오차 `pressure_error_estimate`(Pa, 반복 풀이에서는 `None`. [압력의 오차](stokes.md#압력의-오차))도 줍니다.
+`"minres"`나 `"minres-amg"`이면 `linear_iterations`가 MINRES 반복 수,
   `linear_relative_residual`이 풀이의 실제 상대 잔차이며, `"direct"`이면 둘 다 `None`입니다.
 - **풀이.** `solver="direct"`(기본값)는 안장점 계를 희소 LU(COLAMD 순서, 정밀화 2회)로 풉니다.
   `solver="minres"`는 LU가 메모리에 들지 않는 계를 위한 블록 전처리 MINRES입니다.
@@ -60,9 +61,9 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   나눠야 합니다(검증 참고).
 - 전 경계 지정에서 순유량이 0이 아닌 경우([무엇을 0으로 보는가](stokes.md#입력))
 - 직접 풀이에서 미지수 300,000개 초과, `"minres"`에서 250,000개 초과, `"minres-amg"`에서 1,071,949개 초과
-- 운동량과 연속 식을 각각 자기 항 크기의 `1e-10`까지 만족하지 못한 직접 풀이. 점성을 메시 크기로 나눈 값이 약
-  `1e14 Pa s/m` 이상일 때 생기고, 얇은 부분이나 고운 메시에서는 더 일찍 생깁니다. 2026-12-23 전에는 여기서 틀린 속도를 오류 없이 돌려줬습니다.
-  [이런 유동을 푸는 법](stokes.md#한계)
+- 운동량과 연속 식을 각각 자기 항 크기의 `1e-10`까지 만족하지 못하거나, 속도가 가장 큰 속력의 `1e-4`보다 더 불확실한 직접
+  풀이. 단위에는 좌우되지 않습니다. 두꺼운 부분에 붙은 얇은 부분이나 약 `1e13`을 넘는 점도 대비는 여전히 거부될 수
+  있습니다([단위와 얇은 영역](stokes.md#단위와-얇은-영역), 2D에서 잼).
 - 5,000회 뒤에도 진짜 잔차가 `10 relative_tolerance`보다 큰 MINRES, (0, 1) 밖의 `relative_tolerance`
 - 연결되지 않은 메시, 외부가 아니거나 빈 태그, 모든 성분이 `None`인 태그
 - 0 이하 점도, 물리량에 준 문자열(TypeError)

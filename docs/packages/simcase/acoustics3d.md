@@ -15,7 +15,7 @@ Face names: for a `layers` body, `left` and `right` are the sides at x min and m
 - `acoustics.modes3d`: the lowest natural frequencies of the cavity and their pressure shapes, through
   `galerkin.acoustics3d.solve_acoustic_modes_3d`.
 
-Both solve on linear (P1) tetrahedra and share the geometry, mesh routes and boundary names of the other 3D
+Both solve on linear (P1) tetrahedra, a document with a [moving frame](acoustics_porous_regions.md#a-moving-frame-in-3d) on ten-node ones, and share the geometry, mesh routes and boundary names of the other 3D
 types. A vibrating solid beside the fluid is [`mechanics.vibroacoustic3d`](mechanics_vibroacoustic3d.md).
 Studio's
 [3D model](studio_3d.md#electromagnetic-and-acoustic-kinds) builds and runs both.
@@ -84,7 +84,7 @@ missing). A material that gives `youngs_modulus` or `poisson_ratio` is a solid a
 | `physics.<name>.prescribed_acoustic_pressure` | both | `{boundary: pressure}`; the modes type takes 0 Pa only (a pressure-release face) |
 | `physics.<name>.outward_normal_velocity` | pressure | `{boundary: v_n}`, positive leaving the fluid |
 | `physics.<name>.specific_acoustic_impedance` | pressure | `{boundary: Z > 0}`, Z = p / v_n; Z = ρc absorbs a wave leaving along the normal |
-| `physics.<name>.frequency` | pressure | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once |
+| `physics.<name>.frequency` | pressure | required: one frequency or a tagged array of 1 to 100, each > 0 Hz and given once; or [one-third octave bands](acoustic_bands.md) |
 | `physics.<name>.mode_count` | modes | required: 1 to 100, fewer than the free nodes |
 | `mesh.element_size` | both | required |
 
@@ -95,6 +95,17 @@ refused. A pressure document needs a drive: a nonzero velocity or prescribed pre
 `specific_acoustic_impedance` by name, the pressure type refuses `mode_count`; both refuse the solid keys
 (`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
 `gravitational_acceleration`), the material keys on the entry, `plane`, `pml` and `element_order`.
+
+## Porous absorbers
+
+`physics.<name>.porous_regions` fills regions with foam or fibrous material and `physics.<name>.absorption` asks for the sound absorption coefficient at a driven boundary (pressure type only):
+[porous absorbers](acoustics_porous_regions.md).
+
+## Perforated plates and screens
+
+`physics.<name>.perforated_plates` puts a perforated or microperforated plate between two regions, in the gas or on an absorber (pressure type only):
+[perforated plates](acoustics_perforated_plates.md#three-dimensions). `physics.<name>.acoustic_screens` does the same for a cloth, a wire mesh or a
+film: [thin screens](acoustic_screens.md).
 
 ## Narrow tubes and slits
 
@@ -191,7 +202,7 @@ by at most 9.9e-14.
 ## Limitations
 
 - P1 only: in A3, 20 elements per wavelength left 2.6 % of ρcv after one wavelength of travel, 40 left
-  0.67 %; the engine's ten-node tetrahedra are not exposed.
+  0.67 %; the engine's ten-node tetrahedra are used only with a moving frame.
 - Real values only: a specific acoustic impedance is real and positive, drives are in phase.
 - No perfectly matched layer (`pml` is refused); close an open domain with `specific_acoustic_impedance`,
   which absorbs only a wave arriving along the normal.

@@ -16,7 +16,9 @@ import scipy.sparse as sp
 from scipy.constants import mu_0
 from scipy.sparse.csgraph import breadth_first_order, connected_components, depth_first_order
 
+from ._pivot_check import clearly_regular as _clearly_regular
 from .core.checks import real_array
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.spaces import TET_LOCAL_EDGES, EdgeSpace3D, edge_ids
 from .core.tets import tet_gradients
 from .mesh3d import Mesh3D
@@ -352,7 +354,7 @@ def check_driven_metal(mesh, sigma, walls, conductors):
                                  "with two terminals, or leave a gap that does not conduct")
     body = pieces(sigma > 0)
     for label, (mask, _terminals) in conductors.items():
-        around = tets[(sigma > 0) & ~mask]
+        around = tets[(sigma > 0) & ~(mask & own[label][tets[:, 0]])]        # also another piece of its own regions
         around = around[np.isin(body[around[:, 0]], np.unique(body[ends[label]]))]
         faces = np.concatenate([around[:, list(f)] for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))])
         held = np.setdiff1d(keys(walls), keys(np.concatenate([np.concatenate([np.reshape(f, (-1, 3)) for f in terminals])
@@ -361,3 +363,30 @@ def check_driven_metal(mesh, sigma, walls, conductors):
             raise ValueError(f"{label} is in contact with other metal that meets a flux wall: the wall would hold that metal at "
                              "0 V and draw current from the conductor. Make the two one region, end the other metal short of "
                              "the flux walls, or leave a gap that does not conduct")
+
+
+# -- the factor of the cotree block --------------------------------------------------------------
+
+#: The cotree block is factored in a nested-dissection order when the mesh has at least this many layers of edges and
+#: this many couplings in a section (``core.dissection.cross_section``): the limits of transient_eddy_current3d, whose
+#: step matrices have the same pattern.
+DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
+
+
+def elimination_order(matrix, points):
+    """The nested-dissection order of the cotree block's unknowns at the edge midpoints ``points``; None on a small,
+    thin or slender mesh, where making it takes longer than it saves. Only the pattern of ``matrix`` is read."""
+    layers, couplings = cross_section(matrix, points)
+    if layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS:
+        return nested_dissection(matrix, points)
+    return None
+
+
+def cotree_factor(factor, matrix, order):
+    """``factor`` (SciPy's ``splu``) of the symmetric positive definite cotree block in ``order``; without one, and
+    when that factor fails its checks, in SuperLU's minimum-degree order without pivoting."""
+    if order is not None:
+        lu = dissected_factor(factor, matrix, None, order=order, accepted=_clearly_regular)
+        if lu is not None:
+            return lu
+    return factor(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})

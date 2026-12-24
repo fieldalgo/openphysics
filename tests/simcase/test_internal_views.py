@@ -107,7 +107,7 @@ def test_region_nodes_and_corners_come_back_from_micrometres():
     np.testing.assert_array_equal(views.region_origin_03(doc, "geometry"), [0.0, -0.0031999999999999997])
     assert views.region_origin_03(doc, "geometry")[1] != -3.2e-3          # not the correctly rounded corner
     heat = views.transient_region_heat_03(doc)
-    assert heat.dirichlet == {"left": (300.,) * 9, "right": (300.,) * 9}
+    assert heat.dirichlet == {"left": (300.,) * 37, "right": (300.,) * 37}
     assert heat.conductivity == {"steel": 45., "insulation": .5}
 
 

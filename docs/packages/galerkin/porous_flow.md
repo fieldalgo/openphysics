@@ -65,8 +65,17 @@ over the run. Backward Euler uses `a = (1, −1, 0)` and BDF2 uses `(3/2, −2, 
 - A permeability tensor that is not symmetric positive definite is refused, and so are `mu <= 0` and `S < 0`.
 - So are a tag that is both prescribed and a flux tag, and shared corners with different prescribed values.
 - So is a non-uniform grid under BDF2.
-- So is a singular system: no prescribed pressure in a steady solve, or `S = 0` everywhere with no prescribed
-  pressure.
+- So is a separate part of the mesh whose pressure level nothing sets, before the solve and with its region and place: a part without a
+  prescribed pressure in a steady solve, or without both a prescribed pressure and a region of `S > 0` in a transient one. Parts that share a
+  node share its pressure and count as one.
+- So is a time step in which storage, the only thing that carries the pressure level of a closed part, is lost in rounding: `S h²` far below
+  `dt k/mu`. The rows of the part add up to its stored fluid, so their residual gives the error of the level; the errors of the steps add up with their
+  signs, and above 1e-6 of the pressure the step is refused, with the part and the time step. Before, a closed block at 5 Pa read 728 Pa after a step of 1e7 s.
+- So is a pressure behind a layer of next to no permeability, when rounding has lost it. The solve is refined with residuals in double-double arithmetic; from its last two steps
+  follows what is left of the error, and above 1e-6 of the largest pressure the solve is refused, with the place. A layer of 1e-13 times the permeability around it
+  still solves; at 1e-15 the pressure behind it used to read 18,787 to 99,945 Pa for 1e5 Pa.
+  This check looks at each step alone: behind such a layer the errors of many steps can add up where
+  `S h²/(dt k/mu)` is below 1e-12 (to 4.8e-4 after 500 steps in one example).
 
 ## Numerics
 

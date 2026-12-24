@@ -27,7 +27,7 @@ from typing import Iterable
 from physmat.units import DIAGNOSTIC_CODES, Diagnostic
 
 __all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowledge", "forget",
-           "from_exception", "exit_code", "unacknowledged_warnings", "summary_warnings",
+           "from_exception", "exit_code", "note_unused_accepts", "unacknowledged_warnings", "summary_warnings",
            "count_codes", "render_text", "render_json", "error_lines"]
 
 #: an info diagnostic that ``--strict`` refuses like a warning (answer 3.8)
@@ -139,6 +139,17 @@ def acknowledge(diagnostic: Diagnostic, reason: str) -> Diagnostic:
     return dataclasses.replace(diagnostic, acknowledged=reason)
 
 
+def report_late(doc, found) -> None:
+    """Add a warning of the solve to a document of one physics entry, once, acknowledged by ``accept`` at its path or in the
+    entry."""
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    entry = f"physics.{next(iter(doc.si['physics']))}"
+    reason = {**(accepts.get(entry) or {}), **(accepts.get(found.path) or {})}.get(found.code)
+    found = found if reason is None else acknowledge(found, reason)
+    if not any((d.code, d.path, d.message) == (found.code, found.path, found.message) for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
 _LEADING_PATH = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]|\["[^"]*"\])*):\s')
 
@@ -231,6 +242,46 @@ def forget(doc, *codes: str) -> None:
     the codes only that stage raises; call it before the stage, so that a silent run leaves none behind."""
     if any(d.code in codes for d in doc.diagnostics):
         doc.diagnostics = DiagnosticList(d for d in doc.diagnostics if d.code not in codes)
+
+
+def note_unused_accepts(doc) -> None:
+    """``I-ACCEPT-UNUSED`` for each ``accept`` that names the code of a warning which stays open: it stands where that warning
+    is not accepted. An ``accept`` whose code no open warning has is left alone; a later run may need it. So is one beside a
+    value when the open warning is about something else."""
+    from .reader import display_path
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    if not accepts:
+        return
+    entries = {display_path(["physics", name]) for name in doc.data.get("physics") or {}}
+    noted = {d.path for d in doc.diagnostics if d.code == "I-ACCEPT-UNUSED"}
+
+    def within(path, place):
+        return path == place or path.startswith((f"{place}.", f"{place}["))
+    for place, reasons in accepts.items():
+        for code, reason in reasons.items():
+            path = f"{place}.accept.{code}"
+            still = next((d for d in doc.diagnostics if d.code == code and d.acknowledged is None
+                          and (place in entries or within(d.path, place)
+                               # on the geometry for a warning that the run raised elsewhere, such as on the mesh
+                               or within(place, "geometry") and not within(d.path, "geometry"))), None)
+            given = set(reason.values()) if isinstance(reason, dict) else {reason}
+            heard = any(d.code == code and d.acknowledged in given
+                        and (place in entries or within(d.path, place))
+                        for d in doc.diagnostics)
+            if still is None or heard or path in noted:
+                continue
+            others = sorted(entries - {place})
+            if any(within(still.path, entry) for entry in entries):
+                others = [entry for entry in others if within(still.path, entry)]
+            if others:
+                where = " or ".join(f"{entry}.accept" for entry in others)
+                how = f"write it beside that value, or in {where} when the run raised it"
+            elif is_engine_code(code):
+                how = "name that warning by its class or by a part of its text"
+            else:
+                how = "write it beside that value"
+            doc.diagnostics.append(Diagnostic("I-ACCEPT-UNUSED", path, (
+                f"{code} at {still.path or 'the document'} stays open, because this accept does not reach it: {how}")))
 
 
 def exit_code(diagnostics: Iterable[Diagnostic], strict: bool = False) -> int:

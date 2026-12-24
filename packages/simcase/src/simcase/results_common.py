@@ -33,7 +33,7 @@ from physmat import units
 from .diagnostics import render_text
 from .reader import dumps
 
-__all__ = ["TIME_CONVENTION", "value_object", "tagged_array", "complex_value", "complex_array", "material_summary", "timing",
+__all__ = ["TIME_CONVENTION", "value_object", "tagged_array", "complex_value", "complex_array", "material_summary", "material_echo", "timing",
            "field_maps", "envelope", "metadata_json", "dumps_summary", "write_model_json", "log_header",
            "add_depth_totals"]
 
@@ -85,6 +85,14 @@ def material_summary(materials: dict) -> dict:
             else:
                 out[m][key] = copy.deepcopy(v)
     return out
+
+
+def material_echo(materials: dict) -> dict:
+    """The materials as read, for the summaries that write their real numbers bare: a complex number, which JSON does
+    not hold and which the reader makes of some properties also when the run does not read them, as a complex value
+    object."""
+    return {m: {key: complex_value(v, key) if isinstance(v, complex) else copy.deepcopy(v) for key, v in spec.items()}
+            for m, spec in materials.items()}
 
 
 def complex_array(values, quantity_name: str) -> dict:

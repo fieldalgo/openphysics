@@ -39,7 +39,9 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   Gauss–Legendre rules (5 × 5 × 5 in volume, 6 × 6 on faces).
 - **Result.** `Stokes3DResult` holds the velocity at the vertices and edge midpoints and the pressure at the
   vertices. It also gives the outward `volumetric_flow_rate` per face tag, the `wall_shear_stress` (the
-  tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W. With `"minres"` or
+  tangential part of `-sigma n` at each face centroid), the `viscous_dissipation` in W and `pressure_error_estimate` (Pa, `None` from
+  the iterative solvers; [error of the pressure](stokes.md#error-of-the-pressure)).
+With `"minres"` or
   `"minres-amg"`, `linear_iterations` is the MINRES iteration count and `linear_relative_residual` the true relative
   residual of the solve; both are `None` with `"direct"`.
 - **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
@@ -64,9 +66,10 @@ Refusals:
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary ([what counts as zero](stokes.md#inputs));
 - more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
-- a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms. This happens from
-  about `1e14 Pa s/m` of viscosity over mesh size, earlier in thin parts and on fine meshes; before 2026-12-23 wrong velocities were returned there without an
-  error. [How to solve such a flow](stokes.md#limits);
+- a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms, or whose velocity is
+  uncertain by more than `1e-4` of the largest speed. The solve does not depend on the units. A thin part joined to a thick one
+  and a viscosity contrast above about `1e13` can still be refused
+  ([Units and thin domains](stokes.md#units-and-thin-domains); measured in 2D);
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
 - a disconnected mesh, non-exterior or empty tags, a tag with every component `None`;

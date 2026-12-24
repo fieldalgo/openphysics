@@ -29,6 +29,7 @@
 | 개방 공간의 3D 정전기: 메시가 구면에서 끝나고 Kelvin 변환한 상 공이 바깥을 정확히 담당, 무한대에서 `V -> 0`, 무한원 전하 보고 | `galerkin.electrostatics3d_open.solve_electrostatics_3d_open`, `capacitance_matrix_3d_open`, `kelvin_image_mesh` | [계약과 검증](electrostatics_3d_open.md) | — |
 | 가상 일로 구하는 도체와 강체 유전체의 정전기력: 물체마다의 힘과 절점력; 평면, 축대칭(P1, P2, 곡선 P2), 3D(P1) | `galerkin.electrostatic_force.solve_electrostatic_force`, `solve_electrostatic_force_3d` | [계약과 검증](electrostatic_force.md) | — |
 | 2D 정전 구동: 탄성 전극과 간극 전기장의 연성, 풀인을 지나는 전압–변위 곡선, 고정 전압에서의 안정성과 고유진동수 | `galerkin.electrostatic_actuation.solve_electrostatic_actuation_2d`, `electrostatic_actuation_path_2d`, `solve_electrostatic_actuation_modes_2d` | [계약과 검증](electrostatic_actuation.md) | — |
+| 준정전 해석, 2D(평면, 축대칭)와 3D: 전도와 분극을 함께. 전압 계단 뒤의 전위·계면 전하·나른 전하, 또는 한 주파수의 어드미턴스 행렬과 손실. 금속과 절연체의 전도도 비는 얼마든 됨 | `galerkin.electroquasistatic.solve_transient_electroquasistatic`, `solve_harmonic_electroquasistatic`, `admittance_matrix`; `galerkin.electroquasistatic3d`에 `_3d`를 붙인 같은 함수 | [계약과 검증](electroquasistatic.md) | — |
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
@@ -113,6 +114,9 @@
 | 시간 조화 3D 음향: 압력 응답(압력·법선 속도·임피던스 면, 선택적 직교 PML 상자)과 공동 모드, P1·P2 사면체 | `galerkin.acoustics3d.solve_acoustic_pressure_3d`(`PMLBox`), `solve_acoustic_modes_3d` | [계약과 검증](acoustics3d.md) | |
 | 닫힌 표면 메시만으로 푸는 무한 공간의 3D 외부 음향: 방사와 평면파 산란, 표면과 바깥 점의 음압, 원거리 진폭, 방사 파워(P1 갈레르킨 경계요소, 밀집 행렬) | `galerkin.acoustics3d_boundary.solve_acoustic_exterior_3d`(`ClosedSurface3D`, `PlaneWave`) | [계약과 검증](acoustics3d_boundary.md) | |
 | 벽의 점성·열 손실이 있는 기체 속 시간 조화 소리, 평면 또는 축대칭: 선형화한 Navier–Stokes·연속·에너지 식, 또는 경계층 벽 조건을 둔 Helmholtz 식 | `galerkin.thermoviscous_acoustics.solve_thermoviscous_acoustics`, `solve_boundary_layer_acoustics` | [계약과 검증](thermoviscous_acoustics.md) | |
+| 3D·평면·축대칭 음향 솔버의 메시 영역에 등가 유체로 넣는 다공성 흡음재: Delany–Bazley–Miki, Johnson–Champoux–Allard, Lafarge, 무른 골격 | `galerkin.porous_acoustics.JohnsonChampouxAllard`, `DelanyBazleyMiki` | [계약과 검증](porous_acoustics.md) | |
+| 평면 음향 솔버에서 골격이 움직이는 다공성 흡음재(Biot): 공진하는 단단한 폼, 흡음재에 붙인 필름, 진동하는 벽 | `galerkin.porous_acoustics.MovingFrame`, `solve_boundary_layer_acoustics(..., bonded_walls=, sliding_walls=, surface_mass_density=)` | [계약과 검증](moving_frame.md) | |
+| 평면·축대칭·3D 음압 솔버의 기체 안에 놓는 타공판과 미세 타공판, 또는 임피던스가 주어진 얇은 층. 구멍 끝의 마찰과 질량 포함 | `galerkin.perforated_plates.PerforatedPlate` | [계약과 검증](perforated_plates.md) | |
 | 시간 조화 3D 음향–구조 연성: 한 일치 메시에서 탄성 고체와 음향 유체를 결합(변위와 압력, 접촉면 결합, Rayleigh 감쇠, 구조·음향 면 조건)과 연성 모드, P1·P2 사면체 | `galerkin.vibroacoustics3d.solve_vibroacoustic_3d`, `solve_vibroacoustic_modes_3d` | [계약과 검증](vibroacoustics3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 셀마다 8 또는 27절점인 육면체 메시: 정상 열, 등방성 선형 탄성, 열응력, 고유진동수, 굽힘과 거의 비압축 재료 포함 | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d`, `solve_thermoelasticity_hex_3d`, `solve_structural_modes_hex_3d` | [메시 형식, 요소, 검증](hexahedra.md) | — |
@@ -607,3 +611,5 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [정전기력: 가상 일, 모서리와 검증](electrostatic_force.md).
 
 [2D 정전 구동: 풀인과 검증](electrostatic_actuation.md).
+
+[준정전 해석: 전하 이완, 손실 유전체, 검증](electroquasistatic.md).

@@ -1064,9 +1064,10 @@ def contact_inputs(doc, mesh, built, route, factors=None):
             mine = faces[np.all(local[faces] >= 0, axis=1)]
             if len(mine):
                 tags[tag] = local[mine]
+        inner = {tag: local[faces[np.all(local[faces] >= 0, axis=1)]] for tag, faces in load_mesh.interior_faces.items()}
         sub_meshes.append(Mesh3D(np.asarray(mesh.nodes)[nodes_k], local[np.asarray(mesh.tets)[tets_k]],
                                  regions=np.asarray(mesh.regions)[tets_k], region_names=list(mesh.region_names),
-                                 tagged_faces=tags))
+                                 tagged_faces=tags, interior_faces={tag: faces for tag, faces in inner.items() if len(faces)}))
         node_maps.append(local)
     m = material_inputs(doc, mesh, ELASTIC_KEYS)
     body_of_node = {}
@@ -1191,7 +1192,8 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N"
                        for pair, c in zip(p["contact"], solved.contact))
     printed = [doc.summary(), f"active-set iterations {solved.iterations}; contact force {forces}; "
-                              f"maximum_displacement {result.maximum_displacement:.12g} m"]
+                              f"maximum_displacement {result.maximum_displacement:.12g} m",
+               *m3.rounding_lines(m3.rounding_summary([]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1239,7 +1241,8 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N" for pair, c in zip(p["contact"], last.contact))
     printed = [doc.summary(), f"load factors {len(factors)}; Newton iterations "
                               f"{[int(s.iterations) for s in solved.steps]}; contact force at the end {forces}; "
-                              f"maximum_displacement {result.maximum_displacement:.12g} m"]
+                              f"maximum_displacement {result.maximum_displacement:.12g} m",
+               *m3.rounding_lines(m3.rounding_summary([]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1618,6 +1621,7 @@ class Contact3DRunResult(_NonlinearResult):
         s = self.solid
         result["force_imbalance"] = ta((s.applied_force + s.reaction_force + s.contact_force).sum(axis=0),
                                        "force_imbalance")
+        result["rounding"] = m3.rounding_summary([])            # the contact solves make no estimate
         pairs = {}
         for (pair, entry), c, pr in zip(p["contact"].items(), self.engine.contact, self.pairs):
             pressure = np.asarray(c.contact_pressure, dtype=float)
@@ -1717,6 +1721,7 @@ class FrictionalContact3DRunResult(Contact3DRunResult):
         s = self.solid
         result["force_imbalance"] = ta((s.applied_force + s.reaction_force + s.contact_force).sum(axis=0),
                                        "force_imbalance")
+        result["rounding"] = m3.rounding_summary([])            # the contact solves make no estimate
         mu = friction_coefficients(p)
         pairs = {}
         for (pair, entry), c, pr, coefficient in zip(p["contact"].items(), self.contact, self.pairs, mu):
@@ -1971,7 +1976,7 @@ def _cavity_mesh(doc, mesh, load_mesh):
     if spheres:
         tags.pop(VOID_TAG, None)
     meshed = Mesh3D(load_mesh.nodes, load_mesh.tets, regions=load_mesh.regions,
-                    region_names=list(load_mesh.region_names), tagged_faces=tags)
+                    region_names=list(load_mesh.region_names), tagged_faces=tags, interior_faces=load_mesh.interior_faces)
     return meshed, spheres
 
 

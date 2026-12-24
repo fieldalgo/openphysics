@@ -12,8 +12,8 @@ from scipy.optimize import minimize_scalar
 
 import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, plate_beside_long_cells, plate_on_a_post, shared_path,
-                                           two_plates, uneven_layer)
+from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, layer_over_one_cell, plate_beside_long_cells,
+                                           plate_on_a_post, shared_path, tensor, two_plates, uneven_layer)
 from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, UnjudgedMotionWarning,
                                               electrostatic_actuation_path_2d, solve_electrostatic_actuation_2d,
                                               solve_electrostatic_actuation_modes_2d)
@@ -468,6 +468,25 @@ def test_the_limit_does_not_rest_on_the_shortest_motions_of_the_mesh():
     assert ratios[1] == pytest.approx(ratios[0], rel=1e-6)                     # located to 1e-6 of the gap
 
 
+@pytest.mark.parametrize("support, held", [({"left": (0, 0)}, False), ({"left": (0, 0), "right": (None, 0)}, True)])
+def test_a_part_that_hangs_on_a_point_is_refused_unless_it_is_held(support, held):
+    """Two blocks of the solid that meet at one node, over a gap: the right one turns about it when nothing holds it."""
+    x = np.linspace(0, 2, 9)*1e-3
+    y = np.array([-0.5, 0, 0.5, 1.0, 1.5, 2.0])*1e-3
+    tol = 1e-9
+    mesh = tensor(x, y, lambda px, py: (py < 0).astype(int),
+                  {"left": (lambda px, py: px < tol, True), "right": (lambda px, py: px > 2e-3 - tol, True),
+                   "ground": (lambda px, py: py < -0.5e-3 + tol, False)},
+                  keep=lambda px, py: (py < 0) | ((px < 1e-3) == (py < 1e-3)))
+    options = dict(youngs_modulus=E, poisson_ratio=NU, ground=mesh.boundary["ground"], prescribed_displacement=support)
+    if held:
+        result = solve_electrostatic_actuation_2d(mesh, electric_potential=10.0, **options)
+        assert result.electric_potential[-1] == pytest.approx(10.0, rel=1e-6)
+        return
+    with pytest.raises(ValueError, match=r"1 free motion of parts of the solid that meet the rest only at a point"):
+        solve_electrostatic_actuation_2d(mesh, electric_potential=10.0, **options)
+
+
 def test_points_near_a_corner_are_left_out_of_the_short_waves():
     m, conditions = cantilever(0.05, 0.05/3, 1)
     model = actuation._Model(m, youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid",
@@ -538,6 +557,36 @@ def test_j4_a_tilt_that_the_mesh_cannot_judge_is_warned_of():
         assert solve_electrostatic_actuation_2d(mesh, electric_potential=0.9*lost, **conditions).stable[0]
     with pytest.raises(ValueError, match="too poorly to judge"):
         solve_electrostatic_actuation_modes_2d(mesh, mass_density=2330.0, electric_potential=1.3*lost, **conditions)
+
+
+def test_l1_a_tilt_that_looks_like_an_error_of_the_mesh_is_warned_of():
+    """A second review: 35 nodes, one cell along each overhang. The tilt is lost at 0.49 of the voltage maximum with a share above 0.5."""
+    mesh, conditions = plate_beside_long_cells(40, overhang=(6,), thickness=3, above=(7,))
+    assert len(mesh.nodes) == 35
+    with pytest.warns(UnjudgedMotionWarning, match="States above that voltage are called stable"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, **conditions)
+    lost = p.unjudged_motion_electric_potential
+    assert lost == p.mesh_stability_limit_electric_potential == pytest.approx(2.98684e9, rel=1e-4)
+    assert p.stability_limit_reason == "pull_in" and p.stability_limit_electric_potential > 2*lost        # not lowered
+    for volts in (1.1*lost, 5.8e9):                                             # the curve ends before the maximum, unseen
+        with pytest.warns(UnjudgedMotionWarning, match="may be a tilt of the solid"):
+            r = solve_electrostatic_actuation_2d(mesh, electric_potential=volts, **conditions)
+        assert r.stable[0] and r.unjudged_motion_electric_potential == pytest.approx(lost, rel=1e-4)
+
+
+def test_l3_a_layer_that_ripples_is_not_warned_of_wherever_its_curve_ends():
+    """Single elements give way far below the short waves of the layer: known only from the curve past the voltages asked for."""
+    import warnings
+    mesh, conditions = layer_over_one_cell()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UnjudgedMotionWarning)
+        with pytest.warns(RuntimeWarning, match="loses its stability"):
+            p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, **conditions)
+        limit, lost = p.stability_limit_electric_potential, p.mesh_stability_limit_electric_potential
+        assert p.stability_limit_reason == "short_waves" and lost < 0.6*limit
+        middle = 0.5*(lost + limit)
+        assert solve_electrostatic_actuation_2d(mesh, electric_potential=middle, **conditions).stable[0]
+        assert electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, electric_potential=middle, **conditions).stable[-1]
 
 
 def test_h3_a_comb_finger_moves_sideways():

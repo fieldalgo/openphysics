@@ -13,7 +13,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
 
-from . import _elasticity3d, _tetra_materials
+from . import _elasticity3d, _newton_stop, _tetra_materials
 from ._quadratic_bulk3d import tet10_basis
 from .buckling3d import RULE14
 from .core.checks import refuse_live
@@ -438,6 +438,8 @@ class _Newton:
         # only below _KEEP_FACTOR_BYTES: a kept factor is alive while the next tangent is assembled, so above it
         # the factor is freed after its solve, as when it is not kept
         self.start_factor = KeptFactor(splu, keep_limit=_KEEP_FACTOR_BYTES)
+        self.stalled = _newton_stop.StalledResidual(body.linear, self.free)
+        self.corrections = body.stopping_corrections = []    # one entry per accepted step
 
     def load(self, s):
         """Applied force (3N,) at load factor s."""
@@ -451,6 +453,14 @@ class _Newton:
         if norm <= self.rtol * scale or norm <= _ROUNDING * max(history[0], scale, rounding):
             return True
         return len(history) > 2 and norm <= 1e-9 * history[0] and norm >= 0.5 * history[-2]
+
+    def _settled(self, u, state, residual):
+        """Whether a stalled residual is rounding and the correction left is small (``_newton_stop``)."""
+        self.start_factor.release()             # the judgement factors the tangent here
+        sizes = self.stalled.accepted(self.body.internal(u, state, tangent=True)[3], residual, u)
+        if sizes is not None:
+            self.corrections.append(sizes)
+        return sizes is not None
 
     def step(self, u_start, state, s_start, s):
         """Converged (displacement, state) at load factor s from the converged state at s_start, or None."""
@@ -475,6 +485,9 @@ class _Newton:
             if not np.isfinite(history[-1]):
                 return None, history
             if self._converged(history[-1], force, s, history):
+                self.corrections.append(())
+                return (u, trial), history
+            if _newton_stop.slow_steps(history) >= _newton_stop.SLOW_STEPS and self._settled(u, state, residual):
                 return (u, trial), history
             _, _, _, k = body.internal(u, state, tangent=True)
             self.start_factor.release()
@@ -494,10 +507,11 @@ class _Newton:
                     break
                 alpha /= 2
             else:
-                return None, history
+                return ((u, trial) if self._settled(u, state, residual) else None), history
             u, force, trial, residual = candidate, c_force, c_trial, c_residual
             history.append(norm)
         if self._converged(history[-1], force, s, history):
+            self.corrections.append(())
             return (u, trial), history
         return None, history
 
@@ -538,7 +552,7 @@ class LoadPath:
         if load_cases is None:
             if isinstance(load_factors, Mapping):
                 raise ValueError("load_factors is a mapping of load case names, but load_cases is not given")
-            fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+            fixed_map = _elasticity3d.held_dofs(mesh, prescribed_displacement)
             self.names, self.start = (), 0.0
             self.fixed = np.array(sorted(fixed_map), dtype=int)
             self.values = np.array([fixed_map[d] for d in self.fixed], dtype=float)
@@ -569,7 +583,7 @@ class LoadPath:
             applied.append(body.load(case.get("body_force_density"), case.get("traction")))
         # A component named anywhere is held in every step; its value is the sum over the cases.
         held = sorted(set(supports).union(*moved))
-        _elasticity3d.constrained_dofs(mesh, {(d // 3, d % 3): 0.0 for d in held})
+        _elasticity3d.refuse_free_parts(mesh, held)
         self.names = tuple(load_cases)
         self.targets = _case_factors(load_factors, self.names)
         self.start = np.zeros(len(self.names))

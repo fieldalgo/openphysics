@@ -88,18 +88,31 @@ field:
 | `free_charge_per_depth` | scalar | C/m, the sum of `applied_charge_per_depth` |
 
 Checks that raise `ValueError`: nonfinite stiffness, load or solution; free
-residual above `1e-10` of `max(abs(K) abs(V) + abs(f))`; per-component charge
+residual above `1e-10` of `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`, the size of the
+flux itself; a held node without its prescribed potential; per-component charge
 balance `abs(sum(reaction) + sum(load)) <= 1e-10 (sum(abs(reaction)) + sum(abs(load)))`;
-singular systems. Nothing is repaired. A refusal names the public argument
+a conductor charge, or `K V` at any unknown, off by more than `1e-10` of the summed magnitudes, the
+load's included, from the flux `-int D . grad phi_i` of the element fields, which reads no
+stiffness; singular systems. Nothing is repaired. A refusal names the public argument
 (`relative_permittivity`, `free_charge_density`, `reference_electric_potential`).
+
+`K V` is formed as `sum_j K_ij (V_j - V_i)`, since every row of the triangles' `K` sums to zero, and
+the solve is corrected once with its own factor. The product `K V` itself loses as many digits as the
+permittivity ratio has: with it, `element_order=2` refused a valid plate capacitor from a ratio of
+`1e3`, and linear elements from `1e5`. The plate is now exact to `1e-10` at `1e6` with the dense layer
+on either conductor, for both orders, in the plane and axisymmetric. Against extended-precision references the
+error stays below `2e-12` up to a ratio of `1e8`. From `1e10` to `1e12` accepted answers were off by up to
+`1e-10`, and at `1e12` 23 of 165 problems were still refused. The boundary term of
+`open_boundary` does not vanish on constants and is still a product. With `element_order=2` a gap that is not aligned with
+the axes and thinner than about 1e-8 of the element length gives charges up to 1.2e-9 off.
 
 `capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")` returns the Maxwell
 capacitance matrix in F/m (a `capacitance_per_depth`) of the conductors `{name: node ids}` in their dictionary
 order, against the required nonempty `ground`. Column `j` is the solve with
 conductor `j` at 1 V and every other conductor and the ground at 0 V. Entry
 `(i, j)` is the **charge route**, the reaction sum on conductor `i`. The **energy
-route** `eps0 V_i^T K_r V_j` is computed from the same potentials and an
-independent assembly, and the two must agree to `1e-10` of the largest entry
+route** `eps0 int eps_r grad V_i . grad V_j` is integrated from the element fields, reads neither the
+stiffness nor a reaction, and the two must agree to `1e-10` of the largest entry
 (`ValueError` otherwise); only then is the charge matrix symmetrised to
 `(C + C^T)/2` and returned. The matrix is symmetric positive definite for a real
 permittivity. For `eps' (1 + i tan d)` (`exp(-i omega t)`) the matrix is complex,
@@ -118,8 +131,11 @@ values) may be JAX or PyTorch float64 values, as in
 [differentiation contract](differentiation.md). Results and the capacitance matrix
 are then in that library and carry the derivative with respect to those inputs;
 the free-residual, balance and route checks read snapshots of the numbers. A
+live solve factors once, as a NumPy one does, and its derivative pass factors again. The derivative is
+formed from potential differences too: for the plate capacitance it is exact to `1e-8` at a ratio of
+`1e6`, for both orders. A
 complex live permittivity raises `TypeError`: complex permittivity is NumPy only.
-`ElementPermittivity` values are NumPy.
+`ElementPermittivity` values are NumPy. Second derivatives are refused by name in both libraries.
 
 ## Example
 

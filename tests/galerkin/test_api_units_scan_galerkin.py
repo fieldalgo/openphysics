@@ -162,6 +162,26 @@ def _capacitance_matrix_3d():
     return capacitance_matrix_3d, dict(mesh=mesh, relative_permittivity=2., conductors={"hot": bottom}, ground=top)
 
 
+def _electroquasistatic(solver, dimension):
+    """One electroquasistatic solver of ``dimension``: plates on a small mesh."""
+    from galerkin import electroquasistatic, electroquasistatic3d
+    from galerkin.mesh import rectangle_mesh
+    if dimension == 2:
+        mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+        bottom, top, function = [0, 1, 2], [6, 7, 8], getattr(electroquasistatic, solver)
+    else:
+        mesh, bottom, top = _electrostatics_3d_inputs()
+        function = getattr(electroquasistatic3d, solver + "_3d")
+    kw = dict(mesh=mesh, relative_permittivity=2.0, electrical_conductivity=1e-9, ground=top)
+    if solver == "admittance_matrix":
+        return function, dict(kw, frequency=50.0, conductors={"hot": bottom})
+    kw["conductors"] = {"hot": (bottom, 1.0)}
+    if solver == "solve_harmonic_electroquasistatic":
+        return function, dict(kw, frequency=50.0)
+    return function, dict(kw, time=[0.0, 1e-3], initial_free_charge_density=1e-9,
+                          initial_electric_potential=[0.0] * len(mesh.nodes))
+
+
 def _open_shell_inputs():
     """An icosahedral shell between radii 0.5 and 1 (one layer of prisms, three tetrahedra each)."""
     import numpy as np
@@ -540,6 +560,7 @@ def _non_newtonian_flow():
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
     law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.0, time_constant=1.0, flow_behavior_index=0.5)
     return solve_non_newtonian_flow, dict(mesh=mesh, viscosity_model=law, mass_density=0.0,
+                                          prescribed_velocity={"left": (0.0, 0.0)},     # without a wall: no steady flow
                                           traction={"right": (1.0, 0.0)}, body_force_density=(0.0, 0.0))
 
 
@@ -1025,6 +1046,52 @@ def _narrow_duct():
 def _narrow_duct_effective_fluid():
     target, kwargs = _narrow_duct()
     return target(**kwargs).effective_fluid, dict(frequency=1e3, mass_density=1.2, speed_of_sound=343.)
+
+
+def _johnson_champoux_allard():
+    from galerkin.porous_acoustics import JohnsonChampouxAllard
+    return JohnsonChampouxAllard, dict(porosity=0.98, airflow_resistivity=1.8e4, tortuosity=1.05,
+                                       viscous_characteristic_length=7e-5, thermal_characteristic_length=1.5e-4,
+                                       dynamic_viscosity=1.81e-5, thermal_conductivity=0.0257, specific_heat_capacity=1005.0,
+                                       ambient_temperature=293.15, static_thermal_permeability=3e-9, frame_mass_density=12.0)
+
+
+def _frame_resonance():
+    from galerkin.porous_acoustics import frame_resonance_frequency
+    return frame_resonance_frequency, dict(thickness=0.02, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3)
+
+
+def _delany_bazley_miki():
+    from galerkin.porous_acoustics import DelanyBazleyMiki
+    return DelanyBazleyMiki, dict(airflow_resistivity=1.8e4)
+
+
+def _porous_method(material, method):
+    def case():
+        target, kwargs = material()
+        air = dict(frequency=1e3, mass_density=1.2, speed_of_sound=343.)
+        return getattr(target(**kwargs), method), air if method == "effective_fluid" else dict(air, thickness=0.03)
+    return case
+
+
+def _perforated_plate():
+    from galerkin.perforated_plates import PerforatedPlate
+    return PerforatedPlate, dict(hole_diameter=8e-4, plate_thickness=8e-4, open_area_ratio=0.02, dynamic_viscosity=1.81e-5,
+                                 end_resistance_factor=4.0, end_mass_factor=0.8)
+
+
+def _perforated_plate_impedance():
+    target, kwargs = _perforated_plate()
+    return target(**kwargs).transfer_impedance, dict(frequency=1e3, mass_density=1.2)
+
+
+def _computed_end(mass):
+    def case():
+        from galerkin import perforated_plates as module
+        kwargs = dict(perforation_constant=3.0)
+        return ((module.computed_sharp_edge_end_mass_factor, dict(kwargs, open_area_ratio=0.02)) if mass else
+                (module.computed_sharp_edge_end_resistance_factor, kwargs))
+    return case
 
 
 def _acoustic_modes_3d():
@@ -3094,6 +3161,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electric3d:solve_steady_electric_3d": _steady_electric_3d,
                 "galerkin.electrostatics3d:solve_electrostatics_3d": _electrostatics_3d,
                 "galerkin.electrostatics3d:capacitance_matrix_3d": _capacitance_matrix_3d,
+                **{f"galerkin.electroquasistatic{module}:{name}{suffix}":
+                   (lambda name=name, dimension=dimension: _electroquasistatic(name, dimension))
+                   for module, suffix, dimension in (("", "", 2), ("3d", "_3d", 3))
+                   for name in ("solve_harmonic_electroquasistatic", "admittance_matrix",
+                                "solve_transient_electroquasistatic")},
                 "galerkin.electrostatics3d_open:solve_electrostatics_3d_open": _electrostatics_3d_open,
                 "galerkin.electrostatic_force:solve_electrostatic_force": _electrostatic_force,
                 "galerkin.electrostatic_force:solve_electrostatic_force_3d": _electrostatic_force_3d,
@@ -3137,6 +3209,19 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # exterior acoustics by boundary elements (2026-12-23)
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
+                # perforated plates (2026-12-23)
+                "galerkin.perforated_plates:PerforatedPlate": _perforated_plate,
+                "galerkin.perforated_plates:PerforatedPlate.transfer_impedance": _perforated_plate_impedance,
+                "galerkin.perforated_plates:computed_sharp_edge_end_resistance_factor": _computed_end(False),
+                "galerkin.perforated_plates:computed_sharp_edge_end_mass_factor": _computed_end(True),
+                # porous absorbers (2026-12-23)
+                "galerkin.porous_acoustics:JohnsonChampouxAllard": _johnson_champoux_allard,
+                "galerkin.porous_acoustics:DelanyBazleyMiki": _delany_bazley_miki,
+                "galerkin.porous_acoustics:frame_resonance_frequency": _frame_resonance,
+                "galerkin.porous_acoustics:JohnsonChampouxAllard.effective_fluid":
+                    _porous_method(_johnson_champoux_allard, "effective_fluid"),
+                "galerkin.porous_acoustics:DelanyBazleyMiki.effective_fluid": _porous_method(_delany_bazley_miki, "effective_fluid"),
+                "galerkin.porous_acoustics:_Porous.surface_impedance": _porous_method(_delany_bazley_miki, "surface_impedance"),
                 # thermoviscous acoustics, planar and axisymmetric (2026-12-23)
                 "galerkin.thermoviscous_acoustics:solve_thermoviscous_acoustics": _thermoviscous_acoustics,
                 "galerkin.thermoviscous_acoustics:solve_boundary_layer_acoustics": _boundary_layer_acoustics,
@@ -3617,7 +3702,11 @@ MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: 
 MOVED_HELPERS["core.solve"] = ["spd_splu"]                       # likewise
 NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["mode_coordinates"]}
 # names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
-ADDED = {"p2_space": ("galerkin._p2_geometry", "space")}
+ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("galerkin._p2_geometry", "LOCAL_EDGES"),
+         "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut"),
+         "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
+         "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
+         "second_order_frame": ("galerkin._frame_second_order", "second_order")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}
