@@ -159,6 +159,17 @@ def grid_hint(comp, document=None) -> str:
                 "python -m simcase example circuit_board_cooling is one")
     return ""
 
+
+def _fewer_cells(comp, document) -> str:
+    """What the refusal of too many tetrahedra adds for a body of boxes: cells of a grid may be flat in a thin layer."""
+    if ((getattr(document, "data", document) or {}).get("mesh") or {}).get("controls"):
+        return ""                                               # the grid takes no mesh.controls, whose fine cells may be the reason
+    hint = grid_hint(comp, document)
+    return "" if not hint else ". Thin layers need far fewer cells" + (
+        hint.replace(". A body of boxes needs no meshloom", "") if hint.startswith(". A body")
+        else hint.replace(". The temperatures of a body of boxes need no meshloom as", " for the same temperatures as"))
+
+
 def mesher_missing(document) -> list:
     """The diagnostic ``W-MESHER-MISSING`` for each ``3d`` component of a version 1 geometry block that meshes through meshloom
     while meshloom is not installed: ``run`` will refuse it (``need_meshloom``). ``simcase validate`` adds it. None for a
@@ -2299,7 +2310,7 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
         error = GeometryError(f"component {comp.name!r}: {about} {ho.estimate:.0f} tetrahedra from the element sizes "
                               f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps{stopped}); "
                               f"the limit is {opts['element_count_limit']} "
-                              "(mesh.element_count_limit)" + _layer_words(data, comp, opts) + _edges_words(comp, ho), path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+                              "(mesh.element_count_limit)" + _layer_words(data, comp, opts) + _edges_words(comp, ho) + _fewer_cells(comp, document), path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
         # for callers that show their own words: the number of the message, and whether it is a lower bound
         error.tetrahedra, error.lower_bound = int(f"{ho.estimate:.0f}"), ho.estimate_is_lower_bound
         raise error

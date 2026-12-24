@@ -611,7 +611,7 @@
   "W-TOP-IS-A-SIDE": {"severity": "warning", "en": "In a stack of layers, top and bottom are sides along y; its upper and lower faces are z1 and z0.", "ko": "층을 쌓은 형상에서 top과 bottom은 y 방향의 옆면임. 윗면과 아랫면은 z1과 z0."},
   "W-REGION-COVERED": {"severity": "warning", "en": "A shape larger than the domain covers all of it, so the background or an earlier shape has no part of the model.", "ko": "도메인보다 큰 모양이 도메인을 모두 덮어, 배경이나 앞선 모양이 모델에 남지 않음."},
   "I-REGION-COVERED": {"severity": "info", "en": "A rectangle of the domain's size covers all of it, so the background or an earlier shape has no part of the model.", "ko": "도메인과 같은 크기의 사각형이 도메인을 모두 덮어, 배경이나 앞선 모양이 모델에 남지 않음."},
-  "I-SHAPE-CLIPPED": {"severity": "info", "en": "A rectangle or trapezoid reaches outside the domain, which cuts it.", "ko": "사각형이나 사다리꼴이 도메인 밖으로 나가 도메인에서 잘림."},
+  "I-SHAPE-CLIPPED": {"severity": "info", "en": "A rectangle, trapezoid or 3d box reaches outside the domain, which cuts it.", "ko": "사각형, 사다리꼴, 3d 상자가 도메인 밖으로 나가 도메인에서 잘림."},
   "I-LAYER-CLIPPED": {"severity": "info", "en": "A 3d component's domain cuts a layer of its one layers feature, or leaves it out.", "ko": "layers 피처 하나로 된 3d 구성 요소에서 도메인이 층을 자르거나 뺌."},
   "I-PHASE-HEAT-STEP": {"severity": "info", "en": "The largest step's share of the heat a phase-change run moved at its nodes, with that step; not an error estimate.", "ko": "상변화 실행이 절점에서 옮긴 열에서 가장 큰 걸음이 차지하는 비율과 그 걸음. 오차 추정이 아님."},
   "I-TIME-STEP-NO-VERDICT": {"severity": "info", "en": "The time-step check of a phase-change run gives no verdict, and the message says why: one step, nothing changed phase, too little changed, or a changed region too few cells deep.", "ko": "상변화 실행의 시간 단계 점검이 판정을 내리지 않으며, 메시지가 까닭을 알림: 단계가 하나, 상이 바뀐 곳이 없음, 바뀐 양이 너무 적음, 또는 바뀐 영역의 셀 깊이가 너무 얕음."},

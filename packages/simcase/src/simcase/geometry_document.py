@@ -953,7 +953,26 @@ def _component(r: _Reader, cname: str, c: dict) -> Component:
     _check_small_features(comp, path)
     if dim == "3d" and len(features) == 1 and features[0].type == "layers":
         r.diagnostics.extend(_clipped_notes(comp, path))
+    elif dim == "3d":
+        r.diagnostics.extend(_clipped_boxes(comp, path))
     return comp
+
+
+def _clipped_boxes(comp: "Component", path: str) -> list:
+    """I-SHAPE-CLIPPED: each box of a 3d component that reaches outside the domain, which cuts it or leaves it out."""
+    out, d = [], comp.domain
+    for i, f in enumerate(comp.features):
+        if f.type != "box" or f.material is None:                 # a void may well be drawn larger than the body
+            continue
+        beyond = [a for a in "xyz" if f.data[a + "min"] < d[a + "min"] or f.data[a + "max"] > d[a + "max"]]
+        if beyond:
+            gone = any(f.data[a + "min"] >= d[a + "max"] or f.data[a + "max"] <= d[a + "min"] for a in beyond)
+            where = " and ".join(f"{a} = {_in_unit(comp, f.data[a + 'min'], f.data[a + 'max'])}, the domain {a} = "
+                                 f"{_in_unit(comp, d[a + 'min'], d[a + 'max'])}" for a in beyond)
+            out.append(Diagnostic("I-SHAPE-CLIPPED", f"{path}.features[{i}]",
+                                  f"box {f.name!r} reaches outside the domain, which {'leaves it out' if gone else 'cuts it'}: it has "
+                                  f"{where}. Make the domain as large as the body"))
+    return out
 
 
 def _clipped_notes(comp: "Component", path: str) -> list:

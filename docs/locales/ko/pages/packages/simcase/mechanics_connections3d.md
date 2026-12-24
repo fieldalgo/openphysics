@@ -197,7 +197,7 @@ summary["joints"]["flange"]["opens"]          # False
 | 손 계산, 200 N × 148 mm / 50 mm | ±592 N | |
 
 조화, 시간, 소성 문서의 `reaction_force_by_support`도 마찬가지입니다. 이 문서들은 링크를 받지 않으므로, 볼트마다의 몫은 그 하중을
-정하중으로 `mechanics.elasticity3d`에서 풀어 구하십시오.
+정하중으로 `mechanics.elasticity3d`에서 풀어 구하십시오. 공진 가까이에서는 볼트마다의 몫이 정하중 때와 다릅니다.
 
 고정한 면이 힘 말고 무엇을 받는지는 요약의 `reaction_moment_by_support`가 보여 줍니다
 ([결과](mechanics_elasticity3d.md#결과)). 두 실행 모두 판이 벽을 누르는 것은 모르며, 실제 볼트의 당김은 그만큼 더 큽니다.

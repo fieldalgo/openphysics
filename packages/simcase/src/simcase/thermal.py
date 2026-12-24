@@ -693,6 +693,26 @@ def hottest_lines(doc, highest: dict) -> list:
     return [f"highest temperature by region: {shown}" + (f" and {len(highest) - 8} cooler" if len(highest) > 8 else "")]
 
 
+def source_lines(mesh, cells, density) -> list:
+    """The run's line on the watts each region of a 3D body makes, from its volume on the mesh and ``density`` (W/m^3, one
+    value or {region: value}); none without a source. ``cells``: tetrahedra, or the boxes of a grid (corners first)."""
+    if density is None:
+        return []
+    corners = np.asarray(mesh.nodes, dtype=float)[np.asarray(cells)]
+    if corners.shape[1] == 4:
+        volume = np.abs(np.linalg.det(corners[:, 1:] - corners[:, :1])) / 6.0
+    else:
+        volume = np.prod(corners.max(axis=1) - corners.min(axis=1), axis=1)
+    regions, names = np.asarray(mesh.regions), list(mesh.region_names)
+    watts = {name: float(volume[regions == i].sum()) * float(density.get(name, 0.0) if isinstance(density, dict) else density)
+             for i, name in enumerate(names)}
+    watts = sorted(((name, w) for name, w in watts.items() if w != 0.0), key=lambda kv: -abs(kv[1]))
+    if not watts:
+        return []
+    shown = ", ".join(f"{name} {w:.4g} W" for name, w in watts[:8]) + (f" and {len(watts) - 8} more" if len(watts) > 8 else "")
+    return [f"heat made in the body: {shown}" + (f"; together {sum(w for _name, w in watts):.4g} W" if len(watts) > 1 else "")]
+
+
 def through_boundary(unit: str, *outward) -> str:
     """The run's line on the heat that crosses the boundary, from the outward rate of each node by each way it crosses
     (a given flux, convection, a fixed temperature, radiation): what goes in and what comes out, which the net

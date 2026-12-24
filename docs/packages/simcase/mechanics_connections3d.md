@@ -205,7 +205,7 @@ with these two 6 mm holes along z, and an arm that carries 200 N at 148 mm from 
 | by hand, 200 N × 148 mm / 50 mm | ±592 N | |
 
 The same holds for `reaction_force_by_support` of the harmonic, transient and plasticity documents. They take no links, so solve
-the load as a static one in `mechanics.elasticity3d` for the share of each bolt.
+the load as a static one in `mechanics.elasticity3d` for the share of each bolt. Near a resonance the shares differ from the static ones.
 
 `reaction_moment_by_support` in the summary shows what a fixed face takes besides its force
 ([results](mechanics_elasticity3d.md#results)). Neither run knows that the plate also presses on the wall, which adds to the pull
