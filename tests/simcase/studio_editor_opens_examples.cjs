@@ -10,7 +10,8 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const STATIC = path.join(__dirname, '../../packages/simcase/src/simcase/studio/static');
 const EXAMPLES = path.join(__dirname, '../../examples/simcase');
-const script = fs.readFileSync(path.join(STATIC, 'index.html'), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const html = fs.readFileSync(path.join(STATIC, 'index.html'), 'utf8'), start = html.indexOf('<script>') + '<script>'.length;
+const script = html.slice(start, html.indexOf('</script>', start));
 
 function page() {
   const elements = new Map(), kept = new Map(), asked = [];
