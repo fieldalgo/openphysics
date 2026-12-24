@@ -14,7 +14,7 @@ import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SU
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
  throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
 import {writeShellSession,readShellSession,sessionFileName,canonicalJson} from './workspace-shell-session.mjs';
-import {drawPanel} from './workspace-keep-field.mjs';
+import {drawPanel,notApplied} from './workspace-keep-field.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -110,6 +110,7 @@ export function createShellView(ctx){
   *  Its refusal is put at a row only while the document still has the values (`doc`) that were run. */
  async function run(){
   if(running)return say(W.running);
+  const kept=notApplied($('inspector'),'run');if(kept)return say(kept,'error');
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc};render();
   try{
@@ -133,11 +134,13 @@ export function createShellView(ctx){
   finally{running=null;render();}
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ /** What it said when the file was written, or null. */
  function saveSession(){
-  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
-  catch(e){say(e.message,'error');}
+  const kept=notApplied($('inspector'),'save');if(kept){say(kept,'error');return null;}
+  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);const said=words('saved',{file:name});say(said);return said;}
+  catch(e){say(e.message,'error');return null;}
  }
- function saveDocument(){
+ function saveDocument(){const kept=notApplied($('inspector'),'save');if(kept)return say(kept,'error');
   const name=`${String(title||'plate').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'plate'}.json`;
   download(documentText(doc),name);say(words('saved',{file:name}));
  }
@@ -340,7 +343,7 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.view_note;
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

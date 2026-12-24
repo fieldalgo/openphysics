@@ -10,7 +10,7 @@ import {W,words,EDDY,MACHINE,STATIC,EXAMPLES_URL,entryOf,kindOf,kindWords,source
  instantsOf,sig} from './workspace-magnetics2d.mjs';
 import {writeMagnetics2dSession,readMagnetics2dSession,sessionFileName,canonicalJson} from './workspace-magnetics2d-session.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
-import {drawPanel} from './workspace-keep-field.mjs';
+import {drawPanel,notApplied} from './workspace-keep-field.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=10*60*1000;
@@ -45,6 +45,7 @@ export function createMagnetics2dView(ctx){
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped. */
  async function run(){
   if(running)return say(W.running);
+  const kept=notApplied($('inspector'),'run');if(kept)return say(kept,'error');
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),opened};render();
   try{
@@ -66,12 +67,14 @@ export function createMagnetics2dView(ctx){
   }catch(e){if(mine.opened===opened)say(e.message,'error');}
   finally{running=null;render();}
  }
+ /** What it said when the file was written, or null. */
  function saveSession(){
+  const kept=notApplied($('inspector'),'save');if(kept){say(kept,'error');return null;}
   try{
    const text=writeMagnetics2dSession(doc,records),name=sessionFileName(title);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();
-   setTimeout(()=>URL.revokeObjectURL(a.href),1000);say(words('saved',{file:name}));
-  }catch(e){say(e.message,'error');}
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000);const said=words('saved',{file:name});say(said);return said;
+  }catch(e){say(e.message,'error');return null;}
  }
  async function openFile(file,asSession){
   try{
@@ -189,7 +192,7 @@ export function createMagnetics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.shapes_note;
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
