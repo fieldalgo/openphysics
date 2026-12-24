@@ -647,9 +647,15 @@ def open_reference_message(found, path, when=""):
     text = (f"fluid part {found['part']} (region {found['region']!r}){when}: {named} "
             f"{found['height_difference']:.6g} m along g, and {through}, not reference_temperature "
             f"{_number(t_ref)} K. A traction holds the outside fluid at reference_temperature, so the hydrostatic "
-            f"pressure of the outside fluid across the openings, up to {found['pressure_difference']:.6g} Pa "
+            f"pressure of the outside fluid across the openings, a column of {found['pressure_difference']:.6g} Pa "
             f"({found['share']:.3g} times the buoyancy rho beta (T_max - T_min) |g| dh of the solved temperature "
             "range), is missing and the flow is wrong; it is not added here")
+    document = found["document_pressure_difference"]
+    if abs(document) > 1e-9 * abs(found["pressure_difference"]):
+        text += (f". The document's tractions put {document:.6g} Pa between the lowest and the highest opening (a "
+                 "fan's pressure, say): the column comes on top of it. A document whose tractions already hold the "
+                 "column plus a fan's pressure is right as it is and can accept this warning: the run cannot tell "
+                 "the two apart, and it warns after the traction fix below too")
     if found["several_outside_temperatures"]:
         text += (". No single reference_temperature is right for outside fluid at several temperatures, and a mean "
                  "is right for none")
@@ -669,8 +675,8 @@ def open_reference_message(found, path, when=""):
     if len(set(_number(v) for v in temps.values())) > 1:
         text += "; fluid enters at different temperatures, so no single reference_temperature is exact"
     if found["tractions"]:
-        text += (f". Or keep reference_temperature and write {_traction_keys(found, path)} (the missing pressure on "
-                 "the lower opening, as -p n with n outward)")
+        text += (f". Or keep reference_temperature and write {_traction_keys(found, path)} (the column added to the "
+                 "traction given on the lower opening, as -p n with n outward)")
     elif not found["flat"]:
         text += (". No traction can add it instead: an opening that is not flat across g needs a pressure that varies "
                  "along it, which one traction value cannot give")
@@ -698,6 +704,7 @@ def open_reference_values(found) -> list:
              "entering_temperature": vo(f["temperature"], "temperature"),
              "height_difference": vo(f["height_difference"], "length"),
              "missing_pressure_difference": vo(f["pressure_difference"], "pressure"),
+             "document_pressure_difference": vo(f["document_pressure_difference"], "pressure"),
              "share_of_buoyancy": f["share"], "warned": f["warned"],
              "traction_alternative": None if not f["tractions"] else
              {tag: [vo(c, "traction")["value"] for c in value] for tag, value in f["tractions"].items()}}
@@ -862,8 +869,9 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         Each entry: ``part``, ``region``, ``openings`` (open tag: mean height, top, bottom, inflow, outward unit
         normal, straight), ``inflow`` (the tags fluid enters through), ``entering`` (the tags T_in is taken over),
         ``entering_temperatures``, ``source``, ``temperature`` (T_in), ``reference_temperature``,
-        ``temperature_range``, ``height_difference`` (dh), ``pressure_difference`` (dp, Pa: at the opening where
-        most is missing, against the highest), ``share`` (dp over rho beta (T_max - T_min) |g| dh), ``prescribed``
+        ``temperature_range``, ``height_difference`` (dh), ``pressure_difference`` (the missing column, Pa: at the
+        opening where it is largest, against the highest), ``document_pressure_difference`` (what the document's
+        tractions put there), ``share`` (dp over rho beta (T_max - T_min) |g| dh), ``prescribed``
         (the entering tags with a prescribed temperature), ``flat``, ``tractions`` (open tag: the traction that adds
         the missing pressure, Pa; None unless every open edge set is straight and perpendicular to g and each name
         lies in one part, as a constant traction needs) and ``warned``."""
@@ -972,7 +980,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
             # the openings state temperatures that differ: no single reference temperature is right
             outside = {t: by_tag[t]["mean"] for t in stated}
             several = bool(outside) and max(outside.values()) - min(outside.values()) > OPEN_REFERENCE_SHARE * span
-            dp = reference = rho_beta * (t_ref - t_in) * g_size * dh
+            dp = reference = left = rho_beta * (t_ref - t_in) * g_size * dh
+            document = 0.0
             flat = all(v["straight"] and v["top"] - v["bottom"] <= OPEN_HEIGHT_FLOOR * extent
                        for v in openings.values())
             tractions = None
@@ -990,20 +999,24 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                            - (given[tag] - given[highest]) for tag, v in openings.items()}
                 need = {tag: rho_beta * (t_ref - column[tag]) * g_size * (openings[highest]["height"] - v["height"])
                         for tag, v in openings.items()}
-                dp = max(missing.values(), key=abs)
-                reference = max(need.values(), key=abs)
-                tractions = {tag: tuple(float(c) - missing[tag] * float(openings[tag]["normal"][i])
+                lowest = max(need, key=lambda t: abs(need[t]))
+                reference = dp = need[lowest]                # the column by itself, as the message states it
+                left = missing[lowest]
+                document = given[lowest] - given[highest]    # the document's own pressure between the openings
+                # the traction fix adds the column to what the document gives (a fan's pressure is kept)
+                tractions = {tag: tuple(float(c) - need[tag] * float(openings[tag]["normal"][i])
                                         for i, c in enumerate(traction[tag]))
-                             for tag in openings if missing[tag] != 0.0}
+                             for tag in openings if need[tag] != 0.0}
             buoyancy = rho_beta * span * g_size * dh
             share = abs(dp) / buoyancy if buoyancy > 0 else (np.inf if dp != 0.0 else 0.0)
             # a traction difference the document gives with the outside at T_ref is a driving pressure, not this
-            warned = bool(min(abs(dp), abs(reference)) > OPEN_REFERENCE_SHARE * buoyancy
+            warned = bool(min(abs(left), abs(reference)) > OPEN_REFERENCE_SHARE * buoyancy
                           and abs(reference) > OPEN_REFERENCE_ROUNDING * rho_beta * abs(t_ref) * g_size * dh)
             out.append({"part": index, "region": region, "openings": openings, "entering": entering,
                         "entering_temperatures": temps, "source": source, "inflow": inflow,
                         "temperature": t_in, "reference_temperature": t_ref, "temperature_range": span,
                         "height_difference": dh, "pressure_difference": dp, "share": float(share),
+                        "document_pressure_difference": document,
                         "outside_temperatures": outside, "several_outside_temperatures": several,
                         "prescribed": [t for t in entering if t in prescribed], "tractions": tractions, "flat": flat,
                         "warned": warned})
