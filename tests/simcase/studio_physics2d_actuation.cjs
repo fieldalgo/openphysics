@@ -24,16 +24,16 @@ test('SA12: the words have equal keys and slots in English and Korean, the Korea
 test('SA12: the language switch has the Korean of the tree, the settings, the closing sentence and the names in a record',()=>{
  const doc=examples[2].document,kinds=['type','voltages','travel','modes','materials.silicon','gap','shape','element_size'];
  assert.deepEqual(A.treeRows(doc).map(r=>r[0]),kinds);
- for(const [,label] of A.treeRows(doc))assert.match(K.korean(label),hangul,label);
+ for(const [,label] of A.treeRows(doc))assert.match(K.korean(label,'physics2d'),hangul,label);
  const seen=[],h={esc:s=>s,refusedAt:()=>'',input:(n,l)=>{seen.push(l);return '';},form:(a,l,b)=>{seen.push(l);return b;}};
  for(const k of kinds)seen.push(A.settingsOf(doc,k,h).replace(/<[^>]*>/g,'')||'Type');
- assert.ok(seen.length>15);for(const s of seen)assert.match(K.korean(s),hangul,s);
+ assert.ok(seen.length>15);for(const s of seen)assert.match(K.korean(s,'physics2d'),hangul,s);
  for(const s of ['Run 2 ended after 3.1 s. Usable limit 138.6 V (pull-in).','Run 1 ended after 3 s without finding a usable limit.','Run 1 ended after 3 s. Usable limit 2367.8 V, below the voltage maximum: another motion gives way first.',
   'Element layers in the gap','818 nodes, 1366 triangles','150 V: no stable state','150 V: no modes, the mesh gives way','mode 2: |u| ((m/kg)^(1/2))','region','voltage – travel',
   'u_x has no value here.','Point 3 of 10: voltage 50 V, travel 0.1, electric force x per depth 0 N/m, electric force y per depth -6 N/m, charge per depth 1e-7 C/m; not stable'])
-  assert.match(K.korean(s),hangul,s);
- assert.equal(K.korean('Run 2 ended after 3.1 s. Usable limit 138.6 V (pull-in).'),'실행 2이 3.1초 만에 끝났습니다. 쓸 수 있는 한계 138.6 V(풀인).');
- assert.match(K.korean('Point 3 of 10: voltage 50 V, travel 0.1, electric force x per depth 0 N/m, electric force y per depth -6 N/m, charge per depth 1e-7 C/m; not stable'),/^10개 중 3번째 점: 전압 50 V, 이동 0\.1.*안정하지 않음$/);
+  assert.match(K.korean(s,'physics2d'),hangul,s);
+ assert.equal(K.korean('Run 2 ended after 3.1 s. Usable limit 138.6 V (pull-in).','physics2d'),'실행 2이 3.1초 만에 끝났습니다. 쓸 수 있는 한계 138.6 V(풀인).');
+ assert.match(K.korean('Point 3 of 10: voltage 50 V, travel 0.1, electric force x per depth 0 N/m, electric force y per depth -6 N/m, charge per depth 1e-7 C/m; not stable','physics2d'),/^10개 중 3번째 점: 전압 50 V, 이동 0\.1.*안정하지 않음$/);
 });
 
 test('SA12: every sentence the adapter writes itself carries its Korean, the engine\'s own is marked as English',()=>{
