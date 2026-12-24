@@ -603,6 +603,8 @@ derivation.
   6,296 tetrahedra over its bound of 5,484; K3 (h/t = 5) is laid at the size as before. A wall of
   exactly h/8 (0.1 mm at 0.8 mm) stays at the size: four thicknesses are compared with h/2 less a share of 1e-9,
   so that the rounding of its measured gap does not depend on where the part lies.
+  Of 42 public parts at their registered sizes, 37 are byte-identical, five change (CTC-03 e2, ap203 and two rc
+  files, STC-10 e2) and none is newly refused.
 - **Flat tetrahedra in thin layers.** **(stage 8)** The two faces of a thin wall carry the same lattice, so many groups
   of four samples lie exactly in one plane, and the mesher can leave a tetrahedron on such a group: V / h³ of 1e-16 to
   1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
