@@ -3106,6 +3106,13 @@
   - **다음 조치:** "버림 없는 인수의 반복 증가(위 두 미충족 뒤에 등록)"
   - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "n = 4, 8, 16에서 118, 145, 590회(기준 n = 4에서 16까지 3배 이하"
 
+### [stress_recovery.md](../packages/galerkin/stress_recovery.md)
+
+- **항목** ([문서에서](../packages/galerkin/stress_recovery.md#문서에서)): 기준: 2 % 안으로 맞는데 말함: 5 % 이하; 3D: 45개 중 3개: **등록, 미충족**; 2D: 176개 중 0개
+  - **원인:** "`uneven_ratio` 때문에 알렸습니다"
+  - **다음 조치:** "다음: 계획 없음"
+  - **영향:** 지나치게 뻣뻣한 1차 요소 (응력 회복): 확립되지 않음: "2 % 안으로 맞는데 말함: 5 % 이하"
+
 ### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
 
 - **항목** ([검증](../packages/galerkin/structural_connections3d.md#검증)): H1; 확인: ν = 0.45인 같은 문제; 결과: **등록, 미충족**: 차수 1.679(힘), 1.627(분배), 문턱 1.7. 모멘트 1.809는 충족. scikit-fem이 같은 메시에서 1e-9까지 같은 오차를 내므로, 이만큼 비압축성에 가까우면 선형 사면체가 아직 점근 구간에 들지 않습니다

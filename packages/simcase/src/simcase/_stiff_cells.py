@@ -19,6 +19,9 @@ NEARLY_INCOMPRESSIBLE, LEAST_RATIO_THERE = 0.45, 0.95
 #: a bending or a weak section hidden in an evenly spread strain: reported when ``uneven_ratio`` is below the first number and the jumps hold more than
 #: the second of the whole energy. Bars pulled between held ends, which are right, stay below the second one
 LEAST_UNEVEN_RATIO, LEAST_JUMPS = 0.92, 0.005
+#: the limit of the whole energy under loads or prescribed displacements, for every material: a plate with ribs at 0.945 was 54 % off, because a push in
+#: its plane bends it and that bending holds little of the energy
+LEAST_RATIO_LOADED = 0.96
 #: the engine's advice in ``LockingWarning``; a document reaches that mesh by its element_order
 _QUADRATIC = re.compile(r"Use a QuadraticMesh3D(?: \(solve_prestressed_modes_3d without a load takes one\))?")
 #: an orthotropic material this many times stiffer against its stiffest strain than against the next one is named like that
@@ -108,13 +111,14 @@ def _loaded(mesh, solved, cells, plane) -> bool:
     return force is not None and bool(np.any(np.asarray(force)[corners]))
 
 
-def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) -> None:
+def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0, loaded=LEAST_RATIO_LOADED) -> None:
     """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already. The
     stricter limit holds for every body when the solver took an elasticity tensor (an orthotropic material).
 
     solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error,
     None when only a finer mesh does;
-    scale: a stress of which ``FREE_EXPANSION`` counts as none; when given, a hidden bending (``LEAST_UNEVEN_RATIO``) is not looked for. Cells whose every node ``inputs["prescribed_displacement"]`` holds in
+    scale: a stress of which ``FREE_EXPANSION`` counts as none; when given, ``LEAST_UNEVEN_RATIO`` and ``loaded`` do not apply;
+    loaded: the limit of the whole ratio under loads. Cells whose every node ``inputs["prescribed_displacement"]`` holds in
     every direction are left out of the estimate; a body with more of its energy in them than the limit allows as an error is told."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
@@ -129,6 +133,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
                                               held_nodes=_held_nodes(mesh, inputs, 2 if plane else 3), **law)
              if b.stress > FREE_EXPANSION*scale or b.stress == 0 and _loaded(mesh, solved, b.cells, plane)]
     bodies = [b for b in found if b.deflection_ratio < least(b)]  # NaN, an orthotropic body, takes the stricter limit
+    near = [b for b in found if b.deflection_ratio < loaded] if scale == 0 else []
     cells = "triangles" if plane else "tetrahedra"
     unseen = max((b.held_share for b in found if b.held_share > 1 - least(b)), default=0.0)
     idle = any(b.stress == 0 for b in found)
@@ -139,13 +144,19 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     left_out += (". A cell whose nodes are all held cannot follow the true deformation between them, and nothing in the solution shows "
                  "how wrong it is: reactions and stresses can come out far too large, deflections too small. Use a smaller element size "
                  f"there, at least 4 cells between the held faces; second-order {cells} alone do not cure it")
-    remedy = (f"Use {'' if instead is None else instead + ', or '}a smaller element size, at least 8 cells through a wall that bends")
+    remedy = (f"Use {'' if instead is None else instead + ', or '}a smaller element size, at least {8 if scale or loaded < LEAST_RATIO_LOADED else 10} cells through a wall that bends")
     hidden = [b for b in found if b.uneven_ratio < LEAST_UNEVEN_RATIO and 1 - b.deflection_ratio > LEAST_JUMPS] if scale == 0 else []
-    if not bodies and hidden:
-        short = 100*(1 - min(b.uneven_ratio for b in hidden))
-        said = (f"the stress jumps between neighbouring linear {cells} hold {short:.0f} % of the energy of the uneven part of the strain: a bending, or the "
-                f"stretching of a weak section, comes out too small by roughly that share, and with it the largest deflection. An even strain, "
-                f"which is right, holds most of the energy of the body. {remedy}")
+    if not bodies and (hidden or near):
+        if hidden:
+            short = 100*(1 - min(b.uneven_ratio for b in hidden))
+            said = (f"the stress jumps between neighbouring linear {cells} hold {short:.0f} % of the energy of the uneven part of the strain, and an even "
+                    "strain, which is right, hides them in the energy of the whole body. A bending, or the stretching of a weak section, can come out too "
+                    "small by about that share; where the even strain moves the body most, the largest deflection can be much less wrong")
+        else:
+            said = (f"the stress jumps between neighbouring linear {cells} hold {100*(1 - near[0].deflection_ratio):.0f} % of the elastic energy of a body. "
+                    "Its deflection along the loads comes out about that much too small, and a bending to another side, which holds little of the energy, "
+                    "can be much more wrong")
+        said += f". {remedy}"
         _small_strain.add(doc, CODE, where, said + (f". That leaves out what cannot be judged: {left_out}" if unseen or idle else ""))
         return
     if not bodies:
