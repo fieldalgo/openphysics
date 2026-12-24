@@ -12,8 +12,9 @@ import math
 
 import numpy as np
 
-#: the share of a curved body's volume that its mesh may miss without a word
+#: the share of a curved body's volume, or of the answer that depends on it (``reaches``), that its mesh may miss without a word
 LOSS_LIMIT = 0.02
+FLOW = frozenset({"flow.stokes3d", "flow.navier_stokes3d", "flow.transient_navier_stokes3d", "thermal.conjugate3d"})
 
 
 def missing(kind, faces, nodes, centre, radius) -> float:
@@ -69,7 +70,7 @@ def _cylinder_loss(segments) -> float:
     return 1.0 - (ring / 3 + 2 * middle / 3) / math.pi
 
 
-def enough(kind, radius, curved=False) -> float:
+def enough(kind, radius, curved=False, limit=LOSS_LIMIT) -> float:
     """An element size (m) at which meshloom samples the surface finely enough, rounded down to two digits."""
     from meshloom import builder
     count = builder.sphere_frequency if kind == "sphere" else builder.circle_segments
@@ -77,35 +78,70 @@ def enough(kind, radius, curved=False) -> float:
     low, high = 0.05 * radius, 2.0 * radius
     for _ in range(50):
         h = 0.5 * (low + high)
-        low, high = (h, high) if loss(count(radius, h)) <= LOSS_LIMIT else (low, h)
+        low, high = (h, high) if loss(count(radius, h)) <= limit else (low, h)
     step = 10.0 ** (math.floor(math.log10(low)) - 1)
     return math.floor(low / step) * step
 
 
-def notes(comp, surfaces, provenance, nodes, curved=False) -> list:
-    """``W-CURVED-VOLUME`` of a mesh. ``surfaces``: ``(kind, part name, feature index, centre, radius)`` in m. Bodies of one
-    kind, radius and loss share one warning, at the first of them. ``curved``: the solve curves these faces (spheres)."""
+def surfaces(comp) -> list:
+    """``(kind, part name, feature index, centre, radius)`` in m of the cylinders and spheres of a 3D component."""
+    out = []
+    for i, f in enumerate(comp.features):
+        if f.type in ("cylinder", "sphere"):
+            keys, part = (("cx", "cy"), "side") if f.type == "cylinder" else (("cx", "cy", "cz"), "surface")
+            out.append((f.type, f"{f.id}.{part}", i, tuple(float(f.data[k]) * 1e-12 for k in keys), float(f.data["r"]) * 1e-12))
+    return out
+
+
+def reaches(doc) -> dict:
+    """``{feature index: (factor, what the answer loses)}``: where the answer of the document's physics changes by more than the
+    lost volume. An answer that goes as radius ** p loses p / 2 of it on a cylinder: the flow of a round pipe has p = 4."""
+    comp, materials = doc.component, doc.si.get("materials") or {}
+    fluid = {m for m, rec in materials.items() if isinstance(rec, dict) and "dynamic_viscosity" in rec}
+    out = {}
+    if any(p["type"] in FLOW for p in doc.si["physics"].values()) and comp.background.get("material") not in fluid:
+        out.update({i: (2.0, "flow at a given pressure drop") for i, f in enumerate(comp.features)
+                    if f.type == "cylinder" and f.material in fluid})
+    return out
+
+
+def judged(doc, found, provenance, nodes, curved=False) -> list:
+    """The mesher's diagnostics ``found`` with ``W-CURVED-VOLUME`` judged for the document's physics. ``curved``: the solve curves
+    the faces of the spherical holes."""
+    reach = reaches(doc)
+    if not reach and not curved:
+        return list(found)
+    return [d for d in found if d.code != "W-CURVED-VOLUME"] + notes(doc.component, provenance, nodes, reach, curved)
+
+
+def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
+    """``W-CURVED-VOLUME`` of a mesh whose faces on each surface are ``provenance[part]``. Bodies of one kind, radius and loss
+    share one warning, at the first of them. ``reach``, ``curved``: see ``reaches`` and ``judged``."""
     from physmat.units import Diagnostic
     groups = {}
-    for kind, part, index, centre, radius in surfaces:
+    for kind, part, index, centre, radius in surfaces(comp):
         faces = provenance.get(part)
         if faces is None or not len(faces):
             continue
-        loss = missing_curved(faces, nodes, centre, radius) if curved else missing(kind, faces, nodes, centre, radius)
-        if loss > LOSS_LIMIT:
-            groups.setdefault((kind, radius, round(loss, 3), comp.features[index].material is None), []).append((index, loss))
+        void = comp.features[index].material is None
+        rounded = curved and void and kind == "sphere"
+        loss = missing_curved(faces, nodes, centre, radius) if rounded else missing(kind, faces, nodes, centre, radius)
+        factor, what = (reach or {}).get(index, (1.0, None))
+        if loss * factor > LOSS_LIMIT:
+            groups.setdefault((kind, radius, round(loss, 3), void, rounded, factor, what), []).append((index, loss))
     out = []
-    for (kind, radius, _loss, void), bodies in groups.items():
+    for (kind, radius, _loss, void, rounded, factor, what), bodies in groups.items():
         index, loss = bodies[0]
         names = [comp.features[i].id for i, _ in bodies]
         many = len(names) > 1
         who = ", ".join(repr(n) for n in names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
-        what = f"{'the holes' if void and many else 'the hole' if void else kind + 's' if many else kind} {who}"
+        body = f"{'the holes' if void and many else 'the hole' if void else kind + 's' if many else kind} {who}"
+        limit = LOSS_LIMIT / factor
         out.append(Diagnostic("W-CURVED-VOLUME", f"geometry.components.{comp.name}.features[{index}]", (
-            f"{what} (radius {radius:.4g} m) {'have' if many else 'has'} {100 * loss:.3g} % less volume in the mesh than "
-            f"drawn: its surface is made of {'curved' if curved else 'flat'} faces about as long as the elements beside it. "
-            + ("The body around it is larger by as much. " if void else "Heat, charge and mass summed over it are short by "
-               "as much. ") +
-            f"An element size of {enough(kind, radius, curved):.2g} m there (mesh.element_size, or element_size of a region beside "
-            f"the surface) keeps this below {100 * LOSS_LIMIT:g} %")))
+            f"{body} (radius {radius:.4g} m) {'have' if many else 'has'} {100 * loss:.3g} % less volume in the mesh than "
+            f"drawn: its surface is made of {'curved' if rounded else 'flat'} faces about as long as the elements beside it. "
+            + ("The body around it is larger by as much. " if void else f"The {what} is short by about {100 * factor * loss:.2g} %. "
+               if what else "Heat, charge and mass summed over it are short by as much. ") +
+            f"An element size of {enough(kind, radius, rounded, limit):.2g} m there (mesh.element_size, or element_size of a "
+            f"region beside the surface) keeps the lost volume below {100 * limit:.2g} %")))
     return out
