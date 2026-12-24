@@ -2837,7 +2837,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # explicit dynamics adds contact_impulse (result), the averaged contact force of the documents: 805 and 1061 until
     # then.
     assert units.quantity("contact_impulse").places == ("result",)
-    assert len(units._ENTRIES) == 826 and len(names) == 826
+    assert len(units._ENTRIES) == 826 and len(names) == 1084
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
