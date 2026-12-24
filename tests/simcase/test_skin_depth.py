@@ -15,7 +15,7 @@ from scipy.special import jv
 
 pytest.importorskip("meshloom")
 from simcase import Document, cli, run  # noqa: E402
-from simcase.skin_depth import exact_volumes, loss_error, loss_weighted_ratio  # noqa: E402
+from simcase.skin_depth import loss_error, loss_weighted_ratio  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 SKIN = "W-SKIN-DEPTH"
@@ -67,7 +67,7 @@ def test_a_coarse_wire_is_reported_and_the_advised_size_mends_it():
     assert not found and abs(off(result)) < 0.05
 
 
-def ball(size, permeability=1.0):
+def ball(size, permeability=1.0, frequency="2000 Hz"):
     """A copper sphere of 1 mm in a solenoid, at 2 kHz: the skin depth is 1.5 mm for mu_r = 1."""
     round_ = lambda name, kind, r, z, material, **more: {"id": name, "name": name, "type": kind, "cx": 0, "cy": 0, "r": r,  # noqa: E731
                                                          "material": material, **z, **more}
@@ -80,24 +80,28 @@ def ball(size, permeability=1.0):
             wall, round_("winding", "cylinder", 2.4, ends, "air", element_size="0.5 mm"), round_("gap", "cylinder", 1.8, ends, "air"),
             round_("ball", "sphere", 1.0, {"cz": 0}, "metal", element_size=size)]}}},
         "materials": {"air": {}, "metal": {"electrical_conductivity": f"{SIGMA!r} S/m", "relative_permeability": permeability}},
-        "physics": {"p": {"type": "em.eddy_current3d", "frequency": "2000 Hz", "coils": {"s": {
+        "physics": {"p": {"type": "em.eddy_current3d", "frequency": frequency, "coils": {"s": {
             "type": "solenoid", "center": ["0 mm", "0 mm"], "inner_radius": "1.8 mm", "outer_radius": "2.4 mm", "zmin": "-1.4 mm",
             "zmax": "1.4 mm", "turns": 3, "current": "10 A"}}}},
         "mesh": {"element_size": "0.7 mm"}, "results": {"save_fields": False, "plots": False}}
 
 
-def test_a_coarse_ball_is_reported_though_its_skin_is_deep():
-    """Two thirds of a skin depth in radius: the elements are short against it, but the facets cut 0.13 of the volume."""
-    fine = solved(ball("0.16 mm"))[0].resistance_inductance()[0][0, 0]
-    result, found = solved(ball("1 mm"))
-    off = result.resistance_inductance()[0][0, 0] / fine - 1
-    assert off < -0.1 and len(found) == 1 and "the shape of the conductor" in found[0].message
-    volume = exact_volumes(result.built)["ball"]
-    assert volume == pytest.approx(4e-9 * np.pi / 3)
+def test_a_coarse_iron_ball_is_reported_though_its_skin_is_deep():
+    """At 100 Hz and mu_r = 30 the ball is 0.8 skin depths in radius: its elements are short against that, but not for its field."""
+    data = lambda size: ball(size, 30.0, "100 Hz")  # noqa: E731
+    fine = solved(data("0.16 mm"))[0].resistance_inductance()[0][0, 0]
+    result, found = solved(data("1 mm"))
     inputs = result.inputs
-    said = loss_error(result.eddy_current, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability, {"ball": volume})
-    assert 0.5 < said / -off < 2.0
-    assert said > loss_error(result.eddy_current, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability, {})
+    off = result.resistance_inductance()[0][0, 0] / fine - 1
+    said = loss_error(result.eddy_current, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability)
+    assert off < -0.1 and len(found) == 1 and "the shape of the conductor" in found[0].message
+    assert said > 0.05 and said / -off < 2.0
+
+
+def test_the_volume_of_a_ball_is_left_to_its_own_warning():
+    """A copper ball turns with its field exactly: only its volume is wrong, which W-CURVED-VOLUME says."""
+    result, found = solved(ball("1 mm"))
+    assert not found and "W-CURVED-VOLUME" in {d.code for d in result.doc.diagnostics}
 
 
 def test_a_size_over_the_limit_of_elements_is_not_given():
