@@ -41,7 +41,7 @@ export const STRINGS=Object.freeze({
   initial_displacement:'Initial displacement',initial_velocity:'Initial velocity',traction:'Traction',body_force:'Body force density',
   damping:'Mass-proportional damping',contact:'Contact',plane:'rigid plane',sphere:'rigid sphere',friction:'μ',
   kappa:'Penalty factor κ',step:'Time step',automatic:'automatic',safety:'Safety factor',limit:'maximum_element_steps',
-  cap:'Contact step limit β (ω_c dt ≤ β)',no_cap:'none',step_row:'The step (κ, Δt, s, β)',
+  cap:'Contact step limit β (ω_c dt ≤ β)',no_cap:'none',viscosity:'Artificial viscosity: C_l, C_q',viscosity_empty:'empty: off; 0.06, 1.2 are the engine\'s factors',step_row:'The step (κ, Δt, s, β)',
   study:'Output times',drive_help:'A drive: 2 mm (constant), sine 1 mm, 100 Hz, 0.5 rad, or table 0 s = 0 m/s; 5 ms = -1 m/s.',
   factor_help:'A factor drive (no unit): 1, sine 1, 100 Hz, or table 0 s = 0; 2 ms = 1. Empty: constant.',
   cost:'Cost before the run',cost_after_mesh:'The cost (the stable step, the steps and the element-steps) is given after the mesh step, before the solve starts; mesh first to see it here.',
@@ -55,9 +55,9 @@ export const STRINGS=Object.freeze({
   impulse:'Momentum change over the run (impulse of every force)',other_forces:'Other forces',not_contact:'Not the contact\'s impulse alone: {list} act as well.',force_supports:'supports',force_prescribed_displacement:'prescribed displacements',force_prescribed_velocity:'prescribed velocities',force_traction:'tractions',force_body_force_density:'the body force',force_mass_proportional_damping_coefficient:'damping',warning:'Warning',accepted:'acknowledged',
   absence:'A run without these warnings is not thereby accurate: they check the energy balance, the penetration and how finely the contact is resolved in space and time only.',
   hint:'In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where face nodes enter and leave contact, and it grows steeply with omega_c dt.',
-  steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',
+  steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',ringing:'About the largest |v|',rings:'with the ringing of a step front',ringing_note:'The front of a velocity step rings: in 31 of 32 elastic bars the largest speed was 11 to 53 % above the exact one, whatever the element size, and the mean behind the front was within 5 % in 30. The largest stress and pressure ring alike: 23 to 48 % above in 48 bars. artificial_viscosity lowers the ringing, and a short smooth pulse with it.',
   final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',stopped_earlier:'An earlier version of this model stopped; the model has been edited since',
-  K:'K (kinetic)',W:'W (strain)',D_p:'D_p (plastic work)',W_ext:'W_ext (external work)',D:'D (damping)',E_c:'E_c (contact)',D_f:'D_f (friction)',W_s:'W_s (rigid surfaces)',
+  K:'K (kinetic)',W:'W (strain)',D_p:'D_p (plastic work)',D_q:'D_q (artificial viscosity)',W_ext:'W_ext (external work)',D:'D (damping)',E_c:'E_c (contact)',D_f:'D_f (friction)',W_s:'W_s (rigid surfaces)',
   fields:'Colour by',u:'|u|',v:'|v|',fc:'Contact force |f| per node',
   probe_time:'Probe at this time',probe_all:'Probe over time',export_history:'History (CSV)',export_surface:'Surface at this time (CSV)',export_probe:'Probe over time (CSV)'}),
  ko:Object.freeze({
@@ -72,7 +72,7 @@ export const STRINGS=Object.freeze({
   initial_displacement:'초기 변위',initial_velocity:'초기 속도',traction:'표면력',body_force:'체적력 밀도',
   damping:'질량 비례 감쇠',contact:'접촉',plane:'강체 평면',sphere:'강체 구',friction:'μ',
   kappa:'벌칙 계수 κ',step:'시간 간격',automatic:'자동',safety:'안전 계수',limit:'maximum_element_steps',
-  cap:'접촉 간격 상한 β (ω_c dt ≤ β)',no_cap:'없음',step_row:'시간 간격 (κ, Δt, s, β)',
+  cap:'접촉 간격 상한 β (ω_c dt ≤ β)',no_cap:'없음',viscosity:'인공 점성: C_l, C_q',viscosity_empty:'비우면 꺼짐, 0.06, 1.2가 엔진의 계수',step_row:'시간 간격 (κ, Δt, s, β)',
   study:'출력 시각',drive_help:'구동: 2 mm(상수), sine 1 mm, 100 Hz, 0.5 rad, 또는 table 0 s = 0 m/s; 5 ms = -1 m/s.',
   factor_help:'계수 구동(단위 없음): 1, sine 1, 100 Hz, 또는 table 0 s = 0; 2 ms = 1. 비우면 상수입니다.',
   cost:'실행 전 비용',cost_after_mesh:'비용(안정 시간 간격, 단계 수, 요소-단계 수)은 메시 단계 뒤, 풀이 전에 나옵니다. 여기서 보려면 먼저 메시를 만드십시오.',
@@ -86,9 +86,9 @@ export const STRINGS=Object.freeze({
   impulse:'실행 동안의 운동량 변화 (모든 힘의 충격량)',other_forces:'다른 힘',not_contact:'접촉만의 충격량이 아닙니다: {list}도 작용합니다.',force_supports:'지지',force_prescribed_displacement:'정해진 변위',force_prescribed_velocity:'정해진 속도',force_traction:'표면력',force_body_force_density:'체적력',force_mass_proportional_damping_coefficient:'감쇠',warning:'경고',accepted:'확인됨',
   absence:'이 경고가 없다고 정확한 실행인 것은 아닙니다. 경고는 에너지 수지, 침투, 접촉의 공간·시간 분해만 확인합니다.',
   hint:'접촉 실행에서 이 경고가 나오면 contact_step_limit를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서 생기고, omega_c dt에 따라 가파르게 커집니다.',
-  steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',
+  steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',ringing:'최대 |v|에 대해',rings:'계단 앞면의 떨림이 들어 있음',ringing_note:'속도 계단의 앞면은 떨립니다. 탄성 봉 32개 중 31개에서 최대 속도는 요소 크기와 상관없이 정확한 값보다 11~53 % 컸고, 앞면 뒤의 평균은 30개에서 5 % 안이었습니다. 가장 큰 응력과 압력도 같이 떨립니다. 봉 48개에서 23~48 % 컸습니다. artificial_viscosity는 이 떨림을 줄이고, 짧고 매끈한 파도 함께 줄입니다.',
   final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',stopped_earlier:'이 모델의 이전 판이 멈췄고, 그 뒤 모델이 고쳐졌습니다',
-  K:'K (운동)',W:'W (변형)',D_p:'D_p (소성 일)',W_ext:'W_ext (외부 일)',D:'D (감쇠)',E_c:'E_c (접촉)',D_f:'D_f (마찰)',W_s:'W_s (강체면)',
+  K:'K (운동)',W:'W (변형)',D_p:'D_p (소성 일)',D_q:'D_q (인공 점성)',W_ext:'W_ext (외부 일)',D:'D (감쇠)',E_c:'E_c (접촉)',D_f:'D_f (마찰)',W_s:'W_s (강체면)',
   fields:'색 기준',u:'|u|',v:'|v|',fc:'절점별 접촉력 |f|',
   probe_time:'이 시각에서 탐침',probe_all:'시간에 따른 탐침',export_history:'이력 (CSV)',export_surface:'이 시각의 표면 (CSV)',export_probe:'시간에 따른 탐침 (CSV)'})});
 const W=STRINGS.en;
@@ -224,9 +224,14 @@ export function deleteExplicit(doc,key){
  drop(e,{support:'supports',pd:'prescribed_displacement',pv:'prescribed_velocity',id:'initial_displacement',iv:'initial_velocity',tr:'traction',contact:'contact'}[m[1]],m[2]);
  return out;
 }
+/** The artificial viscosity of an entry as the field shows it: C_l, C_q with the engine's defaults; empty when off. */
+export function viscosityText(e){
+ const v=e?.artificial_viscosity;
+ return isObject(v)?`${v.linear_bulk_viscosity_coefficient??0.06}, ${v.quadratic_bulk_viscosity_coefficient??1.2}`:'';
+}
 /**
  * One value field: key E:<material>, nu:<material>, rho:<material>, model, c01, kappa, time_step, safety_factor,
- * maximum_element_steps, damping, accept:<code>, times; an empty value removes an optional key.
+ * maximum_element_steps, damping, viscosity, accept:<code>, times; an empty value removes an optional key.
  */
 export function setExplicitValue(doc,key,raw){
  const {out,e}=withEntry(doc),text=String(raw??'').trim(),[k,arg]=key.split(':');
@@ -247,6 +252,11 @@ export function setExplicitValue(doc,key,raw){
   else if(k==='maximum_element_steps'){const v=Number(text);if(!Number.isInteger(v)||v<1)fail('maximum_element_steps is a whole number, at least 1.');e[optional]=v;}
   else{const v=quantity(text,k==='kappa'?'κ':'the safety factor',{unit:false,positive:true});if(k==='safety_factor'&&v>1)fail('The safety factor is above 0 and at most 1.');e[optional]=v;}
   return out;}
+ if(k==='viscosity'){   // empty: off; C_l alone keeps the engine's C_q
+  if(!text){delete e.artificial_viscosity;return out;}
+  const parts=text.split(/[,;]/).map(s=>s.trim());if(parts.length>2||parts.some(s=>!s))fail('Give the artificial viscosity as C_l or C_l, C_q.');
+  const [l,c]=parts.map(s=>{const v=quantity(s,'the artificial viscosity',{unit:false});if(!(v>=0))fail('The artificial viscosity factors are at least 0.');return v;});
+  e.artificial_viscosity={linear_bulk_viscosity_coefficient:l,...(c===undefined?{}:{quadratic_bulk_viscosity_coefficient:c})};return out;}
  if(k==='contact_step_limit'){   // empty: the engine's default 0.5; null or none: no cap
   if(!text){delete e.contact_step_limit;return out;}
   if(/^(null|none)$/i.test(text)){e.contact_step_limit=null;return out;}
@@ -309,8 +319,8 @@ export function explicitRows(doc,check=null,run=null){
   warning:pen??at(`physics.${keyOf(doc)}.contact.${n}`)[0]??null,problem:marked(`physics.${keyOf(doc)}.contact.${n}`)}));
  rows.push({key:'ex:step',label:W.step_row,level:3,
   warning:at(`physics.${keyOf(doc)}.contact_penalty_factor`)[0]??null,
-  note:`κ ${e.contact_penalty_factor??'1'} · ${e.time_step??W.automatic} · ${e.safety_factor??'0.9'} · β ${e.contact_step_limit===null?W.no_cap:e.contact_step_limit??'0.5'}${e.maximum_element_steps!==undefined?` · ≤ ${e.maximum_element_steps}`:''}`+words(at(`physics.${keyOf(doc)}.contact_penalty_factor`)),
-  problem:marked(`physics.${keyOf(doc)}.time_step`)||marked(`physics.${keyOf(doc)}.safety_factor`)});
+  note:`κ ${e.contact_penalty_factor??'1'} · ${e.time_step??W.automatic} · ${e.safety_factor??'0.9'} · β ${e.contact_step_limit===null?W.no_cap:e.contact_step_limit??'0.5'}${isObject(e.artificial_viscosity)?` · C ${viscosityText(e)}`:''}${e.maximum_element_steps!==undefined?` · ≤ ${e.maximum_element_steps}`:''}`+words(at(`physics.${keyOf(doc)}.contact_penalty_factor`)),
+  problem:marked(`physics.${keyOf(doc)}.time_step`)||marked(`physics.${keyOf(doc)}.safety_factor`)||marked(`physics.${keyOf(doc)}.artificial_viscosity`)});
  if(energy)rows.push({key:'ex:study-warning',label:`${W.warning} W-EXPLICIT-ENERGY-BALANCE`,level:3,warning:energy,
   note:energy.acknowledged?`${W.accepted}: ${energy.acknowledged}`:energy.message,problem:false});
  return rows;
@@ -401,6 +411,7 @@ export function explicitValueRows(v,doc=null){
  if(v.step_count!==undefined)rows.push([W.steps_taken,`${count(v.step_count)} (${v.rollback_count??0} ${W.rollbacks})`]);
  if(v.outputs!==undefined)rows.push([W.outputs,`${v.outputs}${v.interpolated_outputs?` (${v.interpolated_outputs} ${W.interpolated})`:''}`]);
  rows.push([W.largest_u,q(v.maximum_displacement,'m')],[W.largest_v,q(v.maximum_velocity,'m/s')]);
+ if(v.maximum_velocity_note)rows.push([W.ringing,W.ringing_note]);
  if(v.energy)rows.push([W.balance,`${q(v.energy.largest_balance_error,'J')} = ${sig(v.energy.ratio,3)} ${W.ratio} ${q(v.energy.scale,'J')}`]);
  if(v.final_energy)rows.push([W.final_k,q(v.final_energy.kinetic_energy,'J')]);
  if(v.contact){rows.push([`${W.contact_force} (peak)`,`(${(v.contact.peak_total_force?.values||[]).map(x=>sig(x,4)).join(', ')}) N`]);
@@ -408,13 +419,13 @@ export function explicitValueRows(v,doc=null){
  if(v.plasticity){const p=v.plasticity,ep=p.largest_equivalent_plastic_strain;
   rows.push([W.largest_ep,`${sig(ep.value.value,4)} at ${sig(ep.time.value,4)} s, tetrahedron ${ep.tetrahedron} (${ep.region})`],
    [W.plastic_work,`${q(p.final_plastic_work,'J')} = ${sig(p.plastic_work_ratio,3)} ${W.ratio}`],
-   [W.pressure_range,`${q(p.pressure_range.minimum,'Pa')} to ${q(p.pressure_range.maximum,'Pa')}`]);}
+   [W.pressure_range,`${q(p.pressure_range.minimum,'Pa')} to ${q(p.pressure_range.maximum,'Pa')}${p.pressure_note?` (${W.rings})`:''}`]);}
  if(v.impulse){rows.push([W.impulse,`(${v.impulse.value.map(x=>sig(x,5)).join(', ')}) N s`]);   // B4: what it is, and when it is not the contact's
   const others=doc?otherForces(doc):[];if(others.length)rows.push([W.other_forces,W.not_contact.replace('{list}',others.map(k=>W[`force_${k}`]??k).join(', '))]);}
  return rows;
 }
 const ENERGY=[['kinetic_energy','K'],['strain_energy','W'],['external_work','W_ext'],['dissipated_energy','D'],['contact_energy','E_c'],
- ['frictional_dissipated_energy','D_f'],['rigid_surface_work','W_s'],['plastic_dissipated_energy','D_p']];
+ ['frictional_dissipated_energy','D_f'],['rigid_surface_work','W_s'],['plastic_dissipated_energy','D_p'],['viscous_dissipated_energy','D_q']];
 const series=(h,name)=>h.x.values.map((x,k)=>[x,h.series[name]?.values?.[k]??NaN]);
 /** The graphs of the histories (every output time): the energies, the balance error, the contact force and gap. */
 export function historyGraphs(r,k){

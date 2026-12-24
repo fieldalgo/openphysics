@@ -16,13 +16,13 @@ It gives them as ``I-EXPLICIT-COST``, warns above ``WARN_ELEMENT_STEPS`` (``W-EX
 when the energy balance error passes ``ENERGY_LEVEL`` of the run's energy scale (``W-EXPLICIT-ENERGY-BALANCE``) and when a
 penetration passes ``PENETRATION_FRACTION`` of the smallest contact-face edge (``W-PENETRATION``). With
 ``j2_plasticity`` it warns before the solve of a velocity step above the Hugoniot elastic limit's particle velocity
-(``W-EXPLICIT-PLASTIC-SHOCK``): the engine has no artificial viscosity.
+(``W-EXPLICIT-PLASTIC-SHOCK``); ``artificial_viscosity`` (off by default) lowers the ringing behind a step front.
 
 Physics keys: ``model``, ``supports``, ``prescribed_displacement`` and ``prescribed_velocity`` ({boundary: {"x"?,
 "y"?, "z"?: value or drive}}), ``initial_displacement`` and ``initial_velocity`` ({region: vector}), ``traction``
 ({boundary: load}) and ``body_force_density`` (a load), ``mass_proportional_damping_coefficient``, ``contact``
 ({name: {"boundary", "rigid_plane" | "rigid_sphere", "friction_coefficient", "displacement"}}),
-``contact_penalty_factor``, ``time_step``, ``safety_factor``, ``maximum_element_steps`` and ``accept``. A drive is
+``contact_penalty_factor``, ``artificial_viscosity`` (the engine's two factors), ``time_step``, ``safety_factor``, ``maximum_element_steps`` and ``accept``. A drive is
 ``em.transient_eddy2d``'s: a constant, a ``sine`` or a ``table`` waveform. A load (and a contact displacement) is a
 vector, or ``{"value": vector, "factor": drive}`` with a dimensionless drive. The study is ``{"type": "transient",
 "time": ...}``, the output times.
@@ -103,6 +103,15 @@ SHOCK_TRANSIT_TIMES = 18.0
 #: the ladder's words, in the warning
 SHOCK_LADDER = ("on a uniaxial-strain ladder (copper, 200 and 60 m/s) a step left the plastic strain behind the "
                 "shock +15 to +44 % high, a ramp over 3 h_min / c_L +14 to +39 %, over 18 h_min / c_L +3 to +7 %")
+#: the sentence of the warning without and with artificial_viscosity
+SHOCK_WORDS = {
+    False: "Without artificial_viscosity the ringing of the central difference behind a plastic shock is locked into "
+           f"equivalent_plastic_strain, and the energy balance does not show it: {SHOCK_LADDER}. artificial_viscosity "
+           "lowers it.",
+    True: "The artificial_viscosity of this document lowers the ringing that a plastic shock locks into "
+          "equivalent_plastic_strain, but does not remove it, and the energy balance does not show it: aluminium in "
+          "uniaxial strain under a 400 m/s step was +13.4, +5.8 and +3.4 % off on 100, 200 and 400 cells with the "
+          "default factors, +29.7, +17.0 and +10.1 % without."}
 SHOCK_FRACTION = 1.0
 #: the most extrema of a sine drive the step check walks; beyond it a half period is judged alone
 _SINE_EXTREMA = 1_000_000
@@ -130,6 +139,60 @@ HISTORY = (("time_s", "time"), ("interpolated", "interpolated"), ("kinetic_energ
            ("rigid_surface_work_J", "rigid_surface_work"), ("energy_balance_error_J", "energy_balance_error"))
 #: with j2_plasticity the plastic work joins the energy terms, before energy_balance_error_J
 PLASTIC_HISTORY = ("plastic_dissipated_energy_J", "plastic_dissipated_energy")
+
+
+#: with artificial_viscosity its work joins the energy terms too, before energy_balance_error_J
+VISCOUS_HISTORY = ("viscous_dissipated_energy_J", "viscous_dissipated_energy")
+#: the engine's default factors of ArtificialViscosity (linear, quadratic)
+VISCOSITY_DEFAULTS = {"linear_bulk_viscosity_coefficient": 0.06, "quadratic_bulk_viscosity_coefficient": 1.2}
+#: the ringing of a step front in the registered elastic bars (the page's "Step fronts ring")
+RINGING = ("the front of a velocity step rings: in 31 of 32 elastic bars the largest speed at the far end was 11 to 53 % "
+           "above the exact one, whatever the element size, while the mean behind the front was within 5 % in 30 of 32 bars")
+
+#: a start that differs from the initial velocity by less than this share of the largest speed is no step
+STEP_SHARE = 0.01
+
+
+#: the same of stresses: the axial stress halfway along 48 other bars
+STRESS_RINGING = ("in 48 elastic bars the largest axial stress halfway was 23 to 48 % above the exact one, while its mean behind the "
+                  "front was within 2.2 %")
+
+
+def viscosity(p):
+    """The document's artificial viscosity as {coefficient: float}, the engine's defaults filled in; None without
+    the key (off)."""
+    given = p.get("artificial_viscosity")
+    return None if given is None else {k: float(given.get(k, v)) for k, v in VISCOSITY_DEFAULTS.items()}
+
+
+def viscous_step_factor(p) -> float:
+    """The engine's step factor of a body at rest with the document's viscosity, sqrt(1 + C_l^2) - C_l (1 without)."""
+    v = viscosity(p)
+    if v is None:
+        return 1.0
+    c = v["linear_bulk_viscosity_coefficient"]
+    return math.sqrt(1.0 + c * c) - c
+
+
+def sends_step(doc, mesh, built, largest, step) -> bool:
+    """Whether the document sends a step front into the body: a rigid contact, or a support or prescribed motion whose
+    velocity at time[0] differs from the initial velocity of its nodes by more than STEP_SHARE of the run's largest
+    speed. (Regions that share nodes start at one velocity, so an initial velocity alone sends none.)"""
+    _name, p, _path = _entry(doc)
+    if p.get("contact"):
+        return True
+    held, driven = motion_inputs(doc, mesh, built)[:2]
+    start = initial_state(doc, mesh, "initial_velocity")
+    t0 = output_times(doc)[0]
+    for given, slope in ((held, True), (driven, False)):
+        for (node, c), value in given.items():
+            if not callable(value):
+                v = 0.0 if slope else float(value)
+            else:
+                v = (value(t0 + step) - value(t0)) / step if slope else value(t0)
+            if abs(v - (0.0 if start is None else float(start[node, c]))) > STEP_SHARE * largest:
+                return True
+    return False
 
 
 def is_plastic(p) -> bool:
@@ -198,7 +261,11 @@ def _slots():
     out += load("contact.*.displacement", "displacement")
     out += [q("contact_penalty_factor", "contact_penalty_factor", ("BD", "AV"), default=DEFAULT_PENALTY_FACTOR,
               default_reason="the engine's default penalty factor"),
-            q("time_step", "time_step", default=None,
+            obj("artificial_viscosity")]
+    out += [q(f"artificial_viscosity.{key}", key, ("BD", "AV"), default=value,
+              default_reason="the engine's default factor, once artificial_viscosity is given")
+            for key, value in VISCOSITY_DEFAULTS.items()]
+    out += [q("time_step", "time_step", default=None,
               default_reason="absent: the automatic step (safety_factor times the stable-step estimate)"),
             q("safety_factor", "safety_factor", ("BD", "AV"), default=DEFAULT_SAFETY_FACTOR,
               default_reason="the engine's default safety factor"),
@@ -338,6 +405,10 @@ def validate_explicit_dynamics3d(doc) -> None:
     kappa = float(p.get("contact_penalty_factor", DEFAULT_PENALTY_FACTOR))
     if not (math.isfinite(kappa) and kappa > 0):
         _refuse(f"{path}.contact_penalty_factor: must be positive", f"{path}.contact_penalty_factor", "E-DOMAIN")
+    for key, value in (viscosity(p) or {}).items():
+        if not (math.isfinite(value) and value >= 0):
+            _refuse(f"{path}.artificial_viscosity.{key}: finite and at least 0",
+                    f"{path}.artificial_viscosity.{key}", "E-DOMAIN")
     safety = float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR))
     if not 0 < safety <= 1:
         _refuse(f"{path}.safety_factor: must lie in (0, 1]", f"{path}.safety_factor", "E-DOMAIN")
@@ -671,6 +742,7 @@ def plastic_shock(doc, mesh, built, law):
     from .diagnostics import acknowledge
     name, p, path = _entry(doc)
     accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    ringing = SHOCK_WORDS[any((viscosity(p) or {}).values())]
     materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)
     names = list(mesh.region_names)
@@ -686,9 +758,7 @@ def plastic_shock(doc, mesh, built, law):
     def words(v, lim, what, advice):
         return (f"{what} {v:.6g} m/s, above the Hugoniot elastic limit's particle velocity v_HEL = "
                 f"{lim['velocity']:.6g} m/s (sigma_HEL = sigma_y (1 - nu)/(1 - 2 nu) = {lim['stress']:.6g} Pa, "
-                f"c_L = {lim['speed']:.6g} m/s). The explicit engine has no artificial viscosity: behind a plastic "
-                "shock the ringing of the central difference is locked into equivalent_plastic_strain, and the "
-                f"energy balance does not show it: {SHOCK_LADDER}. {advice}")
+                f"c_L = {lim['speed']:.6g} m/s). {ringing} {advice}")
 
     for region, vector in (p.get("initial_velocity") or {}).items():
         v = np.array([float(c) for c in vector], dtype=float)
@@ -798,9 +868,7 @@ def plastic_shock(doc, mesh, built, law):
                           f"the traction of {boundary!r} changes at t = {at:.6g} s within less than {window:.3g} s "
                           f"({SHOCK_TRANSIT_TIMES:g} h_min / c_L) by {change:.6g} Pa, above the Hugoniot elastic "
                           f"limit sigma_HEL = sigma_y (1 - nu)/(1 - 2 nu) = {lim['stress']:.6g} Pa (c_L = "
-                          f"{lim['speed']:.6g} m/s): it drives a plastic shock. The explicit engine has no artificial "
-                          "viscosity: behind a plastic shock the ringing of the central difference is locked into "
-                          f"equivalent_plastic_strain, and the energy balance does not show it: {SHOCK_LADDER}. Ramp "
+                          f"{lim['speed']:.6g} m/s): it drives a plastic shock. {ringing} Ramp "
                           f"the traction's factor over at least {window:.3g} s"))
     for where, message in found:
         diagnostic = Diagnostic("W-EXPLICIT-PLASTIC-SHOCK", where, message)
@@ -997,6 +1065,10 @@ def explicit_inputs(doc, mesh, built):
     kwargs["contact_penalty_factor"] = float(p.get("contact_penalty_factor", DEFAULT_PENALTY_FACTOR))
     beta = contact_step_limit(p)
     kwargs["contact_step_limit"] = None if beta is None else float(beta)
+    visc = viscosity(p)
+    if visc is not None:
+        from galerkin.explicit_dynamics3d import ArtificialViscosity
+        kwargs["artificial_viscosity"] = ArtificialViscosity(**visc)
     return run_mesh, kwargs, contact_tags, by_key, axes
 
 
@@ -1043,10 +1115,13 @@ def estimate(doc, mesh, built, kwargs=None):
         faces = thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"])
         count[np.unique(faces)] += 1
     pairs = int(count.max(initial=0))
-    dt_est = 2.0 / math.sqrt(bound + kappa * bound * pairs)
+    # the engine cuts its element bound by the viscosity's factor, and its penalty springs follow that cut bound
+    factor = viscous_step_factor(p)
+    spring = bound / factor ** 2
+    dt_est = 2.0 / math.sqrt(bound + kappa * spring * pairs) * factor
     from galerkin.explicit_dynamics3d import contact_step_cap
     beta = contact_step_limit(p)
-    omega_c, cap = contact_step_cap(bound, pairs, contact_penalty_factor=kappa,
+    omega_c, cap = contact_step_cap(spring, pairs, contact_penalty_factor=kappa,
                                     contact_step_limit=None if beta is None else float(beta))
     times = np.array(output_times(doc), dtype=float)
     gaps = np.diff(times)
@@ -1062,7 +1137,8 @@ def estimate(doc, mesh, built, kwargs=None):
     work = steps * int(mesh.num_tets)
     return {"stable_time_step": dt_est, "time_step": dt_p, "automatic": automatic, "steps": steps,
             "contact_step_cap": cap, "contact_step_limit": None if beta is None else float(beta),
-            "contact_omega": omega_c,
+            "contact_omega": omega_c, "viscous": viscosity(p) is not None,
+            "viscous_step_ratio": dt_est / (2.0 / math.sqrt(bound + kappa * bound * pairs)),
             "contact_step_limited": bool(automatic and cap < float(p.get("safety_factor", DEFAULT_SAFETY_FACTOR)) * dt_est),
             "element_steps": work, "tetrahedra": int(mesh.num_tets), "pairs_per_node": pairs,
             "output_values": len(times) * int(mesh.num_nodes) * 12, "outputs": len(times), "nodes": int(mesh.num_nodes), "seconds": work * SECONDS_PER_ELEMENT_STEP,
@@ -1085,6 +1161,9 @@ def _cost_words(cost, model):
                   "the deformed plastic state) can lower the step")
     elif model is not None:
         words += "; Mooney-Rivlin and Ogden take longer per step"
+    if cost["viscous"]:
+        words += (f"; artificial_viscosity makes the stable step {cost['viscous_step_ratio']:.3g} times what it is "
+                  "without it at rest, less in compression, and a step up to 1.25 times as long to compute")
     if cost["reference_state"]:
         words += "; the step is estimated at the reference state, not the given initial displacement"
     return words
@@ -1664,6 +1743,9 @@ class ExplicitDynamics3DRunResult:
         if self.plastic:
             columns.insert(len(columns) - 1, PLASTIC_HISTORY)
             header.insert(len(HISTORY) - 1, PLASTIC_HISTORY[0])
+        if viscosity(_entry(self.doc)[1]) is not None:
+            header.insert(len(columns) - 1, VISCOUS_HISTORY[0])
+            columns.insert(len(columns) - 1, VISCOUS_HISTORY)
         rows = []
         for k in range(len(s.time)):
             row = []
@@ -1728,6 +1810,21 @@ class ExplicitDynamics3DRunResult:
         v = np.linalg.norm(np.asarray(s.velocity), axis=2)
         result["maximum_displacement"] = vo(float(u.max()), "maximum_displacement")
         result["maximum_velocity"] = vo(float(v.max()), "velocity")
+        visc = viscosity(p)
+        if visc is not None:
+            result["artificial_viscosity"] = {
+                **{k: vo(value, k) for k, value in visc.items()},
+                "final_dissipated_energy": vo(float(np.asarray(s.viscous_dissipated_energy)[-1]),
+                                              "viscous_dissipated_energy")}
+        if sends_step(doc, self.mesh, self.built, float(v.max()), c["time_step"]):
+            result["maximum_velocity_note"] = (
+                f"the largest nodal speed of the outputs; {RINGING}. The same holds for a stress taken from the "
+                f"displacements: {STRESS_RINGING}. " +
+                ("artificial_viscosity lowers the ringing, and lowers a short smooth pulse with it"
+                 if visc is None else
+                 f"This run has artificial_viscosity (linear {visc['linear_bulk_viscosity_coefficient']:g}): 0.06 "
+                 "about halved the ringing and 0.3 nearly removed it") +
+                ". Read a level behind the front as a mean over time")
         if self.has_contact:
             force = self.contact_force_total()
             k = int(np.argmax(np.linalg.norm(force, axis=1)))
@@ -1757,6 +1854,10 @@ class ExplicitDynamics3DRunResult:
                                          "frequency; its impulse (the momentum change) is the quantity to use"}
         if self.plastic:
             result["plasticity"] = self.plasticity_summary()
+            if "maximum_velocity_note" in result:
+                result["plasticity"]["pressure_note"] = (
+                    f"the ends of pressure_range are single values of one tetrahedron and carry the ringing of a step front: "
+                    f"{STRESS_RINGING} (elastic, without artificial_viscosity). Read a level as a mean over time behind the front")
         result["supports"] = dict(p.get("supports") or {})
         results_common.dumps_summary(result)
         return result
@@ -1782,8 +1883,10 @@ class ExplicitDynamics3DRunResult:
                     "tetrahedron": int(t), "region": self.mesh.region_names[int(np.asarray(self.mesh.regions)[t])]},
                 "pressure_range": {"minimum": vo(float(pressure.min()), "pressure"),
                                    "maximum": vo(float(pressure.max()), "pressure")},
-                "note": "the engine has no artificial viscosity: behind a strong shock the ringing of the central "
-                        "difference is locked into equivalent_plastic_strain (W-EXPLICIT-PLASTIC-SHOCK)"}
+                "note": ("without artificial_viscosity the ringing of the central difference behind a strong shock is "
+                         "locked into equivalent_plastic_strain" if viscosity(p) is None else
+                         "artificial_viscosity lowers the ringing that a strong shock locks into "
+                         "equivalent_plastic_strain, but does not remove it") + " (W-EXPLICIT-PLASTIC-SHOCK)"}
 
     def save(self, outdir):
         """``summary.json``, ``fields.npz``, ``history.csv``, ``model.json`` and ``log.txt``."""

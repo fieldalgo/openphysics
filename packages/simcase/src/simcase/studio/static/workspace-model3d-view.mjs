@@ -77,7 +77,7 @@ import {legendOf,withCutUnit} from './workspace-model3d-legend.mjs';
 import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicitForm,deleteExplicit,setExplicitValue,setExplicitTimes,
  costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
- driveText,explicitCompareRows,probeText as exProbeText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
+ driveText,explicitCompareRows,probeText as exProbeText,viscosityText,STRINGS as EX_STRINGS,MAX_POISSON} from './workspace-model3d-explicit.mjs';
 const XW=EX_STRINGS.en;
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
 import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,leaveMoisture} from './workspace-model3d-moisture-edit.mjs';
@@ -892,7 +892,7 @@ export function createModel3dView(ctx){
    (e.model?.type==='mooney_rivlin'?heatField('ex','c01','C01 fraction',e.model.c01_fraction??''):'');
   if(selection==='ex:step')return `<h3>${esc(XW.kappa)}, ${esc(XW.step)}, ${esc(XW.safety)}</h3>`+refusedLine+
    heatField('ex','kappa',`${XW.kappa} (empty: 1)`,e.contact_penalty_factor??'')+heatField('ex','time_step',`${XW.step} (empty: ${XW.automatic})`,e.time_step??'')+
-   heatField('ex','safety_factor',`${XW.safety} (empty: 0.9)`,e.safety_factor??'')+heatField('ex','contact_step_limit',`${XW.cap} (empty: 0.5; null: ${XW.no_cap})`,e.contact_step_limit===null?'null':e.contact_step_limit??'')+heatField('ex','maximum_element_steps',`${XW.limit} (empty: 1e10)`,e.maximum_element_steps??'');
+   heatField('ex','safety_factor',`${XW.safety} (empty: 0.9)`,e.safety_factor??'')+heatField('ex','contact_step_limit',`${XW.cap} (empty: 0.5; null: ${XW.no_cap})`,e.contact_step_limit===null?'null':e.contact_step_limit??'')+heatField('ex','viscosity',`${XW.viscosity} (${XW.viscosity_empty})`,viscosityText(e))+heatField('ex','maximum_element_steps',`${XW.limit} (empty: 1e10)`,e.maximum_element_steps??'');
   if(selection==='ex:study-warning'){const kept=heat.records[keptRunFor(doc,heat.records)];
    return `<h3>W-EXPLICIT-ENERGY-BALANCE</h3>`+(kept?exWarningRows({values:{warnings:(kept.values.warnings||[]).filter(w=>w.code==='W-EXPLICIT-ENERGY-BALANCE')}}):'')+
     heatField('ex','accept:W-EXPLICIT-ENERGY-BALANCE','Acknowledge (a reason; empty: not acknowledged)',e.accept?.['W-EXPLICIT-ENERGY-BALANCE']??'');}

@@ -376,10 +376,11 @@ def _column(held: Held, name: str) -> list:
 
 def history(held: Held) -> dict:
     """Every output's history, as series against time (the 2D page's ``{x, series}``): the energy ledger (with J2
-    plasticity, the plastic work D_p) and, with contact, the total contact force and the smallest gap. The numbers
+    plasticity, the plastic work D_p, and with artificial_viscosity its work D_q) and, with contact, the total contact force and the smallest gap. The numbers
     are the kind's ``history.csv``."""
     energies = ("kinetic_energy_J", "strain_energy_J", "external_work_J", "dissipated_energy_J", "contact_energy_J",
                 "frictional_dissipated_energy_J", "rigid_surface_work_J", "plastic_dissipated_energy_J",
+                "viscous_dissipated_energy_J",
                 "energy_balance_error_J")
     energies = tuple(name for name in energies if name in held.header)
     out = {"x": {"values": _column(held, "time_s"), "unit": "s"},
@@ -410,7 +411,7 @@ def values(held: Held, run, base: dict, mesh: dict) -> dict:
     s = held.summary
     keys = ("model", "cost", "step_count", "rollback_count", "engine_stable_time_step", "outputs",
             "interpolated_outputs", "energy", "final_energy", "final_linear_momentum", "final_angular_momentum",
-            "maximum_displacement", "maximum_velocity", "contact", "plasticity", "supports")
+            "maximum_displacement", "maximum_velocity", "maximum_velocity_note", "artificial_viscosity", "contact", "plasticity", "supports")
     impulse = None
     if held.contact_force is not None:
         impulse = {"value": [float(_column(held, f"linear_momentum_{c}_kg_m_per_s")[-1]

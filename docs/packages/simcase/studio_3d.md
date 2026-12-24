@@ -1045,6 +1045,9 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   shows `W-CONTACT-SPHERE-SIZE` only; one between that and twice the largest edge shows `W-CONTACT-RESOLUTION` only. A line says that the absence of these
   warnings is not accuracy: they check the energy balance, the penetration and how finely the contact is resolved in
   space and time only.
+- **Artificial viscosity.** The step row has one field for it, `C_l, C_q` (empty: off). The energy graph then adds its
+  work D_q. When a step front rings in the largest speed, the values say so
+  ([Step fronts ring](mechanics_explicit3d.md#step-fronts-ring)).
 - **J2 plasticity.** A document with `model: {"type": "j2_plasticity"}` runs as the kind runs it. The material row
   names the model and its hardening; `W-EXPLICIT-PLASTIC-SHOCK` is shown on the run page and on the row its path
   names (an initial velocity, a prescribed motion, a support or a traction); the energy graph adds the plastic work
