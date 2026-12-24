@@ -2081,3 +2081,74 @@ conductivity.
 3. `CAD_STUDY_BODIES` is a new code, for a condition that spans listed and unlisted bodies. The coordinator kept
    it over a new reason of `CAD_CONDITION_INTERFACE`, which today speaks of contacts only.
 4. A sweep cannot sweep `bodies`. A study per list serves where several lists are wanted.
+
+## 19. A first-order structure that is too stiff
+
+**Status: draft.** Linear tetrahedra bend too little on a coarse mesh, and a run said nothing about it. The solution
+itself shows it: its stress jumps between neighbouring tetrahedra. This section puts the estimate made from those jumps
+([`linear_cell_stiffness`](../galerkin/elasticity3d.md)) into the record. It changes no value, field or refusal.
+
+### 19.1 The key
+
+The record gains the optional top-level key `stiff_cells`, right after `versions`, or right after
+`unconfirmed_contacts` when the record has that key too:
+
+`{"bodies": ["body1"], "ratio": 0.27, "of": "deflection", "poisson_ratio": 0.3}`
+
+| Key | Meaning |
+|---|---|
+| `bodies` | the bodies of the one connected part that is the stiffest, in the record's body order; bonded bodies are one part |
+| `ratio` | `1 − e / U`, at least 0 and below 1: `U` is the elastic energy of the run's stress, constant in each tetrahedron, and `e` the elastic energy of its difference from the same stress averaged at the nodes, within each material |
+| `of` | what the ratio compares, below |
+| `poisson_ratio` | the largest Poisson's ratio among `bodies` |
+
+- `"deflection"`, where forces and pressures alone load the structure: `ratio` estimates **the run's deflection over the true
+  one**, the deflection being the mean displacement of the loaded faces along the load. A ratio of 0.27 says that the true
+  part bends about 1 / 0.27 = 3.7 times as far.
+- `"energy"`, where a temperature strains the structure or a prescribed displacement is not zero: `ratio` estimates **the
+  true elastic energy over the run's**. The run's energy is then the larger one, and a deflection may be off by another
+  factor.
+
+`ratio` is an estimate. On the CAD models measured (section 19.3) it was within 0.03 of the ratio against second-order
+elements where that ratio is above 0.8, and up to 0.16 away below.
+
+### 19.2 When it is written
+
+- Only for a `structural` study, or a `thermo_structural` study without `coupling.thermoelastic`, solved with first-order
+  elements, on one mesh or several, over all bodies or a listed few. A study with a temperature table on `young_modulus`
+  is not estimated, since the estimate takes one modulus per body.
+- Only when the stiffest part's ratio is below `LEAST_RATIO` = 0.9, or below `LEAST_RATIO_THERE` = 0.95 when its largest
+  Poisson's ratio is at least `NEARLY_INCOMPRESSIBLE` = 0.45: the constants of simcase's `W-P1-LOCKING`. The first keeps a
+  bar in tension (0.99) and a mounting bracket (0.93, true 0.95) silent and reports every measured model whose true ratio is
+  below 0.85. The second is stricter because the estimate is too mild near incompressibility: at 0.49 a thin cantilever
+  whose true ratio is 0.11 was estimated at 0.25.
+- Not for a part that expands freely: its stress must exceed `FREE_EXPANSION` = 10⁻³ of `E α ΔT`.
+- Otherwise the record has no such key and stays as it is to the byte. An empty or `null` value is never written.
+- A sweep's record has none; run the point's study alone to see it.
+
+**No `stiff_cells` does not mean that the result is accurate.** A part 5 to 15 % too stiff may go unreported (a public test
+part 6 % too stiff did), and the estimate sees neither a coarse curved face nor a stress peak that the mesh misses.
+
+Like `unconfirmed_contacts`, the key is not part of what the record means: comparison, reproduction and the reuse keys
+ignore it, because it is computed from values and inputs the record already holds and says how far to trust them, not what
+they are. Readers accept it or its absence, and refuse a malformed one or one in another place. A Studio from before this
+section does not read a record that has the key.
+
+### 19.3 Registered cases
+
+The true ratio is the first-order result over that of curved second-order elements at the same size.
+
+| Case | Size (mm) | True | Estimate | Written |
+|---|---|---|---|---|
+| cantilever 50 × 10 × 1 mm, force at the end | 1 / 0.5 | 0.314 / 0.643 | 0.286 / 0.606 | yes |
+| cantilever 50 × 10 × 5 mm, force at the end | 5 / 2.5 / 1.25 | 0.374 / 0.659 / 0.876 | 0.403 / 0.642 / 0.874 | yes |
+| bar 50 × 10 × 5 mm in tension | 5 / 2.5 | 0.994 / 0.997 | 0.996 / 0.998 | no |
+| plate 50 × 50 × 1 mm held on its sides, pressure | 2 / 1 | 0.267 / 0.344 | 0.221 / 0.312 | yes |
+| two bonded strips 40 × 5 × 1 mm, force at the end | 1 / 0.5 | 0.586 / 0.847 | 0.583 / 0.834 | yes |
+| the same strips heated by 100 K (`energy`) | 1 / 0.5 | 0.563 / 0.772 | 0.725 / 0.802 | yes |
+| one listed body of two, 40 × 5 × 1 mm | 1 / 0.5 | 0.326 / 0.637 | 0.315 / 0.604 | yes |
+| the thin cantilever at Poisson's ratio 0.49 | 1 | 0.110 | 0.252 | yes |
+| NIST FTC-09 / FTC-10, bent | diagonal / 20 | 0.266 / 0.759 | 0.236 / 0.767 | yes |
+| NIST FTC-11, bent | diagonal / 20 | 0.937 | 0.949 | no |
+
+The estimate took at most 0.4 s, on 188,111 tetrahedra, against 18.8 s for the structure's own solve.
