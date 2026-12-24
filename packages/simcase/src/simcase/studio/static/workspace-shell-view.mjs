@@ -106,7 +106,7 @@ export function createShellView(ctx){
  /** Where the keyboard is among the page's own fields and buttons: a drawing replaces them all, also one that only an answer of the
   *  server brings, and `focusBack` puts the keyboard on the same one again. */
  function focusPlace(){
-  const el=globalThis.document.activeElement,id=['canvas','inspector'].find(k=>$(k).contains?.(el));if(!id||!el.attributes)return null;
+  const el=globalThis.document?.activeElement,id=['canvas','inspector'].find(k=>$(k).contains?.(el));if(!id||!el.attributes)return null;
   const own=[...el.attributes].filter(a=>a.name.startsWith('data-shell-')||a.name==='name'||(a.name==='value'&&el.type==='checkbox')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
   return own?{id,own}:null;
  }
@@ -175,7 +175,7 @@ export function createShellView(ctx){
     if(end.complete)say(pathWords('run_done',{n:runCount,count,time:shown(status.seconds)}));else say(pathWords('run_stopped',{n:runCount,count,label:end.label}),'error');return;}
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
   }catch(e){if(mine.opened===opened)say(e.message,'error');}
-  finally{const there=globalThis.document.activeElement?.matches?.('[data-shell-progress]');running=null;render();if(there)($('canvas').querySelector('[data-shell-state]')??$('canvas').querySelector('[data-shell-run]'))?.focus();}
+  finally{const there=globalThis.document?.activeElement?.matches?.('[data-shell-progress]');running=null;render();if(there)($('canvas').querySelector('[data-shell-state]')??$('canvas').querySelector('[data-shell-run]'))?.focus();}
  }
  const showProgress=()=>{const el=$('canvas').querySelector('[data-shell-progress]');if(el&&running?.isPath)el.textContent=progressText({...running,now:Date.now()});};
  /** Stop (keep the states so far) or cancel (keep nothing) the path that runs. Pressed before the server has named the run, it is
