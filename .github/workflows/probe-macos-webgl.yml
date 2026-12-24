@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         core: [Haswell]
-        change: [adjoint3d, jax, simcase3d]
-        copy: [1, 2]
+        ref: ['ef064f33087bf47039f8c6ea8e3c53e81ceddb59', 'e0eec76a7ce5b599a8fb7400a240b491aa3f4136']
+        copy: [1, 2, 3]
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -37,6 +37,7 @@ jobs:
         with:
           # a pull request's merge commit and its first parent, the base, to list the changed files
           fetch-depth: 1
+          ref: ${{ matrix.ref }}
       # The tests nearest to a change (the last step) can be any fast test, so they get what the source parts have.
       - uses: ./.github/actions/source-environment
       - name: Confirm the forced OpenBLAS kernel and record the CPU
@@ -62,66 +63,20 @@ jobs:
             tests/galerkin/test_crosscheck_devsim_diode.py
       # About one job in four gets the Haswell kernel, so a source part can pass here and fail on main. The fast
       # tests of the changed test files, and of files that test a changed module, run with it for about four minutes.
+      # A new test file is in no table of times, so the choice can take longer: no test starts after seven minutes.
+      # The source parts run every one of them in any case.
       - name: Run the tests nearest to the change with this kernel
         env:
           PYTHONPATH: tools/shards
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
         run: |
-          cp .github/probe/${{ matrix.change }}.txt "$RUNNER_TEMP/changed-files.txt"
+          cp .github/probe/changed.txt "$RUNNER_TEMP/changed-files.txt"
           python tools/shards/kernel_tests.py "$RUNNER_TEMP/changed-files.txt" --seconds 240 > "$RUNNER_TEMP/kernel-tests.txt"
           cat "$RUNNER_TEMP/kernel-tests.txt"
           mapfile -t files < <(grep . "$RUNNER_TEMP/kernel-tests.txt")
           if [ "${#files[@]}" -gt 0 ]; then
             status=0
-            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without "${files[@]}" || status=$?
+            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without --stop-after 420 "${files[@]}" || status=$?
             [ "$status" -eq 0 ] || [ "$status" -eq 5 ]  # 5: every test of these files is left to main
           fi
 
-  units-batch-equivalence:
-    # Check P3-1 of the galerkin step (tools/units_batch/README.md, "Phase 3"): every example
-    # and frozen fixture, the same document on the merge-base code and on this commit, bit for
-    # bit, with every recorded call equal by parameter name under phase3_rules.json, on each OS
-    # in turn. Phase 2 (P2-1 of the units batch) needs that batch's own baseline and runs
-    # locally. Manual dispatch only (gh workflow run validate.yml --ref <branch>), so pushes and
-    # pull requests allocate no runner for it; outside the tests gate, so each platform is
-    # reported on its own.
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2022]
-    runs-on: ${{ matrix.os }}
-    # Two recordings of 87 documents took about 2.5 min on a Linux workstation (2026-11-09);
-    # the limit only stops hung jobs.
-    timeout-minutes: 60
-    env:
-      MPLBACKEND: Agg
-      OPENBLAS_NUM_THREADS: "1"
-      OMP_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-      OPENPHYSICS_BATCH_PHASE: "3"
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.12.10"
-      - name: Install the portable validation pins
-        run: python -m pip install -r tools/requirements-py312-windows-thermal.txt
-      - name: Name the baseline (the merge base with main) and the commit under test
-        shell: bash
-        run: |
-          baseline="$(git merge-base HEAD origin/main)"
-          echo "OPENPHYSICS_BATCH_BASELINE=$baseline" >> "$GITHUB_ENV"
-          echo "baseline $baseline; HEAD $(git rev-parse HEAD); github.sha $GITHUB_SHA"
-      - name: Compare old documents on the baseline with new documents on this commit
-        env:
-          OPENPHYSICS_BATCH_REPORT: ${{ runner.temp }}/units-batch-equivalence
-        run: python -X utf8 -m pytest -q -ra -s tests/simcase/test_units_batch_equivalence.py
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
-        with:
-          name: units-batch-equivalence-${{ matrix.os }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/units-batch-equivalence/
-          if-no-files-found: warn

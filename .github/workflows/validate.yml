@@ -492,6 +492,8 @@ jobs:
             tests/galerkin/test_crosscheck_devsim_diode.py
       # About one job in four gets the Haswell kernel, so a source part can pass here and fail on main. The fast
       # tests of the changed test files, and of files that test a changed module, run with it for about four minutes.
+      # A new test file is in no table of times, so the choice can take longer: no test starts after seven minutes.
+      # The source parts run every one of them in any case.
       - name: Run the tests nearest to the change with this kernel
         if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
         env:
@@ -504,7 +506,7 @@ jobs:
           mapfile -t files < <(grep . "$RUNNER_TEMP/kernel-tests.txt")
           if [ "${#files[@]}" -gt 0 ]; then
             status=0
-            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without "${files[@]}" || status=$?
+            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without --stop-after 420 "${files[@]}" || status=$?
             [ "$status" -eq 0 ] || [ "$status" -eq 5 ]  # 5: every test of these files is left to main
           fi
 
