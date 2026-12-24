@@ -255,6 +255,13 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PORT-NEAR` | 포트가 불연속에 너무 가까워 고차 모드가 닿는 `em.driven3d` 문서: 메시가 고와도 산란 계수가 틀릴 수 있음; 풀이 뒤, `physics.<name>.ports` 경로([구동 도파관](em_driven3d.md#포트가-유전체에서-충분히-먼가)); 또는 TEM 위의 모드가 포트에 닿는 `em.tm0_axisymmetric` 문서([TM0 포트](em_axisymmetric.md#tm0-포트emtm0_axisymmetric)) |
 | `W-MOVING-AXIAL-FIELD` | 균일한 외부 자기장에 회전하는 몸의 축 방향 성분이 있는 `em.moving_conductor3d` 문서: 메시가 만든 손실이 몸의 나머지 손실의 5 %를 넘음; 풀이 뒤, `physics.<name>.motion.<entry>` 경로([움직이는 도체](em_moving_conductor3d.md#한계)) |
 | `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
+| `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` | 접촉 자리에 요소가 모자라 힘과 압력이, 또는 최대 압력만 틀릴 수 있는 `mechanics.contact2d`나 `mechanics.contact3d` 결과. 풀이 뒤 그 접촉 쌍에 ([접촉 영역의 요소 수](mechanics_contact3d.md#접촉-영역의-요소-수)) |
+| `W-PLATE-MESH` | 메시가 거칠거나 칸이 길어, 어림으로 처짐이나 모멘트가 3 % 넘게 틀린 판 문서. 풀이 뒤에 ([판](mechanics_shell.md#판-실행할-때마다-추정)) |
+| `W-CRACK-GRID` | 균열 끝의 응력 확대 계수를 구하기에 격자가 성긴 `mechanics.elasticity2d`의 가장자리 균열. 풀이 뒤 `mesh.subdivision_count`에 ([균열에 비해 성긴 격자](mechanics2d.md#균열에-비해-성긴-격자)) |
+| `W-CLOSE-MODES`, `W-RIGID-MODES` | 고유 진동수가 서로 가깝거나(SRSS), 모드가 스펙트럼의 강체 구간에 있어 함께 최댓값에 이르는데 조합은 서로 무관하다고 본 응답 스펙트럼 결과 ([응답 스펙트럼](mechanics_response_spectrum3d.md#결과)) |
+| `W-FATIGUE-SIGN` | 등가 응력이 응력의 부호 바뀜을 놓쳐 수명이 훨씬 길게 나올 수 있는 피로 수명 ([피로](fatigue_life.md#결과)) |
+| `W-CURRENT-STEP` | 전류가 한 시간 단계 안에 켜지거나 뛰는 `em.transient_eddy2d`나 `em.transient_eddy3d` 문서. 그 단계의 전압과 장이 시간 간격에 달림 ([2D](em_transient_eddy2d.md#결과), [3D](em_transient_eddy3d.md#포화-철심)) |
+| `I-CORNER-MAXIMA` | 서로 다른 주어진 속도가 모서리에서 만나는 유동. 그곳의 최대 압력과 벽 전단 응력은 메시를 줄일수록 커짐 ([유동 결과](flow2d.md#결과)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
 | `W-LENGTH-SCALE` | `length_scale`이 물체의 10배를 넘는 `mechanics.phase_field_fracture2d` 문서. 단위를 잘못 쓴 경우 등([파괴](mechanics_phase_field_fracture2d.md)) |

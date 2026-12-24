@@ -775,3 +775,14 @@ def test_an_accept_on_a_component_for_a_warning_about_the_mesh_size_is_reported(
     tree["geometry"]["components"]["duct"]["accept"] = {"W-CELLS-ACROSS": "a coarse first look"}
     notes = _unheard(d.as_dict() for d in simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics)
     assert list(notes) == ["geometry.components.duct.accept.W-CELLS-ACROSS"] and "physics.flow.accept" in notes[list(notes)[0]]
+
+
+def test_the_locking_advice_of_a_dynamics_document_names_its_own_key():
+    """The engine advises its quadratic mesh class, which a document reaches by element_order; one diagnostic is left."""
+    data = copy.deepcopy(examples.RESPONSE_SPECTRUM_CANTILEVER)
+    (physics,) = data["physics"].values()
+    physics.pop("element_order", None)
+    physics.pop("accept", None)
+    result = simcase.run(Document.from_dict(data))
+    (told,) = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "Set element_order to 2" in told.message and "Mesh3D" not in told.message
