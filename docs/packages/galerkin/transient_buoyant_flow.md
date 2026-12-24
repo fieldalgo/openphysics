@@ -147,6 +147,7 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   problem's state. Temperature laws themselves are for the steady engine only; this engine refuses them.
 - **Inputs in time.** `prescribed_velocity`, `traction` and `body_force_density` callbacks take (x, y, t);
   `prescribed_temperature` takes a constant or a callback (x, y, t) per tag (a dof index takes a constant);
+  `free_temperature_dofs`, `{tag: P2 dofs}`, leaves dofs of such a tag free, for an inlet the points it shares with a solid;
   `heat_source_density` takes a callback (points (Q, 2), t). A callback in (x, y) where (x, y, t) is needed is
   refused with the argument named. Constants stay constant. `inward_heat_flux`, `convection` and the materials are
   constant in time. An enclosed fluid part's prescribed velocity is checked for zero net flux at every step.
