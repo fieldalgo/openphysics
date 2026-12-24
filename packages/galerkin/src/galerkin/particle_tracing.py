@@ -307,10 +307,17 @@ def _half_steps(result, function, given):
     """``result`` with how far its paths move when every step is halved."""
     finer = again(function, given, steps_per_interval=2 * given["steps_per_interval"])
     change = np.linalg.norm(finer.position - result.position, axis=2).max(axis=0)
-    reach = np.maximum(*(np.linalg.norm(r.position - result.position[0], axis=2).max(axis=0) for r in (result, finer)))
+    first, speed = result.position[0], result.velocity[0]
+
+    def away(run, along):
+        """The largest distance from the start, or with ``along`` from the straight flight at the first velocity."""
+        flown = np.minimum(run.time[:, None], run.end_time)[..., None] - run.time[0]
+        return np.linalg.norm(run.position - first - (flown * speed if along else 0.0), axis=2).max(axis=0)
+    covered, bent = (np.maximum(away(result, along), away(finer, along)) for along in (False, True))
     lasted = np.maximum(finer.end_time, result.end_time) - result.time[0]
     later = np.divide(np.abs(finer.end_time - result.end_time), lasted, out=np.zeros(len(change)), where=lasted > 0)
-    report(change, reach, later, "particle", "of the largest distance from its start", "end time",
+    # a beam flies far and is bent a little; a charge that turns many times leaves its first direction far behind
+    report(change, covered, np.minimum(covered, bent), later, "particle", "of the size of its path", "end time",
            "raise steps_per_interval and compare again")
     return replace(result, half_step_change=readonly_copy(change))
 
@@ -374,7 +381,7 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
     "reflect"}; other exterior faces follow default_wall_action. A starting speed above a tenth of that of
     light raises ValueError; a particle that would pass it on the way is ended there ("speed_limit").
     check_steps: trace once more with every step halved, at three times the cost, give the change as
-    half_step_change and warn when it is more than 2 % of the largest distance from the start, or when a particle ends
+    half_step_change and warn when it is more than 2 % of the size of the path, or when a particle ends
     earlier or later by more than 2 % of its time: both may end at one place of a wall.
     """
     given = dict(locals())

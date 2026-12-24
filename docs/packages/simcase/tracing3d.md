@@ -117,8 +117,8 @@ so the energy tells nothing (`check_steps`, below, works for them), and the drag
 2 µm in 1 mm, with ten by 0.1 µm. Look at `steps_per_relaxation_time` and refine in the same way.
 
 **`"check_steps": true`** traces charges or spheres once more with every step halved, at three times the cost in all. The summary then gives
-`largest_half_step_change`, the fields `half_step_change`, and a path that moves by more than 2 % of its largest distance from the
-start is one more `W-TRACE-LIMITED`. Without it the summary and the log say that the steps were not checked. It cannot see a thin layer
+`largest_half_step_change`, the fields `half_step_change`, and a path that moves by more than 2 % of its size
+([how it is taken](../galerkin/particle_tracing.md#limitations)) is one more `W-TRACE-LIMITED`. Without it the summary and the log say that the steps were not checked. It cannot see a thin layer
 that both runs step over; for charges in a solved field the energy above does.
 
 ## `em.charged_particles3d`: the field
@@ -177,7 +177,8 @@ field, a solved electric field, a body force of the fluid.
   Rays are straight in a region, bend by Snell's law where the index changes, and reflect totally where they must.
   Outside the mesh there is no medium: a ray that escapes leaves along the direction it had inside.
 - **`surface_normals`**: `"facet"` (default) refracts at the plane mesh faces, exact for plane surfaces; `"smooth"`
-  interpolates vertex normals, for curved ones. A ray that meets a curved surface with `"facet"` gives a `W-TRACE-LIMITED`.
+  interpolates vertex normals, for curved ones. A ray that meets a curved surface with `"facet"` gives a `W-TRACE-LIMITED`; so do planes that
+  really meet at a shallow angle, where `"facet"` is right.
 - **`maximum_path_length`**: where to end a ray that finds no way out; absent means 100 diagonals of the mesh.
 
 Not taken: a dispersion model, a complex or graded index, exact normals of a shape, polarization, amplitude, partial
