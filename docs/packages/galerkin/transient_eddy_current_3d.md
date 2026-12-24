@@ -67,14 +67,14 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   BDF2's is built, so one is held at a time.
 - **Factorization order.** The step matrix and the Newton matrix of saturable iron are positive definite on the edges. A
   conductor driven by a current or a coil driven by a voltage adds a row and a column, which are scaled to the edges' size
-  and leave a positive pivot. The matrices are therefore factored with diagonal pivots. From a certain mesh size on (about
-  5 cells through the thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the
-  cells are counted along each axis, whatever their shape) the order is a nested dissection made once from the mesh
-  positions, with the circuit unknowns last; on smaller and thinner meshes it is SuperLU's minimum-degree order. A factor
-  with a rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in the minimum-degree
-  order with partial pivoting, which factored small and circuit-driven cases until 2026-12-24. A voltage-driven coil around
-  a block, with 23,384 cotree unknowns, factors in 0.53 s instead of 13 s. [Validation](#validation)
-  states how far the answers moved.
+  and leave a positive pivot. From a certain mesh size on (about 5 cells through the thinnest direction and 100 in the
+  section of the two shorter ones, a cube of 10 cells a side; the cells are counted along each axis, whatever their shape)
+  the matrices are factored with diagonal pivots in a nested-dissection order made once from the mesh positions, the circuit
+  unknowns last. With circuit rows the mesh must also have 12,000 unknowns and about 7 cells through its thinnest direction.
+  A factor with a rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in SuperLU's
+  minimum-degree order with partial pivoting. That is also the factor of smaller and thinner cases, whose results are
+  bit-for-bit those before 2026-12-23. [Validation](#validation) states what the dissected factor gains with a circuit and
+  how far the answers moved.
 
 Displacement current is neglected. `sigma` and `mu_r` are real, linear and constant per tetrahedron.
 
@@ -203,17 +203,27 @@ decays at the same rate. Its error is measured against `m(0+)` (G4), so it stays
 I1 was registered to fail G1 by 100 times its bound. The solve refuses instead, which is a detection, but not by the
 registered measure.
 
-**The factor with diagonal pivots** (2026-12-24, criteria registered before the answers were compared). Every solve of the
-tests with a small mesh or a circuit, about 30,200 on each of two processor settings, was made with both factors.
+**The dissected factor with a circuit** (2026-12-24, criteria registered before the answers were compared). Every solve of the
+tests with a circuit, about 19,450 on each of two processor settings, was made with both factors, whatever the mesh size.
 
 | Gate | Check | Criterion | Measured | Verdict |
 |---|---|---|---|---|
-| F1 | change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest | ≤ 1e-10 | 4.3e-9 and 2.1e-7; 2,565 and 2,580 solves above | **registered, not met** |
-| F2 | largest distance from an answer refined in extended precision, against partial pivoting's (about 3,200 solves each) | ≤ 2 times | 4.1e-9 against 3.6e-9 and 2.6e-9 (edges); 1.6e-7 against 9.6e-8 and 2.8e-8 against 2.2e-8 (circuit) | met |
+| F1 | change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest | ≤ 1e-10 | 3.6e-10 and 2.3e-7; 2,421 and 2,391 solves above | **registered, not met** |
+| F2 | largest distance from an answer refined in extended precision, against partial pivoting's (about 2,100 solves each) | ≤ 2 times | 9.6e-11 against 1.3e-10 and 1.7e-10 against 1.2e-10 (edges); 9.7e-9 against 1.9e-8 and 1.4e-7 against 1.8e-7 (circuit) | met |
 | F3 | a factor that fails its checks | the bits of partial pivoting | identical | met |
+| F4 | time of one factorization, its order and checks included, on ten boxes not used to set the limits, 17 of 20 matrices above them | none slower than 1/0.9 times partial pivoting; median ≥ 2 times as fast | 2.0 to 17.7 times as fast, median 5.0 | met |
 
-F1 is missed where partial pivoting's own answer is as uncertain: the edge values after a source was switched off have
-nearly died out, and a conductor's voltage or a coil's current can be a small difference of large terms.
+F1 is missed where partial pivoting's own answer is as uncertain: a conductor's voltage or a coil's current can be a small
+difference of large terms.
+
+The limits for a circuit were set from the same time (median of three to nine, one BLAS thread) after wider ones had failed:
+
+| Rule tried | Times as fast as partial pivoting |
+|---|---|
+| 9,000 unknowns | 0.84 to 1.23 on five slender bars |
+| the limits without a circuit | 0.57 to 1.46 on seven of 16 matrices, plates of 5 and 6 cells the slowest |
+| those and 12,000 unknowns | 0.56 to 1.23 on seven of 25, six of them plates of 5 and 6 cells |
+| those and 7 cells through the thinnest direction (used) | 2.0 to 17.7 (F4) |
 
 The new tests run in 52 s by default, single thread; the fine meshes are marked slow. Linux only so far.
 

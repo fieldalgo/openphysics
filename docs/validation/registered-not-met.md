@@ -2627,7 +2627,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [transient_eddy_current_3d.md](../packages/galerkin/transient_eddy_current_3d.md)
 
-- **Item** ([Validation](../packages/galerkin/transient_eddy_current_3d.md#validation)): Gate: F1; Check: change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest; Criterion: ≤ 1e-10; Measured: 4.3e-9 and 2.1e-7; 2,565 and 2,580 solves above; Verdict: **registered, not met**
+- **Item** ([Validation](../packages/galerkin/transient_eddy_current_3d.md#validation)): Gate: F1; Check: change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest; Criterion: ≤ 1e-10; Measured: 3.6e-10 and 2.3e-7; 2,421 and 2,391 solves above; Verdict: **registered, not met**
   - **Cause:** "F1 is missed where partial pivoting's own answer is as uncertain"
   - **Next action:** not documented
   - **Impact:** 3D transient eddy currents (time domain): not established: "change of a solve's edge values and circuit unknowns against partial pivoting, each relative to its largest"
