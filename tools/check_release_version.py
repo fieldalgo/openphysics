@@ -17,7 +17,7 @@ All distributions under packages/ release in lockstep. This check fails unless
 
 With ``--tag`` it also refuses changelog fragments left in changelog.d/ (the
 version-change PR assembles them with ``tools/changelog.py --assemble``) and
-Markdown under packages/ and docs/ that still says the release is not on PyPI yet (a package README becomes the PyPI description).
+Markdown in the root, packages/ and docs/ that still says the release is not on PyPI yet (a package README becomes the PyPI description).
 
 With ``--tag vX.Y.Z`` (a release), the tag must name that version and
 CHANGELOG.md must have a dated ``## [X.Y.Z] - YYYY-MM-DD`` section. Run it from
@@ -37,7 +37,9 @@ from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 # Pre-release wording that must be gone before a tag (English and Korean pages).
-NOT_PUBLISHED = re.compile(r"not on PyPI yet|아직 PyPI에 없")
+# A line may break inside it. What stays unpublished after a release (meshloom, the CAD worker wheel) is not matched.
+NOT_PUBLISHED = re.compile(r"not\s+on\s+PyPI\s+yet|\d\s+is\s+not\s+published\s+yet|they\s+are\s+not\s+on\s+PyPI"
+                           r"|아직\s+PyPI에\s+없|\d[은는]\s+아직\s+게시되지\s+않|PyPI에\s+없으므로")
 SECTION = re.compile(r"^## \[(?P<name>[^\]]+)\](?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$", re.M)
 
 
@@ -125,9 +127,9 @@ def check(root=ROOT, tag=None):
         if left:
             errors.append(f"changelog.d still holds {len(left)} fragment(s) ({', '.join(left)}); "
                           "run python tools/changelog.py --assemble in the version-change PR")
-        for page in sorted([*(root / "packages").glob("**/*.md"), *(root / "docs").glob("**/*.md")]):
+        for page in sorted([*root.glob("*.md"), *(root / "packages").glob("**/*.md"), *(root / "docs").glob("**/*.md")]):
             # a changelog records history, which may quote the wording
-            if page.name != "changelog.md" and NOT_PUBLISHED.search(page.read_text(encoding="utf-8")):
+            if page.name.lower() != "changelog.md" and NOT_PUBLISHED.search(page.read_text(encoding="utf-8")):
                 errors.append(f"{page.relative_to(root).as_posix()} still says the release is not on PyPI; "
                               "update it before tagging")
     elif "Unreleased" not in sections and version not in sections:

@@ -1459,7 +1459,7 @@ python -m twine check --strict .validation/simcase/*
 [변경 기록](changelog.md)의 `[Unreleased]` 절을 `[X.Y.Z] - YYYY-MM-DD`로 바꿉니다.
 릴리스에서는 `python tools/check_release_version.py --tag vX.Y.Z`가 이것을 모두 확인합니다
 (`changelog.d/`에 조각이 남아 있으면 태그를 거부합니다).
-또 패키지 README와 문서 페이지(변경 기록 제외)에 "아직 PyPI에 없다"는 문구가 남아 있으면
+또 저장소 첫 화면의 README, 패키지 README와 문서 페이지(변경 기록 제외)에 릴리스가 PyPI에 올라가지 않았다는 문구가 남아 있으면
 거부합니다. 패키지 README가 그대로 PyPI 설명이 되기 때문입니다. 필수 CI처럼 `--tag` 없이
 돌리면 `[Unreleased]` 절과 그 문구를 받아들입니다.
 버전 변경 PR에서는 `python tools/first_release_numbers.py`를 돌려 [소개글](first-release.md)의 수를 다시 세고,
