@@ -49,7 +49,7 @@ def test_a_flat_electrode_is_told_at_any_size(scale):
     assert found["energy"][0] == pytest.approx(found["charge"][0], rel=1e-6)
 
 
-def test_an_iteration_that_factored_nothing_judges_the_energy_alone():
+def test_without_a_conductor_alone_the_energy_is_judged_alone():
     look, alone = solved(6)
     both = electrostatic_mesh_errors(look, alone)
     assert electrostatic_mesh_errors(look, None) == {"energy": both["energy"]}
@@ -78,3 +78,39 @@ def test_a_coarse_document_is_told_and_a_plate_is_not():
     assert summary["estimated_mesh_error"] == result.field_error > 0.02 and "charge" in summary["estimated_mesh_error_of"]
     told = run(Document.from_dict(ball(0.8, accept={CODE: "a first look"})), verbose=False).summary()["diagnostics"]
     assert [d["acknowledged"] for d in told if d["code"] == CODE] == ["a first look"]
+
+
+@pytest.fixture
+def iterated():
+    """The ball by ``amg-pcg``, and the same by a factor."""
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    pytest.importorskip("pyamg")
+    return lambda **entry: run(Document.from_dict(ball(0.8, capacitance_matrix={"ground": ["x0"]}, **entry)), verbose=False)
+
+
+def test_after_an_iteration_charges_and_capacitances_are_judged_too(iterated):
+    direct = iterated()
+    result = iterated(solver="amg-pcg")
+    assert result.solver_report["path"] == "amg-pcg" and not result.matrix_fell_back
+    assert result.field_error_of == direct.field_error_of and "energy" not in result.field_error_of
+    assert result.field_error == pytest.approx(direct.field_error, rel=1e-6)
+
+
+@pytest.mark.parametrize("error", [ValueError("not accepted"), MemoryError("no room")])
+def test_what_could_not_be_judged_is_said_and_the_result_stands(iterated, monkeypatch, error):
+    from simcase import _electroquasistatic_errors as errors
+    judge = errors.electrostatic_mesh_errors
+
+    def without(found, alone):
+        if alone is not None:
+            raise error
+        return judge(found, None)
+    monkeypatch.setattr(errors, "electrostatic_mesh_errors", without)
+    result = iterated()
+    said = result.summary()["estimated_mesh_error_of"]
+    assert said.startswith("the stored energy; charges and capacitances were not judged") and str(error) in said
+    monkeypatch.setattr(errors, "electrostatic_mesh_errors", lambda *_: (_ for _ in ()).throw(MemoryError("no room")))
+    result = iterated()
+    assert result.field_error_of.startswith("not estimated: MemoryError") and result.stored_energy > 0

@@ -99,13 +99,16 @@ shape with a size of its own. `--strict` ends with 3; once you have judged it, g
 conductor at 1 V.
 
 - **Flat electrodes** on an insulated face: the field is infinite along their edge, and the estimate is about half of the true error
-  (0.28 to 0.91 times it, below). Errors of up to 3.5 % went untold there, and after the named element size about 3 % can be left. Give their
+  (0.28 to 0.91 times it, below). Errors of up to 3.5 % went untold there, and an independent review of 204 such documents, in
+  which the estimate was 0.43 times the largest error or more, leaves room for 4.7 %. After the named element size about 3 % can be left. Give their
   edge smaller elements, or compare two meshes. The electroquasistatic documents use the same estimate; there this was not measured.
-- It is an estimate, not a bound, and it does not see that flat faces change a curved body's volume. Entries below 0.5 % of the largest of
+- It is an estimate, not a bound, and it does not see that flat faces change a curved body's volume: in that review 3.9 % on spheres went untold, and nothing over 5 %. Entries below 0.5 % of the largest of
   their kind are not judged, nor is the field at a point.
-- After an iteration (`"solver": "amg-pcg"`) that factored nothing, only the stored energy is judged.
+- After an iteration (`"solver": "amg-pcg"`) the check iterates once more for each conductor but one. Where such a solve is not accepted or the memory
+  runs out, the result stands, only the stored energy is judged, and `estimated_mesh_error_of` says so.
 - The check solves once more for each conductor but one with the same factor. It took up to 1.9 times as long as the solve below 25,000 nodes with
-  seven conductors, where a matrix is part of the solve, and less than the solve above 50,000. The potential, charges and matrix are the same to
+  seven conductors, where a matrix is part of the solve, and less than the solve above 50,000. After an iteration with seven conductors and 210,768 nodes it took 57 s after a solve with a matrix of 39 s,
+  and 50 s after one without of 11 s (the mesh took 130 s), and no more memory than the solve. The potential, charges and matrix are the same to
   the last bit as without it.
 
 ## Refusals

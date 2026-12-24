@@ -657,8 +657,8 @@ def _flag_field(doc, result, estimate):
     """``W-FIELD-RESOLUTION`` for the ``estimate`` of ``_electroquasistatic_errors``; keeps the largest in ``result``."""
     try:
         found = estimate(result)
-    except RuntimeError as exc:                                 # a singular factor: the result stands, its check does not
-        result.field_error_of = f"not estimated: {exc}"
+    except (RuntimeError, MemoryError) as exc:                  # a singular factor, no memory: the result stands, its check does not
+        result.field_error_of = f"not estimated: {type(exc).__name__}: {exc}"
         return
     result.field_error, result.field_error_of, region, share = max(found.values(), default=(0.0, None, None, 0.0))
     over = [f"{what} {_about(part)}" for part, what, *_where in sorted(found.values(), reverse=True) if part > FIELD_ERROR]
