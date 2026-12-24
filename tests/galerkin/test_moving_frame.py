@@ -66,7 +66,7 @@ def at_the_face(m, thickness, frequency, film=None):
     """(Z, its reference, displacement of the face over the pressure on it, its reference, the result) at normal incidence."""
     air, gas, n = AIR.at(frequency=frequency), 4 * MM, fine(m, thickness, frequency)
     mesh = lined_duct(thickness, gas, 1.5 * thickness / n, (2, n), 1)
-    r = solve(mesh, m, air, outward_normal_velocity={"bottom": -1.0}, bonded_sheets=film and {"face": film}, **SIDES)
+    r = solve(mesh, m, air, outward_normal_velocity={"bottom": -1.0}, surface_mass_density=film and {"face": film}, **SIDES)
     xy, p, u = points(r), r.acoustic_pressure, r.frame_displacement
     face, frame = np.abs(xy[:, 1] - gas) < 1e-12, ~np.isnan(u[:, 1].real)
     outside = p[face & ~frame] if film else p[face]
@@ -111,7 +111,7 @@ def cross_mode(m, thickness, frequency, n, film=None, **changes):
     air, gas, kx = AIR.at(frequency=frequency), 8 * MM, np.pi / HEIGHT
     x, h = np.linspace(0, HEIGHT, n + 1), HEIGHT / n
     drive = np.diff(np.sin(kx * x)) / (kx * h)
-    r = solve(lined_duct(thickness, gas, HEIGHT, (n // 4, n), n), m, air, bonded_sheets=film and {"face": film},
+    r = solve(lined_duct(thickness, gas, HEIGHT, (n // 4, n), n), m, air, surface_mass_density=film and {"face": film},
               outward_normal_velocity={f"drive:{i}": -v for i, v in enumerate(drive)}, **{**SIDES, **changes})
     xy = points(r)
     on = np.flatnonzero(xy[:, 1] == 0)
@@ -219,9 +219,9 @@ def duct():
     (dict(bonded_walls=("top", "bottom")), "no edge of 'bottom' is a wall beside"),
     (dict(bonded_walls="top"), "sequence of boundary tags"),
     (dict(prescribed_acoustic_pressure={"top": 1.0}), "'top' has a pressure or an impedance"),
-    (dict(bonded_sheets={"face": 0.0}), "must be positive"),
-    (dict(bonded_sheets={"face": 0.5}, interior_impedances={"face": 100.0}), "is in interior_impedances and in bonded_sheets"),
-    (dict(interior_impedances={"face": 100.0}), "goes into bonded_sheets"),
+    (dict(surface_mass_density={"face": 0.0}), "must be positive"),
+    (dict(surface_mass_density={"face": 0.5}, interior_impedances={"face": 100.0}), "is in interior_impedances and in surface_mass_density"),
+    (dict(interior_impedances={"face": 100.0}), "goes into surface_mass_density"),
     (dict(interior_impedances={"face": PerforatedPlate(hole_diameter=1e-3, plate_thickness=1e-3, open_area_ratio=0.05, end_resistance_factor=4.0, dynamic_viscosity=AIR.eta,
                                                        porous_contact=True)}), "perforated plate on a moving frame is not modelled"),
     (dict(outward_normal_velocity={"bottom": -1.0, "top": 1.0}, bonded_walls=("top", "left:foam"), sliding_walls=("right:foam",)), "different displacements"),
@@ -236,9 +236,9 @@ def test_v10_a_sheet_needs_gas_on_its_other_side_and_the_options_a_moving_frame(
     mesh = duct()
     regions = {"gas": rigid(STIFF, AIR), "foam": moving(STIFF, AIR)}
     with pytest.raises(ValueError, match="between a region with a MovingFrame and the gas"):
-        solve_boundary_layer_acoustics(mesh, **AIR.arguments(layer=True), porous_regions=regions, bonded_sheets={"face": 0.5},
+        solve_boundary_layer_acoustics(mesh, **AIR.arguments(layer=True), porous_regions=regions, surface_mass_density={"face": 0.5},
                                        outward_normal_velocity={"bottom": -1.0}, **SIDES)
-    for name, value in (("bonded_walls", ("top",)), ("sliding_walls", ("top",)), ("bonded_sheets", {"face": 0.5})):
+    for name, value in (("bonded_walls", ("top",)), ("sliding_walls", ("top",)), ("surface_mass_density", {"face": 0.5})):
         with pytest.raises(ValueError, match=f"{name} belongs to a MovingFrame"):
             solve(mesh, STIFF, AIR, rigid(STIFF, AIR), outward_normal_velocity={"bottom": -1.0}, **{name: value})
     with pytest.raises(ValueError, match="is below the gas's"):

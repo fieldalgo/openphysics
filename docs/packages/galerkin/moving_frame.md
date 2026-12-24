@@ -38,7 +38,7 @@ for name, material, mounting in (
         ("frame at rest", pores, {}),
         ("moving frame", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"))),
         ("with a film of 0.5 kg/m^2 glued on", foam, dict(bonded_walls=("right",), sliding_walls=("bottom:foam", "top:foam"),
-                                                          bonded_sheets={"face": 0.5}))):
+                                                          surface_mass_density={"face": 0.5}))):
     result = solve_boundary_layer_acoustics(mesh, frequency=367.0, **air, **gas, outward_normal_velocity={"left": -1e-3},
                                             slip_walls=("bottom:air", "top:air"), porous_regions={"foam": material}, **mounting)
     z = result.acoustic_pressure[:len(result.mesh.nodes)][result.mesh.nodes[:, 0] == 0].mean() / 1e-3
@@ -52,7 +52,7 @@ for name, material, mounting in (
 | `MovingFrame(*, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor)` | `absorber`: the `JohnsonChampouxAllard` of the pores, without a `frame_mass_density` of its own; then the bulk density of the dry frame (kg/m³), E (Pa), ν (0 to 0.45) and η (0 to 1; the moduli are E(1 − iη)). No defaults |
 | `bonded_walls` (tags) | walls the frame is glued to. It follows their `outward_normal_velocity`, and does not slide |
 | `sliding_walls` (tags) | the frame follows along the normal only; parallel to an axis. A symmetry line slides |
-| `bonded_sheets` {tag of edges inside the mesh: kg/m²} | an airtight limp sheet glued to the face towards the gas: film, foil, thin heavy layer |
+| `surface_mass_density` {tag of edges inside the mesh: kg/m²} | an airtight limp sheet glued to the face towards the gas: film, foil, thin heavy layer |
 
 - **Every wall a moving frame touches must be in `bonded_walls` or `sliding_walls`**; one left out is refused by name. There is no default, since the mounting decides whether the frame can ring. The tags come beside whatever condition the wall has for the gas.
 - Towards gas, another porous region, a pressure or an impedance the frame is free, and p and the total flow are continuous. **A rigid or limp region beside it does not hold the frame.** Two moving frames that touch are bonded to each other.
