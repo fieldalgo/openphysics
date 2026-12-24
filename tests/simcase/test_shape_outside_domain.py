@@ -15,7 +15,7 @@ from simcase import Document, DocumentError
 from simcase.cli import main
 
 WALL = json.loads((Path(__file__).parents[2] / "examples/simcase/layered_wall.json").read_text(encoding="utf-8"))
-CODES = ("W-REGION-COVERED", "I-SHAPE-CLIPPED")
+CODES = ("W-REGION-COVERED", "I-REGION-COVERED", "I-SHAPE-CLIPPED")
 
 
 def flat(**layer):
@@ -66,7 +66,7 @@ def test_a_shape_that_the_domain_cuts_is_an_information():
     assert [f[0] for f in found(covers_with_its_own_material)] == ["I-SHAPE-CLIPPED"]
 
 
-@pytest.mark.parametrize("data", [WALL, flat(w=40), version_1(rect(w=40)),
+@pytest.mark.parametrize("data", [WALL, flat(w=39.9), version_1(rect(w=40, material="low_k")),
                                   version_1({"name": "pin", "type": "circle", "cx": 0, "cy": 5, "r": 3, "material": "high_k"})])
 def test_a_shape_that_ends_on_the_domain_and_a_circle_on_a_symmetry_side_are_silent(data):
     assert found(data) == []
@@ -80,6 +80,33 @@ def test_a_shape_wholly_outside_is_left_to_the_message_it_had(x):
     with pytest.raises(DocumentError, match="'left_layer' covers 0 square mm") as caught:
         Document.from_dict(flat(x=x)).validate()
     assert not {d.code for d in caught.value.diagnostics} & set(CODES)
+
+
+def test_a_rectangle_of_the_domains_size_is_an_information():
+    for data in (flat(w=40), version_1(rect(w=40))):
+        ((code, _path, message, _ack),) = found(data)
+        assert (code, message) == ("I-REGION-COVERED", "shape 'left_layer' is as large as the domain: nothing is left of 'background' (low_k)")
+
+
+@pytest.mark.parametrize("shape, covers", [
+    ({"type": "circle", "cx": 20, "cy": 5, "r": 21}, True), ({"type": "circle", "cx": 20, "cy": 5, "r": 20}, False),
+    ({"type": "trapezoid", "cx": 20, "y": 0, "w": 60, "w_top": 40, "h": 10}, True),
+    ({"type": "trapezoid", "cx": 20, "y": 0, "w": 60, "w_top": 39, "h": 10}, False),
+    ({"type": "polygon", "points": [[-1, -1], [50, -1], [50, 20], [-1, 20]]}, True),
+    ({"type": "polygon", "points": [[-1, -1], [50, -1], [50, 20], [20, 5], [-1, 20]]}, False)])
+def test_the_other_shapes_cover_only_when_every_part_of_the_domain_is_in_them(shape, covers):
+    shape = {"name": "big", "material": "high_k", **shape}
+    codes = [code for code, *_ in found(version_1(shape))]
+    assert ("W-REGION-COVERED" in codes) is covers
+    if shape["type"] != "trapezoid":
+        flat_ = copy.deepcopy(WALL)
+        flat_["geometry"]["shapes"] = [shape]
+        assert [code for code, *_ in found(flat_)] == codes
+
+
+def test_a_hole_that_is_filled_is_named():
+    (one,) = found(version_1(rect("slot", None, x=5, w=5), rect(w=60)))
+    assert "nothing is left of 'background' (low_k) and 'slot' (a hole)" in one[2]
 
 
 def test_accept_on_the_geometry_lets_strict_pass(tmp_path):
