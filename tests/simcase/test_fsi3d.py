@@ -605,7 +605,8 @@ def test_k7_balance_warning_and_thin_solid(monkeypatch, plate_result, layer_resu
         return {**original(*a, **k), "F1": 1e-9}
     monkeypatch.setattr(fsi3d, "interface_balance", off)
     assert codes(solved(layer())).count("W-FSI3D-BALANCE") == 1
-    assert "I-FSI3D-THIN-SOLID" in codes(plate_result) and "I-FSI3D-THIN-SOLID" not in codes(layer_result)
+    # the thin solid: W-FSI3D-THIN-SOLID (L5, test_l5_*); the plate example's cells are not flat enough (3.55)
+    assert "W-FSI3D-THIN-SOLID" not in codes(plate_result) + codes(layer_result)
 
 
 # ----------------------------------------------------------------------------- K8
@@ -968,3 +969,46 @@ def test_l3_the_balance_scales_by_magnitude_where_the_net_force_is_zero(record_p
     assert error <= 1e-6, error
     assert b["F1"] <= 1e-10 and b["F2_free"] <= 1e-9 and b["F2_reaction"] <= 1e-9 and b["F4"] <= 1e-8, b
     assert "W-FSI3D-BALANCE" not in {d.code for d in r.doc.diagnostics}
+
+
+def thin_layer():
+    """The layer example with its block 0.05 m thick under 0.5 m cells: one flat tetrahedron across."""
+    data = layer()
+    comp = data["geometry"]["components"]["cube"]
+    comp["features"][0]["layers"][0]["thickness"] = 0.05
+    comp["domain"]["zmax"] = 1.05
+    return data
+
+
+def test_l5_a_thin_solid_warns_by_the_engines_measure_before_the_solve():
+    """L5 (registered before the fix): a solid whose cells are flatter than the engine's THIN_CELL_RATIO (4.5) warns
+    before the solve, W-FSI3D-THIN-SOLID with the engine's measure (thin_cell_ratio_3d: 8.45 here); the earlier info
+    I-FSI3D-THIN-SOLID ("bending is represented") is gone. The layer example (2.65) and the plate example (3.55,
+    one tetrahedron across but not flat) do not warn. Before: the info on the thin block and the plate, no warning."""
+    def built(data):
+        doc = Document.from_dict(data)
+        doc.validate()
+        fsi3d.build(doc)
+        return doc
+    thin = built(thin_layer())
+    found = [d for d in thin.diagnostics if d.code == "W-FSI3D-THIN-SOLID"]
+    assert len(found) == 1 and "8.45" in found[0].message and "4.5" in found[0].message, found
+    assert found[0].path == "physics.fsi.solid_regions"
+    for data in (thin_layer(), layer(), plate()):
+        assert "I-FSI3D-THIN-SOLID" not in {d.code for d in built(data).diagnostics}
+    for data in (layer(), plate()):
+        assert "W-FSI3D-THIN-SOLID" not in {d.code for d in built(data).diagnostics}
+    assert engine.thin_cell_ratio_3d(engine.region_submesh_3d(fsi3d.relabel(
+        t3.build(Document.from_dict(thin_layer()))[0], ["block"]), "solid")[0]) > engine.THIN_CELL_RATIO
+
+
+def test_l5_the_engines_thin_solid_warning_is_carried_as_the_same_code():
+    """The engine's own UserWarning on the same solid maps to W-FSI3D-THIN-SOLID once, not to W-FSI3D-ENGINE."""
+    doc = Document.from_dict(thin_layer())
+    doc.validate()
+    import warnings as w
+    with w.catch_warnings(record=True) as caught:
+        w.simplefilter("always")
+        w.warn("the solid has a tetrahedron 8.45 times as long as it is thick (above 4.5): ...", UserWarning)
+    fsi3d.carry_warnings(doc, caught)
+    assert [d.code for d in doc.diagnostics] == ["W-FSI3D-THIN-SOLID"]

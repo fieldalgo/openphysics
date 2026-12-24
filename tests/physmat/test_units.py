@@ -1002,8 +1002,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-FSI3D-NO-STABILITY-CHECK, I-FSI3D-THIN-SOLID and I-FSI3D-LONG-RUN of fsi.steady3d: 187, 100 and 30 until then.
     assert len(codes) == 195
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 105
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
+    # I-FSI3D-THIN-SOLID became W-FSI3D-THIN-SOLID (the engine's thin-solid threshold): 105 and 33 until then.
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 106
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

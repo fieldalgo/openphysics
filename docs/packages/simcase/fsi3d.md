@@ -168,7 +168,12 @@ of reach. The summary's `estimate` holds the estimates beside the measured solve
   A refusal of a failed solve repeats the warnings of its run.
 - **`I-FSI3D-NO-STABILITY-CHECK`** (info) is in every result. The coupling finds a steady fixed point; whether it
   is a stable state is not checked.
-- **`I-FSI3D-THIN-SOLID`** (info): a solid region with no interior vertex, one tetrahedron across.
+- **`W-FSI3D-THIN-SOLID`**, before the solve, at `solid_regions`: a solid tetrahedron flatter than the engine's
+  threshold (`THIN_CELL_RATIO`, 4.5), by the engine's measure (`thin_cell_ratio_3d`, about cell length over
+  thickness). Such P2 tetrahedra lock in bending: one layer of them in a clamped plate reached 0.80 of the plate's
+  deflection at 6.3 and 0.03 at 50. The engine's own warning on the same solid adds no second diagnostic. The
+  summary's `mesh` gives the measure (`thin_cell_ratio`) and the regions one tetrahedron across
+  (`thin_solid_regions`), which alone do not warn.
 
 ## Progress files
 
@@ -253,6 +258,7 @@ failed before its fix; the value it gave then is in brackets.
 | L1 (b): the same duct at 0.5 and 0.25 m cells | each wall's x force within 1 % of p A / 4 = 175 N | 0.5 m: floor 153.66 N (−12.2 %), lid 175.46 N (+0.26 %), sides 167.43 and 167.30 N (−4.3 %); 0.25 m: 168.73 (−3.6 %), 174.25 (−0.43 %), 172.20 and 171.83 N (−1.6 %, −1.8 %) | **registered, not met** (floor and sides) |
 | L1, post hoc: a channel of width 0.5 m with symmetry sides, otherwise the same, 0.5 m cells | floor and lid together carry p A less ∫ρ(u·∇)u dx, within 1e-3 of p A | 2.0e-7 (before: 287.0 N of 345.4 N) | met |
 | L3: a fluid layer at rest between two blocks pressed apart by p = 1000 Pa on the fluid's sides (net interface force zero) | F1 ≤ 1e-10, F2 ≤ 1e-9, F4 ≤ 1e-8, no `W-FSI3D-BALANCE`; interface u_z within 1e-6 of the confined compression | F2 3.5e-16, F4 7.3e-17; u_z 4.5e-14 (before, scaled by the net force: F2 3.91, F4 0.809 and the warning) | met |
+| L5: the layer example with its block 0.05 m thick under 0.5 m cells (measure 8.45) | `W-FSI3D-THIN-SOLID` before the solve, with the measure; the layer (2.65) and plate (3.55) examples do not warn | as registered (before: the info `I-FSI3D-THIN-SOLID` "bending is represented" on the thin block and on the plate example, and the engine's warning as `W-FSI3D-ENGINE` in a run) | met |
 | L2: the duct of L1 at 0.5 m cells | F4 ≤ 1e-8 and no `W-FSI3D-BALANCE` | 1.0e-15 (before: 0.167, the traction load at the inlet's edges counted twice) | met |
 
 The duct's walls meet along its four edges. There each wall's force leaves out the other wall's discrete traction,

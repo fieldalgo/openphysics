@@ -387,7 +387,7 @@
   "W-FSI3D-ENGINE": {"severity": "warning", "en": "The 3D fluid–structure engine warned.", "ko": "3D 유체–구조 엔진이 경고함.", "raised_by": ["simcase.fsi3d"]},
   "W-FSI3D-BALANCE": {"severity": "warning", "en": "The interface force balance of the coupled state does not close.", "ko": "연성 상태의 경계면 힘 균형이 닫히지 않음.", "raised_by": ["simcase.fsi3d"]},
   "I-FSI3D-NO-STABILITY-CHECK": {"severity": "info", "en": "The steady coupled state is a fixed point whose stability is not checked.", "ko": "정상 연성 상태는 안정성을 확인하지 않은 고정점임.", "raised_by": ["simcase.fsi3d"]},
-  "I-FSI3D-THIN-SOLID": {"severity": "info", "en": "A solid region is one tetrahedron thick: bending is represented, but stresses across it are coarse.", "ko": "고체 영역의 두께가 사면체 하나임: 굽힘은 표현되지만 두께 방향 응력은 거침.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-THIN-SOLID": {"severity": "warning", "en": "The solid has cells flatter than the engine's thin-solid threshold: they lock in bending.", "ko": "고체에 엔진의 얇은 고체 기준보다 납작한 셀이 있음: 굽힘에서 잠김.", "raised_by": ["simcase.fsi3d"]},
   "I-FSI3D-LONG-RUN": {"severity": "info", "en": "The run is estimated to take a long time.", "ko": "실행에 오랜 시간이 걸릴 것으로 추정됨.", "raised_by": ["simcase.fsi3d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
