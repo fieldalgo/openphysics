@@ -85,7 +85,7 @@ body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`
 그곳의 응답을 풉니다. 가장 큰 \|u\|가 적힌 모든 값보다 10 % 넘게 크면 그 공진과 진폭, 봉우리를 보여 줄 간격을 알립니다. 5개부터는 훑기로 보아
 경고 `W-RESONANCE-SKIPPED`, 고른 3–4개이면 안내 `I-RESONANCE-SKIPPED`이고 둘 다 `physics.<name>.frequency`에 납니다. 이 문서의 예제에는
 안내가 붙습니다. 100 Hz와 500 Hz 사이의 417 Hz에서 판은 0.645 mm 움직이고, 적힌 가장 큰 진폭의 17배입니다. 결과는 바뀌지 않습니다. 찾는 데
-주파수 두 개쯤의 시간이 들므로(`timing.wall_time.resonance_check`) 2개일 때는 찾지 않고 로그에 그렇게 적습니다. 판정한 방법:
+주파수 두 개쯤, 선형 사면체의 작은 메시에서는 일곱 개까지의 시간이 들므로(`timing.wall_time.resonance_check`) 2개일 때는 찾지 않고 로그에 그렇게 적습니다. 판정한 방법:
 [주파수 사이의 공진](../galerkin/structural_harmonic3d.md#주파수-사이의-공진).
 
 [`mechanics.modes3d`](mechanics_modes3d.md)가 고유진동수를 줍니다. 굽는 부품에는 거기서도 `element_order: 2`를 쓰십시오.

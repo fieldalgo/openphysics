@@ -285,7 +285,7 @@ def skipped_resonance(mesh, *, response, youngs_modulus, poisson_ratio, mass_den
 
     The other arguments are those the ``response`` was solved with. The resonances are natural frequencies of the lowest 20 modes. The
     one whose mode alone would move most is solved for, so its amplitude is that of the whole body there and comparable with the
-    response. It takes about as long as two frequencies of the response and changes nothing.
+    response. It takes about as long as two frequencies of the response, more on a small mesh, and changes nothing.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
