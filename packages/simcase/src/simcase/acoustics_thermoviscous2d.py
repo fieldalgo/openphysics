@@ -485,6 +485,8 @@ def _check_transmission(doc, result, path):
 
 def run(doc, verbose=True):
     from galerkin import thermoviscous_acoustics as engine
+    from galerkin.perforated_plates import PerforatedPlateWarning
+    from galerkin.porous_acoustics import PorousMaterialWarning
     mesh, split, region_materials, mesh_seconds = thermoviscous2d_mesh(doc)
     _name, p, path = common.entry(doc)
     kwargs = solver_arguments(doc, mesh)
@@ -505,6 +507,8 @@ def run(doc, verbose=True):
             engine_warnings.append((f, str(w.message)))
             if issubclass(w.category, engine.ThermoviscousResolutionWarning):   # validate has noted a cold gas itself
                 _note(doc, code, at, f"at {f:.6g} Hz: {w.message}")
+            elif issubclass(w.category, (PorousMaterialWarning, PerforatedPlateWarning)):
+                pass                                                        # noted as W-POROUS-... and W-PERFORATED-PLATE-...
             elif "degrees Celsius" not in str(w.message):
                 _note(doc, "W-ENGINE", path, f"{w.category.__name__}: {w.message}")
     if plates.layers(p) or p.get("bonded_sheets"):
