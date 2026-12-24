@@ -335,12 +335,13 @@ def test_accepting_one_engine_warning_accepts_no_other():
     assert [d.acknowledged for d in doc.diagnostics if d.code == "W-ENGINE"] == ["known", "a picture", None, None, None]
 
 
-@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"])
+@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-PHASE-FIELD-ENGINE", "W-RADIATION-ENGINE"])
 def test_every_general_code_of_an_engine_is_accepted_warning_by_warning(code):
     from physmat.units import DIAGNOSTIC_CODES, Diagnostic
     from simcase.diagnostics import DiagnosticList, is_engine_code
     assert is_engine_code(code) and {c for c in DIAGNOSTIC_CODES if c.endswith("-ENGINE")} == {
-        "W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"}
+        "W-ENGINE", "W-BUOYANT-ENGINE", "W-FRAME-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE",
+        "W-PHASE-FIELD-ENGINE", "W-RADIATION-ENGINE"}
     tree = film_document()
     for whole in (REASON, {"UserWarning": REASON}, {"too short": REASON}, {}):
         entry(tree)["accept"] = {code: whole}
@@ -538,9 +539,10 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
         "PhaseChange3DBoundWarning": "the kind gives it its own code, W-PHASE-BOUNDS",
         "PerforatedPlateWarning": "the kinds give it their own codes, W-PERFORATED-PLATE-RANGE and -RIM",
-        "PhaseFieldBandLockingWarning": "the kind gives it its own code, W-BAND-LOCKING",
-        "PhaseFieldCrackClosureWarning": "the kind gives it its own code, W-CRACK-CLOSING",
-        "PhaseFieldLoadStepWarning": "the kind gives it its own code, W-LOAD-STEP",
+        "PhaseFieldBandLockingWarning": "the phase-field kinds give it their own code, W-BAND-LOCKING",
+        "PhaseFieldCrackClosureWarning": "the phase-field kinds give it their own code, W-CRACK-CLOSING",
+        "PhaseFieldLoadStepWarning": "the phase-field kinds give it their own code, W-LOAD-STEP",
+        "PhaseFieldStrengthWarning": "the 3D phase-field kind gives it its own code, W-STRENGTH",
         "PorousMaterialWarning": "the kinds give it their own codes, W-POROUS-RANGE, -MESH and -FRAME",
         "RansExperimentalWarning": "rans: no document type",
         "RansInflowWarning": "rans: no document type",

@@ -82,6 +82,7 @@ BUILTIN = {
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
     "elastohydrodynamic_contact": {"mechanics.elastohydrodynamic_contact"},
+    "phase_field_fracture3d": {"mechanics.phase_field_fracture3d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
     "em.transient_electroquasistatic2d": {"em.transient_electroquasistatic2d"},
@@ -171,6 +172,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
+        "phase_field_fracture3d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
@@ -216,7 +218,8 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d",
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
-        "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
+        "laminate_damage2d", "elastohydrodynamic_contact", "phase_field_fracture3d",
+        "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
         "cyclic_wheel_static3d", "shell_large_displacement3d"]
@@ -311,7 +314,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 108 until mechanics.shell_large_displacement3d
     # 109 until mechanics.cyclic_modes3d
     # 110 until mechanics.cyclic_elasticity3d
-    assert len(listed) == 112
+    # 112 until mechanics.phase_field_fracture3d
+    assert len(listed) == 113
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
