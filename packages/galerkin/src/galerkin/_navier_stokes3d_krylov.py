@@ -16,6 +16,15 @@ are test hooks.
 
 P = [[F^, B^T], [0, -S^]] (block upper triangular): p = -S^-1 r_p, then u = F^-1 (r_u - B^T p).
 
+Before GMRES, every path computes the pressure p_0 whose gradient best balances the momentum right side, p_0 =
+(B D_M^-1 B^T)^-1 B D_M^-1 b_u (D_M the diagonal of the velocity mass, the factor LSC uses), and returns x = (0, p_0)
+without iterating when that alone meets the tolerance, ||D (b - K x)|| <= eta ||D b||. That is the case of a load
+balanced by a pressure gradient, a liquid at rest under gravity: GMRES would stop with a velocity error of order
+eta ||D b|| / |F|, a velocity with no flow to compare it with, which the normalized residual's continuity part
+(relative to |B| |u|) never accepts and whose convection (rho large, mu small) stalls the next linear solve. Where
+the fluid moves, the pressure alone leaves the velocity part of the residual and the check fails: GMRES runs as
+before (on the G1, K and TB cases, the same bytes and counts).
+
 The solver (INJECT["method"]):
 
 - "single_vcycle", the default of solver="gmres": SciPy's GMRES on K P^-1 y = b, x = P^-1 y (right-preconditioned, so
@@ -58,10 +67,11 @@ INNER_TOLERANCE = 1e-2
 INNER_MAX = 30
 
 #: test hooks for the registered checks: an identity S^-1, an iteration cap, the inner iteration limit, the
-#: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner"), and the inner
-#: solve as first written ("scipy_left": SciPy's left-preconditioned GMRES, reported only)
+#: earlier single-V-cycle method ("single_vcycle") instead of the inner solve with FGMRES ("inner"), the inner
+#: solve as first written ("scipy_left": SciPy's left-preconditioned GMRES, reported only), and the pressure-balance
+#: check of Krylov.solve (False: GMRES is run even when a pressure alone meets the tolerance, the form before it)
 INJECT = {"schur_identity": False, "max_iterations": MAX_ITERATIONS, "inner_max": INNER_MAX,
-          "method": "single_vcycle", "inner": "right", "coarse": True, "row_scale": "on"}
+          "method": "single_vcycle", "inner": "right", "coarse": True, "row_scale": "on", "pressure_balance": True}
 SMOOTHING_SWEEPS = 2
 
 
@@ -252,17 +262,17 @@ class Krylov:
         self.free = free
         self.Bf = sp.csr_matrix(problem.B[:, free])
         self.enclosed = setup.enclosed
-        if schur == "lsc":
-            self.d_inv = 1/velocity_mass_diagonal(problem)[free]
-            laplace = (self.Bf @ sp.diags(self.d_inv) @ self.Bf.T).tocsr()
-            if self.enclosed:
-                laplace = laplace.tolil()
-                laplace[0, :] = 0.0
-                laplace[:, 0] = 0.0
-                laplace[0, 0] = 1.0
-                laplace = laplace.tocsr()
-            self.laplace = splu(laplace.tocsc(), permc_spec="COLAMD")
-        else:
+        # B D^-1 B^T for every Schur option: LSC's two pressure solves and the pressure-balance check of solve()
+        self.d_inv = 1/velocity_mass_diagonal(problem)[free]
+        laplace = (self.Bf @ sp.diags(self.d_inv) @ self.Bf.T).tocsr()
+        if self.enclosed:
+            laplace = laplace.tolil()
+            laplace[0, :] = 0.0
+            laplace[:, 0] = 0.0
+            laplace[0, 0] = 1.0
+            laplace = laplace.tocsr()
+        self.laplace = splu(laplace.tocsc(), permc_spec="COLAMD")
+        if schur != "lsc":
             lumped = np.bincount(problem.mesh.linear_mesh.tets.ravel(),
                                  weights=np.repeat(problem.volumes/(4*problem.viscosity), 4), minlength=problem.nv)
             self.lumped_inv = 1/lumped
@@ -360,6 +370,8 @@ class Krylov:
         if INJECT["row_scale"] != "off":
             d[nu:] = continuity_row_scale(F, Bf)
         unscale = (lambda y: y) if INJECT["row_scale"] == "not_undone" else (lambda y: y/d)
+        balance = np.concatenate([np.zeros(nu), self._laplace_solve(Bf @ (self.d_inv*b[:nu]))])
+        balance_residual = float(np.linalg.norm(d*(b - K @ balance)))
         b = d*b
         norm_b = float(np.linalg.norm(b))
         if norm_b == 0.0:
@@ -367,6 +379,10 @@ class Krylov:
                 return self._finish(u, x0, nu, 0)
             u[free] = 0.0
             return u, np.zeros(problem.nv), 0.0, 0
+        if INJECT["pressure_balance"] and balance_residual <= eta*norm_b:
+            # A pressure alone meets the tolerance (a load balanced by a pressure gradient, the fluid at rest): GMRES
+            # would return a velocity of order eta ||b|| / |F| with no flow to measure it against.
+            return self._finish(u, balance if x0 is None else x0 + balance, nu, 0)
         cap = INJECT["max_iterations"]
         if method != "single_vcycle":
             x, iterations = fgmres(lambda v: d*(K @ v), lambda y: precondition(unscale(y)), b, eta, RESTART, cap)
