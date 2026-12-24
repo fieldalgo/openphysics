@@ -647,6 +647,34 @@ def _entering_range(inward, T):
     return float(at.min()), float(at.max())
 
 
+def named_edge_flows(flow, flow_tags, prescribed) -> dict:
+    """``{tag: {"inflow", "outflow"}}`` (per metre of depth) over the edges of each name in ``flow_tags`` (the names
+    the document gives a traction or a velocity) that no name in ``prescribed`` (the prescribed temperatures) also
+    covers. A geometry side around selections (``left`` around a fan's inlet, ``top`` around two openings) is
+    judged through those selections, not as a name of its own."""
+    from types import SimpleNamespace
+    fm = flow.mesh
+
+    def pairs(tag):
+        return {tuple(sorted(map(int, e))) for e in np.asarray(fm.boundary_edges[tag], dtype=int).reshape(-1, 2)}
+    covered = set().union(*(pairs(t) for t in prescribed if t in fm.boundary_edges))
+    kept = {}
+    for tag in flow_tags:
+        if tag not in fm.boundary_edges:
+            continue
+        edges = [e for e in np.asarray(fm.boundary_edges[tag], dtype=int).reshape(-1, 2).tolist()
+                 if tuple(sorted(e)) not in covered]
+        if edges:
+            kept[tag] = np.asarray(edges, dtype=int)
+    if not kept:
+        return {}
+    view = SimpleNamespace(nodes=fm.nodes, triangles=fm.triangles, regions=fm.regions, region_names=fm.region_names,
+                           boundary_edges=kept)
+    values = flow_boundary_values(SimpleNamespace(mesh=view, velocity=flow.velocity, edges=flow.edges,
+                                                  pressure=flow.pressure), {r: 1.0 for r in fm.region_names})
+    return {tag: {"inflow": v["inflow"], "outflow": v["outflow"]} for tag, v in values.items()}
+
+
 # ----------------------------------------------------------------------------- results
 
 @dataclass
@@ -852,20 +880,23 @@ class ConjugateRunResult:
     def _rate(self, name):
         return getattr(self.heat, name)
 
+    def flow_tags(self) -> set:
+        """The names the document gives a flow condition (a traction or a prescribed velocity), the interface left out."""
+        kwargs = getattr(self.prepared, "flow_kwargs", None) or self.prepared.kwargs
+        return (set(kwargs.get("traction") or {}) | set(kwargs.get("prescribed_velocity") or {})) - {INTERFACE}
+
+    def named_flows(self, flows) -> dict:
+        """``named_edge_flows`` of this result."""
+        return named_edge_flows(self.flow, self.flow_tags(), set(self.prepared.heat_kwargs["prescribed_temperature"]))
+
     def backflow(self, flows) -> dict:
-        """Amendment A1: the flow boundaries without a prescribed temperature through which fluid enters."""
-        prescribed = set(self.prepared.heat_kwargs["prescribed_temperature"])
-        named = set().union(*(flows[t].get("edge_inflow", ()) for t in prescribed if t in flows))
+        """Amendment A1: the boundaries through which fluid enters where no prescribed temperature is given, judged on
+        the edges of the names with a flow condition (a geometry side around selections is judged through them)."""
         floor = self.floor(flows)
         out = {}
-        for tag, v in flows.items():
-            if tag in prescribed or tag == INTERFACE:
-                continue
-            inflow, by_edge = v["inflow"], v.get("edge_inflow", {})
-            if named & set(by_edge):                    # 2D: a side also holds the edges of a selection on it
-                inflow = sum(q for edge, q in by_edge.items() if edge not in named)
-            if inflow > floor:
-                out[tag] = {"inflow": inflow, "share": inflow / (v["inflow"] + v["outflow"])}
+        for tag, v in self.named_flows(flows).items():
+            if v["inflow"] > floor:
+                out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
 
     def flag_convection_corner(self):

@@ -609,6 +609,11 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         return corners_3d(prep.fluid_mesh, prep.velocities, prep.flow_kwargs["dynamic_viscosity"],
                           prep.flow_kwargs.get("mass_density"))
 
+    def named_flows(self, flows) -> dict:
+        """The names with a flow condition and no prescribed temperature, each as a whole (by its faces)."""
+        prescribed = set(self.prepared.heat_kwargs["prescribed_temperature"])
+        return {t: flows[t] for t in self.flow_tags() if t in flows and t not in prescribed}
+
     def prescribed_flow(self, flows=None) -> dict:
         """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
         flow."""
