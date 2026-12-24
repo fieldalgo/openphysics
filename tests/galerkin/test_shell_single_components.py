@@ -232,3 +232,21 @@ def test_p13_supports_and_loads_balance_across_a_fold():
     mesh = sheets([(1.0, 0.0, 0.0), (0.0, 0.0, 1.0)])
     result = solve_shell(mesh, **STEEL, held={"end": "clamped"}, prescribed={"tip": {"ux": 1e-4}}, traction=(300.0, 0.0, -1e3))
     assert abs(result.support_force["tip"][0]) > 0.1 and max(balance(mesh, result)) <= 1e-9
+
+
+@pytest.mark.parametrize("single", [True, False])
+def test_rounding_at_a_corner_is_not_a_second_value(single):
+    """sin(pi) is 1.2e-16, not 0: against a side held at 0 it is the same value, by either form, without a word."""
+    mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], p[:, 1], 0 * p[:, 0]], 1), u_range=(0, 0.2), v_range=(0, 0.1), nx=8, ny=4)
+    wave = lambda p: 1e-3 * np.sin(np.pi * p[:, 0] / 0.2)                                            # noqa: E731
+    entry = {"uz": wave} if single else (lambda p: np.stack([0 * p[:, 0], 0 * p[:, 0], wave(p)], 1), lambda p: 0 * p)
+    call = dict(youngs_modulus=70e9, poisson_ratio=0.3, thickness=1e-3,
+                held={"left": ("ux", "uy", "uz"), "right": ("uz",), "bottom": ("uz",)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        r = solve_shell(mesh, prescribed={"top": entry}, **call)
+    assert np.abs(r.displacement[:, 2]).max() == pytest.approx(1e-3, rel=1e-9)
+    # a difference of a millionth of the values is still told
+    off = {"uz": lambda p: wave(p) + 1e-9}
+    with pytest.raises(ValueError, match="different values"):
+        solve_shell(mesh, prescribed={"top": off}, **call)

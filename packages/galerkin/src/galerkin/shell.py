@@ -283,6 +283,23 @@ def _single_components(tag, entry, points):
     return out
 
 
+def _largest_prescribed(prescribed, nodes_of, points):
+    """The largest size of the values that ``prescribed`` gives each of the six components anywhere; entries that are not
+    valid count as 0 and are refused where they are used."""
+    out = np.zeros(6)
+    for tag, entry in (prescribed or {}).items():
+        at = points[np.array(nodes_of(tag, "prescribed"))]
+        if isinstance(entry, Mapping):
+            for c, v in _single_components(tag, entry, at):
+                out[c] = max(out[c], np.abs(v).max())
+        elif isinstance(entry, tuple) and len(entry) == 2 and all(callable(f) for f in entry):
+            for first, f in zip((0, 3), entry):
+                v = np.asarray(f(at), dtype=float)
+                if v.shape == (len(at), 3) and np.all(np.isfinite(v)):
+                    out[first:first + 3] = np.maximum(out[first:first + 3], np.abs(v).max(axis=0))
+    return out
+
+
 def constraint_rows(mesh, geo, held, prescribed, held_vertices):
     """Rows (dof list, coefficient list, value) of the midpoint ties, {fixed unknown: value} and
     {fixed unknown: the tag or vertex that fixed it first}."""
@@ -313,12 +330,13 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
         if value is not None and not isinstance(value, Mapping):
             raise ValueError(f"{name} must be a mapping, such as held={{'left': 'clamped'}}, not {type(value).__name__}")
     fixed, owner, last, told = {}, {}, {}, set()       # global dof -> value, first entry, last entry; pairs warned of
+    largest = _largest_prescribed(prescribed, nodes_of, p2)     # values this much smaller are rounding, as sin(pi) for 0
 
     def fix(entry, single, node, c, value):
         """Entry ``entry`` = (argument, key) gives component ``c`` of a point a value; ``single``: named one by one."""
         dof, value = 6 * node + c, float(value)
         before = fixed.get(dof)
-        if before is not None and abs(value - before) > 1e-12 * max(abs(value), abs(before)):
+        if before is not None and abs(value - before) > 1e-12 * max(abs(value), abs(before), largest[c]):
             other, other_single = last[dof]
             names = [f"{name}[{key!r}]" for name, key in (other, entry)]
             place = ", ".join(f"{v:.6g}" for v in p2[node])

@@ -63,7 +63,7 @@ roof.summary()["strain_energy"]
 | `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}` |
 | `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
 | `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
-| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정. 값을 주려면 객체 `{"ux": "0.1 mm", "ry": "0.5 deg"}`로 쓰며, 쓰지 않은 성분은 자유 |
+| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정. 값을 주려면 객체 `{"ux": "0.1 mm", "ry": "0.5 deg"}`로 쓰며, 쓰지 않은 성분은 자유. **값이 작은지는 검사하지 않습니다.** 선형 이론이므로 회전은 약 0.1 rad(6도), 처짐은 두께의 절반쯤보다 작게 두십시오 |
 | `accept` | 둘 다 | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함 |
 | `laminate`, `failure` | 둘 다 | `materials`에 이름 붙인 적층과 파손 기준: [적층](mechanics_laminate.md) |
 | `materials.<m>` | 층 | 등방 층(`youngs_modulus`, `poisson_ratio`, 선택 `linear_expansion_coefficient`) 또는 `orthotropic` |

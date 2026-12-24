@@ -60,6 +60,8 @@ ENTRY_KEYS = {
     SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
                       "layers", "laminate", "failure", "material_axis", "held", "gauge_pressure", "traction", "point_forces",
                       "temperature_change", "temperature_gradient"})}
+#: the reserve factor of a triangle that no load brings to the criterion is infinite
+INFINITE = ("mechanical_reserve_factor",)
 #: a run warns W-FORCE-BALANCE when the supports and the loads differ by more than this share of their size
 FORCE_BALANCE_LIMIT = 1e-6
 #: result array -> (registry quantity or None for a structural array, location, components)
@@ -656,9 +658,13 @@ class ShellRunResult:
         return float(sum(np.abs(v).sum() for v in parts)) + float(np.abs(np.asarray(s.applied_force)).sum())
 
     def imbalance(self) -> float:
-        """The supports' force plus the loads, over ``force_size``."""
+        """The supports' force plus the loads, over ``force_size`` or, if more, the strain energy over the largest
+        displacement: a shell that only expands has no forces but rounding, which is no imbalance. Where loads or moved
+        supports do the work, that quotient stays below their force."""
         difference = self.reaction_total() + np.sum(np.asarray(self.solved.applied_force, dtype=float), axis=0)
-        return float(np.abs(difference).max()) / self.force_size() if self.force_size() > 0 else 0.0
+        moved = max(self.peak(), float(np.abs(getattr(self.solved, "displacement", 0.0)).max()))
+        size = max(self.force_size(), abs(float(self.solved.strain_energy)) / moved if moved > 0 else 0.0)
+        return float(np.abs(difference).max()) / size if size > 0 else 0.0
 
     def peak(self) -> float:
         s = self.solved
@@ -758,7 +764,7 @@ class ShellRunResult:
             if self.doc.si["results"]["save_fields"]:
                 extra = {"result_format": self.result_format, "field_layout": self.field_layout,
                          "metadata_json": results_common.metadata_json(summary)}
-                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra))
+                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra, INFINITE))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
         except Exception:
