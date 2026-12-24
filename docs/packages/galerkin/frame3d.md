@@ -834,6 +834,7 @@ a linear system.
 | P2 | propped cantilever under uniform q against 2(L + x)M_p/(x L (L − x)) at its best node (x from the propped end), n = 2 to 32; and against 11.657 M_p/L² | ≤ 1.6e-14 (gate 1e-9); 2.6e-4 at n = 32 (gate 0.5 %) |
 | P3 | 40 held-out frames (15 planar portals of 1–3 bays and 1–4 storeys, 15 space frames with turned columns and random T_p, M_py, M_pz, 10 grillages of 3 × 3 to 4 × 4 beams) and 10 with ties (6 symmetric with equal capacities, 3 pitched portals, a braced bay), each solved once per kernel, against the LP | ≤ 3.9e-11 on these 50 frames (gate 1e-8) |
 | P3, post hoc | random space frames, before the kinematic check of the mode: a review's 415 (its own LP) and 200 development frames; after it: the 200, the 500 development portals and grids, and the 50 frames above again | before: 10 of the 415 low by 1e-5 to 1.2e-4, 2 of the 200 low by 1.4e-4 and 3.1e-4; after: ≤ 6.6e-10, ≤ 4.1e-11 and ≤ 3.9e-11 (both kernels), no run left with a lower bound |
+| P3, post hoc, second step | with the kinematic check's first limits (1e-8 below λ; the cycle rule keeping a hinge only for a product above −1e-9 of the largest): a review's 1,422 random space frames (its own LP), and 1,000 development space frames of a new seed; then with 1e-7 and no limit on the cycle rule | first limits: 6 of the 1,422 fail, 3 ending far too low as mechanisms (0.540, 0.840 and 0.972 of the LP; mode gaps −1.15e-8 and −1.12e-8) and 3 cycling to `max_events` on large products; 6 of the 1,000 (5 cycling, one 2.4e-8 low). After: the review's four failing frames within 5.1e-10 against this LP, both kernels (tests); the review's monkeypatch of the same constants: all 1,440 frames of its twelve seeds within 3.6e-7 (the next 2.7e-8); the 1,000: 999 within 6.8e-9, the other 2.4e-8 low (1.9e-8 on SkylakeX: its mode's own kinematic load is 2.7e-8 below the LP, the conditioning of a nearly singular structure), no stop and no warning; the 200, the 500 and the 50 above unchanged |
 | P4 | those frames: the loads' work on the mechanism against Σ capacity × \|plastic rotation\|, and the sign of every active hinge's moment × plastic rotation | ≤ 1.5e-11 (gate 1e-8); smallest product −7.5e-13 of the largest (gate −1e-12) |
 | P5 | those frames at λ_c: every component within its capacity, every active hinge at it | exceeded by 1.3e-13 at most (gate 1e-9) |
 | P6 | the first event against the smallest capacity/\|moment\| of `solve_frame_3d` under the loads, three frames | ≤ 1.1e-15 (gate 1e-12) |
@@ -850,8 +851,10 @@ Found on development frames and changed before the held-out run: `_factor`'s piv
 singular released portal (13 % too high a collapse load), so the singularity test has the eigenvalue estimate; and
 a grid cycled between an unloading and its re-yield at one λ, so the rule for an active set met again was added.
 Changed after it (post hoc, from the review above): that eigenvalue estimate also took nearly singular space frames
-for mechanisms, too low by up to 3.1e-4, so a mode must pass the kinematic check; and the rule for an active set met
-again keeps only a hinge whose product is above −1e-9 of the largest.
+for mechanisms, too low by up to 3.1e-4, so a mode must pass the kinematic check. Its first limits (1e-8 below λ,
+and a limit of −1e-9 on the cycle rule's products) were too tight on a second review's frames and were set to 1e-7
+and no limit; `max_events` became a stop in every case, and the ending without a mechanism became
+"inexact_mechanism".
 
 Not covered by a gate: distributed loads other than the two uniform ones, the squash-load stop and the axial
 warning beyond one column frame (no held-out frame has squash loads), the free-motion branch on its own, and frames
