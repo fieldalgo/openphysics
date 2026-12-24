@@ -69,6 +69,29 @@ def test_numbers_on_the_grid_and_a_written_gap_stay(form):
     assert found["right"][2] - found["right"][0] == 1 and found["right"][1] == found["right"][2]
 
 
+@pytest.mark.parametrize("unit, digits, scale", [("um", 7, 1), ("mm", 10, 1), ("m", 13, 1), ("m", 12, 400)])
+def test_sizes_and_places_computed_in_doubles(unit, digits, scale):
+    """A wall halfway between two pm goes to the even one; x + w misses it by the rounding of doubles. The last case has numbers on the grid
+    whose doubles are 0.1 to 0.5 pm apart."""
+    rng, halves = random.Random(5), 0
+    for k in range(150):
+        at = lambda a, b: float(D(repr(rng.uniform(a, b) * scale)).quantize(D(1).scaleb(-digits)))      # noqa: E731
+        x0, s, x1, y0, y1 = at(-3, -1), at(-.5, .5), at(1, 3), at(-2, -1), at(1, 2)
+        split = x0 + (s - x0) if scale == 1 else s
+        shapes = [{"name": n, "type": "rect", "x": x, "y": y0, "w": w, "h": y1 - y0, "material": "a"}
+                  for n, x, w in (("l", x0, s - x0), ("r", split, x1 - split))]
+        doc = Document.from_dict({**document("flat", ("-1", "1"), "0"), "materials": {"a": {"thermal_conductivity": "1 W/(m K)"}},
+                                  "mesh": {"element_size": f"{scale / 2} {unit}"},
+                                  "geometry": {"length_unit": unit, "depth": None, "background": {"material": "a"}, "shapes": shapes,
+                                               "domain": {"xmin": x0, "xmax": x1, "ymin": y0, "ymax": y1}}})
+        pm = lambda a: doc._resolution.pm[f"geometry.{a}"]                                              # noqa: E731, B023
+        assert pm("shapes[0].x") + pm("shapes[0].w") == pm("shapes[1].x"), k
+        assert pm("shapes[1].x") + pm("shapes[1].w") == pm("domain.xmax"), k
+        assert pm("shapes[0].y") + pm("shapes[0].h") == pm("domain.ymax"), k
+        halves += any(D(repr(v)).scaleb(digits - 1) % 1 in (D("0.5"), D("-0.5")) for v in (x1, y1, s))
+    assert halves > 20
+
+
 def test_the_size_that_is_stored():
     assert size_on_grid(5, 7) == 7 and size_on_grid(D("-1347822.699"), D("3883483.223")) == 2535661 + 1347823
     assert size_on_grid(D("-186697.5"), 1461539) == 1274842 + 186698                          # the wall at 1274841.5 is stored at 1274842

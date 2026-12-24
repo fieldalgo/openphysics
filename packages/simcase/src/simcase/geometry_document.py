@@ -799,12 +799,23 @@ class _Reader:
         return self.length(raw[0], f"{path}[0]"), self.length(raw[1], f"{path}[1]")
 
 
-def size_on_grid(start, size) -> int:
+def size_on_grid(start, size, terms=0) -> int:
     """The pm count of a width or height whose near side is at ``start`` (both exact, in pm): the far side is ``start + size``, rounded
     once. Each rounded on its own, two shapes that end at the same place could end 1 pm apart, and a mesher then
     fills a strip of 1 pm. With both on the grid it is ``size``."""
     start, size = Fraction(start), Fraction(size)
-    return round(start + size) - round(start)
+    return round_once(start + size, max(terms, abs(start) + abs(size))) - round_once(start, terms)
+
+
+def round_once(exact, terms=0) -> int:
+    """The pm count of a flat block's number, half to even. ``terms``: the size (pm) of the numbers it may be computed from.
+    A wall that lies just between two counts goes to the even one, but a ``w`` computed as ``b - a`` in doubles ends beside the
+    wall by the rounding of doubles, and may go to the other. So a number that misses a half by no more than that is a half."""
+    exact = Fraction(exact)
+    half = exact.__floor__() + Fraction(1, 2)
+    # 8 roundings of a double (``geometry.WELD``), and well short of a number on the grid, which is 1/2 away and has a rounding of its own
+    within = min(Fraction(8, 2 ** 52) * max(abs(exact), Fraction(terms)), Fraction(1, 32))
+    return round(half if abs(exact - half) <= within else exact)
 
 
 def _cut(raw, message: str) -> str:
