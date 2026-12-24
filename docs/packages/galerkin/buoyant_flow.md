@@ -262,6 +262,32 @@ result.dynamic_viscosity, result.thermal_conductivity   # {region: (min, max)} a
 - **Tables.** A table law is piecewise linear, so its derivative jumps at each breakpoint and Newton is only
   piecewise quadratic (V4b).
 
+## A magnetic field in the plane
+
+For a liquid metal at low magnetic Reynolds number, `magnetic_flux_density=(Bx, By)` in T, uniform and in the plane, with
+`electrical_conductivity` in S/m (a scalar or `{fluid region: value}`) adds the magnetic force. The current runs out of the plane,
+`J = sigma (E + (u x B)_z)`, as in [`galerkin.mhd`](mhd.md); every wall and solid region insulates. E is one number for each connected part of the liquid,
+`spanwise_electric_field` in V/m if given, else that of no net current: 0 in a closed cavity, not in a channel. The result has it per part,
+and `joule_power_per_depth`. `MhdLayerWarning` names walls whose Hartmann or side layers have too few cells.
+
+Not covered: a field normal to the plane, a field that varies, thin conducting walls, temperature laws together with a field, and the
+Joule heat in the temperature. Compare `joule_power_per_depth` with the heat rates.
+
+Registered before the code (gates B3 to B9), against a scikit-fem solution (rectangles, Q2-Q1) of the side-heated square cavity whose own error was published first; walls at
+rest, Ha and Ra on the width, 32 × 32 graded cells here. **No comparison with an experiment.** All are met:
+
+| Gate | Check | Measured | Limit |
+| --- | --- | --- | --- |
+| B3 | Slot of 1:10, Ha 10 and 50, conduction dominates: velocity at mid-height against the closed form | 1.1e-3 | 5e-3 |
+| B4 | Cavity, Pr 0.71 and 0.02, Ra 1e5 and 1e6, Ha 0, 50 and 100, field vertical and horizontal, 20 cases: Nu; largest velocities on the middle lines | ≤ 1.8e-3; ≤ 5.9e-3 | 5e-3; 1e-2 |
+| B5 | Held out: Pr 0.05, Ra 3e5, Ha 40, field at 30 degrees: Nu; velocities | 1.1e-4; 7.3e-4 | 1e-2; 2e-2 |
+| B6 | A field of 0 T against no field | 0 | 1e-9 |
+| B7 | Jacobian against differences, E free | 1e-12 | 1e-6 |
+| B9 | E in a closed cavity over the largest u B | 2e-18 | 1e-10 |
+
+B3 first gave 5.2e-3 at Ha 50 on a mesh with fewer cells in the layers than registered; the number above is that of the registered mesh. **At Pr 0.02, Ra 1e6 without a field both solvers find a
+steady solution; whether it is stable is not known**, and a real flow there may oscillate.
+
 ## Validation
 
 `tests/galerkin/test_buoyant_flow.py` and `tests/galerkin/test_crosscheck_skfem_buoyant_flow.py` hold the checks,

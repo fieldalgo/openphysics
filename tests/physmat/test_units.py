@@ -1755,7 +1755,8 @@ MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number"
 MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
 #: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
 DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",), "inlet_temperature": ("K", "mK", "degC"),
-                   "bulk_temperature": ("K", "mK", "degC"), "wall_temperature": ("K", "mK", "degC")}
+                   "bulk_temperature": ("K", "mK", "degC"), "wall_temperature": ("K", "mK", "degC"),
+                   "axial_gravitational_acceleration": ("m/s^2",)}                          # galerkin.duct_buoyancy
 DUCT_HEAT_OUTPUT_ONLY = {"axial_temperature_gradient": "K/m", "wall_temperature_rise": "K", "nusselt_number": "1",
                          "wall_nusselt_number": "1",
                          "peclet_number": "1", "developed_length": "m"}
@@ -3091,7 +3092,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
     # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 884 and 1173 until then.
-    assert len(units._ENTRIES) == 889 and len(names) == 1179
+    # galerkin.duct_buoyancy adds axial_gravitational_acceleration: 889 and 1179 until then.
+    assert units.quantity("axial_gravitational_acceleration").places == ("api",)
+    assert len(units._ENTRIES) == 890 and len(names) == 1180
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
