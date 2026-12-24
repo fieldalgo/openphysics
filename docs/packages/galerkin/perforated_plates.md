@@ -3,7 +3,7 @@
 [한국어](../../locales/ko/pages/packages/galerkin/perforated_plates.md)
 
 `galerkin.perforated_plates.PerforatedPlate` turns a plate with small round holes into an impedance between the gas on its two sides. `interior_impedances` of
-[`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md) puts it on edges inside a planar or axisymmetric mesh; no hole is meshed.
+[`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md) puts it on edges inside a planar or axisymmetric mesh, and that of [`solve_acoustic_pressure_3d`](acoustics3d.md) on faces inside a tetrahedral one; no hole is meshed.
 
 ## Example
 
@@ -102,10 +102,43 @@ with ρ_absorber the absorber's complex effective density. On a foam of 18.7 kPa
   **Against a meshed hole with wall losses** the added resistance is 10 % too small to 16 % too large (holes 0.5 to 4 mm, φ 2 to 20 %, foams of 10 and 40 kPa s/m², 500 and 2000 Hz). The friction was taken off after a review had measured it 9 to 40 % too large with it.
   Holes about as narrow as the absorber's pores, partial contact and glued films are not covered.
 
+## In three dimensions
+
+`interior_impedances` of [`solve_acoustic_pressure_3d`](acoustics3d.md) takes the same values on faces inside a tetrahedral mesh. A tag is a name of
+[`Mesh3D(..., interior_faces={name: (F, 3)})`](mesh3d_format.md#named-faces-inside-the-mesh) or of `interface_names`. The test suite runs this code:
+
+```python
+import numpy as np
+from galerkin.acoustics3d import solve_acoustic_pressure_3d
+from galerkin.mesh3d import OUTWARD_FACES, Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+box = box_mesh(80e-3, 20e-3, 20e-3, 16, 4, 4)
+faces, count = box.faces()
+inside = faces[count == 2]                                                     # faces between two tetrahedra
+screen = inside[np.isclose(box.nodes[inside][..., 0], 30e-3).all(axis=1)]      # those in the plane x = 30 mm
+mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, interior_faces={"screen": screen})
+result = solve_acoustic_pressure_3d(QuadraticMesh3D(mesh), frequency=800.0, mass_density=1.2043, speed_of_sound=343.2,
+                                    outward_normal_velocity={"x0": -1e-3}, interior_impedances={"screen": 400.0})
+one, two = result.interior_impedance_faces["screen"]
+jump = result.acoustic_pressure[one] - result.acoustic_pressure[two]
+print(f"{abs(jump).mean():.3f} Pa, {result.interior_impedance_dissipation['screen'] / 400e-6 * 1e6:.1f} uW/m^2")
+```
+
+- **The nodes on a layer are doubled**, corners and edge midpoints each by their own surroundings: once at a rim inside the gas, twice inside the layer and where it meets a wall, three times where three layers meet along a line, eight times where three planes cross.
+  `acoustic_pressure[:N]` belongs to the given nodes and holds one side's value on a layer; the copies follow. `node_origin` is the given node behind each value, `cells` the tetrahedra in the new numbering, and `interior_impedance_faces` {tag: (side 1, side 2)} the
+  faces with their nodes in the same order on both sides. Side 1 is the tetrahedron the given winding points out of. Without `interior_impedances` these three are `None`.
+- `interior_impedance_dissipation` {tag: W} and `interior_transfer_impedance` {tag: Z} are as in 2D. The 3D result has no input power.
+- `mass_density` and `speed_of_sound` may differ from region to region; the holes of a `PerforatedPlate` take those beside the plate, which must be the same on both sides, else give Z as a number. The 3D solver has no viscosity of its own, so nothing warns of a plate made with another one.
+- `porous_regions` may lie on one or both sides, with `porous_contact` as above. Beside one of `narrow_regions` only a number is taken; it was checked for a layer straight across the tube.
+- With `pml` every layer must lie in the inner box. `solver="gmres"`, a tag on the boundary, a tag in another condition, and gas that meets at a layer only in a point or an edge are refused.
+- **On linear elements a triangle with all three corners on a rim carries no jump**: the layer is open there. That is one triangle in the corner of a patch, or none. A solve warns above 5 % of a tag's area, and refuses a piece where nothing is parted. Ten-node elements jump through the edge midpoint there.
+- A pressure jumps to its rim as the square root of the distance, so a layer that ends in the gas converges slowly (order 1 in the element size, on ten-node elements too): refine the mesh at the rim.
+
 ## Limits
 
 Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, a plate thicker than a tenth of the wavelength in its holes, and a plate made with another viscosity than the solve's.
-The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model and 3D do not take interior impedances yet. JSON documents take plates by [`perforated_plates`](../simcase/acoustics_perforated_plates.md).
+The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D modes, 3D transient waves and `vibroacoustics3d` do not take interior impedances. Planar and axisymmetric JSON documents take plates by [`perforated_plates`](../simcase/acoustics_perforated_plates.md); 3D documents do not.
 
 ## Validation
 
@@ -132,6 +165,27 @@ The criteria were fixed before the code was written.
 - The term was changed after these criteria had been judged (above); A1 follows the changed term, A2 does not see the change, having no friction.
 - Eight errors put into the code, and six more in the absorber's part, each fail a check. One of them, p₁ + p₂ in place of p₁ − p₂, passed the registered checks B2 and B3, since the sound in front of a plate that parts the gas does not see the sign behind it. Checks of the pressure behind the plate were added and catch it.
 - Checks of the study itself: slow flow against 6πη/d 2.4 % (threshold 5 %), halved elements 0.4 % (2 %), a rounded edge against the wall condition 4.6 % (5 %).
+
+### Three dimensions
+
+These too were fixed before the code was written. Ten-node elements unless said; the pressure is compared behind a layer as well as before it.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| G1 two layers of different Z around foam or a narrow duct's gas, and a plate behind another gas, rigid wall, 500 and 2000 Hz, against transfer matrices; order of linear elements | 1e-3; ≥ 1.8 | 5.0e-7; 2.0 |
+| G2 a vanishing Z, 1e-9 and 1e-14 ρc, against no layer: across a bar, a patch that ends in the gas, a closed box of plates inside the gas; a huge Z against a wall | 1e-7 | 7.6e-10; 2.2e-9 |
+| G3 power balance; no loss for an imaginary Z | 1e-10 | 1.8e-13 |
+| G4 a wave 51.7° off the plate's normal, three Z: pressure at the drive, on both sides and at the end, and R and T, against the closed form | 5e-3 | 2.8e-3 |
+| G9 the same turned in space, renumbered, windings reversed at random | 1e-9 | 3.7e-14 |
+| G10 a plate tilted by 30° across a duct in slow flow | 1e-4 | 1.7e-5 |
+| G11 copies of the nodes of a patch, three crossing planes and a plate that ends on another; three Z on three planes, balance and renumbered | exact; 1e-10; 1e-9 | exact; 1.0e-15; 1.2e-14 |
+| G13 refusals, before any factorization, and warnings | exact | all |
+| G14 without `interior_impedances` nothing changes, linear, ten-node, porous, narrow and PML | identical bytes | identical |
+| G15 a plate on foam, in front, behind and on both sides, `porous_contact` True and False: Z against the 2D solver's; the stack against transfer matrices | 1e-12; 1e-3 | 4.2e-17, with shared code; 2.8e-7 |
+
+Fifteen errors put into the code each fail at least one of these checks. The two solvers share the plate's own code, so the 2D checks above are the ones that test it.
+
+Not compared with a reference yet: the pressure around a layer that ends in the gas or covers a side cavity, and a layer in a domain with a PML.
 
 ## Sources
 

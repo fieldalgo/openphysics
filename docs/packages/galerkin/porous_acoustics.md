@@ -91,7 +91,7 @@ and C, a stiff foam (46 kg/m³, 214 kPa), measured by Doutres and others (2008):
 - **Delany–Bazley–Miki** is a fit. Its density has a negative real part, which no material has, below f/σ = 0.0065 m³/kg (refused); it warns below 0.01 and above 1.
 - **The frame does not ring.** A rigid frame stands still and a limp one has no stiffness; a real one can resonate, and carries what is bonded to it ([how much that matters](#when-the-frame-matters)). A full Biot model is not here yet.
   ρ₁ is the bulk density of the dry frame, not that of the solid it is made of.
-- Isotropic, linear, at rest. Perforated facings are in [perforated plates](perforated_plates.md) (2D); `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
+- Isotropic, linear, at rest. Perforated facings are in [perforated plates](perforated_plates.md); `pml`, `solver="gmres"` and a region that is also in `narrow_regions` are refused in 3D.
 
 `PorousMaterialWarning` also says when Λ > Λ′, which no pore geometry gives but published fits have; when 8ηα∞/(σφΛ²) is outside 0.03 to 30, which is 1 for round pores and 0.05 to 2.8 in the 25 published parameter sets
 checked, so that a wrong unit shows; likewise when the Prandtl number of the gas is outside 0.1 to 3, or the thermal permeability is outside 0.05 to 10⁴ times the viscous one η/σ; when the frame is lighter than the gas; when a 2D material was made with another gas than the solve's; and when a region's longest edge times |k| **of the material** is above 1 (quadratic elements) or 0.3
