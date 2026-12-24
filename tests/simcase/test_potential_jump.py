@@ -90,7 +90,7 @@ def test_plates_that_agree_or_do_not_touch_give_no_warning(potentials):
 
 def test_a_small_difference_is_written():
     _result, warnings = solve(plates({"bottom": "5 V", "left": "5.0000001 V"}))
-    assert "'left' (5 V), 1e-07 V apart" in warnings[0].message
+    assert "'left' (5.0000001 V), 1e-07 V apart" in warnings[0].message
 
 
 def test_a_gap_beside_the_corner_takes_the_warning_away():

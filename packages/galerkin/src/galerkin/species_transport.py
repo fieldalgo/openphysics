@@ -1709,15 +1709,15 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     # time among them included on both sides, and an output time at which the probe finds a datum switching
     breakset = set(clock)
     outputs = {float(m) for m in marks}
-    given = {**{float(m): float(x) for m, x in zip(marks, times)}, **clock}     # those times as given
+    exact = {**{float(m): float(x) for m, x in zip(marks, times)}, **clock}     # those times as the caller wrote them
 
     def inside_start(t, h):
         # at least the next number: late in time 1e-9 of a step is lost in rounding, and the data would be those of the
         # other side
-        return max(origin + (t + 1e-9 * h), float(np.nextafter(given[t], np.inf)))
+        return max(origin + (t + 1e-9 * h), float(np.nextafter(exact[t], np.inf)))
 
     def inside_end(t, h, target):
-        return min(origin + (t + h - 1e-9 * h), float(np.nextafter(given[float(target)], -np.inf)))
+        return min(origin + (t + h - 1e-9 * h), float(np.nextafter(exact[float(target)], -np.inf)))
 
     def floor_error(text, history):
         return SpeciesTransportConvergenceError(text + probe.explain(t), history)
@@ -1830,7 +1830,7 @@ def _run_balance(problem, totals, given, last):
              **{f"element {e}": {n: float(problem.composition[i, k]) for i, n in enumerate(problem.names)}
                 for k, e in enumerate(problem.element_names or ())}}
     first = {n: {} for n in problem.names}
-    for dof, tag in _dirichlet_tags(problem).items():
+    for dof, tag in problem.owner.items():
         i, node = divmod(dof, problem.N)
         taken = first[problem.names[i]]
         taken[tag] = taken.get(tag, 0.0) + float(share[node] * (problem.fixed_values[dof] - given[dof]))
