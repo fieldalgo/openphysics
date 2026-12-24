@@ -308,7 +308,10 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
   dense up to 3000 free unknowns, sparse (`scipy.sparse.linalg.splu`) above. The element tangents are assembled
   once into a fixed pattern (duplicates summed in element order): a dense matrix up to 3000 free unknowns, a sparse
   (CSC) one above, so no dense matrix of the free unknowns is made there. Only the last converged state keeps its
-  tangent and its factorization.
+  tangent and its factorization. Against the earlier assembly, this saves memory only below the limit: on a lattice
+  dome of 2,904 free unknowns a 20-step arc-length path took 387 s against 397 s, with 1.1 GB against 3.2 GB. Above it,
+  a dome of 3,042 took 37 s against 149 s and 0.39 GB against 2.6 GB, and one of 9,834 took 80 s against 426 s for
+  three steps (1.6 GB against 9.2 GB), with the same states (one thread).
 - **Loads.**
   - **Forces** are dead loads.
   - **Moments** have a fixed global axis. In 3D such a moment does path-dependent work on the spins, so it has no
