@@ -271,7 +271,7 @@ problem is exact.
 | H1 | H case, 1e6 nodes | peak RSS ≤ 8 GB | 3.0 GB (T0 projected 2.9 GB) | met |
 | H2 | as H1 | mean wall time per step ≤ 30 min | 225 s (5.7 Newton iterations per step, 40 s each) | met |
 | H3 | H at 68,921 to 1e6 nodes | log–log slope of peak RSS ≤ 1.15 | 0.84 (315 MB, 947 MB, 3.0 GB at 68,921, 262,144, 1e6 nodes) | met |
-| H4 | reported | linear and Newton iterations, inexact directions, AMG | T0 below; AMG not run yet | – |
+| H4 | reported | linear and Newton iterations, inexact directions, AMG | [heavy tier](#heavy-tier) below; AMG at 1e6 nodes: the same 57 Newton iterations, 1,511 linear iterations (18,791 diagonal), no inexact direction, 90 s per step (225 s), peak RSS 7.0 GB (3.0 GB) | – |
 
 **Causes.** A4: the worst step is n = 20, where H̄₀ + Q t_n = −0.33 is near zero, and its error is the rounding of
 20 Newton solves. C1: the rounding floor of the stopping test becomes active once the front slows, so few steps
@@ -362,6 +362,7 @@ and cost:
 | H | 68,921 | 10 | 7.9, 11 | 25,572 | 0 | 92 s | 315 MB |
 | H | 262,144 | 10 | 5.4, 7 | 17,583 | 0 | 7.6 min | 947 MB |
 | H | 1,000,000 | 10 | 5.7, 7 | 18,791 | 0 | 38 min | 3.0 GB |
+| H, `preconditioner="amg"` | 1,000,000 | 10 | 5.7, 7 | 1,511 | 0 | 15 min | 7.0 GB |
 
 At 1e6 nodes a Newton iteration took 40 s (T0 projected 60 s), a linear iteration 0.107 s and a residual 1.6 s. The
 registration's estimate of 5 to 30 Newton iterations per step holds: the means are 3.0 to 7.9, the largest single
