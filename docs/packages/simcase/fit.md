@@ -673,9 +673,12 @@ residuals, and p from a Monte Carlo of the same ratio under a projection built f
 | C9 | exact data, a document's solver noise, too few rows or degrees of freedom | not tested, with the reason; no warning | met |
 | C13 | the moment approximation against the exact p at 2,000, 2,500, 4,000 and 5,000 rows (line, exponential, two curves) | within 10 % for p in [1e-4, 0.1] | largest deviation about 1.7 % at 2,000 rows (two curves), about 1 % at 4,000–5,000; about 1e-5 for one curve |
 | C14 | a quadratic truth fitted by a line, white noise σ 0.02, n = 100 | the warning, naming both causes | fired (d 0.428); the runs test fired (p 2.3e-10), the χ² misfit fired (p 9.4e-48), R² = 0.9966 did not |
+| C12 | the time the default run of `test_fit_correlated.py` adds, one thread, measured alone on an idle machine | at most 20 s per kernel | **registered, not met**: 30.55 s (SkylakeX) and 21.51 s (Haswell) with the defaults of amendment 4 (14.08 s and 14.28 s before them) |
 | C15 | amendment 4: A y = a + b t (noise 0.05) beside B y = b + c t² (noise 0.05, 0.5, 1.5), 40 rows each, white, without σ and with σ: the family rate | at most 33 of 2000 each (100 draws: at most 3) | without σ 18, 24, 25 of 2000; with σ 23, 22, 12 (before the repair, review: A alone 5.0 % and 9.2 % at 0.5 and 1.5 without σ); default 0 and 2 of 100 |
 | C16 | B's noise 0.5 AR(1) φ = 0.6, A white, without σ | B at least 1546 of 2000, A at most 33 | B 1667, A 16 of 2000 (default: B 85, A 0 of 100) |
 | C17 | A AR(1) φ = 0.6, B white 0.5, without σ | A at least 1546 of 2000, B at most 33 | A 1635, B 21 of 2000 (default: A 73, B 1 of 100) |
 | K59 | an injected fault: a parameter's column kept in the null's projection while it sits at its bound | caught by C1b | **registered, not met**: C1b's bound configuration moves p by less than the Monte Carlo tolerance, so the fault is not caught |
+
+C12, why the default run takes more than 20 s: the default checks of several curves with unequal noise (C15–C17), added for the review's blocker, take 10.5–12.1 s; they stay in the default run because they prove the fix.
 
 K59, why C1b does not catch the fault: in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison.
