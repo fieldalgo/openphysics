@@ -560,6 +560,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "FramePlasticInteractionWarning": "plastic hinges in 3D frames: no document type",
         "FramePlasticSpanWarning": "as FramePlasticInteractionWarning",
         "HeatingSamplingWarning": "heating that changes along a duct: a document has no callbacks",
+        "FsiMeshWarning": "the kind gives it its own codes, W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS",
         "HexDistortionWarning": "a document's hexahedra are boxes along x, y and z, never distorted",
         "InflowFluxPecletWarning": "species transport in 3D: no document type",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",

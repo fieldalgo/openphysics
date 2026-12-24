@@ -186,8 +186,8 @@ used, and `"engine default (absent)"` where the document gave none.
   as flow2d does for prescribed-velocity corners: Taylor–Hood needs a velocity node off the fluid's Dirichlet
   boundary in every triangle. The summary gives the count.
 - A solid region one triangle thick (no vertex inside it) is stated, not refused: `I-FSI-THIN-SOLID` at its feature.
-  A P2 triangle carries a quadratic displacement across the thickness, so bending is represented but stresses across
-  it are coarse.
+  A P2 triangle carries a quadratic displacement across the thickness, so bending is represented, too stiffly in a nearly incompressible or long and thin
+  cell, and stresses across it are coarse. The [mesh check](#the-mesh-check) judges a steady run.
 - Before the solve the kind prints the unknowns of both fields and the order of the work: for a transient run,
   steps × about 4 coupling iterations (IQN-ILS in the engine's runs), each one fluid and one solid factorization.
 
@@ -201,6 +201,48 @@ A flow that is too fast for a steady solution started from rest, or that is not 
 iteration, and the refusal says what a document can change. Of nine flaps in a channel that failed at Reynolds numbers
 of 66 to 144 on the channel height, eight converged at 0.4 times the inlet velocity, and all nine ran 20 steps of a start in
 `fsi.transient2d`. Halving every cell helped one.
+
+## The mesh check
+
+After a steady solve the run compares its own solution with a smoother one, the strain averaged at the vertices, without
+solving again. The summary's `mesh_check` holds three numbers, and two warnings at `mesh.element_size` read them:
+
+| Code | When | What to do |
+|---|---|---|
+| `W-FSI-SOLID-CELLS` | the strain of the solid jumps between cells by more than 2 % of its elastic energy (`solid_recovery_share`) | at least two cells through the thickness of the solid |
+| `W-FSI-FLUID-CELLS` | the same share of the flow's dissipation (`fluid_recovery_share`), times how strongly inertia outweighs viscosity (`fluid_inertia_ratio`), is above 0.35 | half the cell size in the fluid, first in the gaps and beside the solid |
+
+They tell of two errors that the documents used to make in silence. A thin, nearly incompressible solid with less than one
+cell through its thickness came out up to 18 % too stiff. A fast flow through a narrow gap on coarse cells gave up to 36 % too
+much drag. A slow flow on the same cells is right, and the second warning leaves it alone.
+
+The limits were chosen on 150 random documents and judged on 200 others: clamped roofs, flaps, and a plate behind a cylinder,
+a shape they were not chosen on. The reference is the same document on cells of a quarter of the size. In 56 documents that
+reference was not settled within 3 %, or could not be solved, and 13 did not converge; 131 were judged.
+
+| Error of the displacement or the drag | Documents | Told |
+|---|---|---|
+| above 20 % | 4 | 4 |
+| 10 to 20 % | 2 | 1 |
+| 5 to 10 % | 14 | 14 |
+| 1 to 5 % | 73 | 11 |
+| below 1 % | 38 | 2 |
+
+| Criterion, registered before the code | Measured |
+|---|---|
+| of the documents more than 10 % off, at most 10 % silent; none above 20 % | **registered, not met**: 1 of 6 silent, 11 % off; none of the 4 above 20 % |
+| of the documents within 1 %, at most 5 % told | **registered, not met**: 2 of 38, 5.3 % |
+| halving every cell lowers the estimate in at least 90 % | 53 of 55 |
+| the fields are unchanged, and the example is silent | equal in every bit |
+| the same numbers in another length unit | within 1e-9 |
+
+- **What it missed** is the plate behind the cylinder: its drag was right within 0.2 %, but it moves sideways by the small difference
+  of the pressures on its two sides. Where a result is such a difference, halve the cells and compare, warning or not.
+- **The two false alarms** were fluids at 0.41 and 0.38, just above the limit of 0.35.
+- `fsi.transient2d` has no such check. Its time steps were tried on 16 starts of a flap, at 9 to 53 steps per natural period:
+  the largest error was 5 %. Its mesh was not tried.
+- Neither warning says that the steady solution exists. Three fast flows gave an answer on the document's cells and did not
+  converge on cells of half the size.
 
 ## The interface-power check
 
@@ -337,4 +379,5 @@ The channel checks were registered on 2026-12-23, before the changes they judge,
 - A `depth` written on the component has no effect: every result is per metre of depth.
 - Partitioned coupling has an added-mass limit: a solid much lighter than the fluid it moves needs many coupling
   iterations, or does not converge.
+- The [mesh check](#the-mesh-check) covers steady runs only and does not see an error in a small difference of large forces.
 - The engine's own limits apply: see [galerkin.fsi](../galerkin/fsi.md).

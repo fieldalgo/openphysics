@@ -1271,9 +1271,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MODE-WINDOW of em.modes2d (a box whose walls press on a mode): 312 and 214 until then.
     # W-REGION-COVERED, I-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than, or as large as, its domain): 312, 214
     # and 39 until then.
-    assert len(codes) == 427
+    # W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS of fsi.steady2d (too few cells in the solid or the fluid): 312 and 214 until then.
+    assert len(codes) == 429
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 300
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 302
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 61
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
