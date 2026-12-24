@@ -162,6 +162,24 @@ def test_metal_that_touches_a_driven_conductor():
     assert 0.5 * alone < part < 0.99 * alone
 
 
+def test_another_piece_of_the_conductors_region_is_other_metal():
+    """A region of two bars, both ending on the walls, of which one is driven and a bridge of another region joins them: the
+    potential of the driven bar is zero on the other, whose walls draw current. Without the bridge the other bar is idle."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 8, 4, 5)
+    x, y, z = mesh.nodes[mesh.tets].mean(axis=1).T
+    inside = np.abs(y - 0.5) < 0.25
+    bars, bridge = inside & (np.abs(np.abs(x - 0.5) - 0.25) < 0.125), inside & (np.abs(x - 0.5) < 0.125) & (np.abs(z - 0.5) < 0.1)
+    m = Mesh3D(mesh.nodes, mesh.tets, regions=np.where(bars, 1, np.where(bridge, 2, 0)), region_names=["air", "p", "q"],
+               tagged_faces=mesh.tagged_faces)
+    driven = np.unique(m.tets[bars & (x < 0.5)])
+    ends = tuple(m.tagged_faces[w][np.isin(m.tagged_faces[w], driven).all(axis=1)] for w in ("z0", "z1"))
+    kw = dict(angular_frequency=1e-3, flux_walls=BOX_WALLS, conductors=[Conductor("p", ends)])
+    with pytest.raises(ValueError, match="meets a flux wall"):
+        solve_eddy_current_3d(m, electrical_conductivity=region_conductivity(m, {"p": SIGMA, "q": SIGMA}), **kw)
+    alone = solve_eddy_current_3d(m, electrical_conductivity=region_conductivity(m, {"p": SIGMA}), **kw).impedance[0, 0].real
+    assert alone == pytest.approx(1.0 / (SIGMA * 0.25 * 0.5), rel=1e-6)
+
+
 def test_refusals():
     m, conductors = _bars()
     sigma = region_conductivity(m, {"one": SIGMA, "two": SIGMA})
