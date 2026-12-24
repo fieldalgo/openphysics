@@ -160,7 +160,7 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   **The elements below the surface count too**: a surface of 8 to 24 elements over bodies one element deep, to a depth of half the contact
   width, gave pressures 1.1 to 1.5 times Hertz's, and less than one element up to 3 times. Fewer than 2 elements to that depth raise
   `ContactPressureWarning` and less than 1 `CoarseContactWarning`, so refine both bodies to a depth of half the contact width, not only
-  their surfaces. Neither count sees bending or other deformation elsewhere in the bodies, which can put the force further off.
+  their surfaces. The count takes the coarser of the two surfaces when the master is elastic. Neither count sees bending or other deformation elsewhere in the bodies, which can put the force further off.
   Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.

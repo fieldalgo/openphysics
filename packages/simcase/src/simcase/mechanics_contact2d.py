@@ -1076,7 +1076,7 @@ def _summary(doc, mesh, region_materials, inputs, engine, steps, rows, arrays, p
                      "contact_width": vo(r[q]["width"], "length"),
                      "maximum_contact_pressure": vo(float(r[q]["pressure"].max(initial=0.0)), "contact_pressure"),
                      "active_nodes": int(np.count_nonzero(state > 0)),
-                     "elements_to_edge": elements_to_edge(inputs["steps"][k].bodies[pair.slave[0]], pair.slave[1], c),
+                     "elements_to_edge": elements_to_edge(inputs["steps"][k].bodies, pair, c, step.displacement),
                      "unpaired_slave_nodes": int(r[q]["unpaired"])}
             if frictional(p):
                 block["stick_nodes"] = int(np.count_nonzero(state == 1))
