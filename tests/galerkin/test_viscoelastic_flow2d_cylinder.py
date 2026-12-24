@@ -9,7 +9,8 @@ beta = 0.59, rho = 0. Meshes C1, C2, C3 (viscoelastic_flow2d_cases.cylinder_arra
 centre line, held-vertex triangles split at their centroids), fixed before any cylinder verdict by their canonical
 SHA-256 (MESH_SHA256; nodes then triangles) and stored in platform_values. Every platform solves on the stored,
 registered meshes: since meshine's smoothing became conforming Delaunay (c556e03a), cylinder_arrays builds meshes
-with the same counts but other node positions, so the builder is the recipe, not the registered mesh. K = F_x / (eta_0 U)
+with other node positions and, by machine and library versions, a few triangles more or less (C3 23,079 against the
+stored 23,071 on one machine), so the builder is the recipe, not the registered mesh. K = F_x / (eta_0 U)
 from force_per_depth; Wi = lambda U / R = lambda (s).
 
 Gates (thresholds fixed by the registration):
@@ -127,7 +128,7 @@ def test_meshes_are_the_registered_ones():
         built = vc.cylinder_arrays(level)
         print(level, len(mesh.nodes), "nodes", len(mesh.triangles), "triangles; built today",
               len(built[0]), len(built[1]))
-        assert built[1].shape == mesh.triangles.shape          # the recipe still gives the same counts
+        assert abs(len(built[1]) - len(mesh.triangles)) <= 0.01 * len(mesh.triangles)      # the recipe, not the mesh
     assert len(cylinder_mesh("C3").triangles) <= 25000
 
 
