@@ -754,14 +754,16 @@ def unplaced_limits(result):
 
 
 def _return_reason(result):
-    """(c)'s words after W-PATH-DOUBLED-BACK: why the return was not confirmed as a closed loop."""
+    """(c)'s words after W-PATH-DOUBLED-BACK: what the rerun with half the step found, or why none was made."""
     back = getattr(result.solved, "path_return", None)
     if back is None or back["reason"] is None:
         return ""
     if not back["rerun"]:
+        if back["reason"].startswith("no rerun with half the step was made:"):
+            return ". " + back["reason"][0].upper() + back["reason"][1:]
         return ". No rerun with half the step was made (the engine's confirm_returns was off)"
-    return (f". A rerun with half the step did not confirm a closed loop: {back['reason']} (the rerun cost "
-            f"{back['factorizations']} factorizations and {back['rerun_states']} states)")
+    return (f". {back['reason'][0].upper()}{back['reason'][1:]} (the rerun cost {back['factorizations']} "
+            f"factorizations and {back['rerun_states']} states)")
 
 
 def _diagnostics(doc, result, path):
@@ -842,12 +844,6 @@ def _diagnostics(doc, result, path):
                 f"path.arc_length.maximum{_return_reason(result)}")))
         elif what == "other":
             doc.diagnostics.append(Diagnostic("W-FRAME-ENGINE", path, f"the engine warned: {message}"))
-    back = getattr(result.solved, "path_return", None)
-    if back is not None and back["closed_loop"]:
-        doc.diagnostics.append(Diagnostic("I-PATH-CLOSED-LOOP", f"{path}.path", (
-            f"the path closes on itself at state {back['state']} (back at state {back['earlier']}): confirmed with "
-            f"half the step; a closed loop of the equilibrium path ({back['reason']}; the rerun cost "
-            f"{back['factorizations']} factorizations and {back['rerun_states']} states)")))
     l3 = limit_contradictions(result)
     if l3["a"] is not None or l3["b"] is not None:
         first = sorted((f for f in (l3["a"], l3["b"]) if f is not None), key=lambda f: f[0])
