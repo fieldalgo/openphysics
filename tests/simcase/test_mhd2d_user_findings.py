@@ -51,7 +51,10 @@ def without():
     return run(changed(CHANNEL, {FIELD: ["0 T", "0 T", "0 T"]}))
 
 
-@pytest.mark.parametrize("electric", [{}, {"wall_sheet_conductance": {"top": "100 S", "bottom": "100 S"}}])
+@pytest.mark.parametrize("electric", [
+    {}, {"wall_sheet_conductance": {"top": "100 S", "bottom": "100 S"}}, {"floating_electrodes": [["top"]]},
+    {"prescribed_electric_potential": {"top": "0 V"}}, {"floating_electrodes": [["top"], ["bottom"]]},
+    {"prescribed_electric_potential": {"top": "1 V"}, "floating_electrodes": [["bottom"]]}])
 def test_a_field_normal_to_the_plane_without_a_circuit_says_that_it_does_nothing(electric, without):
     result = run(changed(CHANNEL, {FLOW+k: v for k, v in electric.items()}))
     assert codes(result.doc).count(IDLE) == 1                                      # 1e-3 is the mesh error at 2 mm
@@ -63,6 +66,7 @@ def test_a_field_normal_to_the_plane_without_a_circuit_says_that_it_does_nothing
 
 @pytest.mark.parametrize("electric, factor", [
     ({"floating_electrodes": [["top", "bottom"]]}, 50),
+    ({"prescribed_electric_potential": {"top": "0 V", "bottom": "0 V"}}, 50),
     ({"wall_sheet_conductance": {"top": "1e4 S", "bottom": "1e4 S", "right": "1e4 S"}}, 1.1)])
 def test_a_closed_circuit_brakes_and_the_note_is_absent(electric, factor, without):
     result = run(changed(CHANNEL, {FLOW+k: v for k, v in electric.items()}))

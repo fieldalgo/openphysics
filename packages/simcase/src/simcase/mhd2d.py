@@ -262,12 +262,7 @@ def _check_plane(doc, name, p, path, h, allowed, axis, interior):
         _refuse(f"{path}.body_force_density: a global vector of two entries [x, y]", f"{path}.body_force_density",
                 "E-VALUE-FORM")
     if normal and _no_circuit(p):
-        _note(doc, IDLE, f"{path}.magnetic_flux_density",
-              "this field does nothing here: it is normal to the plane and no electric circuit is closed, so a "
-              "potential builds up that stops every current. The flow is the one without a field at any Hartmann "
-              "number; a field of 0 T gives it without the mesh error of the cancelling forces. Conducting walls "
-              "(wall_sheet_conductance) do not close the circuit; electrodes on both sides of the flow do: "
-              "floating_electrodes that join two walls, or a prescribed_electric_potential on each")
+        _note_idle(doc, path)
     from .thermal_regions import boundary_names, exterior_sides
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
@@ -278,17 +273,42 @@ def _check_plane(doc, name, p, path, h, allowed, axis, interior):
                   "give a wall prescribed_velocity [0, 0] m/s")
 
 
-def _no_circuit(p) -> bool:
+def _note_idle(doc, path):
+    _note(doc, IDLE, f"{path}.magnetic_flux_density",
+          "this field does nothing here: it is normal to the plane and no electric circuit is closed, so a potential "
+          "builds up that stops every current. The flow is the one without a field at any Hartmann number; a field of "
+          "0 T gives it without the mesh error of the cancelling forces. Conducting walls (wall_sheet_conductance) and "
+          "electrodes on one wall do not close the circuit; electrodes on both sides of the flow do: "
+          "floating_electrodes that join two walls, or a prescribed_electric_potential on each")
+
+
+def _no_circuit(p, mesh=None) -> bool:
     """Whether a field normal to the plane drives no current, whatever the flow.
 
     With u = curl(psi) the potential B psi cancels u x B everywhere. It meets the condition of an insulating boundary,
-    and that of a thin wall at rest too, on which psi and so the potential are constant. An electrode, or a conducting
-    boundary that liquid crosses or that moves, can close a circuit.
+    and that of a thin wall or an electrode in one piece at rest too, on which psi and so the potential are constant.
+    An electrode in several pieces, several at given potentials, or a conducting boundary that liquid crosses or that
+    moves can close a circuit. Whether an electrode is in one piece shows on the ``mesh`` alone: without one, any
+    electrode may close a circuit.
     """
-    if p.get("prescribed_electric_potential") or p.get("floating_electrodes"):
+    given, floating = p.get("prescribed_electric_potential") or {}, p.get("floating_electrodes") or []
+    if mesh is None and (given or floating):
         return False
     at_rest = {tag for tag, u in p["prescribed_velocity"].items() if not any(float(v) for v in u)}
-    return all(tag in at_rest for tag, s in (p.get("wall_sheet_conductance") or {}).items() if float(s) != 0)
+    walls = [tag for tag, s in (p.get("wall_sheet_conductance") or {}).items() if float(s) != 0]
+    electrodes = [*floating, *([list(given)] if given else [])]
+    return (all(tag in at_rest for tag in [*walls, *sum(map(list, electrodes), [])])
+            and len({float(v) for v in given.values()}) <= 1
+            and all(_in_one_piece(mesh, group) for group in electrodes))
+
+
+def _in_one_piece(mesh, tags) -> bool:
+    from scipy.sparse import coo_array
+    from scipy.sparse.csgraph import connected_components
+    ends = np.unique(np.concatenate([np.asarray(mesh.boundary_edges[tag]) for tag in tags]), return_inverse=True)
+    a, b = ends[1].reshape(-1, 2).T
+    size = len(ends[0])
+    return connected_components(coo_array((np.ones(len(a)), (a, b)), shape=(size, size)), directed=False)[0] == 1
 
 
 def validate(doc) -> None:
@@ -534,6 +554,9 @@ def run(doc, verbose=True):
     doc.validate()
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     _check_mesh(doc, mesh)
+    _name, p, path = common.entry(doc)
+    if p["type"] == PLANE and any(p["magnetic_flux_density"][2:]) and _no_circuit(p, mesh):
+        _note_idle(doc, path)
     start = time.perf_counter()
     solved, kwargs, taken, mesh, split = solve(doc, mesh, region_materials)
     result = MhdRunResult(doc, mesh, region_materials, kwargs, taken, solved,
