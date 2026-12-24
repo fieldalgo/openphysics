@@ -184,14 +184,6 @@
 
 ### [buoyant_flow.md](../packages/galerkin/buoyant_flow.md)
 
-- **항목** ([검증](../packages/galerkin/buoyant_flow.md#검증)): 검사: B7; 경우: beta = 0, 체적력, 고체층: 유체 부분 메시의 galerkin.navier_stokes 다음 galerkin.conjugate_heat와 비교; 기준: u, p, T 상대 1e-10 안; 측정: u 1.6e-9, p 2.6e-9, T 1.0e-10: 등록했으나 미충족(아래 참고)
-  - **원인:** "galerkin.navier_stokes는 정규화 잔차가 1e-10 바로 아래일 때 멈추므로 그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다"
-  - **다음 조치:** "사후 확인으로, 자기 결과에서 한 번 더 푼 navier_stokes와 비교하면 u 9.8e-11, p 8.5e-11, T 9.4e-12입니다."
-  - **영향:** 2D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "u 1.6e-9, p 2.6e-9, T 1.0e-10"
-- **항목** ([검증](../packages/galerkin/buoyant_flow.md#검증)): - **B7, 등록했으나 미충족.** galerkin.navier_stokes는 정규화 잔차가 1e-10 바로 아래일 때 멈추므로 그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다: 자기 결과에서 다시 풀면 그만큼 움직입니다. 사후 확인으로, 자기 결과에서 한 번 더 푼 navier_stokes와 비교하면 u 9.8e-11, p 8.5e-11, T 9.4e-12입니다. 기준 1e-10이 비교 대상 풀이기 자체보다 엄격했습니다.
-  - **원인:** "galerkin.navier_stokes는 정규화 잔차가 1e-10 바로 아래일 때 멈추므로 그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다"
-  - **다음 조치:** "사후 확인으로, 자기 결과에서 한 번 더 푼 navier_stokes와 비교하면 u 9.8e-11, p 8.5e-11, T 9.4e-12입니다."
-  - **영향:** 2D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다"
 - **항목** ([속도와 온도의 수렴](../packages/galerkin/buoyant_flow.md#속도와-온도의-수렴)): 확인: V2: Newton 한 번에 늘어난 풀이; 기준: 많아야 2; 전: ; 지금: 정상 200개 가운데 5개(3, 3, 3, 4, 21)와 과도 단계 507개 가운데 3개(3, 3, 4)가 더 늘어남: 등록했으나 미충족(아래)
   - **원인:** "기준은 두 번이면 충분했던 첫 관찰에서 정했습니다."
   - **다음 조치:** "기준은 그대로 두며, 비용은 반복 한계가 막습니다."
@@ -1740,10 +1732,6 @@
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
   - **영향:** Reissner–Mindlin 판: 확립되지 않음: "반력 합 t ≥ 1e-3에서 ≤ 4.6e-11; **registered, not met: t = 1e-4에서 6.8e-9(한계 1e-10)**"
-- **항목** ([검증](../packages/galerkin/mindlin_plate.md#검증)): 사례: 중심 집중하중, hard 단순지지 정사각, t/a = 1e-3; 기준: Navier(Kirchhoff); (a/4, a/4)에서 Mindlin과의 차이 4.2e-6; 결과: (a/4, a/4)에서 n = 64 8.2e-4, 차수 2.00; ∫w dA 3.4e-4 이내. **Registered, not met: n = 64 반력 합 2.9e-10(한계 1e-10).** 하중점의 w는 세분할수록 커짐(Mindlin 이론에서 로그 특이; 보고만)
-  - **원인:** 문서에 없음
-  - **다음 조치:** 문서에 없음
-  - **영향:** Reissner–Mindlin 판: 확립되지 않음: "**Registered, not met: n = 64 반력 합 2.9e-10(한계 1e-10).**"
 
 ### [mode_overlap.md](../packages/galerkin/mode_overlap.md)
 

@@ -195,23 +195,9 @@ def test_b7_without_buoyancy_it_is_navier_stokes_then_conjugate_heat(stabilizati
     dT = relative(result.temperature, heat.temperature)
     print(f"B7 {stabilization}: u {du:.1e} p {dp:.1e} T {dT:.1e}; |u| {np.abs(flow.velocity).max():.3g}")
     assert np.abs(flow.velocity).max() > 1.0
-    # Registered threshold 1e-10: registered, not met (u 1.6e-9, p 2.6e-9). galerkin.navier_stokes stops at a
-    # normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged: restarted from its
-    # result it moves by that much. The observed gap is pinned here so that a change shows; the verdict is in the docs.
-    assert dT <= 1e-9 and max(du, dp) <= 5e-9
-    # post hoc: against navier_stokes restarted from its own solution (one more Newton pass), and conjugate_heat
-    # with that flow, the agreement is inside the registered 1e-10
-    again = solve_navier_stokes(result.fluid_mesh, mass_density=1.0, dynamic_viscosity=cases.PR,
-                                prescribed_velocity=walls, body_force_density=push, initial_velocity=flow.velocity)
-    heat2 = solve_conjugate_heat(mesh, thermal_conductivity={"solid": 5.0, "fluid": 1.0},
-                                 volumetric_heat_capacity={"solid": 0.0, "fluid": 1.0}, prescribed_velocity=again,
-                                 prescribed_temperature={"left": 1.0, "right": 0.0},
-                                 heat_source_density={"solid": 4.0, "fluid": 0.0}, element_order=2,
-                                 stabilization=stabilization)
-    du2, dp2 = relative(result.velocity, again.velocity), relative(result.pressure, again.pressure)
-    dT2 = relative(result.temperature, heat2.temperature)
-    print(f"B7 {stabilization} post hoc (restarted): u {du2:.1e} p {dp2:.1e} T {dT2:.1e}")
-    assert max(du2, dp2, dT2) <= 1e-10
+    # The registered threshold. It was missed at first (u 1.6e-9, p 2.6e-9), while galerkin.navier_stokes stopped just
+    # under a normalized residual of 1e-10; since its stopping test changed, the two agree to rounding.
+    assert max(du, dp, dT) <= 1e-10
 
 
 # ------------------------------------------------------------------------------------------------- B8 Newton
