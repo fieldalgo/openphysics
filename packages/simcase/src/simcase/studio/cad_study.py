@@ -583,7 +583,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
     counts = coupled_iterations(checked) if study_id is not None else None
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(cad_limits.memory_mb(kinds, tetrahedra, nodes, steps)),
+               memory_mb=math.ceil(cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, steps)),
                memory_advice_mb=math.ceil(cad_limits.advice_mb(kinds, tetrahedra, nodes, steps,
                                                                coupled=counts is not None, kept=kept_profile(checked))))
     # the advice on each path of a structure whose path only the mesh decides: iterated, and factored
@@ -627,7 +627,7 @@ def _estimate_listed(checked, kinds, steps):
     # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
     # figures are smaller than the mesh's
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
-               memory_mb=math.ceil(max(cad_limits.memory_mb(k, t, n, steps) for k, t, n in parts)),
+               memory_mb=math.ceil(max(cad_limits.expected_memory_mb(k, t, n, steps) for k, t, n in parts)),
                memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, coupled=counts is not None,
                                                                    kept=kept_profile(checked))))
     _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked)))
@@ -683,7 +683,7 @@ def _estimate_meshes(checked, kinds, steps):
     once = sum(cad_limits.time_s(e["kinds"], e["tetrahedra"], steps) for e in entries)
     bases = len(entries) * cad_limits.TIME_BASE_S
     out = dict(ok=True, tetrahedra=math.ceil(largest["tetrahedra"]), nodes=math.ceil(largest["nodes"]),
-               memory_mb=math.ceil(cad_limits.memory_mb(largest["kinds"], largest["tetrahedra"], largest["nodes"],
+               memory_mb=math.ceil(cad_limits.expected_memory_mb(largest["kinds"], largest["tetrahedra"], largest["nodes"],
                                                         steps)),
                memory_advice_mb=math.ceil(advice))
     _put_paths(out, cad_limits.advice_paths_meshes([(e["kinds"], e["tetrahedra"], e["nodes"]) for e in entries], steps,
