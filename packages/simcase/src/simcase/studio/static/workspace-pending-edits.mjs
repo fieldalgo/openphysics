@@ -10,8 +10,11 @@
 const SKIP=new Set(['submit','button','file','reset','image']);
 export const controlsOf=form=>[...form.elements].filter(e=>e.name&&!SKIP.has(e.type));
 const isChoice=e=>e.type==='checkbox'||e.type==='radio';
-const changed=e=>isChoice(e)?e.checked!==e.defaultChecked:e.tagName==='SELECT'?[...e.options].some(o=>o.selected!==o.defaultSelected):e.value!==e.defaultValue;
-const defaultOf=e=>isChoice(e)?e.defaultChecked:e.tagName==='SELECT'?[...e.options].filter(o=>o.defaultSelected).map(o=>o.value).join('\n'):e.defaultValue;
+// a single menu with no option written as selected shows its first one, as the browser does: that is its default, not
+// a choice made
+const defaultsOf=e=>{const d=[...e.options].filter(o=>o.defaultSelected);return d.length||e.multiple||!e.options.length?d:[e.options[0]];};
+const changed=e=>isChoice(e)?e.checked!==e.defaultChecked:e.tagName==='SELECT'?(d=>[...e.options].some(o=>o.selected!==d.has(o)))(new Set(defaultsOf(e))):e.value!==e.defaultValue;
+const defaultOf=e=>isChoice(e)?e.defaultChecked:e.tagName==='SELECT'?defaultsOf(e).map(o=>o.value).join('\n'):e.defaultValue;
 const valueOf=e=>isChoice(e)?e.checked:e.tagName==='SELECT'?[...e.options].filter(o=>o.selected).map(o=>o.value).join('\n'):e.value;
 const setValue=(e,v)=>{if(isChoice(e))e.checked=v;else if(e.tagName==='SELECT'){const s=new Set(String(v).split('\n'));for(const o of e.options)o.selected=s.has(o.value);}else e.value=v;};
 /** A form's key: its data attributes (the page names a form by what it edits), then its place among forms so named. */
