@@ -197,7 +197,7 @@ saved. The summary adds `complete` (and `stopped`), `load_factors`, `element_ord
 `curved_cavities`, `hardening_taken_as_zero`, `maximum_equivalent_plastic_strain` with its tetrahedron and region,
 `minimum_volume_ratio` with its tetrahedron, `maximum_volume_ratio`, `yielded_tetrahedra`,
 `reaction_force_by_support` at the end, `p1_locking` or `mean_dilatation_softness` when that warning fired, and `steps`: per converged factor its
-value, the Newton updates, the largest equivalent plastic strain, the smallest det F and the reaction by name.
+value, the Newton updates, the largest equivalent plastic strain, the smallest det F and the reaction by name. The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
 
 **`force_displacement.csv`**: a header row, then one row per converged factor: the load factor and, for every
 support and prescribed name, `<name>.mean_node_displacement_<x|y|z> (m)` and `<name>.reaction_force_<x|y|z> (N)`.

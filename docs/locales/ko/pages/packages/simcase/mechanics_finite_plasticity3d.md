@@ -193,7 +193,7 @@ result.save("out/")                                # summary.json, fields.npz, m
 `stopped`), `load_factors`, `element_order`, `mean_dilatation`, `curved_cavities`, `hardening_taken_as_zero`, 사면체와
 영역을 갖춘 `maximum_equivalent_plastic_strain`, 사면체를 갖춘 `minimum_volume_ratio`, `maximum_volume_ratio`,
 `yielded_tetrahedra`, 끝에서의 `reaction_force_by_support`, 경고가 났을 때의 `p1_locking`이나 `mean_dilatation_softness`, 그리고 `steps`(수렴한
-계수마다 값, Newton 갱신, 최대 등가 소성 변형률, 최소 det F, 이름별 반력)가 더해집니다.
+계수마다 값, Newton 갱신, 최대 등가 소성 변형률, 최소 det F, 이름별 반력)가 더해집니다. 고정한 볼트 구멍의 반력은 볼트의 힘이 아닙니다. [받침을 잡는 볼트의 힘](mechanics_connections3d.md#받침을-잡는-볼트의-힘)을 보십시오.
 
 **`force_displacement.csv`**: 머리 행 다음에 수렴한 계수마다 한 행: 하중계수, 그리고 지지와 지정 이름마다
 `<name>.mean_node_displacement_<x|y|z> (m)`와 `<name>.reaction_force_<x|y|z> (N)`. 변위는 그 이름의 절점(차수 2에서는
