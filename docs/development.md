@@ -756,7 +756,8 @@ fails the run. It is verified on Linux only. The source suite runs in
 `linux-py312-tests`.
 
 In CI the job runs as sixteen parts, `installed-tests (1/16)` to `(16/16)`, with
-`--shard K/16 --without-slow-tests`. Each part builds and installs its own wheels (about 2 minutes)
+`--shard K/16 --without-slow-tests`. Each part builds and installs its own wheels (meshloom's, a minute of compiling, from the Actions cache while its files
+and the build tools stay the same)
 and passes pytest the test files `tools/shards/openphysics_shard.py` assigns to
 it from every copied test file, by the same table as the source tests; the
 result check then requires results from each of those files. The parts

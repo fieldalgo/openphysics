@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -404,7 +405,42 @@ def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
     for text in ("setup-python@", "rustup toolchain install"):
         pick = lambda steps: next((step.get("with"), step.get("run")) for step in steps  # noqa: E731
                                   if text in step.get("uses", "") + step.get("run", ""))
-        assert pick(warm["jobs"]["meshloom"]["steps"]) == pick(action("source-environment")), text
+        (given, ran), (warm_given, warm_ran) = pick(action("source-environment")), pick(warm["jobs"]["meshloom"]["steps"])
+        assert (given, ran and ran.removeprefix(IN_BACKGROUND + " start rust ")) == (warm_given, warm_ran), text
+
+
+IN_BACKGROUND = "bash .github/actions/source-environment/background.sh"
+
+
+def test_what_the_source_environment_starts_in_the_background_it_waits_for_before_it_is_needed():
+    steps = action("source-environment")
+    runs = [step.get("run", "") + step.get("uses", "") + str(step.get("with", "")) for step in steps]
+    place = lambda text: next(k for k, run in enumerate(runs) if text in run)                     # noqa: E731
+    started = {"rust": place(IN_BACKGROUND + " start rust"), "gmsh-libraries": place("'background': 'gmsh-libraries'")}
+    for name, start in started.items():
+        assert start < place("setup-python@") < place("requirements-uv.txt") < place(f"{IN_BACKGROUND} wait {name}")
+        assert place(f"{IN_BACKGROUND} wait {name}") < place("actions/meshloom") < place("gmsh --version")
+    # nobody else passes a name and forgets to wait
+    for file in sorted(VALIDATE.parent.glob("*.yml")):
+        assert "background:" not in file.read_text(encoding="utf-8"), file
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="setsid")
+def test_a_command_in_the_background_reports_its_output_and_its_status(tmp_path):
+    script = ROOT / ".github" / "actions" / "source-environment" / "background.sh"
+
+    def run(*args, **env):
+        return subprocess.run(["bash", str(script), *args], capture_output=True, text=True, timeout=30,
+                              env={**os.environ, "RUNNER_TEMP": str(tmp_path), **env})
+    begin = time.monotonic()
+    assert run("start", "good", "bash", "-c", 'sleep 1; echo "a  b"').returncode == 0
+    assert run("start", "bad", "bash", "-c", "echo why; exit 7").returncode == 0
+    assert run("start", "long", "sleep", "20").returncode == 0 and time.monotonic() - begin < 1.0
+    good, bad = run("wait", "good"), run("wait", "bad")
+    assert good.returncode == 0 and good.stdout == "a  b\n"
+    assert bad.returncode == 7 and bad.stdout.startswith("why\n") and "::error::bad ended with status 7" in bad.stdout
+    assert run("wait", "long", BACKGROUND_LIMIT="1").returncode == 1
+    assert run("wait", "never").returncode == 1 and run("start", "good", "true").returncode != 0
 
 
 def test_every_workflow_of_a_full_run_repeats_failed_downloads():
