@@ -31,10 +31,12 @@ from multiphysics_fixtures import heated_slab
 import test_acoustics_thermoviscous2d as acoustics
 import test_buoyant_flow_documents as buoyant
 import test_conjugate_heat as conjugate
+import test_crack_life as crack_life
 import test_electrochemistry2d as electrochemistry
 import test_em_rotating_machine2d as machine
 import test_fsi2d as fsi
 import test_mechanics_contact2d as contact
+import test_mechanics_crack3d as crack3d
 import test_mechanics_explicit3d as explicit
 import test_mechanics_laminate as laminate
 import test_mechanics_phase_field_fracture2d as fracture
@@ -106,6 +108,21 @@ def laminate_document():
     return tree
 
 
+def plain(document):
+    """The tree a document was made from, its numbers as JSON has them."""
+    return json.loads(json.dumps(document.data, default=float))
+
+
+def closed_crack_document():
+    """A coarse strip that is pressed: K_I < 0."""
+    return plain(crack3d.through(h=0.1, traction={"z0": (0, 0, 1.0), "z1": (0, 0, -1.0)}))
+
+
+def crack_life_document():
+    """A stress intensity range in the wrong unit: one cycle grows the crack by more than its length."""
+    return plain(crack_life.grown(crack_life.strip(), law={**crack_life.LAW, "reference_stress_intensity_range": "1 N/m^(3/2)"}))
+
+
 def sliver_document():
     """A waveguide document with a 1 pm shape, which the mesher leaves out."""
     tree = copy.deepcopy(examples.SLAB_TE_CHECK)
@@ -129,6 +146,8 @@ CASES = {
     "acoustics.thermoviscous2d transmission": (transmitting_document, "W-TRANSMISSION-END"),
     "mechanics.explicit_dynamics3d energy": (explicit.quiet_bar, "W-EXPLICIT-ENERGY-BALANCE"),
     "mechanics.explicit_dynamics3d contact": (explicit.pressed_block, "W-PENETRATION"),
+    "mechanics.crack3d": (closed_crack_document, "W-CRACK-FACES-OVERLAP"),
+    "mechanics.crack3d life": (crack_life_document, "W-CRACK-GROWTH-SCALE"),
     "mechanics.shell3d laminate": (laminate_document, "W-ULTIMATE-LOAD-MESH"),
     "fsi.transient2d": (lambda: fsi.cavity(ramp_end=0.02, end=0.02), "W-FSI-INTERFACE-POWER"),
     "electrochemistry.tertiary2d": (lambda: copy.deepcopy(electrochemistry.K1["tertiary_binary"]),
@@ -505,9 +524,6 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "ContactStepEquilibriumWarning": "contact at finite strain in 2D: no document type",
         "ContactStepHalvingWarning": "as ContactStepEquilibriumWarning",
         "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
-        "CrackClosureWarning": "fracture3d: no document type",
-        "CrackEndWarning": "fracture3d: no document type",
-        "CrackGrowthScaleWarning": "crack_growth: no document type",
         "CreepLayerWarning": "creep in 3D: no document type",
         "CreepStrainWarning": "creep in 3D: no document type",
         "CoarseThinPlateWarning": "the kind gives it its own code, W-P2-THIN-PLATE",
@@ -520,9 +536,9 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "FramePlasticInteractionWarning": "plastic hinges in 3D frames: no document type",
         "FramePlasticSpanWarning": "as FramePlasticInteractionWarning",
         "HeatingSamplingWarning": "as AxialConductionWarning",
-        "HexDistortionWarning": "hexahedra: no document type",
+        "HexDistortionWarning": "a document's hexahedra are boxes along x, y and z, never distorted",
         "LargeStaticDeformationWarning": "the kind gives it its own code, W-LARGE-STATIC-DEFORMATION",
-        "LinearCrackElementsWarning": "fracture3d: no document type",
+        "LinearCrackElementsWarning": "mechanics.crack3d always solves on ten-node tetrahedra",
         "LinearTetrahedraLockingWarning": "the kind gives it its own code, W-P1-LOCKING",
         "LoadResolutionWarning": "transient species documents: W-ENGINE",
         "MhdFactorizationWarning": "the kind gives it its own code",
