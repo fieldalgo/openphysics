@@ -77,3 +77,27 @@ def test_a_shell_says_it_too_and_the_warning_can_be_accepted():
     physics["accept"] = {CODE: "only the shape is wanted"}
     (found,) = [d for d in said(document)[0].doc.diagnostics if d.code == CODE]
     assert found.acknowledged == "only the shape is wanted"
+
+
+def test_a_buckling_load_that_came_down_to_the_shear_stiffness_is_said_with_any_factor():
+    """Foam of 1 MPa: 3D elasticity carries more, in longer waves (independent review, LS-1)."""
+    entry = KINDS["plate_buckling2d"][0]
+    result, (message,) = said(panel(core="1 MPa", kind="plate_buckling2d", **entry))
+    assert "even with the right factor" in message and "too low a load" in message and "mechanics.buckling3d" in message
+    (message,) = said(panel(core="1 MPa", kind="plate_buckling2d", shear_correction_factor=2.33e-4, **entry))[1]
+    assert message.startswith("whatever the factor, plate theory gives too low a load")
+
+
+def test_loads_that_crowd_at_the_shear_stiffness_are_not_solved_for_again(monkeypatch):
+    """The second solve took minutes there, where the first takes a fraction of a second."""
+    import galerkin.plate_shell_buckling as buckling
+    solve, calls = buckling.solve_laminated_plate_buckling, []
+    monkeypatch.setattr(buckling, "solve_laminated_plate_buckling", lambda *a, **k: calls.append(1) or solve(*a, **k))
+    (message,) = said(panel(core="1 MPa", kind="plate_buckling2d", **KINDS["plate_buckling2d"][0]))[1]
+    assert len(calls) == 1 and "far too high" in message
+    said(panel(kind="plate_buckling2d", **KINDS["plate_buckling2d"][0]))
+    assert len(calls) > 2
+
+def test_the_body_named_solves_for_the_same_answer():
+    (message,) = said(panel(core="0.2 MPa", kind="plate_modes2d", **KINDS["plate_modes2d"][0]))[1]
+    assert "mechanics.modes3d" in message
