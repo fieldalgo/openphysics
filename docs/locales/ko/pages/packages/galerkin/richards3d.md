@@ -108,7 +108,7 @@ r = solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
 
 어떤 엔진 코드보다 먼저 등록했습니다(연구 `openphysics-galerkin-richards3d`, 그 검토의 수정 1과 MON2에 대한
 검토자의 추가 하나). 시험: `tests/galerkin/test_richards3d.py`, `test_richards3d_references.py`(REF),
-`test_richards3d_injections.py`(결함 주입)가 한 스레드에서 함께 약 50 s; `test_richards3d_convergence.py`(`slow`,
+`test_richards3d_injections.py`(결함 주입)가 한 스레드에서 기계의 부하에 따라 함께 31–65 s이므로, PH도 `slow`로 표시합니다(9절의 순서는 SP1, N1, PH; N1은 SY, ROT, M1과 기둥을 함께 쓰므로 남음); `test_richards3d_convergence.py`(`slow`,
 702 s: PHs 230 s, TRSs 216 s, SP3s 144 + 8 s, TRTs 79 s, SP1 16 s, 2 × 2 기둥 8 s). 기준은
 `tests/galerkin/richards3d_references.py`(연구에서 유도하고 REF가 검사한 Tracy형 3D 급수와 Philip 점 원천)와 2D
 시험의 `richards_references.py`에 있습니다. 따로 적지 않으면 `box_mesh` uniform, `ĝ = (0, 0, −1)`, Newton, 집중
@@ -132,7 +132,7 @@ r = solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
 | TRT | Tracy 과도, n = 8, dt τ/100 | L2 ≤ 4.8e-2(0.2 τ), 2.7e-2 m(τ) | 1.41e-2, 1.05e-2 m | 충족 |
 | TRTt | dt τ/25, τ/50, τ/100; τ에서 연속 차이 | 차수 ≥ 0.9 | 0.97 | 충족 |
 | TRTs | n = 12와 16(slow) | 12: ≤ 2.6e-2, 1.4e-2; 16: ≤ 1.85e-2, 9e-3 m; τ의 L2가 줄어듦 | 7.90e-3, 5.28e-3; 5.53e-3, 3.34e-3 m; 줄어듦 | 충족 |
-| PH | 단위 정육면체 위 Philip 점 원천, n = 8, 16 | L2(16) ≤ 3.2e-4, max ≤ 1.5e-3 m; 차수 ≥ 1.8, 1.7; 8에서 유입 ≤ 1e-8 | 1.73e-4, 1.39e-3 m; 2.01, 1.87; 2.6e-9 | 충족 |
+| PH | 단위 정육면체 위 Philip 점 원천, n = 8, 16(slow로 옮김, 9절) | L2(16) ≤ 3.2e-4, max ≤ 1.5e-3 m; 차수 ≥ 1.8, 1.7; 8에서 유입 ≤ 1e-8 | 1.73e-4, 1.39e-3 m; 2.01, 1.87; 2.6e-9 | 충족 |
 | PHs | n = 32의 PH(slow) | 차수 L2 ≥ 1.9, max ≥ 1.8 | 4.32e-5, 3.62e-4 m; 2.00, 1.94 | 충족 |
 | REF | 3D 기준 | 방정식 잔차 ≤ 1e-8; 경계 ≤ 1e-14; x 전용 = 2D `Tracy2D` ≤ 1e-14 | Tracy ≤ 1.5e-10, Philip 2.9e-10; 충족; 충족 | 충족 |
 | EQS | 포화된 층 n = 8, 2D 엔진과 비교 | 범위의 1e-10 이하; 유량 = `dy` × 2D ≤ 1e-10 | 4.7e-16; 3.8e-15 | 충족 |
