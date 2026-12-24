@@ -354,7 +354,9 @@ the judged runs; that change is post hoc and is reported here.
   t = 1 instead of −0.083 (independent review, 2026-12-23). A result whose concentration falls below
   −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of that species' own largest |c| (and beyond round-off of the largest
   |c| of any species) warns with `NegativeConcentrationWarning`, naming the species and its minimum (over every output
-  state of a transient run); nothing is clipped. Each species is judged on its own scale: one scale for all let an
+  state of a transient run), where it is (the output time, the node) and the cell Peclet number there, and the likely
+  cause by that number (a front the mesh does not resolve above 1; below it, in a transient run, a diffusion layer
+  √(D t) thinner than two cells, t from the run's start; a second, negative root of a nonlinear rate); nothing is clipped. Each species is judged on its own scale: one scale for all let an
   inert species at 1000 mol/m³ hide another's undershoot of −0.18.
 - **Values are not checked for sign:** a negative prescribed, bulk or initial concentration is accepted (for
   manufactured solutions and deviation variables).

@@ -174,6 +174,22 @@ warning at `physics.<name>.species.<species>`, with the lowest value and that sp
 `summary.json`, and `simcase run --strict` then exits 3 (the results are written). Acknowledge it with
 `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}` in the physics block.
 
+The message says where the lowest value is (the output time in a transient run, the node's position) and the cell
+Peclet number there, and names the likely cause by it. Above 1 it is a front that the mesh does not resolve: refine
+the mesh there; in a transient run smaller time steps do not remove it. Below 1, in a transient run whose diffusion layer
+there, √(D t), is thinner than two cells (h the longest edge at the node), it is a change thinner than the mesh: a
+held value that jumps at the start, which the consistent mass undershoots beside; refine the mesh there, smaller
+time steps do not remove it. A step longer than about h²/(6 D) can hide the dip without resolving the layer; it is
+not advised. t counts from the start of the run, also for a source or a flow that is switched on. Otherwise it is a
+change the mesh does not resolve. With a rate that is nonlinear in a concentration it also says that the reaction
+may have a second, negative solution. A species in no reaction that rises above the largest value given for it is
+told too. The shipped Stokes channel (`species_channel_stokes_reactor`) run in time from empty at 1 mm falls to
+−0.308 mol/m³ at 1 s on its wall, near the inlet, at a cell Peclet number of 17; relative tolerance 1e-6 instead of
+1e-3 gives −0.3077, while the mesh gives −0.165 at 0.5 mm, −0.086 at 0.25 mm and −0.025 at 0.125 mm, about in
+proportion to the cell size: refine the mesh, not the steps. Refining is costly here: the run to 4 s took 162 steps
+and 22 minutes at 0.125 mm, against about 4 s at 1 mm. The undershoot rides the front along the no-slip walls and is
+gone once the front has passed (from 20 s on the lowest value is +0.08 mol/m³).
+
 ## Validation
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for
