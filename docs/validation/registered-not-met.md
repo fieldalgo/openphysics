@@ -4912,10 +4912,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [waveguide_tutorial.md](../packages/simcase/waveguide_tutorial.md)
 
-- **Item** ([What the run estimates](../packages/simcase/waveguide_tutorial.md#what-the-run-estimates)): Two guides that lost a mode of b below 0.02 were not told. The first count of possible modes took the width between planes of symmetry for that of the box and told 107 of 169 guides that had lost none (**registered, not met**). Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
+- **Item** ([What the run estimates](../packages/simcase/waveguide_tutorial.md#what-the-run-estimates)): Two guides that lost a mode of b below 0.02 were not told. The first count of possible modes took the width between planes of symmetry for that of the box and told 107 of 169 guides that had lost none (**registered, not met**).
   - **Cause:** "The first count of possible modes took the width between planes of symmetry for that of the box"
   - **Next action:** not documented
   - **Impact:** Tutorial: analyse your own waveguide: not established: "told 107 of 169 guides that had lost none"
+- **Item** ([What the run estimates](../packages/simcase/waveguide_tutorial.md#what-the-run-estimates)): An independent review solved 118 guides of other shapes (ribs, two cores, a cover of a lower index, silicon wires) in small and large boxes. Of 38 right within 0.01, 2 were warned, both of two cores, and of 6 that had lost a mode 1, a silicon wire, was not told. Side walls close to a rib went unnoticed, so the rule for its slab above was added and judged on 100 new ribs: all 28 with b off by more than 0.05 were told (the earlier rule missed 10), and 2 of the 30 within 0.01 were warned, as by the earlier rule. Of 60 ribs cut in half by a magnetic wall 3 were off by more than 0.05, and 1 of them (0.058) was not told (**registered, not met**: none missed, at most 5 % warned in vain). In 120 guides cut by a plane of symmetry that plane was never named. Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Tutorial: analyse your own waveguide: not established: "none missed, at most 5 % warned in vain"
 
 ### [workspace.md](../packages/simcase/workspace.md)
 

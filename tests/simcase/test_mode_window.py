@@ -9,7 +9,7 @@ import pytest
 
 from refsol import fiber
 from simcase import Document, run
-from simcase.mode_window import deficit, errors
+from simcase.mode_window import WALLS, _beside, _film_beta2, deficit, errors
 
 WINDOW, MESH = "W-MODE-WINDOW", "W-WAVELENGTH-MESH"
 CORE, CLADDING, RADIUS = 1.46, 1.44, 3.0                                                    # um
@@ -86,7 +86,8 @@ def test_a_plane_of_symmetry_is_no_wall_of_the_box():
     eps = np.where(np.abs(centre) < 0.5, 4.0, 1.0)
     walls = {side: "pec" for side in ("left", "right", "bottom", "top")}
     field = np.exp(-np.abs(centre))[:, None]
-    out = errors(nodes, triangles, np.zeros(len(triangles), dtype=int), eps, 2.0, 1.5, field, walls, "scalar")
+    planes = {**walls, "left": "pmc", "right": "pmc"}
+    out = errors(nodes, triangles, np.zeros(len(triangles), dtype=int), eps, 2.0, 1.5, field, planes, "scalar")
     assert set(out["walls"]) == {"bottom", "top"}
     empty = deficit(nodes, triangles, np.ones(len(eps)), 2.0, 1.0, np.sqrt(0.9), walls, "scalar")
     crossed = deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), walls, "scalar")
@@ -95,3 +96,66 @@ def test_a_plane_of_symmetry_is_no_wall_of_the_box():
     magnetic = {**walls, "bottom": "pmc"}
     assert deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), magnetic, "scalar") == pytest.approx(4 * crossed)
     assert deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), dict.fromkeys(walls, "pmc"), "scalar") is None
+
+
+RIB, SUBSTRATE = 3.44, 3.40
+
+
+def rib(half, *, cut=None, plain=False, film=0.5, **boundary):
+    """A low rib in side walls at -half and half; with ``cut`` a wall of that kind goes through its middle. ``plain``: a film alone."""
+    def rect(name, x, y, w, h, material, element):
+        return {"name": name, "type": "rect", "x": x, "y": y, "w": w, "h": h, "material": material, "element_size": f"{element} um"}
+    left = 0.0 if cut else -half
+    edge = {**dict.fromkeys(("left", "right", "top", "bottom"), "pec"), **({"left": cut} if cut else {}), **boundary}
+    return {"openphysics": "0.3", "name": "rib", "geometry": {
+                "length_unit": "um", "depth": None, "domain": {"xmin": left, "xmax": half, "ymin": -5.0, "ymax": 2.0},
+                "background": {"material": "physmat:vacuum"},
+                "shapes": [rect("substrate", left - 1, -6.0, half - left + 2, 6.0, "substrate", 0.3),
+                           rect("slab", left - 1, 0.0, half - left + 2, film, "film", 0.1),
+                           *([] if plain else [rect("rib", -1.0, 0.0, 2.0, 0.8, "film", 0.1)])]},
+            "materials": {"film": {"refractive_index": RIB}, "substrate": {"refractive_index": SUBSTRATE}},
+            "physics": {"em1": {"type": "em.modes2d", "formulation": "scalar", "vacuum_wavelength": "1.15 um", "mode_count": 1,
+                                "boundary": edge}},
+            "mesh": {"element_size": "0.3 um"}, "study": {"type": "single"}}
+
+
+def test_the_side_walls_of_a_rib_are_walls_although_its_slab_goes_through_them():
+    far, found = solved(rib(9.0))
+    assert not found
+    near, found = solved(rib(1.3))
+    n = [float(np.real(r.effective_index[0, 0])) for r in (near, far)]
+    assert (n[1] ** 2 - n[0] ** 2) / (RIB ** 2 - SUBSTRATE ** 2) > 0.05
+    assert found[WINDOW].path == "geometry" and "left by" in found[WINDOW].message and "right by" in found[WINDOW].message
+
+
+@pytest.mark.parametrize("cut, half, film", [("pmc", 1.3, 0.5), ("pec", 3.0, 0.7)])
+def test_the_plane_that_cuts_a_rib_in_half_is_not_named(cut, half, film):
+    """The first mode is even, so a magnetic wall holds it. In an electric one the modes are odd, and the first is one of the slab."""
+    assert not solved(rib(9.0, cut="pmc"))[1]
+    found = solved(rib(half, cut=cut, film=film))[1]
+    assert "right by" in found[WINDOW].message and "left by" not in found[WINDOW].message
+
+
+def test_a_film_between_planes_of_symmetry_has_no_side_walls():
+    assert not solved(rib(1.0, plain=True, film=1.0, left="pmc", right="pmc"))[1]
+
+
+@pytest.mark.parametrize("along", [True, False])
+def test_the_layers_along_a_wall_give_the_index_of_their_own_mode(along):
+    """Against the exact TE and TM modes of a slab in one cladding."""
+    from scipy.optimize import brentq
+    core, clad, half, k = 2.0, 1.5, 0.3, 5.0
+    y = np.linspace(-3, 3, 121)
+    nodes = np.array([[x, v] for v in y for x in (0.0, 0.05)])
+    triangles = np.array([t for i in range(0, 240, 2) for t in ((i, i + 1, i + 3), (i, i + 3, i + 2))])
+    corner = nodes[triangles]
+    eps = np.where(np.abs(corner.mean(axis=1)[:, 1]) < half, core ** 2, clad ** 2)
+    _at, beside, on = _beside(corner, *WALLS["left"])
+    ratio = 1.0 if along else (core / clad) ** 2
+
+    def even(n):
+        inside, outside = k * np.sqrt(core ** 2 - n * n), k * np.sqrt(n * n - clad ** 2)
+        return inside * np.sin(inside * half) - ratio * outside * np.cos(inside * half)
+    exact = brentq(even, clad + 1e-9, core - 1e-9)
+    for ends in ((True, True), (False, True), (False, False)):
+        assert np.sqrt(_film_beta2(corner, eps, k, 0, on, beside, ends, along)) / k == pytest.approx(exact, abs=1e-4)

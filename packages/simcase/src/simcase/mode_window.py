@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from scipy.linalg import eigh_tridiagonal
 
 #: the estimated error of b above which a mode is reported
 LIMIT = 0.04
@@ -17,6 +18,10 @@ LIMIT = 0.04
 MESH = {"scalar": 0.08, "vector": 0.05}
 #: the part of the sum of the wall effects, which push both ways in a vector mode, that is added to their difference
 BOTH_WAYS = 0.2
+#: the shift of a mode that lies below the film between two walls, over its distance from the film's own mode
+PRESSED = 2.0
+#: a mode whose strength at a wall, in the layers that go through it, is above this part of its mean over the box has no tail there
+SPREAD = 0.9
 #: a mode is said to be possibly guided when it lies less than this part of the empty box's lowest deficit below the cladding
 PUSHED = 0.5
 WALLS = {"left": (0, min), "right": (0, max), "bottom": (1, min), "top": (1, max)}
@@ -27,6 +32,27 @@ def _beside(corner, axis, side) -> tuple:
     at = side(corner[:, :, axis].ravel())
     on = np.abs(corner[:, :, axis] - at) < 1e-9 * float(np.ptp(corner.reshape(-1, 2), axis=0).max())
     return at, np.flatnonzero(on.sum(axis=1) == 2), on
+
+
+def _film_beta2(corner, eps, k, axis, on, beside, ends, along_layers) -> float:
+    """The largest beta^2 of the layers along a wall, as if they went on beyond it: of -(w u')' - k^2 w eps u = -beta^2 w u over the
+    wall's edges, w = 1 for a field along the layers and 1/eps (u is then the magnetic field) for one across them. ``ends``: whether u
+    is zero at the lower and the upper end."""
+    other = 1 - axis
+    spans = np.sort(np.array([corner[t][on[t]][:, other] for t in beside]), axis=1)
+    order = np.argsort(spans[:, 0])
+    parts = 8                                                # of each edge: the error of the index is then far below that of the mesh
+    steps = np.repeat((spans[order, 1] - spans[order, 0]) / parts, parts)
+    layer = np.repeat(eps[beside][order], parts)
+    weight = np.ones(len(layer)) if along_layers else 1.0 / layer
+    stiff, mass, load = weight / steps, weight * steps / 2.0, k * k * weight * layer * steps / 2.0
+    diagonal = np.append(load - stiff, 0.0) + np.append(0.0, load - stiff)
+    lumped = np.append(mass, 0.0) + np.append(0.0, mass)
+    kept = slice(1 if ends[0] else 0, -1 if ends[1] else None)
+    scale = 1.0 / np.sqrt(lumped)
+    main, side = (diagonal * scale ** 2)[kept], (stiff * scale[:-1] * scale[1:])
+    side = side[kept.start:len(side) - (1 if ends[1] else 0)]
+    return float(eigh_tridiagonal(main, side, select="i", select_range=(len(main) - 1, len(main) - 1), eigvals_only=True)[0])
 
 
 def deficit(nodes, triangles, permittivity, k, cladding, index, boundary, formulation) -> float | None:
@@ -48,8 +74,10 @@ def deficit(nodes, triangles, permittivity, k, cladding, index, boundary, formul
 def errors(nodes, triangles, regions, permittivity, k, index, field, boundary, formulation) -> dict | None:
     """The estimated errors of b of one mode, or None for one that is not guided.
 
-    ``field`` is (T, 3) at the centroids, or (T, 1) for a scalar mode; ``permittivity`` (T,). A wall that touches a material of an index
-    above the mode's is a plane of symmetry and has no part. At any other the mode decays as exp(-kappa x): between the free tail, of
+    ``field`` is (T, 3) at the centroids, or (T, 1) for a scalar mode; ``permittivity`` (T,). At a wall that touches a material of an
+    index above the mode's, a film that goes on beyond it, the mode decays as the film's own mode allows, kappa^2 = beta^2 - beta_film^2.
+    When that is no decay, or less than one of e across twice the box (it may be half of one), the wall is a plane of symmetry and has no part. At any other wall the
+    mode decays as exp(-kappa x): between the free tail, of
     amplitude A at the wall, and its image the field is 2 A sinh(kappa d) where the wall holds it at zero and 2 A cosh(kappa d) where it
     holds its slope, and the wall moves beta^2 by -/+ 2 kappa int A^2 dl / int |E|^2 dA."""
     corner = np.asarray(nodes, dtype=float)[np.asarray(triangles)]
@@ -63,13 +91,24 @@ def errors(nodes, triangles, regions, permittivity, k, index, field, boundary, f
     square = np.mean(np.sum((corner - np.roll(corner, 1, axis=1)) ** 2, axis=2), axis=1)
     centre, intensity = corner.mean(axis=1), np.sum(np.abs(field) ** 2, axis=1)
     total, kappa2 = float(intensity @ area) * k * k * contrast, k * k * (n2 - eps)
-    walls, down, up = {}, 0.0, 0.0
+    walls, down, up, films = {}, 0.0, 0.0, {}
     for name, (axis, side) in WALLS.items():
         at, beside, on = _beside(corner, axis, side)
-        if np.any(kappa2[beside] <= 0):
-            continue
         length = np.array([np.ptp(corner[t][on[t]][:, 1 - axis]) for t in beside])
-        kappa = np.sqrt(kappa2[beside])
+        if np.any(kappa2[beside] <= 0):
+            across = [w for w, (other, _side) in WALLS.items() if other != axis]            # lower end first
+            strength = np.sum(np.abs(field[beside]) ** 2 * length[:, None], axis=0)
+            along_layers = formulation == "scalar" or strength[axis] + strength[2] >= strength[1 - axis]
+            ends = [(boundary[w] == "pec") == along_layers for w in across]
+            film = k * k * n2 - _film_beta2(corner, eps, k, axis, on, beside, ends, along_layers)
+            width = float(np.ptp(corner[:, :, axis]))
+            held = boundary[name] == "pec" and (formulation == "scalar" or not along_layers)
+            films.setdefault(axis, []).append((name, -film, 2.0 / width, held))
+            if film <= 0.25 / width ** 2 or strength.sum() * width > SPREAD * float(intensity @ area):
+                continue
+            kappa = np.full(len(beside), math.sqrt(film))
+        else:
+            kappa = np.sqrt(kappa2[beside])
         depth = kappa * np.abs(centre[beside, axis] - at)
         zero, slope = 4.0 * np.sinh(depth) ** 2, 4.0 * np.cosh(depth) ** 2
         part = np.abs(field[beside]) ** 2
@@ -85,6 +124,16 @@ def errors(nodes, triangles, regions, permittivity, k, index, field, boundary, f
         low, high = float(np.sum(weight * held / zero)), float(np.sum(weight * free / slope))
         down, up = down + low, up + high
         walls[name] = (low + high, float(kappa @ length / length.sum()))
+    for pair in films.values():
+        # films go through both walls and the mode lies below both of their own: it is no tail in either. Where the wall of the thinner
+        # one holds the field at zero, that wall presses the mode there: a mode of the guide lies above the film's and one of the film on
+        # it, so the distance is at least the missing part. A wall with more film is a plane that cuts the guide
+        least = min(gap for _name, gap, _kappa, _held in pair)
+        pressing = [(name, kappa) for name, gap, kappa, held in pair if held and gap < 1.1 * least]
+        if len(pair) == 2 and least > 0 and pressing:
+            missing = PRESSED * least / (k * k * contrast)
+            down += missing
+            walls.update({name: (missing, kappa) for name, kappa in pressing})
     mesh = MESH[formulation] * square * kappa2 ** 2 * intensity * area / total
     worst = int(np.argmax(np.bincount(regions, mesh)))
     mine = regions == worst
