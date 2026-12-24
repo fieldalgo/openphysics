@@ -43,8 +43,7 @@ s["energy_balance"]["relative_energy_balance"]
 
 모양 특징의 한 변은 둘에서 다르게 부릅니다. 3D 문서는 상자의 면을 바로 씁니다(`"water.x0"`). 2D 문서는 사각형의 변을
 선택으로 부릅니다. `"selections": {"w_in": {"boundary": "water.left"}}`를 두고 `"w_in"`을 씁니다. 2D `physics` 키에
-`"water.left"`를 그대로 쓰면 거부되고, 메시지에 그 형태가 나옵니다. 입구의 속도와 온도는 같은 이름 아래 주십시오. 입구
-검사는 이름을 견주므로, 속도를 `left`에, 온도를 같은 변의 선택에 주면 거부됩니다.
+`"water.left"`를 그대로 쓰면 거부되고, 메시지에 그 형태가 나옵니다.
 
 `materials.<m>`은 모든 영역에 `thermal_conductivity`를 줍니다. `dynamic_viscosity`도 주는 재료는 유체입니다: 유체는
 `volumetric_heat_capacity`(ρc_p, J/(m³ K))와, Navier–Stokes이면 `mass_density`가 필요합니다. 모든 물성은 상수
