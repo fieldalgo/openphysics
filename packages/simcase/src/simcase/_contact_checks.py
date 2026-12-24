@@ -11,8 +11,10 @@ from .diagnostics import DocumentError
 
 def solve_contact(solve, path, pairs):
     """``(solve(), [(code, path, message), ...])``. pairs: the names of the contact pairs in the engine's order. A missed
-    contact is refused with ``E-DOMAIN`` at its pair; other warnings pass through."""
-    from galerkin.contact3d import CoarseContactWarning, MissedContactError, MissedContactWarning
+    contact is refused with ``E-DOMAIN`` at its pair; a turned body of a large-sliding solve (which names a body, not a
+    pair) is noted at ``<path>.contact``; other warnings pass through."""
+    from galerkin.contact3d import (CoarseContactWarning, ContactRotationWarning, MissedContactError,
+                                    MissedContactWarning)
     codes = {MissedContactWarning: "W-CONTACT-MISSED", CoarseContactWarning: "W-CONTACT-COARSE"}
 
     def at_pair(message):
@@ -30,6 +32,8 @@ def solve_contact(solve, path, pairs):
     for w in caught:
         if w.category in codes:
             notes.append((codes[w.category], *at_pair(str(w.message))))
+        elif w.category is ContactRotationWarning:
+            notes.append(("W-CONTACT-ROTATION", f"{path}.contact", str(w.message)))
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     return solved, notes
