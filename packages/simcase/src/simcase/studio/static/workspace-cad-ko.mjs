@@ -820,8 +820,8 @@ function unlikeFaces(p) {
     return [`the contact area of ${b} cannot be computed: the geometry kernel failed to find where their faces meet. ${around[0]}; otherwise move or resize the cut a little`,
       `${bk}의 맞닿은 면적을 계산할 수 없습니다: 형상 커널이 두 바디의 면이 만나는 곳을 찾지 못했습니다. ${around[1]}. 그렇지 않으면 자르는 자리나 크기를 조금 바꾸세요`];
   if (p.cause === 'loose_torus')
-    return [`${b} touch on face ${p.face ?? ''}, a free-form face close to a torus but up to ${mm(p.distance_mm)} mm off it, and such a contact is meshed only where that is within the curve tolerance (${mm(p.tolerance_mm)} mm). ${around[0]}, or run with a curve tolerance a little above ${mm(p.distance_mm)} mm`,
-      `${bk}이(가) 면 ${p.face ?? ''}에서 닿습니다. 이 면은 원환면에 가까운 자유 곡면이지만 원환면에서 최대 ${mm(p.distance_mm)} mm 벗어나 있고, 이런 접촉은 그 차이가 곡선 허용 오차(${mm(p.tolerance_mm)} mm) 안일 때만 메시로 만듭니다. ${around[1]}. 아니면 곡선 허용 오차를 ${mm(p.distance_mm)} mm보다 조금 크게 주고 실행하세요`];
+    return [`${b} touch on face ${p.face ?? ''}, a free-form face close to a torus but up to ${mm(p.distance_mm)} mm off it, and such a contact is meshed only where that is within the curve tolerance (${mm(p.tolerance_mm)} mm). ${around[0]}. A curve tolerance a little above ${mm(p.distance_mm)} mm is worth a try too, but does not help every part`,
+      `${bk}이(가) 면 ${p.face ?? ''}에서 닿습니다. 이 면은 원환면에 가까운 자유 곡면이지만 원환면에서 최대 ${mm(p.distance_mm)} mm 벗어나 있고, 이런 접촉은 그 차이가 곡선 허용 오차(${mm(p.tolerance_mm)} mm) 안일 때만 메시로 만듭니다. ${around[1]}. 곡선 허용 오차를 ${mm(p.distance_mm)} mm보다 조금 크게 주는 방법도 해 볼 수 있지만, 모든 부품에 통하지는 않습니다`];
   const cure = ['Cut one body with the other, or export both from the same model with all digits', '한 바디를 다른 바디로 잘라 내거나, 두 바디를 같은 모델에서 모든 자릿수로 내보내세요'];
   if (p.cause === 'area') {
     const [one, two] = (p.areas_mm2 ?? []).map(x => String(Number(Number(x).toPrecision(9))));
