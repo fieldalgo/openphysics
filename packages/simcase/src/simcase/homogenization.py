@@ -334,6 +334,8 @@ def run_homogenization(doc, verbose=True):
                                      {"mesh": t_mesh, "solve": time.perf_counter() - t0})
     if not all(np.isfinite(a).all() for a in result.arrays().values()):
         _refuse(f"{path}: the solution is not finite; check the material values", path, "E-DOMAIN")
+    from . import _homogenization_error
+    _homogenization_error.warn(doc, result, float(doc.si["mesh"]["element_size"]), ORDER[kind])
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)

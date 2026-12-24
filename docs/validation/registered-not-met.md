@@ -2797,6 +2797,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
+### [homogenization.md](../packages/simcase/homogenization.md)
+
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: an entry more than 5 % off without the warning: at most 5 %, none above 20 %; Measured: first **registered, not met**: 2 of 35, both near 7 % with almost touching circles. The gap's share was then lowered from 0.15 to 0.07; on 160 new 2D documents none of 20, and none of the 19 in 3D
+  - **Cause:** "both near 7 % with almost touching circles"
+  - **Next action:** "The gap's share was then lowered from 0.15 to 0.07"
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "first **registered, not met**: 2 of 35"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: the named element size gives at most 5 % in every one of 40 cells; Measured: **registered, not met**: 3 of the 31 that name a size were 6.2 to 6.4 % off; all three warned again
+  - **Cause:** "3 of the 31 that name a size were 6.2 to 6.4 % off"
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the named element size gives at most 5 % in every one of 40 cells"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: at most 5 % more solve time; Measured: **registered, not met** in 2D conductivity: 0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes); 2.7 % in 2D stiffness (78,000 nodes). Not measured in 3D
+  - **Cause:** "0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes)"
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "at most 5 % more solve time"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)

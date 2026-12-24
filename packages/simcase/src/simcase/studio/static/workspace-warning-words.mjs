@@ -17,6 +17,7 @@ export const KOREAN=Object.freeze({
  "W-BOUNDARY-LAYER-RANGE":"벽이 음향 경계층 벽 조건의 적용 한계에 가까움.",
  "W-BUOYANT-ENGINE":"부력 유동 엔진의 그 밖의 경고. 내용은 메시지에 있음.",
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
+ "W-CELL-MESH":"주기 셀의 메시가 유효 강성이나 유효 전도도를 구하기에 성김.",
  "W-CELL-PECLET-P1-SUPG":"P1과 SUPG에서 셀 Péclet 수가 1을 넘음: 온도가 휘는 곳에서 정확도를 잃음.",
  "W-CELL-PECLET-UNSTABILIZED":"안정화 없이 셀 Péclet 수가 1을 넘음: 해가 진동할 수 있음.",
  "W-CELLS-ACROSS":"3D 흐름의 메시가 통로를 막거나, 가로지르는 셀이나 자유 속도 절점이 너무 적음: 그 유량이나 압력 강하가 크게 틀릴 수 있음.",

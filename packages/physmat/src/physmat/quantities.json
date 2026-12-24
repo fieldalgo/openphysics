@@ -407,6 +407,7 @@
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
   "W-STEP-UNBOUNDED": {"severity": "warning", "en": "A transient study's time steps are its stored times, or its maximum time step is too long for the change it follows.", "ko": "과도 study의 시간 간격이 저장 시각 그대로이거나, 최대 시간 간격이 따라갈 변화에 비해 긺."},
   "W-EXPOSURE-MESH": {"severity": "warning", "en": "The elements at an exposed surface are larger than the depth the moisture has reached; the uptake comes out too high.", "ko": "노출된 면의 요소가 수분이 스며든 깊이보다 커서 흡수한 양이 크게 나옴."},
+  "W-CELL-MESH": {"severity": "warning", "en": "The mesh of a periodic cell is too coarse for its effective stiffness or conductivity.", "ko": "주기 셀의 메시가 유효 강성이나 유효 전도도를 구하기에 성김."},
   "I-DEFAULT-AXES": {"severity": "info", "en": "Orthotropic regions without material axes get the global axes.", "ko": "재료 축을 주지 않은 직교이방성 영역에 전체 좌표축을 씀."},
   "I-CHECKED-AT-RUN": {"severity": "info", "en": "A condition that depends on the mesh is checked when the document runs, not by validate.", "ko": "메시에 달린 조건은 validate가 아니라 문서를 실행할 때 확인함.", "raised_by": ["simcase.validate"]},
   "I-NODE-ON-MEMBER": {"severity": "info", "en": "A frame node lies on a member that it is not an end of: the member does not connect to it.", "ko": "골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음."},
