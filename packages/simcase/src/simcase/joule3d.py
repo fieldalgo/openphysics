@@ -733,7 +733,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
-    edge_curvature.flag(doc, mesh, hkw, heat.temperature, electric.joule_power_density)
+    edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density)       # it has the faces of `region.face`
     conductivity_resolution.flag_electrical(doc, mesh, ekw["electrical_conductivity"], electric.electric_field, heat.temperature,
                                             t3._region_materials(doc, mesh))
     if nonlinear is not None:
