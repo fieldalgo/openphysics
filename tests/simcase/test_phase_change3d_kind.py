@@ -1118,6 +1118,19 @@ def test_k16_a_melting_point_never_reached_is_noted():
     assert "283.15 K" in notes[0].message and plain == []
 
 
+def test_k16_a_region_that_starts_inside_its_range_and_stays_is_partly_molten():
+    """A start inside a 1 K melting range with nothing driving it: every node keeps its liquid fraction, and the note
+    says it stays partly molten (not solid, not liquid)."""
+    data = k2_data(1.0, times=[0.0, 100.0, 200.0])
+    data["physics"]["pc"].pop("heat_source_density")
+    data["physics"]["pc"]["initial_temperature"] = f"{K2['Ts'] + 0.5} K"
+    still = run(Document.from_dict(data), verbose=False)
+    notes = [d for d in still.doc.diagnostics if d.code == "I-PHASE-NOT-REACHED"]
+    print(f"K16 (partly molten): {[d.message for d in notes]}")
+    assert len(notes) == 1 and "stays partly molten" in notes[0].message
+    assert "stays solid" not in notes[0].message and "stays liquid" not in notes[0].message
+
+
 # ============================================================================= K17: the heat-step share S
 
 def fields_share(folder):
