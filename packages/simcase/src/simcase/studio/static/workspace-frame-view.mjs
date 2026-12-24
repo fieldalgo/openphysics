@@ -15,7 +15,8 @@ import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeT
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,memberRemoval,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
- roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
+ roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups,valueOfText,textOfValue,typedValue} from './workspace-frame.mjs';
+export {valueOfText,textOfValue};
 import {warningsHtml} from './workspace-warnings.mjs';
 import {decodePath,stateRows,curve,defaultCurve,curveSvg,statusLine,partRows,reactionRows,deformedState,criticalRows,estimateText,progressText,
  unstableStretches,nodeName,probeText,COMPONENT_NAMES,words as pathWords} from './workspace-frame-path.mjs';
@@ -25,21 +26,6 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const POLL_MS=250,DEADLINE_MS=30*60*1000;
 const GROUP_WORDS={nodes:'nodes',sections:'sections',members:'members',supports:'held',loads:'loads',study:'study',units:'units'};
 const UNTITLED='3D frames';   // the name of a document without one, in the files it is saved to: the same in every language
-
-/** The value an input's text is written as: by the field's slot kind and forms (the reader judges it next). */
-export function valueOfText(field,text){
- const t=String(text??'').trim();
- const number=x=>{const v=Number(x);return x!==''&&Number.isFinite(v)?v:x;};
- if(!field)return t;
- const list=(field.forms??[]).includes('SL')&&!(field.forms??[]).includes('QS');
- if(field.kind==='shape'||field.kind==='index'||(field.forms??[]).includes('BC')||(field.kind==='enum'&&(field.values??[]).every(v=>typeof v==='number')))return number(t);
- if(field.kind==='bool')return t==='true'?true:t==='false'?false:t;
- if(list||field.kind==='structural')return t===''?[]:t.split(',').map(x=>x.trim());
- return t;
-}
-/** The text an input shows for a value; a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN". */
-export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':
- typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?String(x):`${x} ${v.unit}`).join(', '):String(v);
 
 class FrameView{
  constructor(canvas,onPick){
@@ -286,17 +272,17 @@ export function createFrameView(ctx){
   return parts.join('');
  }
  function bindSettings(host){
-  host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),field=fieldOf(form(),segs),text=new FormData(f).get('value');
+  host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),text=new FormData(f).get('value');
    if(text===textOfValue(getAt(doc,segs)))return;      // nothing typed: the value stays as the document writes it
-   change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(field,text)}));});
+   change(d=>editDoc(d,{op:'set',path:segs,value:typedValue(form(),segs,text)}));});
   host.querySelectorAll('[data-frame-unset]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'unset',path:parsePath(b.dataset.frameUnset)})));
   host.querySelectorAll('[data-frame-add-key]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d0=new FormData(f),segs=[...parsePath(f.dataset.frameAddKey),d0.get('key')];
-   change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(fieldOf(form(),segs),d0.get('value'))}));});
+   change(d=>editDoc(d,{op:'set',path:segs,value:typedValue(form(),segs,d0.get('value'))}));});
   host.querySelectorAll('[data-frame-op]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(f)),op=f.dataset.frameOp;
    const o={op,...d};if(op==='add_node')o.at=[d.x,d.y,d.z].map(v=>valueOfText({kind:'shape'},v));
    if(op==='add_section')o.values={};if(op==='hold')o.components=String(d.components||'').split(',').map(x=>x.trim()).filter(Boolean);
    if(op==='add_spring')o.value=d.value;if(op==='add_nodal_load')o.values={force:valueOfText({forms:['SL']},d.force)};
-   if(op==='add_member_load'){const segs=[...entryPath(),'member_loads',0,d.key];o.values={[d.key]:valueOfText(fieldOf(form(),segs),d.value)};}
+   if(op==='add_member_load'){const segs=[...entryPath(),'member_loads',0,d.key];o.values={[d.key]:typedValue(form(),segs,d.value)};}
    change(x=>editDoc(x,o));});
   host.querySelectorAll('[data-frame-remove]').forEach(b=>b.onclick=()=>b.dataset.frameRemove==='member'?removeMember(b.dataset.name):change(d=>editDoc(d,{op:`remove_${b.dataset.frameRemove}`,name:b.dataset.name})));
   host.querySelectorAll('[data-frame-remove-load]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'remove_load',list:b.dataset.frameRemoveLoad,index:Number(b.dataset.index)})));
