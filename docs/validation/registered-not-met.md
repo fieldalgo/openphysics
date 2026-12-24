@@ -1987,6 +1987,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a flow that only a weak current holds can have several steady states"
   - **Next action:** "Compare such a result with that one, or start from another `initial_velocity`."
   - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "9 such flows gave different answers or none"
+- **Item** ([API and units](../packages/galerkin/mhd.md#api-and-units)): In 3,000 random boxes and rectangles 264 answers were of this kind, and 42 of them had another steady state, found from further starts or in other units. The warning named all 18 whose answer changes with the units alone, and 39 of the 42; at most 5 % should have passed, and 3 did (7.1 %): registered, not met. A first rule with two starts had missed 4 of 38. It also spoke up for 7 of the 222 in which no other state was found. No warning is therefore no proof of a single state.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "at most 5 % should have passed, and 3 did (7.1 %)"
 - **Item** ([Validation](../packages/galerkin/mhd.md#validation)): Gate: F2; Case: Hartmann flow, Ha 10 and 100, spanwise field found or zero: largest error of the velocity over its maximum; Measured: **1.2e-3 to 1.6e-3, NOT MET** on the registered mesh; 1.8e-4 to 3.2e-4 refined once; Limit: 1e-3
   - **Cause:** "the registered mesh has cells of half a Hartmann layer at the wall"
   - **Next action:** "Refine the mesh once where local velocities matter."

@@ -5,13 +5,16 @@
 They used to return an arbitrary velocity, up to 1e21 m/s. What the current does hold is solved: its velocity is that of
 the balance between the push and the Lorentz force.
 """
+import warnings
+
 import mhd_cases as cases
 import numpy as np
 import pytest
 
+from galerkin import _mhd_common as common
 from galerkin.mesh3d import box_mesh
 from galerkin.mhd import solve_mhd_flow
-from galerkin.mhd3d import solve_mhd_flow_3d
+from galerkin.mhd3d import MhdSteadyStatesWarning, solve_mhd_flow_3d
 
 SLIP = {"z0": (None, None, 0.0), "y0": (None, 0.0, None)}                   # free along x alone
 SHORTED = {"y0": 0.0, "y1": 0.0}
@@ -116,3 +119,39 @@ def test_a_velocity_that_rounding_has_taken_is_refused():
     assert np.isfinite(box(field(0.1), **push).velocity).all()
     pressed = {f"{axis}{side}": tuple(np.eye(3)["xyz".index(axis)]*(1.0-2.0*side)) for axis in "xyz" for side in (0, 1)}
     assert np.abs(box(field(3e-3), traction=pressed).velocity).max() < 1e-5
+
+
+def test_a_flow_with_inertia_that_a_weak_current_holds_tells_of_its_other_steady_state():
+    """Two sides pushed in a weak field between short-circuited walls: the iteration comes to 102 m/s, and from twice or minus that
+    velocity to 2,214 m/s. Both satisfy the equations; which one comes back is a matter of the start. Without inertia there is one."""
+    pushed = dict(prescribed_electric_potential={f: 0.0 for f in ("x0", "x1", "y0", "y1")},
+                  traction={"x1": (30.0, 9.0, 0.0), "y0": (0.0, 15.0, 6.0)})
+    with pytest.warns(MhdSteadyStatesWarning, match="more than one steady state.*Which one comes back") as seen:
+        first = box((0.0, 0.0, 0.3), SLIP, mass_density=0.1, **pushed)
+    (told,) = [w.message for w in seen if isinstance(w.message, MhdSteadyStatesWarning)]
+    top = np.abs(first.velocity).max()
+    assert abs(told.other_velocity-top) > 0.01*top
+    states = []
+    for start in (-1.0, 2.0):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            again = box((0.0, 0.0, 0.3), SLIP, mass_density=0.1, initial_velocity=start*first.velocity, **pushed)
+        assert again.newton_residuals[-1] <= 1e-12
+        states.append(np.abs(again.velocity).max())
+    assert min(abs(np.array(states)/told.other_velocity-1)) < 1e-9
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        box((0.0, 0.0, 0.3), SLIP, **pushed)
+
+
+def test_only_a_flow_that_could_have_another_steady_state_is_solved_again(monkeypatch):
+    solves = []
+    original = common._iterate
+    monkeypatch.setattr(common, "_iterate", lambda *a: solves.append(1) or original(*a))
+    shorted = {f: 0.0 for f in ("x0", "x1", "y0", "y1")}
+    few = box((0.0, 0.0, 5.0), SLIP, mass_density=0.1, prescribed_electric_potential=shorted)      # held by the current, few iterations
+    assert len(few.newton_residuals) < common.STATES_FROM and len(solves) == 1
+    solves.clear()
+    held = {f: (0.0, 0.0, 0.0) for f in ("y0", "y1")}                                               # held by walls, with inertia
+    box((0.0, 0.0, 0.3), held, mass_density=0.1, prescribed_electric_potential={"x0": 0.0, "x1": 0.0})
+    assert len(solves) == 1

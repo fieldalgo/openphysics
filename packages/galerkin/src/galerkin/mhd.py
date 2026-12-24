@@ -20,8 +20,9 @@ import numpy as np
 from . import _navier_stokes_common as _flow
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
-from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, SpanwiseField, face_table,
-                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
+from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdSteadyStatesWarning, MhdWallWarning, PotentialTrace, SpanwiseField, face_table,
+                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_steady_states,
+                          warn_walls)
 from ._mhd_free_motion import refuse_unopposed_motion
 from ._mhd_heat import HeatOfFlow, PlaneHeat
 from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
@@ -31,7 +32,8 @@ from .core.triangles import triangle_geometry
 from .materials import region_property
 from .mesh import Mesh
 
-__all__ = ["MhdConvergenceError", "MhdFlowResult", "MhdLayerWarning", "MhdWallWarning", "solve_mhd_flow"]
+__all__ = ["MhdConvergenceError", "MhdFlowResult", "MhdLayerWarning", "MhdSteadyStatesWarning", "MhdWallWarning",
+           "solve_mhd_flow"]
 
 MAX_UNKNOWNS = 500_000
 #: a part of the field, in the plane or normal to it, up to this fraction of its largest component is rounding
@@ -270,6 +272,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
         raise
     if moves_the_flow(p, electric.current(solution[0], solution[2]), field, solution[0], problem.mu):
         warn_layers(layers, stacklevel=3)
+    warn_steady_states(flow, electric, solution, loose, stacklevel=3)
     return problem, flow, electric, field, layers, solution
 
 
@@ -297,7 +300,8 @@ def solve_mhd_flow(mesh, *, mass_density, dynamic_viscosity, electrical_conducti
 
     Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text
     and for JAX or PyTorch values, ValueError for other bad input; ``MhdLayerWarning`` names walls with too few cells,
-    ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic.
+    ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic, ``MhdSteadyStatesWarning`` a flow
+    with inertia that may have several steady states.
     """
     problem, flow, electric, field, layers, (u, p, trace, history) = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,

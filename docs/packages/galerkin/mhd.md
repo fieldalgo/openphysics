@@ -80,6 +80,16 @@ Inertia is not counted. **With `mass_density` above 0, a flow that only a weak c
 times in different units, 9 such flows gave different answers or none, where all three should agree within 1e-3: registered, not met. With `mass_density=0` each of them has one answer. Compare such
 a result with that one, or start from another `initial_velocity`. In 3 of 541 refused flows the inertia of the fluid that leaves would have set the answer.
 
+**Several steady states are told.** Where only a current holds the liquid as a whole, `mass_density` is above 0 and the iteration takes 5 steps or more, the
+solvers solve again from minus, half and twice the velocity found. Another answer, or a start from which the iteration does not converge, gives a
+`MhdSteadyStatesWarning` (`W-MHD-ENGINE` in a document); its `other_velocity` is the largest velocity component of the other state. The answer returned stays
+the same. Such a flow takes about 4 times as long, up to 13 times; no other flow is solved again.
+
+In 3,000 random boxes and rectangles 264 answers were of this kind, and 42 of them had another steady state, found from further starts or in other units. The
+warning named all 18 whose answer changes with the units alone, and 39 of the 42; at most 5 % should have passed, and 3 did (7.1 %): registered, not met. A
+first rule with two starts had missed 4 of 38. It also spoke up for 7 of the 222 in which no other state was found. No warning is therefore no proof of a single
+state.
+
 ## Equations
 
     rho (u · grad) u = -grad p + div(2 mu eps(u)) + J × B + f,    div u = 0,

@@ -20,8 +20,9 @@ import numpy as np
 from . import _navier_stokes3d_common as _flow
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
-from ._mhd_common import (Electrode, FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
-                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
+from ._mhd_common import (Electrode, FlowSystem, MhdConvergenceError, MhdSteadyStatesWarning, MhdWallWarning, PotentialTrace, face_table,
+                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_steady_states,
+                          warn_walls)
 from ._mhd_free_motion import refuse_unopposed_motion
 from ._mhd_ordering import MhdFactorizationWarning, Ordering
 from ._mhd_layers import THROUGH, MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
@@ -31,7 +32,7 @@ from .core.checks import readonly_copy, real_array, refuse_live
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["MhdConvergenceError", "MhdFactorizationWarning", "MhdFlow3DResult", "MhdLayerWarning", "MhdSizeWarning",
-           "MhdWallWarning", "solve_mhd_flow_3d"]
+           "MhdSteadyStatesWarning", "MhdWallWarning", "solve_mhd_flow_3d"]
 
 #: measured up to 2.86e5: at most 11.8 GB; 3.4e5 did not fit in 14.8 GB
 MAX_UNKNOWNS = 280_000
@@ -292,6 +293,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
             "that every electrode, wall and outlet is as intended", failed), stacklevel=3)
     if moves_the_flow(linear.nodes, electric.current(solution[0], solution[2]), field, solution[0], problem.viscosity):
         warn_layers(layers, stacklevel=3)
+    warn_steady_states(flow, electric, solution, loose, stacklevel=3)
     return mesh, setup, flow, electric, field, layers, solution
 
 
@@ -323,7 +325,8 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
     and for JAX or PyTorch values, ValueError for other bad input and above 280,000 unknowns (12 GB;
     ``MhdSizeWarning`` names the memory from 120,000 on), or where the
     residual of the linear solve is too large above 120,000 equations; ``MhdLayerWarning`` names
-    walls with too few cells, ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic.
+    walls with too few cells, ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic,
+    ``MhdSteadyStatesWarning`` a flow with inertia that may have several steady states.
     """
     mesh, setup, flow, electric, field, layers, (u, p, trace, history) = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity,
