@@ -75,6 +75,7 @@ export const KOREAN=Object.freeze({
  "W-FREQUENCY-ROUNDING":"가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음.",
  "W-FSI-INTERFACE-POWER":"유체와 고체가 경계면에서 주고받은 일이 어긋남: 연성 에너지가 보존되지 않을 수 있음.",
  "W-GAUGE-ATMOSPHERIC":"게이지 압력이 대기압에 가까움.",
+ "W-GEOMETRY-GAP":"2D 부품의 두 형상 사이에 부품에 비해 아주 가는 틈이 있음: 메시가 매우 많은 삼각형으로 틈을 따라감.",
  "W-GEOMETRY-SCALE":"형상 축척이 이상해 보임.",
  "W-HEAT-DEFECT":"어떤 걸음에서 경계를 지나 저장된 열이 가장 큰 열 항의 1e-3보다 많이 어긋남(발산 열 결손과 Newton 잔차). 메시지가 그 걸음을 알림.",
  "W-INFLOW-CLIPPED":"아음속 유입의 속도가 일부 모서리-단계에서 0으로 잘림: 안의 기체가 바깥으로 밀어냄.",
