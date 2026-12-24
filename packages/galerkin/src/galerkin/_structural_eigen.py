@@ -15,7 +15,8 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
 from . import _elasticity3d, _pencil3d
 from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigenvalues
-from .core.dissection import cross_section, nested_dissection
+from ._pivot_check import clearly_regular
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.eigen import arpack_rng
 from .core.solve import spd_options
 from .mesh3d import Mesh3D
@@ -58,23 +59,30 @@ def solve_block(stiffness, mass, count, points=None, node=None):
     # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
     unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
     stiffness = stiffness / unit
-    values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0.0, which="LM",
-                            v0=np.random.default_rng(0).standard_normal(size),
-                            **arpack_rng("eigsh"))
-    order = np.argsort(values)
-    values, vectors = values[order], vectors[:, order]
+    order = None
+    if points is not None and cross_section(stiffness.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
+        order = nested_dissection(stiffness, points, node)
+
+    def dissected():
+        """The factor in that order; None without one and when it fails its checks: SuperLU then orders and pivots."""
+        return None if order is None else dissected_factor(splu, stiffness.tocsc(), None, order=order, accepted=clearly_regular)
+
+    def search():
+        lu = dissected()                                     # freed before the modes are counted with another factor
+        return eigsh(stiffness, k=count, M=mass, sigma=0.0, which="LM", v0=np.random.default_rng(0).standard_normal(size),
+                     OPinv=None if lu is None else LinearOperator((size, size), matvec=lu.solve, dtype=float), **arpack_rng("eigsh"))
+    values, vectors = search()
+    rank = np.argsort(values)
+    values, vectors = values[rank], vectors[:, rank]
     # The count is blind within rounding of its cut: on a slender body it is taken further below the highest mode, or not at all.
     margin = max(MARGIN, 8 * float(rounding((stiffness,), mass, values[-1], vectors[:, [-1]])[1][0]))
     if margin < BLIND:
-        order = None
-        if points is not None and cross_section(stiffness.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
-            order = nested_dissection(stiffness, points, node)
         # on a mesh as symmetric as a square or a cube one start vector can miss a copy of a repeated frequency
         factor = []
 
         def inverse(x):
             if not factor:
-                factor.append(splu(stiffness.tocsc(), **spd_options()))
+                factor.append(dissected() or splu(stiffness.tocsc(), **spd_options()))
             return factor[0].solve(x)
         try:
             values, vectors = complete(values, vectors, mass=mass, shift=0.0, inverse=inverse, margin=margin,
