@@ -87,7 +87,7 @@ that run warns again with a size of its own.
 | 100 documents, hollow or with a slab that fills the cross-section, both orders: the same two | none; ≤ 5 % | 0 of 41; 0 of 42 |
 | 76 warned order-1 documents with a slab over a part of the width, solved again as the message says, at most twice: off by more than 0.05 without the warning | none | 0 of 73, at most 0.029 (3 of them took two steps) |
 | the documents of these 80 that end with a warning, without a size to try or refused | ≤ 10 % | 4: 3 have no size to try, 1 was refused |
-| the estimate's part of the solve's time | ≤ 5 % | **not met**: 2.4 to 6.0 %, most on small meshes |
+| the estimate's part of the solve's time | ≤ 5 % | **not met**: at order 1 with 6, 8, 10, 14 and 18 cells over the width 18, 9.5, 8.7, 4.9 and 2.6 %; at order 2 with 6, 8 and 10 cells 8.1, 6.1 and 4.5 % |
 | the scattering matrix of the shipped example | unchanged | bit for bit |
 
 In the silent guide at order 1 the two terms of the integral, 0.14 each, cancel to 0.009; at order 2 the estimate, 0.012, lies just under
