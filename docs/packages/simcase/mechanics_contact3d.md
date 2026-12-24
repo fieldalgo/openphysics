@@ -317,12 +317,12 @@ rigid surfaces, the result formats and the cost bound). Tests: `tests/simcase/te
 | — | the cost bound: one row past the work bound is refused before the solve; the size bound's words | code and path | met |
 
 The cost bound (registered in the second amendment): a large-sliding run is refused with `E-MESH-COUNT` before the
-solve when rows × displacement unknowns exceeds 2,500,000, or rows × (U^1.5 / 10⁶ + rigid facets / 10⁴) exceeds 250.
+solve when the masters have more than 100,000 facets (rigid facets and the faces of a master body; measured up to 37,472), when rows × displacement unknowns exceeds 2,500,000, or when rows × (U^1.5 / 10⁶ + facets / 10⁴) exceeds 250; the refusal names the limit and the rows that would pass.
 The second is about the seconds of one Newton iteration of every row at one thread: measured, an iteration took
 about 1.25 × 10⁻⁶ U^1.5 s on a plane (8.6 s at 36,000 unknowns) and about 10⁻⁴ s more per facet of a sphere's cap,
 1.6 times that with friction, and rows took 3 to 5 iterations; peak memory followed U (1.5 GB at 42,000) and the
 saved result was about 166 bytes per unknown and row. It is an estimate: a row that needs up to 50 iterations, or
-the retry on a fixed topology, can take ten times as long. Within 200 rows the size bound is crossed only where the
+the retry on a fixed topology, can take ten times as long, and below about 5,000 unknowns an iteration takes longer than the estimate (0.25 s measured at 2,175, 0.13 s estimated). The search between two elastic bodies is not in the estimate beyond their faces. Within 200 rows the size bound is crossed only where the
 work bound is too.
 
 Recorded, not a criterion (a separate study run at the three sizes, one thread): the total force at δ = 0.02 mm against the half-space
