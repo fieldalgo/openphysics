@@ -2165,6 +2165,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the probe accepts a step whose stage times resolve the source to `1e-2` of its scale, and the error control bounds the temperature, not the delivered heat"
   - **Next action:** "Next action: give a smaller `time_step_limit` when the delivered heat must be within a tolerance."
   - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "−5.0e-5 at the default bound"
+- **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: GJ; Case: a flux of 1 W/m² on the right edge and a source of 1 W/m³, each on for 0.3, 1 and 3.6 h (`h` = 12.5 s), starting at 50 positions within one step; Criterion: the largest shortfall of a run without a `LoadResolutionWarning` below `1e-2`; Measured: **registered, not met**: up to 7.4 % short (flux, 0.3 h) and 12.8 % in excess (source, 0.3 h); 3.6 h: 2.8 % short
+  - **Cause:** "samples inside one step cannot tell every pattern of jumps from a smooth curve"
+  - **Next action:** "Next action: declare the jumps in the data: give their switching times as `breakpoint_times`."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "up to 7.4 % short (flux, 0.3 h) and 12.8 % in excess (source, 0.3 h)"
+- **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: GJ; Case: held out: pulses of 0.1, 0.55 and 2.3 h and a double pulse (on 0.2 h, off 0.25 h, on 0.15 h), 20 seeded phases each, both loads; Criterion: the same; Measured: **registered, not met**: 0.1 h: 5 of 20 missed whole, without a warning; the double pulse up to 21 % short (flux); 0.55 h up to 9.1 %, 2.3 h up to 2.8 %
+  - **Cause:** "with several jumps in a step, or a pulse shorter than a gap between the samples, the same happens elsewhere"
+  - **Next action:** "Next action: declare the jumps in the data: give their switching times as `breakpoint_times`."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "0.1 h: 5 of 20 missed whole, without a warning"
 - **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G1b; Case: the same, as first registered; Criterion: the same with factor 2; Measured: **registered, not met: `1.0959e-2` K against `1.0952e-2` K**
   - **Cause:** "Its measured order is 0.9985, and its error at `h/64` (`1.0771e-2` K, from TR-BDF2 at `h/64`) exceeds `1.0760e-2` K."
   - **Next action:** "Next action: the form with factor 3 (amendment 3), met."
