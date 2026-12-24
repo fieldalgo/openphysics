@@ -135,10 +135,17 @@ def test_the_homogenized_board_as_the_page_says(page, tmp_path):
     with np.load(tmp_path / "board" / "fields.npz") as fields:
         largest = np.linalg.norm(fields["displacement"], axis=1).max()
     assert f"{largest * 1e6:.3f}" == "0.572", summary.keys()
-    # a document whose physics does not read the record is written, and the reason is said
+    # a document whose physics does not read the record is refused, with the types that do, and nothing is written
     done = simcase("material", "stack", "--into", EXAMPLES / "elastic_plate.json", "--name", "b", "-o", "flat.json", cwd=tmp_path)
-    assert done.returncode == 0 and (tmp_path / "flat.json").exists()
-    assert "note: flat.json does not run as it stands" in done.stderr and "materials.b.orthotropic" in done.stderr
+    assert done.returncode == 2 and not (tmp_path / "flat.json").exists()
+    assert "does not read the cell's orthotropic stiffness" in done.stderr and "mechanics.elasticity3d" in done.stderr
+    # one that lacks something else is written, and what it lacks is said
+    half = json.loads(board)
+    del half["mesh"]
+    (tmp_path / "half.json").write_text(json.dumps(half), encoding="utf-8")
+    done = simcase("material", "stack", "--into", "half.json", "--name", "b", "-o", "half_b.json", cwd=tmp_path)
+    assert done.returncode == 0 and (tmp_path / "half_b.json").exists()
+    assert "note: half_b.json does not run as it stands" in done.stderr and "mesh" in done.stderr
 
 
 @pytest.mark.parametrize("given", ["copper", "physmat:copper"])

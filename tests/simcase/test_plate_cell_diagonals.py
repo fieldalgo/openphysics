@@ -152,7 +152,7 @@ def test_d7_refusals():
     for name, value, code in (("plate_mindlin_square", "both", "E-VALUE-FORM"),
                               ("plate_modes_square", "alternating", "E-CONTRACT"),
                               ("shell_cross_ply_panel", "alternating", "E-CONTRACT"),
-                              ("elastic_plate", "alternating", "E-CONTRACT"),
+                              ("elastic_regions", "alternating", "E-KEY-UNKNOWN"),
                               ("cavity_box", "alternating", "E-CONTRACT")):
         data = _load(name)
         data["mesh"]["cell_diagonals"] = value

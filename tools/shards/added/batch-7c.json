@@ -1,0 +1,43 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_flow3d_linear_fields.py": 6.4,
+   "tests/galerkin/test_moisture3d_anisotropic.py": 1.8,
+   "tests/galerkin/test_plate_shell_buckling_count.py": 16.2,
+   "tests/galerkin/test_plate_shell_rounding.py": 6.9,
+   "tests/galerkin/test_plate_shell_thin_modes.py": 26.6,
+   "tests/galerkin/test_plate_static_factor.py": 4.5,
+   "tests/galerkin/test_shell_single_components.py": 2.6,
+   "tests/galerkin/test_shell_static_factor.py": 4.2,
+   "tests/galerkin/test_shell_support_check.py": 0.6,
+   "tests/meshine/test_periodic.py": 0.7,
+   "tests/physmat/test_wording.py": 0.0,
+   "tests/simcase/test_anisotropic_conductivity_documents.py": 24.0,
+   "tests/simcase/test_buoyant_flow_prescribed_flow.py": 12.0,
+   "tests/simcase/test_effective_conductivity.py": 2.5,
+   "tests/simcase/test_em_electrostatic_actuation2d.py": 31.9,
+   "tests/simcase/test_flow3d_iterative.py": 47.0,
+   "tests/simcase/test_flow3d_solver_keys.py": 15.6,
+   "tests/simcase/test_flow_block_prescribed_flow.py": 6.0,
+   "tests/simcase/test_mechanics_explicit3d_plasticity.py": 22.8,
+   "tests/simcase/test_mechanics_shell_modes.py": 12.6,
+   "tests/simcase/test_mesh_same_body_any_unit.py": 8.0,
+   "tests/simcase/test_moisture3d_anisotropic_documents.py": 2.5,
+   "tests/simcase/test_periodic_cells.py": 171.5,
+   "tests/simcase/test_plate_cell_diagonals.py": 7.5,
+   "tests/simcase/test_studio_accepted_values3d.py": 5.0,
+   "tests/simcase/test_studio_explicit_dynamics3d_plasticity.py": 4.4,
+   "tests/simcase/test_studio_hexahedra3d.py": 18.8,
+   "tests/simcase/test_transient_flow_prescribed_flow.py": 9.2
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_periodic_cells.py": 29.0
+  },
+  "tests": {
+   "tests/simcase/test_periodic_cells.py::test_pm2_pm3_the_two_hundred_cells": 50.0,
+   "tests/simcase/test_periodic_cells.py::test_pm5_a_moved_drawing_of_the_same_cell": 75.9
+  }
+ }
+}
