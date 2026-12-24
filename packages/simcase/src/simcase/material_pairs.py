@@ -28,6 +28,8 @@ CODE = "W-MATERIAL-PAIR"
 INF = math.inf
 FACTORS = (1e3, 1e-3, 1e6, 1e-6)
 CRYOGENIC = 100.0
+#: sizes beyond these are no property in SI units, and their products could leave the range of a double: not judged here
+SMALLEST, LARGEST = 1e-40, 1e40
 
 E, G, NU = "youngs_modulus", "mass_density", "dynamic_viscosity"
 C, CV, K = "specific_heat_capacity", "volumetric_heat_capacity", "thermal_conductivity"
@@ -58,7 +60,7 @@ def _record(entry: dict) -> dict:
     tensor = _interval(entry.get("elasticity_tensor"))
     if tensor:
         out[E] = (tensor[1], tensor[1])
-    return {k: v for k, v in out.items() if v}
+    return {k: v for k, v in out.items() if v and v[0] >= SMALLEST and v[1] <= LARGEST}
 
 
 def _times(*factors):

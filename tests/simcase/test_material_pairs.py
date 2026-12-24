@@ -173,6 +173,17 @@ def test_a_library_material_is_not_a_slip_of_the_author():
     assert len(mp.check(resolved)) == 1
 
 
+@pytest.mark.parametrize("name", mp.COMMON)
+@pytest.mark.parametrize("size", [5e-324, 1e-300, 1e-160, 1.01e-40, 0.99e40, 1e160, 1e300, 1.7e308])
+def test_no_size_of_a_value_stops_the_reading(name, size):
+    from types import SimpleNamespace
+    values = {**mp.COMMON, name: size}
+    resolved = SimpleNamespace(si={"materials": {"x": values}}, diagnostics=[], accepts={},
+                               conversions={f"materials.x.{n}": None for n in values})
+    told = mp.check(resolved)
+    assert len(told) <= (1 if mp.SMALLEST <= size <= mp.LARGEST else 0)
+
+
 def test_an_anisotropic_solid_is_judged_by_its_stiffest_direction():
     tensor = [0.0] * 36
     tensor[0], tensor[35] = 139e9, 1.0

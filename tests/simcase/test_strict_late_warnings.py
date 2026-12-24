@@ -67,7 +67,8 @@ def buoyant_document():
     tree = buoyant.with_(buoyant.CAVITY, f"materials.air.{buoyant.BETA}",
                          {"value": "0.05 1/K", "accept": {"W-MAGNITUDE": "test"}})
     tree = buoyant.with_(tree, "mesh.element_size", "12.5 mm")
-    return buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
+    return buoyant.with_(tree, "materials.air.dynamic_viscosity",
+                         {"value": "0.02 Pa s", "accept": {"W-MATERIAL-PAIR": "a thick model gas keeps the flow slow"}})
 
 
 def dense_document():
@@ -79,7 +80,8 @@ def transient_buoyant_document():
     tree = transient_buoyant.with_(transient_buoyant.small(steps=2, outputs=(2,)),
                                    f"materials.air.{transient_buoyant.BETA}",
                                    {"value": "0.05 1/K", "accept": {"W-MAGNITUDE": "test"}})
-    return transient_buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
+    return transient_buoyant.with_(tree, "materials.air.dynamic_viscosity",
+                         {"value": "0.02 Pa s", "accept": {"W-MATERIAL-PAIR": "a thick model gas keeps the flow slow"}})
 
 
 def transmitting_document():
