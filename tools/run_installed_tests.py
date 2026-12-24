@@ -26,6 +26,7 @@ part's files and tests. Each part builds and installs its own wheels.
 """
 
 import argparse
+import functools
 import hashlib
 import importlib.util
 from email.parser import BytesParser
@@ -90,16 +91,10 @@ def load_shards():
     return module
 
 
-def shard_files(tests, shard, processes=1):
-    """The test files of part K of N under tests/, as paths relative to its parent.
-
-    Every file pytest collects by default is assigned, whole or, for a large one, by test, so the parts
-    cover every test once; returns (files, estimated seconds, all files, plan of the split files). The plan is
-    {file: (how openphysics_shard.py split it, its units of this part)}. With two or more processes per
-    runner the parts are its shares, one more than processes: the first is run alone, then the others at the
-    same time; a share may be empty."""
+@functools.lru_cache(maxsize=None)
+def plan_parts(tests, parts, processes):
+    """({unit: part}, seconds per unit, every test file, how the large files are split), the same for every part."""
     shards = load_shards()
-    part, parts = shards.parse_shard(shard)
     every = [p.relative_to(tests.parent).as_posix() for p in collected_files(tests)]
     seconds, split, _ = shards.split_large_files(set(every), shards.load_durations(), shards.load_slow_tests()[0],
                                                  shards.load_split_files(), tests.parent)
@@ -108,10 +103,22 @@ def shard_files(tests, shard, processes=1):
         plan = shards.assign(units, seconds, parts)
     else:
         plan = shards.assign_lanes(units, seconds, parts // (processes + 1), processes, shards.load_memory_files())
-    mine = sorted(unit for unit in units if plan[unit] == part - 1)
+    return plan, shards.weights(units, seconds), every, split
+
+
+def shard_files(tests, shard, processes=1):
+    """The test files of part K of N under tests/, as paths relative to its parent.
+
+    Every file pytest collects by default is assigned, whole or, for a large one, by test, so the parts
+    cover every test once; returns (files, estimated seconds, all files, plan of the split files). The plan is
+    {file: (how openphysics_shard.py split it, its units of this part)}. With two or more processes per
+    runner the parts are its shares, one more than processes: the first is run alone, then the others at the
+    same time; a share may be empty."""
+    part, parts = load_shards().parse_shard(shard)
+    plan, weight, every, split = plan_parts(tests, parts, processes)
+    mine = sorted(unit for unit in plan if plan[unit] == part - 1)
     if not mine and processes == 1:
         raise RuntimeError(f"shard {shard} has no test files")
-    weight = shards.weights(units, seconds)
     files = sorted({unit.split("::")[0] for unit in mine})
     kept = {file: (split[file], [unit for unit in mine if unit.split("::")[0] == file]) for file in files if file in split}
     return files, sum(weight[unit] for unit in mine), every, kept
@@ -234,7 +241,7 @@ def write_plan(folder, kept):
     """The folder KEEP_UNITS reads, for one pytest process."""
     folder.mkdir(parents=True)
     shutil.copy2(ROOT / "tools" / "shards" / "openphysics_shard.py", folder)
-    (folder / "plan.json").write_text(json.dumps(kept), encoding="utf-8")
+    (folder / "plan.json").write_text(json.dumps(kept, default=sorted), encoding="utf-8")  # a group is a set of names
     return folder
 
 

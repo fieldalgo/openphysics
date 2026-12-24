@@ -216,3 +216,16 @@ def test_the_tests_of_a_split_file_run_in_one_part_each(tmp_path):
         installed.check_results(report, tests, [big])
     done, report, kept = run("c", [f"{big}::test_long[2]"], how=({f"{big}::test_long[2]": f"{big}::test_long[2]"}, [], 1))
     assert done.returncode == 0 and kept == {big: [f"{big}::test_long[2]"]}
+
+
+def test_the_plan_of_every_split_file_of_the_checkout_reads_back_the_same(tmp_path):
+    shards = installed.load_shards()
+    slow = shards.load_slow_tests()[0]
+    for number in range(1, 9):
+        _, _, _, kept = installed.shard_files(ROOT / "tests", f"{number}/8")
+        read = json.loads((installed.write_plan(tmp_path / str(number), kept) / "plan.json").read_text(encoding="utf-8"))
+        assert set(read) == set(kept)
+        for file, (how, units) in kept.items():
+            assert read[file][1] == units and shards._file_units(file, read[file][0]) == shards._file_units(file, how)
+            for test in [name for name in slow if name.split("::")[0] == file] + [f"{file}::test_not_listed[a-1]"]:
+                assert shards.unit_of(test, {file: read[file][0]}) == shards.unit_of(test, {file: how})
