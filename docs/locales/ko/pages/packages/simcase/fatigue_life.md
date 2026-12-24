@@ -34,7 +34,12 @@
     "heat_source_density": "2e7 W/m^3", "heat_source_window": ["0 s", "10 s"],
     "convection": {"z1": {"heat_transfer_coefficient": "2000 W/(m^2 K)", "ambient_temperature": "300 K"}},
     "supports": {"x0": "roller", "x1": "roller", "y0": "roller", "z0": "roller"}}},
-  "study": {"type": "transient", "time": {"unit": "s", "values": [0, 2, 4, 6, 8, 10, 15, 20, 30, 45, 60, 90]}},
+  "study": {"type": "transient", "time": {"unit": "s", "values": [
+    0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5,
+    10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 42.5, 45, 47.5, 50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 82.5, 85, 87.5,
+    90]}},
   "results": {"fatigue": {
     "periodic": true, "equivalent_stress_measure": "signed_von_mises", "mean_stress_correction": "none"}},
   "mesh": {"element_size": "5 mm"}
@@ -49,7 +54,7 @@ python -m simcase example fatigue_power_cycle > cycle.json
 python -m simcase run cycle.json
 ```
 
-실행은 `fatigue: largest Miner sum 3.28725e-09 per period, 3.04206e+08 repeats to failure, tetrahedron 206`으로
+실행은 `fatigue: largest Miner sum 4.24171e-09 per period, 2.35754e+08 repeats to failure, tetrahedron 206`으로
 끝납니다. 피로 상수는 설명용입니다. physmat에는 피로 자료가 없으니 재료와 그 상태에 맞는 출처의 값을 쓰십시오.
 
 ## 키
@@ -106,11 +111,13 @@ Goodman이나 Gerber에서 평균 응력이 S_u에 이른 사이클의 손상은
 
 | 연구 시각 | 5 mm | 2.5 mm |
 |---|---|---|
-| 예제의 12개 | 3.04e8 | 3.00e8 |
-| 간격을 반으로, 23개 | 2.57e8 | 2.54e8 |
+| 12개, 2026-12-24까지의 예제 | 3.04e8 | 3.00e8 |
+| 예제의 81개 | 2.36e8 | 2.33e8 |
+| 간격을 반으로, 161개 | 2.26e8 | 2.23e8 |
 
-시각 간격을 반으로 줄이면 최대 응력은 2 %, 수명은 16 % 바뀝니다. 수명이 응력의 1/b = −8.3제곱에 비례하기 때문입니다.
-수명을 쓰기 전에 이렇게 확인하십시오.
+예제의 간격을 반으로 줄이면 응력 범위는 0.5 %, 수명은 4 % 바뀝니다. 수명이 응력의 1/b = −8.3제곱에 비례하기 때문입니다.
+12개로 풀면 가장 뜨거울 때 1.6 K 낮고 수명이 35 % 길게 나옵니다. 그렇게 풀면 `W-TIME-STEP`으로 경고합니다([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)).
+경고가 없다고 수명이 맞는 것은 아닙니다. 쓰기 전에 이렇게 확인하십시오.
 
 ## 한계
 
