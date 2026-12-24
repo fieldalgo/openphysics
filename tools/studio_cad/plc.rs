@@ -511,7 +511,7 @@ fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Bo
 
 /// Whether the grouped route is to fail as a kernel failure would (`OPENPHYSICS_CAD_FORCE_GROUP_FAILURE`
 /// set to 1): for the test that such a model falls back to its pairs and gives what they give.
-fn forced_group_failure() -> bool {
+pub(crate) fn forced_group_failure() -> bool {
     std::env::var_os("OPENPHYSICS_CAD_FORCE_GROUP_FAILURE").is_some_and(|v| v == "1")
 }
 
@@ -972,7 +972,7 @@ const GROUP_LEAST: usize = 3;
 /// partner in the first group it is apart from all of; only the groups of [`GROUP_LEAST`] or more, and none unless
 /// there are at least [`GROUPED_FROM`] partners and at most half as many groups (a body whose partners
 /// mostly touch one another is asked a pair at a time).
-fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
+pub(crate) fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
     if around.len() < GROUPED_FROM {
         return Vec::new();
     }

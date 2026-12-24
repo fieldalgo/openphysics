@@ -1660,6 +1660,36 @@ fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], t
     found
 }
 
+/// The fewest neighbours cutting a body for which those apart from one another cut it as one tool. Fewer cut one after
+/// another, as in every document recorded before, whose replies are kept to the byte; past it a joined tool can only
+/// list a curved contact's facets in another order (a package of 81 round bumps), never change them.
+const TOGETHER_FROM: usize = 64;
+
+/// `body` imprinted with each group of `together` joined as one tool, then with each other body of `tools` in turn, and
+/// whether any of them cut it. `together` lists positions of `tools` pairwise apart (`apart_groups`).
+fn imprinted_in_turn(body: &kernel::Body, bodies: &[&kernel::Body], tools: &[usize], together: &[Vec<usize>]) -> Result<(kernel::Body, bool), String> {
+    let (mut cut, mut imprinted) = (body.clone(), false);
+    let mut by = |tool: &kernel::Body| -> Result<(), String> {
+        let tool = tool.smlib().map_err(|e| e.to_string())?;
+        if let Some(next) = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())? {
+            cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
+            imprinted = true;
+        }
+        Ok(())
+    };
+    for group in together {
+        if super::forced_group_failure() {
+            return Err("a grouped imprint failed (forced)".into());
+        }
+        let members: Vec<kernel::Body> = group.iter().map(|&j| bodies[j].clone()).collect();
+        by(&kernel::join_apart(&members).map_err(|e| e.to_string())?.ok_or("tools that cannot be joined")?)?;
+    }
+    for &j in tools.iter().filter(|j| !together.iter().any(|g| g.contains(j))) {
+        by(bodies[j])?;
+    }
+    Ok((cut, imprinted))
+}
+
 /// [`Cut`] of body `i`, with points on a body's boundary within `tol`.
 fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, tol: f64) -> Result<Cut, String> {
     let body = bodies[i];
@@ -1679,16 +1709,15 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .collect();
     // One tool after another: a run of neighbours joined into one tool cuts the same pieces, but the last bits of
     // some points, and with them some triangles, came out otherwise (a stack of 38 bodies with overhanging pads).
-    let mut cut = body.clone();
-    let mut imprinted = false;
-    for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
-        let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
-        let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
-        if let Some(next) = next {
-            cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
-            imprinted = true;
-        }
-    }
+    // Each imprint walks the whole body as cut so far, so the time grows as the square of the neighbours (196 blocks
+    // on a plate: 9 s): from `TOGETHER_FROM` neighbours on, those apart from one another cut as one tool.
+    let tools: Vec<usize> = neighbours.iter().copied().filter(|j| !whole.contains(j)).collect();
+    let together = if tools.len() < TOGETHER_FROM { Vec::new() } else { super::apart_groups(bodies, &tools) };
+    let (cut, imprinted) = match imprinted_in_turn(body, bodies, &tools, &together) {
+        // a kernel failure on a joined tool: one tool after another decides
+        Err(_) if !together.is_empty() => imprinted_in_turn(body, bodies, &tools, &[]),
+        done => done,
+    }?;
     // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
     // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
     // inside in one call (a body with hundreds of neighbours asked every one of them for every piece,

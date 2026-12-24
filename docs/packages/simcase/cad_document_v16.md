@@ -1025,6 +1025,11 @@ a contact area and a fixed temperature or potential there anchors no body, as on
 face the construction covers only in part, and a contact the imprint finds (assemblies included), keep version 6's
 rule.
 
+**Many bodies on one (a board and its packages).** From 64 bodies in contact with one body, those apart from one
+another are imprinted on it in one operation when the model is meshed, so that the time does not grow as the square of
+their number; the pieces and their areas are the same. Bodies that touch one another are still imprinted one after
+another.
+
 ## 7. Limits
 
 | Limit | Value | Refusal |
