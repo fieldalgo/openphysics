@@ -516,9 +516,8 @@ def _coarse_mesh(doc, warning):
         doc.diagnostics.append(found)
 
 
-#: |sum F.u| / sum |F.u| of the interface below which the two sides' loads are told to cancel (0.39 at most in 78 plates behind a
-#: cylinder, 0.49 at least in 87 blocks, walls and hanging plates)
-BALANCED = 0.4
+#: ``interface_work_ratio`` below which the two sides' loads are told to cancel (chosen by a review on its own shapes, judged on others)
+BALANCED = 0.8
 
 
 def _balanced_load(doc, ratio):
