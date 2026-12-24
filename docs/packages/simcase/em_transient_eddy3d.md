@@ -85,10 +85,11 @@ After meshing, before the solve:
 
 With a sine drive the settled solution is that of the harmonic problem with the scheme's symbol in place of iω. For a round rod
 in a coil the loss is then up to 2θ²/3 high with `bdf2`, and the voltage up to θ/2 off with `backward_euler`, with
-θ = 2π / (steps a period); the voltage of one wire driven by a current is up to θ²/3 or θ/2 off. A run warns with `W-TIME-STEP` (at
-`study.time`; `--strict` ends with 3, and `physics.<name>.accept` acknowledges it) when this is above 0.05 at the highest
-frequency, and says how many steps to take: 23 a period with `bdf2` and 63 with `backward_euler`. No constant is fitted. Other
-drives are not judged, and the first periods after rest are not either.
+θ = 2π / (steps a period); the voltage of one wire driven by a current is up to θ²/3 or θ/2 off. A sine **voltage** gives a current that is off as well: with
+`backward_euler` the loss in the metal is then up to 0.84θ off, unless the metal is the driven wire alone (θ/2). A run warns with `W-TIME-STEP` (at
+`study.time`; `--strict` ends with 3, and `physics.<name>.accept` acknowledges it) when this is above 0.05 for a
+drive, and says how many steps to take: 23 a period with `bdf2`, and with `backward_euler` 63 for a current and 106 for a voltage. No constant is
+fitted. Other drives are not judged, and the first periods after rest are not either.
 
 | Judged on 60 new documents, 8 to 100 steps a period, against the same mesh at 240 steps | Threshold | Measured |
 |---|---|---|
@@ -98,6 +99,11 @@ drives are not judged, and the first periods after rest are not either.
 
 An earlier form of the rule counted a wire's voltage by its inside alone and missed 4 of 28 on its own 60 documents
 (**registered, not met**); the table is of the corrected rule on new ones.
+
+Those documents were all driven by currents. On 60 new ones driven by voltages, 10 to 170 steps a period, judged by the worst of the whole
+loss, the metal's loss and the current, 0 of 31 wrong ones were silent (the largest was 0.28 off), 0 of 9 right ones were warned, and the 41 warned ones
+were at most 0.046 off at the steps to take. None of them fell between 63 and 106 steps and was off by more than 0.05; the rod of
+`transient_eddy3d_rod_step.json` does: at 8 kHz through 0.8 mΩ its loss is 7.2 % low at 63 steps and 4.4 % at 106.
 
 ## Results
 

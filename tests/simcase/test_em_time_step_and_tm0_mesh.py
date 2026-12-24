@@ -61,6 +61,26 @@ def test_long_steps_are_reported_and_the_advised_number_mends_it(scheme, needed)
     assert not found and off(result, needed) < 0.05
 
 
+def test_a_voltage_through_a_resistance_needs_more_steps_with_backward_euler():
+    """The current is off as well, and the loss in the rod follows its square: 63 steps leave it 0.05 off or more."""
+    pytest.importorskip("meshloom")
+
+    def driven(steps, scheme="backward_euler"):
+        data = rod(steps, scheme)
+        (coil,) = next(iter(data["physics"].values()))["coils"].values()
+        coil["voltage"], coil["resistance"] = {**coil.pop("current"), "amplitude": "1 V", "phase": "90 deg"}, "0.5 mOhm"
+        result, found = solved(data, "W-TIME-STEP")
+        current = np.asarray(result.current_density)[-steps:]
+        return np.einsum("ktd,ktd,t->", current, current, result.mesh.volumes()) / steps, found
+    exact, _found = driven(160, "bdf2")
+    coarse, found = driven(30)
+    assert abs(coarse / exact - 1) > 0.1 and "Take 106 or more a period" in found[0].message
+    assert driven(63)[1]
+    fine, found = driven(106)
+    assert not found and abs(fine / exact - 1) < 0.05
+    assert not driven(23, "bdf2")[1]
+
+
 @pytest.mark.parametrize("name", ["transient_eddy3d_coaxial_line_sine", "transient_eddy3d_rod_step"])
 def test_shipped_transients_are_quiet(name):
     pytest.importorskip("meshloom")

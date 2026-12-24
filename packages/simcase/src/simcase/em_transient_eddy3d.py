@@ -450,35 +450,44 @@ def _sine_frequencies(p) -> list:
 
 
 def _check_time_step(doc, inputs) -> None:
-    """``W-TIME-STEP`` at ``study.time`` when the steps are long for the highest frequency of the sine drives.
+    """``W-TIME-STEP`` at ``study.time`` when the steps are long for one of the sine drives.
 
     In the settled state a scheme solves the harmonic problem with its symbol in place of i omega. For a round rod in a coil,
     theta = omega dt the phase of a step, the loss of BDF2 is then up to 2 theta^2 / 3 high, and the voltage of backward Euler
-    up to theta / 2 off. One wire driven by a current has its loss off by less, but the voltage of its flux by theta^2 / 3 and
-    theta / 2. No constant is fitted."""
+    up to theta / 2 off. A wire that is the only metal has its loss off by less, but driven by a current the voltage of its flux
+    by theta^2 / 3 and theta / 2. A voltage gives a current that is off as well: through a resistance, with backward Euler, the
+    loss in the rod is up to 0.84 theta off, the largest over the sizes of rod, gap and resistance. No constant is fitted."""
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
     p = next(iter(doc.si["physics"].values()))
-    frequencies = _sine_frequencies(p)
-    if not frequencies:
-        return
     second_order = p.get("time_integration", "bdf2") == "bdf2"
     conductors, coils = em3._ports(p)
     metal = np.unique(np.asarray(inputs.mesh.regions)[np.asarray(inputs.electrical_conductivity) > 0])
-    wire = not coils and len(conductors) == 1 and "current" in conductors[0][1] and len(metal) == 1
-    factor = (1.0 / 3.0 if wire else 2.0 / 3.0) if second_order else 0.5
-    power = 2 if second_order else 1
-    times = np.asarray(inputs.time, dtype=float)
-    theta = 2.0 * np.pi * max(frequencies) * float(np.diff(times).max())
-    error = factor * theta ** power
+    wire = not coils and len(conductors) == 1 and len(metal) == 1
+    power, step = 2 if second_order else 1, float(np.diff(np.asarray(inputs.time, dtype=float)).max())
+    error = 0.0
+    for _name, spec in [*conductors, *coils]:
+        by_current = "current" in spec
+        drive = spec["current" if by_current else "voltage"]
+        if not isinstance(drive, dict) or drive.get("waveform") != "sine":
+            continue
+        if second_order:
+            factor, quantity = (1.0 / 3.0, "voltage") if wire and by_current else (2.0 / 3.0, "loss")
+        elif by_current or wire:
+            factor, quantity = 0.5, "voltage" if by_current else "current"
+        else:
+            factor, quantity = 0.84, "loss"
+        theta = 2.0 * np.pi * float(drive["frequency"]) * step
+        if factor * theta ** power > error:
+            error, worst = factor * theta ** power, (factor, quantity, float(drive["frequency"]), theta)
     if error <= TIME_ERROR_LIMIT:
         return
+    factor, quantity, frequency, theta = worst
     needed = int(np.ceil(2.0 * np.pi * (factor / TIME_ERROR_LIMIT) ** (1.0 / power)))
     report_late(doc, Diagnostic("W-TIME-STEP", "study.time", (
-        f"{2.0 * np.pi / theta:.3g} steps in a period of the {max(frequencies):.6g} Hz drive: "
-        + f"{'the loss' if second_order and not wire else 'the voltage'} may be off by about {min(error, 1.0):.0%}"
-        + f". Take {needed} or more a period" + ("" if second_order else ', or time_integration "bdf2"'))))
+        f"{2.0 * np.pi / theta:.3g} steps in a period of the {frequency:.6g} Hz drive: the {quantity} may be off by about "
+        f"{min(error, 1.0):.0%}. Take {needed} or more a period" + ("" if second_order else ', or time_integration "bdf2"'))))
 
 
 def _check_skin_depth(doc, mesh, inputs, result) -> None:
