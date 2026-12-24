@@ -54,7 +54,7 @@ def test_fixed_guard_ground_multipoles_match_multiprecision():
 
 
 def test_finite_polygon_fixed_guard_against_independent_fourier_circles(record_property):
-    # 10 panels on each of the 63 edges, the fewest taken: the largest error is 0.63 %, that of the polygons for the circles
+    # 10 divisions of each of the 63 edges, the fewest taken; the four at either end are one panel, so 4 panels an edge: the largest error is 0.63 %, that of the polygons for the circles
     vertices,width,height=21,256.,128.;angle=(np.arange(vertices)+.5)*2*np.pi/vertices
     polygons=[np.column_stack((c[0]+width/2+r/np.cos(np.pi/vertices)*np.cos(angle),c[1]+r/np.cos(np.pi/vertices)*np.sin(angle))) for c,r in zip(CENTERS,RADII)]
     result=solve(polygons,signals=(0,2),width=width,height=height,panels_per_edge=10,ground_modes=4096)
