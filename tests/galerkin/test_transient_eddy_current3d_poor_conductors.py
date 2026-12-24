@@ -188,3 +188,21 @@ def test_a_flux_density_lost_beside_a_gradient_is_said(case, recwarn):
         assert said == any("flux density and the magnetic energy can be wrong" in str(w.message) for w in recwarn)
     assert fields[1].conductor_current[-1] == pytest.approx(fields[0].conductor_current[-1], rel=1e-6)
     assert d3.off(fields[1].magnetic_flux_density[-1], fields[0].magnetic_flux_density[-1]) > 1e-6
+
+
+def test_the_magnetic_energy_under_a_long_steady_voltage(case):
+    """In a post of uneven conductivity the potential grows with time as a gradient, which stores no energy. ``a^T K a`` gave
+    a value of either sign; the energy settles with the currents and is never negative."""
+    mesh, _, _ = case
+    post = mesh.regions == 1
+    sigma = np.where(post, 1e3*np.where(mesh.nodes[mesh.tets].mean(axis=1)[:, 2] > 0.3, 1.0, 30.0), 0.0)
+    ends = g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1")
+
+    def solve(dt):
+        return solve_transient_eddy_current_3d(
+            mesh, time=np.linspace(0, 3*dt, 4), flux_walls=g3.BOX_WALLS, conductors=[Conductor("p", ends)],
+            conductor_voltage={0: 1.0}, electrical_conductivity=sigma)
+    settled, long = solve(1e2), solve(1e6)
+    old = 0.5*np.einsum("se,se->s", long.vector_potential, (long.stiffness @ long.vector_potential.T).T)
+    assert long.magnetic_energy[1:] == pytest.approx(settled.magnetic_energy[-1], rel=1e-4)
+    assert np.max(np.abs(old[1:]/settled.magnetic_energy[-1] - 1)) > 1e-3
