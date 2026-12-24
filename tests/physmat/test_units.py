@@ -1133,10 +1133,17 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONCENTRATION-JUMP of species.transport2d and electrochemistry.tertiary2d (two concentrations that meet without
     # a gap): 123 and 52 until then.
     # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 154 and 77 until then.
-    assert len(codes) == 278
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 183
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
+    # W-MOVING-THIN of em.moving_conductor3d (too few elements through a moving region): 278 and 183 until then.
+    # W-INLET-CONDUCTION of the conjugate heat kinds (an inlet's temperature that conducts much of the heat): 279 and 184 until then.
+    # W-INLET-TEMPERATURE of the same kinds (fluid that enters partly at a solid's temperature): 275 and 180 until then.
+    # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 281 and 186 until then.
+    # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
+    # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 282 and 58 until then.
+    # I-MHD-FIELD-IDLE and I-MHD-FIELD-ALONG-FLOW of flow.mhd2d (a field that does not brake): 283 and 37 until then.
+    assert len(codes) == 285
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1553,6 +1560,9 @@ MOVING_FRAME_MENUS = {"frame_youngs_modulus": ("Pa", "kPa", "MPa"), "surface_mas
 # The registry addition of one-third octave bands in simcase's acoustic documents.
 ACOUSTIC_BAND_MENUS = {"frequencies_per_band": BARE}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
+# The registry addition of galerkin.layered_acoustics.
+LAYERED_MENUS = {"incidence_angle_limit": ("deg", "rad", "mrad", "urad"), "azimuth_angle": ("deg", "rad", "mrad", "urad"), "coincidence_frequency": ("Hz", "kHz")}
+LAYERED_OUTPUT_ONLY = {"thomasson_sound_absorption_coefficient": "1"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
                     "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE, "hole_spacing": ("um", "mm", "m")}
@@ -1732,6 +1742,11 @@ CRACK_BAND_MENUS = {**{f"{name}_fracture_energy": ("N/m", "kN/m", "kJ/m^2") for 
 CRACK_BAND_OUTPUT_ONLY = {"load_carried": "1", "released_energy": "J", "fiber_damage": "1", "matrix_damage": "1",
                           "size_ratio": "1", "intact_load": "J", "strength_factor": "1",
                           "parallel_cracks": "1"}   # the last of simcase's mechanics.laminate_damage2d
+SHELL_PATH_MENUS = {
+    **{name: ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil") for name in (
+        "imperfection_amplitude", "largest_step")},
+    "first_load_factor_step": ("1",), "stop_load_factor": ("1",), "largest_facet_rotation": ("deg", "rad")}
+SHELL_PATH_OUTPUT_ONLY = {"unstable_from": "1", "highest_stable_load_factor": "1", "largest_strain": "1"}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 SHELL_SUPPORT_OUTPUT_ONLY = {"support_force": "N", "support_moment": "N m"}
@@ -1765,9 +1780,11 @@ MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number"
 # refsol.stokes, which this solver also takes.
 MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
 #: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
-DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",)}
+DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",), "inlet_temperature": ("K", "mK", "degC"),
+                   "bulk_temperature": ("K", "mK", "degC"), "wall_temperature": ("K", "mK", "degC")}
 DUCT_HEAT_OUTPUT_ONLY = {"axial_temperature_gradient": "K/m", "wall_temperature_rise": "K", "nusselt_number": "1",
-                         "wall_nusselt_number": "1"}
+                         "wall_nusselt_number": "1",
+                         "peclet_number": "1", "developed_length": "m"}
 MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd (api, result)
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
@@ -2107,6 +2124,8 @@ def test_r11_every_menu_equals_the_design_table():
               LAMINATE_FAILURE_OUTPUT_ONLY,
               CRACK_BAND_MENUS,
               CRACK_BAND_OUTPUT_ONLY,
+              SHELL_PATH_MENUS,
+              SHELL_PATH_OUTPUT_ONLY,
               FRACTURE_ANGLE_MENUS,
               THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
@@ -2120,7 +2139,8 @@ def test_r11_every_menu_equals_the_design_table():
               EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
-              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS)
+              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
+              LAYERED_MENUS, LAYERED_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2157,6 +2177,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PARTICIPATING_RADIATION_MENUS,
                        **LAMINATE_FAILURE_MENUS,
                        **CRACK_BAND_MENUS,
+                       **SHELL_PATH_MENUS,
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
@@ -2166,7 +2187,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2178,7 +2199,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY, **POROUS_OUTPUT_ONLY, **PLATE_HOLE_OUTPUT_ONLY, **MOVING_FRAME_OUTPUT_ONLY,
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY, **POROUS_OUTPUT_ONLY, **LAYERED_OUTPUT_ONLY, **PLATE_HOLE_OUTPUT_ONLY, **MOVING_FRAME_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
@@ -2194,6 +2215,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_FIELD_OUTPUT_ONLY,
                        **LAMINATE_FAILURE_OUTPUT_ONLY,
                        **CRACK_BAND_OUTPUT_ONLY,
+                       **SHELL_PATH_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY,
                        **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY,
@@ -3101,7 +3123,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("admittance_per_depth").complex
     # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 764 and 1023 until then.
     assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
-    assert len(units._ENTRIES) == 885 and len(names) == 1175
+    # galerkin.layered_acoustics adds two angles and the coincidence frequency of a plate, and the estimate named after Thomasson: 884 and 1173
+    # until then.
+    for name in LAYERED_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    # galerkin.shell_path adds imperfection_amplitude, first_load_factor_step, largest_step and stop_load_factor (api) and
+    # unstable_from, highest_stable_load_factor, largest_strain and largest_facet_rotation (results): 889 and 1179 until then.
+    for name in SHELL_PATH_MENUS:
+        assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
+    # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
+    assert len(units._ENTRIES) == 902 and len(names) == 1193
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

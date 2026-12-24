@@ -113,6 +113,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |
 | Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | Python only | no | [page](packages/galerkin/plate_shell_buckling.md#validation) |
+| Shells with large deflection, through buckling | 3D shell | steady | nonlinear (geometry) | `shell_path` | Python only | no | [page](packages/galerkin/shell_path.md#validation) |
 | Damage of composite laminates with a fracture energy per mode (crack band) | 3D shell, 2D laminate | steady | nonlinear (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | no | [page](packages/galerkin/laminate_crack_band.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | yes | [page](packages/simcase/frame3d.md#validation) |
 | Frames and trusses: large displacements, limit points and bifurcations | 3D beams | steady | nonlinear (geometric) | `_frame3d_nonlinear` (private) | `mechanics.frame_large_displacement3d` | no | [page](packages/simcase/frame_large_displacement3d.md#validation) |
@@ -127,6 +128,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | no | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
 | Porous sound absorbers (equivalent fluids; also a moving frame, Biot) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/porous_acoustics.md#validation) |
 | Perforated and microperforated plates | 2D, axisymmetric, 3D | frequency | linear | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/perforated_plates.md#validation) |
+| Layered absorbers and walls: angles, diffuse field, finite sample (closed forms) | layers; strip or rectangle | frequency | linear | `layered_acoustics` | Python only | no | [page](packages/galerkin/layered_acoustics.md#validation) |
 | Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
 | **Piezoelectricity** | | | | | | | |
 | Piezoelectricity | 2D | steady | linear | `piezoelectric` | Python only | no | [page](packages/galerkin/piezoelectric.md#validation) |
@@ -137,7 +139,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Liquid-metal duct flow in a magnetic field | 2D | steady | linear | `mhd_duct` | `flow.mhd_duct2d` | no | [page](packages/galerkin/mhd_duct.md#validation) |
-| Developed temperature in a liquid-metal duct | 2D | steady | linear | `duct_heat` | Python only | no | [page](packages/galerkin/duct_heat.md#validation) |
+| Temperature in a liquid-metal duct | 2D | steady | linear | `duct_heat` | Python only | no | [page](packages/galerkin/duct_heat.md#validation) |
 | Liquid-metal flow in a magnetic field | 2D | steady | nonlinear | `mhd` | `flow.mhd2d` | no | [page](packages/galerkin/mhd.md#validation) |
 | Liquid-metal flow in a magnetic field | 3D | steady | nonlinear | `mhd3d` | Python only | no | [page](packages/galerkin/mhd.md#validation) |
 | Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |

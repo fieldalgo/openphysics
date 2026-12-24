@@ -558,10 +558,9 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
 
 # ----------------------------------------------------------------------------- results
 
-def flow_rate_messages(prescribed_flow, unit="m^2/s", solid=False):
+def flow_rate_messages(prescribed_flow, unit="m^2/s"):
     """``{name: message}`` of ``W-PRESCRIBED-FLOW``: the names whose solved flow rate is off the prescribed one by more
-    than ``FLOW_RATE_LIMIT``, from ``{name: {"requested", "actual", ...}}``. ``solid``: a 3D flow, whose inlet also
-    keeps its velocity up to the edge when it is written before the walls."""
+    than ``FLOW_RATE_LIMIT``, from ``{name: {"requested", "actual", ...}}``."""
     out = {}
     for tag, flow in prescribed_flow.items():
         off = flow["actual"] / flow["requested"] - 1.0
@@ -569,17 +568,15 @@ def flow_rate_messages(prescribed_flow, unit="m^2/s", solid=False):
             out[tag] = (f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
                         f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
                         "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
-                        "to make up for it; use a smaller element_size"
-                        + (f" near the walls or, only if the walls are parallel to its velocity, write {tag!r} before them in "
-                           "prescribed_velocity" if solid else ""))
+                        "to make up for it; use a smaller element_size")
     return out
 
 
-def flow_rate_notes(prescribed_flow, path, unit="m^2/s", solid=False):
+def flow_rate_notes(prescribed_flow, path, unit="m^2/s"):
     """``W-PRESCRIBED-FLOW`` of a kind that solves this flow in its ``flow`` block, at ``path``."""
     from physmat.units import Diagnostic
     return [Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}", message)
-            for tag, message in flow_rate_messages(prescribed_flow, unit, solid).items()]
+            for tag, message in flow_rate_messages(prescribed_flow, unit).items()]
 
 
 def flow_rate_values(prescribed_flow, quantity="volumetric_flow_rate_per_depth"):

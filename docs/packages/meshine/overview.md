@@ -33,6 +33,22 @@ mesh.min_angle(), mesh.quality(), mesh.region_area("core")
 Shared edges and T-junctions between regions are resolved automatically.
 Circles are exact: nodes the refinement inserts on a circular boundary are
 projected onto the true circle, so a fiber core really is round.
+A `Circle`'s vertices and the points projected onto it are the same bits on every
+platform. Their sines, cosines and distances come from integer arithmetic rounded once,
+correctly, to binary64, not from the platform's `sin`, `cos` and `hypot`, which differ in
+the last bit between C libraries. The sine and cosine reduce the angle to [-pi/4, pi/4]
+and sum their Taylor series in fixed point with 2^-192 units, to below degree 55, where
+the next term is under 2^-192. Truncation of the angle, of pi/2, of each term and of the
+series' tail stays under 60 + |q| units in all (q the multiple of pi/2 removed), below
+2^-185 for angles under 100. The one rounding to binary64 is therefore correct, unless the
+exact value lies within that bound of a halfway point between two doubles. No
+floating-point operation is involved, so fused multiply-add and extended precision play
+no part. On Windows, `sin` of the vertex angle nearest pi/4 was
+one ulp above Linux's, and a 32-gon hole was then meshed differently. The vertices stay at
+the angles of `np.linspace(0, 2*pi, n, endpoint=False)`. On Linux x86-64 (glibc) they are
+the ones `np.cos` and `np.sin` gave for every n up to 38 and for 64 and 128. For some
+other n, and for about 0.6 % of projections, glibc's result was not correctly rounded and
+differs by one ulp.
 `boundary_curves` records, as metadata, the circle of each boundary name all of
 whose edges lie on one `Circle`. A name that also has a straight side, or edges on
 a second circle, is left out. The nodes and triangles do not depend on it.

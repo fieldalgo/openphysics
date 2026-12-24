@@ -140,6 +140,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         from . import _amg
         _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    _saddle_point.refuse_free_motion(mesh.nodes[setup.keys // 3], setup.keys % 3)
     found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
     if found:
         warnings.warn(found, CellsAcrossWarning, stacklevel=2)
@@ -155,7 +156,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
     keep = []
     u[free], pressure, _ = _saddle_point.solve(A[free][:, free], B[:, free], problem.mean if enclosed else None, *rhs,
-                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u, keep=keep)
+                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u, keep=keep,
+                                               elimination=_saddle_point.elimination_3d(mesh.nodes, free, problem.nv,
+                                                                                        enclosed))
     factors = keep.pop()
     estimate = factors.error()
     errors = [] if estimate is None else [estimate, *factors.samples()]

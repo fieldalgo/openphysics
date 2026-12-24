@@ -337,6 +337,9 @@ try {
       await openFile(page, 'card2-session.json', s1); await checked(page);
       const s2 = await exportSession(page);
       const sessionOk = s1 === s2 && JSON.parse(s1).runs?.length === 1 && JSON.stringify(runDigests(JSON.parse(s1))) === JSON.stringify(runDigests(a.session));
+      // a slow server: the project's models come back together, so a save right after the first word of
+      // the opening holds them all (the kinds' reply used to arrive between the first and the second)
+      await page.route('**/api/multiphysics/capabilities', async route => { await new Promise(done => setTimeout(done, 5000)); await route.continue(); });
       await openFile(page, 'project-v1.json', V1);
       await page.waitForFunction(() => /Opened project/.test(document.getElementById('file-status').textContent), null, {timeout: 30000});
       const v1Again = await save(page);

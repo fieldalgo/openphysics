@@ -299,6 +299,33 @@ regions. Other engine refusals become `E-VALUE` with the engine's words.
     and its ratio to the energy scale, the largest equivalent plastic strain with its time, tetrahedron and region,
     and the pressure range.
 
+**Read the energy balance.** The energy columns of `history.csv` are one ledger.
+- **Held by the body:** the kinetic energy K, the strain energy W (its elastic part with `j2_plasticity`) and the
+  contact springs' energy E_c.
+- **Put in:** W_ext, the work of the loads and of the reactions of prescribed components, and W_s, the work of
+  moving rigid surfaces on the body.
+- **Taken out:** D (mass-proportional damping), D_f (friction) and, with `j2_plasticity`, D_p (plastic work).
+
+`energy_balance_error` = K + W + E_c + D + D_f + D_p − W_ext − W_s − (K + W + E_c)(t₀). An exact integration would
+keep it at zero. What it holds is energy the discrete run made or lost, and an error of a fraction r of the energy
+scale changes the energies, and what follows from them (a rebound speed, the work into friction or plasticity), by
+about r. Read it against the scale, not against zero.
+- The checks below end at 1.1e-9 (G1(a)) and 3.2e-4 (G4) of the scale.
+- Above `ENERGY_BALANCE_LEVEL` (1e-2): `W-EXPLICIT-ENERGY-BALANCE`, with the time of the largest error. In a contact
+  run it is usually made where face nodes enter and leave contact: lower `contact_step_limit` as above.
+- At strains of about 1e-7 or less, W carries its own rounding
+  ([the engine's Limits](../galerkin/explicit_dynamics3d.md#limits)) and the balance cannot be judged there; the
+  motion and the forces are still right.
+
+**The impulse and the momentum.** The impulse of a force over a time is its time integral, in N s. The engine
+integrates two at every step:
+- `impulse`, of the loads, the reactions and the contact forces. Without damping it equals the change of the linear
+  momentum (`history.csv`'s `linear_momentum_*` columns), to rounding.
+- `contact_impulse`, of the contact forces alone.
+
+The change of an impulse over a window, divided by the window, is the mean force over it. For contact that mean is
+the force to read, because the sampled force rings.
+
 **Read a contact force through its impulse.** On unstructured faces the contact nodes chatter in and out of contact
 at the penalty frequency. So a sampled contact force, its mean over the outputs and its median are not the contact
 force; in the bar example the sampled peak is 2.3 times ρcVA. The impulse, which is the change of the body's

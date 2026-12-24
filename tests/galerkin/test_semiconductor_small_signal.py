@@ -602,8 +602,7 @@ def frozen_number_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=
     eps psi'' = (e / V_T) ((p + n) psi - n phi) on the DC profile, psi = 1 at the surface and 0 in the bulk. LF:
     phi = 0 (electrons in equilibrium with the bulk); HF: one common phi with integral n (psi - phi) = 0 (the
     inversion electron number frozen). C_s is the response charge; each is in series with C_ox."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.linalg import spsolve
+    from scipy.linalg import solve_banded
     eps = 11.7 * epsilon_0
     half = -n_a / 2
     n0 = ni * ni / (np.hypot(half, ni) - half)
@@ -630,24 +629,18 @@ def frozen_number_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=
     w[:-1] += np.diff(x) / 2
     hl, hr = np.diff(x)[:-1], np.diff(x)[1:]
     inner = np.arange(1, m - 1)
-    rows = np.concatenate([inner, inner, inner, [0, m - 1]])
-    cols = np.concatenate([inner - 1, inner + 1, inner, [0, m - 1]])
-    vals = np.concatenate([eps * 2 / (hl * (hl + hr)), eps * 2 / (hr * (hl + hr)),
-                           -eps * 2 / (hl * hr) - e / VT * (p[inner] + n[inner]), [1.0, 1.0]])
+    band = np.zeros((3, m))                 # eps psi'' - (e / V_T) (p + n) psi inside, psi itself at the two ends
+    band[0, 2:] = eps * 2 / (hr * (hl + hr))
+    band[1, 0] = band[1, -1] = 1.0
+    band[1, inner] = -eps * 2 / (hl * hr) - e / VT * (p[inner] + n[inner])
+    band[2, :-2] = eps * 2 / (hl * (hl + hr))
+    right = np.zeros((m, 2))
+    right[0, 0] = 1.0                       # psi at phi = 0
+    right[inner, 1] = -e / VT * n[inner]    # and what phi = 1 adds
+    fixed, added = solve_banded((1, 1), band, right).T
     result = []
-    for frozen in (False, True):
-        if frozen:
-            extra_rows = np.concatenate([inner, np.full(m, m), [m]])
-            extra_cols = np.concatenate([np.full(m - 2, m), np.arange(m), [m]])
-            extra_vals = np.concatenate([e / VT * n[inner], w * n, [-np.sum(w * n)]])
-        else:
-            extra_rows, extra_cols, extra_vals = np.array([m]), np.array([m]), np.array([1.0])
-        A = coo_matrix((np.concatenate([vals, extra_vals]),
-                        (np.concatenate([rows, extra_rows]), np.concatenate([cols, extra_cols]))), shape=(m + 1, m + 1))
-        b = np.zeros(m + 1)
-        b[0] = 1.0
-        y = spsolve(A.tocsc(), b)
-        c_s = e / VT * np.sum(w * ((p + n) * y[:m] - n * (y[m] if frozen else 0.0)))
+    for phi in (0.0, np.sum(w * n * fixed) / np.sum(w * n * (1 - added))):
+        c_s = e / VT * np.sum(w * ((p + n) * (fixed + phi * added) - n * phi))
         result.append(1 / (oxide / (eps_oxide * epsilon_0) + 1 / c_s))
     return tuple(result)
 

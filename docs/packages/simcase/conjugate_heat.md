@@ -65,6 +65,8 @@ one solid region.
 | `stabilization` | `supg` (default) or `none` |
 
 Names that share mesh edges must give them the same velocity, and a traction on edges with a prescribed velocity is refused.
+A point that two names share, where an inlet meets a wall, takes the smaller velocity, so a wall keeps its points at
+rest. The order of the keys does not matter (in the flow kinds the name written first keeps the point).
 Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall, also the rest of a side
 that a selection names in part; `I-DEFAULT-BOUNDARY` names these boundaries. It keeps the points it shares with a named
 boundary at rest. Only a `flow.traction` opens a face, so an inlet without one is refused (`E-CONTRACT` at
@@ -80,11 +82,42 @@ before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the
 enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
 inflow, and the mixing-cup temperature is taken on the net flow.
 
+### Inlets
+
+The temperature of an inlet is that of the entering fluid. Where a solid ends at the same place, name only the
+fluid's part of the side:
+
+- 2D: draw the duct as a feature and select its side, `"selections": {"entry": {"boundary": "duct.left"}}`.
+- 3D, a lone `layers` feature: `<feature>.<layer>.domain.<x0|x1|y0|y1>` is the side of one layer, such as
+  `stack.channel.domain.x0`. The names `left`, `right`, `bottom` and `top` hold the whole side, every layer included.
+- 3D, the meshloom route: the same names, or a named selection.
+
+An inlet on the fluid alone does not hold the points it shares with a solid: no fluid enters there. (Until 2026-12-24
+it did, and that line alone took 80 % of the heat out of a heated copper plate, on every mesh from 1 to 0.06 mm.) A
+temperature written for the solid's end holds these points. In the elements beside the solid the fluid then enters
+partly at the solid's temperature, and beside a heated solid the results are too warm on a coarse mesh.
+`W-INLET-TEMPERATURE` says so when the heat brought by the inlet's elements, summed without sign, is off by more than
+1 % of the run's largest heat rate. To avoid the corner, start the duct before the solid. For 2 mm of water at 20 mm/s over
+a 1 mm copper plate heated by 2e4 W/m², where the outlet's rise is 1.196 K by the heat balance:
+
+| Element (2D) | Outlet rise | Largest rise |
+|---|---|---|
+| 0.5 mm | 1.425 K | 14.88 K |
+| 0.25 mm | 1.296 K | 13.39 K |
+| 0.125 mm | 1.233 K | 12.57 K |
+| 0.0625 mm | 1.208 K | 12.38 K |
+
+`W-INLET-CONDUCTION`: the `prescribed_temperature` of an inlet conducts much of the heat. The warning gives the heat rate.
+
+- It also holds a solid, as `left` does over a plate and a channel, and at least 1 % of the largest heat rate of the
+  run goes through that end. In the example the plate loses 174 of 200 W/m there and its largest rise is 2.2 K. Name the
+  fluid's part, or give both parts their temperature if the end is held in reality.
+- It is on the fluid alone, and at least 5 % goes upstream through the fluid: 10 % at 2 mm/s in the example. Start the
+  duct before the solid.
+
 `W-PRESCRIBED-FLOW`: the solved flow rate through an inlet is more than 1 % off that of its
 `prescribed_velocity`. Its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it
-(one element across a 2D duct loses a third, a 3D duct up to 43 %). Use a smaller `mesh.element_size`. In 3D an inlet that is written before the walls in
-`flow.prescribed_velocity` keeps its velocity up to the edge and loses nothing; do that only where the walls are parallel to its velocity, or fluid crosses them.
-The summary's `prescribed_flow` gives the
+(one element across a 2D duct loses a third, a 3D duct up to 43 %). Use a smaller `mesh.element_size`. The summary's `prescribed_flow` gives the
 `requested` and the `actual` outward flow rate, as in [`flow.stokes2d`](flow2d.md) and [`flow.stokes3d`](flow3d.md).
 
 Refused by name (`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`,

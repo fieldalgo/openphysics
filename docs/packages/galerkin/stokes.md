@@ -97,6 +97,10 @@ accepted velocities are right to the estimate, and the others are refused:
 | A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
 | Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
 
+At `r = 1e7` with the AVX2 kernels the error stays at `1.10e-8` when the system is refined with 80-bit residuals (measured
+2026-12-24), so a more accurate factor does not bring it below the bound. Presumably the rest comes from rounding when the
+matrix is assembled; that was not measured apart.
+
 ### Error of the pressure
 
 An accepted velocity can come with a wrong pressure. In the lid-driven bulk above, only the thin channel ties the pressure to the
@@ -165,6 +169,11 @@ locally and leaves a spurious pressure mode; it is refused with a message to spl
 flux through a fully prescribed boundary, unknown tags, nonfinite data, JAX/PyTorch values, a
 disconnected mesh.
 
+Velocity conditions that leave the fluid a rigid motion are refused too: a uniform velocity or a rotation has no viscous
+stress, so a steady flow without a held velocity, driven by tractions alone, is not unique. Until 2026-12-24 such a flow
+was returned with an arbitrary velocity, up to `1e13 m/s` and more. The axisymmetric form only needs a velocity held
+along the axis.
+
 ## Formulation
 
 `A = int 2 mu eps(phi_i):eps(phi_j)`, `B = -int psi_q div phi_j` and the loads are integrated by the
@@ -173,6 +182,12 @@ integrands with element-constant `mu`; a callback force is sampled at its points
 loads by 5-point Gauss on each edge. The saddle-point system `[[A, B^T], [B, 0]]` (with the mean
 constraint when needed) is solved by sparse LU followed by two steps of iterative refinement,
 with a normalised residual check (`1e-10`), for momentum and continuity each against its own terms.
+From 12,000 unknowns and about 43 cells across the shorter side on (7,000 and about 21 after a first solve, when a nonlinear
+or transient solver repeats it) the unknowns are
+eliminated by nested dissection of the mesh with diagonal pivots, the velocities of a part before its pressures; below,
+and when that solution fails the check or its velocity is estimated to be off by more than `1e-10` of the largest speed
+(in very thin domains diagonal pivots are less accurate), SuperLU orders by COLAMD with partial pivoting, as everywhere before 2026-12-24.
+A solve that had to go back to partial pivoting says so with a `RuntimeWarning`.
 Because the constant is in the pressure space, `int div u_h = 0` holds exactly when the net
 boundary flux is zero; the mean-pressure multiplier `lambda` then vanishes
 (`int div u_h + lambda |Omega| = 0`). The dissipation equals the work of the body force and the

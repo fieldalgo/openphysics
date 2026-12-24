@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_em_moving_conductor3d_thin.py": 28.3
+  }
+ }
+}

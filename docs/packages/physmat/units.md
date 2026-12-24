@@ -311,7 +311,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
-`flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL` and `W-MHD-ENGINE` of
+`flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE`, `I-MHD-FIELD-IDLE` and `I-MHD-FIELD-ALONG-FLOW` of
 `flow.mhd_duct2d` and `flow.mhd2d`, `W-AXISYMMETRIC-FLUX` of the axisymmetric magnetic kinds, `W-CHARGE-REVERSAL`, `W-QUASISTATIC`, `W-WAVEFORM-SAMPLING` and `W-POTENTIAL-JUMP` of the electroquasistatics kinds, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh

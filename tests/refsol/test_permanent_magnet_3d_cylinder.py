@@ -28,6 +28,7 @@ M6  against the rewrite at every fixed point: <= 1e-13 (the rewrite is this file
     closed form into Carlson integrals at 50 digits: a check of precision and transcription, not of the formula).
 """
 
+import functools
 import hashlib
 import json
 import math
@@ -57,7 +58,11 @@ def data():
 
 def rewrite_b_mp(p, a, h, br):
     """B at the mpf point p (coordinates relative to the centre) at 50 digits."""
-    x, y, z = p
+    return list(_rewrite_b_mp(*p, a, h, br))
+
+
+@functools.lru_cache(maxsize=64)                         # B and H are asked at the same points in turn
+def _rewrite_b_mp(x, y, z, a, h, br):
     rho = mp.sqrt(x * x + y * y)
     a, h, br = (mp.mpf(float(v)) for v in (a, h, br))
     gamma = (a - rho) / (a + rho)

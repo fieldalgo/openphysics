@@ -75,7 +75,7 @@ The weak form is bilinear and complex symmetric:
 - **Solve:** SuperLU, direct; or, with `solver="gmres"` and order 1, preconditioned GMRES (below). A resonance is
   refused by a pivot at rounding level; the pivots, whose reading copies the whole factor, are read only when a
   condition estimate from three solves is at most 1e-9 (guide, m = 12, 92,460 free unknowns: peak 2.58 GiB, before
-  4.17 GiB).
+  4.17 GiB; 1.15 GiB with the nested-dissection order since).
 
 Every admitted problem has a port with k0 > π/a. The low-frequency limit, where the
 gradient null space of curl-curl makes the system singular, is therefore never
@@ -334,6 +334,20 @@ direct solve. It needs the optional PyAMG extra (`pip install "galerkin[amg]"`),
 `sweep_scattering_3d` and `solve_modal_ports_3d` keep the direct solve. There is no size limit; the largest size
 measured is below.
 
+**When it pays (measured 2026-12-24 on the present direct solve).** Hardly ever below the size the direct solve no longer fits. The empty guide of
+Validation at 1.5 f_c, both ports driven, each run alone on one thread (4 vCPUs, 15 GiB):
+
+| m | Free edges | `solver="direct"` | `solver="gmres"` |
+|---|---|---|---|
+| 6 | 11,022 | 0.8 s, 0.15 GiB | 3.9 s, 0.16 GiB |
+| 12 | 92,460 | 18 s, 1.2 GiB | 46 s, 0.8 GiB |
+| 16 | 221,712 | 81 s, 3.4 GiB | 156 s, 2.0 GiB |
+| 24 | 756,888 | stopped above 13 GiB | 1,004 s, 7.4 GiB |
+
+The direct solve is 2 to 5 times faster wherever it fits. Use `solver="gmres"` for a closed guide whose direct factor does not fit in memory. Each
+driven port costs `solver="gmres"` a whole solve, and the direct solve almost nothing. The times in the table of registered checks are older, and only of
+`solver="gmres"`.
+
 The cases and gates (M1–M4) were registered before the code; probes before that are not counted. Linux container,
 4 vCPUs, 15 GiB, one BLAS thread, a fresh process per measured run. The guide is that of Validation
 (0.02 × 0.01 × 0.04 m, `box_mesh(a, b, L, 2m, m, 4m)`). Tests: `tests/galerkin/test_maxwell3d_gmres.py` (M1, M4 and
@@ -362,18 +376,18 @@ other five faces absorbing, 1.5 f_c, cells of 2.5 mm (10.7 per wavelength).
 
 | Edge of the cube | `solver="gmres"` | `solver="direct"` |
 |---|---|---|
-| 0.04 m (1.5 wavelengths) | refused after 3,000 iterations at a residual of 2.3e-2 (237 s) | not run |
-| 0.06 m (2.2 wavelengths, 100,332 free edges) | refused after 3,000 iterations at a residual of 4.9e-2 (773 s) | 791 s, 6.1 GiB |
+| 0.04 m (1.5 wavelengths) | refused after 3,000 iterations at a residual of 2.3e-2 (237 s) | 4.0 s, 0.4 GiB |
+| 0.06 m (2.2 wavelengths, 100,332 free edges) | refused after 3,000 iterations at a residual of 4.9e-2 (773 s) | 24 s, 1.4 GiB |
 
-Times are from runs side by side with others. No field is returned; the call raises, for the 0.06 m cube:
+The times of `solver="gmres"` are from runs side by side with others; those of the direct solve were measured alone on 2026-12-24. No field is returned; the call raises, for the 0.06 m cube:
 
 ```text
-ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10), on 100,332 free edges; no field is returned and the cause was not determined. Use solver="direct", which needs more memory: near 100,000 free edges its measured peak was 2.6 GiB for a waveguide and 6.1 GiB for a cube
+ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10), on 100,332 free edges; no field is returned and the cause was not determined. Use solver="direct", which needs more memory: near 100,000 free edges its measured peak was 1.2 GiB for a waveguide and 1.4 GiB for a cube
 ```
 
 Near a resonance of a closed structure the iteration also stops this way; with five absorbing faces that is unlikely here, and
-the cause is not established. For such an open domain use `solver="direct"`: a compact shape takes more memory than a guide
-of the same size (6.1 GiB at 100,332 free edges here). The smaller cube fails too, so fewer wavelengths is no remedy; whether material
+the cause is not established. For such an open domain use `solver="direct"`: a compact shape takes a little more memory than a guide
+of the same size (1.4 GiB at 100,332 free edges here, 1.2 GiB at 92,460 in the guide). The smaller cube fails too, so fewer wavelengths is no remedy; whether material
 loss helps was not measured.
 
 ## Perfectly matched layer
@@ -442,7 +456,8 @@ through the layer code with no layer changes the B0 hashes.
 - A perfectly matched layer needs at least 6 cells through its thickness on order-1 elements; `AbsorbingLayerWarning` says when it has
   fewer ([measured errors](radiation3d.md#limits)). Order 2 with a thin layer was not measured and is not reported.
 - Material constants are constant per tetrahedron.
-- The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
+- The direct solve limits the problem size (221,712 free edges took 3.4 GiB, 756,888 passed 13 GiB). `solver="gmres"` (order 1) reaches larger meshes
+  (756,888 in 1,004 s and 7.4 GiB) but is slower below them ([measured](#iterative-solver-gmres)). Its
   iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix), and a cube
   with five absorbing faces did not converge in 3,000 iterations ([measured](#iterative-solver-gmres)).
 - `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its

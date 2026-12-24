@@ -51,19 +51,44 @@ def _along_the_sides(points):
     return points @ np.stack([sides[best], normals[best]], axis=1)
 
 
-def nested_dissection(matrix, points, groups=None):
+def nested_dissection(matrix, points, groups=None, last=None):
     """The order (N,) in which to eliminate the unknowns: ``matrix[order][:, order]`` is factored as it stands.
 
     matrix: square and sparse with a symmetric pattern; only the pattern is read. points: (N, 3) positions.
     groups: (N,) integers, equal for unknowns that sit at one point and are kept together (None: each alone).
+    last: (N,) booleans, true for the unknowns eliminated after all others of their part (a separator, or a part that
+    is not split further): the pressures of a saddle point, whose diagonal is zero until velocities beside them are gone.
+    One with fewer than half of the others it is coupled to gone by then waits for the part where the last of them goes:
+    a pressure cut off from its velocities by separators would have no pivot.
     The planes are normal to the coordinate axes, or to the body's own (``along_the_body``), and chosen in coordinates
     rounded to 1e-9 of the extent, so rounding does not move them."""
+    order, ends, _ = separator_tree(matrix, points, groups)
+    if last is None or not len(order):
+        return order
+    rank = np.empty(len(order), dtype=int)
+    rank[order] = np.arange(len(order))
+    part = np.searchsorted(ends, rank, side="right") - 1
+    rows = matrix.tocsr()[last].tocoo()
+    unknown, others = np.flatnonzero(last), ~last[rows.col]
+    row, reached = rows.row[others], part[rows.col[others]]
+    gone = np.bincount(row, weights=reached <= part[unknown[row]], minlength=len(unknown))
+    waits = 2 * gone < np.bincount(row, minlength=len(unknown))
+    final = part[unknown]
+    np.maximum.at(final, row, reached)
+    part[unknown[waits]] = final[waits]
+    return np.lexsort((rank, last, part))
+
+
+def separator_tree(matrix, points, groups=None):
+    """``(order, ends, parent)``: the order of ``nested_dissection`` and the parts it is made of. Part i holds the
+    places ``ends[i]`` to ``ends[i + 1]`` of the order; ``parent[i]``, a later part or -1, is the separator that cut it
+    off. The matrix couples a part only to its own unknowns, those of the parts below it and those of the separators above it."""
     points = np.asarray(points, dtype=float)
     size = matrix.shape[0]
     if points.shape != (size, 3):
         raise ValueError(f"points must have shape ({size}, 3)")
     if not size:
-        return np.zeros(0, dtype=int)
+        return np.zeros(0, dtype=int), np.zeros(1, dtype=int), np.zeros(0, dtype=int)
     points = along_the_body(points)
     _, first, group = np.unique(np.arange(size) if groups is None else groups, return_index=True, return_inverse=True)
     low = points.min(axis=0)
@@ -72,20 +97,24 @@ def nested_dissection(matrix, points, groups=None):
     entries = matrix.tocoo()
     count = len(first)
     graph = sp.csr_array((np.ones(entries.nnz), (group[entries.row], group[entries.col])), shape=(count, count))
-    parts, stack = [], [np.arange(count)]
+    parts, above, stack = [], [], [(np.arange(count), -1)]
     # depth first, the separator eliminated last: the parts are collected in reverse
     while stack:
-        part = stack.pop()
+        part, cut_by = stack.pop()
         split = _split(graph, position, part) if len(part) > LEAF else None
+        above.append(cut_by)
         if split is None:
             parts.append(part)
         else:
             separator, halves = split
+            stack.extend((half, len(parts)) for half in halves)
             parts.append(separator)
-            stack.extend(halves)
+    parts, above = parts[::-1], np.array(above[::-1])
     rank = np.empty(count, dtype=int)
-    rank[np.concatenate(parts[::-1])] = np.arange(count)
-    return np.argsort(rank[group], kind="stable")
+    rank[np.concatenate(parts)] = np.arange(count)
+    unknowns = np.bincount(group)
+    ends = np.concatenate([[0], np.cumsum([unknowns[part].sum() for part in parts])])
+    return np.argsort(rank[group], kind="stable"), ends, np.where(above < 0, -1, len(parts) - 1 - above)
 
 
 def _split(graph, position, part):
@@ -93,37 +122,41 @@ def _split(graph, position, part):
     None when no plane leaves a fifth of the groups on each side."""
     size, best = len(part), None
     local = graph[part][:, part]
+    ranks = [int(quantile * (size - 1)) for quantile in QUANTILES]
     for axis in range(position.shape[1]):
         value = position[part, axis]
-        for plane in np.unique(np.quantile(value, QUANTILES, method="lower")):
-            below = value < plane
-            if not 0.2 * size <= below.sum() <= 0.8 * size:
-                continue
-            for side in (below, ~below):
-                separator = side & (local @ (~side).astype(float) > 0)
-                cut = int(separator.sum())
-                rest = size - cut
-                larger = max(int((side & ~separator).sum()), int((~side).sum()))
-                cost = cut * (1.0 + max(0.0, larger / rest - 0.5))
-                if best is None or cost < best[0]:
-                    best = (cost, separator, side)
+        ordered = np.sort(value)
+        planes = np.array(sorted(set(ordered[ranks].tolist())))
+        count = np.searchsorted(ordered, planes)                              # the groups below each plane
+        planes = planes[(count >= 0.2 * size) & (count <= 0.8 * size)]
+        if not len(planes):
+            continue
+        below = value[:, None] < planes
+        # both sides of every plane in one product: columns (below, above) in turn
+        sides = np.stack([below, ~below], axis=2).reshape(size, -1)
+        others = sides[:, [k ^ 1 for k in range(sides.shape[1])]]
+        separators = sides & (local @ others.astype(float) > 0)
+        cuts = separators.sum(axis=0).tolist()
+        amounts = sides.sum(axis=0).tolist()
+        for k, cut in enumerate(cuts):
+            larger = max(amounts[k] - cut, amounts[k ^ 1])
+            cost = cut * (1.0 + max(0.0, larger / (size - cut) - 0.5))
+            if best is None or cost < best[0]:
+                best = (cost, separators[:, k], sides[:, k])
     if best is None:
         return None
     _, separator, side = best
     return part[separator], (part[side & ~separator], part[~side])
 
 
-def cross_section(matrix, points):
-    """(layers, couplings) of a mesh through its unknowns' ``points`` and the CSC ``matrix`` that couples them.
-
-    Along each axis (``along_the_body``) the layers are the extent over the mean distance of coupled unknowns, so flat and long cells
-    count as they are. layers: the fewest of the three axes; couplings: the layers of the two shorter axes and the
-    entries per unknown multiplied, a measure of the matrix entries that cross a section. What a dissection gains
-    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender meshes
-    on SuperLU's own ordering by limits measured for their matrices. The distances are those of up to 500 columns."""
+def layers_across(matrix, points):
+    """(3,) the layers of a mesh along each axis of its body (``along_the_body``), the fewest first, through its unknowns'
+    ``points`` (N, 3) and the CSC ``matrix`` that couples them: the extent over the mean distance of coupled unknowns, so
+    flat and long cells count as they are. A plane mesh has none along its normal. The distances are those of up to 500
+    columns."""
     size = matrix.shape[0]
     if not size:
-        return 0.0, 0.0
+        return np.zeros(3)
     columns = np.unique(np.linspace(0, size - 1, 500).astype(int))
     starts, counts = matrix.indptr[columns], np.diff(matrix.indptr)[columns]
     column = np.repeat(columns, counts)
@@ -131,11 +164,23 @@ def cross_section(matrix, points):
     row = matrix.indices[entry]
     apart = row != column
     if not apart.any():
-        return 0.0, 0.0
+        return np.zeros(3)
     points = along_the_body(points)
     distance = np.abs(points[row[apart]] - points[column[apart]]).mean(axis=0)
-    layers = np.sort(np.ptp(points, axis=0) / np.where(distance > 0, distance, 1.0))
-    return float(layers[0]), float(layers[0] * layers[1] * matrix.nnz / size)
+    return np.sort(np.ptp(points, axis=0) / np.where(distance > 0, distance, 1.0))
+
+
+def cross_section(matrix, points):
+    """(layers, couplings) of a mesh through its unknowns' ``points`` and the CSC ``matrix`` that couples them.
+
+    layers: the fewest of the three axes (``layers_across``); couplings: the layers of the two shorter axes and the
+    entries per unknown multiplied, a measure of the matrix entries that cross a section. What a dissection gains
+    grows with both, while making the order costs a time per unknown, so callers keep small, thin and slender meshes
+    on SuperLU's own ordering by limits measured for their matrices."""
+    if not matrix.shape[0]:
+        return 0.0, 0.0
+    layers = layers_across(matrix, points)
+    return float(layers[0]), float(layers[0] * layers[1] * matrix.nnz / matrix.shape[0])
 
 
 class OrderedFactor:

@@ -149,10 +149,11 @@ def floor(pr, f):
         return 1/admittance
 
     from scipy.sparse.linalg import splu
-    base = z_of(splu(operator).solve(q.astype(complex))[:, 0], q)
+    factors = splu(operator)
+    base = z_of(factors.solve(q.astype(complex))[:, 0], q)
     rng = np.random.default_rng(0)
     bumped = q*(1 + np.finfo(float).eps*rng.choice([-1.0, 1.0], size=q.shape))
-    one = z_of(splu(operator).solve(bumped.astype(complex))[:, 0], q)
+    one = z_of(factors.solve(bumped.astype(complex))[:, 0], q)
     two = z_of(splu(operator, permc_spec="MMD_AT_PLUS_A").solve(q[:, :1].astype(complex))[:, 0], q)
     return max(abs(one - base), abs(two - base))/abs(base)
 

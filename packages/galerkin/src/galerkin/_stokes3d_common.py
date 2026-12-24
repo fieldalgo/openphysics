@@ -245,29 +245,38 @@ def net_flux_hint(problem, faces, u, flux):
 def wall_shear(problem, faces, velocity, pressure):
     """Tangential part of -sigma n at each face centroid, from the tetrahedron that owns the face."""
     mesh = problem.mesh
-    tets = mesh.linear_mesh.tets
-    owner = {}
-    for t, tet in enumerate(tets):
-        for skip in range(4):
-            owner[tuple(sorted(np.delete(tet, skip).tolist()))] = t
-    out = np.empty((len(faces), 3))
-    corners = mesh.nodes[faces[:, :3]]
+    if not len(faces):
+        return np.empty((0, 3))
+    tets = np.asarray(mesh.linear_mesh.tets)
+    vertices = np.asarray(faces)[:, :3]
+    corners = mesh.nodes[vertices]
     cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     normals = cross/np.linalg.norm(cross, axis=1)[:, None]
-    for f, face in enumerate(faces):
-        t = owner[tuple(sorted(face[:3].tolist()))]
-        bary = np.zeros((1, 4))
-        for k, vertex in enumerate(tets[t]):
-            if vertex in face[:3]:
-                bary[0, k] = 1/3
-        _, deriv = adapter.tet10_basis(bary)
-        grad = deriv[0] @ problem.gradients[t]                                    # (10, 3)
-        gradient = velocity[mesh.tets[t]].T @ grad                               # du_i/dx_j
-        p = float(np.mean(pressure[[v for v in face[:3]]]))
-        stress = -p*np.eye(3) + problem.viscosity[t]*(gradient + gradient.T)
-        traction = -(stress @ normals[f])
-        out[f] = traction - (traction @ normals[f])*normals[f]
-    return out
+
+    # the tetrahedra at the faces' nodes, and which of their faces is the asked one; a node off the faces has the last number
+    own = np.unique(vertices)
+    number = np.full(mesh.linear_mesh.num_nodes, len(own), dtype=np.int64)
+    number[own] = np.arange(len(own))
+
+    def key(triangles):
+        a, b, c = np.sort(number[triangles], axis=1).T
+        return (a*(len(own) + 1) + b)*(len(own) + 1) + c
+    near = np.flatnonzero(np.sum(number[tets] < len(own), axis=1) >= 3)
+    owned = np.concatenate([key(np.delete(tets[near], skip, axis=1)) for skip in range(4)])
+    order = np.argsort(owned, kind="stable")
+    wanted = key(vertices)
+    at = np.searchsorted(owned[order], wanted, side="right") - 1
+    if np.any(at < 0) or np.any(owned[order[np.maximum(at, 0)]] != wanted):
+        raise KeyError("a face of no tetrahedron")
+    skip, t = np.divmod(order[at], len(near))
+    t = near[t]
+    _, deriv = adapter.tet10_basis((1 - np.eye(4))/3)                                    # at the centroid of each face
+    grad = np.matmul(deriv[skip], problem.gradients[t])                                  # (F, 10, 3)
+    gradient = np.matmul(np.swapaxes(velocity[mesh.tets[t]], 1, 2), grad)                # du_i/dx_j
+    p = np.mean(pressure[vertices], axis=1)
+    stress = -p[:, None, None]*np.eye(3) + problem.viscosity[t][:, None, None]*(gradient + np.swapaxes(gradient, 1, 2))
+    traction = -np.matmul(stress, normals[:, :, None])[:, :, 0]
+    return traction - np.sum(traction*normals, axis=1)[:, None]*normals
 
 
 def quadratic(mesh, caller):

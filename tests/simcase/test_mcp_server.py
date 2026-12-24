@@ -179,8 +179,11 @@ def test_tool_matches_the_command_line(roots, name, arguments, argv):
 
 def test_the_cases_cover_every_tool_and_exit_code(roots):
     assert {c[0] for c in CASES} == {s["name"] for s in tool_specs()}
-    codes = {Workspace(roots[0]).call(name, arguments).exit_code for name, arguments, _ in CASES}
-    assert {0, 2} <= codes
+    # the cases themselves run in test_tool_matches_the_command_line; one that passes and one that is refused show both codes
+    server = Workspace(roots[0])
+    named = {" ".join(argv): server.call(name, arguments).exit_code for name, arguments, argv in CASES
+             if argv in (["validate", "thermal_slab.json"], ["validate", "broken.json"])}
+    assert named == {"validate thermal_slab.json": 0, "validate broken.json": 2}
 
 
 def test_a_second_run_into_the_same_folder_fails_like_the_command_line(roots):

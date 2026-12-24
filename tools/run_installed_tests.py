@@ -445,7 +445,6 @@ def main():
         distributions.run(sys.executable, ROOT / "tools" / "check_licenses.py", "--python", python,
                           "--report", output / "licenses-installed.json", cwd=ROOT)
 
-        print('PROBE installed'); return
         # Tests, examples, docs and fixture documents come from this checkout's tracked files;
         # no package code.
         suite = work / "suite"

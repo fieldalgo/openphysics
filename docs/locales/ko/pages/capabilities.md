@@ -113,6 +113,7 @@
 | 복합재 적층판의 파손: 층 응력, 파손 기준, 층 강성 저감 | laminate section, 3D shell | 정상 | 비선형 (ply discount) | `laminate_failure` | Python만 | 아니요 | [문서](packages/galerkin/laminate_failure.md#검증) |
 | 판과 쉘의 고유진동수 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_modes` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_modes.md#검증) |
 | 판과 쉘의 선형 좌굴 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_buckling` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_buckling.md#검증) |
+| 큰 처짐의 쉘, 좌굴을 지나서 | 3D shell | 정상 | 비선형 (geometry) | `shell_path` | Python만 | 아니요 | [문서](packages/galerkin/shell_path.md#검증) |
 | 모드마다 파괴 에너지를 쓰는 복합재 적층판의 손상(균열 띠) | 3D shell, 2D laminate | 정상 | 비선형 (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | 아니요 | [문서](packages/galerkin/laminate_crack_band.md#검증) |
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 예 | [문서](packages/simcase/frame3d.md#검증) |
 | 골조와 트러스: 큰 변위, 한계점, 분기점 | 3D 보 | 정상 | 비선형 (geometric) | `_frame3d_nonlinear` (비공개) | `mechanics.frame_large_displacement3d` | 아니요 | [문서](packages/simcase/frame_large_displacement3d.md#검증) |
@@ -127,6 +128,7 @@
 | 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
 | 다공성 흡음재(등가 유체, 움직이는 골격(Biot)도) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/porous_acoustics.md#검증) |
 | 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
+| 층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식) | layers; strip or rectangle | 주파수 | 선형 | `layered_acoustics` | Python만 | 아니요 | [문서](packages/galerkin/layered_acoustics.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
 | **압전** | | | | | | | |
 | 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
@@ -137,7 +139,7 @@
 | 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | 아니요 | [문서](packages/simcase/transient_flow.md#검증) |
 | 과도 Navier-Stokes 유동 | 3D | 과도 | 비선형 | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | 아니요 | [문서](packages/simcase/transient_flow.md#검증) |
 | 자기장 속 액체금속의 관로 유동 | 2D | 정상 | 선형 | `mhd_duct` | `flow.mhd_duct2d` | 아니요 | [문서](packages/galerkin/mhd_duct.md#검증) |
-| 액체금속 관로의 발달 온도 | 2D | 정상 | 선형 | `duct_heat` | Python만 | 아니요 | [문서](packages/galerkin/duct_heat.md#검증) |
+| 액체금속 관로의 온도 | 2D | 정상 | 선형 | `duct_heat` | Python만 | 아니요 | [문서](packages/galerkin/duct_heat.md#검증) |
 | 자기장 속 액체금속 유동 | 2D | 정상 | 비선형 | `mhd` | `flow.mhd2d` | 아니요 | [문서](packages/galerkin/mhd.md#검증) |
 | 자기장 속 액체금속 유동 | 3D | 정상 | 비선형 | `mhd3d` | Python만 | 아니요 | [문서](packages/galerkin/mhd.md#검증) |
 | 비뉴턴 유동 | 2D | 정상 | 비선형 | `non_newtonian` | Python만 | 아니요 | [문서](packages/galerkin/non_newtonian.md#검증) |

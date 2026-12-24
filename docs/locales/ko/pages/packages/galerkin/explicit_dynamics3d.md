@@ -126,8 +126,8 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
 - `time` (S,) s; `displacement`와 `velocity` (S, N, 3), m와 m/s; `reaction_force` (S, N, 3) N;
 - `kinetic_energy`, `strain_energy`, `external_work`(하중과 반력, 시간에 사다리꼴), `dissipated_energy`,
   `energy_balance_error = K + W - W_ext + D - (K + W)(t_0)`, 모두 (S,) J;
-- `linear_momentum` (S, 3) kg m/s, 원점에 대한 `angular_momentum` (S, 3) kg m^2/s, 가한 힘과 반력의 `impulse`
-  (S, 3) N s;
+- `linear_momentum` (S, 3) kg m/s, 원점에 대한 `angular_momentum` (S, 3) kg m^2/s, 가한 힘, 반력, 접촉력의 `impulse`
+  (S, 3) N s(감쇠력은 빠지므로 감쇠가 없을 때만 `linear_momentum`의 변화와 같습니다);
 - `stable_time_step`과 `time_step` (S,) s; `step_count`와 `rollback_count`;
 - `interpolated` (S,) bool: 출력이 두 단계 사이에 올 때 True.
 
@@ -774,7 +774,9 @@ p_L = (2/√3) σ_y ln(b/a)이며, ANSYS 검증 문제 VM-WB-MECH-068과 같습�
     짝 시험 가운데 경고하는 것은 없습니다.
   - 비용: D17a(출력 786개)의 0.35 %, a*/h = 4인 D2(출력 401개)의 0.45 %; 40셀 D1의 7.2 %, 그 작은 메시의 출력 1,301개가 두 단계마다 나옵니다.
 - **거부:**
-  - 자기 자신과 짝지은 태그(자기 접촉은 지원하지 않음), 또는 절점을 공유하는 두 태그;
+  - 자기 자신과 짝지은 태그, 또는 이어진 한 물체의 두 태그(자기 접촉은 지원하지 않음), 또는 절점을 공유하는 두 태그.
+    한 물체의 두 태그는 예전에는 이 검사를 지나 시작에서 모든 절점의 깊은 겹침으로 거부되었으나, 이제 거부 문구가 그
+    까닭을 말합니다;
   - 알 수 없거나 빈 태그, 두 태그의 튜플이 아닌 키, `SurfacePair3D`가 아닌 값, 두 번 선언한 짝(어느 순서로든);
   - mu < 0, 문자열과 live 입력;
   - 면의 기준 길이(아래)의 0.25보다 깊은 시작 겹침: 깊이와 관계없이 상대 물체의 요소 안에 있으면서 짝이 없는 절점;

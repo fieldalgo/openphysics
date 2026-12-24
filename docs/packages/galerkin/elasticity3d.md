@@ -438,6 +438,14 @@ load (3.8e-7 with the earlier ordering), while the backward error of either solv
 difference is the conditioning of the slender body, the same with either ordering. The factored bounds
 (100,000 and 76,000 unknowns in `simcase`) were set with the earlier ordering and are unchanged.
 
+Since 2026-12-24 the elastic free block of all but small and slender meshes is factored by a Cholesky factor of its own: dense
+fronts on the separators of a nested dissection of the node positions (`galerkin.core.cholesky`, SciPy's LAPACK and BLAS on one
+thread). A cube of ten-node tetrahedra with 46,875 displacement components took 3.3 s and 0.60 GiB instead of 30 s and
+1.13 GiB. A matrix that is not positive definite to working precision, is within 1e-12 of singular, or fails a check solve is
+factored in the minimum-degree ordering, which then decides on the answer or the refusal. The answers of 72 compared solves
+changed by at most 7.7e-11 (registered: 1e-10), and the largest error of a solve against one refined with 80-bit residuals fell
+from 4.6e-9 to 1.1e-9.
+
 ### Assembly memory
 
 Above 131,072 tetrahedra the P1 stiffness is assembled straight into CSR: the pattern comes from the

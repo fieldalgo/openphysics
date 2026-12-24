@@ -48,6 +48,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "optimize", "OptimizationResult", "OptimizationError",
            "too_stiff_bodies",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
+           "fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError",
            "limit_blas_threads"]
@@ -187,6 +188,7 @@ def _import_runner() -> None:
     from .sweep import sweep_point, sweep_values
     from .optimization import OptimizationError, OptimizationResult, optimize
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
+    from .parameter_fit import FitError, FitResult, fit, fit_check, fit_difference_points, fit_parameter, fit_read
     from .points import RunPointsError, run_points
     from .effective_material import HomogenizedMaterial, HomogenizedMaterialError, homogenized_material
     names = dict(locals())

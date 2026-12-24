@@ -17,6 +17,7 @@ from . import _anisotropic3d, _spd_solve
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
+from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
 from ._rigid_parts import rank_by_parts
@@ -114,6 +115,12 @@ def factor_operator(operator, spd=True):
         return _note(splu(operator) if spd else splu(operator, permc_spec=DEFAULT_ORDERING))
     except RuntimeError as exc:
         raise ValueError("singular supported elastic system") from exc
+
+
+def _definite_factor(operator, dissected):
+    """The factor of a definite block by its ``_elimination.Elimination``, or that of ``factor_operator`` when it gives none."""
+    lu = dissected(_scipy_splu, operator)
+    return factor_operator(operator) if lu is None else _note(lu)
 
 
 def preconditioner_option(value):
@@ -905,6 +912,7 @@ class ElasticEquilibrium:
         operator = reduced[self.free][:, self.free].tocsc()
         if self.spring is not None and np.any(self.spring.unknown):
             operator = self.spring.matrix(operator)
+        dissected = of_components(self._node_places(reduced.shape[0] // 3), self.free, DEFINITE_COUPLINGS, definite=True)
         # Above the threshold a symmetric free block (no spring interface) that is positive definite by
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
         # line; such an operator is refused above unless its parts are held), of a body that
@@ -929,7 +937,7 @@ class ElasticEquilibrium:
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
             direct = ((lambda: _refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
-                      else (lambda: factor_operator(operator)))
+                      else (lambda: _definite_factor(operator, dissected)))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
@@ -946,8 +954,14 @@ class ElasticEquilibrium:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = (None if not self.free.size else factor_operator(operator) if self.spring is None
+            self.factor = (None if not self.free.size else _definite_factor(operator, dissected) if self.spring is None
                            else factor_operator(operator, spd=False))
+
+    def _node_places(self, count):
+        """(count, 3) the places of the independent nodes: tied nodes share one."""
+        places = np.empty((count, 3))
+        places[self.dofs[::3] // 3] = self.mesh.nodes
+        return places
 
     _similar = None
 

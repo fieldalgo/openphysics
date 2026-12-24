@@ -18,6 +18,7 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
 from math import isfinite
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
@@ -286,8 +287,8 @@ class SurfacePair3D:
     Declared as contact={("tag_a", "tag_b"): SurfacePair3D(...)}. friction_coefficient is Coulomb's mu (0, the
     default, is frictionless). Two-pass penalty node-to-face contact at half weight per pass: the nodes of each tag
     against the triangles of the other, the springs kappa omega_0^2 (m/A)_min A_s / 2 (A_s the node's tributary
-    area, (m/A)_min the smallest lumped mass per tributary area of both tags). Self-contact (a tag with itself) and
-    tags that share a node are refused.
+    area, (m/A)_min the smallest lumped mass per tributary area of both tags). Self-contact (a tag with itself, or
+    two tags of one connected body) and tags that share a node are refused.
     """
     _: KW_ONLY
     friction_coefficient: float = 0.0
@@ -564,6 +565,8 @@ class _Contact:
         self.surfaces = []
         self.surface_tag = []
         self.jump_warned = False
+        #: the text of the jump warning once given (a resumed run gives it again)
+        self.jump_message = None
         self.face_checks = []
         for tag, value in contact.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
@@ -850,7 +853,7 @@ class _Body:
         self.g = g
 
     def deformation(self, u, part):
-        return _EYE + np.einsum("tai,taj->tij", u[self.tets[part]], self.gradients[part])
+        return _EYE + np.matmul(np.swapaxes(u[self.tets[part]], 1, 2), self.gradients[part])
 
     def _parts(self):
         for first in range(0, len(self.tets), _CHUNK):
@@ -1360,8 +1363,16 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
            contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, artificial_viscosity=None, check_step=True,
-           _hook=None):
-    """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
+           _hook=None, _checkpoint=None):
+    """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check.
+
+    _checkpoint=(path, seconds), private: the whole loop state is written to path at a checked state at most every
+    seconds of wall time, and a call with an existing file at path resumes from it, bit-identically to an
+    uninterrupted run. The file is only for the same engine version, machine and inputs (_explicit_resume); a
+    mismatch is refused before the file is unpickled. Past its header the file is a pickle: use only one you wrote.
+    The file stays after the run ends: a later call with equal inputs resumes from its last state. Warnings the loop
+    gave before the file was written are given again on resume."""
+    call = {k: v for k, v in locals().items() if k not in ("mesh", "_hook", "_checkpoint")}
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
                         ("initial_velocity", initial_velocity), ("body_force_density", body_force_density),
@@ -1420,6 +1431,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     free = np.ones(3*n, dtype=bool)
     free[list(pd) + list(pv)] = False
     pd_keys, pv_keys = np.array(sorted(pd), dtype=int), np.array(sorted(pv), dtype=int)
+    pd_histories = [pd[k] for k in pd_keys]
+
+    def prescribed_at(time):
+        return np.array([history(time) for history in pd_histories], dtype=float)
 
     t = float(times[0])
     scale = max(float(np.ptp(times)), np.finfo(float).tiny)*1e-6
@@ -1709,7 +1724,40 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     rollbacks = 0
     max_used = 0.0
     output = 1
+    if _checkpoint is not None:
+        import time as _time
+        from . import _explicit_resume as resume
+        resume_path, resume_every = Path(_checkpoint[0]), float(_checkpoint[1])
+        live = {"body": body, "pairs": pairs, "touch": touch, "visc": visc, "mesh": mesh}
+        resume_sig = resume.signature(mesh, call)
+        objects = {name: obj for name, obj in live.items() if obj is not None and name != "mesh"}
+        if resume_path.exists():
+            state = resume.read(resume_path, resume_sig, live)
+            (t, u, v, f_int, f_ext, energy, estimate, h, plan, on_output, since_check, rollbacks, max_used,
+             output) = state["locals"]
+            acc.clear(); acc.update(state["acc"])
+            cs.clear(); cs.update(state["cs"])
+            for key in record:
+                record[key][:] = state["record"][key]
+            steps[:], rollbacks_total[:], last_dt[:] = state["steps"], state["rollbacks_total"], state["last_dt"]
+            last_reaction[:], pair_cap[:], cimp_books[:] = state["last_reaction"], state["pair_cap"], state["cimp_books"]
+            for name, obj in objects.items():
+                vars(obj).update(state["objects"][name])
+            # the warnings the loop gave before the file was written are given again, so that the resumed run's log
+            # is the whole run's (the end-of-run warnings come from the restored books)
+            if touch is not None and touch.jump_message is not None:
+                warnings.warn(touch.jump_message, ContactStepWarning, stacklevel=3)
+        resume_saved = _time.monotonic()
     while output < len(times):
+        if checkpoint is None and _checkpoint is not None and _time.monotonic() - resume_saved >= resume_every:
+            resume.write(resume_path, resume_sig, {
+                "locals": (t, u, v, f_int, f_ext, energy, estimate, h, plan, on_output, since_check, rollbacks,
+                           max_used, output),
+                "acc": dict(acc), "cs": dict(cs), "record": {key: list(val) for key, val in record.items()},
+                "steps": list(steps), "rollbacks_total": list(rollbacks_total), "last_dt": list(last_dt),
+                "last_reaction": list(last_reaction), "pair_cap": list(pair_cap), "cimp_books": list(cimp_books),
+                "objects": {name: resume.attributes(obj, live) for name, obj in objects.items()}}, live)
+            resume_saved = _time.monotonic()
         if checkpoint is None:
             checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy(), cimp=acc["cimp"].copy()),
                           steps[0], output, {k: len(x) for k, x in record.items()}, h,
@@ -1764,9 +1812,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         for k in pv_keys:
             v_half[k] = pv[k](t_mid)
             u_new[k] = u[k] + dt*v_half[k]
-        for k in pd_keys:
-            u_new[k] = pd[k](t_new)
-            v_half[k] = (u_new[k] - u[k])/dt
+        if pd_histories:
+            u_new[pd_keys] = prescribed_at(t_new)
+            v_half[pd_keys] = (u_new[pd_keys] - u[pd_keys])/dt
         try:
             f_int_new, energy_new = body.internal(u_new.reshape(-1, 3))
             if visc is not None:
@@ -1793,11 +1841,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                     if np.any(beyond):
                         touch.jump_warned = True
                         k = int(np.flatnonzero(beyond)[0])
-                        warnings.warn(f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
-                                      f"t = {t:.9g} s, more than the shortest edge of its contact faces "
-                                      f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
-                                      "force; give it a continuous displacement history or a smaller time_step",
-                                      ContactStepWarning, stacklevel=3)
+                        touch.jump_message = (
+                            f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
+                            f"t = {t:.9g} s, more than the shortest edge of its contact faces "
+                            f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
+                            "force; give it a continuous displacement history or a smaller time_step")
+                        warnings.warn(touch.jump_message, ContactStepWarning, stacklevel=3)
                 try:
                     pair_new, stick_new, friction, contact_energy_new, gap_new = touch.step(
                         u.reshape(-1, 3), u_new.reshape(-1, 3), shift0, shift1, cs["stick"])
@@ -1848,13 +1897,13 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         v_new = np.where(free, ((1 - damp)*v_half + 0.5*dt*a_new)/(1 + damp), v_half + 0.5*dt*a_new)
         for k in pv_keys:
             v_new[k] = pv[k](t_new)
-        for k in pd_keys:
+        if pd_histories:
             # the velocity of a prescribed displacement: a central difference of its history (second order)
             if final:
                 # one-sided, second order at the last output: the history is never evaluated after time[-1]
-                v_new[k] = (3*u_new[k] - 4*pd[k](t_new - 0.5*dt) + pd[k](t_new - dt))/dt
+                v_new[pd_keys] = (3*u_new[pd_keys] - 4*prescribed_at(t_new - 0.5*dt) + prescribed_at(t_new - dt))/dt
             else:
-                v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
+                v_new[pd_keys] = (prescribed_at(t_new + 0.5*dt) - prescribed_at(t_new - 0.5*dt))/dt
         # reaction forces on prescribed components over each half-step, and the bookkeeping
         if not contact_on:
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
@@ -1899,8 +1948,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             tau = float(times[output])
             q = (tau - t)/dt
             u_i, v_i = _hermite(u, v, u_new, v_new, dt, q)
-            for k in pd_keys:
-                u_i[k] = pd[k](tau)
+            if pd_histories:
+                u_i[pd_keys] = prescribed_at(tau)
             for k in pv_keys:
                 v_i[k] = pv[k](tau)
             try:

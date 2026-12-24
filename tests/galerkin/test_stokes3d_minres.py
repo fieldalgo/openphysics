@@ -17,9 +17,10 @@ import hashlib
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, onenormest, splu
+from scipy.sparse.linalg import LinearOperator, onenormest
 
 import test_stokes3d as cases
+from galerkin import _saddle_point
 from galerkin import _stokes3d_iterative as iterative
 from galerkin import stokes3d
 from galerkin.mesh3d import box_mesh
@@ -127,7 +128,7 @@ def _stiffness_block():
 
 def _dense_preconditioner(factor, size):
     """P_v as a dense matrix: Q^T L D L^T Q."""
-    L = factor.lower.toarray()
+    L = factor.factor.L.toarray()
     inner = L @ np.diag(factor.diagonal) @ L.T
     out = np.empty((size, size))
     out[np.ix_(factor.order, factor.order)] = inner
@@ -170,20 +171,23 @@ def test_preconditioner_refusals(monkeypatch):
     indefinite = sp.csc_matrix(np.array([[1.0, 2.0], [2.0, 1.0]]))
     with pytest.raises(ValueError, match="not positive definite"):
         iterative._SymmetricILU(indefinite)
-    real = iterative.spilu
 
-    def swapped(*args, **kwargs):
-        factor = real(*args, **kwargs)
+    def swapped(real):
+        def factored(*args, **kwargs):
+            factor = real(*args, **kwargs)
 
-        class Fake:
-            perm_r = factor.perm_r[::-1].copy()
-            perm_c = factor.perm_c
-            L, U = factor.L, factor.U
-        return Fake()
+            class Fake:
+                perm_r = factor.perm_r[::-1].copy()
+                perm_c = factor.perm_c
+                L, U = factor.L, factor.U
+            return Fake()
+        return factored
 
-    monkeypatch.setattr(iterative, "spilu", swapped)
-    with pytest.raises(ValueError, match="different row and column orderings"):
-        iterative._SymmetricILU(_stiffness_block())
+    for name, drop in (("splu", 0.0), ("spilu", 1e-4)):
+        monkeypatch.setattr(iterative, "DROP_TOLERANCE", drop)
+        monkeypatch.setattr(iterative, name, swapped(getattr(iterative, name)))
+        with pytest.raises(ValueError, match="different row and column orderings"):
+            iterative._SymmetricILU(_stiffness_block())
 
 
 # -- the system of a case (for kappa_1 and r_rel) ---------------------------------------------------------------------
@@ -211,15 +215,34 @@ def system_of(mesh, kwargs):
     return sp.bmat(blocks, format="csc"), np.concatenate(rhs), free, enclosed, problem
 
 
+def factored(free, enclosed, problem):
+    """The factors that the direct solve makes of the case."""
+    A, B = problem.A[free][:, free], problem.B[:, free]
+    return _saddle_point.Factored(
+        A, B, problem.mean if enclosed else None, _saddle_point.thinness(problem.B, [slice(c, None, 3) for c in range(3)]),
+        elimination=_saddle_point.elimination_3d(problem.mesh.nodes, free, problem.nv, enclosed))
+
+
+def inverse_of(K, free, enclosed, problem):
+    """The inverse of the symmetric K as an operator, by the factors of the direct solve, which are of D K D."""
+    factors = factored(free, enclosed, problem)
+    D = np.concatenate([np.ones(len(free)), np.full(problem.nv, factors.s), [factors.g] if enclosed else []])
+
+    def solve(b):
+        b = np.ravel(b)
+        x = D * factors.lu.solve(D * b)
+        return x + D * factors.lu.solve(D * (b - K @ x))
+    return LinearOperator(K.shape, matvec=solve, rmatvec=solve, dtype=float)
+
+
 def compare(name, record=None):
     mesh, kwargs = {**CASES, **NEW_CASES}[name]()
     direct = solve_stokes_3d(mesh, **kwargs)
     K, b, free, enclosed, problem = system_of(mesh, kwargs)
-    lu = splu(K)  # the direct solve's own factor is of its scaled system
-    inverse = LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
+    inverse = inverse_of(K, free, enclosed, problem)
     np.random.seed(0)  # onenormest draws its starting vectors from numpy's global generator
     kappa = float(onenormest(K)*onenormest(inverse))
-    del inverse, lu  # the factor's memory, before MINRES
+    del inverse  # the factor's memory, before MINRES
     iterate = solve_stokes_3d(mesh, solver="minres", relative_tolerance=TOLERANCE, **kwargs)
     last = dict(iterative.LAST)
     x_it = np.concatenate([iterate.velocity.ravel()[free], iterate.pressure] + ([np.zeros(1)] if enclosed else []))

@@ -196,7 +196,7 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D11 | the same, pure shear along the fibres | reported | **11.8, 11.8** |
 | D12 | coupon with a 2 mm hole as a document, 0.4 mm at the hole, against its test, 555.7 MPa | 15 % | met with the registered 10 teeth: 592.4 MPa, +6.6 %. **Not met when converged (post hoc): 645 MPa, +16.0 %, with 40 teeth; 656 MPa, +18.1 %, with 80** |
 | D12 | the same, 6 mm hole, 438.7 MPa | 15 % | **registered, not met: 510.1 MPa, +16.3 %**, as predicted, with 10 teeth; 525.3 MPa, +19.7 %, with 20 (post hoc) |
-| D12 | the same, 10 mm hole, 373.7 MPa | 15 % | **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth |
+| D12 | the same, 10 mm hole, 373.7 MPa | 15 % | **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth; 494.1 MPa, +32.2 %, with 20 (post hoc) |
 | D13 | the strip free to narrow: first and largest force against Y_t w t | 1e-9 | met: 3e-14 |
 | D14 | [0/90]s and [0/45/−45/90]s in plain tension, with and without cooling by 155 K: force and displacement at the first damage against laminate theory written out in the test | 1e-9 | met |
 | D15, D16 | the list form against the version before; the object against an engine call written out | equal, bit for bit | equal |
@@ -224,7 +224,8 @@ The largest force of the 2 mm coupon of D12, run post hoc with more teeth (`load
 - **Few teeth give too low a force here, which brings it closer to the test. That is an error of the method hiding another one, not
   a better result.**
 - The 6 mm coupon carries 3.0 % more with 20 teeth than with 10 (2 mm: 4.7 %). With 20 teeth it keeps 0.85 of the 2 mm strength, where
-  the tests keep 0.79. The 10 mm coupon with 20 teeth is still running.
+  the tests keep 0.79. The 10 mm coupon carries 3.9 % more, 494.1 MPa, **+32 % against
+  the test**, and keeps 0.80 of the 2 mm strength where the tests keep 0.67: the size effect stays too weak.
 - It depends on the case. The example with a hole, a cross-ply, run to its load drop, has no trend: 2346, 2281 and 2240 N with 10, 20
   and 40 teeth, so 10 teeth are 4.7 % too high there.
 - The window is not the reason. With 0.005 instead of 0.02 the force changed by +0.1, +0.8 and −0.7 % at 10, 20 and 40 teeth, and
@@ -251,5 +252,5 @@ The first damage is that of whichever triangle lies at the edge of the hole.
   `"prescribed_displacement": {"top": {"x": "0.01 mm", "y": "0 mm"}}` and `"held": {"bottom": {"x": "0 mm", "y": "0 mm"}}` (D18).
 - One laminate and one moving side. No edge traction: the grips load the part.
 - At most 60,000 triangles. Every drop is a step: a coupon of 1,000 triangles took 3 minutes, one of 2,100 took 6 minutes. The
-  10 mm coupon with 11,600 took 4 hours beside other runs.
+  10 mm coupon with 11,600 took 4 hours beside other runs, and 5.9 hours with 20 teeth.
 - No Studio page and no plot. The engine's [limits](../galerkin/laminate_crack_band.md#limits) apply.

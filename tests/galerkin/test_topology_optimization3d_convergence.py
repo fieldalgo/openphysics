@@ -34,6 +34,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from galerkin import _topology
+from galerkin.core.cholesky import Fronts
 from galerkin.topology_optimization3d import _elastic_problem_3d, optimize_compliance_3d
 from test_topology_optimization3d import CANTILEVER, Q6, cantilever, cube_means
 
@@ -143,17 +144,25 @@ class CountedFilter:
 
 def update_counts(problem, x, gradient, monkeypatch):
     """(multiplications of the factorization, filter products) of one update: over the pivots, the entries of L's
-    column times those of U's row, the diagonal of each included."""
-    factors, products, factorize = [], [], splu
+    column times those of U's row, the diagonal of each included. A Cholesky factor by dense fronts updates one triangle:
+    h (h + 1) / 2 for a pivot whose column in the front holds h entries, the diagonal included."""
+    factors, products, factorize, fronts = [], [], splu, []
 
     def counted(*args, **kwargs):
         factors.append(factorize(*args, **kwargs))
         return factors[-1]
     with monkeypatch.context() as patch:
+        factor = Fronts.factor
+        patch.setattr(Fronts, "factor", lambda self, matrix: fronts.append(self) or factor(self, matrix))
         patch.setattr(_topology, "splu", counted)
         patch.setitem(globals(), "splu", counted)             # PreviousProblem's
         patch.setattr(problem, "filter", CountedFilter(problem.filter, products))
         problem.evaluate(problem.oc_update(x, gradient, 0.3, 0.2))
+    assert len(factors) + len(fronts) == 1
+    if fronts:
+        own = np.diff(fronts[0].ends)
+        height = np.concatenate([len(rows) + np.arange(n, 0, -1) for n, (rows, *_) in zip(own, fronts[0].fronts)])
+        return int(np.sum(height.astype(np.int64)*(height + 1)//2)), len(products)
     (lu,) = factors
     columns, rows = np.diff(lu.L.tocsc().indptr), np.diff(lu.U.tocsr().indptr)
     return int(np.sum(columns.astype(np.int64)*rows)), len(products)
@@ -169,6 +178,7 @@ def test_r1_counts_the_work_of_an_update_against_the_previous_path_on_48_16_8(mo
     new = update_counts(problem, x, gradient, monkeypatch)
     print(f"R1a: multiplications {new[0]:.4g} against {old[0]:.4g}, ratio {new[0]/old[0]:.3f}; "
           f"R1b: filter products {new[1]} against {old[1]}")
+    assert problem.dissected.fronts is not None                              # the new path is the Cholesky factor
     assert new[0] <= 0.5*old[0]                                                     # R1a
     assert new[1] < old[1]                                      # R1b; its "at most 3" is not met: 4, printed above
     assert update_counts(problem, x, gradient, monkeypatch) == new                  # R1c

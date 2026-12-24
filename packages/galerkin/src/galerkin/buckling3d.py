@@ -25,6 +25,7 @@ from scipy import linalg, sparse
 from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
 
 from . import _elasticity3d
+from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
@@ -144,7 +145,7 @@ class NoPositive(ValueError):
     """No positive theta among the largest |theta| searched: the words of the refusal and the depth."""
 
 
-def largest_theta(minus_ksigma, stiffness, count):
+def largest_theta(minus_ksigma, stiffness, count, dissected=None):
     """The ``count`` largest positive theta of (-K_sigma) phi = theta K phi and their vectors, descending.
 
     Small pencils: dense. Otherwise ARPACK for the largest algebraic theta, with an iteration cap: it
@@ -154,13 +155,19 @@ def largest_theta(minus_ksigma, stiffness, count):
     positive theta of a set is a true largest one once it exceeds the smallest |theta| of the set (every
     theta outside it is smaller in magnitude). If no positive theta is found by the cap, ``NoPositive``
     names how far down in |theta| the search went.
+
+    dissected: the ``_elimination.Elimination`` of the stiffness, whose factor is taken when it gives one; otherwise, and
+    without it, SciPy's default ordering with partial pivoting.
     """
     size = stiffness.shape[0]
     if size <= 96 or count >= size - 1:
         theta, vectors = linalg.eigh(minus_ksigma.toarray(), stiffness.toarray())
         order = np.argsort(theta)[::-1]
         return theta[order], vectors[:, order]
-    factor = splu(stiffness.tocsc())
+    matrix = stiffness.tocsc()
+    factor = None if dissected is None else dissected(splu, matrix)
+    if factor is None:
+        factor = splu(matrix)
     minv = LinearOperator(stiffness.shape, matvec=factor.solve, dtype=float)
     start = np.random.default_rng(0).standard_normal(size)
     try:
@@ -231,7 +238,8 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     stiffness = elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
     ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
     try:
-        theta, vectors = largest_theta(-ksigma, stiffness, count)
+        theta, vectors = largest_theta(-ksigma, stiffness, count,
+                                       of_components(mesh.nodes, free, DEFINITE_COUPLINGS, definite=True))
     except NoPositive as exc:
         raise ValueError(str(exc)) from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off

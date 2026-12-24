@@ -104,7 +104,7 @@ fluid tag holding its normal velocity (ValueError; a face with no data, a tracti
 as `(None, 0.0, 0.0)` on a face normal to x, keeps the fluid open); tags that are not exterior faces of the right
 region. A flow or solid solve
 that fails raises `FsiConvergenceError` with that error chained. A "direct" request above 150,000 flow unknowns
-warns (`ResourceWarning`) with its estimated memory, the measured 9.2 GiB at 115,700 unknowns scaled with the square
+warns (`ResourceWarning`) with its estimated memory, the measured 2.7 GiB at 115,700 unknowns scaled with the square
 of the unknowns. "gmres" on a fluid mesh whose edge ratio exceeds 4 warns before the first solve, and a converged
 moved fluid tetrahedron below 0.3 of its reference volume warns (`UserWarning`, `SQUEEZE_WARNING`).
 
