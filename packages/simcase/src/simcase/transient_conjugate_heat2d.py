@@ -688,6 +688,10 @@ class TransientConjugateRunResult:
                           "largest_total_per_depth": vo(energy["largest_total"], heat_unit),
                           "intervals_per_depth": [{k: vo(v, heat_unit) for k, v in row.items()}
                                                   for row in energy["intervals"]]},
+               "temperature_extremes_by_region": {
+                   r: {"maximum": vo(e[0], "temperature"), "maximum_time": vo(e[1], "time"),
+                       "minimum": vo(e[2], "temperature"), "minimum_time": vo(e[3], "time")}
+                   for r, e in h.temperature_extremes_by_region.items()},
                "temperature_excursion": vo(float(h.temperature_excursion), "temperature"),
                "initial_prescribed_mismatch": vo(float(h.initial_prescribed_mismatch), "temperature"),
                "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")

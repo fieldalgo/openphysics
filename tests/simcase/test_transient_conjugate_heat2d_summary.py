@@ -87,3 +87,22 @@ def test_g6_1_an_inward_flux_excuses_the_hot_side_only():
     assert below > 0.5 and abs(flux_below - below) <= 1e-3 * below
     found = [d for d in heated.doc.diagnostics if d.code == "W-TEMPERATURE-EXCURSION"]
     assert len(found) == 1 and re.search(r" K below it ", found[0].message)
+
+
+@pytest.mark.slow
+def test_g7_2_the_peaks_between_outputs_are_reported():
+    """G7.2 (post hoc, TC7): the review's hot plate with outputs 0 and 20 s: each region's largest temperature over the
+    steps is within 1 % of its rise above 300 K of that of the run with outputs at 0, 0.5, 1, 2, 5, 10 and 20 s, and
+    above the largest at the two outputs."""
+    def run(times):
+        tree = hot_plate()
+        tree["study"]["time"]["values"] = list(times)
+        return solved(tree)
+    sparse, dense = run((0, 20)), run((0, 0.5, 1, 2, 5, 10, 20))
+    summary = sparse.summary()["temperature_extremes_by_region"]
+    for region in ("pre", "post", "duct"):
+        peak = sparse.heat.temperature_extremes_by_region[region][0]
+        reference = dense.heat.temperature_extremes_by_region[region][0]
+        at_outputs = max(t["maximum"]["value"] for t in (row[region] for row in sparse.summary()["temperature_by_region"]))
+        assert abs(peak - reference) <= 1e-2 * (reference - 300.0) and peak > at_outputs
+        assert summary[region]["maximum"]["value"] == peak and summary[region]["maximum_time"]["value"] > 0

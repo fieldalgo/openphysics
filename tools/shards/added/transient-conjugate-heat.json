@@ -7,7 +7,7 @@
    "tests/simcase/test_transient_conjugate_heat2d_energy.py": 60.0,
    "tests/simcase/test_transient_conjugate_heat2d_inlets.py": 95.0,
    "tests/simcase/test_transient_conjugate_heat2d_laminar.py": 40.0,
-   "tests/simcase/test_transient_conjugate_heat2d_summary.py": 90.0
+   "tests/simcase/test_transient_conjugate_heat2d_summary.py": 150.0
   }
  },
  "slow_tests": {
@@ -51,7 +51,8 @@
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_an_acknowledged_warning_is_listed_as_acknowledged": 20.6,
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_1_the_engines_excursion_is_in_the_summary": 21.2,
    "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g4_2_the_k5_documents_list_their_warnings": 6.8,
-   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g6_1_an_inward_flux_excuses_the_hot_side_only": 38.0
+   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g6_1_an_inward_flux_excuses_the_hot_side_only": 38.0,
+   "tests/simcase/test_transient_conjugate_heat2d_summary.py::test_g7_2_the_peaks_between_outputs_are_reported": 55.8
   }
  }
 }

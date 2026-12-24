@@ -50,6 +50,8 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `step_size` | 받아들인 단계(s) |
 | `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 그리고 `int rho_c u . grad T`. 마지막 것이 유동과 함께 나가는 순 엔탈피인 것은 `div u = 0`이고 `rho_c u . n`이 내부 변에서 연속일 때뿐입니다. 그렇지 않으면 정상 엔진이 보고하는 발산 항과 도약 항만큼 다릅니다 |
 | `exterior_enthalpy_outflow_rate_per_depth` | 단계마다 바깥 변으로 나가는 순 엔탈피 `int rho_c T u . n`, W/m. 유동과 함께 나가는 열입니다. 정상 엔진의 `exterior_enthalpy_outflow_per_depth`와 같은 구적으로 구하고, 단계 수지의 가중치(TR-BDF2의 세 단, 후진 오일러는 단계의 끝)로 단계 평균합니다 |
+| `temperature_extremes_by_region` | {영역 이름: (가장 높은 K, 그 시각 s, 가장 낮은 K, 그 시각 s)}. 받아들인 모든 단계의 끝 상태와 출력에 걸쳐, 그 영역 셀의 자유도에서(두 영역이 공유하는 자유도는 둘 다에 셈) |
+| `excursion_above_data`, `excursion_below_data` | `temperature_excursion`의 두 쪽, K |
 | `balance_gross_scale_per_depth` | 단계마다 바깥을 지나는 총 엔탈피(`int rho_c \|T u . n\|`)와 절대 온도로 본 그 단계의 저장 열 가운데 큰 것, W/m: 순 수지 항이 반올림되는 척도 |
 | `reaction_heat_rate_at_output` | (Nt, n) 지정 자유도마다 넣는 열, W/m. 각 출력 시각에서 끝나는 단계의 평균이며, 첫 시각과 자유 자유도에서는 0 |
 | `balance_closure_per_depth` | 단계마다 저장 − (생성 + 반력 − 지정 − 대류 − 이류), W/m: 풀이의 잔차 |
