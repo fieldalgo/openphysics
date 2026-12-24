@@ -1154,6 +1154,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
     # W-LAMINATION-THICK of the core loss (sheets thicker than the skin depth): 168 and 89 until then.
     # W-CONTACT-PRESSURE of mechanics.contact2d and contact3d (enough elements for the force, not for the pressure): 240 and 149.
+    # W-SKIN-DEPTH also of the 3D eddy-current documents: no new code.
     assert len(codes) == 298
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 201
