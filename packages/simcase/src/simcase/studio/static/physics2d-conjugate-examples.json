@@ -79,6 +79,9 @@
      },
      "heat_source_density": {
       "chip": "1e7 W/m^3"
+     },
+     "accept": {
+      "W-PRESSURE-DROP-MESH": "the example shows temperatures; its pressure drop of 0.23 Pa grows by about 2.4 % with every halving of the mesh"
      }
     }
    },

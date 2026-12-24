@@ -54,7 +54,10 @@ def entry(tree):
 
 
 def conjugate_document():
-    return conjugate.with_(conjugate.CHIP, lambda d: d["physics"]["cooling"].update(stabilization="none"))
+    def change(tree):
+        entry(tree).pop("accept")                                          # the example's own, for its pressure drop
+        entry(tree)["stabilization"] = "none"
+    return conjugate.with_(conjugate.CHIP, change)
 
 
 def buoyant_document():

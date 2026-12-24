@@ -268,12 +268,15 @@ def _number(t) -> bool:
 # --------------------------------------------------------------------------- W
 
 @pytest.mark.parametrize("name, codes, path, row", [
-    ("p1", ["W-CELL-PECLET-P1-SUPG"], "physics.cooling.element_order", "element_order"),
-    ("unstabilized", ["W-CELL-PECLET-UNSTABILIZED"], "physics.cooling.stabilization", "stabilization"),
-    ("coarse", ["W-ENERGY-BALANCE", "W-TEMPERATURE-OUTSIDE-DATA"], "mesh.element_size", "element_size")])
+    ("p1", ["W-CELL-PECLET-P1-SUPG", "W-PRESSURE-DROP-MESH"], "physics.cooling.element_order", "element_order"),
+    ("unstabilized", ["W-CELL-PECLET-UNSTABILIZED", "W-PRESSURE-DROP-MESH"], "physics.cooling.stabilization", "stabilization"),
+    ("coarse", ["W-ENERGY-BALANCE", "W-PRESSURE-DROP-MESH", "W-TEMPERATURE-OUTSIDE-DATA"], "mesh.element_size",
+     "element_size")])
 def test_w_the_kinds_warnings_are_in_the_record_with_their_rows(client, name, codes, path, row):
     doc, _status, record, _ = routed(client, name)
-    want = [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": None} for d in direct(name).warnings]
+    accepted = entry(doc)["accept"]                              # the example's reason for its pressure drop
+    want = [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": accepted.get(d.code)}
+            for d in direct(name).warnings]
     assert record["warnings"] == want and [w["code"] for w in want] == codes
     assert want[0]["path"] == path
     got = page({"action": "tables", "record": record})
@@ -281,9 +284,10 @@ def test_w_the_kinds_warnings_are_in_the_record_with_their_rows(client, name, co
     assert page({"action": "paths", "doc": doc, "paths": [path]}) == [row]
 
 
-def test_w_the_example_has_no_warning(client):
-    _doc, _status, record, _ = routed(client, "chip")
-    assert record["warnings"] == [] and direct("chip").warnings == []
+def test_w_the_example_has_only_the_warning_it_accepts(client):
+    doc, _status, record, _ = routed(client, "chip")
+    assert [(w["code"], w["acknowledged"]) for w in record["warnings"]] == list(entry(doc)["accept"].items())
+    assert list(entry(doc)["accept"]) == ["W-PRESSURE-DROP-MESH"]
 
 
 # --------------------------------------------------------------------------- R
