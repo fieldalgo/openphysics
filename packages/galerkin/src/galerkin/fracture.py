@@ -54,12 +54,14 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ._mechanics_kernels import PLANES, constitutive as _constitutive
+from ._mechanics_kernels import PLANES, constitutive as _constitutive, vector_stiffness as _vector_stiffness
 from ._public import ResultSurface, refuse_text
 from .core.checks import one_of
+from .core.solve import spd_splu
+from .core.triangles import vector_strain
 from .mesh import Mesh
 
-__all__ = ["CrackTipResult", "crack_tip_integrals"]
+__all__ = ["CrackTipResult", "crack_tip_error_estimate", "crack_tip_integrals"]
 
 # Dunavant's 7-point rule (degree 5) on a triangle: barycentric points and weights summing to 1.
 _A1, _B1 = 0.059715871789770, 0.470142064105115
@@ -461,3 +463,96 @@ def crack_tip_integrals(result, mesh, *, position, crack_direction, youngs_modul
     k1, k2 = np.array(k1_values), np.array(k2_values)
     return CrackTipResult(np.array(j_values), k1, k2, (k1 * k1 + k2 * k2) / effective, rings.copy(), plane,
                           body_force_density is not None or traction is not None)
+
+
+def _stress_intensity_load(mesh, dofs, b, d, *, area, tip, direction, ring, e, nu, plane):
+    """(2 N, 2) c_I and c_II with K = c . u for a P1 displacement u: the interaction integral of ``ring``, transposed."""
+    rotation = np.array([direction, [-direction[1], direction[0]]])
+    local = (mesh.nodes - tip) @ rotation.T
+    grad = np.stack([b[:, 0, 0::2], b[:, 1, 1::2]], axis=2)                  # (T, 3, 2), global
+    q = np.clip((ring[1] - np.hypot(local[:, 0], local[:, 1])) / (ring[1] - ring[0]), 0.0, 1.0)
+    dq = np.einsum("ta,tad->td", q[mesh.triangles], grad)
+    active = np.flatnonzero(np.any(dq != 0, axis=1))
+    points = np.einsum("qa,tad->tqd", _BARY, local[mesh.triangles[active]]).reshape(-1, 2)
+    dq = np.repeat(dq[active] @ rotation.T, len(_WEIGHTS), axis=0)
+    grad = grad[active] @ rotation.T
+    half = (e if plane == "stress" else e / (1 - nu * nu)) / 2
+    load = np.zeros((2 * len(mesh.nodes), 2))
+    for column, mode in enumerate((1, 2)):
+        stress = _williams_stress(points, mode=mode, stress_intensity=1.0)
+        strain = _compliance_strain(stress, e, nu, plane)
+        du = _williams_gradient_x1(points, mode, e / (2 * (1 + nu)), _kappa(nu, plane))
+        # what multiplies the stress [s11, s22, s12], and the gradient [du1/dx1, du2/dx1], of the solution
+        on_stress = np.column_stack([(du[:, 0] - strain[:, 0]) * dq[:, 0], du[:, 1] * dq[:, 1] - strain[:, 1] * dq[:, 0],
+                                     du[:, 0] * dq[:, 1] + (du[:, 1] - strain[:, 2]) * dq[:, 0]])
+        on_gradient = np.column_stack([stress[:, 0] * dq[:, 0] + stress[:, 2] * dq[:, 1],
+                                       stress[:, 2] * dq[:, 0] + stress[:, 1] * dq[:, 1]])
+        on_strain = np.einsum("q,tqi->ti", _WEIGHTS, on_stress.reshape(len(active), -1, 3)) @ d
+        on_gradient = np.einsum("q,tqi->ti", _WEIGHTS, on_gradient.reshape(len(active), -1, 2))
+        x, y = grad[:, :, 0], grad[:, :, 1]
+        force = np.stack([x * (on_strain[:, :1] + on_gradient[:, :1]) + y * on_strain[:, 2:],
+                          y * on_strain[:, 1:2] + x * (on_strain[:, 2:] + on_gradient[:, 1:])], axis=2) @ rotation
+        np.add.at(load[:, column], dofs[active], (half * area[active])[:, None] * force.reshape(-1, 6))
+    return load
+
+
+def _smoothed_difference(triangles, area, count, stress):
+    """(T, 3, 3) the nodal average of ``stress`` less ``stress``, at the middles of each triangle's edges."""
+    weight, average = np.zeros(count), np.zeros((count, 3))
+    for corner in triangles.T:
+        np.add.at(weight, corner, area)
+        np.add.at(average, corner, area[:, None] * stress)
+    off = (average / weight[:, None])[triangles] - stress[:, None]
+    return (off + np.roll(off, 1, axis=1)) / 2
+
+
+def crack_tip_error_estimate(result, mesh, *, position, crack_direction, youngs_modulus, poisson_ratio, plane,
+                             integration_annulus_radii, prescribed_displacement) -> tuple[np.ndarray, np.ndarray]:
+    """Estimates of the exact K_I and K_II less those of :func:`crack_tip_integrals`: ``(sums, sizes)``, (R, 2) each, N/m^(3/2).
+
+    K is a linear functional of the displacement, so its error is the energy product of the error of the solution and
+    the error of the solution loaded by that functional. Each is taken as the nodal average of the stress less the
+    stress. ``sums`` adds the triangles' products and ``sizes`` their absolute values: where sizes is many times sums,
+    parts of the error cancel and sums says little. The estimate falls short: the error of K_I was mostly 1.4 to 2.2
+    times sums (docs/packages/galerkin/fracture2d.md). It is an indicator, not a bound, and it factors the body's
+    stiffness once more.
+
+    The arguments are those of :func:`crack_tip_integrals`, which checks them; prescribed_displacement is the solve's own,
+    with (node, component) keys. One material in the whole body, and no thermal strain.
+    """
+    if hasattr(result, "temperature_snapshot"):
+        raise ValueError("result: crack_tip_error_estimate takes no thermal strain")
+    refuse_text("prescribed_displacement", prescribed_displacement)
+    crack_tip_integrals(result, mesh, position=position, crack_direction=crack_direction, youngs_modulus=youngs_modulus,
+                        poisson_ratio=poisson_ratio, plane=plane, integration_annulus_radii=integration_annulus_radii)
+    e, nu = float(youngs_modulus), float(poisson_ratio)
+    tip, direction = np.asarray(position, dtype=float), np.asarray(crack_direction, dtype=float)
+    nodes, triangles, size = mesh.nodes, mesh.triangles, 2 * mesh.num_nodes
+    b, dofs = vector_strain(nodes, triangles)
+    d = _constitutive(np, np.float64(e), np.float64(nu), plane)
+    if not np.abs(np.einsum("tij,tj->ti", b, result.displacement.reshape(-1)[dofs]) @ d.T - result.stress).max() \
+            <= _CONSISTENT * np.abs(result.stress).max():
+        raise ValueError("result: crack_tip_error_estimate needs one material in the whole body")
+    corners = nodes[triangles]
+    one, two = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area = np.abs(one[:, 0] * two[:, 1] - one[:, 1] * two[:, 0]) / 2
+    free = np.ones(size, dtype=bool)
+    for node, component in prescribed_displacement:
+        free[2 * int(node) + int(component)] = False
+    free = np.flatnonzero(free)
+    factor = spd_splu(_vector_stiffness(np, b, dofs, d, area, size).to_scipy().tocsr()[free][:, free].tocsc())
+    off = _smoothed_difference(triangles, area, mesh.num_nodes, result.stress)
+    # the compliance times the first difference, the same for every functional
+    work = np.linalg.solve(d / e, off.reshape(-1, 3).T).T.reshape(off.shape) / e
+    sums, sizes = np.empty((2, len(integration_annulus_radii), 2))
+    for k, ring in enumerate(np.asarray(integration_annulus_radii, dtype=float)):
+        load = _stress_intensity_load(mesh, dofs, b, d, area=area, tip=tip, direction=direction, ring=ring, e=e, nu=nu,
+                                      plane=plane)
+        for mode in (0, 1):
+            dual = np.zeros(size)
+            dual[free] = factor.solve(load[free, mode])
+            stress = np.einsum("tij,tj->ti", b, dual[dofs]) @ d.T
+            other = _smoothed_difference(triangles, area, mesh.num_nodes, stress)
+            each = np.einsum("tpi,tpi->t", work, other) * area / 3
+            sums[k, mode], sizes[k, mode] = each.sum(), np.abs(each).sum()
+    return sums, sizes
