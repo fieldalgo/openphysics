@@ -236,7 +236,9 @@ def test_the_allowlist_is_closed_and_complete():
     # galerkin._small_signal), listed when that module met this check.
     # One-third octave bands add one right singular vector (simcase._acoustic_bands._null_vector), listed when that
     # module met this check.
-    assert sites == {"galerkin": 51, "simcase": 21, "refsol": 2}, sites
+    # 3D exterior vibro-acoustics adds the adjoints of its boundary-element operators (galerkin._fluid_impedance3d._star),
+    # listed when that module met this check.
+    assert sites == {"galerkin": 52 "simcase": 21, "refsol": 2}, sites
     assert len(entries) == 67
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
