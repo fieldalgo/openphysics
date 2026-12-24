@@ -23,7 +23,9 @@ from scipy.sparse.linalg import splu
 
 from . import _porous_common as pc
 from . import _richards_shared as _shared
+from ._pivot_check import clearly_regular
 from .core.checks import finite_scalar, readonly_copy
+from .core.dissection import backward_error, dissected_factor, nested_dissection
 from .core.materials import is_per_region, region_index
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -37,6 +39,11 @@ _MODULE = "galerkin.richards"
 _EPS = np.finfo(float).eps
 _HEAD_TOLERANCE = 1e-8                   # m, the default of head_tolerance
 _DRAINAGE_FACING_UP = -1e-12
+#: nodes from which the matrices of a solve are factored in a symmetric order, and the matrix from which the time of making a
+#: nested-dissection order (that of about ten factorizations) is worth it
+ORDERED_FROM, DISSECTED_FROM = 5000, 12
+#: componentwise backward error of a solve with an earlier factor, and the most steps it may take
+REFINED, REFINEMENTS = 1e-14, 12
 
 
 class RichardsConvergenceError(ValueError):
@@ -870,6 +877,47 @@ class _Problem:
         self.pattern_col, self.pattern_row = unique // N, unique % N
         self.indptr = np.concatenate([[0], np.cumsum(np.bincount(self.pattern_col, minlength=N))])
         self.diagonal = np.searchsorted(unique, np.arange(N) * N + np.arange(N))
+        self.order, self.factored, self.last = None, 0, None
+
+    def solve(self, A, rhs):
+        """The solution of a system of ``matrix``. Near convergence the matrices of successive iterations hardly differ, so on a mesh
+        of ``ORDERED_FROM`` nodes and more the last factor with steps of refinement is tried first: accepted at a backward error of
+        ``REFINED``, given up when a step does not reduce the error to a quarter."""
+        if self.N < ORDERED_FROM:
+            return splu(A).solve(rhs)
+        if self.last is not None:
+            size = abs(A)
+            x, before = np.zeros(self.N), np.inf
+            for _ in range(REFINEMENTS):
+                gap = rhs - A @ x
+                error = float(np.max(np.abs(gap)/np.maximum(size @ np.abs(x) + np.abs(rhs), np.finfo(float).tiny)))
+                if error <= REFINED:
+                    return x
+                if not error <= 0.25*before and np.isfinite(before) and before < 1.0:
+                    break
+                before = error
+                x = x + self.last.solve(gap)
+        self.last = self.factor(A)
+        return self.last.solve(rhs)
+
+    def factor(self, A):
+        """SuperLU's factor of a matrix of ``matrix``. Every one has the same symmetric pattern, so a mesh of ``ORDERED_FROM``
+        nodes and more is factored in a symmetric order, from the ``DISSECTED_FROM``-th matrix on in a nested-dissection order
+        made once. The Newton matrix is not symmetric: a factor whose pivots or check solve are off gives way to SciPy's default."""
+        if self.N < ORDERED_FROM:
+            return splu(A)
+        self.factored += 1
+        if self.factored == DISSECTED_FROM:
+            points = np.asarray(self.mesh.nodes, dtype=float)
+            self.order = nested_dissection(A, np.column_stack([points, np.zeros(self.N)]))
+        if self.order is not None:
+            lu = dissected_factor(splu, A, None, order=self.order, accepted=clearly_regular)
+            return splu(A) if lu is None else lu
+        try:
+            lu = splu(A, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        except RuntimeError:
+            return splu(A)
+        return lu if clearly_regular(A, lu) and backward_error(A, lu) <= 1e-10 else splu(A)
 
     def scatter(self, local):
         return np.bincount(self.flat, weights=np.asarray(local).ravel(), minlength=self.N)
@@ -1239,7 +1287,7 @@ class _Stepper:
             free = ~mask
             rhs = np.where(free, -R, 0.0)
             try:
-                delta = splu(A).solve(rhs)
+                delta = p.solve(A, rhs)
             except RuntimeError as exc:
                 raise _Failure(f"singular system ({exc})", h, _with(st, active=active, state=state, dry=dry),
                                b) from exc
