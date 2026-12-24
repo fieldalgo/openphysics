@@ -193,9 +193,19 @@ def test_the_quickest_front_of_a_history():
     assert front([0, 9], [0, 0]) == np.inf
 
 
+def test_the_front_of_a_history_that_comes_on_in_stages():
+    front = ex.stepped_front
+    assert front([0, 50, 50.1, 100], [0.8, 0.8, 1, 1]) == 0.0                    # most of it at once, the rest later
+    assert front([0, 10, 40, 41, 80], [0, 0.4, 0.4, 1, 1]) == pytest.approx(0.8)  # slowly to a lower level, then at once
+    assert front([0, 10, 40, 50, 90], [0, 0.4, 0.4, 1, 1]) == pytest.approx(8.0)
+    assert front([0, 30, 60, 60.1, 90], [0, 1, 1, 1.05, 1.05]) == pytest.approx(24.0)     # a small step on a held load is not its front
+    assert front([0, 1], [0, 0]) == np.inf
+
+
 @pytest.mark.parametrize("factor, noted", [
     (None, True), ([[0, 0.2, 12], [0, 1, 1]], True), ([[0, 6, 12], [0, 1, 1]], False), ("slow sine", False),
-    ([[0, 6, 9, 9.2, 12], [0, 1, 1, 0, 0]], True)], ids=["constant", "sudden", "ramp", "sine", "let go"])
+    ([[0, 6, 9, 9.2, 12], [0, 1, 1, 0, 0]], True), ([[0, 9, 9.2, 12], [0.8, 0.8, 1, 1]], True)],
+                         ids=["constant", "sudden", "ramp", "sine", "let go", "stages"])
 def test_a_sudden_traction_has_the_note_and_a_slow_one_not(factor, noted):
     """A wave takes about 0.8 us along the longest edge of the 2 mm elements."""
     tree = bar(contact=False)
