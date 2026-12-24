@@ -12,8 +12,8 @@
   `meshine.extrude` 경로, 그 밖에는 `build_mesh3d`이며 경계 이름도 같습니다.
 - **headless:** Python과 CLI. Studio는 *Studio unsupported: thermal.phase_change3d is headless Python/CLI only*로
   거부합니다.
-- **한계:** P1만; 상수 열유속·대류·복사·열원; 엔진은 `box_mesh`와 사상 팔분체 메시에서만 검증되었고, 무거운 단계는
-  아직 돌리지 않았습니다([한계](#한계)).
+- **한계:** P1만; 상수 열유속·대류·복사·열원; 엔진은 `box_mesh`와 사상 팔분체 메시에서만 검증되었고, 이 종류는 엔진의
+  무거운 단계를 다시 돌리지 않습니다([한계](#한계)).
 
 ```json
 {"openphysics": "0.3", "name": "k1_core_in_block",
@@ -245,8 +245,8 @@ K10 (a) 막대, 861 × 10, 1초 미만; 한 면을 가열한 2.5 mm의 40 mm 왁
 - 엔진은 `box_mesh`와 사상 팔분체 메시에서만 검증되었습니다([엔진의 한계](../galerkin/phase_change3d.md#한계)).
   K3 (f)가 비구조 `build_mesh3d` 메시에서 이 종류의 유일한 검사입니다.
 - 엔진 자신의 기준에는 엔진이 **등록, 미충족**으로 기록한 항목이 있으며(그중 G1과 주입 (d),
-  [엔진의 기준](../galerkin/phase_change3d.md#기준) 참조), 무거운 단계(절점 74,000개에서 1,000,000개의 메시)는
-  [아직 돌리지 않았습니다](../galerkin/phase_change3d.md#아직-돌리지-않은-것).
+  [엔진의 기준](../galerkin/phase_change3d.md#기준) 참조), [무거운 단계](../galerkin/phase_change3d.md#무거운-단계)(절점 36,000개에서 1,000,000개의 메시)는
+  엔진의 것이며, 이 종류의 시험은 그것을 다시 돌리지 않습니다.
 - **등록, 미충족: K10 (a)의 개수.** 엔진의 경우 W6은 자기 `box_mesh`에서 위쪽으로 한 번 경고합니다. extrude 경로의
   문서로 다시 만들면 엔진은 이 종류의 메시에서 두 번 경고합니다: 위쪽(주위 온도보다 28.48 K 위, convection을 밝힘)과
   아래쪽(시간 인덱스 5에서 시작 온도보다 5.9e-3 K 아래), 그리고 `obtuse`도 밝힙니다. 이 종류는 등록대로 둘 다

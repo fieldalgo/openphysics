@@ -3455,7 +3455,7 @@
   - **원인:** "이 메시에서 엔진 자신이 그렇게 경고함"
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 상변화(`thermal.phase_change3d`): 확립되지 않음: "위쪽에서 `W-PHASE-BOUNDS` 정확히 하나"
-- **항목** ([한계](../packages/simcase/thermal_phase_change3d.md#한계)): - 엔진 자신의 기준에는 엔진이 **등록, 미충족**으로 기록한 항목이 있으며(그중 G1과 주입 (d), [엔진의 기준](../packages/galerkin/phase_change3d.md#기준) 참조), 무거운 단계(절점 74,000개에서 1,000,000개의 메시)는 [아직 돌리지 않았습니다](../packages/galerkin/phase_change3d.md#아직-돌리지-않은-것).
+- **항목** ([한계](../packages/simcase/thermal_phase_change3d.md#한계)): - 엔진 자신의 기준에는 엔진이 **등록, 미충족**으로 기록한 항목이 있으며(그중 G1과 주입 (d), [엔진의 기준](../packages/galerkin/phase_change3d.md#기준) 참조), [무거운 단계](../packages/galerkin/phase_change3d.md#무거운-단계)(절점 36,000개에서 1,000,000개의 메시)는 엔진의 것이며, 이 종류의 시험은 그것을 다시 돌리지 않습니다.
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 상변화(`thermal.phase_change3d`): 확립되지 않음: "그중 G1과 주입 (d)"

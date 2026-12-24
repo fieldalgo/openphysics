@@ -3393,7 +3393,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "as the engine itself warns on this mesh"
   - **Next action:** not documented
   - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "exactly one `W-PHASE-BOUNDS`, on the upper side"
-- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - The engine's own gates include items it records as **registered, not met** (G1 and injection (d) among them, see [its gates](../packages/galerkin/phase_change3d.md#gates)), and its heavy tier (meshes of 74,000 to 1,000,000 nodes) has [not been run yet](../packages/galerkin/phase_change3d.md#not-run-yet).
+- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - The engine's own gates include items it records as **registered, not met** (G1 and injection (d) among them, see [its gates](../packages/galerkin/phase_change3d.md#gates)), and its [heavy tier](../packages/galerkin/phase_change3d.md#heavy-tier) (meshes of 36,000 to 1,000,000 nodes) is the engine's; this kind's tests do not rerun it.
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "G1 and injection (d) among them"
