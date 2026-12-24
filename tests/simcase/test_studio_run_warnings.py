@@ -157,13 +157,15 @@ def solved_in_a_child() -> dict:
     from test_moisture3d_documents import DIFFUSION, STRESS, package
     heat = stack("thermal.transient3d")
     inlet = ("W-PRESCRIBED-FLOW", "physics.f.prescribed_velocity.z0")
+    coarse = ("W-CELLS-ACROSS", "mesh.element_size")
     spare = ("W-MAGNITUDE", "materials.spare.mass_density")
     return {"thermal.transient3d": (heavy(heat), [spare]),
-            STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, inlet]),
-            NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, inlet]),
+            STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, coarse, inlet]),
+            NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, coarse, inlet]),
             "moisture.transient3d": (heavy(package(DIFFUSION)), [spare]),
             "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare]),
-            "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare])}
+            "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare]),
+            "em.moving_conductor3d": (heavy(example("moving_conductor3d_plate_under_coil")), [spare])}
 
 
 def test_a_run_solved_in_its_own_process_keeps_every_warning(client):
