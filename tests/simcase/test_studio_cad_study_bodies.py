@@ -342,6 +342,20 @@ def test_sb6_two_studies_each_list_their_part_and_share_the_mesh_and_the_heat(na
         assert abs(np.diag(coef[:3])[0] - (strain + expansion)) <= 1e-9 * (strain + expansion)
 
 
+def test_a_listed_study_whose_heat_has_a_mesh_of_its_own_is_refused_before_meshing(native, built, monkeypatch):
+    """Section 18 on several meshes (version 15 section 8) is not built: the study's heat on a mesh of its own, with
+    the key, is refused with not_built and the study, the words naming the meshes; without the key it is checked."""
+    doc = _two_parts(1, ["body3"])
+    doc = dict(doc, studies=[dict(doc["studies"][0], heat_mesh=dict(h_mm=1.0))])
+    with monkeypatch.context() as m:
+        m.setattr(cad_mesh, "prepare", lambda *a, **k: pytest.fail("meshing was prepared"))
+        refused = cad_study.check(doc, "study99", 2.0, None)["refusal"]
+    assert refused["code"] == "CAD_STUDY_BODIES" and refused["params"] == dict(reason="not_built", study="study99")
+    assert "is meshed on several meshes" in refused["refused"]
+    whole = dict(doc, studies=[{k: v for k, v in doc["studies"][0].items() if k != "bodies"}])
+    assert "refusal" not in cad_study.check(whole, "study99", 2.0, None)
+
+
 @pytest.mark.parametrize("order", [1, 2])
 def test_sb4_a_list_of_every_body_gives_the_record_without_the_key(native, built, order):
     listed = _rec(_two_parts(order, ["body7", "body3"], kind="structural"), reuse=False)
