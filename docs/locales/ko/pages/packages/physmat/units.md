@@ -430,6 +430,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `excitation_direction`(균일 기저 가진 방향, 정규화됨) | 1 | `1` |
 | `period`, `frequency`([설계 응답 스펙트럼](../galerkin/response_spectrum3d.md)의 꺾임점, 0보다 큼) | s, Hz | `s ms` |
 | `spectral_acceleration`(의사 가속도 Sa = ω² Sd, 0보다 큼), `zero_period_acceleration`(누락 질량 보정의 a₀, 0 이상) | m/s^2 | `mm/s^2 m/s^2` |
+| `rigid_response_coefficient`(응답 스펙트럼에서 모드 최댓값 가운데 바닥과 함께 움직이는 몫, 0–1) | 1 | `1` |
 | `spectral_displacement`(Sd, 0보다 큼) | m | `um mm m in` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |

@@ -4879,6 +4879,7 @@
   "returned_mode_count": "returned_mode_count",
   "reversed_load_factor": "reversed_load_factor",
   "reynolds_number": "reynolds_number",
+  "rigid_response_coefficient": "rigid_response_coefficient",
   "rigid_surface_work": "rigid_surface_work",
   "rms_acceleration": "acceleration",
   "rms_displacement": "displacement",

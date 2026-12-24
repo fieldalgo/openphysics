@@ -31,6 +31,7 @@
     "mode_count": 8,
     "combination": "cqc",
     "zero_period_acceleration": "3 m/s^2",
+    "rigid_response": "lindley_yow",
     "element_order": 2}},
   "mesh": {"element_size": "20 mm"}
 }
@@ -68,6 +69,7 @@ result.base_shear                         # (3,) N
 | `physics.<name>.design_spectrum.spectral_acceleration` 또는 `.spectral_displacement` | 하나만: 꺾은점마다 유사 가속도 Sa 또는 변위 Sd, 0보다 큼 |
 | `physics.<name>.combination` | 필수: `"cqc"` 또는 `"srss"` |
 | `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
+| `physics.<name>.rigid_response` | 선택, `"lindley_yow"`: 모드에서 바닥과 함께 움직이는 부분과 모드가 빠뜨린 질량을 부호대로 더함([강체 모드](#키)). 0보다 큰 `zero_period_acceleration`이 있어야 함. 없으면 `combination`만 씀 |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`, `{"W-CLOSE-MODES": "이유"}`, `{"W-RIGID-MODES": "이유"}`: 아래 경고를 인정함 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
@@ -97,12 +99,16 @@ Rayleigh 감쇠, 파워 스펙트럼 밀도도 거부합니다.
 그렇지 않습니다. `"srss"`이면 같은 모드로 CQC도 만들어 보고, 가장 큰 변위·응력·밑면 전단이 5 % 넘게 달라지면
 `W-CLOSE-MODES`로 경고합니다. 결과는 SRSS 그대로입니다. `"cqc"`를 쓰십시오.
 
-**강체 모드.** 스펙트럼이 영주기 가속도까지 내려온 진동수보다 위에 있는 모드는 바닥과 함께 움직이므로 모두 같은 때에
-최댓값에 이릅니다. SRSS와 CQC는 서로 무관하다고 보아 작게 나옵니다. 그런 모드와 빠진 질량을 부호대로 더할 때 가장 큰
-변위·응력·밑면 전단이 5 % 넘게 달라지면 `W-RIGID-MODES`로 경고합니다. 결과는 그대로입니다. 경고가 적은 수, 곧 그 구간보다 아래의 모드만큼만
-요청하십시오. 그러면 두 경고 모두 더 요구하지 않습니다. 그 구간보다 조금 아래의 모드도 일부는 바닥과 함께 움직이는데, 여기의 어떤
-조합도 그것은 다루지 않습니다. 시간 이력과 견준 물체 둘에서 밑면 전단이 경고 없이 참값의 0.74, 0.83배였습니다. 이 문서의 예제는 2026-12-24까지
-스펙트럼이 0.03초에서 내려와 모든 모드가 여기에 있었습니다. 밑면 전단이 76.9 N이었고, 3 m/s²의 정적 답은 116.7 N입니다.
+**강체 모드.** 스펙트럼의 정점보다 높은 모드는 일부가 바닥과 함께 움직이고, 스펙트럼이 영주기 가속도에 가까울수록 그 몫이 큽니다. 모든
+모드의 그 부분과 빠진 질량은 같은 때에 오는데, SRSS와 CQC는 서로 무관하다고 보아 대개 작게 나옵니다. 그 부분을 부호대로 더할 때 가장 큰
+변위·응력·밑면 전단이 5 % 넘게 달라지면 `W-RIGID-MODES`로 경고합니다. 결과는 그대로입니다. `rigid_response: "lindley_yow"`를 쓰면 그렇게
+더하고(Lindley와 Yow, NRC Regulatory Guide 1.92의 방식; [방법](../galerkin/response_spectrum3d.md)) 경고가 없어집니다. 바닥과 함께
+움직이는 몫을 영주기 가속도에 견주어 구하므로, 0보다 큰 `zero_period_acceleration`이 없으면 이 키를 거부합니다.
+
+이 문서의 예제는 밑면 전단이 이 키로 176.5 N, 없으면 153.1 N입니다. 시간 이력과 견주면 평평한 설계 스펙트럼 둘의 실행 564개 가운데
+402개가 키 없이 10 % 넘게 작았고, 키를 쓰면 16개입니다. 10 % 넘게 큰 것은 없습니다. 이 키가 다루지 못하는 것은 정점보다 훨씬 낮은,
+정점 진동수의 3분의 1쯤 아래에 모드가 여럿인 경우입니다. 다른 스펙트럼 셋에서 그런 실행 320개 가운데 87개가 여전히 10 % 넘게, 많게는
+27 % 작았고 그 가운데 65개에는 경고가 없었습니다([측정](../galerkin/response_spectrum3d.md)).
 
 ## 요소 차수
 
@@ -126,14 +132,15 @@ Rayleigh 감쇠, 파워 스펙트럼 밀도도 거부합니다.
   (n, N, 3), `modal_stress` (n, T, 3, 3), `modal_reaction_force` (n, N, 3), `modal_base_shear` (n, 3);
 - 합친 값: `displacement` (N, 3), `stress` (T, 3, 3), `reaction_force` (N, 3), `base_shear` (3,);
 - 영주기 가속도가 있으면 누락 질량 몫 `missing_mass_displacement`, `missing_mass_stress`, `missing_mass_reaction_force`,
-  `missing_mass_base_shear`.
+  `missing_mass_base_shear`;
+- `rigid_response`가 있으면 `rigid_response_coefficient` (n,), 모드마다 바닥과 함께 움직이는 몫.
 
 `summary.json`에는 3D 역학 유형의 공통 정보, 필드 표, 경로, 영역, 재료, 메시, 지지, 읽은 스펙트럼과 선택, 그리고
 다음이 있습니다.
 
 | 요약 키 | 뜻 |
 |---|---|
-| `modes` | 모드별 주파수, 참여 계수, 유효 질량과 그 비, 누적 비, Sa |
+| `modes` | 모드별 주파수, 참여 계수, 유효 질량과 그 비, 누적 비, Sa. `rigid_response`가 있으면 바닥과 함께 움직이는 몫도 |
 | `total_mass`, `all_mode_effective_mass`, `missing_mass` | kg: 물체, 모든 모드가 함께 나를 질량, 그 가운데 빠진 몫 |
 | `peak_displacement_by_axis` | 축별로 합친 변위의 최댓값, 그 절점과 위치 |
 | `peak_stress_by_component` | xx, yy, zz, yz, xz, xy마다 합친 응력의 최댓값(Pa), 그 사면체와 중심 |
@@ -183,17 +190,17 @@ RS3의 오차는 가장 고운 메시에서 부호가 바뀝니다. 입체는 �
 - 문서 하나에 방향 하나입니다. 여러 방향은 직접 합치십시오(SRSS 또는 100-30-30).
 - 감쇠비는 스펙트럼의 것 하나입니다. 건축 기준의 스펙트럼 모양은 없으니 꺾은점을 주십시오.
 - 선형 사면체(`element_order: 1`)는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제를
-  Euler–Bernoulli 보(40.90 Hz; 같은 처짐에서 첫 모드의 지지부 응력 2.61 MPa)와 비교하면 다음과 같습니다:
+  Euler–Bernoulli 보(40.90 Hz; 같은 처짐에서 첫 모드의 지지부 응력 2.60 MPa)와 비교하면 다음과 같습니다:
 
   | 요소 | f₁ | 가장 큰 최대 변위 | 가장 큰 최대 응력 성분 | 실행 시간 |
   |---|---|---|---|---|
-  | 선형, 25 mm | 50.44 Hz | 82.8 µm | 1.92 MPa | 1초 |
-  | 선형, 7.3 mm | 42.04 Hz | 138.5 µm | 3.47 MPa | 25초 |
-  | 10절점, 20 mm(예제) | 41.02 Hz | 148.5 µm | 2.54 MPa | 4초 |
+  | 선형, 25 mm | 50.44 Hz | 82.4 µm | 1.99 MPa | 1초 |
+  | 선형, 7.3 mm | 42.04 Hz | 138.1 µm | 3.58 MPa | 25초 |
+  | 10절점, 20 mm(예제) | 41.02 Hz | 148.1 µm | 2.62 MPa | 4초 |
 
   가장 큰 응력은 고정한 면의 가장자리에 있고, 그곳의 응력은 특이합니다. 푸아송 비가 0보다 크면 요소를 줄일수록 크기의
-  약 −0.3제곱으로 끝없이 자랍니다(40, 25, 20, 16.7 mm에서 2.01, 2.42, 2.54, 2.60 MPa). 응력은 고정단에서 떨어진 곳에서
-  읽으십시오. 길이의 5 % 밖에서는 20 mm와 16.7 mm의 차이가 0.2 %입니다(2.18, 2.19 MPa).
+  약 −0.3제곱으로 끝없이 자랍니다(40, 25, 20, 16.7 mm에서 2.06, 2.49, 2.62, 2.67 MPa). 응력은 고정단에서 떨어진 곳에서
+  읽으십시오. 길이의 5 % 밖에서는 20 mm와 16.7 mm의 차이가 0.3 %입니다(2.22, 2.23 MPa).
 - 크기 한도는 변위 미지수 100,000개(`element_order: 2`에서 76,000개), 모드별 배열의 값 50,000,000개입니다.
 - 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.
 - 헤드리스 전용입니다. Studio는 이 유형을 열지 않고, 다중물리로 묶을 수 없습니다.
