@@ -1177,7 +1177,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-THERMAL-RUNAWAY of the steady Joule documents (no steady state at the voltage or current): 281 and 185 until then.
     # W-RESONANCE-SKIPPED and I-RESONANCE-SKIPPED of mechanics.harmonic3d (a peak between the frequencies): 281, 185 and 38 until then.
     # W-ROUNDING-UNCERTAIN of mechanics.harmonic3d and mechanics.transient3d (rounding beside a resonance): 283 and 186 until then.
-    assert len(codes) == 318
+    # I-SUDDEN-CHANGE of the transient porous-media documents (the first instant after a sudden change): 281 and 38 until then.
+    assert len(codes) == 319
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 219
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
