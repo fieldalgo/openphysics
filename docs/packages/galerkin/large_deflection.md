@@ -21,7 +21,8 @@ found = estimate_large_deflection(mesh, displacement=result.displacement, plane=
 found.ratio, found.second_solve                                             # 0.69, True
 ```
 
-The true deflection is about 0.69 of the linear one, which is 1.27 thicknesses. On a `Mesh3D` give no `plane`. Linear cells,
+The true deflection is about 0.69 of the linear one, which is 1.27 thicknesses. On a `Mesh3D` give no `plane`. For the
+[hexahedra](hexahedra.md) of `solve_elasticity_hex_3d`, of 8 or 27 nodes, use `galerkin.hexahedra.estimate_large_deflection_hex_3d` in the same way. Linear cells,
 isotropic materials (numbers or `{region name: value}`), dead loads, supports at zero.
 
 ## Method
@@ -60,6 +61,17 @@ Against `solve_hyperelastic_3d` on the same mesh: a strip 20 thicknesses t long,
 | Cantilever pulled hard and bent | 2.1 | 0.22 | 0.39 |
 | Cantilever pushed near buckling and bent | 1.0 | 1.8 | 5.5 |
 | Cantilever | 2.1 / 10.3 / 31 | 0.99 / 0.83 / 0.46 | 1.00 / 1.00 / 1.00 |
+
+Hexahedra are judged with their own strains, internal modes included, and their own stiffness: cut into linear tetrahedra a thin
+plate would bend too stiffly, and its stretching would look small. Against `solve_hyperelastic_3d` on ten-node tetrahedra, with one
+8-node or 27-node cell through the thickness:
+
+| Case | Linear deflection / t | True ratio | Estimate, 8 nodes | 27 nodes |
+|---|---|---|---|---|
+| Strip clamped at both ends | 0.46 / 0.93 / 1.9 / 3.7 | 0.90 / 0.76 / 0.58 / 0.41 | 0.90 / 0.75 / 0.57 / 0.40 | 0.90 / 0.75 / 0.57 / 0.40 |
+| The same, one end slides in | 0.48 / 1.9 | 0.98 / 0.84 | 0.97 / 0.75 | 0.98 / 0.79 |
+| Clamped square plate | 0.43 / 0.87 / 3.5 | 0.94 / 0.82 / 0.46 | 0.94 / 0.82 / 0.46 | 0.93 / 0.81 / 0.45 |
+| Shallow arch, rise 1.5 t, pressed / pulled up | 0.15 / 1.2 | 1.16 / 0.60 | 1.15 / 0.60 | 1.15 / 0.60 |
 
 ## Shells and plates
 
