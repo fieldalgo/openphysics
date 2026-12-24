@@ -13,7 +13,9 @@ A post-solve reading: it changes no number. After a steady or transient heat sol
   a positive off-diagonal entry on that face;
 - (W3) on P1 faces, measures how much the surface temperature bends within each convective face element,
   E = sum h |A| d J / 12 over sum h integral |T - T_a|, J the largest jump of the surface gradient to a neighbouring
-  boundary element whose normal is within 30 degrees, and warns above ``BENDING_THRESHOLD``;
+  boundary element whose normal is within 30 degrees, and warns above ``BENDING_THRESHOLD``; a face whose mean
+  |T - T_a| over its nodes is within tau (the bound tolerance, or the same formula over the solved range when no
+  bound applies) carries no heat to judge, and its E is recorded as None with the reason;
 - always records, per convective (radiating) tag, the largest h dx/k (4 eps sigma T^3 dx/k).
 
 The known causes of an excursion are named in the vocabulary of the 3D phase-change solve's bound warning:
@@ -25,6 +27,7 @@ meshes".
 from collections.abc import Mapping
 from numbers import Real
 import functools
+import threading
 import warnings
 
 import numpy as np
@@ -584,6 +587,14 @@ def evaluate(*, kind, order, mesh, temperature, prescribed, convection, radiatio
             faces = face_sets[tag]
             if not h or not len(faces):
                 continue
+            size = record["tolerance"]
+            if size is None:
+                size = max(RANGE_TOLERANCE * float(np.ptp(last)), MAGNITUDE_TOLERANCE * float(np.max(np.abs(last))))
+            nodes = np.unique(np.asarray(faces, dtype=int))
+            if float(np.mean(np.abs(last[nodes] - ambient))) <= size:
+                record["bending"][tag] = {"E": None, "element": None,
+                                          "reason": "the face is at its ambient within the tolerance: no heat to judge"}
+                continue
             E, where = bending(geometry, faces, h, ambient, last)
             record["bending"][tag] = {"E": float(E), "element": where}
             if E > BENDING_THRESHOLD:
@@ -665,7 +676,8 @@ def checked(adapter):
     return wrap
 
 
-class _State:
+class _State(threading.local):
+    """The nesting depth of checked solves, per thread: a solve in another thread is not an inner call."""
     depth = 0
 
 
