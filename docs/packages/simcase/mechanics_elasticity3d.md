@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](mechanics_elasticity3d_tutorial.md).
+
 `mechanics.elasticity3d` solves small-strain linear elasticity on one `3d` component of
 a version 1 geometry block, with isotropic or
 [orthotropic](mechanics_thermoelastic3d.md#orthotropic-materials) materials, under surface tractions, gauge pressures and a uniform body force, with
