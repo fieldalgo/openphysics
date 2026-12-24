@@ -1963,11 +1963,6 @@ NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa"
                        "plastic_viscosity": ("Pa s",), "flow_behavior_index": ("1",), "transition_exponent": ("1",),
                        "rate_exponent": ("1",), "time_constant": ("us", "ms", "s"),
                        "regularization_time": ("us", "ms", "s"), "activation_temperature": ("K",)}
-# The registry addition of galerkin.viscoelastic_flow2d: the viscoelastic model parameters and the channel inflow
-# helper's mean velocity and wall coordinate.
-VISCOELASTIC_FLOW_MENUS = {"polymer_viscosity": ("Pa s",), "solvent_viscosity": ("Pa s",),
-                           "relaxation_time": ("us", "ms", "s"), "mobility_factor": ("1",),
-                           "mean_velocity": ("mm/s", "m/s"), "wall_coordinate": ("mm", "m")}
 
 
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
@@ -2090,7 +2085,6 @@ def test_r11_every_menu_equals_the_design_table():
               ACTUATION_MENUS,
               ROTATING_MODES_MENUS,
               ROTATING_MODES_OUTPUT_ONLY,
-              VISCOELASTIC_FLOW_MENUS,
               LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS,
               SMALL_SIGNAL_OUTPUT_ONLY)
@@ -2151,7 +2145,6 @@ def test_r11_every_menu_equals_the_design_table():
                        **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS,
                        **ROTATING_MODES_MENUS,
-                       **VISCOELASTIC_FLOW_MENUS,
                        **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
@@ -3024,23 +3017,19 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("thermodynamic_pressure").places == ("api", "result")
     for name, base in (("fill_absolute_pressure", "absolute_pressure"), ("fill_temperature", "temperature")):
         assert units.quantity(name).unit == units.quantity(base).unit and "api" in units.quantity(name).places, name
-    # galerkin.viscoelastic_flow2d adds polymer_viscosity, solvent_viscosity, relaxation_time, mobility_factor,
-    # mean_velocity and wall_coordinate: 846 and 1113 until then.
-    for name in VISCOELASTIC_FLOW_MENUS:
-        assert "api" in units.quantity(name).places, name
     # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
-    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 852 and 1119 until then.
+    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 846 and 1113 until then.
     assert units.quantity("corner_frequency").places == ("result",)
     # the atmospheric boundary and the water level of galerkin.richards add the role words critical_ and ponding_ of
     # pressure_head, the direction word potential_inward_ of volumetric_flux and the role word water_level_ of height
-    # (no new base): 860 and 1127 until then.
+    # (no new base): 854 and 1121 until then.
     for name in ("critical_pressure_head", "ponding_pressure_head", "potential_inward_volumetric_flux"):
         assert "api" in units.quantity(name).places, name
     assert units.quantity("potential_inward_volumetric_flux").rank == ("scalar",)
     # simcase's flow.richards2d atmospheric and water-level documents add the direction word potential_outward_ of
     # volumetric_flux (the evaporation potential, a document input) and mm/h on its menu, and on existing result bases
     # potential_inward_ and the roles runoff_, unmet_evaporation_ and seepage_ of volumetric_flow_rate_per_depth and
-    # runoff_ of fluid_volume_per_depth (no new base): 860 and 1131 until then.
+    # runoff_ of fluid_volume_per_depth (no new base): 854 and 1125 until then.
     assert "document" in units.quantity("potential_outward_volumetric_flux").places
     for name in ("potential_inward_volumetric_flow_rate_per_depth", "runoff_volumetric_flow_rate_per_depth",
                  "unmet_evaporation_volumetric_flow_rate_per_depth", "seepage_volumetric_flow_rate_per_depth",
@@ -3048,13 +3037,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",), name
     # Post hoc (review): the engine's level is the role word water_level_ of the new signed base elevation (m, cm; no
     # domain, measured along -gravity from the origin), since height's domain refused a level at or below the origin:
-    # 860 and 1137 until then.
+    # 854 and 1131 until then.
     assert units.quantity("water_level_elevation").places == ("document", "api")
     assert units.quantity("elevation").domain is None and convert("-2.5 m", "water_level_elevation").value == -2.5
     # flow.richards2d's level key follows (water_level_elevation; water_level_height is refused with a hint), and
-    # height loses the role water_level_: 861 and 1139 until then.
+    # height loses the role water_level_: 855 and 1133 until then.
     assert "water_level_height" not in names
-    assert len(units._ENTRIES) == 861 and len(names) == 1138
+    assert len(units._ENTRIES) == 855 and len(names) == 1132
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

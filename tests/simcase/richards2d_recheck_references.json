@@ -1,7 +1,7 @@
 {
  "format": "openphysics.simcase-richards2d-recheck-references/1",
- "registration": "studies/openphysics-simcase-richards2d/review-atmospheric-recheck.md (lab 0c9cc55), written before the code",
- "writer": "studies/openphysics-simcase-richards2d/probes/recheck.py of the same lab study, run on the product commit of these rules; one thread",
+ "registration": "written before the code",
+ "writer": "the probe of that registration, run on the product commit of these rules; one thread",
  "hidden": {
   "C1": {
    "warned": true,

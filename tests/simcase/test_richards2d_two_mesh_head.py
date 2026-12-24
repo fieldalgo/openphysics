@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """``flow.richards2d``: the pressure head as the second watched quantity of ``resolution_check`` in steady runs
-(registered before the code: the lab study openphysics-simcase-richards2d, two-mesh-head.md).
+(registered before the code).
 
 - TH1: the development cases S1-S7: every mesh whose head is more than 10 % of its range off is warned, none within
   5 % is, and uniform flow (S6) is not judged.
