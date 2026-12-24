@@ -176,8 +176,9 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 - Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 762.2 Hz on linear
   tetrahedra of 4 mm, 701.2 Hz of 1.6 mm (8 s) and 686.1 Hz on its ten-node tetrahedra of 4 mm (2 s), against 685.4 Hz of
-  the Euler–Bernoulli beam. The stress at the edge of a clamped face is singular: its largest element value depends on the
-  mesh (2.34, 3.00 and 2.06 MPa).
+  the Euler–Bernoulli beam. The largest stress is at the edge of the clamped face, where it is singular (2.34, 3.00 and
+  2.06 MPa on those meshes): with a Poisson's ratio above 0 it grows without end as the elements shrink, about as size^-0.3
+  (ten-node: 2.06, 2.09 and 2.22 MPa on 4, 3 and 2.4 mm). Read a stress away from the clamp: beyond 5 % of the length it is 1.71, 1.76 and 1.79 MPa.
 - The size bound is 100,000 displacement unknowns (76,000 at `element_order: 2`), and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
 - Headless only: Studio does not open this type. No multiphysics coupling.

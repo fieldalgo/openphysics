@@ -27,7 +27,7 @@ the method and its limits. Geometry, mesh routes, boundary names, supports and m
     "excitation_direction": [0, 1, 0],
     "design_spectrum": {
       "modal_damping_ratio": 0.05,
-      "period": {"unit": "s", "values": [0.0001, 0.03, 0.1, 0.5, 4.0]},
+      "period": {"unit": "s", "values": [0.0001, 0.01, 0.03, 0.5, 4.0]},
       "spectral_acceleration": {"unit": "m/s^2", "values": [3.0, 3.0, 7.5, 7.5, 0.9]}},
     "mode_count": 8,
     "combination": "cqc",
@@ -104,8 +104,8 @@ bending modes of a square section, they are not. With `"srss"` the run forms CQC
 **Rigid modes.** Above the frequency where the spectrum comes down to the zero-period acceleration, a mode moves with the base,
 and all such modes peak together. SRSS and CQC take them as unrelated and come out too small. The run warns with `W-RIGID-MODES`
 when adding them, and the missing mass, with their signs changes a largest displacement, stress or base shear by more than 5 %. The
-result is unchanged. Every mode of the shipped example lies there: its base shear is 76.9 N, against 116.7 N for the static
-answer under 3 m/s².
+result is unchanged. The example of this page had every mode there until 2026-12-24, with a spectrum that came down at 0.03 s: its
+base shear was 76.9 N, against 116.7 N for the static answer under 3 m/s².
 
 ## Element order
 
@@ -191,15 +191,17 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). On the example, against the Euler–Bernoulli beam (40.90 Hz;
-  the stress of its first mode at the support for the same deflection is 1.24 MPa):
+  the stress of its first mode at the support for the same deflection is 2.61 MPa):
 
   | Elements | f₁ | Largest peak displacement | Largest peak stress component | Run time |
   |---|---|---|---|---|
-  | linear, 25 mm | 50.44 Hz | 46.8 µm | 1.09 MPa | 1 s |
-  | linear, 7.3 mm | 42.04 Hz | 67.3 µm | 1.69 MPa | 25 s |
-  | ten-node, 20 mm (the example) | 41.02 Hz | 70.7 µm | 1.21 MPa | 4 s |
+  | linear, 25 mm | 50.44 Hz | 82.8 µm | 1.92 MPa | 1 s |
+  | linear, 7.3 mm | 42.04 Hz | 138.5 µm | 3.47 MPa | 25 s |
+  | ten-node, 20 mm (the example) | 41.02 Hz | 148.5 µm | 2.54 MPa | 4 s |
 
-  The stress at the edge of a clamped face is singular: its largest element value depends on the mesh.
+  The largest stress is at the edge of the clamped face, where it is singular: with a Poisson's ratio above 0 it grows without
+  end as the elements shrink, about as size^-0.3 (2.01, 2.42, 2.54 and 2.60 MPa on 40, 25, 20 and 16.7 mm). Read a stress away
+  from the clamp: beyond 5 % of the length it moves by 0.2 % from 20 to 16.7 mm (2.18 and 2.19 MPa).
 - The size bound is 100,000 displacement unknowns (76,000 at `element_order: 2`), and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
 - Headless only: Studio does not open this type. No multiphysics coupling.
