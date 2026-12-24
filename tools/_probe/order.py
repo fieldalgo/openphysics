@@ -7,7 +7,7 @@ import numpy as np
 import scipy.sparse.linalg as spla
 
 import galerkin._waveguide_kernels as W
-from galerkin.core.dissection import OrderedFactor, nested_dissection
+from dissection import OrderedFactor, nested_dissection
 from open_boundary_fixtures import build, scaled, solve
 
 real, assembled, free_dofs, seen = spla.splu, W._assembled, W._free_dofs, {}

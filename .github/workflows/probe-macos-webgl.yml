@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [4]
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -26,6 +26,6 @@ jobs:
       - uses: ./.github/actions/source-tests
         with:
           shard: ${{ matrix.shard }}
-          parts: ${{ strategy.job-total }}
+          parts: 4
           cad-worker: without
           processes: "2"

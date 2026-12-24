@@ -12,5 +12,5 @@ case ${SHARD%/*} in
    PYTHONPATH=$old python -m pytest -q -p no:cacheprovider --durations=0 --durations-min=1 $f;;
 2) t $g/test_crosscheck_harmonic_{guard,single_active,three_active}_circles.py $g/test_laplace_corner_harmonic_{,guard_,single_active_}field.py --junitxml=.validation/source-tests-2.xml;;
 3) t tests/simcase/test_open_boundary_pml_independence.py --junitxml=.validation/source-tests-3.xml;;
-4) PYTHONPATH=tests/simcase python tools/_probe/order.py 0.5 && PYTHONPATH=tests/simcase python tools/_probe/order.py 0.35;;
+4) PYTHONPATH=tests/simcase:tools/_probe python tools/_probe/order.py 0.5 && PYTHONPATH=tests/simcase:tools/_probe python tools/_probe/order.py 0.35;;
 esac
