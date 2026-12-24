@@ -3742,6 +3742,52 @@ try {
       result);
   }
 
+  // ---- SAS: a STEP file with an assembly tree opened as an assembly, and a scaled placement refused beside the part import
+  // (version 16 section 4.2.2) ----
+  {
+    const sas = {};
+    const open = async (lang, file) => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#step-file', new URL(`../../tests/simcase/data/cad_step/stage10/${file}`, import.meta.url).pathname);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(300);
+      return tab;
+    };
+    const way = tab => tab.evaluate(() => ({radios: [...document.querySelectorAll('#cad-step-way input')].map(r => [r.value, r.checked, r.disabled]),
+      text: document.getElementById('cad-step-way')?.textContent ?? null, refused: document.getElementById('cad-step-assembly-refused')?.textContent ?? null,
+      go: document.getElementById('cad-step-import')?.textContent ?? null, goDisabled: document.getElementById('cad-step-import')?.disabled ?? null}));
+    {
+      const tab = await open('en', 'ia11_body_and_two_levels.step');
+      sas.offer = await way(tab);
+      await tab.click('#cad-step-way input[value=assembly]').catch(() => {});
+      sas.chosen = await way(tab);
+      await tab.screenshot({path: join(out, 'sas-assembly-choice.png')});
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-instances li', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      sas.opened = await tab.evaluate(() => ({instances: [...document.querySelectorAll('#cad-instances button[data-instance] .cad-instance-name')].map(s => s.textContent).filter((_, i) => i % 2 === 0),
+        placements: [...document.querySelectorAll('#cad-instances .cad-instance-placement')].map(s => s.textContent)}));
+      await tab.close();
+    }
+    {
+      const tab = await open('ko', 'ia4_scale.step');
+      sas.scaled = await way(tab);
+      await tab.click('#cad-step-solids tr[data-solid] input[type=checkbox]:not([disabled])').catch(() => {});
+      sas.scaledPart = await way(tab);
+      await tab.close();
+    }
+    const o = sas.offer ?? {}, c = sas.chosen ?? {}, k = sas.scaled ?? {};
+    check('SAS a file with an assembly tree offers "As an assembly" beside the default part import, with its counts; chosen, it opens 2 part definitions and 5 instances at the file\'s positions; a scaled placement is said beside the disabled choice in Korean and the part import stays usable',
+      JSON.stringify(o.radios) === '[["part",true,false],["assembly",false,false]]' && /As an assembly \(2 part definitions and 5 instances, each fixed where the file places it; opens as a new model\)/.test(o.text ?? '')
+      && c.go === 'Open as an assembly' && c.goDisabled === false
+      && JSON.stringify(sas.opened?.instances) === '["frame_1 (inst4)","peg_in_frame (inst6)","frame_2 (inst8)","peg_in_frame (inst10)","peg_root (inst12)"]'
+      && sas.opened.placements[2] === 'at (50, 0, 0) mm, turned 90° about (0, 0, 1)'
+      && JSON.stringify(k.radios) === '[["part",true,false],["assembly",false,true]]' && /^이 파일은 조립체로 열 수 없습니다: 배치 \[0\.1\]이\(가\) 솔리드를 축척합니다/.test(k.refused ?? '')
+      && sas.scaledPart?.goDisabled === false && sas.scaledPart.go === '가져오기',
+      sas);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
