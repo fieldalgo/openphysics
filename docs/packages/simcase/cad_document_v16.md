@@ -2504,18 +2504,21 @@ element on curved edges (section 17) is taken as the straight one through its fo
 curved edges is not seen.
 
 `max_von_mises_without_flat_pa` is **the largest without near-flat elements, not the right value**. On finer meshes of two parts
-the largest stress fell below it. To check a largest stress, solve again with a smaller mesh size. At a sharp inner corner it
+the largest stress fell below it. It can also be too low: on another part it was 0.972 MPa, and the largest at a third of the
+size was 1.143 MPa, at another place. To check a largest stress, solve again with a smaller mesh size. At a sharp inner corner it
 may keep growing.
 
 ### 22.2 When it is written
 
 - For a body whose largest von Mises stress falls by at least `FLAT_DROP` = 1 % when its elements of a shape below `FLAT_SHAPE` = 0.05 are
   left out. Near-flat elements that do not hold the largest stress write nothing.
-- The shape limit comes from public test parts under a pressure and a heat load. Every largest stress there that stood in an
-  element with a dihedral angle below 5 or above 175 degrees, and fell by more than 10 % without such elements, stood at a shape
-  of 0.034 or less; every other one at 0.076 or more, finer meshes included. A limit of 0.02 misses most of the first, and 0.1
-  takes in two of the second. Both rules measure flatness, so this does not prove the limit independently. The smallest drop
-  among the first was 11 %, so the 1 % only keeps differences without meaning out.
+- The shape limit comes from 39 public files that mesh, each under a pressure and a heat load: 50 different meshes and loads
+  that solved. Every largest stress there that stood in an element with a dihedral angle below 5 or above 175 degrees, and fell
+  by more than 10 % without such elements, stood at a shape of 0.034 or less (0.039 on one part solved later); every other one at
+  0.158 or more, and on finer meshes at 0.076 or more. A limit of 0.02 misses four of the first five, and 0.1 takes in some of the
+  finer meshes' sound ones. Both rules measure flatness, so this does not prove the limit independently.
+- The survey neither supports nor contradicts the 1 %: its smallest such drop was 11 %, and one of 6 % came on a finer mesh. The
+  1 % only keeps differences without meaning out.
 - For `structural` and `thermo_structural` studies of either element order, on straight or curved edges. On several meshes
   it is of the structure's mesh, with listed bodies of those, and in an assembly of each instance's body by its record name.
   Under `coupling.thermoelastic` over a transient heat study it is of the load time, as the values are, not of the saved times.
