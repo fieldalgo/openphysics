@@ -155,10 +155,12 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
   (3D), `mean_wall_temperature`, the heat rate to the fluid, two `reference_temperatures` (`inlet`: the mixing-cup
   temperature of all entering flow; `bulk_mean`: the mean of that and the mixing-cup temperature of all leaving
   flow) and `heat_transfer_coefficient_against_inlet` and `_against_bulk_mean`, Q / (A (T_w − T_ref)). Both are
-  averages over that interface and depend on its length, the one against the inlet strongly; on a wall the fluid
-  nearly reaches, the arithmetic bulk mean gives less than the local coefficient (a channel at the isothermal-wall
+  averages over that interface and depend on its length, the one against the inlet strongly, and on the heat other
+  solids give the same fluid upstream; on a wall the fluid nearly reaches, the arithmetic bulk mean gives less than the local coefficient (a channel at the isothermal-wall
   limit: Nu 3.87 against the local 4.86). A coefficient is null, with `heat_transfer_coefficient_note`, when the
-  wall is warmer than the inlet in part and cooler in part, when the difference is at rounding level or of the other
+  flow enters at more than one temperature (two inlets at different temperatures, or flow coming back in through an
+  outlet: the cup of all entering flow is then no temperature the wall sees), when the heat rate to the fluid is at
+  rounding level, when the wall is warmer than the inlet in part and cooler in part, when the difference is at rounding level or of the other
   sign than the heat rate, or without entering flow.
 - `temperature_beyond_given`: `below_coldest` and `above_hottest`, each with the coldest or hottest given
   temperature (prescribed and ambient), the solution's extreme, the `amount` beyond it, its `share_of_range`, the
