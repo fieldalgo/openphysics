@@ -70,7 +70,7 @@ The [plasticity page](../simcase/mechanics_plasticity3d.md#limitations) gives th
 how many times as many load factors to give at least. That many left more than 5 % in 13 of 84 random cases, up to 17 %, and in 135 of 619 of
 a review, 5 of them above 10 %, so run again until the warning is gone. `accept` acknowledges it. The summary's `load_step_error` holds the figures.
 
-The second solve is left out for J2 plasticity whose loads only grow, all in one proportion, and whose plastic strain grows in two steps or
+The second solve is left out for J2 plasticity whose loads only grow, all in one proportion, and whose plastic strain grows in four steps or
 more; `load_step_error` then says so (`checked: false`, `skipped`). The model was chosen on 150 new random paths of that kind for each,
 with 1 to 8 factors:
 
@@ -80,9 +80,20 @@ with 1 to 8 factors:
 | Drucker–Prager | 6 of 150 | 11 % | yes |
 | Chaboche | 24 of 150 | 46 % | yes |
 
-A review then found 7 of 23 such J2 paths with one single factor more than 5 % off, up to 15 %, and none of 61 with more; hence the two
-steps. **Registered, not met:** at most 1 % of the paths that go without it were to be more than 5 % off; on a new sample it was 2 of 139 (1.4 %),
-by 7 and 9 %.
+Reviews then found J2 paths of few steps more than 5 % off: up to 15 % with one single factor, and 54 of 556 with two plastic steps, most
+of them twisted. Hence the four steps: from there on the second solve would have told none of the 5 in 454 that were off (1.1 %, by up to 7 %). On 800 new random paths,
+pulled, sheared, bent, twisted, and pulled while twisted, cubes and bars, 1 to 8 factors, against 16 times as many steps:
+
+| J2 paths by their plastic steps | More than 5 % off | Largest error | Told, where checked |
+|---|---|---|---|
+| 1 | 38 of 116 | 10 % | 36 |
+| 2 | 5 of 132 | 9 % | 5 |
+| 3 | 4 of 137 | 6 % | 4 |
+| 4 or more, not checked | 3 of 408 (0.7 %) | 6 % | – |
+
+Registered before this sample, unchanged from before: at most 1 % of the paths that go without the check are more than 5 % off; met (from two steps on it was 12
+of 677, 1.8 %). That at least 95 % of the checked paths more than 10 % off are told could not be judged: there was none. The second solve took
+47 % of the time of the first in the middle of the checked paths, and 12 % of the time of all 793 plastic ones, against 3 % when paths of two and three steps went without it.
 
 `mechanics.finite_strain_plasticity3d` is not checked.
 

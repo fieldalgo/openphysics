@@ -125,7 +125,8 @@ def test_too_few_load_factors():
 
 
 @pytest.mark.parametrize("factors, material, model, skipped", [
-    ([.5, 1], "steel", "j2", True), ([1], "steel", "j2", False), ([.01, 1], "steel", "j2", False), ([1, .5], "steel", "j2", False), ([.5, 1], "chaboche", "chaboche", False)])
+    ([.4, .6, .8, 1], "steel", "j2", True), ([.6, .8, 1], "steel", "j2", False), ([1], "steel", "j2", False), ([.01, .02, .03, 1], "steel", "j2", False),
+    ([.4, .6, .8, 1, .5], "steel", "j2", False), ([.4, .6, .8, 1], "chaboche", "chaboche", False)])
 def test_only_j2_plasticity_under_growing_loads_goes_without_the_second_solve(factors, material, model, skipped, monkeypatch):
     from galerkin import plastic_steps
     calls, estimate = [], plastic_steps.estimate_load_step_error
