@@ -13,7 +13,8 @@ from .core.dissection import backward_error
 from .core.eigen import arpack_rng
 from .core.solve import spd_options
 
-#: the modes are counted this far (relative to the distance from the shift) below the highest returned one
+#: the modes are counted this far below the highest returned one, relative to it and a hundredth of the shift: the shift can be
+#: many times the lowest modes of a thin mesh, and zero modes come out at about 1e-10 of it
 MARGIN = 1e-6
 #: largest backward error of a check solve with a factor whose pivots are counted
 BACKWARD_ERROR = 1e-10
@@ -55,7 +56,7 @@ def complete(values, vectors, *, mass, shift, inverse, count_below):
     count, size = len(values), len(vectors)
     highest = values[count - 1]
     for margin in (MARGIN, 2 * MARGIN, 5 * MARGIN):                  # another cut where a pivot vanishes
-        cut = highest - margin * (highest - shift)
+        cut = highest - margin * (highest - 0.01 * shift)
         below = count_below(cut)
         if below is not None:
             break
