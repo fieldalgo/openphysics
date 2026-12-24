@@ -59,18 +59,25 @@ from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_grad
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
 from .core.tets import tet_gradients as _tet_gradients
+from ._wave_cells import AcousticCellsWarning, note_modes, note_pressure
 
-__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "PMLBox", "NarrowDuct",
+__all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticCellsWarning",
+           "PMLBox", "NarrowDuct",
            "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d"]
 
 @dataclass(frozen=True, eq=False)
 class AcousticPressure3DResult(ResultSurface):
-    """Complex pressure amplitude (exp(-i omega t)) at every node of the mesh's space, (N,) Pa."""
+    """Complex pressure amplitude (exp(-i omega t)) at every node of the mesh's space, (N,) Pa.
+
+    ``cell_error`` estimates its relative error (root mean square) from cells that are too large for the waves, and ``largest_fluid_cell_error``
+    the largest part of it that one fluid makes alone: above the first, the parts of several fluids cancel in it."""
 
     acoustic_pressure: np.ndarray
+    cell_error: float | None = None
+    largest_fluid_cell_error: float | None = None
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"acoustic_pressure": "Pa"})
+    UNITS = MappingProxyType({"acoustic_pressure": "Pa", "cell_error": "1", "largest_fluid_cell_error": "1"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -467,6 +474,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     narrow_regions: {region name: NarrowDuct}, regions of narrow tubes or slits, whose fluid is the duct's
     equivalent fluid (complex rho_eff, K_eff at this frequency, from the region's mass_density and
     speed_of_sound); refused with pml and with solver="gmres". None (the default) leaves the solve unchanged.
+    AcousticCellsWarning when the cells put about 10 % of the pressure in error (outside the layer and the narrow regions).
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -535,6 +543,16 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         fixed[nodes] = True
     free = np.flatnonzero(~fixed)
     rhs = rhs - system @ p
+
+    def judge(again):
+        ordinary = np.ones(len(rho), dtype=bool)
+        if narrow_regions:
+            ordinary &= ~np.isin(linear.regions, [linear.region_names.index(n) for n in narrow_regions])
+        if pml is not None:
+            x, (lower, upper, _, _, tol) = linear.nodes[linear.tets], setup
+            ordinary &= np.all((x >= lower - tol) & (x <= upper + tol), axis=(1, 2))
+        return note_pressure(linear, linear.tets if quad is None else quad.tets, order, rho, c, omega, p, ordinary,
+                             (np.ones((4, 4)) + np.eye(4))/20 if quad is None else _P2_UNIT_MASS, _GM5, again, stacklevel=3)
     if solver == "gmres":
         from . import _acoustics3d_iterative as iterative
         blocks = [mat.tocsr()[free][:, free] for mat in (system, k_mat, m_mat, b_imp)]
@@ -547,8 +565,9 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
                              "nodes; no field is returned and the cause was not determined. Use solver=\"direct\", "
                              "which needs more memory: its measured peak was 1.7 GiB for a room with 45,325 nodes")
         p[free] = sol
+        error = judge(None)
         p.flags.writeable = False
-        return AcousticPressure3DResult(acoustic_pressure=p)
+        return AcousticPressure3DResult(p, *error)
     try:
         matrix = system[free][:, free].tocsc()
         lu = splu(matrix)
@@ -561,8 +580,14 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
     p[free] = sol
+
+    def again(more):
+        change = np.zeros_like(p)
+        change[free] = lu.solve(more[free])
+        return change
+    error = judge(again)
     p.flags.writeable = False
-    return AcousticPressure3DResult(acoustic_pressure=p)
+    return AcousticPressure3DResult(p, *error)
 
 
 def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1, prescribed_acoustic_pressure=None):
@@ -570,6 +595,7 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
 
     Faces not given a prescribed (zero) pressure are rigid; a fully rigid cavity has the constant mode at
     0 Hz first. prescribed_acoustic_pressure: {exterior face tag: 0}. Returns an AcousticModes3DResult.
+    AcousticCellsWarning when the cells put a frequency up to about 5 % too high.
     """
     linear, quad, order = _space(mesh)
     refuse_text("mode_count", mode_count)
@@ -601,6 +627,7 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     shapes = np.zeros((n, int(mode_count)))
     shapes[free] = vectors
     freq = np.sqrt(np.maximum(values, 0.0)) / (2.0 * np.pi)
+    note_modes(linear, linear.tets if quad is None else quad.tets, order, rho, c, freq, shapes, _GM5, stacklevel=2)
     freq.flags.writeable = False
     shapes.flags.writeable = False
     return AcousticModes3DResult(frequency=freq, acoustic_pressure=shapes)

@@ -37,6 +37,7 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 | `ports` | Boundary names (box tags, named selections, provenance names), in S-matrix order. At least one. A port name names VTU arrays, so it holds letters, digits, `_`, `-` and `.` only. |
 | `absorbing` | Boundary names with the first-order absorbing condition. Optional. |
 | `element_order` | `1` (Whitney edges, the default) or `2` (second-order Nédélec). |
+| `accept` | `{"W-ABSORBING-GUIDE": "reason"}`: acknowledges the warning of [an absorbing face at the end of a guide](../galerkin/wave_cells.md#an-absorbing-face-at-the-end-of-a-guide) |
 | `materials.*.relative_permittivity` | A number or `{re, im}` with Im ≥ 0 (loss). |
 
 Every other outer face is a perfect electric conductor. The solver takes μr = 1, so

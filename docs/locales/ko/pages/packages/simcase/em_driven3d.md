@@ -35,6 +35,7 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 | `ports` | 경계 이름(상자 태그, 이름 붙은 선택, 출처 이름). S 행렬 순서이며 하나 이상입니다. 포트 이름은 VTU 배열 이름이 되므로 글자, 숫자, `_`, `-`, `.`만 씁니다. |
 | `absorbing` | 1차 흡수 조건을 줄 경계 이름. 선택 사항입니다. |
 | `element_order` | `1`(Whitney 변 요소, 기본값) 또는 `2`(2차 Nédélec). |
+| `accept` | `{"W-ABSORBING-GUIDE": "이유"}`: [도파관 끝의 흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)의 경고를 인정함 |
 | `materials.*.relative_permittivity` | 숫자 또는 Im ≥ 0(손실)인 `{re, im}`. |
 
 나머지 바깥 면은 모두 완전 전기 도체입니다. 풀이기는 μr = 1이라 `relative_permeability`는 이름을 밝혀

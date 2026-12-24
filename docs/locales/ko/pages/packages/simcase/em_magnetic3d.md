@@ -73,6 +73,7 @@ line.resistance_inductance()     # (R, L)
 | `physics.<name>.conductors` | 둘 다 | 고체 도체 `{이름: {"region": r, "terminals": [유입, 유출], "current": I}}`([도체](#도체)) |
 | `physics.<name>.flux_walls` | 둘 다 | n × A = 0인 경계 이름; 나머지 바깥 면은 자연 조건(n × H = 0) |
 | `physics.<name>.frequency` | 와전류 | Hz, > 0, 필수 |
+| `physics.<name>.accept` | 와전류 | `{"W-SKIN-DEPTH": "이유"}`: [표피 깊이에 비해 큰 셀](../galerkin/wave_cells.md#표피-깊이)의 경고를 인정함 |
 | `materials.<m>.relative_permeability` | 둘 다 | 실수, > 0; 없으면 1. 자석에서는 반동(recoil) 투자율 |
 | `materials.<m>.electrical_conductivity` | 와전류 | S/m, ≥ 0; 없으면 0 S/m. 상수만 |
 | `materials.<m>.bh_model` | 정자기 | 비선형 B-H 곡선([B-H 곡선](#b-h-곡선)) |

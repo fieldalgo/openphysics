@@ -102,6 +102,7 @@ def _slots(kind):
 
     no_solid = f"{kind} is the fluid alone; a vibrating solid is mechanics.vibroacoustic3d"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("prescribed_acoustic_pressure"), q("prescribed_acoustic_pressure.*", "prescribed_acoustic_pressure")]
     if kind == PRESSURE:
         out += [q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
@@ -433,7 +434,9 @@ def check_acoustics3d(document, mesh) -> None:
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.acoustics3d import solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+    from galerkin.acoustics3d import AcousticCellsWarning, solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+
+    from ._late_notes import WAVES, noted
     name, p = next(iter(doc.si["physics"].items()))
     kind = p["type"]
     path = f"physics.{name}"
@@ -448,26 +451,30 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = f"{path}: the acoustic solve is not finite; check the materials and the boundary values"
     if kind == PRESSURE:
         f = np.array(frequencies(p), dtype=float)
-        pressure = np.zeros((len(f), int(mesh.num_nodes)), dtype=complex)
-        for j, fj in enumerate(f):
-            try:
-                pressure[j] = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **kwargs).acoustic_pressure
-            except ValueError as exc:
-                text = str(exc)
-                if "singular" in text:
-                    _refuse(f"{path}.frequency: {text} ({fj:.12g} Hz is a natural frequency of the lossless cavity; "
-                            "move the frequency or give an absorbing specific_acoustic_impedance)", f"{path}.frequency",
-                            "E-DOMAIN")
-                raise DocumentError(f"{path}: the acoustic solve failed: {text}", path=path,
-                                    code="E-CONTRACT") from exc
+        pressure, errors = np.zeros((len(f), int(mesh.num_nodes)), dtype=complex), []
+        with noted(doc, AcousticCellsWarning, WAVES):
+            for j, fj in enumerate(f):
+                try:
+                    solved = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **kwargs)
+                    pressure[j] = solved.acoustic_pressure
+                    errors.append((solved.cell_error, solved.largest_fluid_cell_error))
+                except ValueError as exc:
+                    text = str(exc)
+                    if "singular" in text:
+                        _refuse(f"{path}.frequency: {text} ({fj:.12g} Hz is a natural frequency of the lossless cavity; "
+                                "move the frequency or give an absorbing specific_acoustic_impedance)", f"{path}.frequency",
+                                "E-DOMAIN")
+                    raise DocumentError(f"{path}: the acoustic solve failed: {text}", path=path,
+                                        code="E-CONTRACT") from exc
         if not np.isfinite(pressure).all():
             _refuse(nonfinite, path, "E-DOMAIN")
         pressure.flags.writeable = False
         f.flags.writeable = False
-        response = {"frequency": f, "acoustic_pressure": pressure}
+        response = {"frequency": f, "acoustic_pressure": pressure, "cell_error": errors}
     else:
         try:
-            modes = solve_acoustic_modes_3d(load_mesh, **kwargs)
+            with noted(doc, AcousticCellsWarning, WAVES):
+                modes = solve_acoustic_modes_3d(load_mesh, **kwargs)
         except ValueError as exc:
             raise DocumentError(f"{path}: the acoustic mode search failed: {exc}", path=path,
                                 code="E-CONTRACT") from exc
@@ -622,7 +629,9 @@ class AcousticPressure3DRunResult(_AcousticResult):
                              "maximum_acoustic_pressure_amplitude": vo(float(amp[j]), "acoustic_pressure"),
                              "maximum_acoustic_pressure_node": int(node[j]),
                              "maximum_acoustic_pressure_position": results_common.tagged_array(
-                                 self.mesh.nodes[int(node[j])], "position")}
+                                 self.mesh.nodes[int(node[j])], "position"),
+                             "cell_error": self.response["cell_error"][j][0],
+                             "largest_fluid_cell_error": self.response["cell_error"][j][1]}
                             for j, fj in enumerate(self.frequency)]})
 
 

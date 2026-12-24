@@ -43,6 +43,7 @@ built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-n
 | `physics.<n>.flux_walls` | boundary names where n × A = 0; required with a conductor (its terminals lie on them). Every other outer face is natural (n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
 | `physics.<n>.backward_euler_steps` | the backward-Euler steps before BDF2 starts, an integer from 1 (default) to the number of steps; 2 for a current step from rest (see `W-CURRENT-STEP` below) |
+| `physics.<n>.accept` | `{"W-CURRENT-STEP": "reason"}`: acknowledges that warning, which `simcase run --strict` then passes |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A coil's region has none |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced ([to rounding](../galerkin/transient_eddy_current.md#time-grid)), at most 20,001 instants |
@@ -79,6 +80,9 @@ After meshing, before the solve:
 
 `simcase.solve_transient_eddy3d(document, mesh)` solves on a mesh of `build_thermal3d_mesh` (or that mesh read back by
 `mesh3d_from_arrays`) and gives `run`'s result bit for bit, with no mesh time.
+
+**Cells and skin depth.** When every drive is a sine, `W-SKIN-DEPTH` reports cells that are too large for the skin depth at the highest
+frequency ([rule](../galerkin/wave_cells.md#skin-depth)). Other drives are not judged. `accept` takes this code too.
 
 ## Results
 

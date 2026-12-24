@@ -549,6 +549,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [3D 와전류: Nédélec 사면체 위 A*–V, 임피던스와 검증](eddy_current_3d.md).
 
+[파동과 표피 깊이에 맞는 셀: 3D 음향·와전류·Maxwell 풀이의 경고](wave_cells.md).
+
 [3D 과도 와전류: Nédélec 사면체 위 시간 영역 A*, 검증](transient_eddy_current_3d.md).
 
 [주파수 영역 축대칭 TM0: 포트, 열린 경계, S 파라미터와 검증](axisymmetric_tm0.md).

@@ -231,6 +231,9 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-INFLOW-DIRECTION`, `E-INFLOW-SUBSONIC`, `E-EXTRAPOLATED-INFLOW` | 아음속 유입 방향이 어떤 모서리에서 영역 안을 향하지 않거나, 초음속 유입 상태가 아음속이거나(메시지가 그 전압과 전온도를 알림), 초기 상태가 수직 마하수 1 이상으로 초음속 유출에 들어오는 `flow.compressible2d` 문서; 첫 걸음 전에 조건의 경로에서 거부([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-INFLOW-SUBSONIC-EDGES`, `W-EXTRAPOLATED-INFLOW`, `W-OUTFLOW-PRESSURE-IGNORED`, `W-OUTFLOW-BACKFLOW`, `W-OUTFLOW-SHOCK-HELD`, `W-INFLOW-CLIPPED` | 유입·유출 조건을 잘못 쓴 `flow.compressible2d` 문서나 결과: 문서가 증명하는 곳은 검증에서 초기 상태로, 실행에서는 경계 태그별 엔진의 오용 계수로; 조건의 경로([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-LOW-MACH`, `W-SHORT-END-TIME`, `W-WEAK-SHOCK-LIMITER` | 가장 큰 유입 마하수가 0.2 미만이거나(또는 실행이 엔진의 저마하 경고로 끝남), 단일 연구가 영역을 한 번 지나는 시간보다 짧거나, 기본 제한자에 압력비 1.3 미만의 도약이 있는 `flow.compressible2d` 문서([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
+| `W-WAVE-CELLS` | 셀이 파동에 비해 너무 큰 `acoustics.pressure3d`나 `acoustics.modes3d` 결과; 풀이 뒤 `mesh.element_size`에([파동에 맞는 셀](../galerkin/wave_cells.md)) |
+| `W-SKIN-DEPTH` | 도체 표면의 셀이 표피 깊이의 절반보다 높은 `em.eddy_current3d`, `em.induction_heating3d`, 사인으로 구동하는 `em.transient_eddy3d` 결과; 풀이 뒤 `mesh.element_size`에([표피 깊이](../galerkin/wave_cells.md#표피-깊이)) |
+| `W-ABSORBING-GUIDE` | 도파관의 끝에 흡수면이 있어 모드의 일부를 반사하는 `em.driven3d` 결과; 풀이 뒤 `physics.<name>.absorbing`에([흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,

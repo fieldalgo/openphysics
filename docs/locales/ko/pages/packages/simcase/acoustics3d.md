@@ -80,6 +80,7 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 | `physics.<name>.specific_acoustic_impedance` | 압력 | `{경계: Z > 0}`, Z = p / v_n; Z = ρc는 법선을 따라 나가는 파를 흡수 |
 | `physics.<name>.frequency` | 압력 | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과이고 한 번씩 |
 | `physics.<name>.mode_count` | 모드 | 필수: 1–100, 자유 절점 수보다 적게 |
+| `physics.<name>.accept` | 둘 다 | `{"W-WAVE-CELLS": "이유"}`: [파동에 비해 큰 셀](../galerkin/wave_cells.md)의 경고를 인정함 |
 | `mesh.element_size` | 둘 다 | 필수 |
 
 조건이 없는 바깥 면은 모두 강체(v_n = 0)입니다. 값은 실수이고 경계 이름마다 상수입니다. 경계 하나에는 조건

@@ -37,7 +37,7 @@ KIND_NAME = "em_magnetic3d"
 RESULT_FORMATS = {MAGNETOSTATICS: "em.magnetostatics3d-result-v1", EDDY: "em.eddy_current3d-result-v1"}
 FIELD_LAYOUT = "magnetic3d-p1-tet-regions-v1"
 ENTRY_KEYS = {MAGNETOSTATICS: frozenset({"type", "coils", "conductors", "flux_walls"}),
-              EDDY: frozenset({"type", "frequency", "coils", "conductors", "flux_walls"})}
+              EDDY: frozenset({"type", "frequency", "coils", "conductors", "flux_walls", "accept"})}
 MATERIAL_KEYS = {MAGNETOSTATICS: ["relative_permeability", "remanent_flux_density"],
                  EDDY: ["electrical_conductivity", "relative_permeability"]}
 BH_KEYS = {"frohlich": ("initial_relative_permeability", "saturation_flux_density"),
@@ -81,6 +81,7 @@ def _slots(kind):
 
     k = "conductors.*"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           *([{"pattern": f"{p}.accept", "kind": "accept"}] if kind == EDDY else []),
            *coil_slots(p, required=False),
            obj("conductors"), obj(k),
            {"pattern": f"{p}.{k}.region", "kind": "string", "required": True},
@@ -551,7 +552,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     try:
         if kind == EDDY:
-            eddy = solve_eddy(inputs, p["frequency"])
+            from galerkin.eddy_current3d import SkinDepthWarning
+
+            from ._late_notes import SKIN, noted
+            with noted(doc, SkinDepthWarning, SKIN):
+                eddy = solve_eddy(inputs, p["frequency"])
             solved = (eddy, *eddy_fields(eddy, inputs))
         else:
             solved = solve_magnetostatics(inputs)

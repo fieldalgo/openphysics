@@ -41,7 +41,7 @@ FIELD_LAYOUT = "induction3d-p1-node-tet-regions-v1"
 #: the most coils one document gives
 MAXIMUM_COILS = 8
 ENTRY_KEYS = frozenset({"type", "frequency", "coils", "flux_walls", "prescribed_temperature", "inward_heat_flux",
-                        "convection"})
+                        "convection", "accept"})
 LABELS = {"prescribed_temperature": "Fixed temperature", "inward_heat_flux": "Heat flux", "convection": "Convection",
           "flux_walls": "Flux wall"}
 PHASE = ("magnetic_flux_density: the complex phasor at the coil currents in the public exp(-i omega t) convention, "
@@ -83,6 +83,7 @@ def _slots():
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            q("frequency", "frequency", required=True),
            *coil_slots(p, required=True),
            {"pattern": f"{p}.flux_walls", "kind": "structural", "forms": ["LIST"]},
@@ -307,8 +308,10 @@ def solve_induction_heating3d(doc, mesh, verbose=True):
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.eddy_current3d import solve_eddy_current_3d
+    from galerkin.eddy_current3d import SkinDepthWarning, solve_eddy_current_3d
     from galerkin.induction_heating3d import solve_steady_induction_heat_3d
+
+    from ._late_notes import SKIN, noted
     name, _p = doc.sole_physics()
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
@@ -318,7 +321,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        eddy = solve_eddy_current_3d(emesh, **ekw)
+        with noted(doc, SkinDepthWarning, SKIN):
+            eddy = solve_eddy_current_3d(emesh, **ekw)
     except ValueError as exc:
         raise DocumentError(f"{path}: the eddy-current solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc

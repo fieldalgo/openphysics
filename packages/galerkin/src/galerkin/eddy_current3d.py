@@ -65,6 +65,7 @@ from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
 from .magnetostatics3d import compatibility_residual, conduction_current_density
 from .mesh3d import Mesh3D
+from ._wave_cells import SkinDepthWarning, note_skin
 
 
 def _conductivity(mesh, value):
@@ -168,6 +169,8 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     solve, COLAMD ordering); angular_frequency=0 solves the steady problem with a nodal potential in the conductors
     (A-phi; phi = 0 on flux walls). An element Peclet number mu sigma |v| h / 2 above 1 is refused unless
     accept_peclet=True (then MovingConductorPecletWarning). A zero velocity is no motion.
+
+    SkinDepthWarning when the cells on a conductor's surface are higher than half its skin depth.
     """
     if solver not in ("direct", "hx-pcg"):
         raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
@@ -181,7 +184,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         raise ValueError("angular_frequency must be a real scalar >= 0 (0: steady, with or without motion)")
     w = float(w)
     sigma = _conductivity(mesh, electrical_conductivity)
-    _, nu = _nu(mesh, relative_permeability)
+    permeability, nu = _nu(mesh, relative_permeability)
     warn_coincident_boundary_faces(mesh)
     moving = None
     motion_info = None
@@ -243,6 +246,8 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                           "Peclet numbers below 1 can still leave the layer across the thickness unresolved)",
                           _eddy3d_motion.MovingConductorBoundaryWarning, stacklevel=2)
     conducting = sigma > 0
+    if w > 0:
+        note_skin(mesh, sigma, permeability, w, stacklevel=2)
     merged = np.unique(space.tet_edges[conducting]) if conducting.any() else None
     if w == 0:                                   # steady: the magnetostatic gauge, phi carries the conductors
         merged = None

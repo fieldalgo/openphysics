@@ -60,6 +60,7 @@ result.coil_resistance_inductance()   # 코일 쌍마다 (R, L)
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
 | `materials.<m>.thermal_conductivity` | W/(m K), 메시가 쓰는 모든 재료에 필수; 상수만 |
 | `physics.<name>.frequency` | Hz, > 0, 필수 |
+| `physics.<name>.accept` | `{"W-SKIN-DEPTH": "이유"}`: [표피 깊이에 비해 큰 셀](../galerkin/wave_cells.md#표피-깊이)의 경고를 인정함 |
 | `physics.<name>.coils` | 필수, 코일 1–8개 `{name: coil}`([코일](#코일)) |
 | `physics.<name>.flux_walls` | 선택: n × A = 0인 경계 이름 목록; 다른 모든 바깥 면은 자연 조건(n × H = 0) |
 | `physics.<name>.prescribed_temperature`, `inward_heat_flux`, `convection` | [`thermal.steady3d`](thermal_steady3d.md)와 같음; 지정 온도나 양의 대류가 적어도 하나 |

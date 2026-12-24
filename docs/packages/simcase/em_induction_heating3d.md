@@ -62,6 +62,7 @@ result.coil_resistance_inductance()   # (R, L) per coil pair
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `materials.<m>.thermal_conductivity` | W/(m K), required for every material the mesh uses; a constant only |
 | `physics.<name>.frequency` | Hz, > 0, required |
+| `physics.<name>.accept` | `{"W-SKIN-DEPTH": "reason"}`: acknowledges the warning of [cells too large for the skin depth](../galerkin/wave_cells.md#skin-depth) |
 | `physics.<name>.coils` | required, 1 to 8 coils `{name: coil}` ([Coils](#coils)) |
 | `physics.<name>.flux_walls` | optional list of boundary names where n × A = 0; every other outer face is natural (n × H = 0) |
 | `physics.<name>.prescribed_temperature`, `inward_heat_flux`, `convection` | as [`thermal.steady3d`](thermal_steady3d.md); at least one prescribed temperature or positive convection |

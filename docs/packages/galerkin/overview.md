@@ -586,6 +586,8 @@ project.
 
 [3D eddy currents: A*–V on Nédélec tetrahedra, impedance and validation](eddy_current_3d.md).
 
+[Cells for waves and for the skin depth: what the 3D acoustic, eddy-current and Maxwell solvers warn about](wave_cells.md).
+
 [3D transient eddy currents: time-domain A* on Nédélec tetrahedra, validation](transient_eddy_current_3d.md).
 
 [Axisymmetric TM0 in the frequency domain: ports, open boundary, S parameters and validation](axisymmetric_tm0.md).
