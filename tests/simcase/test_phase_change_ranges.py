@@ -555,3 +555,55 @@ def test_r4_a_second_validation_adds_no_second_warning():
     doc.validate()
     assert [(d.code, d.path) for d in doc.diagnostics if d.code in CODES] == before
     assert len(before) == 3 and len(set(before)) == 3
+
+
+# ----------------------------------------------------------------------------- R2: the repository's documents
+
+def repository_documents():
+    """Every phase-change document of the repository: the examples (files and builders), the 3D user-pass files and
+    the test builders of the two kinds, with the zero-latent-heat document of D5."""
+    from pathlib import Path
+
+    from simcase import examples
+    import test_phase_change3d_kind as pc3
+    import test_thermal_phase_change2d as pc2
+    import test_thermal_phase_change2d_regions as regions
+    root = Path(__file__).resolve().parents[2]
+    out = {}
+    for path in sorted([*root.glob("examples/**/*.json"), *root.glob("tests/simcase/phase_change3d_documents/*.json")]):
+        tree = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(tree, dict) and any(isinstance(p, dict) and p.get("type") in KINDS
+                                          for p in (tree.get("physics") or {}).values()):
+            out[str(path.relative_to(root))] = tree
+    for name, tree in examples.EXAMPLES.items():
+        if any(isinstance(p, dict) and p.get("type") in KINDS for p in (tree.get("physics") or {}).values()):
+            out[f"examples.EXAMPLES[{name}]"] = tree
+    zero = pc2.d1_doc()
+    zero["materials"]["pcm"]["phase_change"]["volumetric_latent_heat"] = "0 J/m^3"
+    out.update({"strip si": pc2.strip(20, 4), "strip mm": pc2.strip(20, 4, unit_set="mm"), "d1": pc2.d1_doc(),
+                "d1 mushy": pc2.d1_doc(True), "d8": pc2.d8_doc(4, False)[0], "d8 mushy": pc2.d8_doc(4, True)[0],
+                "zero latent heat": zero, "k2 regions": regions.k2_doc(0.05, 0.1, 4),
+                "k1": pc3.k1_data(), "k1 consistent": pc3.k1_data(True), "k2": pc3.k2_data(0.01),
+                "k3": pc3.k3_data(8), "k10": pc3.k10_data()})
+    return out
+
+
+#: the new warnings R2 found, each a value set on purpose and accepted beside it: the latent heat of 10 J/m^3 of the
+#: two nondimensional benchmarks (the Neumann strip, its example and builders; the contact-melting document)
+ON_PURPOSE = {f"{AT}.volumetric_latent_heat.value"}
+
+
+def test_r2_the_repositorys_documents_give_no_open_range_warning():
+    seen = {}
+    for name, tree in repository_documents().items():
+        doc = Document.from_dict(copy.deepcopy(tree))
+        doc.validate()
+        for d in doc.diagnostics:
+            if d.code == "W-CELSIUS-AS-KELVIN" or (d.code == "W-MAGNITUDE" and "phase_change" in d.path
+                                                   and "outside the range of" in d.message
+                                                   and "usual range" not in d.message):
+                seen.setdefault(name, []).append((d.code, d.path, d.acknowledged))
+    assert all(a is not None for found_ in seen.values() for _c, _p, a in found_), seen
+    assert {p for found_ in seen.values() for _c, p, _a in found_} == ON_PURPOSE
+    assert {"examples/simcase/phase_change_neumann_strip.json", "strip si", "strip mm", "k2 regions"} <= set(seen)
+    assert "zero latent heat" not in seen
