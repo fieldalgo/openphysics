@@ -21,6 +21,9 @@ its own tests check. Checks registered before the implementation (2026-12-23):
 - S6: the saved files, the result format, the unit of every saved field; the per-step reactions sum to the
   engine's; for each save_history the uncompressed fields.npz within 1 % plus 64 kB of the estimate; the cost
   estimate within a factor 3 of the measured time per staggered iteration.
+
+The review: K1, the engine's closing-crack and band-locking warnings as W-CRACK-CLOSING and W-BAND-LOCKING at the
+split, once per run also when the path stops (a pressed block of 192 tetrahedra with split "none").
 """
 import copy
 import hashlib
@@ -745,3 +748,84 @@ def test_s6_the_estimates_follow_the_engine_page_table():
     by = storage["saved_bytes_by_history"]
     assert by["damage"] - by["none"] == 7 * 8 * 1000 and by["all"] - by["none"] == 7 * 32 * 1000
     assert storage["engine_history_bytes"] == 7 * 1000 * 7 * 8
+
+
+# ------------------------------------------------------------------------------------------------ the review: K1
+
+def pressed_block(split):
+    """K1: the engine page's pressed edge crack on the smallest mesh that shows it: a block 1 x 1 x 0.25 mm on cells of
+    0.25 mm (192 tetrahedra), l = 1 mm, AT1, an edge crack of 0.3 mm across y = 0.5 mm, the bottom clamped and the top
+    pressed 100 nm in one step."""
+    corners = ((0, 0), (0.3, 0), (0.3, 0.25), (0, 0.25))
+    physics = {"type": "mechanics.phase_field_fracture3d", "crack_density": "AT1", "split": split,
+               "length_scale": "1 mm", "supports": {"bottom": "fixed"},
+               "prescribed_displacement": {"top": {"y": "-100 nm"}},
+               "initial_cracks": [{"polygon": [[f"{x} mm", "0.5 mm", f"{z} mm"] for x, z in corners]}],
+               "load_factors": {"values": [1.0]}}
+    return {"openphysics": "0.3", "name": "pressed block",
+            "geometry": {"version": 1, "components": {"block": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 0.25},
+                "background": {"material": None},
+                "features": [{"name": "block", "type": "layers", "z0": 0,
+                              "layers": [{"name": "glass", "thickness": 0.25, "material": "glass"}]}]}}},
+            "materials": {"glass": {"youngs_modulus": "70 GPa", "poisson_ratio": NU,
+                                    "critical_energy_release_rate": "8 N/m"}},
+            "physics": {"block": physics}, "mesh": {"element_size": "0.25 mm"}}
+
+
+def engine_codes(*docs):
+    """The codes of every warning the run's documents hold that only an uncoded engine warning would give."""
+    return [d.code for doc in docs for d in doc.diagnostics if d.code in ("W-ENGINE", "W-PHASE-FIELD-ENGINE")]
+
+
+def test_k1_a_pressed_block_with_no_split_warns_that_the_crack_closes():
+    """K1: the engine's PhaseFieldCrackClosureWarning becomes one W-CRACK-CLOSING at the split, not a W-ENGINE of the
+    generic collector; the spectral split, which keeps the contact, gives none."""
+    doc = Document.from_dict(pressed_block("none"))
+    result = run(doc, verbose=False)
+    assert result.mesh.num_tets == 192
+    closing = [d for d in result.doc.diagnostics if d.code == "W-CRACK-CLOSING"]
+    assert [d.path for d in closing] == ["physics.block.split"], diagnostics(result)
+    assert "load steps [0]" in closing[0].message and "pressed shut" in closing[0].message
+    assert not engine_codes(doc, result.doc) and "W-BAND-LOCKING" not in {c for c, _ in diagnostics(result)}
+    spectral = run(Document.from_dict(pressed_block("spectral")), verbose=False)
+    assert not {"W-CRACK-CLOSING", "W-ENGINE", "W-PHASE-FIELD-ENGINE"} & {c for c, _ in diagnostics(spectral)}
+
+
+def test_k1_closing_locking_and_load_step_come_once_per_run_also_when_the_path_stops(monkeypatch):
+    """K1: the once-per-run warnings of a run that stops at its second step and of its converged part run again are
+    one W-CRACK-CLOSING and one W-BAND-LOCKING at the split and one W-LOAD-STEP at the load factors, with the steps of
+    both runs; none comes again as W-ENGINE."""
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+    from galerkin.phase_field_fracture3d import (PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning,
+                                                 PhaseFieldLoadStepWarning)
+    real = kind.engine()
+
+    def stops(mesh, **arguments):
+        factors = list(arguments["load_factors"])
+        warnings.warn(once_per_run(PhaseFieldCrackClosureWarning, [0], factors[:1], "the broken band is pressed shut"))
+        warnings.warn(once_per_run(PhaseFieldBandLockingWarning, [0], factors[:1], "the broken band carries shear"))
+        warnings.warn(once_per_run(PhaseFieldLoadStepWarning, [len(factors) - 1], factors[-1:], "the crack grew"))
+        if len(factors) == 2:
+            n = len(mesh.nodes)
+            raise PhaseFieldConvergenceError("load step 1 (factor 1): the staggered iteration limit", step_index=1,
+                                             load_factor=0.5, displacement=np.zeros((n, 3)), damage=np.zeros(n),
+                                             iterate_damage=np.zeros(n))
+        return real(mesh, **arguments)
+    monkeypatch.setattr(kind, "engine", lambda: stops)
+    data = pressed_block("none")
+    entry(data)["load_factors"] = {"values": [0.5, 1.0]}
+    doc = Document.from_dict(data)
+    with pytest.raises(DocumentError) as err:
+        run(doc, verbose=False)
+    assert err.value.code == "E-PATH-STOPPED"
+    held = err.value.partial.doc
+    found = [(d.code, d.path) for d in held.diagnostics if d.code in ("W-CRACK-CLOSING", "W-BAND-LOCKING",
+                                                                      "W-LOAD-STEP")]
+    assert sorted(found) == [("W-BAND-LOCKING", "physics.block.split"), ("W-CRACK-CLOSING", "physics.block.split"),
+                             ("W-LOAD-STEP", "physics.block.load_factors")], found
+    load_step = next(d for d in held.diagnostics if d.code == "W-LOAD-STEP")
+    assert "load steps [0, 1]" in load_step.message
+    assert not engine_codes(doc, held)
+
