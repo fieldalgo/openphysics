@@ -196,6 +196,23 @@ this name or another.*(round 17). 저장 선택 창에서 기억한 파일은 �
 runs) and Heated silicon waveguide (1 run) have runs in no file. Save project first to keep them.*, 단추는
 **Cancel**, **Save project, then open**, **Open without saving**.
 
+**고친 내용.** 파일을 열어서 어느 파일에도 없는 고침이 사라질 때도 묻습니다(*In no file: Steady heat conduction (edits) and
+Heated slab (1 run and edits). …*). 그 파일이 대신하는 모델만 말합니다.
+
+| 여는 파일 | 대신하는 것 |
+|---|---|
+| 프로젝트 파일 | 광학·열전도·줄 가열 모델, 다중물리 모델, 3D 모델 |
+| 다중물리 모델, 또는 광학·열전도·줄 가열 모델 파일 | 위의 앞 둘. 3D 모델은 그대로 |
+| 3D 모델 | 3D 모델 |
+| 전용 화면의 문서 | 그 화면의 문서. 화면이 스스로 묻고, 입자와 광선은 끝난 실행이 있을 때 묻습니다 |
+
+저장한 모델이나 연 그대로인 모델은 묻지 않고 바꿉니다. 열전도와 줄 가열의 결과는 어느 파일에도 들어가지 않으며, 질문이 그렇게
+말합니다. CAD 피처 목록의 양식에 적고 적용하지 않은 값이 있으면 Save는 아무것도 쓰지 않고 그 값의 이름을 말합니다.
+
+**새로 고친 뒤** 2D 자기, 판과 쉘, 2D 물리, 3D 골조에서 어느 파일에도 없던 고침과 실행은 Library의 *Kept in this browser* 아래에서
+되살립니다. 화면마다 기록 하나이고, 다른 탭이나 새로 고치기 전의 화면이 쓴 것은 하나 더 남깁니다. 기록은 16 MiB까지이고, 넘으면
+실행을 뺀 문서만 남깁니다. 파일이 그 내용을 담으면 기록은 없어집니다. 적고 적용하지 않은 값과 입자와 광선의 실행은 남지 않습니다.
+
 **저장.** 각 모델의 세션은 그 모델의 writer가 쓰므로 Studio가 그 모델에 쓰는 세션 파일과 같습니다. 세션
 파일의 16 MiB 질문은 모델마다 그 이름과 함께 나옵니다(예: *Heated silicon waveguide: Session is 22 MB; the
 limit is 16 MiB. Keep the maps…*). 파일 전체는 64 MiB 이하이며, 넘는 저장은 거부하고 내보낼 모델을 알립니다.

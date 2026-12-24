@@ -6,6 +6,7 @@
 // keys), up to an output time chosen with the slider or played. The arrival table, the counts and the messages are the
 // run's own. Nothing here edits a document. The page writes its own words in both languages (workspace-tracing.mjs), so
 // its parts are marked translate="no" for the page translator.
+import {unsavedWork} from './workspace-unsaved.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {viewCamera} from '/model3d-assets/model3d-model.mjs';
@@ -109,9 +110,11 @@ export function createTracingView(ctx){
   catch(e){if(asked===doc)refusal={detail:e.message};}
   render();
  }
+ // the page edits nothing; its run is in no file and goes with its document
+ const work=unsavedWork({text:()=>doc?JSON.stringify(doc):null,records:()=>record?[record]:[],typed:()=>false,title:()=>title,say:text=>{say(text);render();}});
  function open(next,{asTitle=null}={}){
   entryOf(next);if(running){if(!running.cancelled)cancel();if(running.unanswered>=SILENT)running=null;}stop();
-  doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||words('app');record=model=picked=null;runs=0;instant=0;highlight='';by='status';
+  doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||words('app');record=model=picked=null;work.opened();runs=0;instant=0;highlight='';by='status';
   visible=true;ctx.onShow?.();selection='document';ctx.ui.page='Model';check();render();
  }
  /** The words that ask to wait while leaving the page or opening another document would end the run, or null. */
@@ -153,7 +156,7 @@ export function createTracingView(ctx){
  }
  async function openFile(file){
   const wait=holds();if(wait){say(wait);return;}
-  try{open(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),{asTitle:file.name});say(words('opened',{file:file.name}));}
+  try{const next=JSON.parse((await file.text()).replace(/^\uFEFF/,''));entryOf(next);if(!work.mayReplace())return;open(next,{asTitle:file.name});say(words('opened',{file:file.name}));}
   catch(e){say(e.message,'error');}
  }
 
@@ -219,7 +222,7 @@ export function createTracingView(ctx){
   const had=focused(host);
   host.innerHTML=`<div translate="no" data-trace-page>${toolbar()}${refusal?`<p class="m3-refused" role="alert" data-trace-refused>${esc(refusal.detail)}${refusal.path?` <code>${esc(refusal.path)}</code>`:''}${refusal.code?` <code>${esc(refusal.code)}</code>`:''}</p>`:''}${record?pictureHtml():`<p class="note">${esc(words('no_run'))}</p>`}</div>`;
   const on=(sel,type,fn)=>host.querySelector(sel)?.addEventListener(type,fn);
-  on('[data-trace-example]','change',ev=>{const i=ev.target.value,wait=holds();if(wait){say(wait);render();return;}if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+  on('[data-trace-example]','change',ev=>{const i=ev.target.value,wait=holds();if(wait){say(wait);render();return;}if(i!=='')if(work.mayReplace())open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});else render();});
   on('[data-trace-file]','change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f);});
   on('[data-trace-run]','click',()=>run());on('[data-trace-cancel]','click',()=>cancel());
   const again=()=>{if(had)(host.querySelector(had+':not([disabled])')??host.querySelector(had==='[data-trace-cancel=""]'?'[data-trace-run]':'[data-trace-cancel]'))?.focus({preventScroll:true});};
@@ -285,6 +288,6 @@ export function createTracingView(ctx){
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;stop();if(running)cancel();},
-  document:()=>doc,record:()=>record,refusal:()=>refusal,
+  document:()=>doc,record:()=>record,refusal:()=>refusal,mayReplace:()=>work.mayReplace(),
  };
 }
