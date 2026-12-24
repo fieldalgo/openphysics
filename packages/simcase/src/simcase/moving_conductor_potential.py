@@ -34,7 +34,7 @@ _EDGES = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
 def potential_error(nodes, tets, mask, J, B, sigma, vertex_velocity, zero_faces=None) -> dict:
     """``{"G", "P", "gamma", "status", "unknowns", "fixed"}`` of the tetrahedra ``mask``. J, B: (T, 3) per
     tetrahedron (J at the centroid); sigma: (T,); vertex_velocity: (T, 4, 3); zero_faces: (F, 3) node triples on flux
-    walls. gamma is None with the status "below the floor" or "not usable" (P - G <= 0)."""
+    walls. gamma is None with the status "below the floor" or "not usable" (P - G <= 1e-9 P, that is 0 to round-off)."""
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
 
@@ -88,12 +88,19 @@ def potential_error(nodes, tets, mask, J, B, sigma, vertex_velocity, zero_faces=
             fixed[np.flatnonzero(on)[0]] = True
     keep = np.flatnonzero(~fixed)
     psi = np.zeros(ndof)
-    psi[keep] = _solve(K[keep][:, keep].tocsr(), rhs[keep])
+    solved = _solve(K[keep][:, keep].tocsr(), rhs[keep])
+    if solved is None:
+        return {"G": None, "P": loss, "unknowns": int(len(keep)), "fixed": int(fixed.sum()), "gamma": None,
+                "status": "not computed: too large for a direct solve and PyAMG is not installed"}
+    if isinstance(solved, str):
+        return {"G": None, "P": loss, "unknowns": int(len(keep)), "fixed": int(fixed.sum()), "gamma": None,
+                "status": solved}
+    psi[keep] = solved
     G = float(psi @ (K @ psi))
     out = {"G": G, "P": loss, "unknowns": int(len(keep)), "fixed": int(fixed.sum())}
     if loss < FLOOR * emf:
         out.update(gamma=None, status="below the floor")
-    elif loss - G <= 0:
+    elif loss - G <= 1e-9 * loss:       # P - G <= 0 up to round-off: the potential removes all of it
         out.update(gamma=None, status="not usable")
     else:
         out.update(gamma=G / (loss - G), status="ok")
@@ -101,13 +108,18 @@ def potential_error(nodes, tets, mask, J, B, sigma, vertex_velocity, zero_faces=
 
 
 def _solve(A, b):
+    """psi on the free unknowns; None where the system is above DIRECT_LIMIT and PyAMG is not installed (no direct
+    solve of that size after the main one), or a status text where PyAMG's residual is above 1e-8 of the right side."""
     import scipy.sparse.linalg as spla
-    if A.shape[0] > DIRECT_LIMIT:
-        try:
-            import pyamg
-        except ImportError:
-            pyamg = None
-        if pyamg is not None:
-            ml = pyamg.smoothed_aggregation_solver(A, symmetry="symmetric")
-            return ml.solve(b, tol=1e-12, accel="cg", maxiter=500)
-    return spla.spsolve(A.tocsc(), b)
+    if A.shape[0] <= DIRECT_LIMIT:
+        return spla.spsolve(A.tocsc(), b)
+    try:
+        import pyamg
+    except ImportError:
+        return None
+    ml = pyamg.smoothed_aggregation_solver(A, symmetry="symmetric")
+    x = ml.solve(b, tol=1e-12, accel="cg", maxiter=500)
+    scale = float(np.linalg.norm(b))
+    if scale > 0 and float(np.linalg.norm(A @ x - b)) > 1e-8 * scale:
+        return "not computed: the iterative solve did not converge"
+    return x
