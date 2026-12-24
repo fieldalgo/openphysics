@@ -288,7 +288,8 @@ def test_the_table_gives_the_nine_slots_and_their_quantities():
     the nine the registration names, the prescribed ones of quantity prescribed_temperature (the rule's per-element
     lists), the axes and ranges of quantity temperature."""
     from physmat import units
-    table_ = json.loads((ROOT / "packages/simcase/src/simcase/slot_table.json").read_text(encoding="utf-8"))
+    from importlib import resources
+    table_ = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
     found_ = {}
     for s in table_["slots"]:
         q = s.get("quantity")
