@@ -47,3 +47,35 @@ def refusal(part):
             "radius) is too large or too small for the direct solve in these units. Divide the viscosity (every stress "
             "and viscosity of a non-Newtonian law), the density, the tractions and the body forces by one number that "
             "brings it near 1 Pa s/m: the velocity stays the same and the pressure is divided by that number")
+
+
+def refuse_free_motion(points, component, axisymmetric=False):
+    """ValueError when the held velocity components leave the fluid a rigid motion: a uniform velocity or a rotation has
+    no viscous stress, so any amount of it can be added to a steady flow and the solve would return an arbitrary one.
+
+    points: (K, 2 or 3) m, the places of the held components; component: (K,) integers, their direction. axisymmetric:
+    (r, z) coordinates, where only the motion along the axis has no stress. A steady flow with inertia is no exception:
+    a uniform velocity satisfies its equations too."""
+    dimensions = points.shape[1]
+    if axisymmetric:
+        rows, translations = (component == 1).astype(float)[:, None], [1]
+    else:
+        translations = list(range(dimensions))
+        centred = points - points.mean(axis=0) if len(points) else points
+        centred = centred / max(float(np.max(np.abs(centred), initial=0.0)), _TINY)
+        rows = [component == axis for axis in translations]
+        for a, b in ((0, 1), (1, 2), (2, 0))[:1 if dimensions == 2 else 3]:          # the rotation that turns a to b
+            rows.append(np.where(component == b, centred[:, a], 0.0) - np.where(component == a, centred[:, b], 0.0))
+        rows = np.stack(rows, axis=1).astype(float)
+    motions = rows.shape[1]
+    values = np.linalg.svd(rows, compute_uv=False) if len(rows) else np.zeros(0)
+    left = motions - int(np.sum(values > 1e-9 * np.max(values, initial=_TINY)))
+    if not left:
+        return
+    names = "rz" if axisymmetric else "xyz"
+    along = [names[axis] for axis in translations if not np.any(component == axis)]
+    turns = left - len(along)
+    free = ([f"a uniform velocity along {', '.join(along)}"] if along else []) + (["a rotation"] if turns else [])
+    raise ValueError(f"the velocity conditions leave the fluid {' and '.join(free)}: a steady flow is then not unique, since "
+                     "such a motion has no viscous stress. Hold these components somewhere with prescribed_velocity (a "
+                     "wall, an inflow or a symmetry plane); a traction does not hold a velocity")

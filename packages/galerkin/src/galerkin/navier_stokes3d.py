@@ -28,6 +28,7 @@ from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
+from ._saddle_point import refuse_free_motion
 from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
 from .stokes3d import CellsAcrossWarning
@@ -221,6 +222,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          f"{MAX_ITERATIVE_UNKNOWNS}")
     density = ns_common.density(mesh, mass_density)
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    refuse_free_motion(mesh.nodes[setup.keys // 3], setup.keys % 3)
     found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
     if found:
         warnings.warn(found, CellsAcrossWarning, stacklevel=2)

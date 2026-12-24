@@ -85,6 +85,11 @@ locally and leaves a spurious pressure mode; it is refused with a message to spl
 flux through a fully prescribed boundary, unknown tags, nonfinite data, JAX/PyTorch values, a
 disconnected mesh.
 
+Velocity conditions that leave the fluid a rigid motion are refused too: a uniform velocity or a rotation has no viscous
+stress, so a steady flow without a held velocity, driven by tractions alone, is not unique. Until 2026-12-24 such a flow
+was returned with an arbitrary velocity, up to `1e13 m/s` and more. The axisymmetric form only needs a velocity held
+along the axis.
+
 ## Formulation
 
 `A = int 2 mu eps(phi_i):eps(phi_j)`, `B = -int psi_q div phi_j` and the loads are integrated by the
