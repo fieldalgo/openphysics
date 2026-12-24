@@ -24,6 +24,7 @@
 | `specific_acoustic_impedance`(Pa s/m) | 유동 저항 R: 천을 지나는 정상 유동의 압력 차이를 속도로 나눈 값 |
 | `surface_mass_density`(kg/m², g/m²) | 소리가 움직이는 늘어진 스크린의 면적당 질량 m |
 | `between` | 3D에서만, 필수: 두 영역이 맞닿은 면이 스크린입니다([판과 같음](acoustics_perforated_plates.md#3차원)) |
+| `frame_contact` | `bonded`. [골격이 움직이는](acoustics_porous_regions.md#움직이는-골격) 흡음재 위의 천에 필요하고 다른 곳에서는 거부합니다. 골격이 천을 떠받치므로 R이 있어야 하며, 임피던스는 R뿐입니다 |
 | `accept` | `W-PERFORATED-PLATE-RIM`에 대한 {코드: 이유} |
 
 - 처음 둘 중 하나는 있어야 합니다. **R만 있으면 움직이지 않는 스크린, m만 있으면 공기가 통하지 않는 늘어진 필름, 둘 다 있으면 늘어진 천입니다.**

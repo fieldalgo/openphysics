@@ -81,13 +81,27 @@ def validate(h, p, path, layers):
                 _refuse(f"{name!r} and {taken[i][1]!r} of {taken[i][0]} share a part", at)
 
 
+def covers(p, tags=None):
+    """(surface_mass_density, frame_contact) of the engine: the glued sheets, and the cloths and plates on a moving frame. ``tags`` {key: prefix}
+    of their names on a 3D mesh."""
+    name_of = lambda key, name: (tags or {}).get(key, "") + name
+    mass = {name_of("bonded_sheets", name): float(entry["surface_mass_density"]) for name, entry in (p.get("bonded_sheets") or {}).items()}
+    contact = {name_of("perforated_plates", name): entry["frame_contact"] for name, entry in (p.get("perforated_plates") or {}).items() if "frame_contact" in entry}
+    for name, entry in (p.get("acoustic_screens") or {}).items():
+        if "frame_contact" in entry:                                      # glued to the frame, which carries it
+            contact[name_of("acoustic_screens", name)] = "carried"
+            if "surface_mass_density" in entry:
+                mass[name_of("acoustic_screens", name)] = float(entry["surface_mass_density"])
+    return {"surface_mass_density": mass or None, "frame_contact": contact or None}
+
+
 def arguments(p):
-    """The engine's arguments of the mounting and the sheets, {} without a moving frame."""
+    """The engine's arguments of the mounting and the covers, {} without a moving frame."""
     if not moving(p):
         return {}
     held = p.get("frame_mounting") or {}
     return {"bonded_walls": tuple(n for n, how in held.items() if how == "bonded"), "sliding_walls": tuple(n for n, how in held.items() if how == "sliding"),
-            "surface_mass_density": {name: float(entry["surface_mass_density"]) for name, entry in (p.get("bonded_sheets") or {}).items()} or None}
+            **covers(p)}
 
 
 def more_unknowns(b, mesh, p):

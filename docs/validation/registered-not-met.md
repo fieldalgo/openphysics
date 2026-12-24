@@ -1354,6 +1354,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The test asserts, post hoc and labelled as such, only that the term converges (order ≥ 1.8)."
   - **Impact:** Mode power, overlap and coupling: not established: "B1 TE: the `grad E_z` term is zero, so the routes agree ≤ 1e-12"
 
+### [moving_frame.md](../packages/galerkin/moving_frame.md)
+
+- **Item** ([Validation](../packages/galerkin/moving_frame.md#validation)): - The bare face was registered at R = 10⁻⁹: not met, with 6.5e-6. That is rounding, the same as for a layer that thin on a rigid frame.
+  - **Cause:** "That is rounding, the same as for a layer that thin on a rigid frame."
+  - **Next action:** not documented
+  - **Impact:** Porous absorbers whose frame moves: not established: "The bare face was registered at R = 10⁻⁹: not met, with 6.5e-6."
+
 ### [navier_stokes.md](../packages/galerkin/navier_stokes.md)
 
 - **Item** ([Validation](../packages/galerkin/navier_stokes.md#validation)): **Registered criterion missed: Newton's quadratic convergence.** The registered measure `log r_{k+1} / log r_k >= 1.8` gave 1.57 and 1.77 on the last two judged steps. A post-result diagnosis, which does not replace the judgement, finds `r_{k+1} / r_k²` of 29.9, 20.8 and 12.8. That ratio stays bounded, as quadratic convergence requires. The log-ratio measure assumes that constant is near 1, and the residuals here are only `1e-3` to `1e-5`. The criterion is left as registered and recorded as missed. A second attempt, registered before it ran on a new case (a manufactured flow at Re 100 on a `24 × 24` mesh, Newton from the Stokes solution), judged `K_k = r_{k+1} / r_k²` over the steps with `1e-10 < r_k < 1e-2`: `max K / min K <= 10` and `K_max <= 10`. It measured `K` = 4.5, 24.1 and 14.5 (residuals `7.9e-3, 2.8e-4, 1.9e-6, 5.1e-11`): the spread 5.33 met, `K_max` 24.1 did not, so it is **not met** as well. Replacing the Jacobian by the Picard matrix made the spread `1.3e8`, so the measure does detect linear convergence. Neither attempt is asserted by the tests; the measured values are reported, and the criteria are not relaxed.

@@ -18,7 +18,7 @@ normal of the fluid.
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
   specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
   narrow_regions=None, porous_regions=None, interior_impedances=None, bonded_walls=(),
-  sliding_walls=(), surface_mass_density=None)` returns
+  sliding_walls=(), surface_mass_density=None, frame_contact=None)` returns
   `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
   the mesh's space.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -35,7 +35,7 @@ normal of the fluid.
   regions; see [Narrow tubes and slits](#narrow-tubes-and-slits-viscous-and-thermal-losses).
 - `porous_regions={region name: material}` puts a foam or fibrous sound absorber in mesh regions, and the result then has
   `porous_dissipation` (W); see [Porous sound absorbers](porous_acoustics.md).
-  With a `MovingFrame` there, on ten-node tetrahedra, `bonded_walls`, `sliding_walls` and `surface_mass_density` say how its frame is held, and the
+  With a `MovingFrame` there, on ten-node tetrahedra, `bonded_walls`, `sliding_walls`, `surface_mass_density` and `frame_contact` say how its frame is held and covered, and the
   result has `frame_displacement` (m) and `frame_dissipation` (W); see [moving frames](moving_frame.md#in-three-dimensions).
 - `interior_impedances={tag: PerforatedPlate or complex Z}` puts a thin layer, across which the pressure jumps by Z v_n, on named
   faces inside the mesh. The nodes there are doubled, so `acoustic_pressure` has more values than the mesh has nodes; see

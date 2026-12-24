@@ -66,7 +66,8 @@ from . import _thermoviscous
 from .core.eigen import arpack_rng
 from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
 from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
-from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on, moving_frames as _moving_frames,
+from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on, frame_contacts as _frame_contacts,
+                               moving_frames as _moving_frames,
                                moving_wall_text as _moving_wall_text, region_fluids as _region_fluids, sheet_text as _sheet_text)
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
@@ -529,11 +530,11 @@ def _interior_layers(linear, quad, given, sheets, omega, rho, c, taken, narrow_r
     """``(the mesh cut along the layers and ``sheets``, {tag: Z})`` of ``interior_impedances``, checked; Z without what an absorber beside
     a plate adds."""
     name = "interior_impedances"
-    for tag in (*given, *sheets):
+    for tag in dict.fromkeys((*given, *sheets)):
         if tag in taken:
             raise ValueError(f"tag {tag!r} is given more than one condition: in {name if tag in given else 'surface_mass_density'} and in "
                              f"{taken[tag]}")
-    cut = _cut(linear, quad, [*given, *sheets], " and ".join(
+    cut = _cut(linear, quad, list(dict.fromkeys((*given, *sheets))), " and ".join(
         what for what, tags in ((name, given), ("surface_mass_density", sheets)) if tags))
     narrow = np.zeros(len(linear.tets), dtype=bool)
     if isinstance(narrow_regions, Mapping) and linear.region_names is not None:
@@ -620,7 +621,7 @@ def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
     return jumps.T @ y, _lost_in_layers(y, layers, impedance)
 
 
-def _sheets(value, given, porous_regions, linear, quad, others):
+def _sheets(value, porous_regions, linear, quad, others):
     """{tag: kg/m^2} of ``surface_mass_density``, and the names of the regions whose frame moves, checked before anything is assembled."""
     regions = porous_regions if isinstance(porous_regions, Mapping) else {}
     moving = {name for name, material in regions.items() if isinstance(material, MovingFrame)}
@@ -636,9 +637,6 @@ def _sheets(value, given, porous_regions, linear, quad, others):
     if moving and quad is None:
         raise ValueError("a MovingFrame needs ten-node tetrahedra, galerkin.QuadraticMesh3D(mesh): linear ones are far too stiff for the "
                          "bending and shear of a frame")
-    for tag in sheets:
-        if tag in given:
-            raise ValueError(f"{tag!r} is in interior_impedances and in surface_mass_density")
     if moving and linear.regions is not None and linear.region_names is not None:
         cells = np.isin(linear.regions, [i for i, name in enumerate(linear.region_names) if name in moving])
         count = quad.num_nodes + 3 * len(np.unique(quad.tets[cells]))
@@ -649,29 +647,49 @@ def _sheets(value, given, porous_regions, linear, quad, others):
     return sheets, moving
 
 
-def _frames(mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, frequency, rho, velocity, free, bonded, sliding):
-    """The ``_moving_frame3d.Frames`` of a solve, checked. ``mesh`` is the linear mesh before the cut, ``linear`` and ``quad`` the one after."""
-    omega, filled, materials = 2 * np.pi * frequency, np.zeros(len(quad.tets), dtype=int), []
+def _filled(fluids, moving, count):
+    """(T,) 0 in the gas, 1 in an absorber, 2 in one whose frame moves."""
+    out = np.zeros(count, dtype=int)
     for name, (cells, *_fluid) in fluids.items():
-        filled[cells] = 2 if name in moving else 1
+        out[cells] = 2 if name in moving else 1
+    return out
+
+
+def _contacts(contact, given, sheets, moving, cut, filled):
+    """``frame_contact`` checked, and a sheet or a cloth that does not lie between a moving frame and the gas refused."""
+    beside = {} if cut is None else {tag: np.sort(filled[own], axis=0) for tag, own in cut.beside.items()}
+
+    def on_frame(tag):
+        sides = np.sum(beside[tag] == 2, axis=0)
+        return int(sides[0]) if np.all(sides == sides[0]) else -1
+
+    contact = _frame_contacts(contact, given, sheets, on_frame, bool(moving))
+    for tag in {*sheets, *(t for t, how in contact.items() if how == "carried")}:
+        if np.any(beside[tag] != [[0], [2]]):
+            raise ValueError(f"surface_mass_density: {tag!r} must lie between a region with a MovingFrame and the gas" if tag in sheets else
+                             f"frame_contact: the cloth {tag!r} must lie between a region with a MovingFrame and the gas")
+    return contact
+
+
+def _frames(mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, contact, frequency, rho, velocity, free, bonded, sliding):
+    """The ``_moving_frame3d.Frames`` of a solve, checked. ``mesh`` is the linear mesh before the cut, ``linear`` and ``quad`` the one after."""
+    omega, materials = 2 * np.pi * frequency, []
+    filled = _filled(fluids, moving, len(quad.tets))
+    for name, (cells, *_fluid) in fluids.items():
         if name in moving:
             materials += _moving_frames(porous_regions, {name: fluids[name]}, frequency, float(rho[cells[0]]),
                                         lambda own: _longest_edge(linear, own), 4)
-    skins = []
-    for tag, beside in (cut.beside if cut is not None else {}).items():
-        kinds = filled[beside]                                                    # (2, F)
-        if tag in sheets and np.any(np.sort(kinds, axis=0) != [[0], [2]]):
-            raise ValueError(f"surface_mass_density: {tag!r} must lie between a region with a MovingFrame and the gas")
-        if tag not in sheets and np.any(kinds == 2):
-            raise ValueError(f"interior_impedances: {tag!r} lies on a region with a MovingFrame. An airtight sheet that is bonded to it goes "
-                             "into surface_mass_density; a perforated plate on a moving frame is not modelled")
-        if tag in sheets:
-            (one, two), first = cut.faces[tag], kinds[0] == 2
-            for on, frame, gas in ((first, one, two), (~first, two[:, _TURNED], one[:, _TURNED])):
-                skins.append((frame[on], gas[on], sheets[tag]))
+    skins, glued = [], []
+    for tag in dict.fromkeys((*contact, *sheets)):
+        (one, two), first = cut.faces[tag], filled[cut.beside[tag][0]] == 2
+        for on, frame, gas in ((first, one, two), (~first, two[:, _TURNED], one[:, _TURNED])):
+            if tag in sheets or contact[tag] == "carried":                        # a cloth: the sheet with its flow resistance across it
+                skins.append((frame[on], gas[on], sheets.get(tag, 0.0)))
+            elif contact[tag] == "bonded" and on.any():
+                glued.append((frame[on], np.zeros((int(on.sum()), 3)), 0.0, False))
     walls = _moving_frame3d.mounting(mesh, quad.tets, np.flatnonzero(filled == 2), bonded, sliding,
                                      {tag: 1j * complex(v) / omega for tag, (_faces, v) in velocity.items()}, free)
-    return _moving_frame3d.Frames(linear, quad.tets, quad.num_nodes, omega, materials, skins, walls)
+    return _moving_frame3d.Frames(linear, quad.tets, quad.num_nodes, omega, materials, skins, walls + glued)
 
 
 #: a six-node face wound the other way
@@ -692,7 +710,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None,
                                porous_regions=None, interior_impedances=None, bonded_walls=(), sliding_walls=(),
-                               surface_mass_density=None):
+                               surface_mass_density=None, frame_contact=None):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
@@ -719,7 +737,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     frame is glued to the wall and follows its outward_normal_velocity) or ``sliding_walls`` (it follows along the normal only; a symmetry
     plane slides), beside whatever condition the wall has for the gas; a face with a pressure or an impedance leaves the frame free. A
     sliding wall is flat and may face any way. surface_mass_density {tag of faces inside the mesh: kg/m^2} glues an airtight limp sheet
-    to its face towards the gas. At most 150,000 unknowns, one pressure per node and three displacements per node of the frame:
+    to its face towards the gas. A layer of interior_impedances on a moving frame needs frame_contact {tag: "bonded", "gap" or "carried"}, as in
+    ``solve_boundary_layer_acoustics``. At most 150,000 unknowns, one pressure per node and three displacements per node of the frame:
     about 13 GB of memory and ten minutes per frequency on one core, less on a regular mesh.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
@@ -732,7 +751,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     f = _positive(frequency, "frequency")
     omega = 2.0 * np.pi * f
     rho, c = _material(linear, mass_density, speed_of_sound)
-    sheets, moving = _sheets(surface_mass_density, interior_impedances or (), porous_regions, linear, quad,
+    sheets, moving = _sheets(surface_mass_density, porous_regions, linear, quad,
                              {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
     cut, given_mesh, given_space = None, linear, quad
     if interior_impedances is not None:
@@ -771,6 +790,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     else:
         setup = _pml_setup(pml, linear)
         k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
+    contact = _contacts(frame_contact, interior_impedances or {}, sheets, moving, cut, _filled(fluids or {}, moving, len((quad or linear).tets)))
     if cut is not None:
         _touch_absorbers(interior_impedances or {}, layers, cut, fluids or {}, rho, omega)
         for tag, value in (interior_impedances or {}).items():
@@ -824,7 +844,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p[nodes] = _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]")
         fixed[nodes] = True
     if moving & set(fluids or {}):
-        frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, f, rho, velocity, [*pressure, *impedance],
+        frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, contact, f, rho, velocity, [*pressure, *impedance],
                          tuple(bonded_walls), tuple(sliding_walls))
         p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes)
         frame, pores = frames.powers(p, u, omega)

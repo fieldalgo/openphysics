@@ -110,7 +110,16 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 
 - `moving` needs `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. Outside 1 kPa to 10 MPa `frame_youngs_modulus` gives `W-MAGNITUDE`. A `youngs_modulus` in a porous material is refused.
 - The results gain `frame_dissipation_per_depth`, a part of `porous_dissipation_per_depth`, and `frame_displacement` in the saved fields (nan where no frame moves).
-- In an axisymmetric document the axis takes no `frame_mounting`. A plate or a screen on a moving frame is refused.
+- In an axisymmetric document the axis takes no `frame_mounting`.
+- **A plate or a cloth on a moving frame** needs `frame_contact` in its own entry, in 2D and 3D. There is no default, since much hangs on it:
+
+| Entry | `frame_contact` | Meaning |
+|---|---|---|
+| [`perforated_plates.<name>`](acoustics_perforated_plates.md) | `bonded` | the plate is at rest and the frame's face is glued to it; the holes end in the pores |
+| | `gap` | the plate is at rest, with a narrow gap, not drawn, before a free frame |
+| [`acoustic_screens.<name>`](acoustic_screens.md) | `bonded` | a cloth glued to the frame, which carries it; the air passes it relative to the frame |
+
+  `porous_contact` follows from it and is refused beside it. A cloth that stands off is drawn with its gap. An airtight sheet goes into `bonded_sheets`. A plate that vibrates or only leans on the foam, and a cloth that lies loose, are not modelled.
 
 ### A moving frame in 3D
 
@@ -177,6 +186,8 @@ For the moving frame, fixed before its code was written; the reference is Biot's
 | D10 every refusal and warning; the bound counts the displacement | exact | all |
 
 Thirteen errors put into the code each fail a check.
+
+A cloth and a plate on a moving frame, fixed before their code was written: absorption at 200, 367 and 1000 Hz against closed forms in planar and round documents 1e-3, measured 1.2e-4, and in 3D 5e-3, measured 5.7e-7; documents against engine calls identical bytes, met; every refusal, all.
 
 In 3D, 50 mm of the stiff foam at 367 Hz on 5 mm elements: the document against the engine on its mesh 1e-12, met; absorption bare and with the film within 5e-3, measured 4.3e-7; sound of a wall that vibrates under the foam within 1e-2, measured 6.6e-7.
 

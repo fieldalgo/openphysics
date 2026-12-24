@@ -18,16 +18,24 @@ def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(f"{path}: {message}", path=path, code=code)
 
 
+#: how a plate or a screen meets a moving frame
+CONTACTS = ("bonded", "gap")
+
+
 def slots(p, between):
     """``between``: the slots of where a layer lies, from ``_perforated_plates``."""
     e = f"{p}.acoustic_screens.*"
     return [{"pattern": f"{p}.acoustic_screens", "kind": "structural", "forms": ["OBJECT"]}, {"pattern": e, "kind": "structural", "forms": ["OBJECT"]},
             *({"pattern": f"{e}.{key}", "kind": "quantity", "quantity": key, "forms": ["QS", "AV"]} for key in KEYS),
+            {"pattern": f"{e}.frame_contact", "kind": "enum", "values": list(CONTACTS)},
             {"pattern": f"{e}.accept", "kind": "accept"}, *between(e)]
 
 
 def impedance(entry, frequency):
-    """Z = (p1 - p2) / v_n of a screen, complex, exp(-i omega t)."""
+    """Z = (p1 - p2) / v_n of a screen, complex, exp(-i omega t). On a moving frame v_n is that of the gas through it, relative to the frame, which
+    carries its mass."""
+    if "frame_contact" in entry:
+        return complex(float(entry["specific_acoustic_impedance"]))
     r, m = (entry.get(key) for key in KEYS)
     if m is None:
         return complex(float(r))
@@ -48,14 +56,16 @@ def check_frame(doc, p, path, name, entry, regions, frequencies):
     """``W-POROUS-FRAME`` of every porous region of ``regions`` that the screen lies on, where it is a mass at a frequency."""
     from galerkin.porous_acoustics import SHEET_RATIO, sheet_text
     found = [f for f in frequencies if (z := impedance(entry, f)).imag < -SHEET_RATIO * z.real]
-    for region in sorted(set(regions) & set(p.get("porous_regions") or {})) if found else ():
+    at_rest = {region for region, own in (p.get("porous_regions") or {}).items() if own.get("frame") != "moving"}
+    for region in sorted(set(regions) & at_rest) if found else ():
         note(doc, "W-POROUS-FRAME", f"{path}.porous_regions.{region}", f"acoustic_screens.{name}: {sheet_text(region)}",
              accepted(doc, path, "porous_regions", region))
 
 
 def summary(p):
     from .results_common import value_object as vo
-    return {name: {**({"between": list(entry["between"])} if "between" in entry else {}), **{key: vo(float(entry[key]), key) for key in KEYS if key in entry}}
+    return {name: {**({"between": list(entry["between"])} if "between" in entry else {}), **({"frame_contact": entry["frame_contact"]} if "frame_contact" in entry else {}),
+                   **{key: vo(float(entry[key]), key) for key in KEYS if key in entry}}
             for name, entry in p["acoustic_screens"].items()}
 
 
