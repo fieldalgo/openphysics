@@ -15,6 +15,7 @@
   line. K8: the warnings.
 - K9: the slot table. K10: the engine's bound warning as W-PHASE-BOUNDS, the summary's temperature_bounds and
   --strict.
+- K16: I-PHASE-NOT-REACHED. K17: the heat-step share S and its note I-PHASE-HEAT-STEP.
 - K11: no W-PHASE-STEP in this kind. K12: heat_gained. K13: melted_share. K14: I-PHASE-CONDUCTION-ONLY. The user-pass
   documents they read are in tests/simcase/phase_change3d_documents/ (a wax cube heated on one face, a long store with
   hour steps, a constant wall unlike the start, a wall at the wax's melting point on aluminium, a tiny first step).
@@ -1102,3 +1103,116 @@ def test_k14_the_conduction_only_note(case):
     assert len(notes) == expected and all(d.path == "physics.pc" for d in notes)
     for d in notes:
         assert "conduction alone" in d.message and "side or from below" in d.message and "above" not in d.message
+
+
+# ============================================================================= K16: a melting range never reached
+
+def test_k16_a_melting_point_never_reached_is_noted():
+    data = k3_data(64)
+    data["materials"]["pcm"]["phase_change"]["melting_temperature"] = "600 K"
+    hot = run(Document.from_dict(data), verbose=False)
+    notes = [d for d in hot.doc.diagnostics if d.code == "I-PHASE-NOT-REACHED"]
+    plain = [d for d in k3_result(64).doc.diagnostics if d.code == "I-PHASE-NOT-REACHED"]
+    print(f"K16: {[(d.path, d.message) for d in notes]}; in K3 (a): {len(plain)}")
+    assert len(notes) == 1 and notes[0].path == "physics.pc" and "600 K" in notes[0].message
+    assert "283.15 K" in notes[0].message and plain == []
+
+
+# ============================================================================= K17: the heat-step share S
+
+def fields_share(folder):
+    """S, its step and time from a saved fields.npz: dq_n = sum_i w_i |H_i[n] - H_i[n-1]|, w the lumped nodal volumes
+    V/4 (galerkin's tetrahedron volumes of the saved mesh), S = max dq / sum dq."""
+    from galerkin.mesh3d import Mesh3D
+    with np.load(folder / "fields.npz", allow_pickle=False) as saved:
+        nodes, tets = saved["node_coordinates"], saved["tetrahedra"]
+        H, t = saved["volumetric_enthalpy"], saved["time"]
+    mesh = Mesh3D(nodes, tets, regions=np.zeros(len(tets), dtype=int), region_names=["all"],
+                  tagged_faces={"all": exterior_faces(nodes, tets)})
+    w = np.bincount(tets.ravel(), weights=np.repeat(mesh.volumes() * 0.25, 4), minlength=len(nodes))
+    dq = np.abs(np.diff(H, axis=0)) @ w
+    n = int(np.argmax(dq))
+    return {"share": float(dq[n] / np.sum(dq)), "step": n + 1, "time": float(t[n + 1])}
+
+
+def heat_step_notes(result):
+    return [d for d in result.doc.diagnostics if d.code == "I-PHASE-HEAT-STEP"]
+
+
+def aluminium_wax_box(steps):
+    """An insulated 20 x 10 x 10 mm box: 10 mm of aluminium at 400 K beside 10 mm of the user pass's wax at 326 K,
+    1800 s in ``steps`` uniform steps. The total stored heat stays constant while the wax melts."""
+    cube = document("wall_heated_cube")
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10},
+            "background": {"material": "wax"},
+            "features": [{"name": "alu", "type": "box", "xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0,
+                          "zmax": 10, "material": "alu"}]}
+    return {"openphysics": "0.3", "name": f"aluminium_wax_box_{steps}", "geometry": {"version": 1,
+                                                                                    "components": {"c": comp}},
+            "materials": {"wax": cube["materials"]["wax"],
+                          "alu": {"thermal_conductivity": "200 W/(m K)", "volumetric_heat_capacity": "2.4e6 J/(m^3 K)"}},
+            "physics": {"pc": {"type": PHYSICS, "initial_temperature": {"background": "326 K", "alu": "400 K"}}},
+            "study": _times([1800.0 * k / steps for k in range(steps + 1)]), "mesh": {"element_size": "2.5 mm"}}
+
+
+@pytest.mark.parametrize("case", ["K1", "K2", "K3a", "box 3 steps"])
+def test_k17_s_in_the_summary_is_the_share_from_fields_npz(case, tmp_path):
+    result = {"K1": k1_result, "K2": lambda: k2_result(0), "K3a": lambda: k3_result(64),
+              "box 3 steps": lambda: solved(("box", 3), lambda: aluminium_wax_box(3))}[case]()
+    folder = result.save(tmp_path / "out")
+    mine = json.loads((folder / "summary.json").read_text(encoding="utf-8"))["heat_step_share"]
+    theirs = fields_share(folder)
+    notes = heat_step_notes(result)
+    print(f"K17 {case}: S {mine}; from fields.npz {theirs}; notes {len(notes)}")
+    assert mine == theirs
+    assert len(notes) == 1 and notes[0].path == "study.time" and "not an error estimate" in notes[0].message
+
+
+@pytest.mark.slow
+def test_k17_the_note_on_the_wall_heated_cube():
+    notes = heat_step_notes(cube_result())
+    print(f"K17 cube: {cube_result().summary()['heat_step_share']}; notes {len(notes)}")
+    assert len(notes) == 1
+
+
+def test_k17_no_note_and_null_without_phase_change():
+    result = k10_result()
+    print(f"K17 K10: {result.summary()['heat_step_share']}; notes {len(heat_step_notes(result))}")
+    assert result.summary()["heat_step_share"] is None and heat_step_notes(result) == []
+
+
+def test_k17_a_single_step_with_phase_change_has_s_1():
+    result = run(Document.from_dict(k2_data(0, times=[0.0, K2["end"]])), verbose=False)
+    share = result.summary()["heat_step_share"]
+    print(f"K17 single step: {share}")
+    assert share == {"share": 1.0, "step": 1, "time": K2["end"]}
+
+
+@pytest.mark.parametrize("steps", [1, 3, 5, 10])
+def test_k17_the_insulated_aluminium_and_wax_box_has_a_defined_share(steps, tmp_path):
+    result = solved(("box", steps), lambda: aluminium_wax_box(steps))
+    share = result.summary()["heat_step_share"]
+    folder = result.save(tmp_path / "out")
+    stored = np.asarray(result.solved.stored_heat)
+    print(f"K17 box, {steps} step(s): S {share}; stored heat moves by {np.ptp(stored):.3g} J of {np.abs(stored).max():.3g} J; "
+          f"melted share {result.summary()['melted_share']['values'][-1]:.3g}")
+    assert share is not None and np.isfinite(share["share"]) and 0.0 < share["share"] <= 1.0
+    assert share == fields_share(folder)
+    if steps == 1:
+        assert share["share"] == 1.0
+
+
+def test_k17_a_run_that_heats_then_cools_keeps_s_at_most_1(tmp_path):
+    data = k3_data(64)
+    times = [1100.0 * k / 40 for k in range(41)]
+    data["study"] = _times(times)
+    wall = [NEUMANN["Ti"]] + [NEUMANN["Tw"]] * 19 + [NEUMANN["Ti"]] * 21          # back to 263.15 K from the 21st time
+    data["physics"]["pc"]["prescribed_temperature"]["z0"] = {"unit": "K", "values": wall}
+    result = run(Document.from_dict(data), verbose=False)
+    share = result.summary()["heat_step_share"]
+    stored = np.asarray(result.solved.stored_heat)
+    theirs = fields_share(result.save(tmp_path / "out"))
+    print(f"K17 heat then cool: S {share}; from fields.npz {theirs}; stored heat {stored[0]:.4g} -> max "
+          f"{stored.max():.4g} -> {stored[-1]:.4g} J")
+    assert share is not None and 0.0 < share["share"] <= 1.0 and share == theirs
