@@ -63,9 +63,9 @@ def test_a_skipped_second_solve_is_in_the_record_and_studio_says_it(shape, left_
     said = studio([record, *broken], tmp_path)
     assert [s["read"] for s in said] == [True, False, False, False, False]
     assert said[0]["text"]["en"].endswith(
-        " iterations. The second solve, which checks the accuracy, was left out: what it had to correct was at most "
-        "1e-13 of the load.")
-    assert said[0]["text"]["ko"].endswith("회. 정밀도를 확인하는 둘째 풀이는 바로잡을 양이 하중의 1e-13 이하여서 생략했습니다.")
+        " iterations. The second solve, which corrects and checks the first, was not run: the imbalance the first left "
+        "was at most 1e-13 of the load. The result has one check fewer.")
+    assert said[0]["text"]["ko"].endswith("회. 첫 풀이를 바로잡고 확인하는 둘째 풀이는 하지 않았습니다. 첫 풀이가 남긴 불균형이 하중의 1e-13 이하였습니다. 결과에는 확인이 하나 적습니다.")
 
 
 def test_a_factored_and_a_first_order_record_have_no_such_key(tmp_path):
