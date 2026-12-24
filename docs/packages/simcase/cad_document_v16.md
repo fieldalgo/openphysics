@@ -10,7 +10,7 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
-study's bodies (section 18) is built. This page is the contract for stage 8 of Studio CAD, its
+study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are proposed. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -2081,3 +2081,143 @@ conductivity.
 3. `CAD_STUDY_BODIES` is a new code, for a condition that spans listed and unlisted bodies. The coordinator kept
    it over a new reason of `CAD_CONDITION_INTERFACE`, which today speaks of contacts only.
 4. A sweep cannot sweep `bodies`. A study per list serves where several lists are wanted.
+
+## 19. Self-weight and a uniform acceleration
+
+**Status: proposed; not built.** The user decided on 2026-12-24 to build a load from the bodies' own mass: a
+structural study may carry one acceleration vector, and every body it solves takes the body force of its density
+times that vector. Not in this section: rotation (a centrifugal load), an acceleration that varies in time, and
+the weight of bodies a study leaves out carried as point masses (section 19.3).
+
+### 19.1 The key
+
+A `structural` or `thermo_structural` study takes an optional `acceleration_m_s2`, a list of three finite
+numbers in m/s² in the model's axes, after `bodies` (section 18.1) and before `mesh` (version 15 section 5). Each
+solved body takes the body force `f = ρ a` in N/m³, `ρ` its material's `density` and `a` the vector, at every
+point of the body. Earth's gravity along the model's −z axis is therefore `[0, 0, -9.80665]`.
+
+**The sign.** The vector is the acceleration the field gives a free body, not the part's own motion. A part that
+is itself accelerated by `a` (on a vehicle that brakes, a rotor's run-up taken as steady, a part on a shaker) is
+loaded, in a frame that moves with it, as by the field `−a`: write `−a`, plus gravity where it acts. A part on a
+lift that accelerates upward at 2 m/s² takes `[0, 0, -11.80665]`.
+
+**The zero vector.** `[0, 0, 0]` means what no key means. The canonical form is no key: writers leave it out,
+readers accept `[0, 0, 0]` (`-0` included) and solve it as without the key, and its record is the record of the
+study without the key apart from the embedded document. Every document without the key reads, runs and records
+as before, to the bit.
+
+A sweep (version 12) solves every point of a swept study that carries the key with the same vector;
+`acceleration_m_s2` is not a swept parameter. The key is in the elastic solve's reuse key (stage 7d2 section 5)
+and not in the mesh key: two runs that differ only in the vector share the mesh and the heat.
+
+Refusals, in the reader, with S the path `/studies/<i>`: `CAD_SCHEMA` at `S/acceleration_m_s2` for the key on
+another study kind (`transient_heat`, `electric`, `joule`, `sweep`), on a document of version 15 or earlier (an
+unknown key there, as before), the key out of order, or a value that is not a list of three finite numbers
+(a boolean is not a number).
+
+### 19.2 Materials
+
+Every solved body (with `bodies`, the listed ones) needs `density` on its material, as version 10 states it
+(positive, kg/m³). One that lacks it is refused at the check, before meshing, never taken as 0:
+`CAD_MATERIAL_PROPERTY` with `params` `{"body", "material", "property": "density", "bodies"}`, `body` and
+`material` the first such body in the model's order and its material, as version 10's params give one body, and
+`bodies` every solved body without a density, in the model's order. It comes after the elastic properties in
+version 11 section 9's order (`young_modulus`, `poisson_ratio`, `thermal_expansion`, then `density`). A body a
+study leaves out needs no density. A zero vector needs no density.
+
+### 19.3 Listed bodies
+
+With `bodies` (section 18), only the listed bodies' weight is applied: a left-out body has no strain in the
+study, and its weight does not reach the listed bodies through a contact, as its contact is free (section 18.2).
+A part that rests on a left-out support therefore does not carry the support's weight, and a part hung from a
+left-out frame is not loaded by the frame. The record's per-body weights name the listed bodies only (section
+19.5), and Studio says, beside the study's bodies and with the result, that the weight of the bodies left out
+is not applied.
+
+### 19.4 The solve
+
+- **Element orders.** At element order 1, 2 and 2 with `"element_shape": "curved"` (sections 15 and 17), and in
+  `thermo_structural` studies (with their own heat or a named `heat` study) and in the coupled thermo-elastic
+  study (section 18.4, version 14 section 9), where the body force is constant in time and is applied at every
+  step.
+- **Nodal loads.** The load is the consistent one, `F_i = ∫ ρ a N_i dV` over the solved tetrahedra, with the
+  material's density on each. On four-node tetrahedra each vertex takes `ρ a V / 4`. On straight ten-node
+  tetrahedra each vertex takes `−ρ a V / 20` and each edge node `ρ a V / 5`: a vertex's share is negative, which
+  is right, and the loads sum to `ρ a V`. On curved ten-node tetrahedra the integral takes the element's
+  Jacobian, with galerkin's rule exact for the shape function times the Jacobian (degree 4), so the loads sum to
+  `ρ a` times the curved element's volume.
+- **The scales.** Every check whose scale reads the load includes the body force: the iteration's stopping test
+  (relative to the right-hand side, the body force included), the order 2 refinement's `1e-13 of the load`
+  (section 15.5), and the record's force and work checks (version 11 section 10), whose force scale gains the
+  sum over the solved bodies of `|weight_n|`. A study whose only load is its weight is therefore never measured
+  against a scale of zero or one taken from the surface loads alone.
+- **Rigid motion.** The rule of `CAD_STRUCTURE_ANCHOR` is unchanged: a body force does not hold a body.
+
+### 19.5 Records
+
+Only a study with a nonzero vector adds keys, so every other record is unchanged to the bit:
+
+- `values.weight_n` right after `loads_n`: the total applied body force `[x, y, z]` in N, the sum of the bodies'
+  weights;
+- in `values.bodies`, each body's `weight_n` right after `volume_mm3`: `ρ a` times the volume of the body's
+  solved elements (the mesh's volume, the curved one for curved elements), in N, which is the sum of that
+  body's nodal loads;
+- `force_balance_n` is the sum of the reactions, the loads and `weight_n`, zero up to the solver's precision
+  (version 11 section 10 said "no body forces in this version"); with no other load, the reactions sum to
+  `−weight_n`;
+- `load_work_j` holds the body force's nodal loads in `f_applied`, so that it still equals `stress_work_j`;
+- in a `thermo_structural` record, the two keys are under `values.structure`.
+
+A record reader may refuse a record unless `weight_n` is present exactly with a nonzero vector, each body's
+`weight_n` is its density times the vector times its volume within 1e-12 of the largest, the total is their sum,
+and `force_balance_n` passes the check with the weight in the scale.
+
+The estimate does not change: the vector adds no unknowns.
+
+### 19.6 Refusal codes
+
+| Code | Reasons |
+|---|---|
+| `CAD_SCHEMA` | at `S/acceleration_m_s2` (section 19.1) |
+| `CAD_MATERIAL_PROPERTY` | `property` `density`, with `bodies` (section 19.2) |
+
+### 19.7 Registered cases (proposed)
+
+Steel, `E` 200 GPa, `ν` 0.3, `ρ` 7 800 kg/m³, `g` 9.80665 m/s². Each test writes its answer by hand.
+
+- **SW1**: a hanging bar 10 × 10 × 100 mm, z up, its top face on a roller (`u_z = 0`) and rollers on x = 0 and
+  y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), `σ_xx = σ_yy = 0`, the free end moves by
+  `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is `ρ g L` = 7 649 Pa. Exact at element order 2 (the
+  displacement is quadratic); at order 1 the error falls at order 2 in h over three sizes. A clamped top is not
+  exact (the lateral contraction is held there), so the case uses the roller.
+- **SW2**: at order 1 and 2, the reactions sum to `ρ g V` within 1e-12 relative, and `weight_n` equals it.
+- **SW3**: SW1's bar listed, with a steel block bonded under its free end and left out: the listed bar's stress
+  and displacement are SW1's exactly, and `weight_n` is `ρ g V_bar`.
+- **SW4**: two listed bars of different density stacked and bonded, hanging: the stress is `ρ₂ g z` in the lower
+  bar and `ρ₂ g L₂ + ρ₁ g (z − L₂)` in the upper, the free end's movement the sum of the two; exact at order 2.
+- **SW5**: units and sign: SW1 with `[0, 0, -2g]` (a lift accelerating upward at g) gives twice SW1's values;
+  `[0, 0, 0]` gives the record without the key; a body without `density` is refused with `bodies`.
+- **SW6**: `thermo_structural`: SW1 with uniform heating, the free expansion `α ΔT` added to SW1's displacement;
+  and the coupled thermo-elastic study, the weight constant at every step.
+- **SW7**: a comparison with an independent tool: a stored value from CalculiX on the same geometry, run with one
+  thread (`OMP_NUM_THREADS=1`, `CCX_NPROC_EQUATION_SOLVER=1`), whose results can differ silently with more.
+- **SW8**: a study whose only load is its weight reaches the iteration's stop and passes the record's checks at
+  order 1 and 2, on a mesh large enough to iterate.
+
+### 19.8 Who changes what
+
+| Part | Changes |
+|---|---|
+| Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 19.1) |
+| galerkin | a body force per tetrahedron at order 1 and 2, curved included |
+| Server | the density refusal, the nodal loads, the scales, the record (sections 19.2 to 19.5) |
+| Studio | the study panel's vector (a gravity button writing `[0, 0, -9.80665]`, the sign rule in words), the note on left-out bodies, the record reader |
+| Acceptance | the cases of section 19.7 |
+
+### 19.9 Questions for review
+
+1. The key is a vector of acceleration, not a "gravity" switch: one key serves gravity, a steady linear
+   acceleration and both together. Studio may offer gravity as a button.
+2. A left-out body's weight is not applied. Carrying it as a load on the faces it shares would need its
+   support, which the study does not solve.
+3. The density refusal lists every body without a density, so that one run shows every material to fix.
