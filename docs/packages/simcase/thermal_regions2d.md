@@ -400,6 +400,24 @@ Documents measured in the same way: a pad on a flat side, plane and axisymmetric
 `thermal.conjugate2d`, `thermal.buoyant2d` and `thermal.conjugate3d` warn at every error above 7 %, with estimates of 0.6 to 1.3
 times the change there.
 
+**Why the estimate strays** (measured 2026-12-24, after the gates, on new cases: wedges, fins and corners with a source, each against a
+mesh graded into the corner).
+
+- **The layout of the elements.** c and b know p and the order of the elements, not their shape. The same corner with the same h_c e/k,
+  cut into two to six elements, moves the estimate by up to 1.4 times: from 0.65 to 0.93 of the change on a flat side at
+  h_c e/k = 0.3. An estimate below 0.7 of the change stays silent at an error of 7 %.
+- **Two materials.** c and b were fitted to one material, and a corner where materials meet shares the change differently at the same p. A
+  corner of 261° whose fixed side conducts 45 times better gives 2.04 times the change, and one material with the same p 1.00 times.
+  Among 345 random corners of two materials two warned below an error of 3 %, among 117 of one material none.
+- **Quadratic elements at a large h_c e/k.** b was fitted up to 20, where the change over h_c e is still growing: on fins with a right
+  angle it is 0.066 at 10, 0.092 at 45 and 0.102 at 100, against b = 0.069. The estimate falls to 0.57 of the change at 45 and
+  0.49 at 100. Linear elements stay at 0.94 to 1.04 from 20 to 200.
+- **A source or a flux.** The change is the energy that the two errors share, and the geometric mean is that energy only when both have
+  the same shape. Otherwise the estimate is too large by one over the cosine between them. It is clearest on a flat side
+  and at 270° with h_c e/k above 1: 8.6 times the change where the cosine is 0.27.
+- **The recommended length** takes the present ratio of the estimate for granted and aims at 4 %. Where the ratio on the new mesh is more
+  than 1.25 times the present one, the new mesh warns again.
+
 **Limit: a heated pad with strong cooling.** On a flat side (a pad at T₀ beside a cooled surface) with a strong source, T₀ close to
 T_amb and h_c e/k above 1, false warnings are common. An independent review found none in 35 cases with h_c e/k below 1, 8 in 26 from 1 to
 5, and 21 in 31 above 5: 29 of the 57 above 1. The estimates were 5 to 31 % where the change was 0.3 to 2.9 %, and finer elements left the ratio as large.
