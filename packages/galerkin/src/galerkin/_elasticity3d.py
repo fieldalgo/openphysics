@@ -1033,17 +1033,21 @@ class ElasticEquilibrium:
         np.add.at(residual, tets, element_force)
         return displacement, strain, stress, residual, element_force
 
-    def relaxed_strain(self, stress):
+    def relaxed_strain(self, stress, rtol):
         """The strain (T, 3, 3) of the displacement that answers the initial ``stress`` (T, 3, 3) with every support at zero and no
-        other load, solved with the operator this instance has: for linear cells without a bond."""
-        if isinstance(self.factor, _spd_solve.RepeatedSolve):
-            self.factor.restart()                    # what a new instance would do: its iterations count from zero
+        other load, solved with the operator this instance has: for linear cells without a bond. Where that operator iterates it
+        stops at the relative residual ``rtol``: for a judgement, never for an answer."""
         force = np.zeros((self.mesh.num_nodes, 3))
         np.add.at(force, self.mesh.tets, -np.einsum("t,tij,taj->tai", self.volumes, stress, self.gradients))
         independent = np.zeros_like(self.prescribed)
         if self.factor is not None:
             load = np.bincount(self.dofs, weights=force.ravel(), minlength=independent.size)
-            independent[self.free] = self.factor.solve(load[self.free])
+            found = None
+            if isinstance(self.factor, _spd_solve.RepeatedSolve):
+                found = self.factor.rough(load[self.free], rtol)
+                if found is None:
+                    self.factor.restart()            # what a new instance would do: its iterations count from zero
+            independent[self.free] = self.factor.solve(load[self.free]) if found is None else found
         if not np.all(np.isfinite(independent)):
             raise ValueError("elasticity result exceeds floating-point range")
         return strain_stress(self.mesh, independent[self.dofs].reshape(-1, 3), self.gradients, self.shear, self.lame)[0]

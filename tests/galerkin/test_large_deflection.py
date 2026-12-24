@@ -250,15 +250,23 @@ def test_the_solve_estimates_with_its_own_factor(monkeypatch):
     assert plain.large_deflection is None
 
 
-def test_an_iterated_solve_estimates_too():
+def test_an_iterated_solve_estimates_too(monkeypatch):
     mesh = box_mesh(10.0, 10.0, 1.0, 26, 26, 6)
     held = {(int(n), c): 0.0 for tag in ("x0", "x1", "y0", "y1") for n in np.unique(mesh.tagged_faces[tag]) for c in range(3)}
     given = dict(prescribed_displacement=held, traction={"z1": np.array([0, 0, -1e-2])}, direct_fallback=False, **MATERIAL)
+    plain = solve_elasticity_3d(mesh, **given)
     result = solve_elasticity_3d(mesh, estimate_large_deflection=True, **given)
-    assert result.solver_path["iterations"] > 0 and not result.solver_path["factorized"]
+    assert result.solver_path == plain.solver_path and plain.solver_path["iterations"] > 0 and not plain.solver_path["factorized"]
     after = estimate_large_deflection(mesh, displacement=result.displacement, prescribed_displacement=held, direct_fallback=False,
                                       **MATERIAL)
-    assert after.second_solve and result.large_deflection.ratio == pytest.approx(after.ratio, rel=1e-9, abs=0)
+    assert after.second_solve and result.large_deflection.ratio == pytest.approx(after.ratio, rel=1e-4, abs=0)
+    # the loose stop (SECOND_RTOL) is the check's alone: even a useless one leaves every bit of the answer
+    monkeypatch.setattr(large_deflection, "SECOND_RTOL", 0.5)
+    useless = solve_elasticity_3d(mesh, estimate_large_deflection=True, **given)
+    assert useless.large_deflection.ratio != result.large_deflection.ratio
+    for other in (result, useless):
+        for name in ("displacement", "strain", "stress", "reaction_force", "residual_force"):
+            assert getattr(other, name).tobytes() == getattr(plain, name).tobytes()
 
 
 def test_a_function_says_whether_the_solve_estimates_and_what_it_does_not_take_is_refused():
