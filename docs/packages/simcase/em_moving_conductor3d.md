@@ -99,6 +99,9 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
   number above 1 carries `W-MOVING-PECLET` at `accept_peclet`.
 - **Elements through a moving body.** Fewer than two elements through its thinnest axis carry `W-MOVING-THIN` at
   the motion entry, with the count (below).
+  - For a document driven by `applied_flux_density` alone (no coils) it also fires when the potential's estimate
+    says the loss is more than 5 % too high (below). The summary's motion entry then gives `potential_error`: the
+    loss it removes and its `relative_excess`.
   - n = t / l: t is the body's smallest bounding-box extent, and l the median extent of its tetrahedra along that
     axis. n counts the elements through the thickness in the mesh, not the layers the document writes: on the
     `layers` route a layer thicker than the element size is already split (a 4 mm layer at 2.5 mm has two elements
@@ -217,8 +220,22 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
     A copper disc 10 mm thick (r 60 mm) spinning slowly in 1 mT across its axis had its loss +285 % with one
     element through its thickness, +74 % with two and +31 % with three, against an exact series of the slow
     limit; it needs about 8 elements through to be within 5 %. A cylinder of r 60 mm and 60 mm long with 15 mm
-    cells (about 4.5 elements) was +15 %. `W-MOVING-THIN` quotes these numbers for such a body, but fires only
-    below two elements, so from two on the error is silent: mesh such a body with about 8 elements through it.
+    cells (about 4.5 elements) was +15 %. `W-MOVING-THIN` quotes these numbers for such a body.
+  - **The potential's estimate.** For a body in `applied_flux_density` alone, after the solve, a quadratic potential
+    on the body alone is fitted to the discrete current. The exact current is orthogonal to every such gradient,
+    so the loss it removes, G, is error, and γ = G / (P − G) is the relative excess of the loss P. The warning fires
+    where γ > 5 %, and gives γ and the loss without that part.
+    - Against the exact series on spinning discs, a ring and cylinders (n from 1 to 4.9), γ was within 3 % of the
+      true error, for example 0.196 against +19.5 % and 0.123 against +12.3 %. Every held-out run above 6 % warned,
+      and none at or below 4 % warned from γ.
+    - It holds the potential's part of the error only, not the error of the field per element or of a faceted
+      surface, so a small γ does not mean a small error. The 5 % is a choice.
+    - Under coils it is not used: there it was about half the true error.
+  - **The cure costs memory.** About 6 elements through a 10 mm disc of r 60 mm (1.67 mm cells) did not fit in
+    15 GB.
+  - **The rotating-sphere example** carries this warning, acknowledged. Its −0.61 % from the closed-form round sphere
+    is two errors that cancel. Against the same faceted sphere meshed finer its loss is +6.4 % (γ 9.9 %). The faceted
+    sphere's smaller volume makes up the rest: −6.6 % from the round one.
   - **The count misses thick plates.** A 10 mm copper plate with 5 mm cells (two elements through) was +16.3 %
     without the warning, and +8.2 % with three: elements as thick as the coil–plate gap are too coarse, whatever
     their count.
