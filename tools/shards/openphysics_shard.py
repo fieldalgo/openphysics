@@ -107,6 +107,7 @@ PIECES = {
     "cad_worker_files": {"files", "files_that_only_name_it"},
     "slow_tests": {"tests", "other_tests_seconds", "listed_below_the_limit", "left_sharing_work",
                    "slow_only_in_the_fast_tier", "sharing_a_fixture_with_those"}}
+UNLISTED_LIMIT = 300.0  # seconds: a pull request fails when one file's slow tests that are not listed take this long
 MARGIN = 1.5  # one run is on fast and slow runners: a test joins the slow list at this many times its limit
 _SECONDS = {}  # of each test of this session
 SPLIT_FROM = 300.0  # seconds of a file in this run
@@ -650,7 +651,7 @@ def _cad_calls(config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    if _cad_calls(session.config) and exitstatus in (0, 5):
+    if exitstatus in (0, 5) and (_cad_calls(session.config) or unlisted_files(slow_newcomers(session.config, _SECONDS))):
         session.exitstatus = 1
     elif exitstatus == 5 and getattr(session.config, "_openphysics_nothing_left", False):
         session.exitstatus = 0
@@ -673,19 +674,34 @@ def slow_newcomers(config, seconds):
                    if value >= limit and name not in fast[0][0]), reverse=True)
 
 
+def unlisted_files(found):
+    """{file: seconds} of the files whose tests in ``slow_newcomers`` add up to UNLISTED_LIMIT or more. Such a file is
+    not split, so the pull request waits for all of it in one part, and after the merge every other one does too."""
+    files = {}
+    for value, name in found:
+        file = name.split("::")[0]
+        files[file] = files.get(file, 0.0) + value
+    return {file: value for file, value in files.items() if value >= UNLISTED_LIMIT}
+
+
 def _report_newcomers(terminalreporter, config):
     found = slow_newcomers(config, _SECONDS)
     if not found:
         return
+    failing = unlisted_files(found)
     command = f"python tools/shards/refresh_from_runs.py {os.environ.get('GITHUB_RUN_ID', '<run id>')} --piece <topic>"
     lines = [f"Slow tests that every pull request runs until {SLOW_TESTS.name} lists them. After the run ends: {command}",
              *(f"  {value:.0f} s  {name}" for value, name in found)]
+    lines[:0] = [f"FAILED: {value / 60:.0f} min of slow tests of {file} are not listed. After the merge every pull request would "
+                 "run them in one part. List them in this pull request." for file, value in failing.items()]
     terminalreporter.section("slow tests not listed")
     for line in lines:
         terminalreporter.write_line(line)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-            out.write(f"**Slow tests not listed.** Every pull request runs them until `{SLOW_TESTS.name}` lists them. "
+            out.write("".join(f"## :x: `{file}`: {value / 60:.0f} min of slow tests are not listed\n\nThis fails the check. "
+                              for file, value in failing.items())
+                      + f"**Slow tests not listed.** Every pull request runs them until `{SLOW_TESTS.name}` lists them. "
                       f"After the run ends: `{command}`\n\n" + "".join(f"- {v:.0f} s `{n}`\n" for v, n in found) + "\n")
 
 
