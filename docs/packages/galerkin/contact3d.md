@@ -168,6 +168,11 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   ([rounding in slender bodies](elasticity3d.md#rounding-in-slender-bodies)); the contact solves do not. Cantilevers of 40 cells
   under their own weight, the contact open, differed from it by up to 7.6e-6 of the deflection at a length/thickness of
   1000 and 1.4e-2 at 50,000 (Poisson ratio 0.49; 4.7e-7 and 1.1e-3 at 0.3; two OpenBLAS kernels).
+- **The nodal pressure along a contact edge is not a pressure.** The multiplier of a
+  slave node whose support is crossed by the edge of the contact along one line
+  carries the force of a thin strip: in one independent check it was 3.5e9 Pa at
+  E 1 GPa where the force over the contact area was 1e7 Pa. Use the contact force and
+  area there.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a
@@ -621,6 +626,39 @@ last.residual_history                                    # the scaled residual o
   exactly on a change of the clip topology, for example a slave boundary edge exactly
   on a master edge, Newton converges linearly and the topology can alternate between
   zero-area pieces. The step then stops on the residual (above).
+- **The large-sliding solvers check the slave surface too.** They do not take the
+  check of the small-sliding solvers above; after a solve they look at the final
+  positions: a master vertex inside the slave body, on slave faces away from every
+  active node, deeper than `PENETRATION_FRACTION` = 1e-3 of the face size raises
+  `MissedContactWarning`, and a patch of fewer than `MIN_PATCH_NODES` = 5 active slave
+  nodes that is not the whole slave surface raises `CoarseContactWarning`. A rigid
+  sphere (R 50, pressed 0.02, contact radius a = 1) on a block 10 × 10 × 5 gave no force
+  and `MissedContactWarning` at all five positions with slave faces of 2.5a, and no
+  warning with 0.5a (1.33 times the half-space Hertz force, the block being 5a thick);
+  with the small-sliding solver every face size of 1a to 3.3a raises one of these at
+  all five positions.
+- **Coinciding mesh lines.** Two blocks whose mesh lines coincide on the contact face
+  (4 × 4 × 2 on 8 × 8 × 2 cells, pressed 1 mm) put the solution on such a boundary: the
+  active set repeats while the clip topology changes in every iteration, and the residual
+  falls only to 9e-11 before it returns to 1.4e-8. A step that reaches the iteration cap
+  is solved again from its start: once the topology has changed in `TOPOLOGY_CYCLE` = 3
+  consecutive iterations with the same sets at a residual of at most
+  `TOPOLOGY_FREEZE_RESIDUAL` = 1e-6, it is fixed for the rest of the step, and the
+  solution is accepted only when its residual on the topology clipped again at it is at
+  most `TOPOLOGY_CHECK_FACTOR` = 1e5 times the tolerance (1.0e4 on those blocks);
+  otherwise ContactConvergenceError says to offset one body by a small fraction of an
+  element. The blocks then settle in 17 iterations, within 2.5e-9 of the same blocks
+  offset by 1e-9 m, and `frozen_topology_steps` counts the step. A step that settled
+  before is not changed (the fix only follows the cap).
+- **A turned body is strained spuriously.** The large-sliding solvers are linear in the
+  strain. A wheel sector (R 1 m, half angle 0.6 rad, 0.2 m thick, E 1 MPa, ν 0.3,
+  30 × 2 × 6 cells) pressed 10 mm on a rigid plane and rolled frictionlessly by its held
+  top has a normal force 3.7 % too large at 0.025 rad, 31 % at 0.1, 124 % at 0.2 and
+  450 % at 0.4 rad; 1 % is reached at 0.008 rad (0.019 rad on 60 × 2 × 12 cells). A
+  body whose mean rotation exceeds `ROTATION_LIMIT` = 0.005 rad raises
+  `ContactRotationWarning`. With friction 0.3 the tangential force of that wheel does
+  not settle: T/N is −0.018 after pressing, −0.075 at 0.06 rad and −0.115 at 0.1 rad,
+  still growing. The tangential force of rolling in 3D is not usable.
 
 ### Validation of large sliding
 

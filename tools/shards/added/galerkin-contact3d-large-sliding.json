@@ -1,7 +1,8 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_contact3d_large_sliding.py": 370.6
+   "tests/galerkin/test_contact3d_large_sliding.py": 370.6,
+   "tests/galerkin/test_contact3d_coverage.py": 52.7
   }
  },
  "slow_tests": {
@@ -17,10 +18,14 @@
    "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[False]": 20.4,
    "tests/galerkin/test_contact3d_large_sliding.py::test_q0_jets_match_finite_differences[True]": 20.8,
    "tests/galerkin/test_contact3d_large_sliding.py::test_q1_tangent_mixed_stick_slip_on_a_rigid_cap": 9.1,
-   "tests/galerkin/test_contact3d_large_sliding.py::test_schur_and_bordered_newton_solves_agree": 18.3
+   "tests/galerkin/test_contact3d_large_sliding.py::test_schur_and_bordered_newton_solves_agree": 18.3,
+   "tests/galerkin/test_contact3d_coverage.py::test_coinciding_mesh_lines_settle_on_a_fixed_topology": 36.1,
+   "tests/galerkin/test_contact3d_coverage.py::test_a_resolved_sphere_is_silent": 10.7,
+   "tests/galerkin/test_contact3d_coverage.py::test_a_patch_of_few_nodes_warns": 4.4
   },
   "other_tests_seconds": {
-   "tests/galerkin/test_contact3d_large_sliding.py": 57.2
+   "tests/galerkin/test_contact3d_large_sliding.py": 57.2,
+   "tests/galerkin/test_contact3d_coverage.py": 1.0
   }
  }
 }
