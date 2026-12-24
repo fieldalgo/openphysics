@@ -69,7 +69,7 @@ r.solved                              # galerkin's CrackBandFailure
 | `material_axis` | `[x, y]`: the direction of the fibre angle zero |
 | `failure.criterion` | `"hashin_rotem"` or `"maximum_stress"`; the others name no mode that one stress drives |
 | `tooth_count` | required, at least 10, and at least 28 for a largest force: in how many drops a ply softens. Fewer give [too low a force](#teeth). There is no default because of the cost: the time grows with the count |
-| `prescribed_displacement` | `{side: [x, y]}`: the **one** side that moves, and by how much at load factor 1 |
+| `prescribed_displacement` | `{side: [x, y]}` or `{side: {"y": "0.01 mm"}}`: the **one** side that moves, and by how much at load factor 1. The object leaves a component it does not name free, and the side's rotation too |
 | `held` | `{side: ["x"], ["y"] or ["x", "y"]}`: sides that stay |
 | `symmetry` | sides along x or y in which the part is mirrored |
 | `temperature_change` | uniform, held while the side moves; negative after cooling from the cure. Every ply material then needs its `linear_expansion_coefficient` |
@@ -78,6 +78,16 @@ r.solved                              # galerkin's CrackBandFailure
 
 **A side held or moved in x and y is a clamped grip.** It stops the part from getting narrower, so the first damage may be at
 its corner. `first_damage.at_grip` says so.
+
+**Plain tension** needs a part that can get narrower: move one side along the pull only, hold the opposite side along it, and
+hold or mirror one long side across it, so that nothing slides:
+
+```json
+"prescribed_displacement": {"top": {"y": "0.01 mm"}}, "held": {"bottom": ["y"], "left": ["x"]}
+```
+
+The example strip then breaks at its strength, 32.65 N; between clamped grips it starts at 31.92 N. `moving_side_free` in the
+summary names the free component.
 
 **The force** is the one along the displacement of the moving side. It contains the force of the held temperature, given
 alone as `force_of_the_temperature`. With `symmetry` it is that of the modelled part.
@@ -175,7 +185,7 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D3 | force of a uniformly strained sheet, [0] with ν₁₂ = 0 and [30/−30]s, with and without cooling, against Σ t Q̄ (ε − α ΔT) | 1e-9 | met |
 | D4 | the strip in m and Pa against mm, MPa and kJ/m² | 1e-9, the same events | met |
 | D5 | plies solved as one against each on its own | 1e-9, the same events | met |
-| D6 | refusals | 32 cases, code and path | met |
+| D6 | refusals | 36 cases, code and path | met |
 | D7 | the `element_size` that a refusal names, put into the document | accepted, three outlines | met |
 | D8 | every warning, and one of a class the document does not know, in the summary, the log and the printed text | present | met |
 | D9 | half a coupon by `symmetry` against the whole one: force at the first damage, five meshes | 2 % | **registered, not met: −7 to +6 %** |
@@ -187,6 +197,10 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D12 | coupon with a 2 mm hole as a document, 0.4 mm at the hole, against its test, 555.7 MPa | 15 % | met with the registered 10 teeth: 592.4 MPa, +6.6 %. **Not met when converged (post hoc): 645 MPa, +16.0 %, with 40 teeth; 656 MPa, +18.1 %, with 80** |
 | D12 | the same, 6 mm hole, 438.7 MPa | 15 % | **registered, not met: 510.1 MPa, +16.3 %**, as predicted, with 10 teeth; 525.3 MPa, +19.7 %, with 20 (post hoc) |
 | D12 | the same, 10 mm hole, 373.7 MPa | 15 % | **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth |
+| D13 | the strip free to narrow: first and largest force against Y_t w t | 1e-9 | met: 3e-14 |
+| D14 | [0/90]s and [0/45/−45/90]s in plain tension, with and without cooling by 155 K: force and displacement at the first damage against laminate theory written out in the test | 1e-9 | met |
+| D15, D16 | the list form against the version before; the object against an engine call written out | equal, bit for bit | equal |
+| D17 | a part that can still slide | refused, the motion named | met |
 | W4 | `parallel_cracks` of the two coupons: ±45° plies, 90° plies, fibre cracks in the 0° plies | reported | 2 mm: 8, 44, 2.2; 6 mm: 17, 73, 1.7 |
 | W1 | `parallel_cracks` against D over G times the straight crack's area, the six strips of D11 | 20 % | met: −8 and −5 % in tension on the matrix, +1 % on the fibres, −16 and −18 % in shear |
 | W2 | `W-CRACKS-SIDE-BY-SIDE` for the loaded family of the six strips | in shear only | met |
@@ -232,6 +246,7 @@ The first damage is that of whichever triangle lies at the edge of the hole.
 - **A grip that moves sideways starts damage about 8 % too early** in the triangles beside it, at every mesh size tried (0.5,
   0.25, 0.125 mm). A grip also holds the elements' in-plane rotation, which it should not. The force before damage was 1.4 %,
   0.7 % and 0.3 % too high. `at_grip` of the first damage says when it began there.
+- A side held in x and y always holds the rotation, so a sheared strip keeps that error even if its other side moves freely.
 - One laminate and one moving side. No edge traction: the grips load the part.
 - At most 60,000 triangles. Every drop is a step: a coupon of 1,000 triangles took 3 minutes, one of 2,100 took 6 minutes. The
   10 mm coupon with 11,600 took 4 hours beside other runs.
