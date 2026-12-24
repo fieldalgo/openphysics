@@ -327,7 +327,9 @@ result = solve_point(model, point.si["physics"]["em1"])   # effective_index, vec
  "solve_kind": "group_index", "search": 1, "searches": 2}
 ```
 
-즉 study 점 1/1, 그 점의 풀이 2/3(`results.group_index`가 있으면 점을 λ0에서 풀고 `solve_kind`는 `"study_point"`, λ0 ∓ step에서 풀고 `"group_index"`), 그 풀이의 탐색 2번 중 1번째(열린 경계는 목표 근처에서 한 번, 추가 탐색마다 한 번 더 탐색하고, 닫힌 창은 한 번 탐색)입니다. 합계는 첫 풀이 전에 정해지며, 군굴절률과 두 번째 탐색이 있는 열린 실행은 이벤트 6개를 보냅니다. 콜백은 호출한 스레드에서 동기로, 매번 새 dict로 불립니다. 반환값은 무시하고, 콜백이 던진 예외는 그 예외로 실행을 끝냅니다. 이벤트는 진행만 알립니다. 결과는 이벤트가 있든 없든 비트 단위로 같습니다. `PhysicsKind.accepts_on_event`가 참인 종류만 콜백을 받습니다(이 릴리스에서는 `em.modes2d`). 다른 종류는 콜백 없이와 똑같이 돌고 콜백을 부르지 않습니다([공급자](providers.md) 참조). 호출할 수 없는 값은 `TypeError`입니다. 이벤트 목록은 이후 릴리스에서 늘 수 있지만, 이벤트의 뜻은 바뀌지 않습니다. `multiphysics.run`에는 따로 `on_event`가 있습니다([다중물리 문서](multiphysics_document.md) 참조).
+즉 study 점 1/1, 그 점의 풀이 2/3(`results.group_index`가 있으면 점을 λ0에서 풀고 `solve_kind`는 `"study_point"`, λ0 ∓ step에서 풀고 `"group_index"`), 그 풀이의 탐색 2번 중 1번째(열린 경계는 목표 근처에서 한 번, 추가 탐색마다 한 번 더 탐색하고, 닫힌 창은 한 번 탐색)입니다. 합계는 첫 풀이 전에 정해지며, 군굴절률과 두 번째 탐색이 있는 열린 실행은 이벤트 6개를 보냅니다. 콜백은 호출한 스레드에서 동기로, 매번 새 dict로 불립니다. 반환값은 무시하고(아래의 골조 경로는 예외), 콜백이 던진 예외는 그 예외로 실행을 끝냅니다. 이벤트는 진행만 알립니다. 결과는 이벤트가 있든 없든 비트 단위로 같습니다. `PhysicsKind.accepts_on_event`가 참인 종류만 콜백을 받습니다(이 릴리스에서는 `em.modes2d`와 `mechanics.frame_large_displacement3d`). 다른 종류는 콜백 없이와 똑같이 돌고 콜백을 부르지 않습니다([공급자](providers.md) 참조). 호출할 수 없는 값은 `TypeError`입니다.
+
+큰 변위 골조 실행은 경로의 수렴 상태마다 `{"event": "state_converged", "state": k, "load_factor": λ}`를 보냅니다(k = 1, 2, ...; 상태 0은 변형 전 골조). 이 이벤트에서만 반환값이 뜻을 가집니다. 비어 있지 않은 문자열을 돌려주면 경로가 그 상태 다음에 끝나고, 실행은 다른 멈춘 경로와 같이 `DocumentError` `E-PATH-STOPPED`를 일으킵니다. 수렴한 부분은 `error.partial`에, 그 문자열은 멈춘 이유(`summary()["stopped"]["reason"]`)에 담깁니다. 경로의 마지막 상태에서는 반환값을 무시합니다. `None`이나 다른 값이면 계속합니다. 이벤트 목록은 이후 릴리스에서 늘 수 있지만, 이벤트의 뜻은 바뀌지 않습니다. `multiphysics.run`에는 따로 `on_event`가 있습니다([다중물리 문서](multiphysics_document.md) 참조).
 
 ## 열전도·공진기 문서
 
