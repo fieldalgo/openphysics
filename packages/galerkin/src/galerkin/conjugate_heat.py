@@ -324,10 +324,11 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     nb = cells.shape[1]
 
     # Galerkin terms
-    diffusion = np.einsum("t,tq,tqid,tqjd->tij", k, w, dphi, dphi)
+    slopes = np.moveaxis(dphi, 2, 1).reshape(len(k), nb, -1)                       # (T, nb, 2 Q)
+    diffusion = (slopes * np.repeat(k[:, None] * w, 2, axis=1)[:, None, :]) @ np.swapaxes(slopes, 1, 2)
     stream = np.einsum("tqc,tqjc->tqj", u_q, dphi)                                 # u . grad phi_j
-    advection = np.einsum("t,tq,qi,tqj->tij", rho_c, w, phi, stream)
-    load = np.einsum("tq,qi,tq->ti", w, phi, q_source)
+    advection = (phi.T * (rho_c[:, None] * w)[:, None, :]) @ stream
+    load = (w * q_source) @ phi
     # SUPG
     centroid = _p2.basis(np.full((1, 3), 1.0 / 3.0))[0]
     u_c = np.einsum("i,tic->tc", centroid, u_local)
@@ -338,8 +339,9 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     if stabilization == "supg":
         tau = _tau(speed, h_stream, rho_c, k, order)
         operator = rho_c[:, None, None] * stream - (k[:, None] * lap)[:, None, :]  # (T, Q, nb)
-        supg = np.einsum("t,tq,tqi,tqj->tij", tau, w, stream, operator)
-        supg_load = np.einsum("t,tq,tqi,tq->ti", tau, w, stream, q_source)
+        against = np.swapaxes(stream, 1, 2) * (tau[:, None] * w)[:, None, :]
+        supg = against @ operator
+        supg_load = (against @ q_source[:, :, None])[:, :, 0]
     else:
         supg = np.zeros_like(advection)
         supg_load = np.zeros_like(load)
