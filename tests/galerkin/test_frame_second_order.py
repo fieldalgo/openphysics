@@ -6,9 +6,11 @@ import math
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from scipy.optimize import brentq
 
 from galerkin import frame3d as gf
+from galerkin._frame_second_order import _solve
 from galerkin.kernels import linear_frame_is_enough, second_order_frame
 
 SECTION = gf.rectangle_section(width=0.01, height=0.01, poisson_ratio=0.3)
@@ -128,3 +130,19 @@ def test_a_small_load_needs_no_second_solve_and_changes_nothing():
     linear = gf.solve_frame_3d(x, _chain(x), held={0: "clamped"}, force={4: (0.0, 1e-3 * EI, 0.0)})
     assert linear_frame_is_enough(linear)
     assert abs(second_order_frame(linear)["change"]) < 1e-5
+
+
+@pytest.mark.parametrize("kind", ["definite", "indefinite", "unsymmetric", "zero on the diagonal"])
+def test_the_sparse_solve_is_right_where_no_pivoting_is_not_enough(kind):
+    random = np.random.default_rng(3)
+    n = 40
+    half = random.normal(size=(n, n)) * (random.random((n, n)) < 0.2)
+    matrix = half + half.T + 0.1 * np.eye(n)
+    if kind == "definite":
+        matrix = half @ half.T + np.eye(n)
+    elif kind == "unsymmetric":
+        matrix = matrix + 0.3 * half
+    elif kind == "zero on the diagonal":
+        np.fill_diagonal(matrix, 0.0)
+    right = random.normal(size=n)
+    assert _solve(sp.csr_matrix(matrix), right) == pytest.approx(np.linalg.solve(matrix, right), rel=1e-7)

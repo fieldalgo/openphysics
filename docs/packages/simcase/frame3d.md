@@ -258,8 +258,8 @@ Against an elastica solved apart, 600 random cantilevers, beams and columns gave
   check had been seen to warn about single columns of ordinary buildings, and the 0.3 after a review;
 - reactions of supports that do not move, and the static state of a buckling document.
 
-The second solve takes longer than the linear one: 2.5 s against 0.2 s for 576 members, about 15 s against 0.6 s for 2,250
-heavily loaded ones. The summary gives its time as `timing.wall_time.checks`. A frame whose finer split would pass
+The second solve takes longer than the linear one: 2.2 s against 0.2 s for 576 members, about 10 s against 0.6 s for 2,250
+heavily loaded ones. A frame of more than 10,000 unknowns above its buckling load is warned about after the first attempt. The summary gives its time as `timing.wall_time.checks`. A frame whose finer split would pass
 20,000 galerkin members is checked with its own split; one that has more itself only gets a notice.
 
 ## Validation
