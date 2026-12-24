@@ -520,12 +520,13 @@ def solve_engine(inputs):
 
 
 def accepted(doc, diagnostic):
-    """The diagnostic, acknowledged with the reason when the physics entry's ``accept`` names its code
+    """The diagnostic, acknowledged with the reason when the physics entry's ``accept`` names it
     (``run --strict`` then lets it pass)."""
-    from .diagnostics import acknowledge
-    _name, p = next(iter((doc.data.get("physics") or {}).items()))
-    reason = (p.get("accept") or {}).get(diagnostic.code)
-    return diagnostic if reason is None or diagnostic.acknowledged is not None else acknowledge(diagnostic, reason)
+    from .diagnostics import DiagnosticList
+    found = DiagnosticList()
+    found.accepts = doc.diagnostics.accepts
+    found.append(diagnostic)
+    return next(iter(found))
 
 
 def warning_code(text):

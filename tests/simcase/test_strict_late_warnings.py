@@ -22,6 +22,7 @@ from pathlib import Path
 import galerkin
 import pytest
 
+import simcase
 from simcase import Document, DocumentError, examples
 from simcase.cli import main
 from simcase.diagnostics import DiagnosticList, unacknowledged_warnings
@@ -70,6 +71,14 @@ def transient_buoyant_document():
     return transient_buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
 
 
+def transmitting_document():
+    """A slit whose driven wall sends more power out at the far end than came in."""
+    tree = acoustics.coarse(acoustics.slit(1, transmission={"from": "left", "to": "right"}, frequency="10 kHz"))
+    entry(tree).update(slip_walls=[], prescribed_acoustic_pressure={"left": "0.1 Pa"},
+                       outward_normal_velocity={"bottom": "-0.048 mm/s"})
+    return tree
+
+
 def contact_document():
     slide = 2.0 * contact._spacing(0.05, contact.H)
     return contact.x1(contact={"top": {"slave": "top", "rigid_cylinder": {
@@ -112,6 +121,8 @@ CASES = {
     "thermal.transient_buoyant2d": (transient_buoyant_document, "W-NON-BOUSSINESQ"),
     "acoustics.thermoviscous2d": (lambda: acoustics.slit(wall_model="boundary_layer", frequency="10 kHz"),
                                   "W-BOUNDARY-LAYER-RANGE"),
+    "acoustics.thermoviscous2d mesh": (lambda: acoustics.slit(frequency="100 kHz"), "W-BOUNDARY-LAYER-MESH"),
+    "acoustics.thermoviscous2d transmission": (transmitting_document, "W-TRANSMISSION-END"),
     "mechanics.explicit_dynamics3d energy": (explicit.quiet_bar, "W-EXPLICIT-ENERGY-BALANCE"),
     "mechanics.explicit_dynamics3d contact": (explicit.pressed_block, "W-PENETRATION"),
     "mechanics.shell3d laminate": (laminate_document, "W-ULTIMATE-LOAD-MESH"),
@@ -309,6 +320,40 @@ def test_accepting_one_engine_warning_accepts_no_other():
         for text in texts:
             warnings.warn(text, stacklevel=1)
     assert [d.acknowledged for d in doc.diagnostics if d.code == "W-ENGINE"] == ["known", "a picture", None, None, None]
+
+
+@pytest.mark.parametrize("code", ["W-ENGINE", "W-BUOYANT-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"])
+def test_every_general_code_of_an_engine_is_accepted_warning_by_warning(code):
+    from physmat.units import DIAGNOSTIC_CODES, Diagnostic
+    from simcase.diagnostics import DiagnosticList, is_engine_code
+    assert is_engine_code(code) and {c for c in DIAGNOSTIC_CODES if c.endswith("-ENGINE")} == {
+        "W-ENGINE", "W-BUOYANT-ENGINE", "W-LAMINATE-ENGINE", "W-MHD-ENGINE", "W-MOVING-ENGINE", "W-RADIATION-ENGINE"}
+    tree = film_document()
+    for whole in (REASON, {"UserWarning": REASON}, {"too short": REASON}, {}):
+        entry(tree)["accept"] = {code: whole}
+        assert ("E-VALUE-FORM", f"physics.f.accept.{code}") in refusals(tree), whole
+    found = DiagnosticList()
+    found.accepts = {code: {"NewEngineWarning": "by class", "the wall is thin": "by text"}}
+    for text in ("NewEngineWarning: anything", "UserWarning: the wall is thin", "near x = 0: the wall is thin", "UserWarning: another thing"):
+        found.append(Diagnostic(code, "physics.f", text))
+    assert [d.acknowledged for d in found] == ["by class", "by text", "by text", None]
+
+
+def test_an_accepted_engine_text_of_a_kind_leaves_the_others_open(monkeypatch):
+    """The liquid-metal kind end to end: its engine gives two warnings without a code, and one is accepted."""
+    from galerkin import mhd as engine
+    tree = mhd.changed(mhd.BRAKE, mhd.COARSE)
+    entry(tree)["accept"] = {"W-MHD-ENGINE": {"a known kind of trouble": REASON}}
+    solve = engine.solve_mhd_flow
+
+    def noisy(*args, **kw):
+        warnings.warn("a known kind of trouble", stacklevel=2)
+        warnings.warn("a new kind of trouble", stacklevel=2)
+        return solve(*args, **kw)
+    monkeypatch.setattr(engine, "solve_mhd_flow", noisy)
+    found = simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics
+    assert {d.message: d.acknowledged for d in found if d.code == "W-MHD-ENGINE"} == {
+        "a known kind of trouble": REASON, "a new kind of trouble": None}
 
 
 def refusals(tree):

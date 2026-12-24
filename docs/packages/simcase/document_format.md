@@ -304,6 +304,8 @@ A solver, or a library under it, can also give a plain Python warning. Each one 
 `accept` can acknowledge it. `W-ENGINE` can be any warning of any library, so its `accept` names each one, by the class of
 the warning or by at least 12 characters of its text:
 `"accept": {"W-ENGINE": {"NewEngineWarning": "<reason>", "the colour map": "<reason>"}}`. Every other one stays open.
+The general codes of single kinds, `W-BUOYANT-ENGINE`, `W-LAMINATE-ENGINE`, `W-MHD-ENGINE`, `W-MOVING-ENGINE` and
+`W-RADIATION-ENGINE`, take the same form. Where a message does not start with a class, name a part of its text.
 Python shows the warnings as well. Notices to programmers, such as `DeprecationWarning`,
 and what matplotlib says about a picture, such as a letter its font lacks, are left out.
 
