@@ -1164,33 +1164,55 @@ def test_q0_slip_in_the_turning_frame_matches_finite_differences():
 
 # -- review C3: a halved step warns
 
+def _turned_column(degrees, steps):
+    """A column 1 x 3 (4 x 12 cells) clamped at its bottom, its top turned by ``degrees``, a wall pressed 0.05 into its side."""
+    mesh, path = _block(0.0, 3.0, 4, 12), []
+    for part in np.linspace(0.0, 1.0, steps + 1)[1:]:
+        a = np.radians(degrees * part)
+        turn = np.array([[np.cos(a) - 1, -np.sin(a)], [np.sin(a), np.cos(a) - 1]])
+        held = {(int(i), d): 0.0 for i in mesh.boundary["bottom"] for d in (0, 1)}
+        for i in mesh.boundary["top"]:
+            held[(int(i), 0)], held[(int(i), 1)] = (float(v) for v in turn @ (mesh.nodes[i] - [0.5, 3.0]))
+        wall = RigidSurface2D([[1.0, -9.0], [1.0, 20.0]], prescribed_displacement=[-0.05 * part, 0.0])
+        body = ElasticBody2D(mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=held)
+        path.append(ContactLoadStep2D([body], [ContactPair2D((0, "right"), wall)]))
+    return path
+
+
 def test_c3_a_halved_step_warns_and_is_listed():
     """Review C3: a large step can reach another equilibrium; a step that had to be halved raises
-    ContactStepHalvingWarning and is listed in halved_steps. The plain blocks of C1 (14x6 / 10x4) pressed to a
-    stretch of 0.84 in one step are halved once (and reach the exact state); in 10 steps to 0.82 nothing is halved and
-    nothing warns. Post hoc: the same pair (7x3 / 5x2) pressed to 0.7 in one step converges without halving to
+    ContactStepHalvingWarning and is listed in halved_steps. A column whose top is turned by 80 degrees in one step is
+    halved once, and reaches the state that 10 steps reach. The plain blocks of C1 (14x6 / 10x4) pressed to a stretch of
+    0.86 in 10 steps are not halved and nothing warns. Post hoc: the same pair (7x3 / 5x2) pressed to 0.7 in one step converges without halving to
     a tilted equilibrium, 55 % from the uniform one (a frictionless pair under 30 % compression can tilt); since
     the large-step check (registered before its results) the step is solved again in two sub-steps, the answers
-    differ, and ContactStepEquilibriumWarning flags it (doubtful_steps); on 10 steps to 0.78 it is the uniform state.
+    differ, and ContactStepEquilibriumWarning flags it (doubtful_steps); on 10 steps to 0.80 it is the uniform state.
 
     Post hoc, 2026-12-24: the stretches below were changed, the tolerance 1e-12 was not. The uniform state of these
     free-sided blocks becomes unstable (the lowest eigenvalue of the stiffness on the motions the contact allows turns
     negative), and past that point round-off decides which equilibrium is reached: with the Haswell and Zen kernels of
     OpenBLAS the path of the first pair left the uniform state at 0.80 and stopped at 0.75.
 
-    | pair | stable at | unstable at | one step, before | now | 10 steps, before | now |
-    |---|---|---|---|---|---|---|
-    | 14x6 / 10x4 | 0.825 | 0.815 | 0.75, 2 halvings | 0.84, 1 halving | 0.75 | 0.82 |
-    | 7x3 / 5x2 | 0.775 | 0.75 | 0.70, tilted | the same | 0.70 | 0.78 |
+    | pair | stable at | unstable at | one step: first | second | now | 10 steps: first | second | now |
+    |---|---|---|---|---|---|---|---|---|
+    | 14x6 / 10x4 | 0.825 | 0.815 | 0.75, 2 halvings | 0.84, 1 halving | turned column, 1 halving | 0.75 | 0.82 | 0.86 |
+    | 7x3 / 5x2 | 0.775 | 0.75 | 0.70, tilted | the same | the same | 0.70 | 0.78 | 0.80 |
+
+    The second choice was changed on the same day after a review: 0.84 is not halved with the Sandybridge kernel (whether
+    a free-sided block is halved at all depends on round-off), and 0.82 lies beside the point where stability is lost.
+    The turned column is halved because its first attempt cannot keep J > 0; it is halved once at 75 and at 90 degrees too.
     """
-    step, _ = _plain_blocks(0.84, ((14, 6), (10, 4)))
     with pytest.warns(C.ContactStepHalvingWarning, match="run the path again with more load steps"):
-        result = solve_finite_strain_contact_2d([step])
+        result = solve_finite_strain_contact_2d(_turned_column(80.0, 1))
     assert result.halved_steps == (0,) and result.steps[0].halvings == 1
     assert result.checked_steps == (0,) and result.doubtful_steps == ()
     with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        slowly = solve_finite_strain_contact_2d(_turned_column(80.0, 10)).steps[-1]
+    assert np.abs(result.steps[0].displacement[0] - slowly.displacement[0]).max() <= 1e-11
+    with warnings.catch_warnings():
         warnings.simplefilter("error", C.ContactStepHalvingWarning)
-        path, exact = zip(*(_plain_blocks(s, ((14, 6), (10, 4))) for s in np.linspace(1.0, 0.82, 11)[1:]))
+        path, exact = zip(*(_plain_blocks(s, ((14, 6), (10, 4))) for s in np.linspace(1.0, 0.86, 11)[1:]))
         exact = exact[-1]
         result = solve_finite_strain_contact_2d(path)
     assert result.halved_steps == ()
@@ -1204,7 +1226,7 @@ def test_c3_a_halved_step_warns_and_is_listed():
     scale = max(np.abs(x).max() for x in exact)
     assert st.halvings == 0 and max(np.abs(u - x).max() for u, x in zip(st.displacement, exact)) >= 0.3 * scale
     assert result.checked_steps == (0,) and result.doubtful_steps == (0,)
-    path, exact = zip(*(_plain_blocks(s, ((7, 3), (5, 2))) for s in np.linspace(1.0, 0.78, 11)[1:]))
+    path, exact = zip(*(_plain_blocks(s, ((7, 3), (5, 2))) for s in np.linspace(1.0, 0.80, 11)[1:]))
     exact = exact[-1]
     scale = max(np.abs(x).max() for x in exact)
     st = solve_finite_strain_contact_2d(path).steps[-1]
