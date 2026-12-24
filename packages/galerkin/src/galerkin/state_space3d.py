@@ -191,13 +191,21 @@ class StateSpaceModel(ResultSurface):
         """Outputs at the increasing ``time`` (s) for ``inputs`` {name: value or one per time}.
 
         The state equation is solved exactly for inputs that vary linearly between the times, or with ``hold`` stay at the value
-        of the earlier time. The first time carries ``initial_state``. Outputs less than the shortest time of ``time_range`` after a jump
-        of an input, or after a start that the first inputs do not hold steady, are less accurate; both warn.
+        of the earlier time. The first time carries ``initial_state``. Outputs less than the shortest time t of ``time_range`` after a
+        jump of an input, or after a start that the first inputs do not hold steady, are less accurate. A warning names inputs that change by more
+        than half their range within t, in however many steps, or have more than a tenth of their root mean square above 1 / (2 pi t) in Hz
+        (temperatures: of their change). An input that varies in a history shorter than t is always named. These rules do not bound the error.
         """
         t, table = _state_space3d.history(self.input_names, time, inputs)
         names = _state_space3d.jumping(self.input_names, t, table, self.time_range[0])
         if names:
-            self._warn_fast(f"the input(s) {names} jump within {np.diff(t).min():.3g} s")
+            self._warn_fast(f"the input(s) {names} change by more than half their range within {self.time_range[0]:.3g} s")
+        else:
+            # A temperature is judged by its change; its level is only a reference.
+            level = np.where(np.array(self.input_units) == "K", table[0], 0.0)
+            fast = _state_space3d.fast_parts(self.input_names, t, table - level, 1 / (2 * np.pi * self.time_range[0]))
+            if fast:
+                self._warn_fast(f"part of the root mean square of the input(s) {fast} oscillates faster than {1 / (2 * np.pi * self.time_range[0]):.3g} Hz")
         forcing = table @ self.input_matrix.T
         early = t[1:][t[1:] - t[0] < self.time_range[0] * (1 - 1e-9)]
         steady = forcing[0] / self.decay_rate
