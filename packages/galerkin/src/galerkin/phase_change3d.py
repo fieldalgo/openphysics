@@ -72,9 +72,10 @@ PRECONDITIONERS = ("diagonal", "amg")
 
 class PhaseChange3DBoundWarning(UserWarning):
     """A solve's nodal temperature left the range of its start, prescribed and ambient temperatures (a side is
-    checked only without heat added or removed on that side). The text names the causes that apply to the run:
-    obtuse dihedral angles, convection with h dx/k > 1 (the consistent face mass) or lumped_mass=False. The result
-    is unchanged; ``temperature_bounds`` holds the bounds, the checked sides and the extremes."""
+    checked only without heat added or removed on that side); one warning per side exceeded. The text names the
+    possible causes in this run: obtuse dihedral angles, convection with h dx/k > 1 (the consistent face mass, k of the
+    region behind the face) or lumped_mass=False. The result is unchanged; ``temperature_bounds`` holds the bounds,
+    the checked sides and the extremes."""
 
 
 class PhaseChange3DConvergenceError(ValueError):
@@ -607,13 +608,26 @@ OBTUSE_FRACTION = 1e-12
 
 
 def _smallest_conductivity(regions, names):
-    """The smallest conductivity value of any region, over its phases and table points (W/(m K))."""
+    """(R,) the smallest conductivity value of each region, over its phases and table points (W/(m K))."""
     values = []
     for name in names:
         law = RegionLaw(name, regions[name], 0.0)
-        for k in (law.ks, law.kl):
-            values.append(float(np.min(k.k)) if k.T is not None else float(k.k0))
-    return min(values)
+        values.append(min(float(np.min(k.k)) if k.T is not None else float(k.k0) for k in (law.ks, law.kl)))
+    return np.array(values)
+
+
+def _face_regions(mesh, faces):
+    """(F,) the region of the tetrahedron behind each exterior face (node ids encoded in one int64 key), or None
+    above 2,097,151 nodes, where the key does not fit (the caller then takes the smallest k of every region)."""
+    n = mesh.num_nodes
+    if n ** 3 >= 2 ** 63:
+        return None
+    local = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
+    key_of = lambda tri: np.ravel_multi_index(np.sort(tri, axis=1).T.astype(np.int64), (n, n, n))
+    keys = key_of(mesh.tets[:, local].reshape(-1, 3))
+    order = np.argsort(keys, kind="stable")
+    found = order[np.searchsorted(keys[order], key_of(np.asarray(faces)))]
+    return np.asarray(mesh.regions)[found // 4]
 
 
 def _temperature_bounds(keep, mesh, by_region, ambient, sources, inward_heat_flux, convection, samples, edges,
@@ -641,17 +655,21 @@ def _temperature_bounds(keep, mesh, by_region, ambient, sources, inward_heat_flu
     # natural_faces yields one convection sample per tag, in the order of the convection mapping
     convective = [(faces, value) for kind, faces, _, value in samples if kind == "convection"]
     if convective:
-        k = _smallest_conductivity(regions, names)
+        k_region = _smallest_conductivity(regions, names)
         worst, where = 0.0, None
         for tag, (faces, (h, _)) in zip(list(convection), convective):
             p = mesh.nodes[faces]
-            dx = float(np.max(np.linalg.norm(p - np.roll(p, 1, axis=1), axis=2)))
-            if h * dx / k > worst:
-                worst, where = float(h * dx / k), tag
+            dx = np.max(np.linalg.norm(p - np.roll(p, 1, axis=1), axis=2), axis=1)
+            behind = _face_regions(mesh, faces)              # the region of the tetrahedron behind each face
+            k = k_region[behind] if behind is not None else k_region.min()
+            ratio = float(np.max(h * dx / k))
+            if ratio > worst:
+                worst, where = ratio, tag
         if worst > 1.0:
             causes.append("convection")
             detail.append(f"convection: h dx/k = {worst:.3g} > 1 on {where!r} (the consistent face mass); refine at "
-                          "that face")
+                          "that face: about h dx/k <= 1 is needed near an edge where the surface temperature jumps, "
+                          "and above it the heat through the face can be wrong by a multiple")
     if not lumped_mass:
         causes.append("consistent mass")
         detail.append("consistent mass: lumped_mass=False; use the lumped mass")
@@ -669,10 +687,10 @@ def _warn_outside(bounds):
             ("upper", bounds["upper_checked"], bounds["maximum"], bounds["upper"], bounds["maximum_at"],
              bounds["maximum"] > bounds["upper"] + tol)):
         if checked and past:
-            why = "; ".join(bounds["_detail"]) if bounds["_detail"] else "none of the known causes applies"
+            why = "; ".join(bounds["_detail"]) if bounds["_detail"] else "none of the known causes applies to this run"
             warnings.warn(f"temperature outside the given bounds: {side} side, {value!r} K at node {at[0]} at time "
                           f"index {at[1]}, beyond the {side} bound {bound!r} K of the start, prescribed and ambient "
-                          f"temperatures (no heat is added or removed on that side). Causes that apply: {why}",
+                          f"temperatures (no heat is added or removed on that side). Possible causes in this run: {why}",
                           PhaseChange3DBoundWarning, stacklevel=3)
 
 

@@ -103,7 +103,7 @@ def test_w6_strong_convection_warns_on_the_upper_side():
     assert text.startswith("temperature outside the given bounds: upper side")
     assert "convection" in bounds["causes"] and "'y1'" in text
     assert bounds["maximum"] > bounds["upper"] == 393.15
-    print(f"W6: maximum {bounds['maximum'] - bounds['upper']:.3g} K above the ambient; {text.split('Causes')[1]}")
+    print(f"W6: maximum {bounds['maximum'] - bounds['upper']:.3g} K above the ambient; {text.split('causes in this run: ')[1]}")
 
 
 def test_w7_the_consistent_mass_warns_on_the_lower_side():
