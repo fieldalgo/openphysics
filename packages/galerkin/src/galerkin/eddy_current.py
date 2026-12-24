@@ -40,6 +40,7 @@ from . import _magnetostatics_common as _common
 from . import assembly as _assembly
 from .core.backend import is_live
 from .core.checks import readonly_copy
+from .core.factor_reuse import KeptFactor
 from .core.materials import region_property
 from .core.quadrature import triangle_product_rule
 from .core.triangles import triangle_geometry
@@ -141,6 +142,7 @@ class Problem:
 
     def __init__(self, mesh, conductivity, permeability, conductors, walls, ground, element_order=1,
                  curved_edges=None):
+        self._dc_factor = KeptFactor(splu)        # the 0 Hz block's factor, for one public call
         if not isinstance(mesh, Mesh):
             raise ValueError("mesh must be a galerkin.mesh.Mesh")
         space = _common.field_space(mesh, element_order, curved_edges)
@@ -273,7 +275,9 @@ class Problem:
             keep = np.setdiff1d(np.arange(n), [gauge])
         rhs = self.load @ e
         out = np.zeros((n, e.shape[1]))
-        out[keep] = np.asarray(splu(k[keep][:, keep].tocsc()).solve(np.ascontiguousarray(rhs[keep])))
+        # a 0 Hz solve factors this block up to three times (the impedance, then the real and imaginary
+        # field); the kept factor is reused only for a bitwise-identical block and released before an AC factor
+        out[keep] = np.asarray(self._dc_factor(k[keep][:, keep].tocsc()).solve(np.ascontiguousarray(rhs[keep])))
         return out
 
     def impedance(self, omega):
@@ -292,6 +296,7 @@ class Problem:
             inductance = a.T @ (self.stiffness @ a)
             return resistance + 0j, resistance, inductance, None
         free = self.free
+        self._dc_factor.release()
         operator = (self.stiffness + 1j * omega * self.mass)[free][:, free].tocsc()
         if not np.all(np.isfinite(operator.data)):
             raise ValueError("eddy-current operator exceeds floating-point range")

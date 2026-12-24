@@ -93,7 +93,9 @@ return conductor and only natural boundaries, `Y` has the constant field `E_k = 
 space (a constant shift of `A`); fixing the return conductor's `E` at 0 gives the loop
 impedances as the inverse of `Y` without its row and column. At 0 Hz `E_k = I_k / (sigma S_k)` and
 `A` solves the magnetostatic problem of uniform current (with one gauge node in the return
-conductor when there are no walls).
+conductor when there are no walls). Its sparse factor is made once per call and used for the impedance and for
+both parts of the field, with the same answers bit for bit as factoring each time; it is released before any
+frequency above 0 Hz is factored.
 
 The loss is integrated from the local field `E_k - i omega A` with the consistent P1 mass
 form, and the energy from `A^H K A`; both equal the impedance forms
