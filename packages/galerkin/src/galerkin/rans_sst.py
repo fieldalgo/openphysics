@@ -15,6 +15,8 @@ omega -> 6 nu/(beta_1 y^2) is g -> sqrt(beta_1/(6 nu)) y. With D = nu + sigma_om
     u.grad g = div(D grad g) - 3 D |grad g|^2/g + beta/(2 g) - gamma g^3 S^2/2
                + 2 (1 - F1) sigma_omega2 g^2 grad k.grad g.
 """
+from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
@@ -48,6 +50,7 @@ CONSTANTS = MappingProxyType({
 _G_FLOOR = 1e-3                 # the floor of g where the model divides by it, relative to the element's largest |g|
 _CFL_FACTOR = 1.5               # the pseudo time step grows by this factor where the momentum residual stays the same
 _DAMPED_RESIDUAL = 1e-2         # the normalized residual below which the damping of the k equation falls in proportion to it
+_PART, _WORKERS = 128, 1        # rows of a Jacobian evaluated together, and threads for them (the result is the same)
 _CAPTURING = 1.0                # the coefficient of the discontinuity capturing of k and g across the flow
 _LARGEST_RATIO = 3.0            # of g after a step of the iteration to g before it, and its inverse
 _SMALLEST_K = 0.01              # a step may take k below 0 by this part of the largest k
@@ -135,6 +138,15 @@ def _sum_tensors(gradient):
     return np.where(still, 0.0, np.sqrt(np.where(still, 1.0, square))), np.where(np.real(omega) >= 0, omega, -omega)
 
 
+def _times(matrix, columns):
+    """``matrix`` @ ``columns`` for a real matrix; complex columns as pairs of real ones."""
+    if not np.iscomplexobj(columns):
+        return matrix @ columns
+    pairs = np.ascontiguousarray(columns)
+    out = matrix @ pairs.view(float).reshape(*pairs.shape[:-1], 2 * pairs.shape[-1])
+    return np.ascontiguousarray(out).view(complex)
+
+
 def _largest(values):
     """(T, 1) the entry of ``values`` (T, 6) of the largest size, made positive; it keeps its complex part."""
     pick = np.argmax(np.abs(np.real(values)), axis=1)
@@ -158,6 +170,12 @@ class _SstProblem(_rans._Problem):
         N = self.N
         project = np.linalg.solve(np.einsum("q,qi,qj->ij", weights, N, N), (weights[:, None] * N).T)      # (6, Q')
         self._projected = np.stack([np.einsum("qi,ij->qj", d, project) for d in _barycentric_slopes(bary)], axis=-1)
+        # the tables as matrices: (T, 2 Q, 6) gradients, (T, 2 Q, Q) gradients of the projection, (T, 3, 6) second derivatives
+        self.slopes = np.ascontiguousarray(np.swapaxes(self.G, 2, 3).reshape(len(self.t), -1, 6))
+        self.slopes_transposed = np.ascontiguousarray(np.swapaxes(self.slopes, 1, 2))
+        self.projected_slopes = np.ascontiguousarray(np.einsum("qpa,tad->tqdp", self._projected, self.lam_grad).reshape(
+            len(self.t), -1, len(weights)))
+        self.laplacians = np.stack([self.H[:, :, 0, 0], self.H[:, :, 1, 1], self.H[:, :, 0, 1]], axis=1)
         self._positive_scale()
         self._edges()
 
@@ -175,10 +193,10 @@ class _SstProblem(_rans._Problem):
         self.scale_gradient = np.einsum("ta,tad->td", corner, self.lam_grad)
         self.wall_nodes = self.scale_nodes == 0
 
-    def _log_ratio(self, values, triangles=slice(None)):
+    def _log_ratio(self, values, wall=None, scale=None):
         """(size (T, 1), (T, 6)): the largest nodal g/scale of a triangle and ln(g/scale/size) at its nodes, so that a change of units
         does not reach the logarithm. At a wall g/scale has the limit sqrt(beta_1/(6 nu)) in every flow."""
-        wall, scale = self.wall_nodes[triangles], self.scale_nodes[triangles]
+        wall, scale = (self.wall_nodes, self.scale_nodes) if wall is None else (wall, scale)
         limit = np.sqrt(BETA_1 / (6.0 * self.nu))
         ratio = np.where(wall, limit, values / np.where(wall, 1.0, scale))
         size = _largest(ratio)
@@ -191,8 +209,8 @@ class _SstProblem(_rans._Problem):
         values of g and its order of accuracy, and is positive wherever they are, which the P2 interpolant of g is not
         where g falls by more than a few times within a triangle, as at a leading edge."""
         size, ratio = self._log_ratio(values)
-        g = size * self.scale_points * np.exp(np.einsum("qi,ti->tq", self.N, ratio))
-        slope = np.einsum("tqid,ti->tqd", self.G, ratio) + self.scale_gradient[:, None] / self.scale_points[..., None]
+        g = size * self.scale_points * np.exp(_times(self.N, ratio[..., None])[..., 0])
+        slope = _times(self.slopes, ratio[..., None]).reshape(*g.shape, 2) + self.scale_gradient[:, None] / self.scale_points[..., None]
         return g, g[..., None] * slope
 
     def _held_scalar(self, table, first):
@@ -219,7 +237,7 @@ class _SstProblem(_rans._Problem):
         left, right = self.cip_tri.T
         shared = np.array([[v for v in t[a] if v in t[b]] for a, b in zip(left, right)]).reshape(-1, 2)
         shared.sort(axis=1)
-        self.edge_gradient = []
+        edge_gradient = []
         for tri in (left, right):
             lam = np.zeros((len(tri), 3, 3))
             at = np.arange(len(tri))[:, None], np.arange(3)[None, :]
@@ -231,9 +249,15 @@ class _SstProblem(_rans._Problem):
             vert = [(4 * lam[:, :, i] - 1)[..., None] * g[:, None, i, :] for i in range(3)]
             edge = [4 * (lam[:, :, j][..., None] * g[:, None, i, :] + lam[:, :, i][..., None] * g[:, None, j, :])
                     for i, j in _p2.LOCAL_EDGES]
-            self.edge_gradient.append(np.stack(vert + edge, axis=2))                       # (E, 3, 6, 2)
+            edge_gradient.append(np.stack(vert + edge, axis=2))                       # (E, 3, 6, 2)
         points = nodes[shared[:, 0]][:, None] * (1 - gs)[None, :, None] + nodes[shared[:, 1]][:, None] * gs[None, :, None]
         self.edge_distance = self.distance_at(points)
+        self.edge_scale_nodes, self.edge_wall_nodes = self.scale_nodes[left], self.wall_nodes[left]
+        self.edge_scale_points = np.einsum("eqv,ev->eq", self.edge_bary, self.edge_scale_nodes[:, :3])
+        self.edge_left, self.edge_right = (np.ascontiguousarray(np.swapaxes(table, 2, 3).reshape(len(table), -1, 6))
+                                           for table in edge_gradient)
+        self.normal_left, self.normal_right = self.cip_dn
+        self.normal_left_t, self.normal_right_t = (np.ascontiguousarray(np.swapaxes(table, 1, 2)) for table in self.cip_dn)
         fields = (0, n2, 2 * n2 + n1, 3 * n2 + n1)
         self.cip_dofs = np.concatenate([np.concatenate([cells[tri] + f for f in fields], axis=1)
                                         for tri in (left, right)], axis=1)                 # (E, 48)
@@ -262,142 +286,143 @@ class _SstProblem(_rans._Problem):
 
     def slope(self, values):
         """(T, Q, 2) the gradient of the P2 projection, triangle by triangle, of ``values`` (T, Q)."""
-        return np.einsum("qpa,tad,tp->tqd", self._projected, self.lam_grad, values, optimize=True)
+        return _times(self.projected_slopes, values[..., None]).reshape(*values.shape, 2)
 
     def point_terms(self, L):
         """The fields, their gradients and the model terms at the quadrature points."""
-        U = np.stack([L[:, 0:6], L[:, 6:12]], axis=-1)
-        gu = np.einsum("tqid,tic->tqcd", self.G, U)
-        k, g = (np.einsum("qi,ti->tq", self.N, L[:, a:a + 6]) for a in (15, 21))
-        gk, gg = (np.einsum("tqid,ti->tqd", self.G, L[:, a:a + 6]) for a in (15, 21))
+        nodal = np.stack([L[:, 0:6], L[:, 6:12], L[:, 15:21], L[:, 21:27]], axis=-1)              # (T, 6, 4): u, v, k, g
+        values = _times(self.N, nodal)
+        slopes = _times(self.slopes, nodal).reshape(len(L), -1, 2, 4)                             # (T, Q, derivative, field)
+        gu = np.swapaxes(slopes[..., :2], -1, -2)
         S, vorticity = _sum_tensors(gu)
         positive, slope = self.positive_g(L[:, 21:27])
-        return U, gu, k, g, gk, gg, S, sst_terms(k, positive, gk, slope, S, vorticity, self.dq, self.nu, _largest(L[:, 21:27]))
+        m = sst_terms(values[..., 2], positive, slopes[..., 2], slope, S, vorticity, self.dq, self.nu, _largest(L[:, 21:27]))
+        return nodal, values, gu, slopes[..., 2], slopes[..., 3], positive, m
 
     def residual(self, L, magnitude=False, stokes=False):
-        """Element residuals (T, 27) for local unknowns L (T, 27), as ``rans._Problem.residual``."""
+        """Element residuals (T, 27) for local unknowns L (T, 27), as ``rans._Problem.residual``. Every term is a source (tested
+        with the basis) and a flux (with its gradients) at the quadrature points."""
         rho, mu, nu = self.rho, self.mu, self.nu
-        N, G, H, W = self.N, self.G, self.H, self.w
-        U, gu, k, g, gk, gg, S, m = self.point_terms(L)
-        pc = L[:, 12:15]
-        w = np.einsum("qi,tic->tqc", N, U)
-        hu = np.einsum("tide,tic->tcde", H, U)
-        p = np.einsum("qa,ta->tq", self.P1, pc)
-        gp = np.einsum("tad,ta->td", self.lam_grad, pc)
-        nu_t = 0 * k if stokes else m.eddy_viscosity
+        nodal, values, gu, gk, gg, positive, m = self.point_terms(L)
+        w = values[..., :2]
+        bent = _times(self.laplacians, nodal)                                                     # (T, 3, 4): xx, yy, xy
+        p = _times(self.P1, L[:, 12:15, None])[..., 0]
+        gp = np.einsum("tad,ta->td", self.lam_grad, L[:, 12:15])
+        nu_t = 0 * p if stokes else m.eddy_viscosity
         mu_eff, rho_c = mu + rho * nu_t, 0.0 if stokes else rho
         div = gu[..., 0, 0] + gu[..., 1, 1]
-        laplace = hu[:, :, 0, 0] + hu[:, :, 1, 1] + hu[:, 0, :, 0] + hu[:, 1, :, 1]
+        laplace = np.stack([2 * bent[:, 0, 0] + bent[:, 1, 0] + bent[:, 2, 1], bent[:, 0, 1] + 2 * bent[:, 1, 1] + bent[:, 2, 0]], axis=1)
         sym = gu + np.swapaxes(gu, -1, -2)
-        conv = np.einsum("tqd,tqcd->tqc", w, gu)
-        strong = (rho_c * conv - mu_eff[..., None] * laplace[:, None, :]
-                  - rho * np.einsum("tqd,tqcd->tqc", self.slope(nu_t), sym) + gp[:, None, :])
+        conv = w[..., [0]] * gu[..., 0] + w[..., [1]] * gu[..., 1]
+        bend = self.slope(nu_t)
+        strong = (rho_c * conv - mu_eff[..., None] * laplace[:, None] - rho * (bend[..., [0]] * sym[..., 0] + bend[..., [1]] * sym[..., 1])
+                  + gp[:, None])
         if self.force is not None:
             strong = strong - self.force
-        test = np.einsum("tqd,tqid->tqi", w, G)
         tau = self.tau(w, mu_eff / rho) * (0.0 if stokes else 1.0)
-        m_terms = [np.einsum("tq,qi,tqc->tic", W * rho_c, N, conv),
-                   np.einsum("tq,tqcd,tqid->tic", W * mu_eff, sym, G),
-                   -np.einsum("tq,tq,tqic->tic", W, p, G),
-                   np.einsum("tq,tqi,tqc->tic", W * tau, test, strong)]
+        pressure = np.zeros_like(sym)
+        pressure[..., 0, 0] = pressure[..., 1, 1] = -p
+        flow = [(rho_c * conv, None), (None, mu_eff[..., None, None] * sym), (None, pressure),
+                (None, (tau[..., None] * strong)[..., None] * w[..., None, :])]
         if self.force is not None:
-            m_terms.append(-np.einsum("tq,qi,tqc->tic", W, N, self.force))
-        continuity = -np.einsum("tq,qa,tq->ta", W, self.P1, div)
-        omega = 1.0 / self.positive_g(L[:, 21:27])[0] ** 2
-        rates = (BETA_STAR * omega, 0.5 * m.beta * omega)
-        speed2 = np.einsum("tqd,tqd->tq", w, w)
+            flow.append((-self.force, None))
+        omega = 1.0 / positive ** 2
+        speed2 = w[..., 0] ** 2 + w[..., 1] ** 2
         still = np.real(speed2) <= 0
         speed = np.sqrt(np.where(still, 1.0, speed2))
         crosswind = np.stack([np.where(still, 0.0, -w[..., 1] / speed), np.where(still, 0.0, w[..., 0] / speed)], axis=-1)
         scalars = []
-        for a, gradient, sigma, right, source, rate in (
-                (15, gk, m.sigma_k, (m.k_production, -m.k_destruction), self.source, rates[0]),
-                (21, gg, m.sigma_omega, (m.g_source,), self.g_source, rates[1])):
+        for field, first, gradient, sigma, right, source, rate in (
+                (2, 15, gk, m.sigma_k, (m.k_production, -m.k_destruction), self.source, BETA_STAR * omega),
+                (3, 21, gg, m.sigma_omega, (m.g_source,), self.g_source, 0.5 * m.beta * omega)):
             if source is not None:
                 right = (*right, source)
             D = nu + sigma * nu_t
-            convected = np.einsum("tqd,tqd->tq", w, gradient)
-            curved = np.einsum("tidd,ti->t", H, L[:, a:a + 6])
-            strong_scalar = (convected - D * curved[:, None] - np.einsum("tqd,tqd->tq", self.slope(D), gradient) - sum(right))
-            tau = self.tau(w, D, rate)
-            captured = self.capturing(strong_scalar, _largest(L[:, a:a + 6]), crosswind)
-            across = np.einsum("tqd,tqd->tq", crosswind, gradient)
-            scalars.append([np.einsum("tq,qi,tq->ti", W, N, convected), *(-np.einsum("tq,qi,tq->ti", W, N, r) for r in right),
-                            np.einsum("tq,tqid,tqd->ti", W * D, G, gradient),
-                            np.einsum("tq,tqid,tqd->ti", W * captured * across, G, crosswind),
-                            np.einsum("tq,tqi,tq->ti", W * tau, test, strong_scalar)])
-        momentum = sum(m_terms)
-        out = np.concatenate([momentum[..., 0], momentum[..., 1], continuity, sum(scalars[0]), sum(scalars[1])], axis=1)
+            bend = self.slope(D)
+            convected = w[..., 0] * gradient[..., 0] + w[..., 1] * gradient[..., 1]
+            strong_scalar = (convected - D * (bent[:, 0, field] + bent[:, 1, field])[:, None]
+                             - (bend[..., 0] * gradient[..., 0] + bend[..., 1] * gradient[..., 1]) - sum(right))
+            captured = self.capturing(strong_scalar, _largest(L[:, first:first + 6]), crosswind)
+            across = crosswind[..., 0] * gradient[..., 0] + crosswind[..., 1] * gradient[..., 1]
+            scalars.append([(convected, None), *((-r, None) for r in right), (None, D[..., None] * gradient),
+                            (None, (captured * across)[..., None] * crosswind),
+                            (None, (self.tau(w, D, rate) * strong_scalar)[..., None] * w)])
+        continuity = -_times(self.P1.T, (self.w * div)[..., None])[..., 0]
         if not magnitude:
-            return out
-        am = sum(np.abs(t) for t in m_terms)
-        speed = np.sqrt(np.abs(np.einsum("tqc,tqc->tq", w, w)))
-        ac = np.einsum("tq,qa,tq,t->ta", W, self.P1, speed, np.sqrt(np.abs(np.trace(self.metric, axis1=1, axis2=2))))
+            sources = np.concatenate([sum(a for a, _b in flow if a is not None) + 0 * w,
+                                      *(sum(a for a, _b in terms if a is not None)[..., None] for terms in scalars)], axis=-1)
+            fluxes = np.concatenate([sum(b for _a, b in flow if b is not None),
+                                     *(sum(b for _a, b in terms if b is not None)[..., None, :] for terms in scalars)], axis=-2)
+            tested = self.tested(sources, fluxes)
+            return np.concatenate([tested[..., 0], tested[..., 1], continuity, tested[..., 2], tested[..., 3]], axis=1)
+        flow = [self.tested(a, b) for a, b in flow]
+        scalars = [[self.tested(None if a is None else a[..., None], None if b is None else b[..., None, :])[..., 0]
+                    for a, b in terms] for terms in scalars]
+        momentum, am = sum(flow), sum(np.abs(t) for t in flow)
+        out = np.concatenate([momentum[..., 0], momentum[..., 1], continuity, *(sum(terms) for terms in scalars)], axis=1)
+        # the continuity magnitude as in ``rans._Problem.residual``
+        size = np.sqrt(np.abs(w[..., 0] ** 2 + w[..., 1] ** 2)) * np.sqrt(np.abs(np.trace(self.metric, axis1=1, axis2=2)))[:, None]
+        ac = _times(self.P1.T, (self.w * size)[..., None])[..., 0]
         return out, np.concatenate([am[..., 0], am[..., 1], ac, *(sum(np.abs(t) for t in terms) for terms in scalars)], axis=1)
+
+    def tested(self, source, flux):
+        """(T, 6, C): the integrals of ``source`` (T, Q, C) with the basis and of ``flux`` (T, Q, C, 2) with its gradients."""
+        out = 0.0
+        if source is not None:
+            out = _times(self.N.T, self.w[..., None] * source)
+        if flux is not None:
+            weighted = np.swapaxes(self.w[..., None, None] * flux, -1, -2)                        # (T, Q, 2, C)
+            out = out + _times(self.slopes_transposed, weighted.reshape(len(weighted), -1, weighted.shape[-1]))
+        return out
 
     def capturing(self, strong, size, crosswind):
         """(T, Q) the diffusivity C |R| h^2/size of the discontinuity capturing across the flow, for a scalar with the strong
         residual R: h is the triangle's length along ``crosswind`` (1/h^2 = e . G e with the metric G) and ``size`` the
         scalar's largest nodal value. It vanishes with the residual, as h^3 where the solution is smooth. Along the flow
         the streamline stabilization acts."""
-        across = np.einsum("tqd,tde,tqe->tq", crosswind, self.metric, crosswind)
+        e, G = crosswind, self.metric[:, None]
+        across = e[..., 0] ** 2 * G[..., 0, 0] + 2 * e[..., 0] * e[..., 1] * G[..., 0, 1] + e[..., 1] ** 2 * G[..., 1, 1]
         flat = np.real(across) <= 0
         h2 = np.where(flat, 0.0, 1.0 / np.where(flat, 1.0, across))
         return _CAPTURING * np.where(np.real(strong) >= 0, strong, -strong) * h2 / size
 
     def jacobian(self, L, stokes=False):
         """(T, 27, 27) exact element Jacobians by complex-step differentiation."""
-        J = np.empty((L.shape[0], 27, 27))
-        base = L.astype(complex)
-        for j in range(27):
-            Lc = base.copy()
-            Lc[:, j] += 1j * _rans._STEP
-            J[:, :, j] = self.residual(Lc, stokes=stokes).imag / _rans._STEP
-        return J
+        return _by_parts(self, _CELL_ARRAYS, L, 27, lambda part, values: part.residual(values, stokes=stokes))
 
     def cip_residual(self, Le):
         """Edge residuals (E, 48) of gamma int_e c D h_perp [d_n phi][d_n psi] for phi = u, v, k, g, as the
         Spalart-Allmaras engine's: D is the field's own diffusivity, at the mean of both sides' gradients, and c = rho
         for u and v."""
-        dA, dB = self.cip_dn
-        sides = Le[:, :24], Le[:, 24:]
-        mean = [sum(0.5 * np.einsum("eqid,ei->eqd", G, L[:, a:a + 6]) for G, L in zip(self.edge_gradient, sides))
-                for a in (0, 6, 12, 18)]
-        k, g = (np.einsum("eqi,ei->eq", self.cip_basis_a, sides[0][:, a:a + 6]) for a in (12, 18))
-        S, vorticity = _sum_tensors(np.stack(mean[:2], axis=-2))
-        left = self.cip_tri[:, 0]
-        size, ratio = self._log_ratio(sides[0][:, 18:24], left)
-        g = (size * np.einsum("eqv,ev->eq", self.edge_bary, self.scale_nodes[left][:, :3])
-             * np.exp(np.einsum("eqi,ei->eq", self.cip_basis_a, ratio)))
-        scale = _largest(np.concatenate([sides[0][:, 18:24], sides[1][:, 18:24]], axis=1))
-        m = sst_terms(k, g, mean[2], mean[3], S, vorticity, self.edge_distance, self.nu, scale)
+        dA, dB = self.normal_left, self.normal_right
+        nodal = [np.swapaxes(side.reshape(len(Le), 4, 6), 1, 2) for side in (Le[:, :24], Le[:, 24:])]        # (E, 6, 4)
+        mean = 0.5 * (_times(self.edge_left, nodal[0]) + _times(self.edge_right, nodal[1]))
+        mean = mean.reshape(len(Le), -1, 2, 4)                                              # (E, 3, derivative, field)
+        k = _times(self.cip_basis_a, nodal[0][..., [2]])[..., 0]
+        S, vorticity = _sum_tensors(np.swapaxes(mean[..., :2], -1, -2))
+        size, ratio = self._log_ratio(nodal[0][..., 3], self.edge_wall_nodes, self.edge_scale_nodes)
+        g = size * self.edge_scale_points * np.exp(_times(self.cip_basis_a, ratio[..., None])[..., 0])
+        scale = _largest(np.concatenate([nodal[0][..., 3], nodal[1][..., 3]], axis=1))
+        m = sst_terms(k, g, mean[..., 2], mean[..., 3], S, vorticity, self.edge_distance, self.nu, scale)
         weight = (_rans._CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :]
         flow = self.rho * (self.nu + m.eddy_viscosity)
-        diffusivities = (flow, flow, self.nu + m.sigma_k * m.eddy_viscosity, self.nu + m.sigma_omega * m.eddy_viscosity)
-        partsA, partsB = [], []
-        for f, D in enumerate(diffusivities):
-            jump = (np.einsum("eqi,ei->eq", dA, sides[0][:, 6 * f:6 * f + 6])
-                    - np.einsum("eqi,ei->eq", dB, sides[1][:, 6 * f:6 * f + 6]))
-            partsA.append(np.einsum("eq,eq,eqi->ei", weight * D, jump, dA))
-            partsB.append(-np.einsum("eq,eq,eqi->ei", weight * D, jump, dB))
-        return np.concatenate(partsA + partsB, axis=1)
+        diffusivities = np.stack([flow, flow, self.nu + m.sigma_k * m.eddy_viscosity, self.nu + m.sigma_omega * m.eddy_viscosity], axis=-1)
+        pull = weight[..., None] * diffusivities * (_times(dA, nodal[0]) - _times(dB, nodal[1]))
+        parts = [np.swapaxes(_times(table, pull), 1, 2).reshape(len(Le), 24) for table in (self.normal_left_t, self.normal_right_t)]
+        return np.concatenate([parts[0], -parts[1]], axis=1)
 
     def cip_jacobian(self, Le):
-        J = np.empty((Le.shape[0], 48, 48))
-        base = Le.astype(complex)
-        for j in range(48):
-            Lc = base.copy()
-            Lc[:, j] += 1j * _rans._STEP
-            J[:, :, j] = self.cip_residual(Lc).imag / _rans._STEP
-        return J
+        """(E, 48, 48) of ``cip_residual``."""
+        return _by_parts(self, _EDGE_ARRAYS, Le, 48, lambda part, values: part.cip_residual(values))
 
     def damping(self, x, residual):
         """While the state is far from the solution, the k equation gets the rate P/k of its production as an additional pseudo-time
         term: a step longer than 1/(P/k) would otherwise multiply k by a negative number where it still grows. It fades with the
         residual, so that the last steps are Newton's."""
         L = x[self.dof_map()]
-        _U, _gu, k, _g, _gk, _gg, _S, m = self.point_terms(L)
-        limit = PRODUCTION_LIMIT * BETA_STAR / self.positive_g(L[:, 21:27])[0] ** 2
+        _nodal, values, _gu, _gk, _gg, positive, m = self.point_terms(L)
+        k = values[..., 2]
+        limit = PRODUCTION_LIMIT * BETA_STAR / positive ** 2
         rate = np.where(k > 0, m.k_production / np.where(k > 0, k, 1.0), 0.0)
         return {0: min(1.0, residual / _DAMPED_RESIDUAL) * np.minimum(rate, limit).max(axis=1)}
 
@@ -415,13 +440,48 @@ class _SstProblem(_rans._Problem):
     def local_dt(self, x, cfl):
         """Pseudo time step per element (T,): cfl over the sum of the local rates, with beta* omega for the turbulence."""
         L = x[self.dof_map()]
-        U, gu, _k, g, _gk, _gg, _S, m = self.point_terms(L)
-        w = np.einsum("qi,tic->tqc", self.N, U)
+        _nodal, values, gu, _gk, _gg, positive, m = self.point_terms(L)
+        w = values[..., :2]
         speed = np.sqrt(np.einsum("tqc,tqc->tq", w, w)).max(axis=1)
         shear = np.sqrt(np.einsum("tqcd,tqcd->tq", gu, gu)).max(axis=1)
-        turbulent = (BETA_STAR / self.positive_g(L[:, 21:27])[0] ** 2).min(axis=1)
+        turbulent = (BETA_STAR / positive ** 2).min(axis=1)
         rate = speed / self.h + (self.nu + m.eddy_viscosity).max(axis=1) / self.h_min ** 2 + shear + turbulent
         return cfl / (rate + np.finfo(float).tiny)
+
+
+#: the arrays of the problem with a row for every triangle, and those with a row for every interior edge
+_CELL_ARRAYS = ("slopes", "slopes_transposed", "projected_slopes", "laplacians", "w", "lam_grad", "metric", "metric_norm2", "dq", "scale_nodes", "scale_points", "scale_gradient",
+                "wall_nodes", "force", "source", "g_source")
+_EDGE_ARRAYS = ("edge_left", "edge_right", "normal_left", "normal_right", "normal_left_t",
+                "normal_right_t", "cip_basis_a", "cip_length", "cip_height", "edge_distance",
+                "edge_scale_points", "edge_scale_nodes", "edge_wall_nodes")
+
+
+def _by_parts(problem, names, values, width, residual):
+    """(M, width, width): the complex-step derivatives of ``residual`` in all ``width`` unknowns of every row, a few rows at a time
+    so that the arrays stay in the processor's cache."""
+    out = np.empty((len(values), width, width))
+
+    def fill(begin):
+        rows = slice(begin, begin + _PART)
+        part = copy(problem)
+        for name in names:
+            array = getattr(problem, name)
+            if array is not None:
+                setattr(part, name, array[rows])
+        base = values[rows].astype(complex)
+        for j in range(width):
+            step = base.copy()
+            step[:, j] += 1j * _rans._STEP
+            out[rows, :, j] = residual(part, step).imag / _rans._STEP
+    begins = range(0, len(values), _PART)
+    if _WORKERS > 1:
+        with ThreadPoolExecutor(_WORKERS) as pool:
+            list(pool.map(fill, begins))
+    else:
+        for begin in begins:
+            fill(begin)
+    return out
 
 
 def _barycentric_slopes(bary):
@@ -573,7 +633,9 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
         old = start.evaluate(problem.coords)
         x[:n2], x[n2:2 * n2] = old["velocity"].T
         x[2 * n2:2 * n2 + n1] = old["pressure"][:n1]
-        x[k_part], x[g_part] = np.maximum(old["turbulent_kinetic_energy"], 0.0), old["inverse_root_dissipation_rate"]
+        g = old["inverse_root_dissipation_rate"]                             # its interpolant may fall below 0 between nodes
+        least = np.minimum(np.sqrt(BETA_1 / (6.0 * mu / rho)) * problem.dofs_distance, np.max(g)) / 20.0
+        x[k_part], x[g_part] = np.maximum(old["turbulent_kinetic_energy"], 0.0), np.maximum(g, least)
     else:
         if initial_velocity is not None:
             v0 = _rans._field_values(initial_velocity, X, Y, (2,), "initial_velocity")
@@ -604,7 +666,8 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
 def _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel):
     n1, n2, rho = problem.n1, problem.n2, problem.rho
     L = x[problem.dof_map()]
-    _U, _gu, k_points, g_points, _gk, _gg, _S, m = problem.point_terms(L)
+    _nodal, values, _gu, _gk, _gg, _positive, m = problem.point_terms(L)
+    k_points, g_points = values[..., 2], values[..., 3]
     k, g = x[2 * n2 + n1:3 * n2 + n1], x[3 * n2 + n1:4 * n2 + n1]
     # the triangles' P2 projections of nu_t at their six nodes, averaged by area
     bary, weights = triangle_symmetric_rule(6)
