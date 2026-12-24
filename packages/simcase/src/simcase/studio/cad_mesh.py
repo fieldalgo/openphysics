@@ -17,7 +17,7 @@ from decimal import Decimal
 import numpy as np
 
 from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
-from . import cad_replay, mesh3d_jobs
+from . import cad_near, cad_replay, mesh3d_jobs
 
 ADAPTER_VERSION = 4
 REL_TOL = 1e-6
@@ -174,39 +174,12 @@ class Plc:
 
 
 def point_triangle_distance(x, tri):
-    """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3)."""
+    """The distance from each point of ``x`` (n, 3) to the nearest triangle of ``tri`` (m, 3, 3), by every triangle."""
     best = np.full(len(x), np.inf)
-    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
-    ab, ac = b - a, c - a
-    for lo in range(0, len(x), max(1, 2_000_000 // max(1, len(tri)))):
-        p = x[lo:lo + max(1, 2_000_000 // max(1, len(tri)))][:, None, :]
-        ap = p - a
-        d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
-        bp = p - b
-        d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
-        cp = p - c
-        d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
-        va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
-        denom = va + vb + vc
-        with np.errstate(divide="ignore", invalid="ignore"):
-            v = np.where(denom != 0, vb / denom, 0.0)
-            w = np.where(denom != 0, vc / denom, 0.0)
-        q = a + v[..., None] * ab + w[..., None] * ac                      # inside the face
-        # Ericson's regions, from the corners outward; each test overrides the face projection.
-        def edge(t, start, direction):
-            return start + np.clip(t, 0, 1)[..., None] * direction
-        with np.errstate(divide="ignore", invalid="ignore"):
-            on_ab = (vc <= 0) & (d1 >= 0) & (d3 <= 0)
-            q = np.where(on_ab[..., None], edge(d1 / np.where(d1 - d3 != 0, d1 - d3, 1), a, ab), q)
-            on_ac = (vb <= 0) & (d2 >= 0) & (d6 <= 0)
-            q = np.where(on_ac[..., None], edge(d2 / np.where(d2 - d6 != 0, d2 - d6, 1), a, ac), q)
-            on_bc = (va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0)
-            t = (d4 - d3) / np.where((d4 - d3) + (d5 - d6) != 0, (d4 - d3) + (d5 - d6), 1)
-            q = np.where(on_bc[..., None], edge(t, b, c - b), q)
-        q = np.where(((d1 <= 0) & (d2 <= 0))[..., None], a, q)
-        q = np.where(((d3 >= 0) & (d4 <= d3))[..., None], b, q)
-        q = np.where(((d6 >= 0) & (d5 <= d6))[..., None], c, q)
-        best[lo:lo + len(p)] = np.sqrt(((p - q) ** 2).sum(-1)).min(axis=1)
+    step = max(1, 2_000_000 // max(1, len(tri)))
+    for lo in range(0, len(x), step):
+        best[lo:lo + step] = cad_near.distances(cad_near.columns(x[lo:lo + step][:, None, :]),
+                                                *(cad_near.columns(tri[:, k]) for k in range(3))).min(axis=1)
     return best
 
 
@@ -232,6 +205,7 @@ class SizeField:
                 tri = np.concatenate(tri)
                 if len(tri):
                     self.faces.append((float(c["size"]) * scale, tri))
+        self._near = None
         self.smallest = min([self.h, *self.body_cap.values(), *(s for s, _ in self.faces)])
 
     def body_size(self, body):
@@ -239,9 +213,13 @@ class SizeField:
 
     def faces_at(self, x_mm):
         """min over mesh_size faces of (size_f + d / 2) at each point, inf without such faces."""
+        if self._near is None:
+            # faces of one size are one surface: size + d / 2 does not fall as d grows, so the least d gives the least term
+            self._near = [(size, cad_near.Nearest(np.concatenate([tri for s, tri in self.faces if s == size])))
+                          for size in dict.fromkeys(s for s, _ in self.faces)]
         out = np.full(len(x_mm), np.inf)
-        for size, tri in self.faces:
-            out = np.minimum(out, size + point_triangle_distance(x_mm, tri) / 2)
+        for size, nearest in self._near:
+            out = np.minimum(out, size + nearest(x_mm) / 2)
         return out
 
     def at(self, x_mm, body):
@@ -620,6 +598,12 @@ def body_shares(plc, sizes):
     return {b: share[b] + max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies}
 
 
+def _inside(plc, body):
+    """``winding_inside`` for the boundary of ``body``, by the triangles a ray meets."""
+    rows, surface = np.concatenate([plc.triangles[i] for i in plc.body_facets[body]]), plc.body_triangles(body)
+    return cad_near.Inside(plc.points, np.asarray(rows, dtype=np.int64), lambda x: winding_inside(x, surface))
+
+
 def _face_excess(plc, sizes, total, limit):
     """Each body's excess integral of (1 / size³ - 1 / s_b³) near the mesh_size faces (``estimate_tetrahedra``),
     on an octree; stops once ``total(excess)`` passes ``limit``."""
@@ -628,7 +612,7 @@ def _face_excess(plc, sizes, total, limit):
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
     edge = float((hi - lo).max())
     centres = (lo + edge / 2)[None, :]
-    surfaces = {b: plc.body_triangles(b) for b in plc.bodies}
+    inside_of = {b: _inside(plc, b) for b in plc.bodies}
     excess = dict.fromkeys(plc.bodies, 0.0)
     while len(centres):
         half_diag = edge * math.sqrt(3) / 2
@@ -644,14 +628,16 @@ def _face_excess(plc, sizes, total, limit):
         if len(leaves):
             # the 2 x 2 x 2 Gauss points of each leaf, which integrate the convex 1 / size³ closely
             gauss = (np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / (2 * math.sqrt(3))))
+            within = {b: inside_of[b](leaves) for b in plc.bodies}
+            used = np.logical_or.reduce(list(within.values()))          # only a leaf inside a body counts
+            leaves, within = leaves[used], {b: inside[used] for b, inside in within.items()}
             s_face = sizes.faces_at((leaves[:, None, :] + gauss[None]).reshape(-1, 3)).reshape(len(leaves), 8)
             for b in plc.bodies:
                 s_b = sizes.body_size(b)
-                active = s_face.min(axis=1) < s_b
+                active = (s_face.min(axis=1) < s_b) & within[b]
                 if not active.any():
                     continue
-                inside = winding_inside(leaves[active], surfaces[b])
-                term = (1 / np.minimum(s_face[active][inside], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
+                term = (1 / np.minimum(s_face[active], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
                 excess[b] += float(edge ** 3 * term.sum())
             if total(excess) > limit:
                 break
