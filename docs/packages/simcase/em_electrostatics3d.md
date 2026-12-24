@@ -104,12 +104,11 @@ conductor at 1 V.
   edge smaller elements, or compare two meshes. The electroquasistatic documents use the same estimate; there this was not measured.
 - It is an estimate, not a bound, and it does not see that flat faces change a curved body's volume: in that review 3.9 % on spheres went untold, and nothing over 5 %. Entries below 0.5 % of the largest of
   their kind are not judged, nor is the field at a point.
-- After an iteration (`"solver": "amg-pcg"`) the check iterates once more for each conductor but one. Where such a solve is not accepted or the memory
-  runs out, the result stands, only the stored energy is judged, and `estimated_mesh_error_of` says so.
-- The check solves once more for each conductor but one with the same factor. It took up to 1.9 times as long as the solve below 25,000 nodes with
-  seven conductors, where a matrix is part of the solve, and less than the solve above 50,000. After an iteration with seven conductors and 210,768 nodes it took 57 s after a solve with a matrix of 39 s,
-  and 50 s after one without of 11 s (the mesh took 130 s), and no more memory than the solve. The potential, charges and matrix are the same to
-  the last bit as without it.
+- **What it costs:** each conductor alone at 1 V, taken from the columns of a requested matrix, or solved with the factor at hand. The check took 0.04 to 0.6 times as long as a direct solve.
+- **After an iteration** (`"solver": "amg-pcg"`) without a matrix, the conductors are iterated once more each, to a residual of 1e-2 only, in a third of the solve's iterations at most. That was enough for two and three conductors besides the
+  ground. With seven, only the first four and the energy were judged: `estimated_mesh_error_of` then ends in `not judged, to save time:` and the names. **Ask for the `capacitance_matrix`**, and all are judged. The check took 0.09 to 0.24 times
+  as long as a solve with a matrix and 0.36 to 0.53 times as long as one without, from 17,000 to 210,000 nodes.
+- The potential, charges and matrix are the same to the last bit as without the check, and they stand when it runs out of memory; `estimated_mesh_error_of` then says that nothing was estimated.
 
 ## Refusals
 
@@ -167,10 +166,20 @@ The mesh warning, registered before any run (2026-12-24). True values come from 
 | ESM-1: each of them is warned | met: 26 of 26 | met: 31 of 31 |
 | ESM-2: none is warned whose quantities are all less than 0.5 % off | met: 0 of 8 | no such document |
 | ESM-3: where the error is over 1 %, the estimate is 0.5 to 2 times it in at least 85 % of the quantities | 343 of 407 (84.3 %), median 1.03 times: **registered, not met** | 74 of 183, median 0.47 times: **registered, not met** |
-| ESM-4: the check takes at most as long again as the solve | median 1.6 times, at most 1.9: **registered, not met** | median 1.2 times, at most 1.7: **registered, not met** |
+| ESM-4: the check takes at most as long again as the solve | met: median 0.42 times, at most 0.62 (as first written 1.6 and 1.9) | met: median 0.32 times, at most 0.55 (1.2 and 1.7) |
 
 Of the other 64 quantities of the first sample the estimate is more than twice the error in 60, up to 3.2 times, and ten documents whose largest error is 0.9 to 1.9 % are warned as well. ESM-3 fails on flat electrodes because the field's singularity at their edge is not smooth from element to element, which the estimate assumes.
-ESM-4 fails because each conductor needs a solve of its own and these meshes are small, so that the factor costs little.
+
+The time after an iteration was registered apart, before the check was made faster (2 to 7 flat electrodes, 17,000 to 210,000 nodes, median of three runs).
+
+| Check | Result |
+|---|---|
+| ESM-5: after an iteration the check takes at most 0.5 times the solve | 0.09 to 0.24 with a matrix; without one 0.36 to 0.46 for two and three electrodes, but 0.47, 0.51 and 0.53 for seven: **registered, not met** |
+| ESM-6: after a direct solve at most 1.2 times, 17,000 and 73,000 nodes | met: 0.04 to 0.36 |
+| ESM-7: iterating to 1e-2 moves no estimate above 1 % by more than a tenth of itself, 40 documents with flat electrodes | met: 92 estimates, at most 2.6 % |
+| ESM-8: the same document gives the same estimate, bit for bit | met: three runs each |
+
+ESM-5 fails because the passes over the elements take time beside the iterations, which alone are counted. The third of the solve's iterations was chosen after these times were seen: with half of them the check with seven electrodes and no matrix took 0.56 to 0.61 times the solve.
 
 The positive sign of the ES3-3 error is not a theorem: the discretization raises C, while the faceted
 spheres pull C both ways (a smaller inner sphere lowers it, a smaller outer one raises it). The criterion

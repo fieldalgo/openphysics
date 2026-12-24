@@ -45,26 +45,14 @@ class _Estimate:
 
     def off(self, field):
         """(M, corners, axes) the nodal average of ``field`` in each region less ``field``."""
-        return self.less(self.averages(field), field)
-
-    def averages(self, field):
-        """[(N, axes) the nodal average of ``field`` in a region, 0 away from it] of every region."""
-        out = []
+        out = np.empty((*self.cells.shape, field.shape[1]), dtype=field.dtype)
         for i in range(len(self.names)):
             mine = self.regions == i
             t, w = self.cells[mine], self.measure[mine]
             total, share = np.zeros((len(self.x), field.shape[1]), dtype=field.dtype), np.zeros(len(self.x))
             np.add.at(total, t, (field[mine] * w[:, None])[:, None, :])
             np.add.at(share, t, w[:, None])
-            out.append(np.divide(total, share[:, None], out=np.zeros_like(total), where=share[:, None] > 0))
-        return out
-
-    def less(self, averages, field):
-        """(M, corners, axes) the ``averages`` less ``field``."""
-        out = np.empty((*self.cells.shape, field.shape[1]), dtype=field.dtype)
-        for i, average in enumerate(averages):
-            mine = self.regions == i
-            out[mine] = average[self.cells[mine]] - field[mine][:, None, :]
+            out[mine] = total[t] / share[t][:, :, None] - field[mine][:, None, :]
         return out
 
     def product(self, one, other, weight):
@@ -73,6 +61,40 @@ class _Estimate:
         each = np.einsum("mad,mad->m", one, other) + np.einsum("md,md->m", one.sum(axis=1), other.sum(axis=1))
         out = np.zeros(len(self.names), dtype=np.result_type(each, weight))
         np.add.at(out, self.regions, each * self.measure * weight)
+        return out / (corners * (corners + 1))
+
+    def products(self, potentials, weight, block=20_000):
+        """(R, C, C) ``product`` of the ``off`` of each two of the C real ``potentials``, for a ``weight`` > 0, without the corners' arrays.
+
+        With f the field of an element, a its averages at the c corners and u = sum(a) - (c + 1) f, the sum over the corners of
+        (a - f) . (b - g) and the product of their sums make sum(a . b) + u . v - (c + 1) f . g; the first is a sum over the nodes."""
+        import scipy.sparse as sp
+        corners, v = self.cells.shape[1], np.column_stack(potentials)
+        out = np.zeros((len(self.names), v.shape[1], v.shape[1]))
+        for i in range(len(self.names)):
+            blocks = np.flatnonzero(self.regions == i)
+            blocks = [blocks[k:k + block] for k in range(0, len(blocks), block)]
+
+            def of(at):
+                """The corners of the elements ``at`` as a matrix (M, N) of ones, and the fields (M, axes * C)."""
+                t = self.cells[at]
+                ones = sp.csr_matrix((np.ones(t.size), t.ravel(), np.arange(0, t.size + 1, corners)), (len(at), len(v)))
+                return ones, -np.einsum("mad,mac->mdc", self.gradient[at], v[t]).reshape(len(at), -1)
+            average, share, heavy = np.zeros((len(v), self.x.shape[1] * v.shape[1])), np.zeros(len(v)), np.zeros(len(v))
+            for at in blocks:
+                ones, field = of(at)
+                average += ones.T @ (field * self.measure[at, None])
+                share += ones.T @ self.measure[at]
+                heavy += ones.T @ (self.measure[at] * weight[at])
+            average /= np.where(share > 0, share, 1.0)[:, None]
+            columns = (average * np.sqrt(heavy)[:, None]).reshape(-1, v.shape[1])
+            out[i] = columns.T @ columns
+            for at in blocks:
+                ones, field = of(at)
+                size = np.sqrt(self.measure[at] * weight[at])[:, None]
+                u = ((ones @ average - (corners + 1) * field) * size).reshape(-1, v.shape[1])
+                f = (field * size).reshape(-1, v.shape[1])
+                out[i] += u.T @ u - (corners + 1) * (f.T @ f)
         return out / (corners * (corners + 1))
 
     def system(self, weight):
@@ -229,41 +251,26 @@ def electrostatic_mesh_errors(result, alone) -> dict:
     """``{"charge" | "capacitance" | "energy": (the largest estimated relative error, what it is of, the region that adds most to it,
     that region's share)}`` of an ``em.electrostatics3d`` result.
 
-    ``alone(name)`` is the potential (N,) with one conductor at 1 V and the others at 0 V, by the factor or the iteration of the
-    solve; None: the energy alone is judged. The energy of the mesh is too large by the energy of the error itself. What is kept of
-    each conductor is of the nodes' size, as an array of the elements for each would take more memory than the solve."""
+    alone: ``{conductor: (N,) potential}`` with it at 1 V and the others at 0 V; the charge and the matrix entries of a conductor that is
+    not in it are not judged. The energy of the mesh is too large by the energy of the error itself."""
     from scipy.constants import epsilon_0
     e, found = _Estimate(result), {}
-    weight = epsilon_0 * e.table(result.solver_arguments["relative_permittivity"])
-    off = e.off(e.field(result.electric_potential))
     energy = result.stored_energy
     if not energy > 0:
         return found
-    error = e.product(off, off, weight) / 2
-    _worst(found, "energy", [(_size(error) / energy, "the stored energy", error)], "", e.names)
-    if alone is None:
-        return found
-    *others, last = e.conductors
-    kept, rest = {}, np.zeros(len(e.x))
-    for n in others:
-        potential = alone(n)
-        kept[n] = potential, e.averages(e.field(potential))
-        rest -= potential
-    kept[last] = rest, e.averages(e.field(rest))            # all of them at 1 V make no field
-
-    def smooth(name):
-        potential, averages = kept[name]
-        return e.less(averages, e.field(potential))
-    row = {n: (float(result.solved.charge[n]), e.product(off, smooth(n), weight)) for n in e.conductors}
-    del off
-    _worst(found, "charge", [(part, f"the charge of {n!r}", error) for part, n, error in _currents(row, 0.0)], "", e.names)
+    at = {name: k for k, name in enumerate(alone, 1)}
+    errors = e.products([result.electric_potential, *alone.values()], epsilon_0 * e.table(result.solver_arguments["relative_permittivity"]))
+    _worst(found, "energy", [(_size(errors[:, 0, 0]) / 2 / energy, "the stored energy", errors[:, 0, 0])], "", e.names)
+    top = max(abs(float(q)) for q in result.solved.charge.values())
+    charges = {n: float(result.solved.charge[n]) for n in e.conductors if n in at}
+    _worst(found, "charge", [(_size(errors[:, 0, at[n]]) / abs(q), f"the charge of {n!r}", errors[:, 0, at[n]])
+                             for n, q in charges.items() if abs(q) > SMALL * top], "", e.names)
     names, matrix = result.matrix_conductors, result.capacitance_matrix
     parts = []
     for i, a in enumerate(names):
-        one = smooth(a)
         for j, b in enumerate(names[i:], i):
-            if abs(matrix[i, j]) > SMALL * np.sqrt(abs(matrix[i, i] * matrix[j, j])):
-                error = e.product(one, one if a == b else smooth(b), weight)
+            if a in at and b in at and abs(matrix[i, j]) > SMALL * np.sqrt(abs(matrix[i, i] * matrix[j, j])):
+                error = errors[:, at[a], at[b]]
                 parts.append((_size(error) / abs(matrix[i, j]), f"the capacitance matrix's entry {a!r}, {b!r}", error))
     _worst(found, "capacitance", parts, "", e.names)
     return found
