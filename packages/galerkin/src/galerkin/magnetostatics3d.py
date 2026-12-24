@@ -356,8 +356,8 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         cot = edges
         rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
         Kcc = K[cot][:, cot].tocsc()
-        lu = spla.splu(Kcc, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                       options={"SymmetricMode": True})
+        lu = _common.cotree_factor(spla.splu, Kcc, _common.elimination_order(
+            Kcc, mesh.nodes[space.edges[cot]].mean(axis=1)))
         a[gauge.free_edges] = 0.0
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
@@ -484,10 +484,13 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
         a[gauge.wall_edges] = _edge_line_integrals(space, wall_vector_potential)[gauge.wall_edges]
     cot = _mesh_holes3d.regular_edges(space, gauge, {"the current density": b}, per_ampere=False)
 
+    order = []                                       # made once: every Newton matrix has the same pattern
+
     def factor_solve(matrix, rhs):
         block = matrix[cot][:, cot].tocsc()
-        lu = spla.splu(block, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                       options={"SymmetricMode": True})
+        if not order:
+            order.append(_common.elimination_order(block, mesh.nodes[space.edges[cot]].mean(axis=1)))
+        lu = _common.cotree_factor(spla.splu, block, order[0])
         out = lu.solve(rhs)
         if not np.all(np.isfinite(out)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
