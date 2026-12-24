@@ -715,6 +715,16 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .shell-laminate{display:flex;flex-wrap:wrap;gap:12px}
 .shell-laminate table{border-collapse:collapse;font-size:11px}
 .shell-laminate td{padding:1px 6px;text-align:right;font-variant-numeric:tabular-nums}
+/* its load path (workspace-shell-path-view.mjs) */
+.shell-path-end{padding:6px 10px;border-left:4px solid #1a7f37;background:#f0f8f2;max-width:100%;overflow-wrap:anywhere}
+.shell-path-end.stopped{border-color:#c62828;background:#fdf0ef;color:#8e1c1c;font-weight:600}
+.shell-note{padding:6px 10px;border-left:4px solid #bf6a02;background:#fdf6ec}
+.shell-slider{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}.shell-slider label{display:flex;gap:8px;align-items:center;flex:1 1 260px;min-width:0}.shell-slider input{flex:1;min-width:0;width:auto;margin:0}
+.shell-path-panes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:16px;align-items:start}.shell-path-panes>*,.shell-path-tables>*{min-width:0}
+.shell-curve{display:block;width:100%;height:auto;background:#fbfcfd;border:1px solid #d6dfec}.shell-curve [data-state]{cursor:pointer}
+.shell-legend{display:flex;flex-wrap:wrap;gap:2px 14px;list-style:none;margin:4px 0;padding:0;font-size:12px}.shell-legend li{display:flex;align-items:center;gap:6px}.shell-legend svg{flex:none;width:26px;height:12px;min-width:0;min-height:0;max-width:none}
+.shell-path-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 24px;align-items:start}.shell-path-tables td,.shell-path-tables th{overflow-wrap:anywhere}
+.shell-follow{margin:6px 0}.shell-warned{border-left:3px solid #bf6a02;padding-left:8px;overflow-wrap:anywhere}
 @media (max-width:520px){.shell-canvas{height:300px}.shell-bar{width:64px}}
 /* Particles and rays (workspace-tracing-view.mjs) */
 .trace-stage{position:relative;max-width:960px}
