@@ -83,7 +83,8 @@ _NEAR_THE_MAXIMUM = 0.05            # and nothing is said when it is lost this c
 
 class UnjudgedMotionWarning(RuntimeWarning):
     """A state is called stable although a motion has lost its stiffness that this mesh resolves too poorly to tell a motion of the solid
-    from an error of the mesh. The limit may be too high, on the unsafe side; refine the mesh, first where cells are long."""
+    from an error of the mesh. The limit may be too high, on the unsafe side; give each overhang at least two
+    cells along it and the air beside it shorter ones, and avoid distorted cells: those can also raise it falsely, and refining alone does not help."""
 
 
 class ActuationConvergenceError(RuntimeError):
@@ -1012,8 +1013,8 @@ def _warn_unjudged(result, stacklevel=3):
     volts = result.unjudged_motion_electric_potential
     if volts is not None:
         warnings.warn(f"from {volts:.6g} V on a motion has lost its stiffness that this mesh resolves too poorly to judge: it may be a tilt of "
-                      "the solid. States above that voltage are called stable and the limit may be too high, on the unsafe side; refine the "
-                      "mesh, first where cells beside the solid are long",
+                      "the solid. States above that voltage are called stable and the limit may be too high, on the unsafe side; give "
+                      "each overhang at least two cells along it, shorten long cells beside the solid, and avoid distorted ones",
                       UnjudgedMotionWarning, stacklevel=stacklevel)
 
 
