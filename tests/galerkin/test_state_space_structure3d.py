@@ -14,7 +14,7 @@ import pytest
 from scipy import linalg
 from scipy.optimize import brentq
 
-from galerkin import _pencil3d
+from galerkin import _pencil3d, structural_state_space3d
 from galerkin._state_space3d import share_above
 from galerkin.buckling3d import elastic_stiffness
 from galerkin.mesh3d import Mesh3D, box_mesh
@@ -676,7 +676,7 @@ def test_w6_a_stiff_body_on_something_soft_is_checked_at_its_lowest_resonance(ma
     assert found.estimated_relative_error.max() >= max(error / 3, 0.01 if error > 0.01 else 0)
 
 
-def test_w1_w2_w5_more_modes_do_not_hide_the_lowest_resonance():
+def test_w1_w2_w5_more_modes_do_not_hide_the_lowest_resonance(monkeypatch):
     def strip(length, cells, count, damping=0.02):
         mesh = QuadraticMesh3D(flat_strip(length, cells))
         with warnings.catch_warnings():
@@ -684,16 +684,30 @@ def test_w1_w2_w5_more_modes_do_not_hide_the_lowest_resonance():
             return reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh),
                                        mode_count=count, modal_damping_ratio=damping, **ALUMINIUM)
 
-    models = [strip(3.0, 75, count) for count in (4, 21)]
-    for model in models:
+    for model in (strip(3.0, 75, count) for count in (4, 21)):
         assert np.isclose(model.checked_frequency, model.natural_frequency[0], rtol=1e-12, atol=0).any()
-    few, many = (model.estimated_relative_error.max() for model in models)
-    print("W2", few, many)
-    assert 0.5 < few / many < 2
     assert strip(4.0, 100, 21).estimated_relative_error.max() > 0.01
     plain, damped = strip(1.0, 25, 21, None), strip(1.0, 25, 21, 0.02)        # without damping: the check of a ratio of 2 %
     assert np.array_equal(plain.checked_frequency, damped.checked_frequency)
     assert np.array_equal(plain.estimated_relative_error, damped.estimated_relative_error) and not plain.damping_rate.any()
+
+    # A known error instead of rounding: only the full solves (complex) see the lowest eigenvalue raised by the share e, so the residuals that
+    # rank the resonances do not show it. At that resonance the responses then differ by e / (2 ratio) = 5 %, however many modes are kept.
+    exact, small = strip(0.5, 12, 4), 0.002
+    assert exact.estimated_relative_error.max() < 0.001
+    shape, square, product = exact.mode_shapes[None][:, 0], (2 * np.pi * exact.natural_frequency[0]) ** 2, structural_state_space3d._Differences.__matmul__
+
+    def raised(self, motion):
+        force = product(self, motion)
+        if np.iscomplexobj(motion):
+            own = product(self, shape)
+            force = force + np.outer(own, own @ motion) * (small / square)
+        return force
+    monkeypatch.setattr(structural_state_space3d._Differences, "__matmul__", raised)
+    for count in (4, 21):
+        found = strip(0.5, 12, count).estimated_relative_error.max()
+        print("W2", count, found)
+        assert found == pytest.approx(small / (2 * 0.02), rel=0.05)
 
 
 @pytest.mark.parametrize("make, pad", [(strip_on_a_pad, 700.0), (lambda: blocks_on_a_blade(5e-6), None)], ids=["pad of 700 Pa", "blade of 5 um"])
