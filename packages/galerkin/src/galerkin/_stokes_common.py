@@ -396,6 +396,10 @@ class Stokes:
             except RuntimeError:
                 pass
             self.elimination.failed = True
+            x, part = solution(lambda matrix: splu(matrix, permc_spec=_ORDERING))
+            if part is None:
+                self.elimination.pivoted()
+            return x, part
         return solution(lambda matrix: splu(matrix, permc_spec=_ORDERING))
 
     def enclosed(self):

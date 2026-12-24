@@ -18,7 +18,7 @@ FIELDS = ("velocity", "pressure")
 
 def _partial(monkeypatch, solve):
     with monkeypatch.context() as patch:
-        patch.setattr(dissection, "solve", lambda *args: (None, None))
+        patch.setattr(dissection, "solve", lambda *args: None)
         return solve()
 
 
@@ -53,8 +53,8 @@ def test_navier_stokes_agrees_and_makes_its_order_once(name, monkeypatch):
 def test_no_row_is_exchanged_and_the_factor_is_smaller(name):
     mesh, kwargs = cases.CASES[name]()
     system, _, free, enclosed, problem = cases.system_of(mesh, kwargs)
-    lu, elimination = dissection.factor(stokes3d.splu, system, problem.mesh.nodes, free, problem.nv,
-                                        problem.mean if enclosed else None)
+    elimination = dissection.elimination_of(problem.mesh.nodes, free, problem.nv, enclosed)
+    lu = dissection.factor(stokes3d.splu, system, elimination, len(free), problem.mean if enclosed else None)
     inner = lu.lu if enclosed else lu
     assert np.array_equal(inner.lu.perm_r, inner.lu.perm_c)
     assert np.array_equal(np.sort(elimination.order), np.arange(system.shape[0] - 2 * enclosed))
@@ -85,6 +85,8 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, mon
             return _Wrong(_real(matrix, **options))
         monkeypatch.setattr(module, "splu", splu)
     for call, before in zip(calls, old):
-        after = call()
+        with pytest.warns(RuntimeWarning, match="partial pivoting") as caught:
+            after = call()
+        assert sum("partial pivoting" in str(w.message) for w in caught) == 1
         for field in FIELDS:
             assert np.array_equal(getattr(after, field), getattr(before, field)), field

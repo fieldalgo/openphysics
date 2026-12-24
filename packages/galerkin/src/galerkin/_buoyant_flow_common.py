@@ -699,6 +699,9 @@ class CoupledSystem:
             except RuntimeError:
                 pass
             self.elimination.failed = True
+            result = solution(splu(J, permc_spec="COLAMD"))
+            self.elimination.pivoted()
+            return result
         return solution(splu(J, permc_spec="COLAMD"))
 
     def update(self, u, pressure, multiplier, temperature, step):
