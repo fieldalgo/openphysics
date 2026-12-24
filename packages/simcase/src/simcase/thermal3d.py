@@ -684,6 +684,9 @@ def _element_size(data, comp):
         given, path = mesh["element_size"], "mesh.element_size"
         if isinstance(given, dict) and "value" in given:            # {"value", "accept"}
             given, path = given["value"], path + ".value"
+        if given is None or isinstance(given, (dict, list, bool)):          # a document that no reader has checked
+            raise GeometryError(f"{path}: an element size is a quantity string such as \"0.5 um\"", path=path,
+                                code="E-VALUE-FORM")
         c = units.convert(given, "element_size", path=path)
         if not c.ok:
             raise GeometryError(c.diagnostics[0].message if c.diagnostics else "not a size", path=path, code="E-VALUE-FORM")
