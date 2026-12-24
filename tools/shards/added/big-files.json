@@ -1,0 +1,58 @@
+{
+ "split_files": {
+  "files": {
+   "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
+    "split": true,
+    "why": "the cached reference impedances take about ten seconds a case and only spare repeats within a process",
+    "shares": [
+     "cache test_eddy_current_axisymmetric_solver.py:_plate_reference"
+    ]
+   },
+   "tests/galerkin/test_laplace_corner_harmonic_single_active_field.py": {
+    "split": false,
+    "why": "every test uses one cached solve or its reflection (_calculated)"
+   },
+   "tests/galerkin/test_rans_flat_plate.py": {
+    "split": true,
+    "why": "five of its six tests use one sequence of turbulent plate solves (module fixture plates, about 11 min) and stay together; the laminar limit (5 min) solves its own",
+    "together": [
+     [
+      "test_n1_every_turbulent_plate_solve_converges",
+      "test_n2_plate_runs_are_bit_identical",
+      "test_t1_t2_t4_are_recorded",
+      "test_t3_law_of_the_wall",
+      "test_t5_eddy_viscosity_peak_inside_the_layer"
+     ]
+    ],
+    "shares": [
+     "fixture plates"
+    ]
+   },
+   "tests/simcase/test_open_boundary_pml_independence.py": {
+    "split": true,
+    "why": "the cached reference is one solve of half a minute; the thickness test makes six more, each strength or order two",
+    "shares": [
+     "cache test_open_boundary_pml_independence.py:_shipped_modes"
+    ]
+   }
+  },
+  "same_process": {
+   "harmonic circles": {
+    "files": [
+     "tests/galerkin/test_crosscheck_harmonic_guard_circles.py",
+     "tests/galerkin/test_crosscheck_harmonic_single_active_circles.py",
+     "tests/galerkin/test_crosscheck_harmonic_three_active_circles.py"
+    ],
+    "why": "the three solve the same polygons; the harmonic assembly, nearly all of their time, is kept within a process"
+   },
+   "harmonic fields": {
+    "files": [
+     "tests/galerkin/test_laplace_corner_harmonic_field.py",
+     "tests/galerkin/test_laplace_corner_harmonic_guard_field.py",
+     "tests/galerkin/test_laplace_corner_harmonic_single_active_field.py"
+    ],
+    "why": "the three solve the same polygons and their reflection; the harmonic assembly, nearly all of their time, is kept within a process"
+   }
+  }
+ }
+}
