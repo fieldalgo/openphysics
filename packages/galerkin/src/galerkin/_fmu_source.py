@@ -245,7 +245,7 @@ fmi3Status fmi3DoStep(fmi3Instance instance, fmi3Float64 currentCommunicationPoi
     if (earlyReturn) *earlyReturn = fmi3False;
     if (lastSuccessfulTime) *lastSuccessfulTime = m->time;
     if (m->failed || !(communicationStepSize > 0)) return fail(m, "fmi3DoStep: the step size must be positive");
-    if (!(fabs(currentCommunicationPoint - m->time) <= 1e-9 * (fabs(m->time) + communicationStepSize)))
+    if (!(fabs(currentCommunicationPoint - m->time) <= 1e-6 * communicationStepSize + 1e-15 * fabs(m->time)))
         return fail(m, "fmi3DoStep: the step must start at the time that the unit has reached; reset the unit to start again");
     advance(m, communicationStepSize);
     for (n = 0; n < STATES; n++) {
