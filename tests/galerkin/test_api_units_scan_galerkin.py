@@ -2393,6 +2393,46 @@ def _st_residual():
     return species_transport_residual, dict(kw, concentration={"A": [0.5] * kw["mesh"].nodes.shape[0]})
 
 
+def _li_electrode():
+    from galerkin.lithium_ion import Electrode
+    return Electrode, dict(thickness=80e-6, particle_radius=6e-6, porosity=0.3, active_material_volume_fraction=0.6,
+                           bruggeman_exponent=1.5, electrical_conductivity=100.0, maximum_concentration=30000.0,
+                           diffusion_coefficient=2e-14, intercalation_rate_constant=2e-6,
+                           initial_electrode_stoichiometry=0.8, open_circuit_potential=lambda x: 0.2 - 0.1 * x)
+
+
+def _li_separator():
+    from galerkin.lithium_ion import Separator
+    return Separator, dict(thickness=20e-6, porosity=0.45, bruggeman_exponent=1.5)
+
+
+def _li_electrolyte():
+    from galerkin.lithium_ion import Electrolyte
+    return Electrolyte, dict(initial_concentration=1000.0, transference_number=0.3, diffusion_coefficient=2.5e-10,
+                             electrical_conductivity=1.2, thermodynamic_factor=1.0)
+
+
+def _li_cell_parts():
+    from galerkin.lithium_ion import Electrode, Electrolyte, Separator
+    e, kw = _li_electrode()
+    neg = Electrode(**kw)
+    pos = Electrode(**{**kw, "open_circuit_potential": lambda x: 4.0 - 0.6 * x, "initial_electrode_stoichiometry": 0.4})
+    return dict(negative_electrode=neg, separator=Separator(**_li_separator()[1]), positive_electrode=pos,
+                electrolyte=Electrolyte(**_li_electrolyte()[1]))
+
+
+def _li_cell():
+    from galerkin.lithium_ion import Cell
+    return Cell, dict(**_li_cell_parts(), temperature=298.15)
+
+
+def _li_discharge():
+    from galerkin.lithium_ion import Cell, solve_constant_current_discharge
+    cls, kw = _li_cell()
+    return solve_constant_current_discharge, dict(cell=Cell(**kw), current_density=1.0, time=[0.0, 1.0],
+                                                  elements=(2, 1, 2), radial_elements=2, lower_voltage_cut_off=2.0)
+
+
 def _ec_species():
     from galerkin.electrochemistry import Species
     return Species, dict(name="M", charge_number=2, diffusion_coefficient=1e-9)
@@ -3554,6 +3594,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elastohydrodynamic:RoelandsViscosity": _roelands_viscosity,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
+                # lithium-ion P2D cell (2026-12-24)
+                "galerkin.lithium_ion:Electrode": _li_electrode,
+                "galerkin.lithium_ion:Separator": _li_separator,
+                "galerkin.lithium_ion:Electrolyte": _li_electrolyte,
+                "galerkin.lithium_ion:Cell": _li_cell,
+                "galerkin.lithium_ion:solve_constant_current_discharge": _li_discharge,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
                 "galerkin.electrochemistry:ElectrolyteBulk": _ec_bulk,
                 "galerkin.electrochemistry:PorousElectrode": _ec_porous,

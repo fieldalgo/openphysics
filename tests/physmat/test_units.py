@@ -1552,6 +1552,16 @@ POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth":
 MOVING_FRAME_MENUS = {"frame_youngs_modulus": ("Pa", "kPa", "MPa"), "surface_mass_density": ("kg/m^2", "g/m^2")}
 # The registry addition of one-third octave bands in simcase's acoustic documents.
 ACOUSTIC_BAND_MENUS = {"frequencies_per_band": BARE}
+# The registry addition of galerkin.lithium_ion: the cell inputs and the results with a menu of their own.
+LITHIUM_ION_MENUS = {"particle_radius": ("nm", "um", "mm", "m"), "active_material_volume_fraction": BARE,
+                     "bruggeman_exponent": BARE, "intercalation_rate_constant": ("A m^(5/2)/mol^(3/2)",),
+                     "electrode_stoichiometry": BARE, "transference_number": BARE, "thermodynamic_factor": BARE,
+                     "lower_voltage_cut_off": ("mV", "V"), "open_circuit_potential": ("mV", "V"),
+                     "cell_voltage": ("mV", "V"), "interfacial_current_density": ("A/m^2", "mA/cm^2"),
+                     "voltage_step_error_estimate": ("mV", "V")}
+LITHIUM_ION_OUTPUT_ONLY = {"discharged_capacity": "C/m^2", "usable_capacity": "C/m^2", "c_rate": "1",
+                           "particle_surface_concentration": "mol/m^3", "particle_concentration": "mol/m^3",
+                           "lithium_amount_per_area": "mol/m^2"}
 MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W", "frame_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
@@ -2120,7 +2130,8 @@ def test_r11_every_menu_equals_the_design_table():
               EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
-              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS)
+              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
+              LITHIUM_ION_MENUS, LITHIUM_ION_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2166,7 +2177,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **LITHIUM_ION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2202,7 +2213,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY, **LITHIUM_ION_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3101,7 +3112,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("admittance_per_depth").complex
     # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 764 and 1023 until then.
     assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
-    assert len(units._ENTRIES) == 885 and len(names) == 1175
+    # galerkin.lithium_ion adds 18 entries (the cell inputs particle_radius, active_material_volume_fraction,
+    # bruggeman_exponent, intercalation_rate_constant, electrode_stoichiometry with initial_electrode_stoichiometry,
+    # transference_number, thermodynamic_factor, lower_voltage_cut_off and open_circuit_potential, and 9 results
+    # with maximum_voltage_step_error_estimate) and a result place of exchange_current_density: 885 and 1175 until then.
+    assert units.quantity("intercalation_rate_constant").unit == "A m^(5/2)/mol^(3/2)"
+    assert units.quantity("initial_electrode_stoichiometry").places == ("api",)
+    assert units.quantity("maximum_voltage_step_error_estimate").places == ("result",)
+    assert "result" in units.quantity("exchange_current_density").places
+    assert len(units._ENTRIES) == 903 and len(names) == 1195
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
