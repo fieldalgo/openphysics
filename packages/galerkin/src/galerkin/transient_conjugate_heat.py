@@ -828,8 +828,9 @@ def _tr_bdf2(system, stepper, T0, t, h):
     """One TR-BDF2 step. Each stage holds its own SUPG weight at the time its formula is centred on: the trapezoid
     over [t, t + gamma h] at its middle, the BDF2 stage at t + h (where it approximates dT/dt). The weight's mass
     rows and its residual rows each sum to zero, so the step's heat balance is the same for any weight and closes
-    to round-off; a single weight held for the whole step (at its start or its middle) lost the second order with
-    a velocity that varies in time."""
+    to round-off. A single weight held for the whole step need not keep the second order with a velocity that varies
+    in time: on the manufactured G5 case at a cell Peclet number of about 0.2 the middle of the step gave orders 1.90,
+    1.71, 1.68 and its start 2.01, 1.27, 1.12; at a cell Peclet number above 5 every choice gave about 2."""
     beta = GAMMA * h / 2
     tg, t1 = t + GAMMA * h, t + h
     w1_ = stepper.weight(t + 0.5 * GAMMA * h)
