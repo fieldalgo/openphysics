@@ -184,7 +184,7 @@ time steps do not remove it. A step longer than about h²/(6 D) can hide the dip
 not advised. t counts from the start of the run, also for a source or a flow that is switched on. Otherwise it is a
 change the mesh does not resolve. With a rate that is nonlinear in a concentration it also says that the reaction
 may have a second, negative solution. A species in no reaction that rises above the largest value given for it is
-told too, unless `W-CONCENTRATION-OVERSHOOT` tells that rise: then this text says only the negative part (one
+told too, unless `W-CONCENTRATION-RANGE` tells that rise: then this text says only the negative part (one
 finding, one warning). The shipped Stokes channel (`species_channel_stokes_reactor`) run in time from empty at 1 mm falls to
 −0.308 mol/m³ at 1 s on its wall, near the inlet, at a cell Peclet number of 17; relative tolerance 1e-6 instead of
 1e-3 gives −0.3077, while the mesh gives −0.165 at 0.5 mm, −0.086 at 0.25 mm and −0.025 at 0.125 mm, about in
@@ -217,10 +217,6 @@ beside an absorbing wall among them, the diffusive flux beside the corner is D �
 (2 D Δc/π · ln 2 at a right angle): each is a value of the mesh. Their sum, the advective inflow and the concentrations
 away from the corner are not affected. Use the sum, or leave a gap between the two boundaries.
 
-**`W-CONCENTRATION-OVERSHOOT`.** A species that takes part in no reaction and has no prescribed diffusive flux cannot
-leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
-output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
-The solution is returned as it is. A species that reacts has no such range and is not checked.
 **`W-CONCENTRATION-LAYER`.** A fast reaction confines the change of a concentration to a layer of thickness sqrt(D/k), and a flow against a
 held value to one of D/u. A linear element as thick as the layer is straight where the concentration bends, so concentrations and the total
 rate are wrong although the solve converges and the balance closes: 2 A → B with D = 1e-8 m²/s and k = 0.1 m³/(mol s) below 1 mol/m³
