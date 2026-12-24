@@ -335,7 +335,10 @@ class CompressibleFlow2DResult(ResultSurface):
     a start-up overshoot of a strong expansion there; 0 in a correct use);
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
-    on it); for a viscous solve, per NoSlipWall edge at wall_edge_midpoints (W, 2) m: wall_traction (K, W, 2) Pa,
+    on it); step_time (S,) s: the end of each step; step_boundary_force_per_depth (S, B, 2) N/m and
+    step_boundary_normal_momentum_flux (S, B) Pa, both at the start of each step: the rate at which that momentum passes out,
+    on a wall the force of the gas on it, and its normal part over the tag's length, on a slip wall the mean pressure;
+    for a viscous solve, per NoSlipWall edge at wall_edge_midpoints (W, 2) m: wall_traction (K, W, 2) Pa,
     the force per area of the gas on the wall (pressure and viscous), wall_shear_stress (K, W) Pa, mu du_t/dn into
     the gas along t = (-n_y, n_x) of the outward normal n, and inward_heat_flux (K, W) W/m^2 from the wall into the
     gas. Arrays are read-only.
@@ -350,6 +353,9 @@ class CompressibleFlow2DResult(ResultSurface):
     mach_number: np.ndarray
     density_residual: np.ndarray
     boundary_impulse_per_depth: np.ndarray
+    step_time: np.ndarray
+    step_boundary_force_per_depth: np.ndarray
+    step_boundary_normal_momentum_flux: np.ndarray
     wall_edge_midpoints: np.ndarray
     wall_traction: np.ndarray
     wall_shear_stress: np.ndarray
@@ -372,6 +378,8 @@ class CompressibleFlow2DResult(ResultSurface):
     UNITS = MappingProxyType({"time": "s", "cell_centroids": "m", "density": "kg/m^3", "velocity": "m/s",
                               "pressure": "Pa", "temperature": "K", "mach_number": "1",
                               "density_residual": "kg/(m^3 s)", "boundary_impulse_per_depth": "N s/m",
+                              "step_time": "s", "step_boundary_force_per_depth": "N/m",
+                              "step_boundary_normal_momentum_flux": "Pa",
                               "wall_edge_midpoints": "m", "wall_traction": "Pa", "wall_shear_stress": "Pa",
                               "inward_heat_flux": "W/m^2"})
 
@@ -1054,6 +1062,7 @@ class _Scheme:
         dU = geo.face_sum @ ff + geo.bnd_sum @ fb
         self.boundary_momentum = np.stack([fb[idx, 1:3].sum(axis=0) for idx, _c, _t in self.bnd.groups]) \
             if self.bnd.groups else np.zeros((0, 2))
+        self.boundary_push = np.array([np.sum(fb[idx, 1:3] * geo.b_n[idx]) for idx, _c, _t in self.bnd.groups])
         return dU / geo.area[:, None]
 
     def time_step(self, U, courant):
@@ -1305,7 +1314,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     counts_at = [_frozen_counts(boundary.by_tag)]
     walls = []
     impulse = np.zeros((len(boundary.groups), 2))
-    residuals = []
+    lengths = np.array([geo.b_len[idx].sum() for idx, _c, _t in boundary.groups])
+    residuals, step_times, forces, pushes = [], [], [], []
     t, step, w2 = 0.0, 0, _stage_two_weight()
     area = geo.area
 
@@ -1368,7 +1378,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             dt = min(scheme.time_step(U, courant), target - t)
             k1 = residual(U, 1)
             residuals.append(float(np.sqrt(np.sum(area * k1[:, 0] ** 2) / area.sum())))
-            m1 = scheme.boundary_momentum
+            m1, push = scheme.boundary_momentum, scheme.boundary_push
             U1 = U + dt * k1
             check(U1, 1)
             U2 = 0.75 * U + w2 * (U1 + dt * residual(U1, 2))
@@ -1379,6 +1389,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             check(U, 3)
             t += dt
             step += 1
+            step_times.append(t)
+            forces.append(m1)
+            pushes.append(push / lengths)
         t = target
         out.append(U.copy())
         counts_at.append(_frozen_counts(boundary.by_tag))
@@ -1424,7 +1437,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                       "falls (see the page's Limitations)", RuntimeWarning, stacklevel=2)
     arrays = dict(time=times, cell_centroids=geo.centroid, density=rho, velocity=np.stack([u, v], axis=-1),
                   pressure=p, temperature=p / (rho * R), mach_number=np.sqrt(u * u + v * v) / c,
-                  density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse)
+                  density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse,
+                  step_time=np.asarray(step_times), step_boundary_force_per_depth=np.asarray(forces),
+                  step_boundary_normal_momentum_flux=np.asarray(pushes))
     nw = len(scheme.walls.edges) if transport_model is not None else 0
     arrays.update(
         wall_edge_midpoints=scheme.walls.midpoints if nw else np.zeros((0, 2)),
