@@ -360,7 +360,8 @@ try {
     await page.keyboard.press('Enter'); await checked(page);
     steps.added = !!(await treeNotes(page))['feature:1']?.[0].includes('2 Extrude extrude');
     const type = async (key, value) => {
-      const at = await tabTo(page, k => document.activeElement?.dataset?.m3Field === k, 80, key) !== null;
+      const here = k => document.activeElement?.dataset?.m3Field === k;      // Tab out of the field before it may have come here
+      const at = await page.evaluate(here, key) || await tabTo(page, here, 80, key) !== null;
       await page.keyboard.press('Control+A'); await page.keyboard.type(String(value)); await page.keyboard.press('Tab'); await checked(page); return at;
     };
     const choose = async value => {

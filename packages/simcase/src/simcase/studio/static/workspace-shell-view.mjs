@@ -17,6 +17,7 @@ import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SU
  throughThickness,sameCase,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
 import {writeShellSession,readShellSession,sessionFileName} from './workspace-shell-session.mjs';
 import {unchangedForm,unchangedFields} from './workspace-form.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -347,7 +348,7 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.view_note;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
