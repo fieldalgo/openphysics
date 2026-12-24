@@ -147,7 +147,8 @@ is not available from a document.
 ## 5. Check the window and the mesh
 
 The domain edge is a perfect electric conductor (`"pec"`), not open space, and
-the mesh is finite. Neither is checked for you. Change each one and see how far
+the mesh is finite. The run [estimates both](#what-the-run-estimates) and warns when they are far off, which is no
+substitute for your own check. Change each one and see how far
 n_eff moves:
 
 ```python
@@ -194,6 +195,31 @@ the field still varies quickly near the corners. Refine both
 together until n_eff stops changing at the precision you need. A field that
 reaches the window edge needs a larger window. These two checks are your
 responsibility for every new geometry.
+
+### What the run estimates
+
+For each guided mode of a closed window the run estimates the error of the normalized index b = (n_eff² − n_ref²) / (n_max² − n_ref²), with n_ref the largest
+index below n_eff, and warns above 0.04 (`--strict` ends with 3; `physics.<name>.accept` acknowledges it):
+
+- **`W-MODE-WINDOW`: the box is small.** The field beside a wall gives the amplitude A of the free tail there, which decays as exp(−κx). A wall that holds
+  the field at zero lowers β² by 2κ∮A² dl / ∫|E|² dA, and one that holds its slope raises it as much. The message says how far to move each wall. A wall that
+  touches a material of a higher index than the mode's is taken for a plane of symmetry and does not count.
+- **`W-WAVELENGTH-MESH`: the mesh is coarse.** The error is c ∫h²|k²ε − β²|²|E|² dA / ∫|E|² dA, c = 0.08 for scalar modes and 0.05 for vector modes, both chosen, not
+  derived. The message names the region and gives an element size.
+- **There may be more modes.** When a run finds fewer guided modes than asked, it looks at the first one below the cladding index. Without a guide the walls
+  alone would take (π/w)² + (π/h)² from the lowest mode of the box. A mode that lies below by less than half of that is held up by the guide, and in a larger box
+  it may be guided: `W-MODE-WINDOW` says so. When no mode is found at all, the refusal gives the same reason or says that the mode belongs to the box.
+
+| Judged on 500 new guides (round fibres in electric and magnetic walls, asymmetric slabs) against exact modes | Threshold | Measured |
+|---|---|---|
+| b off by more than 0.05 without a warning | none | 0 of 37 |
+| every mode within 0.01, with one | ≤ 5 % | 1 of 296 |
+| 87 warned guides solved again as told, at most twice | off by ≤ 0.05, at most 10 % still warned | all within 0.05; 1 still warned |
+| guides that lost a mode of b > 0.02 and were told | ≥ 80 % | 4 of 4 |
+| guides that lost none, found fewer than asked and were told | ≤ 20 % | 14 of 183 |
+
+Two guides that lost a mode of b below 0.02 were not told. The first count of possible modes took the width between planes of symmetry for that of the box and told 107 of
+169 guides that had lost none (**registered, not met**). Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
 
 ## 6. The rib trap: slab modes
 
