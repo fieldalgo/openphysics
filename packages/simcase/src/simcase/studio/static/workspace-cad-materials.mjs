@@ -359,8 +359,13 @@ function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},
  add.append(name,' ',k,' W/(m·K) ',el('button',{},word('Add material','재료 추가')));
  // a physmat material fills the name and conductivity (both still editable) and adds the other values
  // it lists in the same history entry; the document keeps the numbers, not their source
+ // a picked material is added in one click beside the picker, with the same form and history entry as Add material
+ const addPicked=el('button',{type:'button',id:'cad-material-library-add',hidden:true,disabled:!ops});
  const picker=mountLibraryPicker(fromLibrary,{word,state,version:doc.version,load:library,disabled:!ops,
-  pick:m=>{if(!m)return;name.value=m.name.replace(/^physmat:/,'');k.value=String(m.properties.thermal_conductivity.value);}});
+  pick:m=>{addPicked.hidden=!m;if(!m)return;const bare=m.name.replace(/^physmat:/,'');name.value=bare;k.value=String(m.properties.thermal_conductivity.value);
+   addPicked.textContent=word(`Add ${bare}`,`${bare} 추가`);}});
+ addPicked.onclick=()=>add.requestSubmit();
+ fromLibrary.querySelector('#cad-material-library label')?.after(' ',addPicked);
  add.onsubmit=e=>{e.preventDefault();const m=picker.picked();
   run(()=>{const made=ops.addMaterial(doc,{name:name.value,thermal_conductivity:k.valueAsNumber});let d=made.doc;
    if(m)for(const [key,value] of libraryProperties(m,doc.version).set)d=ops.setMaterialProperty(d,made.id,key,value);
