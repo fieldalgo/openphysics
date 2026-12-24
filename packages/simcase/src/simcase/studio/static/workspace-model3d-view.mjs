@@ -11,6 +11,7 @@
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
 import {pendingForms,formLabel,pendingWords,keepTyped} from './workspace-pending-edits.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 import {acceptanceKeeper,REASON_DROPPED} from './workspace-accepted.mjs';
 import {ask,SILENT} from './workspace-patience.mjs';
 import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
@@ -2366,9 +2367,11 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   followNode();
   drawTree();
   const inspector=$('inspector'),keeps=ctx.kept&&selection==='materials'&&!isCadDocument(doc);
-  keepTyped(inspector,()=>{inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);});
-  if(!keeps)keptProblem='';
-  else{const model=history;bindKept(inspector,ctx.kept,{doc:()=>history===model?doc:null,commit,notice:t=>ctx.notice(t),render:()=>{if(shown)ctx.render();},problem:t=>{keptProblem=t;},save:saveText});}
+  drawPanel(inspector,`${page}/${selection}/${title}`,()=>{
+   keepTyped(inspector,()=>{inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);});
+   if(!keeps)keptProblem='';
+   else{const model=history;bindKept(inspector,ctx.kept,{doc:()=>history===model?doc:null,commit,notice:t=>ctx.notice(t),render:()=>{if(shown)ctx.render();},problem:t=>{keptProblem=t;},save:saveText});}
+  },()=>{if(shown)ctx.render();});
   const host=$('canvas');
   if(page==='Applications')ctx.applications(host);
   else if(page==='Compare')comparePage(host);

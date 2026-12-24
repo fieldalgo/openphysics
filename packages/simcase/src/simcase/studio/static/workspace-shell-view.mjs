@@ -11,6 +11,7 @@
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {earlierRunHtml,warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
 import {applyAll,applyPending,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPath,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,PLANFORM_UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
@@ -485,7 +486,7 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const foot=document.querySelector('.workspace > .note');if(foot)foot.textContent=viewed!==null&&records[viewed].kind===PATH?pathWords('true_scale'):W.view_note;
   drawTree();
-  const place=focusPlace(),inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection);
+  const place=focusPlace(),inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-shell-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
