@@ -84,3 +84,22 @@ def test_a_plate_too_thick_for_its_span_warns(size, physics, warns):
 def test_other_words_are_answered_with_the_ones_to_write(physics, words):
     with pytest.raises(DocumentError, match=re.escape(words)):
         shelf(**physics)
+
+
+@pytest.mark.parametrize("core, default, corrected", [(70e6, 0.109, 0.193), (20e6, 0.109, 0.406)])
+def test_the_sandwich_panel_of_the_page(core, default, corrected):
+    """mm; the exact 3D deflections are 0.192 and 0.406 mm. The page says that the default factor is wrong here."""
+    faces, foam = 70e9 / 2.66 * 0.001, core / 2.6
+    factor = foam * 0.031**2 / 0.030 / (2 * faces + foam * 0.030)
+    panel = {"openphysics": "0.3", "name": "panel", "mesh": {"subdivision_count": [32, 32]}, "geometry": {
+                 "length_unit": "m", "depth": None, "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1}},
+             "materials": {"skin": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33},
+                           "foam": {"youngs_modulus": f"{core:g} Pa", "poisson_ratio": 0.3}},
+             "physics": {"panel": {"type": "mechanics.plate2d", "gauge_pressure": "1 kPa",
+                                   "supports": {side: REST for side in ("left", "right", "bottom", "top")},
+                                   "layers": [{"material": m, "thickness": t} for m, t in
+                                              (("skin", "1 mm"), ("foam", "30 mm"), ("skin", "1 mm"))]}}}
+    for given, sag in ((None, default), (factor, corrected)):
+        if given is not None:
+            panel["physics"]["panel"]["shear_correction_factor"] = given
+        assert run(Document.from_dict(panel), verbose=False).peak() * 1e3 == pytest.approx(sag, rel=0.01)

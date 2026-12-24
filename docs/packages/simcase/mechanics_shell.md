@@ -86,11 +86,29 @@ The same board with other supports, w being the load per metre of length:
 - **A supported side cannot lift off.** With the back held too, the two back corners are held down, as by
   screws. A board that only lies there lifts at those corners and sags more.
 - `W-PLATE-THICK` comes when the board is thicker than half the length between its held sides, which is mostly a thickness or a
-  rectangle in the wrong unit. Shells are not checked.
-- **How far off a thick plate is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered,
+  rectangle in the wrong unit. It finds a factor of 100 or 1000 (cm or mm for m), not one of 10 (mm for cm). Shells and
+  `mechanics.plate_modes2d` are not checked.
+- **How far off a thick plate of one material is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered,
   not met: of 200 random plates below the limit, on four supported sides under a sine load, one was 16 % off exact 3D elasticity
   (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. From a thickness equal to the span on, all
   of 200 were 18 % or more off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
+
+### A sandwich panel: give the shear factor
+
+**With a soft core between stiff faces the deflection comes out several times too small, however thin the panel is, and no
+warning says so.** The default `shear_correction_factor` of 5/6 lets the faces carry the shear, which the core carries. Give the factor yourself:
+
+k = G_c d² / t_c ÷ (sum of G t over all plies)
+
+G = E / (2 (1 + ν)) of a ply, t its thickness, G_c and t_c those of the core, d the distance between the middles of the faces.
+A panel of 1 m × 1 m, 1 mm aluminium on both sides of 30 mm foam, simply supported on four sides under 1 kPa:
+
+| Core | k | Deflection with k | With the default 5/6 |
+|---|---:|---:|---:|
+| foam of 70 MPa | 0.0161 | 0.193 mm | 0.109 mm |
+| foam of 20 MPa | 0.00466 | 0.406 mm | 0.109 mm |
+
+An exact 3D solution gives 0.192 and 0.406 mm. Laminates of plies with similar stiffness, such as carbon plies, do not need this.
 
 ## Keys
 
@@ -98,7 +116,7 @@ The same board with other supports, w being the load per metre of length:
 |---|---|---|
 | `youngs_modulus`, `poisson_ratio`, `thickness` | both | an isotropic section, on the physics entry (no `layers`) |
 | `layers` | both | `[{"material": m, "thickness": t, "rotation": θ}]`, plies bottom to top; θ (absent 0) from x (plates) or from the projected `material_axis` (shells) |
-| `shear_correction_factor` | both | k, absent 5/6 |
+| `shear_correction_factor` | both | k, absent 5/6; a panel with a soft core needs [its own](#a-sandwich-panel-give-the-shear-factor) |
 | `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
 | `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |
