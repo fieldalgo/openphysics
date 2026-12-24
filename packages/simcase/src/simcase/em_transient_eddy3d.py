@@ -441,6 +441,8 @@ def _stopped(message):
 
 #: the estimated error of the loss or the voltage of a settled sine above which the time step is reported (W-TIME-STEP)
 TIME_ERROR_LIMIT = 0.05
+#: ``harmonic_error`` of conducting saturable iron above which it is reported: chosen on 8 documents at 7 steps each
+PULSE_ERROR_LIMIT = 0.1
 
 
 def _sine_frequencies(p) -> list:
@@ -449,14 +451,34 @@ def _sine_frequencies(p) -> list:
     return [float(d["frequency"]) for d in drives if isinstance(d, dict) and d.get("waveform") == "sine"]
 
 
-def _check_time_step(doc, inputs) -> None:
+def harmonic_error(result, steps, second_order) -> float:
+    """The part of the loss that a scheme may get wrong in the last ``steps`` instants, one period: harmonic k of the current density
+    turns by theta = 2 pi k / steps in a step, and its loss is counted with 2 theta^2 / 3 (BDF2) or theta / 2, at most 1."""
+    sigma = np.asarray(result.inputs.electrical_conductivity, dtype=float)
+    metal = np.flatnonzero(sigma > 0)
+    weight = np.asarray(result.mesh.volumes())[metal] / sigma[metal]
+    power = np.zeros(steps // 2 + 1)
+    for part in np.array_split(np.arange(len(metal)), max(len(metal) // 4096, 1)):
+        wave = np.fft.rfft(np.asarray(result.current_density)[-steps:, metal[part]], axis=0)
+        power += np.einsum("ktd,t->k", np.abs(wave) ** 2, weight[part])
+    power[1:(steps + 1) // 2] *= 2.0                                 # the harmonics that a real series has twice
+    theta = 2.0 * np.pi * np.arange(len(power)) / steps
+    if not power.sum() > 0:
+        return 0.0
+    return float(power @ np.minimum(2.0 * theta ** 2 / 3.0 if second_order else theta / 2.0, 1.0) / power.sum())
+
+
+def _check_time_step(doc, inputs, result) -> None:
     """``W-TIME-STEP`` at ``study.time`` when the steps are long for one of the sine drives.
 
     In the settled state a scheme solves the harmonic problem with its symbol in place of i omega. For a round rod in a coil,
     theta = omega dt the phase of a step, the loss of BDF2 is then up to 2 theta^2 / 3 high, and the voltage of backward Euler
     up to theta / 2 off. A wire that is the only metal has its loss off by less, but driven by a current the voltage of its flux
     by theta^2 / 3 and theta / 2. A voltage gives a current that is off as well: through a resistance, with backward Euler, the
-    loss in the rod is up to 0.84 theta off, the largest over the sizes of rod, gap and resistance. No constant is fitted."""
+    loss in the rod is up to 0.84 theta off, the largest over the sizes of rod, gap and resistance. No constant is fitted.
+
+    In conducting saturable iron the loss comes in pulses as the flux reverses: each of its harmonics counts for itself
+    (``harmonic_error``), which gave 2 to 5 times the error on 8 documents."""
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
@@ -481,6 +503,16 @@ def _check_time_step(doc, inputs) -> None:
         theta = 2.0 * np.pi * float(drive["frequency"]) * step
         if factor * theta ** power > error:
             error, worst = factor * theta ** power, (factor, quantity, float(drive["frequency"]), theta)
+    if error > 0 and _conducting_iron(doc):
+        slowest = min(_sine_frequencies(p))
+        steps = min(int(round(1.0 / (slowest * step))), len(inputs.time) - 1)
+        pulses = harmonic_error(result, steps, second_order) if steps > 1 else 1.0
+        if pulses > PULSE_ERROR_LIMIT:
+            report_late(doc, Diagnostic("W-TIME-STEP", "study.time", (
+                f"{steps} steps in a period of the {slowest:.6g} Hz drive do not follow the pulses in which saturable iron takes its "
+                f"loss: harmonics that they get wrong carry up to {pulses:.0%} of it. Take twice as many steps, compare the losses, "
+                "and go on until they agree")))
+            return
     if error <= TIME_ERROR_LIMIT:
         return
     factor, quantity, frequency, theta = worst
@@ -525,7 +557,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                             code="E-CONTRACT") from exc
     result = TransientEddy3DRunResult(doc, mesh, inputs, solved, route,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
-    _check_time_step(doc, inputs)
+    _check_time_step(doc, inputs, result)
     _check_skin_depth(doc, mesh, inputs, result)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
