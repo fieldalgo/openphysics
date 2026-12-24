@@ -109,6 +109,8 @@
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
   `2d` 구성 요소 하나, AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 Gc, 곧은 초기 균열, 하중 경로; 단계마다 손상·반력·에너지
 - [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
+- [3D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture3d`)](../packages/simcase/mechanics_phase_field_fracture3d.md):
+  `3d` 구성 요소 하나, AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 Gc, 평면 다각형 초기 균열, 하중 경로; 풀이 전에 저장 크기와 실행 비용 추정; 단계마다 손상·반력·에너지
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
 - [대변위 3D 골조(`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
