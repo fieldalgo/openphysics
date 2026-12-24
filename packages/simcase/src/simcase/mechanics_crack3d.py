@@ -586,12 +586,16 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
 
 
 def _solved(doc, quadratic, mesh_seconds):
-    from galerkin.elasticity3d import solve_elasticity_3d
+    from galerkin.elasticity3d import iteration_time_limit, solve_elasticity_3d
     name, _p, path = common.entry(doc)
     start = time.perf_counter()
     solve, integrals, extra = solver_arguments(doc, quadratic)
+    # the small elements at the front keep the diagonal iteration from converging, or make it slower than the factor of dense fronts:
+    # where the system may be factored, it is
+    at_once = iteration_time_limit(duration=0.0 if solve["direct_fallback"] else None)
     try:
-        solid = solve_elasticity_3d(quadratic, **solve)
+        with at_once:
+            solid = solve_elasticity_3d(quadratic, **solve)
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
             count = 3 * int(quadratic.num_nodes)
