@@ -135,6 +135,7 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 
 | Key | Types | Meaning |
 |---|---|---|
+| `accept` | all | `{"W-FRAME-SUBDIVISION": "reason"}`: acknowledges a warning of this page |
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
 | `accept` | all | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), which `mechanics.frame3d` can give. A member above its Euler load turns little and gets no warning: use `mechanics.frame_buckling3d` |
 | `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
@@ -206,6 +207,18 @@ Modes and buckling list the frequencies, modal masses or load factors and `torsi
 **Refusals of the engine** are passed on with galerkin's reason, as `E-CONTRACT` at the document path of the
 member or node they name. Every member and node index in the text is followed by its document name, for example
 "member 0 (m): orientation is parallel to the member" or "node 1 (tip)". A mechanism lists its free motions.
+
+## What a run says about its own answer
+
+This warning is raised after the solve. It changes no result; `--strict` stops at it and `accept` lets it through.
+
+**`W-FRAME-SUBDIVISION`** (modes, buckling): a frequency or load factor that falls by more than 2 % when every beam
+is split in two again. The message names the modes and gives a `subdivision_count` that is enough (further halving
+changes no value by 1 % or more). Without `subdivision_count` high enough the values are too high, never too low.
+A closed-form estimate on each member skips the second solve where the split is clearly enough. In 200 random single
+members, 200 frames and 100 buckling documents no value more than 5 % off went unnamed, no document within 1 % was
+warned about, and the largest error without a warning was 2.6 %. Truss bars are not split, and their own bending is
+not part of the model.
 
 ## Validation
 

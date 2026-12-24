@@ -406,6 +406,7 @@
   "W-TOOTH-COUNT": {"severity": "warning", "en": "Few teeth make the largest force of a laminate too low; run two counts and extrapolate.", "ko": "톱니 수가 적으면 적층판의 최대 힘이 너무 낮게 나옴. 두 가지 수로 계산해 외삽."},
   "W-STRENGTH-LOWERED": {"severity": "warning", "en": "Triangles too large for the fracture energies have lower strengths, so damage starts too early there.", "ko": "파괴 에너지에 비해 큰 삼각형의 강도를 낮춤. 그곳에서는 손상이 너무 일찍 시작됨."},
   "W-ULTIMATE-NOT-REACHED": {"severity": "warning", "en": "The path ended before the force had passed its largest value, so no largest force is given.", "ko": "힘이 최대값을 지나기 전에 경로가 끝나 최대 힘을 주지 않음."},
+  "W-FRAME-SUBDIVISION": {"severity": "warning", "en": "A frame's frequency or load factor is too high because its members have too few parts.", "ko": "부재의 분할이 모자라 골조의 진동수나 하중 배수가 너무 높음.", "raised_by": ["simcase.mechanics_frame"]},
   "W-WINDOW-ENERGY": {"severity": "warning", "en": "With a load factor window triangles lose stiffness together, so the dissipated energy may count many cracks.", "ko": "하중 배수 구간을 주면 여러 삼각형의 강성이 함께 떨어져, 소산 에너지에 많은 균열이 들어갈 수 있음."},
   "I-FIRST-DAMAGE-AT-HOLE": {"severity": "info", "en": "The first damage is at the edge of a hole and depends on the triangle there; compare more than one mesh.", "ko": "첫 손상이 구멍 가장자리에서 나며 그곳의 삼각형에 따라 달라짐. 메시를 둘 이상 비교."},
   "I-ORDER-OF-MAGNITUDE": {"severity": "info", "en": "A library value of order-of-magnitude quality is used.", "ko": "자릿수 수준 품질의 라이브러리 값을 씀."},
