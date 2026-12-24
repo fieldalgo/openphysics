@@ -126,13 +126,25 @@ def parse_shard(text):
 
 
 def read_piece(path):
-    """A piece of the tables, {table: {key: content}}, checked for names nothing reads."""
-    piece = json.loads(Path(path).read_text(encoding="utf-8"))
+    """A piece of the tables, {table: {key: content}}, checked for names nothing reads and values that are no times."""
+    try:
+        piece = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{path}: not JSON: {error}") from None
+    if not isinstance(piece, dict) or not all(isinstance(keys, dict) and isinstance(keys.get("removed", {}), dict)
+                                              for keys in piece.values()):
+        raise ValueError(f"{path}: a piece is an object of tables, each an object of its keys")
     for table, keys in piece.items():
         unknown = sorted({*keys, *keys.get("removed", {})} - PIECES[table] - {"removed"}) if table in PIECES else [table]
         if unknown:
             raise ValueError(f"{path}: {', '.join(unknown)}: a piece holds {json.dumps({k: sorted(v) for k, v in PIECES.items()})}, "
                              "and under removed the names to leave out of them")
+        for key, content in keys.items():
+            if key in ("seconds", "tests", "other_tests_seconds", "left_sharing_work", "peak_mb"):
+                wrong = [name for name, value in content.items() if isinstance(value, bool) or not (
+                    isinstance(value, (int, float)) and value >= 0 or value is None and key == "left_sharing_work")]
+                if wrong:
+                    raise ValueError(f"{path}: {key} of {table}: a number >= 0 is needed for {wrong}")
     return piece
 
 
@@ -164,6 +176,10 @@ def read_table(path):
                                      "keep one of the two entries")
                 table.setdefault(key, {})[name] = given[key, name] = value
             table[key] = dict(sorted(table[key].items()))
+    if path.stem == "slow_tests" and pieces:
+        # one piece may take the last listed test of a file away while another lists one there without the file's rest
+        files = {name.split("::")[0] for name in table["tests"]}
+        table["other_tests_seconds"] = {file: table["other_tests_seconds"].get(file, 0.0) for file in sorted(files)}
     return table
 
 
@@ -223,8 +239,9 @@ def load_slow_tests(path=SLOW_TESTS):
     """Return ({test: seconds}, {file: seconds of its other tests}) of the stored list."""
     data = read_table(path)
     tests, rest = data["tests"], data["other_tests_seconds"]
-    if {name.split("::")[0] for name in tests} != set(rest):
-        raise ValueError(f"{path}: tests and other_tests_seconds must name the same files")
+    differ = sorted({name.split("::")[0] for name in tests} ^ set(rest))
+    if differ:
+        raise ValueError(f"{path}: tests and other_tests_seconds must name the same files: {differ}")
     return tests, rest
 
 

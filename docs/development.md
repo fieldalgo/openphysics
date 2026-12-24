@@ -612,8 +612,8 @@ conflicted every time `main` moved. A change that adds, renames or removes tests
 ```
 
 The parts read the tables with all pieces: a piece goes before the table, and of two pieces the larger time or memory
-counts. Two pieces that say otherwise how to split one file, an unknown key or a missing test file fail a test that
-names them. When a pull request that adds tests has run, write what its run shows to the piece, from a checkout that has
+counts. Two pieces that say otherwise how to split one file, an unknown key or a value that is no time stop the run with the name of
+the piece; an entry of a test file that is gone is ignored. When a pull request that adds tests has run, write what its run shows to the piece, from a checkout that has
 those tests, then read it and commit it:
 
 ```bash
