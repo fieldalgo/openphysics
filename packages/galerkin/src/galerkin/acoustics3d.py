@@ -66,6 +66,7 @@ from . import _moving_frame3d
 from ._moving_frame3d import cost as moving_frame_cost
 from ._elimination import Elimination
 from ._missing_modes import complete, negative_eigenvalues
+from ._resonant_correction import UNRESOLVED, corrected
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from ._pivot_check import clearly_regular as _clearly_regular, pivots_accepted as _pivots_accepted
@@ -76,7 +77,7 @@ from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, 
                                moving_frames as _moving_frames,
                                moving_wall_text as _moving_wall_text, region_fluids as _region_fluids, sheet_text as _sheet_text)
 from ._tetra_materials import refuse_live_3d, region_property
-from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
+from ._thermal3d_p2 import STIFFNESS_POINTS as _STIFFNESS_POINTS, assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
@@ -448,7 +449,7 @@ def _longest_edge(linear, cells):
 
 
 def _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, frequency):
-    """``(K, M, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
+    """``(K, M, 1/rho, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
     fluids = _region_fluids(porous_regions, linear.regions, linear.region_names, lambda cells: _longest_edge(linear, cells),
                             frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2, 4, moving=True)
     both = sorted(set(fluids) & set(narrow_regions or {}))
@@ -469,7 +470,7 @@ def _porous_dissipation(linear, quad, fluids, pressure, omega):
 
 def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency, fluids=None):
     """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex), and those of
-    ``fluids`` {name: (cells, rho, K)} theirs."""
+    ``fluids`` {name: (cells, rho, K)} theirs; and 1/rho."""
     if not isinstance(narrow_regions, Mapping):
         raise ValueError("narrow_regions must map region names to NarrowDuct")
     names = linear.region_names
@@ -491,7 +492,7 @@ def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency, fluids=Non
         inv_bulk[cells] = 1.0 / k_eff
     for cells, rho_eff, k_eff in (fluids or {}).values():
         inv_rho[cells], inv_bulk[cells] = 1.0 / rho_eff, 1.0 / k_eff
-    return _fluid_matrices(linear, quad, inv_rho, inv_bulk)
+    return (*_fluid_matrices(linear, quad, inv_rho, inv_bulk), inv_rho)
 
 
 def _fluid_matrices(linear, quad, inv_rho, inv_bulk):
@@ -748,6 +749,89 @@ def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, fram
     jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
     y, u = frames.solve(matrix, jumps.T.T @ rhs, jumps.unknowns(pressure), fixed, jumps.scale(matrix, ~fixed), jumps.T, cut.origin, points)
     return jumps.T @ y, u, _lost_in_layers(y, layers, impedance)
+class _Gradients:
+    """The products of the stiffness int (1/rho) grad.grad from the pressure gradients of the elements, themselves from the
+    differences to an element's first node.
+
+    The assembled matrix carries the rounding of sums that cancel, of its rows and, where flat elements lie askew to the axes,
+    of the elements around an edge; in a long duct that moves the resonances."""
+
+    def __init__(self, linear, quad, inverse_density):
+        self.gradients, volume = _tet_gradients(linear)
+        self.quadratic, self.tets = quad is not None, linear.tets if quad is None else quad.tets
+        self.points = _STIFFNESS_POINTS if self.quadratic else [None]
+        self.weights, self.count = volume * inverse_density / len(self.points), linear.num_nodes if quad is None else quad.num_nodes
+
+    def _basis(self, point):
+        return self.gradients if point is None else _p2_basis_gradients(self.gradients, point[None])[:, 0]
+
+    def _parts(self, pressure):
+        differences = pressure[self.tets]
+        differences = differences - differences[:, :1]
+        for point in self.points:
+            basis = self._basis(point)
+            yield basis, differences, np.einsum("tai,ta->ti", basis, differences)
+
+    def __call__(self, pressure):
+        out = np.zeros(self.count, dtype=complex)
+        for basis, _, slope in self._parts(pressure):
+            local = np.einsum("tai,ti->ta", basis, slope * self.weights[:, None]).ravel()
+            out += np.bincount(self.tets.ravel(), local.real, self.count) + 1j * np.bincount(self.tets.ravel(), local.imag, self.count)
+        return out
+
+    def cancellation(self, pressure):
+        """How many times the rounding of the terms of the gradients exceeds that of the energy they add up to."""
+        rounded = energy = 0.0
+        for basis, differences, slope in self._parts(pressure):
+            size, weight = np.abs(slope), np.abs(self.weights)
+            rounded += 2 * np.sum(weight[:, None] * size * np.einsum("tai,ta->ti", np.abs(basis), np.abs(differences)))
+            energy += np.sum(weight[:, None] * size ** 2)
+        return rounded / energy if energy > 0 else 1.0
+
+
+class _Differences:
+    """The same products from the matrix, whose rows sum to zero: (K p)_i = sum_j K_ij (p_j - p_i). For the tensors of a
+    perfectly matched layer."""
+
+    def __init__(self, stiffness):
+        matrix = stiffness.tocoo()
+        beside = matrix.row != matrix.col
+        self.rows, self.columns, self.values = matrix.row[beside], matrix.col[beside], matrix.data[beside]
+
+    def __call__(self, pressure):
+        part = self.values * (pressure[self.columns] - pressure[self.rows])
+        n = len(pressure)
+        return np.bincount(self.rows, part.real, n) + 1j * np.bincount(self.rows, part.imag, n)
+
+    def cancellation(self, pressure):
+        """How many times the sum of the sizes of the terms of p^H K p exceeds the sum."""
+        terms = self.values * np.abs(pressure[self.columns] - pressure[self.rows]) ** 2
+        total = np.abs(terms.sum())
+        return np.abs(terms).sum() / total if total > 0 else 1.0
+
+
+def _corrected_pressure(solved, lu, held, free, elastic, rest, load):
+    """``corrected`` for the free pressures of (stiffness - rest) p = load with the pressures ``held`` elsewhere. elastic: the
+    products of the stiffness, ``_Gradients`` or ``_Differences``."""
+    zero = np.zeros(len(held), dtype=complex)
+
+    def field(values, start):
+        out = start.copy()
+        out[free] = values
+        return out
+
+    def forces(p):
+        return (elastic(p) - rest @ p)[free]
+
+    def sizes(step, values):
+        size = np.max(np.abs(step), initial=0.0)
+        return size / np.max(np.abs(field(values, held))) if size else 0.0
+
+    def moved(values):
+        p = field(values, held)
+        return np.finfo(float).eps * elastic.cancellation(p) * sizes(lu.solve(elastic(p)[free]), values)
+
+    return corrected(solved, lu.solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
 
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
@@ -821,16 +905,17 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
             raise ValueError('porous_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
         if narrow_regions is not None:
             refuse_tagged_text("narrow_regions", narrow_regions)
-        k_mat, m_mat, fluids = _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, f)
+        k_mat, m_mat, inverse_density, fluids = _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, f)
     elif narrow_regions is not None:
         refuse_tagged_text("narrow_regions", narrow_regions)
         if pml is not None:
             raise ValueError("narrow_regions cannot be combined with pml")
         if solver != "direct":
             raise ValueError('narrow_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
-        k_mat, m_mat = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
+        k_mat, m_mat, inverse_density = _narrow_matrices(linear, quad, rho, c, narrow_regions, f)
     elif pml is None:
         k_mat, m_mat = _matrices(linear, quad, rho, c)
+        inverse_density = 1.0 / rho
     else:
         setup = _pml_setup(pml, linear)
         k_mat, m_mat = _pml_matrices(linear, quad, rho, c, setup, omega)
@@ -924,7 +1009,19 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
     nodes = linear.nodes if quad is None else quad.nodes
-    p[free] = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
+    lu = _direct_factor(system[free][:, free].tocsc(), nodes[free], pml is not None)
+    sol = lu.solve(rhs[free])
+    if not np.all(np.isfinite(sol)):
+        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
+    stiffness = _Differences(k_mat) if pml is not None else _Gradients(linear, quad, inverse_density)
+    sol, left = _corrected_pressure(sol, lu, p, free, stiffness, omega ** 2 * m_mat + 1j * omega * b_imp, 1j * omega * load)
+    if not left <= UNRESOLVED:
+        lengths = float(np.min(c)) / f / np.linalg.norm(np.ptp(nodes, axis=0))
+        why = (f"the wavelength is {lengths:.0f} times the length of this long, thin mesh with an absorbing layer" if pml is not None and lengths > 10
+               else f"the frequency {f:g} Hz is too close to a resonance of the cavity")
+        raise ValueError(f"singular acoustic system to double precision: {why}; rounding can still move the pressure by {left:.1e} of "
+                         f"itself, more than {UNRESOLVED:g}")
+    p[free] = sol
     p.flags.writeable = False
     return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else
                                     _porous_dissipation(linear, quad, fluids, p, omega))

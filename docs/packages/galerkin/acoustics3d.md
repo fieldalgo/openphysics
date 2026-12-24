@@ -75,6 +75,7 @@ A lossless system that is exactly singular, for example when the frequency is a
 resonance, is refused with "singular acoustic system". The test is a LU pivot at
 rounding level. The pivots, whose reading copies the whole factor, are read only when a condition estimate from
 three solves is at most 1e-9; the refusal is always decided by the pivots.
+[Beside a resonance](#beside-a-resonance) the direct solution is corrected, or refused in the same words.
 
 `solver="gmres"` replaces the sparse LU by right-preconditioned restarted GMRES (restart 300, at most 3,000
 iterations, zero start) on the free block. The preconditioner is one PyAMG smoothed-aggregation V-cycle for complex
@@ -272,6 +273,52 @@ The thresholds are ratios of norms, so they do not follow the last bits of a CPU
 backward-stable LU leaves a backward error near n ε, and ARPACK at machine-precision tolerance an
 eigen-residual of the same order. The file also runs in CI with OpenBLAS forced to the Haswell and
 Sandybridge kernels (met there by hand too: at most 1.2e-16 and 4.3e-15).
+
+## Beside a resonance
+
+The rounding of the assembled stiffness moves the resonances of a long duct, and the pressure beside a resonance changes by that
+shift over the distance to it. Without a sign of it, a duct 1000 times as long as wide was up to 5.1e-5 wrong at 1e-5 from its first or
+third resonance, and one 5000 times as long 9.6e-4.
+
+The direct solve therefore judges its solution by the pressure gradient of each element, from the differences to the element's first
+node, which leaves out the rounded sums of the assembled matrix. With a perfectly matched layer it uses the matrix without its
+diagonal, `(K p)_i = Σ_j K_ij (p_j − p_i)`. When the correction this still asks for is at most 1e-8 of the largest pressure, the
+solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
+frequency is refused when rounding can still move the pressure by more than 1e-6 of itself. Narrow and porous regions are
+corrected in the same way. **A solve with `interior_impedances` or a `MovingFrame` is not judged or corrected:** beside a resonance of a duct hundreds of times as
+long as wide its pressure can be as wrong as described above, without a sign of it.
+
+Criteria registered on 2026-12-24 before the implementation, for closed ducts of 5 to 5000 widths, P1 and P2, driven by a
+pressure or a velocity, rigid or with an impedance of 1e9 Pa s/m at the end, in metres and millimetres, ±1e-3 to ±1e-7 from the
+first and third resonance of the mesh, on OpenBLAS's SkylakeX, Haswell and Prescott kernels, against the same mesh with pressure
+gradients in 80-bit arithmetic:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | met by all 6321: 1.5e-7. Before: up to 3.8e-2 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 15 of 6336, all at 5000 widths and 1e-7; those that used to be solved were more than 1e-6 wrong |
+| Solutions without a correction | same bits | met |
+| Time without a correction, 11,849 and about 44,000 nodes | at most 10 % more | met: at most 6.3 % and 4.9 %, P1 and P2 |
+| Metres and millimetres | same decision | **registered, not met**: 3 of 3168 pairs differ (4 and 2 in two earlier runs) |
+
+These ducts all lie along an axis. A review found that in P1 ducts askew to the axes the first version, which used the matrix without its
+diagonal everywhere, was up to 5.7e-5 wrong while it said 1e-6: flat elements that lie askew cancel within the assembled entries.
+The table is that of the present version, with the elements' gradients. New criteria were registered before it was judged on new
+random ducts, turned and moved at will: 10 to 5000 widths long, 20 to 60 cells, some widening, driven by a pressure or a velocity, 1e-8 to
+1e-2 from one of the first three resonances, 5992 solves on the three kernels:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of an accepted pressure | `<= 1e-6` | met by all 5919: 1.7e-7. Before any correction: up to 1.9e-2 |
+| Error over what the solve says rounding can still do | `<= 10` | met: 0.59 |
+| Refusals up to 1000 widths, 1e-4 or more from the resonance | none | met. Elsewhere 73, all within 7.2e-8 of the resonance |
+
+Both tables were measured again on 2026-12-24 with the choice of order above; all these ducts keep SciPy's default ordering. The frequencies change in
+their last digits from run to run, and the counts with them. With the nested-dissection order asked of every matrix (partial pivoting where that is within
+1e-12 of singular), half of the askew ducts gave 986 accepted, 1.4e-7 at most, and 14 refused, all within 5.9e-8 of the resonance. On 92 more solves
+within 1e-8 of it both orders refused the same 48, and the others were right to 2.0e-7.
+
+`solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 
 ## Iterative solver (GMRES)
 
