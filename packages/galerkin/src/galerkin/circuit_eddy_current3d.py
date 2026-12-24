@@ -35,6 +35,7 @@ from ._magnetostatics3d_common import check_driven_metal, current_load, curls, r
 from ._magnetostatics3d_common import gauge as _gauge
 from .core.backend import is_live
 from .core.checks import readonly_copy, real_array
+from .core.dissection import backward_error
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -104,12 +105,29 @@ def _checked(matrix, x, b, c):
                                  f"the field system of the step coefficient {c:.6g} 1/s")
 
 
+#: from this many unknowns on, the factor prefers diagonal pivots, which keeps it to the fill of the symmetric order: 0.24 s
+#: instead of 1.3 s at 11,000
+_SYMMETRIC_MODE = 2_000
+
+
+def _symmetric_factor(matrix):
+    """SuperLU's factor of a symmetric CSC ``matrix`` with diagonal pivots preferred; None where a check solve does not trust it."""
+    try:
+        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+    except RuntimeError:
+        return None
+    return lu if backward_error(matrix, lu) <= 1e-12 else None
+
+
 class _Factorized:
     """Checked solves with a sparse LU."""
 
     def __init__(self, matrix, c):
         self.matrix, self.c = matrix, c
-        self.lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A")
+        matrix = matrix.tocsc()
+        self.lu = _symmetric_factor(matrix) if matrix.shape[0] >= _SYMMETRIC_MODE else None
+        if self.lu is None:
+            self.lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")
 
     def solve(self, b):
         return _checked(self.matrix, self.lu.solve(b), b, self.c)
