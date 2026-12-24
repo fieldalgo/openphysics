@@ -37,6 +37,9 @@ const CASES = [
     warn: {select: 'materials.copper', name: 'thermal_conductivity', value: '5e5 W/(m K)', path: 'materials.copper.thermal_conductivity'},
     refuse: null},
 ];
+// the page's own list of warnings: the code, the sentence and a button that names the place
+const warningLines = page => page.$$eval('[data-p2d-warnings] li', ls => ls.map(l => { const code = l.dataset.p2dWarning, place = l.querySelector('button')?.textContent ?? '';
+  return `${code} ${place}: ${l.textContent.slice(code.length).replace(place, '').trim()}`; }));
 const pixels = page => page.$eval('[data-p2d-canvas]', cv => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
   let hash = 0, painted = 0; for (let i = 0; i < d.length; i += 4) { hash = (hash * 31 + d[i] * 7 + d[i + 2]) >>> 0;
     if (Math.abs(d[i] - 251) + Math.abs(d[i + 1] - 252) + Math.abs(d[i + 2] - 253) > 3) painted++; } return {hash, painted}; });
@@ -67,7 +70,7 @@ async function check(browser, c, [width, height]) {
   await page.click('[data-p2d-run]');
   await page.waitForSelector('[data-p2d-canvas]', {timeout: 120000});
   await settle(page);
-  detail.warnings = await page.$$eval('[data-run-warnings] li', ls => ls.map(l => l.textContent));
+  detail.warnings = await warningLines(page);
   const fields = await page.$$eval('[data-p2d-field] option', os => os.map(o => o.value));
   detail.painted = {};
   for (const f of fields) { await page.selectOption('[data-p2d-field]', f); await settle(page, 150); detail.painted[f] = (await pixels(page)).painted; }
