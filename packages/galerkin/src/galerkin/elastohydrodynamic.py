@@ -319,6 +319,8 @@ class _Contact:
             block[:m, :m], block[:m, m], block[m, :m] = rows[np.ix_(index - 1, index)], column[index - 1], self.weight[index]
             right[:m] = -balance[index - 1] - rows[index - 1] @ step
             right[m] = half - self.weight @ (p + step)
+            if not np.all(np.isfinite(block)):
+                return None
             scale = 1 / np.max(np.abs(block), axis=1)
             try:
                 z = np.linalg.solve(block * scale[:, None], right * scale)
@@ -1129,6 +1131,8 @@ class _Point:
     def linear(self, near, by_p, by_h, index, right, missing, weight):
         """One Newton step (pressures at ``index``, h0) by GMRES, or None."""
         m, block = len(index), near[index][:, index]
+        if not np.all(np.isfinite(block.data)):                                                    # SuperLU may crash the process on them
+            return None
         scale = 1 / np.maximum(abs(block).max(axis=1).toarray().ravel(), 1e-300)
         column = np.asarray(by_h.sum(axis=1)).ravel()[index] * scale
         try:

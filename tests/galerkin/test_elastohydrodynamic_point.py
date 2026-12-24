@@ -10,6 +10,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import sparse
 from scipy.interpolate import RectBivariateSpline
 from scipy.optimize import brentq
 
@@ -447,3 +448,10 @@ def test_the_result_turned_round_and_its_friction():
     assert one.film_fraction.max() == 1 and one.film_fraction[-1, 16] < 1
     assert set(one.UNITS) <= set(one.__dataclass_fields__) and not one.pressure.flags.writeable
     assert "smooth" in one.statement and one.force == pytest.approx(data["force"], rel=1e-9)
+
+
+def test_a_matrix_that_is_not_finite_never_reaches_superlu(monkeypatch):
+    """SuperLU may crash the process on NaN: Newton's method stops before that."""
+    near = sparse.csr_matrix(np.array([[2.0, np.nan], [0.0, 1.0]]))
+    monkeypatch.setattr(ehl, "splu", lambda a: pytest.fail("factored"))
+    assert ehl._Point.linear(None, near, near, near, np.arange(2), np.ones(2), 0.0, np.ones(2)) is None
