@@ -1112,9 +1112,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 240 and 149 until then.
     # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
     # W-MOVING-AXIAL-FIELD of em.moving_conductor3d (a loss of the mesh in the field along the axis): 240 and 149 until then.
-    assert len(codes) == 259
+    # W-PORT-NEAR of em.driven3d (higher modes reach a port): 241 and 150 until then.
+    assert len(codes) == 260
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 164
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 165
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
