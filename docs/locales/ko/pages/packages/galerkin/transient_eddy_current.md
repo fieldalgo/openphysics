@@ -78,7 +78,7 @@ Navier–Stokes([2D](transient_navier_stokes.md), [3D](transient_navier_stokes3d
 - 평면 `TransientEddyCurrentResult`: `time`; `magnetic_vector_potential` `(S+1, N)` Wb/m; `magnetic_flux_density`
   `(S+1, M, 2)` T(요소별); `current_density` `(S+1, M)` `J = sigma (e_k - dA/dt)`의 요소 평균(A/m²); `current`,
   `electric_field` `{도체: (S+1,)}`(A, V/m); `joule_power_per_depth` `(S+1,)` 순간 손실 `int J²/sigma`(W/m);
-  `magnetic_energy_per_depth` `(S+1,)` `1/2 Aᵀ K A`(J/m).
+  `magnetic_energy_per_depth` `(S+1,)` `1/2 ∫ν|∇A|²`(J/m, 요소마다 셉니다).
 - 축대칭 `TransientAxisymmetricEddyCurrentResult`: 한 바퀴 기준 같은 필드(`joule_power`는 W, 유도 손실만;
   `magnetic_energy`는 J), `current`, `electric_potential` `{코일: (S+1,)}`(A, V; `R I + dPsi/dt`, 저항 없는 전류 구동
   코일은 `dPsi/dt`만). `current_density`는 코일의 `N I / S`를 포함합니다.

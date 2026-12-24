@@ -324,8 +324,7 @@ def planar_result(problem, t, A, E, I, rate):
     squares = np.sum(local**2, axis=2)
     sums = local.sum(axis=2)
     loss = np.sum(problem.sigma*problem.area/12*(squares + sums**2), axis=1)
-    k = problem.stiffness
-    energy = 0.5*np.einsum("si,si->s", A, (k @ A.T).T)
+    energy = _planar.field_energy(problem, A)
     names = problem.names
     frozen = readonly_copy
     return TransientEddyCurrentResult(
