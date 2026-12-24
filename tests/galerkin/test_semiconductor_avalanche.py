@@ -169,6 +169,7 @@ def test_a1_one_point_on_a_coarse_mesh():
     assert abs(M / R.current_ratio(J, TARGETS[2])[0] - 1) < 1e-2
 
 
+@pytest.mark.slow
 def test_injection_electron_coefficients_for_holes_fail_a1():
     """With the electrons' coefficients for holes too, V_BR moves to -40.35 V, so A1's M = 10 point is past it (the
     ramp stops there: reported). Below it, at -35 V, the error is far above A1's bound."""
