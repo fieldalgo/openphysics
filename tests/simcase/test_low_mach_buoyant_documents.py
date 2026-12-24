@@ -414,8 +414,10 @@ def test_d9_a_double_pane_at_twenty_kelvin_draws_no_warning():
 
 
 def test_the_shipped_example_and_its_files(tmp_path):
-    result = run(LOW_MACH_HOT_WALL_GAP)
-    assert set(codes(result)) <= {"I-CONTINUATION", "I-RADIATION-LEFT-OUT"}
+    # on a coarser mesh, which the heat balance reports; test_units_closure.py runs the example as shipped
+    result = run(with_(LOW_MACH_HOT_WALL_GAP, "mesh.element_size", "4 mm"))
+    assert set(codes(result)) == {"I-CONTINUATION", "I-RADIATION-LEFT-OUT", "W-LOW-MACH-HEAT-BALANCE"} - (
+        set() if len(result.engine.continuation) > 1 else {"I-CONTINUATION"})
     summary = result.summary()
     part = summary["gas_parts"][0]
     assert part["sealed"] and float(part["thermodynamic_pressure"]["value"]) == result.engine.thermodynamic_pressure[0]
