@@ -222,6 +222,31 @@ def test_the_description_names_everything_and_belongs_to_the_code(models, tmp_pa
     assert other.get("instantiationToken") != description.get("instantiationToken")
 
 
+@pytest.mark.parametrize("suffix", [".npz", ".mat"])
+@pytest.mark.parametrize("kind", ["heat", "free"])
+def test_notes_travel_into_every_file_and_stay_text(models, tmp_path, kind, suffix):
+    notes = ("W-ONE: 40 % too stiff & <unchecked>, 확인함", "ends */ int bad; /* @DATA@ @ID@ here")
+    model = replace(models[kind], notes=notes)
+    found = load_state_space(_saved(model, tmp_path / f"part{suffix}"))
+    assert found.notes == notes and np.array_equal(found.input_matrix, model.input_matrix)
+    description, _build, _name, source = unit(found, tmp_path / "part.fmu")
+    assert all(note in description.get("description") for note in notes)
+    comment = source[:source.index("*/")]
+    assert notes[0] in comment and "ends * / int bad; / * @DATA@ @ID@ here" in comment and "int bad" not in source[len(comment):]
+    # Without notes the files are as before: no entry in the metadata.
+    plain = _saved(models[kind], tmp_path / "plain.npz")
+    assert "notes" not in json.loads(str(np.load(plain)["metadata"])) and load_state_space(plain).notes == ()
+    for bad in ("one text", ("two\nlines",), ("",), (1,)):
+        with pytest.raises(ValueError, match="notes of a model"):
+            save_state_space(replace(model, notes=bad), tmp_path / "bad.npz")
+
+
+def test_a_joined_model_keeps_the_notes_of_its_bodies(models):
+    bar = replace(models["free"], notes=("W-ONE: stiff",))
+    joined = join_state_space({"left": bar, "right": models["free"]}, connections=[("left.b", "right.b")], modal_damping_ratio=0.02)
+    assert joined.notes == ("left: W-ONE: stiff",)
+
+
 def test_units_that_are_refused(models, tmp_path):
     heat, good = models["heat"], dict(model_name="part", input_start={"air": 300.0})
     for model, path, change, text in ((heat, "a.fmu", dict(version="2.0"), "'2.0' of FMI is not supported"), (heat, "a.zip", {}, "must end in .fmu"),

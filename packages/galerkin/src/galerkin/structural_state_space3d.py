@@ -123,6 +123,7 @@ class StructuralStateSpaceModel(ResultSurface):
     mean of how strongly that input and that output respond to themselves. With damping, the checked frequencies are those natural
     ones whose error matters most. What a ratio per mode means for modes that are left out is not contained. It is measured there and is not a bound, and nan for joined models.
     ``extent`` (m) is the largest dimension of the body. ``mode_shapes`` {body: (3 nodes, mode)} serve ``rebuild``; the only body of a model that is not joined is called None.
+    ``notes`` are texts, such as warnings, that travel with the model into its files; set them with ``dataclasses.replace``.
     """
 
     natural_frequency: np.ndarray
@@ -140,6 +141,7 @@ class StructuralStateSpaceModel(ResultSurface):
     checked_frequency: np.ndarray
     estimated_relative_error: np.ndarray
     mode_shapes: Mapping | None = field(default=None, repr=False, kw_only=True)
+    notes: tuple = field(default=(), kw_only=True)
 
     BASIS = "reduced"
     UNITS = MappingProxyType({"natural_frequency": "Hz", "damping_rate": "1/s", "frequency_limit": "Hz", "extent": "m", "checked_frequency": "Hz",
@@ -563,4 +565,5 @@ def join_state_space(models, *, connections, modal_damping_ratio=None):
         tuple(f"{name}.{key}" for name, m in models.items() for key in m.output_names), tuple(u for m in models.values() for u in m.output_units),
         MappingProxyType(centers), min(m.frequency_limit for m in models.values()),
         max(m.extent for m in models.values()), np.empty(0), np.full((len(read), gain.shape[1]), np.nan),
-        mode_shapes=MappingProxyType(shapes) if shapes else None)
+        mode_shapes=MappingProxyType(shapes) if shapes else None,
+        notes=tuple(f"{name}: {note}" for name, m in models.items() for note in m.notes))
