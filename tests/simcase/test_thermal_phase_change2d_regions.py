@@ -258,7 +258,8 @@ def k2_doc(element, height, steps, *, t_end=T_END, start=(TW, TI)):
                           "pcm": {"source": SOURCE, "phase_change": {
                               "solid": {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": "1.5 J/(m^3 K)"},
                               "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": "1 J/(m^3 K)"},
-                              "volumetric_latent_heat": "10 J/m^3", "melting_temperature": "273.15 K"}}},
+                              "volumetric_latent_heat": {"value": "10 J/m^3", "accept": {"W-MAGNITUDE": SOURCE}},
+                              "melting_temperature": "273.15 K"}}},
             "physics": {"pc": {"type": "thermal.phase_change2d",
                                "initial_temperature": {"background": f"{start[0]!r} K", "pcm": f"{start[1]!r} K"}}},
             "mesh": {"element_size": f"{element!r} m"},

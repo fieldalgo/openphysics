@@ -23,7 +23,7 @@ PHASE_CHANGE_NEUMANN_STRIP = {
                           "phase_change": {
                               "solid": {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": _benchmark("1.5 J/(m^3 K)")},
                               "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": _benchmark("1 J/(m^3 K)")},
-                              "volumetric_latent_heat": "10 J/m^3", "melting_temperature": "273.15 K"}}},
+                              "volumetric_latent_heat": _benchmark("10 J/m^3"), "melting_temperature": "273.15 K"}}},
     "physics": {"pc": {"type": "thermal.phase_change2d", "material": "pcm", "initial_temperature": "263.15 K",
                        "prescribed_temperature": {"left": {"unit": "K", "values": [263.15] + [283.15] * _STEPS}}}},
     "mesh": {"subdivision_count": [_N, 1]},
