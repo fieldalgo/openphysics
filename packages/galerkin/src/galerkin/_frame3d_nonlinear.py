@@ -1329,65 +1329,65 @@ def _count_text(conv):
 
 
 def confirm_return(system, out, arc, tol, limit, critical, check_state, enabled=True):
-    """(c): tell a closed loop from a path that doubled back, after R4 fired on ``out`` (state i back at state j).
+    """(c), as amended: after R4 fired on ``out`` (state i back at state j), rerun the path with half the step to see
+    whether it comes back there too. It never takes R4's warning away: its outcome is added to the warning's text.
 
-    The path is run again from the start with ``initial``, ``minimum`` and ``maximum`` RETURN_RERUN_SCALE times the
-    first run's first accepted arc length, its minimum and its largest accepted arc length, up to RETURN_RERUN_STEPS i
-    states (its other options as given). The return is a confirmed closed loop when (1) the
-    negative-eigenvalue count at i equals the count at j, on the first run and at the rerun's i′ and j′ (counts
-    that are not determined never count), and (2) R4 fires on the rerun at a state i′ whose nearest qualifying j′
-    lies within DOUBLE_BACK_RADIUS ds_i of state j of the first run (ds_i the arc length of the first run's step
-    to i; the scaled norm of R4). Then R4's warning is taken out of ``out.warnings``; otherwise it stands, with the
-    reason. The rerun is logged (``LOG``, INFO) and changes nothing of ``out``'s states. Returns the record
-    (``FrameNonlinearResult.path_return``)."""
+    When the negative-eigenvalue count at i is not the count at j, or either is not determined, no rerun is made
+    (it could not show a closed loop) and the warning says so. Otherwise the path is run again from the start with
+    ``initial``, ``minimum`` and ``maximum`` RETURN_RERUN_SCALE times the first run's first accepted arc length, its
+    minimum and the largest of its accepted arc lengths up to state i (``arc_lengths[:i]``, the steps into states 1
+    … i: nothing after the return), up to RETURN_RERUN_STEPS i states (its other options as given). The rerun came
+    back (``rerun_came_back``) when R4 fires on it at a state i′ whose nearest qualifying j′ lies within
+    DOUBLE_BACK_RADIUS ds_i of state j of the first run (ds_i the arc length of the first run's step to i; the scaled
+    norm of R4) with equal and determined counts at i′ and j′. That is consistent with a closed loop of the
+    equilibrium path; it does not prove one. The rerun is logged (``LOG``, INFO) and changes nothing of ``out``'s
+    states. Returns the record (``FrameNonlinearResult.path_return``)."""
     i, j, close, far, ds = out.returned
-    rec = {"state": i, "earlier": j, "distance": close, "step": ds, "closed_loop": False, "rerun": False,
+    rec = {"state": i, "earlier": j, "distance": close, "step": ds, "rerun_came_back": False, "rerun": False,
            "rerun_state": None, "rerun_earlier": None, "rerun_states": 0, "seconds": 0.0, "factorizations": 0,
            "log": None, "reason": None}
+    a, b = out.records[i], out.records[j]
     if not enabled:
         rec["reason"] = "no rerun with half the step was made (confirm_returns=False)"
+    elif not (_determined(a) and _determined(b) and a.count == b.count):
+        rec["reason"] = (f"no rerun with half the step was made: the negative-eigenvalue count at state {i} "
+                         f"({_count_text(a)}) is not the count at state {j} ({_count_text(b)})")
     else:
-        line = (f"arc-length state {i} came back to state {j}; rerunning with half the step to tell a closed loop "
-                "from a doubling back")
+        line = (f"arc-length state {i} came back to state {j}; rerunning with half the step to see whether it comes "
+                "back there too")
         LOG.info(line)
         half = dict(arc, initial=RETURN_RERUN_SCALE * out.arc_lengths[0], minimum=RETURN_RERUN_SCALE * out.minimum,
-                    maximum=RETURN_RERUN_SCALE * max(out.arc_lengths), max_steps=RETURN_RERUN_STEPS * i)
+                    maximum=RETURN_RERUN_SCALE * max(out.arc_lengths[:i]), max_steps=RETURN_RERUN_STEPS * i)
         f0, t0 = factorization_count(), time.perf_counter()
         again = run(system, control="arc_length", load_factors=None, arc=half, tol=tol, limit=limit,
                     critical=critical, check_state=check_state)
         rec.update(rerun=True, log=line, seconds=time.perf_counter() - t0,
                    factorizations=factorization_count() - f0, rerun_states=len(again.records))
-        a, b = out.records[i], out.records[j]
         if again.returned is not None:
             rec["rerun_state"], rec["rerun_earlier"] = int(again.returned[0]), int(again.returned[1])
-        if not (_determined(a) and _determined(b) and a.count == b.count):
-            rec["reason"] = (f"the negative-eigenvalue count at state {i} ({_count_text(a)}) is not the count at "
-                             f"state {j} ({_count_text(b)})")
-        elif again.returned is None:
+        if again.returned is None:
             last = len(again.records) - 1
             why = (f"stopped at its state {last} ({again.error})" if again.error is not None
                    else f"reached its stop condition at its state {last}" if again.stop_reason != "max_steps"
                    else f"reached {half['max_steps']} states")
-            rec["reason"] = f"the rerun with half the step {why} without coming back"
+            rec["reason"] = f"a rerun with half the step {why} without coming back"
         else:
             i2, j2 = rec["rerun_state"], rec["rerun_earlier"]
             a2, b2 = again.records[i2], again.records[j2]
             off = _state_distance(system, b2, b, out.scale)
             if not (_determined(a2) and _determined(b2) and a2.count == b2.count):
-                rec["reason"] = (f"the rerun with half the step came back at its state {i2} to its state {j2}, but "
+                rec["reason"] = (f"a rerun with half the step came back at its state {i2} to its state {j2}, but "
                                  "their negative-eigenvalue counts differ or are not determined")
             elif off > DOUBLE_BACK_RADIUS * ds:
-                rec["reason"] = (f"the rerun with half the step came back at its state {i2} to its state {j2}, "
+                rec["reason"] = (f"a rerun with half the step came back at its state {i2} to its state {j2}, "
                                  f"{off:.3e} from state {j} (more than {DOUBLE_BACK_RADIUS:g} of the step {ds:.3e})")
             else:
-                rec["closed_loop"] = True
-                rec["reason"] = (f"the rerun with half the step came back at its state {i2} to its state {j2}, "
-                                 f"{off:.3e} from state {j}, with the same negative-eigenvalue count")
+                rec["rerun_came_back"] = True
+                rec["reason"] = (f"a rerun with half the step came back at its state {i2} to its state {j2}, "
+                                 f"{off:.3e} from state {j}, with the same negative-eigenvalue count: the path may "
+                                 "be a closed loop of the equilibrium path; this does not prove it")
     k = out.return_warning
-    if rec["closed_loop"]:
-        out.warnings.pop(k)
-    else:
-        out.warnings[k] = out.warnings[k] + f"; {rec['reason']}"
+    out.warnings[k] = out.warnings[k] + f"; {rec['reason']}"
     out.return_warning = None
     return rec
 
