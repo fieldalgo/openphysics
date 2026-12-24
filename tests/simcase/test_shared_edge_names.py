@@ -109,6 +109,25 @@ def test_an_electrode_on_an_edge_of_held_concentration_is_refused(key, electrode
     assert "A boundary takes one condition" in words
 
 
+def test_an_electrode_beside_a_held_species_its_reaction_does_not_use_solves():
+    """The electrode uses M alone and ``roof`` holds N: both act, as the engine solves them under one tag."""
+    from galerkin.electrochemistry import solve_tertiary_current_distribution
+    data = layer(electrodes={"top": REACTION}, prescribed_concentration={"roof": {"N": "5 mol/m^3"}})
+    entry = data["physics"]["p"]
+    entry["species"]["N"] = {"charge_number": 0, "diffusion_coefficient": "2e-9 m^2/s"}
+    entry["bulk"] = {"outer": {**BULK, "concentration": {**BULK["concentration"], "N": "1 mol/m^3"}}}
+    both = solve(data)
+    arguments = {**both.solver_arguments, "prescribed_concentration": {"top": {"N": 5.0}}}
+    one = solve_tertiary_current_distribution(both.mesh, **arguments)
+    top = np.unique(both.mesh.boundary_edges["top"])
+    assert np.array_equal(both.concentration["N"][top], np.full(len(top), 5.0)) and both.concentration["M"][top].min() < 99.9
+    assert np.abs(both.electric_potential - one.electric_potential).max() <= 1e-12
+    for name in ("M", "N"):
+        assert np.abs(both.concentration[name] - one.concentration[name]).max() <= 1e-10
+    entry["prescribed_concentration"]["roof"]["M"] = "50 mol/m^3"
+    assert "the concentration of 'M' is held there" in refusal(data)[1]
+
+
 def test_an_electrode_that_meets_a_held_concentration_in_a_corner_solves():
     solve(layer(electrodes={"right": REACTION}, prescribed_concentration={"top": m(50)}))
 
