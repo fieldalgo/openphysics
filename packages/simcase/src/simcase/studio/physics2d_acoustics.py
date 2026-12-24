@@ -230,17 +230,24 @@ def _powers(row, axisymmetric):
             "porous": get("porous_dissipation") if ("porous_dissipation" + end) in row else None,
             # perforated plates (shown read-only by the page): their interior-impedance dissipation, summed
             "plates": sum(_v(p["interior_impedance_dissipation" + end]) for p in row["perforated_plates"].values())
-            if row.get("perforated_plates") else None}
+            if row.get("perforated_plates") else None,
+            # acoustic screens (a cloth, a mesh, a film; read-only on the page): their interior-impedance dissipation
+            "screens": sum(_v(p["interior_impedance_dissipation" + end]) for p in row["acoustic_screens"].values())
+            if row.get("acoustic_screens") else None}
 
 
 def _balance(row, axisymmetric):
     w = _powers(row, axisymmetric)
-    spent = w["viscous"] + w["thermal"] + w["absorbed"] + (w["porous"] or 0.0) + (w["plates"] or 0.0)
+    # a porous frame's dissipation (frame_dissipation) is part of the porous dissipation, not a term of its own
+    spent = (w["viscous"] + w["thermal"] + w["absorbed"] + (w["porous"] or 0.0) + (w["plates"] or 0.0)
+             + (w["screens"] or 0.0))
     terms = max(abs(w["input"]), abs(w["viscous"]), abs(w["thermal"]), abs(w["absorbed"]), abs(w["porous"] or 0.0),
-                abs(w["plates"] or 0.0))
+                abs(w["plates"] or 0.0), abs(w["screens"] or 0.0))
     ratio = abs(w["input"] - spent) / terms if terms > 0 else 0.0
     if w["plates"] is None:
         del w["plates"]              # without perforated plates the balance is the one registered
+    if w["screens"] is None:
+        del w["screens"]
     return {"what": "power", "unit": "W" if axisymmetric else "W/m", **w, "ratio": ratio, "bound": CLOSURE_BOUND}
 
 
@@ -272,6 +279,13 @@ def _values(row, s, entry, axisymmetric, mesh_text, transmission_warning):
                 [f"Transfer impedance of {plate}", _complex(p["interior_transfer_impedance"]), "Pa s/m"],
                 [f"Largest hole particle velocity in {plate}", _v(p["hole_particle_velocity"]), "m/s"],
                 [f"Linear-model limit of that velocity in {plate}", _v(p["hole_particle_velocity_limit"]), "m/s"]]
+    for screen, p in (row.get("acoustic_screens") or {}).items():
+        end = "" if axisymmetric else "_per_depth"
+        out += [[f"Dissipation in the screen {screen}{words}", _v(p["interior_impedance_dissipation" + end]), per],
+                [f"Transfer impedance of {screen}", _complex(p["interior_transfer_impedance"]), "Pa s/m"]]
+    frame = row.get("frame_dissipation" + ("" if axisymmetric else "_per_depth"))
+    if frame is not None:
+        out.append([f"Of the porous dissipation, in the porous frame{words}", frame["value"], per])
     out += [["Viscous boundary-layer thickness", row["viscous_boundary_layer_thickness"]["value"], "m"],
             ["Thermal boundary-layer thickness", row["thermal_boundary_layer_thickness"]["value"], "m"]]
     if "transmission_loss" in row:
