@@ -31,7 +31,7 @@ take up no moisture: their material says `"impermeable": true`. The coupling is 
   "physics": {"moisture": {"type": "mechanics.hygrothermal3d", "initial_relative_humidity": "0 %",
     "prescribed_relative_humidity": {"z1": "85 %"}, "supports": {"z0": "fixed"}}},
   "study": {"type": "transient", "time": {"unit": "h", "values": [0, 24, 96, 168], "maximum_step": "1 h"}},
-  "mesh": {"element_size": "0.25 mm"}
+  "mesh": {"element_size": "0.125 mm"}
 }
 ```
 
@@ -68,7 +68,16 @@ The geometry, [mesh routes](thermal_steady3d.md#mesh-routes) and boundary names 
 - **Time steps.** `values` are the times that are stored. The solver divides every interval between them into equal steps
   of at most `maximum_step`, a quantity with its own unit. Without it the stored times are the time steps, and a
   warning, `W-STEP-UNBOUNDED`, gives the shortest diffusion time (thickness²/D, the thickness being the smallest side of
-  a region's bounding box) and advises 1/200 of it. Times much earlier than the diffusion time need shorter steps.
+  a region's bounding box) and advises 1/200 of it. Times much earlier than the diffusion time need shorter steps. With a
+  `maximum_step` the run checks it: `W-STEP-UNBOUNDED` appears after the solve when the last step alone brought 15 % or
+  more of the moisture taken up by a study time.
+- **Mesh after a sudden exposure.** An exposed node takes its humidity at once, so the elements at the surface hold
+  moisture that the body has not taken up yet. Until the moisture has gone deeper than about an element, the uptake and
+  the swelling, its forces and its curvature come out too high: 1 mm of compound (D = 1e-12 m²/s) with four elements
+  through the thickness takes up 2.1 times the true amount in the first hour, 26 % too much in six and 7 % in 24.
+  The run warns with `W-EXPOSURE-MESH`. It names the study times, estimates the excess and gives the element size for the
+  first of them, 0.6 √(D t) with the smallest D among the regions that matter. For very early times that size can be out
+  of reach; do not use those times then. `accept` acknowledges it.
 - **Boundaries.** An outer face without a humidity is sealed (`I-DEFAULT-BOUNDARY`). A name acts on its faces of permeable
   regions; a name whose faces are all impermeable is refused. Two names that share nodes must give them one value.
 - **Refused before any solve**, by name: `impermeable` together with a moisture property; a permeable material without
@@ -110,12 +119,38 @@ were fixed before the implementation (2026-12-23). The convergence of the equati
 
 The bent plate is a quarter model on a soft pad under its centre, whose influence is part of the error.
 
+### The warnings of an unresolved exposure
+
+After the solve three numbers are formed for each study time t: the storage rate times l²/D, summed over the tetrahedra (l
+their extent along the humidity gradient), over the moisture taken up (limit 0.2); what the mesh held at once over
+2 √(D t/π) C_sat |Δw| times the exposed area (0.6); and the share of the last time step (0.15). The limits were chosen on
+320 runs. The criteria were then fixed and judged on 460 other random documents at three times each (2026-12-24): slabs, two
+layers and blocks, element counts 1 to 40, with and without `maximum_step`, against series, a fine one-dimensional solve
+and plate theory. Tests: `tests/simcase/test_moisture3d_resolution.py`.
+
+| Criterion | Measured |
+|---|---|
+| uptake or lateral force more than 5 % off without a warning: at most 2 %, none above 20 % | 8 of 878 (0.9 %), the largest 13.8 %; 7 of the 8 are of the 254 with two layers |
+| at most 10 % warnings where the error is below 2 % | **registered, not met**: 51 of 250 (20.4 %); below 1 %, 25 of 171 |
+| the stated excess is within 0.5 to 2 times the true one in at least 85 % | 95.1 % of 759 |
+| the named element size, with 100 steps, gives at most 5 % | first **registered, not met**: 4 of 55 were 13 to 47 % off (two layers). The size then took the least diffusive region that matters; on 60 new documents all 50 that could be meshed were within 3.5 % |
+| curvature of a plate more than 5 % off without a warning: at most 5 % | 1 of 97, 14 % off |
+| arrays and summary unchanged | bit for bit in 62 documents |
+| no new warning on this page's example | **registered, not met**: with its 0.25 mm elements the uptake was 7 % too high at 24 h; it now has 0.125 mm |
+| at most 5 % more solve time | 1.0 to 2.5 % (27,000 and 61,000 nodes, 3 to 199 study times); 18 % with 60 study times before resolved times were passed over |
+
+In 35 of the 51 needless warnings both the mesh and the steps were too coarse and their errors offset each other: with 300
+steps 34 of the 35 were more than 2 % off. Not judged: a body with an impermeable part inside, a partly exposed face, the
+largest stress.
+
 ## Limitations
 
 - **Resolve the thickness.** The curvature of a plate exposed on one face needed about 32 linear layers for 1 %
   ([measurements](../galerkin/moisture3d.md#limits)); `I-THIN-LAYER` warns only below two.
 - With steps shorter than about h²/(6 D), h the element size, the humidity next to a sudden exposure can leave 0 to 1 by
   some hundredths; it is reported as solved.
+- **The largest stress** next to an exposed face is one value per tetrahedron and came out up to 24 % too low in 60 runs. The
+  exposure warning does not judge it.
 - The stress at the edge of an interface between two materials is singular: its largest value grows as the mesh is
   refined and is no material property.
 - Constant properties, one uniform temperature, no humidity history, no surface transfer coefficient, no vapour pressure
