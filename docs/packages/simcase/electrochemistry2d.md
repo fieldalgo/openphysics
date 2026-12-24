@@ -87,7 +87,8 @@ region the effective conductivity there.
 **Boundaries.** A boundary takes at most one condition. A boundary that no key names is insulated (no current and
 no species flux), reported as `I-DEFAULT-BOUNDARY`. The note compares curves, not names: a side whose curves all lie
 under a named boundary selection has no note, and a side partly under one says "part of boundary … has no
-condition".
+condition". Two names on the same mesh edges, such as a side and a selection on it, may not be an electrode and a
+`bulk` or `prescribed_concentration`: the species the reaction makes or uses would have no effect where the concentration is held.
 
 **Study.**
 - Secondary: `{"type": "single"}`.
