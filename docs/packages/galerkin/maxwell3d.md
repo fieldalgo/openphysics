@@ -425,6 +425,10 @@ through the layer code with no layer changes the B0 hashes.
   guides only; the field direction is inferred from the geometry. Modal ports carry a
   caller-supplied TEM mode (β = k0 √ε_r) on Whitney edges only; dispersive modes and
   order 2 are not offered.
+- A modal port absorbs every mode with the constant of its TEM mode, and nothing reports it. In a coaxial line of 0.25 and 1 mm
+  half filled with ε_r = 6 over 1 mm, S was off by 0.12, 0.09, 0.04 and 0.01 at 40 GHz with the ports 0.125, 0.25, 0.5 and 1 mm
+  from the filling, and by 0.66, 0.59, 0.46 and 0.24 at 65 GHz, 0.86 of the TE11 cutoff, on meshes of 0.125 and 0.0625 mm alike.
+  Compare with the ports farther away.
 - The port condition is first order. Higher modes reaching a port are absorbed with
   the TE10 β, so ports must be far enough from discontinuities for those modes to have
   decayed. `scattering_matrix_3d` returns `higher_mode_error`, (P, P): what each port adds to the error of S by it, estimated
