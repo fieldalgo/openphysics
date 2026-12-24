@@ -999,9 +999,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
     # W-WAVELENGTH-MESH of em.driven3d (elements too long for the wavelength): 187 and 100 until then.
-    assert len(codes) == 188
+    # W-MOVING-AXIAL-FIELD of em.moving_conductor3d (a loss of the mesh in the field along the axis): 188 and 101 until
+    # then.
+    assert len(codes) == 189
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 101
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 102
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

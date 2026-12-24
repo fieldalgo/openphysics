@@ -80,7 +80,15 @@ def test_the_rotating_body_in_a_transverse_field_needs_its_axial_faces_as_walls(
         quiet_run(data)
     assert caught.value.path == "physics.spin.flux_walls" and "(0, 0, 1)" in str(caught.value)
     data["physics"]["spin"]["applied_flux_density"] = ["0 mT", "0 mT", "1 mT"]    # along the natural faces' normal
-    assert all(w.code == "W-MOVING-RESOLUTION" and w.acknowledged for w in quiet_run(data).warnings)
+    r = quiet_run(data)
+    # this field, along the spin axis, should give no loss at all: what the mesh makes of it is said
+    assert [(w.code, w.path, bool(w.acknowledged)) for w in r.warnings] == [
+        ("W-MOVING-RESOLUTION", "mesh.element_size", True),
+        ("W-MOVING-AXIAL-FIELD", "physics.spin.motion.ball", False)]
+    from simcase.em_moving_conductor3d import axial_field_loss
+    made = axial_field_loss(r.mesh, r.inputs.masks[0], r.inputs.electrical_conductivity, 0.6860126858,
+                            np.array([0.0, 0.0, 1.0]), 1e-3)
+    assert float(np.ravel(r.solved.body_loss)[0]) == pytest.approx(made, rel=0.03)
 
 
 def test_the_exit_warning_with_an_applied_field_says_where_natural_faces_may_go():
@@ -216,3 +224,35 @@ def test_either_of_two_layers_of_one_material_is_selected_by_name():
     aluminium = np.asarray(lower.mesh.regions) == list(lower.mesh.region_names).index("aluminium")
     assert np.all(speed[aluminium & (z < -0.010)] > 0) and np.all(speed[aluminium & (z > -0.005)] == 0)
     assert not [w for w in lower.warnings if w.code == "W-MOVING-BODIES"]
+
+
+# ----------------------------------------------------------------------------- the field along the spin axis
+
+def test_the_loss_of_the_axial_field_on_one_tetrahedron_is_the_spread_of_its_points():
+    """One tetrahedron: the best linear potential removes the mean of omega B r, and what is left is
+    sigma (omega B)^2 V times the variance of r, r the vector from the axis; for the corners c_i that is
+    sum_i |c_i - mean|^2 / 20 (uniform density in a simplex)."""
+    from types import SimpleNamespace
+    from simcase.em_moving_conductor3d import axial_field_loss
+    corners = np.array([[0.3, 0.1, 0.0], [0.5, 0.0, 0.1], [0.2, 0.4, -0.1], [0.4, 0.2, 0.6]])
+    mesh = SimpleNamespace(nodes=corners, tets=np.array([[0, 1, 2, 3]]))
+    across = corners[:, :2] - corners[:, :2].mean(axis=0)
+    volume = abs(np.linalg.det(corners[1:] - corners[0])) / 6.0
+    expected = 3e7 * (20.0 * 0.4) ** 2 * volume * np.sum(across ** 2) / 20.0
+    found = axial_field_loss(mesh, np.array([True]), np.array([3e7]), 20.0, np.array([0.0, 0.0, 1.0]), 0.4)
+    assert found == pytest.approx(expected, rel=1e-12)
+
+
+def test_an_applied_field_mostly_along_the_spin_axis_warns_and_can_be_accepted():
+    data = json.loads(SPHERE.read_text(encoding="utf-8"))
+    p = data["physics"]["spin"]
+    p["applied_flux_density"] = ["1 mT", "0 mT", "3 mT"]
+    p["accept"]["W-MOVING-AXIAL-FIELD"] = "to see the mesh loss"
+    r = quiet_run(data)
+    (found,) = [w for w in r.warnings if w.code == "W-MOVING-AXIAL-FIELD"]
+    assert found.path == "physics.spin.motion.ball" and found.acknowledged == "to see the mesh loss"
+    assert "Leave that part out of applied_flux_density" in found.message
+    # without the axial part the example has 1.13e-4 W, so the share named is that of the rest of this loss
+    total = float(np.ravel(r.solved.body_loss)[0])
+    share = float(found.message.split("%")[0]) / 100.0
+    assert total * (1.0 - share) == pytest.approx(1.13e-4, rel=0.04)
