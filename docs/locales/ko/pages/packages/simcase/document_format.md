@@ -274,6 +274,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 따로 코드가 있으면 그 코드, 없으면 `W-ENGINE`이므로 `--strict`가 세고 `accept`로 인정할 수 있습니다. `W-ENGINE`은 어느 라이브러리의
 어떤 경고든 될 수 있으므로, 경고의 클래스나 글의 12자 이상으로 하나씩 지정해 인정합니다:
 `"accept": {"W-ENGINE": {"NewEngineWarning": "<이유>", "the colour map": "<이유>"}}`. 지정하지 않은 것은 인정되지 않습니다.
+종류마다 있는 일반 코드 `W-BUOYANT-ENGINE`, `W-LAMINATE-ENGINE`, `W-MHD-ENGINE`, `W-MOVING-ENGINE`, `W-RADIATION-ENGINE`도 같은 꼴로 씁니다.
+메시지가 클래스로 시작하지 않으면 글의 일부를 쓰십시오.
 Python 경고로도 보입니다. `DeprecationWarning`처럼 프로그래머에게 알리는 것과, 글꼴에 없는 글자처럼 matplotlib이 그림에 대해
 알리는 것은 뺍니다.
 

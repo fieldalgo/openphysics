@@ -40,9 +40,15 @@ ENGINE_PART = 12
 _PLAIN = frozenset({"Warning", "UserWarning", "RuntimeWarning"})
 
 
-def engine_accept_problem(value) -> str | None:
-    """Why ``value`` does not accept W-ENGINE, or None. It names each warning, because the code covers any."""
-    how = ('W-ENGINE covers any warning of any library, so its accept names each one: {"W-ENGINE": {"<the warning\'s '
+def is_engine_code(code: str) -> bool:
+    """``W-ENGINE``, or a kind's own code for any other warning of its engine, such as ``W-MHD-ENGINE``."""
+    return code == ENGINE or (code.startswith("W-") and code.endswith("-ENGINE"))
+
+
+def engine_accept_problem(value, code: str = ENGINE) -> str | None:
+    """Why ``value`` does not accept an engine code, or None. It names each warning, because the code covers any."""
+    what = "any warning of any library" if code == ENGINE else "any warning of the engine without a code of its own"
+    how = (f'{code} covers {what}, so its accept names each one: {{"{code}": {{"<the warning\'s '
            f'class, or at least {ENGINE_PART} characters of its text>": "<reason>"}}}}')
     if not isinstance(value, dict) or not value:
         return how
@@ -62,6 +68,8 @@ def _class_name(part: str) -> bool:
 
 def _engine_reason(message: str, accepted: dict) -> str | None:
     kind, _, text = message.partition(": ")
+    if not _class_name(kind):                       # some kinds give the engine's words without the class
+        kind, text = "", message
     return next((reason for part, reason in accepted.items() if (part == kind if _class_name(part) else part in text)), None)
 
 
@@ -153,7 +161,8 @@ def from_exception(exc: BaseException) -> tuple[Diagnostic, ...]:
 class DiagnosticList:
     """An append-only list of diagnostics. There is no way to remove or replace an entry.
 
-    ``accepts`` is ``{code: reason}`` (for ``W-ENGINE`` ``{class or part of the text: reason}``), the ``accept`` object of the document's physics entry: a warning
+    ``accepts`` is ``{code: reason}`` (for ``W-ENGINE`` and the kinds' ``W-*-ENGINE`` codes ``{class or part of the
+    text: reason}``), the ``accept`` object of the document's physics entry: a warning
     or info of such a code appended after it is set is acknowledged with that reason, whichever stage
     finds it (the kind's checks, the mesh, the solve or the look at its result)."""
 
@@ -170,7 +179,7 @@ class DiagnosticList:
         if diagnostic.code not in DIAGNOSTIC_CODES:
             raise ValueError(f"unknown diagnostic code {diagnostic.code!r}")
         reason = self.accepts.get(diagnostic.code)
-        if diagnostic.code == ENGINE and reason is not None:
+        if is_engine_code(diagnostic.code) and reason is not None:
             reason = _engine_reason(diagnostic.message, reason)
         if reason is not None and diagnostic.acknowledged is None and diagnostic.severity != "error":
             diagnostic = acknowledge(diagnostic, reason)

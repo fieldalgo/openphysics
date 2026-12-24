@@ -54,13 +54,9 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 
 def note(doc, code, path, message):
-    """Add a diagnostic to ``doc``, acknowledged when the physics entry's ``accept`` names its code."""
+    """Add a diagnostic to ``doc``, whose list acknowledges it when the physics entry's ``accept`` names it."""
     from physmat.units import Diagnostic
-
-    from .diagnostics import acknowledge
-    found, (entry,) = Diagnostic(code, path, message), (doc.data.get("physics") or {}).values()
-    reason = (entry.get("accept") or {}).get(code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    doc.diagnostics.append(Diagnostic(code, path, message))
 
 
 # ----------------------------------------------------------------------------- slots
