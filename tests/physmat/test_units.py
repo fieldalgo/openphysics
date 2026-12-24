@@ -1888,6 +1888,11 @@ RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day"
                            "elevation": ("cm", "m")}
 RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2",
                                  "hydraulic_head": "m"}   # hydraulic_head: the pressure head plus the elevation
+#: galerkin.richards_solute: the dispersivity (longitudinal_, transverse_) and the distribution coefficient (inputs),
+#: the stored and deposited amounts and the two numerical-dispersion ratios (outputs)
+SOLUTE_MENUS = {"dispersivity": ("m", "cm", "mm"), "distribution_coefficient": ("m^3/kg", "cm^3/g")}
+SOLUTE_OUTPUT_ONLY = {"stored_species_per_depth": "mol/m", "deposited_species_per_depth": "mol/m",
+                      "numerical_dispersion_ratio": "1", "transverse_numerical_dispersion_ratio": "1"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
 TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
@@ -2175,7 +2180,7 @@ def test_r11_every_menu_equals_the_design_table():
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
-              LAYERED_MENUS, LAYERED_OUTPUT_ONLY)
+              LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2222,7 +2227,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **SOLUTE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2259,7 +2264,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY,
+                       **SOLUTE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3171,7 +3177,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.semiconductor's impact ionisation adds the four Chynoweth coefficients (material, api): 884 and 1173
     assert units.quantity("electron_impact_ionisation_critical_field").places == ("material", "api")
     assert units.q("1231 kV/cm", "electron_impact_ionisation_critical_field") == 1.231e8
-    assert len(units._ENTRIES) == 907 and len(names) == 1198
+    # galerkin.richards_solute adds the bases dispersivity, distribution_coefficient, stored_species_per_depth,
+    # deposited_species_per_depth, numerical_dispersion_ratio and transverse_numerical_dispersion_ratio, the roles
+    # inflow_ (concentration), bulk_ (mass_density), liquid_ and sorbed_ (first_order_rate_constant), runoff_,
+    # rejected_, decay_ and residual_ (species_rate_per_depth), cumulative_ (relative_species_balance) and the
+    # statistic maximum_ of courant_number: 884 and 1173 until then.
+    for name in ("longitudinal_dispersivity", "transverse_dispersivity", "distribution_coefficient",
+                 "inflow_concentration", "bulk_mass_density", "liquid_first_order_rate_constant",
+                 "sorbed_first_order_rate_constant", "maximum_courant_number"):
+        assert "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 913 and len(names) == 1218
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
