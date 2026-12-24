@@ -12,8 +12,25 @@ export function sameApartFromDisplay(a,b){
  return view(a)===view(b);
 }
 
+/** The diagonal of the box around every body of a model reply, in mm (`measure.bbox`), or null without a body. */
+export function bodiesDiagonalMm(reply){
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];let any=false;
+ for(const b of Array.isArray(reply?.bodies)?reply.bodies:[]){const box=b?.measure?.bbox;
+  if(!Array.isArray(box?.min)||!Array.isArray(box?.max)||![...box.min,...box.max].every(Number.isFinite))continue;
+  any=true;for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],box.min[i]);hi[i]=Math.max(hi[i],box.max[i]);}}
+ return any?Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]):null;
+}
+/** The size chosen from a part (mm): the diagonal of its box / 20, to 3 significant digits, or null. */
+export function sizeFromPart(diagonalMm){
+ const h=Number((diagonalMm/20).toPrecision(3));return Number.isFinite(h)&&h>0?h:null;
+}
+
 export function createCadMeshControls(){
  let onSize=null;
+ // the size chosen from the part: while the field still holds its untouched default, the first reply with a body
+ // sets it (sizeFromPart); a saved size, a typed one and later bodies leave it as it is. `chosen` is the value
+ // chosen while it is still the field's value; undoing to no body lets the next first body choose again.
+ let untouched=true,chosen=null;
  let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='',errorFaces=null;
  // version 16 section 21.2: the last count before meshing ({verdict?, en, ko}), and whether one is being asked
  let counted=null,counting=false,countTicket=0;
@@ -21,8 +38,18 @@ export function createCadMeshControls(){
   generation++;result=null;busy=false;visible=false;error='';errorFaces=null;
   countTicket++;counted=null;counting=false;
  }
- function reset(h=2,t=null){current=null;size=String(h);tolerance=t===null||t===undefined?'':String(t);clear();}
+ function reset(h=null,t=null){current=null;untouched=h===null||h===undefined;chosen=null;size=untouched?'2':String(h);tolerance=t===null||t===undefined?'':String(t);clear();}
  // a rename or recolour of an import (version 16 section 4.1, display only) keeps the mesh shown
+ /** A model reply arrived (null while a replay is under way). */
+ function observe(reply){
+  if(!reply)return;
+  const d=bodiesDiagonalMm(reply);
+  if(d===null){if(chosen!==null&&size===chosen)untouched=true;return;}
+  if(!untouched)return;
+  untouched=false;const h=sizeFromPart(d);
+  if(h!==null&&String(h)!==size){size=String(h);chosen=size;countTicket++;counted=null;counting=false;}
+  else if(h!==null)chosen=size;
+ }
  function documentChanged(doc){if(doc!==current){const kept=current&&sameApartFromDisplay(current,doc);current=doc;if(!kept)clear();}}
  // select: (faces) => void, which selects faces in the face list and the view (the gap refusal's two faces)
  function render(inspector,ctx,doc,drafts,word,select=null){
@@ -31,6 +58,10 @@ export function createCadMeshControls(){
   const label=document.createElement('label');label.textContent=word('Target size (mm) ','목표 요소 크기 (mm) ');
   const input=document.createElement('input');input.type='number';input.step='any';input.required=true;
   input.name='mesh-size-mm';input.value=size;label.append(input);
+  const chosenNote=chosen!==null&&size===chosen?document.createElement('span'):null;
+  if(chosenNote){chosenNote.id='cad-mesh-size-chosen';chosenNote.className='cad-mesh-size-chosen';
+   chosenNote.textContent=word(` ${size} mm, chosen from the part's size (diagonal / 20); type your own to change it`,
+    ` ${size} mm, 부품 크기(대각선 / 20)에서 고른 값입니다. 바꾸려면 직접 입력하세요`);}
   // version 6 (cad_document_v6.md section 8): an optional chord tolerance for curved faces and edges
   const v6=doc.version>=6,tolLabel=document.createElement('label'),tol=document.createElement('input');
   if(v6){
@@ -66,7 +97,7 @@ export function createCadMeshControls(){
    finally{if(ticket===countTicket){counting=false;ctx.render();}}
   };
   input.oninput=()=>{
-   size=input.value;stale();
+   size=input.value;untouched=false;chosen=null;chosenNote?.remove();stale();
    if(result||busy||error){
     clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('input')?.focus();
    }
@@ -94,7 +125,7 @@ export function createCadMeshControls(){
     const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;error=stopped?word(stopped.en,stopped.ko):e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
-  form.append(heading,label,...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine);inspector.append(form);
+  form.append(heading,label,...(chosenNote?[chosenNote]:[]),...(v6?[' ',tolLabel]:[]),go,' ',countButton,status,countLine);inspector.append(form);
   const show=error&&select?refusalFacesButton(errorFaces,select,word):null;if(show){show.id='cad-mesh-refusal-faces';form.append(show);}
   if(!result)return null;
   const {stats,reused}=result;
@@ -115,7 +146,7 @@ export function createCadMeshControls(){
  const stats=()=>result?.stats?{nodes:result.stats.nodes,tetrahedra:result.stats.tetrahedra,
   ...(Number.isSafeInteger(result.display?.counts?.triangles)?{triangles:result.display.counts.triangles}:{})}:null;
  // follow(f): f(h) is called when a mesh size h > 0 is set in the field (one listener; null removes it)
- return {documentChanged,render,reset,sizeMm:()=>Number(size),settings,stats,follow:f=>{onSize=f;}};
+ return {documentChanged,observe,render,reset,sizeMm:()=>Number(size),settings,stats,follow:f=>{onSize=f;}};
 }
 
 /** A button that selects the faces a refusal names (the gap refusal's two faces), or null without them. */
