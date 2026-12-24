@@ -588,6 +588,12 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
             at = T[pf] @ _FACE_BARY.T
         else:
             at = T[np.asarray(QuadraticMesh3D(self.mesh).lift_faces(pf), dtype=int)] @ _p2_triangle(_FACE_BARY).T
+        keys = list(owner.keys())                      # the written value on faces of a held boundary (2D's rule)
+        for tag, value in self.prepared.heat_kwargs["prescribed_temperature"].items():
+            held = {tuple(sorted(f)) for f in np.asarray(linear.tagged_faces.get(tag, ()), dtype=int).reshape(-1, 3).tolist()}
+            rows = [k for k, key in enumerate(keys) if key in held]
+            if rows:
+                at[rows] = float(value)
         out = []
         for part in (np.maximum(0, -un), np.maximum(0, un)):
             c = float(np.einsum("f,q,fq->", rho_c, _FACE_WEIGHTS, part))

@@ -228,3 +228,16 @@ def test_g1_no_coefficient_when_the_flow_enters_at_two_temperatures():
     for ref in ("inlet", "bulk_mean"):
         assert i[f"heat_transfer_coefficient_against_{ref}"]["value"] is None
         assert "enters at 300 K to 310 K" in i["heat_transfer_coefficient_note"][ref]
+
+
+@pytest.mark.parametrize("dimension", [2, 3])
+def test_g1_one_inlet_beside_a_solid_gives_a_coefficient(dimension):
+    # review finding CA5: the inlet's points on the plate are free, so the solution there is not the inlet's
+    # temperature; the entering range and the inlet cup take the written 300 K
+    from test_conjugate_heat_inlet_edges import SIDE, channel
+    name = "entry" if dimension == 2 else SIDE
+    s = run(channel(dimension, name, {name: "300 K"}, "0.5 mm" if dimension == 2 else "1 mm")).summary()
+    (i,) = s["interface_by_solid"].values()
+    assert i["reference_temperatures"]["inlet"]["value"] == pytest.approx(300.0, rel=1e-12)
+    for ref in ("inlet", "bulk_mean"):
+        assert i[f"heat_transfer_coefficient_against_{ref}"]["value"] > 0
