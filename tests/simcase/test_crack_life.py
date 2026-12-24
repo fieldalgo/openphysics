@@ -377,6 +377,21 @@ def test_values_in_another_unit_are_one_diagnostic(stored):
     assert sum("W-CRACK-GROWTH-SCALE" in line for line in result.log) == 1 and np.isfinite(result.growth.life.repeats_to_end)
 
 
+def test_the_scale_diagnostic_can_be_accepted(stored, tmp_path):
+    """``run --strict`` asked for an ``accept`` that the document refused."""
+    from simcase.cli import main
+    data = copy.deepcopy(grown(strip(), law={**LAW, "reference_stress_intensity_range": "1 N/m^(3/2)"}).data)
+    (tmp_path / "open.json").write_text(json.dumps(data, default=float))
+    assert main(["run", str(tmp_path / "open.json"), "-o", str(tmp_path / "a"), "--strict"]) == 3
+    entry = next(iter(data["physics"].values()))
+    entry["accept"] = {"W-CRACK-GROWTH-SCALE": "the law is given for 1 Pa m^(1/2) on purpose"}
+    (tmp_path / "accepted.json").write_text(json.dumps(data, default=float))
+    assert main(["run", str(tmp_path / "accepted.json"), "-o", str(tmp_path / "b"), "--strict"]) == 0
+    found, = [d for d in json.loads((tmp_path / "b" / "summary.json").read_text())["diagnostics"]
+              if d["code"] == "W-CRACK-GROWTH-SCALE"]
+    assert "on purpose" in found["acknowledged"]
+
+
 def test_too_few_lengths_are_warned_about(grew):
     g = copy.copy(grew.growth)
     assert g.interval_estimate < crack_life.ESTIMATE_WARNED and g.warnings == []
