@@ -48,9 +48,9 @@ KNUDSEN_LIMITS = MappingProxyType({"none": 0.01, "first-order": 0.1, "veijola": 
 PECLET_LIMIT = 2.0
 AMPLITUDE_LIMIT = 0.1
 LOWEST_PRESSURE = -101325.0
-#: the gap's change along the pressure gradient within one triangle, above which a run warns, and the value its advice aims at
-GAP_RATIO_LIMIT = 1.3
-GAP_RATIO_ADVICE = 1.25
+#: the gap's relative change within an element along the flow, above which a run warns, and the value its advice aims at
+GAP_CHANGE_LIMIT = 0.13
+GAP_CHANGE_ADVICE = 0.10
 
 ACTIVE_SET_ITERATIONS = 400                       # and one more for every node: a front can move one cell per iteration
 NEWTON_ITERATIONS = 60
@@ -644,11 +644,11 @@ def _gap_slope(film, corner):
     return float(np.max(np.linalg.norm(np.einsum("tad,ta->td", film.gradient, corner), axis=1)))
 
 
-def _gap_ratio(film, corner, mu, walls, p):
-    """How much the gap changes within one triangle along the pressure gradient: the largest value over the triangles that
-    make up 98 % of the dissipation of the pressure-driven flow. The element takes the mean of h^3; along the flow the
+def _gap_change(film, corner, mu, walls, p):
+    """How much the gap changes within an element along the pressure gradient: the root mean square over the triangles,
+    weighted by the dissipation of the pressure-driven flow. The element takes the mean of h^3; along the flow the
     resistance needs the mean of h^-3, so the flow and the load are off when this is large. Across the flow the mean of
-    h^3 is exact, and it does not count."""
+    h^3 is exact, and a narrow corner that the flow avoids does not matter: neither counts."""
     p = np.asarray(p)
     dp, dh = np.einsum("tad,ta->td", film.gradient, p[film.tri]), np.einsum("tad,ta->td", film.gradient, corner)
     steep, flat = np.sum(np.abs(dp) ** 2, axis=1), np.sum(dh ** 2, axis=1)
@@ -656,30 +656,29 @@ def _gap_ratio(film, corner, mu, walls, p):
     speed = max(float(np.linalg.norm(w)) for w in walls)
     shear = float(np.sum(film.area * mu * speed ** 2 / corner.mean(axis=1)))
     if np.ptp(np.abs(p)) <= 1e-9 * float(np.max(np.abs(p))) or not np.sum(power) > 1e-12 * shear:
-        return 1.0                                                        # no pressure-driven flow: only rounding
-    along = np.sqrt(np.abs(np.einsum("td,td->t", dh, dp)) ** 2 / np.maximum(steep * flat, np.finfo(float).tiny))
-    order = np.argsort(-power, kind="stable")
-    counted = order[:int(np.searchsorted(np.cumsum(power[order]), 0.98 * np.sum(power))) + 1]
-    return float(np.max(1.0 + (corner.max(axis=1) / corner.min(axis=1) - 1.0)[counted] * along[counted]))
+        return 0.0                                                        # no pressure-driven flow: only rounding
+    along = np.abs(np.einsum("td,td->t", dh, dp)) ** 2 / np.maximum(steep * flat, np.finfo(float).tiny)
+    change = corner.max(axis=1) / corner.min(axis=1) - 1.0
+    return math.sqrt(float(np.sum(power * change ** 2 * along) / np.sum(power)))
 
 
-def _validity(film, corner, mu, walls, density, *, gap_ratio, slope=None, frequency=None, knudsen=None, slip_model="none", extra=None):
+def _validity(film, corner, mu, walls, density, *, gap_change, slope=None, frequency=None, knudsen=None, slip_model="none", extra=None):
     slope = _gap_slope(film, corner) if slope is None else slope
     length = 2.0 * float(np.sum(film.area)) / film.open_length
     aspect = float(np.max(corner)) / length
     speed = max(float(np.linalg.norm(w)) for w in walls)
     out = {"gap_slope": slope, "gap_to_width_ratio": aspect, "film_inertia_number": None, "reynolds_number": None,
-           "gap_ratio_per_element": gap_ratio}
+           "gap_change_per_element": gap_change}
     if slope > SLOPE_LIMIT:
         _warn("gap_slope", f"the gap slope reaches {slope:.3g}, above {SLOPE_LIMIT:g}: the Reynolds equation misses about 3 % of the flow resistance "
               "of a wedge at 0.3 and 27 % at 1")
     if aspect > ASPECT_LIMIT:
         _warn("gap_to_width_ratio", f"the gap is {aspect:.3g} of the film's width (2 area / open edge length), above {ASPECT_LIMIT:g}: the pressure outside the "
               "open edges, which the model sets to the prescribed value, matters")
-    if gap_ratio > GAP_RATIO_LIMIT:
-        finer = (gap_ratio - 1.0) / (GAP_RATIO_ADVICE - 1.0)
-        _warn("gap_ratio_per_element", f"the gap changes by a factor {gap_ratio:.3g} within one element along the flow, above {GAP_RATIO_LIMIT:g}: the flow, the "
-              f"force and the friction can be off by more than 5 %; make the elements about {finer:.2g} times smaller where the gap closes")
+    if gap_change > GAP_CHANGE_LIMIT:
+        finer = gap_change / GAP_CHANGE_ADVICE
+        _warn("gap_change_per_element", f"the gap changes by {100 * gap_change:.3g} % within an element along the flow, above {100 * GAP_CHANGE_LIMIT:g} %: "
+              f"the flow, the force and the friction can be off by more than 5 %; make the elements about {finer:.2g} times smaller where the gap closes")
     if density is not None:
         rho = _positive(density, "mass_density")
         rate = 0.0 if frequency is None else 2.0 * math.pi * frequency
@@ -774,7 +773,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
         _warn("lowest_pressure", f"the lowest pressure is {lowest:.4g} Pa, below zero absolute if the pressures are relative to one atmosphere: a "
                       "liquid film breaks up there; use a cavitation model", stacklevel=3)
     force, moment = _resultant(film, p)
-    validity = _validity(film, h, mu, walls, mass_density, gap_ratio=_gap_ratio(film, h, mu, walls, p))
+    validity = _validity(film, h, mu, walls, mass_density, gap_change=_gap_change(film, h, mu, walls, p))
     return LiquidFilmResult(
         pressure=readonly_copy(p[film.node]), film_fraction=readonly_copy(theta[film.node]),
         cavitated=readonly_copy(cavitated[film.node]), cavitation=cavitation,
@@ -833,7 +832,7 @@ def solve_transient_liquid_film(mesh, *, gap, dynamic_viscosity, time, prescribe
         sums.append(change + dt * float(np.sum(flow))), sizes.append(abs(change) + dt * float(np.sum(np.abs(flow))) + volumes[-1])
     history = np.array(flows)
     validity = _validity(film, np.maximum.reduce(gaps), mu, walls, mass_density,
-                         gap_ratio=max(_gap_ratio(film, h, mu, walls, q) for h, q in zip(gaps[1:], pressures[1:])), slope=max(_gap_slope(film, h) for h in gaps))
+                         gap_change=max(_gap_change(film, h, mu, walls, q) for h, q in zip(gaps[1:], pressures[1:])), slope=max(_gap_slope(film, h) for h in gaps))
     return TransientLiquidFilmResult(
         time=readonly_copy(times), pressure=readonly_copy(np.array(pressures)[:, film.node]),
         film_fraction=readonly_copy(np.array(fractions)[:, film.node]), cavitated=readonly_copy(np.array(sets)[:, film.node]),
@@ -1004,7 +1003,7 @@ def solve_gas_film(mesh, *, gap, dynamic_viscosity, absolute_pressure, prescribe
         _warn("cell_peclet_number", f"the cell Peclet number reaches {peclet:.3g}, above {PECLET_LIMIT:g}: the pressure may oscillate; refine the mesh along "
                       "the wall motion, near the trailing edge first", stacklevel=3)
     force, moment = _resultant(film, p - ambient)
-    validity = _validity(film, h, mu, walls, mass_density, gap_ratio=_gap_ratio(film, h, mu, walls, p), knudsen=slip.largest(p, h, film.tri), slip_model=slip_model,
+    validity = _validity(film, h, mu, walls, mass_density, gap_change=_gap_change(film, h, mu, walls, p), knudsen=slip.largest(p, h, film.tri), slip_model=slip_model,
                          extra={"cell_peclet_number": peclet})
     return GasFilmResult(
         pressure=readonly_copy(p[film.node]), outward_volumetric_flow_rate=MappingProxyType(dict(zip(film.tags, flows.tolist()))),
@@ -1059,7 +1058,7 @@ def solve_squeeze_film(mesh, *, gap, dynamic_viscosity, absolute_pressure, displ
         _warn("displacement_to_gap_ratio", f"the displacement reaches {ratio:.3g} of the gap, above {AMPLITUDE_LIMIT:g}: the pressure of this linear solution holds "
                       "for small motion only", stacklevel=3)
     zero = [np.zeros(2), np.zeros(2)]
-    validity = _validity(film, h, mu, zero, mass_density, gap_ratio=_gap_ratio(film, h, mu, zero, p), frequency=f, knudsen=kn, slip_model=slip_model,
+    validity = _validity(film, h, mu, zero, mass_density, gap_change=_gap_change(film, h, mu, zero, p), frequency=f, knudsen=kn, slip_model=slip_model,
                          extra={"displacement_to_gap_ratio": ratio})
     return SqueezeFilmResult(pressure=readonly_copy(p[film.node]), force=complex(film.scatter(np.repeat(film.area[:, None] / 3, 3, 1)) @ p),
                              film_stiffness=-work.real, film_damping_coefficient=work.imag / omega, frequency=f, validity=validity)
