@@ -8,14 +8,16 @@
 //   node tools/studio_browser/page_files_browser.mjs http://127.0.0.1:8765 [out-dir]
 // On each page (transient magnetics, plates and shells, 2D physics, 3D frames) an example is opened; Ctrl+S and
 // Export › Model with runs must write a session that holds that document, and Export › Model file the document
-// itself; each file must open again on the same page. Exits non-zero if one does not.
+// itself; each file must open again on the same page. Particles and rays keeps no session: there Ctrl+S and Export ›
+// Model with runs must write nothing and say so. Exits non-zero if one does not.
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
-const NAMES = ['transient_eddy_busbar_pair', 'plate_mindlin_square', 'flow_channel_post', 'frame_portal_lateral_load'];
+const NAMES = ['transient_eddy_busbar_pair', 'plate_mindlin_square', 'flow_channel_post', 'frame_portal_lateral_load', 'tracing_electron_gap'];
+const NO_SESSION = ['tracing_electron_gap'];
 const COMMANDS = {'Ctrl+S': page => page.keyboard.press('Control+s'),
   'Export › Model with runs': page => page.evaluate(() => document.getElementById('menu-export-session').click()),
   'Export › Model file': page => page.evaluate(() => document.getElementById('save-project').click())};
@@ -46,6 +48,7 @@ for (const name of NAMES) {
       again = await open(page, download.suggestedFilename(), file).catch(e => String(e).slice(0, 80));
       ok = ok && again === title;
     }
+    if (NO_SESSION.includes(name) && command !== 'Export › Model file') ok = !download && /^Nothing was saved: this page has no session file/.test(said);
     if (!ok) failed++;
     report.push({name, command, ok, said, again});
     console.log(`${ok ? 'PASS' : 'FAIL'} ${name} · ${command}: ${download ? download.suggestedFilename() : 'no file'} · ${said}${ok ? '' : ` · opened again on ${again}`}`);
