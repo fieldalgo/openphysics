@@ -209,6 +209,12 @@ of nodes below zero.
   - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere;
   - `advective_inflow` per tag, `−∫ c u·n ds`, and `divergence_term`, `∫ c ∇·u_h dA`;
   - `production`, `source` and `accumulation`;
+  - `first_instant_inflow` per tag, only in the balance of a whole run: what the nodes with a prescribed concentration take up
+    at the first time because the given initial concentration differs there. It is part of `diffusive_inflow`, and it halves
+    with the element size. Before 2026-12-24 it was left out of both `diffusive_inflow` and `accumulation`, so a slab whose end
+    is held from time 0 reported up to 71 % too little inflow on coarse meshes while `closure` stayed at rounding. The
+    concentrations are unchanged. `accumulation` of a run is now the content of the last state minus that of the given initial
+    one, a count apart from the steps, so that `closure` would show such a loss;
   - `closure`, the sum of the reported terms: diffusive inflow − assembled advection `∫ (u·∇c) w dA` + production +
     source − accumulation. It measures the solve and the table together;
   - `integration_by_parts_defect`, the boundary form minus the assembled advection. It is non-zero for a velocity

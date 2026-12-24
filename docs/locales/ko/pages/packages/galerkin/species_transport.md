@@ -186,6 +186,11 @@ SUPG 시험 함수의 가중 속도 u_K도 함께 고정하여 두 단계와 질
   - 태그별 `diffusive_inflow`: 지정 절점에서는 잔차에서, 다른 곳에서는 조건에서 읽습니다;
   - 태그별 `advective_inflow` `−∫ c u·n ds`와 `divergence_term` `∫ c ∇·u_h dA`;
   - `production`, `source`, `accumulation`;
+  - 태그별 `first_instant_inflow`(계산 전체의 수지에만): 준 초기 농도가 지정 농도와 달라, 지정 절점이 첫 시각에 받아들인 양입니다.
+    `diffusive_inflow`에 들어 있으며 요소 크기와 함께 절반으로 줄어듭니다. 2026-12-24 전에는 `diffusive_inflow`와 `accumulation` 양쪽에서
+    빠져 있어, 시각 0부터 한쪽 끝을 붙든 판의 유입이 거친 메시에서 71 %까지 적게 나오는데도 `closure`는 반올림 수준이었습니다. 농도는
+    바뀌지 않습니다. 계산 전체의 `accumulation`은 이제 마지막 상태의 양에서 준 초기 상태의 양을 뺀 값이라 스텝과 따로 셉니다. 그래서 그런
+    누락이 있으면 `closure`에 나타납니다;
   - `closure`: 보고한 항의 합, 즉 확산 유입 − 조립된 이류 `∫ (u·∇c) w dA` + 생성 + 원천 − 축적. 풀이와 표를 함께
     잽니다;
   - `integration_by_parts_defect`: 경계 형식에서 조립된 이류를 뺀 값. 정확히 솔레노이드가 아닌 속도와 적분 때문에
