@@ -66,7 +66,10 @@ def test_a_temperature_law_is_evaluated_at_the_asked_temperature_and_says_so(cli
     assert k600["value"] < k300["value"]
     # a fixed value keeps the temperature its source states, whatever is asked
     assert at600["electrical_conductivity"] == at300["electrical_conductivity"]
-    assert (at300["electrical_conductivity"]["temperature_basis"], at300["electrical_conductivity"]["temperature_k"]) == ("source", 300.0)
+    # its own field where the record has one, else the temperature its source names in words
+    assert (at300["electrical_conductivity"]["temperature_basis"], at300["electrical_conductivity"]["temperature_k"]) == ("reference", 293.15)
+    silver = offered(client.get("/api/model3d/cad/materials", params={"temperature_k": 600}).json())["physmat:Ag"]["properties"]
+    assert (silver["electrical_conductivity"]["temperature_basis"], silver["electrical_conductivity"]["temperature_k"]) == ("source", 300.0)
     assert (at300["density"]["temperature_basis"], at300["density"]["temperature_k"]) == (None, None)
 
 

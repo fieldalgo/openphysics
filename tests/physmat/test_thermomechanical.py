@@ -138,6 +138,11 @@ ADDED_AFTER_SNAPSHOT = {"SiO2": {"photoelastic_p11", "photoelastic_p12"},
                         "Si": {"photoelastic_p11", "photoelastic_p12", "photoelastic_p44"}}
 
 
+#: values that were replaced after the snapshot, 2026-12-24: unsourced handbook values gave way to the sourced records
+REPLACED = {("Si", "youngs_modulus"): 162720000000.0, ("Si", "poisson_ratio"): 0.2228,
+            ("Al", "electrical_conductivity"): 37735849.056603774}
+
+
 def test_t3_the_earlier_records_are_unchanged():
     snapshot = json.loads(Path(__file__).with_name("library_properties_64dd918.json").read_text(encoding="utf-8"))
     assert physmat.names() == snapshot["names"]
@@ -149,6 +154,9 @@ def test_t3_the_earlier_records_are_unchanged():
         assert sorted(material.properties) == sorted(set(props) | added), name
         for key, want in props.items():
             prop = material.properties[key]
+            if (name, key) in REPLACED:
+                assert prop.value == REPLACED[name, key] != want["value"] and prop.unit == want["unit"]
+                continue
             assert (prop.unit, prop.source) == (want["unit"], want["source"]), (name, key)
             if "value" in want:
                 assert prop.value == want["value"], (name, key)
@@ -185,3 +193,14 @@ def test_fluids_are_thermal_only_and_solids_carry_what_their_sources_support():
 def test_property_refuses_a_text_reference_temperature():
     with pytest.raises(TypeError, match="SI numbers only"):
         physmat.Property(1.0, "-", reference_temperature="293 K")
+
+
+def test_values_without_a_source_were_replaced_by_the_sourced_records():
+    """Si had E along <110> with the Poisson ratio of <100>, and Al a conductivity 7 % below the sourced record."""
+    for name, key, record in (("Si", "youngs_modulus", "silicon"), ("Si", "poisson_ratio", "silicon"),
+                              ("Al", "electrical_conductivity", "aluminum_electrical")):
+        prop = physmat.material(name).properties[key]
+        assert prop == physmat.material(record).properties[key] and prop.reference_temperature == 293.15 and prop.cross_check
+    si = physmat.material("Si").properties
+    bulk = si["youngs_modulus"].value / (3 * (1 - 2 * si["poisson_ratio"].value))
+    assert abs(bulk / 97.8e9 - 1) < 0.002                       # (C11 + 2 C12) / 3 of the cited constants 165.7 and 63.9 GPa
