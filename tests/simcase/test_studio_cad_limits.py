@@ -134,7 +134,7 @@ def test_a_run_over_the_memory_limit_on_its_mesh_is_refused_after_meshing(native
 
 def test_the_element_refusal_carries_its_numbers(native, monkeypatch):
     from simcase.studio import cad_mesh, cad_study
-    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", 10)
+    monkeypatch.setattr(cad_mesh, "HEAT_ELECTRIC_LIMIT", 10)         # an electric run's (section 24)
     reply = cad_study.run(plate_run("electric"), "study99", 2.0, None, jobs=Jobs())
     assert reply["code"] == "CAD_MESH_LIMIT" and reply["params"]["reason"] == "elements", reply
     assert reply["params"]["limit"] == 10 and reply["params"]["estimate"] > 10
