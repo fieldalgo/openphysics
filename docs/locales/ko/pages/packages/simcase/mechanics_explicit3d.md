@@ -219,6 +219,8 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 - **`W-P1-LOCKING`**: 선형 사면체가 지나치게 뻣뻣할 때 `mesh.element_size`에. 두께에 요소가 하나인 막대는 참값의 3분의 1쯤만 굽었습니다. 굽는
   두께에 요소를 8개 이상 두십시오([판단하는 때](../galerkin/explicit_dynamics3d.md#한계)). `explicit_sphere_indentation.json`은 이를
   인정합니다. 힘이 요소를 절반으로 줄인 것보다 약 6 % 큽니다.
+- **`W-WAVELENGTH-MESH`**: 하중이나 강제 운동이 물체로 보내는 파형이나 진동이 요소에 비해 너무 짧을 때 `mesh.element_size`에. 요소 6개 길이의 파형은
+  요소 200개를 지나는 동안 봉우리의 절반을 잃었습니다([규칙과 한계](../galerkin/explicit_dynamics3d.md#한계)). 요소를 얼마나 줄이면 되는지도 적습니다.
 
 풀기 전에, `j2_plasticity`에서 **`W-EXPLICIT-PLASTIC-SHOCK`**: 위고니오 탄성 한계의 입자 속도를 넘는 속도 계단.
 엔진에는 인공 점성이 없어서, 소성 충격파 뒤의 중앙 차분 떨림이 `equivalent_plastic_strain`에 고정되고 에너지 수지는
