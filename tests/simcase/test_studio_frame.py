@@ -114,6 +114,30 @@ def test_f1_a_unit_switch_saves_the_texts_physmat_writes(client):
     assert len(asked["items"]) == 6
 
 
+def test_f1_a_unit_switch_takes_values_in_the_readers_other_notations(client):
+    """A load written {"unit", "values"} and a width with an accepted warning had no unit menu and stayed in their units."""
+    base, _group, _unit = c.UNIT_SCRIPT
+    plain = c.case(base)
+    doc, loads = copy.deepcopy(plain), plain["physics"]["frame"]["nodal_loads"]
+    for load in doc["physics"]["frame"]["nodal_loads"]:
+        numbers, given = zip(*(text.split(" ", 1) for text in load["force"]), strict=True)
+        assert len(set(given)) == 1
+        load["force"] = {"unit": given[0], "values": [json.loads(n) for n in numbers]}
+    reason, beam = {"W-MAGNITUDE": "checked"}, doc["geometry"]["frame"]["sections"]["beam"]
+    beam["width"] = {"value": beam["width"], "accept": reason}
+    form = client.get(f"/api/form/{STATIC}").json()
+    menus = c.page({"action": "groups", "form": form, "doc": doc})["groups"]
+    assert menus == c.page({"action": "groups", "form": form, "doc": plain})["groups"]
+    out = doc
+    for group, unit in (("force", "N"), ("width", "cm")):
+        asked = c.page({"action": "units", "form": form, "doc": out, "group": [group], "unit": unit})
+        answers = client.post("/api/form/convert", json=asked["request"]).json()["items"]
+        out = json.loads(c.page({"action": "apply", "doc": out, "items": asked["items"], "answers": answers})["text"])
+    assert [load["force"]["unit"] for load in out["physics"]["frame"]["nodal_loads"]] == ["N"] * len(loads)
+    assert out["geometry"]["frame"]["sections"]["beam"]["width"] == {"value": "20 cm", "accept": reason}
+    assert Document.from_dict(out).si == Document.from_dict(plain).si
+
+
 def test_f1_an_unedited_example_saves_as_its_file():
     for name in c.NAMES:
         text = (c.EXAMPLES / f"{name}.json").read_text(encoding="utf-8")
