@@ -1172,10 +1172,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELL-MESH of the homogenization documents (a cell too coarse for its tensor): 280 and 184 until then.
     # W-THERMAL-RUNAWAY of the steady Joule documents (no steady state at the voltage or current): 281 and 185 until then.
     # W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS of fsi.steady2d (too few cells in the solid or the fluid): 312 and 214 until then.
-    assert len(codes) == 314
+    # I-FSI-BALANCED-LOAD of fsi.steady2d (loads on a solid's sides that almost cancel): 314 and 39 until then.
+    assert len(codes) == 315
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 216
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 40
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
