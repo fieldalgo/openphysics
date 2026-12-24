@@ -87,11 +87,13 @@ def test_a_count_that_stopped_is_flagged(native, monkeypatch):
     assert p["curve_tolerance_mm"] == 0.1
 
 
-def test_other_limit_refusals_are_unchanged(native, monkeypatch):
+def test_the_memory_refusal_gains_the_counts_and_nothing_else(native, monkeypatch):
+    # section 21.3: the memory refusal carries the elements refusal's counts beside its own MB estimate and limit
     monkeypatch.setattr(cad_limits, "limit_mb", lambda: 100)
     _, refusal = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0), (cad_limits.solve_kinds(None), 0))
-    assert refusal["params"]["reason"] == "memory"
-    assert not {"whole", "h_mm", "curve_tolerance_mm"} & set(refusal["params"])
+    assert refusal["params"]["reason"] == "memory" and refusal["params"]["limit"] == 100
+    assert set(refusal["params"]) == {"reason", "estimate", "limit", "tetrahedra", "volume_tetrahedra", "whole", "h_mm",
+                                      "curve_tolerance_mm", "graded_share"}
 
 
 def flat_plate():
@@ -148,7 +150,9 @@ def test_the_count_route_counts_without_meshing(native, monkeypatch):
     cad_mesh._counts.clear()
     over = cad_mesh.count(copy.deepcopy(doc), 2.0, 0.2)
     assert over["ok"] and over["estimate"] > over["limit"] == math.floor(expected / 2) and over["curve_tolerance_mm"] == 0.2
-    assert set(over) == set(within) and not meshed
+    # section 21.3: over the limit the reply may add a size to try, and nothing else
+    assert set(within) <= set(over) and set(over) - set(within) <= {"suggested_h_mm", "suggested_estimate"}
+    assert not meshed
     # a refusal before the count is the route's answer
     assert cad_mesh.count(copy.deepcopy(doc), -1.0)["code"] == "CAD_MESH_SIZE"
 
