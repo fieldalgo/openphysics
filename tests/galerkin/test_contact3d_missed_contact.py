@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 import pytest
 
-from galerkin.contact3d import (CoarseContactWarning, ContactLoadStep3D, ContactPair3D, ElasticBody3D, MissedContactError,
+from galerkin.contact3d import (CoarseContactWarning, ContactLoadStep3D, ContactPair3D, ContactPressureWarning, ElasticBody3D, MissedContactError,
                                 MissedContactWarning, RigidSurface3D, solve_frictional_contact_3d,
                                 solve_frictionless_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
@@ -63,9 +63,11 @@ def test_open_contact_is_silent_and_a_patch_of_one_node_is_reported():
     assert len(caught) == 1 and caught[0].filename == __file__
 
 
-@pytest.mark.parametrize("cells, coarse", [(4, False), (3, False), (1, True)])
-def test_a_patch_is_resolved_when_one_node_has_only_active_neighbours(cells, coarse):
-    """A quarter of the sphere's contact, its axis on the corner of the block: the symmetry planes are no edge of the patch."""
+@pytest.mark.parametrize("cells, category", [(4, ContactPressureWarning), (3, CoarseContactWarning),
+                                             (1, CoarseContactWarning)])
+def test_the_edge_of_a_patch_is_not_at_a_symmetry_plane(cells, category):
+    """A quarter of the sphere's contact, its axis on the corner of the block: 3 elements are enough for the force, 6 for the
+    largest pressure."""
     size = 2 * MM
     m = box_mesh(size, size, size, 8, 8, 8)
     fixed = {(int(k), c): 0.0 for tag, cs in (("z0", (0, 1, 2)), ("x0", (0,)), ("y0", (1,)))
@@ -75,7 +77,7 @@ def test_a_patch_is_resolved_when_one_node_has_only_active_neighbours(cells, coa
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         solve_frictionless_contact_3d([body], [ContactPair3D((0, "z1"), sphere(size, down, at=(0.0, 0.0)))])
-    assert [w.category in (CoarseContactWarning, MissedContactWarning) for w in caught] == [True]*coarse
+    assert [w.category for w in caught] == [category]
 
 
 @pytest.mark.parametrize("up", [0.0, 1 * UM])
