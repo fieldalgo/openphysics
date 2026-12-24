@@ -2044,7 +2044,7 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
   머리글은 `name [unit]`, 수는 Python의 `repr`입니다. 서버는 화면이 실행을 두는 동안 그 배열을 둡니다(실행마다 256 MB까지).
   세션 파일에는 그 배열이 없으므로 다른 탭에서(또는 서버를 다시 시작한 뒤) 연 세션은 **Run** 뒤에 내보내고, 그때 Run이 연 실행과 결과가 같은지(모든 배열의
   SHA-256) 말합니다. 내보내기는 유동(정상과 시간에 따른), 공액 열전달, 다공성 매질, 반도체, 화학종 수송, 위상장 파괴,
-  상변화를 다루며, 다른 종류는 아직 다루지 않는다고 답합니다. 그래프마다 아래의 **CSV of this graph**(이 그래프의 CSV)가
+  상변화, 전기화학(화학종마다 따로)을 다루며, 다른 종류는 아직 다루지 않는다고 답합니다. 그래프마다 아래의 **CSV of this graph**(이 그래프의 CSV)가
   그린 수를 정확히 씁니다. 경로: `GET /api/physics2d/runs/{id}/export/vtu`와 `/export/csv?table=nodes|triangles|domain`,
   둘 다 `time_index`; 거부는 `{detail, code: "E-EXPORT", reason, path}`입니다. 검사:
   `tests/simcase/test_studio_physics2d_export.py`(다루는 종류마다 예제 하나의 모든 순간을 VTU 판독기 둘과 CSV로 비트까지),

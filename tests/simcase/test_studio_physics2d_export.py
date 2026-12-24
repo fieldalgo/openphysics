@@ -58,7 +58,10 @@ CASES = {"flow.stokes2d": "flow_channel_post", "flow.stokes2d axisymmetric": "fl
          "flow.transient_navier_stokes2d": "transient_channel_startup short",
          "species.transport2d": "species_tubular_reactor", "species.transport2d with flow": "species_channel_stokes_reactor",
          "species.transport2d in time": "studio:species:2", "mechanics.phase_field_fracture2d": "studio:fracture:0",
-         "thermal.phase_change2d": "studio:phase-change:1"}
+         "thermal.phase_change2d": "studio:phase-change:1",
+         "electrochemistry.secondary2d": "electrochemistry_secondary_cell",
+         "electrochemistry.tertiary2d": "electrochemistry_binary_layer",
+         "electrochemistry.tertiary2d in time": "electrochemistry_porous_transient"}
 POISEUILLE_BOUND = 1e-10
 
 

@@ -182,7 +182,9 @@ def test_e6_a_snapshot_being_exported_is_deleted_once_its_export_is_done(client)
     assert seen["during"] and data and not path.exists() and run.snapshot_path is None
 
 
-def test_e7_a_type_the_export_does_not_cover_yet_says_so(client):
+def test_e7_a_type_the_export_does_not_cover_yet_says_so(client, monkeypatch):
+    from simcase.studio import physics2d_electrochem
+    monkeypatch.setattr(physics2d_electrochem, "EXPORT", {})       # a type without a table
     examples = json.loads((STATIC / "physics2d-electrochem-examples.json").read_text(encoding="utf-8"))
     run_id, record = done(client, examples[0]["document"])
     reply = client.get(f"/api/physics2d/runs/{run_id}/export/vtu")

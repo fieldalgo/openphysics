@@ -226,6 +226,22 @@ def check_extra(document) -> dict:
     return {"estimated_triangles": estimated, "estimated_seconds": seconds}
 
 
+#: the field export's table (``physics2d_export``): the potentials and each species its own array (``rows``); in time
+#: every instant, the initial state included
+_MESH = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+         "triangle_regions": ("region", None, None)}
+
+
+def _export_table(record) -> dict:
+    axis = "time" if isinstance(record.get("time"), dict) else None
+    return {**_MESH, **({"time": ("axis", None, None)} if axis else {}),
+            "electric_potential": ("point", axis, None), "electrode_potential": ("point", axis, None),
+            "concentration": ("point", axis, "rows")}
+
+
+EXPORT = {t: _export_table for t in TYPES}
+
+
 def digests(result) -> dict:
     """{name: SHA-256} of every array of ``result.arrays()`` (C order, native dtype)."""
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
