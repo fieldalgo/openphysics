@@ -317,6 +317,58 @@ def test_files_that_need_much_memory_run_alone_or_one_at_a_time():
     assert plan == shard.assign_lanes(units[::-1], seconds, 4, 2, (alone, single))
 
 
+def test_files_that_share_a_solve_run_in_one_process(tmp_path):
+    seconds = {f"t/test_{k}.py": 10.0 for k in range(9)}
+    group = ["t/test_1.py", "t/test_4.py", "t/test_7.py"]
+    units, joined, stands = shard.join_files(set(seconds), seconds, [group])
+    assert units == set(seconds) - set(group[1:]) and joined[group[0]] == 30.0
+    assert stands == {"t/test_4.py": "t/test_1.py", "t/test_7.py": "t/test_1.py"}
+    # one that needs much memory, or is split or not collected, stays where its own rule puts it
+    assert shard.join_files(set(seconds), seconds, [group], {"t/test_1.py"})[2] == {"t/test_7.py": "t/test_4.py"}
+    assert shard.join_files(set(seconds) - set(group[1:]), seconds, [group])[2] == {}
+    for change in ({"why": ""}, {"files": group[:1]}, {"files": group[::-1]}):
+        path = tmp_path / "split.json"
+        path.write_text(json.dumps({"files": {}, "same_process": {"g": {"files": group, "why": "x", **change}}}), encoding="utf-8")
+        with pytest.raises(ValueError, match="same_process g"):
+            shard.load_same_process(path)
+    twice = {name: {"files": group, "why": "x"} for name in "ab"}
+    path.write_text(json.dumps({"files": {}, "same_process": twice}), encoding="utf-8")
+    with pytest.raises(ValueError, match="two same_process groups"):
+        shard.load_same_process(path)
+
+
+def test_the_stored_same_process_groups_name_whole_files_of_the_suite():
+    # a file that is split, or has a memory rule of its own, would not stay with the others
+    heavy, seconds = set().union(*shard.load_memory_files()), shard.load_durations()
+    for group in shard.load_same_process():
+        assert all((ROOT / file).is_file() for file in group) and not heavy & set(group)
+        assert not shard.split_large_files(set(group), seconds, shard.load_slow_tests()[0], shard.load_split_files(), ROOT)[1]
+
+
+@pytest.mark.parametrize("processes", [1, 2])
+def test_a_same_process_group_runs_in_one_part(tmp_path, processes):
+    plugin = split_suite(tmp_path, {})
+    group = ["t/test_cached.py", "t/test_fix.py", "t/test_small.py"]
+    (plugin / "split_files.json").write_text(json.dumps(
+        {"files": {}, "same_process": {"g": {"files": group, "why": "x"}}}), encoding="utf-8")
+    (plugin / "memory_files.json").write_text(json.dumps(
+        {"alone_from_mb": 7000, "one_at_a_time_from_mb": 3000, "peak_mb": {}}), encoding="utf-8")
+    every = node_ids(collect_fast(tmp_path, plugin).stdout)
+    _, parts = split_parts(tmp_path, plugin, 3 * processes, *(("--processes", "2") if processes == 2 else ()))
+    assert sorted(sum(parts, [])) == sorted(every)
+    assert len({k for k, part in enumerate(parts) for test in part if test.split("::")[0] in group}) == 1
+
+
+def test_a_group_listed_with_its_shared_work_many_times_does_not_crowd_out_the_others(tmp_path):
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t/test_a.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
+    slow = {"t/test_a.py::test_x": 700.0, "t/test_a.py::test_y": 690.0, "t/test_a.py::test_z": 600.0, "t/test_a.py::test_own": 280.0}
+    seconds, split, _ = shard.split_large_files({"t/test_a.py"}, {"t/test_a.py": 1000.0}, slow,
+                                                {"t/test_a.py": ([{"test_x", "test_y", "test_z"}], set(), 1)}, tmp_path)
+    assert seconds["t/test_a.py::group 0"] == pytest.approx(720.0) and seconds["t/test_a.py::test_own"] == pytest.approx(280.0)
+    assert set(split) == {"t/test_a.py"}
+
+
 def test_the_stored_memory_list_names_files_of_the_suite(tmp_path):
     alone, single = shard.load_memory_files()
     assert alone and single and not alone & single
@@ -441,7 +493,9 @@ def test_no_table_names_a_file_twice():
 def test_the_stored_pieces_can_be_read():
     for path in sorted(PLUGIN_DIR.glob("added/*.json")):
         for table, keys in shard.read_piece(path).items():
-            missing = sorted({name for key, names in keys.items() if key != "removed" for name in names if not (ROOT / name.split("::")[0]).is_file()})
+            names = {name for key, names in keys.items() if key not in ("removed", "same_process") for name in names}
+            names.update(name for group in keys.get("same_process", {}).values() for name in group["files"])
+            missing = sorted(name for name in names if not (ROOT / name.split("::")[0]).is_file())
             if missing:  # no failure: another change may have renamed the file after this piece was checked
                 warnings.warn(f"{path.name}, {table}: no such test file, correct or remove it: {missing}")
 

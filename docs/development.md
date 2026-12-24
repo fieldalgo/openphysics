@@ -565,6 +565,12 @@ sharing itself: a new fixture or cache that no entry names under `shares` keeps 
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
 
+**Files that share a solve run in one process.** Some files solve the same case, and the engine keeps that solve within a
+process: the three comparisons with circles take the corner-harmonic assembly of the same polygons, 627 s in the first and 21 s
+in each of the others when one process runs them (locally, 2026-12-24). `same_process` in `split_files.json`, or in a change's piece, names such
+groups with the reason. A group is assigned as one file with the time of all; a file that is split or that needs 3 GB or more
+follows its own rule instead.
+
 **Two processes per part.** A runner has four virtual CPUs and most tests use one, so each source, CAD and
 installed part runs two pytest processes at once (`.github/actions/source-tests/run.sh`,
 `tools/run_installed_tests.py --processes 2`). A runner has 16 GB of memory and some files need most of it, so
