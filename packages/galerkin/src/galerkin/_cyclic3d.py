@@ -431,6 +431,7 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
         projected = adjoint(found) @ (k @ found)
         values, turn = linalg.eigh((projected + adjoint(projected)) / 2)
         found = found @ turn
+        # A guard: no mesh tried made the search miss a copy, not even 24 identical blocks held apart in one sector. Its test drops one.
         cut = values[wanted - 1] * (1 - _pencil3d.COUNT_MARGIN)
         missing = _pencil3d.factorize(k - cut * m)[1] - zeros - int(np.sum(values < cut))
         if missing <= 0:
