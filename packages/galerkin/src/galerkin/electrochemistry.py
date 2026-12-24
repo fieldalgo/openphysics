@@ -895,7 +895,8 @@ class _Solver:
             if s > 0:
                 rel = max(rel, m / s)
                 with np.errstate(over="ignore"):  # a rejected line-search trial may overflow to inf
-                    merit += float(r @ r) / (s * s)
+                    # s * s is zero for a concentration that vanishes from iteration to iteration
+                    merit += float(r @ r) / (s * s) if s * s > 0 else float((r / s) @ (r / s))
             elif m > 0:
                 return math.inf, math.inf
         return rel, merit
@@ -1019,6 +1020,17 @@ class _Solver:
                 found[part] = tuple(dict.fromkeys(names[k] for k, w in zip(mine, weight) if w > 1e-6))
         return found
 
+    def vanishing(self, u, u0):
+        """Words on the species whose concentration fell to a rounding error of its start; "" without one."""
+        N = self.asm.N
+        names = [self.asm.species[b].name for b in range(self.asm.unknown_species)
+                 if np.max(np.abs(u[b * N:(b + 1) * N])) < 1e-9 * np.max(np.abs(u0[b * N:(b + 1) * N]))]
+        if not names:
+            return ""
+        return (f"; the concentration of {' and '.join(names)} falls to zero, where only rounding errors are left of its balance: "
+                "nothing brings it in, and the flow or a reaction takes it away. Prescribe it where the flow enters, or start it "
+                "from zero (initial_concentration) if zero is meant")
+
     def solve(self, u0, prev=None, dt=None):
         u = u0.copy()
         u[self.fixed] = self.values[self.fixed]
@@ -1067,13 +1079,14 @@ class _Solver:
                     return best
                 raise ElectrochemistryConvergenceError(
                     f"line search found no decrease of the residual (iteration {it}, relative residual {rel:.3e})"
+                    + self.vanishing(u, u0)
                     + (f"; the last trial {outside}: the step left the physical range" if last_outside else ""),
                     history)
         if best is not None:
             return best
         raise ElectrochemistryConvergenceError(
             f"Newton did not reach {NEWTON_TOLERANCE:g} in {NEWTON_MAX_ITERATIONS} iterations "
-            f"(relative residual {history[-1]:.3e})"
+            f"(relative residual {history[-1]:.3e})" + self.vanishing(u, u0)
             + (f"; a trial {outside}: the step left the physical range" if outside else ""), history)
 
 
