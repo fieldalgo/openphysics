@@ -42,7 +42,7 @@
 
 이것이 [검증](#검증)의 K1입니다: 녹지 않는 블록 안의 녹는 심(`build_mesh3d` 경로, 절점 369개, 사면체 1,260개)이며,
 study 시각마다의 벽 온도, 대류, 복사, 열유속, 열원이 있습니다. 한 스레드에서 1초쯤 걸립니다(`python -m simcase run
-k1.json`).
+k1.json`). summary의 `mesh_route`가 경로를 밝힙니다: `"extrude"`, 또는 `build_mesh3d` 경로이면 `"meshloom"`.
 
 ```python
 from simcase import Document, run
@@ -59,7 +59,7 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | `mesh.element_size` | 필수. `mesh.element_order` 2는 거부합니다: 엔진이 P1입니다. |
 | `materials.<m>` | 영역마다의 재료는 **상변화 기록**(`phase_change`: `solid`와 `liquid`의 k와 c, `volumetric_latent_heat` ≥ 0, 그리고 `melting_temperature` 또는 `solidus_temperature` < `liquidus_temperature` 중 하나, 그리고 기록의 `source`; [`thermal.phase_change2d`](thermal_phase_change2d.md#문서)가 받는 대로) 또는 **녹지 않는 기록**(`thermal_conductivity`, 상수 또는 [온도 표](thermal_conductivity_table.md), 그리고 `volumetric_heat_capacity`)입니다. 기록은 2D 영역 형식의 재료로 엔진에 넘어갑니다. |
 | `physics.<n>.initial_temperature` | 균일한 K 하나, 또는 모든 영역을 이름으로 든 `{영역: K}`. 영역마다 값을 주면 각 절점은 엔진이 받는 대로 그 영역들 값의 혼합 엔탈피에서 시작합니다. |
-| `physics.<n>.prescribed_temperature` | `{경계: 값}`: 상수, 또는 study 시각마다 값 하나(`{"unit": "K", "values": [...]}`). 엔진은 study 시각에서만 묻고, 다른 시각에는 이 종류의 콜백이 예외를 냅니다. |
+| `physics.<n>.prescribed_temperature` | `{경계: 값}`: 상수, 또는 study 시각마다 값 하나(`{"unit": "K", "values": [...]}`). 상수는 경계가 닿는 모든 영역의 초기 온도와 같아야 합니다. 뜨거운 벽은 초기 온도에서 시작하는 시각별 값으로 써서 첫 걸음에 올라가게 합니다. 엔진은 값을 study 시각에서만 묻고, 다른 시각에는 이 종류의 콜백이 예외를 냅니다. |
 | `physics.<n>.inward_heat_flux`, `convection`, `radiation` | 경계마다 상수, `thermal.transient3d`가 받는 대로(`radiation`: `emissivity`는 [0, 1], `ambient_temperature` > 0 K). 그 밖의 외부 면은 단열입니다. |
 | `physics.<n>.heat_source_density` | 상수 W/m³ 하나. |
 | `physics.<n>.mass` | `"lumped"`(기본) 또는 `"consistent"`; consistent는 모든 영역에 잠열과 혼합 범위가 없을 때만. |
@@ -75,15 +75,21 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
   `E-FORMAT`입니다.
 - 값으로, 메시 생성 전(공유 읽기가 먼저 거부하지 않으면 `E-CONTRACT`): 녹는 형식이 없거나 둘 다 있는 상변화 기록,
   또는 `solidus_temperature` ≥ `liquidus_temperature`; 두 형식 어느 것도 아니거나 속성이 빠진 영역 재료
-  (`thermal.transient3d`의 말로); 잠열이나 혼합 범위가 있는데 `mass: "consistent"`(`physics.<n>.mass`에서); 등온
-  녹는점과 같은 고정값(그 경계에서); 모르는 영역을 들거나 영역을 빠뜨린 영역별 `initial_temperature`; 시각 200개
+  (`thermal.transient3d`의 말로); 잠열이나 혼합 범위가 있는데 `mass: "consistent"`(`physics.<n>.mass`에서);
+  모르는 영역을 들거나 영역을 빠뜨린 영역별 `initial_temperature`; 시각 200개
   초과. 음수 `volumetric_latent_heat`, [0, 1] 밖의 `emissivity`, 0 K 이하의 주위·초기 온도는 읽기의 양 범위가 먼저
   `E-DOMAIN`으로 거부합니다.
 - 메시 생성 후, 풀이 전(`E-CONTRACT`): 면을 하나도 고르지 않는 경계 이름; 시각 × (절점 + 3 × 사면체)로 센 저장 값이
-  20,000,000개 초과(온도 이력과 열유속); 복사하는 절점의 0 K 이하 온도. 엔진의 그 밖의 `ValueError`(내부 절점 고정,
+  20,000,000개 초과(온도 이력과 열유속); 복사하는 절점의 0 K 이하 온도; 경계가 닿는 영역의 초기 온도와(32 eps를
+  넘게) 다른 상수 `prescribed_temperature`, 대신 쓸 배열과 함께(*initial t0 mismatch*); 경계가 닿는 영역의 재료의
+  등온 녹는점과 같은 고정값(알루미늄 위의 벽은 왁스 절점에 닿지 않는 한 왁스의 녹는점이어도 받습니다). 메시 생성기
+  자신의 한도(`mesh.element_count_limit`)는 그 코드로 구성 요소에서 거부합니다. 엔진의 그 밖의 `ValueError`(내부 절점 고정,
   k(T) 표를 벗어나는 온도)는 엔진의 문장을 그대로 담아 `physics.<n>`에서 `E-CONTRACT`입니다.
 - 풀이 중: 수렴하지 않은 걸음(`PhaseChange3DConvergenceError`)은 `study.time`에서 `E-SOLVE`이며, 시간 인덱스, 시각,
   엔진의 이유를 알립니다.
+
+명령줄에서 `simcase run`은 실행 중에 난 거부를 실행 전에 찾은 거부와 같이 출력합니다: 코드와 경로(`error E-CONTRACT
+at physics.<n>.prescribed_temperature.<b>`), 그리고 메시지. 종료 상태는 1입니다.
 
 ## 결과
 
@@ -104,6 +110,8 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
   영역은 0). 영역에 대한 합이 `stored_heat`입니다.
 - 엔탈피 기준은 엔진의 것입니다: 녹는 영역은 고상선(등온이면 녹는점)의 고체에서, 녹지 않는 영역은 자기 초기
   온도에서 H = 0.
+- 시각마다: `heat_gained` = `stored_heat` − 첫 시각의 `stored_heat`(`final`에도), 그리고 `melted_share`, 녹는
+  영역의 녹은 부피를 그 부피로 나눈 값(녹는 영역마다 그 `regions` 항목에도). 어는 실행에서는 이 비율이 줄어듭니다.
 - summary는 영역 표(재료, `phase_change` 또는 `inert`, 부피, 마지막 시각의 잠열·현열·녹은 부피), 걸음마다의 합,
   열 수지 식과 잠열·녹음의 정의를 말로, 그리고 조건이 없는 경계 `insulated`를 줍니다.
 - 엔진이 주면 summary에 `temperature_bounds`도 있습니다: 엔진의 `lower`, `upper`(K, 시작·고정·주위 온도의 범위),
@@ -113,8 +121,6 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 
 **경고와 알림.**
 
-- `W-PHASE-STEP`, 2D 종류와 같이: 한 걸음 안에서 녹는 영역 절점의 `PHASE_STEP_SHARE` = 0.05보다 많이 완전 고체에서
-  완전 액체로(또는 그 반대로) 바뀔 때. 정확히 0.05이면 경고하지 않습니다.
 - `physics.<n>`에서 `W-PHASE-BOUNDS`, 엔진의 `PhaseChange3DBoundWarning`마다 하나씩 그 문장으로: 열원이나 열유속이
   열을 더하거나 빼지 않는 쪽에서 풀이 온도가 시작·고정·주위 온도의 범위를 벗어났습니다. 문장은 해당하는 원인을
   밝힙니다(`obtuse` 둔각 이면각, h dx/k > 1인 `convection`, `consistent mass`). 거부가 아니라 경고이며, 평범한
@@ -123,7 +129,41 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
   `W-PHASE-BOUNDS`를 들지 않으면 `run --strict`는 3으로 끝납니다.
 - `W-PHASE-INEXACT`: 어떤 걸음이 부정확한 Newton 방향을 썼을 때(엔진의 `DIRECT_FALLBACK_NODES` 자유 절점보다 큰
   문제에서 받아들여지지 않은 반복 풀이). 개수와 걸음을 알립니다.
+- 어떤 영역이 어느 시각에 녹아 있으면 `physics.<n>`에서 `I-PHASE-CONDUCTION-ONLY`([아래](#전도만)).
 - 단열 경계마다 `I-DEFAULT-BOUNDARY`, 걸음 크기가 여럿이면 `I-STEP-SIZES`, `thermal.transient3d`와 같이.
+- 물리 항목의 `accept`는 실행의 경고를 인정하며, `--strict`에서도 그렇습니다. 이 종류는 걸음 크기 경고를 내지
+  않으므로(2D 종류에 있는 `W-PHASE-STEP`이 없음) 그것의 `accept`는 `I-ACCEPT-UNUSED`를 줍니다.
+
+**저장 열과 얻은 열.** `stored_heat`는 엔진의 엔탈피 기준(녹는 영역은 고상선의 고체, 녹지 않는 영역은 자기
+시작에서 H = 0)에서 잰 값이어서 넣은 에너지가 아닙니다: 고상선 아래에서 시작하는 축열기는 저장 열이 음수입니다.
+첫 시각 뒤로 넣은 열은 `heat_gained`입니다. 아래의 왁스 정육면체에서 마지막 `stored_heat`는 755 J, `heat_gained`는
+4,211 J입니다. 처음부터 뜨거운 값으로 고정하는 벽은 초기 온도에서 시작하는 시각별 값으로 쓰며, 벽 절점의 열은 첫
+걸음부터 셉니다.
+
+<a id="전도만"></a>**전도만.** 녹은 부분은 전도만으로 모형화하며 액체는 흐르지 않습니다. 옆이나 아래에서 가열한 녹은
+부분은 자연 대류로 결과보다 몇 배 빨리 녹을 수 있고, 위에서 가열한 녹은 부분은 정지해 있어 잘 기술됩니다. 재료에
+점성이나 팽창 계수가 없어 이 종류는 Rayleigh 수를 만들지 않으며, 어떤 영역이 녹는 모든 실행에서
+`I-PHASE-CONDUCTION-ONLY`가 이를 알립니다.
+
+**걸음과 칸 고르기.** 이 종류는 걸음 크기 경고를 내지 않습니다: 한 걸음 안에 녹는 절점의 비율은 시간 오차가 아니라
+메시를 따르므로 쓰지 않습니다. 걸음은 처음 읽는 출력 시각보다 짧게, 그 전에 적어도 스무 걸음쯤 되게 고르고, 칸은
+녹는 깊이마다 여러 개가 되게 고르세요. 녹은 부피는 첫 걸음부터, 녹는점 위로 고정한 벽 옆의 반 칸을 셉니다. 160 ×
+40 × 40 mm 왁스 축열기(40 × 40 mm 끝면에 첫 걸음부터 343 K 벽, 다른 면에 h = 5 W/(m² K), 295 K에서; 재기 위해 값
+한도를 풂)에서 잰 녹은 부피(m³):
+
+| 칸 | 걸음 | 1 h | 3 h | 10 h |
+|---|---|---|---|---|
+| 4 mm(절점 5,329개) | 3600 s | 6.571e-6 | 9.684e-6 | 1.0404e-5 |
+| 4 mm | 90 s(3 h까지) / 200 s | 8.262e-6 / 8.189e-6 | 1.0141e-5 / 1.0127e-5 | – / 1.0411e-5 |
+| 2 mm(절점 33,022개) | 3600 s | 6.197e-6 | 9.481e-6 | 1.0434e-5 |
+| 2 mm | 90 s(3 h까지) / 200 s | 8.095e-6 / 8.016e-6 | 1.0124e-5 / 1.0105e-5 | – / 1.0441e-5 |
+
+4 mm에서 1 h의 90 s 걸음과 비교하면: 1 h 한 걸음은 −20.5 %, 360 s 열 걸음은 −2.2 %(8.080e-6 m³), 200 s 18걸음은
+−0.9 %입니다. 90 s 걸음을 고정하고 칸을 반으로 줄이면 1 h 부피가 −2.0 % 달라집니다. 20 %는 메시가 아니라 첫 긴
+걸음에서 생기며, 그 걸음에 고체는 녹지 않고 데워집니다.
+
+**풀이 시간**(한 스레드, 대략의 안내; 절점 × 걸음): 위의 K1 문서, 369 × 10, 1초쯤; K3 (a) 막대, 1,625 × 150, 3초쯤;
+K10 (a) 막대, 861 × 10, 1초 미만; 한 면을 가열한 2.5 mm의 40 mm 왁스 정육면체, 5,082 × 120, 66초쯤.
 
 ## 검증
 
@@ -146,14 +186,18 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | K4 (i), (ii), 누적 | K1, K2(둘 다), K3 (a), 저장된 흐름률에서 | 걸음마다 (i) ≤ 1e-12, (ii) ≤ `heat_rate_magnitude`의 1e-10; 누적 ≤ 1e-10 | 많아야 2.5e-17; 2.3e-13; 6.3e-14 | 충족 |
 | K5 영역 | K1 | 녹지 않는 영역의 잠열과 녹은 부피 0, 녹지 않는 사면체에만 닿는 절점에서 f = 0; Σ_r(잠열 + 현열) = 저장 열과 영역 부피 ≤ 1e-12 | 0, 0, 0; 9.9e-17과 2.0e-16; 0 | 충족 |
 | K6 저장 파일 | `python -m simcase run`으로 돌린 K1 | 파일 넷; `fields.npz` = 결과, 비트까지; 모든 배열이 레지스트리 양이거나 구조 | 충족 | 충족 |
-| K7 거부 | "거부"의 항목마다; 엔진의 내부 절점·표 거부; 반복 한 번 상한 | 경로와 코드; 항목에서 `E-CONTRACT`; 시간 인덱스가 있는 `E-SOLVE` | 충족(코드는 위에 적은 대로) | 충족 |
-| K8 경고 | 한 걸음에 다 녹음; K3 (a); 100개 중 4, 5, 6개 절점이 바뀜; 강제한 부정확 방향; K1의 단열 면 | 거기서 `W-PHASE-STEP`, K3 (a)에서는 없음, 비율 > 0.05; 강제할 때만 `W-PHASE-INEXACT`; y1과 z0에 `I-DEFAULT-BOUNDARY` | 충족 | 충족 |
+| K7 거부 | "거부"의 항목마다; 엔진의 내부 절점·표 거부; 반복 한 번 상한; 메시 생성 후: 값 한도, 메시 생성기의 사면체 한도, 면이 없는 선택, 엔진의 `ValueError`, 수렴 오류, 시작과 다른 상수 벽; 그 벽의 `simcase run`; 부분 결과가 있는 오류; 알루미늄 위에서 왁스의 녹는점인 벽, 그리고 왁스에 닿는 같은 벽 | 경로와 코드; 항목에서 `E-CONTRACT`; 시간 인덱스가 있는 `E-SOLVE`; 메시 생성 후의 거부마다 그 경로에서 코드; CLI가 `error E-CONTRACT at physics.pc.prescribed_temperature.x0`를 출력하고 1로 끝남; 부분 결과의 출력은 그대로; 알루미늄 위의 벽은 받고 왁스 위는 거부 | 충족(코드는 위에 적은 대로) | 충족 |
+| K8 경고 | 강제한 부정확 방향; K1의 단열 면 | 강제할 때만 `W-PHASE-INEXACT`; y1과 z0에 `I-DEFAULT-BOUNDARY` | 충족 | 충족 |
 | K10 (a) 한계 경고 | 엔진의 경우 W6을 문서로: 8 × 8 × 40 mm 막대, extrude 경로, 2 mm, k 0.55 W/(m K), c 4e6 J/(m³ K), 293.15 K, z0를 293.15 K로 고정, `top`(엔진의 y1)에 393.15 K로 대류 5000 W/(m² K), 시각 0, 1, …, 10 s | 모든 `W-PHASE-BOUNDS`가 엔진의 문장; `temperature_bounds` = 엔진의 것(실수는 비트까지), 시각 = `time[time index]`; `causes`에 `convection`, maximum > upper = 393.15 K | 등록대로: 문장 같음, 실수 비트까지, 시각 맞음; 원인 `obtuse`와 `convection`; 28.48 K 위 | 충족 |
 | K10 (a) 개수 | 위와 같음 | 위쪽에서 `W-PHASE-BOUNDS` 정확히 하나 | 둘: 위쪽(28.48 K 위)과 아래쪽(시간 인덱스 5에서 293.15 K보다 5.9e-3 K 아래), 이 메시에서 엔진 자신이 그렇게 경고함 | **등록, 미충족**([한계](#한계) 참조) |
 | K10 (b) | K1(두 실행), K2(둘), K3 (a) | 이 종류의 개수 = 엔진을 직접 부른 개수, 기대값 0 | 모든 경우에서 0 = 0 | 충족 |
 | K10 (c) | K10 (a), 그리고 `UserWarning`도 내도록 바꾼 엔진 | `PhaseChange3DBoundWarning`이 `run()` 밖으로 나가지 않음; 다른 경고는 범주·문장·파일 그대로 나감 | 나가지 않음; 다른 것은 나감 | 충족 |
 | K10 (d) | `simcase run --strict`로 돌린 K10 (a) | 종료 3; `W-PHASE-BOUNDS`에 `accept`를 주면 0 | 3; 0 | 충족 |
 | K10 (a)의 K6 | 저장한 K10 (a) 실행 | `summary.json`이 `json.loads`로 읽히고 `temperature_bounds`가 있음 | 충족 | 충족 |
+| K11 걸음 크기 경고 없음 | 테스트의 모든 실행, 한 면을 가열한 40 mm 왁스 정육면체(절점 5,082개, 90 s 120걸음)와 1 h 걸음의 160 mm 축열기 포함; `W-PHASE-STEP`의 `accept`; 축열기 표 | `W-PHASE-STEP` 없음; `I-ACCEPT-UNUSED`; 두 언어의 쪽에 표 | 없음(이 변경 전 정육면체는 8.85 %, 5,082개 중 벽 절점 450개); `physics.pc.accept.W-PHASE-STEP`에 `I-ACCEPT-UNUSED`; 두 쪽에 표 | 충족 |
+| K12 얻은 열 | 왁스 정육면체; K1도 | `heat_gained` = Σ Δt × (생성 + 반력 − 밖으로)가 Σ Δt × `heat_rate_magnitude`의 1e-10 안, 그리고 = stored_heat[−1] − stored_heat[0] 정확히 | 정육면체: 4,211.08 J(저장 열 755.08 J), 3.8e-16, 정확; K1: 144.28 J, 6.3e-14, 정확 | 충족 |
+| K13 녹은 비율 | K1(녹지 않는 블록과 녹는 심), K2 | = 녹는 영역의 녹은 부피를 그 부피로 나눈 값, 정확히, 전체와 영역마다; K2의 마지막 시각에 1; 처음에 0 | 같음; 녹지 않는 영역에는 비율 없음; 1.0과 0.0 | 충족 |
+| K14 전도만 | 왁스 정육면체, K3 (a); 고상선에 닿지 않는 상자; 녹지 않는 consistent 질량 K1 | 앞의 둘에서 `physics.pc`에 `I-PHASE-CONDUCTION-ONLY` 한 번, 나머지에는 없음 | 한 번, 한 번; 없음, 없음 | 충족 |
 | K9 저장소 | slot 표, 단위·레지스트리 테스트, 규칙·사전 점검 | 통과 | 통과 | 충족 |
 
 **K3 (b), (c), (e)의 사후 결과.** 값 한도를 푼 임시 실행(테스트가 아님)에서 n = 128 막대는 e_s = 9.45e-3, 온도 L2
@@ -172,7 +216,7 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | 6 | 영역별 배열의 영역 순서를 뒤집음 | K5 | K5, K1 |
 | 7 | `heat_flux` 부호를 뒤집음 | K1 | K1 |
 | 8 | 저장 흐름률에서 밖으로 나가는 복사 흐름률을 뺌 | K4 | K4, K1 |
-| 9 | `W-PHASE-STEP` 비율 0.5 | K8 | K8 |
+| 9 | `W-PHASE-STEP` 비율 0.5 | K8 | 규칙과 함께 없어짐: 이 종류는 `W-PHASE-STEP`을 내지 않음(K11) |
 | 10 | `mass: "consistent"`를 lumped로 넘김 | K1(consistent 실행) | K1(consistent 실행) |
 | 11 | 절점 필드에서 시각 0을 버림 | K6, K2 | K6, K2, K1 |
 | 12 | 영역별 초기 온도를 다른 영역에 줌 | K1 | K1, K4, K5, K6 |
@@ -185,6 +229,15 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | 19 | `minimum_at`의 시각을 `time[i + 1]`로 | K10 (a) | K10 (a) |
 | 20 | `--strict`가 `W-PHASE-BOUNDS`를 무시(흉내: `--strict`에는 코드를 뺄 따로의 목록이 없으므로, 이 종류가 진단을 이미 인정된 것으로 씀) | K10 (d) | K10 (d) |
 
+| 21 | 옛 `W-PHASE-STEP` 규칙을 남김 | K11(왁스 정육면체) | K11 |
+| 24 | CLI가 코드 없이 메시지만 출력 | K7 CLI 테스트 | K7 CLI 테스트 |
+| 25 | 벽 불일치를 엔진에 맡김 | K7(코드와 경로) | K7 |
+| 26 | `heat_gained`를 stored_heat[−1]로 | K12 | K12 |
+| 27 | `melted_share`를 녹는 영역이 아니라 모든 영역으로 | K13(K1의 두 영역) | K13 |
+| 28 | 녹지 않는 영역뿐인 실행에서 알림을 냄 | K14 | K14 |
+| 29 | 녹는점 규칙을 모든 경계에 | K7(알루미늄 위의 벽) | K7 |
+
+주입 22와 23은 이 종류에 더는 없는 걸음 비율 규칙에 대해 등록했으며, 그 규칙과 함께 없어졌습니다.
 주입 4와 5는 입력을 바꾸지 저장 흐름률의 수지를 바꾸지 않으므로 K4는 그대로 성립하며, K1이 둘 다 잡습니다.
 
 ## 한계
