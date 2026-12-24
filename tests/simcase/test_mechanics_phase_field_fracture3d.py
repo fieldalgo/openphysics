@@ -26,6 +26,9 @@ The review: K1, the engine's closing-crack and band-locking warnings as W-CRACK-
 split, once per run also when the path stops (a pressed block of 192 tetrahedra with split "none"); K2, simcase run
 --strict refuses every warning the run adds and passes with accept for each; A, the initial crack held as large as
 written (each edge inside the body moved in by the hold radius; a joint stays), with a reaction gate on two meshes.
+
+Every test of the shipped example (its solve is shared through a module fixture) is slow; by default S1 and S6 run on
+the 0.1 mm mesh of S2 with the same criteria, and review A's hold on the shipped mesh without the solve.
 """
 import copy
 import hashlib
@@ -165,6 +168,18 @@ def shipped(shipped_run):
     return shipped_run[0]
 
 
+def coarse_document():
+    return small(factors=(0.5, 1.0))
+
+
+@pytest.fixture(scope="module")
+def coarse():
+    """The example on the 0.1 mm mesh at l = 0.3 mm of S2, both steps: the default run's S1 and S6 checks; the shipped
+    0.07 mm example, the registered case, is solved only by the slow tests."""
+    return run(Document.from_dict(coarse_document()), verbose=False)
+
+
+@pytest.mark.slow
 def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
     result, caught = shipped_run
     assert not [c for c in diagnostics(result) if c[0].startswith("W-")], diagnostics(result)
@@ -175,20 +190,36 @@ def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
     assert ("I-PHASE-FIELD-STORAGE", "physics.crack.save_history") in diagnostics(result)
 
 
-def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
-    mesh = shipped.mesh
+def equals_the_engine(result, ell, factors):
+    """S1: the document's held nodes are the test's own, and every result array has the SHA-256 of the engine called
+    with the test's own arguments; returns the held nodes and the crossed tetrahedra."""
+    mesh = result.mesh
     held, crossed, _r = independent_hold(mesh)
-    assert len(crossed) > 20 and len(held) > 20
-    assert np.array_equal(shipped.held_nodes(), held)
-    args = shipped.solver_arguments
+    assert np.array_equal(result.held_nodes(), held)
+    args = result.solver_arguments
     assert args["split"] == "volumetric-deviatoric" and args["model"] == "AT2"
-    assert args["length_scale"] == 0.2 * MM and args["critical_energy_release_rate"] == GC
-    assert args["load_factors"] == [0.5, 1.0]
-    mine = engine_on(mesh, held)
+    assert args["length_scale"] == ell and args["critical_energy_release_rate"] == GC
+    assert args["load_factors"] == list(factors)
+    mine = engine_on(mesh, held, factors=factors, ell=ell)
     for key in ARRAYS:
-        assert digest(getattr(mine, key)) == digest(getattr(shipped.solid, key)), key
+        assert digest(getattr(mine, key)) == digest(getattr(result.solid, key)), key
+    return held, crossed
 
 
+@pytest.mark.slow
+def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
+    held, crossed = equals_the_engine(shipped, 0.2 * MM, (0.5, 1.0))
+    assert len(crossed) > 20 and len(held) > 20
+
+
+def test_s1_on_a_coarser_mesh_the_document_equals_the_engine(coarse):
+    """S1 on the 0.1 mm mesh at l = 0.3 mm of S2 (the shipped 0.07 mm mesh is the slow test above): the same SHA-256
+    equality of every array, both steps."""
+    held, crossed = equals_the_engine(coarse, 0.3 * MM, (0.5, 1.0))
+    assert len(crossed) > 0 and len(held) > 0
+
+
+@pytest.mark.slow
 def test_s1_every_tetrahedron_the_held_part_crosses_is_broken_at_every_step(shipped):
     _held, crossed, _r = independent_hold(shipped.mesh)
     nodes = np.unique(np.asarray(shipped.mesh.tets)[crossed])
@@ -613,6 +644,7 @@ def test_s5_every_engine_warning_becomes_a_diagnostic_once_per_code_and_step(mon
                      ("W-PHASE-FIELD-ENGINE", "physics.crack", "RuntimeWarni")], found
 
 
+@pytest.mark.slow
 def test_s5_a_real_near_incompressible_material_warns_at_its_poisson_ratio():
     data = small()
     data["materials"]["glass"]["poisson_ratio"] = 0.495
@@ -620,6 +652,7 @@ def test_s5_a_real_near_incompressible_material_warns_at_its_poisson_ratio():
     assert ("W-POISSON", "materials.glass.poisson_ratio") in diagnostics(result)
 
 
+@pytest.mark.slow
 def test_s5_a_path_that_stops_keeps_its_converged_steps(tmp_path):
     data = small(factors=(0.5, 1.0, 40.0), staggered_iteration_limit=20)
     with pytest.raises(DocumentError) as err:
@@ -682,8 +715,9 @@ def test_s5_a_confined_compressed_body_with_the_spectral_split_stays_intact(spli
 
 # ------------------------------------------------------------------------------------------------ S6
 
-def test_s6_saved_files_result_format_and_field_units(shipped, tmp_path):
-    out = shipped.save(tmp_path / "run")
+def saved_files(result, data, tmp_path):
+    """S6: the saved files, the result format and the unit of every saved field of a run of ``data``."""
+    out = result.save(tmp_path / "run")
     assert sorted(p.name for p in Path(out).iterdir()) == ["fields.npz", "log.txt", "model.json", "summary.json"]
     summary = json.loads((Path(out) / "summary.json").read_text(encoding="utf-8"))
     assert summary["result_format"] == "mechanics.phase_field_fracture3d-result-v1"
@@ -698,25 +732,44 @@ def test_s6_saved_files_result_format_and_field_units(shipped, tmp_path):
             if quantity is not None:
                 assert summary["field_units"][name] == units.quantity(quantity).unit, name
     with pytest.raises(OSError):
-        shipped.save(tmp_path / "run")
-    assert json.loads((Path(out) / "model.json").read_text(encoding="utf-8")) == example()
+        result.save(tmp_path / "run")
+    assert json.loads((Path(out) / "model.json").read_text(encoding="utf-8")) == data
     log = (Path(out) / "log.txt").read_text(encoding="utf-8")
     assert "estimated before the solve" in log and "measured:" in log
 
 
-def test_s6_the_reactions_by_boundary_sum_to_the_engines(shipped):
-    total = np.asarray(shipped.solid.reaction_force_history).sum(axis=1)
-    by_name = shipped.reaction_by_boundary()
+@pytest.mark.slow
+def test_s6_saved_files_result_format_and_field_units(shipped, tmp_path):
+    saved_files(shipped, example(), tmp_path)
+
+
+def test_s6_on_the_coarser_mesh_saved_files_result_format_and_field_units(coarse, tmp_path):
+    saved_files(coarse, coarse_document(), tmp_path)
+
+
+def reactions_sum_to_the_engines(result):
+    """S6: the per-step reactions by boundary sum to the engine's, and the summary's steps hold the engine's numbers."""
+    total = np.asarray(result.solid.reaction_force_history).sum(axis=1)
+    by_name = result.reaction_by_boundary()
     assert set(by_name) == {"bottom", "z0", "z1", "top"}
     scale = max(np.abs(v).max() for v in by_name.values())
     assert np.abs(sum(by_name.values()) - total).max() <= 1e-12 * scale
-    steps = shipped.summary()["steps"]
+    steps = result.summary()["steps"]
     for k, step in enumerate(steps):
         assert step["reaction_force"]["top"]["values"] == list(by_name["top"][k])
-        assert step["strain_energy"]["value"] == shipped.solid.strain_energy[k]
-        assert step["fracture_energy"]["value"] == shipped.solid.fracture_energy[k]
-        assert step["staggered_iterations"] == int(shipped.solid.staggered_iterations[k])
+        assert step["strain_energy"]["value"] == result.solid.strain_energy[k]
+        assert step["fracture_energy"]["value"] == result.solid.fracture_energy[k]
+        assert step["staggered_iterations"] == int(result.solid.staggered_iterations[k])
         assert step["linear_solver"] == "direct"
+
+
+@pytest.mark.slow
+def test_s6_the_reactions_by_boundary_sum_to_the_engines(shipped):
+    reactions_sum_to_the_engines(shipped)
+
+
+def test_s6_on_the_coarser_mesh_the_reactions_by_boundary_sum_to_the_engines(coarse):
+    reactions_sum_to_the_engines(coarse)
 
 
 def uncompressed(path):
@@ -724,6 +777,7 @@ def uncompressed(path):
         return sum(i.file_size for i in z.infolist())
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("history", ["damage", "all", "none"])
 def test_s6_the_saved_size_is_the_estimate_for_each_save_history(history, tmp_path):
     factors = [0.05 * k for k in range(1, 13)]
@@ -736,6 +790,7 @@ def test_s6_the_saved_size_is_the_estimate_for_each_save_history(history, tmp_pa
     assert result.storage["engine_history_bytes"] == 12 * int(result.mesh.num_nodes) * 7 * 8
 
 
+@pytest.mark.slow
 def test_s6_the_cost_estimate_is_within_a_factor_3_of_the_measured_time(shipped):
     estimate, measured = shipped.cost["seconds_per_iteration"], shipped.seconds_per_iteration
     print(f"S6 cost: {int(shipped.mesh.num_tets)} tetrahedra, estimated {estimate:.3g} s, measured {measured:.3g} s "
@@ -892,18 +947,31 @@ def test_k2_accept_acknowledges_the_run_warnings_for_strict(monkeypatch, tmp_pat
 
 # ------------------------------------------------------------------------------------------------ the review: A
 
+def held_as_large_as_written(nodes, held, r, moved, mesh):
+    front = float(nodes[held, 0].max())
+    assert front <= A * (1 + 1e-12) and front >= A - r, (front, r)
+    assert float(nodes[held, 0].min()) == 0.0 and {0.0, T} <= set(np.round(nodes[held, 2], 15))
+    assert moved == 1 and r == pytest.approx(longest(mesh), rel=0.5)
+
+
+@pytest.mark.slow
 def test_a_the_initial_crack_is_held_as_large_as_written(shipped):
     """Review A: the hold reaches r past the polygon, so the edge inside the body (x = 0.3 mm) is moved in by r; the
     edges on the body's boundary (x = 0 and the two faces) stay. No held node lies past the written front, the hold
     reaches it, and the summary reports one edge moved."""
-    nodes = np.asarray(shipped.mesh.nodes)
-    held = shipped.held_nodes()
     (crack,) = shipped.summary()["initial_cracks"]
-    r = crack["hold_radius"]["value"]
-    front = float(nodes[held, 0].max())
-    assert front <= A * (1 + 1e-12) and front >= A - r, (front, r)
-    assert float(nodes[held, 0].min()) == 0.0 and {0.0, T} <= set(np.round(nodes[held, 2], 15))
-    assert crack["inner_edges_moved"] == 1 and r == pytest.approx(longest(shipped.mesh), rel=0.5)
+    held_as_large_as_written(np.asarray(shipped.mesh.nodes), shipped.held_nodes(), crack["hold_radius"]["value"],
+                             crack["inner_edges_moved"], shipped.mesh)
+
+
+def test_a_on_the_shipped_mesh_no_held_node_lies_past_the_written_front():
+    """Review A on the shipped example's own mesh, without the solve: the same checks on the hold the document's run
+    takes (``crack_hold``; the slow test above reads the same hold back from the solved example)."""
+    data = example()
+    mesh = kind.fracture3d_mesh(data)
+    hold, (crack,) = kind.crack_hold(Document.from_dict(data), mesh)
+    held = np.array(sorted(hold), dtype=np.int64)
+    held_as_large_as_written(np.asarray(mesh.nodes), held, crack["hold_radius"], crack["inner_edges_moved"], mesh)
 
 
 def test_a_a_crack_written_in_two_pieces_holds_like_one():
@@ -940,10 +1008,11 @@ def front_reaction(size):
     return float(result.reaction_by_boundary()["top"][-1][1]) * 1e3
 
 
+@pytest.mark.slow
 def test_a_the_reaction_of_the_held_crack_agrees_on_two_meshes():
     """Review A, registered after the reviewer's measurement (post hoc): the top reaction on the 0.09 mm and the
     shipped 0.07 mm mesh within 2 %. Before the repair the band reached past the front (to 0.375 and 0.344 mm) and
     the reactions were 4.15 and 4.37 mN, 5 % apart."""
-    coarse, fine = front_reaction(0.09), front_reaction(0.07)
-    print(f"A: top reaction {coarse:.4g} mN (0.09 mm), {fine:.4g} mN (0.07 mm)")
-    assert abs(coarse - fine) <= 0.02 * fine, (coarse, fine)
+    wide, fine = front_reaction(0.09), front_reaction(0.07)
+    print(f"A: top reaction {wide:.4g} mN (0.09 mm), {fine:.4g} mN (0.07 mm)")
+    assert abs(wide - fine) <= 0.02 * fine, (wide, fine)

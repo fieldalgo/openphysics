@@ -1,3 +1,58 @@
-{"durations": {"seconds": {"tests/galerkin/test_crosscheck_skfem_phase_field_fracture3d.py": 10.9,
-                           "tests/galerkin/test_phase_field_fracture3d.py": 24.5,
-                           "tests/galerkin/test_phase_field_fracture3d_planes.py": 852.0}}}
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_phase_field_fracture3d.py": 121.0,
+   "tests/galerkin/test_crosscheck_skfem_phase_field_fracture3d.py": 12.1,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py": 827.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_closed_through_crack_in_compression_carries_the_traction[spectral]": 2.0,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure": 2.2,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_long_uniform_bar_stays_uniform_without_a_seed_and_breaks_with_one": 2.7,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path0-1e-08-AT1]": 0.9,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path0-1e-08-AT2]": 0.4,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path1-1e-08-AT1]": 0.9,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path1-1e-08-AT2]": 0.4,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path2-1e-08-AT1]": 0.8,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path2-1e-08-AT2]": 0.4,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_section_of_six_square_lengths_broken_in_one_step_warns": 71.7,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_short_crack_front_compares_its_growth_with_the_body_thickness[AT2-volumetric-deviatoric-factors0-True]": 2.7,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_large_prescribed_and_rigid_motions_are_not_a_separation": 1.9,
+   "tests/galerkin/test_phase_field_fracture3d.py::test_with_no_residual_stiffness_a_crack_pressed_shut_converges_with_the_spectral_split": 3.0,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT1-none]": 8.4,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT1-spectral]": 23.2,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT2-none]": 10.5,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT2-spectral]": 29.8,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_the_full_path_through_the_crack_equals_the_planar_engine[AT1-none]": 31.2,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_the_full_path_through_the_crack_equals_the_planar_engine[AT1-spectral]": 122.5,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_the_full_path_through_the_crack_equals_the_planar_engine[AT2-none]": 26.0,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_the_full_path_through_the_crack_equals_the_planar_engine[AT2-spectral]": 93.9,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t9_direct_and_amg_cg_agree[prism]": 479.5
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_phase_field_fracture3d.py": 31.0,
+   "tests/galerkin/test_phase_field_fracture3d_planes.py": 2.0
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_closed_through_crack_in_compression_carries_the_traction[spectral]": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s; a sibling case or test of the same check stays",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s; a sibling case or test of the same check stays",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_long_uniform_bar_stays_uniform_without_a_seed_and_breaks_with_one": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s; a sibling case or test of the same check stays",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path0-1e-08-AT1]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path0-1e-08-AT2]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path1-1e-08-AT1]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path1-1e-08-AT2]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path2-1e-08-AT1]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_plate_held_in_y_and_z_on_both_sides_follows_reloaded_and_reversed_paths[path2-1e-08-AT2]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_a_short_crack_front_compares_its_growth_with_the_body_thickness[AT2-volumetric-deviatoric-factors0-True]": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s; a sibling case or test of the same check stays",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_large_prescribed_and_rigid_motions_are_not_a_separation": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s; a sibling case or test of the same check stays",
+   "tests/galerkin/test_phase_field_fracture3d.py::test_with_no_residual_stiffness_a_crack_pressed_shut_converges_with_the_spectral_split": "moved out of the default selection to keep the 3D phase-field tests this change adds under 60 s; a sibling case or test of the same check stays",
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT1-none]": "moved out of the default selection to keep the 3D phase-field tests under 60 s; the default run checks the same 1e-6 on the plate scaled to 0.5 x 0.5 (test_t1_a_smaller_thin_prism_equals_the_planar_engine_before_the_crack_starts)",
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT1-spectral]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT2-none]": "moved out of the default selection to keep the 3D phase-field tests under 60 s; the default run checks the same 1e-6 on the plate scaled to 0.5 x 0.5 (test_t1_a_smaller_thin_prism_equals_the_planar_engine_before_the_crack_starts)",
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_a_thin_prism_held_at_uz_0_equals_the_planar_engine_before_the_crack_starts[AT2-spectral]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)",
+   "tests/galerkin/test_phase_field_fracture3d_planes.py::test_t1_the_full_path_through_the_crack_equals_the_planar_engine[AT2-none]": "slow-marked since the engine's first commit (the registered case at full size, a convergence or solver comparison beyond the default selection)"
+  }
+ }
+}
