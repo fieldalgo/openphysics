@@ -1,0 +1,14 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_fit.py": 35.7,
+   "tests/simcase/test_fit_curves.py": 28.2,
+   "tests/simcase/test_fit_curves_documents.py": 14.4,
+   "tests/simcase/test_fit_curves_review.py": 8.0,
+   "tests/simcase/test_fit_documents.py": 19.3,
+   "tests/simcase/test_fit_run_checks.py": 48.8,
+   "tests/simcase/test_studio_fit.py": 56.3,
+   "tests/simcase/test_studio_fit_left_out.py": 4.3
+  }
+ }
+}
