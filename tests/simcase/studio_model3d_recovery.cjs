@@ -319,8 +319,9 @@ test('R2b: a write after another tab\'s is refused (recovery-conflict), writes n
 // Messages says so once. The capture the tab schedules (model3dRecoveryMake) hands the left-out runs and
 // the words to NotebookAutosave as its 2D capture does (make.dropped, make.note).
 test('R2c: the words when maps are left out: the footer and the one message',()=>{
- assert.equal(R.notKeptMessage(['Run 1']),'Browser recovery keeps Run 1\'s values, not its surface map (16 MiB limit).');
- assert.equal(R.notKeptMessage(['Run 1','Run 2']),'Browser recovery keeps the values of Run 1 and Run 2, not their surface maps (16 MiB limit).');
+ assert.equal(R.notKeptMessage(['Run 1']),'Save the project to keep the result maps: browser recovery keeps only the runs\' values.');
+ // the same line whichever runs are left out, so that a new run does not say it again
+ assert.equal(R.notKeptMessage(['Run 1','Run 2']),R.notKeptMessage(['Run 1']));
  assert.equal(R.notKeptMessage([]),'');
  assert.equal(R.model3dFooter({saved:false,recovery:R.notKeptText(['Run 1'])}),
   '3D model · not saved to a file · kept for recovery in this browser without the maps of Run 1');
@@ -333,7 +334,7 @@ test('R2c: the capture hands the left-out runs and the message to the autosave; 
  auto.schedule('over',over);await auto.flush();
  const saved=states.find(s=>s.phase==='saved');
  assert.deepEqual(saved.dropped,['Run 1'],'Run 10 shown, then 9, 8, …: Run 1 does not fit');
- assert.equal(saved.note,'Browser recovery keeps Run 1\'s values, not its surface map (16 MiB limit).');
+ assert.equal(saved.note,'Save the project to keep the result maps: browser recovery keeps only the runs\' values.');
  assert.equal(db.data.get('model3d').session,R.model3dRecoveryText(doc,big,{shown:9}).text);
  assert.ok(Buffer.byteLength(db.data.get('model3d').session,'utf8')<=LIMIT);
  states.length=0;
