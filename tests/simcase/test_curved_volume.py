@@ -211,3 +211,47 @@ def test_a_bar_is_judged_by_its_bending_stiffness_and_an_inclusion_by_its_volume
             lost = 100 * (1 - moment / (math.pi / 4 * (RADIUS * 1e-3) ** 4))
             assert lost == pytest.approx(3.8, abs=0.1)
             assert "bending and torsion is short by about 3.8 %, its axial stiffness and its mass by about 1.9 %" in found[0]
+
+
+def solid(features, physics, material, size="1.2 mm", names="ab"):
+    """A 10 x 10 x 6 mm empty domain with these features about the z axis; every named material has the same data."""
+    component = {"dimension": "3d", "length_unit": "mm", "background": {"material": None}, "features": features,
+                 "domain": {"xmin": -5, "xmax": 5, "ymin": -5, "ymax": 5, "zmin": 0, "zmax": 6}}
+    data = {"openphysics": "0.3", "name": "t", "geometry": {"version": 1, "components": {"c": component}}, "physics": {"p": physics},
+            "materials": {m: material for m in names}, "mesh": {"element_size": size}, "study": {"type": "single"}}
+    doc = Document.from_dict(data)
+    mesh, route, built = thermal3d.build(doc)
+    return mesh, [d.message for d in thermal3d.mesh_diagnostics(doc, mesh, route, built) if d.code == "W-CURVED-VOLUME"]
+
+
+def rod(name, radius, material):
+    return {"name": name, "type": "cylinder", "cx": 0, "cy": 0, "r": radius, "zmin": 0, "zmax": 6, "material": material}
+
+
+BLOCK = {"name": "block", "type": "box", "xmin": -4, "xmax": 4, "ymin": -4, "ymax": 4, "zmin": 0, "zmax": 6}
+PULL = {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}, "traction": {"z1": ["0 Pa", "0 Pa", "1 MPa"]}}
+STEEL = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}
+STILL = {"type": "flow.stokes3d", "traction": {"z1": ["0 Pa"] * 3}, "prescribed_velocity": {"z0": ["0 m/s", "0 m/s", "1 mm/s"]}}
+WATER = {"dynamic_viscosity": "1e-3 Pa s"}
+
+
+@pytest.mark.parametrize("physics, material, words", [(PULL, STEEL, "bending and torsion"), (STILL, WATER, "at a given pressure drop")])
+def test_a_cylinder_in_a_block_of_the_same_sort_is_neither_a_bar_nor_a_pipe(physics, material, words):
+    """What lies behind its side decides, not the background: 1.92 % is reported for a free one alone."""
+    assert [words in m for m in solid([rod("c", 2, "b")], physics, material, names="b")[1]] == [True]
+    assert not solid([{**BLOCK, "material": "a"}, rod("c", 2, "b")], physics, material)[1]
+    assert not solid([{**BLOCK, "material": "b"}, rod("c", 2, "b")], physics, material, names="b")[1]
+
+
+@pytest.mark.parametrize("bore, size, bending, section", [(2, "2 mm", -3.1, -0.06), (2.4, "2.6 mm", -2.2, 1.2)])
+def test_a_tube_is_judged_with_its_bore(bore, size, bending, section):
+    """The bore shrinks too: the section of the first tube is right, and the second, with 8 sides inside and 16 outside, is heavier than drawn."""
+    mesh, found = solid([rod("tube", 4, "a"), rod("bore", bore, None)], PULL, STEEL, size, "a")
+    text, = (m for m in found if "with its bore" in m)
+    x, volumes = mesh.nodes[mesh.tets][:, :, 0], mesh.volumes()
+    moment = (volumes / 20 * ((x ** 2).sum(axis=1) + x.sum(axis=1) ** 2)).sum() / 6e-3 / (math.pi / 4 * (4 ** 4 - bore ** 4) * 1e-12)
+    told = [float(v) for v in re.search(r"torsion by about (\S+) % and its axial stiffness and its mass by about (\S+) %", text).groups()]
+    assert told == pytest.approx([bending, section], abs=0.06)
+    assert told == pytest.approx([100 * (moment - 1), 100 * (volumes.sum() / (math.pi * (16 - bore ** 2) * 6e-9) - 1)], abs=0.1)
+    advised = f"{1e3 * float(re.search(r'size of (\S+) m', text)[1]):.6g} mm"
+    assert not [m for m in solid([rod("tube", 4, "a"), rod("bore", bore, None)], PULL, STEEL, advised, "a")[1] if "with its bore" in m]

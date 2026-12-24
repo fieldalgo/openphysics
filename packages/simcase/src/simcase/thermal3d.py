@@ -1173,7 +1173,7 @@ def mesh_diagnostics(doc, mesh, route, built, curved_holes=False) -> list:
         from .checks import _accepted
         from .curved_volume import judged
         resolution, owner = getattr(doc, "_resolution", None), f"geometry.components.{doc.component.name}"
-        found = judged(doc, built.diagnostics, built.provenance_faces, mesh.nodes, curved_holes)
+        found = judged(doc, built.diagnostics, built.provenance_faces, mesh, curved_holes)
         return [d if resolution is None else _accepted(resolution, owner, d) for d in found]
     if route == "extrude":
         from . import mesh3d_thin
