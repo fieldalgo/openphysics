@@ -48,6 +48,26 @@ axisymmetric component (inner radius 1 mm at 1 V, outer radius 2 mm at 0 V).
 - On an axisymmetric component the symmetry axis is not a boundary (its regularity is natural), and
   a name `axis` is refused.
 
+## Example: the impedance of a circuit board trace
+
+[`em_electrostatics_board_trace.json`](../../../examples/simcase/em_electrostatics_board_trace.json) is a trace 3 mm wide and 0.035 mm thick over
+1.6 mm of FR-4 (relative permittivity 4.4), with the ground below. **Two runs give the impedance of such a line without losses**: one as it is, and one
+with every `relative_permittivity` set to 1. At 1 V the charge on `signal` is the capacitance per metre, C and C₀. Then
+
+Z₀ = 1 / (c √(C C₀)), effective permittivity = C / C₀, signal speed = c / √(C / C₀), with c = 299,792,458 m/s.
+
+| Width | C | C₀ | Z₀ | Effective permittivity | Z₀ by Hammerstad's formula, trace without thickness |
+|---:|---:|---:|---:|---:|---:|
+| 2 mm | 95.5 pF/m | 30.0 pF/m | 62.3 Ω | 3.18 | 63.6 Ω |
+| 3 mm | 121.5 pF/m | 36.9 pF/m | 49.8 Ω | 3.29 | 50.8 Ω |
+| 4 mm | 147.1 pF/m | 43.6 pF/m | 41.7 Ω | 3.38 | 42.5 Ω |
+
+With elements of half the size the 3 mm trace gives 49.9 Ω. The [`sipi` package](../sipi/overview.md) does this and the losses in one call of Python.
+
+- **Draw a conductor as a void**, `"material": null`, and name its border in `selections`: `{"signal": {"boundary": "trace"}}`.
+- **Two traces need two names.** `outer` is the border of all voids together, at one potential; the run says so when it holds more than one.
+- Keep the outer sides several trace widths and board heights away, at 0 V.
+
 ## Shared nodes: the order of `prescribed_electric_potential` decides
 
 **A node that two names both hold takes the potential of the name written first in the

@@ -67,7 +67,7 @@
  },
  "flow_channel_post.json": {
   "rows": 18,
-  "sha256": "5ff52ad9451ee81c12e8ea95b569c7de8f95bc6e67ebbca4cdd69cf3b803eabc"
+  "sha256": "4c498437bba6746775ed30427a229a081df3c4b9182cdfb9296b1ca31f152fbc"
  },
  "flow_duct_navier_stokes3d.json": {
   "rows": 20,

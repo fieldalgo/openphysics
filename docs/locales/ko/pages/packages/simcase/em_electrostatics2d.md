@@ -44,6 +44,26 @@
   `physics.<n>.prescribed_electric_potential.<경계>`에서 `I-DEFAULT-BOUNDARY`로 알립니다.
 - 축대칭 구성 요소에서 대칭축은 경계가 아니며(정칙성이 자연 조건), 이름 `axis`는 거부합니다.
 
+## 예제: 회로 기판 배선의 임피던스
+
+[`em_electrostatics_board_trace.json`](../../../../../../examples/simcase/em_electrostatics_board_trace.json)은 1.6 mm FR-4(비유전율 4.4) 위의 폭 3 mm,
+두께 0.035 mm 배선이고 아래가 접지입니다. **손실이 없는 이런 선로의 임피던스는 두 번 실행하면 나옵니다.** 한 번은 그대로, 한 번은 모든
+`relative_permittivity`를 1로 둡니다. 1 V에서 `signal`의 전하가 1 m당 정전 용량 C와 C₀입니다. 그러면
+
+Z₀ = 1 / (c √(C C₀)), 유효 비유전율 = C / C₀, 신호 속도 = c / √(C / C₀), c = 299,792,458 m/s.
+
+| 폭 | C | C₀ | Z₀ | 유효 비유전율 | Hammerstad 식의 Z₀(두께 없는 배선) |
+|---:|---:|---:|---:|---:|---:|
+| 2 mm | 95.5 pF/m | 30.0 pF/m | 62.3 Ω | 3.18 | 63.6 Ω |
+| 3 mm | 121.5 pF/m | 36.9 pF/m | 49.8 Ω | 3.29 | 50.8 Ω |
+| 4 mm | 147.1 pF/m | 43.6 pF/m | 41.7 Ω | 3.38 | 42.5 Ω |
+
+요소를 절반으로 줄이면 3 mm 배선이 49.9 Ω입니다. [`sipi` 패키지](../sipi/overview.md)는 이것과 손실을 Python 호출 한 번으로 구합니다.
+
+- **도체는 빈 곳으로 그리십시오.** `"material": null`로 두고 `selections`에서 테두리에 이름을 붙입니다: `{"signal": {"boundary": "trace"}}`.
+- **배선이 둘이면 이름도 둘이어야 합니다.** `outer`는 모든 빈 곳의 테두리를 한 전위로 묶은 것입니다. 둘 이상을 묶고 있으면 실행이 알립니다.
+- 바깥 변은 배선 폭과 기판 두께의 몇 배 떨어뜨리고 0 V로 두십시오.
+
 ## 공유 절점: `prescribed_electric_potential`의 순서가 정함
 
 **두 이름이 함께 갖는 절점은 문서에 먼저 적힌 이름의 전위를 받고**, 뒤의 도체는 그 절점을 뺍니다. 이웃한 변의
