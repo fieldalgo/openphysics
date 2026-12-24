@@ -2672,6 +2672,45 @@ def _optimize_compliance_3d():
                                         relative_tolerance=1e-2, iteration_limit=2)
 
 
+def _linear_solution_3d():
+    from galerkin.elasticity3d import solve_elasticity_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(2.0, 1.0, 1.0, 2, 1, 1)
+    given = dict(youngs_modulus=100.0, poisson_ratio=0.3)
+    held = {(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}
+    return mesh, given, held, solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"x1": [0.0, 0.0, -1.0]}, **given)
+
+
+def _linear_cell_stiffness():
+    from galerkin.stress_recovery import linear_cell_stiffness
+    mesh, given, _held, solved = _linear_solution_3d()
+    return linear_cell_stiffness, dict(mesh=mesh, stress=solved.stress, displacement=solved.displacement, **given)
+
+
+def _estimate_large_deflection():
+    from galerkin.large_deflection import estimate_large_deflection
+    mesh, given, held, solved = _linear_solution_3d()
+    return estimate_large_deflection, dict(mesh=mesh, displacement=solved.displacement, prescribed_displacement=held, **given)
+
+
+def _estimate_plate_large_deflection():
+    import numpy as np
+    from galerkin.large_deflection import estimate_plate_large_deflection
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    centre = np.all(np.abs(mesh.nodes - 0.5) < 1e-9, axis=1)
+    return estimate_plate_large_deflection, dict(mesh=mesh, deflection=0.1*centre, extensional_stiffness=np.eye(3), strain_energy=1.0,
+                                                 held=[(0, 0), (0, 1), (2, 1)])
+
+
+def _estimate_plastic_locking():
+    from galerkin.plastic_locking import estimate_plastic_locking
+    mesh, given, held, solved = _linear_solution_3d()
+    return estimate_plastic_locking, dict(mesh=mesh, displacement=solved.displacement[None], load_factors=[1.0], prescribed_displacement=held,
+                                          applied_force=solved.applied_force, yield_stress=1.0, isotropic_hardening_modulus=1.0,
+                                          kinematic_hardening_modulus=1.0, **given)
+
+
 def _transfer_meshes():
     from galerkin.mesh3d import box_mesh
     return box_mesh(1.0, 1.0, 1.0, 2, 2, 2), box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
@@ -2748,6 +2787,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.reduced_basis:reduce_steady_heat": _reduce_steady_heat,
                 **{f"galerkin.reduced_basis:ReducedSteadyHeat.{name}": _reduced_model_method(name)
                    for name in ("solve", "check")},
+                # what a solution leaves out, estimated from it (2026-12-24)
+                "galerkin.stress_recovery:linear_cell_stiffness": _linear_cell_stiffness,
+                "galerkin.large_deflection:estimate_large_deflection": _estimate_large_deflection,
+                "galerkin.large_deflection:estimate_plate_large_deflection": _estimate_plate_large_deflection,
+                "galerkin.plastic_locking:estimate_plastic_locking": _estimate_plastic_locking,
                 # CAD stage 7d: the field transfer between tetrahedral meshes (cad_document_v15.md section 9)
                 "galerkin.coupling.transfer3d:interpolate_p1": _interpolate_p1,
                 "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,

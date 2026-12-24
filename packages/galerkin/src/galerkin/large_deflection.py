@@ -126,7 +126,7 @@ def _relaxed(mesh, cells, gradients, size, stiffness, extra, held, direct_fallba
     return np.einsum("tik,tk->ti", b, motion[dofs])
 
 
-def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_ratio, prescribed_displacement, plane=None,
+def estimate_large_deflection(mesh, *, displacement, youngs_modulus, poisson_ratio, prescribed_displacement, plane=None,
                               direct_fallback=True):
     """The ``LargeDeflection`` of a linear solution. The ratio is 1.0, without a second solve, while the two theories cannot
     differ by more than about 5 %; the stretching counts from a largest deflection of a third of the mean thickness
@@ -138,8 +138,9 @@ def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_rat
     {(node, component): 0.0}. Not for thermal stress: a heated body's expansion hides its bending.
     direct_fallback: as in ``solve_elasticity_3d``, for the second solve on tetrahedra.
     """
-    refuse_text("youngs_modulus", youngs_modulus)
-    refuse_text("poisson_ratio", poisson_ratio)
+    for name, value in (("displacement", displacement), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("prescribed_displacement", prescribed_displacement)):
+        refuse_text(name, value)
     solid = hasattr(mesh, "tets")
     cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=np.int64)
     if solid and plane is not None:
@@ -179,13 +180,15 @@ def estimate_large_deflection(mesh, displacement, *, youngs_modulus, poisson_rat
     return LargeDeflection(amplitude(cubic, energy(left, left)/whole + cubic**2), True)
 
 
-def estimate_plate_large_deflection(mesh, deflection, *, membrane_stiffness, strain_energy, held):
+def estimate_plate_large_deflection(mesh, *, deflection, extensional_stiffness, strain_energy, held):
     """The ``LargeDeflection`` of a linear plate solution without in-plane motion: the stretching of its middle surface.
 
-    mesh: the plate's ``Mesh``. deflection (N,) m at its vertices, strain_energy (J) and membrane_stiffness A (3, 3) N/m, in the order
+    mesh: the plate's ``Mesh``. deflection (N,) m at its vertices, strain_energy (J) and extensional_stiffness A (3, 3) N/m, in the order
     xx, yy, xy: the solution's and the section's. held: the (node, component) pairs of the vertices whose in-plane displacement
     is zero. Where no edge can move in the ratio is the smallest one; nothing held at all is refused.
     """
+    for name, value in (("deflection", deflection), ("extensional_stiffness", extensional_stiffness), ("strain_energy", strain_energy)):
+        refuse_text(name, value)
     x, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles, dtype=np.int64)
     w, held = np.asarray(deflection, dtype=float), list(held)
     if w.shape != (len(x),):
@@ -195,7 +198,7 @@ def estimate_plate_large_deflection(mesh, deflection, *, membrane_stiffness, str
     gradients, size = _gradients(x, cells)
     slope = np.einsum("tai,ta->ti", gradients[:, 1:], w[cells[:, 1:]] - w[cells[:, :1]])
     extra = np.column_stack([slope[:, 0]**2/2, slope[:, 1]**2/2, slope[:, 0]*slope[:, 1]])
-    stiffness = np.broadcast_to(np.asarray(membrane_stiffness, dtype=float), (len(cells), 3, 3))
+    stiffness = np.broadcast_to(np.asarray(extensional_stiffness, dtype=float), (len(cells), 3, 3))
     whole = 2*float(strain_energy)
 
     def quartic(strain):
