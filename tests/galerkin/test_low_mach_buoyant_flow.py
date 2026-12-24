@@ -687,7 +687,10 @@ def test_v6_the_judging_cases_at_ra_1e6(case):
     # V9a, V9b, V10 and V13 on the V6 runs
     assert all(_mass_misfit(r[4]) <= 1e-12 for r in rows.values())
     assert all(abs(a) <= 1e-10 * b for a, b in bands)
-    assert all(not r[4].warnings for r in rows.values())
+    # post hoc (the heat-balance warning came after V13 was registered): nothing warns on 1/64, and on the coarser
+    # meshes only that warning fires (their balances, 1e-3 to 2.4e-2, are above its 1e-3)
+    assert not finest.warnings
+    assert all(w.startswith("heat balance") for r in rows.values() for w in r[4].warnings)
     assert finest.relative_energy_balance <= 1e-3
     assert abs(hot_q - cold_q) / max(hot_q, cold_q) <= finest.relative_energy_balance * (1 + 1e-9)
     assert ratio_h >= 2 and ratio_c >= 2
@@ -941,3 +944,29 @@ def test_the_full_pressure_of_a_stable_layer_is_hydrostatic():
         "packages/galerkin/low_mach_buoyant_flow.md", "locales/ko/pages/packages/galerkin/low_mach_buoyant_flow.md")]
     assert all("P_k + p + rho_ref g" in text and "P_k + p - rho_ref g" not in text
                and "P_k + p − rho_ref g" not in text for text in texts)
+
+
+def _stable_layer(rows):
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(0.1, 0.1, rows, rows)
+    mesh = cases.split_fluid_corners(Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges,
+                                          np.zeros(len(m.triangles), dtype=int), ["fluid"]), [0])
+    return solve_low_mach_buoyant_flow(
+        mesh, fluid_regions="fluid", dynamic_viscosity=1.8e-5, thermal_conductivity=0.026,
+        specific_heat_capacity=1004.5, specific_gas_constant=287.0, reference_temperature=600.0,
+        gravitational_acceleration=(0.0, -9.81), fill_absolute_pressure=101325.0, fill_temperature=600.0,
+        prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS},
+        prescribed_temperature={"bottom": 300.0, "top": 900.0}, stabilization="none")
+
+
+def test_the_heat_balance_warning_fires_on_a_coarse_mesh():
+    # A layer at rest (300 K below, 900 K above, exact u = 0): on coarse meshes Taylor-Hood's spurious velocity and
+    # its divergence defect miss the energy balance by percents, with no warning before the fix.
+    for rows in (4, 8, 16):
+        result = _stable_layer(rows)
+        warned = [w for w in result.warnings if w.startswith("heat balance")]
+        print(f"stable layer {rows} rows: balance {result.relative_energy_balance:.3e}, max |u| "
+              f"{np.max(np.abs(result.velocity)):.3e} m/s, P/P_fill {result.thermodynamic_pressure[0] / 101325.0:.5f}, "
+              f"warned {bool(warned)}")
+        assert bool(warned) == (result.relative_energy_balance > lm.HEAT_BALANCE)
+        assert bool(warned) == (rows < 16)
