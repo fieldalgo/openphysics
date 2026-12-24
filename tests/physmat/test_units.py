@@ -2923,8 +2923,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # translation the document place, and courant_number its upper bound 1: 748 and 1000 until then.
     for name in ("heat_capacity_ratio", "specific_gas_constant"):
         assert units.quantity(name).places == ("material", "api"), name
-    for name in ("total_pressure", "total_temperature", "courant_number", "translation"):
+    for name in ("total_pressure", "total_temperature", "courant_number"):
         assert units.quantity(name).places == ("document", "api"), name
+    # translation gains the result place with mechanics.contact3d's large sliding (a rigid surface's translation in
+    # every row of the path result): ("document", "api") until then.
+    assert units.quantity("translation").places == ("document", "api", "result")
     assert units.quantity("end_time").places == ("document", "api", "result")   # result: the tracing documents
     for name in COMPRESSIBLE_FLOW_DOCUMENT_MENUS:
         assert units.quantity(name).places == ("document",), name

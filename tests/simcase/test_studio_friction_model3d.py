@@ -371,3 +371,60 @@ def test_frictional_documents_take_the_variant_row():
     assert run_kinds.for_document(document("friction_pair")) is run_kinds.FRICTION
     assert run_kinds.for_document(mc.plane_block()) is run_kinds.RUN_KINDS["mechanics.contact3d"]
     assert len(run_kinds.RUN_KINDS) == 26                    # W1, M2 added the electromagnetic, acoustic, magnetic and piezoelectric kinds; R12 topology; 3D flow two; X1 explicit dynamics; moving conductors
+
+
+# ----------------------------------------------------------------------------- K7 of the large-sliding kind
+#: registered with large sliding in mechanics.contact3d (2026-12-24, amendment 1): the step view shows every row of a
+#: large-sliding path, frictionless too (the force and the plate's translation per row, the fields of the chosen row);
+#: a test opens the example and reads its rows.
+SLIDING_EXAMPLE = ROOT / "examples" / "simcase" / "sliding_block_on_plane.json"
+STATIC = Path(contact_friction3d_runs.__file__).resolve().parent / "static"
+
+
+def _page_table(values, result):
+    """The page script's step table (stepHeader, stepRows) of a run's values, in Node."""
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is not installed")
+    script = ("const N=await import(process.argv[1]);const v=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+              "console.log(JSON.stringify({header:N.stepHeader(v.result,v.values),rows:N.stepRows(v.values,v.result)}));")
+    done_ = subprocess.run([node, "--input-type=commonjs", "-e", f"(async()=>{{{script}}})()",
+                            (STATIC / "workspace-model3d-nonlinear.mjs").as_uri()],
+                           input=json.dumps({"values": values, "result": result}), capture_output=True, text=True,
+                           encoding="utf-8", timeout=60)
+    assert done_.returncode == 0, done_.stderr
+    return json.loads(done_.stdout)
+
+
+@pytest.mark.parametrize("friction", [True, False], ids=["frictional", "frictionless"])
+def test_k7_the_step_view_shows_every_row_of_a_large_sliding_path(client, friction):
+    doc = json.loads(SLIDING_EXAMPLE.read_text(encoding="utf-8"))
+    if not friction:
+        doc["physics"]["slide"].pop("friction_coefficient")
+    assert run_kinds.for_document(doc) is run_kinds.FRICTION
+    run_id = done(client, doc)
+    result = held(run_id).result
+    status = client.get(f"/api/model3d/runs/{run_id}/record").json()
+    values = status["values"]
+    want = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    assert len(values["steps"]) == len(want.engine.steps) == 5
+    for k, (row, step) in enumerate(zip(values["steps"], want.engine.steps)):
+        c = row["contact"]["base"]
+        assert c["contact_force"]["value"] == [float(v) for v in step.contact[0].contact_force]
+        assert c["translation"]["value"] == [0.0, 0.0, 3e-06]
+        assert row["load_factor"]["value"] == [0, 0.25, 0.5, 0.75, 1][k]
+    nodes = surface_nodes(run_id)
+    for k in (1, 5):
+        u = surface(client, run_id, field="displacement", step=str(k))
+        assert base64.b64decode(u["values"]) == np.asarray(want.history[k - 1].displacement)[nodes].astype("<f4").tobytes()
+        p = surface(client, run_id, field="contact_pressure", step=str(k))
+        c = contact_friction3d_runs.step_contact(result, k - 1)
+        expected = np.zeros(len(result.mesh.nodes))
+        np.maximum.at(expected, c["contact_node_ids"], c["contact_pressure"])
+        assert base64.b64decode(p["values"]) == expected[nodes].astype("<f4").tobytes()
+    table = _page_table(values, status["result"])
+    assert table["header"][-2:] == ["Contact force", "Rigid translation"]
+    assert table["header"][3] == ("Stick / slip nodes" if friction else "Active nodes")
+    assert [r[0] for r in table["rows"]] == ["1", "2", "3", "4", "5"]
+    assert all(r[-1] == "base (0, 0, 0.000003) m" for r in table["rows"])

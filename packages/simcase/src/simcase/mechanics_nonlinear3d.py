@@ -181,7 +181,7 @@ def _path_fields(friction):
         "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
         "tetrahedra": (None, "tetrahedron_connectivity", None, None),
         "tetrahedron_regions": (None, "tetrahedra", None, None),
-        "rigid_translation": ("displacement", "load_steps_contact_pairs", t, ["x", "y", "z"]),
+        "translation": ("translation", "load_steps_contact_pairs", t, ["x", "y", "z"]),
         "displacement": ("displacement", "load_steps_nodes", t, ["x", "y", "z"]),
         "strain": ("strain", "load_steps_tetrahedra", t, [f"strain_{c}" for c in _T]),
         "stress": ("stress", "load_steps_tetrahedra", t, [f"stress_{c}" for c in _T]),
@@ -2053,7 +2053,7 @@ class ContactPath3DRunResult(Contact3DRunResult):
         stack = (lambda key, dtype: np.array([r[key] for r in rows]).astype(dtype))
         names = list(self.slave_nodes)
         out = {"load_factor": self.load_factor, **out,
-               "rigid_translation": np.stack([self.translations[q] for q in names], axis=1),
+               "translation": np.stack([self.translations[q] for q in names], axis=1),
                "displacement": np.array([h.displacement for h in self.history]),
                "strain": np.array([h.strain for h in self.history]),
                "stress": np.array([h.stress for h in self.history]),
@@ -2107,14 +2107,25 @@ class ContactPath3DRunResult(Contact3DRunResult):
             item.update({"contact_force": ta(np.asarray(c.contact_force, dtype=float), "contact_force"),
                          "contact_area": vo(float(c.contact_area), "contact_area"),
                          "maximum_contact_pressure": vo(float(pressure.max(initial=0.0)), "maximum_contact_pressure"),
-                         "slave_nodes": int(len(self.slave_nodes[pair])), "paired_nodes": int(len(c.nodes))})
+                         "slave_nodes": int(len(self.slave_nodes[pair])), "multiplier_nodes": int(len(c.nodes))})
+            if self.friction:
+                state = np.asarray(c.state)
+                traction = np.linalg.norm(np.asarray(c.tangential_traction, dtype=float).reshape(-1, 3), axis=1)
+                item.update({"active_nodes": int(np.count_nonzero(state > 0)),
+                             "stick_nodes": int(np.count_nonzero(state == 1)),
+                             "slip_nodes": int(np.count_nonzero(state == 2)),
+                             "stick_area": vo(float(c.stick_area), "contact_area"),
+                             "maximum_tangential_traction": vo(float(traction.max(initial=0.0)),
+                                                               "maximum_contact_pressure")})
+            else:
+                item["active_nodes"] = int(len(c.active))
             pairs[pair] = item
         result["contact"] = pairs
 
         def row_pair(pair, c, k):
-            item = {"rigid_translation": ta(self.translations[pair][k], "displacement"),
+            item = {"translation": ta(self.translations[pair][k], "translation"),
                     "contact_force": ta(np.asarray(c.contact_force, dtype=float), "contact_force"),
-                    "contact_area": vo(float(c.contact_area), "contact_area"), "paired_nodes": int(len(c.nodes))}
+                    "contact_area": vo(float(c.contact_area), "contact_area"), "multiplier_nodes": int(len(c.nodes))}
             if self.friction:
                 state = np.asarray(c.state)
                 item.update({"stick_nodes": int(np.count_nonzero(state == 1)),

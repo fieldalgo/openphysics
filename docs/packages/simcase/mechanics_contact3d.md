@@ -9,7 +9,8 @@ component, or between a body and a rigid plane or sphere. The solve is
 [`galerkin.contact3d.solve_frictionless_contact_3d`](../galerkin/contact3d.md): linear tetrahedra, mortar
 segment-to-segment coupling and an active set. With a `friction_coefficient` the solve is
 [`solve_frictional_contact_3d`](../galerkin/contact3d.md#coulomb-friction) along a load path
-([Coulomb friction](#coulomb-friction)). It is the kind `mechanics_nonlinear3d`, beside
+([Coulomb friction](#coulomb-friction)). With `sliding: "large"` the surfaces are paired in the current
+configuration at every row of a load path, with or without friction ([Large sliding](#large-sliding)). It is the kind `mechanics_nonlinear3d`, beside
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement` it
 shares. Studio's
 [3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
@@ -60,13 +61,15 @@ result.summary()["contact"]["ball"]                   # force, area, largest pre
 | `contact.<pair>.rigid_plane` | `{"point": [L, L, L], "normal": [n, n, n], "displacement"?: [L, L, L]}`: the normal points out of the rigid body toward the slave (it is scaled to length 1) |
 | `contact.<pair>.rigid_sphere` | `{"center": [L, L, L], "radius": L, "displacement"?: [L, L, L]}` |
 | `physics.<name>.friction_coefficient`, `contact.<pair>.friction_coefficient` | a bare number ≥ 0 for every pair, and for one pair (overriding it); either makes the run frictional ([Coulomb friction](#coulomb-friction)) |
-| `physics.<name>.load_factors` | with friction only: the load path, 1 to 200 finite factors; absent: `[1]` |
+| `physics.<name>.load_factors` | with friction or large sliding: the load path, 1 to 200 finite factors; absent: `[1]` |
+| `physics.<name>.sliding` | `"small"` (default: the surfaces are paired once, in the reference configuration) or `"large"` ([Large sliding](#large-sliding)) |
+| `physics.<name>.load_path` | with friction or large sliding: the table of rows, `load_factor` and `translation.<pair>` ([Large sliding](#large-sliding)); not with `load_factors` |
 | `mesh.element_size` | required |
 
 Each pair gives exactly one of `master`, `rigid_plane` and `rigid_sphere` (none: `E-KEY-MISSING`; two:
 `E-CONTRACT`). A rigid surface's `displacement` is a translation (absent: it stays). Refused by name:
-`element_order` (linear tetrahedra only), `load_steps` (give `load_factors` with friction), `load_factors` without
-a friction coefficient (a frictionless run is one solve), `yield_stress`, E and ν on the physics entry, `force`,
+`element_order` (linear tetrahedra only), `load_steps` (give `load_factors` with friction), `load_factors` or
+`load_path` on a frictionless small-sliding run (it is one solve), `yield_stress`, E and ν on the physics entry, `force`,
 `gravitational_acceleration`, `plane`, `absolute_pressure` (`E-ABSOLUTE-AS-LOAD`) and every heat key.
 
 `simcase.contact3d_supports`, `simcase.check_contact3d` and `simcase.solve_contact3d` work as the
@@ -155,6 +158,96 @@ The summary adds `load_factors`; per pair `friction_coefficient`, `stick_area`, 
 pair the contact force and the stick and slip counts). The example path above: 145 multiplier nodes, 3, 10, 49, 12
 and 22 Newton iterations; the 49 of the third step is near the engine's limit of 50.
 
+## Large sliding
+
+```json
+"physics": {"slide": {"type": "mechanics.contact3d",
+  "sliding": "large",
+  "friction_coefficient": 0.3,
+  "prescribed_displacement": {"z1": {"x": "6 mm", "y": "0 mm", "z": "0 mm"}},
+  "contact": {"base": {"slave": "z0", "rigid_plane": {"point": ["0 mm", "0 mm", "0 mm"], "normal": [0, 0, 1]}}},
+  "load_path": {
+    "load_factor": {"values": [0, 0.25, 0.5, 0.75, 1]},
+    "translation": {"base": [["0 mm", "0 mm", "0.003 mm"], ["0 mm", "0 mm", "0.003 mm"], ["0 mm", "0 mm", "0.003 mm"],
+                             ["0 mm", "0 mm", "0.003 mm"], ["0 mm", "0 mm", "0.003 mm"]]}}}}
+```
+
+This is `examples/simcase/sliding_block_on_plane.json`: a 6 × 5 × 3 mm block whose top is carried one length along
+x while a rigid plane under it, raised 3 µm in every row, presses it. `sliding: "large"` routes the document to
+[`solve_large_sliding_contact_3d`](../galerkin/contact3d.md#large-sliding) or, with a friction coefficient, to
+`solve_large_sliding_frictional_contact_3d`: pairing, normals, gaps and mortar integrals are evaluated in the current
+configuration and the rows are solved by semismooth Newton. The strain stays small.
+
+| `sliding` | friction | solve |
+|---|---|---|
+| `"small"` (default) | none | `solve_frictionless_contact_3d`, one solve (unchanged) |
+| `"small"` | `friction_coefficient` | `solve_frictional_contact_3d` along the rows (unchanged) |
+| `"large"` | none | `solve_large_sliding_contact_3d` along the rows |
+| `"large"` | `friction_coefficient` | `solve_large_sliding_frictional_contact_3d` along the rows |
+
+**The rows.** `load_path` is a table, as in [`mechanics.contact2d`](mechanics_contact2d.md): `load_factor` scales every
+traction, gauge pressure, body force and prescribed displacement of a row, and a rigid surface's own `displacement`;
+`translation.<pair>` gives a rigid surface's absolute translation (x, y, z) in each row, not scaled. A table without
+`load_factor` has factor 1 in every row; `load_factors` is the shorthand of a table with only `load_factor`; neither
+gives one row of factor 1. Every column has one value per row (1 to 200 rows). A translation table is also taken by a
+frictional small-sliding run, whose result format is unchanged. Refused by name: a translation of a pair whose master
+is a body (move a body by its `prescribed_displacement`) or of an unknown pair, a translation beside the same
+surface's own `displacement`, a column other than `load_factor` and `translation`, and a load path on a frictionless
+small-sliding run.
+
+**Rigid surfaces over the path.** For `sliding: "large"` the rigid plane and the grid of a sphere's cap cover the
+slave's reach over the whole path: its nodes, each row's nodes moved by the row's factor times each extreme of the
+slave body's prescribed displacements and back by the row's translation, all grown by two element sizes along ±x,
+±y and ±z. The plane is then the square of [Bodies and surfaces](#bodies-and-surfaces) over those points, and the cap
+the grid over their rectangle; small sliding keeps the facets over the slave alone. A rigid plane whose normal points
+away from the slave's faces (none of them faces it) is refused with `E-CONTRACT` at
+`contact.<pair>.rigid_plane.normal`. A document run and the direct engine call with the same facets give
+byte-identical results.
+
+**Diagnostics.** The engine checks each pair after the path ([its limits](../galerkin/contact3d.md#limits-of-large-sliding)): a pair
+that carries no force at any row while a master lies inside the slave is refused (`E-DOMAIN` at
+`physics.<name>.contact.<pair>`); otherwise a master inside the slave where no slave node is in contact gives
+**`W-CONTACT-MISSED`** and patches one slave node wide carrying more than half the force **`W-CONTACT-COARSE`**, at the
+pair, naming the rows. A body that turns as a whole by more than 0.005 rad or whose elements turn by more than 0.03 rad
+(the 95th percentile by volume) gives **`W-CONTACT-ROTATION`** at `physics.<name>.contact`: the solvers are linear in
+the strain, so its stress and contact forces are not reliable (on the engine's page, a rolled wheel's normal force is
+31 % high at 0.1 rad and a clamped strip bent by one thickness about 40 % low). `simcase run --strict` exits 3 on each
+unless `physics.<name>.accept` names the code with a reason.
+
+**A row that does not settle.** galerkin's `ContactConvergenceError` (a row's Newton iteration does not settle within
+50 iterations, and its retry on a fixed clip topology fails too) is `E-DOMAIN` at `physics.<name>.contact`, naming the
+row and its factor. The engine returns nothing for such a path, so the rows before it are lost as well: add rows (a
+shorter step per row) or refine the mesh.
+
+**Result.** `mechanics.contact3d-path-result-v1`, layout `contact3d-path-p1-node-tet-regions-v1`; with friction
+`mechanics.contact3d-path-friction-result-v1`, layout `contact3d-path-friction-p1-node-tet-regions-v1`. Every row gives
+every field (time axis `load_factor`; K rows, N nodes, T tetrahedra, P pairs, M slave nodes of every pair, pair after
+pair):
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `load_factor` | (K,) | 1 | the rows' factors |
+| `translation` | (K, P, 3) | m | each pair's translation in each row (0 for a pair the table does not move) |
+| `displacement`, `applied_force`, `reaction_force`, `contact_force` | (K, N, 3) | m, N | |
+| `strain`, `stress` | (K, T, 3, 3) | 1, Pa | |
+| `von_mises_stress` | (K, T) | Pa | |
+| `contact_node_ids`, `contact_pair_index` | (M,) | | every slave node of every pair, and its pair |
+| `contact_paired` | (K, M) | | 1 when the row pairs the node with the master (its weight is above the engine's floor) |
+| `contact_active` | (K, M) | | 1 when the node is in contact |
+| `contact_pressure`, `gap` | (K, M) | Pa, m | 0 where the row pairs none |
+| `contact_state` | (K, M) | | with friction: 0 open, 1 stick, 2 slip |
+| `contact_normal`, `tangential_traction`, `slip_increment`, `slip` | (K, M, 3) | 1, Pa, m, m | with friction: the current nodal normal, the tangential multiplier, the objective slip of the row and the slip summed over the path |
+
+The summary adds `sliding`, `load_factors`, per pair at the last row the force, area, largest pressure and node counts
+(with friction the stick and slip counts, the stick area and the largest tangential traction), and `steps`: per row
+the factor, the Newton iterations, the complementarity residual, `stopped_at_floor` and `fixed_topology` (whether the
+row stopped at the residual's round-off floor, and whether it was solved again on a fixed clip topology), and per pair
+the rigid translation, the force, the area and the node counts.
+
+The example: 296 nodes, 1,026 tetrahedra, 74 slave nodes; 9, 4, 2, 1 and 1 Newton iterations; after the press every
+slid row carries (−9.9153, 0, 33.0512) N, |Q/N| = 0.3, 65 nodes slipping and the trailing 9 open; about 5 s at one
+thread, no warning.
+
 ## Results
 
 `mechanics.contact3d-result-v1`, layout `contact3d-p1-node-tet-regions-v1`.
@@ -211,9 +304,17 @@ sizes took 1.8, 4.3 and 28.6 s and at most 780 MiB. H1 has little power at h = a
 
 ## Limitations
 
-- The engine's limits apply ([contact](../galerkin/contact3d.md#limits)): small strain and small
-  sliding (the pairing is made once in the reference configuration), no self contact, P1 only, a body must be held
-  without contact, the peak pressure converges slowly.
+- The engine's limits apply ([contact](../galerkin/contact3d.md#limits)): small strain, small sliding unless
+  `sliding: "large"` (the pairing is made once in the reference configuration), no self contact, P1 only, a body
+  must be held without contact, the peak pressure converges slowly.
+- With large sliding, the engine's limits of large sliding also apply
+  ([large sliding](../galerkin/contact3d.md#limits-of-large-sliding)): the strain stays small, so a body that turns or
+  bends far is not modelled (`W-CONTACT-ROTATION` says when); the Newton iteration is not globally convergent, and a
+  row that does not settle ends the run without the rows before it. Rigid surfaces only translate (no rotation), and
+  their extent is fixed before the solve from the path, not from the solved motion: a body that the contact itself
+  carries further than its prescribed displacements and the translations can leave the surface (the result's
+  `contact_paired` shows it). The checks through the document are uniform states on a rigid plane and the bit-for-bit
+  agreement with the engine; curved contact under large frictional sliding is checked only in the engine.
 - With friction, the engine's limits also apply ([Coulomb friction](../galerkin/contact3d.md#coulomb-friction)): one
   coefficient for stick and slip, Coulomb per node, a Newton iteration that is not globally convergent (a step that
   does not settle is refused; more load factors can help), and a spurious friction traction on nonmatching meshes.
