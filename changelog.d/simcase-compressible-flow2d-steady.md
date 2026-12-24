@@ -8,7 +8,7 @@
   - the new warning `W-NOT-STEADY` and `summary.steady_state`: the drift of each boundary's mass flow and force between the last two tenths, the domain's mass storage (each 1e-2) and the range inside the last tenth (2e-2, for a slow resonance);
   - the summary gives per boundary the mass flow and force over the judged window and the mean pressure and Mach number of the boundary cells.
 
-  `galerkin.compressible_flow` records, without changing a step, `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth` and `misuse_last_time_by_tag`; every earlier output is bitwise unchanged. **Registered, not met:** a closed shock tube ended before its reflections (case U3) was expected to warn through the force drift; it measured 6.8e-3 (limit 1e-2) and did not. [Page](docs/packages/simcase/compressible_flow2d.md).
+  `galerkin.compressible_flow` records, without changing a step, `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth` and `misuse_last_time_by_tag`; every earlier output is bitwise unchanged. **Registered, not met:** a closed shock tube ended before its reflections (case U3) was expected to warn through the force drift; it measured 6.8e-3 (limit 1e-2) and did not. A steady verdict now needs at least 10 acoustic transits of the domain (`W-NOT-STEADY` "not judged" below that, and `steady_state.signal_speed_ratio` from the engine's new `step_signal_speed`); **registered, not met** for that rule: a closed box sloshing at its eigenperiod 2 L/a, ended at 12 transits, passed, because the last tenth is shorter than one period. [Page](docs/packages/simcase/compressible_flow2d.md).
 
 ## 한국어
 
@@ -18,4 +18,4 @@
   - 새 경고 `W-NOT-STEADY`와 `summary.steady_state`: 마지막 두 1/10 사이 경계별 질량 유량과 힘의 변화, 영역의 질량 축적(각 1e-2), 마지막 1/10 안의 범위(2e-2, 느린 공명);
   - 요약에 경계별로 판정 구간의 질량 유량과 힘, 경계 셀의 평균 압력과 마하수를 줍니다.
 
-  `galerkin.compressible_flow`는 걸음을 바꾸지 않고 `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth`, `misuse_last_time_by_tag`를 기록하며, 이전 출력은 모두 비트 단위로 같습니다. **등록, 미충족:** 반사 전에 끝낸 닫힌 충격관(U3)은 힘 변화로 경고할 것으로 예상했으나 6.8e-3(한도 1e-2)으로 경고하지 않았습니다. [페이지](docs/locales/ko/pages/packages/simcase/compressible_flow2d.md).
+  `galerkin.compressible_flow`는 걸음을 바꾸지 않고 `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth`, `misuse_last_time_by_tag`를 기록하며, 이전 출력은 모두 비트 단위로 같습니다. **등록, 미충족:** 반사 전에 끝낸 닫힌 충격관(U3)은 힘 변화로 경고할 것으로 예상했으나 6.8e-3(한도 1e-2)으로 경고하지 않았습니다. 이제 정상 판정에는 영역의 음향 통과 10번 이상이 필요합니다(그보다 짧으면 `W-NOT-STEADY` "not judged"; 엔진의 새 `step_signal_speed`로 `steady_state.signal_speed_ratio`). 이 규칙에 대해서도 **등록, 미충족**: 고유 주기 2 L/a로 출렁이는 닫힌 상자를 12번 통과에서 끝내면, 마지막 1/10이 한 주기보다 짧아 통과했습니다. [페이지](docs/locales/ko/pages/packages/simcase/compressible_flow2d.md).
