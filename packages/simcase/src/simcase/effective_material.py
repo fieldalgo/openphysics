@@ -218,8 +218,9 @@ def _library_note(text: str) -> str:
     name = text.removeprefix(LIBRARY_PREFIX)
     if name not in library_names():
         return ""
-    return (f'. "{name}" is a material of the physmat library: a document names it as "{LIBRARY_PREFIX}{name}", or '
-            "copies its numbers into a record of its own where its physics takes no library material")
+    return (f'. "{name}" is a material of the physmat library: a document names it as "{LIBRARY_PREFIX}{name}" where its '
+            f"physics takes library materials, and simcase material {LIBRARY_PREFIX}{name} --for <physics type> prints "
+            "its numbers for the others")
 
 
 def _folder(path):

@@ -79,7 +79,7 @@ nothing more:
 | `simcase_example` | `name` (one of the examples) | `simcase example NAME` | nothing; reads no file |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | nothing |
 | `simcase_derive` | `result`, `requests`, `json` | `simcase derive [--json] RESULT REQUESTS` | section VTU files, each at its `output` relative to `RESULT` |
-| `simcase_material` | `result`, `into`, `name`, `out` | `simcase material [--into=MODEL --name=NAME --out=OUT] RESULT` | the new document `out`, only with `into` |
+| `simcase_material` | `result`, `for`, `keys`, `temperature`, `wavelength`, `direction`, `into`, `name`, `out` | `simcase material [--for=TYPE --keys=A,B --temperature=T --wavelength=W --direction=D] [--into=MODEL --name=NAME --out=OUT] RESULT` | the new document `out`, only with `into` |
 | `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | the output folder, only with `out` |
 
 `model`, `out`, `spec` (a [design optimization](optimization.md) spec), `result` (a saved results
@@ -87,7 +87,9 @@ folder) and `requests` (a JSON list of
 [derived-value requests](overview.md#derived-values-probes-integrals-fluxes-and-sections)) are
 paths relative to the workspace root; `into` (the document [`simcase material`](homogenization.md#use-the-result-as-a-material)
 copies) is one too; `json`, `strict`, `in_place` and `quiet` are booleans
-(default false); `out`, `into`, `name` and `component` may be null. Unknown arguments are refused. Before it
+(default false). `result` of `simcase_material` may instead be a [library material](../../modeling/materials.md#put-a-library-material-into-a-document),
+`physmat:<name>`, which `for`, `keys`, `temperature`, `wavelength` and `direction` belong to; no file is read for it. These five,
+`out`, `into`, `name` and `component` may be null. Unknown arguments are refused. Before it
 starts `simcase derive`, the server reads the requests file and refuses a section `output` that
 is absolute or resolves outside the workspace root.
 

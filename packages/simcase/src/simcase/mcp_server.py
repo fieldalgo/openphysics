@@ -114,10 +114,23 @@ def tool_specs() -> list[dict]:
               "json": _flag("print the values as JSON (--json)")},
              ["result", "requests"], False),
         tool("simcase_material",
-             "Print the saved result of a 3D homogenization document as a materials entry of another document, or "
-             "write a copy of a document with it added (simcase material). Exit code 0 success, 2 a cell that gives "
-             "no such material or unreadable input. into, name and out go together.",
-             {"result": {"type": "string", "description": "results folder relative to the workspace root"},
+             "Print a library material (physmat:<name>, with for), or the saved result of a 3D homogenization "
+             "document, as a materials entry of another document, or write a copy of a document with it added "
+             "(simcase material). Exit code 0 success, 2 a record or cell that does not give the material, a missing "
+             "condition or unreadable input. into, name and out go together.",
+             {"result": {"type": "string",
+                         "description": "physmat:<name>, or a results folder relative to the workspace root"},
+              "for": {"type": ["string", "null"], "default": None,
+                      "description": "the physics type whose properties to take from the library (--for)"},
+              "keys": {"type": ["string", "null"], "default": None,
+                       "description": "only these of the properties it reads, separated by commas (--keys)"},
+              "temperature": {"type": ["string", "null"], "default": None,
+                              "description": "where to read what depends on temperature, such as 350 K (--temperature)"},
+              "wavelength": {"type": ["string", "null"], "default": None,
+                             "description": "vacuum wavelength of a refractive index, such as 1550 nm (--wavelength)"},
+              "direction": {"type": ["string", "null"], "default": None,
+                            "description": "in_plane or through_thickness: take a directed value as isotropic "
+                                           "(--direction)"},
               "into": {"type": ["string", "null"], "default": None,
                        "description": "the document to copy with the material added (--into); default none: print"},
               "name": {"type": ["string", "null"], "default": None,
@@ -246,13 +259,21 @@ class Workspace:
         return [dash(arguments["result"]), dash(arguments["requests"])]
 
     def material_arguments(self, arguments) -> list[str]:
-        """The results folder of ``simcase_material``, and the document and new file it may name."""
-        folder = self._inside(arguments["result"], "result")
-        if not folder.is_dir():
-            raise Refusal(f"result {arguments['result']!r} is not a folder in the workspace root {self.root}")
-        for name in ("summary.json", "fields.npz"):              # a link in the folder could lead out
-            self._inside((Path(arguments["result"]) / name).as_posix(), f"result file {name}")
+        """The library name or results folder of ``simcase_material``, and the document and new file it may name."""
+        if not (isinstance(arguments["result"], str) and arguments["result"].startswith("physmat:")):
+            folder = self._inside(arguments["result"], "result")
+            if not folder.is_dir():
+                raise Refusal(f"result {arguments['result']!r} is not a folder in the workspace root {self.root}")
+            for name in ("summary.json", "fields.npz"):          # a link in the folder could lead out
+                self._inside((Path(arguments["result"]) / name).as_posix(), f"result file {name}")
+        elif "\x00" in arguments["result"]:
+            raise Refusal("result contains a NUL byte")
         extra = []
+        for option in ("for", "keys", "temperature", "wavelength", "direction"):
+            if arguments.get(option) is not None:
+                if "\x00" in arguments[option]:
+                    raise Refusal(f"{option} contains a NUL byte")
+                extra.append(f"--{option}={arguments[option]}")
         if arguments.get("into") is not None:
             extra.append(f"--into={self.model_argument(arguments['into'], 'into')}")
         if arguments.get("name") is not None:

@@ -62,21 +62,21 @@ replace them with an unrelated optical value.
 
 ## Put a library material into a document
 
-First see what the library has. Names are matched exactly, and there are three lists:
+First see what the library has. Names are matched exactly, and there are four lists:
 
 ```python
-import json
 import physmat
 
 print(physmat.names())                      # optical records: SiO2, Si, Cu, H2O, ...
 print(physmat.thermomechanical_names())     # one constant per property, at 293.15 K: copper, silicon, liquid_water, ...
 print(physmat.temperature_table_names())    # tables over temperature: copper_vs_temperature, ...
+print(physmat.electrical_names())           # electrical conductivity at 293.15 K: copper_electrical, ...
 for key, prop in physmat.material("copper").properties.items():
     print(key, prop.value, prop.unit, prop.relative_uncertainty)
 ```
 
-The same substance can be in all three, and the names differ: `Cu` is the optical record, `copper` the constants,
-`copper_vs_temperature` the tables. For heat and mechanics start with the constants.
+The same substance can be in all four, and the names differ: `Cu` is the optical record, `copper` the constants,
+`copper_vs_temperature` the tables, `copper_electrical` the conductivity. A document can name records of the first three. For heat and mechanics start with the constants.
 
 **Some physics take the name itself.** Write `"physmat:copper"` where a region names its material; nothing goes into `materials`.
 
@@ -101,32 +101,34 @@ The log names the value used, 396.9 W/(m K) at 293.15 K. The wall's right side i
 0.01/396.9 + 0.03/1 + 1/50 m² K/W gives.
 
 **Every other physics refuses the name** (`E-CONTRACT`; most electromagnetic kinds take `physmat:vacuum` only). There, copy
-the numbers into a record of the document. Document keys and `physmat` keys are not all the same word:
+the numbers into a record of the document. This prints them, with the keys and units that physics reads and the source of each:
 
-```python
-KEYS = {"youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio", "mass_density": "density",
-        "linear_expansion_coefficient": "thermal_expansion", "thermal_conductivity": "thermal_conductivity",
-        "specific_heat_capacity": "specific_heat"}          # document key: physmat key
-
-def record(name, *keys):
-    properties = physmat.material(name).properties
-    out = {}
-    for key in keys:
-        prop = properties[KEYS[key]]                        # KeyError: the library does not give it
-        out[key] = prop.value if prop.unit == "-" else f"{prop.value!r} {prop.unit}"
-    return {**out, "source": f"physmat {name}, constants at 293.15 K"}
-
-print(json.dumps(record("copper", "youngs_modulus", "poisson_ratio"), indent=2))
+```sh
+python -m simcase material physmat:copper --for mechanics.elasticity3d
+python -m simcase material physmat:copper --for mechanics.elasticity3d --into model.json --name cu -o model_with_copper.json
 ```
 
-Put the printed object under a name of your own in `materials`, and give that name, without `physmat:`, as the region's
-material. Copy only the keys the physics reads, which its page lists: some others are refused. Transient heat reads
-`volumetric_heat_capacity`, which is `density` times `specific_heat`. A single property can also name a table, for example
+The second line writes a copy of `model.json` with the entry as `materials.cu`, and never over an existing file. Give that name,
+`cu` without `physmat:`, as the region's material. The command does not fill in what it does not have:
+
+- A property the record lacks is named, with the records of the same substance that give it, and nothing is printed or
+  written (exit code 2). `--keys youngs_modulus,mass_density` takes only the properties you name. You need it where a physics
+  lists optional properties, or those of a fluid and a solid together.
+- A temperature table needs `--temperature "350 K"`. A constant holds at its own temperature, and is refused more than 1 K away from it.
+- A refractive index needs `--wavelength "1550 nm"`. A permittivity or loss tangent is refused: the library states its frequency in
+  words only.
+- FR-4 and film records hold along one direction, and a document takes one number for all of them. Say `--direction in_plane` or
+  `through_thickness` to accept that.
+- `volumetric_heat_capacity` is density times specific heat of the record; its `source` says so.
+- One call reads one record. The electrical conductivity of a constant record is in another one (`copper_electrical`), so
+  put the two entries together by hand.
+
+A single property can also name a table, for example
 [`"thermal_conductivity": "physmat:copper_vs_temperature"`](../packages/simcase/thermal_conductivity_table.md#physmats-tables),
 where the physics reads one.
 
-`simcase material` is something else: it turns the result of a
-[3D homogenization](../packages/simcase/homogenization.md#use-the-result-as-a-material) into a material.
+`simcase material` also turns the result of a
+[3D homogenization](../packages/simcase/homogenization.md#use-the-result-as-a-material) into a material: give it the results folder instead of a name.
 
 ## Assign data to the model
 

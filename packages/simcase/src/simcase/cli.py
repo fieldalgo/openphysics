@@ -58,9 +58,19 @@ def main(argv=None) -> int:
     dv.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
     dv.add_argument("requests", help="a JSON file holding a list of requests, as in results.derived")
     dv.add_argument("--json", action="store_true", help="print the values as JSON")
-    hm = sub.add_parser("material", help="print the result of a 3D homogenization document as a materials entry, or "
-                                         "add it to a copy of a document")
-    hm.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
+    hm = sub.add_parser("material", help="print a library material, or the result of a 3D homogenization document, as a "
+                                         "materials entry, or add it to a copy of a document")
+    hm.add_argument("result", help="physmat:<name> (with --for), or a saved result directory (fields.npz and "
+                                   "summary.json)")
+    hm.add_argument("--for", dest="physics", default=None, metavar="TYPE",
+                    help="the physics type whose properties to take from the library, such as mechanics.elasticity3d")
+    hm.add_argument("--keys", default=None, metavar="A,B", help="only these of the properties the physics reads")
+    hm.add_argument("--temperature", default=None, metavar="T", help="where to read a property that depends on "
+                                                                     "temperature, such as \"350 K\"")
+    hm.add_argument("--wavelength", default=None, metavar="W", help="the vacuum wavelength of a refractive index, such "
+                                                                    "as \"1550 nm\"")
+    hm.add_argument("--direction", default=None, choices=("in_plane", "through_thickness"),
+                    help="take values that hold along this direction of a laminate or film as isotropic")
     hm.add_argument("--into", default=None, metavar="MODEL", help="the document to copy with the material added")
     hm.add_argument("--name", default=None, help="the material's name in that document")
     hm.add_argument("-o", "--out", default=None, help="the new document file (with --into; never overwritten)")
@@ -147,6 +157,25 @@ def _derive(args) -> int:
     return 0
 
 
+def _library_entry(args) -> dict:
+    """The entry of ``simcase material physmat:<name> --for <type>``; its conditions are texts with a unit."""
+    from physmat.units import UnitError, q
+    from .library_material import LibraryMaterialError, library_entry
+    if args.physics is None:
+        raise LibraryMaterialError(f"{args.result}: say for which physics with --for, such as --for "
+                                   "mechanics.elasticity3d; each reads other properties")
+    given = {}
+    for option, text, quantity in (("temperature", args.temperature, "temperature"),
+                                   ("wavelength", args.wavelength, "vacuum_wavelength")):
+        if text is not None:
+            try:
+                given[option] = q(text, quantity)
+            except (UnitError, TypeError, ValueError) as exc:
+                raise LibraryMaterialError(f"--{option}: {exc}") from exc
+    keys = None if args.keys is None else [k.strip() for k in args.keys.split(",") if k.strip()]
+    return library_entry(args.result, args.physics, keys=keys, direction=args.direction, **given)
+
+
 def _material(args) -> int:
     from .effective_material import (HomogenizedMaterialError, document_problems, homogenized_material,
                                      write_with_material)
@@ -154,17 +183,25 @@ def _material(args) -> int:
     if any(given) and not all(given):
         print("error: --into, --name and --out go together", file=sys.stderr)
         return 2
+    from .library_material import LibraryMaterialError
     try:
-        found = homogenized_material(Path(args.result))
+        material = _library_entry(args) if args.result.startswith("physmat:") else None
+        if material is None:
+            only = [f"--{o}" for o, v in (("for", args.physics), ("keys", args.keys), ("temperature", args.temperature),
+                                          ("wavelength", args.wavelength), ("direction", args.direction)) if v is not None]
+            if only:
+                raise LibraryMaterialError(f"{', '.join(only)}: for a library material, written physmat:<name>; "
+                                           f"{args.result} is read as a results folder")
+            material = homogenized_material(Path(args.result)).material
         if args.into is not None:
-            out = write_with_material(args.into, args.name, found.material, args.out)
-    except HomogenizedMaterialError as exc:
+            out = write_with_material(args.into, args.name, material, args.out)
+    except (HomogenizedMaterialError, LibraryMaterialError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if args.into is None:
-        print(json.dumps(found.material, indent=2, ensure_ascii=False))
+        print(json.dumps(material, indent=2, ensure_ascii=False))
     else:
-        print(f"wrote {out} with materials.{args.name}: {found.material['source']}")
+        print(f"wrote {out} with materials.{args.name}: {material['source']}")
         for problem in document_problems(out):               # written all the same: the rest may be edited next
             print(f"note: {out} does not run as it stands: {problem}", file=sys.stderr)
     return 0

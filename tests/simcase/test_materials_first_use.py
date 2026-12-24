@@ -71,20 +71,18 @@ def test_the_table_of_the_guide_is_what_the_documents_take(page):
 
 
 @pytest.mark.parametrize("page", GUIDES, ids=["en", "ko"])
-def test_the_code_of_the_guide_gives_a_record_a_document_takes(page, capsys):
+def test_the_code_and_commands_of_the_guide(page, tmp_path, capsys):
     text = page.read_text(encoding="utf-8")
-    blocks = [b for b in re.findall(r"```python\n(.*?)```", text, re.S) if "thermomechanical_names" in b or "KEYS" in b]
-    assert len(blocks) == 2
-    scope = {}
-    for block in blocks:
-        exec(block, scope)                                                     # noqa: S102 - the page's own code
-    copper = scope["record"]("copper", "youngs_modulus", "poisson_ratio")
-    assert json.dumps(copper, indent=2) in capsys.readouterr().out
-    tree = json.loads((EXAMPLES / "elastic_regions.json").read_text(encoding="utf-8"))
-    tree["materials"]["steel"] = copper
-    doc = Document.from_dict(tree)
-    doc.validate()
-    assert doc.si["materials"]["steel"]["youngs_modulus"] == 123.5e9
+    exec(next(b for b in re.findall(r"```python\n(.*?)```", text, re.S) if "thermomechanical_names" in b), {})  # noqa: S102
+    assert "thermal_conductivity 396.9 W/(m K)" in capsys.readouterr().out
+    model = json.loads((EXAMPLES / "elastic_regions.json").read_text(encoding="utf-8"))
+    (tmp_path / "model.json").write_text(json.dumps(model), encoding="utf-8")
+    lines = next(b for b in re.findall(r"```sh\n(.*?)```", text, re.S) if "--for" in b).splitlines()
+    done = [simcase(*line.split()[3:], cwd=tmp_path) for line in lines]
+    assert [d.returncode for d in done] == [0, 0], done
+    # the page's physics is 3D; the entry has the same two numbers for this 2D document
+    tree = json.loads((tmp_path / "model_with_copper.json").read_text(encoding="utf-8"))
+    assert tree["materials"].pop("cu") == json.loads(done[0].stdout) and tree == model
 
 
 def test_the_wall_of_the_guide_with_copper_by_name():
@@ -133,9 +131,9 @@ def test_the_homogenized_board_as_the_page_says(page, tmp_path):
     assert "note: flat.json does not run as it stands" in done.stderr and "materials.b.orthotropic" in done.stderr
 
 
-@pytest.mark.parametrize("given", ["copper", "physmat:copper"])
-def test_a_library_name_given_to_the_material_command_is_told_apart(given, tmp_path):
+@pytest.mark.parametrize("given, words", [("copper", "simcase material physmat:copper --for <physics type>"),
+                                          ("physmat:copper", "say for which physics with --for"),
+                                          ("nothere", "give the results folder of a 3D homogenization document\n")])
+def test_a_library_name_given_to_the_material_command_is_told_apart(given, words, tmp_path):
     done = simcase("material", given, cwd=tmp_path)
-    assert done.returncode == 2 and 'a document names it as "physmat:copper"' in done.stderr
-    done = simcase("material", "nothere", cwd=tmp_path)
-    assert done.returncode == 2 and "physmat" not in done.stderr
+    assert done.returncode == 2 and words in done.stderr

@@ -58,21 +58,21 @@ print(thermal_conductivity)
 
 ## 라이브러리 재료를 문서에 넣기
 
-먼저 라이브러리에 무엇이 있는지 봅니다. 이름은 정확히 같아야 하고, 목록은 셋입니다.
+먼저 라이브러리에 무엇이 있는지 봅니다. 이름은 정확히 같아야 하고, 목록은 넷입니다.
 
 ```python
-import json
 import physmat
 
 print(physmat.names())                      # 광학 레코드: SiO2, Si, Cu, H2O, ...
 print(physmat.thermomechanical_names())     # 물성마다 293.15 K 상수 하나: copper, silicon, liquid_water, ...
 print(physmat.temperature_table_names())    # 온도 표: copper_vs_temperature, ...
+print(physmat.electrical_names())           # 293.15 K 전기전도율: copper_electrical, ...
 for key, prop in physmat.material("copper").properties.items():
     print(key, prop.value, prop.unit, prop.relative_uncertainty)
 ```
 
-같은 물질이 세 목록에 모두 있을 수 있고 이름은 서로 다릅니다. `Cu`는 광학 레코드, `copper`는 상수,
-`copper_vs_temperature`는 표입니다. 열과 역학에서는 상수부터 쓰십시오.
+같은 물질이 네 목록에 모두 있을 수 있고 이름은 서로 다릅니다. `Cu`는 광학 레코드, `copper`는 상수,
+`copper_vs_temperature`는 표, `copper_electrical`은 전기전도율입니다. 문서가 이름으로 쓸 수 있는 것은 앞의 세 목록입니다. 열과 역학에서는 상수부터 쓰십시오.
 
 **이름을 그대로 받는 물리가 있습니다.** 영역의 재료 자리에 `"physmat:copper"`라고 씁니다. `materials`에는 아무것도 넣지 않습니다.
 
@@ -97,32 +97,34 @@ python -m simcase run copper_wall.json -o copper_wall
 0.01/396.9 + 0.03/1 + 1/50 m² K/W로 계산한 값과 같습니다.
 
 **그 밖의 물리는 이름을 거부합니다**(`E-CONTRACT`. 전자기 종류는 대부분 `physmat:vacuum`만 받습니다). 이때는 수치를 문서의
-레코드로 옮깁니다. 문서의 키와 `physmat`의 키는 이름이 다른 것이 있습니다.
+레코드로 옮깁니다. 아래 명령은 그 물리가 읽는 키와 단위로 수치를 출력하고, 값마다 출처를 적습니다.
 
-```python
-KEYS = {"youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio", "mass_density": "density",
-        "linear_expansion_coefficient": "thermal_expansion", "thermal_conductivity": "thermal_conductivity",
-        "specific_heat_capacity": "specific_heat"}          # 문서 키: physmat 키
-
-def record(name, *keys):
-    properties = physmat.material(name).properties
-    out = {}
-    for key in keys:
-        prop = properties[KEYS[key]]                        # KeyError: 라이브러리에 없는 물성
-        out[key] = prop.value if prop.unit == "-" else f"{prop.value!r} {prop.unit}"
-    return {**out, "source": f"physmat {name}, constants at 293.15 K"}
-
-print(json.dumps(record("copper", "youngs_modulus", "poisson_ratio"), indent=2))
+```sh
+python -m simcase material physmat:copper --for mechanics.elasticity3d
+python -m simcase material physmat:copper --for mechanics.elasticity3d --into model.json --name cu -o model_with_copper.json
 ```
 
-출력된 객체를 `materials`에 원하는 이름으로 넣고, 영역의 재료에는 그 이름을 `physmat:` 없이 씁니다. 그 물리가 읽는
-키만 옮기십시오. 읽는 키는 각 문서에 있고, 다른 키 가운데에는 거부되는 것이 있습니다. 과도 열은
-`volumetric_heat_capacity`를 읽으며, 이는 `density`와 `specific_heat`의 곱입니다. 물리가 표를 읽는 경우에는 물성 하나만 표
+둘째 줄은 `model.json`의 사본에 이 항목을 `materials.cu`로 넣어 씁니다. 이미 있는 파일은 덮어쓰지 않습니다. 영역의 재료에는 `physmat:`
+없이 `cu`라고 씁니다. 이 명령은 없는 값을 채우지 않습니다.
+
+- 레코드에 없는 물성은 이름을 밝히고, 같은 물질의 다른 레코드에 있으면 그 이름도 알려 줍니다. 이때는 아무것도 출력하거나 쓰지
+  않습니다(종료 코드 2). `--keys youngs_modulus,mass_density`는 적은 물성만 가져옵니다. 물리가 선택 물성을 함께 읽거나, 유체와
+  고체의 물성을 함께 읽을 때 필요합니다.
+- 온도 표에는 `--temperature "350 K"`가 필요합니다. 상수는 자기 온도에서 성립하며, 1 K 넘게 떨어진 온도를 주면 거부합니다.
+- 굴절률에는 `--wavelength "1550 nm"`가 필요합니다. 비유전율과 손실 탄젠트는 거부합니다. 라이브러리가 그 주파수를 글로만 적기
+  때문입니다.
+- FR-4와 필름 레코드는 한 방향의 값인데 문서는 모든 방향에 수 하나를 씁니다. 그래도 쓰려면 `--direction in_plane`이나
+  `through_thickness`를 주십시오.
+- `volumetric_heat_capacity`는 그 레코드의 밀도와 비열의 곱이며 `source`에 그렇게 적습니다.
+- 한 번에 레코드 하나를 읽습니다. 상수 레코드의 전기전도율은 다른 레코드(`copper_electrical`)에 있으므로 두 항목을 손으로
+  합치십시오.
+
+물리가 표를 읽는 경우에는 물성 하나만 표
 이름으로 줄 수도 있습니다. 예:
 [`"thermal_conductivity": "physmat:copper_vs_temperature"`](../packages/simcase/thermal_conductivity_table.md#physmat의-표).
 
-`simcase material`은 다른 일을 합니다. [3D 균질화](../packages/simcase/homogenization.md#결과를-재료로-쓰기)의 결과를
-재료로 바꾸는 명령입니다.
+이름 대신 결과 폴더를 주면 `simcase material`은 [3D 균질화](../packages/simcase/homogenization.md#결과를-재료로-쓰기)의 결과를
+재료로 바꿉니다.
 
 ## 모델에 배정하기
 
