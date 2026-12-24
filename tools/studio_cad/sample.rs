@@ -325,6 +325,9 @@ struct Sampler {
     /// The lattice step of the pieces a sampled polyline bounds (the size, shortened on a
     /// curved piece to meet the curve tolerance), at which it is sampled again.
     line_step: Vec<f64>,
+    /// The longest a piece of each polyline may be, below the size: a free-form band laid on the lattice of the
+    /// cylinder fitted to it caps its edges at its rows' spacing ([`fitted_band`]); infinite on every other line.
+    line_cap: Vec<f64>,
     /// A cone's seam: where it is sampled, as fractions from its first point to its last (the
     /// cone's graded rows, lattice::seam_rows), instead of evenly at its step.
     line_rows: Vec<Option<Vec<f64>>>,
@@ -839,7 +842,9 @@ impl Sampler {
             for (a, b) in self.segments() {
                 let (pa, pb) = (self.p(a), self.p(b));
                 let l = len(pb - pa);
-                let long = l > self.sizing.at(mid(pa, pb)) * (1. + 1e-9);
+                // a piece of an edge of a fitted free-form band: no longer than its cap ([`fitted_band`])
+                let cap = self.segs.get(&key(a, b)).into_iter().flatten().map(|&l| self.line_cap[l]).fold(f64::INFINITY, f64::min);
+                let long = l > self.sizing.at(mid(pa, pb)).min(cap) * (1. + 1e-9);
                 let off = match self.sizing.tolerance {
                     Some(tol) => self.deviation(a, b).ok_or_else(|| self.unsampled(a, b))? > tol,
                     None => false,
@@ -2192,6 +2197,7 @@ fn build_with(
         curved_line: Vec::new(),
         line_sampled: Vec::new(),
         line_step: Vec::new(),
+        line_cap: Vec::new(),
         line_rows: Vec::new(),
         line_graded: Vec::new(),
         line_body: Vec::new(),
@@ -2342,6 +2348,7 @@ fn build_with(
             s.curved_line.push(curved);
             s.line_sampled.push(false);
             s.line_step.push(f64::INFINITY);
+            s.line_cap.push(f64::INFINITY);
             s.line_rows.push(None);
             s.line_body.push(i);
             s.line_face.push(face);
@@ -2551,6 +2558,29 @@ fn build_with(
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
+                    }
+                }
+                continue;
+            }
+            // A free-form band shaped as a cylinder ([`fitted_band`]): laid on the lattice of the cylinder fitted to
+            // it, every point of which is put on the face's own surface; its edges capped at the lattice's step, so
+            // that the rows meet samples of their spacing along them (and a planar band beside it sees that step).
+            if let Surf::Other { .. } = surf {
+                let triangles: Vec<[Vec3; 3]> =
+                    mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, g)| **g as usize == f).map(|(t, _)| t.map(|k| mesh.positions[k as usize])).collect();
+                let Some((rev, step)) = fitted_band(&s, &triangles, &rings) else { continue };
+                let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+                let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
+                if lattice::eligible(&rev, &loops, size, area).is_err() {
+                    continue;
+                }
+                if s.pieces[piece].kept {
+                    s.pieces[piece].lattice = Some(lattice::Domain::Revolution(rev));
+                }
+                for (edge, _) in topo.face_edge_loops(f).into_iter().flatten().flatten() {
+                    if let Some(l) = lines[edge as usize] {
+                        s.line_cap[l] = s.line_cap[l].min(step);
+                        s.line_step[l] = s.line_step[l].min(step);
                     }
                 }
                 continue;
@@ -2817,7 +2847,24 @@ fn build_with(
             let chord = |l: usize| len(s.p(*s.lines[l].last().expect("a polyline has points")) - s.p(s.lines[l][0]));
             let mut narrowed: Vec<(usize, f64)> = Vec::new();
             for &l in &sides {
-                let Curve::Line { point, along } = s.curves[l] else { continue };
+                // a straight side: a line, or a free-form curve whose samples all lie on its chord (a loft's or a
+                // file's straight edge stored as a B-spline), which is capped rather than sampled again
+                let ends = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
+                let (point, along) = match s.curves[l] {
+                    Curve::Line { point, along } => (point, along),
+                    Curve::Other { .. } => {
+                        let Some(along) = unit(ends.1 - ends.0) else { continue };
+                        let off = s.lines[l].iter().map(|&v| {
+                            let d = s.p(v) - ends.0;
+                            len(d - along * dot(d, along))
+                        });
+                        if off.fold(0f64, f64::max) > 1e-9 * len(ends.1 - ends.0).max(1.) {
+                            continue;
+                        }
+                        (ends.0, along)
+                    }
+                    _ => continue,
+                };
                 let width = rings
                     .iter()
                     .flatten()
@@ -2826,7 +2873,6 @@ fn build_with(
                         len(d - along * dot(d, along))
                     })
                     .fold(0f64, f64::max);
-                let ends = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
                 let own = s.line_step[l].min(s.sizing.at(mid(ends.0, ends.1)));
                 if !(width > 0. && width < own) {
                     continue;
@@ -2840,6 +2886,9 @@ fn build_with(
             }
             for (l, width) in narrowed {
                 s.line_step[l] = s.line_step[l].min(width);
+                if let Curve::Other { .. } = s.curves[l] {
+                    s.line_cap[l] = s.line_cap[l].min(width);
+                }
             }
         }
     }
@@ -2947,9 +2996,11 @@ fn build_with(
             let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
-            let pool = &mut s.pool;
             let again = relay.faces.contains(&s.pieces[piece].tag);
-            let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(q)) else {
+            // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
+            let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
+            let (pool, cuts) = (&mut s.pool, &s.cuts);
+            let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(onto.and_then(|sf| sf.project(cuts, q)).map_or(q, |(p, _)| p))) else {
                 return Ok(Err(Unsampled(face.0, face.1, None, None)));
             };
             let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
@@ -3792,6 +3843,53 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 /// locked triangles are split, and refined and shared again, until none is left (8 rounds at most,
 /// else the face is `surface`). The face named is one whose triangles the last round still changed
 /// (the first triangle it added that is alive), not merely the first face of the body.
+/// The cylinder a free-form face is laid out by, with its lattice step, when the face is a narrow band shaped as one
+/// (NIST FTC-07 e2 face 6691, a fillet of radius about 0.43 mm stored as a B-spline, 232 mm long and 0.4 mm wide, laid
+/// on the version 6 sampling in 154 triangles down to 0.56 degrees, which left flat tetrahedra where the same fillet
+/// stored as a cylinder gets 2,744 at 27.8): narrower than the size over [`BAND_NARROW`] (twice its kernel triangles'
+/// area over its boundary's length), longer than the size (half that length), its kernel triangles with one under
+/// [`BAND_NEEDLE_DEG`], and every point of its kernel triangles and its boundary within [`FIT_SHARE`] of the curve
+/// tolerance of the cylinder fitted to them (`lattice::fit_cylinder`), of a radius at most ten widths. The cylinder only
+/// places the lattice's points: each is put on the face's own surface, and the face keeps its kind. Any other face:
+/// None, and it is sampled as before.
+fn fitted_band(s: &Sampler, triangles: &[[Vec3; 3]], rings: &[Vec<u32>]) -> Option<(lattice::Revolution, f64)> {
+    let h = s.sizing.h;
+    let area: f64 = triangles.iter().map(|[a, b, c]| len(cross(*b - *a, *c - *a)) / 2.).sum();
+    let perimeter: f64 = rings.iter().map(|r| (0..r.len()).map(|k| len(s.p(r[(k + 1) % r.len()]) - s.p(r[k]))).sum::<f64>()).sum();
+    if !(area > 0. && perimeter > 0.) {
+        return None;
+    }
+    let width = 2. * area / perimeter;
+    if !(width * BAND_NARROW < h && perimeter / 2. > h) {
+        return None;
+    }
+    let corner = |p: Vec3, q: Vec3, r: Vec3| {
+        let (u, v) = (q - p, r - p);
+        let c = dot(u, v) / (len(u) * len(v));
+        if c.is_finite() { c.clamp(-1., 1.).acos().to_degrees() } else { 0. }
+    };
+    let flattest = triangles.iter().map(|&[a, b, c]| corner(a, b, c).min(corner(b, c, a)).min(corner(c, a, b))).fold(180., f64::min);
+    if !(flattest < BAND_NEEDLE_DEG) {
+        return None;
+    }
+    let mut points: Vec<Vec3> = triangles.iter().flatten().copied().collect();
+    points.extend(rings.iter().flatten().map(|&v| s.p(v)));
+    let (origin, axis, radius, residual) = lattice::fit_cylinder(&points)?;
+    let tol = s.sizing.tolerance.unwrap_or(h);
+    if !(residual <= FIT_SHARE * tol && radius <= 10. * width) {
+        return None;
+    }
+    let rev = lattice::Revolution::cylinder(origin, axis, radius)?;
+    Some((rev, h.min((8. * radius * tol).sqrt())))
+}
+
+/// A free-form piece narrower than the size over this is a band ([`fitted_band`]).
+const BAND_NARROW: f64 = 8.;
+/// The share of the curve tolerance within which a free-form band's points must lie of the cylinder fitted to them
+/// ([`fitted_band`]): the lattice it places is then off the face by far less than the tolerance before its points are
+/// put on the face.
+const FIT_SHARE: f64 = 0.01;
+
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
     // 8 rounds; 16 where a contact area lies on a free-form surface (version 16 section 6.3; coordinator
