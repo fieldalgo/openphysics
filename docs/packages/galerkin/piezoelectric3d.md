@@ -80,7 +80,9 @@ are held at zero; a body free to move has rigid-body modes near 0 Hz. The potent
 exactly, `K* = K + G M^-1 G^T`, and `K* x = omega² M_u x` (`M_u` the consistent mass, `mass_density` in
 kg/m³, a scalar or a region table) is solved densely below 600 free displacement components and by
 shift-invert Lanczos above; there the modes below the highest one are counted and any skipped are
-looked for again (until 2026-12-24 a square body held on one face could lose one: 3 of 288 solves). With the electrodes shorted the frequencies are the resonances `f_r`; with
+looked for again (until 2026-12-24 a square body held on one face could lose one: 3 of 288 solves). The count takes one more factorization: 1.31 to 1.50 times the
+time of the solve before, on 4,096 to 6,859 nodes. A mode closer than about 1e-6 (in frequency squared) to the highest
+returned one can still be exchanged for it. With the electrodes shorted the frequencies are the resonances `f_r`; with
 the driven electrode open they are the antiresonances `f_a`.
 
 `PiezoelectricModes3DResult`: `frequency` `(K,)` Hz ascending; `mass_normalized_displacement`
