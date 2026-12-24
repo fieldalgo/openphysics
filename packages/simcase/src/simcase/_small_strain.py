@@ -102,7 +102,8 @@ def note_hexahedra(doc, mesh, displacement) -> None:
     gradient, size = displacement_gradients_hex_3d(mesh, displacement=displacement)
     gradient, size = gradient.reshape(-1, 3, 3), size.ravel()
     if np.einsum("tij,tij->t", gradient, gradient).max() > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:   # above both measures
-        note(doc, *_measures(gradient, size))
+        turn, strain = _measures(gradient)
+        note(doc, _exceeded(turn, size), _exceeded(strain, size))
 
 
 def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which follows large deformation", follow=None) -> None:
