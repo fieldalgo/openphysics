@@ -206,7 +206,7 @@ Per-tetrahedron values are galerkin's: constant on linear tetrahedra, means of t
 tetrahedra. The summary adds `load_factors`, `maximum_equivalent_plastic_strain`, `yielded_tetrahedra`, the
 `reaction_force_by_support` at the end (supports and prescribed names, split by the consistent boundary traction
 where names share nodes, as in `mechanics.thermoelastic3d`) and `steps`: per converged factor its value, the
-Newton updates, the largest equivalent plastic strain and the reaction by name.
+Newton updates, the largest equivalent plastic strain and the reaction by name. The reaction of a fixed bolt hole is not the force of its bolt: see [the force in the bolts of a bracket](mechanics_connections3d.md#the-force-in-the-bolts-of-a-bracket).
 
 The example: 129 nodes, 384 tetrahedra, one or two Newton updates per factor, 0.15 s (one thread). The
 reaction on `right` is 25.0 kN at the first factor (σ_y A exactly) and every tetrahedron yields; the equivalent

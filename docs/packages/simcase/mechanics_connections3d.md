@@ -184,7 +184,8 @@ stout flange, the distributing one for a load that a soft or unknown part passes
 ### The force in the bolts of a bracket
 
 **The reaction of a hole given `"fixed"` is not the force of its bolt.** A fixed hole cannot turn, so its wall takes part of the
-moment that real bolts take as a pair of pull and push. Hold each hole by a rigid link at its centre, which leaves the
+moment that real bolts take as a pair of pull and push. The force can come out too small, as below, or too large: an arm
+of another shape gave 1.3 times the hand value. Hold each hole by a rigid link at its centre, which leaves the
 rotations free, and read `reaction_force` of the link:
 
 ```json
@@ -202,6 +203,9 @@ with these two 6 mm holes along z, and an arm that carries 200 N at 148 mm from 
 | both holes `"fixed"` | ±185 N | 23.4 and 3.1 N m |
 | rigid links | ±592 N | 0 |
 | by hand, 200 N × 148 mm / 50 mm | ±592 N | |
+
+The same holds for `reaction_force_by_support` of the harmonic, transient and plasticity documents. They take no links, so solve
+the load as a static one in `mechanics.elasticity3d` for the share of each bolt.
 
 `reaction_moment_by_support` in the summary shows what a fixed face takes besides its force
 ([results](mechanics_elasticity3d.md#results)). Neither run knows that the plate also presses on the wall, which adds to the pull
