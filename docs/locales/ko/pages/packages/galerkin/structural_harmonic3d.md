@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/galerkin/structural_harmonic3d.md)
 
-`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`는 정현파 하중을 받는 구조물의 정상 주기 변위와 탄성 응력을 계산한다. 주파수마다 사면체 메시에서 선형 연립방정식을 푼다.
+`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`는 정현파 하중을 받는 구조물의 정상 주기 변위와 탄성 응력을 계산한다. 주파수마다 사면체 메시에서 선형 연립방정식을 푼다. 메시는 `Mesh3D`(선형 사면체, 굽힘에 너무 뻣뻣함) 또는 모서리가 곧은 `QuadraticMesh3D`(10절점 사면체)이다. 후자에서는 N이 모서리 절점도 세고, 지지가 그 절점도 잡아야 하며, 응력은 요소마다의 부피 평균이다.
 
 ```python
 import numpy as np

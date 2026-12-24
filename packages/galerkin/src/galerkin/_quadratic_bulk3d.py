@@ -87,10 +87,11 @@ def assemble_blocks(mesh, blocks_of):
     return matrix
 
 
-def applied_load(mesh, volumes, body_force_density, traction):
-    applied = np.zeros_like(mesh.nodes)
+def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
+    """(N, 3) consistent nodal forces; ``complex_amplitude`` takes constant phasors."""
+    applied = np.zeros(mesh.nodes.shape, dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
-        body = load_vector(body_force_density, "body_force_density")
+        body = load_vector(body_force_density, "body_force_density", complex_amplitude)
         weights = volumes[:, None] * _BODY_WEIGHTS
         np.add.at(applied, mesh.tets, weights[:, :, None] * body)
     if traction is not None:
@@ -101,9 +102,11 @@ def applied_load(mesh, volumes, body_force_density, traction):
                 raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
             faces = mesh.tagged_faces[tag]
             if callable(value):
+                if complex_amplitude:
+                    raise ValueError("traction callbacks are not taken by harmonic solves; give constant amplitudes")
                 applied += callable_traction_load(mesh.nodes, mesh.tets[:, :4], faces, value, quadratic=True)
                 continue
-            load = load_vector(value, "traction")
+            load = load_vector(value, "traction", complex_amplitude)
             points = mesh.nodes[faces[:, :3]]
             area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0],
                                            points[:, 2] - points[:, 0]), axis=1) / 2
