@@ -3788,6 +3788,44 @@ try {
       sas);
   }
 
+  // ---- SAR: replacing the file of an assembly opened from it (version 16 section 4.3): IA1's file by IA18's replacing
+  // file (the pin pair at (65, 0, 0), the block at (0, 0, 45)), pin_b freed of its fixed constraint first ----
+  {
+    const ia1 = await readFile(new URL('../../tests/simcase/data/cad_step/stage10/ia1_two_levels.step', import.meta.url), 'utf8');
+    // the replacing file as studies/cad_assembly_step_fixtures.py ia1_replaced() writes it: two placements moved
+    const replacing = ia1.replace("#19=CARTESIAN_POINT('',(60.0,0.0,0.0));", "#19=CARTESIAN_POINT('',(65.0,0.0,0.0));")
+      .replace("#23=CARTESIAN_POINT('',(0.0,0.0,40.0));", "#23=CARTESIAN_POINT('',(0.0,0.0,45.0));");
+    const sar = {made: replacing !== ia1 && (replacing.match(/65\.0,0\.0,0\.0|0\.0,0\.0,45\.0/g) ?? []).length === 2};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#step-file', {name: 'ia1_two_levels.step', mimeType: 'application/step', buffer: Buffer.from(ia1)});
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      await tab.click('#cad-step-way input[value=assembly]').catch(() => {}); await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-instances li', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const rows = () => tab.evaluate(() => [...document.querySelectorAll('#cad-instances button[data-instance]')].map(b => [b.querySelector('.cad-instance-name')?.textContent, b.querySelector('.cad-instance-placement')?.textContent]));
+      const pinB = (await rows()).find(r => /^pin_b /.test(r[0] ?? ''))?.[0]?.match(/\((inst\d+)\)/)?.[1];
+      await tab.evaluate(id => { for (const li of document.querySelectorAll('#cad-constraints li[data-constraint]')) if (li.textContent.includes(`· ${id}`)) li.querySelector('button:last-of-type').click(); }, pinB);
+      await tab.waitForTimeout(2500);
+      await tab.setInputFiles('#cad-step-files input[data-replace-file]', {name: 'ia1_replaced.step', mimeType: 'application/step', buffer: Buffer.from(replacing)}).catch(() => {});
+      await tab.waitForSelector('#cad-step-files .cad-step-files-assembly', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      sar[lang] = {pinB, rows: await rows(), lines: await tab.evaluate(() => [...document.querySelectorAll('#cad-step-files .cad-step-files-assembly')].map(p => [p.dataset.kind, p.textContent])),
+        files: await tab.evaluate(() => [...document.querySelectorAll('#cad-step-files li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()))};
+      if (lang === 'en') await tab.screenshot({path: join(out, 'sar-replaced.png')});
+      await tab.close();
+    }
+    const en = sar.en ?? {}, ko = sar.ko ?? {}, at = (r, name) => (r.rows ?? []).find(x => (x[0] ?? '').startsWith(name + ' '))?.[1];
+    check('SAR replacing the assembly\'s file moves the instances the user left, keeps pin_b (freed of its fixed constraint) where it was and names it, in English and Korean',
+      sar.made && at(en, 'pin_a') === 'at (65, 0, 0) mm, turned 90° about (1, 0, 0)' && at(en, 'block_1') === 'at (0, 0, 45) mm'
+      && at(en, 'pin_b') === 'at (60, 0, 25) mm, turned 90° about (1, 0, 0)'
+      && en.lines?.length === 1 && en.lines[0][0] === 'moved' && en.lines[0][1].includes(`pin_b (${en.pinB})`)
+      && /ia1_replaced\.step/.test(en.files?.[0] ?? '')
+      && ko.lines?.length === 1 && /^새 파일의 위치로 옮기지 않고 사용자가 놓은 자리에 두었습니다: pin_b/.test(ko.lines[0][1]),
+      sar);
+  }
+
   // ---- LC: a load on a face a left-out body covers, said under a real run's result (version 16 section 18.2) ----
   {
     const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_covered_load.json', import.meta.url), 'utf8'));
