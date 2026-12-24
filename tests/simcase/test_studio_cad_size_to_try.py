@@ -74,6 +74,24 @@ def test_no_size_where_curved_surfaces_set_the_count_or_none_fits(monkeypatch):
     assert cad_mesh.size_to_try({}, found(2.0, 1050000, 1000000), None, MARGIN) == {}
 
 
+def test_no_size_is_started_after_the_search_time(monkeypatch):
+    # the route's own count took 10 s and each size takes 15 s: the first size starts at 10 s, the second would start
+    # at 25 s, after SEARCH_S, so it is not counted
+    now = [10.0]
+
+    def answer(h):
+        now[0] += 15.0
+        return found(h, 400000, 100000)
+    asked = stand_in(monkeypatch, answer)
+    got = cad_mesh.size_to_try({}, found(2.0, 1050000, 1000000), None, MARGIN, started=0.0, clock=lambda: now[0])
+    assert got == {} and [h for h, _ in asked] == [3.0] and cad_mesh.SEARCH_S == 20.0
+    # a first count that already took longer than SEARCH_S: no size is started
+    asked.clear()
+    now[0] = 25.0
+    assert cad_mesh.size_to_try({}, found(2.0, 1050000, 1000000), None, MARGIN, started=0.0, clock=lambda: now[0]) == {}
+    assert asked == []
+
+
 def test_the_rule_is_the_screens():
     text = (Path(__file__).parents[2] / "packages/simcase/src/simcase/studio/static/workspace-cad-ko.mjs").read_text()
     assert f"export const FEATURE_BOUND = {cad_mesh.FEATURE_BOUND};" in text
@@ -117,12 +135,16 @@ def native():
 
 
 def flat_plate():
-    """A flat 600 x 600 x 1 mm plate: its count at h 3 mm is over the limit, set by its thin walls."""
+    """A flat 600 x 600 x 1 mm plate: its count at h 3 mm is set by its thin walls, not its curved surfaces."""
     return dict(D.doc([D.rect("s1", "XY", 0, 0, 600, 600, "A"), D.ext("e2", "s1", "body3", "new", 1.0)]),
                 version=7, materials=[], bodies=[], interfaces=[], files=[])
 
 
-def test_the_size_to_try_asked_again_is_within_the_limit(native):
+def test_the_size_to_try_asked_again_is_within_the_limit(native, monkeypatch):
+    # a limit under the plate's count at 3 mm, whatever the count's own terms give it
+    within = cad_mesh.count(flat_plate(), 3.0)
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(within["estimate"] * 0.8))
+    cad_mesh._counts.clear()
     over = cad_mesh.count(flat_plate(), 3.0)
     assert over["ok"] and over["estimate"] > over["limit"] and over["graded_share"] < 0.2
     h = over["suggested_h_mm"]
