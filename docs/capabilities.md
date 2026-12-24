@@ -107,10 +107,10 @@ Studio runs those documents. The last column links the page that holds its valid
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | `mechanics.cohesive2d` | no | [page](packages/simcase/mechanics_cohesive2d.md#validation) |
 | Phase-field brittle fracture (crack path not given) | 2D | steady (load steps) | nonlinear | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | no | [page](packages/galerkin/phase_field_fracture2d.md#validation) |
 | Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | Python only | no | [page](packages/galerkin/cohesive_zone3d.md#validation) |
-| Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
+| Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | `edge_crack` | no | [page](packages/galerkin/fracture2d.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
-| Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
+| Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | `failure` | no | [page](packages/galerkin/laminate_failure.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |
 | Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | Python only | no | [page](packages/galerkin/plate_shell_buckling.md#validation) |
 | Damage of composite laminates with a fracture energy per mode (crack band) | 3D shell, 2D laminate | steady | nonlinear (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | no | [page](packages/galerkin/laminate_crack_band.md#validation) |

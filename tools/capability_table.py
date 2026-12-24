@@ -339,7 +339,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone3d",), (),
         "3D", "steady (load steps)", "nonlinear", G + "cohesive_zone3d.md#validation"),
     Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
-        "2D", "steady", "linear", G + "fracture2d.md#validation"),
+        "2D", "steady", "linear", G + "fracture2d.md#validation", request="edge_crack"),
     Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
         "post-processing", "—", "—", S + "fatigue_life.md#validation", request="results.fatigue"),
     Row("structures", "Plates and shells", "판과 쉘", ("mindlin_plate", "laminated_plate", "shell"),
@@ -347,7 +347,8 @@ ROWS: tuple[Row, ...] = (
         S + "mechanics_shell.md#validation"),
     Row("structures", "Failure of composite laminates: ply stresses, criteria, ply discount",
         "복합재 적층판의 파손: 층 응력, 파손 기준, 층 강성 저감", ("laminate_failure",), (),
-        "laminate section, 3D shell", "steady", "nonlinear (ply discount)", G + "laminate_failure.md#validation"),
+        "laminate section, 3D shell", "steady", "nonlinear (ply discount)", G + "laminate_failure.md#validation",
+        request="failure"),
     Row("structures", "Natural frequencies of plates and shells", "판과 쉘의 고유진동수", ("plate_shell_modes",), (),
         "2D plate, 3D shell", "modal", "linear", G + "plate_shell_modes.md#validation"),
     Row("structures", "Linear buckling of plates and shells", "판과 쉘의 선형 좌굴", ("plate_shell_buckling",), (),
@@ -510,8 +511,12 @@ def public_modules() -> set[str]:
 
 
 def requests() -> set[str]:
-    """The shared keys of a simcase document, by their slot patterns."""
-    return {slot["pattern"] for slot in importlib.import_module("simcase.slots").shared_slots()}
+    """The keys of a simcase document that ask for more: the shared ones by their slot patterns, and those of a physics
+    entry as they stand in it (``connections`` for ``physics.*{type}.connections``)."""
+    slots = importlib.import_module("simcase.slots")
+    entries = {slot["pattern"].split("}.", 1)[-1] for kind in importlib.import_module("simcase.registry").kinds()
+               for slot in kind.slots if slot["pattern"].startswith("physics.*{") and slot["kind"] != "refused"}
+    return {slot["pattern"] for slot in slots.shared_slots()} | entries
 
 
 def studio_cell(row: Row, studio: set[str]) -> str:

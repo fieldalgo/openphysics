@@ -218,7 +218,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CURVED-VOLUME` | 메시한 뒤: 요소가 커서 원통이나 구의 메시 부피가 그린 것보다 2 % 넘게 작음(유체가 흐르는 둥근 관, 전류가 유도되는 원통, 역학의 막대는 1 %, 전류가 유도되는 구는 1.2 %). 줄어든 몫과, 그것을 문턱 아래로 줄이는 요소 크기를 알려 줌([표본화](geometry_engine3d.md#일반-원통과-구슬라이스-5)). `accept`는 구성 요소에 적음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
-| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)); 또는 걸음이 길어 손실이나 전압이 5 % 넘게 틀릴 수 있는 정현 구동의 `em.transient_eddy3d` 문서([3D 과도](em_transient_eddy3d.md#시간-간격이-충분히-짧은가)) |
+| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)); 또는 걸음이 길어 손실이나 전압이 5 % 넘게 틀릴 수 있는 정현 구동의 `em.transient_eddy3d` 문서([3D 과도](em_transient_eddy3d.md#시간-간격이-충분히-짧은가)); 또는 `results.fatigue`에서, 연구 시각 사이가 멀어 피로 수명이 틀림([피로](fatigue_life.md#연구-시각-사이가-멀-때)) |
 | `W-SOURCE-RESOLUTION` | 정상 열을 푼 뒤: 영역에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함. 메시지가 쓸 요소 크기를 줌([얇은 층에서 생기는 열](thermal_regions2d.md#얇은-층에서-생기는-열), [Joule 문서](electric_joule.md#전류의-열에-견주어-너무-거친-메시)) |
 | `W-CONDUCTIVITY-RESOLUTION` | 정상 열을 푼 뒤: 요소는 평균 온도의 열전도도를 쓰는데 `thermal_conductivity`의 온도 표가 요소 하나 안에서 너무 많이 바뀌어 열량이 크게 틀릴 수 있음. 메시지가 영역과 온도를 줌([급히 바뀌는 표](thermal_conductivity_table.md#급히-바뀌는-표)). 정상 Joule 풀이 뒤에는 `electrical_conductivity`에 대해 같은 말을 하고 전류의 오차를 어림해 줌 |
 | `W-THERMAL-RUNAWAY` | 온도에 따른 전도도로 정상 Joule을 푼 뒤: 이 전압이나 전류에는 정상 상태가 없는 듯하거나, 정상 상태가 있는 가장 큰 값에서 약 0.5 % 안에 있음([열폭주](electric_joule.md#정상-상태가-없는-경우-열폭주)). 정상 열전 풀이 뒤에는 끝이 가까운데 메시가 거칠어 그 자리를 알 수 없음([열전](thermoelectric3d.md#정상-상태가-없는-경우)) |
@@ -259,8 +259,13 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` | 접촉 자리에 요소가 모자라 힘과 압력이, 또는 최대 압력만 틀릴 수 있는 `mechanics.contact2d`나 `mechanics.contact3d` 결과. 풀이 뒤 그 접촉 쌍에 ([접촉 영역의 요소 수](mechanics_contact3d.md#접촉-영역의-요소-수)) |
 | `W-PLATE-MESH` | 메시가 거칠거나 칸이 길어, 어림으로 처짐이나 모멘트가 3 % 넘게 틀린 판 문서. 풀이 뒤에 ([판](mechanics_shell.md#판-실행할-때마다-추정)) |
 | `W-CRACK-GRID` | 균열 끝의 응력 확대 계수를 구하기에 격자가 성긴 `mechanics.elasticity2d`의 가장자리 균열. 풀이 뒤 `mesh.subdivision_count`에 ([균열에 비해 성긴 격자](mechanics2d.md#균열에-비해-성긴-격자)) |
+| `W-CRACK-FACES-OVERLAP` | `mechanics.elasticity2d`의 가장자리 균열에서 두 면이 끝이나 그 뒤에서 서로 뚫고 지나감. 면 사이의 접촉은 모델에 없음. 풀이 뒤에 ([균열 격자](mechanics2d.md#균열에-비해-성긴-격자)) |
 | `W-CLOSE-MODES`, `W-RIGID-MODES` | 고유 진동수가 서로 가깝거나(SRSS), 모드가 스펙트럼의 강체 구간에 있어 함께 최댓값에 이르는데 조합은 서로 무관하다고 본 응답 스펙트럼 결과 ([응답 스펙트럼](mechanics_response_spectrum3d.md#결과)) |
 | `W-FATIGUE-SIGN` | 등가 응력이 응력의 부호 바뀜을 놓쳐 수명이 훨씬 길게 나올 수 있는 피로 수명 ([피로](fatigue_life.md#결과)) |
+| `W-EXPOSURE-MESH` | 노출된 지 얼마 되지 않은 연구 시각에, 표면의 요소가 물체가 흡수한 것보다 많은 수분을 담은 `moisture.transient3d`나 `mechanics.hygrothermal3d` 결과 ([수분](moisture3d.md#풀리지-않은-노출의-경고)) |
+| `W-CELL-MESH` | 메시가 거칠어 유효 강성이나 유효 열전도율이 어림으로 3 % 넘게 틀린 균질화 문서. 풀이 뒤에 ([단위 셀](homogenization.md#메시-경고)) |
+| `W-FRAME-SUBDIVISION` | 부재를 나눈 수가 적어 진동수나 하중 계수가 높게 나온 `mechanics.frame_modes3d`나 `mechanics.frame_buckling3d` 결과 ([골조](frame3d.md#실행이-자기-답에-대해-알리는-것)) |
+| `W-NODE-ON-MEMBER` | 절점이 자기가 끝이 아닌 부재 위에 놓여 둘이 이어지지 않은 골조 문서 ([골조](frame3d.md#실행이-자기-답에-대해-알리는-것)) |
 | `W-CURRENT-STEP` | 전류가 한 시간 단계 안에 켜지거나 뛰는 `em.transient_eddy2d`나 `em.transient_eddy3d` 문서. 그 단계의 전압과 장이 시간 간격에 달림 ([2D](em_transient_eddy2d.md#결과), [3D](em_transient_eddy3d.md#포화-철심)) |
 | `I-CORNER-MAXIMA` | 서로 다른 주어진 속도가 모서리에서 만나는 유동. 그곳의 최대 압력과 벽 전단 응력은 메시를 줄일수록 커짐 ([유동 결과](flow2d.md#결과)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
@@ -276,6 +281,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-LOW-MACH`, `W-SHORT-END-TIME`, `W-WEAK-SHOCK-LIMITER` | 가장 큰 유입 마하수가 0.2 미만이거나(또는 실행이 엔진의 저마하 경고로 끝남), 단일 연구가 영역을 한 번 지나는 시간보다 짧거나, 기본 제한자에 압력비 1.3 미만의 도약이 있는 `flow.compressible2d` 문서([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-POTENTIAL-JUMP` | 전위가 다른 두 도체가 틈 없이 맞닿은 `em.transient_electroquasistatic2d`, `em.electroquasistatic2d`, `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` 결과. 모서리 가까이의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값입니다. `admittance_matrix`에서는 적은 전위와 상관없이([준정전](em_electroquasistatic2d.md#경고)) |
 | `W-CHARGE-REVERSAL`, `W-QUASISTATIC` | 걸음이 너무 길어 이완하는 전하의 부호를 풀이가 뒤집은 `em.transient_electroquasistatic2d`(또는 `3d`) 결과, `study.time`에서. 빠진 유도나 파동 전파가 영향을 주는 주파수와 크기의 `em.electroquasistatic2d`(또는 `3d`) 결과, `physics.<이름>.frequency`에서([준정전](em_electroquasistatic2d.md#경고)) |
+| `W-WAVEFORM-SAMPLING` | 시간 간격이 구동 파형을 따라가지 못하는 `em.transient_electroquasistatic2d`나 `em.transient_electroquasistatic3d` 문서. 풀이 전 `study.time`에 ([전기 준정적](em_electroquasistatic2d.md#경고)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,
