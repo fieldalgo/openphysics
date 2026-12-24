@@ -1831,7 +1831,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "spectral on the pressed edge crack also warns locking (0.024 of the energy near the crack) at 0.92 of the intact reaction"
 - **Item** ([Limits](../packages/galerkin/phase_field_fracture3d.md#limits)): Case: the block above, through crack pulled 100 nm; volumetric-deviatoric: 0.09 %; spectral: 13.2 %, warns: a false alarm (registered, not met)
   - **Cause:** "the norm over the prescribed degrees of freedom differs in their lateral components"
-  - **Next action:** not documented
+  - **Next action:** "compare the summed force of each named boundary instead of the force at each node"
   - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "through crack pulled 100 nm"
 
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
