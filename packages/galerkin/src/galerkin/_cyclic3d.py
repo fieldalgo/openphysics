@@ -9,6 +9,7 @@ of sector j in its own turned axes, v_j(x) = R^-j u(R^j x), is a sum over harmon
 
 and the rotational symmetry decouples the indices. ``Sector.reduction`` gives the independent components of w_n.
 """
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -58,6 +59,10 @@ class Reduction:
     particular: np.ndarray | None
 
 
+class OpenCutWarning(RuntimeWarning):
+    """Faces of neighbouring sectors touch without being joined."""
+
+
 class Sector:
     """The checked geometry of one sector: its rotations, matched cut-face nodes and nodes on the axis."""
 
@@ -89,16 +94,18 @@ class Sector:
         self._match(cut_faces)
 
     def _match(self, cut_faces):
-        if (not isinstance(cut_faces, (tuple, list)) or len(cut_faces) != 2
-                or any(not isinstance(tag, str) for tag in cut_faces) or cut_faces[0] == cut_faces[1]):
-            raise ValueError("cut_faces must be two different exterior face tags, (low, high); the rotation about "
+        sides = [(side,) if isinstance(side, str) else side for side in cut_faces] if isinstance(cut_faces, (tuple, list)) else []
+        if (len(sides) != 2 or any(not isinstance(side, (tuple, list)) or not side or any(not isinstance(tag, str) for tag in side)
+                                   for side in sides) or len({*sides[0], *sides[1]}) != len(sides[0]) + len(sides[1])):
+            raise ValueError("cut_faces must be two different exterior face tags, (low, high), or two tuples of several; the rotation about "
                              "rotation_axis takes the low face to the high one")
-        faces = []
-        for tag in cut_faces:
+        for tag in (*sides[0], *sides[1]):
             if tag not in self.mesh.tagged_faces or not len(self.mesh.tagged_faces[tag]):
                 raise ValueError(f"cut_faces needs nonempty exterior face tags, got {tag!r}")
-            faces.append(np.asarray(self.mesh.tagged_faces[tag]))
-        self.cut_faces = tuple(cut_faces)
+        faces = [np.concatenate([np.asarray(self.mesh.tagged_faces[tag]) for tag in side]) for side in sides]
+        #: every tag of both cut faces
+        self.cut_faces = (*sides[0], *sides[1])
+        cut_faces = [side[0] if len(side) == 1 else tuple(side) for side in sides]
         low, high = (np.unique(f) for f in faces)
         if len(low) != len(high):
             raise ValueError(f"the cut faces do not match: {cut_faces[0]!r} has {len(low)} nodes and {cut_faces[1]!r} "
@@ -125,6 +132,27 @@ class Sector:
                              "and extend in the sense of rotation_axis")
         #: matched nodes; an axis node is its own partner
         self.low, self.high = low, partner
+        self._warn_open(faces)
+
+    def _warn_open(self, faces):
+        """Warn when exterior faces outside the cut faces also meet those of the next sector: a part of the cut may have been left out."""
+        outer = self.linear.outward_boundary_faces()
+        key = {tuple(face) for face in np.sort(np.concatenate(faces)[:, :3], axis=1)}
+        outer = outer[[tuple(face) not in key for face in np.sort(outer, axis=1)]]
+        if not len(outer):
+            return
+        p = self.offsets[outer]
+        middle, normal = p.mean(axis=1), np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+        distance, other = cKDTree(middle).query(middle @ self.turns[1].T)
+        meets = (distance <= self.tolerance) & (np.einsum("ni,ni->n", normal @ self.turns[1].T, normal[other]) < -0.999)
+        if np.any(meets):
+            open_faces = {tuple(face) for face in np.sort(outer[np.concatenate([np.flatnonzero(meets), other[meets]])], axis=1)}
+            tags = [tag for tag, tagged in self.linear.tagged_faces.items()
+                    if any(tuple(face) in open_faces for face in np.sort(np.asarray(tagged)[:, :3], axis=1).tolist())]
+            warnings.warn(f"{int(meets.sum())} exterior face(s) outside cut_faces lie exactly on faces of the next sector (tags "
+                          f"{', '.join(map(repr, tags))}) and stay open there, like a slit. If the sector was cut there, add them: cut_faces takes "
+                          "a tuple of tags for each side", OpenCutWarning, stacklevel=5)
 
     def _partners(self, low, high, turn):
         target = cKDTree(self.offsets[high])
