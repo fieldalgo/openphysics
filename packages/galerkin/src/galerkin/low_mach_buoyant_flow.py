@@ -66,6 +66,7 @@ CONTINUATION_STEPS = 8            # default largest number of gravity steps
 MACH_LIMIT = 0.1                  # the largest Mach number |u| / sqrt(gamma R T) of a part above this: warned
 HYDROSTATIC_LIMIT = 1e-2          # rho g H / P_k of a part above this: warned
 VALIDATED_EPSILON = 0.6           # (T_max - T_min) / (T_max + T_min) over a part above this: warned
+GAS_DENSITY = (0.01, 100.0)       # the ideal-gas density at the fill (or given) state outside this, kg/m^3: warned
 HEAT_BALANCE = 1e-3               # relative_energy_balance above this: warned (the mesh does not resolve the flow)
 OPEN = "open boundaries are not supported by the low-Mach solver yet"
 
@@ -1175,6 +1176,20 @@ def _result(system, u, pressure, unknowns, temperature, history, path, steps_lim
             warnings.append(f"beyond the validated range: (T_max - T_min) / (T_max + T_min) over {label} is "
                             f"{epsilon:.3g} (above {VALIDATED_EPSILON:g}, the largest validated); the result is "
                             "solved but not checked against a reference there")
+    for k, part in enumerate(system.parts):
+        if k in system.fill:
+            p_state, t_state, what = system.fill[k][0], system.fill[k][1], "fill state"
+        else:
+            p_state, t_state, what = system.given[k], system.t_ref, "given pressure at reference_temperature"
+        density = float(np.max(p_state / (part.gas * t_state)))
+        lowest = float(np.min(p_state / (part.gas * t_state)))
+        if lowest < GAS_DENSITY[0] or density > GAS_DENSITY[1]:
+            value = lowest if lowest < GAS_DENSITY[0] else density
+            warnings.append(f"gas density: the ideal-gas density P / (R T) of {part.label(k)} at its {what} "
+                            f"({p_state:.6g} Pa, {t_state:.6g} K) is {value:.3g} kg/m^3, outside "
+                            f"{GAS_DENSITY[0]:g} to {GAS_DENSITY[1]:g} kg/m^3 for a gas: check the units of the "
+                            "pressure (Pa, not kPa or bar) and of specific_gas_constant, and that the fluid is a gas "
+                            "(a liquid is not an ideal gas)")
     if balance > HEAT_BALANCE:
         warnings.append(f"heat balance: the heat crossing the boundary misses {balance:.3g} of the largest heat term "
                         f"(above {HEAT_BALANCE:g}). The Taylor–Hood velocity is divergence-free against P1 functions "
