@@ -2563,6 +2563,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
 
+### [cad_document_v16.md](../packages/simcase/cad_document_v16.md)
+
+- **Item** ([19.7 Registered cases (proposed)](../packages/simcase/cad_document_v16.md#197-registered-cases-proposed)): - **SW1**: a hanging bar 10 × 10 × 100 mm, z up, its top face on a roller (`u_z = 0`) and rollers on x = 0 and y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), every other stress 0, `u_z = ρ g (z² − L²) / (2E)`, the free end moves by `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is `ρ g L` = 7 649 Pa. Exact at element order 2 (the displacement is quadratic); at order 1 the error falls at order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0. Registered, not met at order 1: between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24, not at least 1.8 (8.25e-4, 2.23e-4 and 9.47e-5 of the free end's movement at 5, 2.5 and 1.25 mm); at 0.625 mm, measured after the result, 2.58e-5, order 1.88 from 1.25 mm, so the 1.25 mm mesh's largest error is the outlier.
+  - **Cause:** "the 1.25 mm mesh's largest error is the outlier"
+  - **Next action:** not documented
+  - **Impact:** CAD document version 16: imports, clean-up for analysis and regions: not established: "between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24"
+
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
 - **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
