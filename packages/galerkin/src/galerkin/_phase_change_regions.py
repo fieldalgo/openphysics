@@ -16,15 +16,20 @@ K1^r_ij (u_r(T_j) - u_r(T_i)) per edge, added to row i and subtracted from row j
 an interface is the natural Galerkin condition (no contact resistance). See docs/packages/galerkin/phase_change.md.
 """
 from collections.abc import Mapping
+from numbers import Integral
+from types import MappingProxyType
 
 import numpy as np
 from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
+from ._heat_balance import balance_accepted
+from ._public import refuse_text
 from ._rounding_floor import at_rounding, floored_ratio, resolution
 from .core import kernels
 
-__all__ = ["NodeLaw", "RegionLaw", "refuse_unresolved_drive", "solve"]
+__all__ = ["NodeLaw", "RegionLaw", "advance", "balance_kept", "check_region_start", "dirichlet_map",
+           "frozen_material", "real_value", "refuse_unresolved_drive", "sample_dirichlet", "solve"]
 
 _TINY = np.finfo(float).tiny
 
@@ -821,3 +826,92 @@ def advance(names, elements, system, F, regions, times, T0, dirichlet, sample, G
         hist["res"].append(tuple(norms))
     return dict(hist=hist, laws=laws, node=node, weights_by_region=wr, F=F, fixed=fixed, cells=cells, kirchhoff=kirchhoff,
                 interface=interface, masses=Mr)
+
+
+# ---- shared by the 2D and 3D public solves (galerkin.phase_change, galerkin.phase_change3d) ----------------
+
+#: the convection term's own cancellation: its rate h (T - T_amb) is formed from terms of size h A |T|, which round at
+#: about eps h A |T| however small the net rates are; a step's imbalance within this many eps of those terms is the
+#: rounding of the convection term itself (a body at its ambient temperature), not a lost heat
+CONVECTION_ROUNDING = 4
+
+
+def balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tolerance, accepted=balance_accepted):
+    """A step's heat balance holds: the heat solves' rule (``accepted``, by default
+    ``_heat_balance.balance_accepted``: tolerance x the summed rates plus 4 eps x the nodal scale, at most 1e-6 of the
+    rates), or |imbalance| <= CONVECTION_ROUNDING eps x ``convective_level`` (the convection term's own summands,
+    h A |T| and its ambient load; 0 without convection). The second is not capped by the rates: a body at its ambient
+    temperature has net rates of rounding size."""
+    if accepted(imbalance, throughput, nodal_scale_sum, tolerance):
+        return True
+    return bool(abs(float(imbalance)) <= CONVECTION_ROUNDING * np.finfo(float).eps * float(convective_level))
+
+
+def real_value(value, name):
+    if isinstance(value, bool) or not isinstance(value, (Integral, float, np.floating, np.integer)):
+        raise ValueError(f"{name} must be a finite real number, got {value!r}")
+    value = float(value)
+    if not np.isfinite(value):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return value
+
+
+def dirichlet_map(prescribed_temperature, n):
+    if not isinstance(prescribed_temperature, Mapping):
+        raise ValueError("prescribed_temperature must map node indices to K values or callback(time)")
+    out = {}
+    for node, value in prescribed_temperature.items():
+        if isinstance(node, bool) or not isinstance(node, (Integral, np.integer)) or not 0 <= int(node) < n:
+            raise ValueError(f"prescribed_temperature: node index {node!r} is not an integer in [0, {n})")
+        if not callable(value):
+            value = real_value(value, f"prescribed_temperature[{node}]")
+        out[int(node)] = value
+    return dict(sorted(out.items()))
+
+
+def sample_dirichlet(dirichlet, t):
+    values = []
+    for node, value in dirichlet.items():
+        if callable(value):
+            refuse_text(f"prescribed_temperature[{node}](time)", v := value(t))
+            value = real_value(v, f"prescribed_temperature[{node}](time)")
+        values.append(value)
+    return np.array(values, dtype=float)
+
+
+def check_region_start(regions, by_region, T0, dirichlet, times, fixed, touching):
+    """The region solves' start against the prescribed temperatures at time[0]: the nodal T0, or with ``by_region``
+    every region that touches a prescribed node (``touching(node) -> region names``) at the prescribed value."""
+    if len(fixed):
+        d0 = sample_dirichlet(dirichlet, times[0])
+        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller (as
+        # solve_phase_change_heat compares it)
+        melting = [abs(float(m[key])) for m in regions.values() if isinstance(m, Mapping)
+                   for key in ("solidus_temperature", "liquidus_temperature") if key in m]
+        starts_all = list(by_region.values()) if by_region is not None else list(np.abs(T0))
+        floor = min(1.0, max([*melting, *(abs(float(v)) for v in starts_all),
+                              *(float(np.max(np.abs(sample_dirichlet(dirichlet, t)))) for t in times)]))
+        rounding = 32 * np.finfo(float).eps
+        if by_region is None:
+            gap, given = np.abs(T0[fixed] - d0), np.maximum(np.abs(T0[fixed]), np.abs(d0))
+            if np.any(gap > rounding * np.maximum(given, floor)):
+                raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
+        else:
+            # every region that touches a prescribed node must start at the prescribed value
+            for node_id, value in zip(fixed, d0):
+                starts = {name: by_region[name] for name in touching(node_id)}
+                tol = rounding * max(floor, abs(value), *(abs(v) for v in starts.values()))
+                if any(abs(v - value) > tol for v in starts.values()):
+                    raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
+                                     f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
+                                     f"starting at the regions' common initial temperature")
+
+
+def frozen_material(spec):
+    def freeze(v):
+        if isinstance(v, Mapping):
+            return MappingProxyType({k: freeze(x) for k, x in v.items()})
+        if isinstance(v, (list, tuple, np.ndarray)):
+            return tuple(float(x) for x in v)
+        return v
+    return freeze(spec)

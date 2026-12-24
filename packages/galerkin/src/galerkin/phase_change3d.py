@@ -31,11 +31,13 @@ from scipy.sparse.linalg import LinearOperator, gmres, splu
 
 from . import _spd_solve
 from . import phase_change as _phase_change
-from ._phase_change_regions import advance
+from ._phase_change_regions import RegionLaw, advance, balance_kept, check_region_start, dirichlet_map
+from ._phase_change_regions import frozen_material, sample_dirichlet
 from ._public import ResultSurface, refuse_text
 from ._radiation3d import surface_radiation_3d
 from ._thermal3d import boundary_system, natural_faces
-from .core.tets import refuse_subnormal_volumes, tet_gradients
+from .core.tets import refuse_subnormal_volumes
+from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 
 __all__ = ["PhaseChange3DConvergenceError", "PhaseChange3DResult", "solve_phase_change_heat_3d"]
@@ -177,7 +179,7 @@ class PhaseChange3DResult(ResultSurface):
         for start in range(0, len(self.tets), _CHUNK):
             stop = min(start + _CHUNK, len(self.tets))
             t = self.tets[start:stop]
-            grads, _ = tet_gradients(SimpleNamespace(nodes=self.node_coordinates, tets=t, num_tets=len(t)))
+            grads, _ = _tet_gradients(SimpleNamespace(nodes=self.node_coordinates, tets=t, num_tets=len(t)))
             u = np.empty(t.shape)
             for r, ur in enumerate(us):
                 sel = self._tet_regions[start:stop] == r
@@ -211,7 +213,7 @@ def _region_system(mesh, names, lumped):
         for start in range(0, len(index), _CHUNK):
             part = index[start:start + _CHUNK]
             t = tets[part]
-            grads, vol = tet_gradients(SimpleNamespace(nodes=mesh.nodes, tets=t, num_tets=len(t)))
+            grads, vol = _tet_gradients(SimpleNamespace(nodes=mesh.nodes, tets=t, num_tets=len(t)))
             local = vol[:, None, None] * np.einsum("tad,tbd->tab", grads, grads)
             rows, cols = np.repeat(t, 4, axis=1).ravel(), np.tile(t, (1, 4)).ravel()
             K = K + coo_array((local.ravel(), (rows, cols)), shape=(n, n)).tocsr()
@@ -363,8 +365,8 @@ class _Directions:
         b = -R[N]
         counts, last = {}, []
         if self.symmetric:
-            y = (_spd_solve._iterate(A, b, CORRECTION_LIMIT, counts, last=last) if self.preconditioner == "diagonal"
-                 else _spd_solve._iterate(A, b, CORRECTION_LIMIT, counts, self.preconditioner, last=last))
+            y = _spd_solve.iterate(A, b, correction_limit=CORRECTION_LIMIT, counts=counts,
+                                   preconditioner=self.preconditioner, last=last)
         else:
             y = _gmres_iterate(A, b, CORRECTION_LIMIT, counts, self.preconditioner, last)
         if y is not None and not _spd_solve.residual_measure(A, y, b, np.arange(len(N))) <= _spd_solve.RESIDUAL_LIMIT:
@@ -503,7 +505,7 @@ def solve_phase_change_heat_3d(mesh, *, regions, time, initial_temperature, pres
     else:
         sources = dict.fromkeys(names, _real(heat_source_density, "heat_source_density"))
 
-    dirichlet = _phase_change._dirichlet(prescribed_temperature, n)
+    dirichlet = dirichlet_map(prescribed_temperature, n)
     exterior = mesh.boundary_faces()
     _refuse_interior_prescribed(dirichlet, exterior, n)
     fixed = np.array(list(dirichlet), dtype=int)
@@ -539,7 +541,7 @@ def solve_phase_change_heat_3d(mesh, *, regions, time, initial_temperature, pres
     def touching(node_id):
         return sorted(names[r] for r in range(len(names)) if wr[r, node_id] > 0)
 
-    _phase_change._check_region_start(regions, by_region, T0, dirichlet, times, fixed, touching)
+    check_region_start(regions, by_region, T0, dirichlet, times, fixed, touching)
     if rad is not None:
         start = T0 if T0 is not None else None
         if start is not None and np.any(~(start[rad.nodes] > 0)):
@@ -549,7 +551,7 @@ def solve_phase_change_heat_3d(mesh, *, regions, time, initial_temperature, pres
             raise ValueError("radiation needs absolute temperatures > 0 K; initial_temperature gives "
                              f"{min(by_region.values())!r} K")
         for t in times:
-            values = _phase_change._sample(dirichlet, t)
+            values = sample_dirichlet(dirichlet, t)
             if len(values) and np.any(values <= 0):
                 raise ValueError(f"radiation needs absolute temperatures > 0 K; prescribed_temperature gives "
                                  f"{float(values.min())!r} K at time {float(t)!r}")
@@ -557,7 +559,6 @@ def solve_phase_change_heat_3d(mesh, *, regions, time, initial_temperature, pres
     if rad is not None:
         ambient += rad.levels
 
-    from ._phase_change_regions import RegionLaw
     symmetric = all(_constant_conductivity(RegionLaw(name, regions[name], 0.0)) for name in names)
     weights = wr.sum(axis=0)
     directions = _Directions(n, free, weights, K1r, Hc, rad, lumped_mass, symmetric, preconditioner)
@@ -572,9 +573,9 @@ def solve_phase_change_heat_3d(mesh, *, regions, time, initial_temperature, pres
                          linear_iterations=int(directions.iterations), inexact_directions=int(directions.inexact),
                          elapsed_s=_time.monotonic() - keep.step_started, enthalpy=view))
     limits = (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE,
-              _phase_change._balance_kept)
+              balance_kept)
     out = advance(names, mesh.tets, system, F, regions, times, T0 if T0 is not None else np.zeros(n), dirichlet,
-                  lambda t, i: _phase_change._sample(dirichlet, t), G, Hc, B, lumped_mass, limits,
+                  lambda t, i: sample_dirichlet(dirichlet, t), G, Hc, B, lumped_mass, limits,
                   PhaseChange3DConvergenceError, by_region=by_region, ambient=ambient,
                   driven=bool(np.any(G) or np.any(F)), radiation=rad, linear=directions, monitor=watch, record=keep)
     hist = out["hist"]
@@ -679,7 +680,7 @@ class _Record:
             sensible_heat=sensible.reshape(Nt, R), melted_volume=np.array(self.melted).reshape(Nt, R),
             prescribed_node_ids=self.fixed, prescribed_temperature=np.array(self.d).reshape(Nt, len(self.fixed)),
             node_coordinates=mesh.nodes.copy(), tets=mesh.tets.copy(),
-            regions=MappingProxyType({name: _phase_change._frozen_material(regions[name]) for name in names}),
+            regions=MappingProxyType({name: frozen_material(regions[name]) for name in names}),
             iteration_count=np.array(hist["its"], dtype=int), linear_iterations=np.array(self.linear, dtype=int),
             inexact_directions=np.array(self.inexact, dtype=int), newton_residuals=tuple(hist["res"]))
         kirchhoff = out["kirchhoff"]

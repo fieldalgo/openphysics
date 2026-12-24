@@ -33,6 +33,13 @@ from ._heat_balance import balance_accepted
 from .core import kernels
 from .core.boundary import scalar_boundary_geometry
 from ._phase_change_regions import STALL_ROUNDING, refuse_unresolved_drive
+from ._phase_change_regions import CONVECTION_ROUNDING  # noqa: F401  (documented here; the rule lives in the shared core)
+from ._phase_change_regions import balance_kept as _shared_balance_kept
+from ._phase_change_regions import check_region_start as _check_region_start
+from ._phase_change_regions import dirichlet_map as _dirichlet
+from ._phase_change_regions import frozen_material as _frozen_material
+from ._phase_change_regions import real_value as _real
+from ._phase_change_regions import sample_dirichlet as _sample
 from ._rounding_floor import at_rounding, floored_ratio
 from ._public import ResultSurface, refuse_text
 
@@ -51,20 +58,19 @@ RESIDUAL_TARGET = 1e-12
 FLOOR_TARGET = 1e-8
 #: the per-step heat balance the solve itself checks before accepting a step
 BALANCE_TOLERANCE = 1e-10
-#: the convection term's own cancellation: its rate h (T - T_amb) is formed from terms of size h A |T|, which round at
-#: about eps h A |T| however small the net rates are; a step's imbalance within this many eps of those terms is the
-#: rounding of the convection term itself (a body at its ambient temperature), not a lost heat
-CONVECTION_ROUNDING = 4
+#: the convection term's own cancellation (CONVECTION_ROUNDING, imported above): its rate h (T - T_amb) is formed from
+#: terms of size h A |T|, which round at about eps h A |T| however small the net rates are; a step's imbalance within
+#: that many eps of those terms is the rounding of the convection term itself (a body at its ambient temperature)
 
 
 def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tolerance):
-    """A step's heat balance holds: the heat solves' rule (``_heat_balance.balance_accepted``: tolerance x the summed
-    rates plus 4 eps x the nodal scale, at most 1e-6 of the rates), or |imbalance| <= CONVECTION_ROUNDING eps x
-    ``convective_level`` (the convection term's own summands, h A |T| and its ambient load; 0 without convection).
-    The second is not capped by the rates: a body at its ambient temperature has net rates of rounding size."""
-    if balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance):
-        return True
-    return bool(abs(float(imbalance)) <= CONVECTION_ROUNDING * np.finfo(float).eps * float(convective_level))
+    """A step's heat balance holds (``_phase_change_regions.balance_kept``, shared with the 3D solve), judged by this
+    module's ``balance_accepted``: the heat solves' rule, or |imbalance| <= CONVECTION_ROUNDING eps x
+    ``convective_level`` (the convection term's own summands, h A |T| and its ambient load; 0 without convection)."""
+    return _shared_balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tolerance,
+                                accepted=balance_accepted)
+
+
 #: relaxation steps taken when the Newton line search finds no descent (counted as iterations)
 RELAXATION_STEPS = 5
 
@@ -94,15 +100,6 @@ def _positive(value, name):
     value = float(value)
     if not np.isfinite(value) or value <= 0:
         raise ValueError(f"{name} must be finite and > 0, got {value!r}")
-    return value
-
-
-def _real(value, name):
-    if isinstance(value, bool) or not isinstance(value, (Integral, float, np.floating, np.integer)):
-        raise ValueError(f"{name} must be a finite real number, got {value!r}")
-    value = float(value)
-    if not np.isfinite(value):
-        raise ValueError(f"{name} must be finite, got {value!r}")
     return value
 
 
@@ -348,29 +345,6 @@ def _boundary(mesh, inward_heat_flux, convection):
     if values:
         Hc = coo_array((np.concatenate(values), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)).tocsr()
     return G, Hc, B
-
-
-def _dirichlet(prescribed_temperature, n):
-    if not isinstance(prescribed_temperature, Mapping):
-        raise ValueError("prescribed_temperature must map node indices to K values or callback(time)")
-    out = {}
-    for node, value in prescribed_temperature.items():
-        if isinstance(node, bool) or not isinstance(node, (Integral, np.integer)) or not 0 <= int(node) < n:
-            raise ValueError(f"prescribed_temperature: node index {node!r} is not an integer in [0, {n})")
-        if not callable(value):
-            value = _real(value, f"prescribed_temperature[{node}]")
-        out[int(node)] = value
-    return dict(sorted(out.items()))
-
-
-def _sample(dirichlet, t):
-    values = []
-    for node, value in dirichlet.items():
-        if callable(value):
-            refuse_text(f"prescribed_temperature[{node}](time)", v := value(t))
-            value = _real(v, f"prescribed_temperature[{node}](time)")
-        values.append(value)
-    return np.array(values, dtype=float)
 
 
 def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity, volumetric_latent_heat,
@@ -736,44 +710,6 @@ class PhaseChangeRegionsHeatResult(ResultSurface):
                 copy = np.array(value, dtype="<i8" if f.name in integer else "<f8", copy=True)
                 copy.flags.writeable = False
                 object.__setattr__(self, f.name, copy)
-
-
-def _frozen_material(spec):
-    def freeze(v):
-        if isinstance(v, Mapping):
-            return MappingProxyType({k: freeze(x) for k, x in v.items()})
-        if isinstance(v, (list, tuple, np.ndarray)):
-            return tuple(float(x) for x in v)
-        return v
-    return freeze(spec)
-
-
-def _check_region_start(regions, by_region, T0, dirichlet, times, fixed, touching):
-    """The region solves' start against the prescribed temperatures at time[0]: the nodal T0, or with ``by_region``
-    every region that touches a prescribed node (``touching(node) -> region names``) at the prescribed value."""
-    if len(fixed):
-        d0 = _sample(dirichlet, times[0])
-        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller (as
-        # solve_phase_change_heat compares it)
-        melting = [abs(float(m[key])) for m in regions.values() if isinstance(m, Mapping)
-                   for key in ("solidus_temperature", "liquidus_temperature") if key in m]
-        starts_all = list(by_region.values()) if by_region is not None else list(np.abs(T0))
-        floor = min(1.0, max([*melting, *(abs(float(v)) for v in starts_all),
-                              *(float(np.max(np.abs(_sample(dirichlet, t)))) for t in times)]))
-        rounding = 32 * np.finfo(float).eps
-        if by_region is None:
-            gap, given = np.abs(T0[fixed] - d0), np.maximum(np.abs(T0[fixed]), np.abs(d0))
-            if np.any(gap > rounding * np.maximum(given, floor)):
-                raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
-        else:
-            # every region that touches a prescribed node must start at the prescribed value
-            for node_id, value in zip(fixed, d0):
-                starts = {name: by_region[name] for name in touching(node_id)}
-                tol = rounding * max(floor, abs(value), *(abs(v) for v in starts.values()))
-                if any(abs(v - value) > tol for v in starts.values()):
-                    raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
-                                     f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
-                                     f"starting at the regions' common initial temperature")
 
 
 def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature, prescribed_temperature,

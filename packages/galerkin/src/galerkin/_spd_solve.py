@@ -308,6 +308,16 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
     return None
 
 
+def iterate(A, b, *, correction_limit, counts, preconditioner="diagonal", last=None):
+    """The accepted solution of ``A x = b`` (A a symmetric positive definite CSR block, b its right-hand side) by the
+    module's rule, or None; ``counts`` receives what was done and ``last``, a list, the latest iterate when the result
+    is not accepted. For a caller that forms its own block (the 3D phase-change Newton directions); the operations
+    are those of ``iterate_dirichlet``'s iteration."""
+    if preconditioner == "diagonal":
+        return _iterate(A, b, correction_limit, counts, last=last)
+    return _iterate(A, b, correction_limit, counts, preconditioner, last=last)
+
+
 def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None, preconditioner="diagonal"):
     """``V`` with ``K V = f`` on the free nodes and ``V = g`` on the keys of ``dirichlet``, or None.
 
