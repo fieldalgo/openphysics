@@ -1,0 +1,70 @@
+{
+  "openphysics": "0.3",
+  "name": "Oil film under a steel roller on a flat",
+  "geometry": {
+    "contact": {
+      "version": 1,
+      "shape": "line",
+      "length": "10 mm",
+      "bodies": {
+        "roller": {
+          "radius": [
+            "10 mm"
+          ],
+          "material": "steel",
+          "rms_roughness": "0.05 um"
+        },
+        "flat": {
+          "radius": [
+            "flat"
+          ],
+          "material": "steel",
+          "rms_roughness": "0.05 um"
+        }
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "207 GPa",
+      "poisson_ratio": 0.3,
+      "source": "document values"
+    },
+    "oil": {
+      "data_sheet": {
+        "temperature": [
+          "40 degC",
+          "100 degC"
+        ],
+        "kinematic_viscosity": [
+          "46 mm^2/s",
+          "6.8 mm^2/s"
+        ],
+        "mass_density": "870 kg/m^3",
+        "density_temperature": "15 degC",
+        "isobaric_expansion_coefficient": "7e-4 1/K"
+      },
+      "pressure_viscosity_coefficient": "2e-8 1/Pa",
+      "source": "document values of the size of those of an ISO VG 46 mineral oil; not a product's data"
+    }
+  },
+  "physics": {
+    "contact": {
+      "type": "mechanics.elastohydrodynamic_contact",
+      "lubricant": "oil",
+      "temperature": "60 degC",
+      "force": "1 kN",
+      "wall_velocity": {
+        "roller": "2 m/s",
+        "flat": "2 m/s"
+      }
+    }
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
