@@ -1167,9 +1167,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-LIMIT-POINT-UNPLACED of the same kind (two placed limit points of the same class in a row, with the extremum
     # between them not placed): 297 codes and 40 infos until then.
     # between them not placed): 276 codes and 37 infos until then.
-    assert len(codes) == 297
+    # W-AVALANCHE-BREAKDOWN of semiconductor.steady2d (a point past avalanche breakdown, after the solve): 274 and 179
+    # until then.
+    assert len(codes) == 298
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 198
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 199
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 40
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1930,7 +1932,10 @@ SEMICONDUCTOR_MENUS = {
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
     "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
-    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
+    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm"),
+    "electron_impact_ionisation_coefficient": ("1/m", "1/cm"), "hole_impact_ionisation_coefficient": ("1/m", "1/cm"),
+    "electron_impact_ionisation_critical_field": ("V/m", "kV/cm"),
+    "hole_impact_ionisation_critical_field": ("V/m", "kV/cm")}
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
 # residual stiffness and the staggered stopping rule (api), and the regularised surface energy (output).
@@ -3161,7 +3166,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
     # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
     # flow.richards2d saves hydraulic_head (result): 902 and 1193 until then.
-    assert len(units._ENTRIES) == 903 and len(names) == 1194
+    # galerkin.semiconductor's impact ionisation adds the four Chynoweth coefficients (material, api): 884 and 1173
+    assert units.quantity("electron_impact_ionisation_critical_field").places == ("material", "api")
+    assert units.q("1231 kV/cm", "electron_impact_ionisation_critical_field") == 1.231e8
+    assert len(units._ENTRIES) == 907 and len(names) == 1198
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
