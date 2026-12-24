@@ -66,6 +66,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
 | `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 A boundary name is what `thermal.steady3d` takes for `prescribed_temperature` on the route:
@@ -302,6 +303,9 @@ of 1e21 (balance 1.2e-8 to 1.3e-8).
   (Validation above).
 - No terminal current or current density input: every outer face without a fixed potential
   is insulating. A fixed potential needs a group of faces that touches no other.
+- **Coarse meshes** warn with `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION`
+  ([when and how well](electric_joule.md#meshes-too-coarse-for-the-heat-of-the-current)). Close to thermal runaway an answer can be far
+  off without a warning.
 - **An insulator next to a conductor**: conductivity ratios up to 1e14 are checked to run with
   the series current (see the measurement above; the stack and the rod run beyond, to 1e18 to
   1e23 by geometry and mesh). Above that the run can fail galerkin's electric power balance and is
