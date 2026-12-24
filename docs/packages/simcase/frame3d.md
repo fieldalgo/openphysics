@@ -233,6 +233,9 @@ buckling of a member bent about its stronger axis included; if that does not set
 their directions). Reported are:
 
 - a largest displacement that this changes by more than 2.5 %;
+- a displacement that this changes, in any direction, by more than 10 % of the largest one: a bent or turned member draws
+  its ends in, which the linear answer leaves out (a limit chosen after a review; an end moment that turns a cantilever by
+  0.3 rad reaches it while the deflection is still right within 1 %);
 - a force or moment that moves a support (`prescribed`) changed by more than 2.5 %;
 - a member whose own deflection, across it or its bow from the line between its ends, is more than 5 % off, however far the
   rest of the frame moves;
