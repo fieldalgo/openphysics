@@ -91,9 +91,45 @@ def test_an_unknown_surface_is_estimated_from_its_angles(tmp_path):
     assert float(re.search(r"about (\S+) % smaller", text)[1]) == pytest.approx(lost, rel=0.25)
 
 
-@pytest.mark.parametrize("shape", [star(*octahedron(4)), column(4, 3), column(6, 3), column(8, 4), ball(12), column(40, 5)])
+@pytest.mark.parametrize("shape", [star(*octahedron(4)), column(4, 3), column(6, 3), column(8, 4), column(9, 3), ball(12), column(40, 5)])
 def test_flat_shapes_and_fine_meshes_are_quiet(tmp_path, shape):
     assert not read(tmp_path, *shape)[1]
+
+
+def test_a_prism_of_nine_sides_is_quiet_in_every_direction():
+    """Its sides turn by 40 degrees; the bound was that number too, and rounding decided (33 of 40 directions warned)."""
+    nodes, tets = column(9, 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RoundSurfaceWarning)
+        for seed in range(40):
+            turn = np.linalg.qr(np.random.default_rng(seed).normal(size=(3, 3)))[0]
+            round_surfaces.check_round_surfaces(nodes @ turn, tets, where="here")
+
+
+def tube(outer, inner, radius):
+    """A tube between a regular polygon of ``outer`` sides in the unit circle and one of ``inner`` sides in a circle of ``radius``."""
+    m = math.lcm(outer, inner)
+    t = 2 * math.pi * np.arange(m) / m
+    size = [r * math.cos(math.pi / s) / np.cos(t % (2 * math.pi / s) - math.pi / s) for s, r in ((outer, 1.0), (inner, radius))]
+    nodes = np.vstack([np.column_stack([q * np.cos(t), q * np.sin(t), np.full(m, z)]) for z in (0.0, 1.0) for q in size])
+    i = np.arange(m)
+    j = (i + 1) % m
+    a, b, c = np.sort(np.vstack([np.column_stack([i, j, m + j]), np.column_stack([i, m + j, m + i])]), axis=1).T
+    up = 2 * m
+    return nodes, np.concatenate([np.column_stack(q) for q in ((a, b, c, c + up), (a, b, b + up, c + up), (a, a + up, b + up, c + up))])
+
+
+@pytest.mark.parametrize("sides, uncounted, twice", [
+    ((16, 8, 0.8), True, False),                                     # 11 % larger, and the outside alone says 6 % smaller
+    ((12, 12, 0.6), False, False),                                   # both counted, against each other
+    ((16, 4, 0.5), False, True)])                                    # a square hole was drawn
+def test_a_tube_whose_two_surfaces_act_against_each_other(sides, uncounted, twice):
+    nodes, tets = tube(*sides)
+    with pytest.warns(RoundSurfaceWarning) as found:
+        round_surfaces.check_round_surfaces(nodes, tets, where="here")
+    text = str(found[0].message)
+    assert ("Not counted: faces that meet at 39 to 75 degrees; if they stand for a round hole" in text) == uncounted
+    assert ("or the mesh larger than the shape" in text) == uncounted and ("by twice as much" in text) == twice
 
 
 def test_a_polygon_of_many_sides_cannot_be_told_from_a_round_bar(tmp_path):
