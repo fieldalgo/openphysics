@@ -453,7 +453,7 @@ def refused_before_anything(client, doc):
 def test_r1_the_refusals_list_the_nine_kinds(client):
     assert run_kinds.not_wired("mechanics.buckling3d") == (
         f"Studio's 3D run does not take mechanics.buckling3d documents yet; it takes {NINE}.")
-    assert len(run_kinds.RUN_KINDS) == 31 and "mechanics.contact3d or" not in run_kinds.no_kind()   # W1: thirteen; R12: eighteen; 3D flow; X1; moving conductors; moisture: twenty; cells, thermoelectric: twenty-four; rotating modes: twenty-five
+    assert len(run_kinds.RUN_KINDS) == 32 and "mechanics.contact3d or" not in run_kinds.no_kind()   # W1: thirteen; R12: eighteen; 3D flow; X1; moving conductors; moisture: twenty; cells, thermoelectric: twenty-four; rotating modes: twenty-five
 
 
 @pytest.mark.parametrize("change, words, code, path", [
