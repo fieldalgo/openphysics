@@ -281,6 +281,19 @@ def _faces_key(faces):
     return {tuple(f) for f in np.sort(np.asarray(faces, dtype=np.int64), axis=1).tolist()}
 
 
+def check_conductors_once(path, conductors, terminals):
+    """Refuse (``E-CONTRACT`` at the later name) two conductors of one region between the same two terminal faces, in either
+    order: they are one port, and their impedance matrix does not exist. ``terminals`` is ``{name: (faces, faces)}``."""
+    seen = {}
+    for name, spec in conductors:
+        key = (spec["region"], frozenset(frozenset(_faces_key(faces)) for faces in terminals[name]))
+        if key in seen:
+            where = f"{path}.conductors.{name}"
+            _refuse(f"{where}: {name!r} and {seen[key]!r} are the same conductor (region {spec['region']!r} between the same "
+                    "terminals); give it once, with its whole current", where)
+        seen[key] = name
+
+
 class Inputs:
     """What the galerkin calls of one document take: the solver mesh (flux walls tagged), the per-tetrahedron
     ``relative_permeability`` and ``electrical_conductivity``, the port currents (conductors first, then coils),
@@ -341,6 +354,7 @@ def solver_inputs(doc, mesh, built) -> Inputs:
                  currents=currents, port_names=port_names, curves=curves, magnets=magnets,
                  space=space if smesh is mesh else None)
     if kind == EDDY:
+        check_conductors_once(path, conductors, terminals)
         out.conductors = [Conductor(spec["region"], terminals[cname]) for cname, spec in conductors]
         out.stranded_coils = [StrandedCoil(d, 0.0) for d in densities.values()]
         return out

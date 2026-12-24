@@ -102,7 +102,8 @@ line.resistance_inductance()     # (R, L)
 면이 `flux_walls`가 고르는 면에 속함): 전류는 루프를 닫는 완전 도체로 들어오고 나갑니다. `em.magnetostatics3d`에서
 그 전류 밀도는 `galerkin.magnetostatics3d.conduction_current_density`의 직류 전도 전류(영역 안 균일 전도도)이고,
 `em.eddy_current3d`에서는 같은 면 사이로 구동하는 galerkin `Conductor`로, 전류가 표피 효과와 근접 효과로 다시
-분포합니다. 영역은 특징 id로, 단자는 `rod.bottom`, `rod.top`(도메인의 z 평면 위에 놓인 특징 자신의 면) 같은 경계
+분포합니다. `em.eddy_current3d`와 [`em.transient_eddy3d`](em_transient_eddy3d.md)에서는 도체를 한 번씩만 적으십시오. 같은 영역과
+같은 단자를 가진 두 항목은 임피던스 행렬이 없어 거부합니다. 영역은 특징 id로, 단자는 `rod.bottom`, `rod.top`(도메인의 z 평면 위에 놓인 특징 자신의 면) 같은 경계
 이름으로 씁니다.
 
 ## B-H 곡선
