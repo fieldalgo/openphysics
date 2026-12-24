@@ -756,8 +756,16 @@ class _Reader:
         exact = self.exact_pm(value, kind, path)
         return self.on_grid(exact, raw, path)
 
-    def on_grid(self, exact, raw, path: str) -> int:
-        k = round(exact)                       # Fraction rounds half to even
+    def extent(self, raw, path: str, start) -> int:
+        """A width or height as an integer pm count, so that its far side is ``start`` + the size rounded once: ``start`` is the
+        written (raw, path) of the near side, read before."""
+        value, kind = self.ev.value(raw, path)
+        size = self.exact_pm(value, kind, path)
+        value, kind = self.ev.value(*start)
+        return self.on_grid(size, raw, path, size_on_grid(self.exact_pm(value, kind, start[1]), size))
+
+    def on_grid(self, exact, raw, path: str, k=None) -> int:
+        k = round(exact) if k is None else k   # Fraction rounds half to even
         if k != exact:
             self.roundings.append(Rounding(path, raw if isinstance(raw, str) else repr(raw), Fraction(k) - exact))
             self.diagnostics.append(_rounding(path, raw, self.unit, exact, k))
@@ -1049,7 +1057,8 @@ def _feature(r: _Reader, dim: str, f: dict, path: str, index: int) -> Feature:
 def _feature_data(r: _Reader, t: str, f: dict, path: str) -> dict:
     L = lambda k: r.length(f[k], f"{path}.{k}")          # noqa: E731
     if t == "rect":
-        d = {k: L(k) for k in ("x", "y", "w", "h")}
+        d = {k: L(k) for k in ("x", "y")}
+        d.update({k: r.extent(f[k], f"{path}.{k}", (f[a], f"{path}.{a}")) for k, a in (("w", "x"), ("h", "y"))})
         _positive(d["w"], f"{path}.w"), _positive(d["h"], f"{path}.h")
         return d
     if t == "circle":
@@ -1057,7 +1066,8 @@ def _feature_data(r: _Reader, t: str, f: dict, path: str) -> dict:
         _positive(d["r"], f"{path}.r")
         return d
     if t == "trapezoid":
-        d = {k: L(k) for k in ("cx", "y", "w", "h")}
+        d = {k: L(k) for k in ("cx", "y", "w")}
+        d["h"] = r.extent(f["h"], f"{path}.h", (f["y"], f"{path}.y"))
         d["w_top"] = r.length(f["w_top"], f"{path}.w_top") if "w_top" in f else d["w"]
         for k in ("w", "h", "w_top"):
             _positive(d[k], f"{path}.{k}")

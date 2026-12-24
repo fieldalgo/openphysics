@@ -50,7 +50,7 @@ from numbers import Rational
 from physmat import units as _qty
 
 from .geometry_document import (_MISSING, GeometryError, GeometryModel, _Evaluator, _parse, _pick, _Reader,
-                                _tokens, parse)
+                                _tokens, parse, size_on_grid)
 from .geometry_engine import Q2, RegionComplex, _Engine, _vertex_um, cmp
 
 ZERO = Fraction(0)
@@ -155,6 +155,7 @@ class _RecordingReader(_Reader):
 
     def __init__(self, doc, evaluator, base: dict | None = None):
         self.exact: dict[str, object] = {}
+        self.near: dict[str, str] = {}              # the path of a width or height: that of its near side
         self._base = base
         super().__init__(doc, evaluator)
 
@@ -164,8 +165,16 @@ class _RecordingReader(_Reader):
         self.exact[path] = exact
         if self._base is not None:
             return self._base[path]
-        v = exact.v if isinstance(exact, _Dual) else exact
-        return round(v)
+        return self.on_base(path)
+
+    def extent(self, raw, path, start):
+        self.near[path] = start[1]
+        return self.length(raw, path)
+
+    def on_base(self, path) -> int:
+        """The base pm count of a recorded field, as ``parse`` rounds it."""
+        v, near = (x.v if isinstance(x, _Dual) else x for x in (self.exact[path], self.exact.get(self.near.get(path), 0)))
+        return size_on_grid(near, v)
 
 
 class _TableReader(_Reader):
@@ -176,6 +185,9 @@ class _TableReader(_Reader):
         super().__init__(doc)
 
     def length(self, raw, path):
+        return self._table[path]
+
+    def extent(self, raw, path, start):
         return self._table[path]
 
 
@@ -673,7 +685,7 @@ def exact_complex(document: dict, parameter: str, offset, component: str | None 
 
 
 def _exact_complex(document, model, cname, parameter, p0, offset, base_exact):
-    k0 = {path: round(x) for path, x in base_exact.items()}               # recorded in pm
+    k0 = {path: model.pm_values[path] for path in base_exact}               # as parse rounded them
     rec = _RecordingReader(document, _seeded(parameter, p0 + offset), base=k0)
     _parse(rec, document)
     offsets = {path: Fraction(rec.exact[path]) - base_exact[path] for path in base_exact}

@@ -10,8 +10,8 @@ import pytest
 from simcase import Document, run
 from simcase.geometry_document import size_on_grid
 
-#: a version 1 block still rounds x and w each on its own (geometry_document.md, "Internal grid", rule 4)
-FORMS = ["flat"]
+#: a flat geometry block and a version 1 block
+FORMS = ["flat", "v1"]
 
 
 def document(form, wall, split, *, top=("0.45", "1.2"), digits=9):
