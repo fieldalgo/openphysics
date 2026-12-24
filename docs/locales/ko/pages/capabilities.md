@@ -82,7 +82,7 @@
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
 | 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | Python만 | 아니요 | [문서](packages/galerkin/prestressed_modes3d.md#검증) |
 | 회전하는 고체: 모드, 캠벨 선도, 임계 속도 | 3D | 모드 | 선형 | `rotating_modes3d` | Python만 | 아니요 | [문서](packages/galerkin/rotating_modes3d.md#검증) |
-| 순환 대칭: 한 조각으로 푸는 바퀴 | 3D | static, 모드 | 선형 | `cyclic_symmetry3d` | Python만 | 아니요 | [문서](packages/galerkin/cyclic_symmetry3d.md#검증) |
+| 순환 대칭: 한 조각으로 푸는 바퀴 | 3D | 정상, static, 모드 | 선형 | `cyclic_symmetry3d` | Python만 | 아니요 | [문서](packages/galerkin/cyclic_symmetry3d.md#검증) |
 | 강제 조화 진동 | 3D | 주파수 | 선형 | `structural_harmonic3d` | `mechanics.harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_harmonic3d.md#검증) |
 | 과도 구조 동역학 | 3D | 과도 | 선형 | `structural_transient3d` | `mechanics.transient3d` | 아니요 | [문서](packages/simcase/mechanics_transient3d.md#검증) |
 | 응답 스펙트럼 해석 | 3D | 모드 | 선형 | `response_spectrum3d` | `mechanics.response_spectrum3d` | 아니요 | [문서](packages/simcase/mechanics_response_spectrum3d.md#검증) |
