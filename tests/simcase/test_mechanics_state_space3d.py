@@ -293,7 +293,8 @@ def warned(reasons=None, **physics):
 
 def strip(length, reasons=None):
     """A steel-ruler-like strip, 40 mm by 1 mm."""
-    tree = warned(reasons, frequency_limit="1 Hz", outputs=None, interfaces={"tip": {"boundary": "right"}})
+    # 20 Hz take 21 modes: with so many the lowest resonance, where the estimate is large, is not among the five worst.
+    tree = warned(reasons, frequency_limit="20 Hz", outputs=None, interfaces={"tip": {"boundary": "right"}})
     component = tree["geometry"]["components"]["arm"]
     component["domain"].update(xmax=length, ymax=40, zmax=1)
     component["features"][0]["layers"][0]["thickness"] = 1

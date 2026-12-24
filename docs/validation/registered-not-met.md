@@ -2002,6 +2002,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The expectation was wrong"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning"
+- **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5. The estimate is relative to the largest response, which is at that resonance and was not seen before.
+  - **Cause:** "The estimate is relative to the largest response, which is at that resonance and was not seen before"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "no estimate was to become smaller when the lowest resonance was added"
 - **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** the responses of the shipped example `state_space_arm` were to stay within 1e-9 of those before this change. One differs by 1.2e-9 at the first resonance. The earlier result is itself 1.1e-9 away from the 80-bit one, the new one 2.9e-10.
   - **Cause:** "The earlier result is itself 1.1e-9 away from the 80-bit one"
   - **Next action:** not documented
