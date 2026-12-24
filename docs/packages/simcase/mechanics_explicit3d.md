@@ -27,6 +27,8 @@ Shipped examples:
 - [`explicit_bar_impact.json`](../../../examples/simcase/explicit_bar_impact.json): a free 1000 × 50 × 50 mm steel
   bar thrown at 1 m/s against a rigid wall, on a 25 mm mesh. Under the engine's contact step cap its energy balance
   error is 3.8e-4 of the impact energy (2.0e-2 with `contact_step_limit: null`), and it carries no warning.
+  **Read `peak_averaged_total_force`, 105 kN:** ρcVA is 98.7 kN. `peak_total_force` is 308 kN here, and 176 and 145 kN with elements of a half
+  and a third of the size ([why](#results)).
 - [`explicit_sphere_indentation.json`](../../../examples/simcase/explicit_sphere_indentation.json): a rigid sphere
   pressed 2.5 mm into a rubber block held on its base, with μ = 0.3 and damping.
 - [`explicit_taylor_bar.json`](../../../examples/simcase/explicit_taylor_bar.json): the engine page's copper Taylor
@@ -301,7 +303,7 @@ regions. Other engine refusals become `E-VALUE` with the engine's words.
 
 **Read a contact force through its impulse.** On unstructured faces the contact nodes chatter in and out of contact
 at the penalty frequency. So a sampled contact force, its mean over the outputs and its median are not the contact
-force; in the bar example the sampled peak is 2.3 times ρcVA. The impulse, which is the change of the body's
+force; in the bar example the sampled peak is 3.1 times ρcVA on its 25 mm mesh, 1.8 times on 12.5 mm and 1.5 times on 8.3 mm. The impulse, which is the change of the body's
 momentum, is the quantity to use.
 - **`peak_averaged_total_force`** is that: the change of the engine's `contact_impulse` over `averaging_time`,
   divided by it, at its largest. `averaging_time` is one period 2π h / c of the element row at the contact faces
