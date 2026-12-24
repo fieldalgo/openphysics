@@ -108,3 +108,38 @@ def test_a_nearly_singular_structure_is_not_called_a_mechanism():
     work, internal, worst = fc.kinematic(r, force, plastic)
     assert abs(work - internal) <= 1e-8 * internal and worst >= -1e-12
     assert not any("not an exact mechanism" in w for w in r.warnings)
+
+
+REVIEW = Path(__file__).with_name("data") / "frame3d_plastic_review_frames.json"
+#: the λ of a second, independent LP for the frames of REVIEW
+REVIEW_LP = {"1003/8": 671.7969899858181, "1004/14": 10.986255333423792, "1014/33": 15.952619303237432,
+             "1011/51": 11.640052530159062}
+
+
+@pytest.mark.parametrize("name", sorted(REVIEW_LP))
+def test_review_frames_meet_the_lp(name):
+    """Random space frames on which the kinematic check's first limits failed: 1003/8 and 1014/33 ended far too
+    low, their mode's gap below λ just over 1e-8 (−1.15e-8, −1.12e-8); 1004/14 (line loads) and 1011/51 cycled to
+    max_events on large products, which a limit on the cycle rule's product had stopped keeping."""
+    nodes, members, kw, lp_force = fc.review_frame(json.loads(REVIEW.read_text())[name])
+    lam, _, _ = fc.lp_collapse(nodes, members, kw["held"], lp_force, kw["plastic_moment"])
+    assert abs(lam - REVIEW_LP[name]) <= 1e-9 * lam                 # the two LPs agree
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_frame_plastic_3d(nodes, members, **kw)
+    assert not [w for w in caught if issubclass(w.category, RuntimeWarning)], [str(w.message) for w in caught]
+    assert r.stop_reason == "mechanism"
+    assert abs(r.load_factor - lam) <= 1e-8 * lam
+    if "line_force_density" not in kw:
+        work, internal, worst = fc.kinematic(r, kw["force"], kw["plastic_moment"])
+        assert abs(work - internal) <= 1e-8 * internal and worst >= -1e-12
+
+
+def test_a_cycle_on_a_large_product_is_kept():
+    """A development space frame (dev space 526 of seed 20261229) whose run cycled at one λ on an unloading with a
+    large product: the cycle rule keeps that hinge whatever its product, and the run meets the LP."""
+    nodes, members, held, force, plastic = development("cycle")
+    r = solve(nodes, members, held, force, plastic)
+    lam, _, _ = fc.lp_collapse(nodes, members, held, force, plastic)
+    assert r.stop_reason == "mechanism" and abs(r.load_factor - lam) <= 1e-8 * lam
+    assert not any("kept active" in w for w in r.warnings)

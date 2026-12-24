@@ -1,5 +1,5 @@
 {
- "description": "Two development frames (seed 20261226, not held out) of the plastic-hinge study, in the plain data of its frame generator: 'unloading' is the first frame of the search with an unloading whose collapse load equals the LP's (P7); 'fault' is the first whose collapse load misses the LP's with the sign check before collapse left out. 'near_singular' is the first frame of a later search of 200 development space frames (seed 20261228) whose mechanism failed the kinematic check (P4 1.8e-4, collapse load 1.4e-4 below the LP's) before that check was added.",
+ "description": "Two development frames (seed 20261226, not held out) of the plastic-hinge study, in the plain data of its frame generator: 'unloading' is the first frame of the search with an unloading whose collapse load equals the LP's (P7); 'fault' is the first whose collapse load misses the LP's with the sign check before collapse left out. 'near_singular' is the first frame of a later search of 200 development space frames (seed 20261228) whose mechanism failed the kinematic check (P4 1.8e-4, collapse load 1.4e-4 below the LP's) before that check was added. 'cycle' is the smallest frame of a search of 1000 development space frames (seed 20261229) that cycled to max_events while the cycle rule kept only hinges with products above -1e-9 of the largest.",
  "unloading": {
   "lp": 6.0101448540372076,
   "frame": {
@@ -2761,6 +2761,376 @@
      1217.7230654199993,
      498.33579294068204,
      -16242.244713495784
+    ]
+   }
+  }
+ },
+ "cycle": {
+  "lp": 13.782929234323092,
+  "frame": {
+   "name": "dev space 526",
+   "nodes": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     5.6804468785915425,
+     0.0
+    ],
+    [
+     4.725331677881236,
+     0.0,
+     0.0
+    ],
+    [
+     4.725331677881236,
+     5.6804468785915425,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     3.2517786094518724
+    ],
+    [
+     0.0,
+     5.6804468785915425,
+     3.2517786094518724
+    ],
+    [
+     4.725331677881236,
+     0.0,
+     3.2517786094518724
+    ],
+    [
+     4.725331677881236,
+     5.6804468785915425,
+     3.2517786094518724
+    ],
+    [
+     2.362665838940618,
+     0.0,
+     3.2517786094518724
+    ],
+    [
+     2.362665838940618,
+     5.6804468785915425,
+     3.2517786094518724
+    ],
+    [
+     0.0,
+     2.8402234392957713,
+     3.2517786094518724
+    ],
+    [
+     4.725331677881236,
+     2.8402234392957713,
+     3.2517786094518724
+    ]
+   ],
+   "members": [
+    {
+     "start": 0,
+     "end": 4,
+     "orientation": [
+      -0.30712552629517265,
+      0.9516690134169091,
+      0.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.3921007500651049,
+      "flange_width": 0.19605037503255246,
+      "flange_thickness": 0.015684030002604196,
+      "web_thickness": 0.009802518751627624
+     },
+     "capacity": [
+      77172.03019570356,
+      199456.06674184147,
+      138141.34548850814
+     ]
+    },
+    {
+     "start": 1,
+     "end": 5,
+     "orientation": [
+      0.2750492457434356,
+      0.961430139123986,
+      0.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.27616997083430417,
+      "flange_width": 0.13808498541715208,
+      "flange_thickness": 0.011046798833372166,
+      "web_thickness": 0.006904249270857605
+     },
+     "capacity": [
+      44255.34444190222,
+      131273.26903100061,
+      78149.13127770364
+     ]
+    },
+    {
+     "start": 2,
+     "end": 6,
+     "orientation": [
+      0.6067028385017801,
+      0.7949287174041978,
+      0.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.22241499164582879,
+      "flange_width": 0.11120749582291439,
+      "flange_thickness": 0.008896599665833152,
+      "web_thickness": 0.00556037479114572
+     },
+     "capacity": [
+      34939.44526780525,
+      79747.813748133,
+      162072.4695152847
+     ]
+    },
+    {
+     "start": 3,
+     "end": 7,
+     "orientation": [
+      0.24572471862903933,
+      0.9693396528847251,
+      0.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.30741633589208633,
+      "flange_width": 0.15370816794604317,
+      "flange_thickness": 0.012296653435683454,
+      "web_thickness": 0.0076854083973021585
+     },
+     "capacity": [
+      144959.53890205923,
+      173584.1689981367,
+      76991.17400252724
+     ]
+    },
+    {
+     "start": 4,
+     "end": 8,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.3839469417996245,
+      "flange_width": 0.19197347089981226,
+      "flange_thickness": 0.01535787767198498,
+      "web_thickness": 0.009598673544990614
+     },
+     "capacity": [
+      130066.5090640753,
+      153987.78951599027,
+      186914.23768128626
+     ]
+    },
+    {
+     "start": 8,
+     "end": 6,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.3839469417996245,
+      "flange_width": 0.19197347089981226,
+      "flange_thickness": 0.01535787767198498,
+      "web_thickness": 0.009598673544990614
+     },
+     "capacity": [
+      130066.5090640753,
+      153987.78951599027,
+      186914.23768128626
+     ]
+    },
+    {
+     "start": 5,
+     "end": 9,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.2918485934756466,
+      "flange_width": 0.1459242967378233,
+      "flange_thickness": 0.011673943739025866,
+      "web_thickness": 0.007296214836891166
+     },
+     "capacity": [
+      37109.258580664304,
+      138109.9900060161,
+      161374.40992742893
+     ]
+    },
+    {
+     "start": 9,
+     "end": 7,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.2918485934756466,
+      "flange_width": 0.1459242967378233,
+      "flange_thickness": 0.011673943739025866,
+      "web_thickness": 0.007296214836891166
+     },
+     "capacity": [
+      37109.258580664304,
+      138109.9900060161,
+      161374.40992742893
+     ]
+    },
+    {
+     "start": 4,
+     "end": 10,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.4272787985351134,
+      "flange_width": 0.2136393992675567,
+      "flange_thickness": 0.017091151941404537,
+      "web_thickness": 0.010681969963377835
+     },
+     "capacity": [
+      109688.41825728217,
+      147967.85112873302,
+      118275.87482351376
+     ]
+    },
+    {
+     "start": 10,
+     "end": 5,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.4272787985351134,
+      "flange_width": 0.2136393992675567,
+      "flange_thickness": 0.017091151941404537,
+      "web_thickness": 0.010681969963377835
+     },
+     "capacity": [
+      109688.41825728217,
+      147967.85112873302,
+      118275.87482351376
+     ]
+    },
+    {
+     "start": 6,
+     "end": 11,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.30582889695895654,
+      "flange_width": 0.15291444847947827,
+      "flange_thickness": 0.012233155878358262,
+      "web_thickness": 0.007645722423973914
+     },
+     "capacity": [
+      74392.06206554496,
+      94368.62010897014,
+      127621.38207680802
+     ]
+    },
+    {
+     "start": 11,
+     "end": 7,
+     "orientation": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "section": {
+      "kind": "i",
+      "height": 0.30582889695895654,
+      "flange_width": 0.15291444847947827,
+      "flange_thickness": 0.012233155878358262,
+      "web_thickness": 0.007645722423973914
+     },
+     "capacity": [
+      74392.06206554496,
+      94368.62010897014,
+      127621.38207680802
+     ]
+    }
+   ],
+   "held": {
+    "0": "clamped",
+    "1": "clamped",
+    "2": "clamped",
+    "3": "clamped"
+   },
+   "force": {
+    "4": [
+     -8987.846266072225,
+     1832.8915647477495,
+     -7511.488126988272
+    ],
+    "5": [
+     6015.748398639782,
+     7866.334166433224,
+     -6177.159409841717
+    ],
+    "6": [
+     2059.375986321095,
+     -926.9214790777913,
+     -2589.276040108145
+    ],
+    "7": [
+     2381.0479224303704,
+     -8439.6896779883,
+     -9987.290848124141
+    ],
+    "8": [
+     1315.650704051558,
+     396.7437841331273,
+     -17360.708473100054
+    ],
+    "9": [
+     115.3461524799973,
+     1062.5881674710497,
+     -8176.519783114836
+    ],
+    "10": [
+     -494.7606632606871,
+     -1496.4658410807963,
+     -10311.724745271027
+    ],
+    "11": [
+     -277.1992095818748,
+     -756.9686729181267,
+     -12589.788481196034
     ]
    }
   }
