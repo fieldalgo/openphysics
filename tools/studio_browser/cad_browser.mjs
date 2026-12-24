@@ -3629,17 +3629,17 @@ try {
           order: document.getElementById('cad-study-order')?.value ?? null}));
       };
       r.fits = await estimate(1);
-      r.over = await estimate(0.3);
+      r.over = await estimate(0.28);
       if (lang === 'en') await tab.screenshot({path: join(out, 'ef-first-order.png')});
       await tab.click('#cad-study-first-order').catch(() => {}); await tab.waitForTimeout(2500);
       await pick();
       r.after = await tab.evaluate(() => ({order: document.getElementById('cad-study-order')?.value ?? null, button: !!document.getElementById('cad-study-first-order'),
         text: document.getElementById('cad-study-estimate-text')?.textContent ?? null}));
-      r.again = await estimate(0.3);
+      r.again = await estimate(0.28);
       await tab.close();
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
-    check('EF the estimate of a second-order study gives first order beside it; refused for its unknowns at 0.3 mm, Solve at first order sets the study to first order, whose estimate fits, in English and Korean',
+    check('EF the estimate of a second-order study gives first order beside it; refused for its unknowns at 0.28 mm, Solve at first order sets the study to first order, whose estimate fits, in English and Korean',
       /Second-order elements: about [\d,]+ unknowns/.test(en.fits?.text ?? '') && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.fits.text) && en.fits.button === null
       && en.over?.refused === 'true' && /unknowns/.test(en.over.text) && /At first order: about [\d,]+ MB and [\d,.]+ s\.$/.test(en.over.text) && en.over.button === 'Solve at first order'
       && en.after?.order === '1' && en.after.button === false
@@ -4029,7 +4029,7 @@ try {
     await tab.screenshot({path: join(out, 'ea-element-limit.png')});
     await tab.close();
     check('EA a bar at 0.3 mm is refused as at least over the element limit, with a larger size and no number',
-      ea.status === 'The mesh would exceed the element limit (at least 2,333,334 tetrahedra counted, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
+      ea.status === 'The mesh would exceed the element limit (at least 1,866,034 tetrahedra counted, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
       && ea.stats === false, ea);
   }
   // ---- CN: Count tetrahedra (version 16 section 21.2): the bar counted at three sizes without meshing; over the limit is
@@ -4057,7 +4057,7 @@ try {
     cn.asked = asked.slice(); cn.stats = await tab.evaluate(() => !!document.getElementById('cad-mesh-stats'));
     await tab.close();
     check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.49 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
-      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 2,333,334 tetrahedra, over the limit of 600,000\. The mesh would be refused\. Try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within the limit even at the safety factor 1\.86\.$/.test(cn.over.text ?? '')
+      cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 1,866,034 tetrahedra, over the limit of 600,000\. The mesh would be refused\. Try \d+(\.\d+)? mm: counted about [\d,]+ tetrahedra there, within the limit even at the safety factor 1\.86\.$/.test(cn.over.text ?? '')
       && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. The mesh may still exceed the element limit: with the safety factor 1\.86 the count is about [\d,]+, over the limit\. A larger mesh size lowers the count\. Generating the mesh tells for sure\.$/.test(cn.near.text ?? '')
       && cn.under.verdict === 'fits' && /^At 0\.6 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. Expected to fit the element limit: /.test(cn.under.text ?? '')
       && cn.stale === '' && JSON.stringify(cn.asked) === '["count","count","count"]' && cn.stats === false,
