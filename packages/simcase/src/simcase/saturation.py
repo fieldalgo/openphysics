@@ -17,6 +17,9 @@ PERMEABILITY = 100.0
 FLUX_DENSITY = 2.0
 #: the part of a region's volume above FLUX_DENSITY from which it is reported: less is a corner
 PART = 0.01
+#: what to do where a document takes no B-H curve. Read at the flux density in place of H the runs jump between two answers
+OWN_CONSTANT = ("take the relative_permeability that the material's own curve has at the field strength H of this region, B(H) / (mu0 H), and "
+                "run again until H stays")
 
 
 def saturation_notes(magnetic_flux_density, relative_permeability, volume, centers, regions, region_names, region_materials, *,
@@ -24,7 +27,7 @@ def saturation_notes(magnetic_flux_density, relative_permeability, volume, cente
     """One ``Diagnostic`` per region that the constant permeability takes past saturation, at the material's key.
 
     ``magnetic_flux_density`` (E, d) T, or (K, E, d) at the instants ``time`` (K,) s, of which each region is told at the one with the
-    largest part above the limit; ``relative_permeability`` ``{region: number}`` of the constant ones alone; ``volume`` (E,), of which
+    largest part above the limit, and of several such the one with the largest |B|; ``relative_permeability`` ``{region: number}`` of the constant ones alone; ``volume`` (E,), of which
     only the ratios count; ``centers`` (E, d) m, with the names of their coordinates in ``axes``; ``regions`` (E,) into ``region_names``."""
     from physmat.units import Diagnostic
     size, regions, notes = np.linalg.norm(magnetic_flux_density, axis=-1), np.asarray(regions), []
@@ -36,7 +39,7 @@ def saturation_notes(magnetic_flux_density, relative_permeability, volume, cente
             continue
         v = volume[mine]
         parts = (size[:, mine] > FLUX_DENSITY) @ v / v.sum()
-        k = int(np.argmax(parts))
+        k = int(np.lexsort((size[:, mine].max(axis=1), parts))[-1])
         b, part = size[k, mine], float(parts[k])
         if part < PART:
             continue

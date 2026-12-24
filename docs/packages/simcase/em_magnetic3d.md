@@ -228,7 +228,8 @@ loss and resistance: of 14 square bars whose inductance was off by more than 0.0
 
 A region with a **constant** `relative_permeability` of 100 or more that is above 2 T in 1 % or more of its volume gets `W-SATURATION` in `em.magnetostatics3d`: give it a
 `bh_model` ([what the limit rests on](em_magnetostatics2d.md#iron-past-saturation)). Several coils or conductors, or a permanent magnet, rule a `bh_model` out: take the constant that the
-material's own curve has at that flux density, B/(μ0 H), and see that the flux density it gives agrees. `em.eddy_current3d` does not check this.
+material's own curve has at the field strength H of that region, B(H)/(μ0 H), and run again until H stays. Read it at H, not at the flux density, where the runs jump between two answers. On 20 random
+planar and axisymmetric cores a closed one settled in one step, bars and gapped cores sometimes not in 12; the flux linkage then was 0.98 to 1.28 times that of the curve (post hoc). `em.eddy_current3d` does not check this.
 
 A nonlinear document is solved by galerkin's Newton iteration (an Armijo line search on the energy) for one
 excitation, so it takes exactly one port. Its result has no inductance matrix: the summary gives the energy, the

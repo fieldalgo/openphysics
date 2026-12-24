@@ -57,7 +57,7 @@ boundary natural).
 
 A constant `relative_permeability` holds to any flux density; real iron does not. Where a region with a constant permeability of 100 or more is above
 2 T in 1 % or more of its volume, the run adds **`W-SATURATION`** at `materials.<m>.relative_permeability`, with that share, the largest flux density and its place, and the
-mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves) and [`em.transient_eddy3d`](em_transient_eddy3d.md#saturable-iron) do the same. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
+mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves), [`em.transient_eddy3d`](em_transient_eddy3d.md#saturable-iron) and [`em.moving_conductor3d`](em_moving_conductor3d.md) do the same. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
 `galerkin.magnetostatics.solve_magnetostatics` (`magnetic_material`), or `em.magnetostatics3d` with one coil or conductor (`bh_model`).
 
 The limit comes from figure 21 of NBS Monograph 47 (Sanford and Cooter, 1962): up to 15.9 kA/m soft iron, cast steel and cast irons stay below 2 T, so that B/(μ0 H) is below 100 there. Only

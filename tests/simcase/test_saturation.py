@@ -89,7 +89,7 @@ def test_no_curve_is_advised_where_the_document_would_be_refused(change, words):
     tree["materials"]["iron"] = {"relative_permeability": 1000}
     change(tree)
     note, = told(tree)[1]
-    assert words in note["message"] and "Give the material" not in note["message"]
+    assert words in note["message"] and "Give the material" not in note["message"] and "at the field strength H" in note["message"]
 
 
 def test_an_inrush_through_constant_iron_is_told_with_its_instant():
@@ -104,4 +104,31 @@ def test_an_inrush_through_constant_iron_is_told_with_its_instant():
     result, (note,) = told(tree)
     assert note["path"] == f"materials.{material}.relative_permeability" and "inrush" in note["message"]
     instant = float(note["message"].split("at t = ")[1].split(" s ")[0])
-    assert instant in [pytest.approx(t, rel=1e-5) for t in result.time] and result.magnetic_flux_density.max() > 10
+    assert instant in [pytest.approx(t, rel=1e-5) for t in result.time]
+    # of the instants at which the whole rod is above 2 T, the one of the largest flux density
+    largest = np.linalg.norm(result.magnetic_flux_density, axis=2).max()
+    assert largest > 10 and f"up to {largest:.3g} T" in note["message"]
+
+
+def test_a_moving_iron_plate_is_told():
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    tree = json.loads((EXAMPLES / "moving_conductor3d_plate_under_coil.json").read_text())
+    tree["mesh"]["element_size"] = "8 mm"
+    assert told(tree)[1] == []
+    tree["materials"]["aluminium"]["relative_permeability"] = 1000
+    tree["physics"]["brake"]["coils"]["solenoid"]["current"] = "100000 A"
+    tree["physics"]["brake"]["motion"]["plate"]["translation"]["velocity"] = ["0.1 m/s", "0 m/s", "0 m/s"]
+    note, = told(tree)[1]
+    assert note["path"] == "materials.aluminium.relative_permeability" and "em.moving_conductor3d takes no B-H curve" in note["message"]
+
+
+def test_the_advised_constant_is_read_at_the_field_strength():
+    """The rod of the solenoid: H stays 2.5e3 A/m, so the curve's own constant at H gives the curve's flux density at once."""
+    curve = lambda h: 4e-7 * np.pi * h + 2.0 * h / (h + 800.0)
+    first, _ = told(solenoid(25.0))
+    h = np.linalg.norm(first.magnetic_field, axis=1)[np.asarray(first.mesh.regions) == list(first.mesh.region_names).index("rod")].mean()
+    second, note = told(solenoid(25.0, permeability=curve(h) / (4e-7 * np.pi * h)))
+    inside = np.asarray(second.mesh.regions) == list(second.mesh.region_names).index("rod")
+    assert np.linalg.norm(second.magnetic_flux_density, axis=1)[inside].mean() == pytest.approx(curve(2.5e3), rel=0.03) and note == []
