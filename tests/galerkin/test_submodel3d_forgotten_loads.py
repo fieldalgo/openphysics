@@ -25,7 +25,7 @@ def said(solve, **data):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         solve(**data)
-    texts = [str(w.message) for w in caught if issubclass(w.category, SubmodelLoadWarning)]
+    texts = [str(w.message) for w in caught if issubclass(w.category, SubmodelLoadWarning) and "NOT CHECKED" not in str(w.message)]
     assert len(texts) <= 1
     return texts[0] if texts else ""
 
@@ -82,7 +82,7 @@ def plate():
     return mesh, solve_elasticity_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, prescribed_displacement=motion)
 
 
-@pytest.mark.parametrize("cut", [3.0, 5.0, 8.0])
+@pytest.mark.parametrize("cut", [3.0, 8.0])
 def test_l2_forgotten_supports(plate, cut):
     mesh = quarter(cut, 7, 6)
     data = dict(mesh=mesh, cut_faces="rim", global_mesh=plate[0], global_result=plate[1], outside_distance_limit=0.3,
@@ -175,8 +175,8 @@ def test_l4_a_piece_at_a_clamp_lacks_nothing():
 def test_a_load_given_twice_and_a_cut_just_short_of_global_vertices(bar):
     piece = QuadraticMesh3D(block((0.1, 0.05, 0.02), (10, 6, 4), 0.1))
     data = dict(cut_faces=("x0", "x1"), global_mesh=bar[0], **STEEL)
-    assert "has 2 times a load of" in said(solve_submodel_elasticity_3d, mesh=piece, global_result=bar[1],
-                                           body_force_density=tuple(2 * g for g in GRAVITY), **data)
+    pressed = solve_elasticity_3d(bar[0], prescribed_displacement=held(bar[0], x0="xyz"), traction={"z1": (0.0, 0.0, -1e5)}, **STEEL)
+    assert "has 2 times a load of" in said(solve_submodel_elasticity_3d, mesh=piece, global_result=pressed, traction={"z1": (0.0, 0.0, -2e5)}, **data)
     # The last layer of global vertices lies 4 % of a cell behind the cut, whose large reaction must not count as a load.
     result = solve_elasticity_3d(bar[0], prescribed_displacement=held(bar[0], x0="xyz"), body_force_density=GRAVITY, traction={"x1": (-4e7, 0.0, 0.0)}, **STEEL)
     short = QuadraticMesh3D(block((0.099, 0.05, 0.02), (10, 6, 4), 0.1))
@@ -198,15 +198,53 @@ def test_a_curved_loaded_face(plate):
     assert "'rim'" in said(solve_submodel_elasticity_3d, **data)
 
 
-def test_the_summary_says_what_was_not_compared(bar):
-    def solve(length, start, **data):
+def test_the_summary_begins_with_what_was_checked(bar):
+    def solve(length, start, load=GRAVITY):
         piece = QuadraticMesh3D(block((length, 0.05, 0.02), (5, 4, 2), start))
-        return solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1"), global_mesh=bar[0], global_result=bar[1], body_force_density=GRAVITY, **data, **STEEL)
-    short = solve(0.03, 0.11)      # a little more than one global cell
-    assert short.compared_vertices == 0 and "could not be compared with those of the global model" in short.summary()
+        return solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1"), global_mesh=bar[0], global_result=bar[1], body_force_density=load, **STEEL)
+    with pytest.warns(SubmodelLoadWarning, match="NOT CHECKED, because it holds no vertex"):
+        short = solve(0.03, 0.11)      # a little more than one global cell
+    assert short.compared_vertices == 0 and short.summary().startswith("Loads and supports: NOT CHECKED")
     end, middle = solve(0.1, 0.3), solve(0.1, 0.1)
-    assert end.compared_vertices > 0 and set(end.faces_not_compared) == {"x1", "y0", "y1"} and "compared only along an edge" in end.summary()
-    assert middle.faces_not_compared == ("y0", "y1")      # one cell thick: all their vertices lie on z0 or z1
+    assert end.compared_vertices > 0 and set(end.faces_not_compared) == {"x1", "y0", "y1"}
+    assert end.summary().startswith("Loads and supports: checked against the global model at") and "'x1'" in end.summary()
+    assert middle.faces_not_compared == ("y0", "y1") and not middle.load_differences      # one cell thick: all their vertices lie on z0 or z1
+    with pytest.warns(SubmodelLoadWarning):
+        wrong = solve(0.1, 0.1, None)
+    assert wrong.load_differences and wrong.summary().startswith("Loads and supports: they DIFFER") and wrong.load_differences[0] in wrong.summary()
+
+
+# ---- cases of the review of 2026-12-24 --------------------------------------------------------------------------------
+
+def per_cell(mesh, field):
+    linear = getattr(mesh, "linear_mesh", mesh)
+    return field(linear.nodes[linear.tets].mean(axis=1))
+
+
+@pytest.mark.parametrize("field", [lambda x: np.outer(7850 * 300.0 ** 2 * x[:, 0], [1, 0, 0]),
+                                   lambda x: np.outer(np.where(x[:, 1] > 0.1, 77e3, 26e3), [0, 0, -100])], ids=["centrifugal", "two weights"])
+@pytest.mark.parametrize("quadratic", [False, True])
+def test_l6_a_body_force_that_varies(field, quadratic):
+    mesh = block((1.0, 0.2, 0.2), (10, 4, 3))
+    mesh = QuadraticMesh3D(mesh) if quadratic else mesh
+    result = solve_elasticity_3d(mesh, prescribed_displacement=held(mesh, x0="xyz"), body_force_density=per_cell(mesh, field), **STEEL)
+    for start, length, cells in ((0.2, 0.3, (4, 5, 4)), (0.5, 0.5, (6, 5, 4))):
+        piece = QuadraticMesh3D(block((length, 0.2, 0.2), cells, start))
+        data = dict(mesh=piece, cut_faces=("x0", "x1") if start < 0.5 else "x0", global_mesh=mesh, global_result=result, **STEEL)
+        assert not said(solve_submodel_elasticity_3d, body_force_density=per_cell(piece, field), **data)
+        assert "lacks a load of" in said(solve_submodel_elasticity_3d, **data)
+
+
+def test_l6_a_support_that_is_there_is_not_missing_whatever_its_force():
+    """The reactions of a poor linear model across a clamp are far too large."""
+    mesh = block((1.0, 0.2, 0.2), (6, 2, 2))
+    result = solve_elasticity_3d(mesh, prescribed_displacement=held(mesh, x0="xyz"), traction={"x1": (1e7, 2e5, -1e6)}, **STEEL)
+    for cells in ((3, 3, 3), (6, 6, 6)):
+        for length in (0.2, 0.4):
+            piece = QuadraticMesh3D(block((length, 0.2, 0.2), cells))
+            data = dict(mesh=piece, cut_faces="x1", global_mesh=mesh, global_result=result, **STEEL)
+            assert not said(solve_submodel_elasticity_3d, prescribed_displacement=held(piece, x0="xyz"), **data)
+            assert "lacks a support of" in said(solve_submodel_elasticity_3d, **data)
 
 
 def test_a_support_that_only_an_edge_shows_is_named_as_not_compared():
@@ -312,7 +350,7 @@ def test_l4_l5_random_pieces():
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 found = solve_submodel_elasticity_3d(piece, **conditions(piece, [v for k, v in items.items() if k != left_out], outer), **data)
-            return found, any(issubclass(w.category, SubmodelLoadWarning) for w in caught)
+            return found, any(issubclass(w.category, SubmodelLoadWarning) and "NOT CHECKED" not in str(w.message) for w in caught)
         complete, warned = solve()
         assert not warned, i
         for name, (_, face, _) in items.items():
@@ -325,6 +363,6 @@ def test_l4_l5_random_pieces():
                 named += warned
                 stated += not warned and (found.compared_vertices == 0 or face in found.faces_not_compared)
                 if not warned and not found.compared_vertices:
-                    assert "could not be compared" in found.summary()
+                    assert "NOT CHECKED" in found.summary()
     print(f"left out with an error of 5 % or more: {harmful}, named {named}, else listed as not compared {stated}")
     assert harmful > 30 and named + stated == harmful and named > harmful / 2

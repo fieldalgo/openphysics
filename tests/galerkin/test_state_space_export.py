@@ -393,6 +393,10 @@ if sys.platform != "win32":
         for start in (0.0, 5.0, 7.1, np.nan):      # neither back nor ahead
             assert compiled.step(start, 1.0) == (3, 7.0) and "must start at the time that the unit has reached" in compiled.logged[-1]
         assert compiled.step(7.0 * (1 + 1e-12), 1.0)[0] == 0      # rounding of the tool's own clock
+        compiled.c.fmi3Reset(compiled.me)
+        assert compiled.step(0.0, 1e5)[0] == compiled.step(1e5, 1e-5)[0] == 0 and compiled.step(1e5, 1e-5)[0] == 3      # a repeated tiny step
+        compiled.c.fmi3Reset(compiled.me)
+        assert compiled.step(0.0, 7.0)[0] == compiled.step(7.0, 1.0)[0] == 0
         compiled.move(compiled.c.fmi3SetFloat64, compiled.inputs, np.array([5.0, 300.0]))
         for wrong in (np.nan, np.inf, -np.inf):
             assert compiled.move(compiled.c.fmi3SetFloat64, compiled.inputs, np.array([wrong, 400.0])) == 3 and "not a finite number" in compiled.logged[-1]
