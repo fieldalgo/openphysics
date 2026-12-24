@@ -1651,6 +1651,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'triangles') {
         const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
         const has = Number.isFinite(p.triangles) && Number.isFinite(p.limit);
+        // version 16 section 23: refused before any sampling, from the areas and edges of the faces of mesh_size
+        // conditions too small for them; N is the least those faces need, and only those conditions' sizes lower it
+        const named = Array.isArray(p.conditions) ? p.conditions.filter(c => typeof c === 'string' && c) : [];
+        if (named.length) {
+          const one = named.length === 1, list = named.join(', ');
+          return pair(`Mesh size condition${one ? '' : 's'} ${list} ${one ? 'is' : 'are'} too small for ${one ? 'its' : 'their'} curved faces: they would need at least ${has ? `${n(p.triangles)} triangles, over the CAD worker's limit of ${n(p.limit)}` : 'more triangles than the CAD worker samples'}. Make ${one ? "that condition's size" : "those conditions' sizes"} larger; the run's mesh size and curve tolerance do not change it. The model itself is valid; you can keep editing and saving it.`,
+            `메시 크기 조건 ${list}이(가) 곡면에 비해 너무 작습니다: 그 면에 삼각형이 ${has ? `적어도 ${nk(p.triangles)}개 필요해 CAD 작업기의 한도 ${nk(p.limit)}개를 넘습니다` : 'CAD 작업기가 나누는 것보다 많이 필요합니다'}. ${one ? '그 조건의' : '그 조건들의'} 크기를 키우세요. 실행의 메시 크기와 곡선 허용오차로는 바뀌지 않습니다. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
+        }
         return pair(`The model's surfaces need more triangles than the CAD worker samples${has ? `: at least ${n(p.triangles)} at this size, over its limit of ${n(p.limit)} (the sampling stops once it passes the limit)` : ''}. Use a larger size or a larger curve tolerance. The model itself is valid; you can keep editing and saving it.`,
           `모델의 표면에 CAD 작업기가 나누는 것보다 많은 삼각형이 필요합니다${has ? `: 이 크기에서 적어도 ${nk(p.triangles)}개로 한도 ${nk(p.limit)}개를 넘습니다(한도를 넘으면 더 나누지 않습니다)` : ''}. 크기나 곡선 허용오차를 키우세요. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
       }
