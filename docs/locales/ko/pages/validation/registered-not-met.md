@@ -3350,9 +3350,9 @@
 ### [mechanics_contact3d.md](../packages/simcase/mechanics_contact3d.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_contact3d.md#검증)): T3b; 검사: 아래 블록을 1e3, 1e4, 1e5배 단단하게 하고 같은 위 몸체를 강체 평면에 둔 엔진 경로와 비교: 단계마다 8–12배 감소, 마지막 1e-4 이하; 기준: 적은 대로; 측정: **등록하고 미충족**: 1e4와 1e5에서 엔진이 첫 행을 자리 잡지 못하고(첫 행이 2 µm 누르면 1e3에서도), 1e3은 6.3e-4(μ 0.3: 6.5e-4). 사후로 10, 100, 1000에서는 차이가 9.4배, 9.9배 줄고(5.8e-2, 6.2e-3, 6.3e-4; 마찰 6.1e-2, 6.5e-3, 6.5e-4) 시험이 이를 확인함(8–12배, 마지막 1e-3 미만)
-  - **원인:** TODO
-  - **다음 조치:** TODO
-  - **영향:** TODO
+  - **원인:** "1e4와 1e5에서 엔진이 첫 행을 자리 잡지 못하고(첫 행이 2 µm 누르면 1e3에서도)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 몸체의 접촉, 마찰 없음 또는 Coulomb 마찰(`mechanics.contact3d`): 확립되지 않음: "마지막 1e-4 이하"
 
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
