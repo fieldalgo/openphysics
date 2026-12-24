@@ -89,6 +89,25 @@ These keys are refused by name (`E-CONTRACT`); use galerkin directly for them:
 `relative_permittivity` in the physics entry. Interior surfaces (zero-thickness sheets) are not taken
 as conductors: a name must select exterior faces.
 
+## Warning: a coarse mesh
+
+**`W-FIELD-RESOLUTION`** (`mesh.element_size`): because of the mesh a conductor's charge, an entry of the capacitance matrix or the
+stored energy is estimated to be off by more than 2 %. The message says which and by how much, and names an element size, one for each
+shape with a size of its own. `--strict` ends with 3; once you have judged it, give the reason:
+`"accept": {"W-FIELD-RESOLUTION": "only the ratio of two charges counts"}`. The estimate is that of
+[electroquasistatics](em_electroquasistatic2d.md#warnings): the product of the errors of two solutions, one of them with a single
+conductor at 1 V.
+
+- **Flat electrodes** on an insulated face: the field is infinite along their edge, and the estimate is about half of the true error
+  (0.28 to 0.91 times it, below). Errors of up to 3.5 % went untold there, and after the named element size about 3 % can be left. Give their
+  edge smaller elements, or compare two meshes. The electroquasistatic documents use the same estimate; there this was not measured.
+- It is an estimate, not a bound, and it does not see that flat faces change a curved body's volume. Entries below 0.5 % of the largest of
+  their kind are not judged, nor is the field at a point.
+- After an iteration (`"solver": "amg-pcg"`) that factored nothing, only the stored energy is judged.
+- The check solves once more for each conductor but one with the same factor. It took up to 1.9 times as long as the solve below 25,000 nodes with
+  seven conductors, where a matrix is part of the solve, and less than the solve above 50,000. The potential, charges and matrix are the same to
+  the last bit as without it.
+
 ## Refusals
 
 Before the solve: no `prescribed_electric_potential` (`E-KEY-MISSING`); an unknown boundary name
@@ -117,7 +136,8 @@ own refusals at `physics.<n>` (`E-CONTRACT`) in its words.
 
 The summary gives the mesh route, each region's material, volume and εr, each conductor's node count
 and potential, `corner_nodes_taken_from`, the minimum and maximum potential, the largest |E|, the
-`charge` on each conductor (C) and the `stored_energy` (J), and with `capacitance_matrix` the matrix
+`charge` on each conductor (C), the `stored_energy` (J), the largest error the mesh is estimated to leave
+(`estimated_mesh_error`, relative, and `estimated_mesh_error_of`), and with `capacitance_matrix` the matrix
 `capacitance` (`unit` F, `values` `[i][j]`), `capacitance_conductors`, `capacitance_ground` and `matrix_layout`.
 With `"solver": "amg-pcg"` it gives `solver`: `requested`, `path` (`amg-pcg`, or `direct-fallback` when the solve
 or a column of the matrix was factored), and the solve's `iterations` and `last_correction`. Studio's 3D run does not take these
@@ -134,6 +154,20 @@ Registered before the implementation and before any measurement; `tests/simcase/
 | ES3-3: concentric spheres a = 0.5 m, b = 1 m, εr 1, meshloom nested spheres, against C = 4π ε0 εr ab/(b − a): signed error > 0 at h = 0.1, 0.07, 0.05 m; order over the last two ≥ 1.8; finest error ≤ 2.5e-3; node counts those of galerkin's gate EC3; the solve's charge equal to C11 and balanced (1e-10) | met: +8.58e-3, +3.60e-3, +1.65e-3 with 3,701, 9,899 and 25,882 nodes (galerkin's EC3 values); orders 2.43 and 2.33; 28.5 s for the three sizes |
 | ES3-4: each refusal, by code and path, the engine not called | met (15 cases) |
 | ES3-5: `save` writes `summary.json`, `model.json`, `log.txt`, `fields.npz`, and refuses a second save into the same directory | met |
+
+The mesh warning, registered before any run (2026-12-24). True values come from the same document with elements a half and a third of the size.
+60 documents of one to three conductors (spheres, boxes, cylinders) in a box or of layered slabs, and 40 with one or two flat electrodes on an insulated floor.
+
+| Check | Conductors with a volume, and slabs | Flat electrodes |
+|---|---|---|
+| Documents with a quantity more than 5 % off, silent before | 26 of 60 | 31 of 40 |
+| ESM-1: each of them is warned | met: 26 of 26 | met: 31 of 31 |
+| ESM-2: none is warned whose quantities are all less than 0.5 % off | met: 0 of 8 | no such document |
+| ESM-3: where the error is over 1 %, the estimate is 0.5 to 2 times it in at least 85 % of the quantities | 343 of 407 (84.3 %), median 1.03 times: **registered, not met** | 74 of 183, median 0.47 times: **registered, not met** |
+| ESM-4: the check takes at most as long again as the solve | median 1.6 times, at most 1.9: **registered, not met** | median 1.2 times, at most 1.7: **registered, not met** |
+
+Of the other 64 quantities of the first sample the estimate is more than twice the error in 60, up to 3.2 times, and ten documents whose largest error is 0.9 to 1.9 % are warned as well. ESM-3 fails on flat electrodes because the field's singularity at their edge is not smooth from element to element, which the estimate assumes.
+ESM-4 fails because each conductor needs a solve of its own and these meshes are small, so that the factor costs little.
 
 The positive sign of the ES3-3 error is not a theorem: the discretization raises C, while the faceted
 spheres pull C both ways (a smaller inner sphere lowers it, a smaller outer one raises it). The criterion
