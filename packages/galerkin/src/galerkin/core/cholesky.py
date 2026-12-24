@@ -6,13 +6,14 @@ Internal module, consistent units: not part of galerkin's public API. The multif
 ``core.dissection``: the unknowns of a separator (or of a part that is not cut further) are eliminated together in one
 dense front, whose rows are these unknowns and the later ones they are coupled to, and what is left on the later ones
 is added to the front of the separator above. LAPACK's ``potrf`` and BLAS's ``trsm`` and ``syrk`` (SciPy's) do the
-arithmetic, at the speed of dense matrix products and half that of an LU factor. For 65,223 unknowns of ten-node
+arithmetic, at the speed of dense matrix products and half that of an LU factor, on one thread (``core.blas_threads``). For 65,223 unknowns of ten-node
 elasticity: 6 s, where SuperLU takes 35 s with minimum degree and 20 s in this order.
 """
 import numpy as np
 import scipy.sparse as sp
 from scipy.linalg import blas, lapack
 
+from .blas_threads import one_blas_thread
 from .dissection import backward_error, separator_tree
 
 #: A pivot at most this part of its diagonal entry is rounding: what was subtracted from the entry took all its digits.
@@ -81,7 +82,19 @@ class CholeskyFactor:
         fronts = Fronts(matrix, points, groups) if fronts is None else fronts
         self.shape, self.order = matrix.shape, fronts.order
         values = matrix.data[fronts.standing]
-        self.steps, updates = [], {}
+        with one_blas_thread():
+            self.steps = self._eliminated(fronts, values)
+        self.pivots = np.concatenate([np.zeros(0), *(np.diagonal(diagonal) ** 2 for _at, diagonal, _below, _rows in self.steps)])
+        if not np.all(self.pivots > ROUNDING_PIVOT * matrix.data[fronts.diagonal]):
+            raise NotPositive("a pivot of the matrix is at rounding level")
+        if len(self.pivots) and not backward_error(matrix, self) <= CHECKED:
+            raise NotPositive("the factor does not solve the matrix")
+        self.nnz = sum(diagonal.size + (0 if below is None else below.size) for _at, diagonal, below, _rows in self.steps)
+
+    @staticmethod
+    def _eliminated(fronts, values):
+        """``[(places, diagonal block, block below it or None, its rows)]`` of the fronts that hold unknowns."""
+        steps, updates = [], {}
         for i, (rows, entries, at, moves) in enumerate(fronts.fronts):
             start, end = fronts.ends[i], fronts.ends[i + 1]
             own = end - start
@@ -101,27 +114,23 @@ class CholeskyFactor:
                 if len(rows):
                     below = blas.dtrsm(1.0, diagonal, front[own:], side=1, lower=1, trans_a=1)
                     update = blas.dsyrk(-1.0, below, beta=1.0, c=update, lower=1, overwrite_c=1)
-                self.steps.append((slice(start, end), diagonal, below, rows))
+                steps.append((slice(start, end), diagonal, below, rows))
             if len(rows):
                 updates[i] = update
-        self.pivots = np.concatenate([np.zeros(0), *(np.diagonal(diagonal) ** 2 for _at, diagonal, _below, _rows in self.steps)])
-        if not np.all(self.pivots > ROUNDING_PIVOT * matrix.data[fronts.diagonal]):
-            raise NotPositive("a pivot of the matrix is at rounding level")
-        if len(self.pivots) and not backward_error(matrix, self) <= CHECKED:
-            raise NotPositive("the factor does not solve the matrix")
-        self.nnz = sum(diagonal.size + (0 if below is None else below.size) for _at, diagonal, below, _rows in self.steps)
+        return steps
 
     def solve(self, b, trans="N"):
         """x (N,) or (N, K) of ``matrix x = b``; ``trans`` is taken and changes nothing, as the matrix is symmetric."""
         b = np.asarray(b, dtype=float)
         x = np.array(b[self.order] if b.ndim == 2 else b[self.order, None], order="F")
-        for at, diagonal, below, rows in self.steps:
-            x[at] = blas.dtrsm(1.0, diagonal, x[at], lower=1)
-            if below is not None:
-                x[rows] -= below @ x[at]
-        for at, diagonal, below, rows in reversed(self.steps):
-            left = x[at] if below is None else x[at] - below.T @ x[rows]
-            x[at] = blas.dtrsm(1.0, diagonal, left, lower=1, trans_a=1)
+        with one_blas_thread():
+            for at, diagonal, below, rows in self.steps:
+                x[at] = blas.dtrsm(1.0, diagonal, x[at], lower=1)
+                if below is not None:
+                    x[rows] -= blas.dgemm(1.0, below, x[at])
+            for at, diagonal, below, rows in reversed(self.steps):
+                left = x[at] if below is None else x[at] - blas.dgemm(1.0, below, x[rows], trans_a=1)
+                x[at] = blas.dtrsm(1.0, diagonal, left, lower=1, trans_a=1)
         out = np.empty_like(x)
         out[self.order] = x
         return out.reshape(b.shape)
