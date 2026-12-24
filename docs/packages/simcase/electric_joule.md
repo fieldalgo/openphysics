@@ -554,10 +554,11 @@ density. Linear elements lose the rise between their nodes, so their own end lie
 answer for a voltage that has none, with up to 24 elements through the layers.
 
 **`W-THERMAL-RUNAWAY`** at `physics.<name>.prescribed_electric_potential` (`inward_current_density` where a current is given) says so
-after the solve of `joule.temperature2d` and of `joule.steady3d` with a conductivity model. It takes two forms:
+after the solve of `joule.temperature2d` and of `joule.steady3d` with a conductivity model. It takes three forms:
 
 - the voltage or current *probably has no steady state*: quadratic elements on the same mesh, started from the answer, find none near it;
-- the answer lies within about 0.5 % of the end of the steady states, so that small changes of the inputs or the mesh change it much.
+- the answer lies within about 0.5 % of the end of the steady states, so that small changes of the inputs or the mesh change it much;
+- it *may have no steady state*: with quadratic elements the temperature leaves the `valid` range of a conductivity before one is found.
 
 The result is returned as it is, and `accept` acknowledges the warning. The check is an estimate, not a proof. It is skipped where the
 conductivity changes too little over the temperature rise. It first measures the distance to the end on the linear mesh, and uses
@@ -572,9 +573,15 @@ one-dimensional solve that shares no code with the engine. The rule was chosen o
 |---|---|---|
 | At most 5 % of the answers above V\* give no warning | 608 new documents, 50 such answers | 1 of 50, 0.6 % above V\* on one element: met |
 | At most 1 % of the answers at 0.97 V\* or less warn | 311 answers | 1 of 311, on one element: met |
+| The first gate, with convection along the sides | 600 bars with a given current and a rising resistivity, against the closed form | 0 of 47: met |
+| The second gate, with convection along the sides | the same bars | 0 of 214: met |
+| At most 1 % of the answers at 0.97 V\* or less warn, with convection along the sides | bars of one to three materials under a voltage, against the fin equation, 301 answers | 5 of 301 (1.7 %), all on one element and 30 to 69 % off: **registered, not met** |
 | Stored fields unchanged | one document | bit for bit: met |
 | No shipped example warns | the three Joule examples | met |
 | At most 10 % more time | documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra | 1 to 10 % on the bars and 5 % in the median of the documents, but over 10 % on 37 % of them and up to 7.2 times the run: **registered, not met** |
+
+Under a voltage, the bars with cooled sides gave only 3 answers above V\*, all told of: too few to judge the first gate. Their closed form
+with a given current is J\*² ρ₀ a = h P/A + k (π/L)², P/A the cooled perimeter over the section.
 
 101 plane conductors with a neck, against the end on a mesh 6 or more elements across the neck, gave no answer above V\* to judge: all 54 such
 documents were refused. None of their 35 answers at 0.97 V\* or less was told of.
