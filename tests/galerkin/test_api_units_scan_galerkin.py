@@ -699,10 +699,12 @@ def _submodel_elasticity_3d():
 
 
 def _compare_submodel_stress_3d():
+    from galerkin import box_mesh
     from galerkin.submodel3d import compare_submodel_stress_3d
     solve, kwargs = _submodel_elasticity_3d()
-    result = solve(**kwargs)
-    return compare_submodel_stress_3d, dict(first=result, second=result, position=[.2, .5, .5], outside_distance_limit=0.)
+    larger = box_mesh(.75, 1., 1., 1, 1, 1)
+    return compare_submodel_stress_3d, dict(first=solve(**kwargs), second=solve(**dict(kwargs, mesh=larger)), position=[.2, .5, .5],
+                                            outside_distance_limit=0.)
 
 
 def _submodel_steady_heat_3d():

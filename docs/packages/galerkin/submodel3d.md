@@ -53,18 +53,25 @@ For every cut, `cuts[tag]` compares the traction t = σn of the two models at th
 
 `total` does so over all cuts. `force`, `moment` and `global_force`, `global_moment` integrate the tractions on the face itself, and `reaction_force`
 sums the nodal reactions there. `stress_ratio` near 1 means that the highest stress lies at the cut. Heat has the same comparison for the
-normal heat flux and the heat rate. Where the local model carries no traction the difference is `nan`.
+normal heat flux and the heat rate. The difference is `nan` where neither model carries a traction, and infinite, with a
+warning, where only the global one does.
 
 **This number is not an error bound.** It mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it does not show how
 much of the difference reaches the stress you want.
 
-**To see whether a cut is too near, move it outward once and compare the peak.** Solve a second, larger piece with elements of the same size, then:
+**To see whether a cut is too near, move it outward by at least a factor of 2 from the detail and compare the peak.** Solve a second, larger piece with elements of the same size, then:
 
     change = compare_submodel_stress_3d(near, far, position=points)      # (P, 3) in m, points in both pieces
     print(change.relative_peak_change)
 
-If the peak changes by more than you can accept, the cut was too near. **If it does not change, the global model can still be wrong**, because both
-pieces inherit its error. Development runs on a twisted cantilever, peak error against a finer solution:
+If the peak changes by more than you can accept, the cut was too near. Two warnings:
+
+- **The change is not the remaining error.** For a hole that the global model lacks, with cuts at r₁ and r₂, the error left at r₂ is roughly
+  change / ((r₂/r₁)² − 1), and can be larger. Cuts at 5 and 5.5 hole radii change the peak by only 1.8 % while it is 9.1 % low. With cuts at 5
+  and 10 radii the change is 8.0 %, and 3.0 % remains. These four numbers are closed forms.
+- **If the peak does not change, the global model can still be wrong**, because both pieces inherit its error.
+
+Development runs on a twisted cantilever, error of the largest von Mises stress at 40 points against a finer solution:
 
 | Global mesh | Near cut moved out: peak change | Far cut moved out: peak change | Peak error with the farthest cut |
 |---|---|---|---|
@@ -77,8 +84,9 @@ pieces inherit its error. Development runs on a twisted cantilever, peak error a
 
 The last row looks converged and is not.
 
-Above 0.3 on a cut the solve gives a `SubmodelCutWarning`. Without a warning the result can still be poor. In development runs on a
-twisted cantilever:
+Above 0.3 on a cut the solve gives a `SubmodelCutWarning`. Without a warning the result can still be poor. The level was fitted to 18 runs on
+one shape. For a hole that the global model lacks it stops warning at a cut of 3.8 hole radii, where the peak is still 17 % low. In development
+runs on the twisted cantilever (root-mean-square error of all stress components at 40 points; the pieces are meshed coarser than above):
 
 | Global mesh | Stress error, global | Stress error, piece | Largest difference | Warning |
 |---|---|---|---|---|
