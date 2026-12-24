@@ -21,6 +21,7 @@ WRITERS = {
     "em_eddy_axisymmetric.py": "coil names (impedance.csv)",
     "semiconductor2d.py": "contact names (the header of iv.csv)",
     "studio/heat3d_runs.py": "face provenance names (surface.csv): the CAD feature and part names they are built from",
+    "mechanics_nonlinear3d.py": "support and prescribed-displacement names (the headers of force_displacement.csv)",
 }
 
 

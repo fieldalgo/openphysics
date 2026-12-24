@@ -178,8 +178,21 @@ def writers():
 
 
 # the other writers, with what they write
-NAMELESS = {"mechanics_nonlinear3d.py": "force-displacement numbers and fixed headers",
-            "studio/modes3d_runs.py": "mode numbers and fixed headers"}
+NAMELESS = {"studio/modes3d_runs.py": "mode numbers and fixed headers"}
+
+
+# CSV text written by hand, not with csv.writer, and what its cells hold (fit amendment 6c, R2)
+HAND_WRITTEN = {"mechanics_explicit3d.py": "history.csv: fixed headers and numbers",
+                "studio/cad_sweep.py": "names behind fixed prefixes (bodies/, conditions_w/, reactions_n/, ...) and numbers"}
+
+
+def hand_written():
+    return sorted(path.relative_to(PACKAGE).as_posix() for path in PACKAGE.rglob("*.py")
+                  if re.search(r'"\\n"\.join\(\[","\.join|",".join\(_cell', path.read_text(encoding="utf-8")))
+
+
+def test_c1d_every_hand_written_csv_is_listed():
+    assert hand_written() == sorted(HAND_WRITTEN), hand_written()
 
 
 def test_c1_every_csv_writer_is_listed():
@@ -301,7 +314,7 @@ def test_c3_each_kind_accepts_the_same_documents_with_a_plain_name():
 
 ROOT = Path(__file__).resolve().parents[2]
 CSV_PAGES = ("em_axisymmetric", "em_driven3d", "mechanics_harmonic3d", "mechanics_transient3d", "semiconductor2d",
-             "studio_3d")
+             "studio_3d", "mechanics_finite_plasticity3d")
 
 
 @pytest.mark.parametrize("page", CSV_PAGES)
@@ -442,3 +455,38 @@ def test_r1_the_one_curve_flag_without_sigma(sb, least, most):
     n, median = r1_named(sb, 150)
     print(f"R1 sigma_B {sb}: named {n} of 150, median F where named {median}")
     assert (least is None or n >= least) and (most is None or n <= most), (sb, n, median)
+
+
+# -- C1c (fit amendment 6c, R2): force_displacement.csv's headers start with support and prescribed names ----------
+
+BAR = {"openphysics": "0.3", "name": "bar",
+       "geometry": {"version": 1, "components": {"bar": {
+           "dimension": "3d", "length_unit": "mm",
+           "domain": {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10},
+           "background": {"material": None},
+           "features": [{"name": "bar", "type": "layers", "z0": 0,
+                         "layers": [{"name": "steel", "thickness": 10, "material": "steel"}]}]}}},
+       "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "yield_stress": "250 MPa",
+                               "isotropic_hardening_modulus": "10 GPa"}},
+       "physics": {"stretch": {"type": "mechanics.finite_strain_plasticity3d",
+                               "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+                               "prescribed_displacement": {"right": {"x": "20 mm"}},
+                               "load_factors": {"values": [0.25, 0.5]}}},
+       "mesh": {"element_size": "5 mm"}}
+
+
+@pytest.mark.parametrize("key, name", [("supports", "=1+1"), ("prescribed_displacement", "@x")])
+def test_c1c_a_support_or_prescribed_name_a_spreadsheet_reads_as_a_formula_is_refused(key, name):
+    from simcase import Document
+    from simcase.diagnostics import DocumentError
+    doc = copy.deepcopy(BAR)
+    entry = doc["physics"]["stretch"][key]
+    entry[name] = entry.pop(next(iter(entry)))
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(doc).validate()
+    assert caught.value.code == "E-NAME-FORMULA" and caught.value.path == f"physics.stretch.{key}.{name}"
+
+
+def test_c1c_the_bar_with_its_names_validates():
+    from simcase import Document
+    Document.from_dict(copy.deepcopy(BAR)).validate()
