@@ -62,7 +62,10 @@ that starts elsewhere) is switched on within the first time step, and the electr
 field, potential and Joule power of the summary then depend on the time step:** in the two examples, which start at the peak of a sine to reach the
 steady state soon, half the time step gives 1.9 and 2.0 times the largest field and potential. Start the drive at 0, or read the
 values of the last period. The warning stands at the drive's `current` path. A start below a tenth of the drive's largest later change per step is
-left alone ([how the rule was judged](#validation)).
+left alone.
+A table that jumps later, or a pulse, does the same at that step, and warns too: when half the time step would see a current that changes 1.1 times
+as fast, or when a 64th of a step already changes a tenth of the largest change per step. **A table that only bends is not named:** its largest values
+can still be up to 16 % off on 20 to 400 steps per period, so repeat such a run with half the step ([how the rules were judged](#validation)).
 
 ## Validation
 
@@ -89,6 +92,10 @@ its largest field, potential or Joule power by more than 5 %, and right when bot
 - First rule, a warning when the start is at least the largest later change per step, on 80 random documents: registered, not met. It was silent on 7 of the 79 wrong ones.
 - Changed rule, a tenth of that change, on 80 new documents: none of the 45 wrong ones is silent, but the gate that at most 5 % of the right documents warn is
   registered, not met: 4 of 32 warn. Their starts are 0.12, 0.13, 0.14 and 1.25 of the largest change. A warning at any start other than 0 would have warned for 14 of the 32.
+- A reviewer's own 80 documents of sines and tables gave more of both: 6 of 23 right ones warn, five of them tables, and 5 of 45 wrong ones are
+  silent, at most 8.9 % off with 16 to 46 steps.
+- The rule for a later jump, on 80 new tables that start at 0: registered, not met on both gates. All 32 jumps and pulses warn, up to 100 % off. Of the 63
+  wrong documents 15 are silent, 14 of them ramps and bent tables, 5 to 16 % off; 2 of the 10 right ones warn. Without this rule all 63 were silent.
 
 ## Limitations
 

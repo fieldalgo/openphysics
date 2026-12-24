@@ -2904,6 +2904,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Their starts are 0.12, 0.13, 0.14 and 1.25 of the largest change"
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "at most 5 % of the right documents warn"
+- **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): - The rule for a later jump, on 80 new tables that start at 0: registered, not met on both gates. All 32 jumps and pulses warn, up to 100 % off. Of the 63 wrong documents 15 are silent, 14 of them ramps and bent tables, 5 to 16 % off; 2 of the 10 right ones warn. Without this rule all 63 were silent.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "Of the 63 wrong documents 15 are silent"
 
 ### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
 

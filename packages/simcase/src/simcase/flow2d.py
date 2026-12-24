@@ -369,8 +369,8 @@ def velocity_jump_note(taken, velocities, where):
     from physmat.units import Diagnostic
     text = ", ".join(f"{a!r} and {b!r}" for a, b in pairs)
     return Diagnostic("I-CORNER-MAXIMA", where, f"the prescribed velocity jumps where {text} meet. The exact stress has no "
-                      "limit there, so the mesh sets the largest and smallest pressure and wall shear of the summary: they "
-                      "grow with every refinement. The forces on those walls and the dissipation grow slowly too. Read flow "
+                      "limit there: the largest and smallest pressure and wall shear of the summary grow with every "
+                      "refinement (in a long channel, whose own pressure loss is most of the largest pressure, by less). The forces on those walls and the dissipation grow slowly too. Read flow "
                       "rates, or the pressure and the shear away from these corners")
 
 
