@@ -64,8 +64,18 @@ much of the difference reaches the stress you want.
     print(change.relative_peak_change)
 
 If the peak changes by more than you can accept, the cut was too near. **If it does not change, the global model can still be wrong**, because both
-pieces inherit its error. In development runs with quadratic global meshes, near cuts changed the peak by 1 to 11 % and far ones by 0.2 %. With a
-linear global mesh it changed by 0.2 % while the stress was 55 % wrong.
+pieces inherit its error. Development runs on a twisted cantilever, peak error against a finer solution:
+
+| Global mesh | Near cut moved out: peak change | Far cut moved out: peak change | Peak error with the farthest cut |
+|---|---|---|---|
+| quadratic, coarse | 11 % | 0.2 % | 2.8 % |
+| quadratic, medium | 1.1 % | 0.2 % | 0.7 % |
+| quadratic, fine | 2.3 % | 0.2 % | 0.2 % |
+| linear, coarse | 72 % | 15 % | 87 % |
+| linear, medium | 31 % | 4.7 % | 81 % |
+| **linear, fine** | **0.9 %** | **0.2 %** | **55 %** |
+
+The last row looks converged and is not.
 
 Above 0.3 on a cut the solve gives a `SubmodelCutWarning`. Without a warning the result can still be poor. In development runs on a
 twisted cantilever:
