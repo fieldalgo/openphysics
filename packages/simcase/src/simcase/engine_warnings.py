@@ -41,6 +41,7 @@ CODES = {
     "CrackGrowthScaleWarning": "W-CRACK-GROWTH-SCALE",
     "FrequencyRoundingWarning": "W-FREQUENCY-ROUNDING",
     "InflowWithoutInletValueWarning": "W-INFLOW-NO-INLET",
+    "LoadStepWarning": "W-LOAD-STEPS",
     "LockingWarning": "W-P1-LOCKING",
     "NearBucklingWarning": "W-NEAR-BUCKLING",
     "NegativeConcentrationStepWarning": "W-NEGATIVE-CONCENTRATION",
@@ -61,7 +62,7 @@ CODES = {
     "UnstableEquilibriumWarning": "W-UNSTABLE-EQUILIBRIUM",
 }
 #: the kind itself sums up all of a run's warnings of these classes in its own diagnostic with the code, in other words
-_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepErrorEstimateWarning", "StepHalvesWarning", "LockingWarning", "SoftMeanDilatationWarning"}
+_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepErrorEstimateWarning", "StepHalvesWarning", "LoadStepWarning", "LockingWarning", "SoftMeanDilatationWarning"}
 ENGINE = "W-ENGINE"
 #: notices to programmers, not about a result
 _NOTICES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ImportWarning, ResourceWarning)

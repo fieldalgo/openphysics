@@ -2796,6 +2796,8 @@ def _slots_finite():
                  "default_reason": "absent: ten-node tetrahedra (linear tetrahedra lock under isochoric plastic flow)"},
                 {"pattern": f"{p}.mean_dilatation", "kind": "bool", "default": True,
                  "default_reason": "absent: the mean-dilatation element on ten-node tetrahedra"},
+                {"pattern": f"{p}.load_step_check", "kind": "bool", "default": False,
+                 "default_reason": "absent: the path is not solved again with every load step halved"},
                 {"pattern": f"{p}.curved_faces", "kind": "bool", "default": None,
                  "default_reason": "absent: curved at element_order 2 when the component has spherical cavities"}]
     keys = FINITE_KEYS + ("kinematic_hardening_modulus",)
@@ -2857,6 +2859,10 @@ def validate_finite_plasticity3d(doc) -> None:
         key = "isotropic_hardening_modulus"
         if key in spec and not float(spec[key]) >= 0:
             _refuse(f"materials.{mname}.{key}: must not be negative", f"materials.{mname}.{key}", "E-DOMAIN")
+    if p.get("load_step_check") and 2*len(factors) > MAXIMUM_LOAD_FACTORS:
+        where = f"{path}.load_step_check"
+        _refuse(f"{where}: it solves twice as many load factors, at most {MAXIMUM_LOAD_FACTORS}; give at most "
+                f"{MAXIMUM_LOAD_FACTORS//2} here", where, "E-DOMAIN")
     if p.get("curved_faces"):
         where = f"{path}.curved_faces"
         if finite_order(doc) != 2:
@@ -3011,6 +3017,13 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
         if stopped is None:
             solid, stopped = _backstop(doc, path, solid, load_mesh, quadratic, traction, spheres, kwargs,
                                        _quiet_finite)
+    finer = None
+    if solid is not None and stopped is None and p.get("load_step_check") and np.any(solid.equivalent_plastic_strain_history > 0):
+        try:
+            finer = _quiet_finite(_solve_mesh(load_mesh, quadratic), traction=traction or None, curved_faces=spheres or None,
+                                  **{**kwargs, "load_factors": halved_steps(solid.load_factor)})
+        except (FiniteStrainPlasticityConvergenceError, ValueError):
+            finer = False
     t_solve = time.perf_counter() - t0
     if solid is None:
         _refuse(f"{path}.load_factors: the path stopped before its first load factor ({stopped[2]}); nothing "
@@ -3022,6 +3035,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
             doc, result, path)
     elif kwargs["mean_dilatation"]:
         result.softness = _note_soft_cells(doc, solid, quadratic, path)
+    result.step_error = _note_finite_steps(doc, solid, finer, path)
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
@@ -3051,11 +3065,12 @@ def _target(factors, solid):
 
 
 def _quiet_finite(mesh, **options):
-    """``solve_finite_strain_j2_plasticity_3d`` without its warning of a soft mean dilatation: ``_note_soft_cells`` says it of the
-    path that is kept."""
-    from galerkin.finite_strain_plasticity3d import SoftMeanDilatationWarning, solve_finite_strain_j2_plasticity_3d
+    """``solve_finite_strain_j2_plasticity_3d`` without its warnings of a soft mean dilatation and of large load steps:
+    ``_note_soft_cells`` and ``_note_finite_steps`` say them of the path that is kept."""
+    from galerkin.finite_strain_plasticity3d import LoadStepWarning, SoftMeanDilatationWarning, solve_finite_strain_j2_plasticity_3d
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SoftMeanDilatationWarning)
+        warnings.simplefilter("ignore", LoadStepWarning)
         return solve_finite_strain_j2_plasticity_3d(mesh, **options)
 
 
@@ -3156,6 +3171,57 @@ def note_load_steps(doc, mesh, solid, inputs, path, key):
                    f"hardens within a step. The error falls about in proportion to the step: give at "
                    f"least {int(np.ceil(found.largest/LOAD_STEP_ERROR))} times as many, or accept it")
     return _report_cells(doc, path, "W-LOAD-STEPS", key, message, **figures)
+
+
+#: load_step_check: a rotation that falls by less than this factor when every step is halved lies in one step still, whose size
+#: the halving did not test (a load under which most of the yielding comes at once)
+UNTESTED_ROTATION = 0.75
+
+
+def halved_steps(load_factor) -> list:
+    """The converged load factors with the middle of every step between them, from 0."""
+    ends = np.r_[0.0, np.asarray(load_factor, dtype=float)]
+    return np.column_stack([(ends[:-1] + ends[1:])/2, ends[1:]]).ravel().tolist()
+
+
+def _note_finite_steps(doc, solid, finer, path):
+    """``W-LOAD-STEPS`` of a finite-strain path: from the largest rotation of a yielding point within a step or, with finer, the
+    same path with every step halved, from the change of the displacements and the reactions at its end. finer is None without
+    ``load_step_check`` and False when it could not be solved. Returns the summary's ``load_step_error``, None when there is
+    nothing to say."""
+    from galerkin.finite_strain_plasticity3d import STEP_ROTATION
+    turns = np.asarray(solid.step_rotation_history, dtype=float)
+    k = int(np.argmax(turns))
+    turned = bool(turns[k] > STEP_ROTATION)
+    figures = {"checked": bool(finer), "displacement": None, "reaction": None, "largest_step_rotation": float(turns[k]),
+               "limit": STEP_ROTATION, "load_factor": float(solid.load_factor[k])}
+    step = (f"in the step to load factor {figures['load_factor']:.6g} points that yield turn by {np.degrees(turns[k]):.2g} degrees")
+    often = (f"above {np.degrees(STEP_ROTATION):.0f} degrees displacements and forces are often several per cent off, at times far more")
+    if finer is None:
+        if not turned:
+            return None
+        message = (f"the path may have too few load factors: {step}, and {often}. Set load_step_check: true, which solves again with "
+                   "every step halved, or give twice as many and compare")
+    elif finer is False:
+        message = ("whether the path has enough load factors could not be checked: it could not be solved again with every step halved, "
+                   "as beside a limit load. Double them and compare")
+    else:
+        size = float(np.abs(finer.displacement_history).max())
+        force = max(float(np.linalg.norm(r)) for r in finer.reaction_force_history)
+        # a first-order error halves with the step, so it is twice the change
+        figures["displacement"] = 2*float(np.abs(solid.displacement - finer.displacement).max())/size if size else 0.0
+        figures["reaction"] = 2*float(np.linalg.norm(solid.reaction_force - finer.reaction_force))/force if force else 0.0
+        largest = max(figures["displacement"], figures["reaction"])
+        if largest > LOAD_STEP_ERROR:
+            message = (f"the path has too few load factors: with more of them the displacements at its end would change by about "
+                       f"{100*figures['displacement']:.2g} % and the reactions by about {100*figures['reaction']:.2g} %. The error falls about "
+                       f"in proportion to the step: give at least {int(np.ceil(largest/LOAD_STEP_ERROR))} times as many, or accept it")
+        elif turned and max(finer.step_rotation_history) > UNTESTED_ROTATION*turns[k]:
+            message = (f"load_step_check could not judge the path: {step}, and nearly as much when every step is halved, as when most of the "
+                       f"yielding comes at one load; {often}. Give many more load factors close to {figures['load_factor']:.6g} and compare")
+        else:
+            return figures
+    return _report_cells(doc, path, "W-LOAD-STEPS", "load_factors", message, **figures)
 
 
 def _note_soft_cells(doc, solid, quadratic, path):
@@ -3260,7 +3326,7 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
     def __init__(self, doc, mesh, solid, route, by_key, axes, timings, built=None, quadratic=None, stopped=None):
         self._base(doc, mesh, solid, route, by_key, axes, timings, built, quadratic)
         self.stopped = stopped
-        self.locking = self.softness = None
+        self.locking = self.softness = self.step_error = None
 
     @property
     def complete(self) -> bool:
@@ -3374,6 +3440,8 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
             result["p1_locking"] = dict(self.locking)
         if self.softness is not None:
             result["mean_dilatation_softness"] = dict(self.softness)
+        if self.step_error is not None:
+            result["load_step_error"] = dict(self.step_error)
         steps = []
         history = np.asarray(s.equivalent_plastic_strain_history)
         jacobians = np.asarray(s.jacobian_history, dtype=float)
