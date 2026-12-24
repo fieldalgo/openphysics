@@ -263,6 +263,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-PRESSURE-UNCERTAIN` | after a 2D or 3D flow solve, also the flow of a conjugate heat, `species.transport2d` or `fsi.steady2d` document (there it is the load on the solid): rounding leaves the pressure of a region, or a `reaction_force`, uncertain by more than about 1e-4 of its scale, as with a channel much thinner than the rest of the domain or viscosities far apart. The message gives the size and says whether only the level is uncertain or the pressure differences too. The result is returned unchanged; `simcase run --strict` then exits 3 with the results written ([error of the pressure](../galerkin/stokes.md#error-of-the-pressure)) |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K; a list of temperatures (a prescribed list per study time, a table's temperature axis, a `valid` range) warns once at its path, an axis only when every point is below 150 K; a prescribed list counts
 element by element for the 250 K, an axis or range only when all its points are at or above 150 K ([lists](#celsius-written-as-kelvin-in-lists)). In a `thermal.phase_change2d` or `thermal.phase_change3d` document, every such temperature below 150 K, whatever the others are, once per path; each value of a list per study time is checked ([range warnings](thermal_phase_change2d.md#range-warnings)) |
+| `W-MATERIAL-PAIR` | properties of one material, or of one physics entry, that no real material has together, such as a density of 7.85 kg/m³ beside a Young's modulus of 200 GPa; at the value most likely to be wrong, with what it would have to be ([below](#properties-that-do-not-go-together)) |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 | `W-PHASE-STEP` | a `thermal.phase_change2d` result in which more than 5 % of the nodes (of the melting regions, in the region form) go from fully solid to fully liquid (or back) within one step, or more than 10 % of the melting material melts or freezes in it; at `study.time`, naming the worst step's end time and share and how many steps are over the limit ([phase change](thermal_phase_change2d.md#results)) |
 | `W-PHASE-INEXACT` | a `thermal.phase_change3d` result in which some step took an inexact Newton direction (an iterative linear solve that was not accepted, above the engine's direct fallback size); at `study.time`, naming the count and the steps ([3D phase change](thermal_phase_change3d.md#results)) |
@@ -343,7 +344,8 @@ element by element for the 250 K, an axis or range only when all its points are 
 | `W-METAL-START` | an electroquasistatics run in time whose voltage jumps at the first instant on a body with metal: the loss and the conduction currents there, before the metal's charge has moved, mean nothing |
 | `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | an electroquasistatics result whose time steps, judged from a run with every step halved, leave more than about 3 % of error in a charge or a current, or whose mesh, judged from the field's change between elements, more than about 2 % in a charge, a current, a loss or an admittance ([electroquasistatics](em_electroquasistatic2d.md#warnings)) |
 
-Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN-LARGE`,
+`W-WIEDEMANN-FRANZ` and `W-SOUND-SPEED` are never raised: `W-MATERIAL-PAIR` judges both.
+Not checked yet: `W-TIME-SCALE`, `W-STRAIN-LARGE`,
 `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`,
 `W-ANISOTROPY-MISSING`, `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`.
 A rectangle document has no tagged length, so only the extent line and the
@@ -406,6 +408,64 @@ C1 (g), the three cryogenic tables: the rule reads only a table's temperature ax
 temperature ranges of copper (4 to 300 K), silicon (77 to 400 K) and bismuth telluride (100 to 400 K) with made-up
 property values, and says so; the registration was amended to this before the test was written. The three give no
 warning beside a 300 K boundary temperature.
+
+### Properties that do not go together
+
+`W-MAGNITUDE` looks at one value at a time. Its range must hold air and steel, rubber and diamond, so 7.85 kg/m³ passes as a density and
+200 MPa as a Young's modulus. Together with the rest of the material they are not possible. `W-MATERIAL-PAIR` judges combinations whose
+range over real materials is narrow:
+
+| Combination | For | Real materials |
+|---|---|---|
+| √(E/ρ) | any solid; ρ > 4500 kg/m³ | 5 to 25,000 m/s; ≥ 700 m/s |
+| E beside k | k ≥ 50 W/(m K) | ≥ 0.5 GPa |
+| E·α | any | ≤ 10 MPa/K |
+| α beside k | k ≥ 8 W/(m K), isotropic | ≥ 2e-7 1/K |
+| yield stress/E | any, the upper limit from E = 0.1 GPa | 3e-6 to 0.3 |
+| k/(ρc) | any | 1e-8 to 3e-3 m²/s |
+| ρc | k ≥ 2 W/(m K); ρ ≥ 500 kg/m³ | ≥ 3e4; ≥ 4e5 J/(m³ K) |
+| ρ beside k | k ≥ 2 W/(m K) | ≥ 30 kg/m³ |
+| viscosity | ρ < 100; 100 to 600; ≥ 600 kg/m³ | 3e-6 to 3e-4; ≥ 2e-6; ≥ 3e-5 Pa s |
+| Prandtl number | ρ < 100 kg/m³; any other | 0.1 to 5; ≥ 0.002 |
+| speed of sound | any; ρ ≥ 900 kg/m³ | 50 to 12,000; ≥ 400 m/s |
+| ρ × (speed of sound)² | ρ < 50 kg/m³ | 100 Pa to 100 MPa |
+| k/σ | σ ≥ 1e5 S/m, the upper limit from 1e6 | 5e-7 to 2e-3 V²/K |
+| S²σ/k | any | ≤ 0.01 1/K |
+| ρ, E beside σ | σ ≥ 2e6 S/m | ≥ 200 kg/m³, ≥ 0.5 GPa |
+
+E is `youngs_modulus` (or the largest entry of `elasticity_tensor`), ρ `mass_density`, k `thermal_conductivity`, c `specific_heat_capacity`
+(ρc also `volumetric_heat_capacity`), α `linear_expansion_coefficient`, σ `electrical_conductivity`, S `seebeck_coefficient`.
+
+```text
+with youngs_modulus 2e+11 Pa and mass_density 7.85 kg/m^3, the speed of sound in this solid is 159600 m/s; real materials have
+5 to 25000 m/s. Is mass_density 7850 kg/m^3 or youngs_modulus 2e+08 Pa meant?
+```
+
+The message names each single value that, a thousand or a million times larger or smaller, mends all combinations. A material made up on purpose is
+acknowledged on any value of the combination: `{"value": "7.85 kg/m^3", "accept": {"W-MATERIAL-PAIR": "<reason>"}}`.
+
+What it does not see:
+
+- **A material with one property, or with E and the Poisson ratio alone**, has nothing to compare.
+- **A slip that looks like another real material.** Water with 1 Pa s could be an oil. A slip by ten is not looked for.
+- **Dimensionless flow.** With a density of exactly 1 the viscosity is not judged.
+- **Very cold parts.** Heat capacities fall to zero there: a document with a temperature below 100 K gets no combination with c, nor k/σ.
+- A temperature table is told only when all of it is outside, and a combination not at all when one of its values already has `W-MAGNITUDE`.
+
+How often it is right (2026-12-24, bands and criteria registered before the code; the function was given each material directly):
+
+| Criterion | Gate | First list, 294 materials | After one amendment, new list of 461 |
+|---|---|---|---|
+| real materials told without need | ≤ 1 % | 9, **3.1 %, not met** | 3, 0.65 % |
+| density a thousand times too small, not told before | ≥ 80 % told | 87.8 % | 85.5 % |
+| Young's modulus a thousand times too small, not told before | ≥ 60 % | 82.3 % | 64.8 % |
+| any property a thousand times too large or small, not told before | ≥ 50 % | 62.3 % | 61.4 % |
+| the right value is among those offered | ≥ 95 % | 99.3 % | 99.4 % |
+
+Of all 4,270 slips on the new list 46 % were told by `W-MAGNITUDE` before, 33 % are told now, and 21 % stay silent. The amendment freed the strength
+of rubbers, very light solids and Kevlar. The three left are steel at 4 K, a copper foam of 8 % density and lunar soil in vacuum. Both lists were
+written from memory by two authors who did not know the bands, not copied from a cited table. None of the 544 example documents and none of
+physmat's materials is told.
 
 ## Diagnostics
 
