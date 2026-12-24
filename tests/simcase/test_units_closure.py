@@ -310,8 +310,9 @@ def test_p2_11_covers_every_example():
     assert len({p.stem for p in EXAMPLES}) == len(EXAMPLES) >= 30
     others = {p.stem for p in (ROOT / "examples" / "simcase").glob("*.json")} - {p.stem for p in EXAMPLES}
     assert others == set(OTHERS)                                 # the others exist, and their files solve them
-    assert set(re.findall(r'BY_COMMAND = \{"(\w+)"\}', (ROOT / OTHERS["published_square_cylinder_shedding"]).read_text(
-        encoding="utf-8"))) == {"square_cylinder_shedding"}
+    file = OTHERS["published_square_cylinder_shedding"]
+    (listed,) = re.findall(r'BY_COMMAND = \{(.+)\}', (ROOT / file).read_text(encoding="utf-8"))
+    assert set(re.findall(r'"(\w+)"', listed)) == {stem.removeprefix("published_") for stem, where in OTHERS.items() if where == file}
 
 
 @pytest.mark.parametrize("name", [p.stem for p in EXAMPLES])

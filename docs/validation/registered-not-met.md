@@ -4415,9 +4415,9 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [mhd2d.md](../packages/simcase/mhd2d.md)
 
 - **Item** ([Mesh the layers](../packages/simcase/mhd2d.md#mesh-the-layers)): - **Registered, not met: at most 5 % of the documents 5 to 10 % off were to be silent; 3 of 14 were.** In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off, at Hartmann numbers of 3 to 5, and the flow rate, the voltage and the walls' loss were within 2.6 %. Compare the largest `wall_sheet_current_density` with a run on half the cells.
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off"
+  - **Next action:** "Compare the largest `wall_sheet_current_density` with a run on half the cells."
+  - **Impact:** Liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`): not established: "at most 5 % of the documents 5 to 10 % off were to be silent"
 
 ### [mhd3d.md](../packages/simcase/mhd3d.md)
 
@@ -4491,7 +4491,7 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.651, +1.2 %, with 15 W/(m K) on the fine mesh; 3.671, +1.7 %, before 2026-12-24
   - **Cause:** "The first document had a wall that conducted too well."
   - **Next action:** "No change of the software follows."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105); Measured: refused, "no positive load factor"; 1.648 N; Verdict: **registered, not met**; *Post hoc*: 1.087 N and 0.680 N with the terms of bending and twisting moments
   - **Cause:** "The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists"
   - **Next action:** "The document `l_frame` is shipped and tested in both directions."
