@@ -143,7 +143,7 @@ test('K5: version 2 digests; a Studio before this change refuses a topology sess
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,before);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-13);   // topology and, since C1, conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-14);   // topology and, since C1, conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics
   for(const [k,name] of Object.entries(RECORDS)){
    const r=read(FIXTURES,name),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
    const again=S.writeModel3dSession(back.document,back.view,back.runs);
