@@ -5887,7 +5887,6 @@
    "kind": "ordinary",
    "rank": ["vector"],
    "complex": true,
-    "domain": null,
    "domain": null,
    "band": null,
    "places": ["result"],

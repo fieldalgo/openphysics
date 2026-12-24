@@ -51,6 +51,7 @@ TESTS = {
         "tools/tests/test_openphysics_shard.py::test_the_stored_slow_list_is_long_tests_of_existing_files",
     ],
     "documents, registers and workflows": [
+        "tools/tests/test_json_keys.py",
         "tools/tests/test_changelog.py",
         "tools/tests/test_markdown_links.py",
         "tools/tests/test_readme_links.py",
