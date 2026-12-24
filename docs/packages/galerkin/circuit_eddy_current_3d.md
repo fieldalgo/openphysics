@@ -80,7 +80,7 @@ and flux densities were right to 2e-4 there. The flux density is lost as well wh
 that rounding is above 1e-6 of the largest flux density. Coils that lead each other's current back beside a poor conductor
 are told too: each branch is solved for alone, and their fields then nearly cancel. Give such coils as one coil with the sum of their current densities. On 2,000 further random problems, with coils from wall to
 wall, coils cut by symmetry planes and posts that lead a coil's current back, no answer that was right before is wrong or refused, and every flux density more than 1e-3 off was told. The vector potential
-kept 7 digits up to that ratio and 5 up to 1e12. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
+kept 7 digits up to that ratio and 5 up to 1e12; where conductors that touch are further apart, a `ConductorPotentialWarning` says so. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
 
 ## Inputs
 
