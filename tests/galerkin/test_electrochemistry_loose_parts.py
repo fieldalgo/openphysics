@@ -136,6 +136,25 @@ def test_a_flow_does_not_hide_a_species_without_a_value(speed):
     assert np.all(np.isfinite(found.concentration["Fe2"]))
 
 
+@pytest.mark.parametrize("given, washed", [({}, "Fe3 and Fe2"), ({"left": {"Fe3": 1.0}}, "Fe2")])
+def test_a_species_that_the_flow_washes_out_is_named(given, washed):
+    """A channel whose inlet brings none of a species: its steady concentration is zero. It once ended in a ZeroDivisionError."""
+    m = rectangle_mesh(1e-3, 1e-3, 8, 8)
+
+    def velocity(points):
+        y = points[:, 1] / 1e-3
+        return np.stack([4e-3 * y * (1 - y), 0 * y], axis=1)
+
+    def solve(fe2):
+        return solve_tertiary_current_distribution(
+            m, species=IRON, temperature=300.0, transport="supporting-electrolyte", electrical_conductivity=1.0, bulk={},
+            prescribed_electric_potential={"left": 0.1, "right": 0.0}, prescribed_concentration=given, advection_velocity=velocity,
+            outflow_boundaries=("right",), initial_concentration={"Fe3": 1.0 if given else fe2, "Fe2": fe2})
+    with pytest.raises(ec.ElectrochemistryConvergenceError, match=f"the concentration of {washed} falls to zero"):
+        solve(1.0)
+    assert not solve(0.0).concentration["Fe2"].any()                       # the advice of the message
+
+
 @pytest.mark.parametrize("supporting", [False, True])
 def test_the_verdict_is_the_rank_of_the_jacobian(monkeypatch, supporting):
     """Random boundary data on random squares; the state for the rank is not a special one."""
