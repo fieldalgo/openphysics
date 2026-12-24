@@ -9,7 +9,7 @@ Navier–Stokes 방정식을 풉니다. 점성 응력, 열전도, 점착 벽이 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
     SubsonicVelocityInflow, SubsonicMassFluxInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
-    solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    solve_compressible_flow_2d, CompressibleFlowPositivityError, CompressibleFlowCollapseError)
 ```
 
 문서로는 [압축성 유동 문서(`flow.compressible2d`)](../simcase/compressible_flow2d.md)가 있습니다. 경계 맵을 이 조건들에
@@ -52,6 +52,12 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
   `CompressibleFlowPositivityError`를 냅니다. 아무것도 자르지 않습니다. `courant_number`를 낮추거나 메시를 세분하세요.
   `SupersonicInflow` 안쪽 기체가 영역 쪽으로 더는 초음속이 아니면(충격파나 배압이 입구에 닿아, 입구가 유동이 받을 수 없는 상태를
   고정함) 메시지가 그 원인을 말합니다.
+- **무너진 유동**은 답이 아니므로 `CompressibleFlowCollapseError`를 냅니다. 시각, 시작된 시각, 가장 나쁜 셀, 기체가 되들어온
+  `SubsonicOutflow`(본 사례 모두에서 원인)를 담습니다. 점성 없는 실행에서 돌려줄 상태마다 초기 상태와 유입이 허용하는 것으로 판정합니다. 점성 없는 유동은
+  기체의 엔트로피를 낮출 수 없으므로 `p/rho^gamma`가 주어진 가장 낮은 값의 0.2배보다 작은 기체가 질량의 0.1 %를 넘으면 안 됩니다. 전엔탈피가 주어진 가장 큰 값의
+  3배보다 큰 기체도 0.1 %를, 2배보다 큰 기체는 1 %를 넘으면 안 됩니다. 센 파동은 전엔탈피를 실제로 올리므로 이것은 주어진 압력(초기, 유입, 유출)이 서로 4배 안일 때만 봅니다. 압력 자체는
+  기준이 아닙니다. 정체, 반사 충격파, 폭발은 공급 압력을 옳게 넘습니다. 점성 실행과, 엔트로피가 안쪽 압력을 따르는 `SubsonicVelocityInflow`·
+  `SubsonicMassFluxInflow`가 있는 실행은 판정하지 않습니다. 더 작은 오차는 지나갑니다. 무너진 유동을 찾는 것이지 부정확한 유동을 찾는 것이 아닙니다.
 - **정상 유동**은 고른 끝 시각까지 시간 전진해서만 얻습니다. `density_residual`(매 단계 시작의 `d rho/dt` 넓이 가중 RMS)은
   밀도가 정상에서 얼마나 떨어졌는지 보여 줍니다. 밀도가 거의 그대로인 채 자라는 점성층은 잘 드러나지 않으므로(Couette의 점성
   시간 5 %에서 2e-6인데 벽 전단은 최종값의 3.6 %) 그곳에서는 벽 값이나 속도도 보세요.

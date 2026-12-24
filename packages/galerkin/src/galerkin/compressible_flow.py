@@ -302,6 +302,98 @@ class CompressibleFlowPositivityError(ValueError):
     ``quantity`` ("density" or "pressure")."""
 
 
+class CompressibleFlowCollapseError(ValueError):
+    """The computed flow holds gas that the initial state and the inflows cannot make. ``time`` (s) is that of the state,
+    ``since`` (s) when it began, ``centroid`` (m) the worst cell, ``quantity`` "entropy" or "total enthalpy"."""
+
+
+#: gas whose entropy p/rho^gamma is below this part of the lowest that the initial state and the inflows give has broken up
+#: (an inviscid flow only raises the entropy of its gas; started blasts and corners undershoot it by up to a factor of 5 in single cells)
+_ENTROPY_FLOOR = 0.2
+#: gas whose total enthalpy is above this many times the largest given has broken up, where the given pressures differ by less than
+#: _MILD: then no strong pressure wave raises it
+_ENTHALPY_CEILING, _MILD = 3.0, 4.0
+#: a lower ceiling for a larger part of the mass (_WARM_MASS): a flow that broke up and calmed down keeps much gas between the two
+_WARM_CEILING, _WARM_MASS = 2.0, 1e-2
+#: the part of the mass from which either counts: single cells at a sharp corner or next to a vacuum hold less
+_BROKEN_MASS = 1e-3
+
+
+class _Limits:
+    """What the initial state and the inflows allow an inviscid flow: the least entropy and the largest total enthalpy."""
+
+    def __init__(self, geo, boundary, gas, U):
+        self.g, self.geo, self.boundary = gas.heat_capacity_ratio, geo, boundary
+        g, R = self.g, gas.specific_gas_constant
+        rho, u, v, p = _primitive(U, g)
+        entropy, enthalpy = [np.min(p / rho ** g)], [np.max(g / (g - 1.0) * p / rho + 0.5 * (u * u + v * v))]
+        pressures = [p.min(), p.max()]
+        self.known = True
+        for _idx, cond, _tag in boundary.groups:
+            if isinstance(cond, SupersonicInflow):
+                entropy.append(cond.pressure / cond.mass_density ** g)
+                enthalpy.append(g / (g - 1.0) * cond.pressure / cond.mass_density
+                                + 0.5 * float(np.sum(np.square(cond.prescribed_velocity))))
+                pressures.append(cond.pressure)
+            elif isinstance(cond, SubsonicInflow):
+                entropy.append(cond.total_pressure ** (1.0 - g) * (R * cond.total_temperature) ** g)
+                enthalpy.append(g / (g - 1.0) * R * cond.total_temperature)
+                pressures.append(cond.total_pressure)
+            elif isinstance(cond, SubsonicOutflow):
+                pressures.append(cond.pressure)
+            elif isinstance(cond, (SubsonicVelocityInflow, SubsonicMassFluxInflow)):
+                self.known = False                            # the entropy that enters follows the pressure inside
+        self.entropy, self.enthalpy = min(entropy), max(enthalpy)
+        self.mild = max(pressures) < _MILD * min(pressures)
+        self.since = {}
+
+    def broken(self, U, t):
+        """{quantity: (cells beyond the limit, how far each cell is beyond it)} of the state at ``t``; remembers since when."""
+        g = self.g
+        rho, u, v, p = _primitive(U, g)
+        mass = rho * self.geo.area
+        found = {}
+        judged = [("entropy", self.entropy * rho ** g / p, ((1.0 / _ENTROPY_FLOOR, _BROKEN_MASS),))]
+        if self.mild:
+            judged.append(("total enthalpy", (g / (g - 1.0) * p / rho + 0.5 * (u * u + v * v)) / self.enthalpy,
+                           ((_ENTHALPY_CEILING, _BROKEN_MASS), (_WARM_CEILING, _WARM_MASS))))
+        for name, beyond, rules in judged:
+            for limit, part in rules:
+                cells = beyond > limit
+                if cells.any() and mass[cells].sum() > part * mass.sum():
+                    found[name] = cells, beyond
+                    self.since.setdefault(name, t)
+                    break
+            else:
+                self.since.pop(name, None)
+        return found
+
+    def refuse(self, U, t):
+        """CompressibleFlowCollapseError when the state at ``t``, which would be returned, has broken up."""
+        found = self.broken(U, t)
+        if not found:
+            return
+        name = min(found, key=self.since.get)
+        cells, beyond = found[name]
+        worst, since = int(np.argmax(beyond)), self.since[name]
+        rho, u, v, p = _primitive(U, self.g)
+        x, y = self.geo.centroid[worst]
+        what = (f"the entropy p/rho^gamma of the gas is down to {1.0 / beyond[worst]:.2g} of the lowest that the initial state and the inflows "
+                "give, and an inviscid flow cannot lower it" if name == "entropy" else
+                f"the total enthalpy of the gas is up to {beyond[worst]:.3g} times the largest that the initial state and the inflows give, and no "
+                "pressure given is high enough to raise it so")
+        entered = [tag for tag, n in self.boundary.outflow_backflow_by_tag.items() if n]
+        advice = (f" Gas has entered through the SubsonicOutflow {', '.join(map(repr, entered))}, which fixes its pressure alone: move that "
+                  "boundary further from the bodies and their wakes, or give it a pressure at which the gas leaves everywhere."
+                  if entered else " Check the outflow conditions and the initial state, and try a finer mesh or a smaller Courant number.")
+        error = CompressibleFlowCollapseError(
+            f"the computed flow has broken up and is no answer: at t = {t:.6g} s {what}. It began at t = {since:.6g} s; the worst cell is at "
+            f"({x:.6g}, {y:.6g}) m, at Mach {np.sqrt((u[worst] ** 2 + v[worst] ** 2) * rho[worst] / (self.g * p[worst])):.3g} and {p[worst]:.4g} Pa, and "
+            f"{int(cells.sum())} of the {len(cells)} cells are so.{advice}")
+        error.time, error.since, error.centroid, error.quantity = t, since, (float(x), float(y)), name
+        raise error
+
+
 def _positivity_error(time, step, stage, centroid, quantity, cause=""):
     advice = cause or "Lower courant_number or refine the mesh."
     error = CompressibleFlowPositivityError(
@@ -1312,7 +1404,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     "constant"; limiter "venkatakrishnan", "barth_jespersen" or "none". transport_model: None (the Euler equations)
     or a ConstantTransport or SutherlandTransport (the Navier-Stokes equations; NoSlipWall needs one). Returns a
     CompressibleFlow2DResult; raises
-    CompressibleFlowPositivityError if a cell's density or pressure would become non-positive.
+    CompressibleFlowPositivityError if a cell's density or pressure would become non-positive, and CompressibleFlowCollapseError
+    if a state to return holds gas that the initial state and the inflows cannot make (Euler equations only).
     """
     if not isinstance(mesh, Mesh):
         raise TypeError("mesh must be a galerkin.mesh.Mesh")
@@ -1444,8 +1537,13 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         for name, q in (("density", r), ("pressure", pp)):
             bad = ~(q > 0)
             if bad.any():
+                if limits is not None:
+                    limits.refuse(U, t)                       # it had broken up before: that is the cause to name
                 raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name, cause())
 
+    limits = _Limits(geo, boundary, gas, U) if transport_model is None else None      # viscosity and walls exchange heat
+    if limits is not None and not limits.known:
+        limits = None
     if transport_model is not None:
         walls.append(wall_values(U, 0))
     for target in times[1:]:
@@ -1476,7 +1574,11 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                     if n != before[name].get(tag, 0):
                         last_growth[name][tag] = t
                         before[name][tag] = n
+            if limits is not None:
+                limits.broken(U, t)
         t = target
+        if limits is not None:
+            limits.refuse(U, t)
         out.append(U.copy())
         counts_at.append(_frozen_counts(boundary.by_tag))
         if transport_model is not None:
