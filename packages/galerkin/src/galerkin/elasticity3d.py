@@ -289,7 +289,6 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
             or any(float(value) for value in prescribed_displacement.values())):
         raise ValueError("estimate_large_deflection takes linear tetrahedra without interfaces, an isotropic material and supports "
                          "at zero")
-    fields = system.fields()
     if estimate_large_deflection is True or estimate_large_deflection(fields["displacement"]):
         from .large_deflection import of_solution
         fields["_large_deflection"] = of_solution(system, fields["displacement"], youngs_modulus, poisson_ratio)

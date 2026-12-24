@@ -16,7 +16,7 @@ from ._public import ResultSurface, refuse_text
 from ._resonant_correction import correction
 from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, real_array
-from .slender_solid3d import warn_slender_solids
+from .slender_solid3d import slender_solids_reported, warn_slender_solids
 
 __all__ = ["SkippedResonance", "StructuralHarmonic3DResult", "skipped_resonance", "solve_structural_harmonic_3d"]
 
@@ -327,8 +327,8 @@ def skipped_resonance(mesh, *, response, youngs_modulus, poisson_ratio, mass_den
     k = int(np.argmax(np.where(between, alone, 0.0)))
     amplitude = None
     if ratio[k] > 0:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", _structural_eigen.LockingWarning)          # said of the response already
+        with warnings.catch_warnings(), slender_solids_reported():                     # both said of the response already
+            warnings.simplefilter("ignore", _structural_eigen.LockingWarning)
             peak = solve_structural_harmonic_3d(
                 mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, mass_density=mass_density,
                 prescribed_displacement=prescribed_displacement, frequency=hz[k:k + 1], body_force_density=body_force_density,
