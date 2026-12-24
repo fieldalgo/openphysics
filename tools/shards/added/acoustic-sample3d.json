@@ -1,7 +1,24 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_acoustic_sample3d.py": 60.0
+   "tests/galerkin/test_acoustic_sample3d.py": 90.9
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_acoustic_sample3d.py::test_b2_a_square_at_angles_and_in_a_diffuse_field[250.0-0.1-known0]": 11.2,
+   "tests/galerkin/test_acoustic_sample3d.py::test_b2_a_square_at_angles_and_in_a_diffuse_field[500.0-0.06-known1]": 12.3,
+   "tests/galerkin/test_acoustic_sample3d.py::test_b12_the_held_out_sample": 8.1,
+   "tests/galerkin/test_acoustic_sample3d.py::test_b4_the_powers_through_the_far_side": 6.1
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_acoustic_sample3d.py": 53.2
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_acoustic_sample3d.py::test_b2_a_square_at_angles_and_in_a_diffuse_field[250.0-0.1-known0]": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/galerkin/test_acoustic_sample3d.py::test_b2_a_square_at_angles_and_in_a_diffuse_field[500.0-0.06-known1]": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/galerkin/test_acoustic_sample3d.py::test_b12_the_held_out_sample": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/galerkin/test_acoustic_sample3d.py::test_b4_the_powers_through_the_far_side": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
   }
  }
 }
