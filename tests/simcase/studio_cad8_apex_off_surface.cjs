@@ -12,8 +12,8 @@ test.before(async()=>{P=await import(base+'workspace-cad-prep.mjs');I=await impo
 test('a repair closed by the apex step says which rows it set and how far a point moved',()=>{
  const lines=P.repairReport({id:'repair4',nothing:false,method:'apex',tolerance_excused:false,largest_tolerance_mm:null,
   repaired:{apex_rows:16,largest_apex_move_mm:5.778334996173659e-6,healed:false,largest_gap_mm:null,rebuilt:0,sewn:0,moved_vertices:0,grown_vertices:0,grown_edges:0,patched:0,planar_patches:0,collapsed_edges:0,removed_slivers:0}});
- assert.deepEqual(lines,[{en:'Cone apexes closed: 16 rows of the control net set exactly onto their apex, a point moved at most 0.000005778 mm. Faces, edges and tolerances stay as they were.',
-  ko:'원뿔 꼭짓점을 맞췄습니다: 조정망의 행 16개를 꼭짓점에 정확히 옮겼고, 점이 움직인 거리는 최대 0.000005778 mm입니다. 면, 모서리, 공차는 그대로입니다.'}]);
+ assert.deepEqual(lines,[{en:'Cone tips closed (16 places): the points at each tip moved exactly onto it, by at most 0.000005778 mm. Faces, edges and tolerances stay as they were.',
+  ko:'원뿔 끝을 닫았습니다(16곳): 끝의 점들을 끝에 정확히 옮겼습니다(최대 0.000005778 mm). 면, 모서리, 공차는 그대로입니다.'}]);
  assert.notEqual(lines[0].en,'The repair ran; the worker reported no change.');
 });
 
