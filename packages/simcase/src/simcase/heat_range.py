@@ -82,10 +82,10 @@ def range_note(p, time, temperature, nodes, cells, diffusivity):
 
 def add_range_note(docs, p, time, temperature, nodes, cells, diffusivity):
     """Append the note to each document that does not hold it yet."""
-    from .diagnostics import add_late
     note = range_note(p, time, temperature, nodes, cells, diffusivity)
-    for doc in docs if note is not None else ():
-        add_late(doc, note)
+    for doc in docs:
+        if note is not None and note not in list(doc.diagnostics):
+            doc.diagnostics.append(note)
 
 
 def _changing(p):
@@ -97,7 +97,6 @@ def _changing(p):
 def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
     """Append ``W-TIME-STEP`` (``time_step_error``) to each document that does not hold it yet. ``held``: the nodes whose
     temperature is given; with any, heat crosses the body to them within 4 d^2 / (pi^2 k / (rho c)), d its diagonal."""
-    from .diagnostics import add_late
     from .time_step_error import time_step_note
     temperature, nodes = np.asarray(temperature, dtype=float), np.asarray(nodes, dtype=float)
     given = np.zeros(temperature.shape[1], dtype=bool)
@@ -107,5 +106,6 @@ def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
     span = max(float(temperature.max()), highest) - min(float(temperature.min()), lowest)
     note = time_step_note(time, temperature, span=span, what="temperature", unit="K", memory=memory, exact=given,
                           changing=_changing(p), switches=p.get("heat_source_window") or ())
-    for doc in docs if note is not None else ():
-        add_late(doc, note)
+    for doc in docs:
+        if note is not None and note not in list(doc.diagnostics):
+            doc.diagnostics.append(note)
