@@ -254,3 +254,43 @@ def test_e6_refusals(case):
     got = refusal(doc)
     print(f"E6 {case}: {got}")
     assert got[1] == path, got
+
+
+# ----------------------------------------------------------------------------- W-CURRENT-STEP
+
+def _current_steps(current, change=None):
+    """The paths of the warning for the bar example with ``current`` in its first bar and none in the second."""
+    data = json.loads((EXAMPLES / "transient_eddy_busbar_pair.json").read_text(encoding="utf-8"))
+    entry = data["physics"]["field"]
+    entry.pop("accept")
+    entry["conductors"]["a"] = {"region": "a", **({"current": current} if change is None else change)}
+    entry["conductors"]["b"] = {"region": "b"}
+    document = Document.from_dict(data)
+    document.validate()
+    document.validate()                                          # said once
+    return [d.path for d in document.diagnostics if d.code == "W-CURRENT-STEP"]
+
+
+def test_a_current_that_does_not_start_at_zero_warns():
+    """100 steps per period: a sine changes by at most 0.0628 of its amplitude in a step."""
+    path = ["physics.field.conductors.a.current"]
+    sine = {"waveform": "sine", "amplitude": "1 A", "frequency": "2 kHz"}
+    table = {"waveform": "table", "time": {"unit": "ms", "values": [0, 1]}, "values": {"unit": "A", "values": [0, 1]}}
+    assert _current_steps("1 A") == path
+    assert _current_steps({**sine, "phase": "90 deg"}) == path and _current_steps({**sine, "phase": "0.5 deg"}) == path
+    assert _current_steps({**sine, "phase": "0.3 deg"}) == []       # 0.005 of the amplitude, 0.08 of a step
+    assert _current_steps({**sine, "phase": "0 deg"}) == [] and _current_steps(table) == [] and _current_steps("0 A") == []
+    assert _current_steps(None, {"electric_field": "1 V/m"}) == []
+
+
+def test_half_the_time_step_changes_the_largest_field_of_a_current_step_only():
+    data = json.loads((EXAMPLES / "transient_eddy_busbar_pair.json").read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = "1 mm"
+
+    def fields(steps):
+        data["study"]["time"] = {"unit": "s", "values": [1e-3 * k / steps for k in range(steps + 1)]}
+        result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+        value = result.summary()["conductors"]["a"]["largest_electric_field"]["value"]
+        return value, abs(result.arrays()["electric_field"][-steps // 4:, 0]).max()
+    (largest, late), (finer, late_finer) = fields(200), fields(400)
+    assert finer > 1.7 * largest and late_finer == pytest.approx(late, rel=0.02)
