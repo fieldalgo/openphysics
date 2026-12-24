@@ -17,9 +17,9 @@ from galerkin.laminated_plate import OrthotropicPly
 from galerkin.mesh import Mesh, parametric_shell_mesh
 from simcase import Document, DocumentError, run
 from simcase.mechanics_shell import SHELL_COMPONENTS
-from tests._support.plate_shell_cases import cross_ply_section, full
-from tests._support.plate_shell_references import (cylinder_factors, cylinder_modes, isotropic_plate, plate,
-                                                   plate_factor, plate_modes)
+from plate_shell_cases import cross_ply_section, full
+from plate_shell_references import (cylinder_factors, cylinder_modes, isotropic_plate, plate,
+                                    plate_factor, plate_modes)
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 NAMES = ("plate_modes_square", "plate_shear_buckling", "shell_modes_panel", "shell_cylinder_buckling")
