@@ -1122,10 +1122,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    # W-MHD-END-FIELD, W-MHD-FACTORIZATION and W-MHD-MEMORY of flow.mhd3d: 274 and 179 until then.
-    assert len(codes) == 277
+    # W-MHD-END-FIELD, W-MHD-SHORT-DUCT, W-MHD-FACTORIZATION and W-MHD-MEMORY of flow.mhd3d: 274 and 179 until then.
+    assert len(codes) == 278
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 182
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 183
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

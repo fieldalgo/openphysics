@@ -23,7 +23,7 @@ def _document(name, domain, physics, density):
 
 MHD_MAGNET_EXIT3D = _document(
     "Liquid lithium leaves a magnet in a square duct with conducting walls (Ha 50, a quarter)",
-    {"xmin": -200, "xmax": 200, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 50},
+    {"xmin": -350, "xmax": 200, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 50},
     {"flow_axis": "x", "volumetric_flow_rate": "1.25e-5 m^3/s", "inertia": False,
      "magnet_end": {"direction": "y", "upstream": "12.247 mT", "downstream": "0.12247 mT",
                     "transition_length": "80 mm", "center": "0 mm"},
@@ -32,7 +32,7 @@ MHD_MAGNET_EXIT3D = _document(
 
 MHD_MAGNET_ENTRY3D = _document(
     "Liquid lithium enters a magnet in a wide insulated duct, with inertia (Ha 20, a quarter)",
-    {"xmin": -200, "xmax": 200, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 100},
+    {"xmin": -300, "xmax": 600, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 100},
     {"flow_axis": "x", "volumetric_flow_rate": "5e-6 m^3/s", "inertia": True,
      "magnet_end": {"direction": "y", "upstream": "0 T", "downstream": "4.899 mT",
                     "transition_length": "80 mm", "center": "0 mm"},

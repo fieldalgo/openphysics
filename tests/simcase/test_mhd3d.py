@@ -146,7 +146,7 @@ def test_k1_the_example_equals_a_hand_written_engine_call(solved):
         warnings.simplefilter("ignore", engine.MhdLayerWarning)
         hand = engine.solve_mhd_flow_3d(
             mesh, mass_density=0.0, dynamic_viscosity=MU, electrical_conductivity=SIGMA, magnetic_flux_density=field,
-            prescribed_velocity={"left": end("left", -0.2), "right": end("right", 0.2), "top": still, "z1": still},
+            prescribed_velocity={"left": end("left", -0.35), "right": end("right", 0.2), "top": still, "z1": still},
             wall_sheet_conductance={"top": 7500.0, "z1": 7500.0}, velocity_symmetry=("bottom", "z0"))
     for name in ("velocity", "pressure", "current_density", "electric_potential"):
         assert np.array_equal(getattr(result.solved, name), getattr(hand, name)), name
@@ -214,12 +214,13 @@ def test_k8_the_flow_turned_round(solved):
     for name in ("velocity", "current_density", "electric_potential"):
         a, b = np.asarray(getattr(one.solved, name)), np.asarray(getattr(back.solved, name))
         assert np.abs(a+b).max() <= 1e-9*np.abs(a).max(), name
+    assert back.pressure_drop_beyond == pytest.approx(one.pressure_drop_beyond, rel=1e-6)       # a size, not a sign
 
 
 def test_k9_units_do_not_matter(solved):
     other = run(changed(FRINGE, {
         "geometry.components.duct.length_unit": "cm",
-        DOMAIN: {"xmin": -20, "xmax": 20, "ymin": 0, "ymax": 5, "zmin": 0, "zmax": 5},
+        DOMAIN: {"xmin": -35, "xmax": 20, "ymin": 0, "ymax": 5, "zmin": 0, "zmax": 5},
         FLOW+"magnet_end.upstream": "0.00196 T", FLOW+"magnet_end.downstream": "0 mT",
         FLOW+"magnet_end.transition_length": "0.08 m", FLOW+"magnet_end.center": "0 um",
         LITHIUM+"electrical_conductivity": "3e4 S/cm"}))
@@ -261,7 +262,7 @@ def test_the_full_duct_beside_the_modelled_part(solved):
     drop = summary["pressure_drop"]
     parts = drop["developed"]["value"]+drop["three_dimensional"]["value"]
     assert drop["total"]["value"] == pytest.approx(parts, rel=1e-12)
-    assert 0.2 < drop["three_dimensional"]["value"]/drop["total"]["value"] < 0.35
+    assert 0.15 < drop["three_dimensional"]["value"]/drop["total"]["value"] < 0.2
 
 
 def test_the_current_of_a_wall_electrode_counts_its_own_mirror_images_only():
@@ -392,6 +393,72 @@ def test_k10_the_layer_warnings_name_grid_refinement(solved):
     found = codes(solved["exit"])
     assert set(found) == {"W-MHD-HARTMANN-LAYER", "W-MHD-SIDE-LAYER"}
     assert all(m.endswith("set grid_refinement to 1 or more") for m in found.values())
+
+
+#: the two examples as they were first written, too short: 16 and 30 % of their 3D part lay beyond the planes
+SHORT = {"exit": changed(EXIT, {DOMAIN+".xmin": -200}), "entry": changed(ENTRY, {DOMAIN+".xmin": -200,
+                                                                                 DOMAIN+".xmax": 200})}
+
+
+def test_a_duct_too_short_for_its_currents_says_so_and_how_much_to_add(solved):
+    """Review R1: the 3D part of a short duct was silently too small."""
+    short, long = run(SHORT["exit"]), solved["exit"]
+    found, = [d for d in short.doc.diagnostics if d.code == mhd3d.SHORT]
+    assert found.path == DOMAIN and "0.091 m at left" in found.message and "right" not in found.message
+    assert short.three_dimensional_pressure_drop < 0.86*long.three_dimensional_pressure_drop
+    missing = long.three_dimensional_pressure_drop-short.three_dimensional_pressure_drop
+    assert 0.7 < short.pressure_drop_beyond/missing < 4
+    assert mhd3d.SHORT not in codes(long)
+    for result in (short, long):                                           # the number stands beside the 3D part
+        drop = result.summary()["pressure_drop"]
+        assert drop["three_dimensional_beyond"]["value"] == result.pressure_drop_beyond > 0
+        assert any("3D part between these planes" in line and "more lies beyond them" in line for line in result.log)
+
+
+def test_an_end_close_behind_the_magnet_is_named_though_the_gradient_shows_little(solved):
+    """The end must lie the transition length and the larger half width away: 130 mm here."""
+    close = run(changed(EXIT, {DOMAIN+".xmin": -400, DOMAIN+".xmax": 125}))
+    message = {d.code: d.message for d in close.doc.diagnostics}[mhd3d.SHORT]
+    assert "currents that return behind the change of the field" in message
+    assert message.endswith("Lengthen the duct by about 0.055 m at right")
+
+
+def test_with_inertia_the_flow_needs_its_own_length_downstream():
+    found = {d.code: d.message for d in run(SHORT["entry"]).doc.diagnostics}[mhd3d.SHORT]
+    assert "m at left and 0.4 m at right" in found
+
+
+def test_the_developed_part_of_a_long_duct():
+    """24 points over the whole length missed the magnet's end: 0.5 % of the total and a sixth of the 3D part in 5 m."""
+    halves = []
+    for half in (400, 2500):
+        doc = Document.from_dict(changed(EXIT, {DOMAIN+".xmin": -half, DOMAIN+".xmax": half}))
+        duct = mhd3d._duct(doc, doc.si["physics"]["flow"], "physics.flow")
+        halves.append(grids.Section(duct, grids.lines(duct, MU, SIGMA, 0.5), MU, SIGMA,
+                                    {"wall_sheet_conductance": {"top": 7500.0, "z1": 7500.0}}, 1.25e-5))
+    short, long = (section.gradient_between(-half, half) for section, half in zip(halves, (0.4, 2.5), strict=True))
+    ends = sum(2.1*halves[1].solve(place).pressure_gradient for place in (-2.5, 2.5))         # uniform beyond 0.4 m
+    assert long == pytest.approx(short+ends, rel=1e-4)
+
+
+def test_the_decay_lengths():
+    """Of the larger half width without inertia; at the outflow end, whichever it is, that of the profile with it."""
+    duct = grids.Duct(0, np.array([-1.0, 0, 0]), np.array([1.0, 0.05, 0.2]), ("bottom", "z0"),
+                      grids.MagnetEnd(1, 0.01, 0.0, 0.05, 0.0))
+    assert grids.decay_lengths(duct, MU, SIGMA, 0.0, 1.0, 0.01) == pytest.approx((0.15, 0.15), rel=1e-12)
+    speed, diameter = 0.01, 4*0.05*0.2/0.25
+    own = 0.0178*RHO*speed*diameter**2/MU
+    assert grids.decay_lengths(duct, MU, SIGMA, RHO, 1.0, speed) == pytest.approx((0.15, own), rel=1e-6)
+    braked = 1/(1/own+0.01*0.05*np.sqrt(SIGMA/MU)*MU/(RHO*speed*0.05**2))
+    assert grids.decay_lengths(duct, MU, SIGMA, RHO, -1.0, -speed) == pytest.approx((braked, 0.15), rel=1e-6)
+
+
+def test_a_duct_in_a_uniform_field_is_never_too_short(solved):
+    """It has no magnet's end; with inertia the end effect of a coarse grid once gave a false alarm (L5)."""
+    result = solved["small"]
+    result.beyond = ((result.pressure_drop, 0.1), (0.0, 0.1))
+    result.flag_short_duct()
+    assert mhd3d.SHORT not in codes(result)
 
 
 def test_k10_the_caution_about_turbulence(solved):

@@ -24,6 +24,11 @@ END_CELL, END_CELL_FRINGE = 0.22, 0.1
 LEAST_CELLS, UNIFORM_CELLS = 4, 6
 #: how often the lines of a section are halved for its developed flow
 HALVINGS = 2
+#: cuts of the integral of the developed gradient, in transition lengths from the center of a magnet's end
+PARTS = (-6, -2, 0, 2, 6)
+#: decay length of the currents along the duct over the larger half width, and of the flow's own profile over Re D;
+#: from ducts of 1:1 to 5:1 at Hartmann numbers 10 and 30 (docs/packages/simcase/mhd3d.md)
+DECAY_CURRENTS, DECAY_INERTIA = 0.75, 0.0178
 
 
 @dataclass(frozen=True)
@@ -250,13 +255,23 @@ class Section:
             return out
         return profile
 
-    def gradient_between(self, start, stop, points=24):
-        """Integral of -dp/ds of the developed flow in the local field on the axis from ``start`` to ``stop``, in Pa."""
+    def gradient_between(self, start, stop, points=10):
+        """Integral of -dp/ds of the developed flow in the local field on the axis from ``start`` to ``stop``, in Pa.
+
+        By ``points`` Gauss points in each of the PARTS of a magnet's end between them and two in the rest, where the
+        field has reached its limit. Points spread over the whole length miss the end in a long duct.
+        """
         if not isinstance(self.duct.field, MagnetEnd):
             return (stop-start)*self.solve((start+stop)/2).pressure_gradient
-        t, w = np.polynomial.legendre.leggauss(points)
-        places = (start+stop)/2+(stop-start)/2*t
-        return float((stop-start)/2*sum(wi*self.solve(s).pressure_gradient for wi, s in zip(w, places, strict=True)))
+        end = self.duct.field
+        cuts = [start, *(s for s in (end.center+k*end.transition for k in PARTS) if start < s < stop), stop]
+        total = 0.0
+        for a, b in zip(cuts[:-1], cuts[1:], strict=True):
+            far = abs((a+b)/2-end.center) > PARTS[-1]*end.transition
+            t, w = np.polynomial.legendre.leggauss(2 if far else points)
+            total += (b-a)/2*sum(wi*self.solve((a+b)/2+(b-a)/2*ti).pressure_gradient
+                                 for wi, ti in zip(w, t, strict=True))
+        return float(total)
 
 
 def face_flow(quadratic, tag, profile, axis):
@@ -276,3 +291,32 @@ def mean_pressure(mesh, pressure, axis, place):
     corner = mesh.nodes[triangles]
     area = np.linalg.norm(np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0]), axis=1)
     return float(area@np.asarray(pressure)[triangles].mean(axis=1)/area.sum())
+
+
+def decay_lengths(duct, viscosity, conductivity, density, flow_rate, mean_velocity):
+    """How far the flow at the inner planes needs to become the developed one, in m: (at the lower, at the upper end).
+
+    The currents along the duct decay over DECAY_CURRENTS times the larger half width. With inertia the flow behind the
+    magnet also has to form its own profile, over DECAY_INERTIA Re D, which the braking in the field shortens.
+    """
+    h, halves = duct.half(duct.along_field()), [duct.half(a) for a in duct.across]
+    out = [DECAY_CURRENTS*max(halves)]*2
+    if density:
+        diameter, speed = 4*halves[0]*halves[1]/sum(halves), abs(mean_velocity)
+        end = 1 if flow_rate > 0 else 0
+        hartmann = np.linalg.norm(duct.on_axis(inner_planes(duct)[end]))*h*np.sqrt(conductivity/viscosity)
+        own = 1/(viscosity/(DECAY_INERTIA*density*speed*diameter**2)+hartmann*viscosity/(density*speed*h**2))
+        out[end] = max(out[end], own)
+    return tuple(map(float, out))
+
+
+def excess_gradients(duct, mesh, pressure, section):
+    """The pressure gradient over the first cell inside each inner plane minus the developed one there, in Pa/m."""
+    places, out = np.unique(mesh.nodes[:, duct.flow]), []
+    planes = [v for v in places if np.count_nonzero(mesh.nodes[:, duct.flow] == v) > 8]      # not a split cell's centre
+    for place, step in zip(inner_planes(duct), (1, -1), strict=True):
+        k = int(np.argmin(abs(np.array(planes)-place)))
+        start, stop = sorted((planes[k], planes[k+step]))
+        drop = mean_pressure(mesh, pressure, duct.flow, start)-mean_pressure(mesh, pressure, duct.flow, stop)
+        out.append(float((drop-section.gradient_between(start, stop, 2))/(stop-start)))
+    return tuple(out)
