@@ -121,3 +121,26 @@ def test_input_checks():
                              volumetric_heat_capacity=-1.0, prescribed_velocity=(0.0, 0.0))
     with pytest.raises(TypeError, match="SI numbers only"):
         solve_conjugate_heat(mesh, prescribed_temperature={"left": "300 K"}, **base)
+
+
+def test_a_flow_solved_on_the_fluid_regions_does_not_warn():
+    """Two fluid regions (the channel cut at x = 1) above a wall with rho_c = 0, as simcase gives a steady solid,
+    under one Stokes flow solved on the fluid's sub-mesh: the flow is zero outside the regions it was solved on, so
+    it carries no solid and the engine does not warn (it did, for any two moved regions). A
+    constant velocity over the same regions still warns."""
+    import warnings
+
+    m = channel_with_wall()
+    centre = m.nodes[m.triangles].mean(axis=1)
+    regions = np.where(centre[:, 1] > 0.25, np.where(centre[:, 0] < 1.0, 1, 2), 0)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, regions, ["solid", "fluid_a", "fluid_b"])
+    fluid = region_submesh(mesh, ["fluid_a", "fluid_b"])
+    inflow = lambda x, y: np.stack([(y - 0.25) * (1 - y), 0 * y], axis=-1)  # noqa: E731
+    flow = solve_stokes(fluid, dynamic_viscosity=1.0, prescribed_velocity={"left": inflow, "interface": (0.0, 0.0)})
+    heat = dict(thermal_conductivity=1.0, volumetric_heat_capacity={"solid": 0.0, "fluid_a": 1.0, "fluid_b": 1.0},
+                prescribed_temperature={"left": 300.0}, heat_source_density=1.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        solve_conjugate_heat(mesh, prescribed_velocity=flow, **heat)
+    with pytest.warns(AdvectedRegionsWarning, match="'fluid_a', 'fluid_b'"):
+        solve_conjugate_heat(mesh, prescribed_velocity=(0.1, 0.0), **heat)
