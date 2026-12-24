@@ -2898,6 +2898,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
 
+### [frame3d.md](../packages/simcase/frame3d.md)
+
+- **Item** ([What a run says about its own answer](../packages/simcase/frame3d.md#what-a-run-says-about-its-own-answer)): - **Registered criterion not met:** at most 1 % of the documents whose deflection is right within 1 % were to be warned about; 2 of 114 (1.8 %) are. One is the limit on a drawn-in end, added after a review, and one a column above the buckling load of its weak axis, which the plane reference does not see.
+  - **Cause:** "a column above the buckling load of its weak axis, which the plane reference does not see"
+  - **Next action:** not documented
+  - **Impact:** 3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`): not established: "at most 1 % of the documents whose deflection is right within 1 % were to be warned about"
+- **Item** ([Moments of members in compression](../packages/simcase/frame3d.md#moments-of-members-in-compression)): - **Registered criterion not met:** no miss at all was asked for in 600 single beams and columns as well; 4 of 261 were missed. In all four the linear moment of a part of the beam is exactly zero and the right one is below 1 % of the moment next to it.
+  - **Cause:** "the linear moment of a part of the beam is exactly zero"
+  - **Next action:** not documented
+  - **Impact:** 3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`): not established: "no miss at all was asked for"
+
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
