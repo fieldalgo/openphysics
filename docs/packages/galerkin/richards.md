@@ -242,6 +242,11 @@ once before refusing, and the refusal names both starts and suggests an `initial
 review E2: rain near or above `K_s` that `h = 0` solved was lost). A steady refusal from the free-drainage default
 guess whose state lies within 0.05 m of saturation in a soil with `n < 2` and no air entry says so and advises
 `air_entry_head` or `solve_richards` from a drier state.
+A steady solve on a mesh of separate bodies refuses a body that no prescribed head, seepage face, free drainage,
+atmospheric boundary or water level touches, naming a node of it (post hoc, review of the 3D engine: any level solves
+such a body, and the solve returned the level of Newton's path there with balance 0). When a steady solve with the
+default guess fails on several bodies, its refusal says so and advises an `initial_pressure_head` such as −1 m (the
+guess is made for the whole mesh). `galerkin.richards3d` does the same.
 Every other refusal is a plain `ValueError`.
 
 ## Numerics
