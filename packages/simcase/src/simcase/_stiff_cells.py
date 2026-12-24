@@ -3,6 +3,7 @@
 """``W-P1-LOCKING`` of a static solve on linear cells, from its own stress (``galerkin.stress_recovery``)."""
 from __future__ import annotations
 
+import re
 import warnings
 from contextlib import contextmanager
 
@@ -15,6 +16,8 @@ LEAST_RATIO = 0.9
 FREE_EXPANSION = 1e-3
 #: from this Poisson ratio on, the estimate is too mild: the limit is stricter and the message names the incompressibility
 NEARLY_INCOMPRESSIBLE, LEAST_RATIO_THERE = 0.45, 0.95
+#: the engine's advice in ``LockingWarning``; a document reaches that mesh by its element_order
+_QUADRATIC = re.compile(r"Use a QuadraticMesh3D(?: \(solve_prestressed_modes_3d without a load takes one\))?")
 
 
 def thermal_stress(inputs, temperature):
@@ -29,7 +32,8 @@ def thermal_stress(inputs, temperature):
 
 @contextmanager
 def engine_locking(doc, where):
-    """Record the engine's ``LockingWarning`` raised inside as the diagnostic at ``where``, and give every warning again as it came."""
+    """Record the engine's ``LockingWarning`` raised inside as the diagnostic at ``where``, with the document's key for the engine's
+    quadratic mesh, and give every warning again as it came."""
     from . import _small_strain
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -39,7 +43,7 @@ def engine_locking(doc, where):
             told = list(caught)
     for w in told:
         if w.category.__name__ == "LockingWarning":
-            _small_strain.add(doc, CODE, where, str(w.message))
+            _small_strain.add(doc, CODE, where, _QUADRATIC.sub("Set element_order to 2", str(w.message)))
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
 
