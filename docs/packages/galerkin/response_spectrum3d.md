@@ -94,6 +94,8 @@ displacement and base shear per direction and of the largest stress, and changes
 - `missing_mass_change`: the missing mass at the highest Sa above the highest mode found, instead of a₀. An upper bound; None
   without a positive a₀.
 - `close_modes_change`: CQC of the same modes instead of SRSS. None for a CQC result.
+- `rigid_range_change`: the modes above which Sa stays within 5 % of a₀, and the missing mass, added with their signs, then to the
+  other modes by SRSS. None with fewer than two contributions there. `rigid_modes` counts those modes.
 
 A direction below 20 % of the largest is not compared.
 
@@ -186,7 +188,7 @@ displacement prescribed on every node.
 - One excitation direction per call. Combine directions yourself (SRSS or 100-30-30).
 - One damping ratio, that of the spectrum, for every mode. There is no damping correction of the
   spectrum.
-- Only SRSS and CQC. There is no rigid/periodic partition (Gupta, Lindley–Yow), absolute sum, grouping or
+- Only SRSS and CQC. There is no rigid/periodic partition (Gupta, Lindley–Yow; `combination_checks` says what it would change), absolute sum, grouping or
   double-sum rule. The missing-mass term is always combined by SRSS.
 - No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra are too stiff in bending: use a straight-sided `QuadraticMesh3D`, whose stresses are the volume means of each element. Stresses near supports converge slowly.

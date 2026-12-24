@@ -70,7 +70,7 @@ order](#element-order)).
 | `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
 | `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`, `{"W-CLOSE-MODES": "reason"}`: acknowledges a warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`, `{"W-CLOSE-MODES": "reason"}`, `{"W-RIGID-MODES": "reason"}`: acknowledges a warning below |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
@@ -100,6 +100,12 @@ all the missing mass at the highest value of the spectrum from there on. Ask mod
 **Close modes.** SRSS takes the peaks of the modes as unrelated. Where natural frequencies lie close together, as the two
 bending modes of a square section, they are not. With `"srss"` the run forms CQC of the same modes too, and warns with
 `W-CLOSE-MODES` when it changes a largest displacement, stress or base shear by more than 5 %. The result stays SRSS. Use `"cqc"`.
+
+**Rigid modes.** Above the frequency where the spectrum comes down to the zero-period acceleration, a mode moves with the base,
+and all such modes peak together. SRSS and CQC take them as unrelated and come out too small. The run warns with `W-RIGID-MODES`
+when adding them, and the missing mass, with their signs changes a largest displacement, stress or base shear by more than 5 %. The
+result is unchanged. Every mode of the shipped example lies there: its base shear is 76.9 N, against 116.7 N for the static
+answer under 3 m/s².
 
 ## Element order
 

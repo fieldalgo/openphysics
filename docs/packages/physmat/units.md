@@ -299,7 +299,7 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
 `joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
-`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-CLOSE-MODES` of the first, `W-FATIGUE-UNBOUNDED` and
+`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-CLOSE-MODES` and `W-RIGID-MODES` of the first, `W-FATIGUE-UNBOUNDED` and
 `W-FATIGUE-SIGN` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `W-CRACK-GRID` and `W-CRACK-FACES-OVERLAP` of the edge crack of `mechanics.elasticity2d`,

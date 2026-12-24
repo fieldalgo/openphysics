@@ -68,7 +68,7 @@ result.base_shear                         # (3,) N
 | `physics.<name>.design_spectrum.spectral_acceleration` 또는 `.spectral_displacement` | 하나만: 꺾은점마다 유사 가속도 Sa 또는 변위 Sd, 0보다 큼 |
 | `physics.<name>.combination` | 필수: `"cqc"` 또는 `"srss"` |
 | `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`, `{"W-CLOSE-MODES": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`, `{"W-CLOSE-MODES": "이유"}`, `{"W-RIGID-MODES": "이유"}`: 아래 경고를 인정함 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
@@ -96,6 +96,11 @@ Rayleigh 감쇠, 파워 스펙트럼 밀도도 거부합니다.
 **가까운 모드.** SRSS는 모드의 최댓값이 서로 무관하다고 봅니다. 정사각 단면의 두 굽힘 모드처럼 고유 진동수가 가까우면
 그렇지 않습니다. `"srss"`이면 같은 모드로 CQC도 만들어 보고, 가장 큰 변위·응력·밑면 전단이 5 % 넘게 달라지면
 `W-CLOSE-MODES`로 경고합니다. 결과는 SRSS 그대로입니다. `"cqc"`를 쓰십시오.
+
+**강체 모드.** 스펙트럼이 영주기 가속도까지 내려온 진동수보다 위에 있는 모드는 바닥과 함께 움직이므로 모두 같은 때에
+최댓값에 이릅니다. SRSS와 CQC는 서로 무관하다고 보아 작게 나옵니다. 그런 모드와 빠진 질량을 부호대로 더할 때 가장 큰
+변위·응력·밑면 전단이 5 % 넘게 달라지면 `W-RIGID-MODES`로 경고합니다. 결과는 그대로입니다. 함께 배포하는 예제는 모든 모드가
+여기에 있습니다. 밑면 전단이 76.9 N이고, 3 m/s²의 정적 답은 116.7 N입니다.
 
 ## 요소 차수
 
