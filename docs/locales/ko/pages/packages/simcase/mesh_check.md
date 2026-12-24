@@ -141,6 +141,29 @@ L은 각도, 탄성 계수나 열전도율, 두 면의 조건(고정, 자유, �
 **보지 못하는 것**([위의 목록](#최대-응력과-최대-열유속)에 더해): 목록의 선이 끝나지 않는 꼭짓점, 그리고 ν = 0.5 가까이의 잠김. ν = 0.499에서
 변화는 6 %였지만 오차는 25–28 %였습니다.
 
+### 육면체에서
+
+[`mesh.element_type: "hexahedron"`](mechanics_elasticity3d.md#육면체)인 `mechanics.elasticity3d`도 요소의 두 차수 모두에서 이 키를 받습니다. 문서
+자신의 격자에서 **모든 셀을 방향마다 반으로 나누어** 다시 풉니다. 규칙과 선의 목록은 위와 같습니다. 다른 점은 다음과 같습니다.
+
+- **최대 응력이 둘입니다.** `corner_von_mises_stress_peak`는 셀 모서리의 최대 von Mises 응력(`corner_stress`)입니다. 판정하는 값이고 읽을 값입니다.
+  `von_mises_stress_peak`는 셀 평균의 최대값입니다. 옆에 함께 적을 뿐 경고하지 않습니다. 평균은 셀 안에서 응력이 변하는 만큼을 빼놓으므로, 순수 굽힘을
+  받는 봉에서 모서리 값이 이미 정확한데도 14–100 % 더 커집니다.
+- 셀의 모서리는 목록의 선 위에 놓일 수 있습니다. 그래서 커진 정도(`slope`)는 셀을 반으로 했을 때 선 곁의 최대 모서리 값이 커진 배수의 log2입니다. 정확한
+  장이 있는 모서리선에서 가장 성긴 격자를 빼면 1 − L과 0.02 안에서 같았습니다.
+- **크기.** 더 고운 격자에는 이 형식의 한도(변위 미지수가 `element_order` 1에서 520,000개, 2에서 310,000개)와 위의 메모리 한도를 적용합니다. 문서 격자로는
+  미지수 약 65,000개와 39,000개까지 검사합니다. 지지에서 두께의 7배보다 멀리 뻗은 물체는 더 고운 격자를 분해해야 하므로, 봉에서는 약 9,000개와 16,000개까지입니다.
+
+| 문서 격자(한쪽을 고정한 강철 정육면체) | 차수 | 더 고운 격자의 미지수 | 검사와 함께 |
+|---|---|---|---|
+| 셀 1,000개 | 1 | 27,783 | 2.7초, 459 MB |
+| 8,000개 | 1 | 206,763 | 45초, 1,249 MB |
+| 125개 | 2 | 27,783 | 7.8초, 536 MB |
+| 1,000개 | 2 | 206,763 | 112초, 2,400 MB |
+
+`mechanics.thermoelastic3d`와 `mechanics.modes3d`는 사면체에서처럼 거부합니다. 육면체 격자에는 원기둥과 구가 없으므로 구멍은 모서리가 날카로운 사각 구멍이고, 그
+최대 응력에는 상한이 없습니다.
+
 ## 요약
 
 `mesh_check`에는 `checked`, `cells`, `second_cells`, `second_grid`(`"twice"` 또는 `"half"`이며 뒤의 것은 `reason`과 함께),
@@ -151,7 +174,8 @@ L은 각도, 탄성 계수나 열전도율, 두 면의 조건(고정, 자유, �
 `von_mises_stress_peak`와 `heat_flux_peak`에는 `value`, `position`, `second_value`, `second_position`, `rule`, `change`가 있고,
 `elsewhere`이면 `settled`, 목록의 점이면 `point`와 `slope`가 더 있습니다. `listed_points`는 점마다 `position`, `place`,
 `strength`(`strong`, 1 − L이 0.10보다 작으면 `weak`, L이 확실하지 않으면 `unknown`)와 `exponent`(L) 또는 `logarithm`을 줍니다. 3D 문서에는
-`tetrahedra`, `second_tetrahedra`, `second_nodes`, `second_memory_estimate`가 있고 점 대신 `listed_lines`가 있습니다. 열탄성
+`tetrahedra`, `second_tetrahedra`, `second_nodes`, `second_memory_estimate`가 있고 점 대신 `listed_lines`가 있습니다. 육면체에서는 사면체
+대신 `hexahedra`와 `second_hexahedra`가 있고 `corner_von_mises_stress_peak`가 더 있습니다. 열탄성
 문서는 열유속의 점을 먼저, 응력의 점을 나중에 적습니다. 변위가 반올림 오차이면 변화량 대신
 `largest_displacement`(m)가 있습니다.
 
@@ -218,6 +242,21 @@ G4에서 두 쌍은 `at_point`였습니다. ν = 0.499에서 고정한 변이 �
 - 등록과 다른 점: 두 번째 풀이는 먼저 반복하고 한도에 들 때만 분해합니다. 탄성의 사인 장은 체적력이 없는 조화 장입니다. 메모리는 두 번째 풀이의
   시작부터 잽니다. 실행 뒤에 더한 것: 지지에서 멀리 뻗은 물체의 규칙.
 
+육면체의 검사도 같은 방식으로 등록했습니다(2026-12-24). 정확한 장이 있는 격자와 셀을 반으로 한 격자 84쌍을 두 차수에서 견줍니다(ν = 0.499까지의 사인 장, 굽힘과 끝
+전단을 받는 봉, 모서리선의 r^L). 유한한 최대값은 12쌍입니다(구멍이나 구 공동에 바깥에서 닿는 상자).
+
+| | 기준 | 결과 |
+|---|---|---|
+| HM1 | e > 15 %인 쌍의 95 % 이상이 5 % 넘게 변함, e > 30 %이면 모두 | 3 중 3, 2 중 2. **판정에 등록한 15쌍보다 적습니다**: 셀이 정확해 더 나오지 않습니다. 이 경우로 등록한 대로 변화는 숫자로만 냅니다 |
+| HM2 | e < 5 %인 쌍 가운데 5 % 넘게 변한 것이 10 % 이하 | 74 중 0 |
+| HM3 | 5 % 이하로 변한 쌍에 e > 15 %가 없고 95 % 이상이 e < 10 % | 78 중 78, 가장 큰 e 9.4 %. 그중 22쌍은 정확한 해 |
+| HM4 | 모서리선 장의 90 % 이상이 `unbounded`, 고운 메시로 보내는 것은 없음 | 모서리와 평균 모두 30 중 30 |
+| HM5 | 유한한 최대값은 하나도 `unbounded`가 아님. 5 % 이하로 변한 것의 95 % 이상이 오차 15 % 미만 | 12 중 0. 모서리 3 중 3, 최대 6.9 %. 평균은 5 % 이하로 변한 것이 없어(12–22 %) 뒤쪽 절반은 **판정하지 않음** |
+| HM6 | 사면체 목록 가운데 상자로 된 문서 6개: 손으로 적은 선과 규칙 | 같음, 12 중 12 |
+| HM7 | 키를 켜고 끈 배열, 요소 크기를 반으로 한 문서와의 변화, mm 대신 m | 같음, 1e-10, 1e-6 |
+| HM8 | 더 고운 격자가 생기기 전에 거부, 추정하지 않은 분해는 없음, 추정식을 맞추는 데 쓰지 않은 프로세스 10번의 메모리 | 충족. 메모리는 처음에 **미충족**이었습니다. 분해의 채움이 크기만으로 정해지지 않아 10점 중 2점이 추정을 넘었습니다(2,239 MB로 본 것이 2,956 MB). 상수를 고친 뒤 새 10점에서는 넘은 것이 없고 1.1–2.1배입니다 |
+
 시험: `tests/simcase/test_rectangle_mesh_check.py` 약 15초, `test_region_mesh_check.py` 약 40초, `test_solid_mesh_check.py` 약 50초와 slow로
-표시한 35초. 경우는 `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py`, `solid_mesh_check_documents.py`에,
-메모리 점은 `tests/simcase/solid_mesh_check_memory.py`에 있습니다.
+표시한 35초, 육면체의 `test_hexahedra_mesh_check.py` 약 20초와
+slow로 표시한 90초. 경우는 `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py`, `solid_mesh_check_documents.py`에,
+메모리 점은 `tests/simcase/solid_mesh_check_memory.py`와 `hexahedra_mesh_check_memory.py`에 있습니다.

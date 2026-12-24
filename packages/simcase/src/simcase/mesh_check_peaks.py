@@ -21,7 +21,9 @@ REACH = 2.0
 #: the least slope of growth that counts, and all that is asked of a logarithm
 LEAST_SLOPE = 0.05
 STRESS, FLUX = "largest von Mises stress", "largest heat flux"
-_SCALES = {STRESS: (("GPa", 1e9), ("MPa", 1e6), ("kPa", 1e3), ("Pa", 1.0)),
+#: on hexahedra, where the stress of a cell is given as its mean and at its corners
+MEAN_STRESS, CORNER_STRESS = f"{STRESS} (cell means)", f"{STRESS} (cell corners)"
+_SCALES = {**dict.fromkeys((STRESS, MEAN_STRESS, CORNER_STRESS), (("GPa", 1e9), ("MPa", 1e6), ("kPa", 1e3), ("Pa", 1.0))),
            FLUX: (("MW/m^2", 1e6), ("kW/m^2", 1e3), ("W/m^2", 1.0))}
 
 
@@ -55,7 +57,7 @@ class Peak:
         return abs(b - a) / b if b else 0.0
 
     def summary(self, own: int, limit: float) -> dict:
-        unit = "Pa" if self.quantity == STRESS else "W/m^2"
+        unit = "W/m^2" if self.quantity == FLUX else "Pa"
         other = 1 - own
         out = {"value": {"value": self.values[own], "unit": unit},
                "position": {"values": list(self.positions[own]), "unit": "m"},
@@ -84,7 +86,7 @@ class Peak:
             what = "corner, support end or load end" if len(self.positions[own]) == 2 else "edge or border of a support or load"
             return (f"{where}: it has not settled, and its error may be twice this change. It is at no {what} of the document, so a "
                     "finer mesh there helps")
-        name = q.removeprefix("largest ").removeprefix("von Mises ")
+        name = q.partition(" (")[0].removeprefix("largest ").removeprefix("von Mises ")
         at = f"the {q}, {value}, is at {self.point.named(place)}"
         sharp = next((w for w in ("corner", "edge") if w in self.point.place), None)
         if self.rule == "unbounded":
@@ -97,6 +99,13 @@ class Peak:
             return f"{at}, where the exact {name} has no upper limit but grows slowly; a finer mesh does not settle it"
         return (f"{at}, where the exact value can be unlimited; these two meshes do not show that it grows. A finer mesh does not "
                 "settle it")
+
+
+    def told(self, own: int, percent) -> str:
+        """The sentence on the largest of the cell means, which stands beside that of the corners."""
+        rose = "rose" if self.values[1] >= self.values[0] else "fell"
+        return (f"the {self.quantity}, {value_text(self.quantity, self.values[own])}, {rose} by {percent(self.change)}; a mean leaves out "
+                "how the stress varies inside a cell, so read the value at the corners")
 
 
 def _facts(points, triangles):
@@ -134,8 +143,41 @@ def judge(quantity, listed, coarse, fine, floor: float = 0.0) -> Peak:
             d1, d2 = float(d[i]), float(point.distance(np.array([where[1]]))[0])
             if d2 < d1 and v[i] > 0:
                 slope = math.log(values[1] / float(v[i])) / math.log(d1 / d2)
-    if slope is not None and point.strength == "strong":
-        least = LEAST_SLOPE if point.exponent is None else max((1 - point.exponent) / 2, LEAST_SLOPE)
-        if slope >= least:
-            return Peak(quantity, values, where, "unbounded", point, slope)
-    return Peak(quantity, values, where, "at_point", point, slope)
+    return Peak(quantity, values, where, _rule(point, slope), point, slope)
+
+
+def _rule(point, slope) -> str:
+    """Whether a peak at a listed point was shown to grow."""
+    if slope is None or point.strength != "strong":
+        return "at_point"
+    least = LEAST_SLOPE if point.exponent is None else max((1 - point.exponent) / 2, LEAST_SLOPE)
+    return "unbounded" if slope >= least else "at_point"
+
+
+def judge_corners(quantity, listed, coarse, fine, floor: float = 0.0) -> Peak:
+    """``judge`` for values at the corners of the cells: ``coarse`` and ``fine``: (points, cells (H, 8), values (H, 8)), the finer
+    mesh with every cell halved each way. A corner can lie on the line itself, so the growth is that of the largest value
+    beside the line when the cells are halved, not that with the distance from it."""
+    tops, facts = [], []
+    for points, cells, values in (coarse, fine):
+        cells, values = np.asarray(cells), np.asarray(values, dtype=float)
+        _centres, edges = _facts(points, cells)
+        cell, corner = np.unravel_index(int(np.argmax(values)), values.shape)
+        facts.append((np.asarray(points, dtype=float), cells, edges, values))
+        tops.append((float(values[cell, corner]), facts[-1][0][cells[cell, corner]], float(edges[cell])))
+    peak = tuple(v for v, _p, _e in tops)
+    where = tuple(tuple(p.tolist()) for _v, p, _e in tops)
+    if max(peak) <= floor:
+        return Peak(quantity, peak, where, "rounding")
+    at = [_nearest(listed, p, e) for _v, p, e in tops]
+    if at == [None, None]:
+        return Peak(quantity, peak, where, "elsewhere", edge=tops[0][2])
+    point, slope = at[1] or at[0], None
+    if at[1] is not None:
+        points, cells, edges, values = facts[0]
+        used, inverse = np.unique(cells, return_inverse=True)
+        beside = point.distance(points[used])[inverse.reshape(cells.shape)] <= REACH * edges[:, None]
+        largest = float(values[beside].max(initial=0.0))
+        if largest > 0:
+            slope = math.log2(peak[1] / largest)
+    return Peak(quantity, peak, where, _rule(point, slope), point, slope)

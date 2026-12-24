@@ -214,8 +214,9 @@ def _sector_key(m, elastic):
     return repr(k) if isinstance(k, dict) else float(k)
 
 
-def listed_lines(doc, mesh, built, fieldname: str) -> list:
-    """The ``ListedLine``s of a validated 3D document on its mesh for ``fieldname``, "stress" or "heat flux", strongest first."""
+def listed_lines(doc, mesh, built, fieldname: str, select=None) -> list:
+    """The ``ListedLine``s of a validated 3D document on its mesh for ``fieldname``, "stress" or "heat flux", strongest first.
+    ``select(key)``: the (F, 3) faces of a boundary name on a mesh of no tetrahedral route (a cut grid of hexahedra)."""
     from .mesh3d_split import document_surfaces
     from .thermal3d import _region_materials
     from .thermal3d_natural import selection_faces
@@ -232,7 +233,7 @@ def listed_lines(doc, mesh, built, fieldname: str) -> list:
     groups = ("supports", "traction") if elastic else ("prescribed_temperature", "inward_heat_flux", "convection",
                                                         "radiation", "natural_convection")
     for key in dict.fromkeys(k for g in groups for k in p.get(g) or {}):
-        for r in borders.rows(selection_faces(doc, mesh, built, key)):
+        for r in borders.rows(selection_faces(doc, mesh, built, key) if select is None else select(key)):
             names[r].add(key)
     sets = {frozenset(): 0}
     condition = np.array([sets.setdefault(frozenset(s), len(sets)) for s in names], dtype=np.int64)

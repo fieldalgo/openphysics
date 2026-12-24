@@ -169,6 +169,7 @@ class FieldCheck:
     force_change: float | None = None
     fixed_by_loads: tuple = ()                      # the reactions that a single held side fixes
     crack: dict | None = None
+    means: object = None                            # the Peak of the cell means, told but not judged (hexahedra)
 
     @property
     def changes(self) -> dict:
@@ -261,7 +262,8 @@ class FieldCheck:
         rest = [text for q, text in zip(self.peaks, own) if q not in self.unsettled]
         if settle and not (self.large and self._peak_text() == following):
             settle.append(self._peak_text())
-        return "; ".join([self.field_statement(), *([following] if self.large else []), *rest, *settle])
+        return "; ".join([self.field_statement(), *([following] if self.large else []), *rest, *settle,
+                          *([] if self.means is None else [self.means.told(self._own, shared._percent)])])
 
     def warnings(self) -> list:
         """[(code, path, message)]: a field or a peak that changed much, a peak without limit."""
@@ -286,8 +288,9 @@ class FieldCheck:
         elif self.change is not None:
             out["largest_displacement"] = {"value": self.change.largest, "unit": "m"}
         out.update({"change_limit": CHANGE_LIMIT, **({"too_coarse_limit": UNSURE_LIMIT} if self.meshes.judged else {})})
-        names = {peaks.STRESS: "von_mises_stress_peak", peaks.FLUX: "heat_flux_peak"}
-        for q in self.peaks:
+        names = {peaks.STRESS: "von_mises_stress_peak", peaks.FLUX: "heat_flux_peak", peaks.MEAN_STRESS: "von_mises_stress_peak",
+                 peaks.CORNER_STRESS: "corner_von_mises_stress_peak"}
+        for q in (*self.peaks, *([] if self.means is None else [self.means])):
             out[names[q.quantity]] = q.summary(self._own, CHANGE_LIMIT)
         out[self.meshes.listed_as] = [q.summary() for q in self.listed]
         not_judged = {"heat_rate_change": self.heat_rate_change, "reaction_force_change": self.force_change,
