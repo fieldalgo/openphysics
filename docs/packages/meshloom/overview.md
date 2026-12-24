@@ -552,6 +552,8 @@ names may change before the mesher's public API.
   of an existing vertex is not inserted, and the tetrahedron stays (`near_vertex_skips`).
   The short edge would fill the space round it with tiny tetrahedra: one such point gave 823
   of them in a public CAD part.
+  Nor is a point moved off a locked facet put beside another vertex, within 1/64 of the
+  distance from its old place to the nearest vertex around it, when another place is found.
 - **Sharp corners.** Where two input segments meet at an input vertex z at less than 15°
   (a sharp apex), a ball around z of a quarter of the distance to the nearest other input
   point is protected: a tetrahedron whose circumcentre lies inside is split for its size
