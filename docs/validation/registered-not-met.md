@@ -3169,6 +3169,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_connections3d.md](../packages/simcase/mechanics_connections3d.md)
 
+- **Item** ([How accurate is a bolted joint?](../packages/simcase/mechanics_connections3d.md#how-accurate-is-a-bolted-joint)): a loaded point moves more than 10 % wrong, silent; Threshold: 5 % of them, and none above 20 %; First limits (5 and 10 %): 9 of 52, 1; These limits (5 and 5 %), new documents: **registered, not met**: 5 of 59, 3
+  - **Cause:** "the check, which weighs energy, does not see that"
+  - **Next action:** not documented
+  - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "a loaded point moves more than 10 % wrong, silent"
+- **Item** ([How accurate is a bolted joint?](../packages/simcase/mechanics_connections3d.md#how-accurate-is-a-bolted-joint)): time of the check over that of the solve, largest; Threshold: 5 %; First limits (5 and 10 %): 18.5 %; These limits (5 and 5 %), new documents: **registered, not met**: 14.9 % (median 1.7 %; at most 0.8 s)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "time of the check over that of the solve, largest"
 - **Item** ([Validation](../packages/simcase/mechanics_connections3d.md#validation)): - **Registered, not met.** With the shank glued to the bottom of a hole 5/16 in deep in the iron, at 6, 4 and 3 mm: the adjustment is 23.1, 23.5 and 26.4 % too large (limit 10 %), its change grows from mesh to mesh (required: shrinks), and the clamped parts are 45, 46 and 49 % softer than the nearer published value (limit 25 %).
   - **Cause:** "The glued end pulls on a disc of the shank's size; the cone formula has the load enter over 1.5 bolt diameters."
   - **Next action:** not documented
