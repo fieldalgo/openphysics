@@ -142,6 +142,85 @@ def test_a_straight_column_above_its_buckling_load(ratio, warns):
         assert "above its buckling load" in found[0].message
 
 
+def _said(result):
+    return " ".join(d.message for d in _found(result, LARGE))
+
+
+def _moments(young=E):
+    shear = young / 2.6
+    return young * 0.1 * 0.005 ** 3 / 12.0, shear * 0.1 * 0.005 ** 3 / 3.0 * (1.0 - 0.63 * 0.05)
+
+
+@pytest.mark.parametrize("ratio, warns", [(0.01, False), (0.3, True), (1.1, True)])
+def test_the_force_that_moves_a_support(ratio, warns):
+    # a clamped-guided column moved sideways: V = 12 EI d/L^3 u^3/(3 (tan u - u)), u = sqrt(N/EI) L/2
+    force = ratio * math.pi ** 2 * EI
+    data = _bar("frame3d", {"a": ["clamped"], "b": ["uz", "rx", "ry", "rz"]}, parts=4, prescribed={"b": {"uy": "20 mm"}},
+                nodal_loads=[{"node": "b", "force": [f"{-force!r} N", "0 N", "0 N"]}])
+    said = _said(_run(data))
+    assert bool(said) is warns
+    if warns:
+        u = math.sqrt(force / EI) / 2.0
+        off = 3.0 * (math.tan(u) - u) / u ** 3 - 1.0
+        assert "the force or moment that moves a support" in said
+        assert "has the wrong sign" in said if off < -1.0 else \
+            float(re.search(r"about ([\d.]+) % too large", said)[1]) == pytest.approx(100.0 * off, rel=0.05)
+
+
+@pytest.mark.parametrize("parts", [1, 8])
+@pytest.mark.parametrize("ratio, warns", [(0.5, False), (1.05, True), (3.0, True)])
+def test_a_deep_strip_that_tips_over_sideways(ratio, warns, parts):
+    # Prandtl (1899): a cantilever strip under an end force buckles at 4.013 sqrt(EI GJ)/L^2
+    bending, twisting = _moments()
+    load = 4.013 * math.sqrt(bending * twisting) * ratio
+    data = _bar("frame3d", {"a": ["clamped"]}, parts=parts,
+                nodal_loads=[{"node": "b", "force": ["0 N", f"{1e-4 * load!r} N", f"{-load!r} N"]}])
+    data["geometry"]["frame"]["sections"]["bar"] = {"shape": "rectangle", "width": "5 mm", "height": "100 mm"}
+    said = _said(_run(data))
+    assert bool(said) is warns and ("buckling load" in said) is warns
+
+
+@pytest.mark.parametrize("sway", [0.0, 0.02, 0.2])
+def test_a_member_is_judged_by_its_own_deflection(sway):
+    # a - b is near its buckling load whatever the column c - d, which hangs on it by a thick arm, does
+    pin = 2.046 * math.pi ** 2 * EI
+    data = _bar("frame3d", {"a": ["clamped"], "c": ["clamped"], "b": ["uy", "uz", "rx"]}, parts=4,
+                nodal_loads=[{"node": "b", "force": [f"{-0.8 * pin!r} N", "0 N", "0 N"]},
+                             {"node": "d", "force": [f"{sway * 3.0 * EI / 27.0!r} N", "0 N", "0 N"]}],
+                member_loads=[{"member": "m", "line_force_density": ["0 N/m", "0 N/m", f"{-0.37 * EI!r} N/m"]}])
+    block = data["geometry"]["frame"]
+    block["nodes"].update(c=[0, 5, 0], d=[0, 5, 3])
+    block["members"]["arm"] = {**block["members"]["m"], "end": "c", "orientation": [0, 0, 1]}
+    block["members"]["column"] = {**block["members"]["m"], "start": "c", "end": "d", "orientation": [1, 0, 0]}
+    said = _said(_run(data))
+    assert "too small" in said
+    if sway == 0.2:
+        assert "the deflection of member m is about 80 % too small" in said
+
+
+def test_a_heated_beam_above_its_buckling_load_is_told_so():
+    heat = 1.05 * math.pi ** 2 * EI / (E * AREA) / 1e-5
+    data = _bar("frame3d", {"a": ["pinned"], "b": ["ux", "uy", "uz", "rx"]}, parts=4,
+                member_loads=[{"member": "m", "line_force_density": ["0 N/m", "0 N/m", "1 N/m"]},
+                              {"member": "m", "temperature_change": f"{heat!r} K"}])
+    data["materials"]["steel"]["linear_expansion_coefficient"] = "1e-5 1/K"
+    assert "above the frame's linear buckling load" in _said(_run(data))
+
+
+@pytest.mark.parametrize("digits", [3, 4, 6])
+def test_a_rounded_node_on_a_slanted_member(digits):
+    data = _tip(0.01)
+    block, x = data["geometry"]["frame"], round(4.0 / 3.0, digits)
+    block["nodes"].update(b=[4.0, 0, 3.0], c=[x, 0, 1.0], d=[x, 1.0, 1.0])
+    block["members"]["stem"] = {**block["members"]["m"], "start": "c", "end": "d", "orientation": [0, 0, 1]}
+    data["physics"]["frame"]["held"]["d"] = ["clamped"]
+    assert [d.path for d in _found(_run(data), ON_MEMBER)] == ["geometry.frame.nodes.c"]
+
+
+def test_the_time_of_the_checks_is_in_the_summary():
+    assert _run(_tip(1.0)).summary()["timing"]["wall_time"]["checks"]["value"] > 0.0
+
+
 # ----------------------------------------------------------------------------- strict and accept
 
 def _crossing():
