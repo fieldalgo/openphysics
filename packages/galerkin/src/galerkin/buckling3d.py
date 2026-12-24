@@ -29,6 +29,7 @@ from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
 from .core.eigen import arpack_rng
+from .core.solve import spd_options
 from .elasticity3d import solve_elasticity_3d
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -63,6 +64,8 @@ def _rule14():
 ZERO_THETA = 1e-10
 #: iteration cap of the largest-algebraic search before the largest-magnitude one takes over
 LA_ITERATIONS = 300
+#: iterations of that search before a pencil is checked for a load factor below a given limit
+FIRST_ITERATIONS = 20
 #: largest set of the largest-magnitude search
 LM_LIMIT = 256
 #: (points, weights) of the positive degree-5 rule used for K_sigma on ten-node tetrahedra
@@ -147,7 +150,38 @@ class NoPositive(ValueError):
     """No positive theta among the largest |theta| searched: the words of the refusal and the depth."""
 
 
-def largest_theta(minus_ksigma, stiffness, count):
+def _definite(matrix):
+    """The LU of a sparse symmetric matrix with diagonal pivots if it is positive definite, else None (Sylvester: the
+    pivots have the signs of the eigenvalues; for a definite matrix the factorization needs no pivoting)."""
+    try:
+        factor = splu(matrix.tocsc(), **spd_options())
+    except RuntimeError:                                       # a pivot vanished
+        return None
+    return factor if np.array_equal(factor.perm_r, factor.perm_c) and np.all(factor.U.diagonal() > 0) else None
+
+
+def _inverse(minus_ksigma, stiffness, count, limit):
+    """The ``count`` + 4 largest theta when K + ``limit`` K_sigma is not positive definite: inverse iteration from a definite
+    shift within a factor of 2 under the lowest positive load factor."""
+    above, shift, factor = limit, limit, None
+    while factor is None:
+        above, shift = shift, shift / 16
+        factor = _definite(stiffness - shift * minus_ksigma)
+        if shift < 1e-16 * limit:
+            raise ValueError("the supported stiffness is not positive definite; check the supports and the mesh")
+    while above > 2 * shift:
+        middle = float(np.sqrt(above * shift))
+        closer = _definite(stiffness - middle * minus_ksigma)
+        above, shift, factor = (middle, shift, factor) if closer is None else (above, middle, closer)
+    size = stiffness.shape[0]
+    inverse = LinearOperator(stiffness.shape, matvec=lambda x: -shift * factor.solve(x), dtype=float)
+    theta, vectors = eigsh(minus_ksigma, k=min(size - 1, count + 4), M=stiffness, sigma=1 / shift, OPinv=inverse, which="LM",
+                           v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+    order = np.argsort(theta)[::-1]
+    return theta[order], vectors[:, order]
+
+
+def largest_theta(minus_ksigma, stiffness, count, limit=None):
     """The ``count`` largest positive theta of (-K_sigma) phi = theta K phi and their vectors, descending.
 
     Small pencils: dense. Otherwise ARPACK for the largest algebraic theta, with an iteration cap: it
@@ -157,22 +191,36 @@ def largest_theta(minus_ksigma, stiffness, count):
     positive theta of a set is a true largest one once it exceeds the smallest |theta| of the set (every
     theta outside it is smaller in magnitude). If no positive theta is found by the cap, ``NoPositive``
     names how far down in |theta| the search went.
+
+    With a ``limit``, ``NoPositive`` is raised, without words, when the lowest load factor lies above it. K + lambda K_sigma
+    is positive definite up to that factor, so its definiteness at ``limit`` answers this whatever the numbering of the
+    nodes and however the other factors cluster; and where neither search finds the factors, inverse iteration does.
     """
     size = stiffness.shape[0]
     if size <= 96 or count >= size - 1:
         theta, vectors = linalg.eigh(minus_ksigma.toarray(), stiffness.toarray())
         order = np.argsort(theta)[::-1]
+        if limit is not None and not theta[order[0]] * limit >= 1:
+            raise NoPositive
         return theta[order], vectors[:, order]
     factor = splu(stiffness.tocsc())
     minv = LinearOperator(stiffness.shape, matvec=factor.solve, dtype=float)
     start = np.random.default_rng(0).standard_normal(size)
-    try:
-        theta, vectors = eigsh(minus_ksigma, k=min(size - 1, count + 4), M=stiffness, Minv=minv, which="LA",
-                               v0=start, maxiter=LA_ITERATIONS, **arpack_rng("eigsh"))
+    # with a limit the search stops early once, so that a pencil without a factor below it is told by one factorization
+    checked = False
+    for iterations in (LA_ITERATIONS,) if limit is None else (min(FIRST_ITERATIONS, LA_ITERATIONS), LA_ITERATIONS):
+        try:
+            theta, vectors = eigsh(minus_ksigma, k=min(size - 1, count + 4), M=stiffness, Minv=minv, which="LA",
+                                   v0=start, maxiter=iterations, **arpack_rng("eigsh"))
+        except ArpackNoConvergence:
+            if limit is not None and not checked and _definite(stiffness - limit * minus_ksigma) is not None:
+                raise NoPositive from None
+            checked = True
+            continue
         order = np.argsort(theta)[::-1]
+        if limit is not None and not theta[order[0]] * limit >= 1:
+            raise NoPositive
         return theta[order], vectors[:, order]
-    except ArpackNoConvergence:
-        pass
     k = count + 4
     while True:
         k = min(k, size - 1)
@@ -185,6 +233,8 @@ def largest_theta(minus_ksigma, stiffness, count):
         if np.sum(trusted) >= count:
             return theta, vectors
         if k >= min(size - 1, LM_LIMIT):
+            if limit is not None:
+                return _inverse(minus_ksigma, stiffness, count, limit)
             if np.any(trusted):
                 return theta[trusted], vectors[:, trusted]
             raise NoPositive(f"no positive load factor: the prestress does not compress any mode (none among the "
@@ -203,9 +253,10 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     ``solve_thermoelasticity_3d``. The prestress is solved with ``prestress_displacement`` (default:
     ``prescribed_displacement``); the buckling problem with the zero values of ``prescribed_displacement``.
     A load factor multiplies every given load. Only positive load factors are returned (a negative one is
-    a positive one of the reversed load). Refused: a zero prestress (before any eigensolve), and fewer
-    positive load factors than ``mode_count`` (theta = 1/lambda within ``ZERO_THETA`` of the largest |theta|
-    counts as zero).
+    a positive one of the reversed load). A solid whose lowest factor would take the largest principal prestress beyond
+    ``youngs_modulus`` does not buckle: linear elasticity ends long before. Refused: that, a zero prestress (before any
+    eigensolve), and fewer positive load factors than ``mode_count`` (theta = 1/lambda within ``ZERO_THETA`` of the
+    largest |theta| counts as zero).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("prescribed_displacement", prescribed_displacement), ("mode_count", mode_count)):
@@ -234,10 +285,16 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
         raise ValueError("the prestress is zero: there is no buckling load")
     stiffness = elastic_stiffness(mesh, youngs_modulus, poisson_ratio)[free][:, free]
     ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
+    # Tension on a held face leaves compression beside it, so the discrete pencil often has positive factors at stresses of
+    # many times Young's modulus. They follow the mesh, not the solid.
+    young = _elasticity3d.elastic_moduli(mesh if isinstance(mesh, Mesh3D) else mesh.linear_mesh, youngs_modulus,
+                                         poisson_ratio)[0]
+    limit = float(1 / np.max(np.max(np.abs(np.linalg.eigvalsh(sigma)), axis=(1, 2)) / young))
     try:
-        theta, vectors = largest_theta(-ksigma, stiffness, count)
-    except NoPositive as exc:
-        raise ValueError(str(exc)) from None
+        theta, vectors = largest_theta(-ksigma, stiffness, count, limit)
+    except NoPositive:
+        raise ValueError(f"no positive load factor: the prestress does not compress any mode before its largest principal "
+                         f"stress reaches Young's modulus, at {limit:.4g} times the loads") from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off
     # leaves them as tiny theta of either sign, so theta within 1e-10 of the largest |theta| counts as zero.
     positive = int(np.sum(theta > ZERO_THETA * np.max(np.abs(theta))))
