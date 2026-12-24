@@ -286,3 +286,37 @@ class StateSpaceRunResult:
 
 def _numbers(values) -> list:
     return [float(v) for v in values]
+
+
+def write_model(results, model_format, *, name=None, output=None) -> Path:
+    """Write the model of a saved result folder in another format, without reducing again; returns the file.
+
+    ``model_format`` is one of ``MODEL_FILES``. An FMU gets the ``name`` (default: the document's) and starts its inputs
+    at the document's values. ``output`` defaults to ``state_space.<format>`` in the folder. A file that exists is never
+    replaced. ``ValueError`` when the folder holds no state-space model."""
+    import json
+    from galerkin.state_space_export import export_fmu, load_state_space, save_state_space
+    folder = Path(results)
+    if model_format not in MODEL_FILES:
+        raise ValueError(f"the format {model_format!r} is unknown; use one of {', '.join(MODEL_FILES)}")
+    if name is not None and model_format != "fmu":
+        raise ValueError("a name is for an FMU only")
+    try:
+        summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+        model = load_state_space(folder / "state_space.npz")
+    except FileNotFoundError as exc:
+        raise ValueError(f"{folder} is not the result folder of a state-space document: it has no {Path(exc.filename).name}") from None
+    rows = summary.get("inputs") if isinstance(summary, dict) else None
+    if not isinstance(rows, list) or [r.get("name") if isinstance(r, dict) else None for r in rows] != list(model.input_names):
+        raise ValueError(f"{folder}: summary.json and state_space.npz do not belong together")
+    path = folder / f"state_space.{model_format}" if output is None else Path(output)
+    if path.exists() or path.is_symlink():
+        raise ValueError(f"{path} exists; choose another file")
+    if model_format == "fmu":
+        export_fmu(model, path, model_name=summary["name"] if name is None else name,
+                   input_start={r["name"]: r["start"] for r in rows})
+    else:
+        if path.suffix.lower() != f".{model_format}":
+            raise ValueError(f"{path} must end in .{model_format}")
+        save_state_space(model, path)
+    return path
