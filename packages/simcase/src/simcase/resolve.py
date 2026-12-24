@@ -432,15 +432,26 @@ class _Walker:
         self.defaults(path, value, out)
         return out
 
-    @staticmethod
-    def library_name_hint(value, path) -> str:
-        """Where a library name goes, for one written in place of a record: ``"materials": {"wall": "physmat:copper"}``."""
-        from .materials import LIBRARY_PREFIX, library_names
+    def library_name_hint(self, value, path) -> str:
+        """What to write for a library name in place of a record (``"materials": {"wall": "physmat:copper"}``): where the
+        name goes when this physics reads that library material, and otherwise that it needs a record."""
+        from .materials import LIBRARY_PREFIX, _gives, library_names, resolve_reference
         if len(path) != 2 or path[0] != "materials" or not isinstance(value, str) or value.removeprefix(LIBRARY_PREFIX) not in library_names():
             return ""
         name = LIBRARY_PREFIX + value.removeprefix(LIBRARY_PREFIX)
-        return (f': a record of values, such as {{"thermal_conductivity": "1 W/(m K)"}}. A library material needs no record: write "{name}" where '
-                f'the geometry says "{path[1]}"')
+        policy = self.table.policy()
+        keys = policy.get("library_properties") or ()
+        target, _found = resolve_reference(name, {}, "materials", policy.get("library", "none"), keys)
+        values = ': a record of values, such as {"thermal_conductivity": "1 W/(m K)"}. '
+        if target is None or not _gives(value.removeprefix(LIBRARY_PREFIX), keys):
+            return f'{values}This physics does not read "{name}" from the library; write the values it needs'
+        reads = policy.get("reads") or {}
+        types = self._physics_types()
+        one = len(types) == 1 and self.r.geometry_complexes is None          # a multiphysics document's view has a cache
+        if not one or "dynamic_viscosity" in reads.get(next(iter(types)), ()) or name == LIBRARY_PREFIX + "vacuum":
+            # whether the library will do depends on the part (a fluid, one of several physics): no promise
+            return f'{values}Write the values this physics needs'
+        return f'{values}A library material needs no record: write "{name}" where the geometry says "{path[1]}"'
 
     def foreign_model_key(self, path, key, value) -> str | None:
         """The refusal of a key that belongs to another ``model`` than this object's (``models`` slots)."""
