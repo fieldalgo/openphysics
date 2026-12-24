@@ -36,6 +36,7 @@
       "galerkin.rans",
       "galerkin.fsi",
       "galerkin.fsi3d",
+      "galerkin.fsi3d_transient",
       "galerkin.navier_stokes3d",
       "galerkin.transient_navier_stokes3d",
       "galerkin.conjugate_heat3d",

@@ -340,9 +340,10 @@ def solve_st_venant_kirchhoff_dynamic_3d(mesh, *, youngs_modulus, poisson_ratio,
     None. initial_displacement and initial_velocity: (N+E, 3) arrays (zero by default; their held components are
     replaced by the prescribed values and zero); the initial acceleration is in equilibrium with them and the force.
     time: (S+1,) uniform instants (s)."""
-    for name, value in (("prescribed_displacement", prescribed_displacement), ("time", time),
-                        ("initial_displacement", initial_displacement), ("initial_velocity", initial_velocity),
-                        ("force", force), ("spectral_radius", spectral_radius)):
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("time", time), ("initial_displacement", initial_displacement),
+                        ("initial_velocity", initial_velocity), ("force", force), ("spectral_radius", spectral_radius)):
         refuse_text(name, value)
     if not isinstance(mesh, QuadraticMesh3D):
         raise ValueError("mesh must be a galerkin.QuadraticMesh3D (straight-sided ten-node tetrahedra)")
@@ -1028,7 +1029,10 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     Refused (ValueError): what ``solve_fsi_steady_3d`` refuses (a third region, a tag "interface", an enclosed fluid),
     a non-uniform time grid, consistent_start with a moving interface. A step that fails after its restarts raises
     FsiConvergenceError naming the step and the cause (an inverted tetrahedron is named)."""
-    for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
+    for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
+                        ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("solid_mass_density", solid_mass_density), ("relative_tolerance", relative_tolerance),
+                        ("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement),
                         ("traction", traction), ("initial_velocity", initial_velocity),
                         ("initial_displacement", initial_displacement), ("initial_solid_velocity", initial_solid_velocity),
                         ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
