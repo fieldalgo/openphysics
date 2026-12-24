@@ -4027,6 +4027,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "compare two meshes there"
   - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "warned documents that do not end within two"
 
+### [em_magnetostatics2d.md](../packages/simcase/em_magnetostatics2d.md)
+
+- **Item** ([Validation (2026-12-16)](../packages/simcase/em_magnetostatics2d.md#validation-2026-12-16)): Check: time of the check over that of the solve, median; Registered: at most 1; Measured: 1.30, at most 2.26; Verdict: **registered, not met**
+  - **Cause:** "The check takes long because every conductor is assembled and factored anew."
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics documents (`em.magnetostatics2d`): not established: "time of the check over that of the solve"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**

@@ -101,7 +101,8 @@ def test_e1_bit_equal_to_a_direct_call(name, monkeypatch):
     calls = spy_on(monkeypatch)
     doc = shipped(name)
     result = run(Document.from_dict(doc), verbose=False)
-    (mesh, _kwargs), = calls
+    (mesh, _kwargs), *checks = calls                      # the estimate of the mesh's error solves once for each conductor but one
+    assert len(checks) == len(result.charge) - 1 and all(m is mesh for m, _ in checks)
     monkeypatch.undo()
     direct = galerkin.electrostatics.solve_electrostatics(mesh, **own_arguments(doc, mesh))
     s = result.solved
