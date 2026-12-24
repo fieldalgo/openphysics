@@ -155,7 +155,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
     keep = []
     u[free], pressure, _ = _saddle_point.solve(A[free][:, free], B[:, free], problem.mean if enclosed else None, *rhs,
-                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u, keep=keep)
+                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u, keep=keep,
+                                               elimination=_saddle_point.elimination_3d(mesh.nodes, free, problem.nv,
+                                                                                        enclosed))
     factors = keep.pop()
     estimate = factors.error()
     errors = [] if estimate is None else [estimate, *factors.samples()]
