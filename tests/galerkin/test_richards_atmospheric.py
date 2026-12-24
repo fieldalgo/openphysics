@@ -7,7 +7,8 @@
   the evaporation limit against the Srivastava-Yeh series; AE5: rain on a surface that starts below h_crit.
 - AP1-AP3: ponding and runoff; AS1: an atmospheric tag with no potential is the seepage face; AS2: rain on the dam
   D; AW1, AW2: the water level and Charnyi's bracket; AR: rotation; AG1: determinism; AG2: refusals; AG3: no interim
-  evaporation refusal and no ponding warning on an atmospheric tag.
+  evaporation refusal and no ponding warning on an atmospheric tag. AE6 (post hoc, review): evaporation from a surface
+  drier than h_crit takes no water in.
 - AM1-AM3 (balances and complementarity) run inside the gates, AM2 and AM3 from the test's own assembly.
 
 Slow cases (AE4 at nz 100 to 20 units, AS3, AW5, AW2 at 160 x 80, AW3, and, moved after the first run for the time
@@ -235,6 +236,30 @@ def test_ae5b_post_hoc_a_weak_rain_below_the_critical_head_stays_flux(record_pro
     assert float(np.max(np.abs(np.asarray(r.pressure_head) - np.asarray(e.pressure_head)))) <= 1e-12
     report(record_property, "ae5b", {"steps_with_the_surface_below_h_crit": int(np.sum(below[1:])),
                                      "highest_top_head": float(np.max(np.asarray(r.pressure_head)[:, top]))})
+
+
+def test_ae6_post_hoc_evaporation_from_a_surface_drier_than_h_crit_takes_no_water_in(record_property):
+    # post hoc (review): a limited node held at h_crit also needs R_i <= -b_i; on a soil drier than h_crit, holding
+    # the node would draw water into the soil, so the node is dry, without flux, and the whole potential is unmet
+    mesh = rc.strip(1.0, 50)
+    t = 3600.0 * np.arange(25)
+    q = -6e-3 / DAY
+    r = solve_richards(mesh, soil=rc.CELIA, gravity_direction=ac.DOWN, time=t, initial_pressure_head=-200.0,
+                       atmospheric_boundary={"top": AtmosphericBoundary(potential_inward_volumetric_flux=q)})
+    e = solve_richards(mesh, soil=rc.CELIA, gravity_direction=ac.DOWN, time=t, initial_pressure_head=-200.0,
+                       inward_volumetric_flux={"top": 0.0})
+    st = np.asarray(r.atmospheric_state["top"])
+    assert np.all(st == -1)
+    potential = np.asarray(r.potential_inflow_rate_per_depth["top"])[1:]
+    unmet = np.asarray(r.unmet_evaporation_rate_per_depth["top"])[1:]
+    out = np.asarray(r.outward_flow_rate_per_depth["top"])[1:]
+    assert float(np.max(np.abs(unmet + potential))) <= 1e-15 * float(np.max(np.abs(potential)))
+    assert float(np.max(np.abs(out))) <= 1e-15 * float(np.max(np.abs(potential)))
+    gap = float(np.max(np.abs(np.asarray(r.pressure_head) - np.asarray(e.pressure_head))))
+    assert gap <= 1e-12 * 200.0
+    assert ac.m1(r) <= 1e-9 and ac.m2(r) <= 1e-9
+    report(record_property, "ae6", {"head_gap_to_no_flux": gap, "largest_inflow": float(-np.min(out)),
+                                    "iterations_max": int(np.max(r.iterations))})
 
 
 # -- AP1, AP2, AP3: ponding and runoff -----------------------------------------------------------------------------
