@@ -38,11 +38,11 @@ This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 2 mm plate with a
 apart. The `segment` feature along y = 0 puts mesh edges on the crack line, and its `mesh.controls` grading
 refines the mesh to 0.01 mm (l/10) along it, growing to 0.045 mm (longest edge 0.45 l) beyond 0.25 mm: every
 triangle is below l/2, so the run gives no warning (3,874 nodes, 7,534 triangles; minutes on one thread). The top
-reaction rises to its peak of 463 kN/m at factor 1.4 (174, 327, 440, 458 and 463 kN/m at 0.4 to 1.4) while the
-crack stays put; at 1.5 it runs to x = 0.66 mm (235 kN/m), and at 1.6 through the ligament (1.7 kN/m). The length scale acts as a
+reaction rises to its peak of 471 kN/m at factor 1.4 (176, 332, 447, 465 and 471 kN/m at 0.4 to 1.4) while the
+crack stays put; at 1.5 it runs to x = 0.66 mm (240 kN/m), and at 1.6 through the ligament (1.8 kN/m). The length scale acts as a
 material constant, not a mesh setting: the stiffness before the crack runs and the largest load the plate
-carries change with l. With l = 0.06 mm (the example before 2026-12-23) the top reaction at factor 0.8 was 347
-kN/m, against 327 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the
+carries change with l. With l = 0.06 mm (the example before 2026-12-23) the top reaction at factor 0.8 is 355
+kN/m, against 332 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the
 mesh for l.
 
 ```python
@@ -86,10 +86,24 @@ optional keys are listed in `defaults_applied`.
 
 A segment becomes held damage. Every triangle the segment crosses along a positive length is found, and its
 longest edge r is taken (the largest over the crossed triangles). The damage is held at 1, from the first load
-factor, on every node within r of the segment. A node of a crossed triangle lies within that triangle's longest
-edge of the crossing point, so every crossed triangle is broken on all its nodes. The band is one to two elements
-on each side of the segment; the summary reports per crack its `hold_radius`, `held_nodes` and
-`crossed_triangles`, and `fields.npz` the `initial_damage` (1 on the held nodes).
+factor, on every node within r of the segment, with each end that lies inside the body moved in by r. Without that,
+the hold would reach r past the tip and the crack would be r longer than written. On a uniform 0.045 mm mesh that
+made the example's reaction 7 % low. An end on the body's boundary is not moved. A crack not longer than r at
+each inner end is refused (E-DOMAIN). Along the held part, a node of a crossed triangle lies within that triangle's
+longest edge of the crossing point, so the triangles crossed by the shortened segment are broken on all their
+nodes. The band is one to two elements on each side of the segment. The summary reports per crack its
+`hold_radius`, `held_nodes`, `crossed_triangles` and `inner_ends_moved`, and `fields.npz` the `initial_damage`
+(1 on the held nodes).
+
+Since the ends are moved in (2026-12-24), the example's numbers changed. Old and new values:
+- top reaction at factors 0.4 to 1.6: 174 → 176, 327 → 332, 440 → 447, 458 → 465, 463 → 471, 235 → 240 and
+  1.7 → 1.8 kN/m;
+- l = 0.06 mm at factor 0.8: 347 → 355 kN/m (350 rerun before the change);
+- a uniform 0.04 mm mesh at 0.8: 304 → 327 kN/m;
+- the initial crack's energy: 1.31 → 1.27 times Gc a.
+
+The coarse mesh now comes within 1.3 % of the fine one (173.8 against 176.1 kN/m at factor 0.4, against 7 %
+before). The rest is mesh convergence: 173.8, 174.4 and 174.8 kN/m at uniform 0.045, 0.03 and 0.02 mm.
 
 A segment's ends may lie on the boundary of the domain (the closed domain counts as inside). Refused with
 `E-DOMAIN` at `physics.<name>.initial_cracks[i]`:
@@ -99,7 +113,7 @@ A segment's ends may lie on the boundary of the domain (the closed domain counts
   single triangle). A crack lies inside one region.
 
 The held band raises the energy of the initial crack above Gc times its length: in the example, the band's
-fracture energy at the first factor is 1.06 J/m against Gc a = 0.81 J/m, 1.31 times.
+fracture energy at the first factor is 1.03 J/m against Gc a = 0.81 J/m, 1.27 times.
 
 ## Mesh resolution
 
@@ -224,7 +238,7 @@ Criteria were registered before the implementation (2026-12-22). Tests:
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
-| S1 | the example against `solve_phase_field_fracture_2d` called by the test with its own arguments: held nodes found another way (the triangles containing 4,001 points of the segment), displacements per node, constants; also on the mesh read back from `fields.npz` | SHA-256 of every array equal | equal; every crossed triangle d = 1 at every step |
+| S1 | the example against `solve_phase_field_fracture_2d` called by the test with its own arguments: held nodes found another way (the triangles containing 4,001 points of the segment), displacements per node, constants; also on the mesh read back from `fields.npz` | SHA-256 of every array equal | equal; every triangle the held crack crosses d = 1 at every step |
 | S2 | the same body in mm and in m (one factor) | ≤ 1e-10 relative (damage absolute) | identical meshes and arrays |
 | S3 | the homogeneous bar of the engine's G1 as a document (AT1 and AT2, plane stress, ν = 0, k = 0), 70 factors with unloading and reloading: the stress from the reaction on `right` | ≤ 1e-8 relative (the engine's floor near zero stress) | met |
 | S4 | the edge-cracked plate (a = 0.3 of the width, l/a = 0.2, the mesh graded from 0.012 mm along the crack line to 0.1 mm, the shipped example before 2026-12-23) in one step to 0.8 and 1.3 of the Griffith displacement U_c = U √(Gc / J(U)) of a sharp notch (`galerkin.fracture.crack_tip_integrals`, 100 × 200 grid, U_c = 7.066 µm), split `"none"`; tip = the largest x of a node with d ≥ 0.9 outside the held band | advance < 2 l at 0.8, ≥ 2 l at 1.3, both models | AT2 and AT1: 0 at 0.8 (no such node), 11.7 l at 1.3 (through the ligament) |
@@ -252,9 +266,10 @@ test asserts ≤ 1e-20; the same body with split `"none"` damages everywhere, �
   one load factor (no moving boundary field); no history-field irreversibility; plane stress takes split
   `"none"` only.
 - A crack band held on an unstructured mesh is one to two elements wide on each side, so the initial crack's
-  energy is above Gc a (1.31 times in the example); refine where the crack lies.
+  energy is above Gc a (1.27 times in the example); refine where the crack lies.
 - h ≤ l/2 resolves the damage band; it is not an accuracy limit. With l = 0.1 mm a uniform 0.04 mm mesh (0.45 l)
-  gave a reaction 7 % below the mesh-converged value at factor 0.8 (304 against 327 kN/m) and broke later; refine
+  gave a reaction 1.3 % below the graded mesh at factor 0.8 (327 against 332 kN/m); before the inner crack end was
+  moved in by the hold radius it was 7 % (304 against 327 kN/m), the crack's extra length, not the mesh. Refine
   further along the crack path when the load matters.
 - No `refine near initial_cracks` mesh key: refine with a `segment` feature on the expected path and its distance
   grading, or a region with its own `element_size`.

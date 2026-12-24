@@ -9,7 +9,8 @@ component (one material for the whole body; void features allowed), meshed by th
 (``crack_density`` AT1 or AT2, ``split``, ``length_scale``; ``critical_energy_release_rate`` in ``materials.<m>``,
 none with a default), the boundary data of ``mechanics.elasticity2d`` regions (``prescribed_displacement``,
 ``traction``), all multiplied by each of ``load_factors``, and straight ``initial_cracks``: the damage is held at 1
-on every node within the longest edge of the triangles a segment crosses, so every crossed triangle is broken.
+on every node within the longest edge r of the triangles a segment crosses, each end inside the body moved in by r
+(so the held crack is as long as written); the triangles the held part crosses are broken.
 
 Warnings and refusals: ``W-RESOLUTION`` (path ``mesh``) before the solve when the longest edge of the mesh exceeds
 ``length_scale / 2``, and at ``physics.<n>.load_factors`` for each step that leaves a damaged triangle longer than
@@ -352,6 +353,19 @@ def _clip(a, b, corners):
     return t0, t1
 
 
+def _on_boundary(point, nodes, border_edges, outer):
+    """Whether ``point`` lies on an edge of the body's boundary (not a region boundary inside it)."""
+    edges = border_edges[outer]
+    if not len(edges):
+        return False
+    p, q = nodes[edges[:, 0]], nodes[edges[:, 1]]
+    d = q - p
+    t = np.clip(np.einsum("ij,ij->i", point - p, d) / np.einsum("ij,ij->i", d, d), 0.0, 1.0)
+    gap = np.linalg.norm(point - (p + t[:, None] * d), axis=1)
+    scale = float(np.ptp(nodes, axis=0).max())
+    return bool(gap.min() <= 1e-9 * scale)
+
+
 def _segment_distance(points, a, b):
     d = b - a
     t = np.clip(((points - a) @ d) / (d @ d), 0.0, 1.0)
@@ -373,7 +387,8 @@ def _on_edges(a, b, nodes, edges):
 
 
 def crack_hold(doc, mesh):
-    """``({node: 1.0}, [per crack: {"hold_radius", "held_nodes", "crossed_triangles"}])``: the damage the initial
+    """``({node: 1.0}, [per crack: {"hold_radius", "held_nodes", "crossed_triangles", "inner_ends_moved"}])``: the
+    damage the initial
     cracks hold. A segment that leaves the meshed body (crosses a void or the outside) or lies along a region
     boundary or the body's boundary is refused (E-DOMAIN), by name."""
     name, p, path = _entry(doc)
@@ -397,6 +412,7 @@ def crack_hold(doc, mesh):
             second[e] = owner[k]
     boundary = (counts == 1) | ((second >= 0) & (regions[first] != regions[np.maximum(second, 0)]))
     border_edges = unique[boundary]
+    counts_boundary = (counts == 1)[boundary]           # of those, the body's own boundary
     held, report = {}, []
     for i, crack in enumerate(cracks):
         at = f"{path}.initial_cracks[{i}]"
@@ -421,11 +437,25 @@ def crack_hold(doc, mesh):
                     f"({nodes[e[0], 0]:.6g} m, {nodes[e[0], 1]:.6g} m) to ({nodes[e[1], 0]:.6g} m, "
                     f"{nodes[e[1], 1]:.6g} m)); a crack lies inside one region", at, "E-DOMAIN")
         radius = float(longest[hit].max())
-        close = np.flatnonzero(_segment_distance(nodes, a, b) <= radius * (1 + 1e-12))
+        # the hold reaches one radius past an end inside the body, so the held crack would be longer than written by
+        # that radius (7 % of the reaction on the shipped example on a 0.045 mm mesh): each inner end is moved in by
+        # the radius; an end on the body's boundary stays
+        length = float(np.linalg.norm(b - a))
+        direction = (b - a) / length
+        inner = [not _on_boundary(end, nodes, border_edges, counts_boundary) for end in (a, b)]
+        cut = radius * (inner[0] + inner[1])
+        if cut >= length:
+            _refuse(f"{at}: the crack ({length:.6g} m) is not longer than its hold radius {radius:.6g} m at each end "
+                    "inside the body; refine the mesh along it (the radius is the longest edge of the triangles it "
+                    "crosses)", at, "E-DOMAIN")
+        a_held = a + (radius * direction if inner[0] else 0.0)
+        b_held = b - (radius * direction if inner[1] else 0.0)
+        close = np.flatnonzero(_segment_distance(nodes, a_held, b_held) <= radius * (1 + 1e-12))
         for n in close:
             held[int(n)] = 1.0
         report.append({"hold_radius": radius, "held_nodes": int(len(close)),
-                       "crossed_triangles": int(np.count_nonzero(hit))})
+                       "crossed_triangles": int(np.count_nonzero(hit)),
+                       "inner_ends_moved": int(inner[0] + inner[1])})
     return dict(sorted(held.items())), report
 
 
@@ -763,7 +793,8 @@ class FractureRunResult:
         _held, report = crack_hold(doc, self.mesh)
         out["initial_cracks"] = [{"from": ta(c["from"], "position"), "to": ta(c["to"], "position"),
                                   "hold_radius": vo(r["hold_radius"], "length"), "held_nodes": r["held_nodes"],
-                                  "crossed_triangles": r["crossed_triangles"]}
+                                  "crossed_triangles": r["crossed_triangles"],
+                                  "inner_ends_moved": r["inner_ends_moved"]}
                                  for c, r in zip(p.get("initial_cracks") or [], report)]
         out["held_damage_nodes"] = int(len(self.held_nodes()))
         out["load_factors"] = load_factors(p)
