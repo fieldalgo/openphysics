@@ -103,7 +103,7 @@ with ρ_absorber the absorber's complex effective density. On a foam of 18.7 kPa
 
 ## Limits
 
-Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, and a plate made with another viscosity than the solve's.
+Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, a plate thicker than a tenth of the wavelength in its holes, and a plate made with another viscosity than the solve's.
 The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D and JSON documents do not take interior impedances yet.
 
 ## Validation

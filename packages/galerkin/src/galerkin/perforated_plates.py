@@ -28,6 +28,8 @@ FOK = (1, -1.40925, 0, 0.33818, 0, 0.06793, -0.02287, 0.03015, -0.01641, 0.01729
 NARROWEST_HOLE = 7e-7
 #: the spacing of the holes over the wavelength above which a solve warns
 LARGEST_SPACING = 0.1
+#: the thickness of a plate over the wavelength of the sound in its holes above which a solve warns
+LARGEST_THICKNESS = 0.1
 #: x = hole_diameter sqrt(omega rho / (4 eta)) and open share of the runs behind the computed factors
 COMPUTED_X, COMPUTED_SHARE = (0.3, 30.0), (0.01, 0.04)
 
@@ -89,6 +91,12 @@ def _factor(name, value, **arguments):
 def spacing(plate):
     """The side of the square of plate that holds one hole (m). For the solvers; not in ``__all__``."""
     return plate.hole_diameter * np.sqrt(np.pi / (4 * plate.open_area_ratio))
+
+
+def hole_wavelength(plate, omega, density, speed):
+    """The wavelength in a hole (m), shorter than outside where the walls slow the gas. For the solvers; not in ``__all__``."""
+    b = np.sqrt(1j) * plate.hole_diameter * np.sqrt(omega * density / (4 * plate.dynamic_viscosity))
+    return 2 * np.pi * speed / omega * float(np.sqrt(abs(1 - 2 * jve(1, b) / (b * jve(0, b)))))
 
 
 def contact_impedance(plate, omega, excess_density):
