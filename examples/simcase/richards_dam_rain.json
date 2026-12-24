@@ -184,6 +184,9 @@
             }
           }
         }
+      },
+      "accept": {
+        "W-RICHARDS-RUNOFF-NOT-JUDGED": "an illustration on 0.1 m elements: its runoff is not judged and can be tens of percent low; set resolution_check: true or smaller surface elements before reading it"
       }
     }
   },

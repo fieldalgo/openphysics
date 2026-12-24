@@ -217,7 +217,8 @@
 | `continuation_steps` | 정상 | 4 |
 
 물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
-`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION`을
+`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION`,
+`W-RICHARDS-RUNOFF-NOT-JUDGED`를
 인정합니다. 이 경고들은 해석 중에 나오며, 인정하지 않은 경고가 하나라도 있으면 `simcase run --strict`는 3으로 끝납니다.
 결과는 그래도 씁니다.
 
@@ -239,7 +240,7 @@
 | `seepage` | `{이름: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | 아래의 경고와 그 수치 |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 해상도 점검 뒤에만 `true`; 불포화 흙으로 물이 들면 알림이 있음 |
-| `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, compared, largest_change, refined_nodes, refined_steps}`(비교한 양), 또는 `{applicable: false, reason}` |
+| `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, compared, largest_change, refined_nodes, refined_steps}`(비교한 양; `runoff`는 `{name: {coarse, refined, relative_change}}`), 또는 `{applicable: false, reason}` |
 | `engine_options` | 쓴 선택 사항 |
 | `atmospheric` | `atmospheric_boundary`가 있을 때: `{이름: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: 시각마다의 개수, 잠재 유입·유출·증발 부족분(m²/s)과 누적 유출(m²). 이름의 바깥 유량은 실제 유입(잠재 − 유출 + 부족분)의 음수 |
 | `water_level` | `water_level_elevation`가 있을 때: `{이름: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, 이름의 유출 중 침출 부분 |
@@ -258,11 +259,12 @@
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | 어느 키도 이름 붙이지 않은 변이나 태그 | `physics.<n>.<변>` |
 | `W-RICHARDS-PONDING` | 비나 유속 이름을 지나는 침투가 위를 향한 변의 수두를 `10 × head_tolerance` 위로 올림(엔진의 규칙; 유속이 0이거나 아래에서 넣거나 우물 벽으로 넣으면 나오지 않음) | `physics.<n>.rainfall_rate.<이름>` 또는 `….inward_volumetric_flux.<이름>` |
-| `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이나 증발량이 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
+| `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이나 증발량, 또는 대기 이름의 유출(사후, 검토 R1)이 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | `g_hat` 방향 높이가 `10 × head_tolerance`보다 넓게 걸친 이름에 지정 수두: 높이에 걸친 값 하나는 웅덩이도 지하수면도 아님 | `physics.<n>.prescribed_pressure_head.<이름>` |
 | `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
 | `I-RICHARDS-FRONT-NOT-JUDGED` | 불포화 흙으로 물이 들고 `resolution_check`를 주지 않음(사후, 검토 4) | `physics.<n>` |
-| `I-RICHARDS-ATMOSPHERIC-LIMIT` | 대기 이름의 절점이 어느 단계(정상 상태)에서 담수 또는 한계였음: 개수와 누적 유출(정상: 유출 유량) | `physics.<n>.atmospheric_boundary.<name>` |
+| `W-RICHARDS-RUNOFF-NOT-JUDGED` | 사후(검토 R1): 대기 이름에서 유출이 생겼고 `resolution_check`를 주지 않음: `I-RICHARDS-ATMOSPHERIC-LIMIT`의 진술, 유출이 비에서 차지하는 몫, 성긴 표면 요소에서 측정한 오차와 할 일(더 작은 표면 요소, 또는 `resolution_check: true`) | `physics.<n>.atmospheric_boundary.<name>` |
+| `I-RICHARDS-ATMOSPHERIC-LIMIT` | 대기 이름의 절점이 어느 단계(정상 상태)에서 담수 또는 한계였음: 개수와 누적 유출(정상: 유출 유량); 유출이 있고 `resolution_check`가 없으면 `W-RICHARDS-RUNOFF-NOT-JUDGED` | `physics.<n>.atmospheric_boundary.<name>` |
 | `W-RICHARDS-STEP-PEAK` | 표가 단계 안에서 그 단계가 받는 값보다 크게 치솟음(사후, 검토; *단계가 보지 못하는 것*) | 그 표의 경로 |
 | `W-RICHARDS-SIGN-CHANGE` | 대기 이름의 `R − E`가 표 시각이 안에 있는 단계에서 부호를 바꿈(사후, 검토) | `physics.<n>.atmospheric_boundary.<name>` |
 | `W-RICHARDS-EVAPORATION-RESOLUTION` | 이름이 한계 수두까지 말랐고 측정한 규칙으로 증발량이 10 %보다 더 크다고 추정됨(사후, 검토; *증발 한계와 메시*) | `physics.<n>.atmospheric_boundary.<name>` |
@@ -298,6 +300,24 @@ resolution_check". 물 수지는 이 오차를 드러내지 않습니다. `resol
   경우 0.1 m 요소에서 120.8 mm, 참 117.3 mm였는데 `not applicable`로 보고했음). 점검은 한계 수두에 고정된 대기 이름의
   증발량(각 단계 유출의 합)도 비교합니다. `relative_change`는 침투량을 비교했으면 그 변화, `evaporated_relative_change`는
   다른 하나이며, 경고는 더 큰 것을 씁니다. 점검이 침투량을 비교하지 않았으면 `I-RICHARDS-FRONT-NOT-JUDGED`를 냅니다.
+- 사후(검토 R1): 점검은 유출이 생긴 각 대기 이름의 누적 유출(정상: 유출 유량)도, 다듬은 유출과 그 이름의 비의 5 % 중
+  큰 것에 대해 비교합니다(`runoff: {name: {coarse, refined, relative_change}}`). 경고는 5 %를 넘은 양을 모두 밝히고, 유출이면
+  더 작은 표면 요소를 권합니다. `resolution_check`가 없으면 유출이 생긴 대기 이름은 `I-RICHARDS-ATMOSPHERIC-LIMIT` 대신
+  `W-RICHARDS-RUNOFF-NOT-JUDGED`를 냅니다(늦은 경고; 예제는 이유와 함께 인정함). 표면에서 성긴 메시의 유출은 너무 작고,
+  침투량도 물 수지도 이를 보이지 않습니다: 0.05 m의 사양토에서 침투량은 4.5 % 바뀌었지만(조용함) 유출은 31 % 작았습니다.
+  −3 m에서 시작해 자유 배수인 1 m 흙기둥, 1분 단계에서 측정했습니다(기준은 검토자의 1차원 유한 체적이며 150칸과 600칸이
+  0.1 % 안에서 맞음):
+
+  | 표면 요소 | 식양토, 15 mm/h로 2 h (19.80 mm) | 사양토, 90 mm/h로 0.5 h (11.27 mm) | 양토, 40 mm/h로 1 h (18.61 mm) |
+  |---|---|---|---|
+  | 0.1 m | 9.69 mm (−51 %), 변화 32.5 % | 4.47 mm (−60 %), 42.8 % | 6.26 mm (−66 %), 47.5 % |
+  | 0.05 m | 14.35 mm (−28 %), 16.5 % | 7.81 mm (−31 %), 18.3 % | 11.92 mm (−36 %), 23.0 % |
+  | 0.025 m | 17.19 mm (−13 %), 8.0 % | 9.56 mm (−15 %), 9.1 % | 15.48 mm (−17 %), 10.6 % |
+  | 0.0125 m | 18.68 mm (−5.6 %), 3.5 % | 10.52 mm (−6.7 %), 4.2 % | 17.31 mm (−7.0 %), 4.5 % |
+  | 0.00625 m | 19.36 mm (−2.2 %), 1.4 % | 10.98 mm (−2.6 %), 1.8 % | 18.12 mm (−2.6 %), 1.8 % |
+
+  변화는 단계를 그대로 두고 한 번 다듬었을 때의 유출 변화입니다. 오차는 그 1.6–1.8배였으므로, 5 % 바로 아래의 변화
+  (0.0125 m)에서도 유출은 6–7 % 작습니다.
 - 이 두 규칙은 첫 실행 뒤에 생겼습니다(사후). 그 전에는 좁은 층상 기둥이 자기 자신과 비교했고, 유속 아래의 젖음
   구근은 지정된 유입을 비교했습니다. 변화가 5 %를 넘으면
 `physics.<n>.resolution_check`에서 `W-RICHARDS-RESOLUTION`을 냅니다(늦은 경고; `accept`가 인정함). 그러면 요약
@@ -403,7 +423,7 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 | AK5 | 요약의 `atmospheric`, `water_level` 행과 `atmospheric_state` 필드를 엔진의 배열과 비교; M1과 M2(척도에 유출과 부족분 포함) | 같은 배정밀도 값; ≤ 1e-9 | 같음; M1 2.2e-14, M2 2.3e-15(예제, 사후: 49단계), 6.0e-15와 8.2e-15(한 단계의 AK2) |
 | AK6 | R51–R61의 모든 거부와 그 코드·경로, 풀이 전에는 엔진을 부르지 않음 | — | 모두; R60(비탈과 하류 수위 모서리의 담수 수두)은 엔진의 `E-CONTRACT` |
 | AK7 | 예제의 저장 점검(`tests/simcase/richards2d_dam_rain_values.json`, `tests/simcase/richards2d_dam_rain_values.py --write`로 한 번 씀) | 유형 등록 12.2의 규칙 | 성립 |
-| AK8 | 이름의 절점이 담수나 한계였을 때만 `I-RICHARDS-ATMOSPHERIC-LIMIT`; 대기 이름에 `W-RICHARDS-PONDING` 없음; 수위에 `W-RICHARDS-HEAD-NOT-LEVEL` 없음; 예제에 경고 없음(사후, 검토: 표의 전환에 해석 시각) | 있음 ⇔ 규칙 | 성립: 예제의 두 이름에 있고 AK2에는 없음; 해석 시각 전에는 그 줄이 두 이름의 5단계를 밝혔음 |
+| AK8 | 이름의 절점이 담수나 한계였을 때만 `I-RICHARDS-ATMOSPHERIC-LIMIT`; 대기 이름에 `W-RICHARDS-PONDING` 없음; 수위에 `W-RICHARDS-HEAD-NOT-LEVEL` 없음; 예제에 경고 없음(사후, 검토: 표의 전환에 해석 시각), 다만 예제가 인정하는 `W-RICHARDS-RUNOFF-NOT-JUDGED`는 있음(사후, 검토 R1: 유출이 생기는 두 이름에서 정보 대신) | 있음 ⇔ 규칙 | 성립: 예제의 두 이름에 있고 AK2에는 없음; 해석 시각 전에는 그 줄이 두 이름의 5단계를 밝혔음 |
 | AK9 | 기존 문서와 그 저장 점검 | 바뀌지 않음 | `test_richards2d.py`와 `test_richards2d_resolution.py` 통과; 새 키가 없는 문서에는 새 요약 키나 필드가 없음 |
 
 예제(절점 1552개, 49단계: 30분, 그리고 표가 비에서 증발로 바뀌는 곳의 36초 한 단계, 사후, 검토; 나눈 단계 없음)는 1.8 m의 지하수면에서 시작합니다. 비탈은 처음부터 삼출하고(절점
@@ -419,9 +439,10 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 |---|---|---|---|
 | AK12 | 12시부터 13시까지 60 mm/h의 폭우를 표로(`K_s` 10.4 mm/h), 하루 한 단계 | 표에서 `W-RICHARDS-STEP-PEAK`, 1단계·정점·평균·`K_s`·표 시각 넷을 밝힘; 그 해석 시각이면 없고 5 mm/h 폭우에도 없음; `--strict`는 3, 인정하면 0 | 성립; 유출 하루 단계 0.0 mm, 권한 시각 33.5 mm |
 | AK13 | 2시간 단계 안 1–1.01 h에서 비에서 증발로 바뀌는 `R − E`; 4시간 단계 안에서 0.1 m에서 0.6 m로 올랐다 돌아오는 수위(F1) | 이름에서 `W-RICHARDS-SIGN-CHANGE`와 요약 줄, 그 시각이면 없음; 수위에서 `W-RICHARDS-STEP-PEAK`, 0.5 m | 성립 |
-| AK14 | `resolution_check`를 준 15분 단계의 폭우(B2); 그것을 준 5일 동안 6 mm/day 증발; 그것을 준 측면 유속 | 침투량을 비교하고 `I-RICHARDS-FRONT-NOT-JUDGED` 없음; 증발량을 비교하고 5 % 넘는 변화를 경고; not applicable이고 정보 유지 | 성립: 변화 18.7 %와 40.4 % |
+| AK14 | `resolution_check`를 준 15분 단계의 폭우(B2); 그것을 준 5일 동안 6 mm/day 증발; 그것을 준 측면 유속 | 침투량(사후, 검토 R1: 그리고 유출)을 비교하고 `I-RICHARDS-FRONT-NOT-JUDGED` 없음; 증발량을 비교하고 5 % 넘는 변화를 경고; not applicable이고 정보 유지 | 성립: 변화 18.7 %와 40.4 % |
 | AK15 | 검토의 증발 경우(B3), 하루 단계(규칙은 1시간 단계로 측정): 요소 0.1, 0.05, 0.02, 0.01, 0.0025 m | 앞의 넷에 경고, 마지막에 정보; 참 / 추정이 규칙의 범위 안 | 성립: 참 / 추정 1.05(0.1 m)와 1.53(0.0025 m) |
 | AK16 | −1 m에서 시작한 기둥의 0.3 m 수위(F3); 0.3 m 지하수면에서 시작한 같은 기둥 | 수위에서 `I-RICHARDS-LEVEL-START`, 1.3 m까지; 없음 | 성립 |
+| AK22(사후, 검토 R1) | 0.1 m와 0.05 m 표면 요소의 식양토, 0.05 m의 사양토와 양토(위의 표) | `resolution_check` 없이: `W-RICHARDS-RUNOFF-NOT-JUDGED`이고 정보 없음; 그것을 주면: 유출을 밝히는 `W-RICHARDS-RESOLUTION`; 0.00625 m에서 그것을 주면: 조용하고 유출이 기준의 3 % 안 | 성립: 성긴 메시에서 유출 28–51 % 작고 변화 16.1–32.2 %; 0.00625 m에서 변화 1.3–1.7 %, 오차 −2.2 ~ −2.6 % |
 
 **재점검 관문**(lab 연구 `openphysics-simcase-richards2d`의 `review-atmospheric-recheck.md`에 코드 전에 등록; 경우는
 `tests/simcase/richards2d_recheck_cases.py`, 기준은 `richards2d_recheck_references.json`이며 느린
