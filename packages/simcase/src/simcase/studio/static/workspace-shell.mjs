@@ -7,6 +7,7 @@
 // their form in named words before the document changes; the document text is JSON.stringify(doc, null, 2) and a
 // final newline, the layout of the shipped examples.
 
+import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const TYPES=Object.freeze([PLATE,SHELL]);
@@ -110,7 +111,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const u=(m[2]??first).trim();
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be positive.`);
- return {text:`${m[1]} ${u}`,si:v*units[u],unit:u,number:v};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u],unit:u,number:v};
 }
 const plainNumber=(raw,what)=>{
  const v=typeof raw==='number'?raw:Number(String(raw??'').trim());

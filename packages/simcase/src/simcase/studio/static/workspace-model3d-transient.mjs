@@ -13,6 +13,7 @@
 //   - The heat source window: always, or on from t_on to t_off (both study times). It is set on a heat
 //     source node; every heat source shares the one window the engine takes.
 
+import {writtenNumber} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
 export const TRANSIENT='thermal.transient3d';
 export const MAX_TIMES=200;
@@ -148,7 +149,7 @@ function quantityOf(raw,units,label){
 export function setInitialTemperature(doc,raw){
  const v=quantityOf(raw,['K'],'the initial temperature');
  if(!(v>=INITIAL_RANGE[0]&&v<=INITIAL_RANGE[1]))fail(`Initial temperature ${g6(v)} K is outside ${g6(INITIAL_RANGE[0])} to ${g6(INITIAL_RANGE[1])} K.`);
- const out=copy(doc);out.physics.heat.initial_temperature=`${String(raw).trim().replace(/\s*K$/,'')} K`;
+ const out=copy(doc);out.physics.heat.initial_temperature=`${writtenNumber(QNUM.exec(String(raw))[1])} K`;
  return out;
 }
 const C_UNITS=['J/(m^3 K)','J/(m³ K)','J/(m^3*K)','J/m^3/K'];
@@ -158,7 +159,7 @@ export function setHeatCapacity(doc,material,raw){
  if(!(v>=CAPACITY_RANGE[0]&&v<=CAPACITY_RANGE[1]))fail(`Heat capacity of ${material} is ${g6(v)} J/(m³ K); Studio takes ${e0(CAPACITY_RANGE[0])} to ${e0(CAPACITY_RANGE[1])}.`);
  const out=copy(doc);
  if(!isObject(out.materials?.[material]))fail(`No material ${material}.`);
- out.materials[material].volumetric_heat_capacity=`${String(raw).trim().replace(/\s*J\/.*$/,'')} J/(m^3 K)`;
+ out.materials[material].volumetric_heat_capacity=`${writtenNumber(QNUM.exec(String(raw))[1])} J/(m^3 K)`;
  return out;
 }
 /** The materials whose heat capacity is missing, in document order. */

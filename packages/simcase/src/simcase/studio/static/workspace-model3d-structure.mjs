@@ -12,6 +12,7 @@
 // The results reuse the thermal stress run's drawing (stressSurface, stressCut, deformation): the
 // record keeps u per surface node and the von Mises stress per surface triangle; it has no temperature.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {writtenNumber} from './workspace-number.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 
@@ -116,7 +117,7 @@ function quantity(raw,units,what){
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const unit=m[2]===undefined?units[0]:m[2].trim().replace('N/m²','N/m^2').replace('N/m³','N/m^3');
  if(!units.includes(unit))fail(`${unit} is not a unit of ${what} (${units.join(', ')}).`);
- return `${m[1]} ${unit}`;
+ return `${writtenNumber(m[1])} ${unit}`;
 }
 const requireStructure=doc=>{if(!isStructure(doc))fail(W.no_loads);};
 /** Set a traction on a boundary name: three components, each "1 MPa" or a number in Pa. */

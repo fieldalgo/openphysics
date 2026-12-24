@@ -33,10 +33,12 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import venv
 import xml.etree.ElementTree as ET
 import zipfile
@@ -145,26 +147,78 @@ def least_memory(path, done):
             path.write_text(f"{least} MB\n", encoding="utf-8")
 
 
-def run_at_once(commands, logs, *, cwd, env):
+# A pytest plugin for the tests' environment. pytest prints why a test failed when all have run, and a part that is
+# stopped never comes to that.
+FAILURES_AT_ONCE = '''"""Print why a test failed as soon as it has."""
+
+
+def pytest_configure(config):
+    config.pluginmanager.register(Failures(config), "failures-at-once")
+
+
+class Failures:
+    def __init__(self, config):
+        self.config = config
+
+    def pytest_runtest_logreport(self, report):
+        if report.failed:
+            out = self.config.pluginmanager.get_plugin("terminalreporter")
+            out.write_line("")
+            out.write_line(f"{report.nodeid} failed ({report.when}):")
+            out.write_line(report.longreprtext)
+            out.flush()
+'''
+
+
+def stop(process):
+    """End a pytest process and what it started; Python first writes where each of its threads is (SIGABRT)."""
+    if os.name == "nt":
+        process.kill()
+    else:
+        for name, seconds in ((signal.SIGABRT, 10), (signal.SIGKILL, 10)):
+            try:
+                os.killpg(process.pid, name)
+                process.wait(seconds)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                pass
+    process.wait()
+
+
+def run_at_once(commands, logs, *, cwd, env, until=None):
     """Run the commands at the same time, the first one's output as it comes and the others' when they end.
-    Every command runs to its end; then the first that failed raises."""
-    others = []
-    for number, command in enumerate(commands[1:], 2):
-        log = (logs / f"process-{number}.log").open("w+", encoding="utf-8")
-        others.append((command, log, subprocess.Popen(list(map(str, command)), cwd=cwd, env=env, stdout=log,
-                                                      stderr=subprocess.STDOUT)))
-    failure = None
+    Every command runs to its end; then the first that failed raises. At the time.monotonic() value until, those
+    still running are stopped: a job that reaches its own limit can lose its log, and with it the test that hung."""
+    running = []
+    for number, command in enumerate(commands, 1):
+        log = None if number == 1 else (logs / f"process-{number}.log").open("w+", encoding="utf-8")
+        if log is None:
+            print("+", " ".join(map(str, command)), flush=True)
+        running.append((command, log, subprocess.Popen(
+            list(map(str, command)), cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT if log else None,
+            start_new_session=os.name != "nt")))
+    failure, late = None, False
     try:
-        distributions.run(*commands[0], cwd=cwd, env=env)
-    except subprocess.CalledProcessError as error:
-        failure = error
-    for command, log, process in others:
-        status = process.wait()
-        log.seek(0)
-        print("+", " ".join(map(str, command)), log.read(), sep="\n", flush=True)
-        log.close()
-        if status and failure is None:
-            failure = subprocess.CalledProcessError(status, command)
+        for command, log, process in running:
+            try:
+                process.wait(None if until is None else max(until - time.monotonic(), 0))
+            except subprocess.TimeoutExpired:
+                late = True
+                print("\nThe time is up: stopping the tests. The last test named above is the one that ran."
+                      if log is None else f"\nThe time is up: stopping {Path(log.name).name}.", flush=True)
+                stop(process)
+            if log is not None:
+                log.seek(0)
+                print("+", " ".join(map(str, command)), log.read(), sep="\n", flush=True)
+            if process.returncode and failure is None:
+                failure = subprocess.CalledProcessError(process.returncode, command)
+    finally:
+        for _, log, process in running:
+            if process.poll() is None:
+                stop(process)
+            if log is not None:
+                log.close()
+    if late:
+        raise SystemExit("the tests did not end in time; see the last test of each process above")
     if failure is not None:
         raise failure
 
@@ -177,7 +231,10 @@ def main():
     parser.add_argument("--processes", type=int, default=1, metavar="P",
                         help="with --shard K/N: run the part in P processes at the same time, after the files "
                              "that need the memory to themselves (tools/shards/memory_files.json)")
+    parser.add_argument("--minutes", type=float, default=None, metavar="M",
+                        help="stop the tests M minutes after this script began, and say which ones were running")
     args = parser.parse_args()
+    until = None if args.minutes is None else time.monotonic() + 60 * args.minutes
     if args.processes < 1 or (args.processes > 1 and args.shard is None):
         parser.error("--processes needs --shard and a number from 1")
     if args.shard is not None:
@@ -276,6 +333,10 @@ def main():
         distributions.run(python, "-I", probe, output / "installed-origins.json", suite,
                           cwd=suite, env=env)
 
+        site = subprocess.run([python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], check=True,
+                              capture_output=True, text=True, env=env).stdout.strip()
+        (Path(site) / "failures_at_once.py").write_text(FAILURES_AT_ONCE, encoding="utf-8")
+
         runs = [(None, output / "installed-tests.xml")]
         if args.shard is not None:
             part, parts = map(int, args.shard.split("/"))
@@ -295,18 +356,21 @@ def main():
                                                + "\n", encoding="utf-8")
         # Keep what passing tests print (numerical diagnostics) in the JUnit file.
         def command(files, junit):
-            return [python, "-I", "-m", "pytest", "-q", "-ra", "-p", "no:cacheprovider",
+            # -v names each test before it runs, so that the log of a hung one ends with its name
+            return [python, "-I", "-m", "pytest", "-v", "-ra", "-p", "no:cacheprovider", "-p", "failures_at_once",
                     "-o", "junit_logging=all", "-o", "junit_log_passing_tests=true",
                     "--confcutdir", suite / "tests", f"--junitxml={junit}", *(files or ["tests"])]
 
         # the files that need the memory to themselves first, then the other shares at the same time
         steps = [runs] if args.processes == 1 else [[run for run in step if run[0]] for step in (runs[:1], runs[1:])]
         runs = [run for step in steps for run in step]
+        logs = output / "logs"  # in the artifact, whatever ends the job
+        logs.mkdir()
         done = threading.Event()
         threading.Thread(target=least_memory, args=(output / "least-memory.txt", done), daemon=True).start()
         try:
             for step in filter(None, steps):
-                run_at_once([command(*run) for run in step], work, cwd=suite, env=env)
+                run_at_once([command(*run) for run in step], logs, cwd=suite, env=env, until=until)
         finally:
             done.set()
         count = sum(check_results(junit, suite / "tests", files) for files, junit in runs)

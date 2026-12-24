@@ -381,7 +381,10 @@ jobs:
     # (test_cavity_mesh_slab_refinement.py). 60 min, like the source parts, for the slow
     # runners with the corner-panel tests; 90 min since 2026-12-10, like the source parts, for the
     # registered MINRES test (tests/galerkin/test_stokes3d_minres.py, 40 min on one thread locally;
-    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs.
+    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs, and it
+    # took the log with it in run 51434332266 (part 25), so the script stops 15 min before it and says
+    # which tests ran (--minutes). 75 min goes with --processes 2, by which the longest part takes about 30 min;
+    # with one process it took up to 70, so change the two together.
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -424,7 +427,7 @@ jobs:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
           OPENPHYSICS_CROSSCHECK_DIR: .validation/installed-crosscheck
-        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2
+        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2 --minutes 75
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -473,6 +476,18 @@ jobs:
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+      # The tests nearest to a change (the last step) may mesh with Gmsh or with meshloom's compiled kernel, as in the
+      # source parts; the fixed list below needs neither.
+      - name: Install Gmsh system libraries
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
+      - name: Install the Rust toolchain
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install meshloom with its compiled kernel, from the cache when no file of the package changed
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        uses: ./.github/actions/meshloom
       - name: Confirm the forced OpenBLAS kernel and record the CPU
         run: python tools/report_numeric_runtime.py --expect-core "${{ matrix.core }}"
       - name: Numerically sensitive tracking, eigenspace, cavity, acoustics, fiber reference and semiconductor tests

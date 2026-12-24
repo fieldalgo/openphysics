@@ -69,6 +69,15 @@ it. ``--fast-runs`` gives runs of the fast tier, one folder each. Their own slow
 and with them every test that asks for the same module or session fixture of the file. Run the fast
 tier again after the list changed, until no test is slow in it.
 
+A change that adds or moves tests does not edit the tables: two such changes would conflict in them each time. It adds
+one file of its own, ``added/<topic>.json``, with the parts of the tables it needs::
+
+    {"durations": {"seconds": {"tests/x/test_new.py": 40.0}},
+     "slow_tests": {"tests": {"tests/x/test_new.py::test_long": 90.0}, "other_tests_seconds": {"tests/x/test_new.py": 5.0}}}
+
+``read_table`` reads a table with these pieces, which go before it; ``refresh_from_runs.py`` writes a piece with
+``--piece <topic>``, and without it moves all pieces into the tables.
+
 Run it from the repository root: test cases are mapped to files by their
 dotted class names.
 """
@@ -92,6 +101,12 @@ DURATIONS = Path(__file__).with_name("durations.json")
 SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
 MEMORY_FILES = Path(__file__).with_name("memory_files.json")
 SPLIT_FILES = Path(__file__).with_name("split_files.json")
+# What a piece in added/ may hold of each table: numbers and reviews by name, or lists of names.
+PIECES = {
+    "durations": {"seconds"}, "memory_files": {"peak_mb"}, "split_files": {"files"},
+    "cad_worker_files": {"files", "files_that_only_name_it"},
+    "slow_tests": {"tests", "other_tests_seconds", "listed_below_the_limit", "left_sharing_work",
+                   "slow_only_in_the_fast_tier", "sharing_a_fixture_with_those"}}
 MARGIN = 1.5  # one run is on fast and slow runners: a test joins the slow list at this many times its limit
 _SECONDS = {}  # of each test of this session
 SPLIT_FROM = 300.0  # seconds of a file in this run
@@ -110,8 +125,110 @@ def parse_shard(text):
     return part, parts
 
 
+def read_piece(path):
+    """A piece of the tables, {table: {key: content}}, checked for names nothing reads and values that are no times."""
+    try:
+        piece = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{path}: not JSON: {error}") from None
+    if not isinstance(piece, dict) or not all(isinstance(keys, dict) and isinstance(keys.get("removed", {}), dict)
+                                              for keys in piece.values()):
+        raise ValueError(f"{path}: a piece is an object of tables, each an object of its keys")
+    for table, keys in piece.items():
+        unknown = sorted({*keys, *keys.get("removed", {})} - PIECES[table] - {"removed"}) if table in PIECES else [table]
+        if unknown:
+            raise ValueError(f"{path}: {', '.join(unknown)}: a piece holds {json.dumps({k: sorted(v) for k, v in PIECES.items()})}, "
+                             "and under removed the names to leave out of them")
+        for key, content in keys.items():
+            if key in ("seconds", "tests", "other_tests_seconds", "left_sharing_work", "peak_mb"):
+                wrong = [name for name, value in content.items() if isinstance(value, bool) or not (
+                    isinstance(value, (int, float)) and value >= 0 or value is None and key == "left_sharing_work")]
+                if wrong:
+                    raise ValueError(f"{path}: {key} of {table}: a number >= 0 is needed for {wrong}")
+    return piece
+
+
+def read_table(path):
+    """The table with the pieces in added/ beside it. A piece goes before the table. Of two pieces the larger time or
+    memory counts: each was checked without the other, and a run on main must not fail for that."""
+    path = Path(path)
+    table, given = json.loads(path.read_text(encoding="utf-8")), {}
+    files = sorted((path.parent / "added").glob("*.json")) if path.stem in PIECES else []
+    pieces = [(source, read_piece(source).get(path.stem, {})) for source in files]
+    for _, piece in pieces:  # first what is gone, such as a renamed test; what any piece adds stays
+        for key, names in piece.pop("removed", {}).items():
+            old = table.get(key, [])
+            table[key] = ([name for name in old if name not in names] if isinstance(old, list) else
+                          {name: value for name, value in old.items() if name not in names})
+    for source, piece in pieces:
+        for key, content in piece.items():
+            if isinstance(content, list):
+                table[key] = sorted({*table.get(key, []), *content})
+                continue
+            for name, value in content.items():
+                old = given.get((key, name), value)
+                if None in (old, value):
+                    value = value if old is None else old
+                elif isinstance(old, (int, float)) and isinstance(value, (int, float)):
+                    value = max(old, value)
+                elif old != value:
+                    raise ValueError(f"{source}: another piece in {source.parent} says otherwise of {name} ({key} of {path.name}); "
+                                     "keep one of the two entries")
+                table.setdefault(key, {})[name] = given[key, name] = value
+            table[key] = dict(sorted(table[key].items()))
+    if path.stem == "slow_tests" and pieces:
+        # one piece may take the last listed test of a file away while another lists one there without the file's rest
+        files = {name.split("::")[0] for name in table["tests"]}
+        table["other_tests_seconds"] = {file: table["other_tests_seconds"].get(file, 0.0) for file in sorted(files)}
+    return table
+
+
+def write_table(path, table):
+    path = Path(path)
+    indent = re.search(r"^{\n( +)", path.read_text(encoding="utf-8")) if path.is_file() else None  # as it is
+    path.write_text(json.dumps(table, indent=len(indent[1]) if indent else 1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def fold_pieces(folder=DURATIONS.parent):
+    """Move the pieces in added/ into the tables; return their names."""
+    pieces = sorted((Path(folder) / "added").glob("*.json"))
+    if pieces:
+        tables = {name: read_table(Path(folder) / f"{name}.json") for name in PIECES}  # all read before one is written
+        for name, table in tables.items():
+            write_table(Path(folder) / f"{name}.json", table)
+        for piece in pieces:
+            piece.unlink()
+    return [piece.name for piece in pieces]
+
+
+def add_to_piece(path, table, before, after):
+    """Write how after differs from before, of the table with this name, to the piece at path."""
+    path = Path(path)
+    piece = read_piece(path) if path.is_file() else {}
+    part = piece.get(table, {})
+    for key in sorted(PIECES[table]):
+        old, new = before.get(key), after.get(key)
+        if isinstance(new, list):
+            found = sorted({*part.get(key, []), *(set(new) - set(old or []))})
+        else:
+            found = {name: value for name, value in (new or {}).items() if name not in (old or {}) or old[name] != value}
+            found = dict(sorted({**part.get(key, {}), **found}.items()))
+        if found:
+            part[key] = found
+        gone = sorted({*part.get("removed", {}).get(key, []), *(set(old or []) - set(new or []))})
+        if gone:
+            part["removed"] = {**part.get("removed", {}), key: gone}
+            part[key] = ([name for name in found if name not in set(old or []) - set(new or [])] if isinstance(new, list) else
+                         {name: value for name, value in found.items() if name in (new or {})})
+            if not part[key]:
+                del part[key]
+    if part:
+        path.parent.mkdir(exist_ok=True)
+        write_table(path, dict(sorted({**piece, table: part}.items())))
+
+
 def load_durations(path=DURATIONS):
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = read_table(path)
     seconds = data["seconds"]
     if not all(isinstance(v, (int, float)) and v >= 0 for v in seconds.values()):
         raise ValueError(f"{path}: every duration must be a number >= 0")
@@ -120,10 +237,11 @@ def load_durations(path=DURATIONS):
 
 def load_slow_tests(path=SLOW_TESTS):
     """Return ({test: seconds}, {file: seconds of its other tests}) of the stored list."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = read_table(path)
     tests, rest = data["tests"], data["other_tests_seconds"]
-    if {name.split("::")[0] for name in tests} != set(rest):
-        raise ValueError(f"{path}: tests and other_tests_seconds must name the same files")
+    differ = sorted({name.split("::")[0] for name in tests} ^ set(rest))
+    if differ:
+        raise ValueError(f"{path}: tests and other_tests_seconds must name the same files: {differ}")
     return tests, rest
 
 
@@ -133,7 +251,7 @@ def read_changed_files(path):
 
 def load_cad_files(path=CAD_FILES):
     """The test files with a test that runs the CAD worker."""
-    files = json.loads(Path(path).read_text(encoding="utf-8"))["files"]
+    files = read_table(path)["files"]
     if files != sorted(set(files)):
         raise ValueError(f"{path}: files must be sorted, each once")
     return set(files)
@@ -144,7 +262,7 @@ def load_split_files(path=SPLIT_FILES):
     pieces the unlisted tests go)} for the files to split, and None for the files to keep whole. Every entry gives
     its reason."""
     result = {}
-    for file, entry in json.loads(Path(path).read_text(encoding="utf-8"))["files"].items():
+    for file, entry in read_table(path)["files"].items():
         if not entry.get("why") or not isinstance(entry["split"], bool):
             raise ValueError(f"{path}: {file} needs a why and split true or false")
         result[file] = ([set(group) for group in entry.get("together", [])],
@@ -173,7 +291,7 @@ def assign(files, seconds, parts):
 
 def load_memory_files(path=MEMORY_FILES):
     """(files that run alone on their runner, files of which one runs at a time), by the memory measured."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = read_table(path)
     peak, alone, listed = data["peak_mb"], data["alone_from_mb"], data["one_at_a_time_from_mb"]
     if list(peak) != sorted(peak) or not all(value >= listed for value in peak.values()):
         raise ValueError(f"{path}: peak_mb must be sorted by name and list files of {listed} MB or more")
@@ -485,20 +603,21 @@ def pytest_runtest_logreport(report):
 
 def slow_newcomers(config, seconds):
     """[(seconds, test)] of the tests a pull request ran that slow_tests.json should have: from half again its limit,
-    not in a test file the pull request changes, whose listed tests run on purpose."""
+    and not on it. In a test file the pull request changes the listed ones run too, on purpose; the others there are
+    its own new slow tests, which it can list before it lands."""
     fast = getattr(config, "_openphysics_fast", None)
     if fast is None:
         return []
-    limit = MARGIN * json.loads(SLOW_TESTS.read_text(encoding="utf-8"))["limit_seconds"]
+    limit = MARGIN * read_table(SLOW_TESTS)["limit_seconds"]
     return sorted(((value, name) for name, value in seconds.items()
-                   if value >= limit and name.split("::")[0] not in fast[1]), reverse=True)
+                   if value >= limit and name not in fast[0][0]), reverse=True)
 
 
 def _report_newcomers(terminalreporter, config):
     found = slow_newcomers(config, _SECONDS)
     if not found:
         return
-    command = f"python tools/shards/refresh_from_runs.py {os.environ.get('GITHUB_RUN_ID', '<run id>')}"
+    command = f"python tools/shards/refresh_from_runs.py {os.environ.get('GITHUB_RUN_ID', '<run id>')} --piece <topic>"
     lines = [f"Slow tests that every pull request runs until {SLOW_TESTS.name} lists them. After the run ends: {command}",
              *(f"  {value:.0f} s  {name}" for value, name in found)]
     terminalreporter.section("slow tests not listed")
@@ -801,7 +920,7 @@ def listed_below_the_limit(path=SLOW_TESTS):
     """{test: reason} for the tests somebody put on the slow list though they take less than its limit, such as
     several of one file that add up. Rebuilding the list keeps them."""
     path = Path(path)
-    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    data = read_table(path) if path.is_file() else {}
     below = data.get("listed_below_the_limit", {})
     wrong = sorted(name for name, why in below.items() if not str(why).strip() or name not in data["tests"])
     if wrong:
@@ -859,17 +978,17 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
     return table
 
 
-def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."),
-                  margin=MARGIN, group_from=300.0):
-    """Add to the stored tables what runs of the fast tier show, without the full runs they were made from.
+def add_fast_runs(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."),
+                  margin=MARGIN, group_from=300.0, piece=None):
+    """Add to the stored tables what runs of the fast tier show, without the full runs they were made from. With
+    piece, the path of a file in added/, only that file is written.
 
     One run is on fast and slow runners (0.66 to 1.56 times the usual time so far), so a test joins the list
     at margin times its limit. A test at least ten times as slow as every other one left that asks for the same
     module or session fixture pays for their solve, which would move to the next one: from group_from seconds
     they all join; below that none does, since a part has about eight minutes of tests and such a solve does
     not set its length, while the group may be a hundred quick checks. A test file durations.json does not list gets its time."""
-    data = json.loads(Path(slow_tests).read_text(encoding="utf-8"))
-    table = json.loads(Path(durations).read_text(encoding="utf-8"))
+    data, table = read_table(slow_tests), read_table(durations)
     tests, seconds, left_out = data["tests"], {}, set(data["tests"])
     for run_dir in run_dirs:
         for name, value in mean_test_seconds([run_dir], root).items():
@@ -912,25 +1031,24 @@ def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, 
     added = sorted(file for file in total if file not in table["seconds"])
     table["seconds"].update({file: round(total[file], 1) for file in added})
     table["seconds"] = dict(sorted(table["seconds"].items()))
-    if slow or grouped or joined:
-        data["source"] += f"; {source}"
-    if added:
-        table["source"] += f"; new files: {source}"
-    Path(slow_tests).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    Path(durations).write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if piece:
+        add_to_piece(piece, "slow_tests", read_table(slow_tests), data)
+        add_to_piece(piece, "durations", read_table(durations), table)
+    else:
+        write_table(slow_tests, data)
+        write_table(durations, table)
     return {"slow tests added": slow, "tests sharing their solve added": sorted(grouped),
             "tests added that would do a listed test's shared work alone": joined,
             "test files added to the durations": added}
 
 
-def set_fast_times(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path(".")):
+def set_fast_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
     """Give every test file the mean time of its unlisted tests over runs of the fast tier; return {file: (old, new)}.
 
     The tables keep the longest or the first time measured, which put parts of one run at up to 1.7 times their mean.
     The same test takes 0.76 to 1.24 times its mean on the runners' processors, so give five runs or more. A file of a
     run that this checkout does not have is left out, and the whole time of a file with listed tests stays."""
-    data = json.loads(Path(slow_tests).read_text(encoding="utf-8"))
-    table = json.loads(Path(durations).read_text(encoding="utf-8"))
+    data, table = read_table(slow_tests), read_table(durations)
     rest, times, changed = data["other_tests_seconds"], {}, {}
     for run_dir in run_dirs:
         run = {}
@@ -951,11 +1069,12 @@ def set_fast_times(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS,
             changed[file] = kept.get(file), value
             kept[file] = value
     table["seconds"] = dict(sorted(table["seconds"].items()))
-    if changed:
-        data["source"] += f"; other_tests_seconds: mean of {source}"
-        table["source"] += f"; files without listed tests: mean of {source}"
-    Path(slow_tests).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    Path(durations).write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if piece:
+        add_to_piece(piece, "slow_tests", read_table(slow_tests), data)
+        add_to_piece(piece, "durations", read_table(durations), table)
+    else:
+        write_table(slow_tests, data)
+        write_table(durations, table)
     return changed
 
 
@@ -975,6 +1094,8 @@ def main(argv=None):
     parser.add_argument("--source", required=True, help="where the times come from (run, commit)")
     parser.add_argument("--output", help="default: durations.json, or slow_tests.json with --slow-tests")
     args = parser.parse_args(argv)
+    if args.output is None:
+        fold_pieces()  # what they say of the memory, the splitting and the CAD worker stays
     args.output = args.output or str(SLOW_TESTS if args.slow_tests else DURATIONS)
     if args.slow_tests:
         table = update_slow_tests(args.slow_tests, args.limit, args.source, args.output,

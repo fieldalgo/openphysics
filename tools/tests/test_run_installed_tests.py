@@ -8,9 +8,11 @@ only.
 """
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -142,3 +144,27 @@ def test_commands_run_at_once_to_their_end_and_a_failure_of_any_raises(tmp_path,
             run(label, first, second)
         assert caught.value.returncode == status
         assert "ran go-1" in (out := capfd.readouterr().out) and "ran go-2" in out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="process groups and SIGABRT are POSIX; the job runs on Linux")
+def test_tests_that_hang_are_stopped_in_time_and_named(tmp_path, capfd):
+    # each process hangs in its second test, one of them inside a child process that ignores SIGTERM
+    child = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"
+    bodies = {"test_one.py": "import time\n\ndef hang_here():\n    time.sleep(600)\n\ndef test_quick():\n    pass\n\n"
+                             "def test_wrong():\n    assert 6 * 7 == 43\n\n"
+                             "def test_first_hang():\n    hang_here()\n",
+              "test_two.py": f"import subprocess, sys\n\ndef test_other_hang():\n    subprocess.run([sys.executable, '-c', {child!r}])\n"}
+    for name, body in bodies.items():
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    (tmp_path / "failures_at_once.py").write_text(installed.FAILURES_AT_ONCE, encoding="utf-8")
+    commands = [[sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "-p", "failures_at_once", name] for name in bodies]
+    began = time.monotonic()
+    with pytest.raises(SystemExit, match="did not end in time"):
+        installed.run_at_once(commands, tmp_path, cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(tmp_path)), until=began + 6)
+    assert time.monotonic() - began < 60
+    out, err = capfd.readouterr()
+    assert "test_one.py::test_quick PASSED" in out and "test_one.py::test_first_hang" in out
+    assert "test_one.py::test_wrong failed (call):" in out and "assert (6 * 7) == 43" in out  # though it never came to the end
+    assert "The time is up" in out and "test_two.py::test_other_hang" in out
+    assert "in hang_here" in out + err  # where it was
+    assert not subprocess.run(["pgrep", "-f", "signal.SIG_IGN\\); time.sleep\\(600"], capture_output=True, text=True).stdout

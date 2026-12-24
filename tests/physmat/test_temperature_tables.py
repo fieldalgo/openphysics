@@ -210,6 +210,11 @@ def test_p5_no_switch_to_extrapolate():
     assert list(inspect.signature(tables.TemperatureTable.__call__).parameters) == ["self", "temperature"]
 
 
+#: snapshot points that a record no longer answers: the density of moist air was stored at 400 K, outside its equation's
+#: stated -40 to +100 degC, and is refused there since 2026-12-24
+REFUSED_SINCE = {("standard_air", "density", 400.0)}
+
+
 def test_p6_existing_records_unchanged():
     assert physmat.names() == SNAPSHOT["names"]
     earlier = SNAPSHOT["thermomechanical_names"]
@@ -225,6 +230,10 @@ def test_p6_existing_records_unchanged():
                 assert (list(value) if isinstance(value, tuple) else value) == stored["constant"], (name, key)
             else:
                 for T, expected in stored["model_at"].items():
+                    if (name, key, float(T)) in REFUSED_SINCE:
+                        with pytest.raises(physmat.OutOfRange):
+                            prop(temperature=float(T))
+                        continue
                     got = float(np.asarray(prop(temperature=float(T))))
                     assert got == pytest.approx(expected, rel=1e-13), (name, key, T)
 
