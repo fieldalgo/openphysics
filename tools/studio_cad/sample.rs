@@ -232,16 +232,25 @@ impl Curve {
             }
             // The kernel's closest point on the edge, read without the snapshot and rollback a
             // members query takes of the whole body each call (on X3, 208 faces, most of the
-            // sampling's time); the points are the same.
+            // sampling's time); the points are the same. Asked once per point and edge in a request's
+            // samplings, then read from `ON_EDGES`: each round of `share` asks the same points again.
             Curve::Other { body, edge } => {
-                let point = |c: [f64; 3]| Vec3::new(c[0], c[1], c[2]);
-                match cuts[body].ops_body() {
-                    Some(form) => {
-                        let (ops, order) = &*form;
-                        Some(point(ops.edge_closest_point(order, edge, [p.x, p.y, p.z]).ok()??.point))
-                    }
-                    None => Some(point(cuts[body].closest_to_point(&[], &[edge], [p.x, p.y, p.z]).ok()??.to)),
+                let key = (body, edge, [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
+                if let Some(known) = ON_EDGES.with(|m| m.borrow().get(&key).copied()) {
+                    return known;
                 }
+                let found = (|| {
+                    let point = |c: [f64; 3]| Vec3::new(c[0], c[1], c[2]);
+                    match cuts[body].ops_body() {
+                        Some(form) => {
+                            let (ops, order) = &*form;
+                            Some(point(ops.edge_closest_point(order, edge, [p.x, p.y, p.z]).ok()??.point))
+                        }
+                        None => Some(point(cuts[body].closest_to_point(&[], &[edge], [p.x, p.y, p.z]).ok()??.to)),
+                    }
+                })();
+                ON_EDGES.with(|m| m.borrow_mut().insert(key, found));
+                found
             }
         }
     }
@@ -1477,6 +1486,10 @@ impl Sampler {
 }
 
 thread_local! {
+    /// The kernel's closest points on edges that are no line or circle (`Curve::project`), by cut body, edge and
+    /// the point's bits: every sampling of a request has copies of the same cut bodies, so the answers hold for
+    /// all of them; emptied when a request's samplings start.
+    static ON_EDGES: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
     /// The projections of points onto free-form faces in the current sampling (`Surf::project`), by
     /// cut body, face and the point's bits: a pure function of them for the sampling's cut bodies,
     /// emptied when a sampling starts.
@@ -1865,6 +1878,7 @@ pub fn build(
     // (their own copies of the same bodies) rather than made again for it.
     let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
     let started = std::time::Instant::now();
+    ON_EDGES.with(|m| m.borrow_mut().clear());
     let pre = Prepared::new(bodies, meeting);
     if timing {
         eprintln!("sampling: bodies cut and their faces' points found in {:.3} s", started.elapsed().as_secs_f64());
