@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 import test_studio_cad_assembly_runs as assembly_runs
+import test_studio_cad_curved as curved
 import test_studio_cad_order2_limits as O
 import test_studio_cad_thermoelastic as thermoelastic
 from simcase.studio import cad_runs, cad_structure, cad_study, cad_sweep
@@ -131,8 +132,8 @@ def test_a_run_says_it_and_keeps_every_value(native, monkeypatch, order):  # noq
 
 
 def test_curved_edges_and_several_meshes_say_it_too(native, monkeypatch):  # noqa: F811
-    curved = solved_here(structural(BENT, dict(element_order=2, element_shape="curved")), monkeypatch)
-    check_note(curved)
+    record = solved_here(structural(BENT, dict(element_order=2, element_shape="curved")), monkeypatch)
+    check_note(record)
     monkeypatch.undo()
     study = dict(kind="thermo_structural", reference_kelvin=300, mesh=dict(h_mm=1.7), heat_mesh=dict(h_mm=2.0))
     record = solved_here(dict(heated(study, [FIXED, dict(PUSH, fz=1000.0)]), version=16), monkeypatch)
@@ -180,6 +181,16 @@ def test_a_sound_run_says_nothing(native):  # noqa: F811
     for order in (1, 2):
         for conditions in (AXIAL + [pull], BENT):
             assert "flat_maxima" not in record_of(structural(conditions, dict(element_order=order)))
+    # a 60 x 40 x 5 mm plate with a hole of 8 mm, pulled: its largest stress is at the hole, in a sound element
+    doc, _ = curved.plate([(20, 20, 8, "through")], [], [])
+    find = curved.faces(doc)
+    conditions = [dict(kind="fixed", faces=find("body3", "plane", 0, 0.0)),
+                  dict(kind="pressure", pa=-1e7, faces=find("body3", "plane", 0, 60.0))]
+    for shape, order in (("curved", 2), (None, 2), (None, 1)):
+        model = curved.study(doc, conditions, "structural", shape=shape)
+        model["studies"][0]["element_order"] = order
+        record = record_of(model, 3.0)
+        assert "flat_maxima" not in record and record["values"]["bodies"]["body3"]["max_von_mises_pa"] > 1.5e7
 
 
 @pytest.fixture(scope="module")
