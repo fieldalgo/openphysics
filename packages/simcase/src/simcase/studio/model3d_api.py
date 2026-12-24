@@ -1290,6 +1290,14 @@ async def model3d_cad_mesh(request: Request):
     return await _cad_request(request, partial(cad_mesh.generate, jobs=jobs), optional=("h_mm", "curve_tolerance_mm"))
 
 
+@router.post("/api/model3d/cad/count")
+async def model3d_cad_count(request: Request):
+    """The count before meshing at ``{doc, h_mm, curve_tolerance_mm}``, nothing meshed (cad_document_v16.md section
+    21.2): the elements' estimate, whether it is whole, the limit and the margin a mesh has had over it."""
+    from . import cad_mesh
+    return await _cad_request(request, cad_mesh.count, optional=("h_mm", "curve_tolerance_mm"))
+
+
 @router.post("/api/model3d/cad/heat")
 async def model3d_cad_heat(request: Request):
     from . import cad_heat
