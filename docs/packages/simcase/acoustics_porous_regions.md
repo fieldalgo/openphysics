@@ -83,7 +83,7 @@ slip walls and its backing rigid.
 
 ## A frame that moves
 
-By default the frame of an absorber stands still, or drifts with the air where the material gives a `frame_mass_density`. In a planar or axisymmetric [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) document it can also have stiffness: it rings, follows a vibrating wall and carries a film
+By default the frame of an absorber stands still, or drifts with the air where the material gives a `frame_mass_density`. In a planar or axisymmetric [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) document, and in [3D](#a-moving-frame-in-3d), it can also have stiffness: it rings, follows a vibrating wall and carries a film
 ([when that matters](../galerkin/porous_acoustics.md#when-the-frame-matters), [the model](../galerkin/moving_frame.md)). [`bonded_film_absorber.json`](../../../examples/simcase/bonded_film_absorber.json) is 50 mm of stiff foam with a film glued to its face:
 
 ```json
@@ -110,7 +110,21 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 
 - `moving` needs `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. Outside 1 kPa to 10 MPa `frame_youngs_modulus` gives `W-MAGNITUDE`. A `youngs_modulus` in a porous material is refused.
 - The results gain `frame_dissipation_per_depth`, a part of `porous_dissipation_per_depth`, and `frame_displacement` in the saved fields (nan where no frame moves).
-- In an axisymmetric document the axis takes no `frame_mounting`. 3D documents refuse `moving`, and a plate or a screen on a moving frame is refused.
+- In an axisymmetric document the axis takes no `frame_mounting`. A plate or a screen on a moving frame is refused.
+
+### A moving frame in 3D
+
+`acoustics.pressure3d` takes the same keys. A sheet names its two regions, as [plates](acoustics_perforated_plates.md) do in 3D:
+
+```json
+"frame_mounting": {"z1": "bonded", "left": "sliding", "right": "sliding", "bottom": "sliding", "top": "sliding"},
+"bonded_sheets": {"film": {"between": ["gas", "foam"], "surface_mass_density": "0.5 kg/m^2"}}
+```
+
+- A boundary may run past the frame, as the sides of a tube do: only its part beside the frame is held. A `sliding` boundary may face any way and is made of flat parts; a curved one is refused.
+- **The document is then solved on ten-node tetrahedra, but saved at the vertices.** `acoustic_pressure` and `frame_displacement` in the files are linear between vertices and so coarser than the solution; the summary says so (`saved_fields`). The absorption coefficient and the powers are taken from the solution itself.
+- `frame_dissipation` (W) stands beside `porous_dissipation`, of which it is a part.
+- Limit: 150,000 unknowns, about 13 GB and ten minutes **per frequency** on one core ([sizes](../galerkin/moving_frame.md#in-three-dimensions)); above it the document is refused at `mesh.element_size` with the count, the memory and the time.
 
 ## Warnings and refusals
 
@@ -163,6 +177,8 @@ For the moving frame, fixed before its code was written; the reference is Biot's
 | D10 every refusal and warning; the bound counts the displacement | exact | all |
 
 Thirteen errors put into the code each fail a check.
+
+In 3D, 50 mm of the stiff foam at 367 Hz on 5 mm elements: the document against the engine on its mesh 1e-12, met; absorption bare and with the film within 5e-3, measured 4.3e-7; sound of a wall that vibrates under the foam within 1e-2, measured 6.6e-7.
 
 ## Limits
 

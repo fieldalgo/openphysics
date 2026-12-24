@@ -75,17 +75,16 @@ def slots(p, own_temperature):
             {"pattern": f"{p}.absorption.accept", "kind": "accept"}]
 
 
-def _frame_slots(p, refused):
-    """The slots of the mounting of a moving frame and of the sheets glued to it; ``refused`` in 3D."""
-    if refused:
-        return [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message":
-                 "the 3D solver has no moving frame; acoustics.thermoviscous2d has"} for key in ("frame_mounting", "bonded_sheets")]
+def _frame_slots(p, solid):
+    """The slots of the mounting of a moving frame and of the sheets glued to it; ``solid``: in 3D, where a sheet names its two regions."""
+    between = [{"pattern": f"{p}.bonded_sheets.*.between", "kind": "structural", "forms": ["LIST"], "required": True},
+               {"pattern": f"{p}.bonded_sheets.*.between[]", "kind": "string"}] if solid else []
     return [{"pattern": f"{p}.frame_mounting", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.frame_mounting.*", "kind": "enum", "values": list(MOUNTINGS)},
             {"pattern": f"{p}.bonded_sheets", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.bonded_sheets.*", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.bonded_sheets.*.surface_mass_density", "kind": "quantity", "quantity": "surface_mass_density", "forms": ["QS", "AV"],
-             "required": True}]
+             "required": True}, *between]
 
 
 # ----------------------------------------------------------------------------- validation
@@ -135,7 +134,7 @@ def validate(doc, p, path, regions, frequencies, own_temperature):
                         "finite and above 0", f"{at}.{key}", "E-DOMAIN")
             if key not in NEEDED[model] + OPTIONAL[model]:
                 note(doc, "I-UNUSED-PROPERTY", f"{at}.{key}", f"the model {model} of region {region!r} does not read {key}")
-        _check_frame(doc, entry, region, record, at, where, own_temperature)
+        _check_frame(doc, entry, region, record, at, where)
         if gas not in records:
             _refuse(f"{gas!r} is not a name of materials", f"{where}.gas", "E-MATERIAL-UNKNOWN")
         if is_porous(records[gas]):
@@ -156,13 +155,11 @@ def validate(doc, p, path, regions, frequencies, own_temperature):
         _check_range(doc, p, path, region, regions, frequencies)
 
 
-def _check_frame(doc, entry, region, record, at, where, solid):
-    """The ``frame`` of an entry against its material; ``solid``: a 3D document, whose engine has no moving frame."""
+def _check_frame(doc, entry, region, record, at, where):
+    """The ``frame`` of an entry against its material."""
     frame = entry.get("frame")
     if frame in ("limp", "moving") and entry["model"] == MODELS[0]:
         _refuse(f"{MODELS[0]} knows the flow resistivity alone; a frame that moves needs {MODELS[1]}", f"{where}.frame")
-    if frame == "moving" and solid:
-        _refuse("the 3D solver has no moving frame; acoustics.thermoviscous2d has", f"{where}.frame")
     for key in {"limp": ("frame_mass_density",), "moving": ("frame_mass_density", *FRAME_PROPERTIES)}.get(frame, ()):
         if key not in record:
             _refuse(f'"frame": "{frame}" of region {region!r} needs {key}', f"{at}.{key}", "E-PROPERTY-MISSING")

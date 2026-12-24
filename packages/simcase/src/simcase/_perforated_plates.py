@@ -47,6 +47,11 @@ def layers(p):
     return [(key, name, entry) for key in ("perforated_plates", "acoustic_screens") for name, entry in (p.get(key) or {}).items()]
 
 
+def cuts(p):
+    """``layers`` and, in 3D, the ``bonded_sheets`` too: everything the mesh is cut open along."""
+    return layers(p) + [("bonded_sheets", name, entry) for name, entry in (p.get("bonded_sheets") or {}).items()]
+
+
 def _between(allowed):
     """The slots of ``between`` in an entry: required where ``allowed``, else refused."""
     if allowed:
@@ -254,8 +259,8 @@ def _check_pores(doc, p, path, material_of, beside):
 # ----------------------------------------------------------------------------- 3D
 
 #: the engine's name of a plate or a screen on the mesh, apart from the names of its outer faces
-TAGS = {"perforated_plates": "plate:", "acoustic_screens": "screen:"}
-TAG, SCREEN_TAG = TAGS.values()
+TAGS = {"perforated_plates": "plate:", "acoustic_screens": "screen:", "bonded_sheets": "sheet:"}
+TAG, SCREEN_TAG, SHEET_TAG = TAGS.values()
 
 
 def gas3d(doc, p, regions, entry):
@@ -267,7 +272,7 @@ def gas3d(doc, p, regions, entry):
 def validate3d(doc, regions, p, path, frequencies):
     """Every check before meshing. ``regions`` {region: material} are the meshed ones."""
     records, owner = doc.si["materials"], {}
-    for key, name, entry in layers(p):
+    for key, name, entry in cuts(p):
         where, pair = f"{path}.{key}.{name}", entry["between"]
         at = f"{where}.between"
         if len(pair) != 2 or pair[0] == pair[1]:
@@ -280,6 +285,12 @@ def validate3d(doc, regions, p, path, frequencies):
                 _refuse(f"region {region!r} is in narrow_ducts; the end of a hole inside a narrow duct is not modelled", at)
         if owner.setdefault(frozenset(pair), (key, name)) != (key, name):
             _refuse(f"{name!r} and {owner[frozenset(pair)][1]!r} of {owner[frozenset(pair)][0]} lie between the same regions; one plate or screen lies at one place", at)
+        if key == "bonded_sheets":                                                 # the rest is ``_moving_frames.validate3d``'s
+            continue
+        held = sorted(porous_moving(p) & set(pair))
+        if held:
+            _refuse(f"region {held[0]!r} has a moving frame; an airtight sheet glued to it goes into bonded_sheets, and a perforated plate or a cloth on it is not modelled",
+                    where)
         if key == "acoustic_screens":
             screens.check_entry(entry, where)
             screens.check_frame(doc, p, path, name, entry, pair, frequencies)
@@ -306,9 +317,9 @@ def plates3d(doc, p, regions):
 
 
 def tagged3d(mesh, p, path):
-    """A shallow copy of ``mesh`` with the faces between the two regions of every plate and screen among its ``interior_faces``."""
+    """A shallow copy of ``mesh`` with the faces between the two regions of every plate, screen and bonded sheet among its ``interior_faces``."""
     faces = dict(mesh.interior_faces)
-    for key, name, entry in layers(p):
+    for key, name, entry in cuts(p):
         one, two = entry["between"]
         held = [np.asarray(f).reshape(-1, 3) for pair, f in mesh.interfaces.items() if set(pair) == {one, two}]
         if not sum(map(len, held)):
@@ -320,11 +331,11 @@ def tagged3d(mesh, p, path):
 
 
 def opened3d(mesh, p, path):
-    """``mesh`` cut along its plates and screens: the namespace of ``galerkin.kernels.cut_along_interfaces_3d``."""
+    """``mesh`` cut along its plates, screens and bonded sheets: the namespace of ``galerkin.kernels.cut_along_interfaces_3d``."""
     from galerkin.kernels import cut_along_interfaces_3d
-    at = f"{path}.{layers(p)[0][0]}"
+    at = f"{path}.{cuts(p)[0][0]}"
     try:
-        return cut_along_interfaces_3d(mesh, None, [TAGS[key] + name for key, name, _entry in layers(p)], at)
+        return cut_along_interfaces_3d(mesh, None, [TAGS[key] + name for key, name, _entry in cuts(p)], at)
     except ValueError as exc:
         raise DocumentError(str(exc), path=at, code="E-CONTRACT") from exc
 
