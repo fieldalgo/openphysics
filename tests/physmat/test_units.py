@@ -1084,9 +1084,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-TRANSIENT-OVERSHOOT of the transient heat documents (a temperature outside the range conduction allows): 240 and 149 until then.
     # W-SOURCE-RESOLUTION of the steady heat documents (a heated layer about one element thick): 241 and 150 until then.
-    assert len(codes) == 242
+    # W-CONDUCTIVITY-RESOLUTION of the steady heat documents (a temperature table steeper than the elements): 242 and 151 until then.
+    assert len(codes) == 243
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 151
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 152
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

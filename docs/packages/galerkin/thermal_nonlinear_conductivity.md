@@ -50,6 +50,12 @@ halving), 50 iterations and 30 step halvings are shared with radiation (`galerki
 step is halved while a node of a model's triangles would leave the range (or a radiating node would
 reach 0 K). The solve's own normalized residual and heat-balance checks (1e-10) follow.
 
+**A second try for steep laws** (steady 2D and 3D). A k that changes tenfold or more within a few kelvin sends the Newton step past the
+range or to and fro across the change. Where the loop above fails, the solve starts again with the milder law k(T)^p k_0^(1−p),
+k_0 the value in the middle of the range, and raises p from 0 (linear) to 1 (the law itself), each stage from the solution of the one before. The advance of p
+grows by half after a stage that converges and halves after one that does not, within 200 corrections in all. The last stage has the same
+stopping test. A solve that the first try finishes is returned as it is. The transient solves have no second try.
+
 ## Refusals
 
 | Case | Error |
@@ -57,6 +63,7 @@ reach 0 K). The solve's own normalized residual and heat-balance checks (1e-10) 
 | a prescribed temperature outside the range of a model whose triangle holds its node; a start temperature T_s outside a model's range | `ValueError` before any solve |
 | an iterate outside the range (the first one, or after 30 halvings), a model value that is not finite and positive, a derivative of the wrong shape | `HeatNewtonError` (`reason`, `history`, `last_temperature`; the model's refusal is the `__cause__`) |
 | no convergence in 50 iterations | `HeatNewtonError` with its history |
+| neither try finishes, and the last temperatures are not at the end of the range | `HeatNewtonError`: "the conductivity changes too steeply with the temperature for these elements" |
 | a model with radiation that fails | `RadiationNewtonError`, a `HeatNewtonError` |
 | a model with natural convection only that fails | `HeatNewtonError` |
 | a model with `motion` | `ValueError` |
@@ -280,9 +287,8 @@ source at the interval's end they are 1.02, 1.01, 1.00, 1.00.
 
 ## Limits
 
-- Steady and transient, 2D and 3D, with c constant; one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed (no continuation in the
-  temperature or the load), so a strongly varying k far from the start temperature may need
-  halvings or fail.
+- Steady and transient, 2D and 3D, with c constant; one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed. A
+  strongly varying k may still fail in a transient solve, and in a steady one where the elements are too coarse for it.
 - Mesh refined in one direction only converges at first order for a varying k (above).
 - Combined with natural convection (steady 2D): runs, not validated against a reference. No registered
   gate covers it; a smoke check only (a constant model against constant k, 3.4e-16 in 4 corrections).
