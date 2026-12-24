@@ -68,15 +68,19 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from ._cavity_common import C0 as _C0
+from ._magnetostatics3d_common import curls as _curls
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
 from .core.spaces import EdgeSpace3D as _EdgeSpace3D
 from .core.spaces import edge_ids as _edge_ids
+from .core.tets import tet_gradients as _tet_gradients
 from .edge3d import (assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d,
                      eval_edge_field_3d as _eval_edge_field_3d)
 from ._cavity_common import wall_mass as _wall_mass
-from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
+from ._nedelec2_3d import (TET_EDGES as _TET_EDGES, TET_FACES as _TET_FACES, VOLUME_POINTS as _VOLUME_POINTS,
+                           VOLUME_WEIGHTS as _VOLUME_WEIGHTS, Nedelec2Space3D as _Nedelec2Space3D,
+                           local_functions as _local_functions)
 from . import _maxwell3d_pml as _pml
 from ._maxwell3d_pml import AbsorbingLayerWarning, PMLBox
 from .mesh3d import Mesh3D
@@ -122,13 +126,20 @@ class ScatteringMatrix3DResult(ResultSurface):
     |gamma - beta| / (2 beta) times the mode's power norm over that of TE10. A port far from every discontinuity has 0 but
     for the mesh; above about 0.03 move the port away. With ``higher_modes=True``, which absorbs those modes by their own
     constants, the sum is over the ones left out, up to 8 pi / a.
+
+    mesh_error: (P, P), an estimate of the error of S from the mesh (nan with a pml). S is a quadratic functional of the field, so
+    its error is that functional of the field's error, taken as the difference between the field of a tetrahedron and its averages
+    at the nodes (and, at element_order 2, the middles of the edges) over the tetrahedra of the same permittivity. On 300 guides
+    each with a slab over a part of the width the error was 0.37 to 2.3 times it at order 1 and 0.91 to 5.0 times at order 2, in
+    nine of ten; its two terms can cancel.
     """
 
     scattering_parameter: np.ndarray
     higher_mode_error: np.ndarray
+    mesh_error: np.ndarray
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"scattering_parameter": "1", "higher_mode_error": "1"})
+    UNITS = MappingProxyType({"scattering_parameter": "1", "higher_mode_error": "1", "mesh_error": "1"})
 
 
 def _frequency(value):
@@ -549,14 +560,60 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
                                              scattering_parameter=s)
 
 
+def _mesh_error(mesh, space, order, eps, k0, geometry, betas, fields):
+    """``mesh_error`` of the edge-element solutions ``fields``, one for each port."""
+    grads, volume = _tet_gradients(mesh)
+    # the curl and the field at the nodes of each tetrahedron, (T, N, 6), and the functions that interpolate them
+    if order == 1:
+        nodes, shape = np.asarray(mesh.tets), _VOLUME_POINTS
+        curl = _curls(grads, space.signs)
+
+        def corners(x):
+            constant = np.column_stack([np.einsum("tek,te->tk", curl, x[space.tet_edges]), _eval_edge_field_3d(space, x)])
+            return np.repeat(constant[:, None, :], 4, axis=1)
+    else:
+        points, tets = _VOLUME_POINTS, space.sorted_tets
+        middle = np.array([(np.eye(4)[i] + np.eye(4)[j]) / 2.0 for i, j in _TET_EDGES])
+        shape = np.column_stack([points * (2.0 * points - 1.0)] + [4.0 * points[:, i] * points[:, j] for i, j in _TET_EDGES])
+        nodes = np.column_stack([tets] + [mesh.num_nodes + _edge_ids(space.edge_space, tets[:, list(e)]) for e in _TET_EDGES])
+        ordered = np.take_along_axis(grads, np.argsort(mesh.tets, axis=1)[:, :, None], axis=1)
+        value, curl = _local_functions(np.vstack([np.eye(4), middle])[None], ordered[:, None], _TET_EDGES, _TET_FACES)
+
+        def corners(x):
+            local = x[space.tet_dofs]
+            return np.concatenate([np.einsum("tnak,ta->tnk", part, local) for part in (curl, value)], axis=2)
+    # a node of each permittivity that meets there: E jumps between them
+    _, medium = np.unique(eps, return_inverse=True)
+    _, node = np.unique((medium.ravel()[:, None] * (nodes.max() + 1) + nodes).ravel(), return_inverse=True)
+    share, node = np.repeat(volume, nodes.shape[1]), node.reshape(nodes.shape)
+    weight = np.bincount(node.ravel(), share)
+    errors = []
+    for x in fields:
+        error = corners(x)
+        for a in range(6):
+            load = share * error[:, :, a].ravel()
+            mean = (np.bincount(node.ravel(), load.real) + 1j * np.bincount(node.ravel(), load.imag)) / weight
+            error[:, :, a] = mean[node] - error[:, :, a]
+        errors.append(error)
+    # the integrals of the products of two of the functions over a tetrahedron of volume 1
+    mass = np.einsum("q,qn,qm->nm", _VOLUME_WEIGHTS, shape, shape)
+    constant = volume[:, None] * np.column_stack([np.ones((len(eps), 3)), np.repeat(-k0 ** 2 * eps[:, None], 3, axis=1)])
+    out = np.empty((len(fields), len(fields)))
+    for q, (port, beta) in enumerate(zip(geometry, betas)):
+        for d in range(len(fields)):
+            product = np.einsum("tmk,tmk->tk", np.einsum("nm,tnk->tmk", mass, errors[q]), errors[d])
+            out[q, d] = abs(np.sum(constant * product)) / (beta * port.a * port.b)
+    return out
+
+
 def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, absorbing_faces=None,
                          element_order=1, solver="direct", relative_tolerance=1e-10, pml=None, higher_modes=False):
     """The (P, P) scattering matrix of the ports, one factorization (or, with solver="gmres", one GMRES solve per
     drive) driven from each port in turn.
 
     Arguments as for ``solve_time_harmonic_electric_field_3d``. Returns a ScatteringMatrix3DResult with
-    S[q, d] the TE10 amplitude at port q for unit incidence at port d, and ``higher_mode_error``, which says
-    whether a port is too near a discontinuity.
+    S[q, d] the TE10 amplitude at port q for unit incidence at port d, ``higher_mode_error``, which says
+    whether a port is too near a discontinuity, and ``mesh_error``, whether the mesh is too coarse.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
@@ -573,8 +630,12 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
         weight = np.array([abs(gamma - beta) / (2.0 * beta) for _kind, _m, _n, gamma in higher])
         for d, (x, _s) in enumerate(solved):
             error[q, d] = weight @ np.abs(vectors.T @ x) ** 2 / (0.5 * port.a * port.b)
-    matrix.flags.writeable = error.flags.writeable = False
-    return ScatteringMatrix3DResult(scattering_parameter=matrix, higher_mode_error=error)
+    coarse = np.full(error.shape, np.nan)
+    if pml is None:
+        coarse = _mesh_error(mesh, edges, order, _permittivity(mesh, relative_permittivity), k0, geometry, betas,
+                             [x for x, _s in solved])
+    matrix.flags.writeable = error.flags.writeable = coarse.flags.writeable = False
+    return ScatteringMatrix3DResult(scattering_parameter=matrix, higher_mode_error=error, mesh_error=coarse)
 
 
 @dataclass(frozen=True, eq=False)

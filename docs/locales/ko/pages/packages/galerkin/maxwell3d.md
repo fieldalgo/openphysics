@@ -392,6 +392,9 @@ ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e
   모드가 감쇠할 만큼 불연속에서 떨어져 있어야 합니다. `scattering_matrix_3d`는 `higher_mode_error`(P, P)를 돌려줍니다. 포트마다
   이 때문에 S의 오차에 더하는 몫을 포트 위의 모드에서 셈한 값입니다. 모두 더해 0.03쯤을 넘으면 도파관을 늘리십시오. 메시로는 고쳐지지
   않습니다(0.54까지 측정).
+- `scattering_matrix_3d`는 `mesh_error`(P, P)도 돌려줍니다. 사면체 사이에서 장이 뛰는 크기로 메시가 S에 남긴 오차를 어림한 값이며,
+  완전 정합층이 있으면 nan입니다. 보장된 한계가 아니므로 0.02쯤을 넘으면 메시 둘을 견주십시오
+  ([판정](../simcase/em_driven3d.md#메시가-충분히-고운가)).
 - 흡수 조건은 1차입니다. 선택적 완전 정합층은 직교형이고 안은 진공이며, 모드 포트와 스윕에는 없습니다.
 - 1차 요소에서 완전 정합층은 두께 방향으로 셀이 6개 이상이어야 하며, 모자라면 `AbsorbingLayerWarning`이 알립니다
   ([측정한 오차](radiation3d.md#한계)). 2차 요소의 얇은 층은 재지 않았고 알리지 않습니다.

@@ -61,31 +61,43 @@ mesh with more free unknowns than the limit of its element order is refused (`E-
 
 ## Is the mesh fine enough?
 
-A guided wave on elements that are too long travels at the wrong speed, and the phase error grows along the guide. The run
-estimates it from the mesh and warns with `W-WAVELENGTH-MESH` (at `mesh.element_size`, where `accept` acknowledges it;
-`--strict` ends with 3) when the scattering parameters may be off by more than 0.05. The estimate adds, over the tetrahedra,
+After the solve the run estimates the error of the scattering matrix from the field it has found, and warns with
+`W-WAVELENGTH-MESH` (at `mesh.element_size`, where `accept` acknowledges it; `--strict` ends with 3) when S may be off by more than
+0.05. S is a quadratic functional of the field, so its error is that functional of the field's error e:
 
 ```text
-C (k h)^(2p) k^2 V / (2 beta A),   C = 0.02 at element_order p = 1, 3e-4 at p = 2
+|dS_qd| = | integral of (curl e_q . curl e_d - k^2 eps_r e_q . e_d) dV | / (beta a b)
 ```
 
-with k = 2π √Re ε_r / λ in the tetrahedron's own material, h its mean edge, V its volume, β the TE10 constant there and A the
-port's area. A lossy region counts over the length in which the wave decays. The message names the region that costs most and
-a size to try, at order 2 where order 1 would need more unknowns than the kind takes. **C is chosen, not derived:** on hollow guides the error scatters by a factor of 50 about it.
+with e taken as the difference between the field in each tetrahedron and its averages at the nodes, over the tetrahedra of the same
+material; q and d are the ports, a and b the sides of the port and β its TE10 constant. It is `mesh_error` of
+[`scattering_matrix_3d`](../galerkin/maxwell3d.md#limits). The run warns above 0.02 at `element_order` 1 and 0.015 at order 2. **These limits are
+chosen, not derived:** at order 1 the error was 0.37 to 2.3 times the estimate in nine of ten guides, at order 2 0.91 to 5.0 times.
 
-| Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10) | Threshold | Measured |
+The message names the region with the fewest elements per wavelength and a size to try: at order 1 it scales the size with the error
+to the power 3/4, at order 2 to the power 1/3, and to an order-1 document it also offers order 2. Where order 2 needs more than one step,
+that run warns again with a size of its own.
+
+| Judged on new random guides against mode matching | Threshold | Measured |
 |---|---|---|
-| off by more than 0.05 without the warning | none | **not met**: 3 of 36, off by 0.051 to 0.056 |
-| off by 0.01 or less with it | ≤ 5 % | **not met**: 5 of 50 |
-| 53 of the 58 warned guides solved again at the size to try (the other 5 were refused, `E-MESH-COUNT`) | no warning, off by ≤ 0.05 | **not met**: 3 still warn, the largest error is 0.105 |
+| order 1, 300 guides with a slab over a part of the width: off by more than 0.05 without the warning | none | **not met**: 1 of 72, off by 0.088 |
+| order 2, the same with 300 others | none | **not met**: 1 of 71, off by 0.072 |
+| order 1, off by 0.01 or less with the warning | ≤ 5 % | **not met**: 5 of 61 |
+| order 2, the same | ≤ 5 % | 0 of 165 |
+| 100 documents, hollow or with a slab that fills the cross-section, both orders: the same two | none; ≤ 5 % | 0 of 41; 0 of 42 |
+| 76 warned order-1 documents with a slab over a part of the width, solved again as the message says, at most twice: off by more than 0.05 without the warning | none | 0 of 73, at most 0.029 (3 of them took two steps) |
+| the documents of these 80 that end with a warning, without a size to try or refused | ≤ 10 % | 4: 3 have no size to try, 1 was refused |
+| the estimate's part of the solve's time | ≤ 5 % | **not met**: 2.4 to 6.0 %, most on small meshes |
+| the scattering matrix of the shipped example | unchanged | bit for bit |
 
-**These numbers are for slabs that fill the cross-section.** A dielectric that fills a part of it guides the wave in itself, with
-more field there than the estimate assumes, and an error of 0.16 can stay silent: a 20 × 10 mm guide at 8.909 GHz with ε_r 9.25
-in half its width, order 2 at 4.2 mm, gives |S11| 0.162 where a fine mesh gives 0.325. Always compare two meshes there.
+In the silent guide at order 1 the two terms of the integral, 0.14 each, cancel to 0.009; at order 2 the estimate, 0.012, lies just under
+the limit. So compare two meshes where the answer matters.
 
-Before, 52 of 60 random guides were off by more than 0.05, up to 1.4, in silence. So the warning finds a wrong answer nearly
-always, and the size it gives is a first step: halve `element_size` once more, or go to `element_order` 2, and compare. A guide
-in resonance between two reflections can be off by more than the estimate.
+**The rules before this one: registered, not met.** An estimate of the phase error from the elements per wavelength left 3 of 36 wrong guides
+silent when the slabs filled the cross-section, warned 5 of 50 right ones, and of 53 solved again 3 still warned and one was 0.105 off.
+With a slab over a part of the width it was silent for 12 of 33 wrong guides at order 2, by up to 0.264. The first form of the present
+rule, at order 1 alone with the limit 0.03, was silent for 3 of 77, and 10 of its 80 documents ended up to 0.138 off at order 2. The second
+gave 5 of 13 documents no size to try and was stopped there.
 
 ## Is a port far enough from the dielectric?
 

@@ -2698,18 +2698,26 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_driven3d.md](../packages/simcase/em_driven3d.md)
 
-- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
-  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
-  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides against mode matching: order 1, 300 guides with a slab over a part of the width: off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 1 of 72, off by 0.088
+  - **Cause:** "In the silent guide at order 1 the two terms of the integral, 0.14 each, cancel to 0.009"
+  - **Next action:** "compare two meshes where the answer matters"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by more than 0.05 without the warning"
-- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by 0.01 or less with it; Threshold: ≤ 5 %; Measured: **not met**: 5 of 50
-  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
-  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
-  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by 0.01 or less with it"
-- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): 53 of the 58 warned guides solved again at the size to try (the other 5 were refused, `E-MESH-COUNT`); Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 3 still warn, the largest error is 0.105
-  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
-  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
-  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides against mode matching: order 2, the same with 300 others; Threshold: none; Measured: **not met**: 1 of 71, off by 0.072
+  - **Cause:** "at order 2 the estimate, 0.012, lies just under the limit"
+  - **Next action:** "compare two meshes where the answer matters"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "order 2, the same with 300 others"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides against mode matching: order 1, off by 0.01 or less with the warning; Threshold: ≤ 5 %; Measured: **not met**: 5 of 61
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "order 1, off by 0.01 or less with the warning"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides against mode matching: the estimate's part of the solve's time; Threshold: ≤ 5 %; Measured: **not met**: 2.4 to 6.0 %, most on small meshes
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "the estimate's part of the solve's time"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): **The rules before this one: registered, not met.** An estimate of the phase error from the elements per wavelength left 3 of 36 wrong guides silent when the slabs filled the cross-section, warned 5 of 50 right ones, and of 53 solved again 3 still warned and one was 0.105 off. With a slab over a part of the width it was silent for 12 of 33 wrong guides at order 2, by up to 0.264. The first form of the present rule, at order 1 alone with the limit 0.03, was silent for 3 of 77, and 10 of its 80 documents ended up to 0.138 off at order 2. The second gave 5 of 13 documents no size to try and was stopped there.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "The rules before this one"
 - **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 200 new random guides with a slab over a part of the width, against mode matching (136 solved; the 60 whose own mesh error is ≤ 0.02 count): largest error of S; Threshold: ≤ 0.03; Measured: **not met**: 1 of 60, 0.104 (0.302 before; 8 of 60 were above 0.03)
   - **Cause:** "The one guide above 0.03 has a narrow resonance, where 0.1 % of the frequency changes the exact S by 0.043"
   - **Next action:** "its error falls with the mesh, 0.111, 0.104 and 0.050"

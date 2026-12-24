@@ -63,3 +63,28 @@ def test_higher_modes_is_refused_where_it_is_not_offered():
         scattering_matrix_3d(mesh, solver="gmres", higher_modes=True, **kw)
     with pytest.raises(TypeError, match="higher_modes must be a bool"):
         scattering_matrix_3d(mesh, higher_modes=1, **kw)
+
+
+@pytest.mark.parametrize("order, b, frequency, permittivity, cells, slab", [
+    # the lossless power is kept and no higher mode reaches the ports: nothing else shows it
+    (1, 0.0092718, 14.68075016e9, 4.572605, (12, 6, 8), (1, 2, 4, 6)),
+    # nine elements per guided wavelength at order 2, which an estimate from the wavelength alone passes
+    (2, 0.0083913, 13.27278419e9, 9.922660, (6, 3, 7), (3, 4, 2, 5))])
+def test_mesh_error_finds_a_thin_slab_on_a_coarse_mesh(order, b, frequency, permittivity, cells, slab):
+    h, (first, last, low, high) = A / cells[0], slab
+    estimate, error = [], []
+    for refined in (1, 2) if order == 1 else (1,):
+        mesh = box_mesh(A, b, cells[2] * h, *(refined * n for n in cells))
+        x, _y, z = mesh.nodes[mesh.tets].mean(axis=1).T / h
+        inside = (x > first) & (x < last) & (z > low) & (z < high)
+        mesh = Mesh3D(mesh.nodes, mesh.tets, regions=inside.astype(int), region_names=["air", "slab"],
+                      tagged_faces=mesh.tagged_faces)
+        result = scattering_matrix_3d(mesh, frequency=frequency, relative_permittivity={"air": 1.0, "slab": permittivity},
+                                      port_faces=["z0", "z1"], element_order=order, higher_modes=True)
+        exact = partly_filled_guide(A, 2.0 * np.pi * frequency / speed_of_light, permittivity, first * h, last * h, low * h,
+                                    (high - low) * h, (cells[2] - high) * h)
+        error.append(np.abs(result.scattering_parameter[:, 0] - exact[:, 0]).max())
+        estimate.append(result.mesh_error.max())
+    assert error[0] > 0.2 and estimate[0] > 0.1
+    assert all(0.3 < e / s < 4.0 for e, s in zip(error, estimate)) and error[-1] <= error[0]
+    assert result.mesh_error.shape == (2, 2) and not result.mesh_error.flags.writeable
