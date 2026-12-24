@@ -140,6 +140,11 @@ def _sheet_impedance(sheet, omega, wavenumber, tangential):
     return moves if resists is None else resists * moves / (resists + moves)
 
 
+def _in_phase(p, v):
+    """Twice the mean power per area that enters with the pressure p and the velocity v."""
+    return p.real * v.real + p.imag * v.imag
+
+
 def _overlaps(modes, length, shift):
     """K_mn(u) of cosine modes m, n of one parity: the integral over x of phi_m(x + u) phi_n(x) + phi_m(x) phi_n(x + u) while both
     points are on the sample. For modes of different parity it is 0."""
@@ -282,37 +287,42 @@ class AcousticStack:
         return matrices
 
     def _wall(self, frequency):
+        """What gives (p, v) at the front of the stack on a hard wall, up to a common factor, at tangential wavenumbers. Their ratio is not
+        formed: gas on the wall has v = 0 where the wave runs along it, and p = 0 at a quarter wave of a layer without losses."""
         if not isinstance(self.layers[-1], AcousticLayer):
             raise ValueError("the last of layers must be an AcousticLayer: a sheet that lies on the hard wall does nothing")
         at = self._at(frequency)
 
-        def impedance(tangential):
+        def front(tangential):
             a, _b, c, _d, _scale = at(tangential)
-            with np.errstate(divide="ignore", invalid="ignore"):
-                return a / c
-        impedance.wave, impedance.omega = at.wave, at.omega
-        return impedance
+            size = np.hypot(np.abs(a), np.abs(c) * self.mass_density * self.speed_of_sound)
+            return a / size, c / size
+        front.wave, front.omega = at.wave, at.omega
+        return front
 
     def surface_impedance(self, *, frequency, incidence_angle):
         """p / v_n (Pa s/m, complex) at the front of the stack on a hard wall, for sound of ``frequency`` (Hz) at ``incidence_angle`` (rad
         from the normal)."""
-        z = self._wall(frequency)
-        return complex(z(z.wave * np.sin(_angle("incidence_angle", incidence_angle)))[0])
+        front = self._wall(frequency)
+        p, v = front(front.wave * np.sin(_angle("incidence_angle", incidence_angle)))
+        if v[0] == 0:
+            raise ValueError("the stack does not move at all at this frequency and angle: its surface impedance is infinite")
+        return complex(p[0] / v[0])
 
     def sound_absorption_coefficient(self, *, frequency, incidence_angle):
         """The absorbed share of a plane wave at ``incidence_angle`` (rad) on an endless stack on a hard wall."""
         return float(self._absorbed(self._wall(frequency), np.array([_angle("incidence_angle", incidence_angle)]))[0])
 
-    def _absorbed(self, impedance, angles):
-        cos = np.cos(angles)
-        y = self.mass_density * self.speed_of_sound / impedance(impedance.wave * np.sin(angles))
-        return 4 * y.real * cos / np.abs(cos + y) ** 2
+    def _absorbed(self, front, angles):
+        cos, zc = np.cos(angles), self.mass_density * self.speed_of_sound
+        p, v = front(front.wave * np.sin(angles))
+        return 4 * zc * _in_phase(p, v) * cos / np.abs(p * cos + zc * v) ** 2
 
     def diffuse_absorption_coefficient(self, *, frequency, incidence_angle_limit):
         """The absorbed share of a diffuse field on an endless stack on a hard wall, over the directions up to ``incidence_angle_limit``
         (rad; pi/2 is every one)."""
-        z = self._wall(frequency)
-        return _average(lambda angles: self._absorbed(z, angles), _angle_limit(incidence_angle_limit))
+        front = self._wall(frequency)
+        return _average(lambda angles: self._absorbed(front, angles), _angle_limit(incidence_angle_limit))
 
     def _transmitted(self, frequency):
         """What gives the transmitted share of the power at angles, and with ``loss`` the loss in dB, finite where the share underflows."""
@@ -361,30 +371,31 @@ class AcousticStack:
         return self._finite(frequency, width, length, directions)
 
     def _finite(self, frequency, width, length, directions):
-        impedance = self._wall(frequency)
+        front = self._wall(frequency)
         width = _positive("width", width)
         length = None if length is None else _positive("length", length)
-        counts = [None if side is None else int(np.ceil(12 + 1.5 * impedance.wave * side / np.pi)) for side in (width, length)]
+        # the quarter keeps the count from stepping where half waves fit a side exactly
+        counts = [None if side is None else int(np.ceil(12.25 + 1.5 * front.wave * side / np.pi)) for side in (width, length)]
         finer = [None if n is None else int(np.ceil(1.5 * n)) for n in counts]
         total = finer[0] * (finer[1] or 1)
         if total > MODE_LIMIT:
-            raise ValueError(f"the sample is {width:g} by {length or 0:g} m, {impedance.wave * max(width, length or 0) / (2 * np.pi):.3g} wavelengths: it needs {total:,} modes, above "
+            raise ValueError(f"the sample is {width:g} by {length or 0:g} m, {front.wave * max(width, length or 0) / (2 * np.pi):.3g} wavelengths: it needs {total:,} modes, above "
                              f"{MODE_LIMIT:,}. The edges matter little on a sample that large; use diffuse_absorption_coefficient")
-        opening = _Opening(impedance.wave, width, length, finer)
-        first = self._sample(impedance, opening, counts, directions(1.0))
-        value, estimate = self._sample(impedance, opening, finer, directions(1.5))
+        opening = _Opening(front.wave, width, length, finer)
+        first = self._sample(front, opening, counts, directions(1.0))
+        value, estimate = self._sample(front, opening, finer, directions(1.5))
         change = abs(value - first[0]) / abs(value) if value else 0.0
-        if change > SAMPLE_TOLERANCE:
+        if not change <= SAMPLE_TOLERANCE:
             warnings.warn(f"the finite-sample absorption moved by {change:.1e} of itself, over {SAMPLE_TOLERANCE:.0e}, when the modes and angles were raised "
                           f"by half to {total:,} modes: it has not settled", SampleResolutionWarning, stacklevel=3)
         return FiniteSampleAbsorption(value, estimate, total, change)
 
-    def _sample(self, impedance, opening, counts, directions):
+    def _sample(self, front, opening, counts, directions):
         """(modal, Thomasson's) value, averaged over the (angle, azimuth, weight) of ``directions``."""
         theta, phi, weight = directions
-        zc, wave = self.mass_density * self.speed_of_sound, impedance.wave
+        zc, wave = self.mass_density * self.speed_of_sound, front.wave
         kx, ky = wave * np.sin(theta) * np.cos(phi), wave * np.sin(theta) * np.sin(phi)
-        radiates, area = -1j * impedance.omega * self.mass_density, opening.width * (opening.length or 1.0)
+        radiates, area = -1j * front.omega * self.mass_density, opening.width * (opening.length or 1.0)
         absorbed = np.zeros(len(theta))
         for odd_x in (0, 1):                                               # modes of different parity are not coupled
             m = np.arange(odd_x, counts[0], 2)
@@ -396,14 +407,14 @@ class AcousticStack:
                     sizes = np.outer(sizes, np.where(n == 0, 1.0, 0.5) * opening.length)
                     along, load = n * np.pi / opening.length, load * _traces(n, opening.length, ky)[None]
                 sizes, load = sizes.ravel(), load.reshape(-1, len(theta))
-                y = 1 / impedance(np.hypot((m * np.pi / opening.width)[:, None], along[None]).ravel())       # admittance: a rigid layer has none
+                pressure, velocity = front(np.hypot((m * np.pi / opening.width)[:, None], along[None]).ravel())
                 coupling = radiates * opening.coupling(odd_x, odd_y, (len(m), len(n)))
-                # p N + R v = load with v = y p: solved for p
-                p = np.linalg.solve(np.diag(sizes) + coupling * y[None, :], load)
-                absorbed += 0.5 * (y.real * sizes) @ np.abs(p) ** 2
+                # p N + R v = load with p and v of each mode in the ratio of the layers
+                size = np.linalg.solve(np.diag(sizes * pressure) + coupling * velocity[None, :], load)
+                absorbed += 0.5 * (_in_phase(pressure, velocity) * sizes) @ np.abs(size) ** 2
         modal = absorbed / (area * np.cos(theta) / (2 * zc))
-        y = 1 / impedance(wave * np.sin(theta))
-        trial = 4 * y.real * zc / np.abs(1 + y * radiates * opening.forced(kx, ky)) ** 2 / np.cos(theta)
+        p, v = front(wave * np.sin(theta))
+        trial = 4 * _in_phase(p, v) * zc / np.abs(p + v * radiates * opening.forced(kx, ky)) ** 2 / np.cos(theta)
         return float(weight @ modal), float(weight @ trial)
 
 
