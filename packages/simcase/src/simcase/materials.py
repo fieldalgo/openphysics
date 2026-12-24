@@ -281,7 +281,7 @@ def property_reference(ref: str, key: str, path: str) -> tuple[dict | None, list
 
 #: physmat's directions in words
 DIRECTION_WORDS = {"in_plane": "in the plane of the laminate or film", "through_thickness": "through the thickness",
-                   "ordinary_ray": "ordinary ray only", "crystal_110": "along <110> of the crystal",
+                   "ordinary_ray": "ordinary ray only",
                    "unknown": "the source does not say which"}
 
 

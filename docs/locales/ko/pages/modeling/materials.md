@@ -126,14 +126,13 @@ python -m simcase material physmat:copper --for mechanics.elasticity3d --into mo
 - 정적 비유전율(지금 라이브러리에는 물의 값 하나)은 `em.electrostatics2d` 같은 정적 해석에만 줍니다. 주파수에서 잰 비유전율과
   손실 탄젠트에는 레코드의 범위 안에 있는 `--frequency "1 GHz"`가 필요합니다.
 - 한 방향에서만 성립하는 값이 있는데, 문서는 모든 방향에 수 하나를 씁니다. 그래도 쓰려면 거부 문장이 알려 주는 낱말을 주십시오.
-  예: `--direction in_plane`. 값마다 방향이 다르면 `--direction crystal_110,unknown`처럼 모두 적습니다.
+  예: `--direction in_plane`. 값마다 방향이 다르면 `--direction in_plane,unknown`처럼 모두 적습니다.
 
 | 낱말 | 값 |
 |---|---|
 | `in_plane`, `through_thickness` | FR-4, 폴리이미드와 PET 필름(면내, 두께 방향) |
 | `ordinary_ray` | `Al2O3`, `MgF2`, `LiNbO3`, `TiO2`의 굴절률(정상광). 이상광의 값은 라이브러리에 없습니다 |
-| `crystal_110` | `Si`의 영률. `silicon`은 여러 방향의 평균을 줍니다 |
-| `unknown` | 재료에 방향이 있는데 출처가 밝히지 않음: 필름과 `Al2O3`(사파이어)의 열전도율, `Si`의 푸아송 비 |
+| `unknown` | 재료에 방향이 있는데 출처가 밝히지 않음: 필름과 `Al2O3`(사파이어)의 열전도율 |
 
 - 출처가 온도 구간의 평균으로 준 열팽창 계수와 비열은 `source`에 평균이라고 적습니다.
 - `volumetric_heat_capacity`는 그 레코드의 밀도와 비열의 곱이며 `source`에 그렇게 적습니다.

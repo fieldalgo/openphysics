@@ -238,10 +238,12 @@ def test_l3_direction():
     # one whose source does not say the direction has to be asked for too, and several directions are all named
     with pytest.raises(LibraryMaterialError, match="the source does not say which.*--direction unknown$"):
         library_entry("pet", "thermal.steady3d")
-    for wrong in (None, "crystal_110", "unknown", "crystal_110,in_plane", "crystal_110,unknown,unknown"):
-        with pytest.raises(LibraryMaterialError, match="say --direction crystal_110,unknown"):
-            library_entry("Si", "mechanics.elasticity3d", direction=wrong)
-    assert library_entry("Si", "mechanics.elasticity3d", direction="unknown, crystal_110")["youngs_modulus"] == "170000000000.0 Pa"
+    for wrong in (None, "in_plane", "unknown", "in_plane,ordinary_ray", "in_plane,unknown,unknown"):
+        with pytest.raises(LibraryMaterialError, match="say --direction in_plane,unknown"):
+            library_entry("polyimide", "mechanics.buckling3d", keys=["youngs_modulus", "thermal_conductivity"], direction=wrong)
+    both = library_entry("polyimide", "mechanics.buckling3d", keys=["youngs_modulus", "thermal_conductivity"],
+                         direction="unknown, in_plane")
+    assert both["youngs_modulus"] == "2500000000.0 Pa"
     for name in ("LiNbO3", "Al2O3", "MgF2", "TiO2"):
         with pytest.raises(LibraryMaterialError, match="ordinary ray only.*--direction ordinary_ray$"):
             library_entry(name, "em.modes2d", wavelength=1e-6)

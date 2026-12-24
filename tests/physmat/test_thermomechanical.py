@@ -138,6 +138,11 @@ ADDED_AFTER_SNAPSHOT = {"SiO2": {"photoelastic_p11", "photoelastic_p12"},
                         "Si": {"photoelastic_p11", "photoelastic_p12", "photoelastic_p44"}}
 
 
+#: values that were replaced after the snapshot, 2026-12-24: unsourced handbook values gave way to the sourced records
+REPLACED = {("Si", "youngs_modulus"): 162720000000.0, ("Si", "poisson_ratio"): 0.2228,
+            ("Al", "electrical_conductivity"): 37735849.056603774}
+
+
 def test_t3_the_earlier_records_are_unchanged():
     snapshot = json.loads(Path(__file__).with_name("library_properties_64dd918.json").read_text(encoding="utf-8"))
     assert physmat.names() == snapshot["names"]
@@ -149,6 +154,9 @@ def test_t3_the_earlier_records_are_unchanged():
         assert sorted(material.properties) == sorted(set(props) | added), name
         for key, want in props.items():
             prop = material.properties[key]
+            if (name, key) in REPLACED:
+                assert prop.value == REPLACED[name, key] != want["value"] and prop.unit == want["unit"]
+                continue
             assert (prop.unit, prop.source) == (want["unit"], want["source"]), (name, key)
             if "value" in want:
                 assert prop.value == want["value"], (name, key)

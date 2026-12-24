@@ -213,6 +213,9 @@ def test_p5_no_switch_to_extrapolate():
 #: snapshot points that a record no longer answers: the density of moist air was stored at 400 K, outside its equation's
 #: stated -40 to +100 degC, and is refused there since 2026-12-24
 REFUSED_SINCE = {("standard_air", "density", 400.0)}
+#: values that were replaced after the snapshot, 2026-12-24: unsourced handbook values gave way to the sourced records
+REPLACED = {("Si", "youngs_modulus"): 162720000000.0, ("Si", "poisson_ratio"): 0.2228,
+            ("Al", "electrical_conductivity"): 37735849.056603774}
 
 
 def test_p6_existing_records_unchanged():
@@ -224,6 +227,9 @@ def test_p6_existing_records_unchanged():
         assert sorted(material.properties) == sorted(props), name
         for key, stored in props.items():
             prop = material.properties[key]
+            if (name, key) in REPLACED:
+                assert prop.value == REPLACED[name, key] != stored["constant"] and prop.unit == stored["unit"]
+                continue
             assert (prop.unit, prop.source) == (stored["unit"], stored["source"]), (name, key)
             if "constant" in stored:
                 value = prop.value

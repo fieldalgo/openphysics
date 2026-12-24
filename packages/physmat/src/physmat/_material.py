@@ -47,8 +47,8 @@ from .dispersion import Dispersion, OutOfRange
 
 
 #: the directions a value may hold along: of a laminate or film, of light in a uniaxial crystal (its polarization across
-#: the optic axis), of a cubic crystal (<110>), and "unknown" where the material has one and the source does not say it
-DIRECTIONS = ("in_plane", "through_thickness", "ordinary_ray", "crystal_110", "unknown")
+#: the optic axis), and "unknown" where the material has one and the source does not say it
+DIRECTIONS = ("in_plane", "through_thickness", "ordinary_ray", "unknown")
 
 
 def _check_direction(direction) -> None:

@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import _tables, air, thermal
+from . import _electrical, _tables, _thermomechanical, air, thermal
 from .dispersion import Constant, RIIFormula, Tabulated
 from ._material import Material, Property
 
@@ -105,8 +105,9 @@ _add(Material(
         "density": Property(2329.0, "kg/m^3", "handbook value"),
         "thermal_conductivity": Property(148.0, "W/(m K)", "handbook value, 300 K"),
         "specific_heat": Property(700.0, "J/(kg K)", "handbook value, 300 K"),
-        "youngs_modulus": Property(170.0e9, "Pa", "handbook value, <110>", direction="crystal_110"),
-        "poisson_ratio": Property(0.28, "-", "handbook value", direction="unknown"),
+        # E and nu of the isotropic average, a pair (until 2026-12-24 the unsourced 170 GPa of <110> with the 0.28 of <100>)
+        "youngs_modulus": _thermomechanical.BY_NAME["silicon"].properties["youngs_modulus"],
+        "poisson_ratio": _thermomechanical.BY_NAME["silicon"].properties["poisson_ratio"],
         "thermal_expansion": Property(2.6e-6, "1/K", "handbook value, 300 K"),
         "thermo_optic_dn_dT": Property(1.8e-4, "1/K", "typical value at 1.55 um, 300 K"),
         "photoelastic_p11": Property(-0.094, "-", _SI_PHOTOELASTIC),
@@ -192,7 +193,8 @@ for _key, _name, _aliases in (("Au_Johnson", "Au", ("gold",)), ("Ag_Johnson", "A
     elif _name == "Al":
         _props = {"density": Property(2700.0, "kg/m^3", "handbook value"),
                   "thermal_conductivity": thermal.conductivity_property("Al"),    # 234 W/(m K) at 300 K
-                  "electrical_conductivity": Property(3.5e7, "S/m", "handbook value, 300 K")}
+                  # until 2026-12-24 an unsourced 3.5e7 S/m, 7 % below the sourced record
+                  "electrical_conductivity": _electrical.BY_NAME["aluminum_electrical"].properties["electrical_conductivity"]}
     elif _name == "Ag":
         _props = {"density": Property(10490.0, "kg/m^3", "handbook value"),
                   "thermal_conductivity": Property(429.0, "W/(m K)", "handbook value, 300 K"),

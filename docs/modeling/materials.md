@@ -132,14 +132,13 @@ The second line writes a copy of `model.json` with the entry as `materials.cu`, 
 - A static permittivity (water's is the only one in the library today) goes to static physics such as `em.electrostatics2d` only.
   A permittivity or loss tangent stated at a frequency needs `--frequency "1 GHz"`, inside the record's range.
 - Some values hold along one direction, and a document takes one number for all directions. The refusal gives the word to accept
-  that with, for example `--direction in_plane`, or `--direction crystal_110,unknown` where the values differ:
+  that with, for example `--direction in_plane`, or `--direction in_plane,unknown` where the values differ:
 
 | Word | Values |
 |---|---|
 | `in_plane`, `through_thickness` | FR-4, polyimide and PET film |
 | `ordinary_ray` | the refractive index of `Al2O3`, `MgF2`, `LiNbO3` and `TiO2`; the library has no extraordinary index |
-| `crystal_110` | Young's modulus of `Si`. `silicon` gives an average over the directions |
-| `unknown` | the material has directions and the source does not name one: thermal conductivity of the films and of `Al2O3` (sapphire), Poisson ratio of `Si` |
+| `unknown` | the material has directions and the source does not name one: thermal conductivity of the films and of `Al2O3` (sapphire) |
 
 - A thermal expansion or specific heat that its source gives as a mean over a range of temperature says so in `source`.
 - `volumetric_heat_capacity` is density times specific heat of the record; its `source` says so.

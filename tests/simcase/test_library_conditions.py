@@ -105,8 +105,8 @@ def test_a_value_along_one_direction_is_warned_of_once():
     fr4 = [d for d in _validated(wall("physmat:fr4_through_thickness", 300.0, 290.0)).diagnostics if d.code == WAY]
     assert "through the thickness" in fr4[0].message
     frame = json.loads((EXAMPLES / "frame_beam_modes.json").read_text(encoding="utf-8"))
-    frame = json.loads(json.dumps(frame).replace("physmat:structural_steel", "physmat:Si"))
-    assert "along <110>" in next(d for d in _validated(frame).diagnostics if d.code == WAY).message
+    frame = json.loads(json.dumps(frame).replace("physmat:structural_steel", "physmat:polyimide"))
+    assert "in the plane of the laminate or film" in next(d for d in _validated(frame).diagnostics if d.code == WAY).message
 
 
 def _validated(tree):

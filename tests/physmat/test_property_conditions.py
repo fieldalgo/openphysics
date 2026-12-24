@@ -32,7 +32,7 @@ def test_the_fields_of_the_library():
         ("fr4_through_thickness", "thermal_expansion"): "through_thickness",
         ("polyimide", "thermal_conductivity"): "unknown", ("polyimide", "youngs_modulus"): "in_plane",
         ("polyimide", "poisson_ratio"): "in_plane", ("pet", "thermal_conductivity"): "unknown",
-        ("pet", "thermal_expansion"): "in_plane", ("Si", "youngs_modulus"): "crystal_110", ("Si", "poisson_ratio"): "unknown",
+        ("pet", "thermal_expansion"): "in_plane",
         ("Al2O3", "thermal_conductivity"): "unknown",
         **{(n, "refractive index"): "ordinary_ray" for n in ("Al2O3", "MgF2", "LiNbO3", "TiO2")}}
     assert frequencies == {("liquid_water_vs_temperature", "relative_permittivity"): (0.0, 0.0)}
@@ -99,3 +99,14 @@ def test_an_electrical_entry_gives_its_frequency():
              "second": {"value": "4", "frequency_hz": "1e9", "condition": "1 GHz", "source": "b"}}
     klass = next(k for k, v in _electrical.DATA["tolerances"].items() if "relative_permittivity" in v)
     assert _electrical._property("x", "relative_permittivity", klass, entry).frequency == (1e9, 1e9)
+
+
+def test_values_without_a_source_were_replaced_by_the_sourced_records():
+    """Si had E along <110> with the Poisson ratio of <100>, and Al a conductivity 7 % below the sourced record."""
+    for name, key, record in (("Si", "youngs_modulus", "silicon"), ("Si", "poisson_ratio", "silicon"),
+                              ("Al", "electrical_conductivity", "aluminum_electrical")):
+        prop = physmat.material(name).properties[key]
+        assert prop == physmat.material(record).properties[key] and prop.reference_temperature == 293.15 and prop.cross_check
+    si = physmat.material("Si").properties
+    bulk = si["youngs_modulus"].value / (3 * (1 - 2 * si["poisson_ratio"].value))
+    assert abs(bulk / 97.8e9 - 1) < 0.002                       # (C11 + 2 C12) / 3 of the cited constants 165.7 and 63.9 GPa
