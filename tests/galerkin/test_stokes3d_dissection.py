@@ -18,7 +18,7 @@ FIELDS = ("velocity", "pressure")
 
 def _partial(monkeypatch, solve):
     with monkeypatch.context() as patch:
-        patch.setattr(_saddle_point.Elimination, "pays", lambda self: False)
+        patch.setattr(_saddle_point.Elimination, "pays", lambda self, matrix: False)
         return solve()
 
 
