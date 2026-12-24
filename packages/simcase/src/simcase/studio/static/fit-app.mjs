@@ -128,9 +128,7 @@ async function track(idOf){
   const record=await get(`/api/fit/runs/${encodeURIComponent(id)}/record`);
   M.checkRecord(record);
   if(state.running.owner!==state.docToken){say(M.words('fit_other_document',{status:M.statusWords(record.fit.status)}));return;}
-  // a refusal shown before (a busy server, say) no longer stands; a strict refusal of this finished fit is shown
-  const strict=M.strictRefusal(record);
-  strict?showRefusal(strict,'strict_refused'):showRefusal(null);
+  showRefusal(null);                        // a refusal shown before (a busy server, say) no longer stands
   state.records.push(record);if(state.records.length>M.MAX_RUNS)state.records.shift();
   state.viewed=state.records.length-1;
   say(M.words('fit_done',{n:state.records.length,status:M.statusWords(record.fit.status),runs:record.fit.evaluations,seconds:M.formatNumber(record.seconds).text}));
@@ -158,7 +156,7 @@ async function sendCancel(id){
 // -- results
 const record=()=>state.viewed===null?null:state.records[state.viewed];
 function renderRuns(){
- $('runs').innerHTML=state.records.map((r,i)=>`<option value="${i}"${i===state.viewed?' selected':''}>${i+1}: ${esc(M.statusWords(r.fit.status))}</option>`).join('');
+ $('runs').innerHTML=state.records.map((r,i)=>`<option value="${i}"${i===state.viewed?' selected':''}>${esc(M.runLabel(r,i))}</option>`).join('');
  renderStale();
 }
 function renderStale(){
@@ -209,7 +207,13 @@ function renderDetails(){
  if(starts.length>1)html+=`<h3>${esc(M.words('starts_table'))}</h3>`+starts.map(l=>`<p class="note">${esc(l)}</p>`).join('');
  $('details').innerHTML=html;
 }
-function renderResults(){renderPlot();renderTable();renderDetails();renderStale();}
+// the strict refusal of whichever record is selected, after a fit, a choice in the list or a session reopened (R3)
+function renderStrict(){
+ const box=$('strict-refusal'),lines=M.strictLines(record());
+ if(!lines.length){box.hidden=true;box.textContent='';return;}
+ box.hidden=false;box.innerHTML=`<strong>${esc(M.words('strict_refused'))}</strong> `+lines.map(l=>`<span data-fit-strict-line>${esc(l)}</span>`).join(' · ');
+}
+function renderResults(){renderPlot();renderTable();renderDetails();renderStale();renderStrict();}
 
 $('table').addEventListener('change',e=>{const name=e.target.dataset.fitUnit;if(name===undefined)return;state.units[name]=e.target.value;renderTable();});
 $('show-band').addEventListener('change',renderPlot);
