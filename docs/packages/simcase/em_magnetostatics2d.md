@@ -53,6 +53,28 @@ boundary natural).
 - On an axisymmetric component the symmetry axis is not a boundary (galerkin holds A_phi = 0 there),
   and a name `axis` is refused.
 
+## Iron past saturation
+
+A constant `relative_permeability` holds to any flux density; real iron does not. Where a region with a constant permeability of 100 or more is above
+2 T in 1 % or more of its volume, the run adds **`W-SATURATION`** at `materials.<m>.relative_permeability`, with that share, the largest flux density and its place, and the
+mean. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves) does the same. The solution is not changed; `physics.<n>.accept` acknowledges the warning. This kind takes no B-H curve: use
+`em.magnetostatics3d` (`bh_model`) or `galerkin.magnetostatics.solve_magnetostatics` (`magnetic_material`).
+
+The limit comes from figure 21 of NBS Monograph 47 (Sanford and Cooter, 1962): up to 15.9 kA/m soft iron, cast steel and cast irons stay below 2 T, so that B/(μ0 H) is below 100 there. Only
+the iron-cobalt alloy keeps more: it reaches 2 T at 4 kA/m.
+
+The rule was registered before it was measured (2026-12-24), on 120 random cores and rods of a constant permeability of 100 to 10,000, on 10 µm to 1 m. Each is compared on its own mesh with the curves
+read from that figure. The mesher refused 14 of them:
+
+| Gate | Measured |
+|---|---|
+| 95 % of the warned documents are more than 5 % from soft iron, in the flux linkage or the largest flux density | 55 of 55: met |
+| Every region of a mean above 2.2 T is warned, and none whose 99 % quantile is below 1.95 T | 40 of 40 and 0 of 50: met |
+| At most 1 % of the run | at most 0.5 %: met |
+
+- **Limit: no warning does not mean that the iron is unsaturated.** Of 69 documents whose linkage was more than 5 % from soft iron's, 54 were warned. The other 15 had less than 1 % of the iron above 2 T; many steels are saturated well below that.
+- **Limit: iron-cobalt.** With the curve of that alloy, 2 of the 55 warned documents had a linkage and a largest flux density within 5 % of the constant's.
+
 ## Shared nodes: the order of `prescribed_magnetic_vector_potential` decides
 
 Two names that share whole mesh edges must give them the same value; different ones are refused.

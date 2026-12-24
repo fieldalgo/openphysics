@@ -1265,9 +1265,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CHARGE-TIME-STEP and W-FIELD-RESOLUTION of the electroquasistatics documents: 282 and 186 until then.
     # W-METAL-START of the same documents: 284 and 188 until then.
     # W-TORQUE-MESH of the rotating machines: 282 and 186 until then.
-    assert len(codes) == 420
+    # W-SATURATION of the magnetic documents (a constant permeability above 2 T): 312 and 214 until then.
+    assert len(codes) == 421
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 295
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 296
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 59
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
