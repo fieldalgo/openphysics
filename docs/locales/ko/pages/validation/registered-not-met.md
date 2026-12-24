@@ -2176,6 +2176,13 @@
   - **다음 조치:** "사후 관문 AE5b는 이 결함으로 실패합니다(비 아래에서 한계 절점)"
   - **영향:** 2D 변포화 유동(Richards 방정식): 확립되지 않음: "결함이 있어도 AE5가 통과합니다"
 
+### [richards3d.md](../packages/galerkin/richards3d.md)
+
+- **항목** ([검증](../packages/galerkin/richards3d.md#검증)): 관문: BAL (EX3); 검사: 정지한 지하수면; 기준: ≤ 1e-9; 측정: **판정 불가**: 유일한 태그의 유량이 반올림 크기(6.6e-21 m³/s, `K_s` × 넓이의 7e-17)이라 비율이 그 반올림을 자기 자신으로 나눈 ±1; 판정: **판정 불가**
+  - **원인:** "물을 주고받지 않는 몸체에는 수지 비율이 없습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 변포화 유동(Richards 방정식): 확립되지 않음: "비율이 그 반올림을 자기 자신으로 나눈 ±1"
+
 ### [rotating_machine.md](../packages/galerkin/rotating_machine.md)
 
 - **항목** ([검증](../packages/galerkin/rotating_machine.md#검증)): Id: T2; 사례: 10 A에서 각도 24개의 SL 토크를 `T_max sin 2(theta - theta_0)`와 비교 (`T_max` = 0.204 N m); 기준: N = 192에서 최대 오차 / `T_max` ≤ 5e-3; 192 → 384 오차 3배 이상 감소; 측정: 3.5e-2, **8.9e-3: 등록, 미충족**, 2.2e-3; 비 3.99: 충족

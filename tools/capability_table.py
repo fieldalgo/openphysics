@@ -429,6 +429,8 @@ ROWS: tuple[Row, ...] = (
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Variably saturated flow in soils (Richards equation)", "토양의 변포화 유동(Richards 방정식)",
         ("richards",), ("flow.richards2d",), "2D", "steady, transient", "nonlinear", G + "richards.md#validation"),
+    Row("fluids", "Variably saturated flow in soils (Richards equation)", "토양의 변포화 유동(Richards 방정식)",
+        ("richards3d",), (), "3D", "steady, transient", "nonlinear", G + "richards3d.md#validation"),
     Row("fluids", "Thin-film flow (Reynolds): bearings, gas films, squeeze films", "얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막",
         ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
     Row("fluids", "Elastohydrodynamic lubrication: line and point contacts", "탄성유체윤활: 선접촉과 점접촉",

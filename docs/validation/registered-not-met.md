@@ -2154,6 +2154,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton is refused at some resolutions"
 
+### [richards3d.md](../packages/galerkin/richards3d.md)
+
+- **Item** ([Validation](../packages/galerkin/richards3d.md#validation)): Gate: BAL (EX3); Check: the water table at rest; Bound: ≤ 1e-9; Measured: **not decidable**: the one tag's rate is rounding (6.6e-21 m³/s, 7e-17 of `K_s` × area), so the ratio is that rounding over itself, ±1; Verdict: **not decidable**
+  - **Cause:** "a body that exchanges no water has no balance ratio"
+  - **Next action:** not documented
+  - **Impact:** 3D variably saturated flow (Richards equation): not established: "the ratio is that rounding over itself"
+
 ### [rotating_machine.md](../packages/galerkin/rotating_machine.md)
 
 - **Item** ([Validation](../packages/galerkin/rotating_machine.md#validation)): Id: T2; Case: SL torque at 10 A over 24 angles against `T_max sin 2(theta - theta_0)` (`T_max` = 0.204 N m); Gate: max error / `T_max` ≤ 5e-3 at N = 192; error falls ≥ 3 times 192 → 384; Measured: 3.5e-2, **8.9e-3: registered, not met**, 2.2e-3; ratio 3.99: met
