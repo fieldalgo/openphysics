@@ -444,8 +444,8 @@ name now). A missing property is `E-PROPERTY-MISSING`; a property this run does 
 (such as `thermal_conductivity` for an elasticity document) is reported as
 `I-UNUSED-PROPERTY`. `shear_modulus`, `bulk_modulus`, `elasticity_tensor` and the mean or
 volumetric expansion coefficients are refused by name. The `materials` table is shared with the
-other region physics; library materials (`physmat:...`) carry no mechanical properties for
-these kinds yet and are refused by name. In `physics`, `youngs_modulus`, `poisson_ratio`,
+other region physics; library materials (`physmat:...`) are refused
+by name in these kinds: [copy their numbers](../../modeling/materials.md#put-a-library-material-into-a-document). In `physics`, `youngs_modulus`, `poisson_ratio`,
 `linear_expansion_coefficient` and `thermal_conductivity` are refused by name ("from
 materials.<m>").
 

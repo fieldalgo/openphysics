@@ -90,7 +90,7 @@ via.z0 is inside".
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
 사용한 재료는 모두 네 상수, 또는 열전도율과 `orthotropic` 기록을 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
-coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없어 이름을 들어 거절합니다.
+coefficient". 라이브러리 재료(`physmat:...`)는 이름을 들어 거절합니다. [수치를 옮기십시오](../../modeling/materials.md#라이브러리-재료를-문서에-넣기).
 
 다음은 이름을 들어 거절합니다.
 - physics 항목의 재료 상수

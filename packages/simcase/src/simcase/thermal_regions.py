@@ -398,11 +398,12 @@ def region_materials_table_03(doc, h, required, label, properties='thermal prope
              for i, r in enumerate(h.regions()) if r['material'] is not None]
     for where, mname in used:
         if mname.startswith('physmat:'):
-            from .materials import library_property_note
+            from .materials import _same_material, library_property_note
             for key in required:
                 if key not in (materials.get(mname) or {}):
+                    other = "".join(f'write "physmat:{n}", or ' for n in _same_material(mname[len("physmat:"):], (key,))[:1])
                     _refuse(f'{where}: {library_property_note(mname[len("physmat:"):], key)}; {label} needs one '
-                            f'constant {key}: describe the material as a local record in materials with your '
+                            f'constant {key}: {other}describe the material as a local record in materials with your '
                             'value', where if where.startswith('geometry') else 'materials', 'E-PROPERTY-MISSING')
             continue
         if mname not in materials:

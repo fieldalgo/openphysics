@@ -193,7 +193,7 @@ which library references its documents may use (waveguide modes: any; steady hea
 library material with a constant `thermal_conductivity`, its 300 K handbook value or the sourced
 293.15 K value of a thermal and mechanical record ([heat regions](thermal_regions2d.md)), or a
 physmat temperature table, read as a [`temperature_table`](thermal_conductivity_table.md#physmats-tables); the cavity: `physmat:vacuum`; transient heat,
-electric, Joule and mechanics: none, `E-CONTRACT`). A library record
+electric, Joule and solid mechanics: none, `E-CONTRACT`; [the full table](../../modeling/materials.md#put-a-library-material-into-a-document)). A library record
 whose source states no temperature is `I-DATUM-ASSUMED` at the reference.
 
 ## Defaults
