@@ -70,7 +70,7 @@ r.solved                              # galerkin's CrackBandFailure
 | `failure.criterion` | `"hashin_rotem"` or `"maximum_stress"`; the others name no mode that one stress drives |
 | `tooth_count` | required, at least 10, and at least 28 for a largest force: in how many drops a ply softens. Fewer give [too low a force](#teeth). There is no default because of the cost: the time grows with the count |
 | `prescribed_displacement` | `{side: [x, y]}` or `{side: {"y": "0.01 mm"}}`: the **one** side that moves, and by how much at load factor 1. The object leaves a component it does not name free, and the side's rotation too |
-| `held` | `{side: ["x"], ["y"] or ["x", "y"]}`: sides that stay |
+| `held` | `{side: ["x"], ["y"] or ["x", "y"]}`: sides that stay. `["x", "y"]` holds the in-plane rotation too; the object `{"x": "0 mm", "y": "0 mm"}` leaves it free, as hinges do |
 | `symmetry` | sides along x or y in which the part is mirrored |
 | `temperature_change` | uniform, held while the side moves; negative after cooling from the cure. Every ply material then needs its `linear_expansion_coefficient` |
 | `oversized_facets` | `"refuse"` (default), or `"lower_strength"`: lower the strengths of triangles above the [size limit](#element-size) |
@@ -185,7 +185,7 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D3 | force of a uniformly strained sheet, [0] with ν₁₂ = 0 and [30/−30]s, with and without cooling, against Σ t Q̄ (ε − α ΔT) | 1e-9 | met |
 | D4 | the strip in m and Pa against mm, MPa and kJ/m² | 1e-9, the same events | met |
 | D5 | plies solved as one against each on its own | 1e-9, the same events | met |
-| D6 | refusals | 36 cases, code and path | met |
+| D6 | refusals | 39 cases, code and path | met |
 | D7 | the `element_size` that a refusal names, put into the document | accepted, three outlines | met |
 | D8 | every warning, and one of a class the document does not know, in the summary, the log and the printed text | present | met |
 | D9 | half a coupon by `symmetry` against the whole one: force at the first damage, five meshes | 2 % | **registered, not met: −7 to +6 %** |
@@ -201,6 +201,8 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D14 | [0/90]s and [0/45/−45/90]s in plain tension, with and without cooling by 155 K: force and displacement at the first damage against laminate theory written out in the test | 1e-9 | met |
 | D15, D16 | the list form against the version before; the object against an engine call written out | equal, bit for bit | equal |
 | D17 | a part that can still slide | refused, the motion named | met |
+| D18 | a strip sheared between two sides that may turn, ν₁₂ = 0 and 0.32, 0.5 and 0.25 mm: first damage against S/(G₁₂ γ), force against S w t | 1e-9 | met: 5e-13 |
+| D19 | the same between clamped grips | reported; below 0.95 of it | 0.91 and 0.92 |
 | W4 | `parallel_cracks` of the two coupons: ±45° plies, 90° plies, fibre cracks in the 0° plies | reported | 2 mm: 8, 44, 2.2; 6 mm: 17, 73, 1.7 |
 | W1 | `parallel_cracks` against D over G times the straight crack's area, the six strips of D11 | 20 % | met: −8 and −5 % in tension on the matrix, +1 % on the fibres, −16 and −18 % in shear |
 | W2 | `W-CRACKS-SIDE-BY-SIDE` for the loaded family of the six strips | in shear only | met |
@@ -243,10 +245,10 @@ The first damage is that of whichever triangle lies at the edge of the hole.
   than one mesh.
 - No bending, no delamination, small displacements. A closed crack stays soft.
 - The mesh does not follow the fibres, and no key makes it: [a split can cost about 12 times its energy](#damage-wider-than-one-crack).
-- **A grip that moves sideways starts damage about 8 % too early** in the triangles beside it, at every mesh size tried (0.5,
-  0.25, 0.125 mm). A grip also holds the elements' in-plane rotation, which it should not. The force before damage was 1.4 %,
-  0.7 % and 0.3 % too high. `at_grip` of the first damage says when it began there.
-- A side held in x and y always holds the rotation, so a sheared strip keeps that error even if its other side moves freely.
+- **A clamped grip that moves sideways starts damage about 8 % too early** in the triangles beside it, at every mesh size tried
+  (0.5, 0.25, 0.125 mm), because `[x, y]` also holds the elements' in-plane rotation. The force before damage was 1.4 %, 0.7 % and
+  0.3 % too high. `at_grip` of the first damage says when it began there. Shear a part between sides that may turn:
+  `"prescribed_displacement": {"top": {"x": "0.01 mm", "y": "0 mm"}}` and `"held": {"bottom": {"x": "0 mm", "y": "0 mm"}}` (D18).
 - One laminate and one moving side. No edge traction: the grips load the part.
 - At most 60,000 triangles. Every drop is a step: a coupon of 1,000 triangles took 3 minutes, one of 2,100 took 6 minutes. The
   10 mm coupon with 11,600 took 4 hours beside other runs.

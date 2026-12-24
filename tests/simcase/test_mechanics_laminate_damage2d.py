@@ -226,6 +226,24 @@ def test_d17_a_part_that_can_still_slide_is_refused_with_the_motion():
         run(changed(STRIP, {**FREE, PULL+"held": {"bottom": ["y"]}}))
 
 
+# -- D18, D19: a strip sheared between its short sides -------------------------------------------------------------
+
+@pytest.mark.parametrize("size, poisson", [(0.5, 0.0), (0.5, 0.32), (0.25, 0.32)])
+def test_d18_d19_sides_that_may_turn_shear_a_strip_to_its_strength(size, poisson):
+    """Uniform shear: S/(G12 gamma) and S w t. Between clamped grips it starts early beside one, and that is said."""
+    def sheared(top, bottom):
+        r = run(changed(STRIP, {COUPON+"domain": dict(xmin=0, xmax=12, ymin=0, ymax=4.5), PULL+"step_limit": 2,
+                                CARBON+"orthotropic.poisson_ratio": poisson, "mesh": {"element_size": f"{size} mm"},
+                                PULL+"prescribed_displacement": {"top": top},
+                                PULL+"held": {"bottom": bottom, "left": ["y"], "right": ["y"]}}))
+        return r, r.solved.load_factor[0]*1e-5/4.5e-3*5.29e9/92.3e6, r.force[0]/(92.3e6*12e-3*0.131e-3)
+    free, factor, force = sheared({"x": "0.01 mm", "y": "0 mm"}, {"x": "0 mm", "y": "0 mm"})
+    assert factor == pytest.approx(1, abs=1e-9) and force == pytest.approx(1, abs=1e-9)
+    assert "bottom x+y, free to turn" in free.doc.summary()
+    clamped, factor, _ = sheared(["0.01 mm", "0 mm"], ["x", "y"])
+    assert factor < 0.95 and clamped.first_damage()["at_grip"] in ("top", "bottom")
+
+
 # -- D6: refusals -------------------------------------------------------------------------------------------------
 
 HOLES = HOLE["geometry"]["components"]["coupon"]["features"]
@@ -255,6 +273,9 @@ REFUSED = [
     (STRIP, {PULL+"prescribed_displacement": {"top": ["1 um"]}}, "E-VALUE-FORM", PULL+"prescribed_displacement.top"),
     (STRIP, {PULL+"prescribed_displacement": {"top": {"y": "1 um"}}, PULL+"held": {"bottom": ["y"], "right": ["y"]}},
      "E-CONTRACT", PULL+"held.right"),
+    (STRIP, {PULL+"held": {"bottom": {}}}, "E-KEY-MISSING", PULL+"held.bottom"),
+    (STRIP, {PULL+"held": {"bottom": {"y": "0 mm", "rz": "0 rad"}}}, "E-KEY-UNKNOWN", PULL+"held.bottom.rz"),
+    (STRIP, {PULL+"held": {"bottom": {"x": "0 mm", "y": "1 um"}}}, "E-DOMAIN", PULL+"held.bottom.y"),
     (STRIP, {PULL+"held": {"top": ["x"]}}, "E-CONTRACT", PULL+"held.top"),
     (STRIP, {PULL+"held": {"lid": ["x"]}}, "E-SELECTION-UNKNOWN", PULL+"held.lid"),
     (STRIP, {COUPON+"depth": "1 mm"}, "E-CONTRACT", COUPON+"depth"),
