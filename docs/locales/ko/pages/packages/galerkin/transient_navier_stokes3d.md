@@ -46,7 +46,7 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 | `prescribed_velocity`, `traction`, `body_force_density` | [`solve_stokes_3d`](stokes3d.md)와 같고, 콜백은 `(points, t)`를 받습니다. 상수는 시간에 대해 상수입니다. 지정 성분은 모든 시각에 같아야 하고, 경계 전체에 속도를 지정하면 모든 시각에 알짜 유량이 0이어야 합니다([무엇을 0으로 보는가](stokes.md#입력)). |
 | `solver` | `"direct"`(기본값): 희소 LU, 미지수 300,000개까지. `"gmres"`: 블록 전처리 GMRES, 미지수 470,799개까지. 선택 의존성 PyAMG(`pip install "galerkin[amg]"`)가 필요하고, 없으면 `AMGUnavailableError`입니다. |
 | `schur_complement` | `"gmres"`에서만: `"lsc"`(`None`일 때 기본값) 또는 `"pressure_mass"`. `"direct"`와 함께 주면 거부합니다. |
-| `velocity_block` | `"gmres"`에서만: `None`(기본값, 평활 집계 V-cycle 1회) 또는 `"two_level"`(P2 → P1 두 수준 순환, 바깥은 flexible GMRES). [정상 유동](navier_stokes3d.md#속도-블록-two_level)과 같습니다. K와 TB 사례에서 직접 풀이와 7.9e-12 안에서 같고, 평균 반복 수는 9.1 대 15.4, 19.3 대 27.6입니다. `"direct"`와 함께 주면 거부합니다. |
+| `velocity_block` | `"gmres"`에서만: `None`(기본값, 평활 집계 V-cycle 1회) 또는 `"two_level"`(P2 → P1 두 수준 순환, 바깥은 flexible GMRES). [정상 유동](navier_stokes3d.md#속도-블록-two_level)과 같습니다. K와 TB 사례에서 직접 풀이와 7.9e-12 안에서 같고, 평균 반복 수는 9.1 대 15.4, 19.3 대 27.6입니다. 셀 Reynolds 수 `rho U h / mu`가 약 12.5 이하일 때만 권합니다. 18.8에서 시작한 덕트에서는 V-cycle이 수렴한 곳에서 2단계에 멈췄습니다([관성](navier_stokes3d.md#속도-블록-two_level)). `"direct"`와 함께 주면 거부합니다. |
 
 ## 결과
 
@@ -88,8 +88,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
   - 풀이마다 현재 반복값(속도와 압력; 단계 첫 풀이는 시작 속도와 앞 단계 압력, 첫 단계 전에는 0)에서의 Newton 보정을 풀고,
     그 보정 계의 상대 잔차 `max(1e-12, min(1e-4, 1e-2 r))`에서 멈춥니다. `r`은 반복값의 정규화 잔차입니다(비정밀 Newton).
   - 1,000회 안에 닿지 못하면 그 단계의 `TransientNavierStokes3DConvergenceError`를 냅니다. 안내는 `solver="direct"`를
-    권합니다. 어떤 사면체의 가장 긴 모서리가 가장 짧은 모서리의 4배를 넘으면, 더 작은 시간 간격 대신 셀이 늘어났다는
-    사실을 알립니다. 가장 큰 요소 점도가 가장 작은 것의 1e3배 이상이면 점도 차이를 가장 그럴듯한 원인으로 듭니다(사후 결정,
+    권하고, `"two_level"` 풀이 뒤에는 `velocity_block=None`도, 어떤 질량 밀도가 양수이면 더 작은 시간 간격도 권합니다.
+    어떤 사면체의 가장 긴 모서리가 가장 짧은 모서리의 4배를 넘으면, 그 대신 셀이 늘어났다는 사실을 알립니다. 가장 큰 요소 점도가 가장 작은 것의 1e3배 이상이면 점도 차이를 가장 그럴듯한 원인으로 듭니다(사후 결정,
     [정상 풀이](navier_stokes3d.md)와 같음).
   - 결과는 직접 풀이와 압력 규모의 약 `1e-9` 이내로 일치합니다(검증 참고).
   - 13 GiB·1시간 안에서 잰 가장 큰 크기인 미지수 470,799개를 넘으면 거부합니다.
