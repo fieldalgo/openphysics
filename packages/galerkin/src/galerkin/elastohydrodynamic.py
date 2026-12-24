@@ -79,7 +79,8 @@ _TOO_THIN = ("The pressure spike of an oil that thickens this strongly is thinne
 
 
 class ElastohydrodynamicWarning(UserWarning):
-    """A number of the solution is outside the range in which the model or the grid can be trusted."""
+    """A number of the solution is outside the range in which the model or the grid can be trusted. ``topic`` is its name in ``validity``, or
+    ``smallest_gap`` for a film of a few molecules."""
 
 
 class ElastohydrodynamicConvergenceError(RuntimeError):
@@ -502,8 +503,10 @@ def _elastic_modulus(youngs_modulus, poisson_ratio):
     return 2 / compliance
 
 
-def _warn(message, stacklevel=4):
-    warnings.warn(message, ElastohydrodynamicWarning, stacklevel=stacklevel)
+def _warn(topic, message, stacklevel=4):
+    warning = ElastohydrodynamicWarning(message)
+    warning.topic = topic
+    warnings.warn(warning, stacklevel=stacklevel)
 
 
 def _smooth(smallest):
@@ -512,16 +515,16 @@ def _smooth(smallest):
 
 def _too_thin(smallest):
     if smallest < THINNEST:
-        _warn(f"the smallest film is {smallest * 1e9:.2g} nm, a few molecules or less: the oil is no continuum there and the surfaces touch")
+        _warn("smallest_gap", f"the smallest film is {smallest * 1e9:.2g} nm, a few molecules or less: the oil is no continuum there and the surfaces touch")
 
 
 def _oil_warnings(numbers, barus):
     if barus and numbers["pressure_viscosity_exponent"] > BARUS_LIMIT:
-        _warn(f"alpha p_H is {numbers['pressure_viscosity_exponent']:.3g}, above {BARUS_LIMIT:g}: the Barus law overstates the viscosity by orders of "
+        _warn("pressure_viscosity_exponent", f"alpha p_H is {numbers['pressure_viscosity_exponent']:.3g}, above {BARUS_LIMIT:g}: the Barus law overstates the viscosity by orders of "
               "magnitude there; use RoelandsViscosity", 5)
     z = numbers["roelands_exponent"]
     if z is not None and z > 1:
-        _warn(f"the exponent z of the Roelands law is {z:.3g}, above 1: the viscosity then rises faster than with the Barus law, which no oil does; "
+        _warn("roelands_exponent", f"the exponent z of the Roelands law is {z:.3g}, above 1: the viscosity then rises faster than with the Barus law, which no oil does; "
               "dynamic_viscosity and pressure_viscosity_coefficient do not belong to one oil", 5)
 
 
@@ -546,17 +549,17 @@ def _validity(contact, p, film, oil, edge, spike, barus, inlet, to_slope):
            "inlet_length_ratio": inlet / needed, "contact_width_ratio": edge * to_slope, "roelands_exponent": oil.z}
     _oil_warnings(out, barus)
     if jump > SPIKE_STEP_LIMIT:
-        _warn(f"the pressure is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {SPIKE_STEP_LIMIT:g}. "
+        _warn("spike_step", f"the pressure is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {SPIKE_STEP_LIMIT:g}. "
               "The height of its spike is set by the grid, and with compressibility=\"none\" it may have no bound; the film thickness is less affected")
     if slope > SLOPE_LIMIT:
-        _warn(f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
+        _warn("gap_slope", f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
     if out["contact_width_ratio"] > WIDTH_LIMIT:
-        _warn(f"the contact's half width is {out['contact_width_ratio']:.3g} of the reduced radius, above {WIDTH_LIMIT:g}: the bodies do not deform as "
+        _warn("contact_width_ratio", f"the contact's half width is {out['contact_width_ratio']:.3g} of the reduced radius, above {WIDTH_LIMIT:g}: the bodies do not deform as "
               "half-spaces and the gap between them is no parabola")
     if narrow < OUTLET_NODES:
-        _warn(f"only {narrow} nodes lie between the smallest film and the outlet, fewer than {OUTLET_NODES}: raise node_count")
+        _warn("outlet_nodes", f"only {narrow} nodes lie between the smallest film and the outlet, fewer than {OUTLET_NODES}: raise node_count")
     if out["inlet_length_ratio"] < 1:
-        _warn(f"the inlet is {out['inlet_length_ratio']:.3g} of the length a flooded inlet needs: the film is starved by the start of the grid; "
+        _warn("inlet_length_ratio", f"the inlet is {out['inlet_length_ratio']:.3g} of the length a flooded inlet needs: the film is starved by the start of the grid; "
               "raise inlet_length, or leave it out")
     return MappingProxyType(out)
 
@@ -1115,24 +1118,24 @@ def _point_validity(contact, p, film, oil, hertz, edges, barus, inlet, to_slope,
            "grid_error": grid_error, "edge_pressure_step": _step_at_the_edge(p, inlet is None)}
     _oil_warnings(out, barus)
     if out["edge_pressure_step"] > EDGE_LIMIT:
-        _warn(f"the grid ends inside the contact: next to its edge the pressure falls by {out['edge_pressure_step']:.2g} of its largest value, above "
+        _warn("edge_pressure_step", f"the grid ends inside the contact: next to its edge the pressure falls by {out['edge_pressure_step']:.2g} of its largest value, above "
               f"{EDGE_LIMIT:g}. The film near that edge is wrong")
     if slope > SLOPE_LIMIT:
-        _warn(f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
+        _warn("gap_slope", f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
     if out["contact_width_ratio"] > WIDTH_LIMIT:
-        _warn(f"the contact's half width is {out['contact_width_ratio']:.3g} of the reduced radius, above {WIDTH_LIMIT:g}: the bodies do not deform as "
+        _warn("contact_width_ratio", f"the contact's half width is {out['contact_width_ratio']:.3g} of the reduced radius, above {WIDTH_LIMIT:g}: the bodies do not deform as "
               "half-spaces and the gap between them is no paraboloid")
     if grid_error is not None and grid_error > GRID_LIMIT:
-        _warn(f"the film changed so much from the coarser grid to this one that its error is about {grid_error:.2g} of itself, above {GRID_LIMIT:g}; "
+        _warn("grid_error", f"the film changed so much from the coarser grid to this one that its error is about {grid_error:.2g} of itself, above {GRID_LIMIT:g}; "
               f"the true error may be several times this. Raise node_count; the next grid is {2 * max(contact.shape[0], 2 * contact.shape[1] - 1) - 1} "
               "(with 257 nodes half of the contacts tried took less than 26 s, the longest half an hour)")
     if grid_error is None:
-        _warn("the error of the film is not estimated, because the coarser grid it is compared with did not converge. Raise node_count")
+        _warn("grid_error", "the error of the film is not estimated, because the coarser grid it is compared with did not converge. Raise node_count")
     if inlet is not None and out["inlet_length_ratio"] < 1:
-        _warn(f"the inlet is {out['inlet_length_ratio']:.3g} of the length a flooded inlet needs: the film is starved by the start of the grid; "
+        _warn("inlet_length_ratio", f"the inlet is {out['inlet_length_ratio']:.3g} of the length a flooded inlet needs: the film is starved by the start of the grid; "
               "raise inlet_length, or leave it out")
     if out["film_lost_beyond_grid"] > LOST_LIMIT:
-        _warn(f"the film is too thin by about {out['film_lost_beyond_grid']:.2g} of itself, more than {LOST_LIMIT:g}: the pressure between stiff bodies fades "
+        _warn("film_lost_beyond_grid", f"the film is too thin by about {out['film_lost_beyond_grid']:.2g} of itself, more than {LOST_LIMIT:g}: the pressure between stiff bodies fades "
               "slowly, and oil outside the grid would carry a part of the load")
     return MappingProxyType(out)
 
