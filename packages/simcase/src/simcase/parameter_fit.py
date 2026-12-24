@@ -157,7 +157,7 @@ SERIAL_DOF = 5.0
 #: a curve whose residuals' RMS is at most this many times its output noise (eps |y_model|, RMS) is not tested
 SERIAL_FLOOR = 10.0
 #: above this many rows in all the probability comes from the moments of d (a beta law on [0, 4]), not Imhof's integral
-SERIAL_EXACT_ROWS = 5000
+SERIAL_EXACT_ROWS = 2000
 #: the absolute error Imhof's integral must reach, or the probability is not given
 SERIAL_ERROR = 1e-6
 #: the mark of each interval when a curve is flagged
@@ -3112,6 +3112,11 @@ def _serial(model: "_Model", rows, J, support: list, norms, tau: float, r, model
     y = np.array([row.value_si for row in rows])
     rc = model.row_curve()
     exact = (m <= SERIAL_EXACT_ROWS) if moments is None else not moments
+    # amendment 4: with two curves or more each curve is judged on its own Jacobian. Its residuals are projected off
+    # its own columns, where another curve's pull on a shared parameter lies, and the null is that projection's
+    # complement: exact for white noise of any scale, with no noise scale estimated.
+    own = len(model.curves) > 1
+    Xall = (J[:, list(support)] / norms[list(support)]) / sw[:, None] if own and support else None
     out = []
     for cv in model.curves:
         idx = np.flatnonzero(rc == cv.index)
@@ -3120,7 +3125,12 @@ def _serial(model: "_Model", rows, J, support: list, norms, tau: float, r, model
         out.append(entry)
         e = u[idx]
         n = idx.size
-        dof = float(n - np.sum(U[idx] * V[idx]))
+        if own:
+            Q = _orthonormal(Xall[idx], tau) if Xall is not None else np.zeros((n, 0))
+            e = e - Q @ (Q.T @ e)
+            dof = float(n - Q.shape[1])
+        else:
+            dof = float(n - np.sum(U[idx] * V[idx]))
         noise = jac["output_noise"] if model.single else cv.noise
         rms = float(np.sqrt(np.mean((model_values[idx] - y[idx]) ** 2))) if n else 0.0
         floor = noise * float(np.sqrt(np.mean(model_values[idx] ** 2))) if n else 0.0
@@ -3136,7 +3146,13 @@ def _serial(model: "_Model", rows, J, support: list, norms, tau: float, r, model
         d = float(np.sum(_difference(e) ** 2) / np.sum(e ** 2))
         entry.update(d=d, phi=1.0 - d / 2)
         Uc, Wc, Dc = U[idx], V[idx] * var[idx][:, None], var[idx]
-        if exact:
+        if own:                                       # sigma = I - Q Q^T = D - W U^T - U W^T + U H U^T
+            Uc, Wc, Dc = Q, Q, np.ones(n)
+        if own and exact:
+            p = _serial_exact(np.eye(n) - Q @ Q.T, d)
+        elif own:
+            p = _serial_moments(Dc, Uc, Wc, np.eye(Q.shape[1]), d)
+        elif exact:
             sigma = np.diag(Dc) - Wc @ Uc.T - Uc @ Wc.T + Uc @ H @ Uc.T
             p = _serial_exact(0.5 * (sigma + sigma.T), d)
         else:
