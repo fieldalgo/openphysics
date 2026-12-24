@@ -204,6 +204,16 @@ of nodes below zero.
     pulse of 0.005 for 5 s, 25 tolerances, was lost at 4 of 5 positions; with the default tolerance the bound is
     2.5e-12). The scale is per region: a small pulse beside a large steady value in the same region is judged against
     the large one.
+  - **Jumps where the two quadratures agree (GJ).** The probe compares the samples' integral of a datum with the
+    scheme's, and samples inside one step cannot tell every pattern of jumps from a smooth curve: a jump between the
+    samples at 0.2842 and 0.4281 of a step is not cut for, although both quadratures miss it by up to 0.0745 of the
+    step (the transient conjugate heat engine delivered up to 7.4 % too little and 12.8 % too much there, without a
+    warning). Here the error control rejects such steps at the default tolerances: pulses of 1 (a source and a flux on
+    a tag of a closed 1 × 1 box, `time_step_limit` 1 s) of 0.3, 1 and 3.6 steps, at 50 positions within a step, are
+    within 5e-7 when no warning is given, and so are 20 seeded held-out phases each of 0.55 and 2.3 steps and of a
+    double pulse (on 0.2, off 0.25, on 0.15 step). Pulses of 0.1 step, shorter than a gap between the samples, are
+    **registered, not met**: 5 of 20 are missed whole, without a warning, for the source and for the flux. These are
+    the numbers a user can rely on; declare the jumps in the data: give their switching times as `breakpoint_times`.
 - **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
   and summed over a run):
   - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere;

@@ -497,3 +497,64 @@ def test_f2_noise_alone_is_not_called_a_change():
     that it does not settle."""
     result, found = gw_run("source", lambda t: 0.0, scaled(1e-3))
     assert len(found) == 1 and "do not settle" in found[0]
+
+
+# --- GJ (amendment 1, addenda 5 and 5b): jumps where the two quadratures agree ---------------------------------------
+
+GJ_START = 6.171872         # the first step edge at or after 6 s of the run without a pulse (time_step_limit 1 s)
+HELD_OUT = {
+    0.1: [0.7028, 0.6172, 0.5390, 0.0581, 0.3418, 0.6843, 0.3028, 0.0023, 0.9064, 0.4419, 0.0597, 0.5101, 0.0960,
+          0.7842, 0.2730, 0.4779, 0.4521, 0.4375, 0.1994, 0.3661],
+    0.55: [0.8659, 0.1471, 0.4184, 0.2303, 0.7382, 0.0011, 0.7215, 0.4355, 0.0935, 0.7243, 0.4502, 0.1206, 0.6497,
+           0.0246, 0.0035, 0.3598, 0.4798, 0.5534, 0.7044, 0.9493],
+    2.3: [0.9932, 0.3674, 0.9443, 0.4500, 0.9933, 0.8624, 0.9517, 0.2474, 0.4770, 0.9335, 0.1493, 0.4556, 0.4646,
+          0.8618, 0.3979, 0.0313, 0.4611, 0.3680, 0.8241, 0.2853],
+    "double": [0.0176, 0.3882, 0.8554, 0.6864, 0.0583, 0.1700, 0.2182, 0.5951, 0.6641, 0.4586, 0.8722, 0.5294,
+               0.6157, 0.3357, 0.5015, 0.6514, 0.1879, 0.0050, 0.8309, 0.0538]}
+
+
+def gj_errors(kind, runs):
+    """``(L - amount) / L`` of the runs without a LoadResolutionWarning: a source of 1 or an inward flux of 1 on "left"
+    of a closed 1 x 1 box while ``on(t)``, outputs [0, 12] s, time_step_limit 1 s; ``runs`` is ``[(on, L)]``."""
+    out = []
+    for on, length in runs:
+        f = lambda q, t, on=on: np.full(q.shape[:-1], 1.0 if on(t) else 0.0)
+        loads = {"species_source_density": {"A": f}} if kind == "source" else {"inward_species_flux": {"left": {"A": f}}}
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = st.solve_species_transport(rectangle_mesh(1.0, 1.0, 1, 1), species=[SPECIES],
+                                                initial_concentration={"A": 0.0}, time=[0.0, 12.0], time_step_limit=1.0,
+                                                **loads)
+        if not any(issubclass(w.category, st.LoadResolutionWarning) for w in caught):
+            out.append((length - result.balance["A"]["accumulation"]) / length)
+    return np.array(out)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("kind", ["source", "flux"])
+@pytest.mark.parametrize("share", [0.3, 1.0, 3.6])
+def test_gj_jumps_at_50_positions_within_a_step(kind, share):
+    """GJ: a pulse of 1 for ``share`` steps starting at 50 positions within one step. In the conjugate heat engine a
+    jump between the samples 0.2842 and 0.4281 of a step was accepted silently (up to 7.4 % short); here the error
+    control rejects those steps: every run without a warning is within 1e-2 (measured 4.7e-7 at most; 0-10 runs of
+    50 warn at the step floor)."""
+    errors = gj_errors(kind, [(lambda t, a=GJ_START + (j + 0.5) / 50: a <= t <= a + share, share) for j in range(50)])
+    assert errors.size >= 40 and np.abs(errors).max() <= 1e-2
+
+
+@pytest.mark.parametrize("kind", ["source", "flux"])
+@pytest.mark.parametrize("length", list(HELD_OUT))
+def test_gj_held_out_jumps(kind, length):
+    """GJ's held-out set (addendum 5b, seeded 20261224, 20 phases each): pulses of 0.55 and 2.3 steps and a double
+    pulse (on 0.2, off 0.25, on 0.15 step) are within 1e-2 where no warning is given (5.6e-7 at most). Pulses of 0.1
+    step, shorter than a gap between the samples, are registered, not met: 5 of 20 are missed whole without a
+    warning (source and flux); the others within 1e-2."""
+    def on(a):
+        if length == "double":
+            return lambda t: a <= t <= a + 0.2 or a + 0.45 <= t <= a + 0.6
+        return lambda t: a <= t <= a + length
+    total = 0.35 if length == "double" else length
+    errors = gj_errors(kind, [(on(GJ_START + p), total) for p in HELD_OUT[length]])
+    missed = errors == 1.0
+    assert int(np.sum(missed)) == (5 if length == 0.1 else 0)
+    assert errors.size >= 13 and np.abs(errors[~missed]).max() <= 1e-2
