@@ -718,3 +718,36 @@ def test_a_failed_solve_names_the_side_the_flow_enters_without_an_inlet_value():
     assert caught.value.code == "E-DOMAIN" and caught.value.path == "physics.reactor", message
     assert "enters through 'right'" in message, message
     assert "prescribed_concentration" in message, message
+
+
+def fixed_strip(steps, **extra):
+    """A 10 mm strip, held at 1 mol/m^3 at the left from time 0 and empty before (D = 1e-7 m^2/s), over 100 s in ``steps`` steps."""
+    data = base()
+    entry = data["physics"]["s"]
+    for key in ("reactions", "surface_reactions", "mass_transfer", "inward_species_flux"):
+        entry.pop(key, None)
+    entry.update(species={"A": {"diffusion_coefficient": "1e-7 m^2/s"}}, prescribed_concentration={"left": {"A": "1 mol/m^3"}},
+                 initial_concentration={"A": "0 mol/m^3"}, time_stepping="fixed", **extra)
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [100.0 * i / steps for i in range(steps + 1)]}}
+    return data
+
+
+def test_long_fixed_steps_are_w_time_step():
+    """Two "fixed" steps are off by more than 5 % of the held value and say so; the same times with the default steps are not, and
+    are not judged. A large inert species does not hide it, ``accept`` acknowledges it, and the answer stays what it was."""
+    def solved(data):
+        result = run(Document.from_dict(data), verbose=False)
+        return result, [d for d in result.doc.diagnostics if d.code == "W-TIME-STEP"]
+    coarse, (found,) = solved(fixed_strip(2))
+    fine = fixed_strip(2)
+    fine["physics"]["s"]["time_stepping"] = "adaptive"
+    fine, none = solved(fine)
+    c, exact = coarse.arrays()["concentration"][:, 0], fine.arrays()["concentration"][:, 0]
+    assert np.abs(c - exact).max() > 0.05 and none == [] and found.path == "study.time" and "adaptive" in found.message
+    assert coarse.solved.step_error_estimates.shape == (2, 1) and fine.solved.step_error_estimates.shape == (fine.solved.accepted_steps, 1)
+    inert = fixed_strip(2)
+    inert["physics"]["s"]["species"]["N"] = {"diffusion_coefficient": "1e-7 m^2/s"}
+    inert["physics"]["s"]["prescribed_concentration"]["left"]["N"] = "1000 mol/m^3"
+    inert["physics"]["s"]["initial_concentration"]["N"] = "1000 mol/m^3"
+    assert "'A'" in solved(inert)[1][0].message
+    assert solved(fixed_strip(2, accept={"W-TIME-STEP": "a trial"}))[1][0].acknowledged == "a trial"

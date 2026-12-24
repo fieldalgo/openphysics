@@ -4618,6 +4618,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [species_transport2d.md](../packages/simcase/species_transport2d.md)
 
+- **Item** ([Results](../packages/simcase/species_transport2d.md#results)): In 396 random documents compared with steps 32 times shorter, it named all 242 that were more than 5 % off, and `"adaptive"` brought 62 of the 63 that were run again within 1 %, all without the warning. It also spoke up for 5 of the 72 documents within 1 % (6.9 %, errors 0.5 to 0.9 %), where the criterion was at most 5 %: registered, not met. The step estimates are added without their signs, so the sum can be larger than the error.
+  - **Cause:** "The step estimates are added without their signs, so the sum can be larger than the error."
+  - **Next action:** not documented
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "5 of the 72 documents within 1 %"
 - **Item** ([The mesh warnings (2026-12-24)](../packages/simcase/species_transport2d.md#the-mesh-warnings-2026-12-24)): Id: R3; Criterion: solved again with the advised size: the warning gone in 90 %, at most 5 % off in 95 %; First sample (19,286): gone in 752 of 837: not met; 24 above 5 %; After the amendment, new sample (14,092): gone in 631 of 633; none above 5 %: met
   - **Cause:** "the advised size also respects D/u"
   - **Next action:** "The amendment, after the first sample"

@@ -813,6 +813,7 @@ def run(doc, verbose=True):
     for note in (species_resolution.layer_note(result, path), *ranges):
         if note is not None:
             _note(doc, note.code, note.path, note.message)
+    _check_fixed_steps(doc, kwargs, solved)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -828,6 +829,32 @@ def _without_rise(message, above):
         message = re.sub(rf"('{re.escape(nm)}' to -(?:(?!; and ').)*?); it also rises to [^;]*?, above the largest "
                          r"value given for it, [-+0-9.e]+", r"\1", message)
     return message
+
+
+#: the summed step error estimates of a "fixed" run, over a species' largest concentration, above which it warns
+FIXED_STEP_LIMIT = 0.04
+
+
+def _check_fixed_steps(doc, kwargs, solved):
+    """``W-TIME-STEP`` at ``study.time`` for a ``"fixed"`` run: the integrator's own error estimates, summed over the steps for each
+    species, against that species' own largest concentration (a large inert species must not hide a small one)."""
+    from .time_step_error import CODE
+    if kwargs.get("time_stepping") != "fixed":
+        return
+    names = [s.name for s in kwargs["species"]]
+    largest = np.array([max(float(np.abs(state.concentration[n]).max()) for state in solved.states) for n in names])
+    largest = np.maximum(largest, 1e-9 * largest.max())                      # a species that stays at rounding
+    total = np.asarray(solved.step_error_estimates).sum(axis=0)
+    share = np.divide(total, largest, out=np.zeros(len(names)), where=largest > 0)
+    worst = int(np.argmax(share))
+    if not share[worst] > FIXED_STEP_LIMIT:
+        return
+    step = int(np.argmax(solved.step_error_estimates[:, worst]))
+    _note(doc, CODE, "study.time", f"the concentration of {names[worst]!r} is off by an estimated {total[worst]:.3g} mol/m^3 "
+          f"({share[worst]:.2g} of its largest concentration) because the \"fixed\" steps are long, most of it in the step "
+          f"ending at {float(np.sum(solved.step_sizes[:step + 1]) + solved.time[0]):.6g} s; it is judged from the integrator's own estimate of each step. Use time_stepping "
+          "\"adaptive\", the default, which keeps each step's error small and still gives the results at these times. More fixed steps "
+          "help slowly where a boundary value or a reaction switches on")
 
 
 def _negative_species(message):
