@@ -398,6 +398,7 @@ def _cavity(data):
     cells = [("tetra", np.asarray(data["tetrahedra"], dtype=np.int64))]
     fields = np.asarray(data[_CAVITY_FIELD], dtype=float)
     cell_data = {f"{_CAVITY_FIELD}_mode_{k}": [fields[k]] for k in range(len(fields))}
+    cell_data.update(_tetrahedron_regions(data))
     return points, cells, {}, cell_data
 
 
@@ -427,6 +428,7 @@ def _cavity_complex(data):
         real, imag = _real_imag(values)
         cell_data[f"{name}_real"] = [real]
         cell_data[f"{name}_imag"] = [imag]
+    cell_data.update(_tetrahedron_regions(data))
     return points, cells, {}, cell_data
 
 
@@ -446,13 +448,20 @@ def _driven(data):
         real, imag = _real_imag(field)
         cell_data[f"E_re_{port}"] = [real]
         cell_data[f"E_im_{port}"] = [imag]
-    if "tetrahedron_regions" in data:
-        regions = np.asarray(data["tetrahedron_regions"])
-        if regions.shape != (len(tetrahedra),) or regions.dtype.kind not in "iu" or np.any(regions < 0) \
-                or np.any(regions >= len(data["region_names"])):
-            raise ValueError("tetrahedron_regions must contain one index into region_names per tetrahedron")
-        cell_data["tetrahedron_regions"] = [regions]
+    cell_data.update(_tetrahedron_regions(data))
     return points, [("tetra", tetrahedra)], {}, cell_data
+
+
+def _tetrahedron_regions(data):
+    """The static cell data ``tetrahedron_regions`` of a 3D result, each an index into the saved ``region_names``, or none for a file
+    from before they were saved."""
+    if "tetrahedron_regions" not in data:
+        return {}
+    regions = np.asarray(data["tetrahedron_regions"])
+    if regions.shape != (len(data["tetrahedra"]),) or regions.dtype.kind not in "iu" or np.any(regions < 0) \
+            or ("region_names" in data and np.any(regions >= len(data["region_names"]))):
+        raise ValueError("tetrahedron_regions must contain one index into region_names per tetrahedron")
+    return {"tetrahedron_regions": [regions]}
 
 
 def _driven_metadata(data, names):
@@ -461,8 +470,14 @@ def _driven_metadata(data, names):
     conventions = {"time_convention": TIME_CONVENTION, "element_order": int(data["element_order"]),
                    "ports": [str(p) for p in data["ports"]], "electric_field_location": "tetrahedron_centroid",
                    "driven": "E_re_<p>, E_im_<p>: the field for unit TE10 incidence at port p, other ports matched"}
-    if "tetrahedron_regions" in data:
-        conventions["region_names"] = [str(name) for name in data["region_names"]]
+    return _with_regions(data, (units, conventions))
+
+
+def _with_regions(data, metadata):
+    """``(units, conventions)`` with the names that the saved ``tetrahedron_regions`` index."""
+    units, conventions = metadata
+    if "tetrahedron_regions" in data and "region_names" in data:
+        conventions = {**conventions, "region_names": [str(name) for name in data["region_names"]]}
     return units, conventions
 
 
@@ -722,7 +737,7 @@ def _metadata(data, layout):
     if layout in (*_HEAT_03, *_ELECTRIC_LAYOUTS, *_MECHANICS_LAYOUTS):
         return lambda names: _unit_metadata([name for name in names if name not in _STRUCTURAL])
     if layout in (_MODES, _CAVITY, _CAVITY_COMPLEX):
-        return _modes_metadata
+        return lambda names: _with_regions(data, _modes_metadata([n for n in names if n not in _STRUCTURAL]))
     if layout == _DRIVEN:
         return lambda names: _driven_metadata(data, list(names))
     return None

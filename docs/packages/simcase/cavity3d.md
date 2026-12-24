@@ -148,6 +148,8 @@ remains.
 |---|---|---|
 | `node_coordinates` | `(N, 3)` | Coordinates in m, including the document origin |
 | `tetrahedra` | `(T, 4)` | Zero-based node indices |
+| `tetrahedron_regions` | `(T,)` | The region of each tetrahedron, an index into `region_names`: the mesh's regions, or `background` and the box shapes |
+| `region_names` | `(R,)` | The regions' names, also in the summary |
 | `edges` | `(E, 2)` | Global edges from lower to higher node index |
 | `tet_edges` | `(T, 6)` | Local-to-global edge indices |
 | `edge_signs` | `(T, 6)` | Local versus global edge orientation signs |
@@ -301,7 +303,7 @@ is real and positive. The amplitude is arbitrary and is **not V/m**. Arrays load
 layout to VTU with each complex mode as the cell data
 `mass_normalized_electric_field_mode_<k>_real` and `..._imag` (same normalization and
 `exp(-i omega t)`, so `real*cos(omega*t) + imag*sin(omega*t)` is the instantaneous field) and
-the material arrays as `_real`/`_imag` pairs; the VTU FieldData block names each
+the material arrays as `_real`/`_imag` pairs; both layouts add `tetrahedron_regions`, and the VTU FieldData block names each
 array's unit and the time convention; see
 [Viewing in ParaView](overview.md#viewing-in-paraview).
 
