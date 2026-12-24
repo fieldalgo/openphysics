@@ -51,7 +51,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _elasticity3d
-from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
+from ._contact_patch import CoarseContactWarning, ContactPressureWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .core.checks import contains_live, real_array
 from .mesh3d import Mesh3D
@@ -61,7 +61,7 @@ __all__ = ["ElasticBody3D", "RigidSurface3D", "ContactPair3D", "ContactSurface3D
            "FrictionlessContact3DResult", "ContactConvergenceError", "solve_frictionless_contact_3d",
            "ContactLoadStep3D", "FrictionalContactSurface3DResult", "FrictionalContactStep3DResult",
            "FrictionalContact3DResult", "solve_frictional_contact_3d", "MissedContactError", "MissedContactWarning",
-           "CoarseContactWarning"]
+           "CoarseContactWarning", "ContactPressureWarning"]
 
 #: the linear solvers of solve_frictionless_contact_3d
 LINEAR_SOLVERS = ("direct", "amg")
@@ -376,6 +376,7 @@ def _judge(check, index, step, pr, systems, offsets, u, free, active, multiplier
     those of its kept nodes."""
     faces, keep = pr["faces"], pr["keep"]
     check.add(index, step, nodes=pr["nodes"][keep], active=active, force=multiplier*pr["weight"][keep],
+              pressure=multiplier, points=systems[pr["si"]]["p"], facets=faces,
               edges=faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), shortest=pr["shortest"],
               least_gap=lambda: _least_gap(pr, systems, offsets, u, free, pr["rigid"]))
 

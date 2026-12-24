@@ -4,7 +4,8 @@
 
 The gap is enforced as a weighted mean around each slave node. A curved body can enter the middle of a slave edge or
 triangle that is much larger than the contact patch without closing any mean: the force is then exactly 0. With one or
-two nodes in the patch there is a force, but it can be several times too small or too large.
+two nodes in the patch there is a force, but it can be several times too small or too large. The largest pressure needs more
+nodes than the force does.
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
 
 #: an overlap below these fractions of the shortest slave edge and of the approach is rounding
 OVERLAP_ROUNDING = (1e-9, 1e-6)
@@ -19,6 +21,10 @@ OVERLAP_ROUNDING = (1e-9, 1e-6)
 LEFTOVER = 1/3
 #: a surface that turns by more than this (rad) from one facet to the next has a real edge there, not a curve
 SHARP = np.pi/6
+#: elements from the middle of a patch to its edge below which its force, and below which only its largest pressure, is reported
+FORCE_ELEMENTS, PRESSURE_ELEMENTS = 3.0, 6.0
+#: how far the largest nodal pressure may stand above the largest average around a node, as a fraction
+ALTERNATING = 0.12
 _REFINE = ("refine both surfaces there until several slave nodes lie inside the contact patch, and compare two meshes. Refining only "
            "one of two curved surfaces can give a false force")
 
@@ -29,8 +35,12 @@ class MissedContactWarning(UserWarning):
 
 
 class CoarseContactWarning(UserWarning):
-    """A contact pair carries its force on a patch of fewer than three slave nodes across, or may owe it to the flat facets of
-    a hollow surface."""
+    """A contact pair carries its force on a patch of fewer than three slave nodes across or fewer than three elements from its
+    middle to its edge, or may owe it to the flat facets of a hollow surface."""
+
+
+class ContactPressureWarning(UserWarning):
+    """The mesh is fine enough for the force of a contact pair but not for its largest pressure."""
 
 
 class MissedContactError(ValueError):
@@ -42,13 +52,13 @@ class PatchCheck:
 
     def __init__(self, count):
         self.missed = [[] for _ in range(count)]
-        self.largest = [(0.0, None, None, None, None)]*count     # force, step, nodes of too thin patches, texts on a leftover
-        #                                                       overlap and on a force that the facets may have made
+        self.largest = [(0.0, None, None, None, None, None)]*count     # force, step, nodes of too thin patches, texts on a
+        #                                    leftover overlap and on a force that the facets may have made, patch_elements
         self.faces = [False]*count                           # some slave face is paired at some step
 
-    def add(self, pair, step, *, nodes, active, force, edges, shortest, least_gap):
+    def add(self, pair, step, *, nodes, active, force, pressure, points, facets, edges, shortest, least_gap):
         """nodes: slave nodes with a multiplier; active, force (N or N/m, >= 0): one value per node; edges: (E, 2) slave
-        node pairs of the whole slave surface; least_gap() gives (pointwise gap, approach there, position, the
+        node pairs of the whole slave surface; pressure, points, facets: as in ``patch_elements``; least_gap() gives (pointwise gap, approach there, position, the
         facet_error of both surfaces there, the pair's largest overlap without contact and the facet_error at that place). An
         overlap no deeper than the facets may be the mesh's and is never refused; one left beside a force is compared with the
         largest one without contact."""
@@ -58,12 +68,12 @@ class PatchCheck:
         touching, total = bool(np.any(active)), float(force.sum())
         if touching and not total > self.largest[pair][0]:
             return
-        gap, closing, where, facets, largest, free_facets = least_gap()
+        gap, closing, where, hollow, largest, free_facets = least_gap()
         overlap = -gap
         found = np.isfinite(gap) and overlap > max(OVERLAP_ROUNDING[0]*shortest, OVERLAP_ROUNDING[1]*closing)
         at = ", ".join(f"{v:.4g}" for v in where)
-        faceted = ("" if overlap > facets else f". This overlap is no deeper than the flat facets of the hollow surface there "
-                   f"(about {facets:.2g} m), so the bodies may have clearance and the force may be the mesh's error, or rightly 0")
+        faceted = ("" if overlap > hollow else f". This overlap is no deeper than the flat facets of the hollow surface there "
+                   f"(about {hollow:.2g} m), so the bodies may have clearance and the force may be the mesh's error, or rightly 0")
         if touching:
             left = (f"part of the contact is missed: with {int(np.sum(active))} active slave node{'s' if np.sum(active) > 1 else ''}, "
                     f"the surfaces still overlap by {overlap:.3g} m near ({at}) m, against at most "
@@ -71,7 +81,8 @@ class PatchCheck:
             false = (f"without contact the surfaces would overlap by at most {largest:.3g} m, no deeper than the flat facets of the "
                      f"hollow surface (about {free_facets:.2g} m), so the whole force may be the mesh's error"
                      ) if 0 < largest <= free_facets else None
-            self.largest[pair] = (total, step, _thin_patch(nodes, active, force, edges), left, false)
+            self.largest[pair] = (total, step, _thin_patch(nodes, active, force, edges), left, false,
+                                  patch_elements(points, facets, nodes, active, force, pressure))
             return
         if not found:
             return
@@ -81,7 +92,7 @@ class PatchCheck:
 
     def report(self, path=True, stacklevel=3):
         """path: the solver takes load steps, which the messages then name."""
-        for pair, (found, (total, step, thin, left, false)) in enumerate(zip(self.missed, self.largest)):
+        for pair, (found, (total, step, thin, left, false, elements)) in enumerate(zip(self.missed, self.largest)):
             if not self.faces[pair]:
                 warnings.warn(f"contact pair {pair}: no part of the slave surface faces the master surface along its normal, so the "
                               "pair cannot carry a force. Check the position of the two surfaces and their tags, and that the "
@@ -107,6 +118,77 @@ class PatchCheck:
                               f"nodes across ({thin} active node{'s' if thin > 1 else ''}). Its force, or under a given force "
                               f"its pressure and approach, can be several times too small or too large: {_REFINE}",
                               CoarseContactWarning, stacklevel=stacklevel)
+            elif elements is not None:
+                at, (carrying, highest, above) = f"contact pair {pair}{f', step {step}' if path else ''}", elements
+                if carrying < FORCE_ELEMENTS:
+                    warnings.warn(f"{at}: the contact patch has only about {carrying:.2g} elements from its middle to its edge. Its "
+                                  "force, or under a given force its approach, can be 5 to 40 % off (more at a Poisson's ratio near 0.5), and "
+                                  f"its largest pressure up to about three times too high. {FORCE_ELEMENTS:g} are enough for the force and "
+                                  f"{PRESSURE_ELEMENTS:g} for the pressure: {_REFINE}", CoarseContactWarning, stacklevel=stacklevel)
+                elif highest < PRESSURE_ELEMENTS:
+                    warnings.warn(f"{at}: the contact patch has about {highest:.2g} elements from its middle to its edge, enough for "
+                                  "the force but not for the largest pressure, which can be 10 to 70 % too high (at a Poisson's "
+                                  "ratio of 0.45 and more it can be twice too high, and the force about 10 %); "
+                                  f"{PRESSURE_ELEMENTS:g} are enough. Do not use the largest pressure, or {_REFINE}",
+                                  ContactPressureWarning, stacklevel=stacklevel)
+                elif above > ALTERNATING and np.isfinite(highest):     # an edge of the bodies has its own high pressure
+                    warnings.warn(f"{at}: the largest pressure is {100*above:.2g} % above the average around its node: the pressures of "
+                                  "neighbouring nodes alternate, as they do with linear elements at a Poisson's ratio near 0.5. "
+                                  "The largest pressure is too high by about that much or more",
+                                  ContactPressureWarning, stacklevel=stacklevel)
+
+
+def patch_elements(points, facets, nodes, active, force, pressure):
+    """``(carrying, highest, above)`` of one pair, or None without contact. carrying, highest: the elements from the middle of the
+    contact patch to its edge, that is the largest distance of its nodes from the nearest open one over the element size, for
+    the patch with most of the force and for the one with the largest pressure; infinite for a patch without an open node.
+    above: how far the largest pressure stands above the largest average around a node (weighted by the node's shape function), as
+    a fraction. points: (N, d) of the slave body; facets: its (F, d) slave edges or triangles; nodes: the nodes with a
+    multiplier; active, force, pressure: one value per node of them. Gaps of one node
+    inside a patch are bridged, as in ``_thin_patch``."""
+    points, facets, nodes = np.asarray(points, dtype=float), np.asarray(facets, dtype=int), np.asarray(nodes, dtype=int)
+    active, dim = np.asarray(active, dtype=bool), facets.shape[1]
+    if not active.any():
+        return None
+    a, b = np.concatenate([facets[:, [i, j]] for i in range(dim) for j in range(dim) if i != j]).T
+    patch = np.zeros(len(points), dtype=bool)
+    patch[nodes[active]] = True
+
+    def reached(marked):
+        out = marked.copy()
+        out[a[marked[b]]] = True
+        return out
+
+    def parts(marked):
+        joined = marked[a] & marked[b]
+        return sp.csgraph.connected_components(sp.coo_array(
+            (np.ones(int(joined.sum())), (a[joined], b[joined])), shape=(len(points),)*2), directed=False)
+    count, label = parts(~patch)                            # a gap goes only if it lies inside the patch: at the patch's edge
+    closed = ~reached(~reached(patch))                      # the same bridging would count open nodes in
+    patch |= ~patch & (np.bincount(label, ~closed, count) == 0)[label]
+    side = points[facets[:, 1:]] - points[facets[:, :1]]
+    size = (np.linalg.norm(side[:, 0], axis=1) if dim == 2
+            else np.sqrt(np.linalg.norm(np.cross(side[:, 0], side[:, 1]), axis=1)))            # an edge, or a triangle's leg
+    count, label = parts(patch)
+    p, share = np.zeros(len(points)), np.zeros(len(points))
+    p[nodes], share[nodes] = pressure, force
+    still = points[nodes[~patch[nodes]]]
+
+    def reach(which):
+        inside = patch & (label == which)
+        if not len(still):
+            return np.inf
+        far = cKDTree(still).query(points[inside])[0].max()
+        return float(far/size[inside[facets].any(axis=1)].mean())
+    top = nodes[int(np.argmax(np.where(active, p[nodes], -np.inf)))]
+    carrying = int(np.argmax(np.bincount(label[nodes[active]], np.maximum(share[nodes[active]], 0.0), count)))
+    first = reach(carrying)
+    area, total, weight = size**(dim - 1), np.zeros(len(points)), np.zeros(len(points))
+    for i in range(dim):                                   # proportional to the integrals of phi_i p and of phi_i on a facet
+        np.add.at(total, facets[:, i], area*(p[facets].sum(axis=1) + p[facets[:, i]])/(dim + 1))
+        np.add.at(weight, facets[:, i], area)
+    average = float((total[weight > 0]/weight[weight > 0]).max())
+    return first, first if label[top] == carrying else reach(label[top]), float(p[top]/average - 1.0) if average > 0 else 0.0
 
 
 def facet_error(nodes, facets, k, outward):
