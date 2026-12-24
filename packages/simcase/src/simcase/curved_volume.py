@@ -15,6 +15,7 @@ import numpy as np
 #: the share of a curved body's volume, or of the answer that depends on it (``reaches``), that its mesh may miss without a word
 LOSS_LIMIT = 0.02
 FLOW = frozenset({"flow.stokes3d", "flow.navier_stokes3d", "flow.transient_navier_stokes3d", "thermal.conjugate3d"})
+INDUCED = frozenset({"em.eddy_current3d", "em.transient_eddy3d", "em.induction_heating3d", "em.moving_conductor3d"})
 
 
 def missing(kind, faces, nodes, centre, radius) -> float:
@@ -95,13 +96,20 @@ def surfaces(comp) -> list:
 
 def reaches(doc) -> dict:
     """``{feature index: (factor, what the answer loses)}``: where the answer of the document's physics changes by more than the
-    lost volume. An answer that goes as radius ** p loses p / 2 of it on a cylinder: the flow of a round pipe has p = 4."""
+    lost volume. An answer that goes as radius ** p loses p / 2 of it on a cylinder and p / 3 on a sphere: the flow of a round pipe
+    has p = 4, the loss of currents that a slow field induces p = 4 and 5 (less in a thin skin)."""
     comp, materials = doc.component, doc.si.get("materials") or {}
     fluid = {m for m, rec in materials.items() if isinstance(rec, dict) and "dynamic_viscosity" in rec}
     out = {}
     if any(p["type"] in FLOW for p in doc.si["physics"].values()) and comp.background.get("material") not in fluid:
-        out.update({i: (2.0, "flow at a given pressure drop") for i, f in enumerate(comp.features)
+        out.update({i: (2.0, "flow at a given pressure drop is short by about") for i, f in enumerate(comp.features)
                     if f.type == "cylinder" and f.material in fluid})
+    for p in doc.si["physics"].values():
+        if p["type"] in INDUCED:
+            driven = {c.get("region") for c in (p.get("conductors") or {}).values()}         # their current is given, not induced
+            out.update({i: (2.0 if f.type == "cylinder" else 5 / 3, "loss of the currents induced in it is short by up to about")
+                        for i, f in enumerate(comp.features) if f.type in ("cylinder", "sphere") and f.region not in driven
+                        and (materials.get(f.material) or {}).get("electrical_conductivity")})
     return out
 
 
@@ -140,7 +148,7 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
         out.append(Diagnostic("W-CURVED-VOLUME", f"geometry.components.{comp.name}.features[{index}]", (
             f"{body} (radius {radius:.4g} m) {'have' if many else 'has'} {100 * loss:.3g} % less volume in the mesh than "
             f"drawn: its surface is made of {'curved' if rounded else 'flat'} faces about as long as the elements beside it. "
-            + ("The body around it is larger by as much. " if void else f"The {what} is short by about {100 * factor * loss:.2g} %. "
+            + ("The body around it is larger by as much. " if void else f"The {what} {100 * factor * loss:.2g} %. "
                if what else "Heat, charge and mass summed over it are short by as much. ") +
             f"An element size of {enough(kind, radius, rounded, limit):.2g} m there (mesh.element_size, or element_size of a "
             f"region beside the surface) keeps the lost volume below {100 * limit:.2g} %")))
