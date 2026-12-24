@@ -18,29 +18,34 @@ FREE_EXPANSION = 1e-3
 NEARLY_INCOMPRESSIBLE, LEAST_RATIO_THERE = 0.45, 0.95
 #: the engine's advice in ``LockingWarning``; a document reaches that mesh by its element_order
 _QUADRATIC = re.compile(r"Use a QuadraticMesh3D(?: \(solve_prestressed_modes_3d without a load takes one\))?")
+#: an orthotropic material this many times stiffer against its stiffest strain than against the next one is named like that
+ONE_STIFF_STRAIN = 30.0
 
 
 def thermal_stress(inputs, temperature):
-    """The stress E alpha dT (Pa) of a held body, the scale of ``FREE_EXPANSION``; 0 with an elasticity tensor, which ``note``
-    does not judge."""
+    """The stress E alpha dT (Pa) of a held body, the scale of ``FREE_EXPANSION``; with an elasticity tensor the largest
+    component of C alpha dT."""
     if "elasticity_tensor" in inputs:
-        return 0.0
+        change = np.abs(np.asarray(temperature, dtype=float) - float(inputs["stress_free_temperature"])).max()
+        return held_stress(inputs, inputs["linear_expansion_coefficient"])*float(change)
     largest = lambda v: max(abs(float(x)) for x in (v.values() if isinstance(v, dict) else (v,)))     # noqa: E731
     change = np.abs(np.asarray(temperature, dtype=float) - float(inputs["stress_free_temperature"])).max()
     return largest(inputs["youngs_modulus"])*largest(inputs["linear_expansion_coefficient"])*float(change)
 
 
-def too_stiff_bodies(mesh, stress, young, poisson, displacement, *, plane=None, scale=0.0) -> list:
+def too_stiff_bodies(mesh, stress, young, poisson, displacement, *, plane=None, scale=0.0, elasticity_tensor=None) -> list:
     """The connected bodies of ``mesh`` below their limit, the stiffest first (``galerkin.LinearCellStiffness``).
 
     Below ``LEAST_RATIO``, or ``LEAST_RATIO_THERE`` from Poisson's ratio ``NEARLY_INCOMPRESSIBLE`` on. scale: a stress of
-    which ``FREE_EXPANSION`` counts as none."""
+    which ``FREE_EXPANSION`` counts as none. elasticity_tensor: ``young`` and ``poisson`` are then not read, and the stricter
+    limit holds for every body."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
-    return [b for b in linear_cell_stiffness(mesh, stress=stress, plane=plane, youngs_modulus=young, poisson_ratio=poisson,
-                                             displacement=displacement)
+    law = ({"youngs_modulus": young, "poisson_ratio": poisson} if elasticity_tensor is None else
+           {"elasticity_tensor": elasticity_tensor})
+    return [b for b in linear_cell_stiffness(mesh, stress=stress, plane=plane, displacement=displacement, **law)
             if b.deflection_ratio < (LEAST_RATIO if b.largest_poisson_ratio < NEARLY_INCOMPRESSIBLE else LEAST_RATIO_THERE)
-            and b.stress > FREE_EXPANSION*scale]
+            and b.stress > FREE_EXPANSION*scale]                 # NaN, an orthotropic body, takes the stricter limit
 
 
 @contextmanager
@@ -60,18 +65,38 @@ def engine_locking(doc, where):
         warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
 
+def held_stress(inputs, strain) -> float:
+    """The largest stress component (Pa) that keeps the free ``strain`` ({region: six components or one}) from showing."""
+    from galerkin.anisotropic_material import isotropic_elasticity_tensor
+    largest = 0.0
+    for region, value in strain.items():
+        tensor = (inputs["elasticity_tensor"][region] if "elasticity_tensor" in inputs else isotropic_elasticity_tensor(
+            youngs_modulus=inputs["youngs_modulus"][region], poisson_ratio=inputs["poisson_ratio"][region]))
+        value = np.asarray(value, dtype=float)
+        largest = max(largest, float(np.abs(tensor @ (value if value.ndim else value*np.array([1., 1, 1, 0, 0, 0]))).max()))
+    return largest
+
+
+def _one_stiff_strain(tensors) -> float:
+    """How many times stiffer a material is against its stiffest strain than against the next one, the largest of ``tensors``."""
+    scale = np.sqrt([1, 1, 1, 2, 2, 2])
+    values = [np.linalg.eigvalsh(np.asarray(t)*np.outer(scale, scale)) for t in tensors]
+    return max(float(v[-1]/v[-2]) for v in values)
+
+
 def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) -> None:
-    """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already or the
-    solver took an elasticity tensor (an orthotropic material): the estimate is of isotropic ones.
+    """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already. The
+    stricter limit holds for every body when the solver took an elasticity tensor (an orthotropic material).
 
     solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error,
     None when only a finer mesh does;
     scale: a stress of which ``FREE_EXPANSION`` counts as none."""
     from . import _small_strain
-    if "elasticity_tensor" in inputs or any(d.code == CODE for d in doc.diagnostics):
+    if any(d.code == CODE for d in doc.diagnostics):
         return
-    bodies = too_stiff_bodies(mesh, solved.stress, inputs["youngs_modulus"], inputs["poisson_ratio"], solved.displacement,
-                              plane=plane, scale=scale)
+    tensor = inputs.get("elasticity_tensor")
+    bodies = too_stiff_bodies(mesh, solved.stress, inputs.get("youngs_modulus"), inputs.get("poisson_ratio"), solved.displacement,
+                              plane=plane, scale=scale, elasticity_tensor=tensor)
     if not bodies:
         return
     worst = bodies[0]
@@ -87,4 +112,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     if mild:
         said += (f". The material is nearly incompressible (poisson_ratio {worst.largest_poisson_ratio:g}), where linear "
                  f"{cells} stay too stiff on much finer meshes")
+    if tensor is not None and (stiff := _one_stiff_strain(tensor.values())) >= ONE_STIFF_STRAIN:
+        said += (f". An orthotropic material here is {stiff:.2g} times stiffer against one strain than against any other, and linear "
+                 f"{cells} stay too stiff for that on much finer meshes")
     _small_strain.add(doc, CODE, where, said)
