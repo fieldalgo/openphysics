@@ -44,7 +44,7 @@ def test_one_element_through_the_plate_warns_and_strict_refuses(tmp_path, capsys
     result = run(Document.from_dict(_plate(1)), verbose=False)
     (found,) = [w for w in result.warnings if w.code == "W-MOVING-THIN"]
     assert found.path == "physics.brake.motion.plate"
-    assert "'copper' is 4 mm thick along z" in found.message and "about 1 element(s) through it" in found.message
+    assert "'copper' is 4 mm thick along z" in found.message and "about 1 element(s) through its thickness" in found.message
     assert "fewer than 2" in found.message and "+12.2 % with one" in found.message
     from simcase.cli import main
     path = tmp_path / "plate.json"
