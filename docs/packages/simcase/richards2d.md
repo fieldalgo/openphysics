@@ -257,7 +257,7 @@ unacknowledged. The results are still written.
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | the warnings below and their numbers |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
-| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, compared, largest_change, refined_nodes, refined_steps}` (the amounts compared), or `{applicable: false, reason}` |
+| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}` (the quantities compared, by name), or `{applicable: false, reason}` |
 | `engine_options` | the options as used |
 | `atmospheric` | with `atmospheric_boundary`: `{name: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: the counts per instant, the potential inflow, the runoff and the evaporation deficit (m²/s) and the cumulative runoff (m²); the name's outward rate is minus its actual inflow, potential − runoff + deficit |
 | `water_level` | with `water_level_elevation`: `{name: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, the seepage part of the name's outflow |
@@ -278,7 +278,7 @@ would exceed 2 GiB are refused before the solve.
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
-| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
+| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount, or (steady) the pressure head, changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 | `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
@@ -309,13 +309,29 @@ once and the time steps halved:
 
 The check compares the infiltrated amount: the cumulative inflow, at the last instant, of the prescribed-head names that
 take water in (steady: their inward rates). It reports `resolution_check: {coarse, refined, relative_change}`.
-- A flux or rain prescribes its inflow, so it is not compared. A run whose inflow is all prescribed reports
-  `not applicable` with the reason and solves once. The check cannot see a front under a prescribed flux, where the
-  error is in where the water goes, not how much enters.
-- A steady run with one prescribed-head name and no free drainage or seepage face also reports `not applicable`
+- A flux or rain prescribes its inflow, so it is not compared. A transient run whose inflow is all prescribed is
+  not judged ("not judged: the infiltrated amount is fixed by the given flux ...") and solves once. The check cannot
+  see a front under a prescribed flux, where the error is in where the water goes, not how much enters: the water
+  content's shift between the meshes was measured for it and does not separate (at 10 cells it changed by 2.9 %
+  and 1.9 % while the error was 54 % and 31 %), so nothing is compared there.
+- A steady run with one prescribed-head name and no free drainage or seepage face does not compare the amount
   (post hoc, review 6): that name's inflow equals the given fluxes on any mesh. Before this rule, steady evaporation
   near its limit reported a change of 3.5e-14 while the top head was 38 % off (see *Steady evaporation near its
   limit* above).
+- **A steady run also watches the pressure head** (registered before the code; the lab study
+  `openphysics-simcase-richards2d`, `two-mesh-head.md`): the largest change of the head at the run's nodes (the
+  refined field interpolated there; on a doubled rectangle they are refined nodes), over the refined head's range
+  there, at least 1e-3 of its largest `|h|` (uniform flow, which the elements hold exactly, is then not judged). The
+  verdict is the shared one of [comparing two meshes](comparing_two_meshes.md): a quantity that changes by less than
+  1e-9 is not judged, and the one that changes most decides, against the same 5 %. On the development cases (silt
+  and loam over water tables, two layered columns, unit-gradient drainage, a region mesh) the head's error was 1.3
+  to 3.8 times its change; the 5 % warns every mesh more than 10 % off and none within 5 %. On six held-out cases,
+  with verdicts written before they ran, it holds: evaporation through two soils (error 0.7 %), a dam between two
+  levels (0.4 %), sand over loam (5.0 %) and a clay lens (0.5 %) are silent, the hydrostatic column is not judged,
+  and clay loam evaporating from 2 m is warned at a change of 100 % (its reference eight times finer has no steady
+  state, so its error is not known). The 38 %-off steady evaporation is now warned. A transient run does not watch
+  the head: a moving front is nearly a jump in `h`, so its head changes by about 0.6 of the range on every mesh
+  (loam from −3 m at 5 to 80 cells), resolved or not.
 - A refined mesh that is not finer (fewer than 1.5 times the nodes, when the geometry sets the mesh) is refused with
   `E-DOMAIN` at the key.
 - Post hoc (review): the names whose inflow the solution sets are the prescribed heads, the water levels and the
@@ -383,7 +399,7 @@ below). Iteration counts are reported, never asserted.
 | K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
 | K9c | `I-RICHARDS-SUBSTEPS` present exactly when its rule holds, and the front note in the summary text exactly when water enters unsaturated soil, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note is on the coarse dry column and on the example; no `W-RICHARDS-FRONT`; VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
 | FN, RS (post hoc, review 4) | `I-RICHARDS-FRONT-NOT-JUDGED` on the example and absent on a column at rest, whose `fluid_balance_residual` reads at most 1e-6 (it read −1.0 before the engine's scale floor); `I-RICHARDS-RAIN-SIDEWAYS` on rain on `left` | present ⇔ the rule; at the name | holds |
-| RC12, CV1 (post hoc, review 6) | steady evaporation with `resolution_check`; a round lens and a round void with the water table at the bottom, steady from `h = 0` and transient from `h = −y` | not applicable, no warning; `max |h + y|` ≤ 1e-8 m, no node in the void | holds; 1.0e-15 and 1.1e-16 m |
+| RC12, CV1 (post hoc, review 6) | steady evaporation with `resolution_check`; a round lens and a round void with the water table at the bottom, steady from `h = 0` and transient from `h = −y` | the amount not compared (until the two-mesh head: not applicable, no warning; now warned by the head, a change of 18 %); `max |h + y|` ≤ 1e-8 m, no node in the void | holds; 1.0e-15 and 1.1e-16 m |
 | G | the example and K1b twice in a process and in a fresh one | identical | identical |
 
 The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1

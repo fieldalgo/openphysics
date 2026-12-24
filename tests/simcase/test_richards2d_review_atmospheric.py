@@ -145,12 +145,13 @@ EVAPORATION = {"potential_outward_volumetric_flux": "6 mm/day", "critical_pressu
 def test_ak14_the_resolution_check_compares_a_ponding_surface_and_the_evaporated_amount(record_property):
     storm = solved(column([0, 12] + [12 + 0.25 * k for k in range(1, 9)], check=True))
     r = storm.resolution
-    assert r["applicable"] is True and r["compared"] == ["infiltrated"] and r["relative_change"] > 0
+    assert r["applicable"] is True and r["compared"] == ["the infiltrated amount"] and r["relative_change"] > 0
     assert storm.atmospheric_limits()["top"]["ponded_steps"] > 0
     assert not found(storm, "I-RICHARDS-FRONT-NOT-JUDGED") and storm.summary()["front_resolution_judged"] is True
     dry = solved(column([24.0 * k for k in range(6)], EVAPORATION, check=True))
     d = dry.resolution
-    assert d["applicable"] is True and d["compared"] == ["evaporated"] and d["evaporated_relative_change"] > 0.05
+    assert d["applicable"] is True and d["compared"] == ["the evaporated amount"]
+    assert d["evaporated_relative_change"] > 0.05
     assert [x.path for x in found(dry, "W-RICHARDS-RESOLUTION")] == ["physics.column.resolution_check"]
     assert "the evaporated amount changes by" in found(dry, "W-RICHARDS-RESOLUTION")[0].message
     # a prescribed inflow is still not applicable, and the front is then still not judged
