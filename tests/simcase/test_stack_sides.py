@@ -108,6 +108,8 @@ def test_a_region_named_top_is_a_region():
     data = plate({"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}, "heat_source_density": {"top": "1 W/m^3"}})
     component(data)["features"][0]["layers"][1]["region"] = "top"
     assert found(data) == []
+    melting = {"type": "thermal.phase_change3d", "prescribed_temperature": {"z0": "300 K"}, "initial_temperature": {"a": "300 K", "top": "310 K"}}
+    assert stack_sides.side_warnings(parse(data), {"p": melting}) == []
 
 
 def test_the_boundary_of_an_input_is_a_side_though_a_region_has_its_name():
@@ -151,7 +153,7 @@ def test_the_answer_is_the_same_and_accept_lets_strict_pass(tmp_path, monkeypatc
 
 
 def test_the_shipped_examples_are_not_reported():
-    """The two rotating blades, shipped after the rule, are held at the side ``bottom`` and say so in their ``accept``."""
+    """The two rotating blades are held at the side ``bottom``, and the soil sample is pressed on its sides; they say so in their ``accept``."""
     seen, meant = 0, set()
     for path in sorted((Path(__file__).parents[2] / "examples" / "simcase").glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -161,7 +163,7 @@ def test_the_shipped_examples_are_not_reported():
             said = found(data) if stack_sides.side_warnings(parse(data), data["physics"]) else []
             assert all(reason for _path, reason in said), path.name
             meant |= {path.stem} if said else set()
-    assert seen >= 25 and meant == {"verification_rotating_blade_edgewise", "verification_rotating_blade_flapwise"}
+    assert seen >= 25 and meant == {"plasticity_soil_triaxial", "verification_rotating_blade_edgewise", "verification_rotating_blade_flapwise"}
 
 
 def faces_of_kinds():
@@ -174,6 +176,7 @@ def faces_of_kinds():
             continue
         out.setdefault(kind, set())
         parts = rest.split(".")
+        parts = parts[:2] if parts[0] == "wheel_traction" else parts     # below its face stand the numbers of the sectors
         out[kind] |= {tuple(parts[:i]) for i, x in enumerate(parts) if i and x == "*" and parts[i - 1] not in stack_sides.OWN_NAMES | stack_sides.WALLS}
         if slot["kind"] == "string" and not rest.endswith(".region"):
             out[kind].add((*parts[:-1], parts[-1].removesuffix("[]"), "text"))
@@ -182,10 +185,10 @@ def faces_of_kinds():
 
 #: the keys of the 3D kinds below which boundary names stand; a new one is added here or to ``stack_sides.OWN_NAMES``
 BOUNDARY_KEYS = {
-    "control_pattern", "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "gauge_pressure", "inward_current",
+    "control_pattern", "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "frame_mounting", "gauge_pressure", "inward_current",
     "inward_heat_flux", "load_pattern", "natural_convection", "outward_normal_velocity", "prescribed_acoustic_pressure", "prescribed_displacement",
     "prescribed_electric_potential", "prescribed_relative_humidity", "prescribed_temperature", "prescribed_velocity", "prestress_displacement", "prestress_supports", "radiation", "specific_acoustic_impedance",
-    "supports", "surface_charge_density", "traction"}
+    "supports", "surface_charge_density", "traction", "wall_sheet_conductance", "wheel_traction"}
 
 
 def test_every_boundary_key_of_every_3d_kind_is_read():
