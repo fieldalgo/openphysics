@@ -15,7 +15,7 @@ from types import MappingProxyType
 import numpy as np
 from scipy import sparse
 
-from . import _cyclic3d, _cyclic_preload3d, _elasticity3d, _pencil3d, _structural_eigen, _thermal3d
+from . import _cyclic3d, _cyclic_diameters3d, _cyclic_preload3d, _elasticity3d, _pencil3d, _structural_eigen, _thermal3d
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, applied_load
@@ -167,7 +167,8 @@ class CyclicModes3DResult(ResultSurface):
 
     With a preload, else None: ``displacement`` (node, xyz) of the static state on the meshed sector; it repeats in every sector, turned
     with it. With ``angular_velocity``, else None: ``coriolis_shift`` (index, mode, 2), the first-order change of the frequency by the Coriolis force, which
-    ``frequency`` does not contain: first for the wave w exp(-2 pi i f t), which runs around the axis in the positive sense, then for the wave against it.
+    ``frequency`` does not contain: first for the wave w exp(-2 pi i f t), whose phase runs from sector to sector in the positive sense about the axis, then for
+    the other. Of the first, n nodal diameters run in the positive sense, but N - n against it.
     The index 0 and N/2 has one wave per mode and both are the same. Modes close to each other are taken together; nan where that is not possible.
     ``relative_coriolis_size`` (index, mode) is the size, not the value, of the relative change by its terms
     of second order. It is small for motion along the axis and not for motion across it.
@@ -188,6 +189,12 @@ class CyclicModes3DResult(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)", "relative_residual": "1",
                               "relative_rounding_estimate": "1", "displacement": "m", "coriolis_shift": "Hz", "relative_coriolis_size": "1"})
+
+    def nodal_diameters(self):
+        """(number of nodal diameters (index, mode), its share between 0 and 1 of the squared displacement). An index n holds the numbers n, N - n,
+        N + n and so on; this is the one that dominates the mode's radial, circumferential and axial displacement on rings about the axis. A small
+        share means that the mode, such as one of separate blades, has no single number."""
+        return _cyclic_diameters3d.diameters(self._sector, self.harmonic_index, self.mass_normalized_displacement)
 
     def wheel(self):
         """The mesh of the whole wheel with its real modes: both of a pair, ascending over all solved indices."""
