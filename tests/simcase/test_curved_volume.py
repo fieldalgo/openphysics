@@ -6,9 +6,10 @@ import math
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from simcase import Document, cli, thermal3d
+from simcase import Document, cli, run, thermal3d
 
 pytest.importorskip("meshloom")
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -80,13 +81,13 @@ def test_accept_and_strict(tmp_path):
 
 def test_a_hole_whose_faces_the_solve_curves_is_judged_on_the_curved_faces():
     """20 curved faces lose 3.0 %, 80 lose 0.22 % where the flat ones lose 12.7 %; order 1 keeps the flat faces."""
-    from simcase.mechanics_nonlinear3d import _finite_mesh_diagnostics
+    from simcase.mechanics_nonlinear3d import curved
     data = json.loads((EXAMPLES / "finite_plasticity_cavity_block.json").read_text(encoding="utf-8"))
     for size, order, share in (("9 mm", 2, 3.0), ("8 mm", 2, None), ("8 mm", 1, 12.7)):
         data["mesh"]["element_size"], data["physics"]["pull"]["element_order"] = size, order
         doc = Document.from_dict(data)
         mesh, route, built = thermal3d.build(doc)
-        found = [d.message for d in _finite_mesh_diagnostics(doc, mesh, route, built) if d.code == "W-CURVED-VOLUME"]
+        found = [d.message for d in thermal3d.mesh_diagnostics(doc, mesh, route, built, curved_holes=curved(doc)) if d.code == "W-CURVED-VOLUME"]
         assert len(found) == (share is not None), (size, order, found)
         if share:
             assert float(re.search(r"(\S+) % less", found[0])[1]) == pytest.approx(share, abs=0.05)
@@ -95,3 +96,44 @@ def test_a_hole_whose_faces_the_solve_curves_is_judged_on_the_curved_faces():
     from simcase import curved_volume
     hole = curved_volume.enough("sphere", 8e-3, curved=True)
     assert builder.sphere_frequency(8e-3, hole) == 2
+
+
+def pipe(size, hexagon=False):
+    """Stokes flow through a cylinder of radius 1 mm, or a hexagonal duct, in a void block."""
+    body = {"name": "pipe", "type": "cylinder", "cx": 0, "cy": 0, "r": 1, "zmin": 0, "zmax": 4, "material": "a"}
+    if hexagon:
+        points = [[1, 0], [0.5, 0.75], [-0.5, 0.75], [-1, 0], [-0.5, -0.75], [0.5, -0.75]]
+        body = {"name": "pipe", "type": "extrude", "profile": {"type": "polygon", "points": points}, "zmin": 0, "zmax": 4, "material": "a"}
+    component = {"dimension": "3d", "length_unit": "mm", "background": {"material": None}, "features": [body],
+                 "domain": {"xmin": -1.5, "xmax": 1.5, "ymin": -1.5, "ymax": 1.5, "zmin": 0, "zmax": 4}}
+    still = ["0 m/s"] * 3
+    return {"openphysics": "0.3", "name": "t", "geometry": {"version": 1, "components": {"c": component}},
+            "materials": {"a": {"dynamic_viscosity": "1e-3 Pa s"}}, "mesh": {"element_size": f"{size} mm"}, "study": {"type": "single"},
+            "physics": {"p": {"type": "flow.stokes3d", "traction": {"z1": ["0 Pa"] * 3},
+                              "prescribed_velocity": {"z0": ["0 m/s", "0 m/s", "1 mm/s"], ("void" if hexagon else "pipe.side"): still}}}}
+
+
+def warned(data):
+    result = run(Document.from_dict(data), verbose=False)
+    return result, [d.message for d in result.doc.diagnostics if d.code == "W-CURVED-VOLUME"]
+
+
+def test_a_pipe_is_judged_by_its_flow_which_loses_twice_the_section():
+    """At 1.92 % less volume the resistance is 4.5 % over 8 mu L / (pi R^4); at the advised size 1.9 %."""
+    errors = []
+    size = 0.5
+    for expected in (True, False):
+        result, found = warned(pipe(f"{size:.6g}"))
+        z, flow = result.node_coordinates[:, 2], result.summary()["volumetric_flow_rate"]["z1"]["value"]
+        inside = (z > 1.4e-3) & (z < 2.6e-3)
+        slope = -np.polyfit(z[inside], result.pressure[inside], 1)[0]
+        errors.append(slope / flow * math.pi * 1e-12 / (8 * 1e-3) - 1)
+        assert bool(found) is expected
+        if found:
+            assert "The flow at a given pressure drop is short by about 3.8 %" in found[0] and "below 1 %" in found[0]
+            size = 1e3 * float(re.search(r"size of (\S+) m", found[0])[1])
+    assert 0.04 < errors[0] < 0.05 and 0 < errors[1] < 0.025
+
+
+def test_a_hexagonal_duct_is_not_warned():
+    assert not warned(pipe(1, hexagon=True))[1]
