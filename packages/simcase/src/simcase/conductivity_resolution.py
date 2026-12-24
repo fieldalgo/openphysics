@@ -57,8 +57,6 @@ def flag(doc, mesh, arguments, temperature, region_materials):
     if not total > 0 or not float(difference.sum()) > DIFFERENCE_LIMIT * total:
         return
     from physmat.units import Diagnostic
-
-    from .diagnostics import add_late
     worst = int(np.argmax(difference))
     cells = np.asarray(mesh.tets if np.asarray(mesh.nodes).shape[1] == 3 else mesh.triangles)
     around = np.asarray(temperature, dtype=float)[cells[worst]]
@@ -67,4 +65,5 @@ def flag(doc, mesh, arguments, temperature, region_materials):
         f"the conductivity changes too much within single elements (one in region {region!r} spans {around.min():.5g} to "
         f"{around.max():.5g} K): each element takes the conductivity of its mean temperature, and the heat rate can be off by several "
         "percent or far more. Use a smaller element_size where the temperature crosses the change, and compare the heat rates"))
-    add_late(doc, note)
+    if note not in list(doc.diagnostics):
+        doc.diagnostics.append(note)
