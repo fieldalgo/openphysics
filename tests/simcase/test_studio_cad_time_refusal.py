@@ -105,14 +105,16 @@ def test_f_401_is_refused_for_time_by_every_route():
 
 
 def test_time_comes_before_the_element_check():
-    """At h 0.3 mm the plate is over 600 000 expected tetrahedra (6.3 x 6288 / 0.027, about 1.5 million): with
-    F = 401 the worker refuses for time during its replay, before there is a PLC to estimate; the plate
-    without holes (F = 0) reaches the element check."""
-    over = cad_study.estimate(model(True), "study92", 0.3)
+    """At h 0.27 mm the plate without holes is over the 1 350 000 expected tetrahedra a transient heat run is
+    counted against before meshing (version 16 section 24; its count is about 1.76 million): with F = 401 the
+    worker refuses for time during its replay, before there is a PLC to estimate; the plate without holes
+    (F = 0) reaches the element check."""
+    over = cad_study.estimate(model(True), "study92", 0.27)
     assert is_time(over), over
-    plain = cad_study.estimate(model(False, holes=False), "study92", 0.3)
+    plain = cad_study.estimate(model(False, holes=False), "study92", 0.27)
     assert (plain["code"], plain["params"]["reason"]) == ("CAD_MESH_LIMIT", "elements"), plain
-    assert plain["params"]["estimate"] > plain["params"]["limit"] == 600000
+    assert plain["params"]["estimate"] > plain["params"]["estimate_limit"] == 1350000
+    assert plain["params"]["limit"] == 900000
 
 
 def test_f_400_passes_the_replay_for_meshing():
