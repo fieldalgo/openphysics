@@ -97,8 +97,16 @@ The cases below were registered before they were solved. They are a 20 × 10 mm 
 - The grading was to gain a factor of 2.5 or more. It did in four of the first five cases and gained 1.8 in the thin window, whose elements are small already
   because the metal is.
 - **Bodies with corners were checked against a finer mesh only** (the last row). The others run straight from wall to wall.
-- Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2. It is not the
-  metal: an empty guide on 4 mm elements loses 8e-5, and 4e-6 on 2 mm. The part of the wave that the elements do not resolve reaches the port as higher modes and is absorbed.
+- Lossless metal should keep the power, |S11|² + |S21|² = 1. **Registered, not met:** to 1e-6; measured 6e-5 to 1.6e-4 at order 2.
+
+**A lost power of about 1e-4 is not a fault, and it is not power absorbed by the metal.** Studio shows it as the lost power fraction. It has two causes:
+
+- The part of the wave that the elements do not resolve reaches the ports as higher modes and is absorbed there. An empty guide on 4 mm elements loses 8e-5, and on 2.5 mm 7e-6.
+- An obstacle sends out decaying modes, and a port absorbs what is left of them. **Give the ports room behind an obstacle that is not symmetric:** the iris on one side at
+  2.5 mm loses 7.5e-5 with ports 20 mm away and 1.4e-5 with ports 30 mm away. Mode matching gives 7.2e-5 and 6e-7 for the decaying modes.
+
+On 2.5 mm elements the losses of the iris, the centred post, the step and the thin window were each the sum of the two to within twice the empty
+guide's loss, a gate registered before those runs.
 
 Sides must lie along the axes. A mesh over a limit is refused, never coarsened: the message gives the size at the edges, the
 count with and without the grading, and what to change. Not here yet: metal with finite conductivity, cylinders, spheres and sloped sides,

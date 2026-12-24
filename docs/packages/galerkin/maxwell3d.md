@@ -544,7 +544,8 @@ a guide that goes on behind the opening (computed without finite elements). Put 
 - A perfectly matched layer needs at least 6 cells through its thickness on order-1 elements; `AbsorbingLayerWarning` says when it has
   fewer ([measured errors](radiation3d.md#limits)). Order 2 with a thin layer was not measured and is not reported.
 - Material constants are constant per tetrahedron.
-- The direct solve limits the problem size (221,712 free edges took 3.4 GiB, 756,888 passed 13 GiB). `solver="gmres"` (order 1) reaches larger meshes
+- The direct solve limits the problem size (221,712 free edges took 3.4 GiB, 756,888 passed 13 GiB;
+  at order 2 an open box with a layer took 12.0 GiB with 380,838 unknowns, 57,960 tetrahedra). Before you add elements everywhere, make them small at sharp metal edges only. `solver="gmres"` (order 1) reaches larger meshes
   (756,888 in 1,004 s and 7.4 GiB) but is slower below them ([measured](#iterative-solver-gmres)). Its
   iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix), and a cube
   with five absorbing faces did not converge in 3,000 iterations ([measured](#iterative-solver-gmres)).
