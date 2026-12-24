@@ -24,7 +24,8 @@ its own tests check. Checks registered before the implementation (2026-12-23):
 
 The review: K1, the engine's closing-crack and band-locking warnings as W-CRACK-CLOSING and W-BAND-LOCKING at the
 split, once per run also when the path stops (a pressed block of 192 tetrahedra with split "none"); K2, simcase run
---strict refuses every warning the run adds and passes with accept for each.
+--strict refuses every warning the run adds and passes with accept for each; A, the initial crack held as large as
+written (each edge inside the body moved in by the hold radius; a joint stays), with a reaction gate on two meshes.
 """
 import copy
 import hashlib
@@ -96,13 +97,9 @@ def diagnostics(result):
     return [(d.code, d.path) for d in result.doc.diagnostics]
 
 
-def independent_hold(mesh, a=A, t=T):
-    """The nodes the registration holds for the rectangle 0 <= x <= a, y = 0, 0 <= z <= t, found another way: the
-    tetrahedra that contain one of a grid of points just above and below the rectangle (barycentric coordinates
-    >= -1e-12), their longest edge r and every node within r of the rectangle (its distance by the rectangle's own
-    formula)."""
-    nodes = np.asarray(mesh.nodes, dtype=float)
-    tets = np.asarray(mesh.tets)
+def _containing(nodes, tets, a, t):
+    """The tetrahedra that contain one of a grid of points just above and below the rectangle 0 <= x <= a, y = 0,
+    0 <= z <= t (barycentric coordinates >= -1e-12)."""
     xs, zs = np.linspace(1e-9, a - 1e-9, 61), np.linspace(1e-9, t - 1e-9, 21)
     grid = np.array([(x, 0.0, z) for x in xs for z in zs])
     points = np.vstack([grid + [0, 1e-10, 0], grid - [0, 1e-10, 0]])
@@ -113,13 +110,25 @@ def independent_hold(mesh, a=A, t=T):
         lam = np.einsum("tij,tj->ti", inv, q - c[:, 0])
         inside = (lam >= -1e-12).all(axis=1) & (lam.sum(axis=1) <= 1 + 1e-12)
         crossed.update(np.flatnonzero(inside).tolist())
-    crossed = np.array(sorted(crossed))
-    q = c[crossed]
+    return np.array(sorted(crossed))
+
+
+def independent_hold(mesh, a=A, t=T):
+    """The nodes the registration holds for the rectangle 0 <= x <= a, y = 0, 0 <= z <= t, found another way: the
+    tetrahedra containing a grid of points just above and below the rectangle, their longest edge r, and every node
+    within r (the rectangle's own distance formula) of the rectangle with its one edge inside the body, x = a, moved
+    in to x = a - r (its other edges lie on the boundary). Also returns the tetrahedra the held part contains, and
+    r."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tets = np.asarray(mesh.tets)
+    crossed = _containing(nodes, tets, a, t)
+    q = nodes[tets][crossed]
     r = max(np.linalg.norm(q[:, i] - q[:, j], axis=1).max() for i in range(4) for j in range(i + 1, 4))
-    dx = np.maximum(0.0, np.maximum(nodes[:, 0] - a, -nodes[:, 0]))
+    front = a - r
+    dx = np.maximum(0.0, np.maximum(nodes[:, 0] - front, -nodes[:, 0]))
     dz = np.maximum(0.0, np.maximum(nodes[:, 2] - t, -nodes[:, 2]))
     distance = np.sqrt(nodes[:, 1] ** 2 + dx ** 2 + dz ** 2)
-    return np.flatnonzero(distance <= r * (1 + 1e-12)), crossed
+    return np.flatnonzero(distance <= r * (1 + 1e-12)), _containing(nodes, tets, front, t), r
 
 
 def engine_on(mesh, held, *, top=20e-9, factors=(0.5, 1.0), model="AT2", split="volumetric-deviatoric",
@@ -168,7 +177,7 @@ def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
 
 def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
     mesh = shipped.mesh
-    held, crossed = independent_hold(mesh)
+    held, crossed, _r = independent_hold(mesh)
     assert len(crossed) > 20 and len(held) > 20
     assert np.array_equal(shipped.held_nodes(), held)
     args = shipped.solver_arguments
@@ -180,8 +189,8 @@ def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(sh
         assert digest(getattr(mine, key)) == digest(getattr(shipped.solid, key)), key
 
 
-def test_s1_every_crossed_tetrahedron_is_broken_at_every_step(shipped):
-    _held, crossed = independent_hold(shipped.mesh)
+def test_s1_every_tetrahedron_the_held_part_crosses_is_broken_at_every_step(shipped):
+    _held, crossed, _r = independent_hold(shipped.mesh)
     nodes = np.unique(np.asarray(shipped.mesh.tets)[crossed])
     assert np.all(shipped.solid.damage_history[:, nodes] == 1.0)
 
@@ -755,9 +764,9 @@ def test_s6_the_estimates_follow_the_engine_page_table():
 
 def pressed_block(split):
     """K1: the engine page's pressed edge crack on the smallest mesh that shows it: a block 1 x 1 x 0.25 mm on cells of
-    0.25 mm (192 tetrahedra), l = 1 mm, AT1, an edge crack of 0.3 mm across y = 0.5 mm, the bottom clamped and the top
-    pressed 100 nm in one step."""
-    corners = ((0, 0), (0.3, 0), (0.3, 0.25), (0, 0.25))
+    0.25 mm (192 tetrahedra), l = 1 mm, AT1, an edge crack of 0.5 mm across y = 0.5 mm (held to 0.5 mm less the hold
+    radius, 0.35 mm), the bottom clamped and the top pressed 100 nm in one step."""
+    corners = ((0, 0), (0.5, 0), (0.5, 0.25), (0, 0.25))
     physics = {"type": "mechanics.phase_field_fracture3d", "crack_density": "AT1", "split": split,
                "length_scale": "1 mm", "supports": {"bottom": "fixed"},
                "prescribed_displacement": {"top": {"y": "-100 nm"}},
@@ -879,3 +888,62 @@ def test_k2_accept_acknowledges_the_run_warnings_for_strict(monkeypatch, tmp_pat
     path = tmp_path / "accepted.json"
     path.write_text(json.dumps(data))
     assert main(["run", str(path), "-o", str(tmp_path / "accepted"), "--strict", "--quiet"]) == 0
+
+
+# ------------------------------------------------------------------------------------------------ the review: A
+
+def test_a_the_initial_crack_is_held_as_large_as_written(shipped):
+    """Review A: the hold reaches r past the polygon, so the edge inside the body (x = 0.3 mm) is moved in by r; the
+    edges on the body's boundary (x = 0 and the two faces) stay. No held node lies past the written front, the hold
+    reaches it, and the summary reports one edge moved."""
+    nodes = np.asarray(shipped.mesh.nodes)
+    held = shipped.held_nodes()
+    (crack,) = shipped.summary()["initial_cracks"]
+    r = crack["hold_radius"]["value"]
+    front = float(nodes[held, 0].max())
+    assert front <= A * (1 + 1e-12) and front >= A - r, (front, r)
+    assert float(nodes[held, 0].min()) == 0.0 and {0.0, T} <= set(np.round(nodes[held, 2], 15))
+    assert crack["inner_edges_moved"] == 1 and r == pytest.approx(longest(shipped.mesh), rel=0.5)
+
+
+def test_a_a_crack_written_in_two_pieces_holds_like_one():
+    """Review A: the edge where two pieces meet (x = 0.15 mm) lies on the other piece, a joint, and is not moved."""
+    data = example()
+    whole = kind.crack_hold(Document.from_dict(data), kind.fracture3d_mesh(data))
+    entry(data)["initial_cracks"] = [polygon((0, 0, 0), (0.15, 0, 0), (0.15, 0, 0.1), (0, 0, 0.1)),
+                                     polygon((0.15, 0, 0), (0.3, 0, 0), (0.3, 0, 0.1), (0.15, 0, 0.1))]
+    pieces = kind.crack_hold(Document.from_dict(data), kind.fracture3d_mesh(data))
+    assert pieces[0] == whole[0]
+    assert [c["inner_edges_moved"] for c in pieces[1]] == [0, 1]
+
+
+def test_a_a_crack_too_small_for_its_hold_radius_is_refused_by_the_size_it_needs(monkeypatch):
+    """Review A: a crack 0.05 mm long on the example's 0.07 mm mesh (r = 0.080 mm) has no area left, and the refusal
+    names the size it needs."""
+    no_engine(monkeypatch)
+    data = example()
+    entry(data)["initial_cracks"] = [polygon((0, 0, 0), (0.05, 0, 0), (0.05, 0, 0.1), (0, 0, 0.1))]
+    exc = refused(data, run_it=True)
+    assert codes(exc) == [("E-DOMAIN", "physics.crack.initial_cracks[0]")]
+    assert "moved in by its hold radius" in str(exc) and "more than 8.00391e-05 m in" in str(exc)
+
+
+def front_reaction(size):
+    """The example with split "none", the top raised 2 nm in one step, on a uniform mesh of ``size`` mm: the top
+    reaction in mN."""
+    data = example()
+    entry(data)["split"] = "none"
+    entry(data)["prescribed_displacement"]["top"]["y"] = "2 nm"
+    entry(data)["load_factors"] = {"values": [1.0]}
+    data["mesh"] = {"element_size": f"{size} mm"}
+    result = run(Document.from_dict(data), verbose=False)
+    return float(result.reaction_by_boundary()["top"][-1][1]) * 1e3
+
+
+def test_a_the_reaction_of_the_held_crack_agrees_on_two_meshes():
+    """Review A, registered after the reviewer's measurement (post hoc): the top reaction on the 0.09 mm and the
+    shipped 0.07 mm mesh within 2 %. Before the repair the band reached past the front (to 0.375 and 0.344 mm) and
+    the reactions were 4.15 and 4.37 mN, 5 % apart."""
+    coarse, fine = front_reaction(0.09), front_reaction(0.07)
+    print(f"A: top reaction {coarse:.4g} mN (0.09 mm), {fine:.4g} mN (0.07 mm)")
+    assert abs(coarse - fine) <= 0.02 * fine, (coarse, fine)
