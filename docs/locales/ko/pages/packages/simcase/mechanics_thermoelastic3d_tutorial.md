@@ -21,6 +21,7 @@ python -m pip install -e packages/galerkin -e packages/meshine -e packages/physm
 
 | 부분 | 뜻 |
 |---|---|
+| `length_unit` | mm. `thickness`, `xmax`처럼 단위 없이 적은 형상의 수가 이 단위입니다 |
 | `layers` | 강철 1 mm, 그 위에 황동 1 mm |
 | `materials` | 영률 200과 100 GPa, 푸아송 비 0.3과 0.34, `linear_expansion_coefficient`(선팽창 계수) 12와 19 ppm/K, 그리고 열전도율 |
 | `stress_free_temperature` | 293 K: 아무것도 당기거나 누르지 않는 온도 |
@@ -58,7 +59,7 @@ python examples/simcase/bimetal_strip.py --output bimetal_strip.png
 ![띠를 따라 본 처짐, 그리고 강철과 황동을 지나는 응력의 실행 결과와 손 계산](../../../../../gallery/bimetal_strip.png)
 
 **왼쪽:** 실행한 띠는 끝에서 211.1 µm 휘어, 손 계산 203.6 µm보다 3.7 % 큽니다. 메시를 잘게 해도 없어지지 않습니다. 실제로 있는 차이이기
-때문입니다. 붙잡은 끝은 넓어지지 못하고, 그 탓에 띠가 조금 기웁니다. 띠가 길수록 영향이 작아져 60 mm에서 2.5 %, 80 mm에서 2.1 %입니다.
+때문입니다. 붙잡은 끝은 넓어지지 못하고, 그 탓에 띠가 조금 기웁니다. 띠가 길수록 영향이 작아져 60 mm에서 2.5 %, 80 mm에서 1.9 %입니다.
 
 **오른쪽:** 띠를 당기는 것이 없는데도 안에 응력이 있습니다. 강철은 황동과 만나는 곳에서 늘어나고 황동은 그곳에서 눌립니다. 좁은 띠의
 식은 두 금속의 폭이 저마다 자유롭게 변한다고 봅니다. 이 띠에서는 두 금속이 폭 방향으로도 서로 붙잡아 응력이 더 큽니다.
