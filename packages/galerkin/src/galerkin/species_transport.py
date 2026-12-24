@@ -120,6 +120,10 @@ class MissingInitialConcentrationWarning(UserWarning):
     """A transient solve's ``initial_concentration`` leaves out species, which then start at 0."""
 
 
+#: evaluations of the reaction rates after which the batch behind a restarted steady solve stops where it is
+BATCH_EVALUATIONS = 20000
+
+
 class NegativeConcentrationWarning(UserWarning):
     """A solved concentration falls below zero by more than ``NEGATIVE_CONCENTRATION_TOLERANCE`` of the largest
     concentration of the result (P1 undershoot, or an unphysical root); nothing is clipped."""
@@ -1512,20 +1516,32 @@ def _negativity(problem, c):
     return float(max((-C[i].min() / top[i] for i in range(problem.S) if top[i] > 0 and C[i].min() < 0), default=0.0))
 
 
+class _BatchLimit(Exception):
+    """``_batch_start`` has used its ``BATCH_EVALUATIONS``."""
+
+
 def _batch_start(problem, start):
     """The restart of a steady solve whose root is clearly negative: every species uniform at the composition that
     the volume reactions reach in a closed, well-mixed batch from the start state's values (SciPy's BDF at the mean
     temperature; sources, fluxes and transport left out), prescribed nodes held. The batch runs to its steady state:
     from 1e6 s, the horizon doubles until two ends agree to 1e-8 of the largest value (a fixed 1e6 s stopped slow
-    chemistry, k = 5e-7 m^3/(mol s), before it converted; review, 2026-12-23). ``None`` without volume reactions, when
-    the integration fails, or when no steady state is reached by 1e30 s."""
+    chemistry, k = 5e-7 m^3/(mol s), before it converted; review, 2026-12-23), or until ``BATCH_EVALUATIONS`` of the
+    rates: near the equilibrium of a fast reversible reaction round-off can hold the integrator's steps (at 2e-5 s with
+    rates of 1e5 1/s, for some constants and not for others), and 1e6 s would take days. The composition reached by then is the start. ``None``
+    without volume reactions, when the integration fails, or when no steady state is reached by 1e30 s."""
     if not problem.reactions:
         return None
     from scipy.integrate import solve_ivp
     nu = np.stack([rx.nu for rx in problem.reactions])                     # (J, S)
     temp = None if problem.temp_nodes is None else np.array([float(np.mean(problem.temp_nodes))])
 
+    reached = [0, None]                                                     # evaluations, and the last composition
+
     def rate(_t, y):
+        if reached[0] == BATCH_EVALUATIONS:
+            raise _BatchLimit
+        reached[0] += 1
+        reached[1] = y.copy()
         return nu.T @ _rates(problem.reactions, y[:, None], temp)[0][:, 0]
 
     def jacobian(_t, y):
@@ -1535,7 +1551,10 @@ def _batch_start(problem, start):
     t, horizon = 0.0, 1e6
     while t < 1e30:
         with np.errstate(all="ignore"):
-            batch = solve_ivp(rate, (t, t + horizon), y, method="BDF", jac=jacobian, rtol=1e-6, atol=atol)
+            try:
+                batch = solve_ivp(rate, (t, t + horizon), y, method="BDF", jac=jacobian, rtol=1e-6, atol=atol)
+            except _BatchLimit:
+                return np.repeat(reached[1], problem.N) if np.all(np.isfinite(reached[1])) else None
         if not batch.success or not np.all(np.isfinite(batch.y[:, -1])):
             return None
         end = batch.y[:, -1]

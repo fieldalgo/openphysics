@@ -107,6 +107,25 @@ def test_slow_chemistry_and_a_large_inert_species_still_find_the_physical_root()
     assert abs(float(result.concentration["B"].max()) - 1.00738) <= 3e-3
 
 
+def test_a_fast_reversible_batch_ends_with_its_solve(monkeypatch):
+    """A <-> B at 1.2e5 and 3.3e5 1/s in a flow (cells too coarse for its layer): the steady root undershoots and the solve
+    restarts. With exactly these constants round-off at the equilibrium held the batch's steps near 2e-5 s, on the way to
+    1e6 s. It now ends at BATCH_EVALUATIONS (few here, so that every machine stops there), at the equilibrium
+    B / A = 0.383, and the root is judged as before."""
+    kept, start = [], st._batch_start
+    monkeypatch.setattr(st, "_batch_start", lambda *a: kept.append(start(*a)) or kept[-1])
+    monkeypatch.setattr(st, "BATCH_EVALUATIONS", 200)
+    rx = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=124611.8247405197,
+                               reverse_rate_constant=325409.34473010065)
+    with pytest.warns(st.NegativeConcentrationWarning):
+        result = st.solve_species_transport(rectangle_mesh(1.0, 0.2858, 14, 1), species=[one("A"), one("B", 13.84)], reactions=[rx],
+                                            prescribed_concentration={"left": {"A": 1.0, "B": 0.0}},
+                                            advection_velocity=(21.27, 0.0))
+    (batch,) = kept
+    assert batch is not None and np.allclose(batch.reshape(2, -1)[1] / batch.reshape(2, -1)[0], 1.2461 / 3.2541, rtol=1e-4)
+    assert result.relative_residual <= st.NEWTON_TOLERANCE
+
+
 def test_a_large_inert_species_does_not_hide_an_undershoot():
     """2A -> 0 entering an 8-cell bar from c = 1 (min -0.18 at t = 1) beside an inert N at 1000 mol/m^3: the warning
     scaled A by N's size and stayed silent."""
