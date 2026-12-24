@@ -1,0 +1,12 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_element_limit_by_kind.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_element_limit_by_kind.py": 12.0
+  }
+ }
+}
