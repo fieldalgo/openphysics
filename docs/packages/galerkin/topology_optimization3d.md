@@ -275,8 +275,10 @@ and M5 marked slow. It asserts M9's bar with the stop at 3e-4, and the units che
   elements drift for hundreds of updates while the compliance has nearly settled (Q6c not met at 300
   updates; about 480 needed). Give `iteration_limit` about 600 for 3D, and judge convergence on
   `compliance` as well.
-- **Cost.** Each update factorizes the stiffness anew with a sparse direct solve: about 1.2 s per update on
-  36,864 tetrahedra. There is no iterative solver for large meshes.
+- **Cost.** An update factorizes the stiffness with a sparse direct solve: about 1.2 s per update on
+  36,864 tetrahedra. From 5,000 free unknowns on, an update first tries the last factor as the preconditioner of a few
+  conjugate-gradient iterations, to a relative error of 1e-12 in energy, and factorizes anew only when these do not
+  converge (post hoc: 44 factors for 99 solves on 48 × 16 × 8 with MMA). There is no iterative solver for large meshes.
 - **Local optima and mesh dependence.** For p > 1 the results are local optima of a nonconvex problem. They
   depend on the filter radius, the move limit, the start and the mesh: with r = 0.15 m the converged
   24 × 8 × 4 and 48 × 16 × 8 designs differ in compliance by 10%.
