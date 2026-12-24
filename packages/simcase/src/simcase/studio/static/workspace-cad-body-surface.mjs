@@ -5,6 +5,7 @@
 // kept `field` (its nodes, its tetrahedra with each one's body, the temperature at every node) gives any body's own
 // boundary: the faces of the chosen bodies' tetrahedra that no other chosen tetrahedron shares. This module builds
 // that surface in the form TemperatureView3D.load reads, one face per body.
+import {cadBodyName} from './workspace-cad-boundaries.mjs';
 
 const fromBase64=text=>{
  const bytes=typeof Buffer!=='undefined'?Uint8Array.from(Buffer.from(text,'base64')):Uint8Array.from(atob(text),c=>c.charCodeAt(0));
@@ -196,7 +197,7 @@ export function bodyChoice(record,hidden,{word,onChange,className='cad-map-bodie
  for(const b of bodies){
   const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.checked=!hidden.has(b);tick.dataset.body=b;
   tick.onchange=()=>{if(tick.checked)hidden.delete(b);else hidden.add(b);onChange();};
-  label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+  label.append(tick,' ',cadBodyName(record?.document,b));label.translate=false;box.append(label,' ');
  }
  return box;
 }

@@ -13,6 +13,7 @@ import {lineGraph} from './workspace-model3d-time.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {cadResultFamily} from './workspace-cad-run.mjs';
+import {cadBodyName} from './workspace-cad-boundaries.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 /** The heat values of a record (a transient heat run, or the heat part of a Joule run), or null. */
@@ -128,6 +129,7 @@ export function mountStudyResults(host,record,state,{word,render=()=>{},title=''
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
  const box=el('div',{className:'cad-study-results',dataset:{run:record.run??''}});
+ const shown=b=>cadBodyName(record.document,b);
  const e=electricRows(record);
  if(e){
   const r=resistance(record);
@@ -135,7 +137,7 @@ export function mountStudyResults(host,record,state,{word,render=()=>{},title=''
   box.append(table(word('Electrodes','전극'),[word('Condition','조건'),word('Current into the solid','입체로 들어가는 전류'),word('Potential','전위')],
    e.conditions.map(c=>[c.condition,`${signed(c.a)} A`,`${signed(c.v)} V`])));
   box.append(table(word('Conducting bodies','도체 바디'),[word('Body','바디'),word('Joule heat','줄 발열'),word('Potential range','전위 범위')],
-   e.bodies.map(b=>[b.body,`${g(b.joule_w)} W`,`${signed(b.minimum_v)}–${signed(b.maximum_v)} V`])));
+   e.bodies.map(b=>[shown(b.body),`${g(b.joule_w)} W`,`${signed(b.minimum_v)}–${signed(b.maximum_v)} V`])));
   const power=el('p',{});cadText(power,{en:`Electric power into the solid ${g(e.power_w)} W · current balance ${g(e.balance_a)} A`,ko:`입체로 들어가는 전력 ${g(e.power_w)} W · 전류 수지 ${g(e.balance_a)} A`});box.append(power);
  }
  if(isTransientRecord(record)){
@@ -152,7 +154,7 @@ export function mountStudyResults(host,record,state,{word,render=()=>{},title=''
    const per=x=>x===undefined?'':x===null?'—':`${g(x)} W`;
    rows.replaceChildren(table(word('Bodies at this time','이 시각의 바디'),[word('Body','바디'),word('Temperature range','온도 범위'),word('Stored heat','저장 열'),word('Generated','발열'),
      ...joule?[word('Joule heat over the step','이 단계의 줄 발열')]:[],...te?[word('Thermoelastic heat over the step','이 단계의 열탄성 발열')]:[]],
-     at.bodies.map(b=>[b.body,`${g(b.minimum_k)}–${g(b.maximum_k)} K`,`${g(b.stored_j)} J`,`${g(b.generated_w)} W`,...joule?[per(b.joule_w)]:[],...te?[per(b.thermoelastic_w)]:[]])),
+     at.bodies.map(b=>[shown(b.body),`${g(b.minimum_k)}–${g(b.maximum_k)} K`,`${g(b.stored_j)} J`,`${g(b.generated_w)} W`,...joule?[per(b.joule_w)]:[],...te?[per(b.thermoelastic_w)]:[]])),
     !at.index?el('p',{},word('The initial state: rates are given for each step after it.','초기 상태입니다. 열량은 그 뒤 단계마다 있습니다.'))
      :!at.conditions.length?el('p',{},word('No thermal condition: every face is insulated, so the heat stays in the bodies.','열 조건이 없습니다. 모든 면이 단열이라 열이 바디 안에 남습니다.'))
      :table(word('Conditions over the step ending here','여기서 끝나는 단계의 조건'),[word('Condition','조건'),word('Heat rate out of the solid','입체 밖으로 나가는 열'),''],
@@ -161,14 +163,14 @@ export function mountStudyResults(host,record,state,{word,render=()=>{},title=''
   slider.oninput=()=>{state.index[key]=slider.valueAsNumber;draw(slider.valueAsNumber);};
   draw(index);
   const graphs=el('div',{className:'cad-study-graphs'});
-  graphs.innerHTML=lineGraph(bodySeries(record,'maximum_k'),{title:word('Highest temperature','최고 온도'),yUnit:'K',times:t})+
+  graphs.innerHTML=lineGraph(Object.fromEntries(Object.entries(bodySeries(record,'maximum_k')).map(([b,v])=>[shown(b),v])),{title:word('Highest temperature','최고 온도'),yUnit:'K',times:t})+
    lineGraph(rateSeries(record),{title:word('Heat rate out per condition','조건별 나가는 열'),yUnit:'W',times:t});
   box.append(el('p',{},slider,' ',label),rows,graphs);
  }else{
   const h=heatValues(record);
   if(h?.bodies){
    box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Temperature range','온도 범위'),word('Generated','발열')],
-    Object.entries(h.bodies).map(([b,v])=>[b,`${g(v.minimum_k)}–${g(v.maximum_k)} K`,`${g(v.generated_w)} W`])));
+    Object.entries(h.bodies).map(([b,v])=>[shown(b),`${g(v.minimum_k)}–${g(v.maximum_k)} K`,`${g(v.generated_w)} W`])));
   }
  }
  // the maps the record keeps, shown in the temperature viewer (loaded when first asked for)
