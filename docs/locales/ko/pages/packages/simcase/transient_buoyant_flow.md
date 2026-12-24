@@ -121,7 +121,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `W-NEWTON-RESIDUAL` | 엔진의 `Newton's residual` 경고: 자유 온도 행이 가장 큰 열 항의 1e-3보다 많이 남김 | `study.time` |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고; 내용은 메시지에 있고 실행은 성공함 | `physics.<n>` |
 | `W-PRESCRIBED-FLOW` | 첫 시각 뒤의 마지막 출력 시각에서, 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 벽이나 고체 옆 입구의 요소가 너무 적기 때문([정상 종류와 같음](buoyant_flow.md#진단과-오류)) | `physics.<n>.flow.prescribed_velocity.<이름>` |
-| `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
+| `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴(정상 상태 종류처럼 유동 조건을 준 이름으로 판정), 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
 | `W-INLET-TEMPERATURE`, `W-INLET-CONDUCTION` | [`thermal.buoyant2d`](buoyant_flow.md)와 같으며 마지막 출력 시각에 판정 | `physics.<n>.prescribed_temperature.<이름>` |
 | `W-OPEN-REFERENCE` | 유체 부분의 열린 경계가 g 방향 높이에 걸치고 유체가 `reference_temperature`와 다른 온도로 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림; [열린 경계](#열린-경계와-기준-온도)) | `physics.<n>.reference_temperature` |
 | `I-LIBRARY-TEMPERATURE` | 정상 상태 종류와 같음(라이브러리 고체의 밀도와 비열에도) | `materials.<m>` |
