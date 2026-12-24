@@ -3603,6 +3603,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
+
+- **Item** ([Validation](../packages/simcase/piezoelectric_static3d.md#validation)): Row: E2d; Check: a bimorph as wide as it is thick, 20 thicknesses long, within 3 % of the beam formula below; Result: **registered, not met**: 0.90; 0.996 where the formula's even field holds
+  - **Cause:** "the formula takes the field as even through each layer"
+  - **Next action:** not documented
+  - **Impact:** Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`): not established: "within 3 % of the beam formula below"
+
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)

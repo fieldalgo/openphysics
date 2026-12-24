@@ -3664,6 +3664,13 @@
   - **다음 조치:** "병렬 실행과 맞아야 하는 직렬 실행은 한 스레드로 돌린다"
   - **영향:** 설계 최적화: 확립되지 않음: "변수 3개 다중 시작과 끝나는 순서 검사가"
 
+### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
+
+- **항목** ([검증](../packages/simcase/piezoelectric_static3d.md#검증)): 행: E2d; 확인: 너비와 두께가 같고 길이가 두께의 20배인 바이모프가 아래 보 공식의 3 % 안; 결과: **등록, 미충족**: 0.90; 공식의 고른 전기장이 성립하면 0.996
+  - **원인:** "공식은 층마다 전기장이 고르다고 보는데"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 지지된 3D 구성 요소의 정적 압전 (`piezoelectric.static3d`): 확립되지 않음: "아래 보 공식의 3 % 안"
+
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
 - **항목** ([충족하지 못한 것](../packages/simcase/published_problems.md#충족하지-못한-것)): 실행 전에 정한 기준: M2: 정사각 덕트의 누셀트 수가 3.608의 3 % 이내; 측정: 60 W/(m K)인 벽에서 4.198, +16.4 %; 판정: **등록, 미충족**; *사후*: 15 W/(m K)에서 3.671, +1.7 %
