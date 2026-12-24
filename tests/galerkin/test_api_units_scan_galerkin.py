@@ -685,6 +685,30 @@ def _cyclic_steady_heat_3d():
                                              heat_source_density=5., inward_heat_flux={"z1": 3.})
 
 
+def _submodel_elasticity_3d():
+    from galerkin import box_mesh
+    from galerkin.elasticity3d import solve_elasticity_3d
+    from galerkin.submodel3d import solve_submodel_elasticity_3d
+    whole, material = box_mesh(1., 1., 1., 1, 1, 1), dict(youngs_modulus=1e5, poisson_ratio=.3)
+    held = {(int(i), c): 0. for i in whole.boundary["x0"] for c in range(3)}
+    coarse = solve_elasticity_3d(whole, prescribed_displacement=held, traction={"x1": (1., 0., 0.)}, **material)
+    return solve_submodel_elasticity_3d, dict(material, mesh=box_mesh(.5, 1., 1., 1, 1, 1), cut_faces="x1", global_mesh=whole,
+                                              global_result=coarse, prescribed_displacement=held,
+                                              traction={"y0": (0., 0., 0.)}, body_force_density=(0., 0., 0.),
+                                              outside_distance_limit=0.)
+
+
+def _submodel_steady_heat_3d():
+    from galerkin import box_mesh
+    from galerkin.submodel3d import solve_submodel_steady_heat_3d
+    from galerkin.thermal3d import solve_steady_heat_3d
+    whole = box_mesh(1., 1., 1., 1, 1, 1)
+    coarse = solve_steady_heat_3d(whole, thermal_conductivity=2., prescribed_temperature={0: 300.}, heat_source_density=5.)
+    return solve_submodel_steady_heat_3d, dict(mesh=box_mesh(.5, 1., 1., 1, 1, 1), cut_faces="x1", global_mesh=whole,
+                                               global_result=coarse, thermal_conductivity=2., prescribed_temperature={0: 300.},
+                                               heat_source_density=5., inward_heat_flux={"y0": 1.}, outside_distance_limit=0.)
+
+
 def _prestressed_modes_3d():
     from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
     _, kwargs = _structural_modes_3d()
@@ -2934,6 +2958,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
     "galerkin.cyclic_symmetry3d:solve_cyclic_elasticity_3d": _cyclic_elasticity_3d,
     "galerkin.cyclic_symmetry3d:solve_cyclic_modes_3d": _cyclic_modes_3d,
     "galerkin.cyclic_symmetry3d:WheelLoad3D": _wheel_load_3d,
+    "galerkin.submodel3d:solve_submodel_elasticity_3d": _submodel_elasticity_3d,
+    "galerkin.submodel3d:solve_submodel_steady_heat_3d": _submodel_steady_heat_3d,
     "galerkin.cyclic_symmetry3d:solve_cyclic_steady_heat_3d": _cyclic_steady_heat_3d,
     "galerkin.cyclic_symmetry3d:WheelHeatLoad3D": _wheel_heat_load_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities

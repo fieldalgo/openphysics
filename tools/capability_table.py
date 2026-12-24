@@ -265,6 +265,8 @@ ROWS: tuple[Row, ...] = (
         ("rotating_modes3d",), (), "3D", "modal", "linear", G + "rotating_modes3d.md#validation"),
     Row("structures", "Cyclic symmetry: a wheel from one sector", "순환 대칭: 한 조각으로 푸는 바퀴", ("cyclic_symmetry3d",), (),
         "3D", "steady, static, modal", "linear", G + "cyclic_symmetry3d.md#validation"),
+    Row("structures", "Submodelling: a fine piece of a coarse model", "부분 모델: 거친 모델의 한 부분을 곱게 풀기", ("submodel3d",), (),
+        "3D", "steady, static", "linear", G + "submodel3d.md#validation"),
     Row("structures", "Forced harmonic vibration", "강제 조화 진동", ("structural_harmonic3d",), ("mechanics.harmonic3d",),
         "3D", "frequency", "linear", S + "mechanics_harmonic3d.md#validation"),
     Row("structures", "Transient structural dynamics", "과도 구조 동역학", ("structural_transient3d",),
