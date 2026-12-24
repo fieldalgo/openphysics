@@ -204,7 +204,7 @@ Newton 잔차와 반복 수.
 | K5 | 알 수 없는 모델이나 키, `advection_velocity`와 함께 쓴 `flow`, 빠진 점성이나 밀도, 알 수 없는 경계, 두 흐름 지도에 든 경계, 지정 속도 없음 | 경로와 함께 이름으로 거부 | 충족 |
 | 진단 | 흐름의 `I-DEFAULT-BOUNDARY`; 수렴하지 않는 Navier–Stokes 반복; 유입 값이 없는 입구 | `physics.<이름>.flow…`에; `physics.<이름>.flow`에 `E-DOMAIN`; validate와 run에서 `W-INFLOW-NO-INLET` | 충족 |
 | 필드 | 속도, 압력, 변 저장 | 흐름 결과와 같음 | 충족 |
-| 예제 | 제공 채널 | closure ≤ 가장 큰 수지 항의 1e-10 | 1.95e-10(A, B), 2.46e-10(C): **등록했으나 미충족**. closure는 Newton 정지 잔차(척도화 3.0e-11)이며 수지의 결함이 아닙니다 |
+| 예제 | 제공 채널 | closure ≤ 가장 큰 수지 항의 1e-10 | 최대 2.6e-15(A, B, C): 충족. 2026-12-24부터 엔진이 어긋난 수지에 Newton을 한 단계 더 합니다. 그전에는 1.95e-10, 2.46e-10 |
 
 모서리에서 만나는 지정 농도(2026-12-23, 코드보다 먼저 등록한 기준. 시험은
 `tests/simcase/test_species_transport2d_corners.py`와 `tests/galerkin/test_species_transport_corners.py`):

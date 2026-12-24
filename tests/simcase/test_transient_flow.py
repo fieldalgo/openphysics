@@ -348,7 +348,7 @@ def test_c5_startup_balances(startup):
         terms = [-force, body, -1.0 * mass, -1.0 * conv]
         scale = max(float(np.max(np.abs(np.array(terms)))), TINY)
         worst = max(worst, float(np.max(np.abs(sum(terms)))) / scale)
-    print(f"C5 momentum, 2D example: largest imbalance {worst:.3e} of the largest term (registered 1e-10, not met)")
+    assert worst <= 1e-10
 
 
 @pytest.mark.slow
@@ -382,7 +382,7 @@ def test_c5_duct_balances(duct):
         terms = [-force, -1000.0 * mass, -1000.0 * conv]
         scale = max(float(np.max(np.abs(np.array(terms)))), TINY)
         worst = max(worst, float(np.max(np.abs(sum(terms)))) / scale)
-    print(f"C5 momentum, 3D example: largest imbalance {worst:.3e} of the largest term (registered 1e-10, not met)")
+    assert worst <= 1e-10
 
 
 # ----------------------------------------------------------------------------- P

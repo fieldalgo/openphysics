@@ -85,6 +85,14 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | 기존 시험의 풀이 248개 | 새 거부 없음. `1e-9`를 넘는 변화는 까닭을 적음 | 247개는 비트까지 같음. 무게의 반올림 수준에 있는 하나가 속력의 `1e-6`만큼 바뀜: 충족 |
 | `32 × 32`에서 20단계에 더해지는 CPU 시간: Re 1과 100의 공동, 2상 유동 | 5 % 이하 | 1.0 % 이하, Newton 풀이는 늘지 않음: 충족 |
 
+### 단계 안에서 유체 전체의 수지
+
+잔차는 방정식의 행마다 한계를 둡니다. 유체 전체의 운동량 수지는 모든 행의 합이므로, 수렴한 단계도 가장 큰 항의 몇 `1e-10`만큼
+수지가 어긋날 수 있습니다. `1e-10`을 넘게 어긋난 단계는 Newton을 많아야 한 번 더 풀고, 그 풀이가 수렴했고 수지를 더 잘 맞출
+때만 받아들입니다. 모든 단계의 수지가 `1e-10` 안인 계산은 이 규칙이 없을 때와 비트까지 같습니다. 기준은 코드보다 먼저 2026-12-24에
+등록했습니다(`tests/galerkin/test_flow_balance_stop.py`와 [과도 유동 문서 종류](../simcase/transient_flow.md)의 C5).
+[3D](transient_navier_stokes3d.md)의 단계도 같은 규칙을 따르고, 움직이는 메시(`galerkin.fsi`)는 따르지 않습니다.
+
 ## 검증
 
 사례, 기준, 위험은 2026-12-07 결과 전에 등록했습니다. 시험은 `tests/galerkin/test_transient_navier_stokes_solver.py`에

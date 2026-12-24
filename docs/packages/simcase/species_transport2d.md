@@ -229,7 +229,7 @@ The `flow` block was added by amendment 1 (registered before its first run):
 | K5 | An unknown model or key, `flow` with `advection_velocity`, a missing viscosity or density, an unknown boundary, a boundary in two flow maps, no prescribed velocity | refused by name with its path | met |
 | Diagnostics | `I-DEFAULT-BOUNDARY` of the flow; a Navier–Stokes iteration that does not converge; an inlet without an inlet value | at `physics.<name>.flow…`; `E-DOMAIN` at `physics.<name>.flow`; `W-INFLOW-NO-INLET` in validate and run | met |
 | Fields | velocity, pressure and edges saved | equal to the flow result | met |
-| Example | The shipped channel | closure ≤ 1e-10 of the largest balance term | 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance |
+| Example | The shipped channel | closure ≤ 1e-10 of the largest balance term | at most 2.6e-15 (A, B, C): met since 2026-12-24, when the engine began to take one Newton step more for an open balance; 1.95e-10 and 2.46e-10 before |
 
 Prescribed concentrations that meet at a corner (criteria registered before the code, 2026-12-23; tests
 `tests/simcase/test_species_transport2d_corners.py` and `tests/galerkin/test_species_transport_corners.py`):

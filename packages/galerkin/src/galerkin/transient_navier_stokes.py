@@ -162,13 +162,19 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
         residuals = []
         pressure, multiplier = None, 0.0
         settled = _flow_residual.Settled(problem)
+
+        def newton(state):
+            C = problem.oseen(state[0])
+            matrix = coefficient * problem.M + problem.A + C + problem.newton_part(state[0])
+            u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + C @ state[0])
+            return u, pressure, multiplier, problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history)
+
+        def converged(state):
+            return state[-1] <= _TOLERANCE and settled(state[0])
         for _ in range(_NEWTON_STEPS):
-            C = problem.oseen(u)
-            matrix = coefficient * problem.M + problem.A + C + problem.newton_part(u)
-            u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + C @ u)
-            r = problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history)
+            state = u, pressure, multiplier, r = newton((u, pressure, multiplier))
             residuals.append(r)
-            if r <= _TOLERANCE and settled(u):
+            if converged(state):
                 break
         if r > _TOLERANCE:
             raise TransientNavierStokesConvergenceError(
@@ -179,14 +185,16 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
             raise TransientNavierStokesConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: {settled.shortfall}; a "
                 "smaller time step may help", step, residuals)
+        (u, pressure, multiplier, r), further = _flow_residual.balanced(state, newton, converged, problem.imbalance,
+                                                                        len(residuals) < _NEWTON_STEPS)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         for tag, value in problem.flows(u).items():
             flows[tag].append(value)
         velocities.append(u)
         pressures.append(pressure)
-        finals.append(residuals[-1])
-        counts.append(len(residuals))
+        finals.append(r)
+        counts.append(len(residuals) + further)
     return problem, t, np.array(velocities), np.array(pressures), finals, counts, forces, flows
 
 
