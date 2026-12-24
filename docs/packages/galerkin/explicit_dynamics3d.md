@@ -865,7 +865,9 @@ are those of the judged runs.
     edge-to-edge overlap of the stated limit below. None of the pair tests warns.
   - Cost: 0.35 % of D17a (786 outputs), 0.45 % of D2 at a*/h = 4 (401 outputs); 7.2 % of D1 at 40 cells, whose 1,301 outputs of a small mesh come every second step.
 - **Refused:**
-  - a tag paired with itself (self-contact is not supported), or two tags that share a node;
+  - a tag paired with itself, or two tags of one connected body (self-contact is not supported), or two tags that
+    share a node. Two tags of one body used to pass this check and be refused at the start as a deep overlap of
+    every node; the refusal now says what it is;
   - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
     declared twice (in either order);
   - mu < 0, text and live inputs;

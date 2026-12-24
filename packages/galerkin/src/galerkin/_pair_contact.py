@@ -335,6 +335,14 @@ class PairContact:
         _, label = connected_components(graph, directed=False)
         element_label = label[tets[:, 0]]
         self.body_tets = {name: tets[np.isin(element_label, np.unique(label[tag.nodes]))] for name, tag in tags.items()}
+        # two tags on one connected body would each lie in the other's body (its own elements) and be refused at the
+        # start as deep overlap: refused here for what it is, contact of a body with itself
+        for (a, b), _ in canonical:
+            common = np.intersect1d(label[tags[a].nodes], label[tags[b].nodes])
+            if common.size:
+                raise ValueError(f"contact pair ({a!r}, {b!r}): both tags lie on one connected body (the elements "
+                                 "joining them share nodes); contact of a body with itself (self-contact) is not "
+                                 "supported: pair tags of separate bodies")
         #: the exterior triangles of each tag's body, for the crossing check
         self.body_faces = {name: _exterior_faces(body) for name, body in self.body_tets.items()}
         self.searches = 0

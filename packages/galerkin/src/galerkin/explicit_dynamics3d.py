@@ -286,8 +286,8 @@ class SurfacePair3D:
     Declared as contact={("tag_a", "tag_b"): SurfacePair3D(...)}. friction_coefficient is Coulomb's mu (0, the
     default, is frictionless). Two-pass penalty node-to-face contact at half weight per pass: the nodes of each tag
     against the triangles of the other, the springs kappa omega_0^2 (m/A)_min A_s / 2 (A_s the node's tributary
-    area, (m/A)_min the smallest lumped mass per tributary area of both tags). Self-contact (a tag with itself) and
-    tags that share a node are refused.
+    area, (m/A)_min the smallest lumped mass per tributary area of both tags). Self-contact (a tag with itself, or
+    two tags of one connected body) and tags that share a node are refused.
     """
     _: KW_ONLY
     friction_coefficient: float = 0.0
