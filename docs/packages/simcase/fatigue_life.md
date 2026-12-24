@@ -130,6 +130,12 @@ stress to the power 1/b = −8.3. With the 12 times the bar was 1.6 K too cool a
 
 - **Only the stored study times count.** A peak between two of them is not seen, and the life comes out too
   long. Put study times at the expected peaks, such as the moment a source switches off.
+- **The time steps of the solve make the life of a cooled body too long.** The temperature is stepped from one study time
+  to the next (backward Euler), which underestimates a rise that slows down, and the life goes with a high power of the stress. No
+  warning says so. Against the closed form of a bar held between two walls and cooled on one face (219 random documents,
+  1/b from −6.7 to −20, the moment the source switches off always a study time), the peak stress came out 1 to 21 % low and
+  **the life 1.07 to 23 times too long**: up to 1.4 times with steps below 0.05 of the thermal time constant, 1.8 times below 0.1 and
+  5.7 times below 0.5. Without cooling the life was exact. Halve every interval and compare the life, until it stays.
 - **Linear tetrahedra hold one stress each**, so the peak at a notch or a corner is underestimated and the life
   there can be far too long. Refine at the notch and compare. There is no notch (Neuber) correction.
 - **The signed von Mises stress is one number for a whole tensor.** Its sign jumps where the trace changes
