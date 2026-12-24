@@ -16,7 +16,7 @@ import scipy.sparse as sp
 from scipy.constants import mu_0
 from scipy.sparse.csgraph import breadth_first_order, connected_components, depth_first_order
 
-from ._pivot_check import pivots_accepted as _pivots_accepted
+from ._pivot_check import clearly_regular as _clearly_regular
 from .core.checks import real_array
 from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.spaces import TET_LOCAL_EDGES, EdgeSpace3D, edge_ids
@@ -386,7 +386,7 @@ def cotree_factor(factor, matrix, order):
     """``factor`` (SciPy's ``splu``) of the symmetric positive definite cotree block in ``order``; without one, and
     when that factor fails its checks, in SuperLU's minimum-degree order without pivoting."""
     if order is not None:
-        lu = dissected_factor(factor, matrix, None, order=order, accepted=_pivots_accepted)
+        lu = dissected_factor(factor, matrix, None, order=order, accepted=_clearly_regular)
         if lu is not None:
             return lu
     return factor(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
