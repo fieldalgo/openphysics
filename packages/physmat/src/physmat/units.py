@@ -675,6 +675,8 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
             group = _hint_order(_SAME_DIM.get((dim, angle), []), qo)
             msg += f", which has the dimension of {_or(group[:3])}" if group else ", which no registry quantity takes"
             msg += f"; {qo.name} needs {qo.unit}."
+            if (canonical, qo.name) in _WAYS:
+                msg += f" {_WAYS[canonical, qo.name]}"
         if canonical == "C" and qo.kind == "absolute" and "degC" in qo.menu:
             msg += " Degrees Celsius are written degC."
             if n is not None and n + _UNITS["degC"].offset <= 0:
@@ -740,6 +742,7 @@ _WAYS = {("W", "heat_source_density"): "Divide the power of the part by its volu
          ("mW", "heat_source_density"): "Divide the power of the part by its volume.",
          ("kW", "heat_source_density"): "Divide the power of the part by its volume.",
          ("kg", "gauge_pressure"): "The weight of a mass is 9.81 N per kg; divide it by the area that carries it.",
+         ("kg/m^2", "gauge_pressure"): "The weight of a mass is 9.81 N per kg: multiply the number by 9.81.",
          ("N", "gauge_pressure"): "Divide the force by the area that carries it.",
          ("kN", "gauge_pressure"): "Divide the force by the area that carries it."}
 

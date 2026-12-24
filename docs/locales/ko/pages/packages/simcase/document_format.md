@@ -292,6 +292,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-MOVING-AXIAL-FIELD` | 균일한 외부 자기장에 회전하는 몸의 축 방향 성분이 있는 `em.moving_conductor3d` 문서: 메시가 만든 손실이 몸의 나머지 손실의 5 %를 넘음; 풀이 뒤, `physics.<name>.motion.<entry>` 경로([움직이는 도체](em_moving_conductor3d.md#한계)) |
 | `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
 | `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` | 접촉 자리에 요소가 모자라 힘과 압력이, 또는 최대 압력만 틀릴 수 있는 `mechanics.contact2d`나 `mechanics.contact3d` 결과. 풀이 뒤 그 접촉 쌍에 ([접촉 영역의 요소 수](mechanics_contact3d.md#접촉-영역의-요소-수)) |
+| `W-PLATE-THICK` | 잡은 변을 가로지르는 길이의 절반보다 두꺼워 판 이론이 맞지 않는 `mechanics.plate2d` 판. 두께나 직사각형의 단위를 잘못 적은 때가 많음 ([선반](mechanics_shell.md#선반-받침이-답을-정합니다)) |
 | `W-PLATE-MESH` | 메시가 거칠거나 칸이 길어, 어림으로 처짐이나 모멘트가 3 % 넘게 틀린 판 문서. 풀이 뒤에 ([판](mechanics_shell.md#판-실행할-때마다-추정)) |
 | `W-CRACK-GRID` | 균열 끝의 응력 확대 계수를 구하기에 격자가 성긴 `mechanics.elasticity2d`의 가장자리 균열. 풀이 뒤 `mesh.subdivision_count`에 ([균열에 비해 성긴 격자](mechanics2d.md#균열에-비해-성긴-격자)) |
 | `W-CLOSE-MODES`, `W-RIGID-MODES` | 고유 진동수가 서로 가깝거나(SRSS), 모드가 스펙트럼의 강체 구간에 있어 함께 최댓값에 이르는데 조합은 서로 무관하다고 본 응답 스펙트럼 결과 ([응답 스펙트럼](mechanics_response_spectrum3d.md#결과)) |

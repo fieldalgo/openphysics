@@ -38,6 +38,10 @@ RESULT_FORMATS = {PLATE: "mechanics.plate2d-result-v1", SHELL: "mechanics.shell3
 FIELD_LAYOUTS = {PLATE: "plate2d-p2-tri-v1", SHELL: "shell3d-p2-facet-v1"}
 SIDES = ("left", "right", "bottom", "top")
 PLATE_SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
+#: the words of other programs for a side of a plate, and what to write here
+OTHER_WORDS = {"pinned": 'write "simply_supported": the side is held up and may turn',
+               "fixed": 'write "clamped": the side is held up and may not turn',
+               "free": "leave the side out of supports: a side without a name is free"}
 MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
 SHELL_COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
 ROTATIONS = SHELL_COMPONENTS[3:]
@@ -68,6 +72,10 @@ ENTRY_KEYS = {
 INFINITE = ("mechanical_reserve_factor",)
 #: a run warns W-FORCE-BALANCE when the supports and the loads differ by more than this share of their size
 FORCE_BALANCE_LIMIT = 1e-6
+#: a plate warns W-PLATE-THICK when it is thicker than this share of the length between its held sides (registered before
+#: measuring: below it a simply supported plate under a sine load was within 10 % of exact elasticity for 199 of 200 random
+#: plates, the last 16 % off; from 1 on all 200 were 18 % or more off)
+THICKNESS_LIMIT = 0.5
 #: result array -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", None),
@@ -134,7 +142,7 @@ def physics_slots(kind):
     if kind == PLATE:
         out += [q("point_forces[].force", "force", required=True),
                 obj("supports", required=True),
-                {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(PLATE_SUPPORTS)},
+                {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(PLATE_SUPPORTS), "refused_values": OTHER_WORDS},
                 obj("membrane_supports"),
                 {"pattern": f"{p}.membrane_supports.*", "kind": "enum", "values": list(MEMBRANE_SUPPORTS)},
                 refused("surface", f"a {PLATE} lies in its rectangle; a surface belongs to {SHELL}"),
@@ -680,6 +688,26 @@ def _engine(function):
             "solve_shell": sh.solve_shell, "solve_laminated_shell": sh.solve_laminated_shell}[function]
 
 
+def _sides(doc) -> tuple:
+    """The rectangle's lengths along x and y, in m."""
+    d = doc.si["geometry"]["domain"]
+    return float(d["xmax"]) - float(d["xmin"]), float(d["ymax"]) - float(d["ymin"])
+
+
+def _note_thick(doc, p, path, kw):
+    """``W-PLATE-THICK``: plate theory needs a plate that is thin for the length it bends over. That is the length across
+    from a held side, the shorter one where sides of both directions are held: a narrow board on its two ends is a beam."""
+    thickness = float(kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"]))
+    a, b = _sides(doc)
+    spans = [length for length, pair in ((a, ("left", "right")), (b, ("bottom", "top"))) if any(s in p["supports"] for s in pair)]
+    if spans and thickness > THICKNESS_LIMIT * min(spans):
+        doc.diagnostics.append(Diagnostic(
+            "W-PLATE-THICK", f"{path}.thickness" if "thickness" in p else path,
+            f"the plate is {thickness:.4g} m thick and only {min(spans):.4g} m long across from a held side: plate theory is for "
+            f"plates thinner than about {THICKNESS_LIMIT:g} of that length, so the deflection and the stress are not to be "
+            "relied on. Check thickness and geometry.length_unit; a body this thick is a 3D one (mechanics.elasticity3d)"))
+
+
 def _membrane_stiffness(kw):
     """A (3, 3) N/m, in the order xx, yy, xy, of the section in the solver's arguments."""
     if "layers" in kw:
@@ -759,6 +787,7 @@ def run_shell(doc, verbose=True):
         _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     t_solve = time.perf_counter() - t0
     if kind == PLATE:
+        _note_thick(doc, p, path, kw)
         _plate_mesh_check.after_solve(doc, mesh, solved, kw, lambda other: (*_solve(other), solver_inputs(other, build_mesh(other))[1]),
                                       MAX_TRIANGLES)
     check = _mesh_check(doc, mesh, solved, kw)
@@ -977,6 +1006,17 @@ class ShellRunResult:
         return owned.path
 
 
+def _pressure_words(doc, p, path, kind) -> str:
+    """The pressure as written; on a plate also its total, which shows a pressure kept while the size changed."""
+    from .thermal import _authored
+    words = f"gauge_pressure {_authored(doc, f'{path}.gauge_pressure')}"
+    if kind != PLATE:
+        return words
+    a, b = _sides(doc)
+    force = float(p["gauge_pressure"]) * a * b
+    return words + f" over {a * b:.6g} m^2 = {force:.4g} N, the weight of {abs(force) / 9.80665:.4g} kg"
+
+
 def summary_lines(doc) -> list:
     """The lines that say what a document solves, for ``summary_shell`` and the kinds that read the same entry."""
     doc.validate()
@@ -995,7 +1035,10 @@ def summary_lines(doc) -> list:
         f"{side} " + (v if isinstance(v, str) else ", ".join(f"{c} = {_authored(doc, f'{path}.held.{side}.{c}')}" for c in v)
                       if isinstance(v, dict) else "/".join(v)) for side, v in (held or {}).items())
                + (f"; free: {', '.join(free)}" if free else ""))
-    loads = [k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
+    if kind == PLATE:
+        a, b = _sides(doc)
+        out.append(f"  seen from above, left and right are the two sides of {b:.6g} m, bottom and top those of {a:.6g} m")
+    loads = [_pressure_words(doc, p, path, kind) if k == "gauge_pressure" else k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
              if k in p]
     out.append("  loads " + (", ".join(loads) if loads else "none"))
     if "failure" in p:
