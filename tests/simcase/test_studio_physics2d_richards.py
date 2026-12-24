@@ -506,7 +506,9 @@ def test_c_prime_a_document_whose_inflow_is_all_rain_is_not_applicable_and_solve
     assert kind == "done", body
     rc = body["record"]["richards"]["resolution_check"]
     assert rc == {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the infiltrated "
-                                                 "amount does not depend on the mesh; no prescribed head takes water in"}
+                                                 "amount does not depend on the mesh; no prescribed head, water level "
+                                                 "or atmospheric name takes water in, and no evaporation is held at "
+                                                 "its critical head"}
     v = dict(page({"action": "tables", "record": body["record"]})["values"])
     assert v["Resolution check"] == f"not applicable: {rc['reason']}"
     check = client.post("/api/physics2d/check", json={"doc": doc}).json()
