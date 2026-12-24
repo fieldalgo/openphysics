@@ -66,6 +66,20 @@ the package pages in one place, with links to their sections.
 - [Rectangular PEC 111 doublet: signed-mean convergence diagnosis](../packages/galerkin/cavity3d_convergence_diagnosis.md)
 - [galerkin milestone validation (2026-09-05)](../packages/galerkin/milestone_validation.md)
 
+## Comparisons with measurements
+
+These cases compare a computed result with a value measured in a laboratory. They are single cases, not a
+systematic validation against experiments, and the measured values are taken from publications: none was measured here.
+
+| Case | Measured by | Difference |
+|---|---|---|
+| [Warpage of a silicon strip with a copper film](../packages/galerkin/public_benchmarks.md#measured-case-warpage-of-a-silicon-strip-with-a-20-µm-copper-film) | Calabretta et al. (2021) | −3.1 % |
+| [Six frequencies of an air cavity with a half-height wall](../packages/galerkin/verification_collection.md#a-rigid-cavity-with-a-half-height-wall) | Petyt et al. (1977), as quoted by another source | −0.27 to +0.90 % |
+| [Four frequencies of a piezoelectric cube](../packages/galerkin/verification_collection.md#resonance-of-a-piezoelectric-cube) | Boucher et al. (1981), as quoted by another source | −2.25 to +0.21 % |
+| [Strength of laminates with a 2, 6 or 10 mm hole](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests) (experimental method) | NASA 20070035071 | +4.7 to +27.6 % with 10 teeth, more when converged: too strong, so do not use it for allowables |
+| [Failure loads of seven glass/epoxy tests](../packages/galerkin/laminate_failure.md#validation), which test the failure criteria rather than the code | World-Wide Failure Exercise, as quoted by another source | mean error 8.7 % (Puck) to 18.2 % (Tsai–Hill) |
+| [Absorption of two foams in an impedance tube](../packages/galerkin/porous_acoustics.md#validation); the model's parameters were identified from the same spectra, so this predicts nothing | FOAM 02 data set, Caiazzo et al. (2025) | rms 0.007 to 0.040 in the absorption coefficient, against a scatter of 0.015 to 0.042 between specimens |
+
 ## External references and stored values
 
 - [Reference-tool comparisons](../reference-comparisons.md)
