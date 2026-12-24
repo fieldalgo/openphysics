@@ -30,7 +30,11 @@ def factor_entries_estimate_p2(num_nodes, tets, held_nodes):
     are left out (a node held in one or two components stays). The matrix couples the nodes of each tetrahedron
     (a graph Laplacian plus 1 on the diagonal, positive definite) and is factored as galerkin factors the elastic
     system (its symmetric minimum-degree ordering, ``galerkin.kernels.spd_splu``), at about a 27th of the
-    time and a 9th of the memory. Measured against the real factors: 0.81 to 1.15 times their entries."""
+    time and a 9th of the memory. Measured against the real factors: 0.81 to 1.15 times their entries.
+
+    Above a few thousand unknowns galerkin first tries a Cholesky factor by dense fronts, and makes the one estimated
+    here when that refuses the matrix. The Cholesky factor holds fewer entries: the estimate is 2.1 to 3.1 times them
+    (cubes, a bar, an arm and a plate of 20,739 to 128,625 unknowns), on the safe side."""
     import numpy as np
     import scipy.sparse as sp
     from galerkin.kernels import spd_splu
