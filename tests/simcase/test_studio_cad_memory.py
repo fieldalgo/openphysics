@@ -292,6 +292,35 @@ def test_a_memory_error_is_the_backstops_refusal_and_the_generic_failure_without
     assert cad_memory.memory_error_refusal(800, "darwin") is None
 
 
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_factorization_superlu_cannot_allocate_is_the_memory_refusal(native, monkeypatch, order):
+    """SuperLU reports some failed allocations as SystemError("gstrf was called with invalid arguments"); the child
+    ended with it unnamed. Another SystemError is not called memory."""
+    import galerkin._elasticity3d as elastic
+    from simcase.studio import cad_mesh, cad_study
+    from test_studio_cad_study import LEFT, RIGHT, Jobs, document, material
+    study = dict(kind="structural", **({"element_order": 2} if order == 2 else {}))
+    doc = dict(document("plate", [dict(id="bc81", kind="fixed", faces=[LEFT]),
+                                  dict(id="bc82", kind="force", fx=0.0, fy=0.0, fz=-1e3, faces=[RIGHT])], study,
+                        materials=[material(young_modulus=2e11, poisson_ratio=0.3)]), version=16)
+    checked = cad_study.check(doc, "study99", 4.0, None)
+    built = cad_mesh.mesh(dict(checked["prepared"], doc=checked["model"]), jobs=Jobs(),
+                          solve=cad_study.solve_profile(checked))
+    given = (built["volume_mesh"], cad_study.plain(cad_study.inputs_of(checked)))
+
+    def full(matrix, **options):
+        raise SystemError(message)
+    monkeypatch.setattr(elastic, "_scipy_splu", full)
+    monkeypatch.setattr(cad_memory, "backend", lambda platform=None: "linux")
+    message = "gstrf was called with invalid arguments"
+    answer = cad_study._reply(*given, limit_mb=8192)
+    assert answer["code"] == "CAD_RESULT_LIMIT", answer
+    assert (answer["params"]["reason"], answer["params"]["limit"]) == ("memory", 8192)
+    message = "something else"
+    with pytest.raises(SystemError, match="something else"):
+        cad_study._reply(*given, limit_mb=8192)
+
+
 @pytest.mark.slow
 def test_the_watchdog_refuses_a_job_route_run_whose_solve_outgrows_the_limit(native, monkeypatch, record_property):
     """Through the job route: a 10 mm electric cube at h 0.31 mm (172,127 tetrahedra, one SuperLU
