@@ -126,7 +126,7 @@ one step of 50 s on this slab is 17 K off without leaving the range. The next wa
 Backward Euler lags behind the true history, by about half a step times the rate of change of the temperature's rate. A run estimates this error
 at every node and time from its own steps, without solving again. Where the largest estimate exceeds 2.5 % of the temperature range (initial, prescribed and ambient
 temperatures included), it adds **`W-TIME-STEP`** at `study.time`, with the instant, the size in K and a step that would bring the
-error to about 1 %. The solution is not changed. [`thermal.transient3d`](thermal_transient3d.md) and the region documents do the same; coupled, Joule and phase change documents do not.
+error to about 1 %. The solution is not changed. [`thermal.transient3d`](thermal_transient3d.md) the region documents, [`joule.transient3d`](joule_transient3d.md#limits) and [`thermoelectric.transient3d`](thermoelectric3d.md#transients) do the same; coupled and phase change documents do not.
 
 `simcase.time_step_error.time_error(time, values, scheme="backward_euler")` returns the estimate, computed minus true, for every value and
 time of any stored history that holds every step. `scheme="bdf2"` is for BDF2 after one backward-Euler step. At constant drive the error at a time is y″ there times
