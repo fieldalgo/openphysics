@@ -737,6 +737,9 @@ main:has(.p2d-tree) .note{color:#56657b}
 .p2d-hint{display:block;color:#5b6472;font-size:11px}
 .p2d-more{margin:6px 0}
 .p2d-more summary{cursor:pointer}
+/* a refused edit: the field keeps its red border and its focus ring, the refusal's words just under it */
+main:has(.p2d-tree) #inspector [aria-invalid=true]:focus{outline:2px solid #285db1;outline-offset:1px}
+.p2d-refused[data-p2d-edit-refused]{margin:2px 0 6px;font-size:12px}
 /* 3D frames (workspace-frame-view.mjs) */
 .frame-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
 .frame-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}

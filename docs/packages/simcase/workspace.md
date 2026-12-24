@@ -2595,6 +2595,12 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   closed **Table of the values** under it, the plot's points to four significant digits. The page's notes have a text
   contrast of at least 4.5:1. Checked
   with `tools/studio_browser/physics2d_keyboard_browser.mjs` at 1440 and 390 pixels wide.
+- **Refused edits.** A value the page refuses (such as *abc* where a number and a unit are needed) stays in its field
+  as typed. The field is marked invalid (`aria-invalid`), and the refusal is shown just under it, named by the field's
+  `aria-describedby` and announced at once (`role="alert"`, on its first drawing only). Focus stays on the field. The
+  refusal goes when an edit of the form is accepted or another row is opened. Checked with
+  `tests/simcase/studio_physics2d_refused_edit.cjs` and `tools/studio_browser/physics2d_access_browser.mjs` (A1, at 1440
+  and 390 pixels wide).
 
 The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's
 `reaction_force` is the engine's consistent nodal reaction instead. The two differ in two ways: `reaction_force`
