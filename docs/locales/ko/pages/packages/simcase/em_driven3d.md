@@ -111,9 +111,9 @@ c는 포트에서 그 모드의 크기, gamma는 그 모드의 상수, beta는 T
 
 ## 결과
 
-`run`은 `DrivenRunResult`를 돌려줍니다. `scattering_parameter`(P × P, S[q, d]는 포트 d에 단위 입사가 있을 때
-포트 q의 TE10 진폭이며 포트는 문서 순서), `frequency`(Hz), `element_order`, `ports`가 들어 있습니다. 산란
-행렬은 모든 포트에 인수분해 한 번을 쓰는 `scattering_matrix_3d`에서 나옵니다. `results.save_fields`(기본값)이면
+`run`은 `DrivenRunResult`를 돌려줍니다. `scattering_parameter`(P × P, S[q, d]는 포트 d로 단위 전력이 들어갈 때
+포트 q로 나오는 TE10 전력파이며 포트는 문서 순서), `frequency`(Hz), `element_order`, `ports`가 들어 있습니다. 포트의 크기는 서로 달라도 됩니다. |S[q, d]|²는 전력의 비이므로
+S[q, d] = S[d, q]이고, 손실이 없으면 각 열의 합은 1입니다. 산란 행렬은 모든 포트에 인수분해 한 번을 쓰는 `scattering_matrix_3d`에서 나옵니다. `results.save_fields`(기본값)이면
 포트마다 차례로 구동한 장도 풉니다(`solve_time_harmonic_electric_field_3d`, 포트마다 인수분해 한 번). 변 선적분(V)과
 사면체 무게중심의 장(V/m)입니다.
 
