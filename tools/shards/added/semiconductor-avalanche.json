@@ -10,6 +10,7 @@
    "tests/galerkin/test_semiconductor_avalanche.py::test_a1_multiplication_and_a4_iterations[1]": 86.2,
    "tests/galerkin/test_semiconductor_avalanche.py::test_a1_multiplication_and_a4_iterations[2]": 151.8,
    "tests/galerkin/test_semiconductor_avalanche.py::test_a1_multiplication_and_a4_iterations[4]": 323.9,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_a2_breakdown_voltage_from_a_line_in_one_over_m": 0.0,
    "tests/galerkin/test_semiconductor_avalanche.py::test_contact_edges_halving_the_first_cell_moves_m_by_under_1e_3": 113.7,
    "tests/galerkin/test_semiconductor_avalanche.py::test_held_out_edge_injection_multiplies_by_m_n": 138.1,
    "tests/galerkin/test_semiconductor_avalanche.py::test_held_out_graded_junction[1]": 56.7,
@@ -24,7 +25,11 @@
   },
   "sharing_a_fixture_with_those": [
    "tests/galerkin/test_semiconductor_avalanche.py::test_a2_breakdown_voltage_from_a_line_in_one_over_m"
-  ]
+  ],
+  "left_sharing_work": {
+   "tests/galerkin/test_semiconductor_avalanche.py::test_a_contact_on_a_depleted_layer_warns": 3.1,
+   "tests/galerkin/test_semiconductor_avalanche.py::test_cells_coarser_than_the_ionisation_length_warn": 3.6
+  }
  },
  "split_files": {
   "files": {
