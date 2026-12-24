@@ -52,6 +52,8 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First 3D Joule heating documents: a copper strip that carries 232 A](../packages/simcase/joule3d_tutorial.md)
 - [First moisture documents: plastic on copper in damp air](../packages/simcase/moisture3d_tutorial.md)
 - [First unit cell: a circuit board with copper vias](../packages/simcase/homogenization_tutorial.md)
+- [First busbar calculation: alternating current in two copper bars](../packages/simcase/em_eddy_current_tutorial.md)
+- [First insulation calculation: a direct voltage on oil and pressboard](../packages/simcase/em_electroquasistatic_tutorial.md)
 
 ## 3. Choose the next workflow
 

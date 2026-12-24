@@ -70,6 +70,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 - [Panel electrostatics: the public SI API of the boundary-panel solvers](../packages/galerkin/panel_electrostatics.md)
 
 - [First electrostatics calculation: two traces on a circuit board](../packages/galerkin/electrostatics_tutorial.md)
+- [First insulation calculation: a direct voltage on oil and pressboard](../packages/simcase/em_electroquasistatic_tutorial.md)
+- [First busbar calculation: alternating current in two copper bars](../packages/simcase/em_eddy_current_tutorial.md)
 
 - [2D electrostatics: conductors at fixed potentials in linear dielectrics](../packages/galerkin/electrostatics.md); as a document: [2D electrostatics documents (`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
 - [Electroquasistatics: charge relaxation and lossy dielectrics, 2D and 3D](../packages/galerkin/electroquasistatic.md); as a document: [2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)](../packages/simcase/em_electroquasistatic2d.md) and [3D (`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`)](../packages/simcase/em_electroquasistatic3d.md)

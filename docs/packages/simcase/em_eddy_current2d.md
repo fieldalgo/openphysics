@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](em_eddy_current_tutorial.md).
+
 `em.eddy_current2d` solves time-harmonic eddy currents in long solid conductors, per metre of depth, on the material
 regions of one version 1 `2d` component. At each frequency it gives the fields and the loss for the document's currents and
 applied field, and the series impedance matrix of the conductors. It calls

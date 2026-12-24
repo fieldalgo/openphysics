@@ -104,6 +104,8 @@ limits. Each script is run on its own and writes one PNG.
 | [First 3D Joule heating documents: a copper strip that carries 232 A](packages/simcase/joule3d_tutorial.md) | [`current_strip.py`](../examples/simcase/current_strip.py) | Temperature along a strip that carries a current, and its warming and cooling |
 | [First moisture documents: plastic on copper in damp air](packages/simcase/moisture3d_tutorial.md) | [`damp_strip.py`](../examples/simcase/damp_strip.py) | Moisture in a compound over four weeks, and the bending of a strip that swells |
 | [First unit cell: a circuit board with copper vias](packages/simcase/homogenization_tutorial.md) | [`via_cell.py`](../examples/simcase/via_cell.py) | Temperature around the vias of a board, and its conductivity along and across them |
+| [First busbar calculation: alternating current in two copper bars](packages/simcase/em_eddy_current_tutorial.md) | [`busbar_losses.py`](../examples/simcase/busbar_losses.py) | Current density in two bars at two frequencies, and their loss |
+| [First insulation calculation: a direct voltage on oil and pressboard](packages/simcase/em_electroquasistatic_tutorial.md) | [`charging_insulation.py`](../examples/simcase/charging_insulation.py) | Field in two insulation layers over time, run and formula |
 
 ## Limits
 
