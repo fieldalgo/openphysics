@@ -2726,6 +2726,8 @@ async function openProjectFile(file){
    const components=componentsRefusal(read);if(components)throw new Error(components);
    for(const m of multi){try{await checkSessionModels(m.session,validateModel);}catch(e){throw new Error(`${m.title}: ${e.message}`);}}
    for(const model of read.models)if(model.kind==='model3d')await checkCadSession(model.session);
+   // asked for before the tab changes: the models are then replaced in one go, and a save cannot hold only some
+   if(multi.length)await multiView.ready();
    return read;});
   if(!loaded)return;
   if(solverBusy||pendingJob||multiView.busy())throw new Error('A calculation started while reading the file.');

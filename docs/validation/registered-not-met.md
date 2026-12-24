@@ -635,6 +635,58 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In step 1, where the exact traction is zero, the stuck nodes already carry a friction traction of up to 0.6 μp0 at N = 18, and its L2 error falls only at order 0.62."
   - **Next action:** not documented
   - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "CM3 L2 orders (least squares, N = 6–18); Registered: pressure ≥ 0.85 (steps 1, 3); tangential traction ≥ 0.7 (steps 2–5)"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: Q2 after the last set or topology change, with full steps; Registered: at the tolerance in ≤ 5 iterations; observed order ≥ 1.8; Result: **registered, not met**: 1.14 (S, k = 0) and 1.78 (S, k = 1), both in the approach step, and 1.60 (P_r rotated, frictional, the step into slip), each the first triple after the last change from a residual of 3e-4 to 0.4; all other measured orders 2.1 to 5.4; at most 4 iterations after the last change
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "Q2 after the last set or topology change, with full steps; Registered: at the tolerance in ≤ 5 iterations; observed order ≥ 1.8"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: G2 derivatives away from the topology changes; Registered: consecutive derivatives within 1e-6; Result: **registered, not met**: 2.4e-2 at N = 500 to 3.1e-3 at N = 4000, falling as 1/N, the same at the changes
+  - **Cause:** "The values and their derivatives are continuous there: the derivative differences scale with the step, and at the changes they differ no more than elsewhere."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "G2 derivatives away from the topology changes; Registered: consecutive derivatives within 1e-6"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: G2 topology changes found; Registered: equal to those predicted from the geometry; Result: **registered, not met**: every predicted change found (71 at N = 500, 80 at N ≥ 1000), with 221, 409, 915 and 1365 more at N = 500 to 4000
+  - **Cause:** "Round-off then decides whether zero-area pieces exist, so the code finds many more topology intervals than the geometry predicts."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "G2 topology changes found; Registered: equal to those predicted from the geometry"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: P_d1 full slip along the 13-step path; Registered: 1e-9; Result: **registered, not met**: 1.94e-5
+  - **Cause:** "Each later step starts from that history, and its slip direction, hence its traction direction, keeps it."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "P_d1 full slip along the 13-step path; Registered: 1e-9"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: S2 force ratio; Registered: \|Q_h/P_h − μ\| ≤ 1e-9 at every judged step; Result: **registered, not met**: 4.3e-4 at k = 0, 1, 2. The total forces along fixed axes mix in the tangential component of the pressure on the deformed surface (as in 2D). For reference only, the ratio of the friction traction alone is within 2.9e-6, and every slipping node is on the Coulomb bound to 5.7e-14
+  - **Cause:** "The total forces along fixed axes mix in the tangential component of the pressure on the deformed surface (as in 2D)."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "S2 force ratio; Registered: \|Q_h/P_h − μ\| ≤ 1e-9 at every judged step"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: S4 every active node slips; traction against the relative velocity; Registered: within 1e-9 rad; Result: **registered, not met** at k = 1 only: 4.0e-9 rad at one step (all others ≤ 5e-11); met at k = 0 (1.2e-12) and k = 2 (3.7e-11)
+  - **Cause:** "The stop rule is relative to the largest multiplier, so the converged residual (3.0e-13) becomes a direction error of about 3.0e-13 / 1.13e-4 = 2.7e-9 rad at that node."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "S4 every active node slips; traction against the relative velocity; Registered: within 1e-9 rad"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: S6 pressure L2 order; Registered: ≥ 0.8; Result: **registered, not met**: 0.761 (0.754 without friction)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "S6 pressure L2 order; Registered: ≥ 0.8"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: T1 stick radius √(A_stick/π); Registered: \|c_h − c\| ≤ 0.5 h at k = 1, 2; Result: **registered, not met**: 0.53–0.81 h (k = 1), 0.58–1.05 h (k = 2), the computed stick zone smaller than in theory; post hoc, the radius between the outermost stuck and the innermost slipping node is within 0.01–0.46 h (k = 1) and 0.02–0.21 h (k = 2) of c: the area of the stuck nodes' weights undercounts the stick zone (see below)
+  - **Cause:** "The registered measure √(A_stick/π) adds the weights ∫ φ_j dA of the stuck nodes, so the ring of nodes on the stick–slip boundary, which slip, takes away about half an element from the radius."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "T1 stick radius √(A_stick/π); Registered: \|c_h − c\| ≤ 0.5 h at k = 1, 2"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: T3 tangential traction L2 order; Registered: ≥ 0.8; Result: **registered, not met**: 0.365–0.794
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "T3 tangential traction L2 order; Registered: ≥ 0.8"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: T4 both placements; Registered: both meet T1–T3; c_h within 0.5 h; Result: **registered, not met** (T1, T3); c_h within 0.13 h (k = 2) and 0.22 h (k = 1): met
+  - **Cause:** "The registered measure √(A_stick/π) adds the weights ∫ φ_j dA of the stuck nodes, so the ring of nodes on the stick–slip boundary, which slip, takes away about half an element from the radius."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "T4 both placements; Registered: both meet T1–T3; c_h within 0.5 h"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: Z2 force ratio; Registered: Q/P = μ to 1e-9; Result: **registered, not met**: 7.7e-4, the same in the 2D solver (7.7e-4): the contact surface is tilted in the current configuration
+  - **Cause:** "the contact surface is tilted in the current configuration"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "Z2 force ratio; Registered: Q/P = μ to 1e-9"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: C every step of every run; Registered: as registered; Result: met, except one step: **registered, not met**: dissipation −1.04e-15 against ≥ −1e-15 relative (S, k = 2, the approach step)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "C every step of every run; Registered: as registered"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact3d.md#validation-of-large-sliding)): Criterion: O tractions; Registered: unchanged to 1e-10; Result: **registered, not met**: P_d tangential 1.29e-10 (pressure 3.1e-11); end of T 6.8e-13
+  - **Cause:** "The P_d step before the translation stopped at its round-off floor (2.3e-11): its positions are held to the last bit of a 0.9 m slide."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of tetrahedral elastic bodies: not established: "O tractions; Registered: unchanged to 1e-10"
 
 ### [core_loss.md](../packages/galerkin/core_loss.md)
 
@@ -711,6 +763,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the set of yielding points still changes"
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [duct_heat.md](../packages/galerkin/duct_heat.md)
+
+- **Item** ([The entry](../packages/galerkin/duct_heat.md#the-entry)): Gate: E9; Check: The same falls as Pe grows from 20 over 50 to 200: **registered, not met**; Measured: 5.4e-4, 2.9e-3, 2.6e-4; Limit: falling
+  - **Cause:** "at Pe 20 the temperature is already developed one diameter behind the inlet, and conduction along the duct does not change a developed profile; at Pe 50 it is still developing there."
+  - **Next action:** not documented
+  - **Impact:** Heat in liquid-metal flow: not established: "The same falls as Pe grows from 20 over 50 to 200"
+- **Item** ([The entry](../packages/galerkin/duct_heat.md#the-entry)): Gate: S2; Check: The same for a pulse a seventeenth of an interval long: **registered, not met**; Measured: 183 % said, 209 % true; Limit: 2e-3
+  - **Cause:** "64 points do not resolve so short a pulse."
+  - **Next action:** not documented
+  - **Impact:** Heat in liquid-metal flow: not established: "The same for a pulse a seventeenth of an interval long"
 
 ### [eddy_current.md](../packages/galerkin/eddy_current.md)
 
@@ -2304,6 +2367,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [shell_path.md](../packages/galerkin/shell_path.md)
+
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A1 five shells at 1e-6 of their buckling load (flat, cylinder, fold, moved fold, heated; [0/90] with coupling); Reference: the linear solver; Criterion: 1e-5; Result: **registered, not met: displacement up to 1.3e-5, membrane force up to 3.3e-4.** The two theories differ there by so much. The difference falls in proportion to the load, to 2e-9 at loads ten thousand times smaller
+  - **Cause:** "The two theories differ there by so much"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A1 five shells at 1e-6 of their buckling load"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A10 perfect plate; Reference: linear buckling load inside the reported bracket; Criterion: inside; Result: **registered, not met: bracket 1.0001 to 1.0002 of it.** Linear buckling leaves out the strain before buckling, which is of that size
+  - **Cause:** "Linear buckling leaves out the strain before buckling, which is of that size"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A10 perfect plate"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: A11 NASA plates; Reference: below; Criterion: below; Result: **registered, not met: in part**, below
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Case: A11 NASA plates"
+- **Item** ([Validation](../packages/galerkin/shell_path.md#validation)): Case: Fold of 2 mm plies, one edge turned by 1.5 rad, the other held in `uz`; Reference: balance of the supports; all of the turn; Criterion: 1e-8; arrives; Result: balance met, 4e-13. **Registered, not met: it stops at 0.83 to 0.88 of the turn**, with 5 % strain and 0.5 rad between a point and its facet, which the function refuses. Post hoc a fold of 0.4 mm arrives
+  - **Cause:** "with 5 % strain and 0.5 rad between a point and its facet, which the function refuses"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Fold of 2 mm plies, one edge turned by 1.5 rad"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: A1 aluminium; Buckling load, lb: calculated: 1942; report's analysis (criterion 2 %): 1773: **registered, not met: +9.5 %**; test: 1872; Stiffness after buckling, 1000 lb/in: calculated: 339; test: 329; After over before: calculated: 0.477; test (criterion 15 %): 0.608: **registered, not met: −22 %**
+  - **Cause:** "so its analysis used E = 10.0 million psi"
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: A1 aluminium"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: B1 [0]₂₀; Buckling load, lb: calculated: 9148; report's analysis (criterion 2 %): 9272: met, −1.3 %; test: 9256; Stiffness after buckling, 1000 lb/in: calculated: 703; test: 482; After over before: calculated: 0.346; test (criterion 15 %): 0.238: **registered, not met: +45 %**
+  - **Cause:** "The criterion compares two different slopes."
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: B1 [0]₂₀"
+- **Item** ([NASA plates](../packages/galerkin/shell_path.md#nasa-plates)): Plate: C1 [90]₂₀; Buckling load, lb: calculated: 2416; report's analysis (criterion 2 %): 2473: **registered, not met: −2.3 %**; test: 2292; Stiffness after buckling, 1000 lb/in: calculated: 71; test: 63; After over before: calculated: 0.402; test (criterion 15 %): 0.477, no criterion
+  - **Cause:** "The mesh: post hoc 2442 lb with 72 × 24 cells and 2451 lb with 96 × 32, −0.9 %."
+  - **Next action:** not documented
+  - **Impact:** Shells with large deflection, through buckling: not established: "Plate: C1 [90]₂₀"
+
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
 - **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone: 1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each step, not the run's accumulated one. 200 seeded pulses of 0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs): constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88 and warns once.
@@ -3042,6 +3136,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Fatigue life from a document's stress history (`results.fatigue`): not established: "added time at most that of the run's elastic solves"
 
+### [fit.md](../packages/simcase/fit.md)
+
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F8; Check: what this piece adds to the default pytest run; any test over 30 s; Threshold: at most 60 s; marked slow; Measured: as first measured on a freshly started machine at one thread, `pgrep` 0 before and after: the four files of the single-curve tests 155.92 s (SkylakeX) and 152.30 s (Haswell), the four files of several curves 49.20 s and 48.54 s, with `-m "not slow"` 72.85 s and 40.87 s; no test over 30 s (longest 8.6 s): **registered, not met**. Post hoc: the fast tier of pull requests leaves out only the tests listed in the shard tables, not those marked slow (the marker is read by the workflows that run `-m "not slow"`); the tables list a test from 45 s, and none of the 447 slow tests takes 9 s, so none is listed and pull requests run them all: the eight files' 782 tests take 213.1 s (SkylakeX) and 209.9 s (Haswell) in the fast tier at one thread, the times in `tools/shards/added/simcase-parameter-fit-multi-p8.json`
+  - **Cause:** "the tests that prove the review's fixes (the probe, the runs' warnings, the intervals beside undetermined parameters, the page) solve documents and fit many draws, and they stay in the default run"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "at most 60 s"
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F10; Check: m − n = 3, σ unknown: interval half-width / standard error; the standard errors against the closed form; Threshold: 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2); 1e-9; Measured: 3.18245; σ given 1.95996 (1.960); standard errors **2.02e-8, registered, not met** since the step at the optimum follows the value (round 5): a forward difference at √ε rounds to about 1.5e-8 relative at a value-sized step
+  - **Cause:** "a forward difference at h = √ε rounds to about 1.5e-8 relative there"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "standard errors **2.02e-8, registered, not met**"
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F16; Check: y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws; Threshold: b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies; Measured: **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged)
+  - **Cause:** "with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143."
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "b covered in at least 92 %"
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F18; Check: the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5; Threshold: converged, within 0.5 %, truth inside; the early stop `not_converged`; Measured: E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs (before the fix: E = 150 GPa after 2 runs, `converged`); the early stop: **converged within 0.1 standard error of the full fit, registered, not met** since the polish of amendment 4 finishes the search
+  - **Cause:** "since the polish of amendment 4 finishes the search"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "the early stop `not_converged`"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M19; Check: the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves; Threshold: no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three; Measured: as required, except the offset case: curve B alone fits (own probability 0.049; curve A 3.3e-4), so "fits none" is not said: **registered, not met** for that clause
+  - **Cause:** "curve B alone fits within its own noise (own probability 0.049)"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "the model fits none of the curves when each misfits"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M22; Check: held out (`default_rng(1142)`): the constructions of M19 (a)–(c), (e) and M20 (n = 3); Threshold: the rules of M19 and M20; Measured: as required, except the offset case: curve A alone fits (own probability 0.0145; curve B 0.0015), so "fits none" is not said: **registered, not met** for that clause; no curve blamed, `disagreeing` empty
+  - **Cause:** "curve A alone fits within its own noise (own probability 0.0145, above the 0.01 of `MISFIT_PROBABILITY`)"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "the rules of M19 and M20"
+
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
 - **Item** ([Validation (2026-12-15)](../packages/simcase/flow2d.md#validation-2026-12-15)): Check: Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes; Result: **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8
@@ -3209,7 +3330,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The misses of D12 are the engine's"
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 6 mm hole"
-- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 10 mm hole, 373.7 MPa; Criterion: 15 %; Measured: **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 10 mm hole, 373.7 MPa; Criterion: 15 %; Measured: **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth; 494.1 MPa, +32.2 %, with 20 (post hoc)
   - **Cause:** "The misses of D12 are the engine's"
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"

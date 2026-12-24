@@ -46,7 +46,7 @@
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
 | 3D 정상 유체–구조 연성: 변형된 유체 영역의 Taylor–Hood 유동과 초탄성 고체(기본값 St. Venant–Kirchhoff; P2, total Lagrangian)를 IQN-ILS 또는 Aitken의 분할 Dirichlet–Neumann 반복으로 연성; 전달은 경계면 꼭짓점의 선형 보간과 그 전치; 돌출한 Turek–Hron FSI1 판재와 덕트 속 Richter 판 | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [계약과 검증](fsi3d.md) | — |
 | 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
-| 액체금속 관로의 완전 발달 온도. 유동이 내는 줄·점성 발열과 고체 벽 포함: 혼합 평균보다 높은 벽 온도, Nusselt 수, 관로를 따른 상승. 같은 열을 공액 열전달의 열원으로도 줌 | `galerkin.duct_heat.solve_duct_heat` | [계약과 검증](duct_heat.md) | — |
+| 액체금속 관로의 온도(완전히 발달한 것과 입구에서부터). 유동이 내는 줄·점성 발열과 고체 벽 포함: 혼합 평균보다 높은 벽 온도, Nusselt 수, 관로를 따른 상승. 같은 열을 공액 열전달의 열원으로도 줌 | `galerkin.duct_heat.solve_duct_heat`, `solve_duct_heat_entry` | [계약과 검증](duct_heat.md) | — |
 | 주어진 자기장 속 액체금속의 정상 층류(저자기 레이놀즈수), 2D와 3D: Taylor–Hood 속도·압력을 셀마다 보존되는 전류와 함께 풂; 절연·얇은 전도·완전 전도 벽; 직접 풀이, 3D의 Hartmann 수는 수십 정도 | `galerkin.mhd.solve_mhd_flow`, `galerkin.mhd3d.solve_mhd_flow_3d` | [계약과 검증](mhd.md) | — |
 | 3D 정상 공액 열전달: P1·P2 사면체 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 3D Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [계약과 검증](conjugate_heat3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
@@ -150,7 +150,7 @@
 | 평면 P1 계면의 준정적 박리: 두께 0 응집 요소, 비가역 손상의 쌍선형 혼합 모드 법칙, 하중점 또는 간접 변위 제어와 소산 제어 대체 경로 | `galerkin.cohesive_zone2d.solve_cohesive_zone_2d`, `split_mesh_at_interface` | [계약, 검증, 한계](cohesive_zone2d.md) | — |
 | 균열 경로를 미리 정하지 않는 평면 P1 물체의 준정적 취성 파괴: 상장(AT1, AT2) 손상, 체적–편차 또는 스펙트럼 인장–압축 분리, 경계 제약 비가역, 하중 계수를 따른 교대 최소화, 에너지 출력 | `galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d` | [계약, 검증, 한계](phase_field_fracture2d.md) | — |
 | 10절점 사면체로 된 3D 물체가 맞닿은 계면을 따라 준정적으로 박리: 같은 혼합 모드 법칙과 하중 제어 | `galerkin.cohesive_zone3d.solve_cohesive_zone_3d` | [계약, 검증, 한계](cohesive_zone3d.md) | — |
-| P1 사면체 탄성체끼리(비일치 메시) 또는 탄성체와 강체 삼각형 면의 소변형 접촉, 마찰 없음 또는 하중 단계에 걸친 Coulomb 마찰: mortar 승수, 능동 집합 / 반평활 Newton, 직접 또는 AMG 풀이 | `galerkin.contact3d.solve_frictionless_contact_3d`, `solve_frictional_contact_3d` | [계약, 검증, 한계](contact3d.md) | — |
+| P1 사면체 탄성체끼리(비일치 메시) 또는 탄성체와 강체 삼각형 면의 소변형 접촉, 마찰 없음 또는 하중 단계에 걸친 Coulomb 마찰, 대미끄러짐(현재 형상에서 짝짓기, 정확한 선형화, 마찰 없음 또는 Coulomb 마찰): mortar 승수, 능동 집합 / 반평활 Newton, 직접 또는 AMG 풀이 | `galerkin.contact3d.solve_frictionless_contact_3d`, `solve_frictional_contact_3d`, `solve_large_sliding_contact_3d`, `solve_large_sliding_frictional_contact_3d` | [계약, 검증, 한계](contact3d.md) | — |
 | 중립면 삼각형 메시 위 전단 잠김 없는 Reissner–Mindlin 판 굽힘: clamped, hard·soft 단순지지, 압력과 집중하중 | `galerkin.mindlin_plate.solve_mindlin_plate` | [계약, 검증, 한계](mindlin_plate.md) | — |
 | 적층 판(임의 각도의 등방·직교 이방 층, 신장–굽힘 결합): 압력·집중하중·온도 변화, 면내 지지 | `galerkin.laminated_plate.solve_laminated_plate`, `laminate_stiffness` | [계약, 검증, 한계](laminated_plate.md) | — |
 | 복합재 적층판의 파손: 층 응력, 파손 기준 다섯과 여유 계수, 첫 층부터 마지막 층까지의 강성 저감 | `galerkin.laminate_failure.ply_failure`, `progressive_failure`, `solve_progressive_shell`, `recover_ply_stresses` | [계약, 검증, 한계](laminate_failure.md) | — |
@@ -158,6 +158,7 @@
 | 공간 쉘(곡면 위 평면 facet Reissner–Mindlin 삼각형: 원통, 구, 지붕), 등방 또는 적층: 압력·견인력·집중하중·온도 변화 | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [계약, 검증, 한계](shell.md) | — |
 | 판, 적층판, 쉘의 고유진동수와 모드 형상 | `galerkin.plate_shell_modes.solve_plate_modes`, `solve_laminated_plate_modes`, `solve_shell_modes`, `solve_laminated_shell_modes` | [계약, 검증, 한계](plate_shell_modes.md) | — |
 | 막력 또는(쉘) 하중 아래 판, 적층판, 쉘의 선형 좌굴(완전한 모양, 방향이 고정된 하중) | `galerkin.plate_shell_buckling.solve_plate_buckling`, `solve_laminated_plate_buckling`, `solve_shell_buckling`, `solve_laminated_shell_buckling` | [계약, 검증, 한계](plate_shell_buckling.md) | — |
+| 큰 변위와 큰 회전의 쉘: 한계점과 좌굴을 지나는 하중 경로, 모든 상태의 안정성(탄성, 작은 변형률) | `galerkin.shell_path.solve_laminated_shell_path`, `imperfect_mesh` | [계약, 검증, 한계](shell_path.md) | — |
 | 직선 Timoshenko 보와 트러스 부재로 된 3D 골조: 단면(직사각형, 원, 관, I, 일반), 끝단 해제, 절점·선 하중, 온도; 정해석, 고유진동수, 선형 좌굴, 단면력과 섬유 응력 | `galerkin.frame3d.solve_frame_3d`, `solve_frame_modes_3d`, `solve_frame_buckling_3d`, `Member`, 단면 생성자 | [계약, 검증, 한계](frame3d.md) | — |
 | 압축성 Neo-Hookean, Mooney–Rivlin, Ogden 고체의 3D 대변형 정적 해석(전체 Lagrange, P1과 곧은 변 P2 사면체, 사하중, 선 탐색과 하중 단계를 쓰는 Newton) | `galerkin.hyperelasticity3d.solve_neo_hookean_3d`, `solve_hyperelastic_3d` | [계약, 검증, 한계](hyperelasticity3d.md) | — |
 | 초탄성 고체의 3D 양해법 유한 변형 동역학(전체 Lagrange P1 사면체, 집중 질량, 요소별 안정 간격의 중앙 차분, 되돌리기, 에너지와 운동량 기록; 강체 평면과 구에 대한 벌칙 접촉, Coulomb 마찰) | `galerkin.explicit_dynamics3d.solve_explicit_dynamics_3d` | [계약, 검증, 한계](explicit_dynamics3d.md) | — |

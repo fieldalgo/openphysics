@@ -69,6 +69,8 @@ export function createMultiphysicsView(ctx){
  let baselineOption=false,baselineQueue=[],baselineRun=null,baselineErrors=Object.create(null),lastRemoval=null,starting=false,stopAsked=false;
  const signature=()=>JSON.stringify(doc);
  // ---- model lifecycle ----
+ // the kinds are here: opening a session after this waits for nothing more
+ const ready=async()=>{if(!caps)await loadCapabilities();};
  async function loadCapabilities(){try{caps=await ctx.request('GET','/api/multiphysics/capabilities');catalog=kindCatalog(caps);capsError=null;}catch(e){capsError=e.message;}}
  // note: {text, more} added to the opening notice (where the previous model's runs are): text
  // on the line, more behind More
@@ -86,7 +88,7 @@ export function createMultiphysicsView(ctx){
  // openedFile: the file a recovered record was opened from, which the recovery lists name.
  // openedCurrent: whether the recovered record still matched openedFile (null when it does not say).
  async function openSession(session,{label,source='file',savedFile=null,openedFile=null,openedCurrent=null,card:from=null}){
-  if(!caps)await loadCapabilities();
+  await ready();
   active=true;ctx.onOpen?.();doc=structuredClone(session.document);undoStack=[];redoStack=[];runFailure=null;lastRemoval=null;baselineQueue=[];baselineErrors=Object.create(null);stopAsked=false;
   card=from;runs=session.runs.map(r=>({...r}));lastRun=runs.find(r=>r.job===session.selected)||null;announcedMultiphysics=isMultiphysics(doc);
   uncoupled=Object.create(null);for(const [name,b] of Object.entries(session.baselines))uncoupled[name]={rows:effectiveIndexRows(b.result),key:canonicalJson(b.document),completedAt:b.completedAt,job:b.job,document:b.document,result:b.result};
@@ -826,7 +828,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   ctx.download(new Blob([text],{type:'application/json'}),name);
   cleanSignature=signature();ctx.onHistory();notice(`Model file ${name} sent to your browser's Downloads. It has the model but no runs; Save keeps the runs too, in the session file.`);
  }
- return {active:()=>active,open,openText,openTemplate,openSession,close,leave,show,discard,projectEntry,contentStamp,inProject:()=>doc!==null,card:()=>card,projectRuns:()=>doc?runs.length:0,projectUnsavedRuns:()=>doc?unsavedRuns():0,renderPage,undo,redo,canUndo:()=>active&&undoStack.length>0,canRedo:()=>active&&redoStack.length>0,
+ return {active:()=>active,ready,open,openText,openTemplate,openSession,close,leave,show,discard,projectEntry,contentStamp,inProject:()=>doc!==null,card:()=>card,projectRuns:()=>doc?runs.length:0,projectUnsavedRuns:()=>doc?unsavedRuns():0,renderPage,undo,redo,canUndo:()=>active&&undoStack.length>0,canRedo:()=>active&&redoStack.length>0,
   addPhysics:()=>physicsDialog(),addCoupling:()=>couplingDialog(),run:()=>run(),stop,saveInputs,saveSession,recovery,recoveryTextNow,rememberPage,returnPage,recoveryDropped:()=>recoveryDropped,busy:()=>!!job||starting,
   setBaseline:on=>{baselineOption=!!on;refreshRun();ctx.onHistory();notice(on?'The next Run also solves the optical model without heater (about 1 s).':`The next Run solves the coupled model only; Run ${baselinePhysics(doc).map(physicsLabel).join(' or ')||'the optical model'} alone under Results still adds the comparison.`);},
   title:()=>`${isMultiphysics(doc)?'Multiphysics model':'Model'} / ${saveState()}`,saveState,saveHint,

@@ -436,6 +436,10 @@ def _core_loss_total():
     from galerkin.mesh import rectangle_mesh
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
     return core_loss_total, dict(mesh=mesh, core_loss_density=np.ones(8))
+def _large_sliding_frictional_contact_3d():
+    from galerkin.contact3d import solve_large_sliding_frictional_contact_3d
+    _, kwargs = _frictional_contact_3d()
+    return solve_large_sliding_frictional_contact_3d, kwargs
 
 
 def _basquin_damage():
@@ -1778,6 +1782,18 @@ def _crack_band_shell():
                                         load_factor_window=0.0, end_load_ratio=0.5, step_limit=1)
 
 
+def _shell_path():
+    from galerkin.shell_path import solve_laminated_shell_path
+    return solve_laminated_shell_path, dict(_laminated_shell()[1], pressure_load="fixed_direction", first_load_factor_step=0.1, largest_step=0.01,
+                                            stop_load_factor=1.0, step_limit=1)
+
+
+def _imperfect_mesh():
+    import numpy as np
+    from galerkin.shell_path import imperfect_mesh
+    return imperfect_mesh, dict(mesh=_laminated_shell()[1]["mesh"], displacement=np.ones((400, 3)), imperfection_amplitude=1e-3)
+
+
 def _recover_ply_stresses():
     from galerkin.laminate_failure import recover_ply_stresses
     solve, kwargs = _laminated_plate()
@@ -1850,6 +1866,14 @@ def _duct_heat():
     return solve_duct_heat, dict(
         flow=solve(**arguments), thermal_conductivity=40.0, volumetric_heat_capacity=2e6,
         inward_heat_flux={"top": 1e3}, axially_uniform_heat={"bottom": 10.0}, heat_source_density=1e3)
+
+
+def _duct_heat_entry():
+    from galerkin.duct_heat import solve_duct_heat_entry
+    _solve, arguments = _duct_heat()
+    del arguments["axially_uniform_heat"]
+    return solve_duct_heat_entry, dict(arguments, positions=[0.1, 0.2], inlet_temperature=600.0,
+                                       axially_uniform_heat={"bottom": 10.0}, prescribed_temperature={})
 
 
 def _mhd_pressure_drop():
@@ -3311,6 +3335,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact3d:RigidSurface3D": _rigid_surface_3d,
                 # frictional contact 3D (2026-12-19): the load-path solver takes friction_coefficient
                 "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
+                # large-sliding frictional contact 3D (2026-12-22): the load-path solver takes friction_coefficient
+                "galerkin.contact3d:solve_large_sliding_frictional_contact_3d": _large_sliding_frictional_contact_3d,
                 # fatigue post-processor (2026-12-19): the damage sums and the stress reduction take quantities
                 # particle tracing (2026-12-22): particle, field and fluid quantities by registry name
                 "galerkin.particle_tracing:trace_charged_particles_3d": _charged_particles,
@@ -3411,6 +3437,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.mhd:solve_mhd_flow": _mhd_flow,
                 "galerkin.mhd3d:solve_mhd_flow_3d": _mhd_flow_3d,
                 "galerkin.duct_heat:solve_duct_heat": _duct_heat,
+                "galerkin.duct_heat:solve_duct_heat_entry": _duct_heat_entry,
                 "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,
                 "galerkin.mhd_duct:MhdDuctResult.pressure_drop": _mhd_pressure_drop,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
@@ -3506,6 +3533,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminate_failure:solve_progressive_shell": _progressive_shell,
                 "galerkin.laminate_crack_band:PlyFractureEnergy": _ply_fracture_energy,
                 "galerkin.laminate_crack_band:solve_crack_band_shell": _crack_band_shell,
+                "galerkin.shell_path:solve_laminated_shell_path": _shell_path,
+                "galerkin.shell_path:imperfect_mesh": _imperfect_mesh,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,

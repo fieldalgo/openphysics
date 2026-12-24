@@ -59,6 +59,8 @@ FRAME_BODY_ROUTES = frozenset({"/api/frame/run", "/api/frame/check", "/api/form/
 FRAME_BODY_BYTES = 32_000_000
 #: the particle and ray routes that read a body (``tracing_runs``)
 TRACING_BODY_ROUTES = frozenset({"/api/tracing/run", "/api/tracing/check"})
+#: the parameter-fit routes that read a body (``fit_runs``)
+FIT_BODY_ROUTES = frozenset({"/api/fit/run", "/api/fit/check"})
 _MODEL3D_RUN_BODY = re.compile(r"/api/model3d/runs/[^/]+/(?:cut|probe)")
 _DIGITS = re.compile(r"[0-9]{1,20}")  # ASCII only: str.isdigit() accepts "²", which int() refuses
 
@@ -69,7 +71,7 @@ def _cap(path: str) -> int | None:
         return FRAME_BODY_BYTES
     if (path in OPTICAL_BODY_ROUTES or path in MODEL3D_BODY_ROUTES or path in MAGNETICS2D_BODY_ROUTES
             or path in SHELL_BODY_ROUTES
-            or path in PHYSICS2D_BODY_ROUTES or path in TRACING_BODY_ROUTES
+            or path in PHYSICS2D_BODY_ROUTES or path in TRACING_BODY_ROUTES or path in FIT_BODY_ROUTES
             or _MODEL3D_RUN_BODY.fullmatch(path) is not None):
         return OPTICAL_BODY_BYTES
     return None
