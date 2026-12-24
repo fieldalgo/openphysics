@@ -47,8 +47,41 @@ def test_an_inlet_on_a_heated_plate_says_what_it_takes(inlet, words):
     rate = result.heat_by_tag()[inlet]
     assert rate < -0.75 * 200                                        # W/m, of the 200 put in
     assert found.path == f"physics.cooling.prescribed_temperature.{inlet}"
-    assert words in found.message and f"takes {-rate:.3g} W/m" in found.message
+    solid = result.inlet_conduction(result.boundary_flows())[inlet]["solid"][0]
+    assert solid == pytest.approx(rate, rel=0.02)                    # copper: next to nothing goes through the water
+    assert words in found.message and f"takes {-solid:.3g} W/m" in found.message
     assert "tart the duct before the solid" in found.message and "name the fluid" not in found.message
+
+
+def slow(speed, kind="thermal.buoyant2d", inlet="entry", conductivity="0.02 W/(m K)"):
+    """Slow water heated with 2 W/m by the top wall; the solid below it is an insulator unless ``conductivity`` is given."""
+    document = plate(inlet=inlet, speed=speed)
+    entry = document["physics"]["cooling"]
+    entry.update(type=kind, inward_heat_flux={"top": "200 W/m^2"})
+    document["materials"]["copper"]["thermal_conductivity"] = conductivity
+    if kind == "thermal.conjugate2d":
+        del entry["reference_temperature"], entry["gravitational_acceleration"]
+        del document["materials"]["water"]["isobaric_expansion_coefficient"]
+    return document
+
+
+@pytest.mark.parametrize("document, share", [(slow("0.05 mm/s"), 0.288), (slow("0.3 mm/s"), 0.0555),
+                                             (slow("0.1 mm/s", "thermal.conjugate2d", "left"), 0.150)])
+def test_heat_upstream_through_the_water_is_told_beside_a_solid(document, share):
+    """The solid takes less than its 1 %. The shares are within 0.01 of those of the same water with no solid (0.288 and 0.0555)."""
+    result, (found,) = told(document)
+    (parts,) = result.inlet_conduction(result.boundary_flows()).values()
+    assert set(parts) == {"fluid"} and parts["fluid"][1] == pytest.approx(share, abs=0.01)
+    assert "by conduction through the entering fluid" in found.message and "Start the duct" in found.message
+
+
+def test_the_solid_and_the_water_are_told_apart():
+    result, (found,) = told(slow("0.1 mm/s", inlet="left", conductivity="5 W/(m K)"))
+    parts = result.inlet_conduction(result.boundary_flows())["left"]
+    assert parts["solid"][0] + parts["fluid"][0] == pytest.approx(result.heat_by_tag()["left"], rel=1e-9)
+    assert parts["solid"][0] < parts["fluid"][0] < -0.1 * 2
+    assert "out of the solid" in found.message and "It also takes" in found.message
+    assert found.message.count("tart the duct") == 1
 
 
 @pytest.mark.parametrize("speed", ["20 mm/s", "2 mm/s"])

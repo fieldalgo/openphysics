@@ -100,7 +100,7 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `W-ROUNDING-RESOLUTION` | the temperature differences are below the rounding of temperatures at their absolute level (from about 1e-7 K between walls at 300 K): the velocity can be wrong by at least about eps T0 / dT, with or without convection (measured on a side-heated air square; more with a wall heat flux or a volume source); at `prescribed_temperature` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-PRESCRIBED-FLOW` | the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`: its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it (one element across a duct between two solids loses a third); use a smaller `mesh.element_size`. At `physics.<n>.flow.prescribed_velocity.<name>` |
-| `W-INLET-CONDUCTION` | the `prescribed_temperature` of an inlet conducts at least 1 % of the largest heat rate through a solid whose points it holds, or 5 % upstream through the fluid: start the duct before the solid ([limits](#limits)) |
+| `W-INLET-CONDUCTION` | the `prescribed_temperature` of an inlet conducts at least 1 % of the largest heat rate through a solid whose points it holds, or 5 % upstream through the fluid, each judged by itself: start the duct before the solid ([limits](#limits)) |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `W-TEMPERATURE-OUTSIDE-DATA` | the temperature leaves the range of the prescribed and ambient ones by more than 1 % of its range without a source for it: a layer is not resolved (the engine's warning) |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
@@ -175,7 +175,7 @@ Notes:
 
 - **An inlet that shares a point with a solid takes heat out of the solid there.** The run says so with `W-INLET-CONDUCTION`. Its
   `prescribed_temperature` holds that point too: over a copper plate heated by 200 W/m, 161 W/m left through the inlet
-  at 0.25 mm. Compare `inward_heat_rate_per_depth` of the inlet with the heat put in, and start the duct before the
+  at 0.25 mm. In a good conductor a finer mesh hardly changes that; in a poor one (1 W/(m K)) the loss falls below 1 % and the warning goes. Compare `inward_heat_rate_per_depth` of the inlet with the heat put in, and start the duct before the
   solid. [`thermal.conjugate2d`](conjugate_heat.md#inlets) leaves such points free.
 - The engine's: steady and laminar, Boussinesq with constant properties at the reference temperature, Taylor–Hood's
   divergence term in the energy balance, the spurious flow of a fluid at rest on a coarse mesh (see
