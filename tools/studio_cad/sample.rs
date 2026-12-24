@@ -2505,8 +2505,10 @@ fn build_with(
                 let Some((rev, inner)) = axes
                     .iter()
                     .filter_map(|&a| lattice::Revolution::sphere(center, a, radius))
+                    // the kernel is asked for the pole only about an axis the edges allow (4 ms a question on a 304-face part)
+                    .filter(|rev| revolved(rev))
                     .map(|rev| (rev, inner(&rev)))
-                    .find(|(rev, inner)| revolved(rev) && lattice::sphere_eligible(rev, &loops, size, area, *inner).is_ok())
+                    .find(|(rev, inner)| lattice::sphere_eligible(rev, &loops, size, area, *inner).is_ok())
                 else {
                     continue;
                 };
