@@ -216,6 +216,8 @@ not list it in `defaults_applied` or `explain` ([electric and Joule](electric_jo
 
 ## Cross-checks and the extent line
 
+For what the most common warnings mean in practice, and when to accept one, see [the warning guide](../../guide/warnings.md).
+
 Before anything is meshed, each geometry component gets one **extent line**, which says
 what its numbers mean:
 

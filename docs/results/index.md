@@ -40,6 +40,7 @@ simcase overview and the specific physics contract for the supported scope.
 - [Read saved fields and export them to ParaView](saved-results.md)
 - [Check convergence of your calculation](../validation/convergence.md)
 - [Diagnose model, solver and result errors](../guide/troubleshooting.md)
+- [What a warning means and when to accept it](../guide/warnings.md)
 
 - [Interpret waveguide modes and loss](waveguide-modes.md)
 
