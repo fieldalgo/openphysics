@@ -4200,6 +4200,7 @@
   "area": "area",
   "attitude_angle": "attitude_angle",
   "axial_current": "axial_current",
+  "axial_gravitational_acceleration": "axial_gravitational_acceleration",
   "axial_temperature_gradient": "axial_temperature_gradient",
   "axial_velocity": "axial_velocity",
   "axially_uniform_heat": "axially_uniform_heat",
