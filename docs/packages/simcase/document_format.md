@@ -148,7 +148,8 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
   1e-3 pm) or `W-PM-ROUNDING`. In the resolved tree a shape number is `pm_to_m` of its pm
   count, and the mesher receives the same grid value, so a moved number is meshed where the
   diagnostic says it is stored. In a flat block, two coordinates that differ only by the rounding of doubles are one, a wall
-  of the domain first: `x: -2.6, w: 4.8` ends on `xmax: 2.2`. A wider gap stays a gap.
+  of the domain first: `x: -2.6, w: 4.8` ends on `xmax: 2.2`. A wider gap stays a gap. Of a circle, or a
+  polygon with more than 64 different values along an axis, only the outermost two are remembered for the shapes after it.
 - **Version 1 blocks** ([geometry document](geometry_document.md)) keep their grammar, read
   per component: each component's numbers and the literals of its expressions are in its
   own `length_unit`, so two components may use different units. Geometry `parameters` stay
