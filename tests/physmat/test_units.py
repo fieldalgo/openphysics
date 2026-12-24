@@ -1098,8 +1098,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-POROUS-FRAME of the same documents: 131 and 56 until then.
     # W-PERFORATED-PLATE-RIM of perforated plates in 3D acoustic documents: 135 and 59 until then.
     # W-BAND-RESOLUTION of one-third octave bands in acoustic documents: 194 and 107 until then.
-    assert len(codes) == 257
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
+    # E-MESH-FLAT (a 3D mesh with a tetrahedron without volume): 257 and 58 errors until then.
+    assert len(codes) == 258
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 163
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():

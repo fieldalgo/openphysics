@@ -263,7 +263,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 진단 코드를 모두 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
 문서 리더를 위한 8개(`E-FORMAT`, `E-JSON`, `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`,
 `W-SHAPE-DROPPED`, `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), 다중 물리 루프의 `E-LOOP-DIVERGED`,
-3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
+3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `E-MESH-FLAT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`,

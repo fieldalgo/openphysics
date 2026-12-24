@@ -404,14 +404,14 @@ fn recover_boundary<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments
 #[pyfunction]
 #[pyo3(signature = (coords, segments, facets, domain, max_depth, seed_coords=None, seed_labels=None, h=0.0, ratio=0.0,
                     alpha=1.0, max_points=0, label_h=None, locked=None, size_field=None, threads=1,
-                    protect_apexes=true))]
+                    protect_apexes=true, remove_flats=false))]
 #[allow(clippy::too_many_arguments)]
 fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound<'py, PyBytes>,
                  facets: Vec<Vec<Bound<'py, PyBytes>>>, domain: &str, max_depth: u32,
                  seed_coords: Option<&Bound<'py, PyBytes>>, seed_labels: Option<&Bound<'py, PyBytes>>, h: f64,
                  ratio: f64, alpha: f64, max_points: usize, label_h: Option<Vec<f64>>, locked: Option<Vec<u32>>,
                  size_field: Option<(Vec<f64>, Bound<'py, PyBytes>, Bound<'py, PyBytes>)>, threads: usize,
-                 protect_apexes: bool)
+                 protect_apexes: bool, remove_flats: bool)
     -> PyResult<(Vec<Bound<'py, PyBytes>>, Bound<'py, PyDict>)> {
     check_environment()?;
     if threads == 0 {
@@ -500,7 +500,7 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
         if h > 0.0 || ratio > 0.0 || size.is_some() {
             // refinement changes the tetrahedra: their face table would only hold memory
             b.faces = Vec::new();
-            let opt = refine::RefineOptions { h, alpha, ratio, protect: protect_apexes, max_points, threads };  // max_points 0: refine() derives the cap from the size field
+            let opt = refine::RefineOptions { h, alpha, ratio, protect: protect_apexes, flats: remove_flats, max_points, threads };  // max_points 0: refine() derives the cap from the size field
             let lh = label_h.unwrap_or_default();
             let run = |b: &mut _| refine::refine(&plc, b, opt, &seeds, &lh, &locked, size.as_ref());
             // more than one thread: a pool of this call's own, never rayon's global pool
@@ -574,6 +574,9 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("cap_targets", rs.cap_targets)?;
     d.set_item("cap_removals", rs.cap_removals)?;
     d.set_item("cap_layers", rs.cap_layers)?;
+    d.set_item("flat_targets", rs.flat_targets)?;
+    d.set_item("flat_removals", rs.flat_removals)?;
+    d.set_item("flats_left", rs.flats_left)?;
     d.set_item("off_locked_points", rs.off_locked)?;
     d.set_item("off_locked_tries", rs.off_locked_tries)?;
     d.set_item("floor_skips", rs.floor_skips)?;

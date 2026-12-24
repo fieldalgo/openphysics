@@ -620,6 +620,15 @@ names may change before the mesher's public API.
   searches (`floor_searches`). A mesh with no tetrahedron below the floors is the
   same, bit for bit, as without this step: C1, C4, C5 and C11 at h = 0.1 are unchanged.
   `torus(0.2)` changes, from a smallest dihedral angle of 13.7° to 15.0°.
+- **Tetrahedra without volume (`remove_flats=True`).** Between two locked surfaces close to each other, four given points
+  can lie in one plane on one circle, two on each surface. That tetrahedron has no circumcentre to split it at and no vertex
+  that can move, so it stays: 6 V is 1e-16 of the cube of its longest edge, and exact `orient3d` still calls it
+  positive. With `remove_flats=True` (default False: counted only) each one whose 6 V is below 1e-9 of that cube is
+  replaced, at the very end, with the few tetrahedra around it by the star of one new volume point; the bound on the radius-edge ratio does not
+  hold for these. The boundary, the interfaces and the given points stay. `stats` counts them (`flat_targets`, `flat_removals`,
+  `flats_left`). On 21 meshes of pairs of cylinders 1 to 12 % of the side apart, 18 had 1 to 30 of them and none kept one; the worst 6 V over
+  the cube there was 1.7e-2 where nothing else was worse. The 231 meshes without one, among 60 random close pairs, 60 equal ones and
+  the shipped 3D examples, are the same bit for bit. Tests: `tests/meshloom/test_flat_tetrahedra.py`.
 
 ```python
 import numpy as np

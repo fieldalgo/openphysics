@@ -126,6 +126,8 @@ def mesh3d_from_arrays(arrays, document, component: str | None = None):
                   region_names=meta["region_names"], tagged_faces=_read_table(arrays, meta, "tagged_faces"),
                   interfaces=_read_table(arrays, meta, "interfaces", pairs=True),
                   interior_faces=_read_table(arrays, meta, "interior_faces") if "interior_faces" in meta else None)
+    from .geometry_engine3d import check_flat
+    check_flat(name, mesh.nodes, mesh.tets, mesh.regions, mesh.region_names)      # saved by a version that let them pass
     if meta["mesh_provenance"]:
         mesh.provenance_faces = _read_table(arrays, meta, "mesh_provenance_faces")
     if meta["kind"] == "mesh":

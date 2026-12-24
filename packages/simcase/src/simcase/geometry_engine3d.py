@@ -1992,6 +1992,7 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
         return curved.mesh(cx, comp, ho, info)
     result = _mesh(cx, comp, ho)
     check_element_count(comp, len(result.mesh.tets), ho)
+    check_flat(comp.name, result.mesh.nodes, result.mesh.tets, result.mesh.regions, result.mesh.region_names)
     result.diagnostics.append(info)
     result.diagnostics.extend(ho.notes)                                               # I-MESH-GRADING-CAPPED
     from . import mesh3d_thin
@@ -2025,6 +2026,28 @@ def check_element_count(comp: Component, count: int, ho) -> None:
                             f"{ho.max_points} (mesh.element_count_limit); the estimate was about {ho.estimate:.0f}. "
                             "Make the element sizes larger or raise mesh.element_count_limit",
                             path="mesh.element_count_limit", code="E-MESH-COUNT")
+
+
+#: a tetrahedron whose 6 V is below this part of the cube of its longest edge has no volume but for rounding (meshloom's own bound)
+FLAT = 1e-9
+
+
+def check_flat(name: str, nodes, tets, regions, region_names) -> None:
+    """``E-MESH-FLAT`` when a tetrahedron has no volume. A solve on it is refused or not by the last digits of its nodes,
+    and where it is not, the field is held to one plane there without a word."""
+    import numpy as np
+    p = np.asarray(nodes, dtype=float)[np.asarray(tets)]
+    six = np.abs(np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p[:, 3] - p[:, 0]))
+    longest = np.max([((p[:, a] - p[:, b])**2).sum(axis=1) for a in range(4) for b in range(a)], axis=0)
+    flat = np.flatnonzero(~(six >= FLAT * longest**1.5))
+    if not len(flat):
+        return
+    first, size = p[flat[0]].mean(axis=0), float(np.sqrt(longest[flat[0]]))
+    region = "" if regions is None or region_names is None else f" in region {region_names[int(np.asarray(regions)[flat[0]])]!r}"
+    raise GeometryError(f"component {name!r}: {len(flat)} of {len(p)} tetrahedra of the mesh have no volume, the first{region} at "
+                        f"({', '.join(f'{c:.6g}' for c in first)}) m, {size:.3g} m long: a solve on them cannot be trusted. They lie "
+                        "between two surfaces that nearly touch. Give the mesh another element_size there, or leave a wider gap or none",
+                        path="mesh.element_size", code="E-MESH-FLAT")
 
 
 def _strip_edges(f: Face3D):
@@ -2170,7 +2193,7 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
     try:
         graded = {} if ho.h_field is None else {"h_field": ho.h_field}
         raw = meshloom.generate3d(points, ho.facets, h=ho.h, region_points=ho.region_points, facet_tags=tags,
-                                  max_points=point_cap(ho.max_points), **graded)
+                                  max_points=point_cap(ho.max_points), remove_flats=True, **graded)
     except (meshloom.KernelUnavailable,) as exc:
         raise Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:

@@ -41,6 +41,8 @@ pub struct RefineOptions {
     /// protecting balls at the sharp apexes (State::balls); off only in the defect tests,
     /// which check that the size floor still stops the cascade they end
     pub protect: bool,
+    /// whether tetrahedra without volume are replaced at the end (State::remove_flats)
+    pub flats: bool,
     pub max_points: usize,
     /// threads of the flip prescans and of smoothing: 1 runs them not at all (the sequential pass alone);
     /// more expects the caller to run refine() inside a rayon pool of that size. The
@@ -84,6 +86,10 @@ pub struct RefineStats {
     pub cap_removals: u32,
     /// of cap_removals: those whose star also took the layer around the ring
     pub cap_layers: u32,
+    /// tetrahedra without volume left after every other pass (remove_flats), those replaced, and those that stay
+    pub flat_targets: u32,
+    pub flat_removals: u32,
+    pub flats_left: u32,
     /// volume points placed clear of a subfacet that is never split (locked or exempt), in
     /// place of a circumcentre that encroached it or lay beyond it (State::off_locked)
     pub off_locked: u32,
@@ -385,6 +391,11 @@ struct State<'a> {
 /// SLIVER_FILTER h (its circumcentre would come too close to a vertex), up to
 /// SLIVER_CAP times the points refinement inserted before (lfs-free cap).
 const DIHEDRAL_MIN: f64 = 15.0;
+/// remove_flats: 6 V / (longest edge)^3 below which a tetrahedron has no volume but for rounding (a regular one has 0.71)
+const FLAT: f64 = 1e-9;
+/// try_flat: how far its points lie from the plane, in longest edges, and the most tetrahedra it opens
+const FLAT_STEPS: [f64; 5] = [0.4, 0.2, 0.1, 0.05, 0.02];
+const FLAT_CAVITY: usize = 60;
 const SLIVER_FILTER: f64 = 0.7;
 const SLIVER_CAP: f64 = 0.10;
 /// Boundary size (M6 design note; turned on after sliver removal, the owner's decision of
@@ -2483,6 +2494,158 @@ impl State<'_> {
         }
     }
 
+    /// Whether tetrahedron t has no volume but for rounding: 6 V below FLAT times the cube of its longest edge.
+    fn flat(&self, t: u32) -> bool {
+        let x = self.cx.tets[t as usize].map(|v| self.xyz[v as usize]);
+        let (u, v, w) = (sub3(&x[1], &x[0]), sub3(&x[2], &x[0]), sub3(&x[3], &x[0]));
+        let longest = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b)))
+            .map(|(a, b)| dot(&sub3(&x[a], &x[b]), &sub3(&x[a], &x[b]))).fold(0.0f64, f64::max);
+        dot(&cross(&u, &v), &w).abs() < FLAT * longest * longest.sqrt()
+    }
+
+    /// The last pass: a tetrahedron without volume whose four vertices cannot move. Four given points on
+    /// one circle, as two and two on the sampled sides of two close cylinders, have no circumcentre,
+    /// so refinement finds no point to split it at, and the perturbation moves volume vertices only. The ring of one
+    /// of its edges, or the ring and the layer around it, is replaced by the star of one new volume point, as
+    /// for a cap (try_cap: positive by exact orient3d, better than the worst it replaces, the
+    /// boundary unchanged). A mesh without such a tetrahedron is the same, bit for bit; without
+    /// RefineOptions::flats every mesh is, and they are only counted.
+    fn remove_flats(&mut self) {
+        let list = |st: &Self| -> Vec<[u32; 4]> {
+            let mut out: Vec<[u32; 4]> = (0..st.cx.tets.len() as u32)
+                .filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize] && st.hsz[t as usize] > 0.0 && st.flat(t))
+                .map(|t| {
+                    let mut s = st.cx.tets[t as usize];
+                    s.sort_unstable();
+                    s
+                }).collect();
+            out.sort_unstable();
+            out
+        };
+        let mut flats = list(self);
+        self.stats.flat_targets = flats.len() as u32;
+        while self.opt.flats && !flats.is_empty() {
+            let before = self.stats.flat_removals;
+            for s in &flats {
+                if (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b))).any(|(a, b)| self.try_cap(*s, s[a], s[b]))
+                    || self.try_flat(*s) {
+                    self.stats.flat_removals += 1;
+                }
+            }
+            flats = list(self);
+            if self.stats.flat_removals == before {
+                break;
+            }
+        }
+        self.stats.flats_left = flats.len() as u32;
+        if self.stats.flat_removals > 0 {
+            self.floor_repair(); // the new points can move
+        }
+    }
+
+    /// When no ring's star is accepted (remove_flats): a point x beside the flat tetrahedron, above or below its plane.
+    /// The cavity is the tetrahedron and what x does not see past: while a face of it that is no subfacet does not have x
+    /// strictly inside, the tetrahedron across joins (at most FLAT_CAVITY). The candidates are the centroid moved along the normal by FLAT_STEPS times
+    /// the longest edge, both ways; the star with the best worst shape is taken, under try_cap_layer's conditions
+    /// but V7: the radius over the shortest edge of what is replaced has no bound.
+    fn try_flat(&mut self, s: [u32; 4]) -> bool {
+        let same = |v: &[u32; 4]| {
+            let mut w = *v;
+            w.sort_unstable();
+            w == s
+        };
+        let Some(t0) = self.cx.star[s[0] as usize].iter().copied()
+            .find(|&t| self.cx.alive[t as usize] && same(&self.cx.tets[t as usize])) else { return false };
+        let p = s.map(|v| self.xyz[v as usize]);
+        let mut best_n = [0.0; 3];
+        for i in 0..4 {
+            let f = face(&[0, 1, 2, 3], i).map(|k| p[k as usize]);
+            let n = cross(&sub3(&f[1], &f[0]), &sub3(&f[2], &f[0]));
+            if dot(&n, &n) > dot(&best_n, &best_n) {
+                best_n = n;
+            }
+        }
+        let size = dot(&best_n, &best_n).sqrt();
+        if !(size > 0.0) {
+            return false;
+        }
+        let longest = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b)))
+            .map(|(a, b)| dot(&sub3(&p[a], &p[b]), &sub3(&p[a], &p[b]))).fold(0.0f64, f64::max).sqrt();
+        let hs = self.hsz[t0 as usize];
+        let mut best: Option<(P3, Vec<u32>, (f64, f64))> = None;
+        for step in FLAT_STEPS {
+            for side in [1.0, -1.0] {
+                let mut c = [0.0; 3];
+                for k in 0..3 {
+                    c[k] = (p[0][k] + p[1][k] + p[2][k] + p[3][k]) / 4.0 + side * step * longest * best_n[k] / size;
+                }
+                let x = self.new_point(SPoint::vol(c));
+                if let Some((cav, w)) = self.seen_from(x, t0, hs) {
+                    if best.as_ref().is_none_or(|(_, _, bw)| Self::better(w, *bw)) {
+                        best = Some((self.xyz[x as usize], cav, w));
+                    }
+                }
+                self.drop_point(x);
+            }
+        }
+        let Some((c, cav, w)) = best else { return false };
+        let Some((cav, old, bnd)) = self.ball(&cav) else { return false };
+        if !Self::better(w, Self::worst_of(&self.shapes(&old))) {
+            return false;
+        }
+        let x = self.new_point(SPoint::vol(c));
+        let new = Self::star_of(&cav, &old, &bnd, x);
+        if new.iter().any(|&t| self.orient(t) <= 0) {
+            self.drop_point(x);
+            return false;
+        }
+        self.replace(&cav, &new);
+        true
+    }
+
+    /// The tetrahedra between x and the boundary faces of a cavity.
+    fn star_of(cav: &[u32], old: &[[u32; 4]], bnd: &[(u32, usize)], x: u32) -> Vec<[u32; 4]> {
+        bnd.iter().map(|&(t, i)| {
+            let mut w = old[cav.iter().position(|&u| u == t).unwrap()];
+            w[i] = x;
+            w
+        }).collect()
+    }
+
+    /// The cavity around t0 that x sees whole (try_flat), with the worst shape of its star.
+    fn seen_from(&mut self, x: u32, t0: u32, hs: f64) -> Option<(Vec<u32>, (f64, f64))> {
+        let mut cav = vec![t0];
+        let mut i = 0;
+        while i < cav.len() {
+            let v = self.cx.tets[cav[i] as usize];
+            for k in 0..4 {
+                let f = key(face(&v, k));
+                let u = self.cx.neighbor(cav[i], &f);
+                if u != NONE && cav.contains(&u) {
+                    continue;
+                }
+                let mut w = v;
+                w[k] = x;
+                if self.orient(w) > 0 {
+                    continue;
+                }
+                if self.sub.contains_key(&f) || u == NONE || !self.inside[u as usize] || self.hsz[u as usize] != hs
+                    || cav.len() >= FLAT_CAVITY {
+                    return None;
+                }
+                cav.push(u);
+            }
+            i += 1;
+        }
+        let (cav, old, bnd) = self.ball(&cav)?;
+        let new = Self::star_of(&cav, &old, &bnd, x);
+        if new.iter().any(|&t| self.orient(t) <= 0) {
+            return None;
+        }
+        let w = Self::worst_of(&self.shapes(&new));
+        Some((cav, w))
+    }
+
     /// One cap-removal try (remove_caps): replaces the ring of edge bd by the star of a new
     /// point when the cap with sorted vertices `s` is still there.
     fn try_cap(&mut self, s: [u32; 4], b: u32, d: u32) -> bool {
@@ -2574,6 +2737,28 @@ impl State<'_> {
                 cav.push(u);
             }
         }
+        let Some((cav, old, bnd)) = self.ball(&cav) else { return false };
+        let wo = Self::worst_of(&self.shapes(&old));
+        let cavity_star = |x: u32| -> Vec<[u32; 4]> { Self::star_of(&cav, &old, &bnd, x) };
+        let Some((c, w)) = self.best_star(&old, &cavity_star) else { return false };
+        if !Self::better(w, wo) {
+            return false;
+        }
+        let x = self.new_point(SPoint::vol(c));
+        let new = cavity_star(x);
+        if !self.rho_ok(&old, &new) || new.iter().any(|&t| self.orient(t) <= 0) {
+            self.drop_point(x);
+            return false;
+        }
+        self.replace(&cav, &new);
+        self.stats.cap_layers += 1;
+        true
+    }
+
+    /// A cavity `cav` in a fixed order with its tetrahedra and its boundary faces (the tetrahedron and the vertex
+    /// across), or None when it is no ball that a star can fill (try_cap_layer).
+    #[allow(clippy::type_complexity)]
+    fn ball(&self, cav: &[u32]) -> Option<(Vec<u32>, Vec<[u32; 4]>, Vec<(u32, usize)>)> {
         let mut order: Vec<([u32; 4], u32)> = cav.iter().map(|&t| {
             let mut v = self.cx.tets[t as usize];
             v.sort_unstable();
@@ -2609,10 +2794,10 @@ impl State<'_> {
                 }
                 2 => {
                     if self.sub.contains_key(&k) {
-                        return false;
+                        return None;
                     }
                 }
-                _ => return false,
+                _ => return None,
             }
             i = j;
         }
@@ -2626,7 +2811,7 @@ impl State<'_> {
                 f += 1;
             }
             if f - e != 2 {
-                return false;
+                return None;
             }
             e = f;
         }
@@ -2635,40 +2820,19 @@ impl State<'_> {
         verts.sort_unstable();
         verts.dedup();
         if verts != bverts {
-            return false; // a vertex inside the cavity
+            return None; // a vertex inside the cavity
         }
         for v in &old {
             for a in 0..4 {
                 for c in a + 1..4 {
                     let ed = ekey(v[a], v[c]);
                     if self.seg.contains_key(&ed) && bedges.binary_search(&ed).is_err() {
-                        return false; // a subsegment inside the cavity
+                        return None; // a subsegment inside the cavity
                     }
                 }
             }
         }
-        let wo = Self::worst_of(&self.shapes(&old));
-        let cavity_star = |x: u32| -> Vec<[u32; 4]> {
-            bnd.iter().map(|&(t, i)| {
-                let j = cav.iter().position(|&u| u == t).unwrap();
-                let mut w = old[j];
-                w[i] = x;
-                w
-            }).collect()
-        };
-        let Some((c, w)) = self.best_star(&old, &cavity_star) else { return false };
-        if !Self::better(w, wo) {
-            return false;
-        }
-        let x = self.new_point(SPoint::vol(c));
-        let new = cavity_star(x);
-        if !self.rho_ok(&old, &new) || new.iter().any(|&t| self.orient(t) <= 0) {
-            self.drop_point(x);
-            return false;
-        }
-        self.replace(&cav, &new);
-        self.stats.cap_layers += 1;
-        true
+        Some((cav, old, bnd))
     }
 
     /// The best star of a cap-removal cavity `old` (try_cap, try_cap_layer): candidates are
@@ -5082,6 +5246,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     st.remove_caps();
     st.perturb_slivers();
     st.floor_repair();
+    st.remove_flats();
     clock.lap("refinement, last repairs");
     st.stats.slivers_left = (0..st.cx.tets.len() as u32)
         .filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize] && st.hsz[t as usize] > 0.0
@@ -5358,7 +5523,7 @@ mod tests {
         TEST_HOOK.with(|h| h.set(Some(pile_up_at_apex)));
         let plc = wedge();
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, flats: false, max_points: 1_000_000, threads: 1 };
         refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 
@@ -5370,7 +5535,7 @@ mod tests {
             TEST_LIST_ALL.with(|x| x.set(all));
             let plc = cube(1.0);
             let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, flats: false, max_points: 1_000_000, threads: 1 };
             let r = refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
             TEST_LIST_ALL.with(|x| x.set(false));
             (b.tets, b.plc.rec.s.iter().map(|q| [q.t, q.u, q.p[0], q.p[1], q.p[2]].map(f64::to_bits)).collect::<Vec<_>>(),
@@ -5390,7 +5555,7 @@ mod tests {
         for (plc, h) in [(cube(1.0), 0.1), (wedge(), 0.1)] {
             CHECKED.set([0; 3]);
             let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, flats: false, max_points: 1_000_000, threads: 1 };
             refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
             let [n, faces, edges] = CHECKED.get();
             assert!(n > 1000 && faces > 100 && edges > 100, "{n} cavities, {faces} and {edges} encroached");
@@ -5404,7 +5569,7 @@ mod tests {
         for (plc, h) in [(cube(1.0), 0.1), (wedge(), 0.2)] {
             SLID.set([0; 2]);
             let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, flats: false, max_points: 1_000_000, threads: 1 };
             refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
             let [asked, moved] = SLID.get();
             assert!(moved > 100 && asked > moved + 100, "{asked} asked, {moved} moved");
@@ -5429,7 +5594,7 @@ mod tests {
         TEST_HOOK.with(|h| h.set(Some(hook)));
         let plc = cube(4.0);
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, protect: true, flats: false, max_points: 1_000_000, threads: 1 };
         refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 }

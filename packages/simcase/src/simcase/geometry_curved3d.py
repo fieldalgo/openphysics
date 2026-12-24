@@ -1989,7 +1989,7 @@ def mesh(cx, comp, ho, info):
     tags = [f"f{fi}" for fi in ho.face_of_facet]
     try:
         raw = meshloom.generate3d(points, ho.facets, h=ho.h, region_points=ho.region_points, facet_tags=tags,
-                                  max_points=E.point_cap(ho.max_points), locked_facets=ho.locked)
+                                  max_points=E.point_cap(ho.max_points), locked_facets=ho.locked, remove_flats=True)
     except meshloom.KernelUnavailable as exc:
         raise E.Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:
@@ -1998,6 +1998,7 @@ def mesh(cx, comp, ho, info):
     nodes = np.asarray(raw["nodes"], dtype=np.float64)
     tets = np.asarray(raw["tetrahedra"], dtype=np.int64)
     regions = np.asarray(raw["regions"], dtype=np.int64)
+    E.check_flat(comp.name, nodes, tets, regions, names)
     source = np.asarray(raw["node_source"], dtype=np.int64)
     nf = len(cx.faces)
     face_faces = [[] for _ in range(nf)]

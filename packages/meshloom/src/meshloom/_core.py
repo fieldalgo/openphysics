@@ -259,7 +259,8 @@ def _threads(threads) -> int:
 
 def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: int = 60,
              region_points=None, h=None, ratio: float | None = None, alpha: float = 1.0,
-             max_points: int = 0, locked_facets=None, h_field=None, threads: int = 1) -> dict:
+             max_points: int = 0, locked_facets=None, h_field=None, threads: int = 1,
+             remove_flats: bool = False) -> dict:
     """A tetrahedral mesh of a PLC: ``recover_boundary``, then (with ``h`` or ``ratio``)
     refinement, then regions, rounding and certification. ``domain="regions"`` makes every bounded
     component (tetrahedra joined across faces that are not facets) a region;
@@ -317,6 +318,8 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     given. Where recovery puts a point on one of them or on its edges, that point is moved
     into the domain (``RecoveryError`` where it cannot be), so their triangles stay as
     given; refinement never splits them or inserts a point that encroaches them.
+
+    ``remove_flats`` is ``generate3d``'s.
 
     ``threads`` (an integer, at least 1; default 1) is the number of threads refinement
     may use. With 1 it runs on the calling thread alone. With more, refinement runs in a
@@ -418,7 +421,7 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     try:
         out, stats = kernel.mesh_plc(p.tobytes(), s.tobytes(), f, domain, max_depth, *seeds, float(h or 0.0),
                                      float(ratio or 0.0), float(alpha), int(max_points), label_h, locked,
-                                     size_field, threads)
+                                     size_field, threads, remove_flats=bool(remove_flats))
     except ValueError as e:
         if len(e.args) == 4:  # the kernel's PLC check, as in check_plc
             msg, wtype, wkind, wids = e.args
