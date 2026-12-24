@@ -175,6 +175,72 @@ def warn_near_ports(doc, solved) -> None:
         f"Lengthen the uniform line at {' and '.join(near)} or more, and compare (the phase reference moves with the port)")))
 
 
+#: ``scattering_error`` above which the mesh is reported (W-WAVELENGTH-MESH): chosen on 200 documents, of which 26 were off by
+#: more than 0.05
+SCATTERING_ERROR_LIMIT = 0.035
+
+
+def scattering_error(solved, relative_permittivity, relative_permeability, electrical_conductivity=None) -> np.ndarray:
+    """An estimate of the mesh error of S, (F, P, P), from the fields; the material values are {region: value}.
+
+    S is a quadratic functional of the field, so its error is that functional of the field's error e:
+    |omega / 4 int (mu e_H,q e_H,d + eps e_E,q . e_E,d) dV| for unit incidence of 1 W, without a conjugate. e is taken as the
+    difference between the field of a triangle and its averages at the nodes, over the triangles of the same region."""
+    from scipy.constants import epsilon_0, mu_0
+    mesh = solved.mesh
+    triangles, regions, names = np.asarray(mesh.triangles), np.asarray(mesh.regions), list(mesh.region_names)
+    corner = np.asarray(mesh.nodes, dtype=float)[triangles]
+    one, two = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    area = np.abs(one[:, 0] * two[:, 1] - one[:, 1] * two[:, 0]) / 2.0
+    volume = 2.0 * np.pi * corner[:, :, 0].mean(axis=1) * area
+    # a node of each region that meets there: averages do not cross an interface, where E jumps
+    pairs, node = np.unique(np.column_stack([np.repeat(regions, 3), triangles.ravel()]), axis=0, return_inverse=True)
+    node = node.reshape(-1, 3)
+    weight = np.bincount(node.ravel(), np.repeat(area, 3), len(pairs))
+    eps = np.array([complex(relative_permittivity[n]) for n in names])[regions]
+    mu = np.array([complex(relative_permeability[n]) for n in names])[regions]
+    sigma = np.array([float((electrical_conductivity or {}).get(n, 0.0)) for n in names])[regions]
+    ports = len(solved.ports)
+    out = np.zeros((len(solved.frequency), ports, ports))
+    for f, frequency in enumerate(solved.frequency):
+        omega = 2.0 * np.pi * frequency
+        constant = np.column_stack([mu_0 * mu, *[epsilon_0 * eps + 1j * sigma / omega] * 2])
+        errors = []
+        for q in range(ports):
+            field = np.column_stack([solved.magnetic_field[f, q], solved.electric_field[f, q]])
+            error = np.empty((len(triangles), 3, 3), dtype=complex)
+            for a in range(3):
+                load = np.repeat(area * field[:, a], 3)
+                mean = (np.bincount(node.ravel(), load.real, len(pairs))
+                        + 1j * np.bincount(node.ravel(), load.imag, len(pairs))) / weight
+                error[:, :, a] = mean[node] - field[:, a][:, None]
+            errors.append(error)
+        for q in range(ports):
+            for d in range(ports):
+                # int of a product of two linear functions over a triangle, from the corners
+                product = (np.sum(errors[q] * errors[d], axis=1) + errors[q].sum(axis=1) * errors[d].sum(axis=1)) / 12.0
+                out[f, q, d] = omega / 4.0 * abs(np.sum(constant * product * volume[:, None]))
+        out[f] /= np.sqrt(np.outer(solved.incident_power[f], solved.incident_power[f]))
+    return out
+
+
+def warn_mesh(doc, solved, kwargs) -> None:
+    """``W-WAVELENGTH-MESH`` at ``mesh.element_size`` when ``scattering_error`` is above ``SCATTERING_ERROR_LIMIT``."""
+    from physmat.units import Diagnostic
+
+    from .diagnostics import report_late
+    error = scattering_error(solved, kwargs["relative_permittivity"], kwargs["relative_permeability"],
+                             kwargs["electrical_conductivity"]).max(axis=(1, 2))
+    at = int(np.argmax(error))
+    if not error[at] > SCATTERING_ERROR_LIMIT:
+        return
+    size = float(doc.si["mesh"]["element_size"])                      # the error falls as h^(4/3) at a right-angled edge
+    report_late(doc, Diagnostic("W-WAVELENGTH-MESH", "mesh.element_size", (
+        f"the mesh is coarse for the field: the scattering parameters at {solved.frequency[at]:.6g} Hz may be off by about "
+        f"{min(error[at], 1.0):.2g}. The element_size is {size:.3g} m; try "
+        f"{size * (0.6 * SCATTERING_ERROR_LIMIT / error[at]) ** 0.75:.2g} m or less, and compare")))
+
+
 def run(doc, verbose=True):
     from galerkin.axisymmetric_tm0 import solve_axisymmetric_tm0
     doc.validate()
@@ -188,6 +254,7 @@ def run(doc, verbose=True):
     except ValueError as exc:
         common.solver_refusal(exc, path)
     warn_near_ports(doc, solved)
+    warn_mesh(doc, solved, kwargs)
     result = TM0AxisymmetricRunResult(doc, mesh, region_materials, kwargs, solved,
                                       {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
