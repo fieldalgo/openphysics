@@ -442,6 +442,7 @@ def solve_thermoelastic(doc, verbose):
     if not np.isfinite(temperature).all():
         _refuse(f"{path}: the steady temperature is not finite; check the heat flux, sources and convection", path,
                 "E-DOMAIN")
+    grid3.flag_corners(doc, heated, linear, heat_kwargs, temperature)
     if float(temperature.min()) < 0:
         _refuse(f"{path}: the steady temperature falls to {float(temperature.min()):.6g} K, below 0 K; check the heat "
                 "flux, sources and convection", path, "E-DOMAIN")
