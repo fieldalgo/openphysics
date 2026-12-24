@@ -250,8 +250,7 @@ Morris 선별, 초과 확률은 그때 거부합니다.
     유계 분포;
   - 대리 모델의 실행이 실패함(`failures`에 적음);
   - main의 반올림 규칙으로 보아 출력이 그 점들에서 변하지 않음("the output does not vary at the surrogate's points");
-  - 출력이 변하지만 중심에서 기울기가 없음("the output has no slope at the inputs' means, so the delta method cannot
-    estimate its spread; sample the inputs").
+  - 출력이 변하지만 중심에서 기울기가 없음("the slope at the centre is zero, so the delta method gives no spread; sample the inputs"). 표준 정규 x의 0에서 1/(1 + x²)의 표본 표준편차는 0.265입니다.
 - **표시.** 다음 이유 가운데 하나라도 성립하면 대리 모델을 표시합니다. 분자가 0이면 0입니다.
 
   | 이유 | 양 | 표시 조건 |
@@ -392,10 +391,12 @@ P6에서 표시되지 않은 모델 하나가 어긋나는 이유: P5의 씨앗 
 - **방법.** 2차 Sobol 지수와 적응 표본 추출은 없습니다. 대리 모델은 1차 델타 방법뿐입니다.
 - **델타 방법의 사각지대.** 기울기와 모든 축 걸음에 직교하는 상호작용은 보지 못합니다. 표준 정규 입력의
   Y = X1 + X2 X3에서 J = (1, 0, 0)이고 모든 비가 0입니다. 대리 모델은 표시되지 않고, 표준편차는 참값 √2가 아니라
-  1입니다(관문 P3y로 등록).
+  1입니다(관문 P3y로 등록). 놓침은 더 클 수 있습니다: X1 + 2 X2 X3은 참값 2.24에 대해 표준편차 1.0을, 2 SD의 꺾임
+  (x + 5 max(x − 2, 0))은 1.17에 대해 1.0을 줍니다. 둘 다 표시되지 않으며, 둘 다 등록한 규칙에 어긋나지 않습니다.
+- **보는 범위.** 입력마다 ±1.5 SD(h = 1에서 ±t σ) 밖은 계산하지 않습니다: 그보다 먼 곳에서 출력이 바뀌어도 보지
+  못합니다.
 - **중심의 기울기 0.** 중심에서 모든 입력의 기울기가 0이면(꼭대기에 있는 1/(1 + x²) 같은 짝함수) 선형 표준편차가
-  0이 되어, 대리 모델을 "the output has no slope at the inputs' means, so the delta method cannot estimate its
-  spread; sample the inputs"로 보류합니다. 이때 표시 경고는 없습니다.
+  0이 되어, 대리 모델을 "the slope at the centre is zero, so the delta method gives no spread; sample the inputs"로 보류합니다. 이때 표시 경고는 없습니다.
 - **치우친 입력.** 평균 치우침과 넓어짐의 비는 대칭인 입력을 가정합니다. 치우친 입력에서는 추정값이며 문장이 그렇게
   말합니다.
 - **상관.** 상관된 입력은 표본 추출에서도 대리 모델에서도 거부합니다.
