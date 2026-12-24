@@ -1817,14 +1817,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Forced vibration of a supported 3D solid: not established: "no refusal"
-- **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: 1e−3, 1e−5 and 1e−7 from the first frequency, undamped; Criterion: right to 1e−6 or refused; Measured: corrected: 1.2e−10. **Registered, not met** by frequencies that pass the first check and are not corrected: up to 4.3e−3 wrong at 1e−5
-  - **Cause:** "Close to an undamped resonance a small residual does not mean a right answer."
-  - **Next action:** "Give the damping of the part, or compare two meshes and two nearby frequencies."
-  - **Impact:** Forced vibration of a supported 3D solid: not established: "right to 1e−6 or refused"
 - **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: Estimate; Criterion: no error above 1e−12 is more than 10 times it; Measured: **registered, not met**: 2 of 372 corrected frequencies, errors 7.9e−12 and 3.9e−11 with estimates of 4.0e−13 and 5.7e−13
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Forced vibration of a supported 3D solid: not established: "no error above 1e−12 is more than 10 times it"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Error of an accepted answer; Criterion: ≤ 1e−7 of the displacement; Measured: **registered, not met** by 55 of 5813 answers, all with damping, from 300 thicknesses on, 53 of them within 1e−6 of the resonance: up to 1.2e−4, each reported in `rounding_correction` to within a factor of 8.7. Undamped: at most 3.5e−8. Without a reported correction: at most 1.1e−8
+  - **Cause:** "eps times about the slenderness, amplified by the resonance"
+  - **Next action:** "Give the damping, or compare two meshes and two nearby frequencies."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "≤ 1e−7 of the displacement"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Refusals up to 1000 thicknesses, 1e−5 or more from the resonance; Criterion: none; Measured: **registered, not met**: 60 undamped solves, from 300 thicknesses on, refused as "numerically singular", as before
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "none"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Estimate; Criterion: no error above 1e−11 is more than 10 times it; Measured: **registered, not met**: 2 answers, errors of 2.5e−11 and 3.1e−11 with estimates of 2.4e−12 and 2.6e−12
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no error above 1e−11 is more than 10 times it"
+- **Item** ([Beside a resonance](../packages/galerkin/structural_harmonic3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: 204 of 3360 pairs differ; in 73 of them one is refused
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "same decision"
 
 ### [structural_transient3d.md](../packages/galerkin/structural_transient3d.md)
 

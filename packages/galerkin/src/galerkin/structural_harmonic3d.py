@@ -16,6 +16,10 @@ from .core.checks import optional_nonnegative_scalar, real_array
 
 __all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
 
+#: a solution is returned as solved when the correction it still asks for is at most this, of the largest displacement
+#: and of the largest strain among similar elements
+_UNCORRECTED = np.array([1e-8, 1e-6])
+
 
 @dataclass(frozen=True, eq=False)
 class StructuralHarmonic3DResult(ResultSurface):
@@ -23,9 +27,10 @@ class StructuralHarmonic3DResult(ResultSurface):
 
     The leading axis follows the input frequency order. Displacements and reactions
     have shape (F, N, 3), stresses (F, T, 3, 3), and free-equation residuals (F,).
-    rounding_correction is () when no frequency needed a correction against the element stresses. Otherwise it has one entry
-    per frequency: () without one, else how far rounding can still have moved the displacement and the strain, relative. The
-    residual of a corrected frequency may be above 1e-6: the displacement's own last digits unbalance it that much.
+    rounding_correction is () when no frequency needed a correction against the element stresses: every solution asked for
+    one of at most 1e-8 of its largest displacement and 1e-6 of its strain. Otherwise it has one entry per frequency: ()
+    without one, else how far rounding can still have moved the displacement and the strain, relative. The residual of a
+    corrected frequency may be above 1e-6: the displacement's own last digits unbalance it that much.
     """
 
     frequency: np.ndarray
@@ -81,8 +86,27 @@ class _ElementForces:
     def __call__(self, values):
         return _elasticity3d.stress_forces(self.mesh, self.nodal(values), *self.elements).ravel()
 
-    def corrected(self, u, solve, mass, k_weight, m_weight, force, hz):
-        """``u`` corrected until it settles, and the size of what is left; refused when it does not settle."""
+    def rounding(self, u, moved):
+        """What the rounding of the element stresses themselves can still move, as sizes of a correction.
+
+        The gradients of the shape functions are rounded, so a rotation leaves eps of itself as a strain: a relative error
+        eps |slope| / |strain| of the elastic forces, about eps times the slenderness. ``moved``: the solution for the elastic
+        forces of u as the load, which is how far that error is amplified near a resonance."""
+        field = self.nodal(u)
+        values = field[self.mesh.tets]
+        slope = _elasticity3d.vertex_slopes(self.elements[0])(slice(None), values - values[:, :1])
+        strain = np.max(np.abs(slope + slope.swapaxes(1, 2))) / 2
+        turning = np.max(np.abs(slope)) / strain if strain else 1.0
+        return np.finfo(float).eps * turning * _elasticity3d.correction_sizes(
+            self.nodal(moved), field, np.max(np.abs(u)), self.mesh.tets, self.similar,
+            _elasticity3d.vertex_slopes(self.elements[0]))
+
+    def corrected(self, u, solve, mass, k_weight, m_weight, force, hz, balanced):
+        """``u`` corrected until it settles, and the size of what is left; refused when it does not settle.
+
+        ``u`` itself and () when it is ``balanced`` and the first correction is small. The balance alone says little near
+        an undamped resonance: there it hides an error larger by the frequency over its distance to the resonance."""
+        solved = u
         u = u.copy()
 
         def correction():
@@ -94,7 +118,11 @@ class _ElementForces:
         def apply(step):
             np.subtract(u, step, out=u)
 
-        sizes = _elasticity3d.refine(*correction(), apply, correction)
+        step, sizes = correction()
+        if balanced and np.all(sizes <= _UNCORRECTED):
+            return solved, ()
+        sizes = _elasticity3d.refine(step, sizes, apply, correction)
+        sizes = sizes + self.rounding(u, solve(k_weight * self(u)[self.free]))
         return u, _elasticity3d.accepted_rounding(sizes, f"structural harmonic response at {hz:g} Hz")
 
 
@@ -153,7 +181,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     stress = np.empty((count, mesh.num_tets, 3, 3), dtype=complex)
     reaction = np.zeros_like(displacement)
     relative = np.zeros(count)
-    left, by_elements = [()] * count, None
+    left, by_elements = [()] * count, _ElementForces(mesh, free, gradients, volumes, shear, lame)
     for j, hz in enumerate(frequencies):
         omega = 2 * np.pi * hz
         k_weight = 1 - 1j * (omega * beta)
@@ -169,12 +197,12 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         limit = 1e-6
         elastic, inertial = k_weight * (stiffness @ u), m_weight * (mass @ u)
         relative[j] = _relative_residual(elastic, inertial, force, free, hz)
-        if relative[j] > limit:
-            # In a slender body the rounding of the assembled stiffness alone is above this: judge the solution, and
-            # correct it, by the forces of the element stresses.
-            if by_elements is None:
-                by_elements = _ElementForces(mesh, free, gradients, volumes, shear, lame)
-            u, left[j] = by_elements.corrected(u, solve, mass, k_weight, m_weight, force, hz)
+        if np.any(u):
+            # The rounding of the assembled stiffness alone leaves more than this in a slender body, and less than this near
+            # an undamped resonance, where the displacement is wrong all the same: judge the solution, and correct it, by
+            # the forces of the element stresses.
+            u, left[j] = by_elements.corrected(u, solve, mass, k_weight, m_weight, force, hz, relative[j] <= limit)
+        if left[j]:
             displacement[j].ravel()[free] = u
             elastic, inertial = k_weight * by_elements(u), m_weight * (mass @ u)
             relative[j] = _relative_residual(elastic, inertial, force, free, hz)
@@ -190,4 +218,4 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         if not np.isfinite(relative[j]) or relative[j] > limit:
             raise ValueError(f"structural harmonic residual exceeds 1e-6 at {hz:g} Hz")
     return StructuralHarmonic3DResult(frequencies, displacement, stress, reaction, relative,
-                                      () if by_elements is None else tuple(left))
+                                      tuple(left) if any(left) else ())

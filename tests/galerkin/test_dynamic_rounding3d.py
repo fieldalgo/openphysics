@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import splu
 
-from galerkin import _elasticity3d
+from galerkin import _elasticity3d, structural_harmonic3d
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
@@ -157,9 +157,9 @@ def test_forces_that_do_not_settle_are_refused_with_both_reasons(monkeypatch):
 
 
 def test_an_ordinary_bar_is_not_corrected(monkeypatch):
-    monkeypatch.setattr(_elasticity3d, "stress_forces", lambda *a: pytest.fail("the element forces were computed"))
     bar = Bar(20)
     assert solve_structural_harmonic_3d(bar.mesh, frequency=[0.0, 1.0], **bar.inputs).rounding_correction == ()
+    monkeypatch.setattr(_elasticity3d, "stress_forces", lambda *a: pytest.fail("the element forces were computed"))
     result = solve_structural_transient_3d(bar.mesh, time=1e-4 * np.arange(20), **bar.inputs)
     assert result.rounding_correction == ()
 
@@ -187,3 +187,34 @@ def test_a_free_slender_bar_keeps_its_momentum():
     momentum = np.array([(bar.mass @ v.ravel()).reshape(-1, 3).sum(axis=0) for v in result.velocity[[0, -1]]])
     impulse = times[-1] * bar.load.reshape(-1, 3).sum(axis=0)
     assert np.abs(momentum[1] - momentum[0] - impulse).max() <= 1e-10 * np.abs(impulse).max()
+
+
+@pytest.mark.parametrize("ratio, damping", [(20, 0.0), (100, 0.0), (100, 1e-8), (1000, 1e-8)])
+def test_next_to_a_resonance_the_answer_is_right(ratio, damping):
+    # 1e-5 from the first resonance the forces balance to 1e-6 with a displacement wrong by up to a percent: the rounding of
+    # the assembled stiffness moves the resonance itself.
+    bar = Bar(ratio, mass_damping=damping)
+    vector = np.random.default_rng(0).normal(size=len(bar.free))
+    solve = bar.solve(-(0.99 * bar.omega) ** 2, 1.0, None)
+    for _ in range(40):
+        vector = solve(bar.mass @ vector)
+        vector /= np.abs(vector).max()
+    first = np.sqrt(vector @ bar.elastic(vector) / (vector @ (bar.mass @ vector)))
+    for side in (1 - 1e-5, 1 + 1e-5):
+        omega = 2 * np.pi * (side * first / (2 * np.pi))
+        expected = bar.solve(-omega ** 2 - 1j * omega * bar.alpha, 1.0 + 0j, bar.load.astype(complex))
+        result = solve_structural_harmonic_3d(bar.mesh, frequency=[omega / (2 * np.pi)], **bar.inputs)
+        error = apart(result.displacement[0].ravel()[bar.free], expected)
+        assert error <= 1e-7
+        if result.rounding_correction:
+            assert error <= 10 * result.rounding_correction[0][0]
+
+
+def test_a_solution_with_a_small_correction_is_returned_as_solved(monkeypatch):
+    bar = Bar(20)
+    frequency = [0.0, 0.5 * bar.omega / (2 * np.pi)]
+    result = solve_structural_harmonic_3d(bar.mesh, frequency=frequency, **bar.inputs)
+    monkeypatch.setattr(structural_harmonic3d._ElementForces, "corrected", lambda self, u, *a: (u, ()))
+    plain = solve_structural_harmonic_3d(bar.mesh, frequency=frequency, **bar.inputs)
+    for name in ("displacement", "stress", "reaction_force", "relative_residual"):
+        assert np.array_equal(getattr(result, name), getattr(plain, name))
