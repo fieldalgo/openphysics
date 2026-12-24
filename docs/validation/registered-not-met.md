@@ -2434,10 +2434,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by 0.01 or less with it"
-- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): the 53 warned guides solved again at the size to try; Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 3 still warn, the largest error is 0.105
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): 53 of the 58 warned guides solved again at the size to try (the other 5 were refused, `E-MESH-COUNT`); Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 3 still warn, the largest error is 0.105
   - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
-  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "the 53 warned guides solved again at the size to try"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
