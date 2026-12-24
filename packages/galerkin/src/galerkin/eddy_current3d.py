@@ -399,7 +399,8 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                                H, vstr, bw, rdc, compat, info, **extra)
 
 
-#: SuperLU column ordering of the moving (not symmetric) systems
+#: SuperLU column ordering of the moving (not symmetric) systems. The minimum-degree order of A + A^T halves the entries of a slow
+#: plate, but partial pivoting undoes it on a fast thin disc: 40,444 unknowns took 29 s in this order and over 170 s in that one
 MOTION_ORDERING = "COLAMD"
 
 
