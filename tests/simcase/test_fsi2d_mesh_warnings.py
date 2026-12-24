@@ -171,8 +171,22 @@ def test_a_plate_along_the_flow_is_told_that_its_loads_cancel():
                      ("bottom", "top"))
     summary = solved(plate).summary()
     found = [d for d in summary["diagnostics"] if d["code"] == "I-FSI-BALANCED-LOAD"]
-    assert summary["mesh_check"]["interface_work_ratio"] < 0.4
+    assert summary["mesh_check"]["interface_work_ratio"] < 0.8
     assert len(found) == 1 and found[0]["path"] == "physics.fsi" and "small difference" in found[0]["message"]
+
+
+def test_a_far_outlet_does_not_hide_that_the_load_pushes_one_way():
+    """A pressure common to both faces of a flap does work in and out. It is higher the longer the channel behind it, and with it
+    the share of the work that adds up fell from 0.97 to 0.22, though the flap bends as before."""
+    results = [solved(document((30 + behind, 20), ("flap", 30, 0, 2, 6), "105 kPa", 0.3, "50 mm/s", "0.1 Pa s", ("bottom",), (31, 6),
+                               "3 mm", "1.33 mm", ("bottom", "top"))) for behind in (30, 300)]
+    bent = [r.summary()["displacement_probes"]["point"]["values"][0] for r in results]
+    assert bent[0] == pytest.approx(bent[1], rel=0.05)
+    for result in results:
+        force, moved = (np.asarray(x) for x in (result.solved.interface_force, result.solved.solid.displacement))
+        assert result.summary()["mesh_check"]["interface_work_ratio"] > 0.9
+        assert not [d for d in result.summary()["diagnostics"] if d["code"] == "I-FSI-BALANCED-LOAD"]
+    assert abs(np.sum(force*moved)) < 0.4*np.sum(np.abs(force*moved))
 
 
 def test_the_estimates_do_not_depend_on_the_length_unit():

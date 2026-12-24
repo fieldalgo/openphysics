@@ -251,8 +251,10 @@ A plate along the flow is pushed from both sides, and its displacement is the sm
 an error in it. The run then adds **`I-FSI-BALANCED-LOAD`** at `physics.<name>`, a note and not a warning: halve the cells of the solid and of
 the fluid beside it, and compare the displacement, even where the drag is settled.
 
-It is read from the solution: `interface_work_ratio` = |Σ F·u| / Σ |F·u| of `mesh_check`, F the forces on the interface and u the displacement
-of the solid, is below 0.4. It is near 1 where the load pushes one way.
+It is read from the solution: `interface_work_ratio` of `mesh_check` is below 0.8. It is |Σ F·u| / Σ |F·u|, F the forces on the interface and u the
+displacement of the solid, once with these forces and once with the forces less their mean pressure; the larger counts. It is near 1 where the
+load pushes one way. The mean pressure is taken out because a pressure common to all sides does work in and out: it grows with the length of the
+channel behind the solid, and says nothing of the load that bends it.
 
 An independent review of the mesh check drew other shapes, with the same reference and the same condition that it is settled:
 
@@ -264,16 +266,18 @@ An independent review of the mesh check drew other shapes, with the same referen
 | Plates behind a cylinder, off the middle | 78 | 6 | **1: registered, not met** (at most 10 % silent) |
 
 The displacements of the five silent plates were 11 to 27 % off; the drag of one was 19 % off, that of the others about 1 % or less. None of the 35 documents within
-1 % was warned. The limit of 0.4 was chosen on these 165: the ratio is at most 0.39 behind the cylinder and at least 0.49 elsewhere. The note was judged on new
-documents, among them plates held at the inlet without a cylinder:
+1 % was warned. The first note compared the forces as they are with a limit of 0.4, chosen on these 165. **A second review found it wrong both ways**: it fired on 10 of 79
+shapes that are pushed one way, flaps far from the outlet among them, and missed plates 26 and 18 % off behind a cylinder. The rule above and its
+limit are that review's; it was judged on new documents:
 
 | Criterion, registered before the code | Measured |
 |---|---|
-| at least 90 % of the documents more than 10 % off without a warning get the note | 1 of 1: met, but one document shows little |
-| at most 5 % of the shapes that are pushed one way get it | 0 of 44: met |
+| at least 90 % of the documents more than 10 % off without a warning get the note | **4 of 6: registered, not met.** The two without it are plates behind a cylinder, 19 and 13 % off. The review's own documents: 3 of 5 |
+| at most 5 % of the shapes that are pushed one way get it | 0 of 83: met |
+| the ratio of a flap changes by at most 0.1 for a channel of 30 to 600 mm behind it | 0.01 for each of three flaps: met |
 | the fields are unchanged, and the shipped example gets none | equal in every bit |
 
-- **The note does not say that the answer is wrong.** Of 25 plates behind a cylinder that were right within 1 %, all get it. No combination of the three numbers above and
+- **The note does not say that the answer is wrong.** Of 54 new plates behind a cylinder 52 get it, and 47 of the 54 are right within 5 %. No combination of the three numbers above and
   the ratio told the wrong ones from the right ones (rank correlation with the error at most 0.38), which is why it is not a warning.
 
 ## The interface-power check

@@ -1101,8 +1101,9 @@ class SteadyFsi2DResult(ResultSurface):
     solid_recovery_share: the elastic energy of the solid's Green-Lagrange strain minus its average at the nodes, over the elastic energy;
     fluid_recovery_share: the same of the flow's shear, over the viscous dissipation; fluid_inertia_ratio: rho int |u|^2 |eps| /
     int 2 mu eps:eps. The solve warns (:class:`FsiMeshWarning`) from these three. interface_work_ratio: |sum F.u| / sum |F.u| of
-    the interface force and the solid's displacement: 1 where the load pushes one way, near 0 where the loads on the two sides of a
-    plate almost cancel and its displacement is their small difference."""
+    the interface force and the solid's displacement, or of that force without its mean pressure, whichever is larger: 1 where the
+    load pushes one way, near 0 where the loads on the two sides of a plate almost cancel and its displacement is their small
+    difference."""
     flow: object
     solid: StVenantKirchhoff2DResult
     fluid_node_map: np.ndarray
@@ -1116,6 +1117,32 @@ class SteadyFsi2DResult(ResultSurface):
 
     UNITS = MappingProxyType({"interface_force": "N/m", "coupling_history": "1", "solid_recovery_share": "1",
                               "fluid_recovery_share": "1", "fluid_inertia_ratio": "1", "interface_work_ratio": "1"})
+
+
+def _interface_work_ratio(mesh, space, displacement, force):
+    """|sum F.u| / sum |F.u| of the interface force, or of it without its mean pressure, whichever is larger.
+
+    A pressure common to all sides, which a far outlet sets, does work in and out and hides a load that pushes one way; a wall
+    that is wet on one side has little but its mean pressure. The mean pressure is the multiple of the nodal normals of the
+    deformed interface that fits the force best."""
+    n = len(mesh.nodes)
+    place = np.asarray(mesh.nodes) + displacement[:n]
+    triangles, normals = np.asarray(mesh.triangles), np.zeros_like(force)
+    inner = {frozenset((t[i], t[i - 2])): t[i - 1] for t in triangles.tolist() for i in range(3)}
+    for a, b in np.asarray(mesh.boundary_edges["interface"]).tolist():
+        edge = place[b] - place[a]
+        normal = np.array([edge[1], -edge[0]])
+        if normal @ (place[inner[frozenset((a, b))]] - place[a]) > 0:
+            normal = -normal
+        normals[[a, b, space.edge_dof[(min(a, b), max(a, b))]]] += np.array([[1.0], [1.0], [4.0]])/6*normal
+    size = float(np.sum(normals*normals))
+    pressure = float(np.sum(force*normals))/size if size > 0 else 0.0
+
+    def ratio(load):
+        work = load*displacement
+        gross = float(np.abs(work).sum())
+        return abs(float(work.sum()))/gross if gross > 0 else 1.0
+    return max(ratio(force), ratio(force - pressure*normals))
 
 
 def _warn_mesh(solid, fluid, inertia):
@@ -1241,9 +1268,7 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     solid_share = float(difference.sum()/energy.sum()) if energy.sum() > 0 else 0.0
     fluid_share, inertia = fluid_shares(flow.mesh, flow.edges, flow.velocity, mu/rho)
     _warn_mesh(solid_share, fluid_share, inertia)
-    work = iface_force*disp_s
-    gross = float(np.abs(work).sum())
-    work_ratio = abs(float(work.sum()))/gross if gross > 0 else 1.0
+    work_ratio = _interface_work_ratio(solid, solid_space, disp_s, iface_force)
     return SteadyFsi2DResult(solid_recovery_share=solid_share, fluid_recovery_share=fluid_share,
                              fluid_inertia_ratio=inertia, interface_work_ratio=work_ratio, flow=flow, solid=solid_out, fluid_node_map=readonly_copy(fmap),
                              solid_node_map=readonly_copy(smap), interface_force=readonly_copy(iface_force),
