@@ -1176,10 +1176,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-SOLUTE-NEGATIVE of flow.richards2d's solute block: 274, 179 and 37 until then.
     # W-RICHARDS-SOLUTE-RANGE of the same block (its review): 304 and 203 until then.
     # W-SKIN-DEPTH (raised by the 2D eddy-current kinds before, now by the 3D ones too) and W-ABSORBING-GUIDE of em.driven3d: 281 and 186
-    assert len(codes) == 307
+    # W-EDGE-ORDER and I-MESH-CONDUCTOR-EDGES of em.driven3d (conductors inside the guide): 307, 206 and 42 until then.
+    assert len(codes) == 309
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 206
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 207
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 43
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
