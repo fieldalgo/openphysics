@@ -63,6 +63,10 @@ MAXIMUM_BYTES = 2 * 1024 ** 3
 WAVELENGTH_PART = 1 / 20
 #: the estimated part of the terminals' impedance that the missing inductance of a conductor makes
 IMPEDANCE_PART = 0.05
+#: the estimated error of the time steps above which W-CHARGE-TIME-STEP is given: 5 % must not pass unseen
+TIME_ERROR = 0.03
+#: the change in one step, over the largest value, up to which the time error is small without a look at half the steps
+QUIET_CHANGE = {"sdirk2": 0.4, "backward_euler": 0.1}
 #: the fewest steps in a period of a sine without W-WAVEFORM-SAMPLING
 STEPS_PER_PERIOD = 20
 CURRENT_NOTE = ("current is the conduction current alone; the charge a conductor delivers contains the displacement "
@@ -513,7 +517,88 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
     values = {n: np.array([v(s) if callable(v) else v for s in t], dtype=float)
               for n, (_ids, v) in kwargs["conductors"].items()}
     _flag_jumps(doc, touching, p, path, values)
-    return result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [], values)
+    result = result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [], values)
+    result.time_error, result.time_check = _time_error(result, solve)
+    if result.time_error is not None and result.time_error > TIME_ERROR:
+        harmonic.warn(doc, "W-CHARGE-TIME-STEP", "study.time", (
+            f"with every step halved a charge or a conduction current differs by so much that its largest error is about "
+            f"{100 * result.time_error:.2g} % of its largest value: the steps are too long for {kwargs['time_integration']!r} "
+            "where the charge changes fast. Take shorter steps there" + (
+                ", or 'sdirk2', which is of second order" if kwargs["time_integration"] == "backward_euler" else "")))
+    result.field_error = _flag_field(doc, result, [(result.electric_field[k], {r: table[r] for r in mesh.region_names})
+                                                   for k, table in (
+                                                       (0, kwargs["relative_permittivity"]), (-1, kwargs["relative_permittivity"]),
+                                                       (-1, kwargs["electrical_conductivity"]))])      # no loss at index 0: see K7
+    return result
+
+
+def _time_error(result, solve):
+    """``(the estimated largest error of the charges and conduction currents over their largest values, how it was found)``.
+
+    Every step is halved and the run repeated; a scheme of order p leaves 2^p/(2^p - 1) of the difference as the error. Nothing
+    is repeated when no step changes any of them by more than ``QUIET_CHANGE``."""
+    kwargs, t = result.solver_arguments, result.time
+
+    def judged(r):
+        signed = [column for pair in r.interface_charge_by_sign.values() for column in pair]
+        return np.concatenate([r.charge, r.current, *[c[:, None] for c in signed]], axis=1)
+    mine = judged(result)
+    # charges and currents are judged apart: a column that is rounding against its kind says nothing
+    largest, n = np.max(np.abs(mine), axis=0), len(result.conductors)
+    current = (np.arange(len(largest)) >= n) & (np.arange(len(largest)) < 2 * n)
+    top = np.where(current, np.max(largest[current], initial=0.0), np.max(largest[~current], initial=0.0))
+    counts = largest > 1e-9 * top
+    if not counts.any():
+        return 0.0, "nothing moves"
+    if np.max(np.abs(np.diff(mine[:, counts], axis=0)) / largest[counts]) <= QUIET_CHANGE[kwargs["time_integration"]]:
+        return None, "not repeated: no step changes a charge or a current much"
+    fine = np.empty(2 * len(t) - 1)
+    fine[::2], fine[1::2] = t, 0.5 * (t[1:] + t[:-1])
+    size = result.node_coordinates.shape
+    if 8 * len(fine) * (2 * size[0] + size[1] * len(result.cells)) > MAXIMUM_BYTES:
+        return None, "not checked: the run with half the steps would hold too much"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        halved = judged(replace(result, solved=solve(result.mesh, **{**kwargs, "time": fine})))[::2]
+    order = 2 if kwargs["time_integration"] == "sdirk2" else 1
+    difference = np.max(np.abs(mine - halved)[:, counts] / np.max(np.abs(halved), axis=0)[counts])
+    return float(difference) * 2 ** order / (2 ** order - 1), "from a run with every step halved"
+
+
+def _flag_field(doc, result, fields):
+    """``W-FIELD-RESOLUTION``, and the estimate behind it: the relative error of the energy or the loss, and so of the charge
+    or the current that a conductor carries, for the worst of ``fields`` [(field per element, {region: weight})].
+
+    In each region the field is averaged at the nodes; what the elements' own fields differ from that by, squared and
+    weighted, is the estimate. It costs no solve. A field that is rounding, in the whole model or in a region (floating
+    metal), is left out."""
+    x, cells, regions = result.node_coordinates, result.cells, np.asarray(result.mesh.regions)
+    measure, corners, worst = result._measure(), cells.shape[1], (0.0, None)
+    volts = max(float(np.max(np.abs(v))) for v in result.voltages.values())
+    for field, weights in fields:
+        lost, whole = {}, 0.0
+        size = np.linalg.norm(np.asarray(field), axis=1)
+        if not size.max() * np.ptp(x, axis=0).max() > 1e-9 * volts:
+            continue
+        for i, name in enumerate(result.mesh.region_names):
+            mine = regions == i
+            if not size[mine].max(initial=0.0) > 1e-9 * size.max():
+                continue
+            e, t, w = np.asarray(field)[mine], cells[mine], measure[mine]
+            total, share = np.zeros((len(x), e.shape[1]), dtype=e.dtype), np.zeros(len(x))
+            np.add.at(total, t, (e * w[:, None])[:, None, :])
+            np.add.at(share, t, w[:, None])
+            off = total[t] / share[t][:, :, None] - e[:, None, :]
+            square = np.sum(np.abs(off) ** 2, axis=(1, 2)) + np.sum(np.abs(off.sum(axis=1)) ** 2, axis=1)
+            lost[name] = weights[name] * float(w @ square) / (corners * (corners + 1))
+            whole += weights[name] * float(w @ np.sum(np.abs(e) ** 2, axis=1))
+        if whole > 0 and sum(lost.values()) / whole > worst[0]:
+            worst = sum(lost.values()) / whole, max(lost, key=lost.get)
+    if worst[0] > result.FIELD_LIMIT:
+        harmonic.warn(doc, "W-FIELD-RESOLUTION", "mesh.element_size", (
+            f"the field changes so much from element to element, most in region {worst[1]!r}, that the charges, the currents and "
+            f"the loss are off by about {100 * worst[0]:.2g} %. Give a smaller element_size, there or everywhere"))
+    return worst[0]
 
 
 def _flag_sampling(doc, p, time):
@@ -557,6 +642,10 @@ def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, touching, solve,
                           {n: complex(v[0]) for n, v in volts.items()}, np.array(frequencies), matrices,
                           names if matrices is not None else [])
     result.relative_permeability = _permeability(doc, region_materials)
+    from scipy.constants import epsilon_0
+    result.field_error = _flag_field(doc, result, [(s.electric_field, {r: abs(
+        kwargs["electrical_conductivity"][r] - 2j * np.pi * f * epsilon_0 * kwargs["relative_permittivity"][r])
+        for r in mesh.region_names}) for s, f in zip(solved, frequencies)])
     _flag_quasistatic(doc, result, f"{path}.frequency", lambda volts: solve(mesh, frequency=max(frequencies), **{
         **kwargs, "conductors": {n: (ids, volts[n]) for n, (ids, _v) in kwargs["conductors"].items()}}))
     return result
@@ -614,6 +703,10 @@ class _Electroquasistatic2DRunResult:
     voltages: dict
 
     kind = ""
+    #: the estimated relative error that the mesh leaves in the charges, the currents and the loss (``_flag_field``)
+    field_error = None
+    #: the estimate above which W-FIELD-RESOLUTION is given; it is low on a mesh of one or two elements across a gap
+    FIELD_LIMIT = 0.02
     #: the element's name in arrays and summaries, singular and plural
     CELL = ("triangle", "triangles")
 
@@ -703,6 +796,7 @@ class _Electroquasistatic2DRunResult:
                 "mesh": {"nodes": len(self.mesh.nodes), self.CELL[1]: len(self.cells),
                          "boundary_tags": self._boundary_tags()},
                 "corner_nodes_taken_from": self.corner_nodes_taken_from,
+                "estimated_mesh_error": self.field_error,
                 "other_boundaries": "insulated (no current crosses them)", "limits": LIMIT_NOTE,
                 f"region_{self.CELL[1]}": {r: int(np.sum(regions == i)) for i, r in enumerate(self.mesh.region_names)}}
 
@@ -725,6 +819,8 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     charges, currents, powers and energies are per metre of depth."""
 
     kind = TRANSIENT
+    #: the estimated error of the time steps, or None, and how it was found (``_time_error``)
+    time_error, time_check = None, ""
 
     @property
     def time(self) -> np.ndarray:
@@ -867,7 +963,8 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                       **{f"{k}_at_end": v for k, v in self._amount(self.charge[-1, j], "charge").items()},
                       **{f"{k}_at_end": v for k, v in self._amount(self.current[-1, j], "current").items()}}
         out = {**self._head(), "time_integration": self.solver_arguments["time_integration"],
-               "steps": len(self.time) - 1, "start": "uncharged; index 0 is the state just after the potentials act",
+               "steps": len(self.time) - 1,
+               "estimated_time_error": self.time_error, "time_error_check": self.time_check, "start": "uncharged; index 0 is the state just after the potentials act",
                "current_meaning": CURRENT_NOTE, "conductors": end,
                "regions": {r: {"material": self.region_materials[r],
                                "minimum_electric_potential_at_end": vo(low[-1, i], "electric_potential"),

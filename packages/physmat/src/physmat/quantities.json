@@ -382,6 +382,8 @@
   "W-WAVEFORM-SAMPLING": {"severity": "warning", "en": "The time steps do not follow the waveform of a drive.", "ko": "시간 간격이 구동 파형을 따라가지 못함."},
   "W-POTENTIAL-JUMP": {"severity": "warning", "en": "Two boundaries at different potentials meet without a gap, so the charge or current there depends on the mesh.", "ko": "전위가 다른 두 경계가 틈 없이 맞닿아, 그곳의 전하나 전류가 메시에 따라 달라짐."},
   "W-CHARGE-REVERSAL": {"severity": "warning", "en": "A time step is long against the relaxation time of a material, and the solve reverses the sign of a relaxing charge there.", "ko": "시간 걸음이 물질의 이완 시간에 비해 길어, 그곳에서 이완하는 전하의 부호가 풀이에서 뒤집힘."},
+  "W-CHARGE-TIME-STEP": {"severity": "warning", "en": "With every time step halved a charge or a current changes so much that it is off by more than about 3 % of its largest value.", "ko": "시간 걸음을 모두 반으로 나누면 전하나 전류가 크게 달라짐. 가장 큰 값의 약 3 %보다 많이 틀림."},
+  "W-FIELD-RESOLUTION": {"severity": "warning", "en": "The electric field changes so much from element to element that charges, currents and loss are off by several per cent.", "ko": "전기장이 요소마다 크게 달라 전하, 전류, 손실이 몇 % 넘게 틀림."},
   "W-QUASISTATIC": {"severity": "warning", "en": "At this frequency and size the magnetic induction or the wave propagation that the model leaves out matters.", "ko": "이 주파수와 크기에서는 모델이 빼놓은 자기 유도나 파동 전파가 영향을 줌."},
   "W-FILTER-RADIUS": {"severity": "warning", "en": "The density filter of a topology optimization reaches almost no neighbouring element.", "ko": "위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
