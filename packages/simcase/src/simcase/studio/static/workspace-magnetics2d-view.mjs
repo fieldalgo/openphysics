@@ -14,6 +14,7 @@ import {lineGraph} from './workspace-model3d-time.mjs';
 import './workspace-magnetics2d-ko.mjs';
 import {earlierRunHtml,warningsHtml} from './workspace-warnings.mjs';
 import {unchangedForm} from './workspace-form.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=10*60*1000;
@@ -205,7 +206,7 @@ export function createMagnetics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.shapes_note;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>render());
   const host=$('canvas');
   if(page==='Applications'){ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

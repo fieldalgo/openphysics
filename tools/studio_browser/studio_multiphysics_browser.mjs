@@ -524,6 +524,26 @@ try {
   assert.match(await page.text('#project'), /^Untitled project · not saved to a file · /);
   stage('MB7a open model file');
 
+  // MB7b: fields filled one after another with the keyboard alone, at a person's pace: the model check's answer
+  // arrives while the next value is typed. Every value is whole in the model, and Tab goes on to the next field.
+  await page.click('[data-mp-node=geometry]'); await sleep(400);
+  const domainFields = "[...document.querySelectorAll('#inspector [data-mp-number*=domain]')]";
+  const typeAlong = async values => {
+    await page.eval(`(()=>{const e=${domainFields}[0];e.focus();e.select();return true})()`);
+    for (const value of values) {
+      for (const key of value) { await page.call('Input.dispatchKeyEvent', {type: 'keyDown', key, text: key}); await page.call('Input.dispatchKeyEvent', {type: 'keyUp', key}); await sleep(80); }
+      for (const type of ['keyDown', 'keyUp']) await page.call('Input.dispatchKeyEvent', {type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    }
+    await sleep(800);
+    return page.eval(`${domainFields}.map(e=>e.value)`);
+  };
+  const opened = await page.eval(`${domainFields}.map(e=>e.value)`), typed = ['-0.6125', '0.6125', '-1.3125', '1.3125'];
+  assert.deepEqual(await typeAlong(typed), typed);
+  await page.click('[data-mp-node=mesh]'); await page.click('[data-mp-node=geometry]');
+  assert.deepEqual(await page.eval(`${domainFields}.map(e=>e.value)`), typed, 'the model holds the values typed');
+  assert.deepEqual(await typeAlong(opened), opened);
+  stage('MB7b typed along', {typed});
+
   // MB7: the screens at 1440 x 900 and 390 px: no document overflow
   const screens = {};
   for (const [width, height, tag, mobile] of [[1440, 900, 'wide', false], [390, 844, 'phone', true]]) {
