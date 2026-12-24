@@ -93,7 +93,7 @@ const TAUGHT=['title','type','voltages','travel','modes','gap','shape','element_
  'default_value','none','of_gap','shape_note','run_pull_in','run_other','run_none','mesh','mesh_value','gap_layers','solid_layers','surface_edge','all_motions','near_corners','surface_elements','end_travel','end_voltage',
  'curve_title','displacement_note','mode_note','mode_field','region','material_row','group_no_stable_equilibrium','group_beyond_the_end_of_the_curve','group_mesh_unstable','point'];
 // the shell's words this adapter's page needs in Korean, besides its own
-const SHELL_KEYS=['flat_part','estimate_triangles','view_help_scalar','run_left','still_running','no_answer','no_value','group','curve_help','curve_stable','curve_unstable',
+const SHELL_KEYS=['warnings','warning_at','run_elsewhere','run_refused_edited','flat_part','estimate_triangles','view_help_scalar','run_left','still_running','no_answer','no_value','group','curve_help','curve_stable','curve_unstable',
  'field','probe','outside','values','stale','current','no_run','cancelled','running','open_example','open_file','open_session','save_session','problem_types','page_scope','zoom_in','zoom_out','zoom_reset'];
 const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
 addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko));addWords(pick(SHELL_KEYS,SHELL.en),pick(SHELL_KEYS,SHELL.ko));
