@@ -6,6 +6,7 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {cadBodyName} from './workspace-cad-boundaries.mjs';
 import {CAD_STRUCTURAL_KINDS,CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE,CAD_ACCELERATION_SINCE,CAD_GRAVITY_M_S2,cadStudyAccelerated} from './workspace-cad-schema.mjs';
 import {ORDER_WORDS,SHAPE_WORDS,orderNotes} from './workspace-cad-element-order.mjs';
 import {cadResolvedMeshSettings,liveBodies} from './workspace-cad-physics.mjs';
@@ -533,7 +534,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   const bodiesBox=el('fieldset',{className:'cad-study-bodies',id:'cad-study-bodies'},el('legend',{},word('Bodies solved','푸는 바디')));
   for(const b of studyBodiesView(doc,s).bodies){
    const box=el('input',{type:'checkbox',checked:b.listed,dataset:{body:b.body}});bodyChecks.push(box);
-   const label=el('label',{className:'cad-study-body'},box,' ',b.body+(b.material?` (${b.material})`:''));label.translate=false;
+   const label=el('label',{className:'cad-study-body'},box,' ',cadBodyName(doc,b.body)+(b.material?` · ${b.material}`:''));label.translate=false;
    bodiesBox.append(label,' ');
   }
   bodiesBox.append(bodyNote);
