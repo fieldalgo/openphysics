@@ -227,12 +227,16 @@ def rectangular_duct_wall_shear(points, *, length, pressure_gradient, dynamic_vi
     a, b, g, mu = _common(length, pressure_gradient, dynamic_viscosity)
     p = _points(points, 2)
     out, ns, bounds = [], [], []
+    known = {}                                         # the shear is even along a wall: points often come in such pairs
     for y, z in p:
         on_z = abs(z) == b and abs(y) < a
         on_y = abs(y) == a and abs(z) < b
         if not (on_z or on_y):
             raise ValueError("wall points must lie on exactly one wall (|y| = Ly/2 or |z| = Lz/2; corners refused)")
-        val, n, bd = _shear_series(y, a, b, g) if on_z else _shear_series(z, b, a, g)
+        key = on_z, abs(y if on_z else z)
+        if key not in known:
+            known[key] = _shear_series(y, a, b, g) if on_z else _shear_series(z, b, a, g)
+        val, n, bd = known[key]
         out.append(val)
         ns.append(n)
         bounds.append(bd)
