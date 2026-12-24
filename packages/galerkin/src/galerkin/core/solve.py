@@ -35,7 +35,7 @@ from scipy.sparse.linalg import splu
 from .factor_notes import note as _note
 
 from .backend import Backend, backend_of, lift, live_namespace, scatter_add
-from .dissection import dissected_factor
+from .dissection import backward_error, dissected_factor
 from .sparse import CooMatrix
 import scipy.sparse.linalg as spla
 
@@ -144,6 +144,25 @@ def diagonal_pivot_factor(matrix, growth=DIAGONAL_PIVOT_GROWTH, residual=DIAGONA
     if not err <= residual:
         return DiagonalPivotFactor(lu, None, False, f"backward error {err:.3g} above {residual:g}")
     return DiagonalPivotFactor(lu, pivots, True, "accepted")
+
+
+#: The largest backward error of a check solve with which ``pencil_factor`` keeps diagonal pivots; rounding gives
+#: 1e-15 to 1e-13 near an eigenvalue.
+PENCIL_BACKWARD_ERROR = 1e-12
+
+
+def pencil_factor(matrix):
+    """The factor of a CSC block of a mode pencil, whose pattern is symmetric: SuperLU's symmetric mode with diagonal
+    pivots preferred (threshold 0.01) in the minimum-degree order of A^T + A, half the entries of the default order's
+    factor and so a faster solve in every Arnoldi step. A zero pivot, or a check solve whose backward error is above
+    ``PENCIL_BACKWARD_ERROR``, gives the default factor with partial pivoting (RuntimeError when that is singular)."""
+    try:
+        lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        if backward_error(matrix, lu) <= PENCIL_BACKWARD_ERROR:
+            return lu
+    except RuntimeError:
+        pass
+    return spla.splu(matrix)
 
 
 def _factor(rows, cols, values, shape, order=NO_ORDER):
