@@ -336,7 +336,7 @@ also raises `W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING` a
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) are in the registry too, and so are `W-ENCLOSURE-BALANCE` of `thermal.steady3d`,
 `W-SKIN-DEPTH` and `W-CONDUCTOR-LOSS-MESH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d` and `acoustics.pressure3d`,
-`W-SMALL-STRAIN` of the linear mechanics types, `W-LOAD-STEPS` of `mechanics.plasticity3d`, `W-FEW-TIME-STEPS` of `mechanics.transient3d`, `W-RESONANCE-SKIPPED` and `I-RESONANCE-SKIPPED` of `mechanics.harmonic3d`, `W-ROUNDING-UNCERTAIN` of both (what a correction for rounding left)
+`W-SMALL-STRAIN` of the linear mechanics types, `W-LOAD-STEPS` of `mechanics.plasticity3d`, `W-UNSTABLE-EQUILIBRIUM` of `mechanics.hyperelasticity3d`, `W-FEW-TIME-STEPS` of `mechanics.transient3d`, `W-RESONANCE-SKIPPED` and `I-RESONANCE-SKIPPED` of `mechanics.harmonic3d`, `W-ROUNDING-UNCERTAIN` of both (what a correction for rounding left)
 and `W-CELLS-ACROSS` of the 3D flow documents (a passage that the mesh blocks or hardly resolves).
 
 `mechanics.frame_large_displacement3d` raises `E-PATH-STOPPED` too (a stopped load path, the converged part kept

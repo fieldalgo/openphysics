@@ -300,7 +300,8 @@ class _Problem:
         try:
             sres = solve_hyperelastic_3d(self.solid_q, youngs_modulus=self.youngs_modulus,
                                          poisson_ratio=self.poisson_ratio, prescribed_displacement=self.held_solid,
-                                         model=self.model, force=force, load_steps=1, relative_tolerance=SOLID_TOLERANCE)
+                                         model=self.model, force=force, load_steps=1, relative_tolerance=SOLID_TOLERANCE,
+                                         check_stability=False)
         except HyperelasticConvergenceError as error:
             raise FsiConvergenceError(f"the solid solve failed in coupling iteration {k}{where}: {error}; a ramp "
                                       "through load_steps may help", history) from error

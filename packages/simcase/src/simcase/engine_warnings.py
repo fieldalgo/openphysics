@@ -58,6 +58,7 @@ CODES = {
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
     "ThermoviscousResolutionWarning": "W-BOUNDARY-LAYER-MESH",
     "ThinFilmWarning": "W-THIN-FILM",
+    "UnstableEquilibriumWarning": "W-UNSTABLE-EQUILIBRIUM",
 }
 #: the kind itself sums up all of a run's warnings of these classes in its own diagnostic with the code, in other words
 _SUMMED_UP = {"NegativeConcentrationStepWarning", "StepErrorEstimateWarning", "StepHalvesWarning", "LockingWarning", "SoftMeanDilatationWarning"}

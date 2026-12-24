@@ -1585,6 +1585,10 @@
   - **원인:** "첫 Newton 갱신이 0.05–0.08로 내리는데, 이 재료와 메시에서는 아직 2차 수렴 구간에 들지 않은 값입니다."
   - **다음 조치:** "e_k ≤ 2e-2인 쌍을 보고 위 세 쌍을 고정하는 사후(post hoc) 시험을 따로 둡니다."
   - **영향:** 3D 초탄성 대변형(압축성 Neo-Hookean, Mooney–Rivlin, Ogden): 확립되지 않음: "S5; 검사: H4c 외팔 5단계 Newton; 기준: e_k ≤ 0.1, e_(k+1) ≥ 1e-10인 모든 쌍에서 ln e_(k+1) / ln e_k ≥ 1.8, 전체 갱신"
+- **항목** ([안정성](../packages/galerkin/hyperelasticity3d.md#안정성)): 검사: HYe 시간, 미지수 5,000개부터; 기준: 풀이의 10 % 이하; 측정: 하중 10단계: 1.9–3.4 %; **하중 1단계: 등록, 미충족**, 27–39 %
+  - **원인:** "하중 한 단계짜리 풀이는 분해를 서너 번만 하므로 몫이 큽니다"
+  - **다음 조치:** "다음: 계획 없음"
+  - **영향:** 3D 초탄성 대변형(압축성 Neo-Hookean, Mooney–Rivlin, Ogden): 확립되지 않음: "풀이의 10 % 이하"
 
 ### [induction_heating.md](../packages/galerkin/induction_heating.md)
 
