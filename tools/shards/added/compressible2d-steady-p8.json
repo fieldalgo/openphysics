@@ -1,0 +1,15 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_compressible_flow2d_steady.py": 35.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_compressible_flow2d_steady.py::test_u1_ten_transits_settle_and_warn_nothing": 80.0,
+   "tests/simcase/test_compressible_flow2d_steady.py::test_u4_a_persistent_misuse_is_still_warned": 80.0,
+   "tests/simcase/test_compressible_flow2d_steady.py::test_u5_injection_a_a_transient_study_keeps_the_interval_rule": 85.0,
+   "tests/simcase/test_compressible_flow2d_steady.py::test_v1_five_acoustic_transits_are_not_judged": 30.0
+  }
+ }
+}

@@ -1024,6 +1024,17 @@
    "places": ["result"],
    "description": {"en": "Largest flow speed plus sound speed over the cells at the start of each time step (output).", "ko": "각 시간 걸음 시작에서 셀들의 유속 더하기 음속 중 가장 큰 값(출력)."}
   },
+  "boundary_pressure_integral_per_depth": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Integral of the gas pressure over a boundary, per metre of depth (output).", "ko": "경계 위에서 기체 압력의 적분, 깊이 1 m당(출력)."}
+  },
   "boundary_mass_flow_per_depth": {
    "dimension": {"M": 1, "L": -1, "T": -1},
    "unit": "kg/(s m)",
