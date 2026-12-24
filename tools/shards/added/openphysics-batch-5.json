@@ -1,0 +1,29 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_core_dissection.py": 0.6,
+   "tests/galerkin/test_frame3d_moment_buckling.py": 4.3,
+   "tests/galerkin/test_frame3d_release_buckling.py": 3.8,
+   "tests/galerkin/test_hinged_parts3d.py": 1.1,
+   "tests/galerkin/test_newton_stop3d.py": 9.7,
+   "tests/galerkin/test_parts_held3d.py": 3.8,
+   "tests/galerkin/test_porous_parts_held.py": 3.4,
+   "tests/galerkin/test_pressure_error_estimate.py": 6.6,
+   "tests/galerkin/test_species_transport_corners.py": 0.9,
+   "tests/galerkin/test_static_rounding3d.py": 1.3,
+   "tests/galerkin/test_steady_flow_velocity_converged.py": 34.7,
+   "tests/simcase/test_blas_threads.py": 22.8,
+   "tests/simcase/test_concentration_jump.py": 4.6,
+   "tests/simcase/test_electrochemistry2d_corners.py": 0.8,
+   "tests/simcase/test_flow_pressure_uncertain.py": 18.1,
+   "tests/simcase/test_frame_buckling_moments.py": 0.2,
+   "tests/simcase/test_fsi2d_channel.py": 17.1,
+   "tests/simcase/test_inputs_not_ignored.py": 21.2,
+   "tests/simcase/test_materials_first_use.py": 11.4,
+   "tests/simcase/test_porous2d_parts_held.py": 0.2,
+   "tests/simcase/test_potential_jump.py": 14.3,
+   "tests/simcase/test_species_transport2d_corners.py": 6.2,
+   "tests/simcase/test_species_transport2d_overshoot.py": 1.2
+  }
+ }
+}

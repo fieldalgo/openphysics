@@ -133,7 +133,7 @@ Checked with three OpenBLAS kernels, in metres and millimetres, against a separa
 |---|---|
 | Steel cantilevers of 200 to 1000 thicknesses, own weight and a deflection of 0.1 L, are solved | met at a Poisson ratio of 0.3, the only one registered: all 432. A review refused 6 of 151 right answers at 0.45 and 0.49, from 677 thicknesses on |
 | An answer accepted by the rule is within 1e-5 | met: at most 1.5e-6, near a collapse load; the Ogden and finite-strain answers had no separate reference |
-| An actual error above 1e-12 is at most 10 times the estimate | **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off, had smaller estimates |
+| An actual error above 1e-12 is at most 10 times the estimate | **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off (up to 1.0e-10 in the review), had smaller estimates |
 | Loads up to and beyond the collapse load of a perfectly plastic bar and the buckling load of a column | met: every accepted step is an equilibrium; none is accepted beyond the collapse load of the mesh |
 | Forces with a random part of 1e-6 of the loads are refused | **registered, not met** in slender bars: refused at 20 thicknesses; at 300 and 1000 the rounding is larger than that part, and the accepted answers were at most 4e-8 off |
 | 577 solves of the existing tests | met: identical to the bit |
