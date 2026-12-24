@@ -538,8 +538,9 @@ python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
 
-목록의 시험은 `main`에서만 돕니다. 그래서 그 시험과 그 파일 전체의 시간은 `main`의 전체 실행으로 고칩니다. 값이 없거나 절반 넘게
-틀린 것만 바꿉니다.
+목록의 시험은 `main`에서만 돕니다. 그래서 그 시험과 파일 전체의 시간은 `main`의 전체 실행으로 고칩니다. 거기서는 모든 시험이
+소스 부분과 설치 부분에서 한 번씩, 서로 다른 러너에서 돕니다. 러너는 최대 1.7배 차이가 나므로, 스크립트가 함께 돈 시험들로
+러너마다 얼마나 느렸는지 추정해 그만큼을 뺍니다. 값이 없거나 10 % 넘게 틀린 것을 바꿉니다.
 
 ```bash
 python tools/shards/refresh_from_runs.py --main <main의 run id>
