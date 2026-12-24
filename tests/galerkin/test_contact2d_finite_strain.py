@@ -1059,6 +1059,56 @@ def _plain_blocks(stretch, cells):
     return ContactLoadStep2D(bodies, [ContactPair2D((1, "bottom"), (0, "top"))]), exact
 
 
+def _stability_warnings(steps):
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        result = solve_finite_strain_contact_2d(steps)
+    said = [str(w.message) for w in seen if issubclass(w.category, C.ContactStabilityWarning)]
+    assert len(said) == bool(result.unstable_steps)
+    return result.unstable_steps, said
+
+
+def test_a_step_that_ends_in_an_unstable_state_warns():
+    """The uniform state of the 7x3 / 5x2 blocks is stable at a stretch of 0.775 and unstable at 0.75 (dense eigenvalues of
+    the stiffness on the motions that keep the active gaps). The answer is still the uniform state."""
+    path, exact = zip(*(_plain_blocks(s, ((7, 3), (5, 2))) for s in (0.9, 0.84, 0.78)))
+    assert _stability_warnings(path) == ((), [])
+    path, exact = zip(*(_plain_blocks(s, ((7, 3), (5, 2))) for s in (0.9, 0.84, 0.78, 0.74)))
+    steps, (said,) = _stability_warnings(path)
+    assert steps == (3,) and "load step(s) [3] end in an unstable equilibrium" in said
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        last = solve_finite_strain_contact_2d(path).steps[-1]
+    for u, x in zip(last.displacement, exact[-1]):
+        assert np.abs(u - x).max() <= 1e-12 * max(np.abs(x).max() for x in exact[-1])
+
+
+def test_a_column_under_a_flat_plate_warns_past_its_buckling_load():
+    """A clamped column whose top a rigid frictionless plate keeps flat buckles sideways at the shortening
+    pi^2 t^2 / (12 L^2); with 8 linear triangles across, between 1.05 and 1.08 of it (1.017 with 16, 1.005 with 32). Past
+    it the solver finds the straight state, which is unstable and named, or the bent one, which is stable and is not."""
+    length = 12.0
+    mesh = rectangle_mesh(1.0, length, 8, 96)
+    held = {(int(i), d): 0.0 for i in mesh.boundary["bottom"] for d in (0, 1)}
+    body = ElasticBody2D(mesh, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=held)
+
+    def press(part):
+        down = part * np.pi ** 2 / (12 * length ** 2) * length
+        plate = RigidSurface2D([[-9.0, length], [10.0, length]], prescribed_displacement=[0.0, -down])
+        return ContactLoadStep2D([body], [ContactPair2D((0, "top"), plate)])
+    assert _stability_warnings([press(0.6), press(0.95)]) == ((), [])
+    named = 0
+    for part in (1.11, 1.17, 1.23, 1.29):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            result = solve_finite_strain_contact_2d([press(0.6), press(part)])
+        u = np.abs(result.steps[-1].displacement[0])
+        bent = u[:, 0].max() > u[:, 1].max()                        # sideways more than the shortening
+        assert (1 in result.unstable_steps) == (not bent)
+        named += not bent
+    assert named
+
+
 PLAIN_CELLS = [((7, 3), (5, 2)), ((14, 6), (10, 4)), ((28, 12), (28, 8)), ((56, 24), (40, 16))]
 
 
