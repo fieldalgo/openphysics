@@ -10,7 +10,14 @@ import json
 import numpy as np
 import pytest
 
-from open_boundary_fixtures import ALL, TOP_BOTTOM, build, db_per_cm, reference_modes, slab_reference, solve
+from open_boundary_fixtures import (ALL, TOP_BOTTOM, build, db_per_cm, reference_modes, searches_once,
+                                    slab_reference, solve)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _each_search_once():
+    with searches_once():
+        yield
 
 
 # -- V8: the candidate filter --------------------------------------------------------------------
