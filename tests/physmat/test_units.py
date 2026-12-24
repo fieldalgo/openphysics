@@ -1134,10 +1134,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-EXPOSURE-MESH of the moisture documents (an uptake the mesh does not resolve yet): 279 and 183 until then.
     # W-CELL-MESH of the homogenization documents (a cell too coarse for its tensor): 280 and 184 until then.
     # W-FSI-SOLID-CELLS and W-FSI-FLUID-CELLS of fsi.steady2d (too few cells in the solid or the fluid): 281 and 185 until then.
-    assert len(codes) == 283
+    # I-FSI-BALANCED-LOAD of fsi.steady2d (loads on a solid's sides that almost cancel): 283 and 38 until then.
+    assert len(codes) == 284
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

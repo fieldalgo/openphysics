@@ -76,7 +76,8 @@ N/m), `initial_displacement`, `load_steps`를 받습니다. `region_submesh(mesh
 ## 결과
 
 `SteadyFsi2DResult`는 변형된 유체 격자 위의 유동(`NavierStokesResult`), 고체(`StVenantKirchhoff2DResult`, 기준
-점에서 `evaluate(points)`), 부분 격자에서 격자 절점으로의 대응, 경계면 힘, 연성 이력을 담습니다. `solid_recovery_share`,
+점에서 `evaluate(points)`), 부분 격자에서 격자 절점으로의 대응, 경계면 힘, 연성 이력을 담습니다. `interface_work_ratio`(고체의
+양쪽을 미는 힘이 거의 지워지면 0에 가까움), `solid_recovery_share`,
 `fluid_recovery_share`, `fluid_inertia_ratio`도 담습니다. 고체와 흐름의 변형률이 칸 사이에서 얼마나 뛰는지, 관성이 점성보다
 얼마나 센지입니다. 격자가 너무 거칠어 보이면 `solve_fsi_steady_2d`가 이 숫자로 경고합니다(`FsiMeshWarning`, `part`는 "solid"나
 "fluid"). 문턱과 잡은 것, 놓친 것은 [메시 점검](../simcase/fsi2d.md#메시-점검)에 있습니다.
