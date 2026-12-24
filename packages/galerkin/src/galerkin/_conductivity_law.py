@@ -8,6 +8,7 @@ of models and constants, with its derivative for the Newton tangent (``galerkin.
 and 3D, steady and transient heat solves read it here; internal, NumPy, consistent SI units.
 """
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -65,6 +66,7 @@ class ConductivityLaw:
     def __init__(self, mesh, conductivity, cells=None):
         cells = np.asarray(mesh.triangles if cells is None else cells)
         self.cells = cells
+        self.power = 1.0                             # below 1 only within ``softened``
         if isinstance(conductivity, Mapping):
             names = getattr(mesh, "region_names", None)
             regions = getattr(mesh, "regions", None)
@@ -124,6 +126,20 @@ class ConductivityLaw:
             raise MaterialStateError(f"{what} must be finite with shape {shape}")
         return out
 
+    @contextmanager
+    def softened(self, power):
+        """Within it every model's k(T) is k(T)^power k_0^(1 - power), k_0 its value in the middle of its range."""
+        self.power = power
+        try:
+            yield
+        finally:
+            self.power = 1.0
+
+    def _middle(self, name, law):
+        lo, hi = law.temperature_range
+        return float(self._checked(law.evaluate(readonly_copy(np.array([0.5*(lo+hi)]))), (1,),
+                                   f"thermal conductivity of model {name!r}")[0])
+
     def values(self, temperature):
         """(M,) k at the element-mean temperatures."""
         k = np.empty(len(self.cells))
@@ -138,11 +154,17 @@ class ConductivityLaw:
                                 f"thermal conductivity of model {name!r}")
             if np.any(out <= 0):
                 raise MaterialStateError(f"thermal conductivity of model {name!r} must be > 0")
-            k[cells] = out
+            k[cells] = out if self.power == 1.0 else out**self.power*self._middle(name, law)**(1.0-self.power)
         return k
 
     def slopes(self, temperature):
         """(M,) dk/dT at the element-mean temperatures (0 for a constant)."""
+        if self.power != 1.0:
+            power, softened = self.power, self.values(temperature)
+            with self.softened(1.0):
+                own = self.slopes(temperature)/self.values(temperature)
+            self.power = power
+            return power*softened*own
         d = np.zeros(len(self.cells))
         for name, cells, law in self.groups:
             if not isinstance(law, ThermalConductivityModel):

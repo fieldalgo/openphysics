@@ -128,7 +128,8 @@ def solve_steady_model(mesh, law, faces, *, load, prescribed, samples, labels, o
     increment, history = _heat_newton.newton(node_offsets, increment, fixed, free, residual_of, solve_increment,
                                              scale_of, tangent_of=tangent_of, admissible=admissible, subject=subject,
                                              inadmissible=inadmissible, error=error,
-                                             max_iterations=_heat_newton.MAX_ITERATIONS)
+                                             max_iterations=_heat_newton.MAX_ITERATIONS,
+                                             softened=law.softened)
     temperature = increment + node_offsets
     temperature[fixed] = [prescribed[node] for node in fixed]
     k = law.values(temperature)
