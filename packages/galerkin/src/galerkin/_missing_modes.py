@@ -6,11 +6,11 @@ One Lanczos start vector meets the second copy of a repeated eigenvalue, or a mo
 rounding alone. A search can then return the next higher mode in its place and say nothing.
 """
 import numpy as np
-from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 from ._pivot_check import PIVOT_TOLERANCE
 from .core.dissection import backward_error
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, stalled
 from .core.solve import spd_options
 
 #: the modes are counted this far below the highest returned one, relative to it and a hundredth of the shift: the shift can be
@@ -22,6 +22,8 @@ BACKWARD_ERROR = 1e-10
 FRUITLESS = 3
 #: modes looked for in one search, and its iterations
 AT_ONCE, ITERATIONS = 3, 200
+#: the Krylov vectors after one that ARPACK could not restart (its error 3)
+WIDER = 60
 
 
 class Skipped(ValueError):
@@ -67,7 +69,7 @@ def complete(values, vectors, *, mass, shift, inverse, count_below, margin=MARGI
     else:
         raise Uncounted("the modes below the highest returned frequency could not be counted; ask for another mode_count")
     rng = np.random.default_rng(1)
-    fruitless = 0
+    fruitless, space = 0, {}
     while (missing := below - int(np.sum(values < cut))) > 0:
         wanted = min(missing, AT_ONCE, size - 2 - vectors.shape[1])
         if fruitless == FRUITLESS or wanted < 1:
@@ -80,9 +82,14 @@ def complete(values, vectors, *, mass, shift, inverse, count_below, margin=MARGI
         operator = LinearOperator((size, size), matvec=deflated, dtype=float)
         try:
             more, new = eigsh(operator, k=wanted, M=mass, sigma=shift, which="LM", OPinv=operator, maxiter=ITERATIONS,
-                              v0=deflated(rng.standard_normal(size)), **arpack_rng("eigsh"))
-        except ArpackNoConvergence as stopped:                       # what has converged is kept
-            more, new = stopped.eigenvalues, stopped.eigenvectors
+                              v0=deflated(rng.standard_normal(size)), **space, **arpack_rng("eigsh"))
+        except ArpackError as stopped:                               # what has converged is kept
+            if not stalled(stopped):
+                raise
+            if not hasattr(stopped, "eigenvalues"):                  # nothing has: a wider space from here on
+                space = {"ncv": min(size, WIDER)}
+            more = getattr(stopped, "eigenvalues", np.empty(0))
+            new = getattr(stopped, "eigenvectors", np.empty((size, 0)))
         fruitless = 0 if np.any(more < cut) else fruitless + 1
         values, vectors = np.concatenate([values, more]), np.column_stack([vectors, new])
         order = np.argsort(values, kind="stable")
