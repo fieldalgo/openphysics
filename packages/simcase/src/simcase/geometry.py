@@ -57,6 +57,46 @@ def shape_polygon(s: dict, quad_segs: int = CIRCLE_QUAD_SEGS) -> Polygon:
     raise ValueError(t)
 
 
+#: Two coordinates of a document are one when they differ by at most this many times the double's rounding of the numbers
+#: they come from: each of x, w and the other coordinate is rounded once when it is read and once when it is put in
+#: micrometres, and x + w once more
+WELD = 8 * np.finfo(float).eps
+
+
+def _welded(polygons: list, spans: list, walls: list) -> list:
+    """The polygons with each coordinate that misses an earlier one by rounding alone put on it: first the domain's walls,
+    then the shapes in document order. ``x + w`` of a rect that ends on the wall x = 2.2 is 2.1999999999999997 for x = -2.6
+    and w = 4.8, which left a strip of one rounding error between them that no mesh fills. ``spans``: per shape and axis,
+    the size of the numbers that its coordinates are sums of. A gap wider than ``WELD`` times those numbers stays."""
+    known = [np.unique(np.asarray(wall, dtype=float)) for wall in walls]
+    out = []
+    for polygon, span in zip(polygons, spans):
+        points = shapely.get_coordinates(polygon)
+        for axis in (0, 1):
+            values, index = np.unique(points[:, axis], return_inverse=True)
+            near = np.clip(np.searchsorted(known[axis], values), 1, len(known[axis]) - 1)
+            below, above = known[axis][near - 1], known[axis][near]
+            nearest = np.where(values - below <= above - values, below, above)
+            put = np.where(np.abs(nearest - values) <= WELD * (span[axis] + np.abs(nearest)), nearest, values)
+            points[:, axis] = put[index.reshape(-1)]
+            new = np.unique(put[[0, -1]] if len(put) > 64 else put)       # of a circle, where a line can touch it
+            at = np.searchsorted(known[axis], new)
+            missing = known[axis][np.minimum(at, len(known[axis]) - 1)] != new
+            known[axis] = np.insert(known[axis], at[missing], new[missing])
+        out.append(shapely.set_coordinates(polygon, points))
+    return out
+
+
+def _span(s: dict) -> tuple[float, float]:
+    """The size, along x and y, of the numbers that the coordinates of a shape's polygon are sums of."""
+    if s["type"] == "rect":
+        return abs(s["x"]) + abs(s["w"]), abs(s["y"]) + abs(s["h"])
+    if s["type"] == "circle":
+        return abs(s["cx"]) + abs(s["r"]), abs(s["cy"]) + abs(s["r"])
+    points = np.abs(np.asarray(s["points"], dtype=float))
+    return float(points[:, 0].max()), float(points[:, 1].max())
+
+
 def _polygonal(geom):
     """The polygon parts of a boolean result, as a Polygon or MultiPolygon.
 
@@ -140,12 +180,16 @@ def resolve_regions(doc: Document) -> list[tuple[str, str, object, float | None,
     dom = doc.domain
     clip = box(dom["xmin"], dom["ymin"], dom["xmax"], dom["ymax"])
     shapes = doc.shapes
-    polys = [_polygonal(shape_polygon(s).intersection(clip)) for s in shapes]
+    walls = [(dom["xmin"], dom["xmax"]), (dom["ymin"], dom["ymax"])]
+    spans = [_span(s) for s in shapes]
+    whole = _welded([shape_polygon(s) for s in shapes], spans, walls)
+    polys = [_polygonal(w.intersection(clip)) for w in whole]
     for i, s in enumerate(shapes):
         if s["type"] == "circle" and not polys[i].is_empty and not _isolated_circle(s, i, polys, clip):
             quad_segs = _quad_segs(doc, i, polys)
             if quad_segs > CIRCLE_QUAD_SEGS:
-                polys[i] = _polygonal(shape_polygon(s, quad_segs).intersection(clip))
+                finer = _welded([*whole[:i], shape_polygon(s, quad_segs)], spans[:i + 1], walls)[-1]
+                polys[i] = _polygonal(finer.intersection(clip))
     min_area = _min_area(doc)
     out = []
     for i, s in enumerate(shapes):
