@@ -11,7 +11,8 @@ import pytest
 
 pytest.importorskip("meshloom")
 from partly_filled_guide import partly_filled_guide  # noqa: E402
-from simcase import Document, cli, run  # noqa: E402
+from galerkin import maxwell3d  # noqa: E402
+from simcase import Document, cli, em_driven3d, run  # noqa: E402
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "em_driven3d_dielectric_slab.json"
 NEAR = "W-PORT-NEAR"
@@ -42,14 +43,12 @@ def error(result, before, after):
     return abs(result.scattering_parameter[:, 0] - true[:, 0]).max()
 
 
-def test_near_ports_are_reported_and_the_advised_lengths_mend_it():
+def test_ports_near_a_partial_slab_are_right():
+    """With the TE10 constant for every mode this guide was 0.28 off, and the first one near the second cutoff 0.5."""
     result, found = solved(guide(4.0, 6.0))
-    assert error(result, 4.0, 6.0) > 0.2 and len(found) == 1 and found[0].path == "physics.em1.ports"
-    more = {name: 1e3 * float(length) for name, length in re.findall(r"'(z\d)' by ([\d.e+-]+) m", found[0].message)}
-    assert set(more) == {"z0", "z1"}
-    far = 4.0 + more["z0"], 6.0 + more["z1"]
-    result, found = solved(guide(*far))
-    assert not found and error(result, *far) < 0.03
+    assert not found and error(result, 4.0, 6.0) < 0.03
+    first_order = maxwell3d.scattering_matrix_3d(result.mesh, **{**result.solver_arguments, "higher_modes": False})
+    assert abs(first_order.scattering_parameter - result.scattering_parameter).max() > 0.2
 
 
 def test_a_slab_over_the_whole_cross_section_may_be_near():
@@ -57,18 +56,22 @@ def test_a_slab_over_the_whole_cross_section_may_be_near():
     assert not solved(json.loads(EXAMPLE.read_text(encoding="utf-8")))[1]
 
 
-def test_strict_stops_on_it_and_accept_lets_it_pass(tmp_path, capsys):
-    accepted = guide(4.0, 6.0)
+def test_the_modes_left_out_are_reported(tmp_path, capsys, monkeypatch):
+    """No guide was found whose left-out modes pass the limit, so the limit is lowered here."""
+    monkeypatch.setattr(em_driven3d, "HIGHER_MODE_LIMIT", 1e-9)
+    accepted = guide(1.0, 6.0)
     accepted["physics"]["em1"]["accept"] = {NEAR: "a first look"}
-    for name, data, status in (("near", guide(4.0, 6.0), 3), ("accepted", accepted, 0)):
+    for name, data, status in (("near", guide(1.0, 6.0), 3), ("accepted", accepted, 0)):
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(data), encoding="utf-8")
         assert cli.main(["run", str(path), "-o", str(tmp_path / name), "--strict"]) == status
         assert (NEAR in capsys.readouterr().err) == (status == 3)
+    (found,) = solved(guide(1.0, 6.0))[1]
+    assert found.path == "physics.em1.ports" and re.search(r"'z0' by [\d.e+-]+ m", found.message)
 
 
 def test_ports_of_different_size_exchange_power_not_amplitude(tmp_path):
-    """An empty bend: port z0 is 22.86 mm wide, port x1 20 mm. The higher modes at the bend reach both ports (W-PORT-NEAR)."""
+    """An empty bend: port z0 is 22.86 mm wide, port x1 20 mm. The higher modes at the bend reach both ports, which absorb them."""
     data = guide(0.0, 14.0, width=22.86)
     data["geometry"]["components"]["guide"].update(domain={"xmin": 0, "xmax": 22.86, "ymin": 0, "ymax": 8, "zmin": 0, "zmax": 20}, features=[])
     data["physics"]["em1"].update(ports=["z0", "x1"], frequency="10 GHz")
@@ -76,7 +79,7 @@ def test_ports_of_different_size_exchange_power_not_amplitude(tmp_path):
     result, found = solved(data)
     s = result.scattering_parameter
     lost = 1.0 - np.sum(np.abs(s) ** 2, axis=0)
-    assert abs(s[0, 1] - s[1, 0]) <= 1e-10 and len(found) == 1
-    assert np.all(lost > 0.0) and np.all(lost < 0.2)                                        # absorbed at the ports; was -0.14
+    assert abs(s[0, 1] - s[1, 0]) <= 1e-10 and not found
+    assert np.all(np.abs(lost) < 0.01)               # -0.14 with amplitudes for power; 0.12 with the higher modes absorbed as TE10
     rows = (result.save(tmp_path / "out") / "scattering.csv").read_text(encoding="utf-8").splitlines()[-4:]
     assert float(rows[1].split(",")[3]) == pytest.approx(float(rows[2].split(",")[3]), rel=1e-10)
