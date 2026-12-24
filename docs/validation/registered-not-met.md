@@ -2155,7 +2155,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "naming ionisation and an estimate of at least 100"
 - **Item** ([Impact ionisation](../packages/galerkin/semiconductor.md#impact-ionisation)): Id: R4; Case: A square p+ corner (1e24 into 3e22) on the documents' tensor grid, h = 40, 20, 10 nm: `V_BR` from the 1/M line against the ionisation integral along the diagonal field line of the engine's psi; Gate: within 3e-2; mesh change under 1e-2; Measured: **registered, not met.** At 40 nm, 5.3e-2 (points at integral 0.8, 0.9, 0.95). With points at 0.97, 0.985, 0.995 (post hoc): 1.4e-2 at 40 nm, 5.6e-2 at 20 nm, 5.4e-2 at 10 nm. The engine's value is mesh-converged (-17.2515 and -17.2480 V at 20 and 10 nm); the integral's root moves to -16.369 V. See below
   - **Cause:** "only the worst line reaches the breakdown condition"
-  - **Next action:** "The rounded junction is the case the next registration gates"
+  - **Next action:** "its registration is written and has not been run"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "mesh change under 1e-2"
 
 ### [semiconductor_small_signal.md](../packages/galerkin/semiconductor_small_signal.md)
