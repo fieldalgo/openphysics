@@ -106,6 +106,28 @@ def test_m5_a_curve_reruns_only_for_its_own_parameters(m5_fit):
     assert len({h["values"]["k"] for h in flux}) == len(flux)
 
 
+def test_m5c_a_wrong_load_on_the_one_curve_that_determines_k_is_named_at_k(m5_fit):
+    """Only "flux" determines k ("source" sees Q / k only), so nothing else in the data checks k. Written as
+    1000 W/m^2 where the data were made with 1200, the load moves k to about 1.67 (truth 2) with a chi-square that
+    raises no alarm; the line at k says which curve alone fixes it, in the flags of the result and in the report."""
+    words = "only curve 'flux' determines k; nothing else in these data checks it"
+    spec = m5_spec()
+    made = dict(FLUX, **{"physics.heat.inward_heat_flux.right": "1200 W/m^2"})
+    spec["curves"][1]["case"] = {"physics.heat.heat_source_density": "0 W/m^3",
+                                 "physics.heat.inward_heat_flux.right": "1000 W/m^2"}
+    spec["curves"][1]["data"] = noisy(case(made), 1, "F")
+    wrong = fit(spec)
+    assert wrong.status == "converged", wrong.message
+    k = by_name(wrong)["k"]
+    assert not k["interval"][0] <= 2.0 <= k["interval"][1], k["interval"]
+    assert wrong.goodness_of_fit["probability"] > 0.01 and not wrong.disagreeing
+    for result in (wrong, m5_fit):
+        assert words in by_name(result)["k"]["flags"], by_name(result)["k"]["flags"]
+        assert not any("determines" in f for f in by_name(result)["Q"]["flags"])
+        line = next(text for text in result.report().splitlines() if text.startswith("  k = "))
+        assert line.endswith(words) or f"{words};" in line, line
+
+
 JOULE = {"openphysics": "0.3", "name": "Joule heated rectangle",
          "geometry": {"length_unit": "m", "depth": None, "domain": {"xmin": 0.0, "xmax": 1.0, "ymin": 0.0, "ymax": 0.2}},
          "materials": {}, "mesh": {"subdivision_count": [24, 6]}, "study": {"type": "single"},
