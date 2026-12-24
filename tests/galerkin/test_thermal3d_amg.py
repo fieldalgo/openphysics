@@ -42,7 +42,7 @@ def _counted(monkeypatch):
         seen["direct"] += 1
         return direct(*args)
 
-    def iteration(K, f, dirichlet, *, correction_limit, preconditioner="diagonal"):
+    def iteration(K, f, dirichlet, *, correction_limit, counts=None, preconditioner="diagonal"):
         seen["iterated"] += 1
         seen["preconditioner"] = preconditioner
         return iterate(K, f, dirichlet, correction_limit=correction_limit, counts=seen["counts"],

@@ -126,7 +126,7 @@ class Spy:
             self.direct_result = direct(*args)
             return self.direct_result
 
-        def iteration(K, f, dirichlet, *, correction_limit):
+        def iteration(K, f, dirichlet, *, correction_limit, counts=None):
             self.iterated += 1
             return iterate(K, f, dirichlet, correction_limit=correction_limit, counts=self.counts)
         monkeypatch.setattr(thermal3d, "_solve_dirichlet", direct_call)
@@ -256,7 +256,7 @@ def test_t6_the_diagonal_preconditioner_keeps_a_two_material_box_under_the_cap(m
     keywords = {"thermal_conductivity": {"a": 1.0, "b": 1e4}, "prescribed_temperature": prescribed}
     counts = {}
     iterate = spd.iterate_dirichlet
-    monkeypatch.setattr(spd, "iterate_dirichlet", lambda K, f, d, *, correction_limit: iterate(
+    monkeypatch.setattr(spd, "iterate_dirichlet", lambda K, f, d, *, correction_limit, **_: iterate(
         K, f, d, correction_limit=correction_limit, counts=counts))
     monkeypatch.setattr(thermal3d, "_BALANCE_TOLERANCE", np.inf)       # this box sits at the balance gate; not the subject
     solve_steady_heat_3d(mesh, **keywords)
