@@ -1,0 +1,64 @@
+# 상태 공간 모델을 파일과 FMU로
+
+[English](../../../../../packages/galerkin/state_space_export.md) | **한국어**
+
+`galerkin.state_space_export`는 [열](state_space3d.md)이나 [구조물](structural_state_space3d.md)의 상태 공간 모델을 파일로 저장하고 다시 읽으며, 시스템 시뮬레이션 도구에서 쓸 FMU(Functional
+Mock-up Unit)로 내보냅니다.
+
+```python
+import numpy as np
+
+from galerkin.mesh3d import box_mesh
+from galerkin.state_space3d import AmbientTemperatureInput, HeatFluxInput, MeanTemperatureOutput, reduce_heat_3d
+from galerkin.state_space_export import export_fmu, load_state_space, save_state_space
+
+plate = box_mesh(0.06, 0.04, 0.02, 12, 8, 4)
+model = reduce_heat_3d(
+    plate, thermal_conductivity=200.0, volumetric_heat_capacity=2.4e6,
+    inputs={"flux": HeatFluxInput("z1"), "air": AmbientTemperatureInput("z0", heat_transfer_coefficient=500.0)},
+    outputs={"top": MeanTemperatureOutput(faces="z1")}, time_range=(1.0, 1e4), initial_temperature=300.0)
+
+save_state_space(model, "plate.npz")                              # or "plate.mat" for MATLAB
+again = load_state_space("plate.npz")
+print(np.array_equal(again.decay_rate, model.decay_rate))         # True: bit for bit
+
+export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
+```
+
+## NumPy와 MATLAB 파일
+
+`save_state_space`는 모델의 배열을 그 이름으로, 형식과 버전, 모델의 종류, 이름과 단위를 JSON 텍스트 `metadata`로 저장합니다. MATLAB에서는 `load plate.mat`과 `jsondecode(metadata)`로 모두 읽을 수
+있으며, 방정식은 각 모델의 문서에 있습니다.
+
+- `load_state_space`는 모델을 비트까지 똑같이 돌려줍니다. 파일 안의 코드를 실행하지 않으며, 모르는 형식, 버전, 항목은 거부합니다.
+- 메시의 형상은 저장하지 않으므로 읽어 온 모델에서는 `rebuild`를 쓸 수 없습니다.
+
+## FMU
+
+`export_fmu`는 **Co-Simulation용 FMI 3.0 FMU를 C 소스만 넣고 실행 파일 없이** 만듭니다. 가져오는 도구가 컴파일할 수 있어야 합니다.
+
+- 입력과 출력의 이름과 단위는 모델과 같습니다.
+- **입력은 통신 간격 동안 일정합니다.** `simulate(..., hold=True)`와 같습니다. 그러면 간격이 얼마이든, 간격이 변해도 계산은 정확합니다. 매끄럽게 변하는 입력은 그 변화를 따라갈 만큼
+  간격이 짧아야 합니다.
+- `simulate`와 달리 **모델의 범위를 벗어나 써도 FMU는 경고하지 않습니다.** 범위는 FMU의 설명에 적혀 있습니다.
+- `input_start`는 도구가 값을 주기 전의 입력입니다. 주위 온도에는 반드시 주어야 합니다. 주지 않으면 0 K에서 시작하기 때문입니다. 다른 입력은 0에서 시작합니다.
+- C 파일은 C99 수학 함수 말고는 라이브러리가 필요 없습니다. galerkin의 Apache-2.0 고지가 들어 있습니다. 표준이 요구하는 대로 FMI 헤더는 넣지 않습니다.
+- Model Exchange, 상태 저장과 복원, 도함수, FMI 2.0은 지원하지 않습니다.
+
+## 검증
+
+판정 기준은 첫 실행 전에 등록했습니다. 시험은 `tests/galerkin/test_state_space_export.py`입니다.
+
+| 경우 | 측정 | 판정 기준 |
+|---|---|---|
+| 열, 자유로운 부품, 고정한 부품의 모델을 `.npz`와 `.mat`으로 | 모든 수가 비트까지 같음 | 비트까지 같음 |
+| C 텍스트의 모든 수를 Python에서 다시 읽음 | 모델과 같음 | 같음 |
+| 컴파일한 C와 `simulate`, 고르지 않은 200단계, 출력마다 그 범위에 대해 | 9.2e-15 | 1e-12 |
+| 컴파일한 C, 강체부터 큰 감쇠까지 단일 모드 12개, 간격 10가지, 40자리 계산과 비교 | 6.9e-14 | 1e-12 |
+| FMPy 0.3.32에서 FMU 3개: 검사 | 메시지 없음 | 메시지 없음 |
+| 같은 FMU: 고르지 않은 300단계의 시뮬레이션과 `simulate` | 9.8e-15 | 1e-9 |
+
+- **C 코드는 Linux에서만 컴파일했습니다**(GCC, 그리고 FMPy를 통한 CMake). Windows와 macOS에서는 확인하지 않았습니다.
+- FMPy는 시험이 아니라 별도 연구에서 실행했습니다. 두 XML 파일은 FMI 3.0.2의 스키마도 통과합니다.
+- `.mat` 파일은 SciPy로만 다시 읽었고 MATLAB으로는 읽어 보지 않았습니다.
+- **다른 도구는 시험하지 않았습니다.** Simulink, OpenModelica 등이 소스만 든 FMU를 가져오는지는 확인하지 않았습니다.

@@ -131,6 +131,7 @@
       "galerkin.reduced_basis",
       "galerkin.state_space3d",
       "galerkin.structural_state_space3d",
+      "galerkin.state_space_export",
       "galerkin.contact2d",
       "galerkin.cohesive_zone2d",
       "galerkin.contact3d",

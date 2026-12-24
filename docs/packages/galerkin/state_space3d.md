@@ -87,4 +87,4 @@ Time on one core (reported, no criterion), 400 steps: with 3,213 nodes 0.6 s to 
 - Conductivities and coefficients are fixed in the model. For sweeps over conductivities see the [reduced basis](reduced_basis.md). For the vibration modes of
   joined parts see [Craig–Bampton substructuring](substructuring3d.md): it keeps every interface node and gives frequencies, not a system with inputs and outputs.
 
-[Structures](structural_state_space3d.md) · [Transient heat](transient_heat3d.md) · [Steady heat](thermal3d.md)
+[Files and FMUs](state_space_export.md) · [Structures](structural_state_space3d.md) · [Transient heat](transient_heat3d.md) · [Steady heat](thermal3d.md)
