@@ -1070,9 +1070,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
     # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
     # 100 and 30 until then.
-    assert len(codes) == 226
+    # W-CONCENTRATION-LAYER and W-CONCENTRATION-RANGE of species.transport2d (a layer thinner than the elements hold; a
+    # concentration outside the given ones): 226 and 136 until then.
+    assert len(codes) == 228
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 138
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

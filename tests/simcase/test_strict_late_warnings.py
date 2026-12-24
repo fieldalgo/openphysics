@@ -91,6 +91,18 @@ def species_document():
     return tree
 
 
+def layer_document():
+    """2 A -> B consumed in a layer of about 0.4 mm below a surface, with elements of 1 mm."""
+    tree = species.channel(element_size="1 mm")
+    p = entry(tree)
+    for key in ("flow", "advection_velocity", "mass_transfer", "stabilization"):
+        p.pop(key, None)
+    p["species"] = {"A": {"diffusion_coefficient": "1e-8 m^2/s"}, "B": {"diffusion_coefficient": "1e-8 m^2/s"}}
+    p["reactions"] = [{"stoichiometry": {"A": -2, "B": 1}, "forward_rate_constant": "0.1 m^3/(mol s)"}]
+    p["prescribed_concentration"] = {"left": {"A": "1 mol/m^3", "B": "0 mol/m^3"}}
+    return tree
+
+
 def film_document():
     film = thin_film.squeeze({"type": "uniform", "gap": "10 um"}, vented_boundaries=list(thin_film.SIDES),
                              frequency="737000 Hz")
@@ -134,6 +146,7 @@ CASES = {
                                           "W-RADIATION-LAYER"),
     "mechanics.phase_field_fracture2d": (lambda: fracture.resolution_bar(0.3, 0.6), "W-RESOLUTION"),
     "species.transport2d": (species_document, "W-CELL-PECLET-UNSTABILIZED"),
+    "species.transport2d layer": (layer_document, "W-CONCENTRATION-LAYER"),
     "mechanics.finite_strain_plasticity3d": (lambda: locking.pad(locking.FINITE, .02), "W-P1-LOCKING"),
     "mechanics.contact2d": (contact_document, "W-CONTACT-LARGE-SLIDING"),
     "flow.thin_film2d": (film_document, "W-THIN-FILM"),
