@@ -282,7 +282,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
 `em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`,
-`em.transient_eddy3d`의 `W-CURRENT-STEP`, 와전류 문서의 `W-SKIN-DEPTH`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의
+`em.transient_eddy3d`의 `W-CURRENT-STEP`, 와전류 문서의 `W-SKIN-DEPTH`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의`species.transport2d`의 `W-CONCENTRATION-LAYER`·`W-CONCENTRATION-RANGE`·
 `W-INFLOW-NO-INLET`, `em.driven3d`·`em.cavity3d`의 `W-WAVELENGTH-MESH`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `acoustics.pressure3d`·`acoustics.thermoviscous2d`의 `W-POROUS-RANGE`·`W-POROUS-MESH`·`W-POROUS-FRAME`·`W-ABSORPTION-PLANE-WAVE`·`W-BAND-RESOLUTION`,
 `acoustics.thermoviscous2d`·`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RANGE`·`W-PERFORATED-PLATE-LEVEL`,
