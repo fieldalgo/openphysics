@@ -376,6 +376,7 @@
   "W-FEW-TIME-STEPS": {"severity": "warning", "en": "A structural motion has fewer than 10 time steps per period: its period comes out too long and the times can miss its peaks.", "ko": "구조 진동의 한 주기에 시간 단계가 10개보다 적음: 주기가 길게 나오고 저장 시각이 최댓값을 놓칠 수 있음.", "raised_by": ["simcase.mechanics3d"]},
   "W-CELLS-ACROSS": {"severity": "warning", "en": "The mesh of a 3D flow blocks a passage or has too few cells or free velocity nodes across it: its flow rate or pressure drop can be far off.", "ko": "3D 흐름의 메시가 통로를 막거나, 가로지르는 셀이나 자유 속도 절점이 너무 적음: 그 유량이나 압력 강하가 크게 틀릴 수 있음.", "raised_by": ["simcase.flow3d"]},
   "W-SELECTION-VOID": {"severity": "warning", "en": "A selection between a region and the exterior leaves out the region's outer faces on void.", "ko": "영역과 바깥 사이의 선택이 빈 곳에 닿은 영역의 바깥 면을 빼놓음.", "raised_by": ["simcase.selection_void"]},
+  "W-CURVED-VOLUME": {"severity": "warning", "en": "A cylinder or sphere has less volume in the mesh than drawn, because its elements are large against it.", "ko": "요소가 커서 원기둥이나 구의 메시 부피가 그린 것보다 작음.", "raised_by": ["simcase.curved_volume"]},
   "W-SHAPE-DROPPED": {"severity": "warning", "en": "A sliver shape is dropped before meshing.", "ko": "가는 조각 형상을 메시 전에 버림."},
   "W-MESHER-MISSING": {"severity": "warning", "en": "A 3D component needs meshloom to be meshed, and it is not installed.", "ko": "3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음."},
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},

@@ -1101,9 +1101,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 240 and 149 until then.
     # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
     # W-SELECTION-VOID (faces on void left out of a selection): 249 and 157 until then.
-    assert len(codes) == 250
+    # W-CURVED-VOLUME (a cylinder or sphere that its mesh makes over 2 % smaller): 250 and 158 until then.
+    assert len(codes) == 251
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 158
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 159
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
