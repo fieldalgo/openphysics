@@ -25,7 +25,7 @@ from scipy import linalg, sparse
 from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, splu
 
 from . import _elasticity3d
-from ._elimination import of_components
+from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from .core.checks import positive_integer
@@ -63,8 +63,6 @@ def _rule14():
 ZERO_THETA = 1e-10
 #: iteration cap of the largest-algebraic search before the largest-magnitude one takes over
 LA_ITERATIONS = 300
-#: The stiffness is factored by nested dissection (``_elimination``) from this many couplings in a section on.
-DISSECTION_COUPLINGS = 10000
 #: largest set of the largest-magnitude search
 LM_LIMIT = 256
 #: (points, weights) of the positive degree-5 rule used for K_sigma on ten-node tetrahedra
@@ -241,7 +239,7 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     ksigma = geometric_stiffness(mesh, sigma)[free][:, free]
     try:
         theta, vectors = largest_theta(-ksigma, stiffness, count,
-                                       of_components(mesh.nodes, free, DISSECTION_COUPLINGS))
+                                       of_components(mesh.nodes, free, DEFINITE_COUPLINGS, definite=True))
     except NoPositive as exc:
         raise ValueError(str(exc)) from None
     # K_sigma has exact null directions (a uniaxial prestress does not see gradients across it); round-off

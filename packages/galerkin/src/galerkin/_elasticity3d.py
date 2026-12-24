@@ -17,7 +17,7 @@ from . import _anisotropic3d, _spd_solve
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
-from ._elimination import of_components
+from ._elimination import DEFINITE_COUPLINGS, of_components
 from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
 from ._rigid_parts import rank_by_parts
@@ -40,8 +40,6 @@ from ._tetra_materials import region_property
 
 
 CORRECTION_LIMIT = 1e-10
-#: The definite free block is factored by nested dissection (``_elimination``) from this many couplings in a section on.
-DISSECTION_COUPLINGS = 10000
 # Rounding of a static solve. The assembled stiffness holds each entry to a few ulps of the largest forces of rigid
 # motion, which in a slender body are (length / thickness)**2 or more times those of its bending: its solution can be
 # wrong while its residual is small. The residual of the element stresses, from displacements relative to each
@@ -966,7 +964,7 @@ class ElasticEquilibrium:
         operator = _free_block(reduced, self.free)
         if self.spring is not None and np.any(self.spring.unknown):
             operator = self.spring.matrix(operator.tocsc())
-        dissected = of_components(self._node_places(reduced.shape[0] // 3), self.free, DISSECTION_COUPLINGS)
+        dissected = of_components(self._node_places(reduced.shape[0] // 3), self.free, DEFINITE_COUPLINGS, definite=True)
         # Above the threshold a symmetric free block (no spring interface) that is positive definite by
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
         # line; such an operator is refused above unless its parts are held), of a body that

@@ -151,6 +151,10 @@ unchanged.
 - The state solve factors the symmetric positive definite reduced stiffness with SuperLU's minimum-degree
   ordering of AᵀA + A in symmetric mode, instead of COLAMD. On 48 × 16 × 8 this is about 3× faster to
   factor, with 40% fewer factor nonzeros.
+  Since 2026-12-24 the 3D state solve of all but small and slender meshes uses the Cholesky factor of
+  [3D elasticity](elasticity3d.md#factor-ordering), whose order is made once for a run: on 48 × 16 × 8 with the machine's other
+  cores busy one update took 0.135 of the time of the previous path (R1′), with 0.141 of its multiplications (R1a), and R2's
+  compliance after 300 updates differs by 7.0e-14. The table below is of the first change.
 - The optimality-criteria bisection uses the filtered volume as the linear function it is,
   V(H x) = (Hᵀ w) · x, instead of one filter product per trial multiplier.
 - The 2D function shares this code and gets the same changes.
