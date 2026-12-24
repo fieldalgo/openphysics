@@ -71,7 +71,7 @@ EXPORTS = (HISTORY_FILE,)
 NO_SUCH_EXPORT = f"no such export: cut.csv, surface.csv, probe.csv, run.json or {HISTORY_FILE}"
 TIME_WORDS = "time: the index of an output time, 0 to {last}"
 WARNINGS = ("W-EXPLICIT-ENERGY-BALANCE", "W-PENETRATION", "W-CONTACT-SPHERE-SIZE", "W-CONTACT-RESOLUTION",
-            "W-CONTACT-STEP", "W-EXPLICIT-PLASTIC-SHOCK")
+            "W-CONTACT-STEP", "W-EXPLICIT-PLASTIC-SHOCK", "W-CURVED-VOLUME")
 #: the kind's page sentence, shown with the energy warning in a contact run until the engine's contact step cap lands
 CAP_HINT = ("In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where "
             "face nodes enter and leave contact, and it grows steeply with omega_c dt.")

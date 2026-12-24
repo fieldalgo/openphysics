@@ -104,9 +104,10 @@ def surfaces(comp) -> list:
 
 
 def reaches(doc) -> dict:
-    """``{feature index: (factor, what the answer loses)}``: where the answer of the document's physics changes by more than the
-    lost volume. An answer that goes as radius ** p loses p / 2 of it on a cylinder and p / 3 on a sphere: the flow of a round pipe
-    has p = 4, the loss of currents that a slow field induces p = 4 and 5 (less in a thin skin)."""
+    """``{feature index: (factor, what the answer loses)}``: where the answer of the document's physics does not change by the
+    lost volume itself. An answer that goes as radius ** p loses p / 2 of it on a cylinder and p / 3 on a sphere: the flow of a round pipe
+    has p = 4, the loss of currents that a slow field induces p = 4 and 5 (less in a thin skin), the focal distance of a ball
+    or rod lens p = 1."""
     comp, materials = doc.component, doc.si.get("materials") or {}
     fluid = {m for m, rec in materials.items() if isinstance(rec, dict) and "dynamic_viscosity" in rec}
     out = {}
@@ -114,6 +115,9 @@ def reaches(doc) -> dict:
         out.update({i: (2.0, "flow at a given pressure drop is short by about") for i, f in enumerate(comp.features)
                     if f.type == "cylinder" and f.material in fluid})
     for p in doc.si["physics"].values():
+        if p["type"] == "em.rays3d":
+            out.update({i: (1 / 2 if f.type == "cylinder" else 1 / 3, "distance at which it focuses rays is short by about")
+                        for i, f in enumerate(comp.features) if f.type in ("cylinder", "sphere") and f.material is not None})
         if p["type"] in INDUCED:
             driven = {c.get("region") for c in (p.get("conductors") or {}).values()}         # their current is given, not induced
             out.update({i: (2.0 if f.type == "cylinder" else 5 / 3, "loss of the currents induced in it is short by up to about")
