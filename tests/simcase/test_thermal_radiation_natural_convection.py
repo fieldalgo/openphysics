@@ -154,7 +154,8 @@ def test_b2_read_write_read_keeps_the_document(route):
 
 def test_b3_the_slot_table_gives_the_keys_only_to_their_kinds():
     # natural_convection: the two steady kinds; radiation: those, thermal.transient3d (constant values,
-    # docs/packages/simcase/thermal_transient3d.md) and mechanics.transient_thermoelastic3d, whose heat
+    # docs/packages/simcase/thermal_transient3d.md), thermal.phase_change3d
+    # (docs/packages/simcase/thermal_phase_change3d.md) and mechanics.transient_thermoelastic3d, whose heat
     # step is that transient solve (docs/packages/simcase/mechanics_transient_thermoelastic3d.md)
     # A row that refuses the key by name (the homogenization kinds) gives it to nobody.
     table = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
@@ -173,7 +174,7 @@ def test_b3_the_slot_table_gives_the_keys_only_to_their_kinds():
             assert "{thermal.steady2d}" in row or "{thermal.steady3d}" in row, row
         elif ".radiation" in row:
             assert any(f"{{{kind}}}" in row for kind in ("thermal.steady2d", "thermal.steady3d",
-                                                          "thermal.transient3d",
+                                                          "thermal.transient3d", "thermal.phase_change3d",
                                                           "mechanics.transient_thermoelastic3d")), row
 
 

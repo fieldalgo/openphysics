@@ -118,6 +118,8 @@ def _refuse(message: str, path: str, code: str = CODE):
 
 #: the types whose documents must name a background material, so the void background of ``layers_hint`` is refused
 BACKGROUND_TYPES = frozenset({"em.driven3d", "em.cavity3d"})
+#: the types that lay a grid of their own on the component's box: they run without meshloom
+OWN_GRID_TYPES = frozenset({"flow.mhd3d"})
 
 
 def layers_hint(comp, document=None) -> str:
@@ -142,7 +144,8 @@ def layers_hint(comp, document=None) -> str:
 
 def mesher_missing(document) -> list:
     """The diagnostic ``W-MESHER-MISSING`` for each ``3d`` component of a version 1 geometry block that meshes through meshloom
-    while meshloom is not installed: ``run`` will refuse it (``need_meshloom``). ``simcase validate`` adds it."""
+    while meshloom is not installed: ``run`` will refuse it (``need_meshloom``). ``simcase validate`` adds it. None for a
+    document of ``OWN_GRID_TYPES`` only."""
     if importlib.util.find_spec("meshloom") is not None:
         return []
     from physmat.units import Diagnostic
@@ -150,6 +153,9 @@ def mesher_missing(document) -> list:
     from .mesh3d_estimate import route_of
     data = getattr(document, "data", document)
     if data["geometry"].get("version") != 1:
+        return []
+    types = {p.get("type") for p in (data.get("physics") or {}).values() if isinstance(p, dict)}
+    if types and types <= OWN_GRID_TYPES:
         return []
     return [Diagnostic("W-MESHER-MISSING", f"geometry.components.{comp.name}",
                        f"run will refuse this component: {_missing_words(comp, data)}")
