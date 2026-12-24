@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Studio's plates and shells: ``POST /api/shell/check``, ``POST /api/shell/run`` and ``/api/shell/runs/...``.
 
+A third type, the load path of ``mechanics.shell_large_displacement3d``, runs on the same routes in a process of its own, with
+``.../stop`` (end after this state and keep the states) and ``.../cancel`` (end now and keep nothing): see ``shell_path``.
+
 One route runs the two static document types ``mechanics.plate2d`` (an isotropic Mindlin plate or a laminate in its
 rectangle) and ``mechanics.shell3d`` (a plane, cylinder or sphere shell over its rectangle, isotropic or laminated)
 through the public simcase API (``Document`` and ``run``). The check answers the reader's verdict, the triangle count
@@ -20,6 +23,8 @@ import base64
 import copy
 import hashlib
 import json
+import logging
+import multiprocessing
 import threading
 import time
 import uuid
@@ -31,15 +36,20 @@ from fastapi.responses import JSONResponse
 
 from simcase import Document, DocumentError, estimate_plate_shell_solve as solve_estimate, run as simcase_run
 
-from . import run_warnings
+from . import run_warnings, shell_path
 from .bodies import RequestRefused, exact_json, read_envelope
+from .child_end import stop as end_process
 
 router = APIRouter()
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-shell-run-v1"
 PLATE = "mechanics.plate2d"
 SHELL = "mechanics.shell3d"
-TYPES = (PLATE, SHELL)
+PATH = shell_path.PATH
+TYPES = (PLATE, SHELL, PATH)
+#: the ends of a run that leave a record
+FINISHED = ("done", "stopped")
+CANCELLED = "The run was cancelled; nothing of it is kept."
 MAX_TRIANGLES = 8192
 RECORD_BYTES = 8_000_000
 MAX_DONE, MAX_FAILED = 4, 4
@@ -69,7 +79,7 @@ class Refused(Exception):
         self.status, self.message, self.code, self.path = status, message, code, path
 
 
-def _b64(array, dtype) -> str:
+def b64(array, dtype) -> str:
     return base64.b64encode(np.ascontiguousarray(np.asarray(array), dtype=np.dtype(dtype).newbyteorder("<"))
                             .tobytes()).decode("ascii")
 
@@ -97,7 +107,7 @@ def triangles_of(doc: dict) -> int | None:
 def estimate(doc: dict) -> float | None:
     """Estimated solve seconds of the document's grid (one thread, the machine the registration measured)."""
     count, kind = triangles_of(doc), kind_of(doc)
-    if count is None or kind not in TYPES:
+    if count is None or kind not in (PLATE, SHELL):
         return None
     layered = bool((entry_of(doc)[1] or {}).get("layers"))
     seconds, _megabytes = solve_estimate("shell" if kind == SHELL else "laminated_plate" if layered else "isotropic_plate",
@@ -105,12 +115,21 @@ def estimate(doc: dict) -> float | None:
     return seconds
 
 
+def path_estimate(doc: dict) -> dict | None:
+    """``shell_path.estimate`` of a load path's document; None for the static types."""
+    if kind_of(doc) != PATH:
+        return None
+    nx, ny = (int(v) for v in doc["mesh"]["subdivision_count"])
+    arc = ((entry_of(doc)[1].get("path") or {}).get("arc_length") or {})
+    return shell_path.estimate(2 * nx * ny, (nx + 1) * (ny + 1), int(arc.get("max_steps", shell_path.MAX_STEPS)))
+
+
 def read(doc: dict) -> Document:
     """The document as simcase reads it, or ``Refused`` (400) in the reader's words; another type by name; a grid
     over Studio's bound in Studio's words."""
     kind = kind_of(doc)
     if kind not in TYPES:
-        raise Refused(400, f"Plates and shells runs {PLATE} and {SHELL} documents with one physics entry; this "
+        raise Refused(400, f"Plates and shells runs {PLATE}, {SHELL} and {PATH} documents with one physics entry; this "
                            f"document's type is {kind!r}.", code="E-CONTRACT", path="physics")
     name, entry = entry_of(doc)
     for key in LAMINATE_KEYS:
@@ -161,18 +180,18 @@ def record_of(run_id, doc_tree, result) -> dict:
         if name in a:
             v = np.asarray(a[name], float)[:n]
             nodal[name] = {"unit": units.get(name, "m"), "components": list(comps[which] or []),
-                           "values": _b64(v, "f4")}
+                           "values": b64(v, "f4")}
     for name, comps in TRIANGLE.items():
         if name in a:
             per_triangle[name] = {"unit": SHOWN_UNITS.get(name, units.get(name, "1")),
-                                  "components": list(comps[which] or comps[0]), "values": _b64(a[name], "f4")}
+                                  "components": list(comps[which] or comps[0]), "values": b64(a[name], "f4")}
     out = {"result": RECORD, "run": run_id, "kind": kind, "document": doc_tree,
            "document_sha256": hashlib.sha256(_text(doc_tree).encode("utf-8")).hexdigest(),
            "values": values(result),
-           "mesh": {"nodes": _b64(nodes, "f8"), "dim": int(nodes.shape[1]), "triangles": _b64(tris, "u4"),
+           "mesh": {"nodes": b64(nodes, "f8"), "dim": int(nodes.shape[1]), "triangles": b64(tris, "u4"),
                     "node_count": int(n), "triangle_count": int(len(tris))},
            "nodal": nodal, "triangle": per_triangle,
-           "frame": _b64(np.asarray(a["frame_transform"]).reshape(len(tris), 9), "f4") if kind == SHELL else None,
+           "frame": b64(np.asarray(a["frame_transform"]).reshape(len(tris), 9), "f4") if kind == SHELL else None,
            "frame_note": "shell per-triangle components are in each facet's frame (e1, e2, n)" if kind == SHELL
            else None,
            "default_field": "deflection" if kind == PLATE else "displacement"}
@@ -190,13 +209,16 @@ class Run:
     def __init__(self, run_id, doc):
         self.id, self.doc, self.status, self.error, self.record = run_id, doc, "running", None, None
         self.result, self.started, self.seconds = None, time.monotonic(), None
+        #: a load path: its process and the pipe to it, the newest state, and whether the user asked it to stop
+        self.process, self.pipe, self.progress, self.stopping = None, None, None, False
 
 
 class ShellRuns:
     """The plate and shell runs of one server: at most one running, a few finished."""
 
-    def __init__(self, *, start_thread=None):
+    def __init__(self, *, start_thread=None, seconds=shell_path.SECONDS, hard_seconds=shell_path.HARD_SECONDS):
         self.lock = threading.Lock()
+        self.seconds, self.hard_seconds = seconds, hard_seconds
         self.runs: dict[str, Run] = {}
         self._start_thread = start_thread or (lambda target, args: threading.Thread(target=target, args=args,
                                                                                     daemon=True).start())
@@ -210,12 +232,92 @@ class ShellRuns:
             run = Run(run_id, copy.deepcopy(doc))
             self._prune()
             self.runs[run_id] = run
+        if kind_of(doc) == PATH:
+            self._launch(run)
+            return {"run": run_id, "status": "running", "path": path_estimate(doc)}
         self._start_thread(self._work, (run,))
         return {"run": run_id, "status": "running", "estimated_seconds": estimate(doc)}
 
+    # -- a load path, in a process of its own
+
+    def _launch(self, run: Run) -> None:
+        context = multiprocessing.get_context("spawn")
+        run.pipe, theirs = context.Pipe()
+        run.process = context.Process(target=shell_path.child, args=(run.doc, theirs, self.seconds), daemon=True)
+        run.process.start()
+        theirs.close()
+        threading.Thread(target=self._wait, args=(run,), daemon=True).start()
+
+    def _wait(self, run: Run) -> None:
+        """Take the messages of a path's process until its end, and end the process itself at the hard limit."""
+        body, limit = None, run.started + self.hard_seconds
+        try:
+            while True:
+                if not run.pipe.poll(max(0.0, limit - time.monotonic())):
+                    end_process(run.process)
+                    end = "failed", {"detail": shell_path.TOO_LONG.format(seconds=self.hard_seconds, asked=self.seconds),
+                                     "code": None, "path": "mesh.subdivision_count"}
+                    break
+                kind, body = run.pipe.recv()
+                if kind != "progress":
+                    end = kind, body
+                    break
+                with self.lock:
+                    run.progress = body
+        except (EOFError, OSError):
+            run.process.join(timeout=5)
+            killed = (run.process.exitcode or 0) < 0
+            end = "failed", {"detail": shell_path.KILLED if killed else "The run's process ended without a result.", "code": None,
+                             "path": "mesh.subdivision_count" if killed else None}
+        kind, body = end
+        record = None
+        if kind in FINISHED:
+            record = {"result": RECORD, "run": run.id, "kind": PATH, "status": kind, "document": run.doc,
+                      "document_sha256": hashlib.sha256(_text(run.doc).encode("utf-8")).hexdigest(), **body["body"]}
+        with self.lock:
+            if run.status == "running":                        # else cancelled meanwhile: nothing is kept
+                if record is not None:
+                    if run.stopping and record["path"]["stopped_by"] != "user":
+                        record["stop_came_too_late"] = True
+                    run.record, run.seconds, run.status = record, body["seconds"], kind
+                else:
+                    trace = body.pop("traceback", None)
+                    if trace:
+                        logging.getLogger(__name__).error("shell path %s failed unexpectedly:\n%s", run.id, trace)
+                    run.status, run.error = "failed", body
+        with self.lock:
+            pipe, run.pipe = run.pipe, None
+        pipe.close()
+        run.process.join(timeout=5)
+
+    def stop(self, run_id) -> dict:
+        """Ask a load path to end after the state being solved and keep its states. Asking twice, or after the end, changes
+        nothing."""
+        run = self.get(run_id)
+        with self.lock:
+            if run.status == "running" and run.process is not None and not run.stopping:
+                run.stopping = True
+                try:
+                    run.pipe.send("stop")
+                except (OSError, AttributeError):              # it has just ended
+                    pass
+        return self.status(run_id)
+
+    def cancel(self, run_id) -> dict:
+        """End a load path at once and keep nothing."""
+        run = self.get(run_id)
+        with self.lock:
+            if run.status != "running" or run.process is None:
+                process = None
+            else:
+                process = run.process
+                run.status, run.error = "cancelled", {"detail": CANCELLED, "code": None, "path": None}
+        ended = process is None or end_process(process)
+        return {**self.status(run_id), "alive": not ended}
+
     def _prune(self) -> None:
-        for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
-                              (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
+        for wanted, limit in ((lambda r: r.status in FINISHED, MAX_DONE),
+                              (lambda r: r.status not in ("running", *FINISHED), MAX_FAILED)):
             finished = [k for k, r in self.runs.items() if wanted(r)]
             for k in finished[:-limit] if len(finished) > limit else []:
                 del self.runs[k]
@@ -255,13 +357,17 @@ class ShellRuns:
         out = {"run": run.id, "status": run.status}
         if run.error:
             out["error"] = run.error
-        if run.status == "done":
+        if run.progress is not None:
+            out["progress"] = run.progress
+        if run.stopping:
+            out["stopping"] = True
+        if run.status in FINISHED:
             out["seconds"] = run.seconds
         return out
 
     def record(self, run_id) -> dict:
         run = self.get(run_id)
-        if run.status != "done":
+        if run.status not in FINISHED:
             raise Refused(409, f"run {run_id} is {run.status}; its record exists once it is done")
         return run.record
 
@@ -309,8 +415,8 @@ async def shell_check(request: Request):
     doc = tree["doc"]
     try:
         await run_in_threadpool(read, doc)
-        return JSONResponse({"ok": True, "triangles": triangles_of(doc), "estimated_seconds": estimate(doc)},
-                            headers=NO_STORE)
+        return JSONResponse({"ok": True, "triangles": triangles_of(doc), "estimated_seconds": estimate(doc),
+                             **({"path": path} if (path := path_estimate(doc)) else {})}, headers=NO_STORE)
     except Refused as exc:
         return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path,
                              "triangles": triangles_of(doc) if isinstance(doc, dict) else None}, headers=NO_STORE)
@@ -328,6 +434,22 @@ def shell_status(run_id: str):
 def shell_record(run_id: str):
     try:
         return exact_json(runs.record(run_id))
+    except Refused as exc:
+        return _refusal(exc)
+
+
+@router.post("/api/shell/runs/{run_id}/stop")
+def shell_stop(run_id: str):
+    try:
+        return JSONResponse(runs.stop(run_id), headers=NO_STORE)
+    except Refused as exc:
+        return _refusal(exc)
+
+
+@router.post("/api/shell/runs/{run_id}/cancel")
+def shell_cancel(run_id: str):
+    try:
+        return JSONResponse(runs.cancel(run_id), headers=NO_STORE)
     except Refused as exc:
         return _refusal(exc)
 
