@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_laminate, mechanics_mesh_check, views
+from . import _plate_mesh_check, mechanics_laminate, mechanics_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError
 from .registry import PhysicsKind, register
 
@@ -58,7 +58,7 @@ SEAM_ROUNDING = 5e-12
 #: with ``"closed": true`` ymin and ymax may be rounded: each within this part of pi R of -pi R and pi R
 CLOSED_TOLERANCE = 1e-2
 ENTRY_KEYS = {
-    PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
+    PLATE: frozenset({"type", "accept", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
                       "laminate", "failure", "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
                       "temperature_gradient"}),
     SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
@@ -133,6 +133,7 @@ def _slots(kind):
     if kind == PLATE:
         out += [q("point_forces[].force", "force", required=True),
                 obj("supports", required=True),
+                {"pattern": f"{p}.accept", "kind": "accept"},
                 {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(PLATE_SUPPORTS)},
                 obj("membrane_supports"),
                 {"pattern": f"{p}.membrane_supports.*", "kind": "enum", "values": list(MEMBRANE_SUPPORTS)},
@@ -754,6 +755,9 @@ def run_shell(doc, verbose=True):
     else:
         _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     t_solve = time.perf_counter() - t0
+    if kind == PLATE:
+        _plate_mesh_check.after_solve(doc, mesh, solved, kw, lambda other: (*_solve(other), solver_inputs(other, build_mesh(other))[1]),
+                                      MAX_TRIANGLES)
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if result.imbalance() > FORCE_BALANCE_LIMIT:

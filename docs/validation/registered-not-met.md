@@ -3289,6 +3289,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
+- **Item** ([Is the mesh fine enough?](../packages/simcase/mechanics_shell.md#is-the-mesh-fine-enough)): - **Registered criteria not met:** set before measuring: no miss above 5 %, at most 2 % false warnings, advised counts within 2 %. The first rule missed 1 of 66 static plates with mixed supports and 1 of 50 frequency documents, warned about 2 of 22 good plates and advised too little for 2 of 85. The rule was changed after seeing this, and once more after new plates (1 of 55 missed, 3 of 72 counts short); the numbers above are the last rule's on further new plates, where the advised count still fell short once. 54 plates whose reference had not settled were left out.
+  - **Cause:** not documented
+  - **Next action:** "A thicker plate with free edges deserves a second look with a finer mesh."
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "the advised count still fell short once"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/mechanics_shell.md#is-the-mesh-fine-enough)): - **With temperatures:** the estimate is less sure, because the parts of the deflection from the load and from the temperature may cancel. Of 43 laminates with a temperature change or gradient that were more than 5 % off it missed 5 (by up to 13 %), it warned about 2 of 3 that were right within 1 %, and the advised count left 3 of 40 between 2.0 and 3.1 % off. The registered criteria were not met here. Solve such a plate again on twice the cells.
+  - **Cause:** "the parts of the deflection from the load and from the temperature may cancel"
+  - **Next action:** "Solve such a plate again on twice the cells."
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "Of 43 laminates with a temperature change or gradient that were more than 5 % off it missed 5"
 - **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
   - **Cause:** "The coarsest grid is not in the asymptotic range yet"
   - **Next action:** not documented

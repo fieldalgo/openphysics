@@ -273,7 +273,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 가리키는 경고에 닿지 않는 `accept`의 `I-ACCEPT-UNUSED`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`, 판 문서의 `W-PLATE-MESH`,
 볼트로 조인 고체의 `W-JOINT-OPENS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
