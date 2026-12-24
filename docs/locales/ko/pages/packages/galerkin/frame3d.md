@@ -239,9 +239,9 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
   `"error"`(`FrameNonlinearError`의 `path`);
 - `critical_points`: `FrameCriticalPoint`의 튜플(호장법만). `warnings`: 메시지 튜플. 각 경고는
   `RuntimeWarning`으로도 냅니다;
-- `path_return`: 되돌아감 검사가 걸렸을 때, 닫힌 고리와 되돌아감을 가리는 검사의 기록(`state`, `earlier`,
-  `closed_loop`, `rerun`, `rerun_state`, `rerun_earlier`, `rerun_states`, `seconds`, `factorizations`, `log`,
-  `reason`). 걸리지 않았으면 `None`.
+- `path_return`: 되돌아감 검사가 걸렸을 때, 반 걸음으로 다시 푼 기록(`state`, `earlier`, `rerun_came_back`,
+  `rerun`, `rerun_state`, `rerun_earlier`, `rerun_states`, `seconds`, `factorizations`, `log`, `reason`). 걸리지
+  않았으면 `None`.
 
 **`FrameCriticalPoint`**가 담는 것:
 - `kind`: `"limit"` 또는 `"bifurcation"`;
@@ -402,19 +402,23 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
     작은 반지름이며, 기본 걸음의 시험 아치(상태 84에서 극한점 앞의 상태 가까이로 돌아옴)와 개발용 아치 72개에서
     쟀습니다. 닫힌 평형 경로도 경고하며, 0.25 ds보다 먼 귀환과 자기 상태로 돌아오지 않고 다른 가지로 옮겨 가는 경로는
     경고하지 않습니다.
-  - **닫힌 고리인가 되돌아감인가(되돌아감 검사가 걸렸을 때).** 엔진은 걸음을 반으로 줄여 경로를 처음부터 다시
-    풉니다: `initial`, `minimum`, `maximum`은 첫 풀이에서 받아들인 첫 호장, 그 최솟값, 받아들인 가장 큰 호장의
-    절반이고, 최대 2 i 상태까지이며, 나머지 옵션은 준 그대로입니다. 먼저 한 줄을 기록합니다(로거
-    `galerkin.frame3d`, INFO: "arc-length state i came back to state j; rerunning with half the step to tell a
-    closed loop from a doubling back"). i의 음의 고유값 수가 j의 수와 같고(정해지지 않은 수는 세지 않음), 다시 푼
-    경로도 돌아오되, 상태 i′와 같은 수를 가진 가장 가까운 j′가 상태 j에서 0.25 ds_i 안에 있으면 **확인된 닫힌
-    고리**입니다. 그러면 되돌아감 경고를 뺍니다(`path_return["closed_loop"]`; `mechanics.frame_large_displacement3d`는
-    `I-PATH-CLOSED-LOOP`을 냄). 그렇지 않으면 경고가 이유와 함께 남습니다(다시 푼 경로가 멈추었거나, 돌아오지 않고
-    멈춤 조건이나 2 i 상태에 이르렀거나, 다른 곳으로 돌아왔거나, 수가 다름). 다시 풀기는 검사가 걸릴 때만 하고,
-    돌려주는 상태는 하나도 바꾸지 않으며, 경로를 한 번 더 푸는 만큼까지 듭니다: 그 시간, 분해 수, 상태 수가
-    `path_return`에 있습니다. `confirm_returns=False`로 끕니다. 반 걸음으로 확인된 고리도 반 걸음에서 똑같이
-    일어나는 되돌아감일 수 있습니다: 확인이지 증명이 아닙니다. 준 옵션을 반으로 줄이는 것만으로는 모자랍니다:
-    첫 걸음을 어차피 줄였고 최댓값에 닿지 않은 경로는 옵션을 반으로 줄여도 같은 경로입니다(시험 아치).
+  - **반 걸음으로 다시 풀기(되돌아감 검사가 걸렸을 때).** 경고는 언제나 남고, 다시 풀기는 찾은 것을 경고에
+    더할 뿐입니다. i의 음의 고유값 수가 j의 수와 다르거나 어느 하나가 정해지지 않았으면, 다시 풀어도 닫힌 고리를
+    보일 수 없으므로 다시 풀지 않고 경고가 그렇게 말합니다. 그렇지 않으면 엔진은 걸음을 반으로 줄여 경로를
+    처음부터 다시 풉니다: `initial`, `minimum`, `maximum`은 첫 풀이에서 받아들인 첫 호장, 그 최솟값, **상태 i까지**
+    받아들인 호장 가운데 가장 큰 것(돌아온 뒤의 걸음은 넣지 않음)의 절반이고, 최대 2 i 상태까지이며, 나머지 옵션은
+    준 그대로입니다. 먼저 한 줄을 기록합니다(로거 `galerkin.frame3d`, INFO: "arc-length state i came back to state
+    j; rerunning with half the step to see whether it comes back there too"). 다시 푼 경로도 돌아오되, 상태 i′와 같은
+    수를 가진 가장 가까운 j′가 상태 j에서 0.25 ds_i 안에 있으면, 경고에 "the path may be a closed loop of the
+    equilibrium path; this does not prove it"를 더합니다(`path_return["rerun_came_back"]`). 그렇지 않으면 이유를
+    더합니다(다시 푼 경로가 멈추었거나, 돌아오지 않고 멈춤 조건이나 2 i 상태에 이르렀거나, 다른 곳이나 다른 수로
+    돌아옴). 다시 풀기는 돌려주는 상태를 하나도 바꾸지 않으며, 경로를 한 번 더 푸는 만큼까지 듭니다: 그 시간, 분해
+    수, 상태 수가 `path_return`에 있습니다. `confirm_returns=False`로 끕니다.
+    경고가 남는 까닭: 참 경로를 아는 골조에서 닫힌 고리가 확인된 적이 아직 없습니다. 경로가 돌아오는 골조(높이
+    0.15 m, 현 20개, 옆 1e-3의 아치, 11–14 kN)에서, 앞선 판은 다시 풀 걸음을 돌아온 뒤의 걸음까지 넣은 경로 전체에서
+    잡았으므로, 같은 귀환을 100 걸음에서는 "되돌아감", 600 걸음에서는 "닫힌 고리"라 했습니다. 돌아오기까지의 걸음만
+    쓰면 넷 모두 결과가 같습니다. 준 옵션을 반으로 줄이는 것만으로는 모자랍니다: 첫 걸음을 어차피 줄였고 최댓값에
+    닿지 않은 경로는 옵션을 반으로 줄여도 같은 경로입니다(시험 아치).
   - **종류.** ψ를 K의 왼쪽 영벡터, q를 기준 하중이라 할 때 |ψᵀq| > 1e-3 ‖ψ‖‖q‖이면 극한점, 아니면
     분기점입니다. K가 대칭이면(비대칭도 ≤ 1e-8: 사하중) ψ는 0을 지난 K_s의 고유벡터이므로, 종류는 구간 끝이
     얼마나 가까운지에 따르지 않습니다. 그렇지 않으면 ψ는 0에 더 가까운 구간 끝에서 LU로 역반복해 얻습니다.
