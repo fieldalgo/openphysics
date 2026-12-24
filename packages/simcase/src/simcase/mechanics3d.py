@@ -52,6 +52,9 @@ SUPPORT_KEYS = ("supports", "prescribed_displacement")
 ELEMENT_ORDERS = (1, 2)
 #: a run warns when rounding can still have moved its dynamic response by more than this, relative
 ROUNDING_WARNED = 1e-6
+#: ``physics.<name>.preconditioner`` of the static kinds: what preconditions the iterations of their solves, "diagonal" when
+#: absent; "amg" is galerkin's smoothed-aggregation V-cycle (the optional PyAMG)
+PRECONDITIONERS = ("diagonal", "amg")
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
 #: a roller face's triangle normals and node coordinates must agree within this fraction of the extent
 PLANE_TOLERANCE = 1e-9
@@ -135,6 +138,7 @@ def _slots():
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
+           {"pattern": f"{p}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)},
            *anisotropic3d.physics_slots(p),
            refused("prescribed_displacement", component_support_refusal(PHYSICS)),
            refused("traction", not_yet), refused("gauge_pressure", not_yet),
@@ -748,6 +752,36 @@ def von_mises(stress):
 
 # ----------------------------------------------------------------------------- running
 
+def preconditioned(doc) -> dict:
+    """The solvers' keyword argument of ``physics.<name>.preconditioner``: empty for "diagonal" and when absent. Refuses
+    "amg" without PyAMG; called before any mesh is made."""
+    from importlib.util import find_spec
+    name, p = doc.sole_physics()
+    if p.get("preconditioner", "diagonal") == "diagonal":
+        return {}
+    if find_spec("pyamg") is None:
+        where = f"physics.{name}.preconditioner"
+        _refuse(f'{where}: "amg" needs PyAMG, an optional dependency: pip install "galerkin[amg]"', where)
+    return {"preconditioner": p["preconditioner"]}
+
+
+def solver_report(doc, solid):
+    """What the elastic solve of a document that gives ``preconditioner`` did: ``requested``, the ``preconditioner`` its iteration
+    used (None without one), its ``iterations``, and whether anything was ``factorized``. None for a document without the key."""
+    requested = doc.sole_physics()[1].get("preconditioner")
+    return None if requested is None else {"requested": requested, **solid.solver_path}
+
+
+def solver_lines(report) -> list:
+    """The printed line of ``solver_report``, as a list."""
+    if report is None:
+        return []
+    if report["preconditioner"] is None:
+        return [f"elastic solve: factorized; preconditioner {report['requested']} was not used"]
+    return [f"elastic solve: {report['iterations']} iteration(s), preconditioner {report['preconditioner']}"
+            + ("; not accepted, and factorized instead" if report["factorized"] else "")]
+
+
 def run_mechanics3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
@@ -755,6 +789,7 @@ def run_mechanics3d(doc, verbose=True):
     if mesh3d_hexahedra.wanted(doc.si):
         from .mechanics_hexahedra3d import solve_thermoelastic
         return solve_thermoelastic(doc, verbose)
+    preconditioned(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -922,7 +957,16 @@ def direct_fallback(mesh) -> bool:
     return 3 * int(mesh.num_nodes) <= MAXIMUM_FACTORED_UNKNOWNS
 
 
-def _refuse_unsolved(mesh, exc):
+def _another_preconditioner(doc) -> str:
+    """What a refusal of an unsolved mesh adds for a ``doc`` of a kind that takes ``preconditioner`` and has not asked for "amg"."""
+    if doc is None:
+        return ""
+    name, p = doc.sole_physics()
+    return "" if p.get("preconditioner") == "amg" else (
+        f' Or set physics.{name}.preconditioner to "amg", which solves many of them (it needs galerkin[amg]).')
+
+
+def _refuse_unsolved(mesh, exc, doc=None):
     """The refusal of a mesh above ``MAXIMUM_FACTORED_UNKNOWNS`` whose system the iteration did not solve:
     the size bound's code and path, because the remedy is the same."""
     n = int(mesh.num_nodes)
@@ -930,18 +974,19 @@ def _refuse_unsolved(mesh, exc):
         f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns are above "
         f"{MAXIMUM_FACTORED_UNKNOWNS:,}, where the elastic system is solved by iteration alone, and the iteration "
         "did not solve this model. Use a larger mesh.element_size; very thin or soft layers, and parts far from "
-        "every support, make the iteration slow.", path="mesh.element_size",
+        "every support, make the iteration slow." + _another_preconditioner(doc), path="mesh.element_size",
         code="E-MESH-COUNT") from exc
 
 
-def _refuse_unsolved_p2(quadratic, exc):
+def _refuse_unsolved_p2(quadratic, exc, doc=None):
     """``_refuse_unsolved`` at element_order 2, counted in ten-node dofs."""
     n = int(quadratic.num_nodes)
     raise DocumentError(
         f"mesh.element_size: {n:,} ten-node dofs × 3 = {3 * n:,} displacement unknowns at element_order 2 are "
         f"above {MAXIMUM_FACTORED_UNKNOWNS_P2:,}, where the elastic system is solved by iteration alone, and the "
         "iteration did not solve this model. Use a larger mesh.element_size or element_order 1; very thin or soft "
-        "layers, and parts far from every support, make the iteration slow.", path="mesh.element_size",
+        "layers, and parts far from every support, make the iteration slow." + _another_preconditioner(doc),
+        path="mesh.element_size",
         code="E-MESH-COUNT") from exc
 
 
@@ -965,6 +1010,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
     name, _p = doc.sole_physics()
+    how = preconditioned(doc)
     if element_order(doc) == 2:
         return _solve_p2(doc, mesh, route, built, t_mesh, verbose)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))   # as the 3D heat kinds: I-THIN-LAYER too
@@ -978,7 +1024,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
+        heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs, **how)
     except ValueError as exc:               # every solver refusal reaches run coded, its sentence kept
         raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
                             code="E-CONTRACT") from exc
@@ -999,10 +1045,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     try:
         solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, direct_fallback=direct_fallback(mesh),
-                                          **mech_kwargs)
+                                          **mech_kwargs, **how)
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
-            _refuse_unsolved(mesh, exc)
+            _refuse_unsolved(mesh, exc, doc)
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
@@ -1025,7 +1071,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
-               *rounding_lines(rounding_summary([solid]))]
+               *rounding_lines(rounding_summary([solid])),
+               *solver_lines(solver_report(doc, solid))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1043,6 +1090,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
     name, _p = doc.sole_physics()
+    how = preconditioned(doc)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     quadratic = QuadraticMesh3D(mesh)
@@ -1058,7 +1106,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
+        heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs, **how)
     except ValueError as exc:
         raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
                             code="E-CONTRACT") from exc
@@ -1084,10 +1132,10 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     try:
         solid = solve_thermoelasticity_3d(quadratic, temperature=temperature,
                                           direct_fallback=3 * quadratic.num_nodes <= MAXIMUM_FACTORED_UNKNOWNS_P2,
-                                          **mech_kwargs)
+                                          **mech_kwargs, **how)
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
-            _refuse_unsolved_p2(quadratic, exc)
+            _refuse_unsolved_p2(quadratic, exc, doc)
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
@@ -1109,7 +1157,8 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
                f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K",
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
-               *rounding_lines(rounding_summary([solid]))]
+               *rounding_lines(rounding_summary([solid])),
+               *solver_lines(solver_report(doc, solid))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1367,6 +1416,8 @@ class Mechanics3DRunResult(_SolidResult):
             doc, table, anisotropic3d.directional_regions(doc, table, "thermal_conductivity")))
         if "element_order" in p:
             result["element_order"] = int(p["element_order"])
+        if "preconditioner" in p:
+            result["solver"] = solver_report(doc, self.solid)
         result["thermal_prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
         result["prescribed_dofs"] = len(arrays["prescribed_components"])
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
@@ -1552,6 +1603,7 @@ def _slots_elastic():
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
+           {"pattern": f"{p}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)},
            *anisotropic3d.physics_slots(p),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", component_support_refusal(ELASTIC)),
@@ -1803,6 +1855,7 @@ def run_elasticity3d(doc, verbose=True):
     if mesh3d_hexahedra.wanted(doc.si):
         from .mechanics_hexahedra3d import solve_elastic
         return solve_elastic(doc, verbose)
+    preconditioned(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -1861,6 +1914,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     """``direct``: whether the solve may factorise, None for the kind's own rule."""
     from galerkin.elasticity3d import solve_elasticity_3d
     name, p = next(iter(doc.si["physics"].items()))
+    how = preconditioned(doc)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     check_size(mesh, comp=doc.component)
@@ -1883,7 +1937,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
         if model is None:
             solid = solve_elasticity_3d(load_mesh, traction=traction or None,
                                         direct_fallback=direct_fallback(mesh) if direct is None else direct,
-                                        estimate_large_deflection=_small_strain.judged(kwargs) and is_small, **kwargs)
+                                        estimate_large_deflection=_small_strain.judged(kwargs) and is_small, **kwargs, **how)
         else:
             tightened, solid = connected.solve_static(doc, model, kwargs, nonfinite)
             supports, solve_mesh = model.by_key, model.mesh
@@ -1892,7 +1946,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
         raise
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
-            _refuse_unsolved(mesh, exc)
+            _refuse_unsolved(mesh, exc, doc)
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
@@ -1934,7 +1988,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
-               *result.connection_lines(),
+               *solver_lines(solver_report(doc, solid)), *result.connection_lines(),
                *rounding_lines(rounding_summary([solid])), *(_small_strain.note_time(checked) if checked else [])]
     t3._finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve_elastic(d, m, route, b, 0.0, False, direct))
     result.summary()
@@ -2046,6 +2100,8 @@ class Elasticity3DRunResult(_SolidResult):
         body = p.get("body_force_density")
         result["body_force_density"] = None if body is None else ta(body, "body_force_density")
         result.update(anisotropic3d.summary_entries(doc, table))
+        if "preconditioner" in p:
+            result["solver"] = solver_report(doc, self.solid)
         self._solid_summary(result, arrays)
         result["applied_force"] = ta(np.asarray(self.solid.applied_force).sum(axis=0), "applied_force")
         result["strain_energy"] = vo(self.strain_energy, "strain_energy")
