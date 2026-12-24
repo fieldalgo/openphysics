@@ -1676,7 +1676,7 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   structure's binds first. Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
   Limitations), the run is refused before meshing with `CAD_MESH_LIMIT` `reason` `unknowns`, `params`
   `{"reason", "estimate", "limit", "element_order", "tetrahedra", "volume_tetrahedra"}` (`tetrahedra` the
-  expected tetrahedra e rounded up, `volume_tetrahedra` the estimate's volume term 6.3 Σ V_b / s_b³ at the
+  expected tetrahedra e rounded up, `volume_tetrahedra` the estimate's volume term 4.734 Σ V_b / s_b³ at the
   target sizes rounded up; where the first is much larger than the second, thin walls, graded surfaces or local
   sizes set the mesh, and a larger mesh size barely lowers the unknowns; the reply's `graded_share` of section 21
   says whether those are curved surfaces or thin walls, which a larger size does lower), and after meshing with `CAD_RESULT_LIMIT` `reason`
@@ -2372,22 +2372,21 @@ keys (`reason`, `estimate`, `limit`) are unchanged, and no other refusal changes
 | Key | Meaning |
 |---|---|
 | `tetrahedra` | the expected tetrahedra e of version 12 section 8, rounded up, before the factor of a curved study (section 15.6, 1.11) |
-| `volume_tetrahedra` | e's volume term 6.3 Σ V_b / s_b³, rounded up, as in section 15.6 |
+| `volume_tetrahedra` | e's volume term 4.734 Σ V_b / s_b³ (section 21.3), rounded up, as in section 15.6 |
 | `whole` | `false` when the count stopped once it passed the limit: `estimate` and `tetrahedra` are then lower bounds |
 | `h_mm` | the run's target size |
 | `curve_tolerance_mm` | the curve tolerance the PLC was built at: the run's, else the worker's default, 0.1 mm or h where h is smaller |
-| `graded_share` | the curved surfaces' share of the count, rounded to 3 digits: the surface grading K Σ G_b over the count with it, counted in full even where the count stops |
+| `graded_share` | the curved surfaces' share of the count, rounded to 3 digits: the surface grading 14.859 Σ G_b (section 21.3) over the count with it, counted in full even where the count stops |
 
-The count stops in three places, each once the total has passed the limit: after the volume term, after the thin
+The count stops in three places, each once the total has passed the limit: after the volume and surface terms, after the thin
 walls (version 8 section 7), and inside the integral near `mesh_size` faces. A count that reaches the end is whole.
 
 Studio says **at least** for a count that is not whole. Small features set the count where `tetrahedra` is at least
 twice `volume_tetrahedra`. They are curved surfaces where `graded_share` is at least 0.2 (Studio's `TOLERANCE_SHARE`,
 the one place it is set): there Studio says that a larger mesh size changes little and that a larger curve
 tolerance helps. Below 0.2, thin walls or local mesh sizes set the count, which a larger size can lower. A flat
-600 × 600 × 1 mm plate at h 3 mm counts 688,276 tetrahedra or more with a share of 0.007, the same count at tolerances
-0.1, 0.2 and 0.4 mm, and counts 168,286 at h 6 mm, where its mesh has 72,848. These are counts, not meshes: on such
-a plate the mesh has fewer tetrahedra than the count. Studio then gives the plain sentence: use a larger size, or larger body
+600 × 600 × 1 mm plate counts 350,840 at h 3 mm and 82,817 at h 6 mm, the same at any tolerance, and next to nothing of it is
+curved. These are counts, not meshes (section 21.3). For a refused plate Studio then gives the plain sentence: use a larger size, or larger body
 and face mesh sizes. The 21 public parts measured have shares of 0.22 to 0.79, so a curved part can fall just under
 the line. It then reads the plain sentence and is not told that a larger curve tolerance would help. The same rule
 applies to the `unknowns` refusal of section 15.6, which carries `graded_share` too. Before, both said "a larger
@@ -2437,6 +2436,46 @@ that says nothing of the mesher's time, the mesh's quality or a run's memory, wh
 Otherwise it may still exceed the element limit, and the line gives the count at the margin. A field changed since
 takes the line away. A curved study's run multiplies its count by section 17's factor; this route counts for the
 mesh route, which has none.
+
+### 21.3 How the tetrahedra are counted
+
+The expected tetrahedra e of version 12 section 8 are a sum over the bodies, each with its exact volume V and its size s, the
+smaller of the target size and its `mesh_size`:
+
+`e = Σ (4.734 V / s³ + 2.415 A / s² + 0.621 B + W + 14.859 G + F)`
+
+| Term | Meaning |
+|---|---|
+| V | the body's volume |
+| A | the area of the faces that the mesher may cut itself. Beside a flat face it makes more tetrahedra than the volume alone gives, and a body only a few sizes thick is mostly beside a face |
+| B | the triangles the worker fixes: curved faces, and the flat faces of thin walls (version 9 section 7) |
+| W | the walls thinner than size / 1.26: 6.3 times the integral of version 8 section 7 where the mesher cuts the wall itself, else for each fixed triangle of the wall 3.2 tetrahedra on a curved face and 0.879 on a flat one. With the 0.621 of B a flat sheet one prism thick has 1.5 for each triangle: 3 tetrahedra between 2 triangles |
+| G | the grading from the fine triangles of a curved face up to the size ([stage 7c](cad_stage7c.md) section 3.1) |
+| F | near `mesh_size` faces, what 6.3 times the integral of 1 / size³ − 1 / s³ has above 20 G |
+
+The four fitted numbers come from 192 meshes of the CAD tests, on which the mesh has 0.58 to 1.60 times the count. Before, e was
+6.3 V / s³, 3.2 for every fixed triangle of a thin wall, flat or not, and 20 G. That refused flat plates that fit, and counted a
+plate about as thick as the size too low:
+
+| Flat plates (mm) | Size (mm) | Mesh | Count now | Count before |
+|---|---|---|---|---|
+| 600 × 600 × 1 | 3 | 285,328 | 350,840 | over 688,276, refused |
+| 600 × 600 × 1 | 6 | 72,848 | 82,817 | 168,286 |
+| four of 200 × 200 × 1, 2 apart | 2 | 286,094 | 383,347 | over 733,540, refused |
+| 400 × 400 × 1 | 2.5 | 183,191 | 234,852 | 458,155 |
+| 200 × 200 × 1 | 1 | 421,806 | 384,492 | 252,000 |
+| 100 × 100 × 1 | 1.2 | 66,029 | 61,608 | 36,458 |
+| 250 × 250 × 1 | 1 | over 600,000 | 600,165, refused | 393,750, refused only after meshing |
+
+Limits:
+
+- Most of the gain is on plates and boards. On imported parts with many small curved faces the count is about as far off as before: on
+  the public parts tried a mesh had 0.38 to 1.37 times it, and NIST FTC-11 is still counted up to 2.7 times too high.
+- Flat sheets are still counted high, by up to a half, since the volume term counts them once more.
+- This is the second form tried. The first, which also fitted the numbers of the thin walls, was no better than before on the parts and
+  was dropped. The second was checked on plates and sizes that had not been meshed before; the parts themselves had been.
+- A flat sheet meets another limit first: the worker fixes at most 300,000 triangles over all bodies, about 450,000 tetrahedra of
+  sheet, and refuses more with `CAD_MESH_UNSUPPORTED` `reason` `triangles`.
 
 ## 22. A largest stress in a near-flat element
 
