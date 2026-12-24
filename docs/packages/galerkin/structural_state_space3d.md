@@ -65,13 +65,13 @@ the interfaces held. The static response is that of the full mesh.
   so do inputs that change by more than half their range within 1/(2π `frequency_limit`), in any number of steps, or have more than a tenth of their root mean square above it, and histories shorter than a fifth of a period of it.
   **These rules do not bound the error**: 9.9 % of an input on a resonance that the model leaves out gives an error of 81 % at 0.1 % damping.
 - `estimated_relative_error` compares with full solves at five or six frequencies, with the damping of the model: the resonances whose
-  error matters most, and always the lowest one. **It is measured there; it is an order of magnitude and not a bound**: at a checked resonance a review found it 2.5 times too small. With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
+  error matters most, and always the lowest one. A model without damping has no finite response there, so it is checked with a trial damping ratio of 2 %. **It is measured there; it is an order of magnitude and not a bound**: at a checked resonance a review found it 2.5 times too small. With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
   not kept (at most 6e-5 in the cases below). **That was checked for a ratio of 2 % only**: at a ratio of 0.5, a review found an estimate of 1e-6 where the
   model was 1e-3 off. A joined model has no estimate.
 - A load or an output point that supports hold in its direction does nothing: a `NoEffectWarning` names it, and its error is 0.
 - The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff in the modes up to the
   limit or in the static response to an input, as in a rubber pad under a plate; use a `QuadraticMesh3D` for bending and for nearly incompressible bodies.
-  For a static response it warns from about 10 % and says how much; for a mode from a frequency about 12 % too high. [Smaller errors pass](#linear-tetrahedra).
+  For a static response it warns when its estimate reaches 10 % and says how much; for a mode from a frequency about 12 % too high. **No warning does not mean less than 10 %**: [a block or pad that moves 31 % too little passed](#linear-tetrahedra).
 
 ## Validation
 
@@ -116,7 +116,7 @@ without the error estimate, whose factors did not fit in 11 GB.
 ### Linear tetrahedra
 
 "Too stiff" is the part of the motion that is missing against quadratic elements on the same mesh, for the worst load of the model. The warning estimates it from the stress jumps
-between elements and is given from 10 %. The pads are 10 × 100 × 100 mm; the numbers after the name are the Poisson ratio and the cells.
+between elements and is given when that estimate reaches 10 %. **The estimate is too low**: read it as "moves too little by at least roughly that much". The pads are 10 × 100 × 100 mm; the numbers after the name are the Poisson ratio and the cells.
 
 | Case | Too stiff | Estimated | Warning |
 |---|---|---|---|
@@ -129,8 +129,19 @@ between elements and is given from 10 %. The pads are 10 × 100 × 100 mm; the n
 | Steel plate 200 × 200 × 10 mm, 2 / 4 cells through, held out | 60 / 53 % | 52 / 46 % | yes |
 | Steel L, 4 / 8 cells through, held out | 22 / 7 % | 21 / 7 % | yes / no |
 
-**Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. In rubber
-the estimate is too low, by up to 40 %. The limit was not moved after this result.
+**Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. The limit was not moved after this result.
+
+**Cases without a warning.** A review compared 102 pads and blocks under a uniform traction, linear against quadratic elements on the same mesh. It found no false alarm, but 50 cases that are
+at least 10 % too stiff and silent, 39 of them at least 12 %. The estimate goes down to 0.24 of the true value in pads and 0.28 in coarse blocks:
+
+| Case without a warning | Cells | Too stiff | Estimated |
+|---|---|---|---|
+| Steel block 50 × 100 × 100 mm sheared along its face, Poisson ratio 0.3 | 1 / 2 / 3 a side | 17 / 17.5 / 15 % | 4.8 / 6.2 / 6.8 % |
+| The same, Poisson ratio 0 | 1 / 2 / 3 a side | 24 / 21 / 16 % | not recorded |
+| Pad 5 × 100 × 100 mm, 0.48 | 1 × 5 × 5 | 31 % | 8 % |
+| Pad 10 × 100 × 100 mm, 0.49 | 6 × 12 × 12 | 20.5 % | 9.7 % |
+
+With linear tetrahedra, compare once with a `QuadraticMesh3D` before you trust a number.
 
 ### Very slender bodies
 
@@ -176,9 +187,21 @@ much softer supports the model itself fails, and **a model with an estimate abov
 150 and 1.7 to 16. At 70 kPa all six were refused, at 300 kPa two, and at 1 MPa none (error 0.4 to 2 %). The error at the resonance also falls with damping: on the mesh of the table, at 70 kPa,
 28 % at a ratio of 0.1 %, 5.8 % at 0.5 % and 1.5 % at 2 %; the last two are given, with a warning.
 
+**A model with an estimate below 10 is given and can still be useless.** A review found these errors on bodies of this kind; the first is the two cubes on a blade of 10 µm with 0.1 % damping:
+
+| Estimate | Error |
+|---|---|
+| 7.0 | 290 % |
+| 2.4 | 22 % |
+| 1.2 | 57 % |
+| 0.72 % | 1.6 %, without a warning |
+
+Do not use a model whose estimate is far above 1 % without a comparison. A `simcase` document warns above 1 % (`W-MODEL-ERROR`), and `simcase run --strict` then fails; in Python read `estimated_relative_error`.
+
 The rule was registered after the numbers of the table were seen. Two cases were held out: a 100 mm steel cube on a rubber pad 5 mm thick of 1 MPa, 10 kPa and 100 Pa, and a steel block on two unequal
-rubber feet. Their errors are at most 1.2e-5 and none is refused: a soft support alone does no harm. **Without damping no resonance is checked**, so neither the estimate nor this rule says
-anything there.
+rubber feet. Their errors are at most 1.2e-5 and none is refused: a soft support alone does no harm. **A model without damping is judged with a trial damping ratio of 2 %**, by the
+same limits; with less damping than that the error at a resonance is larger. Until 2026-12-24 no resonance was checked without damping. The strip on a pad of 700 Pa, with a static
+answer 5.4 % off, had an estimate of 2.2e-6 and is now refused, as are the two cubes on a blade of 5 µm (24 % off, estimate 7.4e-8).
 
 **Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5.
 The estimate is relative to the largest response, which is at that resonance and was not seen before.

@@ -237,11 +237,10 @@ def modes_needed(mesh, kwargs, held, limit, path) -> int:
         count = min(2 * count, MAXIMUM_MODES)
 
 
-def resonances_unchecked(model) -> bool:
-    """A natural frequency lies in the range of an undamped model: the engine compares with full solves between them only."""
-    first = model.rigid_mode_count
-    natural, damping = np.asarray(model.natural_frequency)[first:], np.asarray(model.damping_rate)[first:]
-    return bool(np.any(natural <= model.frequency_limit) and not np.all(damping > 0))
+def trial_damping(model):
+    """The damping ratio with which the engine estimated the error of a model that has no damping; None with one."""
+    from galerkin.structural_state_space3d import TRIAL_DAMPING_RATIO
+    return None if np.any(np.asarray(model.damping_rate) > 0) else TRIAL_DAMPING_RATIO
 
 
 def _engine_warnings(doc, name, caught, model) -> None:
@@ -267,15 +266,14 @@ def _engine_warnings(doc, name, caught, model) -> None:
         ssd.refuse("the error of the reduction could not be estimated; the model is not given", path)
     if errors.max() > ERROR_NOTICE:
         i, j = np.unravel_index(np.argmax(errors), errors.shape)
+        trial = trial_damping(model)
+        trial = "" if trial is None else f"The model has no damping; the estimate uses a trial damping ratio of {trial:.0%}. "
         found.append(Diagnostic("W-MODEL-ERROR", f"{path}.frequency_limit", (
             f"the estimated error of {model.output_names[i]} for {model.input_names[j]} is {errors[i, j]:.1%} of their largest "
             f"responses; {int(np.sum(errors > ERROR_NOTICE))} of {errors.size} pairs are above {ERROR_NOTICE:.0%}. "
-            "The estimate is an order of magnitude. In a very slender body, or a stiff one on a soft support, the full solve compared "
+            f"{trial}The estimate is an order of magnitude. In a very slender body, or a stiff one on a soft support, the full solve compared "
             "with can be the inaccurate one. Try a higher frequency_limit, which keeps more modes; if the number stays, compare the lowest "
             "natural frequency with a measured or a hand-calculated one")))
-    if resonances_unchecked(model):
-        found.append(Diagnostic("I-RESONANCES-UNCHECKED", path, "no damping: the estimated error was not checked at the resonances, where the "
-                                "response has no bound; give a damping for a check there"))
     doc.diagnostics.extend(d if d.code not in reasons else acknowledge(d, reasons[d.code]) for d in found)
 
 
@@ -351,7 +349,9 @@ class StructureStateSpaceRunResult(ssd.StateSpaceRunResult):
         result["displacement_components"] = self.unknowns
         result["frequency_limit"] = {"asked": vo(p["frequency_limit"], "frequency"), "served": vo(model.frequency_limit, "frequency")}
         result["mode_count"] = self.mode_count
-        result["resonances_checked"] = not resonances_unchecked(model)
+        trial = trial_damping(model)
+        if trial is not None:
+            result["trial_damping_ratio"] = trial
         result["rigid_mode_count"] = int(model.rigid_mode_count)
         natural = np.asarray(model.natural_frequency)[model.rigid_mode_count:]
         result["natural_frequency"] = ta(natural[natural <= model.frequency_limit].tolist(), "frequency")

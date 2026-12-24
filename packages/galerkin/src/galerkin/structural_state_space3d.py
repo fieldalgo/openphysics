@@ -34,6 +34,8 @@ CHECKS = 5
 USABLE = 1 / 3
 #: a model whose estimated error is above this is refused: neither it nor the full solve can be trusted
 REFUSED_ERROR = 10.0
+#: a model without damping has no finite response at its resonances: its error is estimated with this ratio for every mode
+TRIAL_DAMPING_RATIO = 0.02
 #: relative size of a singular value that counts as zero, and of damping between two modes that counts as none
 RANK, UNCOUPLED = 1e-9, 1e-8
 #: most corrections of a full solve, and the relative error left after one that is enough
@@ -124,8 +126,8 @@ class StructuralStateSpaceModel(ResultSurface):
 
     ``frequency_limit`` (Hz) is a third of the lowest natural frequency left out. ``estimated_relative_error`` (output, input) is the largest
     difference from the full mesh in the frequency response at ``checked_frequency`` (Hz) with the damping of the model, relative to the geometric
-    mean of how strongly that input and that output respond to themselves. With damping, the checked frequencies are those natural
-    ones whose error matters most. What a ratio per mode means for modes that are left out is not contained. It is measured there and is not a bound, and nan for joined models.
+    mean of how strongly that input and that output respond to themselves. The checked frequencies are those natural
+    ones whose error matters most; a model without damping is checked with a damping ratio of 2 % in every mode. What a ratio per mode means for modes that are left out is not contained. It is measured there and is not a bound, and nan for joined models.
     ``extent`` (m) is the largest dimension of the body. ``mode_shapes`` {body: (3 nodes, mode)} serve ``rebuild``; the only body of a model that is not joined is called None.
     ``notes`` are texts, such as warnings, that travel with the model into its files; set them with ``dataclasses.replace``.
     """
@@ -506,8 +508,10 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     k_tied, m_tied = ((nodal.T @ matrix @ nodal).tocsc() for matrix in (stiffness, mass))
     omega = 2 * np.pi * limit * np.arange(1, CHECKS + 1) / CHECKS
     natural = np.sqrt(squares[zeros:])
-    damping, usable = _damping(squares, alpha, beta, modal_damping_ratio)[zeros:], natural <= omega[-1]
-    if np.all(damping > 0) and np.any(usable):
+    trial = TRIAL_DAMPING_RATIO if not (alpha or beta or modal_damping_ratio) else None
+    checked_ratio = modal_damping_ratio if trial is None else trial
+    damping, usable = _damping(squares, alpha, beta, checked_ratio)[zeros:], natural <= omega[-1]
+    if np.any(usable):
         # The frequency error of a mode follows from its residual with the interfaces held. The resonances that it disturbs most are checked.
         shapes = basis[:body.size, zeros:][:, usable]
         residual = (forces @ shapes - (mass @ shapes) * squares[zeros:][usable])[free]
@@ -517,7 +521,7 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
         omega = np.unique(np.concatenate([worst, omega[len(worst):], natural[:1]]))
     # (K + dynamic M) times 1 / scale. A ratio per mode is taken at the frequency itself, which is right at a resonance.
     scale = 1 - 1j * omega * beta
-    dynamic = -(omega ** 2 * (1 + 2j * (modal_damping_ratio or 0.0)) + 1j * omega * alpha) / scale
+    dynamic = -(omega ** 2 * (1 + 2j * (checked_ratio or 0.0)) + 1j * omega * alpha) / scale
     both, small = tie.T @ np.column_stack([load, sense.T]), np.column_stack([gain, read.T])
     full = np.stack([both.T @ _corrected(_state_space3d.factor(k_tied + w * m_tied), lambda x, w=w: nodal.T @ (forces @ (nodal @ x)) + w * (m_tied @ x),
                                          both.astype(complex)) for w in dynamic], axis=2) / scale
@@ -529,7 +533,8 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
         i, j = np.unravel_index(np.argmax(errors), errors.shape)
         at = omega[np.argmax(np.abs(reduced - full)[load.shape[1] + i, j])] / (2 * np.pi)
         raise ValueError(f"the model and the full solve differ by {errors[i, j]:.3g} times the largest responses ({names[1][i]} for {names[0][j]} at "
-                         f"{at:.4g} Hz), so neither can be trusted. Rounding does this when a stiff body stands on a very soft support or is extremely "
+                         f"{at:.4g} Hz{'' if trial is None else f', with a trial damping ratio of {trial:.0%} because the model has none'}), "
+                         "so neither can be trusted. Rounding does this when a stiff body stands on a very soft support or is extremely "
                          "slender: use a stiffer support, hold the body in more places, or model the soft part by hand as a spring")
     # What the model answers with: its modes in the range, and the elastic part of the static response to each input.
     static = basis[:, zeros:] @ (gain[zeros:] / squares[zeros:, None])
