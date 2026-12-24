@@ -110,6 +110,10 @@ class Layer:
                 raise ValueError(f"face tag {tag!r} reaches into the perfectly matched layer: ports and absorbing "
                                  "faces must lie in the layer's inner box")
 
+    def stretching(self, points, k0):
+        """(..., 3) complex s_j at points (..., 3); 1 in the inner box."""
+        return _stretch(self.setup, points, k0 * _C0)
+
 
 def warn_thin_layer(layer, mesh, stacklevel):
     """One warning naming the side with the fewest cells through its layer, below LEAST_CELLS. Read over the

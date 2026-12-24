@@ -231,11 +231,13 @@ def test_the_allowlist_is_closed_and_complete():
     # the loss |J|^2/sigma and the force Re(J x B*)), listed when that module met this check.
     # 3D cyclic symmetry adds the one adjoint of its Hermitian reductions (galerkin._cyclic3d.adjoint), listed
     # when that module met this check.
-    assert sites == {"galerkin": 49, "simcase": 20, "refsol": 2}, sites
-    assert len(entries) == 64
+    # The sweeping solve of 3D Maxwell with a matched layer adds the two conjugations of A^-H v = conj(A^-1 conj(v)) in
+    # its inverse iteration (galerkin._maxwell3d_sweeping), listed when that module met this check.
+    assert sites == {"galerkin": 51, "simcase": 20, "refsol": 2}, sites
+    assert len(entries) == 66
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
-    assert Counter(package for package, _, _ in listed) == {"galerkin": 47, "simcase": 17, "refsol": 2}
+    assert Counter(package for package, _, _ in listed) == {"galerkin": 49, "simcase": 17, "refsol": 2}
     conventions = [s for s in package_sites() if s.file == CONVENTIONS]
     # galerkin._conventions (L3 commit 10) and refsol._conventions (L3 commit 11c), each converting in exactly
     # to_kernel and to_public

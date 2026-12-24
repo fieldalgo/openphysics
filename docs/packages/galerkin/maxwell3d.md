@@ -25,7 +25,8 @@ the outward normal.
 - Both take `element_order=1` (Whitney edges, the default) or `2` (second-order
   Nédélec). The results have the same fields for both orders.
 - Both also take `solver="direct"` (the default) or `"gmres"` with `relative_tolerance=1e-10`
-  ([iterative solver](#iterative-solver-gmres), `element_order=1` only).
+  ([iterative solver](#iterative-solver-gmres) for order 1; [with a layer](#iterative-solve-with-a-layer) for both orders; order 2
+  without a layer is refused).
 
 `frequency` is in Hz. `relative_permittivity` is a real or complex number with
 Im ≥ 0 (passive under exp(−iωt)), or a `{region name: value}` map.
@@ -72,7 +73,7 @@ The weak form is bilinear and complex symmetric:
 - **Face matrices:** the exact tangential Whitney face mass.
 - **Port load and projections:** these integrals contain sin(πξ/a), so they use the
   7-point degree-5 triangle rule.
-- **Solve:** SuperLU, direct; or, with `solver="gmres"` and order 1, preconditioned GMRES (below). A resonance is
+- **Solve:** SuperLU, direct; or, with `solver="gmres"`, preconditioned GMRES (below). A resonance is
   refused by a pivot at rounding level; the pivots, whose reading copies the whole factor, are read only when a
   condition estimate from three solves is at most 1e-9 (guide, m = 12, 92,460 free unknowns: peak 2.58 GiB, before
   4.17 GiB).
@@ -316,7 +317,7 @@ the cause of the difference was not measured.
 
 ## Iterative solver (GMRES)
 
-With `solver="gmres"` (order 1 only; order 2 is refused) each drive is solved by right-preconditioned restarted
+With `solver="gmres"` and order 1 without a [layer](#iterative-solve-with-a-layer) each drive is solved by right-preconditioned restarted
 GMRES (restart 300, at most 3,000 iterations, zero start) on the free edges. The preconditioner is the real
 auxiliary-space (Hiptmair–Xu) operator of the 3D eddy-current solver, applied to the real and imaginary parts and
 built on the positive definite K + k0² M_|ε| (curl-curl plus the edge mass with |ε_r|): one symmetric Gauss–Seidel
@@ -366,7 +367,8 @@ ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e
 
 Near a resonance of a closed structure the iteration also stops this way; with five absorbing faces that is unlikely here, and
 the cause is not established. For such an open domain use `solver="direct"`: a compact shape takes more memory than a guide
-of the same size (6.1 GiB at 100,332 free edges here). The smaller cube fails too, so fewer wavelengths is no remedy; whether material
+of the same size (6.1 GiB at 100,332 free edges here). Or replace the absorbing faces by a perfectly matched layer: the option
+then uses [another preconditioner](#iterative-solve-with-a-layer), which solved this shape in 10 to 14 iterations. The smaller cube fails too, so fewer wavelengths is no remedy; whether material
 loss helps was not measured.
 
 ## Perfectly matched layer
@@ -385,9 +387,8 @@ layer is the anisotropic medium ε = μ = Λ, Λ = diag(s_y s_z/s_x, s_x s_z/s_y
   absorbing faces must lie in the inner box. Otherwise the call is refused.
 - `pml=None` (the default) runs the unchanged code: its results are bit-identical to those before
   the layer existed (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX).
-- Not offered: modal ports, `sweep_scattering_3d` (the layer is not affine in k0), media inside the
-  layer, and `solver="gmres"`: the layer with GMRES is refused with a ValueError, because the
-  auxiliary-space preconditioner is built from K + k0² M_|ε| without the layer and is not validated with it.
+- Not offered: modal ports, `sweep_scattering_3d` (the layer is not affine in k0), and media inside the
+  layer. `solver="gmres"` is offered with [its own preconditioner](#iterative-solve-with-a-layer).
 
 A layer of thickness d at normal incidence reflects exp(−2βσ_max d/(3ω)) in the continuum; choose
 σ_max from that target.
@@ -417,6 +418,66 @@ Injected defects, each run once and not committed: a flipped sign of σ (W1a 97)
 (W1a 1.03) and an unstretched mass term (W1a 11.4) all fail W1a and W2; the default path assembled
 through the layer code with no layer changes the B0 hashes.
 
+### Iterative solve with a layer
+
+`solver="gmres"` with a layer, orders 1 and 2, solves each drive by right-preconditioned restarted GMRES (restart 100, at
+most 1,000 iterations, zero start). It needs NumPy and SciPy only. `solver="direct"` stays the default. Order 2 *without* a layer is
+refused (last table row below).
+
+- **Preconditioner:** the mesh is cut into slabs across its longest axis, each four local elements thick and extended by one
+  element layer on both sides. On the cut faces a slab carries the first-order impedance condition
+  n×∇×E = −ik0√ε_r E_t, stretched inside the layer. The slabs are factored in single precision and solved one after the
+  other, forward and then backward.
+- **Acceptance:** first the recomputed residual, ‖b − A x‖ ≤ `relative_tolerance` ‖b‖. A small residual does not bound the error
+  near a resonance, so ‖A⁻¹‖ is then estimated by three steps of inverse iteration, and the call is refused when
+  ‖A⁻¹‖ ‖b − A x‖ / ‖x‖ exceeds 1000 `relative_tolerance`. The estimate costs 1.2 to 2.9 times the iteration itself; the times below include it.
+- **Refusals:** a ValueError, never a field and never a silent direct solve. It names the residual or the resonance and what to do next:
+  `solver="direct"`, a coarser mesh, or a frequency shifted by 1 % or more.
+
+**When it pays** (one BLAS thread, 4 vCPUs, 15 GiB, each run alone, one port; time from the call to the field, without the mesh). Shapes:
+*ended guide* as in Validation above; *open cube* with the 0.02 × 0.01 m port in the middle of z0 and a layer of four
+elements on the other five sides, 1.5 f_c, inner edge as given; *long guide* with 0.32 m in front of the layer.
+
+| Case | Free unknowns | `solver="direct"` | `solver="gmres"` | Iterations |
+|---|---|---|---|---|
+| ended guide, order 1, m = 6 | 16,236 | 5.3 s, 0.30 GiB | 2.7 s, 0.24 GiB | 12 |
+| open cube 0.04 m, order 1 | 76,184 | 83 s, 2.9 GiB | 36 s, 1.0 GiB | 10 |
+| long guide, order 1, m = 6 | 92,004 | 11 s, 1.0 GiB | 20 s, 0.7 GiB | 19 |
+| ended guide, order 1, m = 12 | 137,448 | 217 s, 5.3 GiB | 49 s, 1.4 GiB | 23 |
+| open cube 0.06 m, order 1 | 192,432 | 521 s, 10.7 GiB | 81 s, 2.0 GiB | 11 |
+| open cube 0.10 m, order 1 | 690,272 | not run | 447 s, 8.3 GiB | 14 |
+| ended guide, order 2, m = 3 | 10,728 | 1.9 s, 0.16 GiB | 6.4 s, 0.25 GiB | 7 |
+| long guide, order 2, m = 3 | 60,792 | 8.0 s, 0.6 GiB | 21 s, 1.1 GiB | 15 |
+| ended guide, order 2, m = 6 | 92,088 | 60 s, 2.0 GiB | 53 s, 1.2 GiB | 11 |
+| open cube 0.04 m, order 2 | 110,492 | 157 s, 3.4 GiB | 68 s, 1.7 GiB | 7 |
+| open cube 0.08 m, order 2 | 422,604 | above 13 GiB | 446 s, 8.1 GiB | 9 |
+
+So it pays for compact shapes from the smallest size measured, about 80,000 unknowns. For an ended guide of order 2 the times
+are about even at 90,000, with 40 % less memory. It does not pay for a long narrow guide, whose direct factor stays small. Every further port adds the iteration and most of the estimate again.
+
+**Validation.** Cases and gates were registered before the code, and every judged run was made with two kernels (OpenBLAS and
+NumPy as detected, and Haswell without AVX-512). The table gives the worse of the two.
+
+| Check | Gate | Measured |
+|---|---|---|
+| H1 against the direct solve: ended, long, compact and unstructured meshes | field relative difference and \|S − S_direct\| ≤ 1e-8 | field ≤ 1.7e-11, S ≤ 2.9e-12 — met. Where the direct solve did not fit or was not run (0.08 m and 0.10 m), runs at tolerances 1e-10 and 1e-12 agree to 1.3e-11, which is no comparison with a direct solution |
+| H2 near a resonance: a cavity behind an iris (order 2, no layer) and a closed box beside the guide, at (1 + d) times the discrete resonance | refused, or within 1e-6 of the direct field; a field at d = 1e-2 | d = 1e-2 and 1e-3: errors ≤ 1.3e-10; from d = 1e-4 refused; the closed box refused at d = 0 — met |
+| H3 iterations | ≤ 300 | ≤ 23 — met |
+| H4 one halving of the elements, open cube 0.04 m, order 1 | ratio ≤ 1.5 | 8, 10: 1.25 — met |
+| H5 ended guide 0.32 m against 0.16 m long | ratio ≤ 2.5 | 1.27 (order 1), 1.25 (order 2) — met |
+| H7 time against the direct solve, ended guide, order 1, m = 12 | ≤ 0.5 | 0.24 — met; the size had been seen before the code |
+| H4 order 2 without a layer, cube 0.04 m with absorbing faces, elements of 5 and 2.5 mm | ratio ≤ 1.5 | 7, 11: **1.57: registered, not met**. Order 2 without a layer therefore stays refused with `solver="gmres"`, although its fields agreed with the direct solve |
+
+Injected defects: with the sign of the impedance condition reversed the open cube does not converge in 1,000 iterations (10 without the defect); one slab's
+correction reduced by 1,000 still gives the right field, in 34 iterations. The long guides show the sign defect hardly at all.
+
+Limits of this option:
+
+- Near a resonance it refuses good answers too: at d = 1e-4 to 1e-6 the refused fields were within 9e-10 to 7e-9 of the direct one.
+- On the ended guide of order 1 the iterations grew from 12 to 23 (1.92 times) from m = 6 to m = 12. This was known when the gates
+  were set and is not one of them.
+- Tested on meshes of nearly even elements; graded up to 1:4 along the axis only for order 2 without a layer. Elements that vary across the axis are not tested.
+
 ## Limits
 
 - Edge elements of order 1 and 2 on straight-sided tetrahedra only; no curved geometry.
@@ -433,7 +494,7 @@ through the layer code with no layer changes the B0 hashes.
 - A perfectly matched layer needs at least 6 cells through its thickness on order-1 elements; `AbsorbingLayerWarning` says when it has
   fewer ([measured errors](radiation3d.md#limits)). Order 2 with a thin layer was not measured and is not reported.
 - Material constants are constant per tetrahedron.
-- The direct solve limits the problem size. `solver="gmres"` (order 1) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
+- The direct solve limits the problem size. `solver="gmres"` (order 1 without a layer) reaches larger meshes (756,888 unknowns measured in 2,597 s and 8.1 GiB), but its
   iteration count grows with the mesh faster than registered (M2: 1.77 from m = 12 to 24 after the 2026-12-20 fix), and a cube
   with five absorbing faces did not converge in 3,000 iterations ([measured](#iterative-solver-gmres)).
 - `sweep_scattering_3d` takes frequency-independent materials and Whitney edges only; its

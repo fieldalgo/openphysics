@@ -1442,6 +1442,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The remaining growth follows the auxiliary-space approximation of (K + k0² M)⁻¹ itself"
   - **Next action:** not documented
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met**"
+- **Item** ([Iterative solve with a layer](../packages/galerkin/maxwell3d.md#iterative-solve-with-a-layer)): Check: H4 order 2 without a layer, cube 0.04 m with absorbing faces, elements of 5 and 2.5 mm; Gate: ratio ≤ 1.5; Measured: 7, 11: **1.57: registered, not met**. Order 2 without a layer therefore stays refused with `solver="gmres"`, although its fields agreed with the direct solve
+  - **Cause:** not documented
+  - **Next action:** "Order 2 without a layer therefore stays refused with `solver="gmres"`"
+  - **Impact:** Driven 3D time-harmonic electric field: not established: "ratio ≤ 1.5"
 
 ### [mhd.md](../packages/galerkin/mhd.md)
 
