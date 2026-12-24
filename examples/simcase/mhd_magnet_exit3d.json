@@ -8,7 +8,7 @@
         "dimension": "3d",
         "length_unit": "mm",
         "domain": {
-          "xmin": -200,
+          "xmin": -350,
           "xmax": 200,
           "ymin": 0,
           "ymax": 50,

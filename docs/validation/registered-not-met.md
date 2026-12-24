@@ -3564,6 +3564,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
+### [mhd3d.md](../packages/simcase/mhd3d.md)
+
+- **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L2; Check: No warning at T ≤ 1 % and in the long ducts; Measured: **registered, not met**: one of 13 long ducts warns, 5:1 and 1.2 m long, whose T is 0.6 %; Limit: none
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "No warning at T ≤ 1 % and in the long ducts"
+- **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L3; Check: A warned duct with the length it was told to add: quiet and T; Measured: ≤ 3.0 % for 17 ducts; **registered, not met** in two: 7.3 % (5:1), 16 % (reversed flow with inertia, whose 3D part is nearly 0: 0.14 % of the total); Limit: 5 %
+  - **Cause:** "The 5:1 duct of L3 missed currents behind the magnet."
+  - **Next action:** "The second condition of the warning is the answer to it"
+  - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "A warned duct with the length it was told to add: quiet and T"
+- **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L4; Check: The part said to lie beyond the planes over what was missing, at T ≥ 5 %; Measured: 0.9 to 3.3; **registered, not met** in the two cases of L3: 0.2, and 0.5 to 58; Limit: 0.7 to 4
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "The part said to lie beyond the planes over what was missing, at T ≥ 5 %"
+- **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L5; Check: A short duct in a uniform field gives no warning; Measured: **registered, not met** with inertia; the warning is now given for a magnet's end only; Limit: none
+  - **Cause:** not documented
+  - **Next action:** "the warning is now given for a magnet's end only"
+  - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "A short duct in a uniform field gives no warning"
+- **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L7; Check: Total and developed pressure drop of a document as before the change; Measured: the total in every bit; **registered, not met** for the developed part, which moved by less than 1e-8 with a correction, see below; Limit: equal
+  - **Cause:** "its integral used 24 points over the whole length and missed the magnet's end"
+  - **Next action:** "It is corrected, to 1e-6."
+  - **Impact:** Liquid-metal duct in 3D (`flow.mhd3d`): not established: "Total and developed pressure drop of a document as before the change"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.

@@ -114,6 +114,7 @@ export const KOREAN=Object.freeze({
  "W-MHD-FACTORIZATION":"3D 액체금속 유동의 빠른 분해가 잔차 시험에 못 미쳐, 행을 바꾸는 느린 분해가 답을 냄.",
  "W-MHD-HARTMANN-LAYER":"액체금속의 Hartmann 층을 가로지르는 격자 칸이 하나보다 적음. 메시지에 이 층을 나누는 mesh.controls 항목이 있음.",
  "W-MHD-MEMORY":"3D 액체금속 유동에 메모리 여러 GB가 필요함.",
+ "W-MHD-SHORT-DUCT":"3D 액체금속 관로가 유동이 발달하기 전에 끝남: 압력 강하의 3D 몫 일부가 두 단면 밖에 있음. 메시지에 늘릴 길이가 있음.",
  "W-MHD-SIDE-LAYER":"액체금속의 측면층을 가로지르는 격자 칸이 둘보다 적음. 메시지에 이 층을 나누는 mesh.controls 항목이 있음.",
  "W-MHD-TURBULENT":"이 Reynolds 수 또는 Reynolds 수와 Hartmann 수의 비에서는 관로의 흐름이 층류라고 확신할 수 없음.",
  "W-MHD-WALL":"전극들을 잇는 얇은 벽의 전도도가 너무 커서 반올림이 그 전류를 망침. 벽과 전극을 떠 있는 도체 하나로 만들 것.",
