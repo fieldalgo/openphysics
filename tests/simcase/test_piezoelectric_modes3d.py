@@ -310,6 +310,24 @@ def test_oq2_the_radial_mode_of_a_disc_finds_its_partner():
     assert any("20: f_r" in line and "raise mode_count" in line for line in few.log)
 
 
+def test_a_mode_without_a_partner_says_the_right_cause():
+    """A thick disc: modes that a coupled one pushed down, a mode that mixes with others, and no advice to raise mode_count for either."""
+    result = _disc(40, thickness=5.0, size=1.2)
+    reasons = {k: result.unpaired_reason(k) for k in np.flatnonzero(result.status == AMBIGUOUS)}
+    lower = [k for k in reasons if result.mac[k] > 0.9]
+    assert lower and all("% below it" in reasons[k] and result.antiresonant_frequency[k] < result.resonant_frequency[k] for k in lower)
+    mixed = [k for k in reasons if k not in lower]
+    assert mixed and all("mixes this mode with others" in reasons[k] and "raise" not in reasons[k] for k in mixed)
+
+
+@pytest.mark.parametrize("count", [2, 6])
+def test_a_rigid_motion_has_no_coupling_factor(count):
+    """All modes are rigid, so the largest frequency is rounding as well: it gave k_eff up to 1.000 at 0 Hz."""
+    result = _disc(count, size=1.2)
+    assert result.status.tolist() == [RIGID]*count and not np.any(result.coupling_squared)
+    assert all(m["electromechanical_coupling_factor"] is None and "raise mode_count" in m["reason"] for m in result.summary()["modes"])
+
+
 @pytest.mark.slow
 def test_oq2_a_thin_disc_against_the_plane_stress_solution():
     """Radial mode of a thin disc: eta J0(eta) = (1 - s) J1(eta) shorted; ((1 - s) J1 - eta J0)/((1 + s) J1) = kp^2/(1 - kp^2) open."""
@@ -417,7 +435,7 @@ def test_the_saved_files(example, tmp_path):
     assert summary["field_layout"] == "piezoelectric-modes3d-p2-node-tet-regions-v1"
     assert summary["field_units"]["resonant_frequency"] == "Hz"
     assert summary["field_units"]["modal_assurance_criterion"] == "1"
-    assert summary["pairing"] == {"rule": "shape", "mac_threshold": 0.9, "rigid_fraction": 1e-6}
+    assert summary["pairing"] == {"rule": "shape", "mac_threshold": 0.9, "rigid_fraction": 1e-6, "rigid_scale": 1e-5}
     with np.load(Path(out) / "fields.npz") as z:
         assert z["resonant_frequency"].shape == (2,) and z["pairing_status"].tolist() == [RIGID, PAIRED]
         assert z["mass_normalized_displacement"].shape == (2, example.quadratic.num_nodes, 3)
