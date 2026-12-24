@@ -148,6 +148,8 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "nonlinear", G + "participating_radiation.md#validation"),
     Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), ("thermal.phase_change2d",),
         "2D", "transient", "nonlinear", G + "phase_change.md#validation"),
+    Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change3d",), (),
+        "3D", "transient", "nonlinear", G + "phase_change3d.md#validation"),
     Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat",),
         ("thermal.conjugate2d",), "2D", "steady", "linear", S + "conjugate_heat.md#validation"),
     Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat3d",),

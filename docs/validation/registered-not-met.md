@@ -1480,6 +1480,57 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "orders −8.8e-5 and 8.1e-5"
 
+### [phase_change3d.md](../packages/galerkin/phase_change3d.md)
+
+- **Item** ([Gates](../packages/galerkin/phase_change3d.md#gates)): Gate: A4; Case: insulated `box_mesh` 4³, uniform source, solid to liquid in 60 steps; isothermal and 1 K range; Threshold: H̄ = H̄₀ + Q t_n within 1e-13 relative; spread ≤ 1e-13 of \|H̄\|; one correction per step; Measured: per step against \|H̄₀ + Q t_n\|: 1.40e-13 and 1.76e-13; spread 1.55e-13 and 2.05e-13; one correction; Verdict: **registered, not met** (see Limitations); one correction met
+  - **Cause:** "the worst step is n = 20, where H̄₀ + Q t_n = −0.33 is near zero, and its error is the rounding of 20 Newton solves"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "H̄ = H̄₀ + Q t_n within 1e-13 relative"
+- **Item** ([Gates](../packages/galerkin/phase_change3d.md#gates)): Gate: C1; Case: 2D strip against the Kuhn bars n × 1 × 1 and n × 2 × 2, both ends prescribed, cases (i) two-phase, (ii) one-phase St = 1, (iii) 0.4 K range and a liquid k(T) table; n = 50, 200; Threshold: rel(T), rel(H̄), max\|Δf\|, in-plane spread ≤ 1e-9; rel(T) against the one-material solve ≤ 1e-9; equal iteration counts on ≥ 95 % of the counted steps (fewer than 80 % counted: not decidable); Measured: every bar: rel(T) ≤ 1.7e-14, rel(H̄) ≤ 1.9e-14, max\|Δf\| ≤ 1.4e-13, spread ≤ 5.7e-15, one-material ≤ 1.7e-14; iterations equal on 100 % of the counted steps; counted: n = 50 (i) 85 % and 51 %, (ii) 54 % and 45 %, (iii) 82 % and 73 %; n = 200: 2 % to 5 %; Verdict: magnitudes met; iteration criterion met on (i) and (iii) n × 1 × 1 at n = 50, **not decidable** on the other bars
+  - **Cause:** "the rounding floor of the stopping test becomes active once the front slows, so few steps count"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "**not decidable** on the other bars"
+- **Item** ([Gates](../packages/galerkin/phase_change3d.md#gates)): Gate: E1; Case: every run of A, B at 64, C1, S at 8 and 16, R, from the stored rates; Threshold: each step ≤ 1e-12 of Σ\|rates\|; cumulative ≤ 1e-10; Measured: at most 1.8e-13 per step and 1.7e-14 cumulative, except A6: one step 3.35e-11 (others ≤ 6.1e-13), cumulative 2.0e-13; Verdict: met except A6: **registered, not met**
+  - **Cause:** "the step stopped at 2.0e-13 of driving terms that are mostly conduction fluxes"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "except A6: one step 3.35e-11"
+- **Item** ([Gates](../packages/galerkin/phase_change3d.md#gates)): Gate: G1; Case: S n = 8, 2 K range, radiation (0.9, 200 K) in place of the Dirichlet data, steps 5–15; Threshold: order of the last three residuals ≥ 1.5 on steps with an unchanged active set; ≥ 5 such steps; Measured: 10 qualifying steps; orders 0.67 to 1.23; Verdict: **registered, not met**; post hoc see Limitations
+  - **Cause:** "the last of the last three residuals of each step is its rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "orders 0.67 to 1.23"
+- **Item** ([Injections](../packages/galerkin/phase_change3d.md#injections)): Injection: (d) radiation tangent left out of J; Caught by: G1; Measured under the injection: G1's registered orders 0.99–1.00 on 11 qualifying steps; but G1 in that form is not met without the injection either (above), so it does not tell them apart; Newton iterations 51 → 399; Verdict: **registered, not met** as a discriminating check; post hoc see Limitations
+  - **Cause:** "G1's registered order is below 1.5 with and without the injection, so it does not separate them"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "does not tell them apart"
+- **Item** ([Injections](../packages/galerkin/phase_change3d.md#injections)): Injection: (i) the summand rule without the radiation summands; Caught by: E3; Measured under the injection: every step still accepted; Verdict: **registered, not met**; post hoc see Limitations
+  - **Cause:** "the convection summands of E3 cover the rounding without the radiation ones"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "every step still accepted"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: A4** in its registered form. Read per step against |H̄₀ + Q t_n|, the uniform field is off by 1.40e-13 (isothermal) and 1.76e-13 (1 K range), spread 1.55e-13 and 2.05e-13, against 1e-13. The worst step is n = 20, where H̄₀ + Q t_n = −0.33 is near zero; the absolute error is the rounding of 20 steps of the Newton solve (the LU solve with K1's rows summing to zero only to rounding). Post hoc, relative to the run's largest |H̄|: at most 5.0e-15 and 8.1e-15.
+  - **Cause:** "the absolute error is the rounding of 20 steps of the Newton solve"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "the uniform field is off by 1.40e-13 (isothermal) and 1.76e-13 (1 K range)"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: E1 on A6.** One step of the radiating lumped body keeps its heat to 3.35e-11 of its rates, not 1e-12 (the other 199 steps at most 6.1e-13; cumulative 2.0e-13). The step stopped at a normalized residual of 2.0e-13 of its driving terms, which in a 1 cm body with k = 1000 W/(m K) are conduction fluxes far larger than the boundary rate; the engine's own balance rule (1e-10) accepts it.
+  - **Cause:** "The step stopped at a normalized residual of 2.0e-13 of its driving terms"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "keeps its heat to 3.35e-11 of its rates, not 1e-12"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Not decidable: C1's iteration criterion** on the n × 2 × 2 bars, on case (ii) and on every bar at n = 200: fewer than 80 % of the steps count, because the rounding floor of the stopping test (which holds |K||u| with in-plane entries) becomes active once the front slows. Where it was decidable it was met, and the magnitudes are met on every bar.
+  - **Cause:** "because the rounding floor of the stopping test (which holds |K||u| with in-plane entries) becomes active once the front slows"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "fewer than 80 % of the steps count"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: G1** in its registered form. The last of the last three residuals of every step is its rounding floor (about 1e-14), so the registered order is 0.67 to 1.23. Post hoc, the order of the last three residuals above 1e-13 is at least 1.85 where three exist (steps 6, 7, 10–15).
+  - **Cause:** "The last of the last three residuals of every step is its rounding floor (about 1e-14)"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "the registered order is 0.67 to 1.23"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: injection (d)** as a check of G1: G1 fails with and without it. Post hoc, the order above 1e-13 falls to 0.99 and the Newton iterations of G1's run grow from 51 to 399.
+  - **Cause:** "G1 fails with and without it"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "as a check of G1"
+- **Item** ([Limitations](../packages/galerkin/phase_change3d.md#limitations)): - **Registered, not met: injection (i).** E3 still accepts every step without the radiation summands, because its convection summands h A |T| are larger than the radiation summands and cover the rounding. Post hoc, the same body with radiation only is refused at its first step under the injection (without it all 20 steps are accepted), so the summands are needed there.
+  - **Cause:** "because its convection summands h A |T| are larger than the radiation summands and cover the rounding"
+  - **Next action:** not documented
+  - **Impact:** Phase change in 3D by the enthalpy method: not established: "E3 still accepts every step without the radiation summands"
+
 ### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
 
 - **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G2b; Check: toughness of an opening crack: a bar 8 l × 20 l pulled apart from a d = 1 seed line, c = l/4, l/8, l/16; Criterion: Gc_eff/Gc − 1 in [0.5, 2.5] × c/(c_w l); successive halving ratio in [1.6, 2.4]; Measured: AT2: 0.1375, 0.0678, 0.0627 (ratios 1.10, 1.09, 2.01); AT1: 0.1054, 0.0499, 0.0470 (ratios 1.12, 1.06, 2.01); halving AT2 2.03, **1.08**; AT1 2.11, **1.06**; **registered, not met** for l/8 → l/16 in both models: at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only
@@ -2897,6 +2948,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Says which tests hold the gates and that an unmet gate is recorded with its pinned value; the outcomes are listed as their own items.
 - **Line** ([Phase change by the enthalpy method](../packages/galerkin/phase_change.md#phase-change-by-the-enthalpy-method)): - **Validation:** one- and two-phase Stefan problems against the Neumann similarity solution, energy conservation, time and mesh convergence, the zero-latent-heat limit against [transient heat](../packages/galerkin/transient_heat.md), mushy-range smoothing and scikit-fem on the same discretization. Several registered convergence orders were **not met** (see [Validation](../packages/galerkin/phase_change.md#validation)).
   - **Why not an item:** Introduces the outcomes listed as their own items.
+- **Line** ([Phase change in 3D by the enthalpy method](../packages/galerkin/phase_change3d.md#phase-change-in-3d-by-the-enthalpy-method)): - **Validation:** pre-registered on 2026-12-24 before the code. The reductions to 3D transient heat, a dense backward Euler, a uniform source and two lumped bodies, the exact equivalence with the 2D solver on an extruded bar, a freezing sphere against a front-tracking solution, heat balance, regions, solver behaviour and nine injected errors. Several items are **registered, not met**, and the heavy tier (meshes of 74,000 to 1,000,000 nodes) has not been run yet ([Validation](../packages/galerkin/phase_change3d.md#validation)).
+  - **Why not an item:** Summarizes the outcomes listed as their own items.
+- **Line** ([Validation](../packages/galerkin/phase_change3d.md#validation)): Pre-registered on 2026-12-24 before any engine code, with its reference scripts run and their outputs stored first. Measured on Linux (Python 3.12, NumPy 2.5.4, SciPy 1.18.1, one thread, Intel Xeon at 2.10 GHz). Tests: `tests/galerkin/test_phase_change3d.py` (cases in `phase_change3d_cases.py`); the heavy tier is `studies/phase_change3d_heavy.py`. A gate that is met is asserted at its threshold; a gate registered, not met is computed, printed and recorded by the tests, not asserted. Notation: rel(X, Y) = max|X − Y| / (max Y − min Y); L2 is the lumped norm (Σ w e² / Σ w)^(1/2) over the stated temperature difference.
+  - **Why not an item:** States how registered, not met gates are handled (computed and recorded, not asserted); the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): **Registered, not met.** Both misses are reported by the tests and not asserted; the gates are unchanged.
   - **Why not an item:** Introduces the list of misses and states they are reported, not asserted; the outcomes (S2(a), S4 on P2) are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/plate_shell_buckling.md#validation)): As for the [frequencies](../packages/galerkin/plate_shell_modes.md#validation): criteria fixed before the product's first run, *seen* marks rows whose values a prototype had shown, "registered, not met" is reported and not asserted, "post hoc" came after a first result. ν = 0.3, k = 5/6. The Navier and Ritz solutions are by the same author (the cylinder's equations were derived again in an independent review). Tests (registered meshes with `OPENPHYSICS_PLATE_SHELL_FULL=1`): `tests/galerkin/test_plate_shell_buckling.py`; tables: `studies/plate_shell_buckling.py`. "Classical" is E h²/(R √(3(1 − ν²))) per width.

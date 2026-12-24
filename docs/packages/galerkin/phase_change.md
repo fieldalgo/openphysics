@@ -7,12 +7,12 @@ New here? Start with the guided example: [First freezing calculation: ice growin
 **At a glance**
 
 - **What it does:** `galerkin.phase_change.solve_phase_change_heat` advances 2D transient heat conduction with solid–liquid phase change on a fixed P1 triangle mesh. Latent heat is absorbed at one melting temperature (isothermal) or released linearly across a mushy range between a solidus and a liquidus temperature. The unknown is the nodal volumetric enthalpy. Each backward-Euler step is solved by a semismooth Newton method.
-- **1D:** solve a 1D problem on a one-cell strip `rectangle_mesh(X, X/n, n, 1)` with its top and bottom edges left insulated. On that mesh the P1 system is the 1D one.
+- **1D:** solve a 1D problem on a one-cell strip `rectangle_mesh(X, X/n, n, 1)` with its top and bottom edges left insulated. On that mesh the P1 system is the 1D one. With the lumped mass, the one-cell strip equals the 1D system only where both end columns are prescribed: at an insulated end the two end nodes have lumped weights in the ratio 1 : 2 with equal conduction rows, so the end column is not x-only.
 - **Several materials:** `solve_phase_change_heat_regions` takes one material per mesh region, inert or melting, with
   k(T) tables by phase; see [Several material regions](#several-material-regions). The document kind
   `thermal.phase_change2d` runs it from a version 1 region document
   ([material regions](../simcase/thermal_phase_change2d.md#material-regions)).
-- **Limits:** planar only; constant boundary data and source; no radiation; no density change on melting (no flow, no shrinkage); no 3D. The initial state is given as temperatures, so a node exactly at an isothermal melting temperature starts solid.
+- **Limits:** planar only; constant boundary data and source; no radiation; no density change on melting (no flow, no shrinkage); 3D is a separate engine, [phase change in 3D](phase_change3d.md). The initial state is given as temperatures, so a node exactly at an isothermal melting temperature starts solid.
 - **Validation:** one- and two-phase Stefan problems against the Neumann similarity solution, energy conservation, time and mesh convergence, the zero-latent-heat limit against [transient heat](transient_heat.md), mushy-range smoothing and scikit-fem on the same discretization. Several registered convergence orders were **not met** (see [Validation](#validation)).
 
 ```python

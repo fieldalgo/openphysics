@@ -52,6 +52,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Temperature-dependent conductivity k(T), steady 2D and 3D (Python)](../packages/galerkin/thermal_nonlinear_conductivity.md)
 - [Transient heat on a fixed P1 mesh](../packages/galerkin/transient_heat.md)
 - [Solid–liquid phase change by the enthalpy method, transient 1D and 2D (Python)](../packages/galerkin/phase_change.md)
+- [Solid–liquid phase change by the enthalpy method, transient 3D on tetrahedra (Python)](../packages/galerkin/phase_change3d.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Natural convection with the flow solved: 2D steady Boussinesq (Python)](../packages/galerkin/buoyant_flow.md)
 - [Natural convection in time with the flow solved: 2D transient Boussinesq (Python)](../packages/galerkin/transient_buoyant_flow.md)
