@@ -3085,6 +3085,20 @@ def _phase_change_heat():
                                          convection={"top": (2.0, 280.0)})
 
 
+
+def _melting_convection():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.melting_convection import solve_melting_convection
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2, diagonals="alternating")
+    return solve_melting_convection, dict(
+        mesh=mesh, thermal_conductivity=2.0, volumetric_heat_capacity=3.0, volumetric_latent_heat=10.0,
+        solidus_temperature=272.0, liquidus_temperature=274.0, mass_density=1.0, dynamic_viscosity=1.0,
+        isobaric_expansion_coefficient=1e-3, reference_temperature=272.0, gravitational_acceleration=(0.0, -9.81),
+        porosity_constant=1e6, porosity_offset=1e-3, time=np.array([0.0, 1.0]), initial_temperature=np.full(9, 270.0),
+        prescribed_temperature={0: 270.0}, heat_source_density=5.0, inward_heat_flux={"right": 3.0},
+        convection={"top": (2.0, 280.0)})
+
 def _phase_change_heat_regions():
     import numpy as np
     from galerkin.mesh import Mesh, rectangle_mesh
@@ -3106,6 +3120,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.phase_change:solve_phase_change_heat": _phase_change_heat,
                 # phase change over several material regions (2026-12-22)
                 "galerkin.phase_change:solve_phase_change_heat_regions": _phase_change_heat_regions,
+                # melting with natural convection (2026-12-24)
+                "galerkin.melting_convection:solve_melting_convection": _melting_convection,
                 # periodic unit-cell homogenization (2026-12-15)
                 "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
                 "galerkin.homogenization:homogenize_elasticity": _homogenize_elasticity,
