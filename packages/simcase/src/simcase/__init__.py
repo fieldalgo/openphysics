@@ -70,7 +70,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
-           "limit_blas_threads", "prescribed_velocity_vectors", "preview_mesh2d", "prescribed_velocity_vectors", "check_homogenization3d", "solve_homogenization3d",
+           "limit_blas_threads", "prescribed_velocity_vectors", "preview_mesh2d", "prescribed_velocity_vectors", "solve_with_warnings", "check_homogenization3d", "solve_homogenization3d",
            "eddy_current2d_mesh", "solve_eddy_current2d", "induction_heating_axisymmetric_mesh", "solve_induction_heating_axisymmetric"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
 _BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -214,6 +214,7 @@ def _import_runner() -> None:
     from .velocity_profile import vectors as prescribed_velocity_vectors
     from .flow3d import check_flow3d, solve_flow3d
     from .preview import preview_mesh2d
+    from .engine_warnings import solve_with_warnings
     from .velocity_profile import vectors as prescribed_velocity_vectors
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .em_moving_conductor3d import build_moving_conductor3d_mesh, solve_moving_conductor3d

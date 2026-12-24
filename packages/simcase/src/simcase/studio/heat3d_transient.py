@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, quantities, reader
+from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, quantities, reader, solve_with_warnings
 from . import run_kinds
 
 PHYSICS = "thermal.transient3d"
@@ -228,7 +228,8 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
             arrays = {k: f[k] for k in f.files}
         mesh = mesh3d_from_arrays(arrays, doc, component)
         conn.send(("step", "solving"))
-        result = run_kinds.for_document(doc).solver(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
+        result = solve_with_warnings(run_kinds.for_document(doc).solver, Document.from_dict(copy.deepcopy(doc)), mesh,
+                                       verbose=False)
         conn.send(("step", "writing"))
         (answers or _THIS).write(out, result)
         conn.send(("done", None))
