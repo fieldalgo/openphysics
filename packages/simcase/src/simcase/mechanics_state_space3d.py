@@ -258,7 +258,7 @@ def _engine_warnings(doc, name, caught, model) -> None:
     found = []
     locking = [text.split(" Use a QuadraticMesh3D")[0].rstrip(".:, ") for text in texts(LockingWarning)]
     if locking:
-        found.append(Diagnostic("W-P1-LOCKING", f"{path}.element_order", ". ".join(locking) + ". Use element_order 2"))
+        found.append(Diagnostic("W-P1-LOCKING", f"{path}.element_order", ". ".join(locking) + ". Use element_order 2, which removes this"))
     for text in texts(FrequencyRoundingWarning):
         found.append(Diagnostic("W-FREQUENCY-ROUNDING", path, text))
     found += ssd.no_effect(caught, path)
