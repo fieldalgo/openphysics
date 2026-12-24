@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""What a frame document says about its own answer: ``W-FRAME-SUBDIVISION``, against closed forms."""
+"""What a frame document says about its own answer: ``W-FRAME-SUBDIVISION`` and
+``W-FRAME-LARGE-DISPLACEMENT``, against closed forms."""
 import json
 import math
 import re
@@ -11,7 +12,7 @@ import pytest
 from simcase import Document, run
 from simcase.cli import main
 
-SUBDIVISION = "W-FRAME-SUBDIVISION"
+SUBDIVISION, LARGE = "W-FRAME-SUBDIVISION", "W-FRAME-LARGE-DISPLACEMENT"
 E, SIDE = 210e9, 0.01
 AREA, INERTIA = SIDE ** 2, SIDE ** 4 / 12.0
 EI = E * INERTIA
@@ -94,9 +95,56 @@ def test_repeated_twist_factors_are_no_sign_of_too_few_parts():
     assert not _found(result, SUBDIVISION)
 
 
+# ----------------------------------------------------------------------------- large displacement
+
+def _tip(load, **entry):
+    return _bar("frame3d", {"a": ["clamped"]}, nodal_loads=[{"node": "b", "force": ["0 N", f"{load * EI!r} N", "0 N"]}],
+                **entry)
+
+
+@pytest.mark.parametrize("load, off", [(0.1, 0.1), (0.3, 1.0), (1.0, 10.5), (2.0, 35.1), (10.0, 311.0)])
+def test_a_cantilever_against_the_elastica(load, off):
+    # off: the linear end deflection over the elastica's (Bisshopp and Drucker 1945), minus one, in per cent
+    found = _found(_run(_tip(load)), LARGE)
+    assert bool(found) is (off > 5.0)
+    if found:
+        said = float(re.search(r"about ([\d.e+]+) % too large", found[0].message)[1])
+        assert said == pytest.approx(off, rel=0.06)
+
+
+@pytest.mark.parametrize("ratio, warns", [(0.005, False), (0.2, True), (-0.3, True), (-0.004, False)])
+def test_an_axial_force_on_a_bent_beam(ratio, warns):
+    # P-delta: the deflection grows by about 1/(1 - ratio) under ratio times Euler's load
+    data = _bar("frame3d", PINNED, nodal_loads=[{"node": "b", "force": [f"{-ratio * math.pi ** 2 * EI!r} N", "0 N", "0 N"]}],
+                member_loads=[{"member": "m", "line_force_density": ["0 N/m", "0.1 N/m", "0 N/m"]}])
+    found = _found(_run(data), LARGE)
+    assert bool(found) is warns
+    if found:
+        assert ("too small" if ratio > 0 else "too large") in found[0].message
+
+
+@pytest.mark.parametrize("deflection, warns", [(0.1, False), (1.0, True)])
+def test_ends_that_cannot_pull_in(deflection, warns):
+    # deflection over the radius of gyration: a string force of about a quarter of its square times Euler's load
+    q = 384.0 * EI / 5.0 * deflection * SIDE / math.sqrt(12.0)
+    held = {"a": ["pinned"], "b": ["ux", "uy", "uz", "rx"]}
+    data = _bar("frame3d", held, member_loads=[{"member": "m", "line_force_density": ["0 N/m", f"{q!r} N/m", "0 N/m"]}])
+    assert bool(_found(_run(data), LARGE)) is warns
+
+
+@pytest.mark.parametrize("ratio, warns", [(0.95, False), (1.05, True)])
+def test_a_straight_column_above_its_buckling_load(ratio, warns):
+    data = _bar("frame3d", {"a": ["clamped"]},
+                nodal_loads=[{"node": "b", "force": [f"{-ratio * math.pi ** 2 / 4.0 * EI!r} N", "0 N", "0 N"]}])
+    found = _found(_run(data), LARGE)
+    assert bool(found) is warns
+    if found:
+        assert "above its buckling load" in found[0].message
+
+
 # ----------------------------------------------------------------------------- strict and accept
 
-CASES = {SUBDIVISION: _bar("frame_modes3d", CANTILEVER, parts=1, mode_count=2)}
+CASES = {SUBDIVISION: _bar("frame_modes3d", CANTILEVER, parts=1, mode_count=2), LARGE: _tip(2.0)}
 
 
 @pytest.mark.parametrize("code", CASES)
