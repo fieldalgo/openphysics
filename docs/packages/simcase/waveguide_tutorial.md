@@ -202,7 +202,8 @@ For each guided mode of a closed window the run estimates the error of the norma
 index below n_eff, and warns above 0.04 (`--strict` ends with 3; `physics.<name>.accept` acknowledges it):
 
 - **`W-MODE-WINDOW`: the box is small.** The field beside a wall gives the amplitude A of the free tail there, which decays as exp(−κx). A wall that holds
-  the field at zero lowers β² by 2κ∮A² dl / ∫|E|² dA, and one that holds its slope raises it as much. The message says how far to move each wall. At a wall that
+  the field at zero lowers β² by 2κ∮A² dl / ∫|E|² dA, and one that holds its slope raises it as much. In a vector mode the tail of the components that a wall holds at zero is
+  taken a little further in, where they are no longer small against the mesh's noise. The message says how far to move each wall. At a wall that
   touches a material of a higher index than the mode's, such as the slab of a rib, κ² = β² − β_f², with β_f of the layers along that wall by themselves. A wall
   where that gives no tail is taken for a plane of symmetry and does not count. When such layers go through two opposite walls and the mode lies below β_f at
   both, a wall that holds the field at zero has pressed it there: b is taken to be off by twice the distance.
@@ -228,7 +229,9 @@ An independent review solved 118 guides of other shapes (ribs, two cores, a cove
 0.01, 2 were warned, both of two cores, and of 6 that had lost a mode 1, a silicon wire, was not told. Side walls close to a rib went unnoticed, so the rule for
 its slab above was added and judged on 100 new ribs: all 28 with b off by more than 0.05 were told (the earlier rule missed 10), and 2 of the 30 within 0.01 were
 warned, as by the earlier rule. A second review solved ribs of its own. Of 37 vector and scalar modes within 0.01, 6 were warned, all vector ones
-(**registered, not met**: at most 5 % warned in vain). Of 59 scalar ribs cut in half by a magnetic wall and off by more than 0.05, 8 were not told, 6 of them pressed below the
+(**registered, not met**: at most 5 % warned in vain): noise in a component that the mode hardly has had been taken for a tail. With the strip above, 4 of 104
+vector modes within 0.01 were warned on a new sample of ribs and other shapes, and 2 of the 13 off by more than 0.05 were not told (0.052 and 0.054; of 7 round
+fibres none). Of 59 scalar ribs cut in half by a magnetic wall and off by more than 0.05, 8 were not told, 6 of them pressed below the
 substrate index, for which the cladding above was then chosen. On new scalar ribs that leaves none of 33 whole ribs and 1 of 53 halves (off by 0.10) without a word, and
 none of 59 within 0.01 is warned. In 120 guides cut by a plane of symmetry that plane was never named. Runs with a PML, a bend, a `target_effective_index` or subspace tracking are not judged.
 
