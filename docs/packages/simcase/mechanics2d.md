@@ -309,18 +309,31 @@ Use `"alternating"` when K_II matters. The remaining 1e-5 does not fall with n; 
 not exactly symmetric about the crack. The summary's `mesh` repeats the key when it is given. The other rectangle types and
 region documents refuse it. [More on cell diagonals](../galerkin/mesh_diagonals.md).
 
-**A grid that is too coarse gives a K_I that is too low**, and J twice as far. The run estimates by how much and warns with
-`W-CRACK-GRID` at `mesh.subdivision_count` when the estimate is above 4.2 %. It names a grid that brings the error below 5 %;
-where that is above 200,000 triangles it says so. The solve and its numbers are the same with and without the warning.
+### Grids too coarse for the crack
+
+**A grid that is too coarse gives a K_I that is, nearly always, too low**, and J twice as far. The run estimates by how much and
+warns with `W-CRACK-GRID` at `mesh.subdivision_count` when the estimate is above 4.2 %. It names a grid that should bring the error
+below 5 %; where that is above 200,000 triangles it says so. The solve and its numbers are the same with and without the warning.
+
+**This was judged only for a strip pulled at its ends.** An independent review tried other loads (shear, mixed loads, tractions on
+the long sides, pressure, bending): of 172 results more than 5 % off, 27 had no warning, among them 12 of 15 with a traction on a
+side, one of them 32 % low. There the parts of the load nearly cancel in K_I and not in the energy that the estimate compares
+with. **With any load but a plain pull, double the grid and compare**, warning or not. The named grid was not enough in 5 of 170
+cases, two of them still 21 and 23 % off. K_I was too high in 2 of 194. The warning says nothing about the error of K_II.
 
 - The estimate is the energy of the difference between each triangle's stress and its nodal average, over the energy of the
   stress, in the disc around the tip that reaches the mouth or the far side, whichever is nearer. A factor fitted to closed-form
   cases is added in plane strain, where these triangles become too stiff as `poisson_ratio` nears 0.5.
 - As a rule of thumb, count the cells in the crack and in the width ahead of it. With fewer than 8 in either, 329 of 336
   cases were more than 5 % off. In plane strain at a `poisson_ratio` of 0.49 or more even 25 are not enough.
+  There `"cell_diagonals": "alternating"` helps most: at a `poisson_ratio` of 0.49 and 20 cells across it took a K_I that was 22 % too low to 7 %.
 - Two integration annuli that agree say nothing about this error.
-- Loads that press the crack closed give K_I < 0 without a warning: the faces pass through each other, and the values do not
-  describe a closed crack.
+
+**Overlapping faces.** A linear solution lets the crack faces pass through each other. Where K_I is below −1 % of the tip's
+K, √(K_I² + K_II²), on any annulus, the run warns with `W-CRACK-FACES-OVERLAP` at `physics.<name>.edge_crack`. The values are not
+changed, and they do not describe a closed crack.
+
+Both warnings can be acknowledged under `accept` in the physics entry.
 
 ### Validation of the crack-tip values
 
@@ -335,7 +348,7 @@ disturbance.
 | Gate | Criterion | Measured |
 |---|---|---|
 | F1 | at n = 128, K_I within 1.5 % of Tada, both annuli and planes, a/b = 0.5 | −1.25 % (plane strain), −1.27 % (plane stress) |
-| F1, a/b = 0.25 | the same | **registered, not met**: −1.59 % (strain), −1.61 % (stress); n = 32, 64, 128 give −4.7 %, −2.65 %, −1.59 %, converging at about first order |
+| F1, a/b = 0.25 | the same | **registered, not met**: −1.59 % (strain), −1.61 % (stress); n = 64, 128 give −2.65 %, −1.59 %, converging at about first order |
 | F2 | \|K_II\| ≤ 1e-2 K_I at n = 128 | ≤ 1.2e-3 |
 | F3 | K_I of the two annuli within 5e-3 at n = 128 | ≤ 2e-4 |
 | F4 | \|J − (K_I² + K_II²)/E'\|/J ≤ 1e-2 at n = 128 | ≤ 5.4e-3 |
@@ -355,11 +368,14 @@ as high as wide, `poisson_ratio` 0 to 0.499, both planes, against Tada's equatio
 
 | Criterion | Measured |
 |---|---|
-| no error above 5 % without the warning | none of 539; the largest unwarned error is 4.6 % |
+| no error above 5 % without the warning | none of 539, all pulled at the ends; the largest unwarned error is 4.6 % |
 | at most 5 % warnings among errors below 1 % | 0 of 1 (the limit of 200,000 triangles leaves hardly any); 0 of 32 between 1 and 2.5 %, 9 of 34 between 2.5 and 4 % |
 | the named grid gives at most 5 % | 66 of 66, worst 4.1 %; for 193 of 579 warnings it is above the limit |
 | arrays and summary unchanged | bit for bit in 40 documents |
 | no warning on this page's own cases where they are within 5 % | **registered, not met**: a/b = 0.25 at n = 32 is 4.7 and 4.8 % off and warns |
+
+The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass. The validation above now shows that case from
+n = 64 on, where nothing warns. Next: estimate the errors of K_I and K_II themselves, for any load.
 
 ## Material regions and named boundaries
 
