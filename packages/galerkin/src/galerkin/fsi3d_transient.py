@@ -67,6 +67,7 @@ _REUSE_REFINEMENTS = 20             # ... reached in at most this many solves, e
 _CARRIED_REFINEMENTS = 5            # "carried": more refinement solves than this refresh the factorization
 _CARRIED_REDUCTION = 0.1            # "carried": a Newton iteration reducing the residual less than this refreshes
 _REUSE = (None, "step", "carried")
+_TRIGGERS = ("step-growth", "secant-growth")
 _TIE_ASPECT = 2.0                   # the tie warns above this longest-over-shortest edge of a wetted solid face
 _CHUNK = 512
 
@@ -685,10 +686,10 @@ class _Coupled:
 
     def __init__(self, problem, t, dt, bc, traction, open_faces, solid_density, initial_velocity,
                  initial_displacement, initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, restarts,
-                 spectral_radius, consistent_start, straight_interface, reuse):
+                 spectral_radius, consistent_start, straight_interface, reuse, restart_trigger="step-growth"):
         self.problem, self.t, self.dt = problem, t, dt
         self.coupling, self.tol, self.iteration_limit = coupling, tol, iteration_limit
-        self.reuse_steps, self.restarts = reuse_steps, restarts
+        self.reuse_steps, self.restarts, self.restart_trigger = reuse_steps, restarts, restart_trigger
         self.open_faces = open_faces
         interface = problem.interface
         self.interface = interface
@@ -862,6 +863,9 @@ class _Coupled:
         if restart:
             self.old_V, self.old_W = [], []
         res_hist, out_hist, prev_r, prev_norm = [], [], None, None
+        # an attempt "without columns" makes its first update by the fixed relaxation
+        relaxed_start = self.coupling == "aitken" or not any(old_V)
+        first, slope = None, None
         for k in range(self.iteration_limit + 1):
             x_new = self.positions(d)
             bad = np.flatnonzero(_orientation(x_new, problem.fluid.tets) * problem.sign <= 0)
@@ -887,9 +891,16 @@ class _Coupled:
             change_hist.append(norm / size_)
             if norm / size_ <= self.tol:
                 return ("converged", (fs, ss, force, nodal, x_new, res_hist, out_hist))
-            if self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm:
-                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration",
-                        False, None)
+            if k == 0:
+                first = (np.array(d), np.array(out), norm)
+            elif k == 1:
+                step_d = (d - first[0]).ravel()
+                slope = float((out - first[1]).ravel() @ step_d / max(float(step_d @ step_d), np.finfo(float).tiny))
+            if self.restarts and prev_norm is not None and norm > _RESTART_GROWTH * prev_norm and (
+                    self.restart_trigger == "step-growth"
+                    or (norm > first[2] and not (relaxed_start and k == 1))):
+                return ("failed", f"the interface residual grew {norm / prev_norm:.3g}-fold in one iteration"
+                        + self._slope_note(slope), False, None)
             prev_norm = norm
             if k == self.iteration_limit:
                 return ("limit",)
@@ -907,6 +918,18 @@ class _Coupled:
                 d = _iqn_update(res_hist, out_hist, old_V, old_W, r, out, d, omega)
             if _update_hook is not None:
                 d = _update_hook(step, attempt, k, d)
+
+    def _slope_note(self, slope):
+        """The interface map's slope along the attempt's first update, and what it means for the restarts."""
+        if slope is None:
+            return ""
+        note = f"; the interface map's slope along the first update is about {slope:.3g}"
+        if self.restart_trigger == "step-growth" and abs(slope - 1.0) * _IQN_FIRST_RELAXATION - 1.0 > _RESTART_GROWTH:
+            note += (f" (a heavy fluid against a light solid: a first update relaxed by {_IQN_FIRST_RELAXATION:g} grows "
+                     "the residual by about |1 + 0.1 (slope - 1)|, and every restart repeats it; "
+                     "restart_trigger='secant-growth' does not test that update, nor growth below the attempt's first "
+                     "residual)")
+        return note
 
     def result(self):
         problem, n2s = self.problem, self.n2s
@@ -983,7 +1006,7 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                            fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
                            iteration_limit=100, reuse_steps=8, mesh_stiffness="volume", restarts=2,
                            spectral_radius=None, consistent_start=False, straight_interface=False,
-                           factorization_reuse=None):
+                           factorization_reuse=None, restart_trigger="step-growth"):
     """Transient 3D fluid–structure interaction on one conforming ``Mesh3D`` with a fluid and a solid region;
     returns a :class:`TransientFsi3DResult`.
 
@@ -1019,6 +1042,13 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     region's QuadraticMesh3D (``galerkin.fsi3d.region_submesh_3d``'s numbering; zero by default); the fluid mesh
     starts at the extension of the initial interface displacement.
 
+    restart_trigger: "step-growth" (default) restarts on any tenfold growth between two iterates, as above;
+    "secant-growth" restarts on a tenfold growth only when the residual is also above the attempt's first one, and not
+    at the iterate after an attempt's first update when that update was the fixed relaxation (an attempt without
+    columns: the first of a step without kept columns, every restart, every Aitken attempt): with a heavy fluid against
+    a light solid the residual after a relaxed update grows by about |1 + 0.1 (J - 1)|, J the interface map's slope,
+    and every restart repeats it. A growth failure names that slope, estimated from the attempt's first two iterates.
+
     factorization_reuse: None (default: a new sparse LU for every fluid linear solve), "step" (one factorization per
     time step, reused across the step's Newton solves and coupling iterations) or "carried" (also across steps,
     refreshed when a Newton iteration reduces the fluid residual by less than 0.1, when a solve needs more than 5
@@ -1038,6 +1068,8 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                         ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
                         ("restarts", restarts), ("spectral_radius", spectral_radius)):
         refuse_text(name, value)
+    if restart_trigger not in _TRIGGERS:
+        raise ValueError(f"restart_trigger must be one of {list(_TRIGGERS)}, not {restart_trigger!r}")
     if factorization_reuse not in _REUSE:
         raise ValueError(f"factorization_reuse must be one of {list(_REUSE)}, not {factorization_reuse!r}")
     t, dt = _times(time)
@@ -1070,7 +1102,7 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     coupled = _Coupled(problem, t, dt, dict(prescribed_velocity), None if traction is None else dict(traction),
                        open_faces, rhos, initial_velocity, initial_displacement, initial_solid_velocity, coupling, tol,
                        limit, reuse_steps, restarts, _spectral_radius(spectral_radius), bool(consistent_start),
-                       bool(straight_interface), factorization_reuse)
+                       bool(straight_interface), factorization_reuse, restart_trigger)
     LAST.clear()
     for step in range(1, len(t)):
         coupled.step(step)

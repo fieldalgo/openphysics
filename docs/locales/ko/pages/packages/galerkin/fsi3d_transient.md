@@ -90,6 +90,7 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
 | `spectral_radius` | None(Newmark) 또는 [0, 1]의 ρ∞(일반화 알파) |
 | `consistent_start`, `straight_interface` | False, False |
 | `factorization_reuse` | None(기본값), "step" 또는 "carried"; [분해 재사용](#분해-재사용)을 보십시오 |
+| `restart_trigger` | "step-growth"(기본값) 또는 "secant-growth"; [재시작 트리거](#재시작-트리거)를 보십시오 |
 
 거부(ValueError): `solve_fsi_steady_3d`가 거부하는 것(공유 경계면 없음, 셋째 영역, "interface"라는 태그, 갇힌 유체,
 잘못된 영역의 태그), 균일하지 않은 시간 격자, 유동 미지수 300,000개 초과, time[0]에 경계면이 움직이는
@@ -154,6 +155,13 @@ start의 `start_iterations`; 에너지 `solid_kinetic_energy`, `solid_strain_ene
 - Δt 0.004에서 묶은 마개 기둥은 첫 6스텝 안에 한 번 재시작하고(U-M3q, 스텝 2) 수렴합니다.
 - `restarts=0`은 안전장치를 끕니다. 그때 끝까지 간 실행에는 재시작이 잡았을 넘침(2D에서 갱신의 3배나 30배로 넣은
   넘침)에 대한 보호가 없습니다.
+
+그곳에서 재시작이 도움이 안 되는 이유: IQN-ILS 열이 없는 시도(유지한 열이 없는 스텝의 첫 시도와 모든 재시작)는 첫 갱신을
+고정 완화 0.1로 하며, 기울기 J인 경계면 사상에서 잔차가 약 |1 + 0.1 (J − 1)|배 바뀝니다. 가벼운 고체에 무거운 유체가 닿으면
+J가 크고 음수이므로(마개 기둥, Δt 0.002와 0.001에서 약 −134에서 −310) 그 배수가 10을 넘고, 재시작은 같은 갱신을 비트까지
+되풀이합니다. 증가로 실패하면 시도의 첫 두 반복점으로 추정한 기울기를 밝힙니다. `restart_trigger="secant-growth"`는 잔차가
+시도의 첫 잔차보다도 클 때만 열 배 증가로 재시작하고, 완화한 첫 갱신 뒤의 반복점에서는 판정하지 않습니다. 아직 검증하지
+않은 선택지이며 기본값은 "step-growth"입니다.
 
 ## 분해 재사용
 

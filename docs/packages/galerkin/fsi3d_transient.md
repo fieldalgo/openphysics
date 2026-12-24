@@ -106,6 +106,7 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
 | `spectral_radius` | None (Newmark) or ρ∞ in [0, 1] (generalized-α) |
 | `consistent_start`, `straight_interface` | False, False |
 | `factorization_reuse` | None (default), "step" or "carried"; see [Factorization reuse](#factorization-reuse) |
+| `restart_trigger` | "step-growth" (default) or "secant-growth"; see [The restart trigger](#the-restart-trigger) |
 
 Refused (ValueError): what `solve_fsi_steady_3d` refuses (no shared interface, a third region, a tag named
 "interface", an enclosed fluid, tags of the wrong region), a time grid that is not uniform, more than 300,000 flow
@@ -177,6 +178,15 @@ converges, at Δt 0.002 and with Aitken. So the 3D coupling keeps the 2D rule, a
 - at Δt 0.004 the tied plug column restarts once in its first 6 steps (U-M3q, step 2) and converges;
 - `restarts=0` turns the safeguard off; a run that completes then has no protection against an overshoot that the
   restarts would have caught (an injected overshoot of 3 or 30 times the update in 2D).
+
+Why the restarts cannot help there: an attempt without IQN-ILS columns (the first one of a step without kept columns,
+and every restart) makes its first update by the fixed relaxation 0.1, and on an interface map of slope J that changes
+the residual by about |1 + 0.1 (J − 1)|. With a heavy fluid against a light solid J is large and negative (about −134
+to −310 on the plug column at Δt 0.002 and 0.001), so that factor exceeds 10, and a restart repeats the same update
+bit for bit. A failure by growth names the slope, estimated from the attempt's first two iterates.
+`restart_trigger="secant-growth"` restarts on a tenfold growth only when the residual is also above the attempt's
+first one, and not at the iterate after a relaxed first update; it is an option, not yet validated, and the default
+stays "step-growth".
 
 ## Factorization reuse
 
