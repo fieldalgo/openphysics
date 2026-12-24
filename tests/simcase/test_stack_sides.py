@@ -137,14 +137,17 @@ def test_the_answer_is_the_same_and_accept_lets_strict_pass(tmp_path, monkeypatc
 
 
 def test_the_shipped_examples_are_not_reported():
-    seen = 0
+    """The two rotating blades, shipped after the rule, are held at the side ``bottom`` and say so in their ``accept``."""
+    seen, meant = 0, set()
     for path in sorted((Path(__file__).parents[2] / "examples" / "simcase").glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         solids = [c for c in ((data.get("geometry") or {}).get("components") or {}).values() if c.get("dimension") == "3d"]
         if any([f["type"] for f in c.get("features", [])] == ["layers"] for c in solids):
             seen += 1
-            assert stack_sides.side_warnings(parse(data), data["physics"]) == [], path.name
-    assert seen >= 25
+            said = found(data) if stack_sides.side_warnings(parse(data), data["physics"]) else []
+            assert all(reason for _path, reason in said), path.name
+            meant |= {path.stem} if said else set()
+    assert seen >= 25 and meant == {"verification_rotating_blade_edgewise", "verification_rotating_blade_flapwise"}
 
 
 def faces_of_kinds():
@@ -153,7 +156,7 @@ def faces_of_kinds():
     for slot in SLOTS:
         head, _, rest = slot["pattern"].partition("}.")
         kind = head.removeprefix("physics.*{")
-        if not head.startswith("physics.*{") or "3d" not in kind or kind.startswith("mechanics.frame") or kind == "mechanics.shell3d":
+        if not head.startswith("physics.*{") or "3d" not in kind or kind.startswith(("mechanics.frame", "mechanics.shell")):
             continue
         out.setdefault(kind, set())
         parts = rest.split(".")
@@ -165,9 +168,9 @@ def faces_of_kinds():
 
 #: the keys of the 3D kinds below which boundary names stand; a new one is added here or to ``stack_sides.OWN_NAMES``
 BOUNDARY_KEYS = {
-    "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "gauge_pressure", "inward_current",
-    "inward_heat_flux", "natural_convection", "outward_normal_velocity", "prescribed_acoustic_pressure", "prescribed_displacement",
-    "prescribed_electric_potential", "prescribed_relative_humidity", "prescribed_temperature", "prescribed_velocity", "prestress_supports", "radiation", "specific_acoustic_impedance",
+    "control_pattern", "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "gauge_pressure", "inward_current",
+    "inward_heat_flux", "load_pattern", "natural_convection", "outward_normal_velocity", "prescribed_acoustic_pressure", "prescribed_displacement",
+    "prescribed_electric_potential", "prescribed_relative_humidity", "prescribed_temperature", "prescribed_velocity", "prestress_displacement", "prestress_supports", "radiation", "specific_acoustic_impedance",
     "supports", "surface_charge_density", "traction"}
 
 
