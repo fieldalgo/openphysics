@@ -15,6 +15,7 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-GEOMETRY-SCALE``: N below 10; the millimetres-as-metres pattern (``length_unit`` m,
   every shape number a whole number, a diagonal above 10 m); for waveguide modes, a smallest
   feature outside 1e-3..1e3 vacuum wavelengths or a domain above 1e4 of them;
+- ``W-GEOMETRY-GAP``: a very thin strip between two shapes of a 2D component (``thin_gaps``);
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
@@ -404,7 +405,8 @@ def cross_checks(result, doc) -> None:
                 found.append(Diagnostic("W-DEPTH-RATIO", f"{comp.path}.depth", (
                     f"depth over the in-plane diagonal is {_g(ratio)}, outside 1e-6..1e6; check the depth's unit")))
     found += _celsius_as_kelvin(result)
-    from . import selection_void
+    from . import selection_void, thin_gaps
+    found += thin_gaps.check(result)
     for d in selection_void.check(result):
         owner = d.path.split(".selections.")[0].split(".boundary_tags[")[0]          # accept stands on the component
         result.diagnostics.append(_accepted(result, owner, d))
