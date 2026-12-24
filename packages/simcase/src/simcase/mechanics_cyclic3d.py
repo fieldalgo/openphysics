@@ -475,9 +475,11 @@ def wheel_entries(doc, mesh, p) -> dict:
     low = np.asarray(mesh.tagged_faces[cyclic_sector.CUT[0]])
     corner = np.asarray(mesh.nodes)[low]
     start = (corner[..., :2] - [float(v) for v in p["position"][:2]]).reshape(-1, 2)
-    start = start[np.argmax(np.hypot(*start.T))]
+    radius = np.hypot(*start.T)
+    start = start[np.argmax(radius)]
+    cells = int(np.count_nonzero(np.diff(np.sort(radius)) > 1e-6 * radius.max()))
     return {"sector_count": count, "rotation_axis": ta(p["rotation_axis"], "rotation_axis"), "position": ta(p["position"], "position"),
-            "cut": {"start_degrees": math.degrees(math.atan2(start[1], start[0])), "nodes": int(len(np.unique(low))),
+            "cut": {"start_degrees": math.degrees(math.atan2(start[1], start[0])), "nodes": int(len(np.unique(low))), "cells_along_radius": cells,
                     "area": vo(float(np.linalg.norm(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]), axis=1).sum() / 2), "area")},
             "mass": None if mass is None else {"sector": vo(mass, "effective_mass"), "wheel": vo(count * mass, "effective_mass")}}
 
