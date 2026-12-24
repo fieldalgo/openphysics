@@ -96,7 +96,7 @@ stress), and `thermal_conductivity` (3 × 3). The rest of the result does not ch
 `relative_asymmetry`, max |C − Cᵀ| / max |C|. The exact tensor is symmetric, so this shows rounding: it is below
 1e-12 in the checks below and grows with a very large contrast between the materials (1.2e-5 was seen at 1e10:1).
 
-**A mesh that is too coarse** makes the tensor's diagonal entries too large, or, where flat faces cut off a stiff curved
+**A mesh that is too coarse** makes the tensor's diagonal entries and the moduli in its inverse too large, or, where flat faces cut off a stiff curved
 inclusion, too small. The run estimates by how much and warns with `W-CELL-MESH` above 3 %, with an element size to try
 ([how, and how well](#the-mesh-warning)). It also warns where curved
 inclusions, all much stiffer or all much softer than the matrix, reach the next cell through gaps that the flat faces widen by a
@@ -238,10 +238,10 @@ In the comparison that does not fall, the two cells' own errors do (against h = 
 difference is what is left when errors 8 to 27 times larger cancel.
 ### The mesh warning
 
-Two shares are estimated for each macroscopic load. The energy of the difference between each element's stress (or flux)
+Two parts are estimated for each pair of macroscopic loads, each a matrix like the tensor ([`recovered_cell_tensor`](../galerkin/stress_recovery.md#a-periodic-cell) gives the first). The energy of the difference between each element's stress (or flux)
 and its nodal average, region by region, over the energy: for a diagonal entry the energy of the error is its relative
 error. And the slivers between flat faces and the circles, cylinders and spheres of the drawing, with the strains on both
-sides. `W-CELL-MESH` appears when their sum passes 3 %, or when curved surfaces whose materials differ ten times or more
+sides. Both are taken off the tensor. `W-CELL-MESH` appears when a diagonal entry, or in elasticity a modulus from the inverse, changes by more than 3 %, or when curved surfaces whose materials differ ten times or more
 from their surroundings, in the same sense, reach the next cell through gaps below a tenth of their radius and flat faces lie 0.07 or
 more of such a gap away from the curves. The rule was chosen on 152 random cells. The
 criteria were then fixed and judged on others (2026-12-24): circles, rectangles and layers in 2D, layers, boxes and spheres in 3D,
@@ -257,6 +257,22 @@ finer. Tests: `tests/simcase/test_homogenization_mesh_warning.py`.
 | arrays and summary unchanged | bit for bit in 33 documents |
 | no warning on the shipped examples | none |
 | at most 5 % more solve time | **registered, not met** in 2D conductivity: 0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes); 2.7 % in 2D stiffness (78,000 nodes). Not measured in 3D |
+
+These numbers are of the first rule, which took the diagonal entries alone and averaged without the pairs of loads. It was joined on 2026-12-24 with
+another estimate that saw the moduli but not the flat faces, because the joined one was better than either on 438 cells. Its criteria were
+fixed before new cells were drawn from the same ranges, with walls and cylinders too, against second-order elements on finer meshes:
+
+| Criterion of the joined rule | 2D, 120 cells | 3D, 40 cells |
+|---|---|---|
+| a value more than 10 % off is told: at least 95 % | 3 of 3 | 6 of 6 |
+| a value more than 5 % off is told: at least 95 % | 5 of 5 | 17 of 17 |
+| at most 5 % warnings where the error is below 2 % | 0 of 103 | 0 of 16 |
+| the stated size is within 0.5 to 2 times the true one in at least 85 %, where no gap is named: 29 of 32 (91 %) | 11 of 11 | 18 of 21; the first rule 27 of 32 in all |
+| arrays unchanged | bit for bit | bit for bit |
+| at most 5 % of the time of runs of over 1 s | none that long; 3 to 5 % of 0.4 to 0.9 s | 0.6 to 4.4 % |
+
+Of 50 cells in 3D, 8 are left out because their two reference meshes differ by more than 1.5 % (all 8 are more than 5 % off and told) and 2 because they
+have no reference. The size is stated too small beside cylinders on 4 to 6 elements: 11 % for a true 27 %.
 
 The references of spheres are themselves drawn with flat faces, so the true errors there are somewhat larger than judged.
 

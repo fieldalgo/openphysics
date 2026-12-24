@@ -66,6 +66,7 @@ export const KOREAN=Object.freeze({
  "W-DEGENERATE":"1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
  "W-DIODE-CHATTER":"다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름.",
+ "W-DESIGN-UNIFORM":"위상 최적화가 거의 고른 설계인 채로 멈춤. 배치가 나오기 전에 멈췄을 수 있음.",
  "W-DIRECT-SOLVE-COST":"이 크기의 직접 풀이는 오래 걸리거나 메모리가 많이 들 것으로 추정됨: 반복 풀이로 끝낼 수 있음.",
  "W-EFFECTIVE-INDEX-RANGE":"유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남.",
  "W-ENCLOSURE-BALANCE":"닫혔거나 거의 닫힌 복사 함체가 주변 온도와 주고받는 열이 면들끼리 교환하는 열에 비해 큼: 실제로 작은 틈이 있거나, 거친 메시의 시야 인자 오차임.",

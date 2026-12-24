@@ -92,8 +92,6 @@ Linux, 2026-12-21:
   2.4 % too stiff at 0.125 m, its optimized layout 18 to 26 %. At the example's 0.1 m the layout is 8 to 10 % too
   stiff: the compliance of the same layout on ten-node tetrahedra is 1,391 J, not 1,253.7 J. The layout found at
   0.125 m has 1,570 J there, so the finer mesh finds a better design, not a smoother copy. Compare layouts of two
-  mesh sizes before using one.
-- **Only the starting shape is checked for too few elements in bending** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)). The optimization makes
-  members thinner than the starting body; those are not checked, and linear tetrahedra make them too stiff, so the
-  compliance of a design with thin members comes out too small. Solve the final design again on a finer mesh.
+  mesh sizes before using one. From an estimated 4 % on the run [says so](mechanics_topology2d.md#what-a-run-says-about-its-design)
+  (`W-P1-LOCKING`). The example is just below that, estimated at 3.9 %, and gets no warning although its compliance is 10 % too small (see above). It also says when the design is still uniform (`W-DESIGN-UNIFORM`).
 - One solid material, fixed supports, P1 tetrahedra, linear elasticity, compliance only.
