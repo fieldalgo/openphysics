@@ -186,16 +186,19 @@ polygon coarser than the mesh the flux or stress at the corners would grow with 
 refinement.
 
 **A very thin strip between two shapes.** Two dimensions rounded apart leave a strip that nobody drew: a box of width 99.998 mm in a domain of
-100 mm. The mesh follows it with triangles as small as it is wide, about 6 per width of its length and some 40 around its ends. Above a few thousand,
-the time to make them grows about with the square of their number (one machine; a slower one took 57 s for the last column):
+100 mm. The mesh follows it with triangles as small as it is wide, and those beside it grow back to `element_size` step by step. A strip
+10 mm long between a shape and the right wall of a 100 mm square (one machine; a slower one took 57 s for the last column):
 
-| Strip, 10 mm long in a 100 mm square | 0.1 mm | 0.01 mm | 0.005 mm | 0.002 mm |
+| Width of the strip | 0.1 mm | 0.01 mm | 0.005 mm | 0.002 mm |
 | --- | --- | --- | --- | --- |
 | Triangles, `element_size` 10 mm | 884 | 6,251 | 12,191 | 30,472 |
 | Time | under 1 s | 2 s | 6 s | 36 s |
 
+Per width of its length a strip takes about 2 triangles inside and about 5 more on each side that is meshed: 7 at a wall, 12 between two
+shapes. The time per triangle depends on the document: 100,000 between two shapes took about as long as 23,000 at a wall.
+
 `W-GEOMETRY-GAP`, before anything is meshed, names the two sides, the width and the number of triangles where strips at most 3e-4 of the
-component's longer side wide take about 1,000 triangles or more together. Fewer cost well under a second and are not reported. If the two were meant to meet, give them the same coordinate. A strip that is
+component's longer side wide take about 1,000 triangles or more together. Fewer cost little time and are not reported. If the two were meant to meet, give them the same coordinate. A strip that is
 meant is acknowledged with `accept` on the component. The width that one shape states itself (its `w` or `h`) is never
 reported. Not seen: strips between slanted or curved sides, a step of the same size where two shapes nearly line up (it costs few
 triangles), and 3D components. Tests: `tests/simcase/test_thin_gaps.py`.
