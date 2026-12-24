@@ -381,6 +381,9 @@ displacement over cantilevers and bars held at both ends, in metres and in milli
 
 At other lengths and Poisson ratios and with other kernels more can be left, as above. This is rounding only. Linear tetrahedra still lock in bending, and the correction does not change that.
 
+`estimate_large_deflection=True` adds an estimate of what linear theory leaves out of the deflection, on the factor of the
+solve: [large deflection](large_deflection.md#inside-the-solve).
+
 ### Without a factorization (`direct_fallback=False`)
 
 `solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
