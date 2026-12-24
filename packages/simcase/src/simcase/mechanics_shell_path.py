@@ -385,6 +385,8 @@ def _below_full(result, kinds):
     """The first critical point of these kinds at which the shell turns unstable before it ever carried the full load. A
     bracket that contains the full load counts: the point may lie below it."""
     lam = np.asarray(result.solved.load_factor)
+    if result.solved.negative_eigenvalue_count[0]:             # it is unstable before any load: W-UNSTABLE-BEFORE-LOAD
+        return None
     for c in result.solved.critical_points:
         before, after = c.negative_eigenvalue_counts
         if c.kind in kinds and after > before and lam[c.step] >= 0:
@@ -399,23 +401,26 @@ def _again(result, c):
 
 
 def _force_past_peak(result):
-    """The state nearest the first peak of the force that drives the held values, or None when it does not fall. The force is the slope of the strain
-    energy over the load factor; it is followed while the shell is stable and the load factor grows."""
+    """``(m, a, b)`` when the force that drives the held values falls: its largest value at a state is at m, and the peak lies
+    between the states a and b; else None. The force is the slope of the strain energy over the load factor, followed while the
+    shell is stable and the load factor grows. While it rises, its mean over a step (the energy's difference) lies between its
+    values at the two ends; so a peak inside a step shows too."""
     s = result.solved
     if not result.moved:
         return None
-    lam, energy = np.asarray(s.load_factor), np.asarray(s.strain_energy)
+    lam, work = np.asarray(s.load_factor), np.asarray(s.prescribed_value_work)
     ends = np.flatnonzero((np.asarray(s.negative_eigenvalue_count) > 0) | (np.diff(lam, prepend=-np.inf) <= 0))
     last = int(ends[0]) if len(ends) else len(lam)
-    step = np.diff(lam[:last])
-    force = np.diff(energy[:last]) / step                      # over each step; at a state, of the parabola through three
-    if len(force) < 2:
+    if last < 2:
         return None
-    falls = np.flatnonzero(np.diff(force) < -FORCE_DROP * np.abs(force).max())
+    chain = np.empty(2 * last - 1)
+    chain[::2], chain[1::2] = work[:last], np.diff(np.asarray(s.strain_energy)[:last]) / np.diff(lam[:last])
+    falls = np.flatnonzero(np.diff(chain) < -FORCE_DROP * np.abs(chain).max())
     if len(falls) == 0:
         return None
-    at = (step[1:] * force[:-1] + step[:-1] * force[1:]) / (step[1:] + step[:-1])
-    return 1 + max(range(max(0, falls[0] - 1), falls[0] + 1), key=lambda k: at[k])
+    k = int(falls[0]) // 2                                     # the step from k to k + 1
+    m = k + int(work[k + 1] > work[k])
+    return m, max(m - 1, 0), min(m + 1, last - 1)
 
 
 def _between(c):
@@ -464,7 +469,7 @@ def _diagnostics(doc, result, path):
         passed = {}
         for c in s.critical_points:
             passed.setdefault(listed(c.step + 1), []).append(c)
-        for k, points in passed.items():
+        for k, points in () if s.negative_eigenvalue_count[0] else passed.items():
             unstable = True
             note("W-CRITICAL-POINT-PASSED", f"{path}.path.load_factors[{k}]", (
                 f"load factor {factors[k]:.12g}: on the way there a limit point or a bifurcation lies between "
@@ -495,16 +500,20 @@ def _diagnostics(doc, result, path):
             f"the final state is unstable: a real shell held by this load would not stay there (state {end['state']}, load "
             f"factor {lam[-1]:.12g}: {n} negative eigenvalue{'s' if n != 1 else ''} of the stiffness). An unstable end can be "
             "right, for example a path stopped on a descending branch"))
-    k = _force_past_peak(result)
-    if k is not None:
+    peak = _force_past_peak(result)
+    if peak is not None:
+        m, a, b = peak
         note("W-FORCE-PAST-PEAK", drive, (
-            f"the force that drives the held values grows up to about state {k} (load factor {lam[k]:.6g}) and falls after it. "
-            "The states are stable only while the values are held: a shell pushed there by a force jumps at that point, and the "
-            "summary's force_past_peak gives the support forces there"))
+            f"the force that drives the held values peaks between the states {a} and {b} (load factors {lam[a]:.6g} and "
+            f"{lam[b]:.6g}) and then falls. The states are stable only while the values are held: a shell pushed there by a force "
+            f"jumps at the peak. The summary's force_past_peak gives the support forces at state {m}, the largest of the states"
+            + (". Give more load factors to find the peak itself" if factors is not None else "")))
     left = []
     for text in result.engine_warnings:
         code, where = next((told for head, told in PASSED_ON.items() if text.startswith(head)), (None, None))
         if code is not None:
+            if code == "W-UNSTABLE-BEFORE-LOAD" and "imperfection" not in p:
+                text += ". An imperfection leads the shell into its buckled shape as it warms up"
             note(code, where or path, text)
         elif text.startswith(TOLD[0]) and not unstable:
             note("W-CRITICAL-POINT-PASSED", f"{path}.path" if "path" in p else path, text)
@@ -540,9 +549,10 @@ NOTES = {
         "The shell is unstable at its temperatures before any load, so there is no stable load factor to give.",
         "쉘이 하중을 받기 전, 온도만으로 이미 불안정하므로 안정한 하중 계수를 줄 수 없습니다."),
     "force_past_peak": (
-        "The force that drives the held values grows up to about state {state} and falls after it: a shell pushed by a force "
-        "jumps there.",
-        "값을 준 변을 움직이는 힘이 상태 {state} 무렵까지 커졌다가 그 뒤 줄어듭니다. 힘으로 미는 쉘은 그곳에서 뛰어넘습니다."),
+        "The force that drives the held values peaks between the states {a} and {b} and then falls: a shell pushed by a force jumps "
+        "there. highest_stable_load_factor holds only while the values are held and is not a strength.",
+        "값을 준 변을 움직이는 힘이 상태 {a}와 {b} 사이에서 가장 커졌다가 줄어듭니다. 힘으로 미는 쉘은 그곳에서 뛰어넘습니다. "
+        "highest_stable_load_factor는 값을 붙들고 있는 동안에만 맞으며 강도가 아닙니다."),
 }
 
 
@@ -561,6 +571,7 @@ FIELDS = {
     "support_force": ("support_force", "states", None),
     "support_moment": ("support_moment", "states", None),
     "strain_energy": ("strain_energy", "states", None),
+    "prescribed_value_work": ("prescribed_value_work", "states", None),
     "largest_strain": ("largest_strain", "states", None),
     "largest_facet_rotation": ("largest_facet_rotation", "states", None),
     "negative_eigenvalue_count": ("negative_eigenvalue_count", "states", None),
@@ -614,6 +625,8 @@ class ShellPathRunResult:
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64), "edges": np.asarray(s.edges, dtype=np.int64)}
         for key in FIELDS:
+            if key == "prescribed_value_work" and s.prescribed_value_work is None:
+                continue
             if key == "maximum_displacement":
                 out[key] = np.linalg.norm(vertices, axis=2).max(axis=1)
             elif key in ("support_force", "support_moment"):
@@ -683,12 +696,14 @@ class ShellPathRunResult:
         notes = [("elastic", {}), (f"end_{end['stability']}", dict(state=last, count=end["negative_eigenvalue_count"]))]
         if math.isnan(highest):
             notes.append(("unstable_before_load", {}))
-        elif not np.any(np.asarray(s.negative_eigenvalue_count) > 0):
+        elif not np.any(np.asarray(s.negative_eigenvalue_count) > 0) and _force_past_peak(self) is None:
             notes.append(("no_instability", {}))
-        k = _force_past_peak(self)
-        if k is not None:
-            notes.append(("force_past_peak", dict(state=k)))
+        peak = _force_past_peak(self)
+        if peak is not None:
+            k, *between = peak
+            notes.append(("force_past_peak", dict(a=between[0], b=between[1])))
             out["force_past_peak"] = {"state": k, "load_factor": vo(float(lam[k]), "load_factor"),
+                                      "bracket": {"load_factor": ta([float(lam[j]) for j in between], "load_factor")},
                                       "support_force": {side: ta(s.support_force[side][k], "support_force")
                                                         for side in self.support_names}}
         c = _below_full(self, ("limit", "both"))

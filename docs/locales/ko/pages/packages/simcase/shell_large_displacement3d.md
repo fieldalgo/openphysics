@@ -62,7 +62,7 @@
 | 키 | 뜻 |
 |---|---|
 | `control` | `"arc_length"`는 극한점을 지남. `"load"`는 적은 계수에서 풀며 극한점을 지나지 못함 |
-| `load_factors` | `"load"`일 때 0보다 크고 커지는 목록. 여러 개를 주십시오 |
+| `load_factors` | `"load"`일 때 0보다 크고 커지는 목록. 여러 개를 주십시오. 한 단계 안에서 힘이 줄었다가 되돌아오면 알 수 없습니다 |
 | `arc_length.initial_load_factor` | 첫 단계(없으면 0.05) |
 | `arc_length.maximum` | 가장 긴 단계, 길이: 변위의 제곱평균제곱근(없으면 두께, 쉘 크기의 1/200이 더 크면 그 값) |
 | `arc_length.max_steps` | 없으면 200 |
@@ -89,6 +89,7 @@ amplitude · sin(m π (x − xmin)/Lx) · sin(n π (y − ymin)/Ly).
 | `load_factor` | (S,) | λ |
 | `displacement`, `rotation` | (S, N + E, 3) | m, rad: 꼭짓점, 그다음 `edges`의 가운데 점 |
 | `maximum_displacement`, `strain_energy` | (S,) | m, 꼭짓점 가운데 가장 큰 값; J |
+| `prescribed_value_work` | (S,) | J, 커지는 `held` 값이 있을 때만: 그 값을 움직이는 데 λ 1당 드는 일 |
 | `support_force`, `support_moment` | (S, K, 3) | N; 원점에 대한 N m: 변의 순서는 요약의 `support_names` |
 | `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` | (S, T, 3 또는 2) | 삼각형마다 함께 돈 좌표계에서 |
 | `negative_eigenvalue_count` | (S,) | 안정한 상태에서 0 |
@@ -103,7 +104,7 @@ amplitude · sin(m π (x − xmin)/Lx) · sin(n π (y − ymin)/Ly).
   달리 점 자체의 `load_factor`는 없습니다. 이 엔진은 점의 위치를 정하지 않으며 `refined`는 false입니다.
 - **`stable_while`**: "the loads act"(하중이 작용하는 동안) 또는 "the values are held"(값을 붙들고 있는 동안). 움직인 지지가 붙들고 있는
   쉘은, 힘으로 밀면 벌써 뛰어넘었을 곳에서도 안정할 수 있습니다.
-- **`force_past_peak`**: `held` 값으로 움직일 때, 미는 힘이 줄어들기 전 가장 큰 상태와 그곳의 지지 힘.
+- **`force_past_peak`**: `held` 값으로 움직일 때, 미는 힘이 줄어들기 전 가장 큰 곳: 그 앞뒤의 두 상태와, 힘이 가장 큰 상태의 지지 힘.
 - `load_above_limit`, `bifurcation_below_full_load`, `end_state`, `stopped`, `temperature_critical_points`, `unsure_steps`, `came_back`, 마지막 상태의
   지지 힘, 영어와 한국어 `notes`, 엔진의 경고 원문.
 

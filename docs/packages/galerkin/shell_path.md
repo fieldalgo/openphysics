@@ -73,7 +73,8 @@ isotropic shell.
 `membrane_force_per_width`, `moment_per_width` and `shear_force_per_width` (S, T, 3 or 2) at the centroids, in each
 facet's **turned** frame; `support_force` and `support_moment` {tag: (S, 3)}, on the deformed shell and about the origin;
 A support reports forces only along the components that it holds.
-`strain_energy` (S,). `end` and `end_reason` say why the path stopped; an early end keeps all states and warns.
+`strain_energy` (S,). With `prescribed` values, `prescribed_value_work` (S,) is the work of moving them per unit of the load
+factor: where it falls, a shell pushed by a force would have snapped. `end` and `end_reason` say why the path stopped; an early end keeps all states and warns.
 
 `largest_strain` and `largest_facet_rotation` (S,) show how far the theory is stretched. The function warns above 2 %
 strain and above 0.1 rad between a point and its facet (refine the mesh there), and refuses 0.5 rad and a total rotation
