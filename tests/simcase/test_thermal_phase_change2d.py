@@ -487,3 +487,19 @@ def test_d8_the_mushy_strip_in_200_steps_converges_and_keeps_its_heat(record_pro
     assert energy <= 1e-12 and latent <= 1e-12
     assert float(np.min(a["liquid_fraction"][-1])) == 1.0
     assert not warned, warned
+
+
+def test_a_step_that_melts_a_part_of_many_nodes_warns():
+    """A wide mushy range: no node crosses it in one step, yet each step melts a quarter of the strip."""
+    doc, _heat, _latent = d8_doc(8, True)
+    doc["materials"]["pcm"]["phase_change"].update(solidus_temperature="270 K", liquidus_temperature="290 K")
+    d = Document.from_dict(doc)
+    r = run(d, verbose=False)
+    said = [g for g in d.diagnostics if g.code == "W-PHASE-STEP"]
+    share = r.melted_changes()
+    assert r.phase_jumps().max() <= 0.05 and share.max() > 0.10
+    assert len(said) == 1 and f"{100 * share.max():.3g} % of the melting material melted" in said[0].message
+    step = r.summary()["phase_step"]
+    assert step["steps_over_limit"] == 0 and step["steps_over_melted_limit"] == int(np.sum(share > 0.10))
+    melted = np.asarray(r.arrays()["melted_area"])
+    assert np.allclose(share, np.diff(melted) / r.weights.sum(), rtol=1e-12, atol=1e-12)

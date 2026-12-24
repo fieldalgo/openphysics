@@ -553,20 +553,19 @@ class PhaseChangeRegionsRunResult:
         jumped = ((f[:-1] == 0.0) & (f[1:] == 1.0)) | ((f[:-1] == 1.0) & (f[1:] == 0.0))
         return jumped.sum(axis=1) / f.shape[1]
 
+    def melted_changes(self) -> np.ndarray:
+        """Per step, the share of the melting regions' material that melted or froze within it."""
+        x, tri = np.asarray(self.mesh.nodes, dtype=float), np.asarray(self.mesh.triangles)
+        melts = np.array(["solidus_temperature" in self.inputs["regions"][r] for r in self.mesh.region_names])
+        tri = tri[melts[np.asarray(self.mesh.regions)]]
+        a, b = x[tri[:, 1]] - x[tri[:, 0]], x[tri[:, 2]] - x[tri[:, 0]]
+        weights = np.bincount(tri.ravel(), np.repeat(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) / 6.0, 3), len(x))
+        change = np.nan_to_num(np.abs(np.diff(np.asarray(self.solved.liquid_fraction), axis=0)))
+        return change @ weights / weights.sum() if weights.any() else np.zeros(len(change))
+
     def step_warning(self):
-        from physmat.units import Diagnostic
-        from .phase_change2d import PHASE_STEP_SHARE
-        share = self.phase_jumps()
-        over = np.flatnonzero(share > PHASE_STEP_SHARE)
-        if not over.size:
-            return None
-        worst = int(over[np.argmax(share[over])])
-        t = np.asarray(self.solved.time)
-        return Diagnostic("W-PHASE-STEP", "study.time",
-                          f"in the step ending at {t[worst + 1]:.6g} s, {100 * share[worst]:.3g} % of the melting "
-                          f"regions' nodes went from solid to liquid (or back) within the step ({over.size} such step"
-                          f"{'s' if over.size != 1 else ''} over {100 * PHASE_STEP_SHARE:g} %); the front position is "
-                          "resolved by the steps, not inside them; take smaller steps")
+        from .phase_change2d import step_warning
+        return step_warning(self.solved.time, self.phase_jumps(), self.melted_changes(), "the melting regions' nodes")
 
     def arrays(self) -> dict:
         s = self.solved
@@ -596,7 +595,7 @@ class PhaseChangeRegionsRunResult:
 
     def summary(self) -> dict:
         from . import results_common
-        from .phase_change2d import (BALANCE_EQUATION, PHASE_KEYS, PHASE_STEP_SHARE, PHYSICS, REGION_FIELDS,
+        from .phase_change2d import (BALANCE_EQUATION, PHASE_KEYS, PHYSICS, REGION_FIELDS, step_record,
                                      melting_range)
         vo = results_common.value_object
         doc = self.doc
@@ -645,9 +644,7 @@ class PhaseChangeRegionsRunResult:
                   "energy": {"balance_equation": BALANCE_EQUATION,
                              "largest_relative_step_imbalance": float(np.max(np.abs(imbalance) / rates))
                              if imbalance.size else 0.0},
-                  "phase_step": {"share_limit": PHASE_STEP_SHARE,
-                                 "largest_share": float(share.max()) if share.size else 0.0,
-                                 "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
+                  "phase_step": step_record(share, self.melted_changes()),
                   "iterations": [int(v) for v in np.asarray(self.solved.iteration_count)]}
         from .thermal_regions import component_03
         depth = component_03(doc)[2].get("depth")
