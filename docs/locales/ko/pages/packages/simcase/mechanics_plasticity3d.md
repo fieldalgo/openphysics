@@ -60,7 +60,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | `mechanics.elasticity3d`와 같음(게이지 압력은 x, y, z에 수직인 평면 면에서만) |
 | `physics.<name>.model` | 없으면 J2. [다른 재료 모형](#다른-재료-모형-model) |
 | `physics.<name>.load_cases` | [하중마다 다른 경로](#하중마다-다른-경로-load_cases) |
-| `physics.<name>.load_factors` | `load_cases`가 없으면 필수: 응력 없는 상태 뒤의 경로, 유한한 수 1–200개; 줄거나 부호가 바뀔 수 있음. 짧은 목록(`[0.5, 1]`) 또는 꼬리표 배열(`{"values": [...]}`) |
+| `physics.<name>.load_factors` | `load_cases`가 없으면 필수: 응력 없는 상태 뒤의 경로, 유한한 수 1–200개(다른 `model`은 2000개까지); 줄거나 부호가 바뀔 수 있음. 짧은 목록(`[0.5, 1]`) 또는 꼬리표 배열(`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1`(기본) 또는 `2`(같은 메시의 10절점 사면체). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md)는 대신 2가 기본입니다: 큰 변형에서 선형 사면체는 체적 보존 소성 흐름에서 잠깁니다(그 엔진은 두꺼운 구에서 압력 오차 20 %~232 %를 측정). 이 형식은 추가될 때부터의 기본값 1을 유지합니다 |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: `element_order` 1에서 [잠기는 선형 사면체](../galerkin/plastic_locking.md#문서에서)의 경고를 인정함 |
 | `mesh.element_size` | 필수 |
@@ -92,7 +92,7 @@ result.save("out/")                                           # summary.json, fi
 ```
 
 - **Chaboche.** `back_stresses`에 Armstrong–Frederick 배응력을 8개까지 적습니다. `modulus` C와 `recovery` γ는 0 이상이고, γ = 0이면
-  선형 경화입니다. 몸체의 모든 재료가 같은 개수를 주어야 합니다. 계수가 0인 배응력은 효과 없이 개수만 맞춥니다.
+  선형 경화입니다. 빈 목록은 이동 경화가 없는 재료입니다. 몸체의 모든 재료가 같은 개수를 주어야 합니다. 계수가 0인 배응력은 효과 없이 개수만 맞춥니다.
   `isotropic_saturation_stress` Q(음수이면 반복 연화)와 `isotropic_saturation_rate` b는 함께 주거나 둘 다 뺍니다. σ_y + Q > 0과
   |Q| b < 3G가 필요합니다.
 - **Drucker–Prager.** 각도는 `deg`나 `rad`로 적습니다. 0 < `friction_angle` < 90°, 0 ≤ `dilation_angle` ≤ `friction_angle`입니다.
@@ -117,7 +117,7 @@ j2 and chaboche models of mechanics.plasticity3d; the drucker_prager model does 
 ```
 
 - 묶음은 `prescribed_displacement`, `traction`, `gauge_pressure`, `body_force_density` 가운데 하나 이상과 `load_factors`(필수)를 가집니다.
-  계수의 개수(1–200)는 모든 묶음에서 같고, 묶음은 16개까지입니다.
+  계수의 개수(1–2000)는 모든 묶음에서 같고, 묶음은 16개까지입니다.
 - k번째 걸음에는 묶음마다 k번째 계수 × 하중을 더해 겁니다. 첫 걸음은 하중 없는 상태에서 곧게 갑니다.
 - 묶음 밖에는 `supports`만 둡니다. 어느 묶음이든 지정한 변위 성분은 모든 걸음에서 잡히고, 값은 묶음의 합입니다.
 - 두 묶음이 같은 경계에 건 하중은 더합니다. 이름이 다른 두 경계가 같은 면에 하중을 걸거나, 만나는 절점의 같은 변위 성분을 지정하면
@@ -220,7 +220,7 @@ meet". 한 경계를 `supports`와 `prescribed_displacement`에 함께 적으면
 
 ### 재료 모형과 하중 묶음
 
-기준은 구현 전에 등록했습니다(2026-12-23). 시험: `tests/simcase/test_mechanics_plastic_models.py`(55개, 스레드 하나로 약 25 s).
+기준은 구현 전에 등록했습니다(2026-12-23). 시험: `tests/simcase/test_mechanics_plastic_models.py`(60개, 스레드 하나로 약 30 s).
 OpenBLAS의 SkylakeX, Haswell, Prescott 커널에서 돌렸습니다.
 
 | | 검사 | 기준 | 측정 |
@@ -230,18 +230,30 @@ OpenBLAS의 SkylakeX, Haswell, Prescott 커널에서 돌렸습니다.
 | D3 | 묶음 하나를 같은 하중의 `load_factors`와 비교 | 모든 배열이 비트까지 같음 | 같음 |
 | D4, D11 | 거부 25가지(다른 모형의 키 포함) | 메시 전에 코드와 경로 | 충족 |
 | D5 | 다른 단위: 미터, Pa, 라디안 | 상대 ≤ 1e-12 | 충족 |
-| D6 | 변형률을 되풀이한 Chaboche의 안정 진폭을 σ_y + Σ C/γ tanh(γ Δε_p/2)와 비교 | ≤ 1e-2, 증분을 줄이면 감소 | 사분 주기에 계수 5, 10, 20개로 2.1e-2, 1.0e-2, 4.5e-3 |
+| D6 | 변형률을 되풀이한 Chaboche의 안정 진폭을 σ_y + Σ C/γ tanh(γ Δε_p/2)와 비교 | ≤ 1e-2, 증분을 줄이면 감소 | 사분 주기에 계수 20개로 4.5e-3이며 여기서 판정. 5개의 2.1e-2와 10개의 1.04e-2는 기준을 넘음 |
 | D6 | 흙의 단축 압축을 2 c cos φ/(1 − sin φ)와 비교 | ≤ 1e-6 | 충족 |
-| D8 | 저장한 파일 | 배열과 모양이 같음 | 충족 |
+| D8 | 저장한 파일. `simcase run`이 저장한 것도 포함 | 배열과 모양이 같음 | 충족 |
 | D9 | `plasticity_chaboche_cycle`, `plasticity_soil_triaxial`, `plasticity_load_cases` | 각각 60 s 미만 | 1.2, 0.1, 2.7 s(스레드 하나) |
 
 삼축 예제는 구속 압력에 맞는 Mohr–Coulomb 강도에 1e-6 안에서 이릅니다(시험함).
 
 ## 한계
 
-- Studio에는 `model`과 `load_cases`의 입력 칸이 없습니다. 둘 중 하나가 든 문서는 거기서 실행할 때 이름으로 거부합니다. `simcase.run`이나
+- Studio에는 `model`과 `load_cases`의 입력 칸이 없습니다. 둘 중 하나가 든 문서는 트리에 보이기는 하지만 거기서 실행할 때 이름으로 거부합니다. `simcase.run`이나
   `simcase run`을 쓰십시오.
-- Chaboche 모형의 후방 Euler 갱신은 증분에 1차 오차가 있습니다. 특히 래칫을 볼 때는 `load_factors`를 잘게 나누십시오.
+- **래칫에는 하중 계수가 많이 필요합니다.** Chaboche 모형의 후방 Euler 갱신은 증분에 1차 오차가 있고, 이 오차가 주기마다 쌓입니다.
+  `plasticity_chaboche_cycle`의 강철을 340과 −220 MPa 사이에서 네 주기 되풀이했을 때의 소성 변형률:
+
+  | 반주기의 계수 | 경로 | 소성 변형률 | 512개와의 차이 | 시간, 절점 28개 |
+  |---|---|---|---|---|
+  | 1 | 8 | 2.060e-3 | +22 % | 0.2 s |
+  | 16 | 128 | 1.814e-3 | +7 % | 0.7 s |
+  | 64 | 512 | 1.720e-3 | +1.6 % | 2.2 s |
+  | 256 | 2048 | 1.696e-3 | +0.2 % | 9 s |
+  | 512 | 4096 | 1.692e-3 | | 18 s |
+
+  마지막 둘은 문서 하나의 한도인 2000개를 넘으므로 한도를 풀고 쟀습니다. 반주기에 64개이면 15주기가 들어갑니다. 시간은 계수의 개수에 비례하고(절점 745개, 계수
+  512개에 59 s), 저장하는 이력도 함께 늘며 이력에는 따로 [한도](#실행)가 있습니다.
 
 - 엔진의 한계가 그대로 적용됩니다([J2 소성](../galerkin/plasticity3d.md#한계)): 미소 변형, 선형 경화, 속도·온도
   의존 없음. 선형 사면체는 체적 보존 소성 흐름에서 잠기므로 `element_order: 2`를 권합니다. 실행이 이를 알아보면
