@@ -16,15 +16,11 @@
   --strict.
 
 Registered, not met (asserted at the registered thresholds, slow):
-- K2's mean liquid fraction in the isothermal box: 0.179 (OpenBLAS SkylakeX) and 0.333 (Haswell) at t = 1200 s, the
-  study time where the mean enthalpy is the latent heat L exactly. Some of the 39 nodes (7 and 13) end that step
-  1.5e-8 J/m^3 above the plateau, their temperature rounds to T_m, and galerkin reports their liquid fraction as 0 (off
-  the plateau it reads f from T > T_m) instead of 1.
-- K3 (b), (c) and (e).
+- K3 (b), (c) and (e): their bar at n = 128 with the registered 151 study times holds
+  151 x (10,449 + 3 x 49,152) = 23,843,655 saved values, over the kind's registered limit of 20,000,000 (the heat flux
+  is counted), so the kind refuses it before the solve.
 - K10 (a)'s count: the engine's case W6, rebuilt on the extrude route, warns on both sides on the kind's mesh (upper,
-  28.48 K above; lower, 5.9e-3 K below), not once. Their bar at n = 128 with the
-registered 151 study times holds 151 x (10,449 + 3 x 49,152) = 23,843,655 saved values, over the kind's registered
-limit of 20,000,000 (the heat flux is counted), so the kind refuses it before the solve.
+  28.48 K above; lower, 5.9e-3 K below), not once.
 """
 from __future__ import annotations
 
@@ -307,9 +303,8 @@ def test_k2_the_insulated_box_keeps_the_closed_form_heat_and_temperature(width):
     assert m["a"] <= 1e-11 and m["b"] <= 1e-12 and m["c"] <= 1e-9 and m["split"] <= 1e-12
 
 
-@pytest.mark.parametrize("width", [pytest.param(0, marks=pytest.mark.slow), 1], ids=["isothermal", "1K-range"])
+@pytest.mark.parametrize("width", [0, 1], ids=["isothermal", "1K-range"])
 def test_k2_the_mean_liquid_fraction_follows_the_inverse_graph(width):
-    # registered, not met for the isothermal box (slow): see the module docstring
     m = k2_measured(width)
     print(f"K2 {width} K: mean liquid fraction |df| {m['f']:.3e} (1e-9), worst at {m['f_at']:g} s")
     assert m["f"] <= 1e-9
