@@ -34,3 +34,30 @@ test('the limit is the reply\'s, and an older reply reads as before',()=>{
  assert.equal(say({estimate:700000}).en,'The mesh would exceed the element limit (about 700,000 tetrahedra, limit 600,000). Use a larger size, or larger body and face mesh sizes.');
  assert.match(say({estimate:700000,tetrahedra:700000,volume_tetrahedra:60000}).en,/changes little\. Remove small features \(Clean-up and regions › Remove small features\)\.$/);
 });
+
+test('a flat thin plate: the thin walls set the count, so neither "a larger size changes little" nor the tolerance',()=>{
+ // the server's refusal for a flat 600 x 600 x 1 mm plate at h 3 mm (graded_share 0.007): a larger size does lower it
+ const p={estimate:688276,tetrahedra:688276,volume_tetrahedra:84000,whole:false,h_mm:3,curve_tolerance_mm:0.1,graded_share:0.007};
+ const t=say(p);
+ assert.equal(t.en,'The mesh would exceed the element limit (at least 688,276 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.');
+ assert.doesNotMatch(t.en+t.ko,/changes little|tolerance|허용오차|거의 바뀌지/);
+ // just under the line reads the same; at it, the curved surfaces' words
+ assert.equal(K.TOLERANCE_SHARE,0.2);
+ assert.match(say({...p,graded_share:0.199}).en,/\. Use a larger size, or larger body and face mesh sizes\.$/);
+ assert.match(say({...p,graded_share:0.2}).en,/changes little\. A larger curve tolerance does help, for example 0\.2 mm, twice the present 0\.1 mm;/);
+});
+
+test('curved small features (graded_share 0.934): a larger size changes little, the tolerance helps',()=>{
+ const t=say({estimate:6264,limit:5000,tetrahedra:6264,volume_tetrahedra:412,whole:true,h_mm:4,curve_tolerance_mm:0.1,graded_share:0.934});
+ assert.match(t.en,/so a larger mesh size changes little\. A larger curve tolerance does help, for example 0\.2 mm, twice the present 0\.1 mm; .* Or remove small features/);
+});
+
+test('unknowns at order 2 follow the same rule: thin walls give the plain sentence',()=>{
+ const base={reason:'unknowns',estimate:900000,limit:820000,element_order:2,tetrahedra:300000,volume_tetrahedra:40000};
+ const thin=K.cadRefusal({code:'CAD_MESH_LIMIT',params:{...base,graded_share:0.05},path:null},null);
+ assert.equal(thin.en,'Second-order elements would need about 900,000 unknowns, more than the 820,000 the solver takes. Use a larger mesh size or element order 1.');
+ const curved=K.cadRefusal({code:'CAD_MESH_LIMIT',params:{...base,graded_share:0.6},path:null},null);
+ assert.match(curved.en,/so a larger mesh size changes little\. Remove small features/);
+ // a reply without the share (an older server) reads as before
+ assert.match(K.cadRefusal({code:'CAD_MESH_LIMIT',params:base,path:null},null).en,/changes little/);
+});
