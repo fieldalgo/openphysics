@@ -235,6 +235,44 @@ def flag_filter_radius(doc, path, neighbours, least, what) -> None:
             "the design depends on the mesh; give at least two element sizes"))
 
 
+#: W-P1-LOCKING below this estimated ratio of the computed to the true compliance (``galerkin.stress_recovery.design_stiffness``):
+#: the true error is about twice the estimated one
+LEAST_DESIGN_STIFFNESS = 0.96
+#: W-DESIGN-UNIFORM when no filtered density is farther than this from the volume fraction
+UNIFORM_DESIGN = 0.2
+
+
+def flag_design(doc, path, mesh, opt, kwargs) -> None:
+    """``W-P1-LOCKING`` when the linear elements are too stiff for the final design, ``W-DESIGN-UNIFORM`` when it is still the
+    uniform one that the run starts from. Neither changes the result."""
+    from galerkin.stress_recovery import design_stiffness
+
+    from . import _small_strain
+    density, least = np.asarray(opt.filtered_density, dtype=float), kwargs["minimum_stiffness_ratio"]
+    scale = least + np.clip(density, 0, 1)**kwargs["penalization_exponent"]*(1 - least)
+    ratio = design_stiffness(mesh, displacement=opt.displacement, youngs_modulus=kwargs["youngs_modulus"]*scale, poisson_ratio=kwargs["poisson_ratio"],
+                             plane=kwargs.get("plane"))
+    if ratio < LEAST_DESIGN_STIFFNESS:
+        few, most = 100*(1 - ratio), 100*(1 - ratio**2)                                     # the estimate sees half of a small error
+        _small_strain.add(doc, "W-P1-LOCKING", "mesh.element_size", (
+            f"the strain jumps between neighbouring linear elements are large: they are too stiff for the final design, which bends in "
+            f"members a few elements wide. Its compliance is about {few:.0f} to {most:.0f} % too small. Use a smaller element size at the same "
+            "filter_radius"))
+    volume, tolerance = kwargs["volume_fraction"], kwargs["relative_tolerance"]
+    far = float(np.abs(density - volume).max())
+    if opt.iteration_count and kwargs["penalization_exponent"] > 1 and volume < 1 and far < UNIFORM_DESIGN:
+        if opt.reason == "converged":
+            smaller = 1e-3 if tolerance > 1e-3 else tolerance/10
+            check = f"run it again with relative_tolerance {smaller:.2g} (this run: {tolerance:.2g}) and an iteration_limit of 400 or more"
+        else:
+            check = f"run it again with a larger iteration_limit (this run: {kwargs['iteration_limit']})"
+        _small_strain.add(doc, "W-DESIGN-UNIFORM", f"{path}.relative_tolerance", (
+            f"the final design is still almost the uniform one of the start: every density is within {far:.2g} of the volume fraction "
+            f"{volume:.3g} after {int(opt.iteration_count)} updates ({opt.reason}). A load that strains the part almost evenly makes the first "
+            "changes small, so the run can stop before a layout forms; it is also possible that no layout is much stiffer than this one. To "
+            f"find out, {check}, and compare the compliances"))
+
+
 def solver_inputs(doc, mesh, built, route=None):
     """``(the mesh the load tags are on, the keyword arguments of optimize_compliance_3d)``, after the size, support
     and load checks of ``mechanics.elasticity3d``."""
@@ -321,6 +359,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     arrays = (opt.design_density, opt.filtered_density, opt.displacement, opt.compliance, opt.volume_fraction)
     if not all(np.isfinite(np.asarray(a)).all() for a in arrays):
         _refuse(f"{path}: the optimization is not finite; check youngs_modulus and the loads", path, "E-DOMAIN")
+    flag_design(doc, path, mesh, opt, kwargs)
     result = Topology3DRunResult(doc, mesh, opt, route, supports, {"mesh": t_mesh, "solve": time.perf_counter() - t0},
                                  built, axes)
     c = np.asarray(opt.compliance)

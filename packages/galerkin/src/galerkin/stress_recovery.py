@@ -10,14 +10,14 @@ deflections are, in bending on few cells as in a nearly incompressible material.
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import coo_array
+from scipy.sparse import coo_array, csr_array
 from scipy.sparse.csgraph import connected_components
 
 from ._mechanics_kernels import PLANES
 from ._public import refuse_text
 from .core.checks import one_of
 
-__all__ = ["LinearCellStiffness", "linear_cell_stiffness"]
+__all__ = ["LinearCellStiffness", "design_stiffness", "linear_cell_stiffness", "recovered_cell_tensor"]
 
 #: a stress below this part of the largest one, or of E times displacement/size, is rounding
 ROUNDING = 1e-9
@@ -143,3 +143,106 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus, poisson_ratio, plane=
         ratio = float(max(0.0, 1 - error[mine].sum()/whole)) if whole > 0 and rms > ROUNDING*least else 1.0
         found.append(LinearCellStiffness(ratio, mine, rms, float(poisson[mine].max())))
     return sorted(found, key=lambda one: one.deflection_ratio)
+
+
+def design_stiffness(mesh, *, displacement, youngs_modulus, poisson_ratio, plane=None):
+    """The computed over the true compliance, estimated, of a design of varying stiffness on linear cells; 1 without an error.
+
+    mesh: a ``Mesh`` (triangles; plane 'stress' or 'strain') or a ``Mesh3D`` (plane None). displacement (N, d) m: the solver's under
+    given loads. youngs_modulus (T,) Pa: that of every cell, for a density r, the penalization p and the solid's E
+    E (minimum + r**p (1 - minimum)); a common factor does not matter. poisson_ratio: that of the solid.
+
+    It is 1 - e/U, not below 0, with U the elastic energy and e that of the difference of the strains from their averages at the nodes,
+    which are weighted with the stiffness. (The stress jumps with the density, the strain hardly.) No constant is fitted; the
+    true error is up to about twice as large.
+    """
+    for name, value in (("displacement", displacement), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio)):
+        refuse_text(name, value)
+    solid = hasattr(mesh, "tets")
+    if solid and plane is not None:
+        raise ValueError("plane is for triangles; a Mesh3D takes none")
+    if not solid:
+        one_of(plane, PLANES, "plane")
+    cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=np.int64)
+    x, u, scale = (np.asarray(value, dtype=float) for value in (mesh.nodes, displacement, youngs_modulus))
+    dim = x.shape[1]
+    if u.shape != x.shape or scale.shape != (len(cells),):
+        raise ValueError("displacement must hold a row per node and youngs_modulus a value per cell")
+    edges = x[cells[:, 1:]] - x[cells[:, :1]]
+    slope = np.linalg.solve(edges, u[cells[:, 1:]] - u[cells[:, :1]])
+    strain = (slope + slope.swapaxes(1, 2))/2
+    weight = np.abs(np.linalg.det(edges))*scale
+    nu = float(poisson_ratio)
+    lame = 2*nu/(1 - nu) if plane == "stress" else 2*nu/(1 - 2*nu)                    # over the shear modulus
+
+    def energy(e):
+        return 2*np.einsum("tij,tij->t", e, e) + lame*np.trace(e, axis1=1, axis2=2)**2
+
+    gather = csr_array((np.repeat(weight, dim + 1), (cells.ravel(), np.repeat(np.arange(len(cells)), dim + 1))), shape=(len(x), len(cells)))
+    averaged = gather @ strain.reshape(len(cells), -1)/np.maximum(gather.sum(axis=1), np.finfo(float).tiny)[:, None]
+    jumps = averaged[cells].reshape(len(cells), dim + 1, dim, dim) - strain[:, None]
+    error = sum(energy(jumps[:, k]) for k in range(dim + 1)) + energy(jumps.sum(axis=1))
+    whole = weight @ energy(strain)
+    return float(max(0.0, 1 - weight @ error/((dim + 1)*(dim + 2))/whole)) if whole > 0 else 1.0
+
+
+def recovered_cell_tensor(mesh, result, *, thermal_conductivity=None, youngs_modulus=None, poisson_ratio=None):
+    """The effective tensor of a periodic cell with the estimated error of its linear cells taken off; same shape and unit.
+
+    mesh, result: the cell and what ``homogenize_conductivity`` or ``homogenize_elasticity`` gave for it. The material values are those
+    of that call, scalars or {region name: value}: thermal_conductivity, or youngs_modulus and poisson_ratio.
+
+    Linear cells make every diagonal entry of the tensor, and of the inverse of its inverse, too large, most where they are few across a
+    gap or a wall. The error is the energy of the jumps of the heat flux or stress between neighbouring cells of one material, taken
+    for every pair of unit loads as in ``linear_cell_stiffness``. No constant is fitted. The faces of a mesh that cut off a part
+    of a round inclusion are not seen.
+    """
+    solid = hasattr(mesh, "tets")
+    cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=np.int64)
+    x, count = np.asarray(mesh.nodes, dtype=float), len(cells)
+    for name, value in (("thermal_conductivity", thermal_conductivity), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio)):
+        refuse_text(name, value)
+    heat = hasattr(result, "heat_flux")
+    if heat != (thermal_conductivity is not None) or heat != (youngs_modulus is None) or heat != (poisson_ratio is None):
+        raise ValueError("give thermal_conductivity for a conductivity, youngs_modulus and poisson_ratio for a stiffness")
+    tensor = np.asarray(result.thermal_conductivity if heat else result.elasticity_tensor, dtype=float)
+    field = np.asarray(result.heat_flux if heat else result.stress, dtype=float)
+    dim, corners = x.shape[1], cells.shape[1]
+    if field.shape != (len(tensor), count, len(tensor)):
+        raise ValueError("result must be the solution on this mesh: one value per cell and unit load")
+    if heat:
+        first = 1/_per_cell(mesh, thermal_conductivity, "thermal_conductivity", count)      # energy = first s.s - second tr(s)^2
+        second, metric = np.zeros(count), np.ones(dim)
+    else:
+        young = _per_cell(mesh, youngs_modulus, "youngs_modulus", count)
+        poisson = _per_cell(mesh, poisson_ratio, "poisson_ratio", count)
+        if getattr(result, "plane", None) == "strain":
+            young, poisson = young/(1 - poisson**2), poisson/(1 - poisson)
+        first, second = (1 + poisson)/young, poisson/young
+        metric = np.where(np.arange(len(tensor)) < dim, 1.0, 2.0)
+    kind = first + 1j*second
+    _, material = np.unique(kind, return_inverse=True) if np.any(kind != kind[:1]) else (None, np.zeros(count, dtype=np.int64))
+    corner = x[cells]
+    a, b = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    size = np.abs(np.einsum("ti,ti->t", np.cross(a, b), corner[:, 3] - corner[:, 0]) if solid else a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])
+    size = size/size.sum()
+    node = cells + material[:, None]*len(x)
+    rows = (int(material.max(initial=0)) + 1)*len(x)
+    gather = csr_array((np.repeat(size, corners), (node.ravel(), np.repeat(np.arange(count), corners))), shape=(rows, count))
+    weight = np.maximum(gather.sum(axis=1), np.finfo(float).tiny)[:, None]
+    averaged = (gather @ field.transpose(1, 0, 2).reshape(count, -1)/weight).reshape(rows, len(tensor), -1).swapaxes(0, 1)
+    error, loads, step = np.zeros_like(tensor), len(tensor), BLOCK//16                       # small enough for the cache
+    jumps = np.empty((loads, min(step, count), corners + 1, loads))                          # (load, cell, corner and their sum, component)
+    for start in range(0, count, step):
+        block = slice(start, min(start + step, count))
+        here = jumps[:, :block.stop - start]
+        np.subtract(averaged[:, node[block]], field[:, block, None], out=here[:, :, :corners])
+        np.sum(here[:, :, :corners], axis=2, out=here[:, :, corners])
+        share = size[block]/(corners*(corners + 1))
+        if not heat:
+            trace = here[..., :dim].sum(axis=3)
+            error -= (trace*(share*second[block])[:, None]).reshape(loads, -1) @ trace.reshape(loads, -1).T
+        here *= np.sqrt(share*first[block])[:, None, None]*np.sqrt(metric)
+        whole = here.reshape(loads, -1)
+        error += whole @ whole.T
+    return tensor - error

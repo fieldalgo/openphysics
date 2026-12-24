@@ -62,6 +62,18 @@ stiffest.deflection_ratio                                                   # 0.
 시험: `tests/galerkin/test_stress_recovery.py`, `tests/simcase/test_stiff_cells_diagnostic.py`. 추정은 삼각형 10,000~160,000개에서
 풀이 시간의 1.1~1.4 %, 사면체 25,000~64,000개에서 약 2.5~3 %가 걸립니다.
 
+## 강성이 고르지 않은 설계
+
+위상 최적화의 설계에서는 셀마다 강성이 다르고 응력도 따라 달라지므로 응력의 차이로는 판단할 수 없습니다. `design_stiffness(mesh, displacement=…, youngs_modulus=…, poisson_ratio=…)`는
+대신 변형률의 차이를 쓰며, 절점 평균은 강성으로 가중합니다. 강성이 하나인 물체에서는 위의 비율과 같습니다. 무작위 설계에서 참 오차의 절반쯤을 보았으므로(2D에서 참 0.88에 0.95, 3D에서 0.68, 0.80,
+0.34에 0.77, 0.89, 0.46), [위상 최적화 문서](../simcase/mechanics_topology2d.md#실행이-설계에-대해-알리는-것)는 0.96보다 작으면 경고합니다.
+
+## 주기 셀
+
+`recovered_cell_tensor(mesh, result, …)`는 [`homogenize_elasticity`나 `homogenize_conductivity`](homogenization.md)의 결과와 그때 준 재료 값을 받아, 추정한 오차를 뺀 유효 텐서를 줍니다.
+단위 하중의 쌍마다 차이의 에너지를 구하므로 역행렬에 있는 공학 상수도 거기서 읽을 수 있습니다. 하중 하나에서는 위의 비율과 같습니다.
+[균질화 문서](../simcase/homogenization.md#셀에-비해-너무-굵은-요소)가 이것을 쓰며, 무작위 셀로 확인한 결과도 그쪽에 있습니다.
+
 ## 문서에서
 
 1차 셀을 쓰는 정적 `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d` 문서는

@@ -48,6 +48,8 @@ CELLS = {2: ("whole", "mirrored_quarter"), 3: ("whole", "mirrored_octant")}
 MAXIMUM_UNKNOWNS = {2: 500_000, 3: 110_000}
 #: the mesh spans the domain, and fills it, within this fraction (the engine's own coverage tolerance)
 CELL_TOLERANCE = 1e-9
+#: W-CELL-RESOLUTION below this part of an effective value left once the estimated error of the linear cells is taken off
+LEAST_CELL_VALUE = 0.95
 #: the component order of the tensors' rows and columns
 ORDER = {ELASTIC_2D: ("xx", "yy", "xy"), ELASTIC_3D: ("xx", "yy", "zz", "yz", "xz", "xy"),
          HEAT_2D: ("x", "y"), HEAT_3D: ("x", "y", "z")}
@@ -314,6 +316,40 @@ def solver_arguments(doc, region_materials) -> dict:
 
 # ----------------------------------------------------------------------------- the run
 
+def _constants(tensor, kind) -> dict:
+    """``{name: value}`` of what a user reads off the tensor: its diagonal, and in elasticity the moduli in its inverse."""
+    order = ORDER[kind]
+    if not is_elastic(kind):
+        return {f"thermal_conductivity along {a}": v for a, v in zip(order, np.diag(tensor))}
+    out = {f"elasticity_tensor entry ({a}, {a})": v for a, v in zip(order, np.diag(tensor))}
+    moduli = 1/np.diag(np.linalg.inv(tensor))
+    names = [f"the modulus along {a[0]}" if a[0] == a[1] else f"the shear modulus {a}" for a in order]
+    return {**out, **{f"{n} (from the inverse of elasticity_tensor)": v for n, v in zip(names, moduli)}}
+
+
+def flag_cell(doc, mesh, solution, kwargs) -> None:
+    """``W-CELL-RESOLUTION`` when the linear cells are too few across the thin parts of the cell for an effective value. The result does
+    not change."""
+    from galerkin.stress_recovery import recovered_cell_tensor
+
+    from . import _small_strain
+    kind = _entry(doc)[3]
+    tensor = solution.elasticity_tensor if is_elastic(kind) else solution.thermal_conductivity
+    if not np.isfinite(tensor).all():
+        return                                                                              # refused by the run
+    better = recovered_cell_tensor(mesh, solution, **{k: v for k, v in kwargs.items() if k != "plane"})
+    found, left = _constants(tensor, kind), _constants(better, kind)
+    name = min(found, key=lambda k: left[k]/found[k])
+    ratio = max(left[name]/found[name], 0.0)
+    if ratio < LEAST_CELL_VALUE:
+        few = f"about {100*(1/ratio - 1):.0f} %" if ratio > 0.5 else "more than twice"
+        _small_strain.add(doc, "W-CELL-RESOLUTION", "mesh.element_size", (
+            f"{name}, the worst of the effective values, is {few} too large, estimated from the jumps of the "
+            f"{'stress' if is_elastic(kind) else 'heat flux'} between neighbouring elements: the linear elements are too few across a thin part of "
+            "the cell, such as a gap, a wall or a ligament. Beside a round inclusion it can be more, because the flat faces of the mesh change the "
+            "gap too. Use a smaller element size"))
+
+
 def run_homogenization(doc, verbose=True):
     from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity
     doc.validate()
@@ -330,6 +366,7 @@ def run_homogenization(doc, verbose=True):
         solution = (homogenize_elasticity if is_elastic(kind) else homogenize_conductivity)(mesh, **kwargs)
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+    flag_cell(doc, mesh, solution, kwargs)
     result = HomogenizationRunResult(doc, mesh, solution, region_materials, route,
                                      {"mesh": t_mesh, "solve": time.perf_counter() - t0})
     if not all(np.isfinite(a).all() for a in result.arrays().values()):

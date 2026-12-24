@@ -3024,6 +3024,19 @@ def _linear_cell_stiffness():
     return linear_cell_stiffness, dict(mesh=mesh, stress=solved.stress, displacement=solved.displacement, **given)
 
 
+def _design_stiffness():
+    from galerkin.stress_recovery import design_stiffness
+    mesh, given, _held, solved = _linear_solution_3d()
+    return design_stiffness, dict(mesh=mesh, displacement=solved.displacement, youngs_modulus=[1.0]*len(mesh.tets), poisson_ratio=0.3)
+
+
+def _recovered_cell_tensor():
+    from galerkin.stress_recovery import recovered_cell_tensor
+    solve, given = _homogenize_elasticity()
+    solved = solve(**given)
+    return recovered_cell_tensor, dict(mesh=given["mesh"], result=solved, youngs_modulus=70e9, poisson_ratio=0.3)
+
+
 def _estimate_large_deflection():
     from galerkin.large_deflection import estimate_large_deflection
     mesh, given, held, solved = _linear_solution_3d()
@@ -3134,6 +3147,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                    for name in ("solve", "check")},
                 # what a solution leaves out, estimated from it (2026-12-24)
                 "galerkin.stress_recovery:linear_cell_stiffness": _linear_cell_stiffness,
+                "galerkin.stress_recovery:design_stiffness": _design_stiffness,
+                "galerkin.stress_recovery:recovered_cell_tensor": _recovered_cell_tensor,
                 "galerkin.large_deflection:estimate_large_deflection": _estimate_large_deflection,
                 "galerkin.large_deflection:estimate_plate_large_deflection": _estimate_plate_large_deflection,
                 "galerkin.plastic_locking:estimate_plastic_locking": _estimate_plastic_locking,

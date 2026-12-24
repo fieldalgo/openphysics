@@ -101,6 +101,28 @@ It prints 33.0, 33.0 and 8.67 GPa, Poisson ratios 0.344 and 0.386, and 1.91, 1.9
 constants than these. On a 2D cell the inverse of the 3 × 3 tensor gives E_x, E_y and G_xy of the sheet in plane stress; in
 plane strain it gives the constrained moduli, not the material's.
 
+### Elements too coarse for the cell
+
+Linear elements make effective values too large where they are few across a gap between inclusions, a thin wall or a ligament. After the solve the run
+[estimates](../galerkin/stress_recovery.md#a-periodic-cell) the error of every diagonal entry of the tensor, and in elasticity of the moduli in its inverse. When
+one of them keeps less than 0.95 of its value, it reports `W-CELL-RESOLUTION` at `mesh.element_size`, with that value and its error. The result does not
+change. Use a smaller element size; `"accept": {"W-CELL-RESOLUTION": "reason"}` in the physics entry acknowledges the warning. The estimate does not see
+that flat faces cut off a part of a round inclusion, which [`W-CURVED-VOLUME`](document_format.md) reports from 2 % on.
+
+Random cells (circles, boxes, walls and layers; spheres, cylinders and boxes) with contrasts up to 1e4 in conductivity and 1e3 in stiffness, against
+second-order elements on finer meshes. The rule was registered on 2026-12-24 after a first sample of 158, in which cells more than 10 % off, up to 40 %, had no
+word about it:
+
+| Check on the second sample, 280 cells | Criterion | 2D | 3D |
+|---|---|---|---|
+| A value more than 10 % off: `W-CELL-RESOLUTION` or `W-CURVED-VOLUME` | ≥ 95 % | 8 of 8 | 10 of 10 |
+| All values at most 5 % off: `W-CELL-RESOLUTION` | ≤ 5 % | 0 of 189 | 0 of 46 |
+| Every stored array with and without the check | bit-identical | identical | identical |
+| Time of the check in runs of over 1 s | ≤ 2 % | — | 0.3 to 1.8 % |
+
+110 of the cells were drawn on only 2.5 to 6 elements across, to have enough wrong ones. Twelve of the 3D cells are left out because their two reference meshes differ by more than 1.5 %; nine of those are more than 10 % off, all with a warning.
+In 2D, a run of half a second spends about 3 % on the check. Beside round inclusions in 3D the estimate is too mild: 6 % for a true 23 % in the worst cell of the first sample.
+
 ## Use the result as a material
 
 The result of a 3D cell can stand for the microstructure in another document. `simcase material` prints it as an entry of

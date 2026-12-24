@@ -64,6 +64,20 @@ after seeing these cases.
 Tests: `tests/galerkin/test_stress_recovery.py`, `tests/simcase/test_stiff_cells_diagnostic.py`. The estimate takes 1.1 to
 1.4 % of the solve on 10,000 to 160,000 triangles and about 2.5 to 3 % on 25,000 to 64,000 tetrahedra.
 
+## A design of varying stiffness
+
+In a design of topology optimization the stiffness changes from cell to cell, and the stress with it, so its jumps say nothing. `design_stiffness(mesh,
+displacement=…, youngs_modulus=…, poisson_ratio=…)` takes the jumps of the strain instead, averaged at the nodes with the stiffness as the weight. On
+a body of one stiffness it is the ratio above. It gave about half of the true error on random designs (0.95 for a true 0.88 in 2D; 0.77, 0.89 and 0.46 for 0.68,
+0.80 and 0.34 in 3D), so [topology documents](../simcase/mechanics_topology2d.md#what-a-run-says-about-its-design) warn below 0.96.
+
+## A periodic cell
+
+`recovered_cell_tensor(mesh, result, …)` takes the result of [`homogenize_elasticity` or `homogenize_conductivity`](homogenization.md) and the material
+values of that call, and gives the effective tensor with the estimated error taken off. The energy of the jumps is taken for every pair of unit loads,
+so the inverse, with the engineering constants, can be read from it too. On one load it is the ratio above.
+[Homogenization documents](../simcase/homogenization.md#elements-too-coarse-for-the-cell) use it; the check on random cells is there.
+
 ## In documents
 
 A static `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d` or `mechanics.thermoelastic3d`
