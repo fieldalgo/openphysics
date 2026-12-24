@@ -37,7 +37,7 @@ simcase의 3D 구조 문서 대부분은 같은 결과를
 
 ## 알리는 조건
 
-`slender_solids(mesh, *, prescribed_displacement)`는 미터 단위의 `Mesh3D`나 `QuadraticMesh3D`와, 풀이 함수에 주는 것과 같은
+`slender_solids(mesh, *, prescribed_displacement)`는 미터 단위의 `Mesh3D`, `QuadraticMesh3D`, `CurvedMesh3D` 가운데 하나와, 풀이 함수에 주는 것과 같은
 받침을 받아 `SlenderSolid3D` 목록을 나쁜 것부터 돌려줍니다. 절점을 공유해 이어진 고체마다 x, y, z 축을 하나씩 봅니다.
 
 | 양 | 뜻 |
