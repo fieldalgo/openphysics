@@ -3046,9 +3046,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Those systems are ill-conditioned"
   - **Next action:** not documented
   - **Impact:** Forced vibration of a supported 3D solid: not established: "On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7"
-
-### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
-
 - **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: Range: 0, 0.5, 0.99, 1.01 and 2.5 times the first frequency; Criterion: no refusal; Measured: **registered, not met**: 12 of 840 refused as "numerically singular", an undamped cantilever of ratio 5000 at a Poisson ratio of 0.49 within 1 % of its resonance
   - **Cause:** not documented
   - **Next action:** not documented
@@ -4415,6 +4412,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** A mesh file as the geometry of a document (`geometry.mesh_file`): not established: "refused in at most 0.4 s"
 
+### [mhd2d.md](../packages/simcase/mhd2d.md)
+
+- **Item** ([Mesh the layers](../packages/simcase/mhd2d.md#mesh-the-layers)): - **Registered, not met: at most 5 % of the documents 5 to 10 % off were to be silent; 3 of 14 were.** In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off, at Hartmann numbers of 3 to 5, and the flow rate, the voltage and the walls' loss were within 2.6 %. Compare the largest `wall_sheet_current_density` with a run on half the cells.
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
+
 ### [mhd3d.md](../packages/simcase/mhd3d.md)
 
 - **Item** ([The length of the duct](../packages/simcase/mhd3d.md#the-length-of-the-duct)): Gate: L2; Check: No warning at T ≤ 1 % and in the long ducts; Measured: **registered, not met**: one of 13 long ducts warns, 5:1 and 1.2 m long, whose T is 0.6 %; Limit: none
@@ -4467,6 +4471,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [porous2d.md](../packages/simcase/porous2d.md)
+
+- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: at most 5 % of the documents within 1 % warn of long steps; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 11 of 64. The estimate is too large at the first instant after a sudden change and where a boundary value turns
+  - **Cause:** "The estimate is too large at the first instant after a sudden change and where a boundary value turns"
+  - **Next action:** not documented
+  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "at most 5 % of the documents within 1 % warn of long steps"
+- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: the named steps leave at most 5 %; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 225 of 236. In the other 11 only the very first new instant is off, by 5 to 14 %; at the document's own times they are within 0.2 %
+  - **Cause:** "only the very first new instant is off, by 5 to 14 %"
+  - **Next action:** not documented
+  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "the named steps leave at most 5 %"
+- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: the named first step leaves nothing more than 5 % outside; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 51 of 52, one 8 %
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "the named first step leaves nothing more than 5 % outside"
+
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.651, +1.2 %, with 15 W/(m K) on the fine mesh; 3.671, +1.7 %, before 2026-12-24
@@ -4493,21 +4512,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered document was not the benchmark."
   - **Next action:** "It has to wait until a document can prescribe a velocity profile."
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N9: elastic bar behind a cylinder, FSI1 of Turek and Hron"
-
-### [porous2d.md](../packages/simcase/porous2d.md)
-
-- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: at most 5 % of the documents within 1 % warn of long steps; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 11 of 64. The estimate is too large at the first instant after a sudden change and where a boundary value turns
-  - **Cause:** "The estimate is too large at the first instant after a sudden change and where a boundary value turns"
-  - **Next action:** not documented
-  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "at most 5 % of the documents within 1 % warn of long steps"
-- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: the named steps leave at most 5 %; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 225 of 236. In the other 11 only the very first new instant is off, by 5 to 14 %; at the document's own times they are within 0.2 %
-  - **Cause:** "only the very first new instant is off, by 5 to 14 %"
-  - **Next action:** not documented
-  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "the named steps leave at most 5 %"
-- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: the named first step leaves nothing more than 5 % outside; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 51 of 52, one 8 %
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "the named first step leaves nothing more than 5 % outside"
 
 ### [richards2d.md](../packages/simcase/richards2d.md)
 
@@ -5016,3 +5020,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In 35 of the 51 needless warnings both the mesh and the steps were too coarse and their errors offset each other"
   - **Next action:** not documented
   - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "at most 10 % warnings where the error is below 2 %"
+
+### [mhd2d.md](../packages/simcase/mhd2d.md)
+
+- **Item** ([Mesh the layers](../packages/simcase/mhd2d.md#mesh-the-layers)): - **Registered, not met: at most 5 % of the documents 5 to 10 % off were to be silent; 3 of 14 were.** In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off, at Hartmann numbers of 3 to 5, and the flow rate, the voltage and the walls' loss were within 2.6 %. Compare the largest `wall_sheet_current_density` with a run on half the cells.
+  - **Cause:** "In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off"
+  - **Next action:** "Compare the largest `wall_sheet_current_density` with a run on half the cells."
+  - **Impact:** Liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`): not established: "at most 5 % of the documents 5 to 10 % off were to be silent"
