@@ -704,6 +704,17 @@ class ThermoelectricProblem3D:
         weight = 1./np.sqrt(np.where(diagonal > 0, diagonal, np.where(largest > 0, largest, 1.)))
         return _LinearSolver((sp.diags(weight)@matrix@sp.diags(weight)).tocsc()), weight
 
+    @staticmethod
+    def _closer(solver, weight, step, residual, alpha):
+        """Whether the correction that a trial state still asks for, with the same factor, is below 1 - alpha/2 of the
+        Newton step. A residual where the body conducts well weighs little beside an equal one elsewhere, so a step that
+        carries the current out of a metal plate can raise the residual although it all but solves the problem."""
+        try:
+            left = solver(-weight*residual)
+        except ValueError:
+            return False
+        return bool(np.linalg.norm(left) <= (1 - .5*alpha)*np.linalg.norm(step/weight))
+
     def newton(self, potential, temperature, storage=None, what="steady state", reuse=False):
         """(potential, temperature, fields, rates, history) of the converged state from a start.
 
@@ -759,7 +770,8 @@ class ThermoelectricProblem3D:
                         continue
                     # at the rounding level the residual no longer falls: a full step below the tolerance is taken
                     if ((halving == 0 and change <= tolerance)
-                            or np.linalg.norm(weight*trial[3]) <= (1 - 1e-4*alpha)*merit):
+                            or np.linalg.norm(weight*trial[3]) <= (1 - 1e-4*alpha)*merit
+                            or self._closer(solver, weight, step, trial[3], alpha)):
                         accepted = alpha, v, t, trial
                         break
                 if accepted is None:
