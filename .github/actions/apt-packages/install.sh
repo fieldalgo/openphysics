@@ -35,8 +35,10 @@ apt() {
 install_files() {
   compgen -G "$folder/*.deb" > /dev/null || return 1
   apt -o Dir::Etc::sourcelist="$work/none/list" -o Dir::Etc::sourceparts="$work/none" install -y \
-    --no-install-recommends "$folder"/*.deb &&
-    [ -z "$(missing)" ]
+    --no-install-recommends "$folder"/*.deb
+  # Judged by the packages, not by apt's exit status: on a slow runner the time limit can stop apt after it has
+  # installed everything, and there would be nothing left for the next steps to download.
+  [ -z "$(missing)" ]
 }
 
 # Download what is missing with the given package lists, then install it.
