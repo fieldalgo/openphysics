@@ -638,8 +638,9 @@ longer than the others, set them from the newest runs, five or more because the 
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
 
-The listed tests run on `main` only, so full runs of `main` correct their times and those of their whole files, where a
-value is missing or off by more than half:
+The listed tests run on `main` only, so full runs of `main` correct their times and those of whole files. Every test runs
+there in a source part and in an installed one, on two runners, which differ by up to 1.7 times. The script estimates how slow
+each was from the tests they have in common and takes that out. It replaces a value that is missing or off by more than 10 %:
 
 ```bash
 python tools/shards/refresh_from_runs.py --main <run id of main>
