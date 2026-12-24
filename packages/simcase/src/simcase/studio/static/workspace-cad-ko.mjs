@@ -1170,17 +1170,36 @@ export function cadMeshCount(r = {}) {
     `${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, 곡선 허용오차 ${mm(r.curve_tolerance_mm)} mm` : ''}에서: `] : ['', ''];
   const margin = ok(r.margin) ? r.margin : 1;
   const hint = countHint(r);
-  if (r.whole === false || r.estimate > r.limit) {
+  // version 16 section 24: a heat or electric run is refused before meshing only past estimate_limit; between the
+  // limit and it, the part is meshed to see. A run with a structure keeps structure_limit, named after the run's line
+  const before = ok(r.estimate_limit) && r.estimate_limit > r.limit ? r.estimate_limit : r.limit;
+  const line = countLine(r, at, n, nk, mm, margin, hint, before);
+  const structure = structureLine(r, n, nk, mm, margin);
+  return {...line, ...structure.keys, en: `${line.en}${structure.en}`, ko: `${line.ko}${structure.ko}`};
+}
+
+/** The count's own line (cadMeshCount), against the heat and electric runs' limit and, before meshing, ``before``. */
+function countLine(r, at, n, nk, mm, margin, hint, before) {
+  const ok = x => Number.isFinite(x) && x > 0;
+  const next = ok(r.suggested_h_mm) && ok(r.suggested_estimate)
+    ? [` Try ${mm(r.suggested_h_mm)} mm: counted about ${n(r.suggested_estimate)} tetrahedra there, within the limit even at the safety factor ${mm(margin)}.`,
+      ` ${mm(r.suggested_h_mm)} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(r.suggested_estimate)}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다.`]
+    : hint.tolerance ? [`${hint.held[0]}${hint.tolerance[0]}`, `${hint.held[1]}${hint.tolerance[1]}`] : ['', ''];
+  const suggest = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? {suggest: r.suggested_h_mm} : {};
+  if (before > r.limit && r.whole !== false && r.estimate > r.limit && r.estimate <= before)
+    return {verdict: 'over', ...suggest,
+      en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The count is a guess, so the part is still meshed to see; a mesh over ${n(r.limit)} is then refused, after the meshing time.${next[0]}`,
+      ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 셈은 어림이므로 그래도 메시를 만들어 보며, 메시가 ${nk(r.limit)}개를 넘으면 메시 생성 시간이 지난 뒤 거부됩니다.${next[1]}`};
+  if (r.whole === false || r.estimate > before) {
     // version 16 section 21.4: a larger size counted within the limit at the margin, else the curve tolerance where
-    // curved surfaces set the count
-    const size = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? r.suggested_h_mm : null;
-    const next = size !== null
-      ? [` Try ${mm(size)} mm: counted about ${n(r.suggested_estimate)} tetrahedra there, within the limit even at the safety factor ${mm(margin)}.`,
-        ` ${mm(size)} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(r.suggested_estimate)}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다.`]
-      : hint.tolerance ? [`${hint.held[0]}${hint.tolerance[0]}`, `${hint.held[1]}${hint.tolerance[1]}`] : ['', ''];
-    return {verdict: 'refused', ...(size !== null ? {suggest: size} : {}),
-      en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.${next[0]}`,
-      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.${next[1]}`};
+    // curved surfaces set the count; section 24: past estimate_limit, which is then what was passed
+    const passed = before > r.limit
+      ? [`over the ${n(before)} a count may reach before meshing (the mesh itself may have ${n(r.limit)})`,
+        `메시 전에 셈이 닿을 수 있는 ${nk(before)}개를 넘습니다(메시 자체의 한도는 ${nk(r.limit)}개)`]
+      : [`over the limit of ${n(r.limit)}`, `한도 ${nk(r.limit)}개를 넘습니다`];
+    return {verdict: 'refused', ...suggest,
+      en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, ${passed[0]}. The mesh would be refused.${next[0]}`,
+      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 ${passed[1]}. 메시는 거부됩니다.${next[1]}`};
   }
   const most = Math.ceil(r.estimate * margin);
   if (most <= r.limit)
@@ -1191,6 +1210,31 @@ export function cadMeshCount(r = {}) {
     : Number.isFinite(r.tetrahedra) && Number.isFinite(r.volume_tetrahedra) ? [' A larger mesh size lowers the count.', ' 메시 크기를 키우면 셈이 줄어듭니다.'] : ['', ''];
   return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.${lower[0]} Generating the mesh tells for sure.`,
     ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
+}
+
+/**
+ * Version 16 sections 21.4 and 24: what the count means for a run with a structure, whose limit (structure_limit) is
+ * under the count's own, or nothing where the count times the margin is within it. A size for such a run is the
+ * reply's suggested_structure_h_mm, or its suggested_h_mm where that one's count is within structure_limit at the
+ * margin too (the server then gives it once). {en, ko, keys: {suggestStructure}}.
+ */
+function structureLine(r, n, nk, mm, margin) {
+  const ok = x => Number.isFinite(x) && x > 0, none = {en: '', ko: '', keys: {}};
+  const limit = r.structure_limit;
+  if (!ok(limit) || !(limit < r.limit) || (r.whole !== false && r.estimate * margin <= limit)) return none;
+  const own = ok(r.suggested_structure_h_mm) && ok(r.suggested_structure_estimate)
+    ? [r.suggested_structure_h_mm, r.suggested_structure_estimate] : null;
+  const shared = !own && ok(r.suggested_h_mm) && ok(r.suggested_estimate) && r.suggested_estimate * margin <= limit;
+  const head = r.whole === false || r.estimate > limit
+    ? [` A run with a structure takes at most ${n(limit)} tetrahedra and would be refused at this size.`,
+      ` 구조가 든 실행은 사면체를 ${nk(limit)}개까지만 받으므로 이 크기에서는 거부됩니다.`]
+    : [` A run with a structure takes at most ${n(limit)} tetrahedra: with the safety factor its mesh may exceed that.`,
+      ` 구조가 든 실행은 사면체를 ${nk(limit)}개까지만 받으며, 안전 배수를 곱하면 메시가 그 수를 넘을 수 있습니다.`];
+  const tail = own
+    ? [` For one, try ${mm(own[0])} mm: counted about ${n(own[1])} tetrahedra there, within ${n(limit)} even at the safety factor ${mm(margin)}.`,
+      ` 그런 실행에는 ${mm(own[0])} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(own[1])}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 ${nk(limit)}개 안입니다.`]
+    : shared ? [` ${mm(r.suggested_h_mm)} mm serves such a run too.`, ` ${mm(r.suggested_h_mm)} mm는 그런 실행에도 맞습니다.`] : ['', ''];
+  return {en: `${head[0]}${tail[0]}`, ko: `${head[1]}${tail[1]}`, keys: own ? {suggestStructure: own[0]} : {}};
 }
 
 /**
@@ -1659,6 +1703,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // walls set the count, which a larger size does lower (a flat plate), so that sentence is not said
       const {held, tolerance} = countHint(p);
       const clean = [' Or remove small features (Clean-up and regions › Remove small features).', ' 아니면 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).'];
+      // version 16 section 24: a mesh, made or kept, over the limit of a run with a structure; it stays kept for heat
+      // and electric runs, which take more
+      if (p.reason === 'structure_elements') {
+        const t = Number.isFinite(p.tetrahedra) && Number.isFinite(p.limit);
+        return pair(`The mesh has ${t ? `${n(p.tetrahedra)} tetrahedra, more than the ${n(p.limit)}` : 'more tetrahedra than'} a run with a structure takes. Use a larger mesh size for this study. The mesh is kept: heat and electric runs at these settings can still use it.`,
+          `메시의 사면체가 ${t ? `${nk(p.tetrahedra)}개로, 구조가 든 실행이 받는 ${nk(p.limit)}개를 넘습니다` : '구조가 든 실행이 받는 수를 넘습니다'}. 이 스터디에는 메시 크기를 키우세요. 메시는 보관되므로 같은 설정의 열·전기 실행은 그대로 쓸 수 있습니다.`, false);
+      }
       // version 16 section 15.6: at element_order 2, the estimated displacement unknowns before meshing
       if (p.reason === 'unknowns')
         return held
@@ -1692,6 +1743,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         : p.whole === false
           ? [` (at least ${n(p.estimate)} tetrahedra counted, limit ${n(p.limit)}; the count stops once it passes the limit)`,
             `(사면체를 적어도 ${nk(p.estimate)}개로 셈, 한도 ${nk(p.limit)}개; 한도를 넘으면 더 세지 않습니다)`]
+        : Number.isFinite(p.estimate_limit) && p.estimate_limit > p.limit
+          // version 16 section 24: a heat or electric run is meshed past its limit, to see, up to estimate_limit
+          ? [` (about ${n(p.estimate)} tetrahedra counted, over the ${n(p.estimate_limit)} a count may reach before meshing; the mesh itself may have ${n(p.limit)})`,
+            `(사면체를 약 ${nk(p.estimate)}개로 세어 메시 전에 셈이 닿을 수 있는 ${nk(p.estimate_limit)}개를 넘습니다. 메시 자체의 한도는 ${nk(p.limit)}개)`]
           : [` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})`, `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)`];
       const exceed = p.after_meshing === true ? ['The mesh exceeded the element limit', '메시가 요소 한도를 넘었습니다'] : ['The mesh would exceed the element limit', '메시가 요소 한도를 넘습니다'];
       if (held && tolerance)
