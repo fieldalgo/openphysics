@@ -56,6 +56,7 @@ result.strain_energy                                         # J
 | `physics.<name>.load_factors` | instead of `load_steps`: 1 to 200 factors increasing from above 0 and ending at 1 |
 | `physics.<name>.element_order` | `1` (the default) or `2` |
 | `physics.<name>.model` | absent: the Neo-Hookean law; otherwise `{"type": "neo_hookean" \| "mooney_rivlin" \| "ogden", ...}` ([Model](#model)) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning of too few linear tetrahedra](mechanics_elasticity3d.md#after-the-solve-stress-that-jumps-between-the-elements) |
 | `mesh.element_size` | required |
 
 Refused by name: `gauge_pressure` ("a pressure follows the deforming face, which mechanics.hyperelasticity3d does

@@ -54,6 +54,7 @@ result.strain_energy                                         # J
 | `physics.<name>.load_factors` | `load_steps` 대신: 0보다 크게 시작해 늘어나며 1에서 끝나는 하중계수 1–200개 |
 | `physics.<name>.element_order` | `1`(기본) 또는 `2` |
 | `physics.<name>.model` | 없으면 Neo-Hookean 법칙; 있으면 `{"type": "neo_hookean" \| "mooney_rivlin" \| "ogden", ...}`([모형](#모형)) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [선형 사면체가 모자랄 때의 경고](mechanics_elasticity3d.md#풀이-뒤-요소-사이에서-튀는-응력)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 이름으로 거부: `gauge_pressure`("a pressure follows the deforming face, which mechanics.hyperelasticity3d does not

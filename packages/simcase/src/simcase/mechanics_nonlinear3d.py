@@ -28,7 +28,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
+from . import mechanics3d as m3, mesh3d_locking, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -209,7 +209,8 @@ def _slots_plastic():
     def extra(p, q, obj, refused):
         return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
                 q("load_factors", "load_path_factor", ("SL", "TA"), required=True),
-                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
+                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
+                {"pattern": f"{p}.accept", "kind": "accept"}]
     keys = PLASTIC_KEYS + HARDENING_KEYS
     return _rows(PLASTIC, extra, {key: f"{PLASTIC} takes it from materials.<m>" for key in keys}
                  | {"curved_faces": f"{PLASTIC} solves on the straight-sided mesh; curved faces are not taken"})
@@ -221,6 +222,7 @@ def _slots_hyper():
                   default_reason=f"absent with no load_factors: {DEFAULT_LOAD_STEPS} equal load steps"),
                 q("load_factors", "load_path_factor", ("SL", "TA")),
                 {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
+                {"pattern": f"{p}.accept", "kind": "accept"},
                 obj("model"),
                 {"pattern": f"{p}.model.type", "kind": "enum", "values": list(MODEL_TYPES), "required": True},
                 q("model.c01_fraction", "c01_fraction", ("BD", "AV")),
@@ -777,6 +779,8 @@ def _solve_plastic(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Plasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                    built, quadratic)
+    if quadratic is None:
+        mesh3d_locking.warn_unresolved(doc, result, "use element_order 2")
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
                f"maximum_equivalent_plastic_strain {float(np.max(solid.equivalent_plastic_strain, initial=0.0)):.12g}; "
@@ -863,6 +867,8 @@ def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     result = Hyperelasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                         built, quadratic)
+    if quadratic is None:
+        mesh3d_locking.warn_unresolved(doc, result, "use element_order 2")
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)}; strain_energy {float(solid.strain_energy):.12g} J; "
                f"volume ratio {float(np.min(solid.jacobian)):.12g} to {float(np.max(solid.jacobian)):.12g}; "
@@ -2080,6 +2086,8 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
     result = FinitePlasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                          built, quadratic, stopped)
     _locking(doc, result, path)
+    if quadratic is None:
+        mesh3d_locking.warn_unresolved(doc, result, "use element_order 2")
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "

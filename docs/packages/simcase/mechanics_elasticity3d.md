@@ -178,8 +178,33 @@ element size squared exceeds the thickness times the reach. The rule of both is
 The check does not see the load. It also warns for a bar in pure tension or compression, where `accept` acknowledges it;
 `simcase run --strict` exits 3 when it is not acknowledged. It reads the outer box of each separate body, so it
 misses a thin part of a thick body, a tube, a shell, an L-shape and a body that is thin along another direction. A
-body shorter than 2 thicknesses is not reported either, although a coarse mesh of it is inaccurate too: a cube
-pushed sideways deflects 33 % too little with 2 elements. The warning changes no result.
+body shorter than 2 thicknesses is not reported here either (a cube pushed sideways deflects 33 % too little with 2 elements);
+the check after the solve, below, reports it. The warning changes no result.
+
+### After the solve: stress that jumps between the elements
+
+`elasticity3d`, `thermoelastic3d`, `plasticity3d`, `hyperelasticity3d` and `finite_strain_plasticity3d` on linear tetrahedra also read their
+solution and raise `W-P1-LOCKING` when the mesh was not reported before the solve. This check sees the load. The stress is
+constant in a linear tetrahedron; its volume-weighted average at the nodes, within each region, is a better stress. The elastic
+energy of the difference, over itself plus that of the stress, is the share the warning gives. It is reported from 4 % on, and from 2 %
+on when a material has a Poisson ratio of 0.45 or more, on the most loaded step of a path. Where the stress is uniform the
+share is 0 whatever the Poisson ratio is, so a confined block or a stretched bar does not warn.
+
+It finds what the first check misses: a stubby body, and linear tetrahedra that lock near a Poisson ratio of 0.5. Measured on random documents
+with closed forms or a fine ten-node mesh as the reference (the seeds were fixed before the run, 12 kinds of model):
+
+| Linear tetrahedra | Result |
+|---|---|
+| Error over 5 %, no warning | 0 of 373 |
+| Error within 1 %, warned | 1 of 156 (a bimetal strip, by the first check) |
+| Blocks with a Poisson ratio of 0.48 to 0.4995, 2 to 7 elements across | all 60 wrong by 10 to 69 %, all warned |
+| Warned models solved with `element_order: 2` and 3 or more elements across | within 4.4 % (46 models; 5 more pass the size limit of ten-node runs) |
+| Warned models with a Poisson ratio below 0.45, refined until the warning goes | within 4 % |
+| Warned models with a Poisson ratio above 0.49, elements halved | still up to 31 % too stiff |
+
+Both limits were set after looking at other random models. The energy of the jumps is not the error itself: near the limits a warned model can be
+4 % off. Only displacements were compared, not stresses. `contact3d` and the vibration and transient kinds do not have this check. The document at the top of this page warns: its
+4 µm stack has about one element per layer, and its largest displacement is 4 % too small.
 
 ## Results
 

@@ -57,6 +57,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | `mechanics.elasticity3d`와 같음(게이지 압력은 x, y, z에 수직인 평면 면에서만) |
 | `physics.<name>.load_factors` | 필수: 응력 없는 상태 뒤의 경로, 유한한 수 1–200개; 줄거나 부호가 바뀔 수 있음. 짧은 목록(`[0.5, 1]`) 또는 꼬리표 배열(`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1`(기본) 또는 `2`(같은 메시의 10절점 사면체). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md)는 대신 2가 기본입니다: 큰 변형에서 선형 사면체는 체적 보존 소성 흐름에서 잠깁니다(그 엔진은 두꺼운 구에서 압력 오차 20 %~232 %를 측정). 이 형식은 추가될 때부터의 기본값 1을 유지합니다 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [선형 사면체가 모자랄 때의 경고](mechanics_elasticity3d.md#풀이-뒤-요소-사이에서-튀는-응력)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 모든 하중과 지정 변위에 하중계수를 곱합니다. 지지는 0으로 남습니다. `supports`와 `prescribed_displacement` 중

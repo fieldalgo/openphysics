@@ -59,6 +59,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | as `mechanics.elasticity3d` (a gauge pressure only on a plane face normal to x, y or z) |
 | `physics.<name>.load_factors` | required: 1 to 200 finite numbers, the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md) defaults to 2 instead: at large strain linear tetrahedra lock under isochoric plastic flow (its engine measured 20 % to 232 % pressure error on a thick sphere); this type keeps 1, its default since it was added |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning of too few linear tetrahedra](mechanics_elasticity3d.md#after-the-solve-stress-that-jumps-between-the-elements) |
 | `mesh.element_size` | required |
 
 Every load and every prescribed displacement is multiplied by the load factor; supports stay at zero. At

@@ -772,6 +772,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    mesh3d_locking.warn_unresolved(doc, result, "use element_order 2")
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
@@ -1561,6 +1562,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    mesh3d_locking.warn_unresolved(doc, result, ELASTIC_UNLOCKED)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
