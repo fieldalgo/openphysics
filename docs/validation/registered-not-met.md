@@ -2802,6 +2802,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
 
+### [electric_joule.md](../packages/simcase/electric_joule.md)
+
+- **Item** ([Meshes too coarse for the heat of the current](../packages/simcase/electric_joule.md#meshes-too-coarse-for-the-heat-of-the-current)): Gate: At most 5 % more time; Cases: 2D and 3D, up to 196,608 tetrahedra; Measured: 0.4 to 2.8 %, but up to 35 % in 3D with constant conductivities where the warning is near or given: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Electric and Joule heating documents: not established: "At most 5 % more time"
+
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
 - **Item** ([Validation](../packages/simcase/electrochemistry2d.md#validation)): Check: T3; Case: Cottrell (a concentration step), dt ∝ h²; Threshold: ≤ 1e-3 at T on the finer level, order ≥ 1.8 at T and T/4; Measured: **at the levels first chosen (h = 0.02, 0.01 mm), 1.19e-3: registered, not met**; orders 2.13 and 2.09. Post hoc, h = 0.005 mm: 3.0e-4, orders 1.99 and 2.00
