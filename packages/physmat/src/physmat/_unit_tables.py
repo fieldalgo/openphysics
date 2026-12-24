@@ -605,6 +605,10 @@ def _display_groups(src: dict) -> dict:
     return out
 
 
+#: bases whose first word belongs to the name of the quantity and qualifies nothing: a porous absorber's k0' (Lafarge)
+WORD_IN_NAME = frozenset({"static_thermal_permeability"})
+
+
 def _check_names(src: dict, units: dict) -> None:
     """Refuse name-keyed fields that name no name of their base, and malformed group or scope data."""
     qualified, quantities = _qualified(src), src["quantities"]
@@ -613,7 +617,7 @@ def _check_names(src: dict, units: dict) -> None:
     if not output_words <= {w for key in ("direction", "role", "statistic") for w in words[key]}:
         raise ValueError("output_only_words must be qualifier words")
     for base, e in quantities.items():                     # unnormalized_electric_field and the like are outputs
-        if any(base.startswith(w + "_") for w in output_words) and set(e["places"]) - set(OUTPUT_PLACES):
+        if base not in WORD_IN_NAME and any(base.startswith(w + "_") for w in output_words) and set(e["places"]) - set(OUTPUT_PLACES):
             raise ValueError(f"{base}: a base that starts with an output-only word is an output")
     for base, e in quantities.items():
         own = {n for n, (b, _, _) in qualified.items() if b == base}
