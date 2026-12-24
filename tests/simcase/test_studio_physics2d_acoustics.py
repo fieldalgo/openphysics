@@ -519,10 +519,11 @@ def _record_refusal():
 
 def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving():
     """The resonator at 0.1 mm (157,693 unknowns): its record with one frequency's fields measured 8.42 MB (post hoc:
-    the registration expected it to run after the confirmation; the record binds first)."""
+    the registration expected it to run after the confirmation; the record binds first). The estimate rose from
+    8.93 MB to 9.37 MB, post hoc, when the record gained one region number per triangle (4 bytes) for the cut line."""
     refusal = _record_refusal()
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "mesh.element_size", refusal
-    assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 8.93 MB" in refusal["detail"]
+    assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 9.37 MB" in refusal["detail"]
     assert refusal["detail"].endswith("MB (a larger element_size); the document still runs in full from Python and the "
                                       "command line"), refusal["detail"]
     assert refusal["detail"].count(". ") == 0          # one sentence, as the other bounds' refusals

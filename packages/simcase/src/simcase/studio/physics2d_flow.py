@@ -148,7 +148,8 @@ def kept_instants(count) -> list:
 #: velocity (two float32 per vertex and per edge); the mesh once (float64 vertices, uint32 triangles and edges); the
 #: last instant again at the top level; per kept instant its rows as JSON
 BYTES_PER_VERTEX, BYTES_PER_P2_NODE = 16, 8
-MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE = 16, 12, 8
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_runs.regions_of)
+MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE = 16, 16, 8
 JSON_BYTES_PER_INSTANT, JSON_BYTES_PER_NAME = 900, 160
 RECORD_MARGIN = 1.05
 

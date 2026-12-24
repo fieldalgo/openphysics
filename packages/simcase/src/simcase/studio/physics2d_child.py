@@ -46,6 +46,26 @@ def progress_sender(conn, end_time, every=PROGRESS_SECONDS, clock=time.monotonic
     return send
 
 
+def regions_of(result, mesh) -> dict:
+    """``{"regions": each drawn triangle's region (uint32, base64), "region_names": [...]}`` when the result names
+    them for exactly the triangles the record draws (``result.mesh.triangles`` equal to the record's, the kind's
+    ``triangle_regions`` one per triangle); else nothing: the page then takes the mesh's connected parts."""
+    try:
+        arrays = result.arrays()
+        names = list(result.mesh.region_names)
+        drawn = np.frombuffer(base64.b64decode(mesh["triangles"]), dtype="<u4").reshape(-1, 3)
+        own = np.asarray(result.mesh.triangles)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return {}
+    regions = arrays.get("triangle_regions") if isinstance(arrays, dict) else None
+    if regions is None or own.shape != drawn.shape or not np.array_equal(own, drawn) or len(regions) != len(drawn):
+        return {}
+    regions = np.asarray(regions, dtype=np.int64)
+    if regions.size and (regions.min() < 0 or regions.max() >= len(names)):
+        return {}
+    return {"regions": base64.b64encode(regions.astype("<u4").tobytes()).decode("ascii"), "region_names": names}
+
+
 def child(module, doc, conn) -> None:
     """In a spawn child: read, mesh, the bound, solve, the record; one message on ``conn``. ``module`` is the
     adapter's module path (the child imports it; an adapter added to ``ADAPTERS`` at run time is found too)."""
@@ -71,6 +91,7 @@ def child(module, doc, conn) -> None:
         else:
             result = a.solve(document, meshed)
         record = run_warnings.add(a.record(result), run_warnings.of(result, document))
+        record["mesh"].update(regions_of(result, record["mesh"]))     # the cut line's sides (additive)
         if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
             record["result_sha256"] = a.digests(result)
         conn.send(("done", {"record": record, "seconds": time.monotonic() - start}))

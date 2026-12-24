@@ -52,7 +52,8 @@ INITIAL_NOTE = "initial state: nothing solved yet"
 CONDITIONS = ("electrodes", "prescribed_electric_potential", "inward_current_density", "prescribed_electrode_potential",
               "bulk", "prescribed_concentration", "inward_species_flux")
 #: bytes of a record before base64: per node and kept state one float32 per field; the mesh once; the rows per state
-MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE, BYTES_PER_FIELD_NODE = 17, 12, 4
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_runs.regions_of)
+MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE, BYTES_PER_FIELD_NODE = 17, 16, 4
 JSON_BYTES_PER_STATE, JSON_BYTES_PER_ROW = 1500, 600
 RECORD_MARGIN = 1.05
 

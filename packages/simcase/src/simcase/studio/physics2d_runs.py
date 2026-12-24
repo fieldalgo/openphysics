@@ -53,7 +53,7 @@ from simcase import DocumentError
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 from . import physics2d_child
-from .physics2d_child import PROGRESS_SECONDS, b64, child, progress_sender  # noqa: F401  (read by the other run modules and tests)
+from .physics2d_child import PROGRESS_SECONDS, b64, child, progress_sender, regions_of  # noqa: F401  (read by the other run modules and tests)
 
 router = APIRouter()
 _log = logging.getLogger("simcase.studio")

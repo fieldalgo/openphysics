@@ -122,7 +122,8 @@ def check_extra(document) -> dict:
 #: mesh once: float64 coordinates and uint32 triangles
 BYTES_PER_VERTEX, BYTES_PER_TRIANGLE = 4, 8
 BIOT_BYTES_PER_VERTEX, BIOT_BYTES_PER_TRIANGLE = 16, 28
-MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE = 16, 12
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_runs.regions_of)
+MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE = 16, 16
 #: the value rows and boundary rows of one instant, as JSON (measured: about 600 bytes on the drained layer, 1,300 on
 #: Terzaghi's column with its four names): a base and a share per boundary name (larger for a poroelastic row)
 JSON_BYTES_PER_INSTANT, JSON_BYTES_PER_NAME, BIOT_JSON_BYTES_PER_NAME = 700, 100, 300
