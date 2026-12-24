@@ -4052,7 +4052,7 @@ try {
     await tab.close();
     check('CN Count tetrahedra on the bar without meshing: 0.3 mm refused (at least), 0.49 mm may still exceed the element limit at the 1.86 margin, 0.6 mm expected to fit it; a changed size takes the line away',
       cn.over.verdict === 'refused' && /^At 0\.3 mm, curve tolerance 0\.1 mm: counted at least 2,333,334 tetrahedra, over the limit of 600,000\. The mesh would be refused\.$/.test(cn.over.text ?? '')
-      && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. The mesh may still exceed the element limit: a mesh can have up to 1\.86 times its count, about [\d,]+ here\.$/.test(cn.near.text ?? '')
+      && cn.near.verdict === 'maybe' && /^At 0\.49 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. The mesh may still exceed the element limit: with the safety factor 1\.86 the count is about [\d,]+, over the limit\.$/.test(cn.near.text ?? '')
       && cn.under.verdict === 'fits' && /^At 0\.6 mm, curve tolerance 0\.1 mm: counted about [\d,]+ tetrahedra, limit 600,000\. Expected to fit the element limit: /.test(cn.under.text ?? '')
       && cn.stale === '' && JSON.stringify(cn.asked) === '["count","count","count"]' && cn.stats === false,
       cn);
