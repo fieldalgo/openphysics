@@ -949,7 +949,7 @@ class _Problem:
     # soils at the element nodes
     def local(self, h, need_derivatives=True):
         """(W, C, K, dK), each (M, 3): the element's own soil at its three nodes. Without ``need_derivatives`` C and dK
-        are zero."""
+        are not to be read: they are zero, or the derivatives where a law gives them with W and K."""
         H = h[self.tris]
         W = np.empty_like(H)
         C = np.zeros_like(H)
