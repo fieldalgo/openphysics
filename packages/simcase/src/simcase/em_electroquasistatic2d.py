@@ -353,6 +353,11 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent):
     return out
 
 
+def _parallel(admittance, frequency):
+    """``(G, C)`` of ``Y = G - i omega C``."""
+    return admittance.real, -admittance.imag / (2 * np.pi * frequency)
+
+
 def run(doc, verbose=True):
     doc.validate()
     _name, p, path = common.entry(doc)
@@ -761,8 +766,9 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         if first == second:
             return None
         y = self.current[:, 0] / (first - second)
-        capacitance = -y.imag / (2 * np.pi * self.frequency)
-        return {"admittance": y, "conductance": y.real, "capacitance": capacitance, "loss_tangent": y.real / -y.imag}
+        conductance, capacitance = _parallel(y, self.frequency)
+        return {"admittance": y, "conductance": conductance, "capacitance": capacitance,
+                "loss_tangent": conductance / (2 * np.pi * self.frequency * capacitance)}
 
     def arrays(self) -> dict:
         out = {**self._mesh_arrays(), "frequency": self.frequency, "electric_potential": self.electric_potential,
@@ -770,8 +776,8 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                "joule_power": self.joule_power, "region_joule_power": self.region_joule_power,
                "region_electric_potential": self.region_electric_potential}
         if self.admittance is not None:
-            out["conductance_matrix"] = self.admittance.real
-            out["capacitance_matrix"] = -self.admittance.imag / (2 * np.pi * self.frequency[:, None, None])
+            out["conductance_matrix"], out["capacitance_matrix"] = _parallel(self.admittance,
+                                                                             self.frequency[:, None, None])
         return out
 
     def field_specs(self) -> dict:
