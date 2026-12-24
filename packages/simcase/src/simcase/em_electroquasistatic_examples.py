@@ -66,7 +66,11 @@ ELECTRODE_PAIR3D = {
     "geometry": {"version": 1, "components": {"cell": {
         "dimension": "3d", "length_unit": "mm",
         "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4}, "background": {"material": "liquid"},
-        "features": [{"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": None},
+        "features": [{"name": "near_west", "type": "box", "xmin": -3.7, "xmax": -1.3, "ymin": -1.2, "ymax": 1.2,
+                      "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
+                     {"name": "near_east", "type": "box", "xmin": 1.3, "xmax": 3.7, "ymin": -1.2, "ymax": 1.2,
+                      "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
+                     {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": None},
                      {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": None}]}}},
     "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m",
                              "source": "document value (dilute salt water)"}},
