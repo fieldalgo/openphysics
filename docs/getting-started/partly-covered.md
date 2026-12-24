@@ -15,7 +15,7 @@ how far you get today, and what to use for the rest. The numbers were measured o
 | Loudspeaker | box and port tuning ([example](../packages/simcase/acoustics3d.md#example-a-loudspeaker-box)); sound of a moving surface into open air from [Python](../packages/galerkin/acoustics3d_boundary.md) | the driver (coil, magnet and cone in one model) | the driver's Thiele–Small data for the cone's speed |
 | Lens | rays through any shape from [Python](../packages/galerkin/ray_tracing.md); balls and prisms in a document ([`em.rays3d`](../packages/simcase/tracing3d.md)) | a lens shape in a document, diffraction, how bright the focus is | an optical design program for tolerances and coatings |
 | Ultrasonic sensor | resonance of the piezo disc ([`piezoelectric.modes3d`](../packages/simcase/piezoelectric_modes3d.md)) and its response to a voltage | the disc and the sound it sends into open air in one run | the face's speed from the first run in the [open-air Python solver](../packages/galerkin/acoustics3d_boundary.md) |
-| Magnetic levitation | force between magnets on one axis from [Python](../packages/galerkin/magnetostatics.md); lift of a coil over a moving conductor ([`em.moving_conductor3d`](../packages/simcase/em_moving_conductor3d.md)) | whether the magnet stays there | permanent magnets alone never hold one another stably (Earnshaw); a guide, spin or control is needed |
+| Magnetic levitation | force between magnets on one axis from [Python](../packages/galerkin/magnetostatics.md); drag of a coil over a moving conductor ([`em.moving_conductor3d`](../packages/simcase/em_moving_conductor3d.md)) | the lift over a moving conductor: it came out 13 to 22 % low, on some meshes with the wrong sign, and nothing warns; whether a magnet stays where it floats | permanent magnets alone never hold one another stably (Earnshaw); a guide, spin or control is needed |
 
 ## Water in a pipe
 
@@ -71,14 +71,19 @@ The sound that gets through has the pressure ρ c ω |u|, where u is the wall's 
 
 1. **One channel for the film coefficient.** Solve the air between two fins with
    [`thermal.conjugate2d`](../packages/simcase/conjugate_heat.md) at the speed the fan gives. Check that Re, on twice the gap, is below about 2300.
-2. **Let the air run a short way before it meets the metal.** An inlet that touches a solid holds the shared point at the
-   temperature of the inlet, and heat of the metal drains away there. Nothing warns of it. Aluminium fins of 0.5 mm half thickness with a
-   3 mm gap, 40 mm long, with 100 W/m put in and air at 3 m/s: with the inlet on the end of the fins, 80 of the 100 W/m
-   left through the inlet and the fins were 5.6 K warm, on every mesh. With 5 mm of duct in front they were 30.9 K warm. **Look at `inward_heat_rate_per_depth` (`inward_heat_rate` in
-   3D) in the summary**: the value of the inlet should be nearly zero.
-3. **The coefficient** is the heat per area of fin over the mean fin temperature less the mean air temperature. Here it is
-   48 W/(m² K); the usual formula for a laminar slot gives 52.
-4. **The whole metal** in [`thermal.steady3d`](../packages/simcase/thermal_steady3d.md) with that coefficient as `convection`.
-   One pitch of that sink with 20 mm high fins and 2 W reaches 330.6 K in 4 s; the fin formula gives 330.5 K.
+   The example here: aluminium (200 W/(m K)) 0.5 mm thick on each side of a 3 mm gap, 40 mm long, 50 W/m into each, and air entering the
+   gap at 3 m/s and 300 K (0.026 W/(m K), 1.85e-5 Pa s, 1.18 kg/m³, 1190 J/(m³ K)).
+2. **Give the inlet to the air alone.** Draw the air as a feature and name its side in `selections`, `{"inlet": {"boundary": "air.left"}}`.
+   The name `left` also holds the ends of the metal at the inlet's temperature: 81 of the 100 W/m then left there, and the fins were
+   5.3 K warm in place of 30.7 K. `W-INLET-CONDUCTION` says so. `inward_heat_rate_per_depth` in the summary (`inward_heat_rate` in 3D) shows
+   the heat of each boundary; that of the inlet should be nearly zero. A few millimetres of duct before the metal, as wide as the
+   gap, settle the corner as well: 30.9 K.
+3. **Two warnings are common here.** `W-TEMPERATURE-OUTSIDE-DATA` says that the air is somewhere a little colder than any temperature you
+   gave, `W-ENERGY-BALANCE` that heat in and heat out differ by more than 1 %. Both mean that the thin warm layer at the wall is not resolved.
+   Take smaller elements until the metal's temperature stands still: here 0.3 and 0.15 mm differ by 0.05 K.
+4. **The coefficient** is the heat per area of fin over the mean fin temperature less the mean air temperature, the middle of inlet and
+   outlet (304.7 K). Here it is 48 W/(m² K); Shah and London's formula for developing temperature between plates, constant flux, gives 52.
+5. **The whole metal** in [`thermal.steady3d`](../packages/simcase/thermal_steady3d.md) with that coefficient and air temperature as `convection`.
+   One pitch of the sink, a 3 mm base and fins 20 mm high with 2 W, reaches 330.6 K in 4 s; the fin formula gives 330.5 K.
 
 The same pitch with its air as `thermal.conjugate3d` had not finished after 7 minutes with 1.5 mm elements.
