@@ -138,6 +138,24 @@ def test_u0_penalty_momentum_rows_scale_with_density():
     assert np.array_equal(b[:, nt], a[:, nt])
 
 
+def test_the_penalty_jacobian_is_the_derivative_of_its_residual():
+    """The matrix is written by hand but for one slope: every column against a complex step of the residual itself, with nt
+    where the penalty's weight follows it (and below zero, where it does not)."""
+    problem = gr._Problem(rc.plate_mesh(1), 8.0, 8.0 * NU, {"inflow": (1.0, 0.0)}, {"inflow": 3 * NU}, ("plate",), None, None, None)
+    rng = np.random.default_rng(1)
+    Le = rng.standard_normal((len(problem.cip_dofs), 36))
+    Le[:, 12:18] = rng.uniform(-3, 20, (len(Le), 1)) * NU * rng.uniform(0.9, 1.1, (len(Le), 6))
+    Le[:, 30:36] = NU * rng.uniform(-3, 20, (len(Le), 6))
+    J = problem.cip_jacobian(Le)
+    for column in range(36):
+        step = np.zeros((1, 36), dtype=complex)
+        step[0, column] = 1e-30j
+        slope = problem.cip_residual(Le + step).imag / 1e-30
+        for rows in (np.r_[0:12, 18:30], np.r_[12:18, 30:36]):
+            size = np.abs(slope[:, rows]).max()
+            assert np.abs(J[:, rows, column] - slope[:, rows]).max() <= 1e-12 * size, (column, size)
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("density", [1e-4, 1e4], ids=["k=1e-4", "k=1e4"])
 def test_u1_mass_unit(density, record_property):
