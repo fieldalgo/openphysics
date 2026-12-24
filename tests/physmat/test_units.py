@@ -1079,16 +1079,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
-    # W-FRAME-SUBDIVISION of the frame documents (too few parts for the modes asked for): 187 and 100 until then.
-    # W-FRAME-SUBDIVISION and W-FRAME-LARGE-DISPLACEMENT of the frame documents (too few parts for the modes asked
-    # for; a linear answer the deformed frame changes): 187 and 100 until then.
-    # W-FRAME-SUBDIVISION, W-FRAME-LARGE-DISPLACEMENT and W-NODE-ON-MEMBER of the frame documents (too few parts for
-    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 187 and
-    # 100 until then.
-    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 189 and
-    # 101 until then.
     # W-FRAME-SUBDIVISION and W-NODE-ON-MEMBER of the frame documents (too few parts for the modes asked for; a node on
-    # a member it does not join): 210 and 121 until then.
+    # a member it does not join): 237 and 147 until then.
     assert len(codes) == 239
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 149
