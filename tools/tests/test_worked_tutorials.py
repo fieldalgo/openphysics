@@ -35,6 +35,8 @@ PAGES = [
     'packages/simcase/thermal_transient3d_tutorial.md', 'packages/simcase/mechanics_thermoelastic3d_tutorial.md',
     'packages/simcase/mechanics_modes3d_tutorial.md', 'packages/simcase/joule3d_tutorial.md',
     'packages/simcase/moisture3d_tutorial.md', 'packages/simcase/homogenization_tutorial.md',
+    'guide/warnings.md',
+    'packages/simcase/em_eddy_current_tutorial.md', 'packages/simcase/em_electroquasistatic_tutorial.md',
     'modeling/boundaries-units.md', 'results/saved-results.md',
     'validation/convergence.md', 'guide/troubleshooting.md',
     'modeling/materials.md', 'guide/execution-paths.md', 'results/waveguide-modes.md',

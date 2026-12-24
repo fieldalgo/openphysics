@@ -2,6 +2,8 @@
 
 [한국어](../../locales/ko/pages/packages/simcase/em_electroquasistatic2d.md)
 
+New to this? Start with the [guided example](em_electroquasistatic_tutorial.md).
+
 Conduction and polarization together, on the material regions of one version 1 component: `2d` (per metre of depth, with
 totals for its `depth`) or `axisymmetric` ((r, z), totals over the full revolution).
 

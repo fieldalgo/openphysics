@@ -99,6 +99,8 @@ PNG 하나를 씁니다.
 | [첫 3D 줄 발열 문서: 232 A가 흐르는 구리 띠](packages/simcase/joule3d_tutorial.md) | [`current_strip.py`](../../../../examples/simcase/current_strip.py) | 전류가 흐르는 띠를 따라 본 온도, 데워지고 식는 과정 |
 | [첫 수분 문서: 습한 공기 속의 구리 위 플라스틱](packages/simcase/moisture3d_tutorial.md) | [`damp_strip.py`](../../../../examples/simcase/damp_strip.py) | 네 주 동안 봉지재에 차는 수분, 부푸는 띠의 휨 |
 | [첫 단위 셀: 구리 비아가 있는 회로 기판](packages/simcase/homogenization_tutorial.md) | [`via_cell.py`](../../../../examples/simcase/via_cell.py) | 기판 비아 둘레의 온도, 비아 방향과 가로 방향의 열전도율 |
+| [첫 버스바 계산: 두 구리 막대의 교류](packages/simcase/em_eddy_current_tutorial.md) | [`busbar_losses.py`](../../../../examples/simcase/busbar_losses.py) | 두 주파수에서 두 막대의 전류 밀도와 손실 |
+| [첫 절연 계산: 기름과 프레스보드에 건 직류 전압](packages/simcase/em_electroquasistatic_tutorial.md) | [`charging_insulation.py`](../../../../examples/simcase/charging_insulation.py) | 시간에 따른 두 절연층의 전기장, 실행 결과와 공식 |
 
 ## 한계
 

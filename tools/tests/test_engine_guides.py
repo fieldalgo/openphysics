@@ -189,3 +189,15 @@ def test_via_cell(tmp_path):
     for diameter, (across, along) in {0.3: (0.348, 27.32), 0.6: (0.540, 109.54)}.items():
         assert values["found"][diameter] == pytest.approx((across, along), rel=5e-3)
     assert values["warnings"] == []
+def test_busbar_losses(tmp_path):
+    values = quick("busbar_losses", tmp_path, "simcase")
+    assert values["ratio"][0] == pytest.approx(1.0, abs=1e-3)                     # 50 Hz: a direct current's loss
+    assert values["ratio"][2] == pytest.approx(1.233, rel=0.01)                   # 2 kHz, the fine mesh of the guide
+    assert values["ratio"][-1] == pytest.approx(3.600, rel=0.03) and values["warnings"] == []
+
+
+def test_charging_insulation(tmp_path):
+    values = quick("charging_insulation", tmp_path, "simcase", options=())
+    assert values["relaxation_time"] == pytest.approx(18.85e-3, rel=1e-3)
+    assert values["board_voltage"][[0, -1]] == pytest.approx([333.3, 966.7], abs=0.1)
+    assert values["difference"] < 0.5                                             # V, against the formula
