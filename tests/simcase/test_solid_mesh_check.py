@@ -470,8 +470,8 @@ def test_g18_a_factorisation_follows_a_failed_iteration_only_where_it_fits(d, mo
     assert peak(entry(solved(d)))["change"] > 0
     factored = []
     if d is SMALL:
-        own = _elasticity3d.factor_operator
-        monkeypatch.setattr(_elasticity3d, "factor_operator", lambda op, **k: factored.append(op.shape[0]) or own(op, **k))
+        own = _elasticity3d._definite_factor
+        monkeypatch.setattr(_elasticity3d, "_definite_factor", lambda op, dissected: factored.append(op.shape[0]) or own(op, dissected))
     else:
         own = heat._solve_dirichlet
         monkeypatch.setattr(heat, "_solve_dirichlet", lambda a, *r: factored.append(a.shape[0]) or own(a, *r))

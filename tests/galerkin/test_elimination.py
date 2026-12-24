@@ -1,14 +1,15 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The nested-dissection factors of 3D hyperelasticity, structural harmonics, transient sound and transient heat
-(galerkin._elimination): where they are used, that the answers agree, and the way back to the former factors."""
+"""The nested-dissection factors of 3D elasticity, buckling, hyperelasticity, structural harmonics, transient sound and transient
+heat (galerkin._elimination): where they are used, that the answers agree, and the way back to the former factors."""
 import dataclasses
 
 import numpy as np
 import pytest
 from scipy.sparse.linalg import splu
 
-from galerkin import _elimination, _thermal3d, acoustics3d, hyperelasticity3d, structural_harmonic3d
+from galerkin import _elasticity3d, _elimination, _thermal3d, acoustics3d, buckling3d, hyperelasticity3d, structural_harmonic3d
+from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import box_mesh
 from galerkin.transient_heat3d import solve_transient_heat_3d
 
@@ -46,8 +47,26 @@ def _heat(cells):
         prescribed_temperature={int(i): 300.0 for i in np.flatnonzero(mesh.nodes[:, 0] == 0.0)})
 
 
+def _static(cells):
+    mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
+    return solve_elasticity_3d(mesh, youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=_end(mesh, 0.0),
+                               body_force_density=(0.0, 0.0, -1e4))
+
+
+def _buckling(cells):
+    """The static solve of the prestress keeps its former factor, so that the eigensolve's is watched alone."""
+    mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_elasticity3d, "DISSECTION_COUPLINGS", np.inf)
+        return buckling3d.solve_linear_buckling_3d(
+            mesh, youngs_modulus=2e11, poisson_ratio=0.3, mode_count=2, prescribed_displacement=_end(mesh, 0.0),
+            traction={"x1": (-1e6, 0.0, 0.0)})
+
+
 #: solve, the module that factors and the name it uses, large and small cells per side, factors, the former ordering
-CASES = {"hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default"),
+CASES = {"static": (_static, _elasticity3d, "_scipy_splu", 10, 6, 1, "MMD_AT_PLUS_A"),
+         "buckling": (_buckling, buckling3d, "splu", 10, 6, 1, "default"),
+         "hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default"),
          "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default"),
          "sound": (_sound, acoustics3d, "splu", 17, 9, 1, "default"),
          "heat": (_heat, _thermal3d, "_scipy_splu", 23, 9, 2, "MMD_AT_PLUS_A")}
