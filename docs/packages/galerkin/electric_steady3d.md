@@ -39,6 +39,17 @@ thermal = solve_steady_heat_3d(
 | `inward_current` | Face tag → A, positive into the body |
 | `joule_power`, `inward_electric_power` | W integrated over the volume and W supplied by the terminals |
 
+The system is factorized directly, as a symmetric positive definite one (the ordering of the 3D heat and electrostatic solves). A
+`joule.steady3d` document of 73,955 nodes takes about 20 s and 1.1 GiB on one thread, and the work grows roughly with the square of the node
+count. A conductor surrounded by a far poorer medium, without a terminal of its own, may be refused by the power balance from a ratio
+of 2e5 on: a cube inside a cube with 6, 12 and 18 elements along its edge was solved up to 1e5, refused at 3e5, and above that rounding decides.
+
+The symmetric factor replaced one with partial pivoting (2026-12-24), under the registered criterion that every problem that one solved
+is still solved: registered, not met. Of 1,600 random boxes with conductivity ratios up to 1e14, 4 on one processor type and 6 on another are
+now refused that were solved correctly before, and 5 on each are solved that were refused. The cause is the power balance's limit of 1e-10: these
+problems lie at it, and rounding decides on which side. Where both answer, the largest errors are the same. Next action: none
+planned.
+
 The solver sums reactions from the assembled stiffness matrix at each terminal.
 The supplied power is Σ Vₖ Iₖ, computed relative to a voltage datum per connected
 component to avoid cancellation under a common voltage shift. A terminal away
