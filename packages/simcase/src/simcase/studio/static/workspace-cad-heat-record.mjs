@@ -135,10 +135,34 @@ export function isUnconfirmedContacts(pairs){
 export function withoutUnconfirmed(r){
  r=withoutInstances(r);
  r=withoutAccepted(r);
- if(!isObject(r)||!Object.hasOwn(r,'unconfirmed_contacts'))return r;
+ if(!isObject(r)||!Object.hasOwn(r,'unconfirmed_contacts'))return withoutStiffCells(r);
  const keys=Object.keys(r),at=keys.indexOf('unconfirmed_contacts');
  if(!isUnconfirmedContacts(r.unconfirmed_contacts)||keys[at-1]!=='versions')return null;
  const {unconfirmed_contacts,...rest}=r;
+ return withoutStiffCells(rest);
+}
+/**
+ * Whether `s` is a record's `stiff_cells` (version 16 section 20): the stiffest connected part of a first-order
+ * structure, {bodies, ratio, of, poisson_ratio}, its ratio below 0.9, or below 0.95 from a Poisson's ratio of 0.45 on.
+ */
+export function isStiffCells(s){
+ return exactly(s,['bodies','ratio','of','poisson_ratio'])&&Array.isArray(s.bodies)&&s.bodies.length>0
+  &&s.bodies.every(b=>typeof b==='string'&&b!=='')&&new Set(s.bodies).size===s.bodies.length
+  &&Number.isFinite(s.poisson_ratio)&&s.poisson_ratio>-1&&s.poisson_ratio<0.5
+  &&Number.isFinite(s.ratio)&&s.ratio>=0&&s.ratio<(s.poisson_ratio<0.45?0.9:0.95)&&['deflection','energy'].includes(s.of);
+}
+/**
+ * A run record without its optional `stiff_cells` (version 16 section 20), which says how far to trust the values, not
+ * what they are: the record itself when it has none, null when it has a malformed one, holds it anywhere but right
+ * after `versions` (or `unconfirmed_contacts`), names a body the structure has not, or is not of a first-order structure.
+ */
+function withoutStiffCells(r){
+ if(!isObject(r)||!Object.hasOwn(r,'stiff_cells'))return r;
+ const keys=Object.keys(r),v=r.values?.structure??r.values,study=r.document?.studies?.find(x=>x.id===r.study);
+ if(!isStiffCells(r.stiff_cells)||keys[keys.indexOf('stiff_cells')-1]!=='versions'
+    ||!['structural','thermo_structural'].includes(study?.kind)||study.element_order===2
+    ||!r.stiff_cells.bodies.every(b=>isObject(v?.bodies)&&Object.hasOwn(v.bodies,b)))return null;
+ const {stiff_cells,...rest}=r;
  return rest;
 }
 /**

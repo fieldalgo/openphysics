@@ -818,13 +818,42 @@ def _structure_values(mesh, inputs, el, solution, temperature, element, load_tim
     return structure, u, vm, principal
 
 
+def _strain_of(el, temperature, element):
+    """The thermal strain of each tetrahedron."""
+    if element is not None:
+        return element[3]
+    alpha = np.array([el.s["bodies"][el.mesh.bodies[r]]["alpha"] for r in el.mesh.regions])
+    return alpha * (temperature[el.mesh.cells].mean(axis=1) - el.tref)
+
+
+def stiff_cells(el, solution, temperature, element):
+    """The record's optional ``stiff_cells`` of a first-order solve (cad_document_v16.md section 20): the stiffest
+    connected part and the estimate of ``galerkin.stress_recovery``, or None when no part is below its limit (the
+    constants of ``simcase._stiff_cells``) or a table gives the modulus."""
+    from types import SimpleNamespace
+
+    from .. import _stiff_cells
+    if not el.fixed_operator:
+        return None
+    mesh, bodies = el.mesh, el.s["bodies"]
+    young = {b: float(bodies[b]["E"]) for b in mesh.bodies}
+    scale = 0.0
+    if temperature is not None:
+        scale = float((np.array([young[mesh.bodies[r]] for r in mesh.regions]) * np.abs(_strain_of(el, temperature, element))).max())
+    found = _stiff_cells.too_stiff(SimpleNamespace(tets=mesh.cells, nodes=mesh.nodes, regions=mesh.regions,
+                                                   region_names=mesh.bodies),
+                                   solution.stress, young, el.nu, solution.displacement, scale=scale)
+    if not found:
+        return None
+    worst = found[0]
+    energy = scale > 0 or any(el.prescribed.values())
+    return dict(bodies=[mesh.bodies[i] for i in np.unique(mesh.regions[worst.cells])], ratio=float(worst.deflection_ratio),
+                of="energy" if energy else "deflection", poisson_ratio=float(worst.largest_poisson_ratio))
+
+
 def _thermal_strain(el, temperature, element):
     """The extremes of the thermal strain over the tetrahedra (section 10, ``cad-structural-v3``)."""
-    if element is None:
-        alpha = np.array([el.s["bodies"][el.mesh.bodies[r]]["alpha"] for r in el.mesh.regions])
-        thermal = alpha * (temperature[el.mesh.cells].mean(axis=1) - el.tref)
-    else:
-        thermal = element[3]
+    thermal = _strain_of(el, temperature, element)
     return dict(thermal_strain_min=float(thermal.min()), thermal_strain_max=float(thermal.max()))
 
 
@@ -976,6 +1005,9 @@ def solve(volume_mesh, inputs, report, kept=None):
                                         by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
     result = dict(solver_version=version, values=values, field=out["field"], surface=out["surface"])
+    stiff = stiff_cells(el, solution, temperature, element)
+    if stiff is not None:
+        result["stiff_cells"] = stiff
     if v3:
         result["result"] = "cad-structural-v3"
     listed_record(result, mesh, inputs)

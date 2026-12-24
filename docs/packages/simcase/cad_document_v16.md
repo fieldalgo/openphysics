@@ -2260,7 +2260,7 @@ over the held face, which a roller holds flat, so no face support makes the hang
 
 ## 20. A first-order structure that is too stiff
 
-**Status: draft.** Linear tetrahedra bend too little on a coarse mesh, and a run said nothing about it. The solution
+**Status: built in the server and the record's reader; Studio does not show it yet.** Linear tetrahedra bend too little on a coarse mesh, and a run said nothing about it. The solution
 itself shows it: its stress jumps between neighbouring tetrahedra. This section puts the estimate made from those jumps
 ([`linear_cell_stiffness`](../galerkin/elasticity3d.md)) into the record. It changes no value, field or refusal.
 

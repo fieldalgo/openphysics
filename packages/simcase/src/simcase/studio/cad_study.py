@@ -1665,6 +1665,8 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
             entries.append(entry)
         out["meshes"] = entries
     out["versions"] = versions
+    if "stiff_cells" in solved:
+        out["stiff_cells"] = solved["stiff_cells"]       # cad_document_v16.md section 20, order 1 only
     if meshes:
         out["transfers"] = solved.get("transfers", [])
     out.update(values=solved["values"], maps="kept", field=solved["field"], surface=surface)
