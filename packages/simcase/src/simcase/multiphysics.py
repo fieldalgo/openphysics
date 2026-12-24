@@ -47,6 +47,7 @@ from physmat import units
 from physmat.units import Diagnostic, Suggestion
 
 from .diagnostics import DiagnosticList, DocumentError
+from .engine_warnings import collecting
 from .reader import display_path
 
 __all__ = ["ENVELOPE", "RESULT_FORMAT", "envelope_refusal", "resolve_envelope", "solve_order", "run",
@@ -928,16 +929,20 @@ def run(doc, verbose: bool = True, *, on_event=None) -> "MultiphysicsRunResult":
         kind = kind_of_type(doc.si["physics"][name]["type"])
         emit({"event": "physics_started", "physics": name})
         t0 = time.perf_counter()
-        state = kind.coupling.prepare(doc, name)
-        inputs = _inputs(name, kind, state, edges, outputs, records)
-        say(f"physics {name} ({kind.name})" + (": inputs " + ", ".join(sorted(inputs)) if inputs else ""))
-        result, produced = kind.coupling.solve(state, inputs, verbose)
+        with collecting(doc.views[name], name):
+            state = kind.coupling.prepare(doc, name)
+            inputs = _inputs(name, kind, state, edges, outputs, records)
+            say(f"physics {name} ({kind.name})" + (": inputs " + ", ".join(sorted(inputs)) if inputs else ""))
+            result, produced = kind.coupling.solve(state, inputs, verbose)
         timings[name] = time.perf_counter() - t0
         emit({"event": "physics_finished", "physics": name, "seconds": timings[name]})
         results[name] = result
         for port, f in produced.items():
             outputs[(name, port)] = f
         log += [f"  {line}" for line in getattr(result, "log", [])]
+    for name in names:                             # what each solve found, on the document the caller holds
+        for found in (doc.views[name], getattr(results[name], "doc", None)):
+            _merge_diagnostics(doc.diagnostics, getattr(found, "diagnostics", ()))
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 
@@ -987,7 +992,8 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
         residual = None
         for n in group:
             inputs = _inputs(n, kinds[n], states[n], edges, outputs, records, relaxed)
-            results[n], produced = kinds[n].coupling.solve(states[n], inputs, False)
+            with collecting(doc.views[n], n):
+                results[n], produced = kinds[n].coupling.solve(states[n], inputs, False)
             for p, f in produced.items():
                 outputs[(n, p)] = f
             for e in inside:

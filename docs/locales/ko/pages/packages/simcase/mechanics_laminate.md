@@ -79,7 +79,7 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 
 | 배열 | 뜻 |
 |---|---|
-| `mechanical_reserve_factor` | 첫 층이 기준에 이르는, 압력·표면력·점하중의 배수. 온도와 그 반력은 고정함. 어떤 배수로도 이르지 않으면 무한대 |
+| `mechanical_reserve_factor` | 첫 층이 기준에 이르는, 압력·표면력·점하중과 고정한 변의 값의 배수. 온도와 그 반력은 고정함. 어떤 배수로도 이르지 않으면 무한대이며, 온도만 있으면 모든 곳이 그렇다. 요약에는 `null`로 적음 |
 | `failure_index` | 문서의 하중에서, 지배 지점의 기준 값; 1이면 파손 |
 | `governing_ply`, `governing_height` | 전체 적층의 맨 아래를 0으로 센 층 번호, 그리고 그 층의 0 아래, 1 가운데, 2 위 |
 | `failure_mode` | 번호; `summary()["failure"]["failure_mode_numbers"]`가 이름을 알려 줌 |

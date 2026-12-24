@@ -9,9 +9,14 @@ Choose plane stress or plane strain and define displacement constraints and load
 ## First Python calculations
 
 - [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
+- [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
 - [3D loads and displacement constraints](../packages/galerkin/elasticity3d.md)
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
 - [Modes of an assembly of reduced parts (Craig–Bampton)](../packages/galerkin/substructuring3d.md)
+- [Cyclic symmetry: a wheel from one sector](../packages/galerkin/cyclic_symmetry3d.md)
+- [Submodelling: a fine piece of a coarse model](../packages/galerkin/submodel3d.md)
+- [State-space models of vibrating parts, and joining them](../packages/galerkin/structural_state_space3d.md)
+- [State-space models from documents (`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [Natural frequencies of a solid under static load](../packages/galerkin/prestressed_modes3d.md)
 - [Modes, Campbell diagram and critical speeds of a spinning solid](../packages/galerkin/rotating_modes3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
@@ -47,12 +52,18 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one supported `3d` component shaken at its base, the lowest modes combined by SRSS or CQC
 - [RMS response of a 3D component to random base vibration (`mechanics.random_vibration3d`)](../packages/simcase/mechanics_random_vibration3d.md):
   one supported `3d` component shaken at its base, a one-sided acceleration density, response densities at named nodes
+- [Natural frequencies of a 3D component under static load (`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
+  tractions, pressures, a body force or a thermal prestress, four- or ten-node tetrahedra
+- [Vibration of a spinning 3D component (`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
+  Campbell diagram, whirl in both frames, stability and critical speeds
 - [Linear buckling of a supported 3D component (`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, the lowest positive load factors of its loads
 - [Topology optimization of a 3D component (`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):
   one solid material in one `3d` component, fixed supports, the stiffest layout at a volume fraction
 - [Topology optimization of a 2D component (`mechanics.topology2d`)](../packages/simcase/mechanics_topology2d.md):
   one solid material in one `2d` component, plane stress or strain, supports by component, the stiffest layout at a volume fraction
+- [Delamination of a 2D interface (`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md):
+  a mixed-mode cohesive law between two regions of one `2d` component, initial cracks, a path of controlled displacements
 - [Effective properties of periodic unit cells (`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   effective stiffness or conductivity of one `2d` or `3d` cell of material regions, whole or mirrored from its quarter or octant
 - [Harmonic response of a supported 3D component (`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
@@ -102,6 +113,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
+- [Large-displacement 3D frames (`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
+  the static path of the same frames under large displacements and rotations, by load control or arc length; limit points, bifurcations and stopped paths
 
 ## Python contracts and formulations
 
@@ -129,7 +142,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - Fluid–structure interaction as a document, 2D steady and transient: [fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
 - Liquid metal in a magnetic field as a document: [liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
-- [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md)
+- [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md); as a document: [3D particle and ray tracing documents (`flow.particles3d`)](../packages/simcase/tracing3d.md)
 - [Two-dimensional plane-strain piezoelectricity](../packages/galerkin/piezoelectric.md)
 - [Three-dimensional piezoelectricity](../packages/galerkin/piezoelectric3d.md)
 - [Two-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes.md)

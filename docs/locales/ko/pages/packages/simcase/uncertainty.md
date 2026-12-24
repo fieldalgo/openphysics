@@ -38,7 +38,8 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
 종료 코드:
 
 - 모든 표본이 실행되면 0;
-- 실패한 표본이 있으면 3(목록을 출력);
+- 실패한 표본이 있으면 3(목록을 출력). `--strict`에서는 모델이나 실행에 인정하지 않은 경고가 있어도
+  3([규칙](document_format.md#진단)). 보고서의 `warnings`에 코드별 표본 수가, 경고를 낸 표본에는 그 코드가 있음;
 - 거부한 spec이면 2.
 
 ## spec

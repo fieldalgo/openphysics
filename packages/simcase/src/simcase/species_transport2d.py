@@ -44,6 +44,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from ._unheld_boundaries import open_boundaries
 from .registry import PhysicsKind, register
 
 PHYSICS = "species.transport2d"
@@ -121,7 +122,6 @@ def species_slots():
     q = lambda pattern, quantity, forms=("QS", "AV"), **extra: {"pattern": pattern, "kind": "quantity",
                                                                 "quantity": quantity, "forms": list(forms), **extra}
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj(f"{p}.species", required=True), obj(f"{p}.species.*"),
            q(f"{p}.species.*.diffusion_coefficient", "diffusion_coefficient"),
            obj(f"{p}.species.*.diffusion_coefficient_per_region"),
@@ -487,11 +487,10 @@ def _check_boundaries(doc, h, p, path, name, species):
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     named = {t for t, _ in owner} | set(p.get("surface_reactions") or {})
-    for side in [*exterior_sides(h)[1], *tags]:
-        if side not in named:
-            _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.inward_species_flux.{side}",
-                  f"boundary {side!r} has no condition: its diffusive species flux is zero (outflow or symmetry); name "
-                  "it in a boundary map to give it one")
+    for side, what in open_boundaries(h, [*exterior_sides(h)[1], *tags], named):
+        _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.inward_species_flux.{side}",
+              f"{what} has no condition: its diffusive species flux is zero (outflow or symmetry); name "
+              "it in a boundary map to give it one")
     velocity = p.get("advection_velocity")
     if velocity is not None:
         u = (float(velocity[0]), float(velocity[1]))
@@ -546,11 +545,10 @@ def _check_flow(doc, h, p, path, name, species, owner):
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
     sides = exterior_sides(h)[1]
-    for side in [*sides, *tags]:
-        if side not in held:
-            _note(doc, "I-DEFAULT-BOUNDARY", f"{fpath}.traction.{side}",
-                  f"boundary {side!r} has no flow condition: it is stress-free (traction 0 Pa), so fluid may cross "
-                  "it; give a wall prescribed_velocity [0, 0] m/s")
+    for side, what in open_boundaries(h, [*sides, *tags], held):
+        _note(doc, "I-DEFAULT-BOUNDARY", f"{fpath}.traction.{side}",
+              f"{what} has no flow condition: it is stress-free (traction 0 Pa), so fluid may cross "
+              "it; give a wall prescribed_velocity [0, 0] m/s")
     for side, value in (flow.get("prescribed_velocity") or {}).items():
         normal = _SIDE_NORMALS.get(side)
         if normal is None or side not in sides:
@@ -763,13 +761,18 @@ def run(doc, verbose=True):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
         warnings.simplefilter("always", st.NegativeConcentrationWarning)
+        warnings.simplefilter("always", st.CellPecletWarning)
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
+            entering = _entering_text(caught)
+            if entering:
+                _refuse(f"{path}: the species solve did not converge ({exc}); {entering}", path, "E-DOMAIN")
             _refuse(f"{path}: the species solve did not converge ({exc}); refine the mesh, use stabilization "
                     '"supg" where the cell Peclet number is above 1, or take smaller steps', path, "E-DOMAIN")
         except ValueError as exc:
-            common.solver_refusal(exc, path)
+            entering = _entering_text(caught)
+            common.solver_refusal(ValueError(f"{exc}; {entering}") if entering else exc, path)
     seconds = time.perf_counter() - start
     for w in caught:
         if issubclass(w.category, st.InflowWithoutInletValueWarning):
@@ -778,15 +781,11 @@ def run(doc, verbose=True):
                 inflow_warning(doc, path, tag, missing)
         elif issubclass(w.category, st.NegativeConcentrationWarning):
             # a warning without a code is lost for ``run --strict``: it is W-NEGATIVE-CONCENTRATION at each species
-            from .diagnostics import acknowledge
-            from physmat.units import Diagnostic
-            reason = (doc.data["physics"][name].get("accept") or {}).get("W-NEGATIVE-CONCENTRATION")
             for nm in _negative_species(str(w.message)):
-                found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
-                if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
-    for w in caught:
-        if not issubclass(w.category, (st.InflowWithoutInletValueWarning, st.NegativeConcentrationWarning)):
+                _note(doc, "W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
+        elif issubclass(w.category, st.CellPecletWarning):
+            _note(doc, "W-CELL-PECLET-UNSTABILIZED", f"{path}.stabilization", str(w.message))
+        else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
     if flow is not None:
@@ -802,6 +801,25 @@ def _negative_species(message):
     """The species named by the engine's ``NegativeConcentrationWarning`` text (``'A' to -0.18 mol/m^3, ...``)."""
     import re
     return re.findall(r"'([^']+)' to -", message)
+
+
+def _entering_text(caught):
+    """The sides the velocity enters without an inlet value, from the engine's warnings recorded before a failed
+    solve, as one sentence; "" when there is none. A failed solve is most often that inflow."""
+    tags = {}
+    for w in caught:
+        if issubclass(w.category, _species_engine().InflowWithoutInletValueWarning):
+            tags.update(_warned_tags(str(w.message)))
+    if not tags:
+        return ""
+    sides = "; ".join(f"{tag!r} ({', '.join(names)})" for tag, names in sorted(tags.items()))
+    return (f"the velocity enters through {sides} without an inlet value: give prescribed_concentration there, or "
+            "mass_transfer with k_m = u.n for a Danckwerts inlet, or check the direction of the flow")
+
+
+def _species_engine():
+    from galerkin import species_transport as st
+    return st
 
 
 def _warned_tags(message):

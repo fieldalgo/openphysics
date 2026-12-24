@@ -65,12 +65,17 @@ one solid region.
 | `stabilization` | `supg` (default) or `none` |
 
 Names that share mesh edges must give them the same velocity, and a traction on edges with a prescribed velocity is refused.
-Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall; the fluid–solid
+Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall, also the rest of a side
+that a selection names in part; `I-DEFAULT-BOUNDARY` names these boundaries. It keeps the points it shares with a named
+boundary at rest. Only a `flow.traction` opens a face, so an inlet without one is refused (`E-CONTRACT` at
+`physics.<n>.flow.traction`). This differs from [`flow.navier_stokes2d`](flow2d.md) and [`3d`](flow3d.md), where such a
+face is stress-free. Before 2026-12-24 the runs left it open too, against this rule: a document that relied on it needs
+a zero `flow.traction` there, and gives the earlier result with it. The fluid–solid
 interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
 insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split;
-an inlet edge beside a wall carries the flow rate it prescribes, in 2D).
+an inlet beside a wall carries the flow rate it prescribes).
 
-A boundary through which fluid enters needs a `prescribed_temperature`; a document whose inlet has none is refused
+A boundary through which fluid enters needs a `prescribed_temperature`, under its own name or that of a selection which holds it; a document whose inlet has none is refused
 before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
 enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
 inflow, and the mixing-cup temperature is taken on the net flow.

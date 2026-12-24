@@ -289,3 +289,66 @@ def test_docs_example_runs():
     assert "peak far-end velocity" in out.getvalue()
     far = np.flatnonzero(namespace["mesh"].nodes[:, 0] == 1.0)
     assert abs(namespace["result"].velocity[:, far, 0].max()/1.0 - 1) <= 0.1
+
+
+# -- EnergyBalanceWarning ----------------------------------------------------------------------------------------------
+
+def _caught(run):
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = run()
+    return result, [w for w in caught if issubclass(w.category, ed.EnergyBalanceWarning)]
+
+
+def test_the_energy_warning_names_d15_whose_pairs_lose_energy_at_the_rim():
+    # D15: two 0.1 m cubes (4 x 4 x 4 cells) meet at 2 % of the bar speed; pairs dropped at the rim while penetrated
+    # leave 2.9 % of K0 in the balance, which the run names
+    import explicit_pair_contact_cases as pc
+    a, b = box_mesh(0.1, 0.1, 0.1, 4, 4, 4), box_mesh(0.1, 0.1, 0.1, 4, 4, 4)
+    mesh, (_, ob) = pc.join((a, (0, 0, 0), "a"), (b, (0.1 + 1e-4, 0, 0), "b"))
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:ob, 0], v0[ob:, 0] = 1.0, -1.0
+    r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
+        mesh, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+        time=np.linspace(0.0, 0.5e-4 + 3*0.1/100.0, 61), initial_velocity=v0,
+        contact={("a_x1", "b_x0"): ed.SurfacePair3D()}))
+    ratio = np.max(np.abs(r.energy_balance_error))/r.kinetic_energy[0]
+    assert ratio > 0.02
+    assert len(warned) == 1 and "above ENERGY_BALANCE_LEVEL = 0.01" in str(warned[0].message)
+
+
+def test_the_energy_warning_is_silent_on_a_closed_balance():
+    mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 1] = np.sin(np.pi*mesh.nodes[:, 0])         # 1 m/s: strains of about 2e-4, above W's rounding
+    r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
+        mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, time=np.linspace(0.0, 2e-4, 5),
+        initial_velocity=v0))
+    assert not warned and r.energy_balance_status == "judged"
+    assert r.largest_energy_balance_error <= 1e-3*r.energy_scale
+    assert r.largest_energy_balance_error >= np.max(np.abs(r.energy_balance_error))     # every step, not the outputs
+
+
+def test_a_body_at_rest_is_not_judged_and_says_so():
+    # at rest the error and the scale are rounding of the same size, below the rounding floor
+    mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+    r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
+        mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, time=[0.0, 1e-4],
+        initial_displacement=1e-30*np.ones((mesh.num_nodes, 3))))
+    assert not warned and r.energy_balance_status == "not judged: below rounding"
+
+
+def test_a_run_at_a_strain_of_1e_9_with_a_wrong_balance_is_judged_and_warns(monkeypatch):
+    # the rounding floor is far below a strain of 1e-9 (100 eps x the coordinates over the cell height): a ring-down
+    # at that strain is judged; its internal force is made 1 % too large, so its balance is wrong on purpose
+    internal = ed._Body.internal
+    monkeypatch.setattr(ed._Body, "internal", lambda self, u: (lambda f, w: (1.01*f, w))(*internal(self, u)))
+    mesh = box_mesh(1.0, 0.1, 0.1, 20, 2, 2)
+    c = np.sqrt(2e11/7800.0)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 1] = 1e-9*c*np.sin(np.pi*mesh.nodes[:, 0])
+    r, warned = _caught(lambda: ed.solve_explicit_dynamics_3d(
+        mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, time=np.linspace(0.0, 2e-4, 5),
+        initial_velocity=v0))
+    assert r.energy_balance_status == "judged" and len(warned) == 1

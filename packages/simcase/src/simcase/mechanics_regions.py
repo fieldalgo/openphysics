@@ -20,6 +20,7 @@ absent heat source as 0.0 (H8).
 """
 import math
 import time
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -78,6 +79,8 @@ def validate_region_mechanics(doc):
         _refuse(f'{kind} takes 2d components only; an axisymmetric component is a body of revolution, which this '
                 'plane mechanics does not describe (steady and transient region heat take it)', 'geometry.components')
     region_mesh_settings_03(doc)
+    from . import rectangle_mesh_check
+    rectangle_mesh_check.validate_regions(doc, False)
     h = handoff_03(doc)
     names = region_geometry_03(doc, h, 'mechanics')
     mesh_controls_03(doc, h)
@@ -118,11 +121,11 @@ def validate_region_mechanics(doc):
         if tag in traction:
             _refuse(f'{path}.gauge_pressure.{tag}: {tag!r} also has a traction; give that boundary one entry',
                     f'{path}.gauge_pressure.{tag}')
-    default_traction_free_03(doc, name, p, sides)
+    default_traction_free_03(doc, name, p, sides, h)
     if thermal and not coupled:
         region_source_03(p, names, path)
         sides_03(p, name, sides, (tags, outside, inside))
-        default_boundaries_03(doc, name, p, sides)
+        default_boundaries_03(doc, name, p, sides, h)
     single_study_03(doc, kind)
 
 
@@ -313,16 +316,29 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
     if temperature is not None:
         arrays['temperature'] = np.asarray(temperature)
     balance = balance_03(arrays, solved, mesh, thermal=thermal, heat=heat, heat_fixed=heat_fixed)
+    from . import rectangle_mesh_check
+    check = None
+    if rectangle_mesh_check.asked(doc):
+        from .mechanics import _solved_for_check
+
+        def again(other, fine):
+            split = SimpleNamespace(handoff=h, mesh=fine, region_materials=region_materials, triangulation=tri, mesh_time=0.0)
+            result = run_region_mechanics(other, verbose=False, prepared=split)
+            return _solved_for_check(fine, result.fields, None, inputs)
+        check = rectangle_mesh_check.run_regions(doc, _solved_for_check(mesh, arrays, None, inputs), again, inputs=inputs,
+                                                 limits=mesh_limits)
     metadata = summary_03(doc, result_format=RESULT_FORMATS[kind], field_layout=FIELD_LAYOUTS[kind], arrays=arrays,
                           balance=balance, timings={'mesh': mesh_time, 'solve': solve_time, **checked}, mesh=mesh,
                           depth=depth_03(doc), snapshot=snapshot,
-                          extra=regions_block_03(doc, mesh, region_materials, p, kind),
+                          extra={**regions_block_03(doc, mesh, region_materials, p, kind),
+                                 **({} if check is None else {'mesh_check': check.summary()})},
                           minimum_angle=math.radians(float(tri.min_angle())))
     covered = covered_shapes(h, mesh)
     printed = [doc.summary(), f'mesh: {mesh.num_nodes} nodes, {mesh.num_triangles} triangles, regions '
                               f'{mesh.region_names}',
                *([f'shapes fully covered by later shapes (no triangles): {covered}'] if covered else []),
-               solved_line(mesh, balance, heat is not None), *note_time(checked)]
+               solved_line(mesh, balance, heat is not None), *note_time(checked),
+               *([] if check is None else ['mesh check: ' + check.statement()])]
     if verbose:
         print('\n'.join(printed))
     from .thermal import log_lines_03

@@ -261,12 +261,16 @@ from .em_electrostatics_examples import ELECTROSTATICS_COAX_AXISYMMETRIC, ELECTR
 EXAMPLES.update(em_electrostatics_two_layer_capacitor=ELECTROSTATICS_TWO_LAYER_CAPACITOR,
                 em_electrostatics_coax_axisymmetric=ELECTROSTATICS_COAX_AXISYMMETRIC)
 
+from .em_electrostatic_actuation_examples import ACTUATED_BEAM, RIPPLING_LAYER
+EXAMPLES.update(em_actuated_beam=ACTUATED_BEAM, em_rippling_layer=RIPPLING_LAYER)
+
 from .em_magnetostatics_examples import MAGNETOSTATICS_BUSBAR_PAIR, MAGNETOSTATICS_SOLENOID_AXISYMMETRIC
 EXAMPLES.update(em_magnetostatics_busbar_pair=MAGNETOSTATICS_BUSBAR_PAIR,
                 em_magnetostatics_solenoid_axisymmetric=MAGNETOSTATICS_SOLENOID_AXISYMMETRIC)
 
-from .flow3d_examples import FLOW_DUCT_NAVIER_STOKES3D, FLOW_DUCT_STOKES3D
-EXAMPLES.update(flow_duct_stokes3d=FLOW_DUCT_STOKES3D, flow_duct_navier_stokes3d=FLOW_DUCT_NAVIER_STOKES3D)
+from .flow3d_examples import FLOW_DUCT_NAVIER_STOKES3D, FLOW_DUCT_NAVIER_STOKES3D_GMRES, FLOW_DUCT_STOKES3D
+EXAMPLES.update(flow_duct_stokes3d=FLOW_DUCT_STOKES3D, flow_duct_navier_stokes3d=FLOW_DUCT_NAVIER_STOKES3D,
+                flow_duct_navier_stokes3d_gmres=FLOW_DUCT_NAVIER_STOKES3D_GMRES)
 from .em_electrostatics3d_examples import ELECTROSTATICS3D_LAYERED_PLATE, ELECTROSTATICS3D_SPHERICAL_CAPACITOR
 EXAMPLES.update(em_electrostatics3d_layered_plate=ELECTROSTATICS3D_LAYERED_PLATE,
                 em_electrostatics3d_spherical_capacitor=ELECTROSTATICS3D_SPHERICAL_CAPACITOR)
@@ -300,17 +304,22 @@ from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LO
                                        FRAME_PORTAL_LATERAL_LOAD)
 EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,
                 frame_column_buckling=FRAME_COLUMN_BUCKLING, frame_beam_modes=FRAME_BEAM_MODES)
-from .mechanics_dynamics3d_examples import (FATIGUE_POWER_CYCLE, RANDOM_VIBRATION_CANTILEVER,
-                                            RESPONSE_SPECTRUM_CANTILEVER)
+from .mechanics_dynamics3d_examples import (FATIGUE_POWER_CYCLE, PRESTRESSED_MODES_TENSION_BAR,
+                                            RANDOM_VIBRATION_CANTILEVER, RESPONSE_SPECTRUM_CANTILEVER,
+                                            ROTATING_BLADE_OBLIQUE, ROTATING_OVERHUNG_ROTOR)
 EXAMPLES.update(response_spectrum_cantilever=RESPONSE_SPECTRUM_CANTILEVER,
                 random_vibration_cantilever=RANDOM_VIBRATION_CANTILEVER,
-                fatigue_power_cycle=FATIGUE_POWER_CYCLE)
+                fatigue_power_cycle=FATIGUE_POWER_CYCLE,
+                prestressed_modes_tension_bar=PRESTRESSED_MODES_TENSION_BAR,
+                rotating_overhung_rotor=ROTATING_OVERHUNG_ROTOR, rotating_blade_oblique=ROTATING_BLADE_OBLIQUE)
 from .homogenization_examples import (HOMOGENIZATION_FIBER_COMPOSITE, HOMOGENIZATION_LAYER_STACK,
                                       HOMOGENIZATION_VIA_SHEET)
 EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,
                 homogenization_via_sheet=HOMOGENIZATION_VIA_SHEET, homogenization_layer_stack=HOMOGENIZATION_LAYER_STACK)
 from .topology2d_examples import TOPOLOGY_CANTILEVER2D
 EXAMPLES.update(topology_cantilever2d=TOPOLOGY_CANTILEVER2D)
+from .mechanics_frame_large_examples import FRAME_LEE_LARGE_DISPLACEMENT
+EXAMPLES.update(frame_lee_large_displacement=FRAME_LEE_LARGE_DISPLACEMENT)
 from .conjugate_examples import CONJUGATE_HEAT_BLOCK_DUCT3D, CONJUGATE_HEAT_CHIP_CHANNEL
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_HEAT_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_HEAT_BLOCK_DUCT3D)
 from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_DOUBLE_GLAZING
@@ -318,6 +327,8 @@ EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DO
 from .transient_buoyant_examples import TRANSIENT_BUOYANT_CAVITY, TRANSIENT_BUOYANT_GLAZING_WARMUP
 EXAMPLES.update(transient_buoyant_cavity=TRANSIENT_BUOYANT_CAVITY,
                 transient_buoyant_glazing_warmup=TRANSIENT_BUOYANT_GLAZING_WARMUP)
+from .state_space_examples import STATE_SPACE_ARM, STATE_SPACE_CHIP_PLATE
+EXAMPLES.update(state_space_chip_plate=STATE_SPACE_CHIP_PLATE, state_space_arm=STATE_SPACE_ARM)
 from .transient_flow_examples import TRANSIENT_CHANNEL_STARTUP, TRANSIENT_DUCT_STARTUP3D
 EXAMPLES.update(transient_channel_startup=TRANSIENT_CHANNEL_STARTUP, transient_duct_startup3d=TRANSIENT_DUCT_STARTUP3D)
 from .mechanics_contact2d_examples import CONTACT_CYLINDER_ON_BLOCK, SLIDING_CYLINDER_ON_BLOCK
@@ -325,8 +336,9 @@ EXAMPLES.update(contact_cylinder_on_block=CONTACT_CYLINDER_ON_BLOCK, sliding_cyl
 from .phase_change2d_examples import PHASE_CHANGE_NEUMANN_STRIP, PHASE_CHANGE_PARAFFIN_IN_ALUMINIUM
 EXAMPLES.update(phase_change_neumann_strip=PHASE_CHANGE_NEUMANN_STRIP)
 EXAMPLES.update(phase_change_paraffin_in_aluminium=PHASE_CHANGE_PARAFFIN_IN_ALUMINIUM)
-from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION
-EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION)
+from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION, EXPLICIT_TAYLOR_BAR
+EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION,
+                explicit_taylor_bar=EXPLICIT_TAYLOR_BAR)
 from .species_transport2d_examples import SPECIES_CHANNEL_STOKES_REACTOR, SPECIES_TUBULAR_REACTOR
 EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
@@ -347,11 +359,17 @@ EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=T
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
-from .richards2d_examples import RICHARDS_RAIN_DITCH
-EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH)
+from .richards2d_examples import RICHARDS_DAM_RAIN, RICHARDS_RAIN_DITCH
+EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH, richards_dam_rain=RICHARDS_DAM_RAIN)
 from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
 EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
 from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUCT_THICK_WALLS,
                              MHD_PUMP2D)
 EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_walls=MHD_DUCT_THICK_WALLS,
                 mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)
+from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
+EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
+from .tracing3d_examples import (TRACING_ELECTRON_GAP, TRACING_GLASS_BALL_RAYS,
+                                  TRACING_PROTON_CYCLOTRON, TRACING_SETTLING_DUCT)
+EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclotron=TRACING_PROTON_CYCLOTRON,
+                tracing_settling_duct=TRACING_SETTLING_DUCT, tracing_glass_ball_rays=TRACING_GLASS_BALL_RAYS)

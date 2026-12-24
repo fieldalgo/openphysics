@@ -56,8 +56,8 @@ import test_mechanics_modes3d as mm  # noqa: E402
 WAIT = 600.0
 ELASTIC = "mechanics.elasticity3d"
 MODES = "mechanics.modes3d"
-SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
-       "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
+SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
+       "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")   # N1: nine kinds; W1: thirteen
 
 
 def rigid(k):
@@ -595,3 +595,31 @@ def test_the_modes_answers_are_of_the_chosen_mode(client):
     assert rows[0] == ["mode", "frequency_Hz", "relative_residual"]
     assert [float(r[1]) for r in rows[1:]] == [float(f) for f in result.frequency]
     assert [int(r[0]) for r in rows[1:]] == [1, 2, 3]
+
+
+# ----------------------------------------------------------------------------- N8: ten-node tetrahedra (2026-12-24)
+
+def test_n8_a_frequency_run_at_element_order_2_shows_the_vertices_of_its_modes(client):
+    doc = m2_bar()
+    doc["physics"]["solid"]["element_order"] = 2
+    assert checked(client, doc)["ok"]
+    run_id = done(client, doc)
+    result = held(run_id)
+    run_ = model3d_api.runs.get(run_id)
+    mesh = mesh3d_from_arrays(run_.kept.mesh_arrays, copy.deepcopy(doc), run_.component)
+    direct = solve_modes3d(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
+    assert modes_sha(result) == modes_sha(direct) and result.field_layout == "modes3d-p2-node-regions-v1"
+    n = result.mesh.num_nodes
+    assert result.mass_normalized_displacement.shape[1] == result.quadratic.num_nodes > n
+    record = client.get(f"/api/model3d/runs/{run_id}/record").json()
+    assert canonical(record) == canonical(_twin_record(run_id, doc, direct))
+    assert [m["frequency"]["value"] for m in record["values"]["frequencies"]] == result.frequency.tolist()
+    vertex = int(np.argmax(np.asarray(result.mesh.nodes).sum(axis=1)))              # the free corner (100, 5, 5) mm
+    for mode in (1, 2):
+        probe = client.post(f"/api/model3d/runs/{run_id}/probe", json={"point": [100, 5, 5], "mode": mode}).json()
+        assert probe["ok"], probe
+        assert np.allclose(probe["mode_shape"]["value"], result.mass_normalized_displacement[mode - 1, vertex], rtol=1e-12, atol=1e-12)
+        reply = client.get(f"/api/model3d/runs/{run_id}/surface", params={"field": "mode_shape_magnitude", "mode": mode})
+        assert reply.status_code == 200, reply.text
+        text = client.get(f"/api/model3d/runs/{run_id}/export/surface.csv", params={"field": "mode_shape_x", "mode": mode})
+        assert text.status_code == 200, text.text

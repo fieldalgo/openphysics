@@ -658,11 +658,17 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
         extra["mesh_limits"] = limits
     from .derived import attach, requests_of
     requests = requests_of(doc)
-    try:
-        result = kind.run(doc, verbose=verbose, **extra)
-    except _EventError as exc:
-        raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
-    attach(result, requests)
+    from .engine_warnings import collecting
+    with collecting(doc) as documents:
+        try:
+            result = kind.run(doc, verbose=verbose, **extra)
+        except _EventError as exc:
+            raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
+        except DocumentError as exc:                 # a load path that stopped early keeps its converged part
+            documents.append(getattr(getattr(exc, "partial", None), "doc", None))
+            raise
+        documents.append(getattr(result, "doc", None))
+        attach(result, requests)
     return result
 
 

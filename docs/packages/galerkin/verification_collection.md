@@ -39,6 +39,13 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [Bearing capacity of a strip footing](#bearing-capacity-of-a-strip-footing) (this page) | [`verification_strip_footing.py`](../../../examples/galerkin/verification_strip_footing.py) |
 | Structure | [NAFEMS test 5 assembled from reduced parts](#nafems-test-5-assembled-from-reduced-parts) (this page) | [`verification_assembled_beam.py`](../../../examples/galerkin/verification_assembled_beam.py) |
 | Structure | [NAFEMS FV2: a pin-ended double cross](#nafems-fv2-a-pin-ended-double-cross) (this page) | [`verification_double_cross.py`](../../../examples/galerkin/verification_double_cross.py) |
+| Structure | [A blade on a spinning wheel](#a-blade-on-a-spinning-wheel) (this page) | [`verification_rotating_blade.py`](../../../examples/galerkin/verification_rotating_blade.py) |
+| Structure | [A round bar under tension](#a-round-bar-under-tension) (this page) | [`verification_tensioned_bar.py`](../../../examples/galerkin/verification_tensioned_bar.py) |
+| Structure | [NAFEMS FV15, FV16 and FV22: vibration of plates](#nafems-fv15-fv16-and-fv22-vibration-of-plates) (this page) | [`verification_plate_modes.py`](../../../examples/galerkin/verification_plate_modes.py) |
+| Structure | [Lateral buckling of an L-bracket](#lateral-buckling-of-an-l-bracket) (this page) | [`verification_l_bracket.py`](../../../examples/galerkin/verification_l_bracket.py) |
+| Structure | [NAFEMS test 5R: random vibration of a deep beam](#nafems-test-5r-random-vibration-of-a-deep-beam) (this page) | [`verification_random_beam.py`](../../../examples/galerkin/verification_random_beam.py) |
+| Structure | [Biggs' beam under a response spectrum](#biggs-beam-under-a-response-spectrum) (this page) | [`verification_spectrum_beam.py`](../../../examples/galerkin/verification_spectrum_beam.py) |
+| Structure | [Boron fibres in aluminium: effective constants](#boron-fibres-in-aluminium-effective-constants) (this page) | [`verification_fibre_composite.py`](../../../examples/galerkin/verification_fibre_composite.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -66,6 +73,8 @@ python examples/galerkin/verification_radiating_bar.py
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Resonance of a piezoelectric cube](#resonance-of-a-piezoelectric-cube) (this page) | [`verification_piezoelectric_cube.py`](../../../examples/galerkin/verification_piezoelectric_cube.py) |
 | Coupled | [Buoyant air in a square cavity](#buoyant-air-in-a-square-cavity) (this page) | [`verification_natural_convection.py`](../../../examples/galerkin/verification_natural_convection.py) |
+| Coupled | [A thermoelectric cooler and generator](#a-thermoelectric-cooler-and-generator) (this page) | [`verification_thermoelectric_couple.py`](../../../examples/galerkin/verification_thermoelectric_couple.py) |
+| Coupled | [A thermoelectric leg between copper electrodes](#a-thermoelectric-leg-between-copper-electrodes) (this page) | [`verification_thermoelectric_leg.py`](../../../examples/galerkin/verification_thermoelectric_leg.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 | Optics | [Focal length of a Cooke triplet](#focal-length-of-a-cooke-triplet) (this page) | [`verification_cooke_triplet.py`](../../../examples/galerkin/verification_cooke_triplet.py) |
@@ -437,6 +446,168 @@ Eight arms of 5 m with a 125 × 125 mm section meet at a point; their ends are p
 **Why.** The quoted numbers are those of slender beams that do not bend in shear: a beam pinned at both ends gives 11.336 and 45.345 Hz by Euler and Bernoulli's formula, and
 one clamped at the hub 17.709 and 57.390 Hz. `frame3d` includes shear and rotary inertia, and its hub can move because the arms stretch; both lower the frequencies.
 *Post hoc*, with arms a tenth as thick, ten times the frequencies are 11.336, 17.709–17.710, 45.355 and 57.407–57.410 Hz. The test runs all three meshes and allows 1.5 %.
+
+### A blade on a spinning wheel
+
+A steel plate (328 × 28 × 3 mm, E = 217 GPa, 7850 kg/m³) stands on the rim of a rigid wheel of radius 150 mm. In case A it bends along the wheel's axis. In case B it
+bends in the wheel's plane, where the centrifugal force also softens it. **Compared with the Rayleigh quotient of Lindberg (1986) quoted by the Abaqus Benchmarks Guide
+2016, 1.4.7.** The elements are quadratic tetrahedra, one through the thickness.
+
+| First frequency, Hz | Quoted | 10 × 1 cells | 20 × 2 | 40 × 2 | Difference |
+|---|---|---|---|---|---|
+| at rest | 23.68 | 24.36 | 24.02 | 23.92 | +1.02 % |
+| A, 25 rev/s | 41.74 | 42.24 | 42.00 | 41.92 | +0.43 % |
+| A, 50 rev/s | 72.10 | 72.48 | 72.24 | 72.15 | +0.07 % |
+| A, 75 rev/s | 104.27 | 104.37 | 104.07 | 103.95 | −0.31 % |
+| B, 25 rev/s | 33.42 | 34.04 | 33.75 | 33.65 | +0.68 % |
+| B, 50 rev/s | 51.95 | 52.46 | 52.13 | 52.00 | +0.10 % |
+| B, 75 rev/s | 72.44 | 72.53 | 72.10 | 71.93 | −0.70 % |
+
+| Criterion, fixed before the run | Measured on 40 × 2 cells | Verdict |
+|---|---|---|
+| R1-a: all seven within 2 % | 1.02 % at most | met |
+| R1-b: the change falls at every refinement | yes | met |
+
+A Rayleigh quotient with an assumed shape lies above the exact frequency of the beam. A plate this wide is a little stiffer than a beam, which raises our value at rest. The
+test runs the first mesh and allows 3 %.
+
+### A round bar under tension
+
+A steel bar (127 mm long, radius 2.54 mm) with simply supported ends vibrates in bending, free of load and under a tension of 4448 N. **Compared with Timoshenko (1937), quoted
+by the Abaqus Benchmarks Guide 2016, 1.4.2.**
+
+| Frequency, Hz | Quoted | 8 chords | 16 | 24 | Difference |
+|---|---|---|---|---|---|
+| no load, mode 1 | 596.1 | 595.8 | 595.0 | 595.0 | −0.19 % |
+| no load, mode 2 | 2384.3 | 2371.4 | 2366.9 | 2366.7 | −0.74 % |
+| no load, mode 3 | 5364.7 | 5293.3 | 5277.9 | 5276.9 | −1.64 % |
+| tension, mode 1 | 883.0 | 885.7 | 884.0 | 883.7 | +0.08 % |
+| tension, mode 2 | 2717.1 | 2709.5 | 2704.1 | 2703.5 | −0.50 % |
+| tension, mode 3 | 5709.6 | 5646.5 | 5630.4 | 5629.2 | −1.41 % |
+
+| Criterion, fixed before the run | Measured with 24 chords | Verdict |
+|---|---|---|
+| R2-a: modes 1, 2 and 3 within 0.5, 1.5 and 2.5 % | 0.19, 0.74 and 1.64 % | met |
+| R2-b: the change falls at every refinement | yes | met |
+
+The quoted values are those of a slender beam. Shear and rotary inertia lower the third mode of this bar by about 1.8 % by Timoshenko's own correction, so the bounds widen with
+the mode. The section is a polygon with the area of the circle. The test runs 8 chords with the same bounds.
+
+### NAFEMS FV15, FV16 and FV22: vibration of plates
+
+Three plates with sides of 10 m (E = 200 GPa, ν = 0.3, 8000 kg/m³): a clamped rhombus of 45°, 0.05 m thick (FV15) and 1 m thick (FV22), and a square clamped on
+one side (FV16, 0.05 m). **Compared with the NAFEMS values quoted by the Abaqus Benchmarks Guide 2016, 4.4.4 to 4.4.6.**
+
+| Plate | Mode | Quoted, Hz | 32 × 32, first model | Difference | 32 × 32, short diagonal, *post hoc* | Difference |
+|---|---|---|---|---|---|---|
+| FV15 | 1 | 7.938 | 7.758 | −2.27 % | 7.854 | −1.06 % |
+| FV15 | 2 | 12.835 | 12.569 | −2.08 % | 12.727 | −0.84 % |
+| FV15 | 3 | 17.941 | 17.498 | −2.47 % | 17.711 | −1.28 % |
+| FV15 | 4 | 19.133 | 18.245 | −4.64 % | 18.724 | −2.14 % |
+| FV15 | 5 | 24.009 | 23.251 | −3.16 % | 23.490 | −2.16 % |
+| FV15 | 6 | 27.922 | 26.584 | −4.79 % | 27.294 | −2.25 % |
+| FV16 | 1 to 6 | 0.421, 1.029, 2.582, 3.306, 3.753, 6.555 | 0.418, 1.023, 2.559, 3.273, 3.722, 6.515 | −1.00 % at most | the same | — |
+| FV22 | 1 | 133.95 | 131.96 | −1.49 % | 132.91 | −0.78 % |
+| FV22 | 2 | 201.41 | 200.37 | −0.51 % | 201.27 | −0.07 % |
+| FV22 | 3 | 265.81 | 266.44 | +0.24 % | 266.31 | +0.19 % |
+| FV22 | 4 | 282.74 | 276.24 | −2.30 % | 279.58 | −1.12 % |
+| FV22 | 5 | 334.45 | 338.29 | +1.15 % | 335.78 | +0.40 % |
+
+| Criterion, fixed before the run | Measured on 32 × 32, first model | Verdict | Short diagonal, *post hoc* |
+|---|---|---|---|
+| P3-a: FV15 within 1.5 % | 4.79 % at most | **registered, not met** | 2.25 % at most |
+| P3-a: FV16 within 1.5 % | 1.00 % at most | met | unchanged |
+| P3-b: FV22 within 2 % | 2.30 % at most | **registered, not met** | 1.12 % at most |
+| P3-c: the shell gives the plate's frequencies on FV16 to 1e-3 | 2·10⁻¹⁰ | met | unchanged |
+
+**Mind the triangles.** Our first mesh cut the rhombus along its long diagonal, so every triangle had an angle of 135°. For FV15 the bound itself also leaves almost no room for a mesh: a Ritz solution of the plate with shear, which needs none, converges to 7.900, 12.812, 17.838, 18.911, 23.660 and 27.590 Hz, up to 1.45 % below the quoted values. Cut along the short diagonal, the same number of unknowns gives half the
+error; the script does that now, and `solve(n, short_diagonal=False)` is the first model. This plate element is too soft on a coarse mesh and comes from below, slowly: on 64 × 64 cells with the short
+diagonal the six frequencies of FV15 are 7.887, 12.789, 17.803, 18.860, 23.612 and 27.507 Hz, still up to 1.65 % low. Extrapolated from 16, 32 and 64 cells, modes 4 to 6 are 1.0 to 1.3 % below the quoted
+values. The test runs 8 and 16 cells with the short diagonal and allows 5 % (FV15), 1.5 % (FV16) and 3 % (FV22).
+
+### Lateral buckling of an L-bracket
+
+An aluminium strip, 30 mm wide and 0.6 mm thick, forms an L with legs of 240 mm on the centre line. One end is clamped, a force in the plane pulls at the other, and
+the bracket buckles sideways. **Compared with the bifurcation loads of Argyris et al. (1979), 1.155 N, and Simo et al. (1990), 1.137 N, quoted by the Abaqus
+Benchmarks Guide 2016, 1.2.5.**
+
+| Cells across a leg | Buckling load, N | Difference from 1.155 N |
+|---|---|---|
+| 2 | 1.18438 | +2.54 % |
+| 4 | 1.18503 | +2.60 % |
+| 8 | 1.18521 | +2.61 % |
+
+| Criterion, fixed before the run | Measured with 8 cells | Verdict |
+|---|---|---|
+| B1-a: within 5 % of 1.155 N | 2.61 % | met |
+| B1-b: the change falls at every refinement | 0.00065, then 0.00018 N | met |
+
+The result has converged, so the difference is not the mesh. The two published loads come from nonlinear calculations and differ from each other by 1.6 %; ours is a linear
+buckling load, which ignores the deflection before buckling. The guide's own shell models give 1.18 to 1.22 N. The test runs 2 and 4 cells and allows 5 %.
+
+### NAFEMS test 5R: random vibration of a deep beam
+
+The deep beam of NAFEMS test 5 carries a uniform random force of 1 MN/m with a spectral density of 1 per Hz and 2 % damping. **Compared with the NAFEMS R0016 values
+quoted by the Abaqus Benchmarks Guide 2016, 4.5.4.** `solve_random_vibration_3d` shakes the supports instead: a base acceleration of 31.25 m/s² makes the
+same force on the beam's mass, and the displacement relative to the supports is the one asked for.
+
+| Quantity | Quoted | 2 per m | 4 per m | 8 per m | Extrapolated | Difference of the extrapolated value |
+|---|---|---|---|---|---|---|
+| peak displacement density, mm²/Hz | 180.90 | 113.2 | 158.0 | 174.6 | 184.4 | +1.9 % |
+| peak stress density, (N/mm²)²/Hz | 58516 | 46372 | 54670 | 57921 | 60014 | +2.6 % |
+| frequency of the peak, Hz | 42.65 | 47.86 | 44.09 | 43.05 | 42.65 | −0.01 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| D1-a: extrapolated displacement density within 4 % | 1.9 % | met |
+| D1-b: extrapolated stress density within 8 % | 2.6 % | met |
+| D1-c: frequency within 1 % | 0.94 % on the finest mesh, 0.01 % extrapolated | met |
+
+A density grows with the square of the amplitude, so its error is twice that of the harmonic response of the same beam. The document type `mechanics.random_vibration3d` calls this solver; it
+offers no support that holds a face only across the beam, so the script calls the solver itself. The test runs the first two meshes and allows 15 %.
+
+### Biggs' beam under a response spectrum
+
+A steel beam (240 in long, section 1.4577 × 14 in) stands on two supports that move together; the response spectrum is that of a base acceleration that falls from +g to −g
+in 0.1 s. **Compared with Biggs (1964), Introduction to Structural Dynamics, quoted by the Abaqus Benchmarks Guide 2016, 1.4.8.** Only the first mode is used.
+
+| Quantity | Quoted | 2 cells over half the depth | 4 | 8 | Extrapolated | Difference of the extrapolated value |
+|---|---|---|---|---|---|---|
+| frequency, Hz | 6.1 | 6.809 | 6.260 | 6.115 | 6.062 | −0.6 % |
+| participation factor | 1.27324 | 1.2697 | 1.2699 | 1.2701 | — | −0.25 % (finest) |
+| displacement at mid-span, mm | 14.2 | 10.00 | 12.87 | 13.81 | 14.27 | +0.5 % |
+| stress at mid-span, MPa | 140.4 | 109.0 | 128.1 | 134.7 | 138.1 | −1.6 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| D2-a: extrapolated frequency within 1 % | 0.6 % | met |
+| D2-b: extrapolated displacement and stress within 3 % | 0.5 % and 1.6 % | met |
+| D2-c: participation factor within 1 % | 0.25 % | met |
+
+The linear tetrahedra are too stiff in bending: on the finest mesh the displacement is still 2.7 % and the stress 4.1 % low. The spectrum itself changes with the frequency, which adds to the error. As above, the script calls the
+solver of the document type `mechanics.response_spectrum3d`. The test runs 4 cells and allows 12 %.
+
+### Boron fibres in aluminium: effective constants
+
+A square array of boron fibres (379.3 GPa, ν = 0.1) fills 47 % of an aluminium matrix (68.3 GPa, ν = 0.3). `homogenize_elasticity` gives the stiffness of the composite from one periodic cell.
+**Compared with the values of Sun and Vaidya (1996) quoted in arXiv:1703.03930, Table 3.** Axis 1 lies along the fibres here. The table has the fibres along axis 3, so its G23 is our G12 (54.2 GPa) and its G12 our G23 (45.7 GPa).
+
+| Constant | Quoted | 16 cells around the fibre | 32 | 64 | Difference |
+|---|---|---|---|---|---|
+| E₁ | 214 GPa | 215.46 | 215.37 | 215.34 | +0.63 % |
+| E₂ | 143 GPa | 149.06 | 145.52 | 144.38 | +0.96 % |
+| G₁₂ | 54.2 GPa | 55.72 | 54.71 | 54.46 | +0.48 % |
+| G₂₃ | 45.7 GPa | 48.65 | 46.62 | 46.03 | +0.73 % |
+| ν₁₂ | 0.195 | 0.1929 | 0.1941 | 0.1944 | −0.29 % |
+| ν₂₃ | 0.253 | 0.2364 | 0.2492 | 0.2535 | +0.20 % |
+
+| Criterion, fixed before the run | Measured with 64 cells | Verdict |
+|---|---|---|
+| M3-a: all six within 3 % | 0.96 % at most | met |
+| M3-b: the change falls at every refinement | yes | met |
+
+The authors quoted in that table differ by up to 15 % in the shear moduli, so an agreement below 1 % says that the models are the same, not that a real composite is known that well. The test runs 16 and 32
+cells and allows 3 %.
 
 ## Heat
 
@@ -942,6 +1113,48 @@ An independent scikit-fem program on the same mesh (n = 16, all unknowns in one 
 Ra = 10⁴; the loop gives the same 2.2447167 without the heat solver's stabilization and 2.2447119 with it, the default. A trial at Ra = 10⁶ on n = 32, outside the criteria, stopped because the
 flow solver did not converge. The test runs
 Ra = 10³ and 10⁴ at n = 16 and allows 4 %.
+
+### A thermoelectric cooler and generator
+
+A cooler with two legs of 1 cm³ keeps its cold side at 0 °C against 54 °C with 28.7 A. A generator with two legs works between 327 and 27 °C into a load of 3.92 mΩ. **Compared with the design values of Angrist,
+Direct Energy Conversion (1976), quoted by the Ansys Coupled-Field Guide (2024 R2), 2.2.3 and 2.2.4.**
+
+| Quantity | Quoted | Design equations | 2 cells a leg | 4 | 8 | Difference from the quoted value |
+|---|---|---|---|---|---|---|
+| cooler, cooling rate | 0.74 W | 0.754 | 0.7306 | 0.7302 | 0.7301 | −1.34 % |
+| cooler, power | 2.35 W | 2.253 | 2.2762 | 2.2766 | 2.2767 | −3.12 % |
+| cooler, coefficient of performance | 0.32 | 0.335 | 0.3210 | 0.3207 | 0.3207 | +0.21 % |
+| generator, heat input | 13.04 W | 13.03 | 13.029 | 13.029 | 13.029 | −0.09 % |
+| generator, current | 19.2 A | 19.08 | 19.083 | 19.083 | 19.083 | −0.61 % |
+| generator, power | 1.44 W | 1.428 | 1.4275 | 1.4275 | 1.4275 | −0.87 % |
+| generator, efficiency | 10.95 % | 10.96 | 10.957 | 10.957 | 10.957 | +0.06 % |
+
+| Criterion, fixed before the run | Measured with 8 cells | Verdict |
+|---|---|---|
+| T5-a: cooler within 5 % of the quoted values | 3.12 % at most | met |
+| T5-b: cooler with an ideal strap within 1 % of the design equations | 2·10⁻⁶ at most | met |
+| T5-c: generator within 1.5 % | 0.87 % at most | met |
+
+The third column evaluates the equations that the guide prints with its own data. For the cooler they miss the quoted values by up to 4.5 %, so those cannot be met more closely by solving these equations. The copper strap of the
+cooler (1 mm) adds resistance and accounts for the difference between our result and the equations. The test runs 4 cells with the bounds of the criteria, and the equations to 10⁻⁴.
+
+### A thermoelectric leg between copper electrodes
+
+A leg of bismuth telluride (1 × 1 × 6 mm with 0.1 mm of copper on each end) stands on a face at 0 °C and carries 0.7 A from its insulated top. The Peltier effect cools the top to −60.9 °C, and
+this difference adds to the voltage. **Compared with the voltage of about 49.1 mV in the COMSOL Application Gallery (Thermoelectric Leg, version 5.6), after Jaegle (2008).**
+
+| Cells along the leg | Voltage, mV | Difference |
+|---|---|---|
+| 8 | 49.0900 | −0.02 % |
+| 16 | 49.0900 | −0.02 % |
+| 32 | 49.0900 | −0.02 % |
+
+| Criterion, fixed before the run | Measured with 32 cells | Verdict |
+|---|---|---|
+| T6-a: within 1 % | 0.02 % | met |
+| T6-b: the change falls at every refinement | 2.6·10⁻⁵, then 1.8·10⁻⁶ mV | met |
+
+The document does not list the copper's conductivities; we took 400 W/(m K) and 5.998·10⁷ S/m, which hardly matter. The test runs 8 and 16 cells and allows 1 %.
 
 ## Optics
 

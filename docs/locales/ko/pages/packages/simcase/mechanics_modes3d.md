@@ -5,11 +5,13 @@
 [문서 홈](../../index.md)
 
 `mechanics.modes3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나에서 가장 낮은 비감쇠 고유진동수와 질량 정규화
-모드 형상을 구합니다: 선형 사면체 위의 소변형률 등방 탄성과 일관 질량 행렬로 K φ = (2πf)² M φ를 풉니다. 종류
+모드 형상을 구합니다: 선형 또는 10절점 사면체 위의 소변형률 등방 탄성과 일관 질량 행렬로 K φ = (2πf)² M φ를 풉니다. 종류
 `mechanics3d`의 두 번째 형식이며 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 나란히 있습니다. 형상, 메시
 경로, 경계 이름, 지지는 같습니다. 풀이는 `galerkin.structural_modes3d.solve_structural_modes_3d`(0에서의
 shift-invert Lanczos)입니다. Studio의
 [3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
+
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
 
 ```json
 {
@@ -51,6 +53,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `materials.<m>.mass_density` | ρ > 0, 예: `"7850 kg/m^3"` |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100의 정수 |
+| `physics.<name>.element_order` | 1(선형 사면체, 기본값) 또는 2(10절점 사면체, 굽힘에서 잠기지 않음; [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
 밀도가 없는 재료는 거부합니다: "copper gives no mass density; mechanics.modes3d needs mass_density for every
@@ -61,13 +64,27 @@ displacement components". 하중 `traction`, `gauge_pressure`, `body_force_densi
 an eigenfrequency study does not use them and does not model prestress". physics 항목의 E, ν, ρ와 모든 열 키는
 `mechanics.elasticity3d`처럼 거부합니다.
 
+## 요소 차수
+
+`element_order: 2`는 메시의 galerkin 10절점 `QuadraticMesh3D`에서 풉니다. 지지는 그 면의 모든 꼭짓점과 모서리 절점을
+붙잡습니다. 형상은 10절점 자유도 전부에 있고, `tetrahedra`는 (T, 10), 배치는 `modes3d-p2-node-regions-v1`이며,
+요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 키가 없거나 `1`이면 문서는 전과 비트까지 똑같이 돕니다.
+**굽는 부품에는 언제나 이것을 쓰십시오**: FE2의 외팔보는 차수 2에서 12 mm 요소로 0.09 %, 차수 1에서 4 mm 요소로
+15.5 % 벗어납니다. 얇은 판에서 요소가 얼마나 넓어도 되는지와 차수 2의 비용은
+[조화 응답 페이지](mechanics_harmonic3d.md#요소-차수)에 있습니다.
+
+크기 한도는 변위 미지수 76,000개입니다. 75,141개의 조밀한 정육면체는 모드 12개에 160 s, 3,336 MiB가 들었습니다(BLAS
+스레드 하나, 4코어 15 GiB Linux 컨테이너, 2026-12-24).
+
+Studio도 이런 문서를 실행합니다. 화면, 탐침, 기록은 꼭짓점에서의 모드를 그 사이를 선형으로 이어 보입니다.
+
 ## 지지와 실행
 
 지지, 그 거부, 강체 운동 규칙은 [`mechanics.elasticity3d`](mechanics_elasticity3d.md#지지)와 같습니다. 물체는 여섯
 강체 운동 모두에 대해 붙잡혀야 하며, 자유-자유 모드는 없습니다. 지지가 없는 바깥 면은 자유이며
 `I-DEFAULT-BOUNDARY`로 한 번 알립니다.
 
-풀이 전에 실행기는 크기 한도(변위 미지수 100,000, `E-MESH-COUNT`), 지지, 강체 운동 규칙, 모드 수를 적용합니다.
+풀이 전에 실행기는 크기 한도(변위 미지수 100,000, `element_order: 2`에서는 76,000, `E-MESH-COUNT`), 지지, 강체 운동 규칙, 모드 수를 적용합니다.
 그다음 영역별 E, ν, ρ와 `prescribed_displacement = {(node, component): 0.0}`로 엔진을 부릅니다. 실행과 이 직접
 호출은 바이트 단위로 같은 배열을 냅니다. `simcase.solve_modes3d(doc, mesh)`는 이미 있는 메시나 그 재읽기에서 풀고,
 `simcase.modes3d_supports`와 `simcase.check_modes3d`는 탄성 도우미와 같은 일을 합니다. 엔진은 상대 잔차가 1e-6을
@@ -76,7 +93,7 @@ solve failed: …").
 
 ## 결과
 
-결과 형식은 `mechanics.modes3d-result-v1`, 배치는 `modes3d-p1-node-regions-v1`입니다. `fields.npz`에는 메시,
+결과 형식은 `mechanics.modes3d-result-v1`, 배치는 `modes3d-p1-node-regions-v1`입니다(`element_order: 2`에서는 `modes3d-p2-node-regions-v1`). `fields.npz`에는 메시,
 `frequency`(modes,), `mass_normalized_displacement`(modes, nodes, 3), `relative_residual`(modes,), 붙잡힌 성분이
 있습니다. 형상은 일반화 질량이 1(φᵀMφ = 1)이고 부호에는 뜻이 없습니다. `summary.json`에는 3D 역학 종류의 봉투, 필드
 맵, 경로, 영역, 재료, 메시, 되돌려 적은 지지와 다음 값이 있습니다:
@@ -136,10 +153,23 @@ solve failed: …").
   최대 메모리는 모드 수가 아니라 분해에서 옵니다. 100,000 미지수 한도로 선형 환산하면 약 4.0 GB입니다. 등록한
   4 GB 중단에는 닿지 않았지만 여유가 작습니다. 한도 가까운 조밀한 물체에는 4 GB 넘게 남은 기계가 필요합니다.
 
+`element_order: 2`에서(코드 전에 2026-12-24 등록; `tests/simcase/test_mechanics_modes3d_order_2.py`,
+`tests/simcase/test_studio_structure3d.py`):
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| N1 | 차수 1과 키 생략, 그리고 위 문서와 이전 버전 | SHA-256 동일 | 동일 |
+| N2 | 실행과 직접 부른 엔진, 재읽기에서의 `solve_modes3d` | SHA-256 동일 | 동일 |
+| N3 | 예응력 없는 `galerkin.prestressed_modes3d` 대비 진동수; 모드 부분 공간 | 1e-8; 1e-6 | 2.5e-12; 2.4e-15 |
+| N4 | 12, 6 mm에서 FE2의 외팔보와 Timoshenko 보(680.98 Hz) | 0.5 %, 커지지 않음 | +0.093, +0.009 % |
+| N5 | 고정된 100 × 100 × 1 mm 판, ν 0.3, 5 mm 요소, 두께에 하나, 얇은 판 이론 대비 | 2 % | +0.72 % |
+| N6 | 자유로운 10절점 물체(연산자에서; 문서는 거부): 첫 탄성 고윳값의 1e-9보다 작은 강체 운동; 50 mm에서 FE3의 막대, 첫 축방향 모드 | 여섯; 1e-5 | 여섯, 최대 2.4e-12; 3.1e-7 |
+| N8 | Studio의 차수 2 문서: 실행, 기록, 꼭짓점의 탐침 | 동일 | 동일 |
+
 ## 한계
 
 - **선형 사면체는 굽힘에 뻣뻣해서** 굽힘 진동수가 높게 나옵니다. FE2의 첫 모드는 두께를 셋, 여섯, 아홉 요소로 나눌 때
-  Euler–Bernoulli보다 15.5, 3.66, 1.17 % 높습니다. 굽힘 진동수를 믿기 전에 두께 방향으로 세분합니다.
+  Euler–Bernoulli보다 15.5, 3.66, 1.17 % 높습니다. 굽힘에는 `element_order: 2`를 쓰십시오.
 - **FE2의 둘째 모드는 판정하지 않고 기록합니다**(측정 뒤 사후 변경). 두께/9에서 감소하고 1 % 미만이라고 등록했습니다.
   extrude 경로에서 보와 비교한 오차는 +1.17, −0.72, −1.13 %로 0을 가로지릅니다. 고체는 보보다 낮고(L/w = 6.7에서
   전단과 회전 관성), 그 차이가 /6의 이산화 오차만 하므로 보로는 거기서 수렴을 보일 수 없습니다. 진동수는 /6에서
@@ -151,7 +181,7 @@ solve failed: …").
   약 4.0 GB)를 측정했습니다.
 - 지지된 물체만, 자유-자유 모드 없음. 가장 낮은 모드만. 감쇠, 예응력, 모달 질량, 참여 계수 없음. 모든 경계면은 붙어
   있고, 소변형률이며, 재료는 상수이고 등방입니다.
-- 크기 한도는 변위 미지수 100,000개로, 다른 3D 역학 형식이 분해해도 되는 개수와 같습니다. 고유값 풀이는 그 한도가
+- 크기 한도는 변위 미지수 100,000개(`element_order: 2`에서는 76,000개)로, 다른 3D 역학 형식이 분해해도 되는 개수와 같습니다. 고유값 풀이는 그 한도가
   가정하는 대로 강성을 한 번 분해합니다. 정적 형식은 반복만으로 1,500,000개까지 가지만 이 형식은 그러지 않습니다.
 - `run`의 결과는 다른 형식으로
   내보내지 않습니다.

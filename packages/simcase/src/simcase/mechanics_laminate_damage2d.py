@@ -98,11 +98,12 @@ def _slots():
            q("step_limit", "load_step_count", ("BC",), default=OPTIONS["step_limit"],
              default_reason="the engine's limit of steps"),
            leaf("prescribed_displacement", "structural", forms=["OBJECT"], required=True),
-           q("prescribed_displacement.*", "prescribed_displacement", ("SL", "TA")),
-           leaf("held", "structural", forms=["OBJECT"]), leaf("held.*", "structural", forms=["LIST"]),
+           q("prescribed_displacement.*", "prescribed_displacement", ("SL", "TA", "CO"), components=["x", "y"]),
+           leaf("held", "structural", forms=["OBJECT"]), leaf("held.*", "structural", forms=["LIST", "OBJECT"]),
+           q("held.*.x", "prescribed_displacement"), q("held.*.y", "prescribed_displacement"),
            leaf("held.*[]", "enum", values=["x", "y"]),
            leaf("symmetry", "structural", forms=["LIST"]), leaf("symmetry[]", "string"),
-           q("temperature_change", "temperature_change"), leaf("accept", "accept")]
+           q("temperature_change", "temperature_change")]
     for key in ("traction", "gauge_pressure", "point_forces", "body_force_density"):
         out.append(refused(key, f"{DAMAGE} is loaded by the displacement of one side (prescribed_displacement)"))
     for key in ("layers", "laminate"):
@@ -300,14 +301,26 @@ def _check_sides(doc, p, path, h, plies):
             _refuse(f"{at}: exactly one side moves, so that the force is that of this side; put a side that stays into "
                     "held", at)
         claim(side, "prescribed_displacement", at)
-        if len(vector) != 2:
-            _refuse(f"{at}: give the displacement [x, y] at load factor 1", at, "E-VALUE-FORM")
-        if not np.hypot(*(float(v) for v in vector)) > 0:
+        if isinstance(vector, dict):
+            if not vector or set(vector) - {"x", "y"}:
+                _refuse(f'{at}: name x, y or both, such as {{"y": "0.01 mm"}}; a component that is not named stays free', at,
+                        "E-KEY-MISSING")
+        elif len(vector) != 2:
+            _refuse(f'{at}: give the displacement [x, y] at load factor 1, or an object such as {{"y": "0.01 mm"}} that leaves '
+                    "the other component free", at, "E-VALUE-FORM")
+        if not np.hypot(*moving_side(p)[1]) > 0:
             _refuse(f"{at}: the displacement is zero; put a side that stays into held", at, "E-DOMAIN")
     for side, components in (p.get("held") or {}).items():
         at = f"{path}.held.{side}"
         claim(side, "held", at)
-        if not components or len(set(components)) != len(components):
+        if isinstance(components, dict):
+            if not components:
+                _refuse(f'{at}: name x, y or both, such as {{"x": "0 mm", "y": "0 mm"}}', at, "E-KEY-MISSING")
+            for c, value in components.items():
+                if float(value) != 0:
+                    _refuse(f"{at}.{c}: a held side stays, so its values are 0; one side moves, in prescribed_displacement",
+                            f"{at}.{c}", "E-DOMAIN")
+        elif not components or len(set(components)) != len(components):
             _refuse(f'{at}: give ["x"], ["y"] or ["x", "y"]', at)
     for i, side in enumerate(p.get("symmetry") or []):
         at = f"{path}.symmetry[{i}]"
@@ -495,8 +508,16 @@ def laminate_damage2d_mesh(doc):
 # ----------------------------------------------------------------------------- the solve
 
 def moving_side(p):
-    (side, vector), = p["prescribed_displacement"].items()
-    return side, np.array([float(v) for v in vector])
+    """The first side in ``prescribed_displacement`` (a document has one) and its displacement (2,), 0 where it is free."""
+    side, vector = next(iter(p["prescribed_displacement"].items()))
+    return side, np.array([float(v) for v in ((vector.get("x", 0.0), vector.get("y", 0.0)) if isinstance(vector, dict)
+                                              else vector)])
+
+
+def given_components(p):
+    """("x",), ("y",) or ("x", "y"): the components that the moving side is given."""
+    vector = p["prescribed_displacement"][moving_side(p)[0]]
+    return tuple(c for c in ("x", "y") if c in vector) if isinstance(vector, dict) else ("x", "y")
 
 
 def solver_arguments(doc, mesh) -> dict:
@@ -504,7 +525,7 @@ def solver_arguments(doc, mesh) -> dict:
     _name, p, _path = common.entry(doc)
     held = {EVERY: ("uz", "rx", "ry")}
     for side, components in (p.get("held") or {}).items():
-        held[side] = ("ux", "uy", "rz") if len(components) == 2 else ("u" + components[0],)
+        held[side] = (*("u" + c for c in components), *(["rz"] if len(components) == 2 and not isinstance(components, dict) else []))
     for side in p.get("symmetry") or []:
         held[side] = (_normal(np.asarray(mesh.nodes, dtype=float), mesh.boundary_edges[side]), "rz")
     side, vector = moving_side(p)
@@ -512,7 +533,9 @@ def solver_arguments(doc, mesh) -> dict:
     x, y = (float(v) for v in p["material_axis"])
     out = {**engine_material(doc), "tooth_count": int(p["tooth_count"]), "material_axis": (x, y, 0.0), "held": held,
            "oversized_facets": p.get("oversized_facets", "refuse"),
-           "prescribed": {side: (lambda points: np.tile(move, (len(points), 1)), np.zeros_like)},
+           "prescribed": {side: {"u" + c: float(v) for c, v in p["prescribed_displacement"][side].items()}
+                          if isinstance(p["prescribed_displacement"][side], dict)
+                          else (lambda points: np.tile(move, (len(points), 1)), np.zeros_like)},
            "load_factor_window": float(p.get("load_factor_window", OPTIONS["load_factor_window"])),
            "end_load_ratio": float(p.get("end_load_ratio", OPTIONS["end_load_ratio"])),
            "step_limit": int(p.get("step_limit", OPTIONS["step_limit"]))}
@@ -657,7 +680,7 @@ class LaminateDamageResult:
                 "event_mode": np.array([MODES.index(m) for m in s.event_mode], dtype=np.int64)}
 
     def first_damage(self):
-        """The first event: factor, force, place, ply and mode, and whether its triangle touches a grip."""
+        """The first event: factor, force, place, ply and mode, and whether its triangle or one beside it touches a grip."""
         s = self.solved
         if not len(s.load_factor):
             return None
@@ -667,8 +690,10 @@ class LaminateDamageResult:
             return {"load_factor": vo(float(s.load_factor[0]), "load_factor"), "force": vo(float(self.force[0]), "force")}
         t, i = int(s.event_facet[0]), int(s.event_ply[0])
         corners = np.asarray(self.mesh.triangles)[t]
-        grips = [moving_side(p)[0], *(k for k, v in (p.get("held") or {}).items() if len(v) == 2)]
-        near = [g for g in grips if np.isin(corners, np.asarray(self.mesh.boundary_edges[g])).any()]
+        grips = [*([moving_side(p)[0]] if len(given_components(p)) == 2 else []), *(k for k, v in (p.get("held") or {}).items() if len(v) == 2)]
+        # a grip disturbs the row of triangles beside it and the next one, where a sheared strip breaks first
+        rows = np.asarray(self.mesh.triangles)
+        near = [g for g in grips if np.isin(corners, rows[np.isin(rows, self.mesh.boundary_edges[g]).any(axis=1)]).any()]
         ply = solved_plies(written_plies(self.doc))[0][i][1]
         return {"load_factor": vo(float(s.load_factor[0]), "load_factor"), "force": vo(float(self.force[0]), "force"),
                 "position": results_common.tagged_array(np.asarray(self.mesh.nodes)[corners].mean(axis=0), "position"),
@@ -774,7 +799,7 @@ class LaminateDamageResult:
                "plies": [dict(listed(ply), solved_ply=i) for (_, ply), i in zip(written, index)],
                "solved_plies": [listed(ply) for _, ply in plies],
                "mode_numbers": {str(i): m for i, m in enumerate(MODES)},
-               "moving_side": side, "force_sign": FORCE_SIGN,
+               "moving_side": side, "moving_side_free": [c for c in "xy" if c not in given_components(p)], "force_sign": FORCE_SIGN,
                "modelled_part": ("the force is that of the modelled part; a symmetry side leaves out the rest"
                                  if p.get("symmetry") else "the whole part"),
                "steps": int(len(s.load_factor)), "end": s.end, "end_reason": s.end_reason,
@@ -801,14 +826,17 @@ def summary_text(doc) -> str:
     doc.validate()
     name, p, path = common.entry(doc)
     side, _vector = moving_side(p)
+    at, given = f"{path}.prescribed_displacement.{side}", p["prescribed_displacement"][side]
+    moves = shown(doc, at) if not isinstance(given, dict) else ", ".join(f"{c} {shown(doc, f'{at}.{c}')}" for c in given) + "".join(
+        f", {c} free" for c in "xy" if c not in given)
     lines = [f"{doc.si['name']} (openphysics 0.3)",
              f"  physics {name}: {DAMAGE} (experimental), a laminate pulled in its plane until it breaks",
              f"  laminate {_laminate_name(doc)}: {len(written_plies(doc))} {'ply' if len(written_plies(doc)) == 1 else 'plies'}; {p['failure']['criterion']}, "
              f"{int(p['tooth_count'])} teeth, oversized_facets {p.get('oversized_facets', 'refuse')}",
-             f"  {side} moves by {shown(doc, f'{path}.prescribed_displacement.{side}')} at load factor 1"]
+             f"  {side} moves by {moves} at load factor 1"]
     for key in ("held", "symmetry"):
         if p.get(key):
-            lines.append(f"  {key}: " + ", ".join(f"{k} {'+'.join(p[key][k])}" if key == "held" else k for k in p[key]))
+            lines.append(f"  {key}: " + ", ".join(f"{k} {'+'.join(p[key][k])}{', free to turn' if isinstance(p[key][k], dict) else ''}" if key == "held" else k for k in p[key]))
     if "temperature_change" in p:
         lines.append(f"  temperature_change {shown(doc, f'{path}.temperature_change')}, held while the side moves")
     lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")

@@ -36,7 +36,8 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
-from ._public import ResultSurface, refuse_text
+from . import _stokes_common as _stokes
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
@@ -50,6 +51,7 @@ __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DR
 _STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
+_STATIC_ROUNDING = 16 * np.finfo(float).eps   # times the norm of _Solid.rounding_forces: the static residual's floor
 _DYNAMIC_TOL = 1e-10                # a dynamic step's residual relative to its force magnitudes
 _ROUNDING = 1e3 * np.finfo(float).eps   # times the magnitudes at which a dynamic step's residual rounds
 _RULE = triangle_symmetric_rule(6)
@@ -206,6 +208,11 @@ def _interpolate_p2(mesh, values, points):
     return np.array(out)
 
 
+def _green_strain(H):
+    """(F^T F - I)/2 for F = I + H, formed from H: F^T F - I would lose strains near and below eps."""
+    return 0.5 * (H + np.swapaxes(H, -1, -2) + np.einsum("...ki,...kj->...ij", H, H))
+
+
 class _Solid:
     def __init__(self, mesh, lam, mu):
         self.mesh = mesh
@@ -224,18 +231,17 @@ class _Solid:
         self.dofs = np.concatenate([cells, cells + n2], axis=1)            # (T, 12): u_x then u_y
         self.coords = np.concatenate([nodes, 0.5 * (nodes[self.space.edges[:, 0]] + nodes[self.space.edges[:, 1]])])
 
-    def stress(self, F):
-        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, F (..., 2, 2) real or complex."""
-        E = 0.5 * (np.einsum("...ki,...kj->...ij", F, F) - np.eye(2))
+    def stress(self, H):
+        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, H = F - I (..., 2, 2) real or complex."""
+        E = _green_strain(H)
         tr = E[..., 0, 0] + E[..., 1, 1]
         S = self.lam * tr[..., None, None] * np.eye(2) + 2 * self.mu * E
-        return np.einsum("...ik,...kj->...ij", F, S)
+        return S + np.einsum("...ik,...kj->...ij", H, S)
 
     def residual(self, L, body):
         """Element residuals (T, 12) of the internal minus the body forces for local displacements L (T, 12)."""
         U = np.stack([L[:, :6], L[:, 6:]], axis=-1)                         # (T, 6, 2)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", self.G, U)              # F[c, d] = delta + du_c/dX_d
-        P = self.stress(F)
+        P = self.stress(np.einsum("tqid,tic->tqcd", self.G, U))             # H[c, d] = du_c/dX_d
         inner = np.einsum("tq,tqcd,tqid->tic", self.w, P, self.G)          # (T, 6, 2)
         if body is not None:
             inner = inner - np.einsum("tq,qi,tqc->tic", self.w, self.N, body)
@@ -249,6 +255,17 @@ class _Solid:
             Lc[:, k] += 1j * _STEP
             J[:, :, k] = self.residual(Lc, None).imag / _STEP
         return J
+
+    def rounding_forces(self):
+        """(2 (N + E),) N/m: (lambda + 2 mu) int |grad N_i| dA, the size at which the internal forces round.
+
+        A strain of order one rounds at eps, and so do the internal forces at eps times this. At smaller strains
+        they round less, so a residual at this level need not be converged: the solvers accept it only after a
+        Newton step.
+        """
+        gsum = np.einsum("tq,tqid->ti", self.w, np.abs(self.G))
+        return (self.lam + 2.0 * self.mu) * np.bincount(
+            self.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(), minlength=2 * self.n2)
 
 
 def _held_displacement(solid, prescribed):
@@ -312,12 +329,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
                             minlength=size) if body is not None else np.zeros(size))
     ext_nodal = np.concatenate([f_nodal[:, 0], f_nodal[:, 1]])
     load_norm = float(np.linalg.norm((ext_body + ext_nodal)[free]))
-    # the round-off level of the internal forces, about eps (lambda + 2 mu) int |grad N_i| at each degree of freedom
-    # (N/m, the units of the residual whatever the length unit; an earlier floor in E times the area was not)
-    gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
-    stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(),
-                                           minlength=2 * n2)
-    floor = _ROUNDING * float(np.linalg.norm(stiff[free]))
+    floor = _STATIC_ROUNDING * float(np.linalg.norm(solid.rounding_forces()[free]))
     x = np.concatenate([u[:, 0], u[:, 1]])
 
     def residual(xv, factor):
@@ -339,8 +351,8 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            # the round-off floor applies only after one Newton update, so that a small load is always solved
-            if norm <= _NEWTON_TOL * target * load_norm or (_it > 0 and norm <= floor):
+            # at the rounding floor only after a step: a load below the floor would otherwise leave the start as it is
+            if norm <= _NEWTON_TOL * target * load_norm or norm == 0.0 or (_it and norm <= floor):
                 ok = True
                 break
             Je = solid.jacobian(trial[solid.dofs])
@@ -485,11 +497,7 @@ class _Newmark:
         self.M = M = sp.csr_matrix((Me.ravel(), (self.rows, self.cols)), (size, size)).tocsc()
         self.Mff, self.Mfh = M[free][:, free], M[free][:, held]
         self.absM = abs(M)
-        # the rounding of the internal forces: E = (F^T F - I)/2 with F of order one loses about eps in absolute
-        # terms, so the internal forces carry about eps (lambda + 2 mu) int |grad N_i| whatever the strain
-        gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
-        self.stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(),
-                                                    weights=np.concatenate([gsum, gsum], axis=1).ravel(), minlength=size)
+        self.stiff = solid.rounding_forces()
         u = self._start(initial_displacement, "initial_displacement")
         v = self._start(initial_velocity, "initial_velocity")
         uh, vh, ah = self.held_state(t0)
@@ -557,8 +565,7 @@ class _Newmark:
         solid = self.solid
         L = x[solid.dofs]
         U = np.stack([L[:, :6], L[:, 6:]], axis=-1)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", solid.G, U)
-        E = 0.5 * (np.einsum("tqki,tqkj->tqij", F, F) - np.eye(2))
+        E = _green_strain(np.einsum("tqid,tic->tqcd", solid.G, U))
         tr = E[..., 0, 0] + E[..., 1, 1]
         W = 0.5 * self.lam * tr ** 2 + self.mu * np.einsum("tqij,tqij->tq", E, E)
         return float(np.sum(solid.w * W))
@@ -846,28 +853,99 @@ def _tag_dofs(mesh, edges, tags):
     return on
 
 
-def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity):
+def _boundary_conditions(mesh, tags, prescribed_velocity, traction):
+    """The tags (a set) and the faces beside them: the prescribed-velocity and traction tags not in ``tags``, checked
+    against ``mesh.boundary_edges``."""
+    own = set(tags)
+    for name, given in (("prescribed_velocity", prescribed_velocity), ("traction", traction)):
+        refuse_tagged_text(name, given)
+        if given is not None and not isinstance(given, Mapping):
+            raise ValueError(f"{name} must map boundary tags to values")
+        for tag in given or {}:
+            if tag not in mesh.boundary_edges:
+                raise ValueError(f"{name} names {tag!r}, which is not a tag of the result's mesh.boundary_edges")
+    walls = tuple(t for t in (prescribed_velocity or {}) if t not in own)
+    loads = {t: v for t, v in (traction or {}).items() if t not in own}
+    return walls, loads
+
+
+def _traction_load(mesh, edges, traction, near, time=None):
+    """The consistent load int t phi_a ds (N + E, 2) of the tractions {tag: t} (a constant 2-vector or a callback
+    (x, y) -> (..., 2), or (x, y, t) -> (..., 2) at ``time``) over their edges that touch a node of ``near``, in the
+    numbering of ``edges``, on the flow solver's own edge rule (galerkin._stokes_common)."""
+    n = len(mesh.nodes)
+    out = np.zeros((n + len(edges), 2))
+    touch = np.zeros(n, dtype=bool)
+    touch[np.asarray(near, dtype=int)] = True
+    own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    s, ws = _stokes.EDGE_POINTS, _stokes.EDGE_WEIGHTS
+    phi = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)        # (Q, 3)
+    for tag, value in traction.items():
+        e = np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)
+        e = e[touch[e].any(axis=1)]
+        if not len(e):
+            continue
+        a, b = nodes[e[:, 0]], nodes[e[:, 1]]
+        pts = a[:, None, :] + s[None, :, None] * (b - a)[:, None, :]                          # (B, Q, 2)
+        field = value if time is None or not callable(value) else (lambda x, y, f=value: f(x, y, time))
+        t = _stokes.vector_field(field, pts[..., 0], pts[..., 1], f"traction[{tag!r}]")
+        length = np.hypot(*(b - a).T)
+        dofs = np.stack([e[:, 0], e[:, 1], [own[tuple(x)] for x in e.tolist()]], axis=1)
+        np.add.at(out, dofs, np.einsum("q,b,qi,bqc->bic", ws, length, phi, t))
+    return out
+
+
+def _shares(mesh, velocity, pressure, edges, mu, on, walls, loads, time=None):
+    """N + B (N + E, 2) at the degrees of freedom ``on``: the loads of the neighbouring tractions and the discrete
+    traction of the neighbouring prescribed-velocity tags (both components: a 2D prescribed velocity holds both)."""
+    n = len(mesh.nodes)
+    near = np.flatnonzero(on[:n])
+    out = np.zeros((n + len(edges), 2))
+    if loads:
+        out = out + _traction_load(mesh, edges, loads, near, time)
+    if walls:
+        out = out + _wall_share(mesh, velocity, pressure, edges, mu, walls, near)
+    return out
+
+
+def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None):
     """The force (F_x, F_y) in N per metre that the fluid of a ``galerkin.navier_stokes`` result exerts on the
     boundary ``tags`` (a tag or a sequence), from the discrete momentum residual tested with w = e on their degrees
     of freedom (consistent with the discrete solution). The residual has no body-force term: for a flow driven by
-    ``body_force_density`` the result leaves out the body force's share on those degrees of freedom."""
+    ``body_force_density`` the result leaves out the body force's share on those degrees of freedom.
+
+    prescribed_velocity and traction (the flow's own, {tag: value} on tags of ``mesh.boundary_edges``; the interface
+    of a coupled flow is a tag with the value (0, 0)): when either is given, the other faces' share is taken out at
+    the nodes the tags share with them, as the coupling does for its interface force: F = -sum_a (R_a - N_a - B_a),
+    with N the consistent load of the tractions on tags not in ``tags`` and B, on the prescribed-velocity tags not in
+    ``tags``, the integral of their discrete traction sigma_h n against the node's P2 basis. Without them (the
+    default) the residual at a shared node holds the neighbouring faces' reaction as well."""
     if isinstance(tags, str):
         tags = (tags,)
     rho = _positive(mass_density, "mass_density")
     mu = _positive(dynamic_viscosity, "dynamic_viscosity")
     on = _tag_dofs(result.mesh, result.edges, tags)
-    R, _cells = _fluid_element_residual(result.mesh, np.asarray(result.velocity), np.asarray(result.pressure),
-                                        result.edges, rho, mu, on.astype(float))
+    U, P = np.asarray(result.velocity), np.asarray(result.pressure)
+    R, _cells = _fluid_element_residual(result.mesh, U, P, result.edges, rho, mu, on.astype(float))
+    if prescribed_velocity is None and traction is None:
+        return -R[on].sum(axis=0)
+    walls, loads = _boundary_conditions(result.mesh, tags, prescribed_velocity, traction)
+    R = R - _shares(result.mesh, U, P, result.edges, mu, on, walls, loads)
     return -R[on].sum(axis=0)
 
 
-def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity):
+def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None,
+                                 traction=None):
     """The forces (S, 2) in N per metre that the fluid of a ``galerkin.transient_navier_stokes`` result exerts on
     the boundary ``tags`` at time[1:], each from the discrete momentum residual of its time step tested with w = e
     on their degrees of freedom: the steady terms on the step's mesh (moved, if the result has node positions, with
     the convecting velocity u - w) plus the inertia rho D_t u of the scheme (backward Euler in the first step, BDF2
     after). The residual has no body-force term: for a flow driven by ``body_force_density`` the forces leave out the
-    body force's share on those degrees of freedom."""
+    body force's share on those degrees of freedom.
+
+    prescribed_velocity and traction: as in ``fluid_boundary_force``, each step's shares on its own mesh (a traction
+    callback takes (x, y, t), at the step's time). The inertia, a volume term, stays with ``tags``."""
     if isinstance(tags, str):
         tags = (tags,)
     rho = _positive(mass_density, "mass_density")
@@ -879,6 +957,9 @@ def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosit
     base = result.mesh
     on = _tag_dofs(base, result.edges, tags)
     edges = np.asarray(result.edges)
+    shared = prescribed_velocity is not None or traction is not None
+    if shared:
+        walls, loads = _boundary_conditions(base, tags, prescribed_velocity, traction)
     out = np.zeros((len(t) - 1, 2))
     for k in range(1, len(t)):
         if positions is None:
@@ -891,6 +972,9 @@ def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosit
         rate = (U[k] - U[k - 1]) / dt if k == 1 else (1.5 * U[k] - 2.0 * U[k - 1] + 0.5 * U[k - 2]) / dt
         R, _cells = _fluid_element_residual(mesh, U[k], np.asarray(result.pressure[k - 1]), edges, rho, mu,
                                             on.astype(float), advecting=adv, rate=rate)
+        if shared:
+            R = R - _shares(mesh, U[k], np.asarray(result.pressure[k - 1]), edges, mu, on, walls, loads,
+                            float(t[k]))
         out[k - 1] = -R[on].sum(axis=0)
     return out
 

@@ -273,7 +273,7 @@ def _number(t) -> bool:
     ("coarse", ["W-ENERGY-BALANCE", "W-TEMPERATURE-OUTSIDE-DATA"], "mesh.element_size", "element_size")])
 def test_w_the_kinds_warnings_are_in_the_record_with_their_rows(client, name, codes, path, row):
     doc, _status, record, _ = routed(client, name)
-    want = [{"code": d.code, "path": d.path, "message": d.message} for d in direct(name).warnings]
+    want = [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": None} for d in direct(name).warnings]
     assert record["warnings"] == want and [w["code"] for w in want] == codes
     assert want[0]["path"] == path
     got = page({"action": "tables", "record": record})

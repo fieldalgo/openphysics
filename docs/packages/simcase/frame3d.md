@@ -15,7 +15,9 @@ Three document types write a 3D frame of straight members as JSON and solve it w
 
 A frame has no meshed regions. Its geometry is a `geometry.frame` block of named nodes, named cross-sections and
 named members; the other geometry forms (a rectangle, regions, version 1 components, a machine block) are not read
-by these types, and the other types refuse a frame block (`E-CONTRACT` at `geometry.frame`). Studio's **3D frames**
+by these types, and the other types refuse a frame block (`E-CONTRACT` at `geometry.frame`), except
+[large-displacement frames](frame_large_displacement3d.md) (`mechanics.frame_large_displacement3d`), which read the
+same block. Studio's **3D frames**
 page opens, edits and runs them ([3D frames in the workspace](workspace.md#3d-frames)); `simcase.run` and the
 command line run them without it.
 
@@ -84,7 +86,7 @@ portal.summary()["end_forces"]["left"]["end"]
 |---|---|
 | `version` | 1 |
 | `length_unit` | the unit of the node coordinates, as in every geometry block |
-| `nodes` | `{name: [x, y, z]}`, bare numbers in `length_unit`; at least two, no two at one position, every one used by a member; a name may not contain `#` |
+| `nodes` | `{name: [x, y, z]}`, bare numbers in `length_unit`; at least two, no two at one position, every one used by a member; a name may not contain `#`. Each number is stored on the picometre grid; when numbers move by 1e-3 pm or more, a frame document gives one `W-PM-ROUNDING`, with their count and the largest move at its path (one warning per number buried the others) |
 | `sections` | `{name: {"shape": ..., ...}}`, see below |
 | `members` | `{name: {...}}`, see below |
 | `subdivision_count` | each member is split into this many equal galerkin members (absent 1); required for modes and buckling, which converge with it |
@@ -145,6 +147,7 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 | `station_count` | static | the points along each galerkin member where results are reported (absent 11) |
 | `mode_count` | modes, buckling | required |
 | `torsional_buckling` | buckling | the axial-force torsion term (absent `true`) |
+| `accept` | buckling | `{"W-BENDING-BUCKLING": "reason"}`: acknowledges the warning below |
 
 Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged arrays
 (`{"values": [10, 0, 0], "unit": "kN"}`).
@@ -155,6 +158,13 @@ Vectors are lists of quantity strings (`["10 kN", "0 kN", "0 kN"]`) or tagged ar
   and a partial or linear load is cut at the parts' ends with its values interpolated there.
 - Natural frequencies take no loads.
 - A buckling document needs at least one load, and the engine refuses loads that put no member in compression.
+- **Buckling follows the axial forces only.** A frame that its loads bend or twist can buckle sideways with twist at a
+  much lower load, and the solve leaves that out
+  ([what is left out](../galerkin/frame3d.md#model)). An L-shaped strip of a published problem buckles at 0.680 N where this document
+  gives 1.648 N. Where the moments could change the load factor by more than about 1 %, the run warns
+  `W-BENDING-BUCKLING` (acknowledge it with `"accept": {"W-BENDING-BUCKLING": "reason"}` in the physics entry), and a
+  refusal such as "nothing to buckle" says that the loads need not be safe. For such a frame use
+  [`mechanics.buckling3d`](mechanics_buckling3d.md) on the solid shape, which has these terms.
 
 ## Results
 

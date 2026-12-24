@@ -18,6 +18,11 @@ checks of the document route. Registered before the implementation, never loosen
 - F4: the Navier–Stokes duct at Re = rho U a / mu = 10 (L = 8 mm, window 3 mm <= z <= 6 mm): the same reference
   within 2e-2 at h = 0.25 mm, the iteration converged. The developed region is convection-free: F4 checks the
   developed limit, the entry flow only through F1.
+- D1-D7 (registered 2026-12-23, before the implementation): the solved inlet flow is v A within 1e-12, duct corners
+  and a round rim included (D1), in every order of the names (D2); the developed gradient of the duct at 0.25 mm within
+  2e-2 of the series solution and within 1e-3 between the orders (D3); a lid, a rigid translation (D4) and an inlet
+  written first (D5) unchanged bit for bit; a factor above 1.5 not applied, with a warning (D6); SHA-256 against a direct
+  call with the test's own values (D7).
 - F5: refusals by code and path, the engine not called.
 - F6: save writes summary.json, model.json, log.txt, fields.npz and refuses a second save.
 
@@ -146,33 +151,148 @@ def _flow_warnings(r):
     return [d for d in r.doc.diagnostics if d.code == "W-PRESCRIBED-FLOW"]
 
 
-@pytest.mark.parametrize("walls_first", [False, True])
-def test_the_flow_rate_an_inlet_beside_walls_loses_is_reported(walls_first):
-    """The order decides whose velocity the shared edges keep. A face with one edge on a wall loses a third of its
-    flow (the P2 face integral weighs only the three midpoints), one with two edges two thirds."""
-    inlet, walls = {"z0": ["0 m/s", "0 m/s", "1 mm/s"]}, {k: ZERO for k in ("left", "right", "bottom", "top")}
-    r = solve(box(flow3d.STOKES, "0.5 mm", {**walls, **inlet} if walls_first else {**inlet, **walls}, lengths=(1, 1, 2)))
-    summary = r.summary()
-    assert set(summary["prescribed_flow"]) == {"z0"}
-    flow = {k: v["value"] for k, v in summary["prescribed_flow"]["z0"].items()}
-    assert flow["requested"] == pytest.approx(-1e-9, rel=1e-12)
-    assert flow["actual"] == summary["volumetric_flow_rate"]["z0"]["value"]
-    if not walls_first:
-        assert flow["actual"] == pytest.approx(-1e-9, rel=1e-12) and not _flow_warnings(r)
-        return
+INLET, WALLS = {"z0": ["0 m/s", "0 m/s", "1 mm/s"]}, {k: ZERO for k in ("left", "right", "bottom", "top")}
+SIDES = list(WALLS.items())
+ORDERS = {"inlet first": {**INLET, **WALLS}, "walls first": {**WALLS, **INLET},
+          "between": {**dict(SIDES[:2]), **INLET, **dict(SIDES[2:])}}
+
+
+def ordered_duct(order, size="0.5 mm", kind=flow3d.STOKES, length=2):
+    return box(kind, size, dict(ORDERS[order]), lengths=(1, 1, length))
+
+
+def own_factor(r, inlet="z0"):
+    """This test's factor on the inlet's velocity, written apart from simcase's: total area over the area the edge
+    midpoints off the walls stand for (each a third of its face)."""
     x = np.asarray(r.mesh.nodes)
-    lost = 0.0
-    for face in np.asarray(r.mesh.tagged_faces["z0"]):
-        a, b, c = x[face]
+    held = {tuple(np.round((x[f[i]] + x[f[k]]) / 2, 12)) for t in WALLS for f in np.asarray(r.mesh.tagged_faces[t])
+            for i, k in ((0, 1), (1, 2), (2, 0))}
+    total = free = 0.0
+    for f in np.asarray(r.mesh.tagged_faces[inlet]):
+        a, b, c = x[f]
         area = 0.5 * np.linalg.norm(np.cross(b - a, c - a))
-        middles = [(a + b) / 2, (b + c) / 2, (c + a) / 2]
-        lost += area / 3 * sum(any(abs(m[k] - e) < 1e-12 for k in (0, 1) for e in (0.0, 1e-3)) for m in middles)
-    assert lost > 0.1e-6
-    assert flow["actual"] == pytest.approx(-1e-3 * (1e-6 - lost), rel=1e-12)
+        total += area
+        free += area / 3 * sum(tuple(np.round(m, 12)) not in held for m in ((a + b) / 2, (b + c) / 2, (c + a) / 2))
+    return total / free
+
+
+@pytest.mark.parametrize("kind, size", [(flow3d.STOKES, "0.5 mm"), (flow3d.STOKES, "0.333333 mm"),
+                                        (flow3d.STOKES, "0.25 mm"), (flow3d.NAVIER_STOKES, "0.5 mm")])
+def test_d1_d2_the_flow_is_the_prescribed_one_in_every_order(kind, size):
+    for order in ORDERS:
+        r = solve(ordered_duct(order, size, kind))
+        flow = r.summary()["prescribed_flow"]
+        assert set(flow) == {"z0"} and not _flow_warnings(r)
+        assert flow["z0"]["requested"]["value"] == pytest.approx(-1e-9, rel=1e-12), order
+        assert flow["z0"]["actual"]["value"] == pytest.approx(-1e-9, rel=1e-12), order
+        assert (flow["z0"]["corrected_points"] == 0) == (order == "inlet first")
+
+
+@pytest.mark.parametrize("size", ["0.5 mm", "0.333333 mm", "0.25 mm"])
+def test_d1_d2_a_round_pipe(size):
+    """The rim is curved: the requested flow is v times the area of the mesh's inlet."""
+    pytest.importorskip("meshloom")
+    import meshloom
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    pipe = box(flow3d.STOKES, size, {}, lengths=(1, 1, 2))
+    component = pipe["geometry"]["components"]["c"]
+    component["domain"].update(xmin=-1, ymin=-1)
+    component["features"] = [{"name": "pipe", "id": "pipe", "type": "cylinder", "cx": 0, "cy": 0, "r": 0.5, "zmin": 0,
+                              "zmax": 2, "material": "water"}]
+    inlet, wall = {"pipe.bottom": INLET["z0"]}, {"pipe.side": ZERO}
+    for velocity in ({**inlet, **wall}, {**wall, **inlet}):
+        pipe["physics"]["f"]["prescribed_velocity"] = velocity
+        r = solve(pipe)
+        x = np.asarray(r.mesh.nodes)[np.asarray(r.mesh.tagged_faces[r.tag_of["pipe.bottom"]])]
+        area = 0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1).sum()
+        flow = r.prescribed_flow["pipe.bottom"]
+        assert flow["requested"] == pytest.approx(-1e-3 * area, rel=1e-12)
+        assert flow["actual"] == pytest.approx(-1e-3 * area, rel=1e-12)
+        # the wall's flat facets leak when the inlet moves its edge: 2.7 % at 0.5 mm, below 1 % on the finer meshes
+        leak = abs(r.volumetric_flow_rate["pipe.side"] / flow["requested"])
+        assert leak == 0.0 or next(iter(velocity)) == "pipe.bottom"
+        assert [d.path for d in _flow_warnings(r)] == ["physics.f.prescribed_velocity.pipe.side"] * (leak > 0.01)
+
+
+def test_d3_the_order_does_not_change_the_developed_flow():
+    exact = MU * 1e-3 * 1e-6 / (0.0351443 * 1e-12)
+    slopes = []
+    for order in ("inlet first", "walls first"):
+        r = solve(ordered_duct(order, "0.25 mm", length=5))
+        z = vertices(r)[:, 2]
+        inside = (z > 2e-3) & (z < 3.5e-3 + 1e-9)
+        slopes.append(-np.polyfit(z[inside], r.pressure[inside], 1)[0])
+    print("D3:", [s / exact - 1 for s in slopes], "between the orders:", slopes[1] / slopes[0] - 1)
+    assert all(abs(s / exact - 1) <= 2e-2 for s in slopes)
+    assert abs(slopes[1] / slopes[0] - 1) <= 1e-3
+
+
+@pytest.mark.parametrize("order", list(ORDERS))
+def test_a_leak_through_walls_is_warned_about(order):
+    """An oblique inlet written before a wall moves that wall's edge across it; the inlet's own flow stays right."""
+    doc = ordered_duct(order)
+    doc["physics"]["f"]["prescribed_velocity"]["z0"] = ["1 mm/s", "0.5 mm/s", "1 mm/s"]
+    r = solve(doc)
+    assert r.prescribed_flow["z0"]["actual"] == pytest.approx(-1e-9, rel=1e-12)
+    leaking = {w for w in WALLS if abs(r.volumetric_flow_rate[w]) > 1e-2 * 1e-9}
+    after = list(ORDERS[order])[list(ORDERS[order]).index("z0") + 1:]
+    assert leaking == set(after)
+    assert {d.path for d in _flow_warnings(r)} == {f"physics.f.prescribed_velocity.{w}" for w in leaking}
+    assert all(f"Write {d.path.split('.')[-1]!r} first" in d.message for d in _flow_warnings(r))
+
+
+def _old_values(q, prescribed):
+    """The boundary values before the correction: a shared point keeps the first tag's value, and nothing else."""
+    first = {}
+    for tag, value in prescribed.items():
+        for p in q.nodes[np.unique(q.tagged_faces[tag])].tolist():
+            first.setdefault(tuple(p), value)
+    return {tag: (lambda points: np.array([first[tuple(p)] for p in np.asarray(points).reshape(-1, 3).tolist()]))
+            for tag in prescribed}
+
+
+@pytest.mark.parametrize("case", ["lid", "rigid", "inlet first"])
+def test_d4_d5_unchanged_bit_for_bit(case):
+    lid = {**WALLS, "z0": ZERO, "z1": ["1 mm/s", "0 m/s", "0 m/s"]}
+    velocity = {"lid": lid, "rigid": {k: ["1 mm/s", "2 mm/s", "3 mm/s"] for k in lid},
+                "inlet first": ORDERS["inlet first"]}[case]
+    r = solve(box(flow3d.STOKES, "0.25 mm" if case != "inlet first" else "0.5 mm", velocity))
+    si = r.doc.si["physics"]["f"]["prescribed_velocity"]
+    q = QuadraticMesh3D(r.mesh)
+    old = _old_values(q, {r.tag_of[b]: tuple(map(float, v)) for b, v in si.items()})
+    direct = galerkin.stokes3d.solve_stokes_3d(q, **{**r.solver_arguments, "prescribed_velocity": old})
+    assert not r.corrected
+    assert sha(direct.velocity) == sha(r.velocity) and sha(direct.pressure) == sha(r.pressure)
+
+
+def test_d6_too_few_elements_are_left_as_written_and_warned_about():
+    """One square across the duct: each inlet face has two edges on walls and keeps a third of its flow."""
+    r = solve(ordered_duct("walls first", "2 mm"))
+    flow = r.prescribed_flow["z0"]
+    assert flow["corrected_points"] == 0 and flow["velocity_factor"] == 1.0 and own_factor(r) > 1.5
+    assert flow["actual"] == pytest.approx(flow["requested"] / own_factor(r), rel=1e-12)
     found, = _flow_warnings(r)
     assert found.path == "physics.f.prescribed_velocity.z0"
-    assert "% below" in found.message and "before the walls" in found.message and "finer mesh" in found.message
+    assert "% below" in found.message and "only if the walls are parallel" in found.message and "finer mesh" in found.message
     assert "W-PRESCRIBED-FLOW" in "\n".join(r.log)
+
+
+def test_d7_a_direct_call_with_the_tests_own_values():
+    r = solve(ordered_duct("walls first"))
+    q = QuadraticMesh3D(r.mesh)
+    factor = own_factor(r)
+    assert r.prescribed_flow["z0"]["velocity_factor"] == pytest.approx(factor, rel=1e-13)
+    x = q.nodes
+    rim = (np.abs(x[:, 0] * (1e-3 - x[:, 0])) < 1e-15) | (np.abs(x[:, 1] * (1e-3 - x[:, 1])) < 1e-15)
+    given = {tuple(p): (0.0, 0.0, 0.0 if on else factor * 1e-3) for p, on in zip(x.tolist(), rim)}
+    own = {**{w: (0.0, 0.0, 0.0) for w in WALLS},
+           "z0": lambda points: np.array([given[tuple(p)] for p in np.asarray(points).reshape(-1, 3).tolist()])}
+    direct = galerkin.stokes3d.solve_stokes_3d(q, dynamic_viscosity={"water": MU}, prescribed_velocity=own)
+    scale = 1e-3
+    assert np.max(np.abs(direct.velocity - r.velocity)) <= 1e-12 * scale
+    print("D7 SHA-256 equal:", sha(direct.velocity) == sha(r.velocity) and sha(direct.pressure) == sha(r.pressure))
+    assert sha(direct.velocity) == sha(r.velocity) and sha(direct.pressure) == sha(r.pressure)
 
 
 # ----------------------------------------------------------------------------- F2
@@ -319,7 +439,8 @@ CASES = {
     "two entries": (lambda d: d["physics"]["flow"]["prescribed_velocity"].update(z0=["0 m/s", "1 mm/s"]),
                     ("E-VALUE-FORM", f"{P}.prescribed_velocity.z0")),
     "element_order": (lambda d: d["physics"]["flow"].update(element_order=2), ("E-CONTRACT", f"{P}.element_order")),
-    "solver": (lambda d: d["physics"]["flow"].update(solver="gmres"), ("E-CONTRACT", f"{P}.solver")),
+    # the solver key (registration "iterative solvers for the 3D flow documents"): a value of another type's solver
+    "solver": (lambda d: d["physics"]["flow"].update(solver="cg"), ("E-DOMAIN", f"{P}.solver")),
     "initial_velocity": (lambda d: d["physics"]["flow"].update(initial_velocity=ZERO),
                          ("E-CONTRACT", f"{P}.initial_velocity")),
     "schur_complement": (lambda d: d["physics"]["flow"].update(schur_complement="lsc"),

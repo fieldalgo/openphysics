@@ -2,7 +2,7 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/random_vibration3d.md)
 
-Use `galerkin.random_vibration3d.solve_random_vibration_3d` when the supports of a solid are shaken by a random acceleration, as on a shaker table. You give a one-sided base-acceleration power spectral density (PSD). The function returns response PSDs of displacement, acceleration and stress at chosen points, RMS values over the band for the whole mesh, and the participation factors and effective masses of the modes.
+Use `galerkin.random_vibration3d.solve_random_vibration_3d` when the supports of a solid are shaken by a random acceleration, as on a shaker table. You give a one-sided base-acceleration power spectral density (PSD). The function returns response PSDs of displacement, acceleration and stress at chosen points, RMS values over the band for the whole mesh, and the participation factors and effective masses of the modes. The mesh is a `Mesh3D` (linear tetrahedra, which are too stiff in bending) or a straight-sided `QuadraticMesh3D` (ten-node tetrahedra, whose stresses are the volume means of each element).
 
 ```python
 import numpy as np
@@ -10,7 +10,7 @@ from galerkin.mesh3d import box_mesh
 from galerkin.random_vibration3d import solve_random_vibration_3d
 
 g = 9.80665
-mesh = box_mesh(.12, .018, .012, 32, 4, 4)
+mesh = box_mesh(.12, .018, .012, 32, 4, 4, diagonals="alternating")
 clamp = {(n, a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
 response = solve_random_vibration_3d(
     mesh, youngs_modulus=70e9, poisson_ratio=.33, mass_density=2700., prescribed_displacement=clamp,
@@ -26,7 +26,7 @@ print(response.rms_displacement[tip, 2].mean(), response.effective_mass / respon
 
 Lengths are in metres. Young's modulus (Pa), Poisson ratio and density (kg/m³) are scalars or region mappings, as for [structural modes](structural_modes3d.md). Every supported (node, component) pair moves with one rigid base translation along `excitation_direction`, which is normalized. Prescribed displacements must be zero: they are measured relative to the base. Remaining surfaces are traction-free.
 
-With $r$ the base direction repeated at every node, the free components satisfy $M\ddot u + C\dot u + Ku = -(Mr)\,a_b(t)$. Here $u$ is the displacement relative to the base and $(Mr)$ keeps the consistent-mass coupling to the supported nodes. The lowest `mode_count` mass-normalized modes $\phi_i$ are superposed. The participation factor is $\Gamma_i=\phi_i^T(Mr)$ in kg^1/2 and the effective mass $\Gamma_i^2$ in kg. Give either `modal_damping_ratio` $\zeta$ (one value, or one per mode, each > 0) or the Rayleigh coefficients `mass_proportional_damping_coefficient` $\alpha$ (1/s) and `stiffness_proportional_damping_coefficient` $\beta$ (s). Rayleigh damping gives $\zeta_i=\alpha/(2\omega_i)+\beta\omega_i/2$. Damping acts on the motion relative to the base.
+With $r$ the base direction repeated at every node, the free components satisfy $M\ddot u + C\dot u + Ku = -(Mr)\,a_b(t)$. Here $u$ is the displacement relative to the base and $(Mr)$ keeps the consistent-mass coupling to the supported nodes. The lowest `mode_count` mass-normalized modes $\phi_i$ are superposed. The participation factor is $\Gamma_i=\phi_i^T(Mr)$ in kg^1/2 and the effective mass $\Gamma_i^2$ in kg. Give either `modal_damping_ratio` $\zeta$ (one value, or one per mode, each above 0; it is a fraction, 2 % is 0.02, and 1 or more is solved with a warning) or the Rayleigh coefficients `mass_proportional_damping_coefficient` $\alpha$ (1/s) and `stiffness_proportional_damping_coefficient` $\beta$ (s). Rayleigh damping gives $\zeta_i=\alpha/(2\omega_i)+\beta\omega_i/2$. Damping acts on the motion relative to the base.
 
 Per unit base acceleration, mode $i$ responds with $H_i=-\Gamma_i/(\omega_i^2-\omega^2-2i\zeta_i\omega_i\omega)$. The relative displacement is $\sum\phi_iH_i$, the absolute acceleration is $r-\omega^2\sum\phi_iH_i$, and the elastic stress is $\sum\sigma(\phi_i)H_i$. The input is a single coherent source, so every response PSD is $|H(f)|^2S(f)$ with all modal cross terms. This is not an SRSS or CQC estimate.
 
@@ -78,7 +78,7 @@ Compare `effective_mass.sum()` with `all_mode_effective_mass` to see how much of
 
 R3 also reports, without a gate, what ten modes miss on a 3,072-tetrahedron cantilever below half the tenth frequency. The tip displacement PSD differs by 2.1 % from the full harmonic response, and the ten modes carry 90.4 % of the all-mode effective mass. The R4c and R5 meshes take about 7 s together, so that test is marked `slow`. The R5 solid sits 3.3 % below beam theory. The 3D first frequency is still above the beam value at that mesh, and the solid includes shear deformation.
 
-The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shakes the 120 × 18 × 12 mm aluminium beam vertically with a 6.06 g RMS NAVMAT-type profile. It uses 3,072 tetrahedra, six modes and 2 % damping. The first mode at 788 Hz carries 60.5 % of the mass. The mean tip moves 14.7 µm RMS relative to the base, and the six modes carry 81 % of the all-mode effective mass.
+The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shakes the 120 × 18 × 12 mm aluminium beam vertically with a 6.06 g RMS NAVMAT-type profile. It uses 3,072 tetrahedra, six modes and 2 % damping. The first mode at 752 Hz carries 61.1 % of the mass. The mean tip moves 16.2 µm RMS relative to the base, and the six modes carry 81 % of the all-mode effective mass.
 
 ## Limitations
 

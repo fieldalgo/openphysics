@@ -62,12 +62,20 @@ time table, and it runs 10 steps to 0.5 s in about 8 s.
 - **Shared points:** a point that two `prescribed_velocity` names hold takes the value of the name written first,
   at every time, as in the steady kinds. In 2D two names that share whole mesh edges must give them the same velocity;
   in 3D they may not share a face. A traction on edges with a prescribed velocity is refused.
+An inlet beside such a wall still carries the flow you prescribe, in either order:
+  at every time its velocity is changed near the wall (2D) or by one factor (3D) as in the steady kinds, for the values of
+  that time ([2D](flow2d.md#shared-corners-the-order-of-prescribed_velocity-decides),
+  [3D](flow3d.md#shared-edges-the-order-of-prescribed_velocity-decides)). Write the walls first, for the reasons given there.
+  The first time holds `initial_velocity` as given, so its flow rate is that field's.
 - **Size:** the saved fields are estimated before the solve as 8 bytes × instants × (d (N + E) + N), with N vertices
   and E edges. Above 2 GiB the run is refused, `E-DOMAIN` at `physics.<name>`, with the estimate: take fewer study
   times or a coarser mesh. The 3D kind also keeps the steady kind's limit of 300,000 unknowns for the direct
   solve.
-- **Not taken:** `element_order`, `time_integration`, `solver`, `schur_complement`, `supports`, `gauge_pressure`
-  and `coordinate_system` are refused by name. There is no Newton setting: the engines' fixed settings apply. A
+- **Solver:** `flow.transient_navier_stokes3d` takes `"solver": "gmres"` (GMRES in each Newton step) and
+  `schur_complement`, as the steady 3D kind does, with its own bound of 470,799 unknowns; see
+  [Solver choice](flow3d.md#solver-choice). The 2D kinds refuse `solver` and `schur_complement` by name.
+- **Not taken:** `element_order`, `time_integration`, `supports`, `gauge_pressure` and `coordinate_system` are refused
+  by name. There is no Newton setting: the engines' fixed settings apply. A
   step whose Newton iteration does not converge is refused, `E-DOMAIN` at the physics entry, with the instant and
   the engine's residuals.
 
@@ -86,9 +94,14 @@ The summary holds, at every instant, the outward volumetric flow rate of every b
 stress-free boundary (`volumetric_flow_rate_per_depth` in 2D, with the total for a component `depth`;
 `volumetric_flow_rate` in 3D). For every `prescribed_velocity` name it holds the force the fluid exerts at
 every step (`wall_force_per_depth` in 2D, N/m; `wall_force` in 3D, N; row k belongs to `time[k + 1]`). It also
-holds `mass_balance_residual`, the galerkin `newton_residuals` (the final residual of every step) and
+holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals` (the final residual of every step) and
 `iteration_count`.
 
+- **Prescribed flow:** `prescribed_flow` gives, for each name whose prescribed velocity has a net flow at some time, the
+  `requested` and the `actual` outward flow rate at every step (row k belongs to `time[k + 1]`), in 3D the `velocity_factor`
+  at every step, and the number of points that were changed. A difference above 1 % of the largest flow rate the name
+  prescribes (an inlet of one element), or a leak above 1 % through a name without one, adds the warning
+  `W-PRESCRIBED-FLOW` with the time at which it is largest.
 - **Wall force:** the wall force is minus the consistent reactions of the velocity dofs on the name's edges or
   faces. A dof that two names share, such as a corner node, or in 3D the nodes and midpoints of a shared edge,
   counts in both. Names that meet therefore do not add up to their union; to get the force on the union,
@@ -132,6 +145,7 @@ The engine fields they use are validated in `tests/galerkin/test_transient_navie
 | C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature | ≤ 1e-10 of the largest term | **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D) |
 | P: a `results.derived` probe of `velocity` against the P2 interpolation of the saved field | 1e-12 | pass |
 | R: refusals (axisymmetric, a free component, a table as the initial velocity, too many instants, the size estimate, a non-uniform grid, unknown keys, wrong units, refused keys, the wrong dimension, a missing component, a steady study) | each with its code | pass |
+| Inlet flow (2026-12-23, `tests/simcase/test_transient_flow_prescribed_flow.py`): a 1 mm channel and a 1 × 1 mm duct, a constant and a table that turns the flow round, walls first and inlet first | flow rate = prescribed within 1e-12 of its largest at every step; with the inlet first the same bytes as before | met; before, with the walls first, 95.8 % (channel, 0.25 mm) and 79.2 % (duct, 0.5 mm) of it |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
 
 The momentum imbalance of C5 follows the engine's final Newton residual of each step (in 2D the logarithms

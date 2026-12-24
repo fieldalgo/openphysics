@@ -6,7 +6,7 @@
 
 `mechanics.harmonic3d` finds the steady harmonic response of one supported `3d` component of a version 1
 geometry block to loads that vary as exp(−iωt) at one or more frequencies:
-[K − ω²M − iω(αM + βK)] u = f on linear tetrahedra, with optional Rayleigh damping. It is the fourth type
+[K − ω²M − iω(αM + βK)] u = f on linear or ten-node tetrahedra, with optional Rayleigh damping. It is the fourth type
 of the kind `mechanics3d`, beside [`mechanics.elasticity3d`](mechanics_elasticity3d.md),
 [`mechanics.modes3d`](mechanics_modes3d.md) and [`mechanics.buckling3d`](mechanics_buckling3d.md).
 Geometry, mesh routes, boundary names, supports and loads are those of `mechanics.elasticity3d`; the
@@ -14,15 +14,16 @@ materials are those of `mechanics.modes3d`. The solve is
 [`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`](../galerkin/structural_harmonic3d.md).
 Studio does not open this type.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 The example [`examples/simcase/harmonic_plate.json`](../../../examples/simcase/harmonic_plate.json) is a
 100 × 20 × 5 mm aluminium plate clamped at one end with a 1 kPa pressure amplitude on its top face, at
-100, 500 and 1000 Hz (its first natural frequency on this mesh is 559 Hz, 34 % above the 415.7 Hz of
-ten-node tetrahedra: the example shows the document, not the plate's true resonance):
+100, 500 and 1000 Hz (its first natural frequency is 417 Hz), on ten-node tetrahedra:
 
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium cantilever plate, harmonic response (coarse mesh: first resonance 34 % too high)",
+  "name": "Aluminium cantilever plate, harmonic response",
   "geometry": {"version": 1, "components": {"plate": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 5},
@@ -33,8 +34,9 @@ ten-node tetrahedra: the example shows the document, not the plate's true resona
   "physics": {"response": {"type": "mechanics.harmonic3d", "supports": {"left": "fixed"},
                            "gauge_pressure": {"z1": "1 kPa"},
                            "frequency": {"unit": "Hz", "values": [100, 500, 1000]},
-                           "stiffness_proportional_damping_coefficient": "1e-5 s"}},
-  "mesh": {"element_size": "2.5 mm"},
+                           "stiffness_proportional_damping_coefficient": "1e-5 s",
+                           "element_order": 2}},
+  "mesh": {"element_size": "5 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }
@@ -59,6 +61,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.frequency` | required: one frequency or a tagged array of 1 to 100, each ≥ 0 Hz and given once |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
+| `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
 A document with no load is refused before the solve: "a harmonic response needs a load: give a traction,
@@ -69,6 +72,53 @@ a gauge_pressure or a body_force_density (each is the amplitude of an in-phase l
 density is refused as in `mechanics.modes3d`. `prescribed_displacement`, `gravitational_acceleration` (a
 static load), `force`, `absolute_pressure`, `mode_count` (it belongs to `mechanics.modes3d`), `plane`, the
 material keys on the entry and every heat key are refused by name.
+
+Boundaries of other shapes than a box carry the feature's name: the face of an extruded polygon `L` over its edge `foot` is
+`L.foot` ([names of boundaries](geometry_document.md#25d-inside-a-3d-component)).
+
+## Finding a resonance
+
+[`mechanics.modes3d`](mechanics_modes3d.md) gives the natural frequencies; use `element_order: 2` there for a part that
+bends. A sweep without damping finds a resonance too: a displacement component of the response changes its sign through infinity there, so
+its inverse crosses zero.
+
+A steel L-bracket, 6 × 25 mm in section, 100 mm long and 80 mm high, clamped at the foot and loaded with 15 N at the tip,
+gave 217 Hz on 6 mm and 216.6 Hz on 4 mm elements in this way. A frame of two beams along the centre lines, estimated with
+its static shape, has 223 Hz. The static deflection, asked as 0 Hz, was 0.173 mm against 0.178 mm of the frame. The same load
+applied as a step in `mechanics.transient3d` peaked at 1.97 times the static value after half a period. Linear tetrahedra of
+2 mm gave 241 Hz and 0.140 mm.
+
+## Element order
+
+`element_order: 2` solves on galerkin's ten-node `QuadraticMesh3D` of the mesh. A support then holds every vertex and
+edge node of its faces. The displacement and the reactions are on every ten-node dof, `tetrahedra` is (T, 10), the
+stress is the volume mean of each tetrahedron, the layout is `harmonic3d-p2-node-tet-regions-v1`, and the summary adds
+`element_order` and `mesh.quadratic_nodes`. Absent or `1`, a document runs as before, to the bit.
+
+The size bound is 76,000 displacement unknowns, as for the other factored types at order 2. Measured with this type
+on a compact cube (one frequency, one fresh process per point, one BLAS thread, VmHWM, 4-core 15 GiB Linux container,
+2026-12-23): 66,528 free unknowns 3,168 MiB and 87 s a factorization, 72,864 (75,141 in all) 3,833 MiB and 141 s,
+79,200 4,352 MiB, above the 4 GiB line the bound is set by.
+
+**Cost.** On the same mesh a run has about 6 times the unknowns, takes 2 to 12 times as long and needs 4 to 9 times the
+memory beyond the 98 MiB of a started process. For the same error it is far cheaper (one BLAS thread, one fresh process
+per run, 2026-12-24; the errors are against ten-node tetrahedra of 2.5 mm and 14 mm):
+
+| Run | Unknowns | Time | Peak memory | Error |
+|---|---|---|---|---|
+| `harmonic_plate`, 2.5 mm, order 1 | 5,949 | 0.6 s | 161 MiB | max \|u\| at 100 Hz −46 % |
+| the same mesh, order 2 | 37,365 | 7.1 s | 666 MiB | the reference |
+| 1.25 mm, order 1 | 38,835 | 11.3 s | 737 MiB | −19 % |
+| 10 mm, order 2 | 1,863 | 0.1 s | 125 MiB | −1.7 % |
+| `response_spectrum_cantilever`, 25 mm, order 1 | 3,102 | 0.8 s | 131 MiB | 34 % too stiff |
+| the same mesh, order 2 | 17,958 | 1.7 s | 239 MiB | 0.1 % |
+| 7.3 mm, order 1 | 52,050 | 20.8 s | 687 MiB | 4.8 % |
+| 100 mm, order 2 | 891 | 0.1 s | 116 MiB | 1.6 % |
+
+Order 2 still needs elements that are not much wider than the plate is thick. A clamped 100 × 100 × 2 mm plate on one
+layer of 20 mm elements is 9 % too high in its first frequency, on 10 mm elements 1.6 % (Poisson's ratio 0.33). Near
+Poisson's ratio 0.5 it is worse: a 100 × 100 × 2 mm plate clamped at one edge on 12.5 mm elements is 5.7 % above the
+frequency at half that size at 0.45. Halve `mesh.element_size` once and compare.
 
 ## Supports and run
 
@@ -136,15 +186,25 @@ real natural frequency computed by `mechanics.modes3d` need not make the factori
 displacement amplitude (0.27 mm) at 558.836 Hz, one step (0.28 Hz) below, 5.0e-4 relative: a lightly
 damped peak sits slightly below the undamped frequency.
 
+At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/test_structural_harmonic3d_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| O1 | order 1 against the key left out; the examples against the version before | SHA-256 identical | identical |
+| O2 | the run against the engine called directly and `solve_harmonic3d` on the read-back | SHA-256 identical | identical |
+| O3 | 0 Hz without damping against the static ten-node solve, a fixed and a roller support | 1e-9 | 1.3e-10 |
+| O4 | the undamped resonance read from the response against the first ten-node mode: the example's plate; a square plate one element thick clamped at one edge | 0.5 % | 2e-10; 3e-9 |
+| O5 | a standing P wave in a confined bar, an exact 3D solution (instead of a manufactured one, which needs a body force that varies in space): L2 order | ≥ 2.7 | 2.93 |
+| O6 | damping against the superposition of all modes of a small mesh | 1e-8 | 2.6e-10 |
+| E1 | the example against half its element size: first frequency; max \|u\| at 100, 500, 1000 Hz | 5 % | 0.7 % too stiff; −0.7, +1.5, +0.1 % |
+
 ## Limitations
 
-- **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: resonances of slender parts come
-  out high (the example's first natural frequency is 559 Hz on this mesh against 415.7 Hz on ten-node tetrahedra
-  and about 411 Hz for an Euler–Bernoulli cantilever of the same plate, so the plate is 45 % too stiff). At
-  1.25 mm it is 458.6 Hz (18 % too stiff, about 17 s) and at 1 mm 445 Hz (13 %, about 1 min); a finer mesh passes the
-  size bound. Before trusting a resonance, compare the first frequency with
-  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
-  on a `QuadraticMesh3D` without a prestress.
+- **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` resonances of slender
+  parts come out high. On linear tetrahedra the example's first natural frequency is 559 Hz at 2.5 mm (45 % too stiff),
+  458.6 Hz at 1.25 mm and 445 Hz at 1 mm (about 1 min), against 415.7 Hz on ten-node tetrahedra of 2.5 mm. Use
+  `element_order: 2` where a part bends.
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
 - Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every

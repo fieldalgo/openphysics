@@ -30,7 +30,7 @@ import numpy as np
 from .schema import DocumentError
 from .steady_boundary_contract import SIDES, boundary_kwargs, natural_conditions_03, rect_geometry_03, rectangle_03
 from .thermal import _OwnedOutput, _authored, model_bytes_03, log_lines_03
-from . import results_common, views
+from . import rectangle_mesh_check, results_common, views
 from ._small_strain import note_time
 from .registry import PhysicsKind, register
 
@@ -140,7 +140,6 @@ def mechanics_slots():
             return {'pattern': f'{p}.{key}', 'kind': 'refused', 'code': code, 'message': message}
 
         out += [{'pattern': f'{p}.type', 'kind': 'enum', 'values': [kind], 'required': True},
-                {'pattern': f'{p}.accept', 'kind': 'accept'},
                 {'pattern': f'{p}.plane', 'kind': 'enum', 'values': list(PLANES), 'required': True},
                 # a rectangle gives the material on the physics entry; regions take it from materials.<m>
                 q('youngs_modulus', 'youngs_modulus', slot_kind='material_property'),
@@ -413,16 +412,16 @@ def displacement_components_03(p, path):
                     f'{path}.prescribed_displacement.{tag}', 'E-KEY-MISSING')
 
 
-def default_traction_free_03(doc, name, p, sides):
+def default_traction_free_03(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no displacement, traction or gauge
     pressure names: it is traction free."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = set(p['prescribed_displacement']) | set(p.get('traction', {})) | set(p.get('gauge_pressure', {}))
-    for side in sides:
-        if side not in named:
-            where = f'physics.{name}.traction.{side}'
-            doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'side {side!r} has no condition: it is '
-                                              'traction free (traction ["0 Pa", "0 Pa"])'))
+    for side, what in open_boundaries(h, sides, named, 'side'):
+        where = f'physics.{name}.traction.{side}'
+        doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'{what} has no condition: it is '
+                                          'traction free (traction ["0 Pa", "0 Pa"])'))
 
 
 def single_study_03(doc, kind):
@@ -487,6 +486,7 @@ def validate_rectangle_03(doc):
     default_traction_free_03(doc, name, p, SIDES)
     if not thermal:
         validate_crack_03(doc, path, p)
+        rectangle_mesh_check.validate(doc)
         return
     if not p['thermal_conductivity'] > 0:
         _refuse('thermal_conductivity: expected a positive conductivity', f'{path}.thermal_conductivity', 'E-DOMAIN')
@@ -506,6 +506,7 @@ def validate_rectangle_03(doc):
                 'unsupported', f'{path}.prescribed_temperature', 'E-KEY-MISSING')
     from .thermal_regions import default_boundaries_03
     default_boundaries_03(doc, name, p, SIDES)
+    rectangle_mesh_check.validate(doc)
 
 
 def validate_mechanics(doc):
@@ -563,7 +564,8 @@ def rectangle_summary_03(doc):
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f'  physics {name}: {kind}, headless single static rectangle, plane {p["plane"]}'
            + (', steady heat then prescribed-temperature mechanics' if thermal else ''),
-           f'  domain {dom} ({g["length_unit"]}); subdivision_count {doc.si["mesh"]["subdivision_count"]}']
+           f'  domain {dom} ({g["length_unit"]}); subdivision_count {doc.si["mesh"]["subdivision_count"]}'
+           + (f'; cell_diagonals {doc.si["mesh"]["cell_diagonals"]}' if 'cell_diagonals' in doc.si['mesh'] else '')]
     material = (f'  youngs_modulus {_authored(doc, where + ".youngs_modulus")}; poisson_ratio '
                 f'{_authored(doc, where + ".poisson_ratio")}')
     if thermal:
@@ -661,10 +663,12 @@ def solver_inputs(doc, mesh):
 
 def build_rectangle(doc):
     """The document's structured rectangle mesh in metres, nodes offset to the domain origin; the
-    side lengths subtract the converted corners (views.LENGTH_FORMULAS)."""
+    side lengths subtract the converted corners (views.LENGTH_FORMULAS). ``mesh.cell_diagonals`` cuts its
+    cells: "one_direction" (absent) or "alternating"."""
     from galerkin import rectangle_mesh
     grid = views.rectangle_mesh(doc, 'corners')
-    mesh = rectangle_mesh(*grid.lengths, *grid.subdivisions)
+    alternating = doc.si['mesh'].get('cell_diagonals') == 'alternating'
+    mesh = rectangle_mesh(*grid.lengths, *grid.subdivisions, diagonals='alternating' if alternating else 'uniform')
     mesh.nodes += grid.origin
     return mesh
 
@@ -760,6 +764,8 @@ def summary_03(doc, *, result_format, field_layout, arrays, balance, timings, me
         out['temperature_snapshot'] = dict(mesh_hash=snapshot.mesh_hash, temperature_hash=snapshot.temperature_hash,
                                            snapshot_hash=snapshot.snapshot_hash)
     mesh_block = {'nodes': int(mesh.num_nodes), 'triangles': int(len(mesh.triangles))}
+    if 'cell_diagonals' in (doc.si.get('mesh') or {}):
+        mesh_block['cell_diagonals'] = doc.si['mesh']['cell_diagonals']
     if minimum_angle is not None:
         mesh_block['minimum_triangle_angle'] = vo(minimum_angle, 'minimum_triangle_angle')
     values = {key: ta(value, key) if isinstance(value, list) else vo(value, key) for key, value in balance.items()}
@@ -864,6 +870,29 @@ def note_limits(doc, mesh, solved, inputs, snapshot, where):
     return {}
 
 
+def _solved_for_check(mesh, arrays, crack_tip, inputs):
+    from .rectangle_mesh_check import Solved
+    stress, zz = np.asarray(arrays['stress']), arrays.get('stress_zz')
+    if zz is None:                                       # an elasticity result: from the plane's own law
+        nu = inputs['poisson_ratio']
+        if isinstance(nu, dict):
+            nu = np.array([nu[r] for r in mesh.region_names])[np.asarray(mesh.regions)]
+        zz = nu * (stress[:, 0] + stress[:, 1]) if inputs['plane'] == 'strain' else np.zeros(len(stress))
+    return Solved(mesh, arrays.get('temperature'), arrays.get('reaction_heat_rate_per_depth'), arrays['displacement'],
+                  arrays['reaction_force_per_depth'], crack_tip, arrays.get('heat_flux'), stress, zz)
+
+
+def _solve_for_check(doc):
+    """One more run of a rectangle document, for ``results.mesh_check``."""
+    result = run_mechanics(doc, verbose=False)
+    fields = result.fields
+    crack = crack_geometry(result.doc)
+    mesh = build_rectangle(result.doc)
+    if crack is not None:
+        mesh = cut_edge_crack(mesh, crack)[0]
+    return _solved_for_check(mesh, fields, result.summary().get('crack_tip'), solver_inputs(result.doc, build_rectangle(result.doc)))
+
+
 def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     from .mechanics_regions import is_region_mechanics, run_region_mechanics
     if is_region_mechanics(doc.data):
@@ -893,13 +922,21 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
                            heat_fixed=None if heat_args is None else heat_args['dirichlet'])
     balance = balance_03(arrays, solved, mesh, thermal=thermal, heat=heat,
                          heat_fixed=None if heat_args is None else heat_args['dirichlet'])
+    check = None
+    if rectangle_mesh_check.asked(doc):
+        own = _solved_for_check(mesh, arrays, (extra or {}).get('crack_tip'), inputs)
+        check = rectangle_mesh_check.run(doc, own, _solve_for_check, inputs=inputs, kind_limit=MAX_TRIANGLES,
+                                         crack_steps=0 if crack is None else crack['steps'])
+        extra = {**(extra or {}), 'mesh_check': check.summary()}
     metadata = summary_03(doc, result_format=kind+'-result-v2', field_layout=FIELD_LAYOUTS[kind], arrays=arrays,
                           balance=balance, timings={'mesh': mesh_time, 'solve': solve_time, **checked}, mesh=mesh,
                           depth=rect_geometry_03(doc)[2], inputs=inputs, snapshot=snapshot, extra=extra)
     printed = [doc.summary(), solved_line(mesh, balance, thermal)]
     printed += note_time(checked)
-    if extra is not None:
+    if crack is not None:
         printed.append(crack_line(extra['crack_tip']))
+    if check is not None:
+        printed.append('mesh check: ' + check.statement())
     if verbose:
         print('\n'.join(printed))
     return MechanicsRunResult(doc, arrays, metadata, log_lines_03(doc, printed))

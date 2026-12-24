@@ -20,7 +20,7 @@ from galerkin.plate_shell_modes import solve_shell_modes
 
 # an eighth of a steel cylinder with diaphragms at its ends: R = 1 m, L = 2 m, 10 mm thick
 mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], np.cos(p[:, 1]), np.sin(p[:, 1])], 1),
-                             u_range=(0.0, 1.0), v_range=(0.0, np.pi / 2), nx=24, ny=32)
+                             u_range=(0.0, 1.0), v_range=(0.0, np.pi / 2), nx=12, ny=20)
 modes = solve_shell_modes(mesh, youngs_modulus=200e9, poisson_ratio=0.3, thickness=0.01, mass_density=7850.0,
                           held={"left": ("uy", "uz", "rx"), "right": ("ux", "ry", "rz"),
                                 "bottom": ("uz", "rx", "ry"), "top": ("uy", "rx", "rz")}, mode_count=4)
@@ -79,13 +79,24 @@ so that the answer does not depend on the units: from 10⁻⁹ m to 10³ m it ch
 
 ## Choosing the mesh
 
-The error falls at order two with the element size. Two effects set its size:
+The error falls at order two with the element size. Three effects set its size:
 
 - **Waves.** About 11 cells per wave gave 1 % for isotropic plates and 2.4 % for the
   circumferential waves of a cylinder; 21 cells per wave around the cylinder gave 0.4 %. Count
   the waves of the highest mode you need. A thin laminate that is much stiffer along its outer
   fibres needs more along them: [0/90/90/0] with E1/E2 = 25 and h/a = 0.01 had 0.8 % with 64
   cells per wave in that direction and 0.2 % with 128.
+- **Plates come from below, and slowly on skewed cells.** This element is too soft on a coarse mesh. The table is for a clamped
+  45° rhombus (side 10 m, 0.05 m thick): the largest difference of its six lowest frequencies from the published values of
+  [NAFEMS FV15](verification_collection.md#nafems-fv15-fv16-and-fv22-vibration-of-plates).
+
+  | Cells cut along | 8 × 8 | 16 × 16 | 32 × 32 | 64 × 64 |
+  |---|---|---|---|---|
+  | the short diagonal (angles up to 67.5°) | −7.9 % | −4.3 % | −2.3 % | −1.7 % |
+  | the long diagonal (angles of 135°) | −23 % | −12 % | −4.8 % | −2.2 % |
+
+  Cut skewed cells along their short diagonal and compare two meshes. Extrapolated, modes 4 to 6 lie 1.0 to 1.3 % below the published
+  values, so not all of the last column is the mesh. A square plate clamped on one side (FV16) was 2.0 % low on 8 × 8 cells and 1.0 % on 32 × 32.
 - **Thin shells are too stiff on coarse meshes** (membrane locking of flat facets). Largest
   error of the four lowest frequencies of the cylinder R = 1, L = 2 with shear diaphragms, on
   one eighth of it:

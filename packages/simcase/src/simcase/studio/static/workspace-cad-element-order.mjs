@@ -108,7 +108,8 @@ export const NODAL_MEANS={en:'The element mean is each tetrahedron\'s average; t
 /**
  * How a second-order run's elastic system was solved (version 16 section 15.5, the record's `solver`), {en, ko},
  * or null when the record has none (a first-order record, or a server before it): by factorization, by an
- * iteration with its preconditioner and count, or an iteration that a factorization then finished.
+ * iteration with its preconditioner and count (and that its second solve was left out, `solver.refinement`), or an
+ * iteration that a factorization then finished.
  */
 export function recordSolverText(record){
  const s=record?.solver;
@@ -118,7 +119,9 @@ export function recordSolverText(record){
  const how=pre?{en:` with the ${pre[0]} preconditioner`,ko:`(${pre[1]} 전처리)`}:{en:'',ko:''};
  if(it&&f)return {en:`Solved by factorization after ${n(it,'en')} iterations${how.en} that were not accepted.`,
   ko:`반복 ${n(it,'ko')}회${how.ko}가 받아들여지지 않아 직접 분해로 풀었습니다.`};
- if(it)return {en:`Solved by iteration${how.en}: ${n(it,'en')} iterations.`,ko:`반복${how.ko}으로 풀었습니다: ${n(it,'ko')}회.`};
+ const left=s.refinement==='skipped'?{en:' The second solve, which corrects and checks the first, was not run: the imbalance the first left was at most 1e-13 of the load. The result has one check fewer.',
+  ko:' 첫 풀이를 바로잡고 확인하는 둘째 풀이는 하지 않았습니다. 첫 풀이가 남긴 불균형이 하중의 1e-13 이하였습니다. 결과에는 확인이 하나 적습니다.'}:{en:'',ko:''};
+ if(it)return {en:`Solved by iteration${how.en}: ${n(it,'en')} iterations.${left.en}`,ko:`반복${how.ko}으로 풀었습니다: ${n(it,'ko')}회.${left.ko}`};
  if(f)return {en:'Solved by factorization.',ko:'직접 분해로 풀었습니다.'};
  return null;
 }

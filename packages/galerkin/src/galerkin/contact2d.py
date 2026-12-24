@@ -35,10 +35,15 @@ With Coulomb friction (``solve_large_sliding_frictional_contact_2d``) the slip i
 mortar-weighted relative motion of slave and master since the previous step, measured with the
 coupling of the current geometry, so a rigid translation of all bodies causes no slip.
 
+Finite strain (``solve_finite_strain_contact_2d``, ``solve_finite_strain_frictional_contact_2d``): the bodies are
+plane-strain compressible Neo-Hookean solids (total Lagrangian P1, the law of hyperelasticity3d with F33 = 1), the
+mortar geometry is that of the large-sliding solvers in the current configuration, linearised exactly, and each load
+step is one monolithic semismooth Newton iteration on the displacements and the multipliers.
+
 First-stage limits: every body must be held against rigid motion by its own
 ``prescribed_displacement`` (a body held only through contact is refused with a
-ValueError naming it); no large deformation or large rotations, self contact, dynamics,
-3D, P2 or JAX/PyTorch values. See
+ValueError naming it); no large deformation or large rotations except in the finite-strain
+solvers, no self contact, dynamics, 3D, P2 or JAX/PyTorch values. See
 docs/packages/galerkin/contact2d.md.
 """
 from __future__ import annotations
@@ -58,7 +63,9 @@ from .core.checks import contains_live, one_of, real_array
 from .core.constraints import vector_dirichlet
 from .core.triangles import triangle_geometry, vector_strain
 from .mesh import Mesh
+from . import _contact2d_geometry as _geo2
 from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
+from ._neo_hookean2d import Bulk2D as _Bulk2D
 from ._mechanics_kernels import (PLANES, body_load as _body_load, constitutive as _constitutive,
                                  element_materials as _element_materials, stress_of as _stress_of,
                                  vector_stiffness as _vector_stiffness)
@@ -71,7 +78,10 @@ __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2D
            "LargeSlidingContact2DResult", "solve_large_sliding_contact_2d",
            "LargeSlidingFrictionalContactStep2DResult", "LargeSlidingFrictionalContact2DResult",
            "solve_large_sliding_frictional_contact_2d", "MissedContactError", "MissedContactWarning",
-           "CoarseContactWarning"]
+           "CoarseContactWarning", "NeoHookean2D", "FiniteStrainContactStep2DResult",
+           "FiniteStrainContact2DResult", "FiniteStrainFrictionalContact2DResult", "solve_finite_strain_contact_2d",
+           "solve_finite_strain_frictional_contact_2d", "ContactStepHalvingWarning",
+           "ContactStepEquilibriumWarning"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -507,8 +517,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
     Ball = sp.vstack([b for b, _ in blocks], format="csr") if blocks else sp.csr_array((0, size))
     G0 = np.concatenate([g for _, g in blocks])
     m = len(G0)
-    shortest = min(float(pr["_length"].min()) for pr in pairs)
-    c = max(s["e_max"] for s in systems) / shortest
+    c = _active_set_constant(systems, pairs)
 
     Kff = K[free][:, free].tocsc()
     try:
@@ -636,6 +645,16 @@ def _solve_active_set(matrix, rhs, **options):
             return sla.solve(matrix, rhs, **options), False
     except (sla.LinAlgError, sla.LinAlgWarning):
         return np.linalg.lstsq(matrix, rhs, rcond=None)[0], True
+
+
+def _active_set_constant(systems, pairs):
+    """c (Pa/m^2) of the tests ``lambda - c weighted_gap > 0``: E_max / (shortest slave edge * longest contact boundary).
+
+    The weighted gap is in m^2, so with this c the sets visited do not depend on the unit of length.
+    """
+    shortest = min(float(pr["_length"].min()) for pr in pairs)
+    longest = max(float(pr["_length"].sum()) for pr in pairs)
+    return max(s["e_max"] for s in systems) / (shortest * longest)
 
 
 def _initial_active(weighted_gap):
@@ -868,7 +887,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
     weight = np.concatenate([pr["weight"][k] for pr, k in zip(first["pairs"], keep)])
     mu = np.concatenate([np.full(int(k.sum()), m) for k, m in zip(keep, mu_pair)])
     m = len(weight)
-    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    c = _active_set_constant(systems, first["pairs"])
     Kff = K[free][:, free].tocsc()
     try:
         lu = spla.splu(Kff)
@@ -1254,7 +1273,7 @@ def solve_large_sliding_contact_2d(steps, *, plane):
     K = sp.block_diag([s["k"] for s in systems], format="csr")
     fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
     free = np.setdiff1d(np.arange(size), fixed)
-    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    c = _active_set_constant(systems, first["pairs"])
     try:
         lu = spla.splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
@@ -1532,7 +1551,7 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
     K = sp.block_diag([s["k"] for s in systems], format="csr")
     fixed = np.concatenate([s["fixed"] + o for s, o in zip(systems, offsets[:-1])]).astype(int)
     free = np.setdiff1d(np.arange(size), fixed)
-    c = max(s["e_max"] for s in systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+    c = _active_set_constant(systems, first["pairs"])
     try:
         lu = spla.splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
@@ -1617,3 +1636,963 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
         state_all, u_prev, u0_prev, shifts_prev = start, u, u0, shifts
     check.report()
     return LargeSlidingFrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, multipliers)
+
+
+# ----------------------------------------------------------------------------- finite strain
+
+#: scaled residual at which a finite-strain Newton iteration stops once its sets repeat
+NEWTON_TOLERANCE = 1e-12
+#: the largest round-off floor at which a finite-strain step may stop (with a last update at most this fraction of
+#: its scale), as the large-sliding 3D solvers
+FLOOR_LIMIT = 1e-9
+#: the shortest step length of the finite-strain backtracking line search
+LINE_SEARCH_FLOOR = 2.0 ** -8
+#: halvings of one load step of a finite-strain solve before ContactConvergenceError
+MAX_HALVINGS = 4
+#: a slave node whose mortar weight is at most this fraction of the largest is held inactive (as _assemble_pair)
+WEIGHT_FLOOR = 1e-12
+#: the round-off of a force row is at most this fraction of its scale (the scale is raised where it would be more)
+ROW_FLOOR = 1e-10
+#: a force row's scale is at least this fraction of the largest row scale
+ROW_SHARE = 1e-3
+#: a load step whose change of the Green-Lagrange strain (largest entry, any element) exceeds this is large
+LARGE_STEP = 0.1
+#: a large step solved again in two sub-steps must agree to this fraction of its deformation increment
+EQUILIBRIUM_TOLERANCE = 1e-2
+#: iterative refinements of each Newton solve with its SuperLU factorisation
+REFINEMENTS = 2
+#: the finite-strain solvers take only plane strain
+FINITE_STRAIN_PLANES = ("strain",)
+
+
+@dataclass(frozen=True)
+class NeoHookean2D:
+    """The plane-strain compressible Neo-Hookean law of the finite-strain solvers,
+    W = mu/2 (tr C - 3) - mu ln J + lambda/2 (ln J)^2 with F33 = 1, mu and lambda the plane-strain Lame constants of
+    each ElasticBody2D's youngs_modulus and poisson_ratio (so its small-strain limit is that body's linear material).
+    It takes no parameters."""
+
+
+@dataclass(frozen=True)
+class FiniteStrainContactStep2DResult(ResultSurface):
+    """One load step of a finite-strain solve, at the converged state.
+
+    The fields of LargeSlidingFrictionalContactStep2DResult (frictional solve; FrictionalContactSurface2DResult
+    surfaces) or LargeSlidingContactStep2DResult (frictionless; ContactSurface2DResult surfaces) without the geometry
+    iteration (the geometry is part of the Newton iteration): per body ``displacement`` (N, 2) m, ``strain`` the
+    Green-Lagrange strain (T, 3) as (E_xx, E_yy, 2 E_xy), ``stress`` the Cauchy stress (T, 3) as (sigma_xx,
+    sigma_yy, sigma_xy) in Pa, the applied dead load, reaction and contact force (N, 2) in N/m. The surfaces are at
+    the current geometry (their coordinates are the slave nodes' reference positions; add the displacement for the
+    current ones; weighted gaps and weights are current lengths). Plus per body ``first_piola_kirchhoff_stress``
+    (T, 2, 2) Pa (in plane; P_zz = lambda ln J), ``cauchy_stress`` (T, 3, 3) Pa with sigma_zz,
+    ``deformation_gradient`` (T, 2, 2) and ``jacobian`` (T,); and of the Newton iteration of the step's last
+    sub-step: ``iterations`` (Newton updates), ``residual_history`` (the scaled residual at every iterate),
+    ``step_lengths`` (the accepted line-search fractions), ``residual_floor`` (the round-off floor at the end) and
+    ``stopped_at_floor`` (the iteration stopped at that floor, not at NEWTON_TOLERANCE); ``halvings`` is the number
+    of times the step was halved. A halved step's slip increment is the sum over its sub-steps; its
+    ``active_set_history`` that of the last sub-step."""
+    UNITS = MappingProxyType({**FrictionlessContact2DResult.UNITS, "first_piola_kirchhoff_stress": "Pa",
+                              "cauchy_stress": "Pa", "deformation_gradient": "1", "jacobian": "1",
+                              "residual_history": "1", "step_lengths": "1", "residual_floor": "1"})
+    BASIS = "planar"
+    PER_DEPTH_KIND = "forces"
+
+    displacement: tuple
+    strain: tuple
+    stress: tuple
+    applied_force_per_depth: tuple
+    reaction_force_per_depth: tuple
+    contact_force_per_depth: tuple
+    contact: tuple
+    active_set_history: tuple
+    iterations: int
+    complementarity_residual: float
+    first_piola_kirchhoff_stress: tuple
+    cauchy_stress: tuple
+    deformation_gradient: tuple
+    jacobian: tuple
+    residual_history: tuple
+    step_lengths: tuple
+    halvings: int
+    residual_floor: float
+    stopped_at_floor: bool
+
+
+@dataclass(frozen=True)
+class FiniteStrainContact2DResult(ResultSurface):
+    """The load steps of a frictionless finite-strain solve (``steps``), the plane and the material;
+    ``halved_steps`` the indices of the steps that were halved (see ContactStepHalvingWarning), ``checked_steps``
+    those large enough to be solved again in two sub-steps and ``doubtful_steps`` those whose two answers differ
+    (see ContactStepEquilibriumWarning)."""
+    UNITS = MappingProxyType({})
+    BASIS = "planar"
+
+    steps: tuple
+    plane: str
+    material: NeoHookean2D
+    halved_steps: tuple = ()
+    checked_steps: tuple = ()
+    doubtful_steps: tuple = ()
+
+
+@dataclass(frozen=True)
+class FiniteStrainFrictionalContact2DResult(ResultSurface):
+    """The load steps of a frictional finite-strain solve (``steps``), the friction coefficient of each pair, the
+    plane and the material; ``halved_steps``, ``checked_steps`` and ``doubtful_steps`` as in
+    FiniteStrainContact2DResult."""
+    UNITS = MappingProxyType({"friction_coefficient": "1"})
+    BASIS = "planar"
+
+    steps: tuple
+    friction_coefficient: tuple
+    plane: str
+    material: NeoHookean2D
+    halved_steps: tuple = ()
+    checked_steps: tuple = ()
+    doubtful_steps: tuple = ()
+
+
+#: smallest |U_ii| / max |U_ii| of the equilibrated Newton system's SuperLU factor below which it is singular
+SINGULAR_PIVOT = 1e-12
+
+
+def _equilibrated_solve(A, b):
+    """x of A x = b and the pivot ratio min |U_ii| / max |U_ii| (0 for a failed factorisation). The system is
+    equilibrated first (the force rows are of the order of the moduli, the gap rows of the slave lengths): rows,
+    then columns, scaled by their largest entries; one SuperLU factorisation; REFINEMENTS refinement steps with it
+    (x += LU^-1 (b - A x)), which keep the solve's rounding below the stop rule's floor."""
+    dr = 1.0 / np.maximum(abs(A).tocsr().max(axis=1).toarray().ravel(), np.finfo(float).tiny)
+    As = (sp.diags_array(dr) @ A).tocsc()
+    dc = 1.0 / np.maximum(abs(As).max(axis=0).toarray().ravel(), np.finfo(float).tiny)
+    As = (As @ sp.diags_array(dc)).tocsc()
+    try:
+        lu = spla.splu(As)
+    except RuntimeError:
+        return np.full(A.shape[0], np.nan), 0.0
+    del As
+    pivots = np.abs(lu.U.diagonal())
+    ratio = float(pivots.min() / pivots.max()) if pivots.max() > 0 else 0.0
+    x = dc * lu.solve(dr * b)
+    for _ in range(REFINEMENTS):
+        x = x + dc * lu.solve(dr * (b - A @ x))
+    return x, ratio
+
+
+class ContactStepHalvingWarning(UserWarning):
+    """A load step of a finite-strain contact solve was halved before it converged. A large step can reach another
+    equilibrium of the nonlinear problem (a compressed pair with a frictionless interface can also tilt): run the
+    path again with more load steps and compare."""
+
+
+class ContactStepEquilibriumWarning(UserWarning):
+    """A large load step of a finite-strain contact solve (a change of the Green-Lagrange strain above LARGE_STEP),
+    solved again in two sub-steps, gave an answer that differs by more than EQUILIBRIUM_TOLERANCE of the step's
+    deformation: the step may have reached another equilibrium. Run again with more steps."""
+
+
+class _Failed(Exception):
+    """A sub-step attempt of a finite-strain solve that did not converge (it is halved)."""
+
+    def __init__(self, reason, history):
+        super().__init__(reason)
+        self.history = history
+
+
+class _NamedSegments:
+    """The text naming master segment k in a refusal (formed only when asked)."""
+
+    def __init__(self, pattern, edges):
+        self.pattern, self.edges = pattern, edges
+
+    def __getitem__(self, k):
+        a, b = (k, k + 1) if self.edges is None else (int(v) for v in self.edges[k])
+        return self.pattern.format(a, b)
+
+
+def _edge_signs(p, edges, normals):
+    """+1 or -1 per edge: n = sign (d_y, -d_x) / L is the given outward normal."""
+    d = p[edges[:, 1]] - p[edges[:, 0]]
+    return np.sign(np.einsum("ei,ei->e", np.column_stack([d[:, 1], -d[:, 0]]), normals))
+
+
+def _ring(nodes, edges, sign):
+    """Per slave node: its ring (itself and its neighbours along the slave edges, -1 padded), per incident edge the
+    ring slots of the edge's two nodes, and the edge's normal sign (0 padding)."""
+    ring = -np.ones((len(nodes), 3), dtype=int)
+    slots = -np.ones((len(nodes), 2, 2), dtype=int)
+    esign = np.zeros((len(nodes), 2))
+    where = {int(v): r for r, v in enumerate(nodes)}
+    count = np.zeros(len(nodes), dtype=int)
+    ring[:, 0] = nodes
+    for e, (a, b) in enumerate(edges):
+        for node in (int(a), int(b)):
+            r = where[node]
+            k = count[r]
+            if k >= 2:
+                raise ValueError("a slave node lies on more than two slave edges")
+            other = int(b) if node == int(a) else int(a)
+            ring[r, 1 + k] = other
+            slots[r, k] = (0, 1 + k) if node == int(a) else (1 + k, 0)
+            esign[r, k] = sign[e]
+            count[r] += 1
+    return ring, slots, esign
+
+
+class _FiniteStrain2D:
+    """The monolithic semismooth Newton iteration of one finite-strain solve (frictionless when mu is None)."""
+
+    def __init__(self, data, mu_pair):
+        first = data[0]
+        self.frictional = mu_pair is not None
+        self.systems, self.offsets, self.size = first["systems"], first["offsets"], first["size"]
+        self.bulks = []
+        for s, body in zip(self.systems, first["bodies"]):
+            _, _, area, *_ = triangle_geometry(body.mesh, counterclockwise=False)
+            e, nu = _element_materials(body.mesh, body.youngs_modulus, body.poisson_ratio)
+            self.bulks.append(_Bulk2D(s["p"], s["t"], area, np.asarray(e, float), np.asarray(nu, float)))
+        self.fixed = np.concatenate([s["fixed"] + o for s, o in zip(self.systems, self.offsets[:-1])]).astype(int)
+        self.free = np.setdiff1d(np.arange(self.size), self.fixed)
+        self.pairs = []
+        for pr in first["pairs"]:
+            p_s = self.systems[pr["si"]]["p"]
+            nodes = np.unique(pr["edges"])
+            row = -np.ones(len(p_s), dtype=int)
+            row[nodes] = np.arange(len(nodes))
+            sign = _edge_signs(p_s, pr["edges"], pr["normals"])
+            q = dict(si=pr["si"], mi=pr["mi"], edges=pr["edges"], sign=sign, nodes=nodes, row=row,
+                     medges=pr["medges"], rigid=pr["rigid"], tags=pr["_tags"])
+            q["ring"], q["slots"], q["esign"] = _ring(nodes, pr["edges"], sign)
+            q["mnames"] = (_NamedSegments("rigid segment {0} (polyline nodes {0} and {1})", None) if pr["mi"] is None
+                           else _NamedSegments("master edge of nodes {0} and {1}", pr["medges"]))
+            if pr["mi"] is not None:
+                q["msign"] = _edge_signs(self.systems[pr["mi"]]["p"], pr["medges"],
+                                         _boundary_edges(self.systems[pr["mi"]]["p"], self.systems[pr["mi"]]["t"],
+                                                         first["bodies"][pr["mi"]].mesh, pr["_tags"][1],
+                                                         "master")[1])
+            self.pairs.append(q)
+        counts = [len(q["nodes"]) for q in self.pairs]
+        self.starts = np.concatenate([[0], np.cumsum(counts)]).astype(int)
+        self.m = int(self.starts[-1])
+        self.mu = (np.concatenate([np.full(c, v) for c, v in zip(counts, mu_pair)]) if self.frictional
+                   else np.zeros(self.m))
+        self.c = max(s["e_max"] for s in self.systems) / min(float(pr["_length"].min()) for pr in first["pairs"])
+
+    # -- bulk
+    def body(self, b):
+        return slice(int(self.offsets[b]), int(self.offsets[b + 1]))
+
+    def positive(self, u):
+        return all(np.all(bk.jacobian(u[self.body(b)]) > 0) for b, bk in enumerate(self.bulks))
+
+    def internal(self, u, tangent):
+        """Internal force (size,), and with tangent the block tangent and the absolute force (the rounding scale)."""
+        parts = [bk.internal(u[self.body(b)], tangent=tangent) for b, bk in enumerate(self.bulks)]
+        force = np.concatenate([q[0] for q in parts])
+        if not tangent:
+            return force
+        return force, sp.block_diag([q[2] for q in parts], format="csr"), np.concatenate([q[3] for q in parts])
+
+    def deviation(self, u):
+        """u minus each body's mean displacement (per component)."""
+        w = np.empty_like(u)
+        for b in range(len(self.bulks)):
+            v = u[self.body(b)].reshape(-1, 2)
+            w[self.body(b)] = (v - v.mean(axis=0)).ravel()
+        return w
+
+    def predictor(self, u_prev, values, values_prev, df):
+        """The contact-free tangent predictor: each body's mean prescribed increment is a translation (the tangent
+        annihilates it); only the rest goes through the factorisation."""
+        dv = values - values_prev
+        t = np.zeros(self.size)
+        fixed = self.fixed
+        for b in range(len(self.bulks)):
+            o, n = self.offsets[b], self.offsets[b + 1]
+            mine = (fixed >= o) & (fixed < n)
+            for comp in range(2):
+                sel = mine & ((fixed - o) % 2 == comp)
+                if sel.any():
+                    t[o + comp:n:2] = dv[sel].mean()
+        _, K, _ = self.internal(u_prev, True)
+        free = self.free
+        try:
+            lu = spla.splu(K[free][:, free].tocsc())
+        except RuntimeError:
+            raise _Failed("singular tangent at the start of the step", []) from None
+        corr = lu.solve(df[free] - K[free][:, fixed] @ (dv - t[fixed]))
+        base = u_prev + t
+        base[fixed] = values
+        for theta in 2.0 ** -np.arange(9):
+            u = base.copy()
+            u[free] += theta * corr
+            if np.all(np.isfinite(u)) and self.positive(u):
+                return u
+        raise _Failed("the predictor has a non-positive J in an element at every step length", [])
+
+    # -- positions
+    def positions(self, u, pk, shift):
+        """Slave and master positions of pair pk relative to the slave body's mean reference position and mean
+        displacement (rounding at the level of the body size and the deformation)."""
+        pr = self.pairs[pk]
+        p_s = self.systems[pr["si"]]["p"]
+        us = u[self.body(pr["si"])].reshape(-1, 2)
+        X0, b0 = p_s.mean(axis=0), us.mean(axis=0)
+        xs = (p_s - X0) + (us - b0)
+        if pr["mi"] is None:
+            return xs, (pr["rigid"].nodes - X0) + (np.asarray(shift, float) - b0)
+        um = u[self.body(pr["mi"])].reshape(-1, 2)
+        return xs, (self.systems[pr["mi"]]["p"] - X0) + (um - b0)
+
+    def local(self, u, pk, shift, e_idx, m_idx):
+        """Slave and master segment ends of the pairs (e_idx, m_idx) relative to each pair's first slave node (of u:
+        the current positions, or of the slip datum),
+        formed as (reference difference) + (displacement difference): nearby points then subtract exactly, so a
+        gap keeps the precision of the displacements and the mesh size rather than of the body's extent."""
+        pr = self.pairs[pk]
+        p_s = self.systems[pr["si"]]["p"]
+        us = u[self.body(pr["si"])].reshape(-1, 2)
+        se = pr["edges"][e_idx]                                            # (P, 2)
+        o = se[:, :1]
+        X = (p_s[se] - p_s[o]) + (us[se] - us[o])
+        if pr["mi"] is None:
+            nodes = pr["rigid"].nodes
+            ends = np.stack([m_idx, m_idx + 1], axis=1)
+            Y = (nodes[ends] - p_s[o]) + (np.asarray(shift, float) - us[o])
+        else:
+            p_m = self.systems[pr["mi"]]["p"]
+            um = u[self.body(pr["mi"])].reshape(-1, 2)
+            me = pr["medges"][m_idx]
+            Y = (p_m[me] - p_s[o]) + (um[me] - us[o])
+        return X, Y
+
+    def segments(self, u, pk, shift, where=""):
+        """The current master segments, the eligible pairs and the slave positions of pair pk."""
+        pr = self.pairs[pk]
+        xs, ym = self.positions(u, pk, shift)
+        if pr["mi"] is None:
+            mpoints, mnormals = np.stack([ym[:-1], ym[1:]], axis=1), None
+        else:
+            mpoints = ym[pr["medges"]]
+            d = mpoints[:, 1] - mpoints[:, 0]
+            mnormals = pr["msign"][:, None] * np.column_stack([d[:, 1], -d[:, 0]]) / np.linalg.norm(d, axis=1)[:, None]
+        e_idx, m_idx = _geo2.candidate_pairs(xs, pr["edges"], pr["sign"], mpoints, mnormals, where, pr["mnames"])
+        return xs, mpoints, e_idx, m_idx
+
+    # -- geometry at one iterate
+    def geometry(self, u, shift, ubar, shift_bar, level, lam_n=None, lam_t=None):
+        """Weighted gaps, weights, weighted slips (frictional) and nodal tangents at u; with level 1 the gap
+        gradients B_N, the friction force rows B_Tf (t_j . (D, -M)) and the slip gradients B_T; with level 2 also the
+        geometric stiffness H = sum lam_n d2 gap + d(B_Tf^T lam_t)/du. shift, shift_bar: rigid translations per
+        pair now and at the datum."""
+        m, size = self.m, self.size
+        gap, weight, s_val = np.zeros(m), np.zeros(m), np.zeros((m, 2))
+        t_val, t_grad, ring_dofs = np.zeros((m, 2)), np.zeros((m, 2, 6)), np.zeros((m, 6), dtype=int)
+        pieces = []
+        BN, BTf, BT, H = [], [], [], []
+        for pk, pr in enumerate(self.pairs):
+            rigid = pr["mi"] is None
+            xs, mpoints, e_idx, m_idx = self.segments(u, pk, shift[pk], f"contact pair {pk}: ")
+            start = self.starts[pk]
+            so = self.offsets[pr["si"]]
+            if self.frictional:
+                tx, ty = _geo2.nodal_tangents(xs, pr["ring"], pr["slots"], pr["esign"], order=1)
+                rows_all = start + np.arange(len(pr["nodes"]))
+                t_val[rows_all] = np.column_stack([tx.v, ty.v])
+                t_grad[rows_all] = np.stack([tx.g, ty.g], axis=1)
+                ring = pr["ring"]
+                ring_dofs[rows_all] = (so + 2 * np.where(ring < 0, ring[:, :1], ring)[:, :, None]
+                                       + np.arange(2)).reshape(len(ring), 6)
+            X, Y = self.local(u, pk, shift[pk], e_idx, m_idx)
+            pieces.append((e_idx, m_idx, xs, mpoints))
+            if not len(e_idx):
+                continue
+            datum = self.local(ubar, pk, shift_bar[pk], e_idx, m_idx) if self.frictional else None
+            seg = _geo2.segment_pairs(X, Y, pr["sign"][e_idx], rigid=rigid, order=2 if level == 2 else 1,
+                                      datum=datum)
+            rows = start + pr["row"][pr["edges"][e_idx]]                         # (P, 2)
+            dofs = (so + 2 * pr["edges"][e_idx][:, :, None] + np.arange(2)).reshape(len(e_idx), 4)
+            if not rigid:
+                mo = self.offsets[pr["mi"]]
+                dofs = np.concatenate([dofs, (mo + 2 * pr["medges"][m_idx][:, :, None]
+                                              + np.arange(2)).reshape(len(e_idx), 4)], axis=1)
+            nloc = dofs.shape[1]
+            for j in range(2):
+                np.add.at(gap, rows[:, j], seg["gap"][j].v)
+                np.add.at(weight, rows[:, j], seg["W"][j].v)
+                if self.frictional:
+                    for comp in range(2):
+                        np.add.at(s_val[:, comp], rows[:, j], seg["s"][j][comp].v)
+            if level == 0:
+                continue
+            for j in range(2):
+                r = rows[:, j]
+                BN.append((np.repeat(r, nloc), dofs.ravel(), seg["gap"][j].g.ravel()))
+                if level == 2:
+                    hn = lam_n[r][:, None, None] * seg["gap"][j].h
+                    H.append((np.repeat(dofs, nloc, axis=1).ravel(), np.tile(dofs, (1, nloc)).ravel(), hn.ravel()))
+                if not self.frictional:
+                    continue
+                tj = t_val[r]                                                    # (P, 2)
+                # slip gradient through D and M at the current tangent
+                gs = tj[:, 0, None] * seg["s"][j][0].g + tj[:, 1, None] * seg["s"][j][1].g
+                BT.append((np.repeat(r, nloc), dofs.ravel(), gs.ravel()))
+                # friction force rows t_j . (D_jk dx_k - M_jl dy_l): coefficient per local DOF (k or l, comp)
+                coef, dcoef = [], []
+                for k in range(2):
+                    for comp in range(2):
+                        coef.append(tj[:, comp] * seg["D"][j][k].v)
+                        dcoef.append((seg["D"][j][k], comp, 1.0))
+                if not rigid:
+                    for k in range(2):
+                        for comp in range(2):
+                            coef.append(-tj[:, comp] * seg["M"][j][k].v)
+                            dcoef.append((seg["M"][j][k], comp, -1.0))
+                coef = np.stack(coef, axis=1)                                    # (P, nloc)
+                BTf.append((np.repeat(r, nloc), dofs.ravel(), coef.ravel()))
+                if level == 2:
+                    lt = lam_t[r]
+                    for i, (q, comp, sgn) in enumerate(dcoef):
+                        # through D or M (local DOFs) and through the tangent (ring DOFs)
+                        H.append((np.repeat(dofs[:, i], nloc), dofs.ravel(),
+                                  (sgn * lt * tj[:, comp])[:, None].repeat(nloc, axis=1).ravel() * q.g.ravel()))
+                        H.append((np.repeat(dofs[:, i], 6), ring_dofs[r].ravel(),
+                                  ((sgn * lt * q.v)[:, None] * t_grad[r, comp]).ravel()))
+        out = dict(gap=gap, weight=weight, s=s_val, tangent=t_val, pieces=pieces)
+        if self.frictional:
+            out["slip"] = np.einsum("jc,jc->j", t_val, s_val)
+        if level == 0:
+            return out
+
+        def coo(parts, shape):
+            if not parts:
+                return sp.csr_array(shape)
+            return sp.csr_array((np.concatenate([q[2] for q in parts]),
+                                 (np.concatenate([q[0] for q in parts]), np.concatenate([q[1] for q in parts]))),
+                                shape=shape)
+
+        out["BN"] = coo(BN, (m, size))
+        if self.frictional:
+            # the slip's derivative through the nodal tangent: s_j . grad t_j over the ring DOFs (each row once)
+            rows_all = np.arange(m)
+            BT.append((np.repeat(rows_all, 6), ring_dofs.ravel(),
+                       np.einsum("jc,jcn->jn", s_val, t_grad).ravel()))
+            out["BT"] = coo(BT, (m, size))
+            out["BTf"] = coo(BTf, (m, size))
+        if level == 2:
+            out["H"] = coo(H, (size, size))
+        return out
+
+    # -- sets and residuals
+    def sets(self, lam_n, lam_t, geo, prev):
+        """Active, stick and slip direction of solve_large_sliding_frictional_contact_2d's iteration (with its tie
+        rule against the previous sets prev), the live rows and the complementarity residuals."""
+        c, mu = self.c, self.mu
+        weight = geo["weight"]
+        live = weight > WEIGHT_FLOOR * max(float(weight.max(initial=0.0)), np.finfo(float).tiny)
+        active = live & (lam_n - c * geo["gap"] > 0)
+        res_n = np.where(live, lam_n - np.maximum(lam_n - c * geo["gap"], 0.0), lam_n)
+        if not self.frictional:
+            zeros = np.zeros(self.m)
+            return (active, np.zeros(self.m, bool), zeros), live, res_n, zeros
+        bound = mu * (lam_n - c * geo["gap"])
+        trial = lam_t - c * geo["slip"]
+        stick = active & (np.abs(trial) < bound)
+        xi = np.where(active & ~stick, np.sign(c * geo["slip"] - lam_t), 0.0)
+        if prev is not None:
+            p_active, p_stick, p_xi = prev
+            tie = active & p_active & (np.abs(np.abs(trial) - bound) <= TIE_TOLERANCE * bound)
+            stick = np.where(tie, p_stick, stick)
+            xi = np.where(tie, p_xi, xi)
+        b = np.maximum(bound, 0.0)
+        res_t = np.where(live, lam_t - np.clip(trial, -b, b), lam_t)
+        return (active, stick, xi), live, res_n, res_t
+
+    def contact_force(self, geo, lam_n, lam_t):
+        force = geo["BN"].T @ lam_n
+        if self.frictional:
+            force = force + geo["BTf"].T @ lam_t
+        return force
+
+    def floor(self, noise, rows, scale_l, geo):
+        """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u - mean| + |contact force|) of each free
+        row over that row's force scale (at most ROW_FLOOR by the scale's construction), and eps c max|x| max(weight)
+        over the multiplier scale (x relative to the slave body)."""
+        eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
+        fu = eps * float(np.max(np.where(rows > 0, noise / np.where(rows > 0, rows, 1.0), 0.0), initial=0.0))
+        extent = max((float(np.abs(q[2]).max(initial=0.0)) for q in geo["pieces"]), default=0.0)
+        fc = eps * self.c * extent * float(geo["weight"].max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
+        return max(fu, fc)
+
+    def merit(self, u, f, shift, ubar, shift_bar, lam_n, lam_t, prev, scale_u, scale_m):
+        """The merit (scaled residual norm) at a trial iterate; inf for a non-positive J or a folded master."""
+        if not (np.all(np.isfinite(u)) and self.positive(u)):
+            return np.inf
+        try:
+            geo = self.geometry(u, shift, ubar, shift_bar, 1)
+        except ValueError:
+            return np.inf
+        _, _, res_n, res_t = self.sets(lam_n, lam_t, geo, prev)
+        R = self.internal(u, False) - f - self.contact_force(geo, lam_n, lam_t)
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            return float(np.linalg.norm(np.concatenate([R[self.free] / scale_u, res_n / scale_m, res_t / scale_m])))
+
+    def system(self, f, geo, K, f_int, state):
+        """The Newton matrix and right-hand side of the set equations at an iterate, in the unknowns (u free, lam_n
+        active, lam_t stick): the free rows of f_int - f - B_N^T lam_n - B_Tf^T lam_t with lam_t = -mu xi lam_n on
+        the slipping rows, the active gaps and the stuck slips; the tangent K - H with H at the iterate's
+        multipliers."""
+        active, stick, xi = state
+        free, mu = self.free, self.mu
+        a_idx = np.flatnonzero(active)
+        s_idx = np.flatnonzero(active & stick)
+        A_uu = (K - geo["H"]).tocsr()[free][:, free]
+        BN = geo["BN"].tocsr()
+        na, ns = len(a_idx), len(s_idx)
+        cols_n = -BN[a_idx][:, free]
+        rhs = [-(f_int - f)[free], -geo["gap"][a_idx]]
+        if self.frictional:
+            BTf, BT = geo["BTf"].tocsr(), geo["BT"].tocsr()
+            # slipping rows: lam_t = -mu xi lam_n, so their friction force joins the normal column
+            weights = np.where(stick[a_idx], 0.0, mu[a_idx] * xi[a_idx])
+            cols_n = cols_n + sp.diags_array(weights) @ BTf[a_idx][:, free]
+            rhs.append(-geo["slip"][s_idx])
+        blocks = [[A_uu, cols_n.T], [BN[a_idx][:, free], sp.csr_array((na, na))]]
+        if self.frictional:
+            blocks[0].append(-BTf[s_idx][:, free].T)
+            blocks[1].append(sp.csr_array((na, ns)))
+            blocks.append([BT[s_idx][:, free], sp.csr_array((ns, na)), sp.csr_array((ns, ns))])
+        return sp.block_array(blocks, format="csc"), np.concatenate(rhs)
+
+    def newton(self, f, geo, K, f_int, state):
+        """One semismooth Newton step on the set equations: the new u and the new multipliers (the multipliers of
+        inactive rows are zero, those of slipping rows -mu xi lam_n)."""
+        active, stick, xi = state
+        free, mu, nf = self.free, self.mu, len(self.free)
+        a_idx, s_idx = np.flatnonzero(active), np.flatnonzero(active & stick)
+        na = len(a_idx)
+        A, b = self.system(f, geo, K, f_int, state)
+        if not (np.all(np.isfinite(A.data)) and np.all(np.isfinite(b))):
+            raise _Failed("non-finite Newton system", [])
+        if A.shape[0] == 0:
+            return np.zeros(self.size), np.zeros(self.m), np.zeros(self.m)
+        # redundant constraints (for example matching slave and master meshes whose end nodes are held tangentially:
+        # the stick rows then fix fewer relative motions than they count) make the system singular, and the
+        # factorisation of a singular system can show no small pivot. Constraints that are combinations of the
+        # others (in the multipliers' columns or in the constraint rows, by pivoted QR) are left out of this step,
+        # their multipliers zero; in any other case every constraint is kept.
+        keep = np.arange(A.shape[0] - nf)
+        for block in (A[:nf, nf:].tocsc(), A[nf:, :nf].T.tocsc()):
+            if not len(keep):
+                break
+            block = block[:, keep]
+            rows = np.unique(block.indices)
+            if not len(rows):
+                keep = keep[:0]
+                break
+            _, R, piv = sla.qr(block[rows].toarray(), mode="economic", pivoting=True)
+            diag = np.abs(np.diag(R))
+            rank = int(np.sum(diag > 1e-10 * max(float(diag.max(initial=0.0)), np.finfo(float).tiny)))
+            keep = keep[np.sort(piv[:rank])]
+        idx = np.concatenate([np.arange(nf), nf + keep])
+        x = np.zeros(A.shape[0])
+        x[idx], ratio = _equilibrated_solve(A[idx][:, idx].tocsc(), b[idx])
+        if ratio <= SINGULAR_PIVOT:
+            raise _Failed("singular Newton system", [])
+        if not np.all(np.isfinite(x)):
+            raise _Failed("non-finite Newton step", [])
+        du = np.zeros(self.size)
+        du[free] = x[:nf]
+        new_n = np.zeros(self.m)
+        new_n[a_idx] = x[nf:nf + na]
+        new_t = np.zeros(self.m)
+        if self.frictional:
+            new_t[s_idx] = x[nf + na:]
+            slip_rows = active & ~stick
+            new_t[slip_rows] = -mu[slip_rows] * xi[slip_rows] * new_n[slip_rows]
+        return du, new_n, new_t
+
+    def attempt(self, start, sub, history_of):
+        """Solve one (sub-)step from the converged state start to the data sub; returns the new state and the step
+        record, or raises _Failed."""
+        u_prev, lam_n, lam_t, prev = start["u"], start["lam_n"].copy(), start["lam_t"].copy(), start["sets"]
+        f, values, shift = sub["f"], sub["values"], sub["shift"]
+        ubar, shift_bar = u_prev, start["shift"]
+        u = self.predictor(u_prev, values, start["values"], f - start["f"])
+        residuals, lengths, history = [], [], []
+        prev_sets = None
+        last_update = (np.inf, np.inf)
+        at_floor = False
+        for iteration in range(MAX_ITERATIONS + 1):
+            try:
+                geo = self.geometry(u, shift, ubar, shift_bar, 2, lam_n, lam_t)
+            except ValueError as exc:
+                raise _Failed(str(exc), history_of(history)) from None
+            state, live, res_n, res_t = self.sets(lam_n, lam_t, geo, prev)
+            prev = state
+            f_int, K, absolute = self.internal(u, True)
+            force = self.contact_force(geo, lam_n, lam_t)
+            R = f_int - f - force
+            free = self.free
+            # force scale of each free row: its load, contact force and absolute internal force
+            # sum_e A |P_iJ| |dN/dX_J| (which, unlike the internal force, does not vanish at equilibrium); row by row,
+            # so that a small contact force on rows of small stress is not measured against a large bulk stress
+            # elsewhere; at least the row's round-off (eps (|f_int| + |K| |u - mean| + |contact force|)) over
+            # ROW_FLOOR, and at least ROW_SHARE of the largest row scale, so that a row of (nearly) no stress (a
+            # free surface in uniaxial stress) is not asked for more than the solve can resolve. The line search's
+            # merit takes the largest row scale as one scale.
+            noise = (absolute + abs(K) @ np.abs(self.deviation(u)) + np.abs(force))[free]
+            rows = np.maximum(np.maximum(np.maximum(np.abs(f[free]), absolute[free]), np.abs(force[free])),
+                              np.finfo(float).eps * noise / ROW_FLOOR)
+            rows = np.maximum(rows, ROW_SHARE * float(rows.max(initial=0.0)))
+            scale_u = max(float(rows.max(initial=0.0)), np.finfo(float).tiny)
+            scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
+                          np.finfo(float).tiny)
+            with np.errstate(over="ignore", divide="ignore"):
+                r = max(float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
+                                     initial=0.0)),
+                        max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
+            floor = self.floor(noise, rows, scale_l, geo)
+            residuals.append(r)
+            history.append(tuple(s.copy() for s in state))
+            repeated = prev_sets is not None and all(np.array_equal(a, b) for a, b in zip(state, prev_sets))
+            if repeated and r <= NEWTON_TOLERANCE:
+                break
+            if repeated and r <= floor <= FLOOR_LIMIT:
+                dev = float(np.abs(self.deviation(u)).max(initial=0.0))
+                if (last_update[0] <= FLOOR_LIMIT * max(dev, np.finfo(float).tiny)
+                        and last_update[1] <= FLOOR_LIMIT * scale_l):
+                    at_floor = True
+                    break
+            if iteration == MAX_ITERATIONS:
+                raise _Failed(f"the Newton iteration did not settle within {MAX_ITERATIONS} iterations",
+                              history_of(history))
+            prev_sets = state
+            try:
+                du, new_n, new_t = self.newton(f, geo, K, f_int, state)
+            except _Failed as exc:
+                raise _Failed(str(exc), history_of(history)) from None
+            dln, dlt = new_n - lam_n, new_t - lam_t
+            scale_m = max(scale_l, float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0)),
+                          np.finfo(float).tiny)
+            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+                merit0 = float(np.linalg.norm(np.concatenate([R[free] / scale_u, res_n / scale_m, res_t / scale_m])))
+            theta, accepted = 1.0, None
+            while theta >= LINE_SEARCH_FLOOR:
+                m1 = self.merit(u + theta * du, f, shift, ubar, shift_bar, lam_n + theta * dln, lam_t + theta * dlt,
+                                state, scale_u, scale_m)
+                if m1 <= (1 - 1e-4 * theta) * merit0:
+                    accepted = theta
+                    break
+                theta /= 2
+            if accepted is None:
+                accepted = 1.0                        # the fallback of the large-sliding 3D solvers: the full step
+                if not self.positive(u + du):
+                    raise _Failed("no step length keeps J > 0 in every element and decreases the residual",
+                                  history_of(history))
+            lengths.append(accepted)
+            last_update = (accepted * float(np.abs(du).max(initial=0.0)),
+                           accepted * max(float(np.abs(dln).max(initial=0.0)), float(np.abs(dlt).max(initial=0.0))))
+            u, lam_n, lam_t = u + accepted * du, lam_n + accepted * dln, lam_t + accepted * dlt
+        active, stick, xi = state
+        lam_n = np.where(active, lam_n, 0.0)          # exact zeros off the set (they are zero to round-off)
+        lam_t = np.where(active, lam_t, 0.0)
+        force = self.contact_force(geo, lam_n, lam_t)
+        record = dict(geo=geo, R=f_int - f - force, force=force, live=live, history=history,
+                      residuals=residuals, lengths=lengths, iterations=iteration, floor=floor, at_floor=at_floor)
+        new = dict(u=u, lam_n=lam_n, lam_t=lam_t, sets=state, shift=[np.asarray(s, float).copy() for s in shift],
+                   values=values.copy(), f=f.copy())
+        return new, record
+
+
+def _pair_structure(index, pair, bodies, systems):
+    """_pair without the reference mortar pieces (the finite-strain solvers build their own geometry)."""
+    if not isinstance(pair, ContactPair2D):
+        raise ValueError(f"contact pair {index}: must be a ContactPair2D")
+    try:
+        si, stag = pair.slave
+        si = int(si)
+    except (TypeError, ValueError):
+        raise ValueError(f"contact pair {index}: slave must be (body index, boundary_edges tag)") from None
+    if not 0 <= si < len(bodies):
+        raise ValueError(f"contact pair {index}: slave body index out of range")
+    sys_s = systems[si]
+    edges, normals = _boundary_edges(sys_s["p"], sys_s["t"], bodies[si].mesh, stag, f"contact pair {index} slave")
+    if isinstance(pair.master, RigidSurface2D):
+        mi, medges = None, None
+    else:
+        try:
+            mi, mtag = pair.master
+            mi = int(mi)
+        except (TypeError, ValueError):
+            raise ValueError(f"contact pair {index}: master must be (body index, tag) or a RigidSurface2D") from None
+        if not 0 <= mi < len(bodies):
+            raise ValueError(f"contact pair {index}: master body index out of range")
+        if mi == si:
+            raise ValueError(f"contact pair {index}: self contact (slave and master in one body) is not supported")
+        sys_m = systems[mi]
+        medges, _ = _boundary_edges(sys_m["p"], sys_m["t"], bodies[mi].mesh, mtag, f"contact pair {index} master")
+    length = np.linalg.norm(sys_s["p"][edges[:, 1]] - sys_s["p"][edges[:, 0]], axis=1)
+    return dict(si=si, mi=mi, edges=edges, normals=normals, medges=medges, rigid=pair.master if mi is None else None,
+                _length=length)
+
+
+def _finite_strain_step_system(index, step):
+    """The bodies' systems and the pairs' structure of one load step (as _step_system, without its mortar)."""
+    if not isinstance(step, ContactLoadStep2D):
+        raise ValueError(f"step {index}: must be a ContactLoadStep2D")
+    bodies, contact_pairs = tuple(step.bodies), tuple(step.contact_pairs)
+    if not bodies or not all(isinstance(b, ElasticBody2D) for b in bodies):
+        raise ValueError(f"step {index}: bodies must be a non-empty sequence of ElasticBody2D")
+    if not contact_pairs:
+        raise ValueError(f"step {index}: contact_pairs must name at least one ContactPair2D")
+    systems = [_body_system(i, b, "strain") for i, b in enumerate(bodies)]
+    sizes = [2 * len(s["p"]) for s in systems]
+    offsets = np.concatenate([[0], np.cumsum(sizes)]).astype(int)
+    pairs = [_pair_structure(k, pair, bodies, systems) for k, pair in enumerate(contact_pairs)]
+    return dict(bodies=bodies, systems=systems, sizes=sizes, offsets=offsets, size=int(offsets[-1]), pairs=pairs)
+
+
+def _finite_strain_inputs(steps, plane, material):
+    one_of(plane, PLANES, "plane")
+    if plane not in FINITE_STRAIN_PLANES:
+        raise ValueError('plane="stress" is not offered at finite strain: through-thickness incompressibility makes '
+                         'plane stress a different law; use plane="strain"')
+    if not (material is NeoHookean2D or isinstance(material, NeoHookean2D)):
+        raise ValueError("material must be NeoHookean2D (the plane-strain compressible Neo-Hookean law)")
+    steps = tuple(steps)
+    if not steps:
+        raise ValueError("steps must hold at least one ContactLoadStep2D")
+    data = [_finite_strain_step_system(i, s) for i, s in enumerate(steps)]
+    for i, d in enumerate(data[1:], 1):
+        _same_structure(data[0], d, i)
+    for d, step in zip(data, steps):
+        for pr, pair in zip(d["pairs"], step.contact_pairs):
+            pr["_tags"] = (pair.slave[1], None if isinstance(pair.master, RigidSurface2D) else pair.master[1])
+    return steps, data
+
+
+def _rigid_shifts(d):
+    return [np.zeros(2) if pr["mi"] is not None else np.asarray(pr["rigid"].prescribed_displacement, float)
+            for pr in d["pairs"]]
+
+
+def _finite_strain_solve(steps, plane, material, mu_value):
+    steps, data = _finite_strain_inputs(steps, plane, material)
+    material = NeoHookean2D() if material is NeoHookean2D else material
+    mu_pair = None if mu_value is None else _friction_coefficients(mu_value, len(data[0]["pairs"]))
+    eng = _FiniteStrain2D(data, mu_pair)
+    # a doubled or folded master is refused in the reference configuration
+    for pk in range(len(eng.pairs)):
+        eng.segments(np.zeros(eng.size), pk, np.zeros(2), f"contact pair {pk}: ")
+    m, size, fixed = eng.m, eng.size, eng.fixed
+    state = dict(u=np.zeros(size), lam_n=np.zeros(m), lam_t=np.zeros(m),
+                 sets=(np.zeros(m, bool), np.zeros(m, bool), np.zeros(m)),
+                 shift=[np.zeros(2) for _ in eng.pairs], values=np.zeros(len(fixed)), f=np.zeros(size))
+    slip_total = np.zeros(m)
+    results = []
+
+    def history_of(history):
+        out = []
+        for active, stick, _ in history:
+            per = []
+            for pk, pr in enumerate(eng.pairs):
+                a, b = eng.starts[pk], eng.starts[pk + 1]
+                nodes = pr["nodes"]
+                if eng.frictional:
+                    per.append(tuple(tuple(int(v) for v in nodes[s[a:b]])
+                                     for s in (active, active & stick, active & ~stick)))
+                else:
+                    per.append(tuple(int(v) for v in nodes[active[a:b]]))
+            out.append(tuple(per))
+        return tuple(out)
+
+    def advance(origin, f_target, v_target, s_target, index, dt):
+        """The step from the converged state origin to the targets, in sub-steps of dt halved on failure."""
+        state, done, halvings = origin, 0.0, 0
+        wslip, slip_inc = np.zeros(m), np.zeros(m)
+        while done < 1.0:
+            tau = min(1.0, done + dt)
+            sub = dict(f=origin["f"] + tau * (f_target - origin["f"]),
+                       values=origin["values"] + tau * (v_target - origin["values"]),
+                       shift=[a + tau * (b - a) for a, b in zip(origin["shift"], s_target)])
+            if tau == 1.0:
+                sub = dict(f=f_target, values=v_target, shift=s_target)
+            try:
+                new, record = eng.attempt(state, sub, history_of)
+            except _Failed as exc:
+                if halvings == MAX_HALVINGS:
+                    raise ContactConvergenceError(f"step {index}: {exc} (after {MAX_HALVINGS} halvings of the step)",
+                                                  exc.history) from None
+                halvings += 1
+                dt /= 2
+                continue
+            if eng.frictional:
+                geo = record["geo"]
+                w = geo["weight"]
+                wslip = wslip + geo["slip"]
+                slip_inc = slip_inc + np.where(record["live"], geo["slip"] / np.where(w > 0, w, 1.0), 0.0)
+            state, done = new, tau
+        return state, record, halvings, wslip, slip_inc
+
+    checked, doubtful = [], []
+    for index, d in enumerate(data):
+        f_target = np.concatenate([s["load"] for s in d["systems"]])
+        v_target = np.concatenate([s["values"] for s in d["systems"]])
+        s_target = _rigid_shifts(d)
+        origin = dict(state)
+        state, record, halvings, wslip, slip_inc = advance(origin, f_target, v_target, s_target, index, 1.0)
+        # a large step (a change of the Green-Lagrange strain above LARGE_STEP) is solved again in two sub-steps; a
+        # different answer means the step may have reached another equilibrium
+        growth = max(float(np.abs(_green_lagrange(bk, state["u"][eng.body(b)])
+                                  - _green_lagrange(bk, origin["u"][eng.body(b)])).max(initial=0.0))
+                     for b, bk in enumerate(eng.bulks))
+        if growth > LARGE_STEP:
+            checked.append(index)
+            du = state["u"] - origin["u"]
+            scale = max(float(np.linalg.norm(eng.deviation(du).reshape(-1, 2), axis=1).max(initial=0.0)),
+                        np.finfo(float).tiny)
+            try:
+                twice = advance(origin, f_target, v_target, s_target, index, 0.5)[0]
+                apart = float(np.linalg.norm((twice["u"] - state["u"]).reshape(-1, 2), axis=1).max(initial=0.0))
+            except ContactConvergenceError:
+                apart = np.inf
+            if apart > EQUILIBRIUM_TOLERANCE * scale:
+                doubtful.append(index)
+        slip_total = slip_total + slip_inc
+        results.append(_finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total,
+                                                  history_of))
+    halved = tuple(k for k, st in enumerate(results) if st.halvings)
+    if halved:
+        warnings.warn(f"finite-strain contact: load step(s) {list(halved)} were halved before they converged "
+                      f"({[results[k].halvings for k in halved]} halvings); a large step can reach another "
+                      "equilibrium: run the path again with more load steps and compare", ContactStepHalvingWarning,
+                      stacklevel=3)
+    if doubtful:
+        warnings.warn(f"finite-strain contact: load step(s) {doubtful} are large and may have reached another "
+                      "equilibrium (solved again in two sub-steps, the answer differs by more than "
+                      f"{EQUILIBRIUM_TOLERANCE:g} of the step's deformation); run again with more steps",
+                      ContactStepEquilibriumWarning, stacklevel=3)
+    checked, doubtful = tuple(checked), tuple(doubtful)
+    if eng.frictional:
+        return FiniteStrainFrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, material,
+                                                     halved, checked, doubtful)
+    return FiniteStrainContact2DResult(tuple(results), plane, material, halved, checked, doubtful)
+
+
+def _green_lagrange(bulk, u):
+    """(T, 2, 2) Green-Lagrange strains (F^T F - I) / 2 = (H + H^T + H^T H) / 2 of one body."""
+    h = bulk.displacement_gradient(u)
+    return 0.5 * (h + np.swapaxes(h, 1, 2) + np.swapaxes(h, 1, 2) @ h)
+
+
+def _finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total, history_of):
+    geo, u = record["geo"], state["u"]
+    lam_n, lam_t = state["lam_n"], state["lam_t"]
+    active, stick, _ = state["sets"]
+    live = record["live"]
+    f = state["f"]
+    contact_force = record["force"]
+    reaction = np.zeros(eng.size)
+    reaction[eng.fixed] = record["R"][eng.fixed]
+    surfaces = []
+    for pk, pr in enumerate(eng.pairs):
+        a, b = eng.starts[pk], eng.starts[pk + 1]
+        keep = live[a:b]
+        rows = np.arange(a, b)[keep]
+        nodes = pr["nodes"][keep]
+        so, n = eng.offsets[pr["si"]], eng.offsets[pr["si"] + 1] - eng.offsets[pr["si"]]
+        terms = [(geo["BN"][rows], lam_n[rows])]
+        if eng.frictional:
+            terms.append((geo["BTf"][rows], lam_t[rows]))
+        force = pair_force(so, n, 2, *terms)
+        e_idx, m_idx, xs, mpoints = geo["pieces"][pk]
+        paired = np.zeros(len(pr["edges"]))
+        if len(e_idx):
+            _, _, alpha = _geo2.topology(xs[pr["edges"][e_idx]], mpoints[m_idx])
+            lo, hi = np.clip(alpha.min(axis=1), 0, 1), np.clip(alpha.max(axis=1), 0, 1)
+            length = np.linalg.norm(xs[pr["edges"][e_idx, 1]] - xs[pr["edges"][e_idx, 0]], axis=1)
+            np.add.at(paired, e_idx, (hi - lo) * length)
+        by_row = np.zeros(len(pr["nodes"]))
+        by_row[keep] = lam_n[rows]
+        ends = pr["row"][pr["edges"]]
+        width = float(paired[np.maximum(by_row[ends[:, 0]], by_row[ends[:, 1]]) > 0].sum())
+        coords = eng.systems[pr["si"]]["p"][nodes]
+        g, w = geo["gap"][rows], geo["weight"][rows]
+        if not eng.frictional:
+            surfaces.append(ContactSurface2DResult(nodes, coords, lam_n[rows], g, g / w, pr["nodes"][active[a:b]],
+                                                   force, width))
+            continue
+        codes = np.where(active, np.where(stick, 1, 2), 0)[rows].astype(np.int8)
+        sticky = np.zeros(len(pr["nodes"]), bool)
+        sticky[keep] = codes == 1
+        stick_w = float(paired[sticky[ends[:, 0]] & sticky[ends[:, 1]]].sum())
+        surfaces.append(FrictionalContactSurface2DResult(
+            nodes, coords, geo["tangent"][rows], lam_n[rows], lam_t[rows], g, g / w, wslip[rows], slip_inc[rows],
+            slip_total[rows].copy(), codes, force, width, stick_w))
+    disp, strain, stress, applied, react, cforce, piola, cauchy, grads, jac = ([] for _ in range(10))
+    for b, bk in enumerate(eng.bulks):
+        sl = eng.body(b)
+        fields = bk.fields(u[sl])
+        disp.append(u[sl].reshape(-1, 2))
+        strain.append(fields["strain"])
+        stress.append(fields["stress"])
+        applied.append(f[sl].reshape(-1, 2))
+        react.append(reaction[sl].reshape(-1, 2))
+        cforce.append(contact_force[sl].reshape(-1, 2))
+        piola.append(fields["p"])
+        cauchy.append(fields["sigma"])
+        grads.append(fields["f"])
+        jac.append(fields["j"])
+    comp = float(np.max(np.abs(lam_n * geo["gap"]), initial=0.))
+    return FiniteStrainContactStep2DResult(
+        tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react), tuple(cforce), tuple(surfaces),
+        history_of(record["history"]), record["iterations"], comp, tuple(piola), tuple(cauchy), tuple(grads),
+        tuple(jac), tuple(record["residuals"]), tuple(record["lengths"]), halvings, float(record["floor"]),
+        bool(record["at_floor"]))
+
+
+def solve_finite_strain_contact_2d(steps, *, plane="strain", material=NeoHookean2D):
+    """Solve frictionless finite-strain contact of planar P1 Neo-Hookean bodies, over load steps.
+
+    Each ElasticBody2D is a plane-strain compressible Neo-Hookean solid (NeoHookean2D: the law of
+    hyperelasticity3d with F33 = 1, mu and lambda from its youngs_modulus and poisson_ratio), total Lagrangian on
+    the reference mesh; its body force and tractions are dead loads (reference direction and size) and its
+    prescribed displacements may be large, rigid rotations included. The mortar pairing, weighted gaps and
+    coupling are those of solve_large_sliding_contact_2d in the current configuration, linearised exactly.
+    Each load step is one semismooth Newton iteration on the displacements and the normal multipliers with the
+    full tangent (bulk minus the geometric contact stiffness), solved with SuperLU, with a backtracking line search
+    on the scaled residual; it stops when the active set repeats and the scaled residual is at NEWTON_TOLERANCE or
+    at its round-off floor (FLOOR_LIMIT). A step whose Newton iteration fails (no settled sets within 50
+    iterations, a singular system, or no step that keeps J > 0 in every element) is halved, at most 4 times
+    (MAX_HALVINGS); then ContactConvergenceError is raised. A halved step raises ContactStepHalvingWarning, and the
+    result lists it in ``halved_steps``: a large step can reach another equilibrium of the nonlinear problem, so run
+    the path again with more steps and compare. A large step (a change of the Green-Lagrange strain above
+    LARGE_STEP = 0.1 in some element) is solved again in two sub-steps from the same start; if the answers differ
+    by more than EQUILIBRIUM_TOLERANCE = 1e-2 of the step's deformation, ContactStepEquilibriumWarning is raised
+    and the step is listed in ``doubtful_steps`` (the one-step answer is kept).
+
+    steps: a sequence of ContactLoadStep2D (same meshes, materials, prescribed DOFs and pairs in every step);
+    plane must be 'strain'; material NeoHookean2D. Returns a FiniteStrainContact2DResult. Rigid masters only
+    translate. Raises ValueError for plane stress, a body not held by its own prescribed_displacement, steps whose
+    structure differs, or a master that folds in projection onto a slave edge.
+    """
+    return _finite_strain_solve(steps, plane, material, None)
+
+
+def solve_finite_strain_frictional_contact_2d(steps, *, plane="strain", friction_coefficient,
+                                              material=NeoHookean2D):
+    """Solve Coulomb frictional finite-strain contact of planar P1 Neo-Hookean bodies, over load steps.
+
+    As solve_finite_strain_contact_2d, with tangential multipliers on the slave nodes and the active, stick and
+    slip sets, the complementarity functions and the tie rule of solve_large_sliding_frictional_contact_2d. The
+    weighted slip increment of a slave node is t_j . (sum_k D_jk dx_k - sum_l M_jl dy_l), dx and dy the slave and
+    master motion since the previous step's converged state (the reference configuration for the first step)
+    measured in the frame that turns with each slave edge, dx_k = (x_k - x_1) - R_e (xbar_k - xbar_1) and
+    dy_l = (y_l - x_1) - R_e (ybar_l - xbar_1) with R_e the edge's rotation since then, D and M of the current
+    geometry and t_j the unit tangent of the length-weighted average of the current slave edge normals at the
+    node; a superposed rigid motion (translation and rotation) of all bodies causes no slip. The friction force is
+    the work of the traction on the material points, lam_T t_j . (D dx - M dy) (not the derivative of the slip), so
+    the system is unsymmetric. friction_coefficient: a scalar >= 0 or one value per pair. Returns a
+    FiniteStrainFrictionalContact2DResult.
+    """
+    return _finite_strain_solve(steps, plane, material, friction_coefficient)

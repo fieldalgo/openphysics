@@ -305,6 +305,16 @@ def test_laminate_documents_are_refused_by_name(client, name, drop, path):
     assert not s.runs.runs
 
 
+def test_a_mesh_check_is_refused_by_name(client):
+    """Studio does not show the second solve of results.mesh_check: refused, not run and left out."""
+    doc = json.loads((c.ROOT / "examples/simcase/shell_scordelis_lo_roof.json").read_text(encoding="utf-8"))
+    doc.setdefault("results", {})["mesh_check"] = True
+    for route in ("check", "run"):
+        r = client.post(f"/api/shell/{route}", json={"doc": doc}).json()
+        assert "does not show the mesh check" in r["detail"] and r["path"] == "results.mesh_check"
+    assert not s.runs.runs
+
+
 def _refusals():
     """(label, document, expected tree row, expected input, where: 'check' or 'run')."""
     p1, p2, s1, s2 = (c.example(k) for k in ("p1", "p2", "s1", "s2"))

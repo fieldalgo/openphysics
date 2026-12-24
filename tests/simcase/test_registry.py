@@ -47,11 +47,13 @@ BUILTIN = {
     "em.transient_eddy3d": {"em.transient_eddy3d"},
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
-    "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d"},
+    "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d",
+                              "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d"},
     "thermal.conjugate3d": {"thermal.conjugate3d"},
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
     "thermal.conjugate2d": {"thermal.conjugate2d"},
+    "tracing3d": {"em.charged_particles3d", "flow.particles3d", "em.rays3d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
     "species_transport2d": {"species.transport2d"},
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
@@ -60,6 +62,9 @@ BUILTIN = {
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
+    "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
+    "cohesive2d": {"mechanics.cohesive2d"},
+    "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
     "richards2d": {"flow.richards2d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
@@ -71,9 +76,12 @@ BUILTIN = {
     "mhd2d": {"flow.mhd2d"},
     "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
     "em.moving_conductor3d": {"em.moving_conductor3d"},
+    "thermal.state_space3d": {"thermal.state_space3d"},
+    "mechanics.state_space3d": {"mechanics.state_space3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
     "compressible_flow2d": {"flow.compressible2d"},
+    "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
 }
 
 
@@ -105,16 +113,16 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.thermoelastic3d": "{stage} is an EM 2D stage; use run(document) for mechanics.thermoelastic3d",
         "mechanics3d": "{stage} is an EM 2D stage; use run(document) for 3D mechanics",
         "em.cavity3d": "{stage} is a 2D stage; use run(document) for em.cavity3d",
-        "piezoelectric3d": "{stage} is an EM 2D stage; use run(document) for piezoelectric.static3d",
-        "acoustics3d": "{stage} is an EM 2D stage; use run(document) for acoustics.pressure3d and acoustics.modes3d",
         "em.driven3d": "{stage} is a 2D stage; use run(document) for em.driven3d",
         "em.eddy_current_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.tm0_axisymmetric",
         "flow2d": "{stage} is not a flow stage; use run(document) for 2D flow",
         "mechanics.transient_thermoelastic3d":
             "{stage} is an EM 2D stage; use run(document) for mechanics.transient_thermoelastic3d",
+        "piezoelectric3d": "{stage} is an EM 2D stage; use run(document) for piezoelectric.static3d",
         "em.electrostatics2d": "{stage} is not an electrostatics stage; use run(document) for em.electrostatics2d",
         "em.magnetostatics2d": "{stage} is not a magnetostatics stage; use run(document) for em.magnetostatics2d",
+        "acoustics3d": "{stage} is an EM 2D stage; use run(document) for acoustics.pressure3d and acoustics.modes3d",
         "flow3d": "{stage} is not a flow stage; use run(document) for 3D flow",
         "em.electrostatics3d": "{stage} is not an electrostatics stage; use run(document) for em.electrostatics3d",
         "mechanics_nonlinear3d": "{stage} is an EM 2D stage; use run(document) for 3D mechanics",
@@ -124,27 +132,36 @@ def test_stage_refusals_keep_their_messages():
         "em_magnetic3d": "{stage} is an EM 2D stage; use run(document) for em.magnetostatics3d and em.eddy_current3d",
         "topology3d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology3d",
         "em.transient_eddy2d": "{stage} is not a stage of em.transient_eddy2d; use run(document)",
-        "em.transient_eddy3d": "{stage} is not a stage of em.transient_eddy3d; use run(document)",
         "mechanics_shell": "{stage} is an EM 2D stage; use run(document) for mechanics.plate2d and mechanics.shell3d",
         "rotating_machine2d": "{stage} is not a stage of the machine types; use run(document)",
         "electrochemistry2d": "{stage} is not a stage of the electrochemistry types; use run(document)",
+        "em.transient_eddy3d": "{stage} is not a stage of em.transient_eddy3d; use run(document)",
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
-        "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for the base-excitation types",
+        "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
+        "frame_large_displacement3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
         "thermal.conjugate2d": "{stage} is not a conjugate heat stage; use run(document)",
         "thermal.conjugate3d": "{stage} is not a conjugate heat stage; use run(document)",
         "transient_flow": "{stage} is not a flow stage; use run(document) for transient flow",
         "semiconductor2d": "{stage} is not a stage of the semiconductor kind; use run(document)",
-        "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
+        "thermal.conjugate2d": "{stage} is not a conjugate heat stage; use run(document)",
+        "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
         "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
-        "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
         "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
+        "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
+        "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
+        "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
+        "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
+        "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
+        "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
+        "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
+        "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
         "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
@@ -156,21 +173,28 @@ def test_stage_refusals_keep_their_messages():
         "em.moving_conductor3d": "{stage} is not a stage of em.moving_conductor3d; use run(document)",
         "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
         "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
+        "thermal.state_space3d": "{stage} is an EM 2D stage; use run(document) for thermal.state_space3d",
+        "mechanics.state_space3d": "{stage} is an EM 2D stage; use run(document) for mechanics.state_space3d",
+        "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
+        "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
+        "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
+        "tracing3d": "{stage} is not a tracing stage; use run(document) for 3D particle and ray tracing",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
         "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d",
         "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d", "mechanics.transient_thermoelastic3d",
-        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d",
-        "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d",
-        "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
-        "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
-        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
-        "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d", "em.electrostatics3d",
+        "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
+        "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d",
+        "porous2d", "frame3d", "structural_dynamics3d", "thermal.conjugate3d", "transient_flow", "semiconductor2d",
+        "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d", "species_transport2d", "phase_field_fracture2d",
+        "thin_film2d", "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
+        "em.electrostatic_actuation2d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
-        "thermal.transient_buoyant2d", "em.moving_conductor3d", "laminate_damage2d", "compressible_flow2d"]
+        "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
+        "laminate_damage2d", "compressible_flow2d", "frame_large_displacement3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -242,7 +266,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 73 until thermal.phase_change2d
     # 74 until mechanics.explicit_dynamics3d
     # 75 until species.transport2d
-    # 76 until mechanics.phase_field_fracture2d
+    # 76 until mechanics.phase_field_fracture2d    # 72 until the two moisture types
     # 77 until flow.thin_film2d
     # 78 until thermal.participating_radiation2d
     # 79 until acoustics.thermoviscous2d
@@ -254,7 +278,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 86 until em.moving_conductor3d
     # 87 until mechanics.laminate_damage2d
     # 88 until the two MHD types
-    assert len(listed) == 90
+    # 90 until thermal.state_space3d and mechanics.state_space3d
+    # 91 until mechanics.frame_large_displacement3d
+    assert len(listed) == 102
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

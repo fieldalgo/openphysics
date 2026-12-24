@@ -7,6 +7,8 @@
 The kind `acoustics3d` solves linear acoustics in one `3d` component of a version 1 geometry block whose
 regions are all fluid. It has two types:
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 - `acoustics.pressure3d`: the steady complex pressure amplitude, time dependence exp(−iωt), driven at one or
   more frequencies, through [`galerkin.acoustics3d.solve_acoustic_pressure_3d`](../galerkin/acoustics3d.md),
   called once per frequency;

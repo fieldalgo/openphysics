@@ -138,13 +138,14 @@ the server.
   its solve runs in a child process. The table holds `thermal.steady3d`, `thermal.transient3d`,
   `joule.steady3d` and `mechanics.thermoelastic3d`, then `mechanics.elasticity3d`, `mechanics.modes3d`
   the [nonlinear solid kinds](#contact-plasticity-and-large-deformation), the
-  [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds) and
-  [conjugate heat](#conjugate-heat).
+  [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds),
+  [conjugate heat](#conjugate-heat) and the
+  [moisture kinds](#moisture-swelling-and-orthotropic-materials).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -452,7 +453,8 @@ Studio writes its one physics entry as `physics.solid`.
   imbalance. The fields are those of the thermal stress run without `temperature`;
   `displacement_magnitude` is the default. The record (`mechanics-elasticity3d-run-v1`) keeps `u` per
   surface node and the von Mises stress per surface triangle, with their ranges.
-- **Natural frequencies (`mechanics.modes3d`).** `supports` and `mode_count` (1 to 100); no loads. The
+- **Natural frequencies (`mechanics.modes3d`).** `supports` and `mode_count` (1 to 100); no loads. A document at
+  `element_order` 2 runs too; the views, the probe and the record then show its modes at the vertices. The
   values list each mode's frequency (Hz) and relative residual, the close pairs and the total mass. A
   field answer (`surface`, `cut`, `probe`, the CSV exports) is of one mode: `mode`, 1 to the mode
   count, mode 1 when none is named. The fields are `mode_shape` (the vector), `mode_shape_magnitude`
@@ -891,7 +893,8 @@ The keys and the engine's limits are those of [3D steady flow](flow3d.md).
   and the words say that
   the Python API (`simcase.run`, `simcase.solve_flow3d`) and the command line have no such bound: the document runs
   there as it is, up to the engine's own limit of 300,000 unknowns. The bound and the estimate's coefficients are one
-  table per solver (`flow3d_runs.LIMITS`; today galerkin's sparse LU, the only solver a document reaches).
+  table per solver (`flow3d_runs.LIMITS`; today galerkin's sparse LU only). A document whose `solver` is
+  `"gmres"` or `"minres-amg"` is refused before it is meshed, at `physics.<e>.solver`: it runs with Python or the command line.
 - **The estimate.** Below the bound the run shows, before the solve, an estimate fitted to runs on one machine and
   labelled as such: memory up to 115 MB + 0.19 MB (Stokes) or 0.21 MB (Navier–Stokes) per tetrahedron (a compact
   block's), and a time range from a slender duct to a compact block, a × (tetrahedra / 1000)^b with a from 0.061 to
@@ -1037,9 +1040,17 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   exactly when the kind raises them, each with its acknowledgement when `accept` gives one. In a contact run the
   energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. The contact warnings
   `W-CONTACT-SPHERE-SIZE`, `W-CONTACT-RESOLUTION` and `W-CONTACT-STEP` are shown on the run page and on the row their
-  path names: a contact's row, or the step row for `contact_penalty_factor`. A line says that the absence of these
+  path names: a contact's row, or the step row for `contact_penalty_factor`. A sphere below twice the median face edge
+  shows `W-CONTACT-SPHERE-SIZE` only; one between that and twice the largest edge shows `W-CONTACT-RESOLUTION` only. A line says that the absence of these
   warnings is not accuracy: they check the energy balance, the penetration and how finely the contact is resolved in
   space and time only.
+- **J2 plasticity.** A document with `model: {"type": "j2_plasticity"}` runs as the kind runs it. The material row
+  names the model and its hardening; `W-EXPLICIT-PLASTIC-SHOCK` is shown on the run page and on the row its path
+  names (an initial velocity, a prescribed motion, a support or a traction); the energy graph adds the plastic work
+  D_p, so the graphed energies keep the impact energy; the values give the largest equivalent plastic strain with its
+  time, tetrahedron and region, the plastic work and its ratio to the energy scale, and the pressure range. The
+  surfaces show the displacement and the velocity only; the plastic strain and pressure fields are in the CLI's
+  `fields.npz`.
 - **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives
   the kind's words, with the time reached and the element. After the model is edited, the page says that an earlier
   version stopped instead of showing the banner as the model's.
@@ -1085,6 +1096,51 @@ load or a moving contact surface is given.
   words. Compare takes two runs of this kind (largest |u| and |v|, the final kinetic energy, the energy ratio, the
   steps, the impulse).
 - **Words.** The screen words join the English and Korean tables (the same keys); the screen shows the English ones.
+
+### Moisture, swelling and orthotropic materials
+
+The 3D run also takes `moisture.transient3d` and `mechanics.hygrothermal3d`
+([moisture and swelling stress](moisture3d.md)), and `mechanics.elasticity3d` and `mechanics.thermoelastic3d` documents
+with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**;
+a moisture model is also made on the page. Studio has no fields for orthotropic records and material axes: it shows them
+as the file has them, and keeps them through every edit.
+
+- **Inputs.** **Add Moisture diffusion** and **Add Swelling stress** (Heat transfer page) put the type in place of the model's
+  physics, with an initial humidity of 0 % and nothing else: the tree marks what is missing. The page has the initial
+  humidity, the humidity held on each named face (it says whether the solid takes up moisture there or dries), each
+  material's D, C_sat or *takes up no moisture*, the stored times (a range or a list; days are written as hours) and the
+  solver's longest step. Without a longest step the reader's advice (`W-STEP-UNBOUNDED`) shows beside the times.
+  Swelling stress adds the supports, the humidity without swelling, a temperature with its stress-free temperature, the
+  element order and each material's β, E, ν and α. One type takes the place of the other and keeps the exposure. An edit
+  is one Undo step and changes its own keys only.
+- **What goes with an edit.** Marking a material as taking up no moisture removes its D, C_sat and β, and removing the
+  moisture physics removes every moisture value of the materials and the stored times, because the reader refuses them
+  there. A message says so, and Undo restores them.
+- **Solving.** The two moisture types mesh as `thermal.steady3d` and are solved by `simcase.solve_moisture3d` in a
+  process of its own, as the time-dependent heat run is, so **Cancel** ends the solve and keeps nothing. The engine's
+  size bounds are checked before the solve, and its refusals come in its own words, code and path.
+- **Times.** The menu offers the stored times, at most twelve: with more, twelve spread evenly with the first and the
+  last. The server names an entry by `mode`, 1 to the number offered (the last when absent). The run opens at the last
+  time, because the first is the state before the exposure.
+- **Fields.** `relative_humidity` per node (grey at the nodes of impermeable materials alone) and
+  `moisture_concentration` per tetrahedron (its mean); for the stress type also `von_mises_stress` (the default),
+  `displacement_magnitude` and, from the server only, the six stress components (`stress_xx` …).
+- **Values.** The absorbed mass and the range of the humidity at every offered time, the largest displacement and von
+  Mises stress there, the mean concentration per region, the reaction forces at the last time, the mass balance.
+- **Records.** `moisture-transient3d-run-v1` and `mechanics-hygrothermal3d-run-v1` keep every offered time's fields
+  (`time_node_fields`, `time_triangle_fields`) in a version 2 session. An earlier Studio refuses such a file in its own
+  words.
+- **von Mises stress** does not judge the failure of an orthotropic material; a run that has one says so under its
+  values (`von_mises_note`).
+
+Checks: `tests/simcase/test_studio_moisture3d.py` (values, fields and records against `simcase.run`, Cancel, the size
+bound), `studio_model3d_moisture.cjs` (the screen's functions) and, by hand,
+`tools/studio_browser/model3d_moisture_browser.mjs`: three documents opened with File › Open and run in Chromium, the
+shown values against `simcase run` of the same files, and Cancel during a solve (4 checks, about 25 s). The inputs:
+`tests/simcase/test_studio_moisture_editing.py` (documents made with the page's functions against ones written by hand, and
+63 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
+`tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
+run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
 
 ## Cylinders and spheres
 

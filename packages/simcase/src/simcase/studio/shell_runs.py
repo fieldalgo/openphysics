@@ -29,8 +29,9 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from simcase import Document, DocumentError, run as simcase_run
+from simcase import Document, DocumentError, estimate_plate_shell_solve as solve_estimate, run as simcase_run
 
+from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 
 router = APIRouter()
@@ -60,8 +61,6 @@ TRIANGLE = {"curvature": (("xx", "yy", "xy"), None), "strain": (("xx", "yy", "xy
             "transverse_shear_strain": (("xz", "yz"), None)}
 #: shown units where the registry's canonical unit reads badly per width
 SHOWN_UNITS = {"moment_per_width": "N m/m", "curvature": "1/m", "strain": "1", "transverse_shear_strain": "1"}
-#: estimated seconds a + (T / T0) ** b from runs measured with one thread (registration premise)
-ESTIMATE = {"isotropic_plate": (10.3, 20000, 1.4), "laminated_plate": (11.0, 8192, 1.9), "shell": (65.0, 8192, 1.7)}
 
 
 class Refused(Exception):
@@ -101,8 +100,9 @@ def estimate(doc: dict) -> float | None:
     if count is None or kind not in TYPES:
         return None
     layered = bool((entry_of(doc)[1] or {}).get("layers"))
-    a, t0, b = ESTIMATE["shell" if kind == SHELL else "laminated_plate" if layered else "isotropic_plate"]
-    return a * (count / t0) ** b
+    seconds, _megabytes = solve_estimate("shell" if kind == SHELL else "laminated_plate" if layered else "isotropic_plate",
+                                         count)
+    return seconds
 
 
 def read(doc: dict) -> Document:
@@ -118,6 +118,9 @@ def read(doc: dict) -> Document:
             raise Refused(400, NOT_SHOWN.format(key), code="E-CONTRACT", path=f"physics.{name}.{key}")
     if isinstance(doc.get("study"), dict) and doc["study"].get("type") == "ply_discount":
         raise Refused(400, NOT_SHOWN.format("ply_discount"), code="E-CONTRACT", path="study.type")
+    if isinstance(doc.get("results"), dict) and doc["results"].get("mesh_check") is True:
+        raise Refused(400, "Studio does not show the mesh check yet: this document sets results.mesh_check. Run it with "
+                           "simcase, or remove the key.", code="E-CONTRACT", path="results.mesh_check")
     try:
         d = Document.from_dict(copy.deepcopy(doc))
         d.validate()
@@ -173,6 +176,7 @@ def record_of(run_id, doc_tree, result) -> dict:
            "frame_note": "shell per-triangle components are in each facet's frame (e1, e2, n)" if kind == SHELL
            else None,
            "default_field": "deflection" if kind == PLATE else "displacement"}
+    run_warnings.add(out, run_warnings.of(result))
     size = len(_text(out))
     if size > RECORD_BYTES:
         raise Refused(400, f"the record has {size} bytes; Studio keeps at most {RECORD_BYTES}", code="E-MESH-COUNT",

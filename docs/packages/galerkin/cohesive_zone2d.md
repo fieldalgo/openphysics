@@ -13,11 +13,22 @@ damage of every interface element, the delaminated and process-zone lengths, and
 dissipated energy, the external work and the strain energy.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.cohesive_zone2d import (CohesiveLaw2D, solve_cohesive_zone_2d,
                                       split_mesh_at_interface)
 
+base = rectangle_mesh(30e-3, 4e-3, 60, 8)                  # two arms, each 2 mm thick, bonded along y = 2 mm
+left, middle = base.boundary_edges["left"], 2e-3
+edges = {**base.boundary_edges, "top_end": left[base.nodes[left, 1].mean(axis=1) > middle],
+         "bottom_end": left[base.nodes[left, 1].mean(axis=1) < middle]}
+above = base.nodes[base.triangles].mean(axis=1)[:, 1] > middle
+two_region_mesh = Mesh(base.nodes, base.triangles, base.boundary, edges, above.astype(int), ["lower", "upper"])
+
 mesh, interface = split_mesh_at_interface(two_region_mesh, lower_region="lower",
                                           upper_region="upper")
+precrack = (mesh.nodes[interface.lower_edges].mean(axis=1)[:, 0] < 10e-3).astype(float)   # open over the first 10 mm
+steps = np.concatenate([[0.02e-3, 0.04e-3], np.arange(0.05e-3, 0.3e-3, 0.01e-3)])         # m, the opening at the end
 law = CohesiveLaw2D(cohesive_stiffness=1e16, cohesive_normal_strength=30e6,
                     cohesive_shear_strength=42.4e6, mode_i_fracture_energy=300.0,
                     mode_ii_fracture_energy=600.0, mixed_mode_exponent=2.0)
@@ -135,7 +146,7 @@ interface elements:
 | `load_point_displacement` | (S,) | m | f · u, the work conjugate of P |
 | `damage` | (S, E, 2) | 1 | damage at the two end points of each element |
 | `mean_damage` | (S, E) | 1 | their mean, the damage of the element |
-| `delaminated_length` | (S,) | m | interface length with damage 1 (the initial damage included) |
+| `delaminated_length` | (S,) | m | the summed length of the interface where the damage is 1, the initial damage included; not the position of a crack tip, and without the process zone ahead of it |
 | `process_zone_length` | (S,) | m | interface length with 0 < damage < 1 |
 | `dissipated_energy_per_depth` | (S,) | J/m | ∫ (K λ²/2) dd along each point's loading branch: the mean of the exact integrals at the mode mixity where its damage last grew and at the end of the substep |
 | `external_work_per_depth` | (S,) | J/m | trapezoidal ∫ P d(f · u) over all substeps |
@@ -313,7 +324,29 @@ criterion L) has not been judged again.
 The least share of τ hardly matters: 0.03, 0.1 and 0.3 give the same result to every printed digit in the upper-arm run.
 
 A `RuntimeWarning` now names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
-final dissipated energy (`WORK_BALANCE_WARNING`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 %, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
+energy dissipated up to that step (`WORK_BALANCE_WARNING`) and by more than 5 % of the largest external work so far
+(`WORK_BALANCE_WORK_SHARE`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 % of the final dissipated energy, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
+
+The second condition was added on 2026-12-23. A first step that already damages the interface moves the balance by exactly
+what it dissipates, however small it is: its trapezoidal work from the origin equals the strain energy. The force and the
+damage are right. In the shipped DCB document, one-step paths to 0.03, 0.05 and 0.1 mm move it by 1.8, 2.6 and 4.97 % of the work and no longer
+warn; a step to 0.4 mm (73 %) and the two steps 0.2 and 0.4 mm (5.3 %) do. When the first step is the one, the text asks for
+a step that stays elastic first.
+
+The first condition took the final dissipated energy until later on 2026-12-23, so a longer path could silence a warning: that document
+to 0.2, 0.3 and 0.36 mm warned of its first step, and ten steps from 0.2 to 0.5 mm did not. Both warn now.
+
+**The energy balance does not show a jump to another equilibrium.** A step can end on a different branch, one that balances
+its energies as well. In a 30 mm DCB (n_t = 2) with both arms loaded the same way, 0.7 above and 0.3 below, and controlled at
+the load point, the last step to 770 µm gives:
+
+| Step | Force at 770 µm | Delaminated length | Largest imbalance, of the external work | Warning |
+|---|---|---|---|---|
+| 10 µm | 20 055 N/m | 21.5 mm (11.5 mm more in that step) | 0.07 % | none |
+| 5, 2.5, 1 and 0.5 µm | 35 624 N/m | 10.5 mm | ≤ 0.01 % | none |
+
+Compare the force and the damage with a run in smaller steps, above all where the delaminated length jumps in one step.
+A missing warning is no evidence that the path was followed.
 
 ## Limits
 
@@ -324,6 +357,10 @@ final dissipated energy (`WORK_BALANCE_WARNING`). In the registered DCB (n_t = 4
   19 % below the extrapolated continuum, so beam-theory accuracy needs fine meshes; resolve the
   cohesive zone with several interface elements (the study used 7.6 to 43 per estimated
   cohesive-zone length).
+- With fewer than two interface elements across the softening zone, where the traction falls from its peak to zero, a step can end in
+  `CohesiveConvergenceError` or, rarely, in another equilibrium: of 124 runs on such meshes, 16 stopped and one returned a force that was
+  27 % wrong. No warning says so. The outcome can depend on the processor. Smaller load steps do not help; they made
+  the solver stop more often. Use smaller interface elements.
 - Straight interface edges matching node to node; one interface per call (several disjoint
   interface segments may be listed in it).
 - No viscous regularisation, no rate effects, no friction on closed crack faces, no

@@ -61,6 +61,10 @@ class Singular(ValueError):
     """The matrix has no factorization with diagonal pivots."""
 
 
+class Unresolved(ValueError):
+    """Repeated searches do not bring the modes that the count finds missing: rounding decides the count."""
+
+
 def factorize(matrix):
     """(solve, number of negative eigenvalues) of a sparse Hermitian matrix.
 
@@ -83,6 +87,33 @@ def factorize(matrix):
         return factor.solve(x[order])[inverse]
 
     return solve, int(np.sum(factor.U.diagonal().real < 0))
+
+
+def unstable_static_modes(mesh, elastic, geometric, prestress_displacement, free) -> int:
+    """How many modes of the static state are unstable: the negative eigenvalues of K + K_sigma on the components that
+    the static solve leaves free.
+
+    ``elastic`` and ``geometric`` hold all components; ``free`` are those of the vibration, on which the caller has
+    found K + K_sigma positive definite. It is then positive definite on every subset of them, so static supports that
+    hold all the vibration's need no factorization. A state exactly at its buckling load counts as unstable.
+    """
+    if geometric is None or prestress_displacement is None:
+        return 0
+    held = np.zeros(3 * mesh.num_nodes, dtype=bool)
+    held[[3 * int(node) + int(component) for node, component in prestress_displacement]] = True
+    loose = np.flatnonzero(~held)
+    if np.isin(loose, free).all():
+        return 0
+    return negative_modes(elastic, elastic + geometric, loose)
+
+
+def negative_modes(elastic, tangent, loose) -> int:
+    """The negative eigenvalues of ``tangent`` on the components ``loose``, scaled by ``elastic``; a zero one counts."""
+    _, (tangent,) = scaled(elastic[loose][:, loose], (tangent[loose][:, loose],))
+    try:
+        return factorize(tangent)[1]
+    except Singular:                                   # a zero pivot: move the zero to the unstable side and count
+        return factorize(tangent - 1e-12 * sparse.identity(len(loose), format="csr"))[1]
 
 
 def scaled(elastic, matrices):
@@ -112,7 +143,7 @@ def lowest_modes(stiffness, mass, count):
         raise Singular(f"{negative} negative eigenvalue(s)")
     found_values, found = np.empty(0), np.empty((size, 0))
     rng = np.random.default_rng(0)
-    wanted = count
+    wanted, before = count, None
     while True:
         def solve(x, basis=found, weighted=mass @ found):
             y = inverse(np.ravel(x))
@@ -129,6 +160,9 @@ def lowest_modes(stiffness, mass, count):
         missing = below - int(np.sum(found_values < cut))
         if missing <= 0:
             return found_values[:count], found[:, :count]
+        if before is not None and missing >= before:
+            raise Unresolved(f"{missing} mode(s) below the highest returned frequency were not found")
+        before = missing
         if found.shape[1] + missing >= size - 1:
             raise ValueError(f"{missing} mode(s) below the highest returned frequency were not found")
         wanted = missing

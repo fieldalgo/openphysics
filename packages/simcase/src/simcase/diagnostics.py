@@ -21,15 +21,57 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+from collections import Counter
 from typing import Iterable
 
 from physmat.units import DIAGNOSTIC_CODES, Diagnostic
 
 __all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowledge", "forget",
-           "from_exception", "exit_code", "render_text", "render_json", "error_lines"]
+           "from_exception", "exit_code", "unacknowledged_warnings", "summary_warnings",
+           "count_codes", "render_text", "render_json", "error_lines"]
 
 #: an info diagnostic that ``--strict`` refuses like a warning (answer 3.8)
 STRICT_INFOS = frozenset({"I-DATUM-ASSUMED"})
+
+
+#: the code of an engine warning without one of its own (``simcase.engine_warnings``); its message is "<class>: <text>"
+ENGINE = "W-ENGINE"
+#: a part of a warning's text that accepts it has at least this many characters
+ENGINE_PART = 12
+_PLAIN = frozenset({"Warning", "UserWarning", "RuntimeWarning"})
+
+
+def is_engine_code(code: str) -> bool:
+    """``W-ENGINE``, or a kind's own code for any other warning of its engine, such as ``W-MHD-ENGINE``."""
+    return code == ENGINE or (code.startswith("W-") and code.endswith("-ENGINE"))
+
+
+def engine_accept_problem(value, code: str = ENGINE) -> str | None:
+    """Why ``value`` does not accept an engine code, or None. It names each warning, because the code covers any."""
+    what = "any warning of any library" if code == ENGINE else "any warning of the engine without a code of its own"
+    how = (f'{code} covers {what}, so its accept names each one: {{"{code}": {{"<the warning\'s '
+           f'class, or at least {ENGINE_PART} characters of its text>": "<reason>"}}}}')
+    if not isinstance(value, dict) or not value:
+        return how
+    for part, reason in value.items():
+        if not isinstance(reason, str) or not reason.strip():
+            return "an acknowledgement gives its reason as a string"
+        if part in _PLAIN:
+            return f"{part} is the class of warnings about anything; give a part of the text instead. {how}"
+        if not _class_name(part) and len(part.strip()) < ENGINE_PART:
+            return f"{json.dumps(part, ensure_ascii=False)} is too short to name one warning. {how}"
+    return None
+
+
+def _class_name(part: str) -> bool:
+    return part.isidentifier() and part.endswith("Warning")
+
+
+def _engine_reason(message: str, accepted: dict) -> str | None:
+    kind, _, text = message.partition(": ")
+    if not _class_name(kind):                       # some kinds give the engine's words without the class
+        kind, text = "", message
+    return next((reason for part, reason in accepted.items() if (part == kind if _class_name(part) else part in text)), None)
 
 
 def error_lines(diagnostics: Iterable[Diagnostic]) -> list[str]:
@@ -118,12 +160,18 @@ def from_exception(exc: BaseException) -> tuple[Diagnostic, ...]:
 
 
 class DiagnosticList:
-    """An append-only list of diagnostics. There is no way to remove or replace an entry."""
+    """An append-only list of diagnostics. There is no way to remove or replace an entry.
 
-    __slots__ = ("_items",)
+    ``accepts`` is ``{code: reason}`` (for ``W-ENGINE`` and the kinds' ``W-*-ENGINE`` codes ``{class or part of the
+    text: reason}``), the ``accept`` object of the document's physics entry: a warning
+    or info of such a code appended after it is set is acknowledged with that reason, whichever stage
+    finds it (the kind's checks, the mesh, the solve or the look at its result)."""
+
+    __slots__ = ("_items", "accepts")
 
     def __init__(self, items: Iterable[Diagnostic] = ()):
         self._items: list[Diagnostic] = []
+        self.accepts: dict = {}
         self.extend(items)
 
     def append(self, diagnostic: Diagnostic) -> None:
@@ -131,6 +179,11 @@ class DiagnosticList:
             raise TypeError("a diagnostic is a physmat.units.Diagnostic")
         if diagnostic.code not in DIAGNOSTIC_CODES:
             raise ValueError(f"unknown diagnostic code {diagnostic.code!r}")
+        reason = self.accepts.get(diagnostic.code)
+        if is_engine_code(diagnostic.code) and reason is not None:
+            reason = _engine_reason(diagnostic.message, reason)
+        if reason is not None and diagnostic.acknowledged is None and diagnostic.severity != "error":
+            diagnostic = acknowledge(diagnostic, reason)
         self._items.append(diagnostic)
 
     def extend(self, diagnostics: Iterable[Diagnostic]) -> None:
@@ -150,7 +203,9 @@ class DiagnosticList:
         return f"DiagnosticList({len(self._items)} entries)"
 
     def copy(self) -> "DiagnosticList":
-        return DiagnosticList(self._items)
+        other = DiagnosticList(self._items)
+        other.accepts = dict(self.accepts)
+        return other
 
     def of_severity(self, severity: str) -> list[Diagnostic]:
         return [d for d in self._items if d.severity == severity]
@@ -187,6 +242,29 @@ def exit_code(diagnostics: Iterable[Diagnostic], strict: bool = False) -> int:
                       for d in found):
         return 3
     return 0
+
+
+def unacknowledged_warnings(*lists: Iterable[Diagnostic]) -> list[Diagnostic]:
+    """The warnings nobody has acknowledged, each once, over one or more diagnostic lists (a run can
+    add its warnings to the document it was given, to its result's own copy, or to both)."""
+    found = {}
+    for diagnostics in lists:
+        for d in diagnostics:
+            if d.severity == "warning" and d.acknowledged is None:
+                found.setdefault((d.code, d.path, d.message), d)
+    return list(found.values())
+
+
+def summary_warnings(summary: dict) -> list[str]:
+    """The codes of the unacknowledged warnings in a run's ``summary.json`` data, sorted, each once."""
+    return sorted({d["code"] for d in summary.get("diagnostics") or ()
+                   if d.get("severity") == "warning" and d.get("acknowledged") is None})
+
+
+def count_codes(lists: Iterable[Iterable[str]]) -> dict[str, int]:
+    """``{code: in how many of the lists it is}``, sorted by code."""
+    counts = Counter(code for codes in lists for code in set(codes))
+    return dict(sorted(counts.items()))
 
 
 def render_text(diagnostics: Iterable[Diagnostic]) -> str:

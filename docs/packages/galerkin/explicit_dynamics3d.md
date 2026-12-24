@@ -16,7 +16,7 @@ from galerkin.explicit_dynamics3d import solve_explicit_dynamics_3d
 from galerkin.mesh3d import box_mesh
 
 # a 1 m steel bar, struck on x = 0 by a 0.1 ms velocity pulse of 0.5 m/s peak; the far end is free
-mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+mesh = box_mesh(1.0, 0.05, 0.05, 40, 1, 1)
 c = np.sqrt(200e9 / 7800.0)                                  # bar wave speed, m/s
 tau = 0.5 / c
 pulse = lambda t: 0.5 * np.sin(np.pi * t / tau) ** 4 if t <= tau else 0.0
@@ -30,9 +30,9 @@ print(f"steps {result.step_count}, peak far-end velocity {result.velocity[:, far
       f"(2 x 0.5 m/s for a free end), energy balance {abs(result.energy_balance_error).max():.2e} J")
 ```
 
-It prints `steps 90, peak far-end velocity 0.955 m/s (2 x 0.5 m/s for a free end), energy balance
-3.37e-03 J`. On this coarse 20-cell mesh the reflected peak is 4.5 % low; the C1 ladder below reaches
-0.02 % at 160 cells.
+It prints `steps 180, peak far-end velocity 1.019 m/s (2 x 0.5 m/s for a free end), energy balance
+7.63e-04 J`. On this 40-cell mesh the reflected peak is 1.9 % high; the C1 ladder below reaches 0.02 % at 160
+cells. On 20 cells the peak is 4.5 % low and the balance error 2.6e-3 of the energy (J) the bar takes in.
 
 ## Scheme
 
@@ -161,6 +161,33 @@ The arrays are read-only. Units are SI throughout; text quantities and JAX or Py
 strains, `strain_energy` and `energy_balance_error` can look wrong while the motion is right; the forces,
 displacements and velocities are not affected. Judge the energy at strains of about 1e-4 or more.
 
+**EnergyBalanceWarning.** A run whose largest `|energy_balance_error|` over its steps is above
+`ENERGY_BALANCE_LEVEL = 1e-2` of its energy scale ends with an `EnergyBalanceWarning`. The scale is the largest
+stored energy `K + W + E_c` over the steps; the works are left out, since the work of a driven run grows without
+bound and would hide an error. An error of a fraction r of the scale changes the energies, and what follows from
+them (rebound speeds, the work into plasticity or friction), by about r, and the warning says so with the error,
+its time and the ratio. The result keeps them: `largest_energy_balance_error` (J),
+`largest_energy_balance_error_time` (s), `energy_scale` (J) and `energy_balance_status`.
+- It is judged at every step, so an error that cancels by the end is still named; a step redone after a rollback
+  does not count.
+- Rounding floor. The balance is not judged when the energy scale is below the strain energy of the strain that
+  rounding of the positions makes: `ENERGY_BALANCE_ROUNDING_MARGIN` (100) times eps times the largest |coordinate|
+  over the smallest element height. `energy_balance_status` then says `"not judged: below rounding"` (otherwise
+  `"judged"`). A body at rest is below it; a run at a strain of 1e-9 is far above it and is judged.
+- The document kind's `W-EXPLICIT-ENERGY-BALANCE` is this judgement (the same numbers and level), and the kind does
+  not repeat the engine's warning: one warning per run. `simcase run --strict` refuses it (exit 3) unless the
+  document accepts it.
+- **The level (V1, registered after a review).** At 1e-3 of the old scale (with the works) the warning fired on
+  about 25 of a review's 38 contact runs. On its family of two free 50 mm cubes meeting off-centre (overlap 24.9 x
+  25.1 mm, 1 m/s, frictionless), the error over the stored energy is 13.0 %, 11.8 %, 1.6 %, 2.8 % and 0.90 % on 2 on
+  2, 2 on 3, 4 on 4, 4 on 5 and 8 on 8 cells; the first four warn and 8 on 8 does not, as registered. Over the
+  initial kinetic energy they are 15.0, 13.3, 1.6, 2.9 and 0.90 % (the review: 15, 13, 1.6, 2.9 and 0.93 %).
+- Runs of the tests that warn, the level left as it is: the large vibration (1.6e-2) and a refused starting
+  penetration (2.4e-2); D4, the patch test (up to 0.77), whose strain p/E = 1e-8 puts the strain energy at its
+  rounding (see Limits): the motion and the tractions are right, the energies cannot be judged; runs above the stable
+  step on purpose (C5, K7: 1.0; C5b: 561); and, by design, the document kind's strain-rounding and unresolved-drive cases of
+  G5 (0.97 and 0.23).
+
 ## Validation
 
 The criteria were registered before the code; an amendment, written before the judged runs, changed the
@@ -264,7 +291,7 @@ from galerkin.explicit_dynamics3d import RigidPlane3D, solve_explicit_dynamics_3
 from galerkin.mesh3d import box_mesh
 
 # the 1 m steel bar of the first example, thrown at 1 m/s against a rigid wall just in front of x = 0
-mesh = box_mesh(1.0, 0.05, 0.05, 20, 1, 1)
+mesh = box_mesh(1.0, 0.05, 0.05, 40, 1, 1)
 c = np.sqrt(200e9 / 7800.0)
 velocity = np.zeros((mesh.num_nodes, 3))
 velocity[:, 0] = -1.0
@@ -279,9 +306,9 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
       f"energy balance {abs(result.energy_balance_error).max():.1e} J")
 ```
 
-It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e-02 J`: the exact contact time is
-2 L/c and the exact rebound 1 m/s. The energy balance error is 1.4e-3 of the impact energy (9.75 J) on this coarse
-20-cell bar.
+It prints `contact from 0.02 to 2.04 L/c, rebound 0.983 m/s, energy balance 6.5e-03 J`: the exact contact time is
+2 L/c and the exact rebound 1 m/s. The energy balance error is 6.7e-4 of the impact energy (9.75 J) on this 40-cell
+bar, and 1.5e-3 on 20 cells.
 
 ### Surfaces and contact
 
@@ -306,8 +333,6 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
   - text and live inputs.
 
 - **Warned:**
-  - `ContactResolutionWarning`: a sphere whose radius is below twice the largest edge of its contact faces (see
-    Limits);
   - `ContactStepWarning`: `contact_penalty_factor` above 100 (`CONTACT_PENALTY_WARNING`), which shrinks the step by
     about √κ under the step cap, and a surface that moves farther in one step than the shortest edge of its contact
     faces, which can pass nodes without a force (warned once, with the time).
@@ -381,8 +406,10 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
   - `D_f = frictional_dissipated_energy`.
 
   `contact_force` (S, N, 3) N holds the nodal contact forces. `minimum_gap` (S,) m is the smallest gap over the
-  contact nodes; it is negative while a node penetrates, and NaN without contact.
-- **Interpolated outputs.** `contact_force` and the energies are linear between the two steps. `minimum_gap` comes
+  contact nodes; it is negative while a node penetrates, and NaN without contact. `contact_impulse` (S, 3) N s is
+  the accumulated impulse of the contact forces alone, trapezoidal per step: its change over a time divided by that
+  time is the mean contact force there, which the sampled `contact_force`, chattering at the penalty frequency, is not.
+- **Interpolated outputs.** `contact_force`, `contact_impulse` and the energies are linear between the two steps. `minimum_gap` comes
   from the interpolated positions.
 - **Without `contact`.** The run is bit for bit the stage-1 run: C1 to C5 and C13 at reduced size against the batch
   head 616f35a9.
@@ -600,7 +627,9 @@ print(f"after 20 us: length {x[:, 2].max() * 1e3:.2f} mm, largest ep {result.equ
 ```
 
 On this coarse 2 × 2 × 20 bar it prints `after 20 us: length 28.11 mm, largest ep 2.06, plastic work 0.39 of the
-impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section.
+impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section. On this coarse bar the energy is not converged in the
+mesh (2e-3 of the impact energy; 9e-4 on 4 × 4 × 40 cells, 23 s), well below the level of the energy balance
+warning.
 
 ### Law
 
@@ -620,6 +649,10 @@ impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged v
   principal log strains of the isochoric trial `be`, with `det Cp^-1 = 1` kept. It is written in the excesses
   `F - I` and `Cp^-1 - I`, so nearly unit stretches keep their digits. Voce takes a safeguarded Newton method on a
   monotone residual; the table is solved exactly segment by segment.
+- **Yield.** The flow stress is compared with the von Mises norm of the Kirchhoff stress `tau = J sigma`, as in
+  the Hencky law: the Cauchy von Mises stress at yield is `sigma_f / J`. In metals `J - 1` is the elastic volume
+  change, the pressure over the bulk modulus: about 1e-3 for copper under 400 MPa of uniaxial stress, and about
+  7e-2 behind the impact of the Taylor bar (pressure about ρ c V ≈ 9 GPa), where the two measures differ by that.
 - **State.** Per element, `Cp^-1` and `ep`, updated once per accepted step and restored on a rollback.
 - **Results.** `plastic_dissipated_energy` (S), `equivalent_plastic_strain` (S, T) and `pressure` (S, T, the Cauchy
   mean stress, tension positive). Without plasticity they are zeros and empty (S, 0) arrays.
@@ -699,7 +732,7 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
 | P8 | the elastic and contact paths | bit-identical to the base | one digest over a contact bar at a rigid plane and two damped cubes (Hencky, Mooney–Rivlin) equal to the base's; the stage-1 and contact tests pass unchanged |
 | P9 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (e), below |
 | P10 | refusals; a two-region bar at an interface | a, b: refused; c: the interface stress within 1e-10 | all refused; c: 7.7e-14 |
-| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included |
+| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: met on average (0.71 to 0.84 s; corrected after a review, first reported as 0.58 s); **registered, not met** for the step that carries the step estimate (5.1 s) |
 | P12 | determinism | bit-identical repeats | identical |
 
 **P1-b, measured.**
@@ -751,7 +784,28 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
   (9.9 s and 1.4 s), measured beside four other runs.
 - The slow files take 1,100 s in all: the ladders 411 s, the Taylor file 688 s. They ran on four cores with three
   one-thread studies running beside them.
-- One step at 104,544 tetrahedra (the Taylor bar at R0/h = 12) takes 0.58 s, setup included.
+- One step at 104,544 tetrahedra (the Taylor bar at R0/h = 12): 0.84 s on average over the first 90 steps, setup
+  included. A step takes 0.47 s and the step estimate 4.7 s; it runs every 20 steps and at the outputs (seven times
+  in those 90 steps), so a step that carries it takes 5.1 s, and over a long run a step takes 0.71 s on average.
+  Measured beside three other runs.
+  - A review found that the estimate formed the gradient and the nodal volume ratio of the whole mesh again for
+    each chunk of 4,096 elements: 4.3 s at 105,456 tetrahedra and 17.4 s at 279,936. The step was first reported
+    as 0.58 s. The estimate now forms them once, and its value is
+    unchanged to the bit. On a deformed, 99.7 % plastic cube it takes 3.4 s and 8.8 s (4.6 s and 18.7 s
+    before), linear in the mesh. The neo-Hookean estimate takes 0.70 s and 1.85 s.
+  - The rest is the elastic Hencky tangent of the 9 × 9 bound, evaluated on every element; the neo-Hookean
+    estimate evaluates only the elements its cheap bounds cannot rule out.
+  - A cheap upper bound for the plastic body (registered 2026-12-23) now orders the elements the same way. It
+    bounds each part of the 9 × 9 matrix by 3 × 3 norms (derived in the docstring of `screening_bounds`) and lies
+    1.24 to 1.57 times above the 9 × 9 value on plastic cubes of both volume variants (CB1, met).
+  - The estimate is unchanged to the bit: the P1-b runs of the three laws, P4 at 200 cells, P3 at 8 × 16 and P5 at
+    R0/h = 4 are bit-identical (CB2, met; P3's 16 × 32 run is a study and was not repeated).
+  - On a uniform mesh the element values lie within that factor of each other, so the bound rules out none:
+    3.2 s at 105,456 tetrahedra, **registered, not met** against 1.0 s (CB3). On a graded cube (cells about 50 times
+    apart) it evaluates 1,024 of 105,456 elements: 0.31 s.
+  - The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor
+    CB2 can catch it: **registered, not met** (CB4); a factor below about 0.8 is caught by CB1.
+  - Next: a tighter bound of the material part, which dominates on uniform meshes.
 - Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case
   (325 s) to the study.
 - The finest P3 and P5 meshes run longer than a test may, so they are studies, not tests.
@@ -786,6 +840,344 @@ be closer; it is not planned while the estimate stays on the safe side.
     With (e) the Voce slope is off by 1.0 of itself.
   - Both are fast tests, and each fails with its injection applied.
 
+## Contact between deformable bodies
+
+Two exterior face tags of the mesh, which belong to different bodies or regions, can press against each other:
+`contact={("tag_a", "tag_b"): SurfacePair3D(friction_coefficient=0.3)}`. Rigid surfaces keep their string keys, and
+both kinds can be declared together. The method, the criteria D1 to D14 and their bounds were registered before
+the code (with an amendment from an independent review, and a second for the rim rule below); the results below
+are those of the judged runs.
+
+### Use and refusals
+
+- `SurfacePair3D(*, friction_coefficient=0.0)`: Coulomb's mu between the two tags.
+- **EdgeCrossingWarning.** At every output, the edges of each tag are checked against the exterior faces of the
+  other tag's body. A run ends with an `EdgeCrossingWarning` per pair when an edge with no formed pair at either end
+  crosses such a face deeply: both its ends farther than `FIRST_DEPTH` (0.25) of the face's shortest edge from the
+  face's plane, and the crossing point farther than that from the face's sides. Those are bodies passing through
+  each other between their nodes, which node-to-face contact does not see. The message names the pair, the first
+  output and the most edges at an output.
+  - A review's case (V2): two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling
+    at 1 m/s. No node lies over the other's face; the upper beam passes through with zero force, and the run warns
+    once it is 2.9 mm in.
+  - Shallow crossings are left out: a face bulging past the other's rim by a contact penetration, or the 2 mm
+    edge-to-edge overlap of the stated limit below. None of the pair tests warns.
+  - Cost: 0.35 % of D17a (786 outputs), 0.45 % of D2 at a*/h = 4 (401 outputs); 7.2 % of D1 at 40 cells, whose 1,301 outputs of a small mesh come every second step.
+- **Refused:**
+  - a tag paired with itself (self-contact is not supported), or two tags that share a node;
+  - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
+    declared twice (in either order);
+  - mu < 0, text and live inputs;
+  - an initial overlap deeper than 0.25 of the face's reference length (below): a node that lies in an element of
+    the other body and has no pair, at any depth;
+  - a starting pair deeper than 1e-3 of its face's reference length, with the depth and the spring energy it would
+    start with in the message (a review found that 0.2 of a cell threw two cubes apart at 4.67 m/s from 1 m/s,
+    22 times the kinetic energy, outside the books). A shallower overlap (a pressed start) forms its pairs: their
+    force acts from t0, their energy is in the starting books and their frequency sets the first step; a node
+    beyond a thin body's other face lies in none of its elements and is no overlap. (A review found that the first
+    version took any rejection deeper than the element's height for the body's other side, so cubes overlapping by
+    more than a cell passed through each other in silence.)
+- A pair driven deeper than half its face's reference length stops the run with an `ExplicitDynamicsError` that
+  names the node, the depth and the time: the bodies passed through each other.
+- **Coarse curved patches** (registered 2026-12-23, post hoc). `ContactResolutionWarning` (for a rigid surface) or
+  its subclass `PairResolutionWarning` (for a pair) is raised once per surface or pair when, at its largest
+  force, the patch has fewer than 20 formed nodes (and face points; for a pair, the smaller nonzero count of its
+  two passes) and is curved or not face to face: a rigid sphere, nodes whose reference normals bend by more than
+  0.01 rad, or nodes whose reference normals are not antiparallel to the other side's within 0.01 rad (a body on
+  its edge or corner). Such a patch is far stiffer than the continuum (below, D2); flat faces pressed face to
+  face are silent at any size. Refine the faces where they touch, to about 10 cells across the contact radius
+  for 5 % on the peak force.
+  - The curvature test is an amendment, made after the registered rule misfired on flat contacts. That rule
+    called a patch curved when the spread (max - min)/max of its penetrations exceeded 0.5 (or it had fewer than 4
+    nodes). It fired on the D3 cubes (9 nodes, spread 0.70), on D7-t (1 node), and on tilted or wave-loaded rigid
+    impacts (spread 0.51 to 0.77): a dynamic flat impact presses its nodes unevenly. The reference geometry does
+    not change with the load.
+  - A review then found two misses, fixed: the smaller pass of a pair was counted even when empty (a coarse ball
+    on a plate forms its pairs in one pass only: silent at 2, 4 and 8 cells across), and a cube landing on its
+    edge or corner was taken for a flat contact.
+- **Results:** `contact_force` holds the pair forces (each node's own and the reactions it receives),
+  `contact_energy`, `frictional_dissipated_energy` and `minimum_gap` include the pairs, and `contact_frequency`
+  (rad/s) is the pair springs' Gershgorin frequency at each output.
+
+### Method
+
+- **Two passes at half weight.** The nodes of each tag are pressed against the triangles of the other, each pass
+  with half the spring. The tags are taken in sorted order, so the order of the declaration does not change a bit.
+- **Projection.** Each node takes the closest point x_c of the nearest triangle (ties: the lowest triangle index),
+  with barycentric weights phi. The outward direction is the face normal, or on an edge or vertex the
+  angle-weighted pseudo-normal of the incident faces; the gap is that sign times |x_s - x_c| and the force acts
+  along x_s - x_c, so a frictionless pair has no moment. A node exactly on the surface takes the pseudo-normal and
+  a zero gap.
+- **Rim.** A node whose closest point is on the rim of the other tag and off its footprint gets no pair from it.
+  Within 1e-3 of the face's reference length of the rim, the gap is the signed distance to the face's plane and
+  the reaction acts at the node's projection on it (this was found while wiring: nodes on the rim of a matching
+  face switched on and off, and their gap was mostly the lateral offset, whose sign flipped across the plane;
+  on two bars meeting end on the energy error fell from 6.2e-2 to 8.5e-5 of the impact energy).
+  The second amendment registered the rule and its tolerance and asked for runs at 1e-4 and 1e-2 of the reference
+  length: D3 (with and without friction), D5 and D1 at 40 cells gave the same numbers to every printed digit as
+  at 1e-3.
+- **No rim hysteresis.** Amendment 3 (after D15) held a pair formed at the step before at the plane distance of its
+  master face when its node went off the footprint, while it stayed penetrated and within RELEASE = 1 reference
+  length of that face, and released it past that with its spring energy booked and named in a warning. A review
+  found that a body sliding off an edge then no longer tips over: the nodes past the edge that press down as the
+  block starts to turn are formed, penetrated and within one reference length, so they are held, and the table
+  reaches one master cell too far (D17 below). The hold is not in the engine; the runs "with the hold" on this page
+  used the code of amendment 3.
+- **Thin bodies.** A pair forms only if the node was outside the tag at the step before, or on first detection
+  within 0.25 of the face's reference length: its shortest edge, or the height of its element above it if smaller.
+  Beyond 0.5 of it the run stops by name.
+- **Springs.** k_s = kappa omega_0^2 (m/A)_min A_s / 2: A_s the node's tributary area, (m/A)_min the smallest
+  lumped mass per tributary area of both tags. The reaction phi_i k_s g n goes to the face's nodes. Coulomb
+  friction uses a stick spring of the same stiffness on the relative slip of the node against the convected point;
+  its dissipation is booked once per pair.
+- **Step.** Every step the Gershgorin bound of the formed pairs' springs is computed. A step above the element
+  estimate with it added (Weyl), or above `contact_step_limit` over it, is cut and redone from the last check; a
+  fixed `time_step` is refused by name.
+- **Search.** The candidates of a step are the nodes in the capture boxes of the triangles over the step,
+  inflated by the largest nodal motion, 1e-3 of the reference length and the largest current penetration. The
+  candidates per triangle stay constant with the surface size (D9-b).
+  - A uniform grid (galerkin._contact_search) searches the boxes widened by a skin: 0.1 of the smallest reference
+    length of the paired tags plus the largest current penetration (the search interval, registered in the
+    second amendment).
+  - The steps that follow test those candidates again against their own boxes, which gives exactly the pairs of
+    a new search while the step's inflation and penetration plus twice the largest nodal displacement since the
+    search stay within the widened ones. Past that the boxes are searched again. The rule uses the displacement
+    since the search, not the registered accumulated speed times step, which bounds it.
+  - Gate (met): on D1 at 40 cells and D4 (3 × 3 on 4 × 4), the pairs, weights, forces, stick forces and
+    frequency of every step are the same to the bit as with a search every step, with 2 searches against 2,391
+    and 2,780.
+  - On the D13 model the search was not the cost: 2 searches against 49, and the step took 0.154 s either way.
+    The closest points, the frames of the tags and the boxes take the time.
+
+### Validation of contact between deformable bodies
+
+Judged at commit de35252dd with the cases of tests/galerkin/explicit_pair_contact_cases.py, one OpenBLAS thread,
+beside two or three other runs on four cores.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| D1 | two steel bars 0.1 m, 5 mm square, 0.01 mm apart, one at 1 m/s; 1 x 1 on 2 x 2 cells across; 20, 40, 80 cells | finest: contact time (force above half of A rho c V/2) within 1 % of 2L/c, mean stress over the middle 80 % within 0.5 % of rho c V/2, bar a within 0.01 V of rest and bar b within 1 % of V, energy ≤ 1e-3; the velocity exchange improving | −0.36 %, −0.069 %, 0.0056 V and −0.56 %, 4.0e-5; bar a at 0.0174, 0.0094, 0.0056 V |
+| D2 | Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16 | finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing | **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: −18.5 % and +21.0 %; from 8 to 16 both errors decrease, from 4 to 8 the peak's does not; energy ≤ 5.4e-7 of the impact energy, restitution 0.991 to 1.001 |
+| D3 | two free cubes meeting off-centre with spin | linear momentum to 1e-12, frictionless angular momentum to 1e-10; with friction its change within the derived residual sum dt sum abs(g) abs(F_t) | 3.3e-16, 2.4e-16; 6.71e-5 within 6.88e-5 |
+| D4 | the contact patch test: two stacked blocks under a uniform pressure, started from the exact state; P_zz and the traction abs(sum of pair forces) over tributary area | on 3 x 3 on 4 x 4, 4 x 4 on 6 x 6 and 6 x 6 on 9 x 9 cells: stress within 6 %, traction RMS within 8 %; matching meshes within 1e-6 | 5.4 % and 4.3 %; **registered, not met** for the stress on 4 x 4 on 6 x 6, 6.39 % (traction 7.5 %); 4.0 % and 7.1 %; matching 3.6e-8 and 8.2e-8 |
+| D4-g | matching but graded meshes (unequal tributary areas) | stress and traction within 1e-6 | 4.9e-7 and 4.5e-7 |
+| D5 | D1 at 40 cells declared as (a, b) and (b, a) | bit-identical | identical |
+| D6 | a block sliding at 1 m/s on a block on a frictionless plane, mu = 0.3, body force 100 m/s^2 | D_f within 2 % of m_r v0^2/2; mean deceleration within 3 % of mu N/m_r; energy ≤ 1e-3; horizontal momentum | +0.33 %, −0.25 %, 4.5e-4, 1.7e-15 |
+| D7 | D1 at 40 cells mid-contact: the estimate against the finite-difference tangent with the pair springs | Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; bounded at 0.99, growing at 1.01; the step used reported | 0.78; bounded, growing; used 0.19 |
+| D7-t | a plate one element thick struck by a block, both plate faces paired | no node through, no pair with the far face; driven through, a named stop | met; stopped by name at 0.017 m in a 0.02 m plate |
+| D8 | a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m) | a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning | a: **registered, not met**, 2,693 N against 913 N; b: met (faces are checked; the warning is removed) |
+| D9 | the search: a against brute force; b candidates per triangle from 2e3 to 1.3e5 triangles; c a static press at p/E = 0.05 | a exact; b ≤ 1.1 times; c no pair lost while penetrating, force within 1 % of p A | exact; 0.995 (9.77 to 9.72); 0 lost, −0.031 % |
+| D10 | the elastic and rigid-contact paths | bit-identical; the rigid-contact tests pass unchanged except D8's case | the digest of a contact bar and two hyperelastic cubes is unchanged; tests pass |
+| D11 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (f), below |
+| D12 | refusals | each refused with a test | refused |
+| D13 | cost | fast ≤ 60 s; slow ≤ 15 min, each gate within its budget; one step at 1e5 tetrahedra with 1e4 pair triangles ≤ 2 times the step without | see below |
+| D14 | determinism | bit-identical repeats | identical |
+
+**D4, measured.** The patch test is a stated limit of two-pass node-to-face contact: the half-weight passes load
+the other side at interpolated points, which is not the exact load. The run starts from the exact pressed state
+(p/E = 1e-8, so first Piola and Cauchy stresses agree to 1e-8): on matching meshes that state is a discrete
+equilibrium and stays at rest; on unlike meshes the damped run relaxes to its own equilibrium. Next: a mortar
+formulation is the remedy the literature gives (Puso and Laursen 2004); it is not planned now.
+
+**D8, measured.** A sphere whose radius is below twice the largest face edge is checked against the faces too (the
+closest point of each triangle, frictionless), so it no longer enters between the nodes. On two cells across, one
+face point carries the whole indentation; the coarse elements are likely far stiffer under that concentrated load
+than the resolved mesh (not measured). Next: refine the faces to edges of at most half the radius, as Limits says.
+
+**Injections (D11).** Each applied to a copy of the code in one run (studies/explicit_pair_contact3d.py):
+
+| Injected defect | Measure | Injected | Clean |
+|---|---|---|---|
+| (a) one pass at full weight | D4, 4 x 4 on 6 x 6 | stress 13.8 % | 6.39 % |
+| (b) the master reaction left out | D3-a | linear momentum 0.53 | 3.3e-16 |
+| (c) friction work booked twice | D6-a | D_f +101 % | +0.33 % |
+| (d) the pair term left out of the step bound | D7 | no pair closed at the judged instant; estimate 0.85, step used 0.75 of the true step | 0.78, 0.19 |
+| (e) no inflation of the capture boxes | D1 at 2 m/s | no contact found: the bars pass through each other | contact |
+| (f) the face normal at edges and vertices | D3-b | angular momentum 0 to rounding | 2.4e-16 |
+| (g) springs without the area weights | D4-g | traction RMS 2.0 % | 4.5e-7 |
+
+- (d) and (f) are not caught. (d): without the pair term the injected run's step is not cut, and at D7's instant no
+  pair is closed, so D7 sees only the element bound. (f): D3-b stays at rounding with it; the cubes meet face on,
+  so few closest points likely fall on edges or vertices, where the two normals differ (not measured).
+- Next: judge D7 at an instant with closed pairs chosen from the run, and give D3 a corner impact.
+
+**D2, measured.** Both errors point to a contact stiffer than Hertz's: with P_max ∝ K^(2/5) and t_c ∝ K^(−2/5),
++41 % and −30 % on the a*/h = 8 mesh both mean about 2.4 times the stiffness, +21 % and −18 % on the finest about 1.6 times. The theory's numbers were checked by hand (δ* = 0.00763,
+a* = 0.0618, t_c = 22.45 R/c_0), the masses of the meshed balls are 0.9 % low, and the penalty's penetration at the
+peak is about 0.4 % of δ*. The grading makes the first cell at the pole a*/h but leaves only about four cells within
+3 a*, so the elastic field under the contact is likely under-resolved, which stiffens it. The finest mesh (41,472
+tetrahedra, 2,435 s) halved both errors, as that cause predicts; resolving the field would take hundreds of
+thousands of tetrahedra per ball. Next: a mesh fine and uniform up to about 5 a* around the
+pole, graded beyond.
+
+**D2, the cause (post hoc, reported).** The registered ladder is "graded toward the poles at a*/h = 4, 8 and 16";
+the grading made only the first cell at the pole a*/h. Away from the pole the cells grow fast: 1, 1, 2 and 3 cells
+lie inside the contact radius on the a*/h = 2, 4, 8 and 16 meshes, and the cell at the patch edge, h_e, is 1.89,
+0.85, 0.80 and 0.52 a*. The same balls pressed quasi-statically (the far half of each moved rigidly over 20 R/c_0
+ramps and holds, mass damping 2 c_0/R) carry, at the Hertz approach δ*, against F = 4/3 E* √R* δ^1.5 (δ corrected
+by the half-space approach of the centre planes):
+
+| mesh | contact | h_e/a* | force at δ* | at δ*/2 |
+|---|---|---|---|---|
+| a*/h = 2 | pair | 1.89 | +251 % | +325 % |
+| a*/h = 2 | one ball on a rigid plane | 1.89 | +253 % | +330 % |
+| a*/h = 4 | one ball on a rigid plane | 0.85 | +100 % | +170 % |
+| a*/h = 8 | pair | 0.80 | +88 % | +113 % |
+| a*/h = 16 | pair | 0.52 | +41 % | +52 % |
+
+- The pair and the rigid plane agree to 1 % on the same mesh: the error is the balls' own stiffness under a patch
+  of few cells, not the pair law. The excess follows h_e, and falls faster than h_e as it shrinks: 1.33, 1.18, 1.10
+  and 0.80 times h_e/a* in stiffness on the four meshes; between the two finest, about h_e^1.7 in the static
+  stiffness and h_e^1.55 on the dynamic peak force (+41 % to +21 %). Read from the finest pair, the peak force is
+  within 5 % at about h_e = 0.2 a* (five cells across the contact radius); the warning's advice of ten cells keeps
+  the first-order estimate, 0.45 h_e/a*.
+- A fair D2 needs the patch resolved; D2b, registered after this, has a patch uniform to 2.5 a*. D2's verdict does
+  not change.
+
+**D15 and D16, measured (post hoc).**
+- D15, the balance of two 0.1 m cubes meeting at 2 % of the bar speed (registered 2026-12-23, no bound): without the
+  hysteresis 2.92, 3.01, 3.10 and 3.24 % of K0 at fixed steps 1, 1/2, 1/4 and 1/8 of the automatic one; 11.1, 9.8,
+  2.9, 9.9 and 9.3 % at kappa = 0.25 to 4; 6.0, 2.9 and 1.7 % on 2, 4 and 8 cells. It is not the step: pairs dropped
+  at the rim while penetrated and found again penetrated carried it (net +2.9 % of K0 against an end error of
+  2.90 %; 0.36 % with the rim tolerance off).
+- Under amendment 3 the gate (n = 4, kappa = 1: <= 5e-3 K0, not growing as the step is refined) is
+  **registered, not met**: 4.45, 4.44 and 4.48 % at steps 1, 1/2 and 1/4. The hold removes the losses (0.06 % of K0
+  left) and uncovers late first detections: nodes off the footprint and below the other face's plane slide under
+  its rim as the faces spread and arrive penetrated (+4.6 %). Reported: 2.90 % (n = 2), 3.20 % (n = 8), 0.11 %
+  (kappa = 0.25), 3.66 % (kappa = 4).
+- D16, a block sliding off a table's edge under gravity: support force +0.58 % of m g while its centre of mass is
+  over the table (bound 2 %; +0.22 % without the hysteresis), free fall after the last pair to 5e-12, balance 1.9e-5
+  of the work of gravity, three pairs released with 1.1e-6 J. The registered sentence for b was ambiguous: read as
+  "no force once the footprints overlap by at most RELEASE", forces of up to 1.9 N remain while the block pivots on
+  the edge (not met; 2.2 N without the hysteresis); read as "no force once the footprints are apart by more than
+  RELEASE", it is met (the last force at 0.757 s, as the trailing edge clears the table's edge).
+- These D15 and D16 numbers under amendment 3 are with the hold. Without it (the engine), D16 gives a support
+  force of +0.22 % of m g, 2.2 N while the block pivots on the edge, free fall to 5e-12 and a balance of 3.9e-5 of the
+  work of gravity; D15 is the "without the hysteresis" line above.
+
+**D17, a block tipping off a table's edge (post hoc, after the review of the hold).** Registered before its runs,
+with D17a the review's case (its tolerance set knowing the review's numbers) and D17b held out. D16's table
+(0.2 x 0.1 x 0.05 m, frictionless, gravity ramped in) at 25 and 12.5 mm cells; D17a a 50 mm cube (4 x 4 x 4 cells)
+at 0.2 m/s, D17b a 100 x 50 x 50 mm block (8 x 4 x 4 cells) at 0.5 m/s. Measured: the tilt (the rotation of the
+best rigid fit of the block's nodes) 40, 80, 120 and 140 ms after its centre of mass passes the edge, against a
+rigid block on a fixed frictionless edge (planar dynamics, stiff penalty, RK4). Gate:
+|theta - theta_rigid| <= max(0.1 theta_rigid, 0.5 deg) at all four times on both tables.
+
+| case | rigid (deg) | engine, 25 / 12.5 mm cells | with the hold of amendment 3, 25 / 12.5 mm cells |
+|---|---|---|---|
+| D17a, 40 ms | 2.62 | 2.42 / 2.40 | 0.29 / 0.23 |
+| D17a, 80 ms | 16.14 | 14.85 / 14.83 | 0.85 / 1.97 |
+| D17a, 120 ms | 40.29 | 38.71 / 37.75 | 2.17 / 17.88 |
+| D17a, 140 ms | 53.43 | 52.32 / 50.53 | 3.36 / 30.66 |
+| D17b, 40 ms | 2.38 | 2.48 / 2.51 | 0.13 / 1.02 |
+| D17b, 80 ms | 12.67 | 12.61 / 12.61 | 3.58 / 9.47 |
+| D17b, 120 ms | 27.83 | 27.64 / 27.59 | 16.69 / 26.42 |
+| D17b, 140 ms | 35.67 | 35.49 / 35.41 | 24.70 / 38.85 |
+
+- The engine meets the gate in both cases on both tables; the hold fails it in both. The rigid reference matches
+  the review's independent one (2.6, 16.1, 40.2, 53.4 deg for D17a).
+- Energy balance in the engine: <= 2.5e-4 of the work of gravity. With the hold, 2 to 13 pairs are released past the
+  rim, and D17b on the fine table reaches 4.1e-3.
+
+**D13, measured.**
+- Fast tests of this piece: 29 s (the engine tests 24 s, the pair unit tests and the search kernel's 5 s).
+- Slow tests, 211 s in all: D1 66 s (budget 240 s), D6 59 s (120 s), D7 18 s (60 s); **registered, not met** for D4
+  with D4-g, 68 s against 30 s.
+- D2: **registered, not met**, 147 s, 580 s and 2,435 s against 300 s; the finest runs as a study.
+- One step at 90,000 tetrahedra with 10,000 pair triangles: 0.187 s against 0.111 s without the pair, 1.69 times
+  (bound 2), with the pairs formed. With the search skin, measured after the judgement with a second run beside
+  it: 0.154 s against 0.106 s, 1.46 times, and 1.48 times with a search every step.
+- The D4 test relaxes five mesh pairs for 60 axial transit times each; D2 needs thousands of steps on a mesh whose
+  smallest cell is a*/16.
+- Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh
+  named in its note.
+
+## Bulk viscosity
+
+`solve_explicit_dynamics_3d(..., artificial_viscosity=ArtificialViscosity())` adds a bulk (artificial) viscosity for
+shocks. The default `None` leaves it off and the code path is not entered: every run without it is bit-identical to
+the engine before it (BV1).
+
+```python
+from galerkin.explicit_dynamics3d import ArtificialViscosity
+
+result = solve_explicit_dynamics_3d(mesh, ..., model=J2Plasticity(...),
+                                    artificial_viscosity=ArtificialViscosity())   # 0.06 and 1.2
+print(result.viscous_dissipated_energy[-1])
+```
+
+**When to use it.** For shocks: velocity steps, impacts faster than about 1 % of the bar speed sqrt(E/rho), and
+plastic fronts behind them. It is not for wave propagation: on a smooth elastic pulse it takes amplitude that the
+scheme keeps without it (BV4 below).
+
+- **Benefits.** Behind a 400 m/s shock in aluminium the plastic strain is +3.4 % off on 400 cells against +10.1 %
+  without the option, and +13.4 % against +29.7 % on 100 cells. At 1,000 m/s it is +13.1 % against +175 %.
+- **Costs.** The shock front is wider (7 cells against 5). A smooth pulse loses amplitude: over ten wavelengths
+  at 20 cells per wavelength, 0.829 of its peak remains against 0.905 without. The step is smaller by
+  `sqrt(1 + xi^2) - xi`, about 0.94 at rest and less in compression. A step costs up to 1.25 times as much with the
+  default law, 1.05 times with J2.
+
+### Method
+
+- **Pressure.** Per element, from the volumetric strain rate of the step `d = Delta ln J / Delta t`,
+  `q = rho0/J l (C_q^2 l d^2 - C_l c d)` in compression (`d < 0`) and `q = 0` otherwise. This is the
+  von Neumann-Richtmyer quadratic term with a linear term (Wilkins 1980).
+  - `l` is the element's smallest current height, `3 V / ` its largest face area (faces by Nanson's formula).
+  - `c = sqrt((lambda + 2 mu)/rho0)` is its dilatational speed at the reference state.
+  - `C_l = linear_bulk_viscosity_coefficient` (default 0.06) and `C_q = quadratic_bulk_viscosity_coefficient`
+    (default 1.2). Both are dimensionless, finite and >= 0; text and JAX or PyTorch values are refused.
+- **Force.** `-q J F^-T` is added to the first Piola stress. It is computed from the step that ends at a state and
+  used at that state's force evaluation, half a step behind the velocity, as for any velocity-dependent force in
+  central differences.
+- **Energy.** Its work, trapezoidal on each step's motion, is all dissipated: `viscous_dissipated_energy` (S) J, in
+  the balance beside the plastic and damping terms.
+- **Step.** The element bound is kept and the step is cut by the damping of the highest mode,
+  `dt <= (2/omega_max)(sqrt(1 + xi^2) - xi)` with `xi = max(C_l + 2 C_q^2 l |d| / c)` over the elements in
+  compression (`C_l` when none is).
+
+### Validation of bulk viscosity
+
+Registered before the code. The shock case: a bar 0.1 m long and 1 mm square, one cell across, its lateral
+displacements held (uniaxial strain); E = 70 GPa, nu = 0.33, rho = 2,700 kg/m^3, yield stress 300 MPa, linear
+hardening 0.7 GPa, nodal volume. At rest, its face x = 0 is driven at +V (prescribed velocity) to 9 us. Measured:
+the mean equivalent plastic strain of the elements between 0.1 L and 0.3 L, against
+`2 mu (e_f - e_Y)/(3 mu + H)` behind the plastic shock of the exact two-shock solution (0.046653 at 400 m/s,
+0.014843 at 150 m/s, 0.12000 at 1,000 m/s). The registration had the bar strike a rigid wall; a driven face gives
+the same velocity step in the wall's frame.
+
+| | Check | Bound | Result |
+|---|---|---|---|
+| BV1 | off is unchanged | digests bit-identical | met: elastic, rigid-contact, pair-contact and plastic runs |
+| BV2 | 400 m/s, 100, 200, 400 cells | within 3 % on 400 cells; errors decreasing | **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 % |
+| BV2 | 1,000 m/s, 200 and 400 cells | reported | +20.4 and +13.1 %; without the option +174 and +175 % |
+| BV3 | width of the front, 400 cells, 400 m/s | 10-90 % rise over 3 to 5 cells | **registered, not met**: 7 cells (5 without the option) |
+| BV4 | smooth elastic pulse, 20 cells per wavelength, 10 wavelengths | amplitude loss < 1 %; arrival within 1 % | **registered, not met**: 0.829 of the peak, arrival +1.13 %; without the option 0.905 and +1.35 % |
+| BV5 | 150 m/s ramped over 10 element transits, 400 cells | no further off than without | met: +2.16 % against +4.76 % (100 and 200 cells: +4.08 and +3.79 % against +5.90 and +6.46 %) |
+| BV6 | energy balance, BV2 and BV4 | <= 1e-3 of the input | met: <= 2.8e-4 |
+| BV7 | the step at a compressed state | estimate <= true step and >= 0.4 of it | met with a deviation (below): 0.439 |
+| BV8 | refusals | negative, non-finite, text and live factors | met |
+| BV9 | cost of a step at 105,456 tetrahedra | <= 1.25 times without | met: 1.23 to 1.25 (default law), 1.05 (J2) |
+| BV10 | determinism | repeated runs bit-identical | met |
+
+- **BV4 is a fault of the registered case, not of the option alone.** Without the option the scheme keeps only
+  0.905 of the pulse (its dispersion at 20 cells per wavelength), so a 1 % bound cannot be met with any viscosity.
+  The option adds a further 8 % loss. Use it for shocks, not to carry waves.
+- **BV2 and BV3.** The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen
+  it more than registered. Both are left as measured; the factors are not tuned to the case.
+- **BV7, deviation (allowed before the run).** The true step was found as the spectral radius of the step map by
+  finite differences on an elastic state compressed at the BV2 rate, with the compression set of the elements held
+  (the set flips with rounding at a neutral mode and spoils the bisection): true 1.516e-7 s, estimate 6.66e-8 s,
+  0.439. One plastic run at the mapped true step stayed stable, with an energy error of 1.07e-3, just above BV6's
+  bound. A defect injected into the step factor (`C_q^2` instead of `2 C_q^2` in `xi`) gave 0.448 and was not
+  caught.
+- **BV9, method, post hoc.** Whole-run timings swung by a factor of two with the machine's load. The ratio is
+  measured inside each run: the run's time over the run's time less the time of the viscous step (three runs, 20
+  steps each, every element in compression).
+- Tests: refusals, the books, the step factor, determinism and the coarse shock (fast); the shock ladder, the ramped
+  load and the pulse (slow).
+- Sources: J. von Neumann and R. D. Richtmyer, J. Appl. Phys. 21 (1950) 232-237; M. L. Wilkins, J. Comput. Phys. 36
+  (1980) 281-303; D. J. Benson, Comput. Methods Appl. Mech. Eng. 99 (1992) 235-394 (the step with viscosity).
+
 ## Speed
 
 Post hoc, after the first review:
@@ -819,23 +1211,40 @@ Post hoc, after the first review:
 - Dead loads only (no follower pressure), no rate dependence, no thermal coupling, no mass scaling and no
   subcycling. Damping is mass-proportional only.
 - **Plasticity** is J2 with isotropic hardening (above): no kinematic hardening, no rate dependence, no heating from
-  plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow.
-- **No artificial viscosity.** Behind a strong shock the ringing of the central-difference scheme is locked into
-  `equivalent_plastic_strain`, and the energy balance does not show it. In a review, aluminium in uniaxial strain
-  under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against 0.04665 of the
-  two-shock solution, and at 150 m/s +14 % and +8.5 %. With the velocity ramped instead of stepped the error was
-  +0.5 %: ramp strong impacts over a few transit times of an element.
+  plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow, and a run
+  with `nodal_volume=False` that yields ends with a `PlasticLockingWarning` (a review found a Taylor foot spread of
+  1.59 mm against 4.18 mm, without a word).
+  - One `J2Plasticity` serves every region: the elastic constants can differ per region, the yield stress and the
+    hardening cannot, and no region can stay elastic.
+  - There is no stress output: the results give `pressure`, `equivalent_plastic_strain` and the energies, not the
+    stress tensor or the von Mises stress.
+- **Bulk viscosity is optional and off by default.** Without it, the ringing behind a strong shock is locked into
+  `equivalent_plastic_strain` and the energy balance does not show it (+10.1 % on 400 cells at 400 m/s in the case
+  above, +175 % at 1,000 m/s). With it the shock is spread over about 7 cells and a smooth wave loses amplitude
+  ([Bulk viscosity](#bulk-viscosity)). For impacts without it, ramp the velocity over a few transit times of an
+  element. There is no hourglass or shear viscosity.
 - **A yielding start.** An `initial_displacement` beyond yield is returned at the start: its plastic strain is
   `equivalent_plastic_strain[0]` and the books start from the returned elastic energy. The plastic work of that
   return is done before `time[0]` and is not booked.
-- **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
-  between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
+- **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
+  node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). There is no
+  self-contact, no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
+  force; a deep crossing is named, below), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
+  adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
+  Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
+  found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
-- **Spheres smaller than the faces.** Contact is checked at the nodes only, so a sphere can enter the body between
-  nodes with no force. A 0.1 m cube with 0.05 m cells, pressed 0.02 m by a sphere of radius 0.02 m between its
-  nodes, feels no force; Hertz gives about 590 N. A sphere whose radius is below twice the largest edge of its
-  contact faces raises `ContactResolutionWarning`. Refine the faces to edges of at most half the radius.
+- **Pairs dropped at a rim.** Without rim hysteresis (above), a pair whose node slides off the other face's
+  footprint while penetrated is dropped and may be found again penetrated: two cubes meeting at 2 % of the bar speed
+  keep a balance error of 2.9 % of their kinetic energy at the step of the run, 6.0 % on 2 cells (D15). The
+  off-centre spinning cubes of D3 keep 1.3e-3 and 8.8e-4 of theirs on 2 and 4 cells (over three transits). Such runs
+  end with an `EnergyBalanceWarning` (D15 at 4 cells: 2.9 % of K0).
+- **Spheres smaller than the faces.** A sphere whose radius is below twice the largest edge of its contact faces is
+  checked against the faces as well as the nodes: the closest point of each triangle to the centre, frictionless.
+  It then cannot enter between the nodes. Its force is not accurate on such a mesh: a 0.1 m cube with 0.05 m cells,
+  pressed 0.02 m by a sphere of radius 0.02 m, carries 2,693 N, against 913 N on 16 x 16 x 16 cells; Hertz gives
+  about 590 N. Refine the faces to edges of at most half the radius.
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.

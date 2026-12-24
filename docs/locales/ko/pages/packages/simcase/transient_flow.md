@@ -58,13 +58,21 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
   고정이므로, (상대 1e-12까지) 등간격이 아닌 격자는 메시 생성 뒤 엔진의 문구로 `E-CONTRACT` 거부합니다. 모든
   시각을 저장하며, 출력 간격은 없습니다.
 - **공유점:** 두 `prescribed_velocity` 이름이 함께 가진 점은 정상 종류처럼 모든 시각에 먼저 쓴 이름의 값을
-  따릅니다. 2D에서 메시 변 전체를 공유하는 두 이름은 같은 속도를 주어야 하고, 3D에서는 면을 공유할 수 없습니다. 속도를
+  가집니다. 2D에서 메시 변 전체를 공유하는 두 이름은 같은 속도를 주어야 하고, 3D에서는 면을 공유할 수 없습니다. 속도를
   지정한 변의 견인력은 거부합니다.
+그런
+  벽 옆의 입구도 순서와 관계없이 적은 유량을 흘립니다. 시각마다 그 시각의 값에 맞추어 정상 종류와 같은 방법으로 입구 속도를
+  벽 옆에서(2D) 또는 비율 하나로(3D) 바꿉니다([2D](flow2d.md#공유-모서리-prescribed_velocity의-순서가-정함),
+  [3D](flow3d.md#공유-모서리-prescribed_velocity의-순서가-정함)). 거기 적은 까닭으로 벽을 먼저 적으십시오. 첫 시각은
+  `initial_velocity`를 준 그대로 가지므로 유량도 그 필드의 것입니다.
 - **크기:** 풀이 전에 저장 필드를 8 bytes × 시각 수 × (d (N + E) + N)으로 추정합니다(N은 꼭짓점, E는 변 수).
   2 GiB를 넘으면 추정값과 함께 `physics.<name>`에서 `E-DOMAIN`으로 거부합니다. study 시각을 줄이거나 메시를
   거칠게 하십시오. 3D 종류는 직접 풀이의 미지수 300,000개 한도도 정상 종류와 같이 유지합니다.
-- **받지 않는 키:** `element_order`, `time_integration`, `solver`, `schur_complement`, `supports`,
-  `gauge_pressure`, `coordinate_system`은 이름으로 거부합니다. Newton 설정은 없으며 엔진의 고정 설정을 씁니다.
+- **풀이기:** `flow.transient_navier_stokes3d`는 정상 3D 종류처럼 `"solver": "gmres"`(Newton 단계마다 GMRES)와
+  `schur_complement`를 받고, 자체 한도는 미지수 470,799개입니다. [풀이기 선택](flow3d.md#풀이기-선택)을 보세요. 2D
+  종류는 `solver`와 `schur_complement`를 이름으로 거부합니다.
+- **받지 않는 키:** `element_order`, `time_integration`, `supports`, `gauge_pressure`, `coordinate_system`은 이름으로
+  거부합니다. Newton 설정은 없으며 엔진의 고정 설정을 씁니다.
   Newton 반복이 수렴하지 않는 단계는 그 시각과 엔진 잔차와 함께 물리 항목에서 `E-DOMAIN`으로 거부합니다.
 
 ## 결과
@@ -80,9 +88,13 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
 요약에는 모든 시각에서 각 경계 이름과 각 응력 없는 경계의 바깥 방향 체적 유량이 들어 있습니다(2D는
 `volumetric_flow_rate_per_depth`이며 구성 요소에 `depth`가 있으면 전체 값도, 3D는 `volumetric_flow_rate`). 각
 `prescribed_velocity` 이름에 대해서는 단계마다 유체가 가하는 힘이 들어 있습니다(2D `wall_force_per_depth` N/m,
-3D `wall_force` N; 행 k는 `time[k + 1]`). 그 밖에 `mass_balance_residual`, galerkin의 `newton_residuals`(단계마다의
+3D `wall_force` N; 행 k는 `time[k + 1]`). 그 밖에 `prescribed_flow`, `mass_balance_residual`, galerkin의 `newton_residuals`(단계마다의
 최종 잔차), `iteration_count`가 들어 있습니다.
 
+- **지정 유량:** `prescribed_flow`는 지정 속도에 알짜 유량이 있는 시각이 있는 이름마다, 모든 단계의 바깥 방향 유량 `requested`와
+  `actual`(행 k는 `time[k + 1]`), 3D에서는 단계마다의 `velocity_factor`, 그리고 바꾼 점의 수를 줍니다. 차이가 그 이름이 지정한
+  가장 큰 유량의 1 %를 넘거나(요소 하나짜리 입구), 지정 유량이 없는 이름으로 1 % 넘게 새면, 가장 큰 시각과 함께
+  `W-PRESCRIBED-FLOW`로 경고합니다.
 - **벽 힘:** 이름의 변 또는 면 위 속도 자유도의 일관 반력에 부호를 바꾼 값입니다. 두 이름이 공유하는 자유도
   (모서리 절점, 3D에서는 공유 모서리의 절점과 중점)는 둘 다에 들어갑니다. 그래서 만나는 이름들의 합은 합집합의
   힘과 다릅니다. 합집합의 힘이 필요하면 합집합을 한 이름으로 지정하십시오.
@@ -123,6 +135,7 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
 | C5, 운동량: 단계마다 −(전체 벽 힘) + ∫ f + Σ 견인력 − ρ ∫ (u의 BDF2 차분) − ρ ∫ (u · ∇) u = 0, 적분은 독립 구적 | 가장 큰 항의 1e-10 이하 | **등록, 미충족:** 1.91e-10(2D), 3.16e-10(3D) |
 | P: `velocity`의 `results.derived` 탐침 대 저장 필드의 P2 보간 | 1e-12 | 통과 |
 | R: 거부(축대칭, 자유 성분, 표인 초기 속도, 시각 과다, 크기 추정, 비등간격 격자, 모르는 키, 잘못된 단위, 거부 키, 잘못된 차원, 빠진 성분, 정상 study) | 각각의 코드 | 통과 |
+| 입구 유량(2026-12-23, `tests/simcase/test_transient_flow_prescribed_flow.py`): 1 mm 채널과 1 × 1 mm 덕트, 상수와 흐름이 뒤집히는 표, 벽 먼저와 입구 먼저 | 모든 단계에서 유량 = 지정값, 가장 큰 값의 1e-12 이내. 입구 먼저이면 전과 같은 바이트 | 통과. 전에는 벽 먼저일 때 지정값의 95.8 %(채널, 0.25 mm)와 79.2 %(덕트, 0.5 mm) |
 | G: 결정성, 한 프로세스에서 두 번과 새 프로세스 | 바이트 동일 | 통과 |
 
 C5 운동량 불균형은 각 단계의 엔진 최종 Newton 잔차를 따릅니다(2D에서 로그의 상관 0.99). 운동량 행은 엔진의

@@ -50,7 +50,8 @@ def couette(dimension, h_mm, order=2, stabilization="supg", model=None):
                                    "flow": {"model": model or "flow.stokes3d",
                                             "prescribed_velocity": {"z1": ["1 mm/s", "0 m/s", "0 m/s"]},
                                             "traction": {"left": ["0 Pa", "0 Pa", f"{-tr} Pa"],
-                                                         "right": ["0 Pa", "0 Pa", f"{tr} Pa"]}},
+                                                         "right": ["0 Pa", "0 Pa", f"{tr} Pa"],
+                                                         "bottom": ["0 Pa"] * 3, "top": ["0 Pa"] * 3}},
                                    "prescribed_temperature": {"left": "300 K"},
                                    "inward_heat_flux": {"z0": "2000 W/m^2"},
                                    "element_order": order, "stabilization": stabilization}}

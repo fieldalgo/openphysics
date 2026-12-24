@@ -201,7 +201,7 @@ pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kerne
         let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", read.bodies.len());
         return Err(refused("read", message.clone(), json!({"message": message})));
     }
-    let (imp, measures, judged) = checked_and_measured(&read, dir.as_deref().map(|d| (d, sha.as_str()))).map_err(refusal)?;
+    let (imp, measures, judged) = checked_and_measured(&read, dir.as_deref().map(|d| (d, sha.as_str())), text).map_err(refusal)?;
     // The slot of each solid, for the replays that import one of them (section 4's cache).
     if let Some(dir) = dir {
         keep_slots(&dir, &sha, &imp);
@@ -219,9 +219,13 @@ pub fn read_for_list(text: &str) -> Result<(kernel::StepImport, Vec<Option<kerne
 fn checked_and_measured(
     read: &kernel::StepImport,
     kept: Option<(&std::path::Path, &str)>,
+    text: &str,
 ) -> Result<(kernel::StepImport, Vec<Option<kernel::BodyMeasure>>, Vec<Judged>), kernel::KernelError> {
     let imp = checked(read)?;
     let judged = judged_once(&imp, kept, &listing_has_time);
+    if let Some((dir, _)) = kept {
+        keep_accepted(dir, text, &imp, &judged);
+    }
     let measures = crate::plc::each_at_once(imp.bodies.len(), |k| kernel::measure(&imp.bodies[k].body).ok());
     Ok((imp, measures, judged))
 }
@@ -306,6 +310,35 @@ fn judged_once(imp: &kernel::StepImport, kept: Option<(&std::path::Path, &str)>,
         }
     }
     judged
+}
+
+/// The tests of each solid the listing judged acceptable (v16 section 4.9), kept where an import under `accept` of
+/// that solid looks for them ([`accepted_name`]: the kernel, this worker's sources, the text, the solid's item and
+/// occurrence, how it is read, `accept`), for an import with or without a following `repair`. The listing's judgment
+/// is the import's own ([`judge`] asks [`read_closed`] what the import asks, and whether a repair follows does not
+/// change whether a solid is acceptable), so the import that finds them answers as one that judged the solid itself,
+/// to the byte, without the check, the repair that comes to nothing and the volumes again. Kept only as the import
+/// keeps them: when nothing this request made is unsure, and only if they read back the same.
+fn keep_accepted(dir: &std::path::Path, text: &str, imp: &kernel::StepImport, judged: &[Judged]) {
+    if is_unsure() {
+        return;
+    }
+    let places = placements(imp);
+    for ((b, j), (occurrence, _)) in imp.bodies.iter().zip(judged).zip(&places) {
+        let tests = &j.acceptable["tests"];
+        if !tests.as_array().is_some_and(|t| !t.is_empty()) {
+            continue;
+        }
+        let bytes = tests.to_string().into_bytes();
+        if !serde_json::from_slice::<Value>(&bytes).is_ok_and(|back| back == *tests) {
+            continue;
+        }
+        for open_ok in [false, true] {
+            if let Some(name) = accepted_name(text, b.source_item, occurrence, open_ok) {
+                cache_put(dir, &name, bytes.clone());
+            }
+        }
+    }
 }
 
 /// The judgments the cache keeps as `name` ([`judged_name`]).
@@ -1671,6 +1704,35 @@ mod tests {
             p.push([0.0, 10.0 * (1.0 - t), 5.0]);
         }
         p.into_iter().map(|q| q.map(|v| v * scale)).collect()
+    }
+
+    /// The name an accept verdict is kept under, which a listing now writes too (`keep_accepted`): every condition the
+    /// verdict follows from is in it, so a verdict of another text, solid, read or worker is never read. The kernel's
+    /// revision, the worker's own sources (which hold its check's settings) and the reply protocol are in the key with
+    /// the text's SHA-256, the item, the occurrence, how the text is read, whether a repair follows and `accept`.
+    #[test]
+    fn an_accept_verdict_s_name_holds_every_condition_it_follows_from() {
+        let Some(base) = super::accepted_name("text", 7, &[0, 1], false) else {
+            // a worker built without the hash of its sources keeps nothing
+            assert!(option_env!("OPENPHYSICS_CAD_WORKER_SOURCES").is_none());
+            return;
+        };
+        assert!(base.ends_with(".accepted.json"));
+        let others = [
+            super::accepted_name("text ", 7, &[0, 1], false),
+            super::accepted_name("text", 8, &[0, 1], false),
+            super::accepted_name("text", 7, &[0, 2], false),
+            super::accepted_name("text", 7, &[0], false),
+            super::accepted_name("text", 7, &[0, 1], true),
+        ];
+        for other in &others {
+            assert_ne!(other.as_deref(), Some(base.as_str()));
+        }
+        // a refusal of the same solid, with or without `accept`, is kept under another name
+        assert_ne!(super::refusal_name("text", 7, &[0, 1], false, false, true).as_deref(), Some(base.as_str()));
+        assert_ne!(super::refusal_name("text", 7, &[0, 1], false, false, false).as_deref(), Some(base.as_str()));
+        // the same conditions give the same name, whoever writes it
+        assert_eq!(super::accepted_name("text", 7, &[0, 1], false).as_deref(), Some(base.as_str()));
     }
 
     #[test]

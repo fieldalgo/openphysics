@@ -39,7 +39,22 @@ two pinned ends.
 `frequency` is in Hz, ascending. `mass_normalized_displacement` has shape
 `(mode, node, 3)`, units kg⁻¹ᐟ², and unit generalized mass. The sign of a mode and the basis of
 a repeated frequency are arbitrary. `relative_residual` compares the unbalanced force of
-each pair with the sum of its elastic, geometric and inertial forces; above 1e-6 the call fails.
+each pair with the nodal forces |K||φ| + |K_σ||φ| from which it cancels.
+
+`relative_rounding_estimate` tells how far rounding can move each frequency
+([slender bodies](structural_modes3d.md#slender-bodies)): a warning above 1 %, a refusal above 10 %.
+It does not contain the error of the mesh; a `LockingWarning` tells when linear tetrahedra are much too stiff. It also grows towards the buckling load, where the frequency vanishes, and the refused gap below that load grows with slenderness. A pinned bar with a load of
+(1 − 1e-6) times the buckling load has an estimate of 0.02 % and an error in ω² of 0.001 %. At
+(1 − 1e-10) times that load the solve is refused; **earlier versions returned a value of ω² that was
+40 % wrong there**. The estimate does not include the error of the static stress.
+
+`unstable_static_modes` tells whether the loads have already buckled the solid on
+`prestress_displacement` alone, before the vibration's supports hold it: the number of
+negative eigenvalues of K + K_σ on the components that the static solve leaves free. Above 0
+the linear static stress is not a state that the solid can keep, and the frequencies belong
+to no real one. The call does not refuse it. The count takes one more factorization (4.1 s of
+28.7 s for a slender bar with 69,333 components), and none when the static supports hold all
+that the vibration's do.
 
 ## Method
 
@@ -72,6 +87,7 @@ run. Tests: `tests/galerkin/test_prestressed_modes3d.py` and
 | No load, P1 | `solve_structural_modes_3d` | 9e-13 | ≤ 1e-9 |
 | Length 1e-9 to 1e3 m, force unit 1e-9 to 1e3, P1 and P2 | the same bar at 1 m | 3.6e-12 | ≤ 1e-8 |
 | Two and five separate equal bars | every copy of each frequency | 2.1e-13 | 1e-8 |
+| Bar pressed as a cantilever at 0.99, 1.01 and 9.5 times its buckling load, then held at both ends, P1 and P2 (added after a review, fixed before it was written) | negative eigenvalues of a dense solve | the same counts, 0 at 0.99 and at least 1 above | equal |
 | σ₀ × 1.05, K_σ with its sign flipped, M × 1.05 | the first criterion | all three exceed it | must fail |
 
 The buckling, warm-bar, no-load and unit rows check consistency, not accuracy.
@@ -88,4 +104,4 @@ section. The criteria did not change.
 - A point support is a soft spring in a 3D solid and adds modes of its own, as above.
 - Tetrahedra only.
 
-[Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md)
+[Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md) · [As a simcase document](../simcase/mechanics_prestressed_modes3d.md)

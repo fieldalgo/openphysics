@@ -33,12 +33,13 @@ from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
 from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_stress, neo_hookean_stress,
                                 ogden_stress)
 from . import _explicit_plasticity as _xp
+from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError",
-           "J2Plasticity", "LinearHardening", "RigidPlane3D", "RigidSphere3D", "TabularHardening", "VoceHardening",
-           "contact_step_cap", "solve_explicit_dynamics_3d"]
+__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+           "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
+           "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -46,6 +47,15 @@ MAX_POISSON_RATIO = 0.45
 CONTACT_PENALTY_WARNING = 100.0
 #: steps between re-estimations of the stable step (also at every output time)
 ESTIMATE_INTERVAL = 20
+#: EnergyBalanceWarning: the largest |energy_balance_error| over the steps of a run above this fraction of the run's
+#: energy scale, the largest stored energy K + W + E_c over its steps (the works are left out: a driven run's |W_ext|
+#: grows without bound). An error of a fraction r of it changes the energies, and what follows from them, by about
+#: r (review of 2026-12-23, V1); the simcase document kind uses the same
+ENERGY_BALANCE_LEVEL = 1e-2
+#: the energy balance is not judged when the run's energy scale is below the strain energy, (lambda + 2 mu)/2 e^2 V
+#: over the mesh, of the strain e that rounding of the positions makes, ENERGY_BALANCE_ROUNDING_MARGIN times
+#: eps (the largest |coordinate|) / (the smallest element height): a body at rest has error and scale of that size
+ENERGY_BALANCE_ROUNDING_MARGIN = 100.0
 #: rollbacks allowed in a row when the step used exceeded a later estimate
 ROLLBACK_LIMIT = 8
 #: the default largest omega_c dt of the contact penalty springs (contact_step_limit)
@@ -103,6 +113,9 @@ class ExplicitDynamics3DResult(ResultSurface):
     minimum_gap (m) the smallest gap of the contact nodes (negative while one penetrates; NaN without contact).
     contact_step_limited marks the outputs whose last step was set by the contact step cap, and
     contact_step_product is omega_c dt of that step.
+    contact_impulse (S, 3) is the accumulated impulse (N s) of the contact forces alone, trapezoidal per step:
+    its change over a time divided by that time is the mean contact force, which the sampled contact_force (it
+    chatters at the penalty frequency) is not.
     """
 
     time: np.ndarray
@@ -126,10 +139,17 @@ class ExplicitDynamics3DResult(ResultSurface):
     rigid_surface_work: np.ndarray
     minimum_gap: np.ndarray
     plastic_dissipated_energy: np.ndarray
+    viscous_dissipated_energy: np.ndarray
     equivalent_plastic_strain: np.ndarray
     pressure: np.ndarray
     contact_step_limited: np.ndarray
     contact_step_product: np.ndarray
+    contact_frequency: np.ndarray
+    contact_impulse: np.ndarray
+    largest_energy_balance_error: float
+    largest_energy_balance_error_time: float
+    energy_scale: float
+    energy_balance_status: str
     step_count: int
     rollback_count: int
 
@@ -140,8 +160,11 @@ class ExplicitDynamics3DResult(ResultSurface):
         "linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s", "stable_time_step": "s",
         "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
         "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
-        "plastic_dissipated_energy": "J", "equivalent_plastic_strain": "1", "pressure": "Pa",
-        "contact_step_product": "1"})
+        "plastic_dissipated_energy": "J", "viscous_dissipated_energy": "J", "equivalent_plastic_strain": "1",
+        "pressure": "Pa",
+        "contact_step_product": "1", "contact_frequency": "rad/s", "contact_impulse": "N s",
+        "largest_energy_balance_error": "J",
+        "largest_energy_balance_error_time": "s", "energy_scale": "J"})
 
 
 
@@ -256,11 +279,267 @@ def contact_step_cap(omega0_squared, pairs_per_node, *, contact_penalty_factor,
     omega_c = float(np.sqrt(float(contact_penalty_factor)*float(omega0_squared)*int(pairs_per_node)))
     cap = float("inf") if contact_step_limit is None else float(contact_step_limit)/omega_c
     return omega_c, cap
+@dataclass(frozen=True)
+class SurfacePair3D:
+    """Contact between two exterior face tags of the mesh, which belong to different bodies (or regions).
+
+    Declared as contact={("tag_a", "tag_b"): SurfacePair3D(...)}. friction_coefficient is Coulomb's mu (0, the
+    default, is frictionless). Two-pass penalty node-to-face contact at half weight per pass: the nodes of each tag
+    against the triangles of the other, the springs kappa omega_0^2 (m/A)_min A_s / 2 (A_s the node's tributary
+    area, (m/A)_min the smallest lumped mass per tributary area of both tags). Self-contact (a tag with itself) and
+    tags that share a node are refused.
+    """
+    _: KW_ONLY
+    friction_coefficient: float = 0.0
+
+    def __post_init__(self):
+        object.__setattr__(self, "friction_coefficient", _friction(self.friction_coefficient))
+
+
+@dataclass(frozen=True)
+class ArtificialViscosity:
+    """Bulk (artificial) viscosity for shocks, off unless given: solve_explicit_dynamics_3d(artificial_viscosity=
+    ArtificialViscosity()). Per element, from the volumetric strain rate of the step d = Delta ln J / Delta t, a
+    pressure q = rho0/J l (C_q^2 l d^2 - C_l c d) in compression (d < 0; q = 0 otherwise), l the element's smallest
+    current height and c its dilatational wave speed sqrt((lambda + 2 mu)/rho0), added as -q J F^-T to the first Piola
+    stress at the next force evaluation. Its work is dissipated (viscous_dissipated_energy). The step is cut by the
+    damping of the highest mode: (2/omega)(sqrt(1 + xi^2) - xi), xi = C_l + 2 C_q^2 l |d| / c. C_l =
+    linear_bulk_viscosity_coefficient (default 0.06), C_q = quadratic_bulk_viscosity_coefficient (default 1.2), both
+    dimensionless, finite and >= 0; text and live values are refused."""
+    _: KW_ONLY
+    linear_bulk_viscosity_coefficient: Any = 0.06
+    quadratic_bulk_viscosity_coefficient: Any = 1.2
+
+    def __post_init__(self):
+        for name in ("linear_bulk_viscosity_coefficient", "quadratic_bulk_viscosity_coefficient"):
+            value = getattr(self, name)
+            refuse_text(name, value)
+            refuse_live(value, name)
+            if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) \
+                    or not np.isfinite(value) or value < 0:
+                raise ValueError(f"ArtificialViscosity {name} must be a finite number >= 0")
+            object.__setattr__(self, name, float(value))
+
+
+class _Viscosity:
+    """The bulk viscosity of a body: the viscous nodal force of a step and the damping ratio of the step bound."""
+
+    def __init__(self, body, record):
+        self.body = body
+        body.keep_kinematics = True
+        self.c_l = record.linear_bulk_viscosity_coefficient
+        self.c_q = record.quadratic_bulk_viscosity_coefficient
+        self.wave = np.sqrt((body.lame + 2.0*body.shear)/body.density)
+        # the reference area vectors A0 N0 of each element's four faces (T, 4, 3): the current ones are cof F A0 N0
+        x = body.nodes[body.tets]
+        faces = ((1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2))
+        self.area0 = np.ascontiguousarray(np.stack(
+            [0.5*np.cross(x[:, q] - x[:, p], x[:, r] - x[:, p]) for p, q, r in faces]).transpose(0, 2, 1))  # (4, 3, T)
+        self._last = None
+
+    def step(self, u0, u1, dt):
+        """(nodal force (3 N,), xi) of the step u0 -> u1 (both (N, 3)): the force at u1 from the step's rate. Called
+        right after body.internal(u1), whose (cof F, J) it uses."""
+        b = self.body
+        cof, j1 = b.kinematics
+        if self._last is not None and np.array_equal(self._last[0], u0):
+            j0 = self._last[1]
+        else:
+            j0 = _cofactor(_EYE + np.matmul(np.swapaxes(u0[b.tets], 1, 2), b.gradients))[1]
+        self._last = (u1.copy(), j1)
+        d = (np.log(j1) - np.log(j0))/dt
+        compress = d < 0
+        if not compress.any():
+            return np.zeros(3*len(b.nodes)), self.c_l
+        # the smallest current height: 3 V / the largest face area, V = J V0 and the face areas cof F A0 N0 (Nanson),
+        # written out by components on T-long arrays
+        k = cof.reshape(-1, 9).T.copy()
+        largest = None
+        for ax, ay, az in self.area0:
+            square = 0.0
+            for i in range(3):
+                a = k[3*i]*ax + k[3*i + 1]*ay + k[3*i + 2]*az
+                square = square + a*a
+            largest = square if largest is None else np.maximum(largest, square)
+        length = 3.0*j1*b.volumes/np.maximum(np.sqrt(largest), 1e-300)
+        # only the elements in compression carry a pressure
+        d = np.where(compress, d, 0.0)
+        q = b.density/j1*length*(self.c_q**2*length*d*d - self.c_l*self.wave*d)
+        xi = float(np.max(self.c_l + 2.0*self.c_q**2*length*np.abs(d)/self.wave))
+        local = np.matmul(-(q*b.volumes)[:, None, None]*cof, b.gradients_t)     # V0 (-q J F^-T) g = -q V0 cof g
+        return (b.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3)).ravel(), xi
+
+
+def _viscous_factor(xi):
+    """The step factor of a highest mode damped at ratio xi: sqrt(1 + xi^2) - xi."""
+    return float(np.sqrt(1.0 + xi*xi) - xi)
+
+
+#: a curved contact patch with fewer formed nodes than this (about five across) is too coarse for its stiffness
+PATCH_NODES = 20
+#: the angle (rad) the reference normals of a patch's nodes must span for it to count as curved (a flat face spans 0;
+#: a Hertz patch about a/R): a rigid sphere is always curved
+PATCH_CURVATURE = 0.01
 
 
 class ContactResolutionWarning(UserWarning):
-    """A contact surface that the node-to-surface check cannot resolve: a rigid sphere whose radius is below twice
-    the largest edge of its contact faces can enter the body between the nodes with no force."""
+    """A curved contact resolved by too few nodes: at its largest force a rigid surface's contact patch, or a pair's
+    (PairResolutionWarning), has fewer than PATCH_NODES formed nodes (and face points) and is curved: a rigid sphere,
+    or reference normals of its nodes spanning more than PATCH_CURVATURE. Such a patch is far stiffer than the
+    continuum (a Hertz contact with three cells inside its radius: peak force +21 %, contact time -18 %); refine the
+    faces where they touch. A flat contact is silent at any size."""
+
+
+class PairResolutionWarning(ContactResolutionWarning):
+    """ContactResolutionWarning of a declared pair of face tags (SurfacePair3D)."""
+
+
+def _patch(depths, normals, spans, sphere=False):
+    """(N, curved) of a contact patch: the number of its formed points (depth > 0) and whether it is curved: a
+    sphere, a formed node whose incident faces bend by more than PATCH_CURVATURE/2, or reference normals of the formed
+    nodes spanning more than PATCH_CURVATURE (all in the reference configuration)."""
+    formed = np.asarray(depths, dtype=float) > 0
+    n = int(np.count_nonzero(formed))
+    if sphere:
+        return n, True
+    if not n:
+        return 0, False
+    if float(np.max(np.asarray(spans)[formed])) > PATCH_CURVATURE/2:
+        return n, True
+    v = np.asarray(normals)[formed]
+    v = v[np.linalg.norm(v, axis=1) > 0]
+    if len(v) < 2:
+        return n, False
+    mean = v.sum(axis=0)
+    mean /= max(float(np.linalg.norm(mean)), 1e-300)
+    spread = float(np.arccos(np.clip(np.min(v @ mean), -1.0, 1.0)))
+    return n, spread > PATCH_CURVATURE/2
+
+
+def _coarse_patch(n, curved):
+    return 0 < n < PATCH_NODES and curved
+
+
+def _conforming(slave_normals, other_normals):
+    """Whether every formed node's reference normal is antiparallel to the other side's normal within
+    PATCH_CURVATURE (rows of nonzero normals only): flat faces pressed face to face. A body landing on its edge or
+    corner is not conforming."""
+    a, b = np.asarray(slave_normals), np.asarray(other_normals)
+    keep = (np.linalg.norm(a, axis=1) > 0) & (np.linalg.norm(b, axis=1) > 0)
+    if not keep.any():
+        return True
+    cos = -np.einsum("ki,ki->k", a[keep], b[keep])
+    return bool(np.all(cos >= np.cos(PATCH_CURVATURE)))
+
+
+def _patch_peaks(peaks, touch, faces_on, pairs, pstate, t):
+    """The patch of each rigid surface and declared pair at its largest total normal force so far:
+    {key: (force, N, curved, t)}. A new dict, so that a checkpoint keeps the old one."""
+    out = dict(peaks)
+
+    def offer(key, force, depths, normals, spans, sphere=False):
+        if force > 0 and force > out.get(key, (0.0,))[0]:
+            out[key] = (force, *_patch(depths, normals, spans, sphere), t)
+    if touch is not None and getattr(touch, "last_depth", None) is not None:
+        for s in range(len(touch.surfaces)):
+            on = touch.surface == s
+            depths = touch.last_depth[on]
+            normals, spans = touch.ref_normal[on], touch.ref_span[on]
+            force = float(np.sum(touch.k[on]*depths))
+            if faces_on and s in getattr(touch, "last_face", {}):
+                extra, extra_force = touch.last_face[s]
+                depths, force = np.concatenate([depths, extra]), force + extra_force
+                normals = np.concatenate([normals, np.zeros((len(extra), 3))])
+                spans = np.concatenate([spans, np.zeros(len(extra))])
+            sphere = isinstance(touch.surfaces[s], RigidSphere3D)
+            formed_nodes = touch.last_depth[on] > 0
+            # a plane pressed by a face it is not parallel to (an edge or a corner) is concentrated as a curved one
+            tilted = (not sphere and formed_nodes.any()
+                      and not _conforming(touch.ref_normal[on][formed_nodes], touch.normal[on][formed_nodes]))
+            offer(("surface", s), force, depths, normals, spans, sphere or tilted)
+    if pairs is not None and pstate is not None:
+        formed = pstate["status"] == _pair_contact.PAIRED
+        depth = np.where(formed, -pstate["gap"], 0.0)
+        for p in range(len(pairs.passes)//2):
+            # the smaller nonzero formed patch of the pair's two passes (a pass with no formed node does not hide the
+            # other: a coarse ball on a plate forms its pairs in one pass only)
+            sides = [pairs.slices[2*p], pairs.slices[2*p + 1]]
+            counts = [int(np.count_nonzero(formed[sl])) for sl in sides]
+            nonzero = [c for c in counts if c > 0]
+            n_pick = min(nonzero) if nonzero else 0
+            force = float(sum(np.sum(pairs.k[sl]*depth[sl]) for sl in sides))
+            # curved if either side's formed nodes are, or if the faces do not press face to face (an edge or a
+            # corner on a face): the slave nodes' reference normals against their master faces' reference normals
+            curved = any(_patch(depth[sl], pairs.slot_normal[sl], pairs.slot_span[sl])[1] for sl in sides)
+            for sl in sides:
+                on = formed[sl]
+                if curved or not on.any():
+                    continue
+                tri = pstate["masters"][sl][on]
+                xr = pairs.nodes_ref
+                cross = np.cross(xr[tri[:, 1]] - xr[tri[:, 0]], xr[tri[:, 2]] - xr[tri[:, 0]])
+                face_n = cross/np.maximum(np.linalg.norm(cross, axis=1), 1e-300)[:, None]
+                curved = not _conforming(pairs.slot_normal[sl][on], face_n)
+            if force > 0 and force > out.get(("pair", p), (0.0,))[0]:
+                out[("pair", p)] = (force, n_pick, curved, t)
+    return out
+
+
+def _warn_crossings(times, counts, pairs):
+    """One EdgeCrossingWarning per declared pair whose edges passed through the other tag's faces at an output."""
+    by_pair = {}
+    for t, row in zip(times, counts):
+        for (slave, master), k in zip(pairs.passes, row):
+            if k:
+                key = tuple(sorted((slave, master)))
+                first, most = by_pair.get(key, (t, 0))
+                by_pair[key] = (first, max(most, k))
+    for (a, b), (first, most) in by_pair.items():
+        warnings.warn(f"edges of the pair ({a!r}, {b!r}) pass through the other body's faces with no node in contact, "
+                      f"first at the output t = {first:.9g} s, up to {most} edge(s) at an output: the bodies pass "
+                      "through each other between their nodes (node-to-face contact does not see edge-to-edge "
+                      "crossings); refine the faces so that nodes fall inside the overlap", EdgeCrossingWarning,
+                      stacklevel=4)
+
+
+def _warn_coarse_patches(peaks, touch, pairs):
+    """ContactResolutionWarning (PairResolutionWarning for pairs) once for each coarse curved patch at its peak."""
+    for key in sorted(peaks, key=str):
+        force, n, curved, t = peaks[key]
+        if not _coarse_patch(n, curved):
+            continue
+        advice = ("a curved contact resolved by fewer than about five nodes across is too stiff (a Hertz contact with "
+                  "three cells inside its radius: peak force +21 %, contact time -18 %); refine the faces where they "
+                  "touch, to about 10 cells across the contact radius for 5 % on the peak force")
+        if key[0] == "surface":
+            s = key[1]
+            kind = "sphere" if isinstance(touch.surfaces[s], RigidSphere3D) else "plane"
+            warnings.warn(f"the contact patch of rigid surface {s} ({kind}) on contact[{touch.surface_tag[s]!r}] is "
+                          f"below about five nodes across: {n} formed nodes and face points at its largest force "
+                          f"(t = {t:.9g} s); {advice}",
+                          ContactResolutionWarning, stacklevel=4)
+        else:
+            a, b = pairs.passes[2*key[1]]
+            warnings.warn(f"the contact patch of the pair ({a!r}, {b!r}) has {n} formed nodes at its largest force "
+                          f"(t = {t:.9g} s): {advice}",
+                          PairResolutionWarning, stacklevel=4)
+
+
+class EnergyBalanceWarning(UserWarning):
+    """The energy balance of a run is off: its largest |energy_balance_error| over the steps is above
+    ENERGY_BALANCE_LEVEL of the run's energy scale (the largest stored energy K + W + E_c over the steps)."""
+
+
+class EdgeCrossingWarning(UserWarning):
+    """Edges of one tag of a declared pair pass through faces of the other with no formed pair at either end: the
+    bodies pass through each other between their nodes, which node-to-face contact does not see (checked at the
+    output times)."""
+
+
+class PlasticLockingWarning(UserWarning):
+    """J2Plasticity(nodal_volume=False) with plastic flow: the element volume ratio locks linear tetrahedra in
+    isochoric flow (the volumetric-locking study of the page; on the Taylor bar a review found a foot spread of
+    1.59 mm against 4.18 mm with the nodal volume)."""
 
 
 class ContactStepWarning(UserWarning):
@@ -283,7 +562,9 @@ class _Contact:
                              "(or lists of them)")
         nodes, surface_of, shortest = [], [], []
         self.surfaces = []
+        self.surface_tag = []
         self.jump_warned = False
+        self.face_checks = []
         for tag, value in contact.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                 raise ValueError(f"contact requires a nonempty exterior face tag, got {tag!r}")
@@ -299,17 +580,20 @@ class _Contact:
                 if not isinstance(surface, (RigidPlane3D, RigidSphere3D)):
                     raise TypeError(f"contact[{tag!r}] must hold RigidPlane3D or RigidSphere3D surfaces")
                 if isinstance(surface, RigidSphere3D) and surface.radius < 2*edge:
-                    warnings.warn(f"the RigidSphere3D of radius {surface.radius:.3g} m on contact[{tag!r}] is below "
-                                  f"twice the largest edge of those faces ({edge:.3g} m): the contact check is at "
-                                  "the nodes, so the sphere can enter the body between them with no force; refine "
-                                  f"the faces to edges of at most {surface.radius/2:.3g} m",
-                                  ContactResolutionWarning, stacklevel=4)
+                    # a sphere smaller than twice the largest edge can enter between the nodes: its faces are
+                    # checked too (the closest point of each triangle to the centre)
+                    self.face_checks.append((len(self.surfaces), faces))
                 nodes.append(on)
                 surface_of.append(np.full(len(on), len(self.surfaces)))
+                self.surface_tag.append(tag)
                 self.surfaces.append(surface)
                 shortest.append(float(np.min(lengths)))
         self.node = np.concatenate(nodes)
         self.surface = np.concatenate(surface_of)
+        #: per pair, the reference normal of its node on its contact tag, for the patch check
+        frames = [_pair_contact.vertex_normals(mesh.tagged_faces[tag], mesh.nodes) for tag in self.surface_tag]
+        self.ref_normal = np.concatenate([f[0][on] for f, on in zip(frames, nodes)])
+        self.ref_span = np.concatenate([f[1][on] for f, on in zip(frames, nodes)])
         #: per surface, the shortest edge of its contact faces: a surface moving farther in one step can pass nodes
         self.shortest_edge = np.array(shortest)
         # a node with all three components prescribed cannot respond to contact; one with some prescribed
@@ -324,6 +608,7 @@ class _Contact:
         self.k = kappa*body.mass[self.node]*omega0_sq
         self.extra = kappa*omega0_sq*self.multiplicity
         self.reference = body.nodes[self.node]
+        self.reference_nodes = body.nodes
         self.mu = np.array([s.friction_coefficient for s in self.surfaces])[self.surface]
         self.sphere = np.array([isinstance(s, RigidSphere3D) for s in self.surfaces])[self.surface]
         self.origin = np.array([s.center if isinstance(s, RigidSphere3D) else s.point
@@ -335,6 +620,79 @@ class _Contact:
         self.histories = [_displacement_history(s.displacement, f"contact surface {i} displacement")
                           for i, s in enumerate(self.surfaces)]
         self.n = body.n
+        # the face checks: per small sphere, its triangles, their edges and the spring of a face point,
+        # kappa omega_0^2 times the mean lumped mass of the triangle's nodes
+        self.faces = []
+        for index, faces in self.face_checks:
+            tri = np.asarray(faces, dtype=np.int64)
+            edges = np.sort(np.stack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]], axis=1), axis=2).reshape(-1, 2)
+            _, edge_id = np.unique(edges, axis=0, return_inverse=True)
+            self.faces.append(dict(surface=index, tri=tri, edge_id=edge_id.reshape(-1, 3),
+                                   k=kappa*omega0_sq*body.mass[tri].mean(axis=1)))
+        self.mass = body.mass
+
+    def surface_shift(self, t):
+        """The translations of the surfaces at t, (S, 3)."""
+        return np.array([h(t) for h in self.histories])
+
+    def face_step(self, u, shift):
+        """Face points of the small spheres at the displacement u (N, 3) and surface translations shift (S, 3).
+
+        A triangle contributes a point where its closest point to the centre is inside the sphere, lies in its
+        interior or on an edge (a vertex is the node check's), and none of its vertices is inside (so the node
+        check does not hold it already); points on a shared edge count once (the lowest triangle). Frictionless.
+        Returns the nodal force (3 N,), the energy, the force on the body per surface (S, 3), the Gershgorin
+        omega^2 of the points and the smallest gap (inf if none)."""
+        from ._pair_contact import closest_points
+        nodal = np.zeros((self.n, 3))
+        per_surface = np.zeros((len(self.surfaces), 3))
+        energy, omega_sq, least = 0.0, 0.0, np.inf
+        x = self.reference_nodes + u
+        rows = np.zeros(self.n)
+        #: per surface, the depths of its formed face points (for the patch check)
+        self.last_face = {}
+        for item in self.faces:
+            sphere = self.surfaces[item["surface"]]
+            centre = sphere.center + shift[item["surface"]]
+            tri = item["tri"]
+            a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
+            w, feature = closest_points(np.broadcast_to(centre, a.shape), a, b, c)
+            xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
+            r = xc - centre
+            dist = np.linalg.norm(r, axis=1)
+            depth = sphere.radius - dist
+            vertex_in = np.any(np.linalg.norm(x[tri] - centre, axis=2) < sphere.radius, axis=1)
+            active = (depth > 0) & ((feature == 0) | (feature >= 4)) & ~vertex_in & (dist > 0)
+            if not active.any():
+                continue
+            # a point on an edge shared by two triangles counts once: the lowest triangle of that edge
+            on_edge = active & (feature >= 4)
+            if on_edge.any():
+                eid = item["edge_id"][np.arange(len(tri)), np.clip(feature - 4, 0, 2)]
+                ids = np.flatnonzero(on_edge)
+                order = np.lexsort((ids, eid[ids]))
+                first = np.concatenate([[True], eid[ids][order][1:] != eid[ids][order][:-1]])
+                drop = np.ones(len(ids), bool)
+                drop[order[first]] = False
+                active[ids[drop]] = False
+            ids = np.flatnonzero(active)
+            n = r[ids]/dist[ids, None]
+            k = item["k"][ids]
+            force = (k*depth[ids])[:, None]*n                       # on the body, away from the centre
+            np.add.at(nodal, tri[ids].ravel(), (w[ids][:, :, None]*force[:, None, :]).reshape(-1, 3))
+            per_surface[item["surface"]] += force.sum(axis=0)
+            depths, total = self.last_face.get(item["surface"], (np.zeros(0), 0.0))
+            self.last_face[item["surface"]] = (np.concatenate([depths, depth[ids]]),
+                                               total + float(np.sum(k*depth[ids])))
+            energy += float(np.sum(0.5*k*depth[ids]**2))
+            least = min(least, float(-depth[ids].max()))
+            # Gershgorin of the rank-one springs k (phi phi^T) against the lumped masses
+            root = np.sqrt(self.mass[tri[ids]])
+            scaled = w[ids]/root
+            np.add.at(rows, tri[ids].ravel(), (k[:, None]*scaled*scaled.sum(axis=1)[:, None]).ravel())
+        if rows.any():
+            omega_sq = float(rows.max())
+        return nodal.ravel(), energy, per_surface, omega_sq, least
 
     def shift(self, t):
         """The surface translations at t, per pair (P, 3)."""
@@ -386,6 +744,8 @@ class _Contact:
         stored = (np.einsum("pi,pi->p", new_stick, new_stick) - held)/(2*k)
         dissipated = work - stored
         forces = normal_force[:, None]*normal + new_stick
+        #: the penetration of each pair at the end of the step (0 if open), for the patch check
+        self.last_depth = np.where(active, -gap, 0.0)
         energy = float(np.sum(0.5*k*np.minimum(gap, 0.0)**2 + np.einsum("pi,pi->p", new_stick, new_stick)/(2*k)))
         return forces, new_stick, float(np.sum(dissipated)), energy, float(np.min(gap))
 
@@ -393,6 +753,47 @@ class _Contact:
         out = np.zeros((self.n, 3))
         np.add.at(out, self.node, forces)
         return out.ravel()
+
+
+def _least_gap(a, b):
+    """The smaller of two gaps, NaN meaning none."""
+    a = np.inf if a is None or np.isnan(a) else a
+    b = np.inf if b is None or np.isnan(b) else b
+    return min(a, b)
+
+
+def _split_contact(contact, mesh):
+    """The rigid-surface entries (str keys) and the declared pairs ({(tag_a, tag_b): mu}) of contact."""
+    if contact is None:
+        return None, None
+    if not isinstance(contact, Mapping) or not contact:
+        raise ValueError("contact must map exterior face tags to RigidPlane3D or RigidSphere3D surfaces (or lists of "
+                         "them), or pairs of tags (tag_a, tag_b) to SurfacePair3D")
+    rigid, declared, seen = {}, {}, set()
+    for key, value in contact.items():
+        if isinstance(key, tuple):
+            if len(key) != 2 or not all(isinstance(k, str) for k in key):
+                raise ValueError(f"a contact pair must be a tuple of two face tags, got {key!r}")
+            if not isinstance(value, SurfacePair3D):
+                raise TypeError(f"contact[{key!r}] must be a SurfacePair3D")
+            a, b = key
+            if a == b:
+                raise ValueError(f"contact pair {key!r} pairs a tag with itself: self-contact is not supported")
+            for tag in key:
+                if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
+                    raise ValueError(f"contact requires a nonempty exterior face tag, got {tag!r}")
+            canonical = tuple(sorted(key))
+            if canonical in seen:
+                raise ValueError(f"contact pair {key!r} is declared twice")
+            seen.add(canonical)
+            shared = np.intersect1d(np.asarray(mesh.tagged_faces[a]).ravel(), np.asarray(mesh.tagged_faces[b]).ravel())
+            if shared.size:
+                raise ValueError(f"contact pair {key!r}: the tags share node(s) "
+                                 f"{', '.join(str(int(k)) for k in shared[:10])}; paired tags must be apart")
+            declared[key] = float(value.friction_coefficient)
+        else:
+            rigid[key] = value
+    return rigid, declared
 
 
 def _stress_function(model):
@@ -404,11 +805,14 @@ def _stress_function(model):
         return lambda f, mu, lam, *, tangent=False: mooney_rivlin_stress(f, mu, lam, r, tangent=tangent)
     if isinstance(model, Ogden):
         return lambda f, mu, lam, *, tangent=False: ogden_stress(f, mu, lam, model, tangent=tangent)
-    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...) or Ogden(...)")
+    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...), Ogden(...) or J2Plasticity(...)")
 
 
 class _Body:
     """Reference geometry, material, lumped mass and the element force, energy and stable-step bound."""
+
+    #: set by the bulk viscosity: internal() then keeps (cof F, J) of its evaluation in self.kinematics
+    keep_kinematics = False
 
     def __init__(self, mesh, youngs_modulus, poisson_ratio, mass_density, model):
         self.gradients, self.volumes = _elasticity3d.element_geometry(mesh)
@@ -474,6 +878,11 @@ class _Body:
             if bad.size:
                 raise _Inverted(int(bad[0]))
             w, p = self.stress(f, self.shear, self.lame)
+            if self.keep_kinematics:
+                cof = _cofactor(f)[0]
+        if self.keep_kinematics:
+            # F, cof F and J of this evaluation, for the bulk viscosity
+            self.kinematics = (cof, j)
         energy = float(self.volumes @ w)
         local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)      # (T, 3, 4): V P g_a
         return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
@@ -686,6 +1095,8 @@ class _PlasticBody(_Body):
         f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
         p = (tau + kirchhoff_pressure[:, None, None]*_EYE) @ f_inv_t
         energy = float(self.volumes @ w_dev) + w_vol
+        if self.keep_kinematics:
+            self.kinematics = (j[:, None, None]*f_inv_t, j)
         if keep:
             self.pending = (deviation, ep)
         local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)
@@ -715,14 +1126,21 @@ class _PlasticBody(_Body):
         self.deviation, self.ep = saved[0].copy(), saved[1].copy()
         self.pending = None
 
-    def element_bounds(self, u, part=slice(None)):
-        """omega_e^2 bound with the elastic Hencky tangent at the committed plastic state: the deviatoric part from
-        the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3)."""
-        h = self._gradient(u)[part]
-        mu = self.shear[part]
+    def _bound_fields(self, u):
+        """The displacement gradient, J and the volumetric (p_bar, U'' mean) of every element at u, once per
+        estimate: the nodal volume ratio couples the elements, so it is formed on the whole mesh."""
+        h = self._gradient(u)
         j = 1.0 + jacobian_excess(h)
-        _, _, p_bar, second = self._volumetric(1.0 + jacobian_excess(self._gradient(u)))
-        p_bar, second = p_bar[part], second[part]
+        _, _, p_bar, second = self._volumetric(j)
+        return h, j, p_bar, second
+
+    def element_bounds(self, u, part=slice(None), fields=None):
+        """omega_e^2 bound with the elastic Hencky tangent at the committed plastic state: the deviatoric part from
+        the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3).
+        fields: _bound_fields(u), when the caller evaluates several parts at the same u."""
+        h, j, p_bar, second = self._bound_fields(u) if fields is None else fields
+        h, j, p_bar, second = h[part], j[part], p_bar[part], second[part]
+        mu = self.shear[part]
         a = _implicit_point_update(h, self.deviation[part], self.ep[part], -2.0*mu/3.0, mu, np.inf, 0.0,
                               tangent=True)[6][0]
         f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
@@ -734,17 +1152,61 @@ class _PlasticBody(_Body):
         c = 0.5*(c + np.swapaxes(c, 1, 2))
         return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
 
+    def screening_bounds(self, u, fields):
+        """An upper bound of each element's omega_e^2 of element_bounds, from 3 x 3 quantities (registered
+        2026-12-23, piece E). element_bounds takes lambda_max of C_iMkN = S_MJ A_iJkL S_LN, S = G^1/2, A the tangent of
+        P = (tau_dev + J p I) F^-T at the committed plastic state, tau_dev = 2 mu dev eps_e, eps_e = 1/2 ln be,
+        be = F Cp^-1 F^T. With B = S F^-1 (so F^-1_Jk S_JM... enters as B_Mk) its four parts are bounded by their
+        operator norms on 3 x 3 matrices X (C X is X -> S-weighted dF = X S):
+          - material, d tau_dev F^-T S: the divided differences of ln are at most 1/lambda_min(be) and
+            |d be| <= 2 |X| |S Cp^-1 F^T|_2, so |d eps_e| <= |S Cp^-1 F^T|_2 |X| / lambda_min(be) and the part is at
+            most 2 mu |S Cp^-1 F^T|_2 |B|_2 / lambda_min(be);
+          - geometric, -tau_il B_Mk B_Nl: |tau_dev|_2 |B|_2^2;
+          - volumetric, first b b^T with b = vec B (rank one): |first| |B|_F^2; and -p_bar J B_Mk B_Ni (a
+            transposition sandwiched by B): |p_bar J| |B|_2^2.
+        The spectral norms are the square roots of the largest eigenvalues of the 3 x 3 Gram matrices. A relative
+        margin of 1e-9 covers the rounding against the 9 x 9 eigenvalue, as for the Neo-Hookean screen."""
+        h, j, p_bar, second = fields
+        f = _EYE + h
+        f_inv = np.linalg.inv(f)
+        b = np.matmul(self.g_half, f_inv)                                       # B = S F^-1
+        b2 = np.linalg.eigvalsh(np.matmul(np.swapaxes(b, 1, 2), b))[:, -1]     # |B|_2^2
+        bf2 = np.einsum("tij,tij->t", b, b)                                     # |B|_F^2
+        cp_inv = _EYE + self.deviation
+        cft = np.matmul(cp_inv, np.swapaxes(f, 1, 2))
+        scft = np.matmul(self.g_half, cft)
+        scft2 = np.linalg.eigvalsh(np.matmul(np.swapaxes(scft, 1, 2), scft))[:, -1]
+        be = np.matmul(f, cft)
+        lam = np.linalg.eigvalsh(0.5*(be + np.swapaxes(be, 1, 2)))
+        if not np.all(lam[:, 0] > 0):
+            raise _Inverted(int(np.flatnonzero(~(lam[:, 0] > 0))[0]))
+        eps = 0.5*np.log(lam)
+        tau = 2.0*self.shear[:, None]*(eps - eps.mean(axis=1, keepdims=True))
+        tau_max = np.max(np.abs(tau), axis=1)
+        first = (second*j + p_bar)*j
+        top = (2.0*self.shear*np.sqrt(np.maximum(scft2, 0.0)*np.maximum(b2, 0.0))/lam[:, 0] + tau_max*b2
+               + np.abs(first)*bf2 + np.abs(p_bar*j)*b2)
+        return (1.0 + 1e-9)*4.0/self.density*top
+
     def stable_step(self, u, extra=0.0):
         h = self._gradient(u)
         j = 1.0 + jacobian_excess(h)
         bad = np.flatnonzero(~(j > 0))
         if bad.size:
             raise _Inverted(int(bad[0]))
-        if self.nodal:
-            self._volumetric(j)
+        # the gradient and the nodal volume ratio of the whole mesh once; then the 9 x 9 bound of the elements in
+        # the order of their cheap bounds, until the next cheap bound is below the largest value found: every
+        # element left out is at most its cheap bound, hence at most that value (the same maximum, to the bit)
+        _, _, p_bar, second = self._volumetric(j)
+        fields = (h, j, p_bar, second)
+        cheap = self.screening_bounds(u, fields)
+        order = np.argsort(-cheap, kind="stable")
         largest = 0.0
-        for part in self._parts():
-            largest = max(largest, float(np.max(self.element_bounds(u, part))))
+        for first in range(0, len(order), _SCREEN):
+            if first and cheap[order[first]] <= largest:
+                break
+            part = np.sort(order[first:first + _SCREEN])
+            largest = max(largest, float(np.max(self.element_bounds(u, part, fields))))
         largest += extra
         return np.inf if not largest > 0 else 2.0/np.sqrt(largest)
 
@@ -849,13 +1311,15 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                                prescribed_displacement=None, prescribed_velocity=None, initial_displacement=None,
                                initial_velocity=None, body_force_density=None, traction=None,
                                mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-                               contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5):
+                               contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5,
+                               artificial_viscosity=None):
     """Explicit finite-strain dynamics on linear tetrahedra (Mesh3D), in SI units.
 
     youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
     mass_density (kg/m^3): scalars or {region name: value}. model: None (Neo-Hookean), NeoHookean(),
-    MooneyRivlin(...) or Ogden(...) of galerkin.hyperelasticity3d. time (s): strictly increasing output times;
-    the run goes from time[0] to time[-1] and lands on each output time.
+    MooneyRivlin(...) or Ogden(...) of galerkin.hyperelasticity3d, or J2Plasticity(...) (one law for every
+    region). time (s): strictly increasing output times; the run goes from time[0] to time[-1] and lands on each
+    output time.
 
     prescribed_displacement (m) and prescribed_velocity (m/s): {(node, component): number or callable(t)}; a
     component in at most one of them; the velocity of a prescribed displacement is the central difference of its
@@ -889,13 +1353,14 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                   initial_velocity=initial_velocity, body_force_density=body_force_density, traction=traction,
                   mass_proportional_damping_coefficient=mass_proportional_damping_coefficient, time_step=time_step,
                   safety_factor=safety_factor, contact=contact, contact_penalty_factor=contact_penalty_factor,
-                  contact_step_limit=contact_step_limit, check_step=True)
+                  contact_step_limit=contact_step_limit, artificial_viscosity=artificial_viscosity, check_step=True)
 
 
 def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None, prescribed_displacement=None,
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-           contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, check_step=True, _hook=None):
+           contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, artificial_viscosity=None, check_step=True,
+           _hook=None):
     """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
@@ -905,6 +1370,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                         ("contact_penalty_factor", contact_penalty_factor), ("contact_step_limit", contact_step_limit)):
         refuse_text(name, value)
     refuse_live(contact_step_limit, "contact_step_limit")
+    if artificial_viscosity is not None and not isinstance(artificial_viscosity, ArtificialViscosity):
+        raise TypeError("artificial_viscosity must be None or ArtificialViscosity(...)")
     if contact_step_limit is not None and (
             isinstance(contact_step_limit, (bool, np.bool_))
             or not isinstance(contact_step_limit, (int, float, np.integer, np.floating))
@@ -969,22 +1436,28 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             # time[0] (its equivalent_plastic_strain is reported there) and the books start from its elastic
             # energy; the plastic work of that return is done before time[0] and is not booked
             body.commit()
-        estimate = body.stable_step(u.reshape(-1, 3))
+        visc = None if artificial_viscosity is None else _Viscosity(body, artificial_viscosity)
+        # with bulk viscosity the highest mode is damped at xi >= C_l: the estimate is cut by that factor
+        visc_factor = 1.0 if visc is None else _viscous_factor(visc.c_l)
+        estimate = body.stable_step(u.reshape(-1, 3))*visc_factor
     except _InvertedNode as exc:
         raise ValueError(f"the initial state has a node with J_a <= 0 ({exc.node})") from None
     except _Inverted as exc:
         raise ValueError(f"the initial state has an inverted element ({exc.element})") from None
     # contact: penalty springs k = kappa m_a omega_0^2, omega_0^2 the element bound at the initial state
     touch = None
+    pairs = None
     extra = 0.0
     omega_c = np.nan
     contact_cap = np.inf
-    if contact is not None:
+    rigid, declared = _split_contact(contact, mesh)
+    omega0_sq = (2.0/estimate)**2
+    if rigid:
         body_estimate = estimate
-        touch = _Contact(mesh, body, contact, float(contact_penalty_factor), (2.0/estimate)**2,
+        touch = _Contact(mesh, body, rigid, float(contact_penalty_factor), omega0_sq,
                          [k//3 for k in list(pd) + list(pv)])
         extra = touch.extra
-        estimate = body.stable_step(u.reshape(-1, 3), extra)
+        estimate = body.stable_step(u.reshape(-1, 3), extra)*visc_factor
         shift = touch.shift(t)
         try:
             gap0, _ = touch.geometry(u.reshape(-1, 3), shift)
@@ -1003,6 +1476,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             raise ValueError(f"the initial state penetrates a rigid surface at contact node(s) {shown}, deepest by "
                              f"{-float(np.min(gap0)):.3g} m (rounding level {rounding:.3g} m): start with every "
                              "contact node on or outside its surfaces")
+        if touch.faces:
+            _, _, face_force0, face_omega_sq, face_gap = touch.face_step(u.reshape(-1, 3), touch.surface_shift(t))
+            if face_gap < -rounding:
+                raise ValueError(f"the initial state has a face {-face_gap:.3g} m inside a rigid sphere: start with "
+                                 "every contact face on or outside its surfaces")
         stick = np.zeros((len(touch.node), 3))
         pair_force = np.zeros((len(touch.node), 3))
         omega_c, contact_cap = contact_step_cap((2.0/body_estimate)**2, touch.multiplicity,
@@ -1011,28 +1489,113 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         f_c = np.zeros(3*n)
         contact_energy = 0.0
         min_gap = float(np.min(gap0))
+    pair_state = None
+    pair_omega_sq = 0.0
+    faces_on = touch is not None and bool(touch.faces)
+    if not faces_on:
+        face_force0, face_omega_sq = None, 0.0
+    if declared:
+        pairs = _pair_contact.PairContact(mesh, body.mass, declared, float(contact_penalty_factor), omega0_sq)
+        u3 = u.reshape(-1, 3)
+        # the initial state is a first detection: searched to the largest edge, a node inside the other body within
+        # FIRST_DEPTH of its face's shortest edge forms a pair; deeper ones would be ignored, so they are refused
+        try:
+            pair_state, pair_force0, pair_energy0, _, pair_gap, pair_omega_sq = pairs.step(
+                u3, u3, pairs.initial_state(pairs.initial_reach))
+        except _pair_contact.PairTooDeep as exc:
+            raise ValueError(f"the initial state has node {exc.node} {exc.depth:.3g} m inside a paired surface: start "
+                             "with the paired bodies apart, touching or overlapping by less than "
+                             f"{_pair_contact.FIRST_DEPTH:g} of the shortest face edge") from None
+        # a node in an element of the other body without a pair (rejected: deeper than FIRST_DEPTH; or not found
+        # by the search) would pass through in silence: refused. A node touching the other body is found (outside
+        # or paired); one beyond a thin body's other face lies in none of its elements and is no penetration
+        inside = pairs.inside_other_body(mesh.nodes + u3)
+        status = pair_state["status"]
+        bad = np.flatnonzero(inside & ((status == _pair_contact.REJECTED) | (status == _pair_contact.NONE)))
+        if bad.size:
+            shown = ", ".join(str(int(k)) for k in np.unique(pairs.node[bad])[:10])
+            known = pair_state["gap"][bad]
+            known = known[np.isfinite(known)]
+            depth = (f", deepest found {-float(np.min(known)):.3g} m" if known.size and np.min(known) < 0 else "")
+            raise ValueError(f"the initial state has {len(np.unique(pairs.node[bad]))} node(s) inside the other body of "
+                             f"a pair beyond {_pair_contact.FIRST_DEPTH:g} of the face's reference length (its shortest "
+                             f"edge, or the element's height): node(s) {shown}{depth}; start with the paired bodies "
+                             "apart, touching or overlapping by less")
+        # a formed starting pair deeper than INITIAL_DEPTH of its face's reference length stores a spring energy
+        # that throws the bodies apart (0.2 of a cell gave 22 times the kinetic energy): refused with the amount;
+        # a shallower one (a pressed start) has its force and energy at t0 and is booked in the balance
+        formed0 = pair_state["status"] == _pair_contact.PAIRED
+        deep0 = formed0 & (-pair_state["gap"] > _pair_contact.INITIAL_DEPTH*pair_state["reference"])
+        if deep0.any():
+            worst = int(np.argmax(np.where(deep0, -pair_state["gap"]/pair_state["reference"], -np.inf)))
+            raise ValueError(f"the initial state overlaps a paired surface at {len(np.unique(pairs.node[deep0]))} "
+                             f"node(s), deepest {-float(pair_state['gap'][worst]):.3g} m at node {int(pairs.node[worst])} "
+                             f"({-float(pair_state['gap'][worst]/pair_state['reference'][worst]):.3g} of its face's "
+                             f"reference length, above {_pair_contact.INITIAL_DEPTH:g}); its penalty springs would "
+                             f"start with {pair_energy0:.3g} J: start with the paired bodies apart or touching")
+    contact_on = touch is not None or pairs is not None
+    pair_omega_sq = pair_omega_sq + face_omega_sq
+    pair_cap = [np.inf]
+
+    def pair_allowed(omega_sq):
+        """The largest step the pairs allow: the element estimate with omega_c^2 added (Weyl), and the cap."""
+        if omega_sq <= 0:
+            return np.inf
+        bound = safety_factor*2.0/np.sqrt((2.0/estimate)**2 + omega_sq)
+        if contact_step_limit is not None:
+            bound = min(bound, float(contact_step_limit)/np.sqrt(omega_sq))
+        return bound
+
     if check_step and fixed_step is not None and fixed_step > estimate:
         raise ValueError(f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s")
+    # pairs (and face points) formed at the start set the step from the first step on: a pressed start released in
+    # one step is never cut afterwards
+    if pair_omega_sq > 0:
+        if check_step and fixed_step is not None and fixed_step > pair_allowed(pair_omega_sq)*(1 + 1e-12):
+            raise ValueError(f"time_step {fixed_step:.6g} s is above the step the paired surfaces allow at the start "
+                             f"{pair_allowed(pair_omega_sq):.6g} s (omega_c {np.sqrt(pair_omega_sq):.6g} 1/s)")
+        pair_cap[0] = pair_allowed(pair_omega_sq)
     if check_step and fixed_step is not None and fixed_step > contact_cap:
         raise ValueError(f"time_step {fixed_step:.6g} s is above the contact step cap {contact_cap:.6g} s "
                          f"(contact_step_limit {contact_step_limit:g} over omega_c {omega_c:.6g} 1/s)")
+    if check_step and fixed_step is not None and fixed_step > pair_allowed(pair_omega_sq):
+        raise ValueError(f"time_step {fixed_step:.6g} s is above the step the paired surfaces allow "
+                         f"{pair_allowed(pair_omega_sq):.6g} s (omega_c {np.sqrt(pair_omega_sq):.6g} 1/s)")
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
-                              "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "ep", "p", "climit", "cprod")}
+                              "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "dv", "ep", "p", "climit",
+                              "cprod",
+                              "cfreq", "cross", "cimp")}
     last_reaction = [np.zeros(3*n)]
-    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
+    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0, visc=0.0)
+    # EnergyBalanceWarning: the largest |balance error| over the steps (and its time) and the largest energy scale;
+    # kept in acc so that a step redone from the checkpoint drops its values
+    acc.update(err_max=0.0, err_t=float(t), scale_max=0.0)
+    # the impulse of the contact forces alone (N s), trapezoidal per step as impulse
+    acc["cimp"] = np.zeros(3)
+    cimp_books = [None]
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
-    cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan)
+    cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
+              pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={}, f_q=np.zeros(3*n),
+              xi=0.0 if visc is None else visc.c_l)
     if touch is not None:
         cs.update(pair=pair_force, stick=stick, gap=min_gap)
-    start_energy = 0.5*float(mass @ (v*v)) + energy
+    if pairs is not None:
+        # the gap of the outside and formed pairs only, as at every step (a rejected pair is no penetration: a block
+        # above a plate 2 mm thick read -0.0021 at the first output)
+        seen = (pair_state["status"] == _pair_contact.OUTSIDE) | (pair_state["status"] == _pair_contact.PAIRED)
+        cs.update(gap=_least_gap(cs["gap"], float(np.min(pair_state["gap"][seen])) if seen.any() else np.inf))
+        # the pairs formed at the start act from t0, and their energy is in the starting books
+        cs.update(f_c=cs["f_c"] + pair_force0, energy=cs["energy"] + pair_energy0)
+    start_energy = 0.5*float(mass @ (v*v)) + energy + cs["energy"]
+    acc["scale_max"] = start_energy
     last_dt = [0.0]
 
     def balance(kin, energy, contact_energy):
         """K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0) of the current bookkeeping."""
         return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"] + acc["plastic"]
-                - start_energy)
+                + acc["visc"] - start_energy)
 
     def store(t, u, v, energy, estimate, interpolated=False, books=None):
         """Append an output. books = (ext, damp, imp, err, reaction, contact force, contact energy, friction
@@ -1040,10 +1603,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         x = body.nodes + u.reshape(-1, 3)
         mv = (mass*v).reshape(-1, 3)
         kin = 0.5*float(mass @ (v*v))
-        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap, d_p, ep, pressure = books if books is not None else (
+        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap, d_p, ep, pressure, d_v = books if books is not None else (
             acc["ext"], acc["damp"], acc["imp"].copy(), balance(kin, energy, cs["energy"]), last_reaction[0],
             cs["f_c"], cs["energy"], acc["fric"], acc["surf"], cs["gap"], acc["plastic"],
-            body.ep.copy() if plastic else _NONE, body.pressure(u.reshape(-1, 3)) if plastic else _NONE)
+            body.ep.copy() if plastic else _NONE, body.pressure(u.reshape(-1, 3)) if plastic else _NONE, acc["visc"])
         record["time"].append(t)
         record["u"].append(u.reshape(-1, 3).copy())
         record["v"].append(v.reshape(-1, 3).copy())
@@ -1065,10 +1628,29 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["ws"].append(w_s)
         record["gap"].append(gap)
         record["dp"].append(d_p)
+        record["dv"].append(d_v)
         record["ep"].append(ep)
         record["p"].append(pressure)
-        record["climit"].append(fixed_step is None and contact_cap < safety_factor*estimate)
-        record["cprod"].append(omega_c*last_dt[0])
+        record["climit"].append(fixed_step is None and min(contact_cap, pair_cap[0]) < safety_factor*estimate)
+        if pairs is None and not faces_on:
+            record["cprod"].append(omega_c*last_dt[0])
+        else:
+            rigid_sq = 0.0 if touch is None else omega_c**2
+            record["cprod"].append(float(np.sqrt(rigid_sq + cs["pomega"]**2))*last_dt[0])
+        record["cfreq"].append(cs["pomega"])
+        # EdgeCrossingWarning: per pass, the edges of its slave tag through the master tag's faces with no formed
+        # pair at either end, at this output (kept in the record, so that a rollback drops it)
+        record["cross"].append(None if pairs is None else pairs.crossings(x, cs["pstate"]["status"]))
+        record["cimp"].append(acc["cimp"].copy() if books is None else cimp_books[0])
+
+    # the strain energy of the strain that rounding of the positions makes: below it the balance is not judged
+    rounding_strain = (ENERGY_BALANCE_ROUNDING_MARGIN*np.finfo(float).eps*float(np.max(np.abs(mesh.nodes)))
+                       * float(np.max(np.linalg.norm(body.gradients, axis=2))))
+    energy_floor = 0.5*rounding_strain**2*float(body.volumes @ (body.lame + 2.0*body.shear))
+
+    def energy_status():
+        """'judged' or 'not judged: below rounding', for the steps taken so far."""
+        return "judged" if acc["scale_max"] > energy_floor else "not judged: below rounding"
 
     def result():
         if not record["time"]:
@@ -1082,16 +1664,20 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool),
             contact_force=arrays["fc"], contact_energy=arrays["ec"], frictional_dissipated_energy=arrays["df"],
             rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"], plastic_dissipated_energy=arrays["dp"],
+            viscous_dissipated_energy=arrays["dv"],
             equivalent_plastic_strain=arrays["ep"], pressure=arrays["p"],
             contact_step_limited=arrays["climit"].astype(bool), contact_step_product=arrays["cprod"],
+            contact_frequency=arrays["cfreq"], contact_impulse=np.array(record["cimp"], dtype=float).reshape(-1, 3),
+            largest_energy_balance_error=float(acc["err_max"]), largest_energy_balance_error_time=float(acc["err_t"]),
+            energy_scale=float(acc["scale_max"]), energy_balance_status=energy_status(),
             step_count=steps[0],
             rollback_count=rollbacks_total[0])
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
                      "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
-                     "plastic_dissipated_energy", "equivalent_plastic_strain", "pressure",
-                     "contact_step_limited", "contact_step_product"):
+                     "plastic_dissipated_energy", "viscous_dissipated_energy", "equivalent_plastic_strain", "pressure",
+                     "contact_step_limited", "contact_step_product", "contact_frequency", "contact_impulse"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -1125,13 +1711,13 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     output = 1
     while output < len(times):
         if checkpoint is None:
-            checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy()),
+            checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy(), cimp=acc["cimp"].copy()),
                           steps[0], output, {k: len(x) for k, x in record.items()}, h,
                           None if plan is None else list(plan), on_output, last_reaction[0].copy(),
                           {key: (value.copy() if isinstance(value, np.ndarray) else value) for key, value in cs.items()},
                           body.snapshot() if plastic else None)
             max_used = 0.0
-        cap = fixed_step if fixed_step is not None else min(safety_factor*estimate, contact_cap)
+        cap = fixed_step if fixed_step is not None else min(safety_factor*estimate, contact_cap, pair_cap[0])
         if h is None:
             # a step that divides the median output interval: a uniform list is landed on at every output, and a
             # single short interval does not set a small step for the whole run
@@ -1170,7 +1756,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         final = landing and plan[0] == last
         t_new = goal_time if landing else t + dt
         # first half-step
-        a = (f_ext - f_int)/mass if touch is None else (f_ext + cs["f_c"] - f_int)/mass
+        a = (f_ext - f_int)/mass if not contact_on else (f_ext + cs["f_c"] - f_int)/mass
         damp = alpha*dt/4
         v_half = np.where(free, ((1 - damp)*v + 0.5*dt*a)/(1 + damp), v + 0.5*dt*a)
         u_new = u + dt*v_half
@@ -1183,6 +1769,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             v_half[k] = (u_new[k] - u[k])/dt
         try:
             f_int_new, energy_new = body.internal(u_new.reshape(-1, 3))
+            if visc is not None:
+                # the viscous force at u_new from the step's rate, taken with the internal force from here on
+                f_q_new, xi_new = visc.step(u.reshape(-1, 3), u_new.reshape(-1, 3), dt)
+                f_int_new = f_int_new + f_q_new.reshape(-1, 3)
         except _Inverted as exc:
             raise ExplicitDynamicsError(
                 f"{_inversion(exc)} in the step from t = {t:.9g} s",
@@ -1190,29 +1780,70 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 element=None if isinstance(exc, _InvertedNode) else exc.element) from None
         f_int_new = f_int_new.ravel()
         f_ext_new = loads(t_new, n).ravel()
-        if touch is None:
+        cut = False
+        if not contact_on:
             a_new = (f_ext_new - f_int_new)/mass
         else:
-            shift0, shift1 = touch.shift(t), touch.shift(t_new)
-            if not touch.jump_warned:
-                moved = np.linalg.norm(shift1 - shift0, axis=1)
-                beyond = moved > touch.shortest_edge[touch.surface]
-                if np.any(beyond):
-                    touch.jump_warned = True
-                    k = int(np.flatnonzero(beyond)[0])
-                    warnings.warn(f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
-                                  f"t = {t:.9g} s, more than the shortest edge of its contact faces "
-                                  f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
-                                  "force; give it a continuous displacement history or a smaller time_step",
-                                  ContactStepWarning, stacklevel=3)
-            try:
-                pair_new, stick_new, friction, contact_energy_new, gap_new = touch.step(
-                    u.reshape(-1, 3), u_new.reshape(-1, 3), shift0, shift1, cs["stick"])
-            except _CenterReached as exc:
-                raise ExplicitDynamicsError(
-                    f"contact node {exc.node} reached the centre of a rigid sphere in the step from t = {t:.9g} s",
-                    result=failed(t, u, v, energy, estimate)) from None
-            f_c_new = touch.nodal(pair_new)
+            friction, contact_energy_new, gap_new = 0.0, 0.0, np.inf
+            if touch is not None:
+                shift0, shift1 = touch.shift(t), touch.shift(t_new)
+                if not touch.jump_warned:
+                    moved = np.linalg.norm(shift1 - shift0, axis=1)
+                    beyond = moved > touch.shortest_edge[touch.surface]
+                    if np.any(beyond):
+                        touch.jump_warned = True
+                        k = int(np.flatnonzero(beyond)[0])
+                        warnings.warn(f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
+                                      f"t = {t:.9g} s, more than the shortest edge of its contact faces "
+                                      f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
+                                      "force; give it a continuous displacement history or a smaller time_step",
+                                      ContactStepWarning, stacklevel=3)
+                try:
+                    pair_new, stick_new, friction, contact_energy_new, gap_new = touch.step(
+                        u.reshape(-1, 3), u_new.reshape(-1, 3), shift0, shift1, cs["stick"])
+                except _CenterReached as exc:
+                    raise ExplicitDynamicsError(
+                        f"contact node {exc.node} reached the centre of a rigid sphere in the step from t = {t:.9g} s",
+                        result=failed(t, u, v, energy, estimate)) from None
+                f_c_new = touch.nodal(pair_new)
+            else:
+                f_c_new = np.zeros(3*n)
+            omega_sq_new = 0.0
+            if faces_on:
+                f_f, e_f, fsurf_new, omega_f, g_f = touch.face_step(u_new.reshape(-1, 3), touch.surface_shift(t_new))
+                f_c_new = f_c_new + f_f
+                contact_energy_new += e_f
+                gap_new = _least_gap(gap_new, g_f)
+                omega_sq_new += omega_f
+            if pairs is not None:
+                try:
+                    pstate_new, f_p, e_p, d_pair, g_p, omega_p = pairs.step(u.reshape(-1, 3), u_new.reshape(-1, 3),
+                                                                            cs["pstate"], _pair_contact.SKIN_SEARCH)
+                except _pair_contact.PairTooDeep as exc:
+                    raise ExplicitDynamicsError(
+                        f"contact node {exc.node} went {exc.depth:.3g} m into a paired surface in the step from "
+                        f"t = {t:.9g} s, beyond {_pair_contact.STOP_DEPTH:g} of its face's reference length "
+                        f"({exc.edge:.3g} m: the shortest edge, or the element's height on a thin body): the bodies "
+                        "passed through each other; use a smaller time_step or a larger contact_penalty_factor",
+                        result=failed(t, u, v, energy, estimate)) from None
+                f_c_new = f_c_new + f_p
+                friction += d_pair
+                contact_energy_new += e_p
+                gap_new = _least_gap(gap_new, g_p)
+                omega_sq_new += omega_p
+            if pairs is not None or faces_on:
+                # the pairs and face points of this step may allow a smaller step than the one taken: cut it and
+                # redo from the check
+                allowed = pair_allowed(omega_sq_new)
+                if check_step and dt > allowed*(1 + 1e-12):
+                    if fixed_step is not None:
+                        raise ExplicitDynamicsError(
+                            f"time_step {fixed_step:.6g} s is above the step the paired surfaces allow "
+                            f"{allowed:.6g} s at t = {t:.9g} s (omega_c {np.sqrt(omega_sq_new):.6g} 1/s)",
+                            result=failed(t, u, v, energy, estimate))
+                    pair_cap[0] = min(pair_cap[0], allowed)
+                    cut = True
+            gap_new = np.nan if not np.isfinite(gap_new) else gap_new
             a_new = (f_ext_new + f_c_new - f_int_new)/mass
         v_new = np.where(free, ((1 - damp)*v_half + 0.5*dt*a_new)/(1 + damp), v_half + 0.5*dt*a_new)
         for k in pv_keys:
@@ -1225,31 +1856,42 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             else:
                 v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
         # reaction forces on prescribed components over each half-step, and the bookkeeping
-        if touch is None:
+        if not contact_on:
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
             r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new - f_int_new))
         else:
             # the contact force on a prescribed component is taken by its reaction
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext + cs["f_c"] - f_int))
             r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new + f_c_new - f_int_new))
+        cimp_before = acc["cimp"].copy()
         before = (acc["ext"], acc["damp"], acc["imp"].copy(), balance(0.5*float(mass @ (v*v)), energy, cs["energy"]),
-                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"], acc["plastic"])
+                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"], acc["plastic"], acc["visc"])
         if plastic:
             # the plastic work of this step, booked with the step's other work (the state is committed below)
             ep_before = body.ep
             acc["plastic"] += body.step_work()
         du = u_new - u
         acc["ext"] += 0.5*float((f_ext + f_ext_new) @ du)
+        if visc is not None:
+            # the work of the viscous forces on the step's motion, trapezoidal as every other force: dissipated
+            acc["visc"] += 0.5*float((cs["f_q"] + f_q_new) @ du)
         acc["ext"] += 0.5*dt*float(r1 @ (0.5*(v + v_half)) + r2 @ (0.5*(v_half + v_new)))
         if alpha:
             m_free = np.where(free, mass, 0.0)
             acc["damp"] += alpha*0.5*dt*float(m_free @ (0.25*(v + v_half)**2 + 0.25*(v_half + v_new)**2))
         acc["imp"] += (0.5*dt*(f_ext + f_ext_new + r1 + r2)).reshape(-1, 3).sum(axis=0)
-        if touch is not None:
-            acc["imp"] += (0.5*dt*(cs["f_c"] + f_c_new)).reshape(-1, 3).sum(axis=0)
+        if contact_on:
+            step_contact_impulse = (0.5*dt*(cs["f_c"] + f_c_new)).reshape(-1, 3).sum(axis=0)
+            acc["imp"] += step_contact_impulse
+            acc["cimp"] = acc["cimp"] + step_contact_impulse
             acc["fric"] += friction
+        if touch is not None:
             # the work of the moving surfaces on the body: the pair forces along the surface translations
             acc["surf"] += 0.5*float(np.sum((cs["pair"] + pair_new)*(shift1 - shift0)))
+            if faces_on:
+                # the face points' forces on the body along their spheres' translations
+                acc["surf"] += 0.5*float(np.sum((cs["fsurf"] + fsurf_new)*(touch.surface_shift(t_new)
+                                                                          - touch.surface_shift(t))))
         if _hook is not None:
             _hook(t_new, u_new, v_new)
         # outputs strictly inside this step: cubic Hermite interpolation of the two states
@@ -1265,8 +1907,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 w_i = body.energy(u_i.reshape(-1, 3))
             except _Inverted:
                 w_i = (1 - q)*energy + q*energy_new
-            e_c_new = 0.0 if touch is None else contact_energy_new
-            f_c_after = cs["f_c"] if touch is None else f_c_new
+            e_c_new = 0.0 if not contact_on else contact_energy_new
+            f_c_after = cs["f_c"] if not contact_on else f_c_new
             after_err = balance(0.5*float(mass @ (v_new*v_new)), energy_new, e_c_new)
             gap_i = np.nan
             if touch is not None:
@@ -1274,23 +1916,46 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                     gap_i = float(np.min(touch.geometry(u_i.reshape(-1, 3), touch.shift(tau))[0]))
                 except _CenterReached:
                     gap_i = np.nan
+            if pairs is not None:
+                gap_i = _least_gap(np.inf if np.isnan(gap_i) else gap_i, pairs.gaps(u_i.reshape(-1, 3), pstate_new))
+                gap_i = np.nan if not np.isfinite(gap_i) else gap_i
             books = ((1 - q)*before[0] + q*acc["ext"], (1 - q)*before[1] + q*acc["damp"],
                      (1 - q)*before[2] + q*acc["imp"], (1 - q)*before[3] + q*after_err,
                      (1 - q)*before[4] + q*r2, (1 - q)*before[5] + q*f_c_after, (1 - q)*before[6] + q*e_c_new,
                      (1 - q)*before[7] + q*acc["fric"], (1 - q)*before[8] + q*acc["surf"], gap_i,
                      (1 - q)*before[9] + q*acc["plastic"],
                      (1 - q)*ep_before + q*body.pending[1] if plastic else _NONE,
-                     body.pressure(u_i.reshape(-1, 3)) if plastic else _NONE)
+                     body.pressure(u_i.reshape(-1, 3)) if plastic else _NONE,
+                     (1 - q)*before[10] + q*acc["visc"])
             last_dt[0] = dt
+            cimp_books[0] = (1 - q)*cimp_before + q*acc["cimp"]
             store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
             output += 1
         t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
         if plastic:
             body.commit()
         last_reaction[0] = r2
+        if contact_on:
+            cs.update(f_c=f_c_new, energy=contact_energy_new, gap=gap_new)
         if touch is not None:
-            cs.update(f_c=f_c_new, pair=pair_new, stick=stick_new, energy=contact_energy_new, gap=gap_new)
+            cs.update(pair=pair_new, stick=stick_new)
+        if pairs is not None:
+            cs.update(pstate=pstate_new)
+        if faces_on:
+            cs.update(fsurf=fsurf_new)
+        if pairs is not None or faces_on:
+            cs.update(pomega=float(np.sqrt(omega_sq_new)))
+        if visc is not None:
+            cs.update(f_q=f_q_new, xi=xi_new)
+        if contact_on:
+            cs.update(peaks=_patch_peaks(cs["peaks"], touch, faces_on, pairs, pstate_new if pairs is not None else None,
+                                         t_new))
         steps[0] += 1
+        kin = 0.5*float(mass @ (v*v))
+        err = abs(balance(kin, energy, cs["energy"]))
+        acc["scale_max"] = max(acc["scale_max"], kin + energy + cs["energy"])
+        if err > acc["err_max"]:
+            acc.update(err_max=err, err_t=float(t))
         last_dt[0] = dt
         max_used = max(max_used, dt)
         since_check += 1
@@ -1301,15 +1966,16 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             on_output = False
             if plan[0] is not None:
                 plan[1] -= 1
-        if since_check >= ESTIMATE_INTERVAL or reached:
+        if since_check >= ESTIMATE_INTERVAL or reached or cut:
             since_check = 0
             try:
-                estimate = body.stable_step(u.reshape(-1, 3), extra)
+                estimate = body.stable_step(u.reshape(-1, 3), extra)*(
+                    1.0 if visc is None else _viscous_factor(cs["xi"]))
             except _Inverted as exc:
                 raise ExplicitDynamicsError(f"{_inversion(exc)} at t = {t:.9g} s",
                                             result=failed(t, u, v, energy, None),
                                             element=None if isinstance(exc, _InvertedNode) else exc.element) from None
-            if check_step and max_used > estimate*(1 + 1e-12):
+            if cut or (check_step and max_used > estimate*(1 + 1e-12)):
                 if fixed_step is not None:
                     raise ExplicitDynamicsError(
                         f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s at "
@@ -1331,7 +1997,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 u, v, f_int, f_ext = u.copy(), v.copy(), f_int.copy(), f_ext.copy()
                 plan = None if plan is None else list(plan)
                 last_reaction[0] = reaction_saved.copy()
-                acc.update(acc_saved, imp=acc_saved["imp"].copy())
+                acc.update(acc_saved, imp=acc_saved["imp"].copy(), cimp=acc_saved["cimp"].copy())
                 for key, length in lengths.items():
                     del record[key][length:]
                 checkpoint = None
@@ -1342,4 +2008,20 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             store(t, u, v, energy, estimate)
             output += 1
             plan = None
+    _warn_coarse_patches(cs["peaks"], touch, pairs)
+    if pairs is not None:
+        _warn_crossings(record["time"], record["cross"], pairs)
+    if energy_status() == "judged" and acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"]:
+        ratio = acc["err_max"]/acc["scale_max"]
+        warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "
+                      f"t = {acc['err_t']:.6g} s, {ratio:.3g} of the energy scale {acc['scale_max']:.6g} J (the "
+                      f"largest stored energy K + W + E_c over the steps), above ENERGY_BALANCE_LEVEL = "
+                      f"{ENERGY_BALANCE_LEVEL:g}: an error of this size changes the energies, and what follows from "
+                      f"them (rebound speeds, the work into plasticity or friction), by about {ratio:.1%}; refine the "
+                      "step, the mesh or the contact resolution", EnergyBalanceWarning, stacklevel=3)
+    if plastic and not body.nodal and np.any(body.ep > 0):
+        warnings.warn(f"J2Plasticity(nodal_volume=False) yielded in {int(np.count_nonzero(body.ep > 0))} of "
+                      f"{len(body.ep)} elements: the element volume ratio locks linear tetrahedra in plastic flow (on "
+                      "the Taylor bar a review found a foot spread of 1.59 mm against 4.18 mm with the nodal volume); "
+                      "use nodal_volume=True, the default, unless comparing", PlasticLockingWarning, stacklevel=3)
     return result()

@@ -36,11 +36,12 @@ from galerkin.fsi import fluid_boundary_force_history
 
 속도와 압력은 그 시각의 격자 위에 있습니다.
 
-`fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity)`는 유체가 경계 `tags`에 `time[1:]`에서
+`fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None)`는 유체가 경계 `tags`에 `time[1:]`에서
 미치는 `(S, 2)` 힘(N/m)을 돌려줍니다. 각 힘은 그 단계의 이산 운동량 잔차를 태그의 자유도에서 w = e로 시험해 얻습니다.
 그 단계 격자 위의 정상 항(대류 속도 u − w)에 방식의 관성 항을 더한 것입니다. 정상 [`fluid_boundary_force`](fsi.md)의
 방법을 시간 단계로 넓힌 것이며, 고정 격자와 움직이는 격자 모두에서 씁니다. 잔차에 체적력 항이 없으므로,
-`body_force_density`로 구동되는 유동에서는 힘에 체적력의 몫이 빠집니다.
+`body_force_density`로 구동되는 유동에서는 힘에 체적력의 몫이 빠집니다. `prescribed_velocity`와 `traction`은
+[`fluid_boundary_force`](fsi.md)처럼 각 단계에서 이웃 면의 몫을 뺍니다(견인력 콜백은 단계의 시각을 받음).
 
 ## 풀이
 

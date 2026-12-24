@@ -181,14 +181,26 @@ MATTER = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "78
           "thermal_conductivity": "45 W/(m K)", "volumetric_heat_capacity": "3.6e6 J/(m^3 K)",
           "linear_expansion_coefficient": "12 ppm/K", "electrical_conductivity": "1e6 S/m",
           "relative_permittivity": 4, "relative_permeability": 1}
+MOISTURE = {"diffusion_coefficient": "1e-12 m^2/s", "saturated_moisture_concentration": "4 kg/m^3",
+            "hygroscopic_expansion_coefficient": "2e-4 m^3/kg"}
 HELD = {"prescribed_temperature": {"x0": "300 K"}}
+RAYS = {"releases": {"beam": {"ray_direction": [0, 0, 1], "grid": {
+    "origin": ["1 mm", "1 mm", "0.5 mm"], "first_edge": ["1 mm", "0 mm", "0 mm"], "second_edge": ["0 mm", "1 mm", "0 mm"],
+    "counts": [2, 2]}}}}
 COIL = {"coils": {"solenoid": {"type": "solenoid", "center": ["5 mm", "5 mm"], "inner_radius": "2 mm",
                                "outer_radius": "3 mm", "zmin": "1 mm", "zmax": "4 mm", "turns": 10, "current": "1 A"}}}
+WET = {"initial_relative_humidity": 0, "prescribed_relative_humidity": {"x0": "85 %"}}
 TIMES = {"study": {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}}}
 #: a plain box of one material for each type without a shipped one-layer document: (its entry, more of the document)
 ENTRIES = {
     "thermal.steady3d": (HELD, {}),
     "thermal.transient3d": ({**HELD, "initial_temperature": "300 K"}, TIMES),
+    "thermal.state_space3d": ({"initial_temperature": "300 K",
+                               "inputs": {"heat": {"type": "heat_rate", "region": "background"},
+                                          "coolant": {"type": "ambient_temperature", "boundary": "x0", "start": "300 K",
+                                                      "heat_transfer_coefficient": "500 W/(m^2 K)"}},
+                               "outputs": {"mean": {"type": "mean_temperature", "region": "background"}},
+                               "time_range": ["0.1 s", "1000 s"]}, {}),
     "joule.steady3d": ({**HELD, "prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
     "joule.transient3d": ({**HELD, "initial_temperature": "300 K",
                            "prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"},
@@ -198,6 +210,8 @@ ENTRIES = {
     "mechanics.thermoelastic3d": ({**HELD, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K"}, {}),
     "mechanics.transient_thermoelastic3d": ({**HELD, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K",
                                              "initial_temperature": "300 K"}, TIMES),
+    "moisture.transient3d": (WET, TIMES),
+    "mechanics.hygrothermal3d": ({**WET, "supports": {"x0": "fixed"}}, TIMES),
     "em.magnetostatics3d": (COIL, {}),
     "em.eddy_current3d": ({**COIL, "frequency": "50 Hz"}, {}),
     "em.induction_heating3d": ({**COIL, **HELD, "frequency": "50 Hz"}, {}),
@@ -206,11 +220,12 @@ ENTRIES = {
                                                    "translation": {"velocity": ["1 m/s", "0 m/s", "0 m/s"]}}},
                                "applied_flux_density": ["0 T", "0 T", "1 mT"], "flux_walls": ["z0", "z1"]}, {}),
     "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
+    "em.rays3d": (RAYS, {}),
 }
 #: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component
 NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mechanics.shell3d", "mechanics.frame3d",
-                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.homogenization3d",
-                   "thermal.homogenization3d",
+                   "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
+                   "mechanics.homogenization3d", "thermal.homogenization3d",
                    "thermal.conjugate3d"}
 
 
@@ -227,7 +242,10 @@ def _plain_boxes():
     found = {}
     for type_, (entry, more) in ENTRIES.items():
         d = plain_box(background={"material": "steel"})
-        found[type_] = {**d, "materials": {"steel": dict(MATTER)}, "physics": {"p": {"type": type_, **entry}}, **more}
+        matter = {**MATTER, **MOISTURE} if "initial_relative_humidity" in entry else dict(MATTER)
+        if type_ == "em.rays3d":
+            matter = {"refractive_index": 1.5, "source": "document value"}
+        found[type_] = {**d, "materials": {"steel": matter}, "physics": {"p": {"type": type_, **entry}}, **more}
     for path in sorted(EXAMPLES.glob("*.json")):
         d = json.loads(path.read_text(encoding="utf-8"))
         comps = [c for c in (d["geometry"].get("components") or {}).values() if c.get("dimension") == "3d"]

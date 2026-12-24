@@ -5,7 +5,8 @@
 `galerkin.frame3d` solves frames of straight two-node members in space: Timoshenko beams and truss bars. It covers
 linear statics (`solve_frame_3d`), natural frequencies (`solve_frame_modes_3d`) and linear buckling
 (`solve_frame_buckling_3d`). Each member uses one of five cross-sections, and can have end releases (hinges), line loads
-and temperature changes.
+and temperature changes. [Geometrically nonlinear statics](#geometrically-nonlinear-statics)
+(`solve_frame_3d_nonlinear`) follows large displacements and rotations by load control or arc length.
 
 ```python
 import numpy as np
@@ -55,11 +56,18 @@ r.reaction_force[0], r.reaction_moment[0]
     either ask for more modes than the members have free twist unknowns and read `torsion_energy_fraction`
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
   - **Left out:**
-    - the geometric terms of bending moments, so there is no lateral–torsional buckling;
+    - the geometric terms of bending and twisting moments, so there is no lateral–torsional buckling. **The true load
+      factor can then be much lower.** The L-shaped strip of Code_Aster's SSLL105, loaded in its plane, buckles
+      sideways at 0.680 N; this solve gives 1.648 N. Loaded the other way it buckles at 1.088 N, and this solve finds no
+      buckling. A `FrameMomentWarning` is given when the moments at the first load factor exceed 0.05 of those that
+      buckle a beam as long as the whole frame (π √(E I G J)/S with I about the other axis; 2π E I/S for twist). In 675
+      frames of seven shapes, compared with a prototype that has the terms, they changed the factor by more than 1 %
+      only above 0.058; about one frame in five below that change was warned about without need;
     - warping stiffness, so pure torsional buckling of open sections such as I-sections is underestimated, where
       Vlasov warping raises it;
     - a shear-centre offset;
-    - P-Δ and large rotation.
+    - P-Δ and large rotation, which `solve_frame_3d_nonlinear` covers (see
+      [Geometrically nonlinear statics](#geometrically-nonlinear-statics)).
 
 ## Cross-sections
 
@@ -164,6 +172,402 @@ the member. Shear stresses are not reported.
 
 Text values and JAX or PyTorch values raise `TypeError`.
 
+## Geometrically nonlinear statics
+
+`solve_frame_3d_nonlinear` follows the static path of a frame under λ times its nodal loads, with large
+displacements and large rotations and small strain. It uses load control or arc length, and it finds limit points
+and bifurcations on the way.
+
+```python
+import numpy as np
+from galerkin.frame3d import Member, general_section, solve_frame_3d_nonlinear
+
+# Bathe and Bolourchi's 45° bend: an arc of radius 100 in the x-y plane, clamped, a dead tip force along z
+n = 8
+phi = np.linspace(0.0, np.pi / 4, n + 1)
+nodes = np.c_[100 - 100 * np.cos(phi), 100 * np.sin(phi), np.zeros(n + 1)]
+sec = general_section(cross_section_area=1.0, second_moment_of_area=(1 / 12, 1 / 12), torsion_constant=1 / 6,
+                      shear_correction_factor=(5 / 6, 5 / 6))
+members = [Member(i, i + 1, section=sec, youngs_modulus=1e7, shear_modulus=5e6, orientation=(0, 0, 1))
+           for i in range(n)]
+r = solve_frame_3d_nonlinear(nodes, members, held={0: "clamped"}, force={n: (0, 0, 1)},
+                             load_factors=np.linspace(100, 600, 6))
+nodes[n] + r.displacement[-1, n]     # tip position at P = 600: (15.74, 47.15, 53.44) with 8 elements
+r.rotation[-1, n]                    # rad, the rotation vector continued along the path
+```
+
+```python
+# arc length through limit points: Lee's frame (tests/galerkin/frame3d_nonlinear_cases.py builds it)
+r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="arc_length",
+                             arc_length={"stop_load_factor": 2.0, "max_steps": 400})
+[(p.kind, p.load_factor) for p in r.critical_points]     # [("limit", 1.8547), ("limit", -0.9397)]
+```
+
+### API
+
+`solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=None, control="load", load_factors=None,
+arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True)` returns a
+`FrameNonlinearResult`.
+
+| keyword | meaning |
+|---|---|
+| `nodes`, `members`, `held` | as for `solve_frame_3d`. Holding exactly one rotation component of a node is refused: under large rotation that is not a constraint on any rotation coordinate. None, two or all three are accepted |
+| `force` | {node: (3,)} N, dead loads: fixed in global axes, scaled by λ |
+| `moment` | {node: (3,)} N m about fixed global axes, in planar models only (see the limits) |
+| `control` | `"load"` or `"arc_length"` |
+| `load_factors` | load control: an increasing sequence of load factors > 0. Each is solved by Newton from the previous converged state |
+| `arc_length` | arc length: {`"initial"`, `"minimum"`, `"maximum"`: the step Δs (m, scaled displacement); `"max_steps"` (100); `"desired_iterations"` (5); `"stop_load_factor"`; `"stop_displacement"`: (node, `"ux"` \| `"uy"` \| `"uz"`, m)} |
+| `relative_tolerance`, `iteration_limit` | the convergence test below, and at most this many Newton iterations per state (25) |
+| `critical_points` | evaluate the critical-point indicators at every converged state (default `True`); under arc length, place the critical points |
+
+**`FrameNonlinearResult`** holds S converged states. The first is the undeformed state, at λ = 0. No unconverged state is
+ever returned.
+- `control`, `load_factor` (S,);
+- `displacement` (S, N, 3) m;
+- `rotation` (S, N, 3) rad, the nodal rotation as a rotation vector continued along the path, so a node that turns
+  twice about z reads (0, 0, 4π). The same rotations as unit quaternions (w, x, y, z) are in `rotation_quaternion`
+  (S, N, 4);
+- `frame` (S, M, 3, 3), each member's corotational axes (rows x̂, ŷ, ẑ);
+- `end_forces` (S, M, 12), the forces and moments the nodes apply to each member, in those axes, start then end;
+- `normal_force` (S, M), N = EA ε of the strain below;
+- `reaction_force` and `reaction_moment` (S, N, 3);
+- `iteration_count` (S,), `residual_history` (S arrays of the scaled residual norm at each iteration) and
+  `rounding_floor` (S, 2), the floors of the force test (N) and of the increment test (m);
+- `negative_eigenvalue_count` and `determinant_sign` (S,), the two critical-point indicators;
+  `negative_eigenvalue_count_determined` (S,), True where the count is known (-1 and False where it is not: see
+  Indicators below); `indicator_disagreement` (S,), True where they changed differently since the previous state;
+  `tangent_asymmetry` (S,) = ‖K − Kᵀ‖/‖K‖ of the scaled free tangent;
+- `stop_reason`, why the path ended: `"load_factors"` (load control, every load factor solved),
+  `"stop_load_factor"` or `"stop_displacement"` (arc length: the last state is on that target), `"max_steps"` (arc
+  length: the step budget ran out first) or `"error"` (the `path` of a `FrameNonlinearError`);
+- `critical_points`, a tuple of `FrameCriticalPoint` (arc length only), and `warnings`, a tuple of messages. Each
+  warning is also issued as a `RuntimeWarning`.
+
+**`FrameCriticalPoint`** holds:
+- `kind`, `"limit"` or `"bifurcation"`;
+- `load_factor`, `displacement` and `rotation`;
+- `bracket_load_factor` (2,) and `bracket_width`, the final bracket;
+- `after_step`, the converged state its step started from;
+- `null_vector` and `left_null_vector` (N, 6);
+- at the bracket's two ends: `smallest_eigenvalue`, `negative_eigenvalue_count` and `determinant_sign`;
+- `load_projection` |ψᵀq|/(‖ψ‖‖q‖);
+- `refined`.
+
+A step that cannot be completed raises **`FrameNonlinearError`**. Its message says why, and its `path` holds the
+`FrameNonlinearResult` of every state that converged before it.
+
+### Formulation
+
+- **Beam: corotational, after Crisfield (1990) and Battini and Pacoste (2002).**
+  - **The frame.** Each beam carries a frame Rr = [r1 r2 r3]: r1 along the current chord, r3 = r1 × q/|r1 × q| with
+    q the mean of the two nodal ŷ axes, and r2 = r3 × r1.
+  - **Local quantities.** Relative to that frame they are the elongation l − L0 and the local end rotations
+    θ̄ = log(Rrᵀ R R0), where R is the nodal rotation and R0 the member's reference axes. They are computed from the
+    total nodal rotations, never accumulated, so the solution does not depend on the load path.
+  - **The local element.** It is the linear Timoshenko element above on its reference length L0 (the same exact
+    Φ interpolation, so it does not lock), with the axial strain
+
+    ε = (l − L0)/L0 + (1/(2 L0)) ∫ (v'² + w'² + (Ip/A) θx'²) dx, N = EA ε.
+
+    v', w' and θx' come from the element's shape functions of the local rotations. The integral is over L0, not
+    the current chord. The local energy EA L0 ε²/2 + θ̄ᵀ K_b θ̄/2 therefore gives N, the end moments
+    K_b θ̄ + N H θ̄ and the Hessian K_b + EA L0 g gᵀ + N H. Here H is `solve_frame_buckling_3d`'s K_G for N = 1 and
+    g = ∂ε/∂(l, θ̄). The geometric stiffness is thus part of the energy, not a tangent-only term. At the undeformed
+    state the tangent is the linear stiffness, and at small load it reproduces linear buckling.
+- **Bar:** N = EA(l − L0)/L0, tangent (EA/L0) e eᵀ + (N/l)(I − e eᵀ).
+- **Rotations.**
+  - The nodal rotations are unit quaternions, updated multiplicatively, q ← exp(Δθ/2) q, from rotation increments in
+    global axes (spins). There is no 2π singularity.
+  - A Newton correction that turns a node by π or more is refused, and so is a local end rotation above π/2: refine
+    the mesh.
+- **The tangent** is the consistent derivative of the internal force along spins, with the variation of the
+  corotational projector. It is not symmetric away from equilibrium. Newton uses all of it and factors it by LU:
+  dense up to 3000 free unknowns, sparse (`scipy.sparse.linalg.splu`) above.
+- **Loads.**
+  - **Forces** are dead loads.
+  - **Moments** have a fixed global axis. In 3D such a moment does path-dependent work on the spins, so it has no
+    potential. It is accepted only in a **planar** model: all nodes in one plane, the forces in it, the moments
+    normal to it, and each beam's `orientation` in it or normal to it. There the rotations of a loaded node stay
+    about one axis and commute, and axial, semi-tangential and quasi-tangential moments coincide.
+  - At every converged state the out-of-plane rotation of each moment-loaded node must stay at most 1e-8 rad.
+    Otherwise the path has bifurcated out of the plane, and the solve stops with the typed error.
+
+### Path following
+
+- **Load control.** Newton at each load factor from the previous converged state.
+  - A step warns when its scaled displacement increment per unit load factor exceeds 5 times the previous step's.
+    For the first step, the previous one is the linear increment K₀⁻¹ q. Such a step may have jumped to another
+    branch.
+  - A step also warns when the critical-point indicators changed since the previous one.
+  - **Every step is checked for a jump.** Neither rule above sees a snap-through that lands on a branch which is
+    stable again: the two-bar truss loaded to 3 P_max in one step lands on the inverted branch (uy −0.236 for a
+    rise of 0.1), and Williams' toggle loaded to 1.1 P_max in 10 equal steps snaps to uy −0.512, both silently
+    before this check. The step is solved again from its start to its middle load (state m), and it is accepted
+    when m lies within 0.3 of the chord's length from the chord's middle and the secant rate ‖Δu‖/|Δλ| is at most
+    1.5 times the larger tangent rate ‖K⁻¹q‖ at the step's two ends. On a branch u(λ) the first measure tends to 0
+    as the step shrinks and stays at most 0.21 on the approach to a limit point (u ∝ √(λ* − λ)); the second is at
+    most 1 wherever ‖du/dλ‖ is monotone in the step. A jump keeps m on one side of it (about 0.5), and the secant
+    rate of the piece that holds it doubles with each halving. A step that fails either test is repeated in two
+    halves, each tested the same way, up to 12 halvings. The step warns ("the path jumped") when a piece still
+    fails then, when a half step does not converge, or when the two halves end elsewhere than the step. It costs
+    one more Newton solve per step, more for a step that fails the first test. *Post hoc:* the factors 0.3 and 1.5
+    were chosen after measuring at most 0.23 and 1.03 on the smooth paths of the tests (the circle, the 45° bend,
+    Lee's frame, the truss and the toggles below their limits, the bend at P = 600 in one step) and 0.36 to 0.5
+    on the jumps.
+  - **What stays undetected.** A jump that is small against the continuous motion of the same step: when its
+    middle state stays within 0.3 of the chord from the middle and the secant rate within 1.5 times the tangent
+    rates, the step is not halved and the jump is not seen. Shorter steps make such a jump stand out. A
+    bifurcation passed on the primary branch is not a jump: only the indicator rule sees it, and only when the
+    count of K_s or the sign of det K changes. Arc length remains the way through a limit point.
+- **Arc length: Crisfield's cylindrical form.** The constraint is ‖Δu‖ = Δs on the scaled increment of the step,
+  without a load term. Translations count as they are; rotations count as L_c times the rotation vector of each
+  node's rotation relative to the step's start. L_c is the mean member length.
+  - **Predictor.** The tangent direction K⁻¹ q, its sign chosen so that it makes an acute angle with the previous
+    converged increment (positive λ on the first step).
+  - **Corrector.** In each iteration the quadratic in the iterative load factor is solved. Of its two roots, the one
+    whose increment makes the smallest angle with the previous converged increment is taken.
+  - **Failure.** Complex roots, or no convergence, halve Δs, at most 10 times. Then the typed error is raised.
+  - **Step size.** After a step Δs ← Δs √(desired_iterations / iterations), clipped to [minimum, maximum].
+  - **The turn of the path.** A converged step is repeated at half the arc length (down to `minimum`) when its
+    chord makes more than 0.25 rad with the path's tangent at either end, or when its load factor moved against
+    the sense of both tangents (an even number of limit points inside the step). The angles are taken in the
+    plane of (u, μ) with μ = λ ‖K₀⁻¹ q‖, a length, so they do not depend on the size of q; the tangent is
+    ±(K⁻¹ q, ‖K₀⁻¹ q‖), with the predictor's sign at the start and the sign that keeps its u part along the chord
+    at the end. A step that jumps over a limit point and the next one turns the path by about π and is caught.
+    *Post hoc:* 0.25 rad was chosen after measuring at most 0.21 on the registered gates' paths (G11 to G13 with
+    their explicit steps), which therefore run unchanged.
+  - **Stop.** The path stops at `stop_load_factor`, at `stop_displacement` or after `max_steps`, and
+    `stop_reason` says which.
+    - **Landing.** The step that passes a stop condition is shortened onto it: regula falsi (Illinois) on the arc
+      length from the step's start, along the step's direction, until a state past the target by at most 1e-12
+      relative. For `stop_load_factor` Newton then solves at exactly that load factor from there, so the last
+      load factor equals it. Before, the 8-element 45° bend asked for 600 with the first default start ended at
+      603.59 with `max_steps` 400, and at 97.95 after the default 100 steps, without saying so.
+    - **Out of steps.** A path that reaches `max_steps` before a given stop condition has `stop_reason`
+      `"max_steps"` and also warns, naming the condition and the load factor reached; it is not an error, and its
+      states are all converged. Without a stop condition `max_steps` is the requested end, without a warning.
+- **The arc-length start value.** When `initial` is not given, the first step is
+
+  Δs₀ = 0.01 D ‖v₀‖/‖v₀‖_∞, v₀ = K₀⁻¹ q (scaled),
+
+  with D the diagonal of the box around the nodes. The first predictor then moves the largest scaled unknown by
+  1 % of the frame's size. Δs₀ depends on the direction of q only, not on its size, and the ratio of the two norms
+  takes the number of unknowns out, so a finer mesh gets the same physical step. `minimum` defaults to Δs₀/1000
+  and `maximum` to 10 Δs₀; the turn limit above keeps a long step from jumping a limit point.
+  - **It replaces** the first default, Δs₀ = min(0.1 ‖K₀⁻¹ q‖, 0.05 L_c), which had been chosen post hoc after a
+    first trial on the two-bar truss. That default grew with the size of q: Williams' toggle with 2 elements per
+    member found both limit points (34.30 and 31.41) with a reference load of 100, and none, without a warning,
+    with 1000 or 1e4. There the cap 0.05 L_c set the start, and its tenfold `maximum`, 3.2, was eight times the
+    toggle's rise of 0.39.
+    With the new default and the turn limit the toggle's path in λ c is the same for c = 100, 1000 and 1e4 (to
+    8e-15) and both limits are found. *Post hoc:* the fraction 0.01 and the box diagonal are design choices made
+    after the review that found the dependence; no registered threshold uses the default.
+- **Convergence test** (with rounding floors).
+  - **Force.** ‖r‖ ≤ `relative_tolerance` (‖q‖ + ‖f_int‖) + F, with rotational entries divided by L_c. q is the
+    reference load, without λ, so the test does not vanish where the path crosses λ = 0. F = 64 eps Σ_e (EA/L0)_e
+    |x_e|_max is the rounding floor of computing EA(l − L0)/L0.
+  - **Increment.** The scaled Newton correction must also be at most 1e-12 L_c + 64 eps max|x|.
+  - Both floors are reported with every state (`rounding_floor`).
+- **Critical points.** They are evaluated at converged states only.
+  - **Indicators.** The number of negative eigenvalues of the symmetric part of the scaled tangent K_s, from its
+    LDLᵀ inertia (Bunch–Kaufman; above 3000 unknowns, among its 12 eigenvalues nearest zero). And the sign of det K
+    from the LU. Above 3000 unknowns the count is not determined when all 12 of those eigenvalues are negative, or
+    when the eigensolver fails: the state's count is then -1 with `negative_eigenvalue_count_determined` False, its
+    stability unknown, and the critical points are found from the sign of det K alone. A negative eigenvalue
+    farther from zero than a positive one among the 12 is still missed, and nothing detects it. det alone misses an even number of simultaneous crossings; the count catches them when K is
+    symmetric.
+  - **Planar runs with moments.** There K_s is not K, so its count is reported, not trusted. The moment-loaded
+    circle's K_s gains negative eigenvalues near ψ = π while det K keeps its sign.
+  - **Placement.** A change of either indicator between two converged states is placed by bisection on the arc
+    length from the earlier state, until the bracket is at most 1e-6 L_c in scaled displacement. The load factor,
+    displacement and rotation are then interpolated linearly in the bracket to the zero of the eigenvalue of K_s
+    that crossed zero: number k in ascending order, k the smaller of the two counts (with 1000 free unknowns or
+    fewer; above, and when only det K changed, the eigenvalue of smallest magnitude).
+  - **Several critical points in one step.** After one is placed, the next is placed from the upper end of its
+    bracket, while the indicators there still differ from those at the end of the step. A step whose count changes
+    by two or more is first repeated at half the arc length (down to `minimum`), so that a bifurcation and a limit
+    point close together get a step each.
+  - **A step that left its branch.** A step whose indicators changed is also repeated at half the arc length (down
+    to `minimum`) when the arc-length step from its start, half its chord long along the chord, does not converge:
+    that is the first state the placement bisects to, and with no state there the step's end is not joined to its
+    start by the branch. On the shallow pinned arch of the tests (span 2 m, rise 0.15 m, 20 chords) the default
+    steps used to leave the branch after state 3: the critical point there could not be placed, and the path found
+    limits at 1.0404, −2.658, 2.690 and −1.126 and reached λ = 1, where the arch with steps of at most 5 mm has one
+    limit point, 0.893092, and never reaches λ = 1. With the check the default steps give that one limit point.
+    The check proves nothing either way (a long step can still change branch without a critical point on its way):
+    limit `maximum` and compare two step sizes before relying on a path past a limit point.
+  - **Branch continuity (every step).** A converged step whose increment turns by more than 30° from the previous
+    step's, or whose corrector moved the predictor by more than 0.5 Δs, is tested: an arc-length step from its start,
+    half its chord long along the chord, must converge to a state within 0.25 of the chord of the chord's middle
+    (in the plane of (u, λ ‖K₀⁻¹q‖)). A step that fails is repeated at half the arc length; at `minimum` it is kept
+    and warns ("the branch-continuity test failed"; `mechanics.frame_large_displacement3d` raises
+    `W-PATH-BRANCH-UNSURE`). The 30° and 0.5 were chosen on a development sweep of 72 shallow arches as the
+    candidates with the fewest factorizations that kept every path that followed its 5 mm reference (with 10° the
+    halvings moved one such path to another branch); there the test changed no path. It is a sign, not a proof:
+    on that sweep 18 paths left their branch without failing it. The test does not see a step that changes branch
+    smoothly, and an unstable end state says more (`negative_eigenvalue_count`).
+  - **Kind.** With ψ the left null vector of K and q the reference load, |ψᵀq| > 1e-3 ‖ψ‖‖q‖ makes a limit
+    point, anything else a bifurcation. With a symmetric K (asymmetry ≤ 1e-8: dead loads) ψ is the eigenvector of
+    K_s that crossed zero, so the kind does not depend on how close the bracket's end is; otherwise ψ comes from
+    inverse iteration with the LU at the bracket end nearer the zero.
+  - **Bifurcations of symmetric models.** At a bifurcation of a perfectly symmetric model the tangent is nearly
+    singular along the buckling mode, and the rounding of the internal force, amplified by it, keeps the Newton
+    correction above the increment test. The bisection then stops before 1e-6 L_c: the bracket it reached is
+    reported, with `refined` False and a warning. On the 8-element pinned arches of the tests (half-angles 30° and
+    60°) it reaches 2.4e-5 to 6.5e-3 in scaled displacement, and the interpolated load factor is the same, to
+    1e-6, with the default steps and with fixed steps long enough to hold the bifurcation and the limit point in
+    one step. Amendment 2's placement to 1e-6 L_c is not reached there. Before these changes the bisection gave up
+    at once, the bracket was the whole step, and a long step called the bifurcation a "limit" at a wrong load (on
+    the 30° arch 3.77, 2.27 and 4.37 for 3.92 with fixed steps of 0.8, 1 and 1.2).
+  - **No branch switching.** The path stays on the primary branch through a bifurcation. To follow a buckled branch,
+    add an imperfection, for example a lateral force of 1e-3 times the load at the loaded node.
+
+### Limits and refusals
+
+- **Small strain**, linear elastic. No warping, no shear-centre offset, static only.
+- **Moments in planar models only.** A moment in a non-planar model is refused: only fixed-axis moments in planar
+  models are supported, and semi-tangential moments are not supported in this version.
+- **No follower loads and no member loads.** `line_force_density`, `line_loads`, `point_forces` and
+  `point_moments` are refused by name. So are `prescribed`, `springs`, `temperature_change`,
+  `temperature_gradient`, end releases, a single held rotation component and a zero reference load.
+- **Mechanisms are refused.** Before the path starts, the undeformed tangent (the linear stiffness) goes through
+  `solve_frame_3d`'s mechanism test: the stiffness scaled to a unit diagonal, a pivot at or below 1e-12. A frame
+  that fails it raises `FrameNonlinearError` with the same words as `solve_frame_3d` ("the frame is a mechanism or
+  not supported enough: …", naming the free motions), and its `path` holds the undeformed state only. A beam
+  pinned at both ends is free to twist and is refused, and so is a frame without supports under balanced loads.
+- **A singular tangent along the path stops it.** Every converged state's tangent K goes through the same test,
+  on the pivots of its LU (K itself, because with fixed-axis moments K is not symmetric and its symmetric part can
+  be singular where K is not). A state that fails it raises `FrameNonlinearError` with those words, and the state
+  is the last one in the error's `path`. This is an error, not a warning: every later step would solve with that
+  singular matrix, so what it returned would not be a result. The state is either a mechanism that the load
+  opened, or a critical point hit to rounding, where the branch to follow is not determined (there is no branch
+  switching). A critical point that the path brackets is still placed as above: the bracket of 1e-6 L_c keeps its
+  ends far from the threshold.
+- **No branch switching** (see above).
+- **The (Ip/A) θx'² term** of the strain is a physical second-order term, not a discretisation error, so it does
+  not vanish with refinement. It shortens a twisted member. It moves the bend's tip by 1.1e-4, at 8 and at 64
+  elements alike, and on S4's strip Ip/A = 75.
+- **Load control** cannot pass a limit point. A step past one either fails, with the typed error, or lands on
+  another branch, with a warning (G16 and the jump check above, which also says what it does not see).
+
+### Elements per member
+
+A member that carries compression needs several elements for its buckling load: one element per member is up to
+49 % high. **Use at least `BUCKLING_ELEMENTS_PER_MEMBER` = 4 elements per member** (a member from joint to joint),
+exported by `galerkin.frame3d` so that a caller can warn below it. With 4 the first critical load of the path is
+within 1 % of the converged linear buckling load in every case measured; with 3 the clamped-clamped column is
+2.4 % high. The first critical load of the path (arc length with the default steps), relative to
+`solve_frame_buckling_3d` at 64 elements per member (steel, E = 210 GPa and ν = 0.3; a 0.06 × 0.1 column of 3 m buckling about
+its weak axis, the docs portal's I section on 4 m columns and a 6 m beam with pinned bases, vertical loads on the
+column tops, sway):
+
+| case | 1 | 2 | 3 | 4 | 6 | 8 elements per member |
+|---|---|---|---|---|---|---|
+| pinned column | 21.71 % | 0.80 % | 0.20 % | 0.09 % | 0.04 % | 0.04 % |
+| clamped-free column | 0.76 % | 0.06 % | 0.02 % | 0.01 % | 0.01 % | 0.01 % |
+| clamped-pinned column | 48.92 % | 2.67 % | 0.70 % | 0.29 % | 0.12 % | 0.08 % |
+| clamped-clamped column | (no free bending unknown) | 1.51 % | 2.40 % | 0.93 % | 0.31 % | 0.20 % |
+| sway portal | 0.39 % | 0.18 % | 0.16 % | 0.15 % | 0.15 % | 0.15 % |
+
+- Every first critical point is a bifurcation, placed to 1e-6 L_c (the columns' and the portal's lateral residual
+  is exactly zero, so the bisection converges).
+- The values at 8 elements are not zero because the path's critical load includes the shortening before buckling,
+  which linear buckling leaves out: 0.01 % to 0.13 % on the columns and 0.15 % on the stocky portal (the path at 32
+  elements against linear buckling at 64). The 64-element linear loads are within 0.03 % to 0.4 % of Euler's
+  π²EI/(KL)² (the difference is the shear deformation of the Timoshenko element).
+- The worst case is the shortest half-wave: the clamped-clamped column's mode has a half-wave of half the member.
+  A member whose mode has more half-waves needs about 2 elements per half-wave in the same way.
+- *Post hoc:* the cases and the 1 % bound were chosen after the review that found the 49 %.
+
+### Validation of the nonlinear solve
+
+Registered before implementation in the large-displacement pre-registration and its amendments 1 and 2. Linux
+x86_64, Python 3.12.3, one thread, OpenBLAS Haswell and SkylakeX kernels. Gates in `tests/galerkin/test_frame3d_nonlinear*.py`
+(the 64-element bend, the 40- and 80-element Lee frames, the 28- and 56-element toggles are `slow`).
+
+| gate | case | registered threshold | measured (the larger of the two kernels) | verdict |
+|---|---|---|---|---|
+| G1 | tangent at the undeformed state vs the linear K: the docs portal, a 3D frame of beams (one with Φ ≥ 0.1) and bars in seeded orientations, a planar frame with moments | ≤ 1e-12 | 2.1e-16 | met |
+| G2 | the same three at λ with max\|u\| ≤ 1e-6 L_min and λ/λ_cr ≤ 1e-6, against `solve_frame_3d` | ≤ 1e-5 for displacements, rotations and end forces | ≤ 1.1e-6, except the space frame's end forces 9.1e-6 | met |
+| G3 | the circle (L = 10, EI = GJ = 100, EA = 1e4, GA = 5e3), n = 4, 8, 16, 16 steps, against the discrete closed form (node k at R_n(sin kα, 1 − cos kα), R_n/R − 1 ≈ −α⁴/1920) | ≤ 1e-9 L, ≤ 1e-9 rad at every node and step | 9.8e-16 L, 4.4e-15 rad | met |
+| G4 | the circle at ψ = 2π in 4, 8, 16 steps, and rotated into a seeded 3D plane | \|tip\| ≤ 1e-9 L; 2π ± 1e-9; runs ≤ 1e-9 L | 5.4e-16 L; 4.4e-15; 4.1e-16 L | met |
+| G5 | 20 seeded states (strain 1.2e-3 to 7.7e-3, total rotations up to 3π, local ≤ 0.25 rad), beams and bars: central differences of the internal force | ‖K_fd − K‖/‖K‖ ≤ 1e-6 | 1.1e-10 | met |
+| G6 | asymmetry ‖K − Kᵀ‖/‖K‖ at every converged state of the bend and S4 (dead loads) | reported; expected ≤ 1e-8 | ≤ 3.5e-16 (Lee ≤ 1.2e-16) | as expected |
+| G7 | objectivity, 3 seeded rotations (one near π), the G5 states and the converged 8-element bend | ≤ 1e-10 | 1.2e-12 | met |
+| G8 | 45° bend, 64 elements, 60 steps, J = 1/6, against (22.24, 58.78, 40.19) at P = 300 and (15.68, 47.15, 53.47) at 600 | each coordinate within 0.05 | (22.2452, 58.7789, 40.1918), (15.6855, 47.1501, 53.4748): ≤ 0.0055 | met |
+| G9 | the bend, 8 elements, P = 600 in 6, 20 and 60 steps | ≤ 1e-8 L | 9.0e-17 L | met |
+| G10 | Newton order on the bend, 8 elements, 6 steps, the last iteration triple above 100 times the rounding floor F | ≥ 1.8 in every step | **registered, not met**: 0.33, −4.67, −0.19, −0.03, 0.12, 0.26 | not met |
+| G11 | von Mises two-bar truss (a = 1, h = 0.1, EA = 1) by arc length, against P = 2EA z(1/l − 1/L0) | path ≤ 1e-10; limit loads and apex deflections ≤ 1e-6; both "limit" | path 1.5e-14; loads 2.2e-11, deflections 9.7e-12 and 2.6e-12; both "limit" | met |
+| G12 | Lee's frame, 10, 20, 40, 80 elements per member, by arc length | traversed; both limits "limit"; λ_max differences falling, \|λ40 − λ80\| ≤ 1e-3 λ80 | λ_max 1.854708, 1.854661, 1.854656, 1.854656; differences 4.7e-5, 4.1e-6, 5.4e-7; 2.9e-7 λ80 | met |
+| G13 | Williams' toggle, 7, 14, 28, 56 elements per member | ψ = 0.0247 monotonic, no indicator change to twice the rise; ψ = 0.02985 a maximum and a minimum, "limit"; P_max differences falling, 28 vs 56 ≤ 1e-3 | as stated at every mesh; P_max 33.9379, 33.9351, 33.9349, 33.9349; differences 2.7e-3, 2.4e-4, 3.2e-5; 9.3e-7 | met |
+| G14 | five injected faults | each caught by a named gate | all caught (below) | met |
+| G15 | the 8-element bend in its units, at lengths × 1000 with E, G × 1e-6, rotated by a seeded Q (2.9 rad) and translated | dimensionless path ≤ 1e-8 | 3.6e-15 | met |
+| G16 | the truss under load control to 1.5 P_max in one and in two steps; a tension path and a path below 0.9 P_max in 10 steps | a warning or the typed error; no warning on the controls | both raise the typed error (25 iterations reached); no warnings | met |
+
+**G10 is registered, not met.** The order estimate needs three successive scaled residuals above 100 F.
+- **Why the estimate fails here.** In the bend the residual is dominated by the axial forces of stiff members
+  (EA L²/EI ≈ 1.2e3 per element). It rises and falls in the first iterations of each load step of 100. Once the
+  iterates are close, Newton takes it from about 1 to its rounding plateau in one or two iterations. That plateau
+  is about 1e-8, far below F ≈ 4e-6.
+- **What it measures instead.** No triple above the floor lies in that last phase, so the estimate measures the
+  pre-asymptotic iterations.
+- **Post hoc, the same run.** The Newton corrections fall as e_{k+1} = C e_k², with C between 0.004 and 56 per m
+  in every step, the same on both kernels. The tangent matches finite differences to 1.1e-10 (G5).
+- **Next:** a convergence-order measure that does not rest on the pre-asymptotic residual, registered before it is
+  used.
+
+**Post hoc decision (G11).** The critical points' load factor, displacement and rotation are interpolated to the
+zero of K_s's smallest eigenvalue inside the final bracket, as described above. This was decided before G11 ran,
+on reading amendment 2: a bracket of 1e-6 L_c bounds the apex deflection only to about 7e-6 of the first limit's
+0.042, against G11's 1e-6. With the bracket's midpoint the limit loads are within 6.2e-11.
+
+**Soft criteria** (reported, not gates):
+- **S1, the circle against the elastica** x = L sin ψ/ψ, y = L(1 − cos ψ)/ψ. The largest tip error along the path is
+  3.2e-4, 1.9e-5, 1.2e-6 and 7.4e-8 L at 4, 8, 16 and 32 elements. Its order is 4.06, 4.02 and 4.00, as the closed
+  form's −α⁴/1920 predicts.
+- **S2, the bend at 8 elements, P = 600:** (15.737, 47.153, 53.437), inside the published 8-element scatter.
+  - Errors against G8's reference: 0.057, 0.018, 0.008 and 0.0055 at 8 to 64 elements.
+  - Observed order (16, 32, 64): 2.00, 1.99, 2.00. The Richardson value is (15.6847, 47.1500, 53.4754).
+  - With the Saint-Venant J = 0.140577 at 64 elements: (22.1130, 58.5358, 40.4800) and (15.5586, 46.8917, 53.6072),
+    within 6e-4 of the independent rod solution with that J.
+  - The (Ip/A) θx'² term moves the tip by 1.1e-4 at 8 and at 64 elements.
+- **S3, Lee's frame:** upper limit 1.85466, 0.25 % above the λ ≈ 1.85 read from Kadapa's figure; lower limit
+  −0.93961; observed order 2.9.
+- **S4, the right-angle frame** (30 × 0.6 strip, E = 71240, ν = 0.31). The perfect frame gives a bifurcation
+  (ψᵀq ≈ 1e-35), the same at 10, 20 and 40 elements per leg to 1e-3.
+  - **The load direction is not stated in the sources read**, so both in-plane directions normal to the loaded leg
+    are reported. Neither is chosen by its result.
+  - Leg 240, load +y: 1.0845. With the 1e-3 lateral imperfection, the tip's out-of-plane displacement reaches 10 at
+    λ = 1.082. Leg 240, load −y: 0.6789.
+  - Leg 255, load +y: 0.9606.
+  - References: 1.09 (Simo and Vu-Quoc, via ANSYS VM216), 1.036 (BEAM188), about 1.075 at leg 255. They disagree;
+    this is a comparison only.
+- **S5, Williams' toggle at ψ = 0.02985:** snap load 33.935 and the minimum after it 31.297, for the full model and
+  the load at the apex. No verified value exists to compare with.
+- **S6, a clamped square column under axial load, by arc length.** The first critical point is a bifurcation at
+  1.0000820 times `solve_frame_buckling_3d`'s factor at 8 and 16 elements: the axial shortening before buckling.
+  Its two equal bending modes cross together. det K keeps its sign there, and the count of K_s changes by two.
+- **S7, asymmetry against the residual.** Along the bend's Newton iterations the asymmetry falls with the residual,
+  from 1.3e-4 at a scaled residual of 6.6e5 to 1e-16 at convergence. In the moment-loaded circle it stays at
+  equilibrium and grows with ψ, to 1.2e-3 at ψ = 2π: a fixed-axis moment's out-of-plane load stiffness.
+- **S8, time and kernels.**
+  - Measuring every gate and soft criterion takes 208 s (Haswell) and 238 s (SkylakeX), 150 s and 174 s of that
+    in S4's twenty-four paths.
+  - The default (not slow) new tests take 18 s (Haswell) and 16 s (SkylakeX); the slow ones 36 s and 46 s, the
+    80-element Lee frame the longest (22 s and 30 s). On a shared machine, two runs differ by up to 25 %.
+  - The two kernels give the same load factors and positions to 1e-11 relative. They differ only in rounding-level
+    quantities (G1, G3, G7) and in the residual histories.
+
+**Fault injections (G14).** Each fault was injected into the code once, in memory, and the gate tests run.
+- Dropping the local K_G from the force is caught by G5.
+- Dropping the projector variation from K is caught by G5, and by G9, whose 6-step run then does not converge.
+- An additive instead of a multiplicative rotation update is caught by G5, and by G4, whose 16-step circle then
+  stops converging before ψ = π.
+- The wrong quadratic root is caught by G11 and G12.
+- The sign of the moment is caught by G3 and G4.
+
+G3 does not see the first three faults: N = 0 on the circle, and Newton still converges there.
+
 ## Validation
 
 Registered before implementation, in the beams/frames pre-registration and its amendment 1. Linux x86_64,
@@ -225,7 +629,8 @@ Not covered:
 - unsymmetric and non-principal sections, and shear-centre offsets;
 - tapered or curved members, and rigid end offsets;
 - point masses and Winkler foundations; springs in skewed axes; tension-only or gap springs;
-- nonlinear analysis, lateral–torsional buckling and transient dynamics;
+- material nonlinearity, linear lateral–torsional buckling and transient dynamics (large displacements: see
+  [Geometrically nonlinear statics](#geometrically-nonlinear-statics));
 - shear stresses;
 - Studio (the [frame documents](../simcase/frame3d.md) run without it).
 

@@ -47,6 +47,9 @@ MATERIAL_KEYS = ("youngs_modulus", "poisson_ratio")
 DEFAULTS = {"penalization_exponent": 3.0, "minimum_stiffness_ratio": 1e-9, "move_limit": 0.2,
             "relative_tolerance": 1e-2, "iteration_limit": 200}
 MAXIMUM_ITERATIONS = 1000
+#: W-FILTER-RADIUS below this mean number of neighbouring tetrahedra: the filter is then all but absent. Chosen after
+#: measuring, not by the rule registered for 2D: halving the element moved the compliance by 19 to 45 % at every radius.
+LEAST_NEIGHBOURS = 1
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
     "tetrahedra": (None, "tetrahedron_connectivity", None),
@@ -215,6 +218,23 @@ def validate_topology3d(doc) -> None:
 
 # ----------------------------------------------------------------------------- solver inputs and run
 
+def mean_neighbours(nodes, elements, radius) -> float:
+    """How many other elements have their centroid within ``radius`` of an element's, on average."""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(np.asarray(nodes, dtype=float)[np.asarray(elements)].mean(axis=1))
+    return tree.count_neighbors(tree, radius) / len(elements) - 1.0
+
+
+def flag_filter_radius(doc, path, neighbours, least, what) -> None:
+    """``W-FILTER-RADIUS`` when the density filter averages over fewer than ``least`` other elements (``what``)."""
+    from physmat.units import Diagnostic
+    if neighbours < least:
+        doc.diagnostics.append(Diagnostic(
+            "W-FILTER-RADIUS", f"{path}.filter_radius",
+            f"on average {neighbours:.2g} other {what} lie within filter_radius, so the filter does little or nothing and "
+            "the design depends on the mesh; give at least two element sizes"))
+
+
 def solver_inputs(doc, mesh, built, route=None):
     """``(the mesh the load tags are on, the keyword arguments of optimize_compliance_3d)``, after the size, support
     and load checks of ``mechanics.elasticity3d``."""
@@ -290,6 +310,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     load_mesh, kwargs, supports, axes = solver_inputs(doc, mesh, built, route)
+    flag_filter_radius(doc, path, mean_neighbours(mesh.nodes, mesh.tets, kwargs["filter_radius"]), LEAST_NEIGHBOURS,
+                       "tetrahedra")
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:

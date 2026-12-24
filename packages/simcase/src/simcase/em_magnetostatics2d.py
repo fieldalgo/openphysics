@@ -130,7 +130,7 @@ def validate(doc) -> None:
                       f"{path}.{KEY}", "E-KEY-MISSING")
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    _default_natural(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags)
+    _default_natural(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags, h)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}}", "study.type")
     if doc.si["results"].get("plots"):
@@ -177,19 +177,19 @@ def _conductors(h, p, path):
     return out
 
 
-def _default_natural(doc, name, p, sides):
+def _default_natural(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each domain side and boundary tag no name holds: it is natural (zero
     tangential H)."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = set(p.get(KEY) or {})
-    for side in sides:
-        if side not in named:
-            where = f"physics.{name}.{KEY}.{side}"
-            found = Diagnostic("I-DEFAULT-BOUNDARY", where,
-                               f"boundary {side!r} has no prescribed potential: it is natural (zero tangential "
-                               "magnetic field H, a magnetic wall); name it with 0 Wb/m for a flux wall")
-            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                doc.diagnostics.append(found)
+    for side, what in open_boundaries(h, sides, named):
+        where = f"physics.{name}.{KEY}.{side}"
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where,
+                           f"{what} has no prescribed potential: it is natural (zero tangential "
+                           "magnetic field H, a magnetic wall); name it with 0 Wb/m for a flux wall")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 # ----------------------------------------------------------------------------- solving

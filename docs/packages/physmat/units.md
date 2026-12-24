@@ -300,10 +300,11 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
+`W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
-`acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and
+`acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, `W-MESH-CHANGE` and `W-PEAK-UNBOUNDED` of the documents that take `results.mesh_check`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
 `flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL` and `W-MHD-ENGINE` of
@@ -313,6 +314,18 @@ messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed 
 and is made when the document runs) are in the registry too, and so are `W-ENCLOSURE-BALANCE` of `thermal.steady3d`,
 `W-SMALL-STRAIN` of the linear mechanics types, `W-FEW-TIME-STEPS` of `mechanics.transient3d`
 and `W-CELLS-ACROSS` of the 3D flow documents (a passage that the mesh blocks or hardly resolves).
+
+`mechanics.frame_large_displacement3d` raises `E-PATH-STOPPED` too (a stopped load path, the converged part kept
+with the error), and adds `W-LOAD-ABOVE-LIMIT` (a limit point below the full load), `W-PATH-JUMP` (a
+load-controlled step that may have jumped to another branch) and `W-YIELD-EXCEEDED` (an elastic fibre stress past
+the material's yield stress), `W-COARSE-COMPRESSED-MEMBER` (a compressed beam in fewer elements than the frame
+engine needs for a buckling or limit load within 1 %), `W-CRITICAL-POINT-PASSED` (critical-point indicators that
+changed under load control), `W-CRITICAL-POINT-UNPLACED` (a critical point the engine could not place, with its
+bracket), `W-FRAME-ENGINE` (any other warning of the frame engine, its text word for word) and
+`W-BIFURCATION-BELOW-LOAD` (a bifurcation below the full load), `W-PATH-END-UNSTABLE` (an arc-length path that ends
+on an unstable state, or one whose stability was not determined) and `W-PATH-BRANCH-UNSURE` (an arc-length step at
+the minimum arc length that fails the branch-continuity test): 147 codes. Its record adds
+`negative_eigenvalue_count` (unit `1`, a result; −1 where not determined).
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`

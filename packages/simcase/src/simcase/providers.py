@@ -307,6 +307,10 @@ _BUILTIN_MANIFEST = {
                                             "ports": [_out("displacement", "displacement", "m", "node"),
                                                       _out("stress", "stress", "Pa", "element"),
                                                       _out("temperature", "temperature", "K", "node")]},
+    "moisture3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("relative_humidity", "relative_humidity", "1", "node"),
+                             _out("displacement", "displacement", "m", "node"),
+                             _out("stress", "stress", "Pa", "element")]},
     "mechanics3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                     "ports": [_out("displacement", "displacement", "m", "node"),
                               _out("stress", "stress", "Pa", "element"),
@@ -349,6 +353,9 @@ _BUILTIN_MANIFEST = {
     "em.electrostatics2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                       _out("electric_field", "electric_field", "V/m", "element")]},
+    # the document's own numbers come first; the only field is the displacement at the requested voltages
+    "em.electrostatic_actuation2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                                     "ports": [_out("displacement", "displacement", "m", "node")]},
     "em.magnetostatics2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
                                       _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
@@ -366,6 +373,11 @@ _BUILTIN_MANIFEST = {
     "topology3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("filtered_density", "filtered_density", "1", "element"),
                              _out("displacement", "displacement", "m", "node")]},
+    # 3D particle tracing: the fields a document solves for its particles (the paths have no mesh location)
+    "tracing3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                  "ports": [_out("pressure", "pressure", "Pa", "node"),
+                            _out("electric_potential", "electric_potential", "V", "node"),
+                            _out("electric_field", "electric_field", "V/m", "element")]},
     # 2D transient eddy currents: the potential at the nodes and the flux density per triangle, at every instant
     # 2D porous media (Darcy flow and Biot consolidation): the pore pressure per node, the Darcy velocity per triangle
     # thin films: the pressure on the walls (a complex amplitude for a squeezed film)
@@ -436,6 +448,13 @@ _BUILTIN_MANIFEST = {
     "topology2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("filtered_density", "filtered_density", "1", "element"),
                              _out("displacement", "displacement", "m", "node")]},
+    # 3D frames under large displacements: the reaction forces at the nodes, per state of the path
+    "frame_large_displacement3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                   "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
+    # 2D delamination: the displacement at the end of the path (the interface nodes twice) and the forces per step
+    "cohesive2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("displacement", "displacement", "m", "node"),
+                             _out("force_per_depth", "force_per_depth", "N/m", "scalar")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
@@ -460,6 +479,9 @@ _BUILTIN_MANIFEST = {
     "thermal.transient_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                     "ports": [_out("temperature", "temperature", "K", "node"),
                                               _out("velocity", "velocity", "m/s", "node")]},
+    # a state-space model: saved as files, no field to pass on
+    "thermal.state_space3d": {"field": "heat", "engine": "galerkin", "process": "in_process", "ports": []},
+    "mechanics.state_space3d": {"field": "structure", "engine": "galerkin", "process": "in_process", "ports": []},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),

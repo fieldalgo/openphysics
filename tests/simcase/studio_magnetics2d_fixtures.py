@@ -7,6 +7,10 @@ public simcase API, with the field maps of its last kept instant only: ``kept`` 
 ``kept_all`` the record's kept-instant list (A3.1), compared exactly. Meshes are stored as npz (a machine's rotor and
 stator separately), so a mesher's result on another platform does not change the comparison.
 
+The machines' stored meshes are cut along one diagonal direction, the default until 2026-12-23, so their documents say
+``cell_diagonals: "one_direction"``. That also keeps their torques comparable: with alternating diagonals (m1') and the
+end of (m3') have no torque but rounding noise, which differs between BLAS kernels by more than any relative gate.
+
     python tests/simcase/studio_magnetics2d_fixtures.py --write     # once, under OPENBLAS_CORETYPE=SkylakeX
 """
 from __future__ import annotations
@@ -25,7 +29,10 @@ CASES = {"e1": ("busbar", "em.transient_eddy2d"), "e2": ("coil", "em.transient_e
 
 
 def documents() -> dict:
-    return json.loads(DOCUMENTS.read_text(encoding="utf-8"))
+    docs = json.loads(DOCUMENTS.read_text(encoding="utf-8"))
+    for name in ("m1", "m3"):
+        docs[name]["geometry"]["machine"]["cell_diagonals"] = "one_direction"
+    return docs
 
 
 def mesh_path(name, part=None) -> Path:

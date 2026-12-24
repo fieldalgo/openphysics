@@ -22,18 +22,22 @@ bias point with full Newton (default) or Gummel iteration. Contact currents come
 residuals at the contact nodes, so their sum vanishes to rounding. NumPy only: a JAX or PyTorch value raises
 TypeError, and so does a str.
 """
+import dataclasses
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
+from scipy.constants import e as _ELEMENTARY_CHARGE, epsilon_0 as _EPSILON_0
 from . import _drift_diffusion as _dd
+from . import _small_signal as _ss
 from ._drift_diffusion import DriftDiffusionConvergenceError
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, refuse_live
 from .mesh import Mesh, refuse_untagged
 
-__all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "DriftDiffusionConvergenceError",
+__all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "SmallSignalResult", "DriftDiffusionConvergenceError",
            "solve_drift_diffusion"]
 
 _DEFAULT_BIAS_STEP = 0.05
@@ -72,6 +76,7 @@ class DriftDiffusionResult(ResultSurface):
     inward_current_per_depth: Mapping
     current_imbalance_per_depth: float
     solver: Mapping
+    small_signal: "SmallSignalResult | None" = None
 
     UNITS = MappingProxyType({
         "electrode_potential": "V", "electric_potential": "V", "electron_concentration": "1/m^3",
@@ -80,6 +85,99 @@ class DriftDiffusionResult(ResultSurface):
         "inward_hole_current_per_depth": "A/m", "inward_current_per_depth": "A/m",
         "current_imbalance_per_depth": "A/m"})
     PER_DEPTH_KIND = "currents"
+
+
+@dataclass(frozen=True)
+class SmallSignalResult(ResultSurface):
+    """The small-signal admittance of one bias point, in ``exp(-i omega t)``: ``Y = G - i omega C``.
+
+    ``admittance_per_depth[f, i, j]`` is the inward current of contact ``contacts[i]`` per volt of a small-signal
+    voltage on ``driven_contacts[j]`` (the others held), at ``frequency[f]``; a capacitance is positive when
+    ``Im Y_jj < 0``. ``small_signal_conductance_per_depth`` is ``Re Y`` and ``capacitance_per_depth`` is ``-Im Y / omega``.
+    ``admittance_rounding_scale_per_depth`` holds the rounding scale of ``Re Y`` in its real part and of ``Im Y`` in
+    its imaginary part. ``weighted_admittance_per_depth`` is the weighted-residual estimate of each entry (harmonic
+    weights for the carriers, eps-weighted Laplace weights for the displacement current), a cross-check read
+    directly at every entry, with its own rounding scale (one number for both parts). ``quasi_static_conductance_per_depth`` and ``quasi_static_capacitance_per_depth`` are the
+    omega -> 0 limit from two real solves.
+
+    With ``find_corner_frequency``, ``corner_frequencies[j]`` lists every frequency in [1 Hz, 1e13 Hz] where
+    ``-Im Y_jj = Re Y_jj`` for ``driven_contacts[j]`` (a logarithmic grid of 20 points per decade, each crossing
+    refined by bisection to a relative 1e-9; crossings closer than one grid step can be missed),
+    ``corner_frequency[j]`` is the lowest or None, and ``corner_count[j]`` their number. Without it all three are
+    empty."""
+    frequency: tuple
+    angular_frequency: tuple
+    contacts: tuple
+    driven_contacts: tuple
+    admittance_per_depth: np.ndarray
+    admittance_rounding_scale_per_depth: np.ndarray
+    weighted_admittance_per_depth: np.ndarray
+    weighted_admittance_rounding_scale_per_depth: np.ndarray
+    small_signal_conductance_per_depth: np.ndarray
+    capacitance_per_depth: np.ndarray
+    quasi_static_conductance_per_depth: np.ndarray
+    quasi_static_capacitance_per_depth: np.ndarray
+    corner_frequency: tuple = ()
+    corner_frequencies: tuple = ()
+    corner_count: tuple = ()
+
+    UNITS = MappingProxyType({
+        "frequency": "Hz", "angular_frequency": "rad/s", "admittance_per_depth": "S/m",
+        "admittance_rounding_scale_per_depth": "S/m", "weighted_admittance_per_depth": "S/m",
+        "weighted_admittance_rounding_scale_per_depth": "S/m",
+        "small_signal_conductance_per_depth": "S/m",
+        "capacitance_per_depth": "F/m", "quasi_static_conductance_per_depth": "S/m",
+        "quasi_static_capacitance_per_depth": "F/m", "corner_frequency": "Hz", "corner_frequencies": "Hz"})
+    PER_DEPTH_KIND = "admittances"
+
+
+def _small_signal(problem, state, frequencies, driven, corners=False):
+    lin = _ss.Linearisation(problem, state, driven)
+    Y, sr, si, W, WS = [], [], [], [], []
+    for f in frequencies:
+        y, a, b = lin.admittance(f)
+        W.append(lin.last_weighted[0])
+        WS.append(lin.last_weighted[1])
+        Y.append(y)
+        sr.append(a)
+        si.append(b)
+    Y = np.array(Y)
+    omega = 2.0 * np.pi * np.asarray(frequencies)
+    G0, C0 = lin.quasi_static()
+    _warn_below_scale(lin, frequencies, Y, np.array(sr), driven)
+    searched = [lin.corners(name) for name in driven] if corners else []
+    found = tuple(f for f, _ in searched)
+    for name, (_, undecided) in zip(driven, searched):
+        if undecided:
+            warnings.warn(
+                f"corner search for contact {name!r}: {undecided} sign change(s) of -Im Y / Re Y - 1 lie where a part "
+                "of Y is below its rounding scale and are not taken as corner frequencies", RuntimeWarning,
+                stacklevel=4)
+    return SmallSignalResult(
+        corner_frequency=tuple(f[0] if f else None for f in found), corner_frequencies=found,
+        corner_count=tuple(len(f) for f in found),
+        frequency=tuple(frequencies), angular_frequency=tuple(float(w) for w in omega),
+        contacts=tuple(lin.contacts), driven_contacts=tuple(driven), admittance_per_depth=_readonly(Y),
+        admittance_rounding_scale_per_depth=_readonly(np.array(sr) + 1j * np.array(si)),
+        weighted_admittance_per_depth=_readonly(np.array(W)),
+        weighted_admittance_rounding_scale_per_depth=_readonly(np.array(WS)),
+        small_signal_conductance_per_depth=_readonly(Y.real.copy()),
+        capacitance_per_depth=_readonly(-Y.imag / omega[:, None, None]),
+        quasi_static_conductance_per_depth=_readonly(G0), quasi_static_capacitance_per_depth=_readonly(C0))
+
+
+def _warn_below_scale(lin, frequencies, Y, scale_re, driven):
+    """A RuntimeWarning per driven contact whose ``Re Y_kk`` is below its rounding scale at some frequency: there the
+    conductance (and its sign) is rounding, not physics."""
+    contacts = list(lin.contacts)
+    for j, name in enumerate(driven):
+        k = contacts.index(name)
+        below = [f for f, y, s in zip(frequencies, Y[:, k, j], scale_re[:, k, j]) if not abs(y.real) > s]
+        if below:
+            warnings.warn(
+                f"small-signal contact {name!r}: Re Y is below its rounding scale at {len(below)} of "
+                f"{len(frequencies)} frequencies (from {min(below):.3g} Hz); there the conductance, its sign "
+                "included, is rounding", RuntimeWarning, stacklevel=4)
 
 
 @dataclass(frozen=True)
@@ -168,6 +266,36 @@ def _voltages(name, value):
     return [finite_scalar(value, name)]
 
 
+def _frequencies(value):
+    """The small-signal frequency (Hz): a positive finite number or a nonempty 1D sequence of them."""
+    refuse_text("frequency", value)
+    refuse_live(value, "frequency")
+    arr = np.asarray(value, dtype=object)
+    if arr.ndim > 1 or (arr.ndim == 1 and len(arr) == 0):
+        raise ValueError("frequency must be a frequency (Hz) or a nonempty 1D sequence of frequencies")
+    out = [finite_scalar(v, "frequency") for v in np.atleast_1d(arr).tolist()]
+    bad = [f for f in out if not f > 0]
+    if bad:
+        raise ValueError(f"frequency must be positive (Hz); got {bad[0]!r}. The quasi-static limit is reported "
+                         f"as the zero-frequency capacitance without asking for frequency 0")
+    return tuple(out)
+
+
+def _small_signal_contacts(value, names):
+    """The contacts the small-signal voltage is applied to, one column of the admittance each (default: all)."""
+    if value is None:
+        return tuple(names)
+    if isinstance(value, (str, bytes)) or not isinstance(value, (Sequence, np.ndarray)) or len(value) == 0:
+        raise ValueError("small_signal_contacts must be a nonempty sequence of contact tags")
+    picked = list(value)
+    unknown = [c for c in picked if c not in names]
+    if unknown:
+        raise ValueError(f"small_signal_contacts: {unknown!r} are not contacts; the contacts are {list(names)}")
+    if len(set(picked)) != len(picked):
+        raise ValueError("small_signal_contacts: a contact is listed twice")
+    return tuple(picked)
+
+
 def _contact_nodes(mesh, tag, label):
     if not isinstance(tag, str) or tag not in mesh.boundary:
         raise ValueError(f"{label}: {tag!r} is not a boundary node tag of the mesh "
@@ -179,7 +307,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
                           electron_mobility, hole_mobility, ohmic_contacts, donor_concentration=None,
                           acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
                           electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
-                          gate_contacts=None, work_function_difference=None, method="newton", bias_step=None):
+                          gate_contacts=None, work_function_difference=None, method="newton", bias_step=None,
+                          frequency=None, small_signal_contacts=None, find_corner_frequency=False):
     """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
 
     relative_permittivity: eps_r, a positive scalar or a table over every region.
@@ -203,6 +332,13 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     method: "newton" (full Newton on psi and the quasi-Fermi potentials) or "gummel".
     bias_step: the largest change of any contact voltage per continuation step (V); None is 0.05 V. A step
         that does not converge is halved, at most 8 times, before DriftDiffusionConvergenceError.
+
+    frequency: small-signal frequencies f (Hz), one positive value or a sequence; None (the default) runs no
+        small-signal analysis. With it every result carries ``small_signal``, a SmallSignalResult: the admittance
+        per depth in exp(-i omega t), ``Y = G - i omega C``, of a small-signal voltage (volts) on each contact.
+    small_signal_contacts: the contact tags whose small-signal voltage gives the admittance's columns; None is
+        every contact.
+    find_corner_frequency: True also searches each such contact's corner frequency in [1 Hz, 1e13 Hz].
 
     Returns a DriftDiffusionSweep: the equilibrium (all contacts at 0 V) and one DriftDiffusionResult per
     requested bias point. All contacts move together, linearly in one parameter, from one point to the next.
@@ -302,27 +438,42 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         raise ValueError(f"the contacts' bias sequences have different lengths {sorted(lengths)}")
     count = lengths.pop() if lengths else 1
     biases = {k: (v * count if len(v) == 1 else v) for k, v in biases.items()}
+    frequencies = frequency
+    if frequencies is None and small_signal_contacts is not None:
+        raise ValueError("small_signal_contacts needs frequency")
+    if not isinstance(find_corner_frequency, bool):
+        raise TypeError("find_corner_frequency must be True or False")
+    if find_corner_frequency and frequencies is None:
+        raise ValueError("find_corner_frequency needs frequency")
+    if frequencies is not None:
+        frequencies = _frequencies(frequencies)
+        small_signal_contacts = _small_signal_contacts(small_signal_contacts, [c[0] for c in contacts])
 
     device = _dd.build_device(
         mesh.nodes, mesh.triangles, semi_elements=semi, eps_r=eps_r, mu_n=np.nan_to_num(mu_n),
         mu_p=np.nan_to_num(mu_p), tau_n=tau_n, tau_p=tau_p, c_n=c_n, c_p=c_p, doping_pieces=doping,
         ni_elements=ni, temperature=temperature, contacts=contacts)
     problem = _dd.Problem(device)
+    problem.debye_geometry = _debye_geometry(mesh, semi, eps_r, problem)
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
+    problem.fallbacks = 0
     ok, iterations, norms = problem.solve(state, method)
     if not ok:
         raise DriftDiffusionConvergenceError(
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
             f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
-    equilibrium = _result(problem, state, zero, iterations, norms)
+    equilibrium = _with_small_signal(_result(problem, state, zero, iterations, norms), problem, state,
+                                     frequencies, small_signal_contacts, find_corner_frequency)
 
     def sweep(predictor):
         current, results, previous = state.copy(), [], zero
         for k in range(count):
             target = {tag: biases[tag][k] for tag in biases}
+            problem.fallbacks = 0
             its, last = _ramp(problem, current, previous, target, method, step, k, count, predictor)
-            results.append(_result(problem, current, target, its, last))
+            results.append(_with_small_signal(_result(problem, current, target, its, last), problem, current,
+                                              frequencies, small_signal_contacts, find_corner_frequency))
             previous = target
         return tuple(results)
 
@@ -335,7 +486,85 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         results = sweep(True)
     except DriftDiffusionConvergenceError:
         results = sweep(False)
+    _warn_debye(equilibrium, results, mesh)
     return DriftDiffusionSweep(equilibrium, results)
+
+
+#: amendment 2 of the solved-density mesh check (post hoc, from the G10 table): a layer node is coarse when its cell
+#: width along the potential gradient exceeds this fraction of the local Debye length
+DEBYE_CELL_LIMIT = 0.25
+
+
+def _debye_geometry(mesh, semi, eps_r, problem):
+    """The fixed parts of the resolution check: the semiconductor elements (their nodes, edge vectors and P1 shape
+    gradients), the largest eps_r of those elements at each node, and whether a node is a semiconductor node off the
+    ohmic contacts (where the densities are free)."""
+    nodes, tri = mesh.nodes, mesh.triangles[semi]
+    n = len(nodes)
+    p = nodes[tri]                                                   # (E, 3, 2)
+    edges = np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 1], p[:, 0] - p[:, 2]], axis=1)
+    area2 = (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1])
+    # grad of the P1 shape function of vertex k: the opposite edge turned by 90 degrees, over twice the area
+    opposite = np.stack([p[:, 2] - p[:, 1], p[:, 0] - p[:, 2], p[:, 1] - p[:, 0]], axis=1)
+    shape = np.stack([opposite[..., 1], -opposite[..., 0]], axis=-1) / area2[:, None, None]
+    eps = np.zeros(n)
+    for k in range(3):
+        np.maximum.at(eps, tri[:, k], np.asarray(eps_r)[semi])
+    free = eps > 0
+    free[problem.carrier_fixed] = False
+    net = problem.d.net_doping
+    doping = np.abs(net() if callable(net) else net)
+    return tri, edges, shape, eps, free, doping
+
+
+def _debye_info(problem, psi, n, p):
+    """The local Debye length L_i = sqrt(eps_i k T / (q^2 (n_i + p_i))) from the solved densities against the cell
+    size h_i at the free semiconductor nodes where the bias has made a layer, n + p > 2 |N_D - N_A| (the doping's own
+    Debye length is simcase's W-DEBYE-MESH): (max h_i / L_i, its node, the smallest L_i where the ratio exceeds
+    DEBYE_CELL_LIMIT, or None).
+
+    h_i is the largest width, along the potential gradient, of the semiconductor elements at the node (an element
+    with no gradient takes its longest edge): a layer is resolved by the cells across it, not along it
+    (amendment 1, post hoc)."""
+    tri, edges, shape, eps, free, doping = problem.debye_geometry
+    layer = free & (n + p > 2.0 * doping)
+    if not np.any(layer):
+        return 0.0, None, None
+    grad = np.einsum("ek,ekd->ed", psi[tri], shape)
+    size = np.linalg.norm(grad, axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        direction = grad / size[:, None]
+    along = np.abs(np.einsum("ekd,ed->ek", edges, np.nan_to_num(direction))).max(axis=1)
+    width = np.where(size > 0, along, np.linalg.norm(edges, axis=2).max(axis=1))
+    h = np.zeros(len(eps))
+    for k in range(3):
+        np.maximum.at(h, tri[:, k], width)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        length = np.sqrt(_EPSILON_0 * eps * problem.vt / (_ELEMENTARY_CHARGE * (n + p)))
+        ratio = np.where(layer, h / length, 0.0)
+    k = int(np.argmax(ratio))
+    coarse = layer & (ratio > DEBYE_CELL_LIMIT)
+    return float(ratio[k]), k, (float(np.min(length[coarse])) if np.any(coarse) else None)
+
+
+def _warn_debye(equilibrium, results, mesh):
+    """One RuntimeWarning per sweep when a point's cells are coarser than the local Debye length of the solved
+    carrier densities (an inversion or accumulation layer that the doping does not show)."""
+    points = [("the equilibrium", equilibrium)] + [(f"bias point {k + 1} of {len(results)}", r)
+                                                   for k, r in enumerate(results)]
+    warned = [(name, r) for name, r in points if r.solver["debye_cell_ratio"] > DEBYE_CELL_LIMIT]
+    if not warned:
+        return
+    name, first = warned[0]
+    node = first.solver["debye_cell_node"]
+    smallest = min(r.solver["debye_length_min"] for _, r in warned)
+    x, y = mesh.nodes[node]
+    warnings.warn(
+        f"the cells across an inversion or accumulation layer are wider than {DEBYE_CELL_LIMIT:g} of the local Debye "
+        f"length of the solved carrier density at {len(warned)} of {len(points)} points, first at {name} "
+        f"({first.solver['debye_cell_ratio']:.3g} of it at the node at ({x:.4g}, {y:.4g}) m), so the layer is not "
+        f"resolved there. Cells of at most {DEBYE_CELL_LIMIT * smallest:.3g} m across it would do",
+        RuntimeWarning, stacklevel=3)
 
 
 def _fmt(norms):
@@ -377,6 +606,17 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
             if ok:
                 break
             state.assign(saved)
+        last = dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12)
+        if not ok and last and method == "newton":
+            # amendment 1 of the elimination-order piece (post hoc): before the ramp gives up, the step is tried
+            # once with today's solve (a Newton call that used its whole budget with the symmetric order is not
+            # rerun in every halving, but one that would converge with the default order must not stop the ramp)
+            problem.set_bias(state, volts)
+            problem.fallbacks = getattr(problem, "fallbacks", 0) + 1
+            ok, its, norms = problem.newton_with_default_order(state)
+            iterations += its
+            if not ok:
+                state.assign(saved)
         if ok:
             t = t_new
             history = (history + [_snapshot(state, t)])[-2:]
@@ -384,7 +624,7 @@ def _ramp(problem, state, start, target, method, step, index, count, predictor=T
                 return iterations, norms
             dt = min(full, 2.0 * dt)
             continue
-        if dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12):
+        if last:
             here = {tag: start[tag] + t * (target[tag] - start[tag]) for tag in target}
             raise DriftDiffusionConvergenceError(
                 f"bias step to point {index + 1} of {count} did not converge with {method}: from {here} V "
@@ -417,6 +657,13 @@ def _readonly(a):
     return a
 
 
+def _with_small_signal(result, problem, state, frequencies, driven, corners):
+    """``result`` with its small-signal analysis attached when ``frequencies`` is given."""
+    if frequencies is None:
+        return result
+    return dataclasses.replace(result, small_signal=_small_signal(problem, state, frequencies, driven, corners))
+
+
 def _result(problem, state, volts, iterations, norms):
     d = problem.d
     vt, c0 = problem.vt, problem.c0
@@ -432,6 +679,8 @@ def _result(problem, state, volts, iterations, norms):
     with np.errstate(invalid="ignore", divide="ignore"):
         rate = np.where(semi, rv / d.volume, np.nan)
     currents, recombination, recombination_magnitude = problem.contact_currents(state)
+    debye = (_debye_info(problem, psi, n_hat * c0, p_hat * c0) if hasattr(problem, "debye_geometry")
+             else (0.0, None, None))
     eps = np.finfo(float).eps
     electron = {k: v[0] for k, v in currents.items()}
     hole = {k: v[1] for k, v in currents.items()}
@@ -439,6 +688,8 @@ def _result(problem, state, volts, iterations, norms):
     info = problem.last_info or {}
     solver = MappingProxyType({
         "iterations": int(iterations), "update_norms": tuple(float(v) for v in norms),
+        "elimination_fallbacks": int(getattr(problem, "fallbacks", 0)),
+        "debye_cell_ratio": debye[0], "debye_cell_node": debye[1], "debye_length_min": debye[2],
         "rounding_floor": bool(info.get("rounding_floor", False)),
         "residual_ratio": float(info.get("residual_ratio", np.nan)),
         "residual_equation": info.get("residual_equation"), "residual_node": info.get("residual_node"),

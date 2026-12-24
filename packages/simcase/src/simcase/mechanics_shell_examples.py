@@ -110,8 +110,11 @@ SHELL_PLY_DISCOUNT_PANEL = {'openphysics': '0.3',
                        'material_axis': [1, 0, 0], 'failure': {'criterion': 'maximum_stress'}, 'gauge_pressure': '1 MPa',
                        'held': {'left': ['clamped'], 'right': ['clamped'], 'bottom': ['clamped'],
                                 'top': ['clamped']},
-                       'accept': {'W-ULTIMATE-LOAD-MESH': 'the page of this example compares three meshes',
-                                  'W-DEFLECTION-LARGE': 'the example shows the steps of the study; its load factors '
-                                                        'beyond one thickness of deflection are not used'}}},
+                       'accept': {
+                           'W-ULTIMATE-LOAD-MESH': 'a coarse mesh to show the order in which plies fail: 24 x 24 '
+                                                   'cells give an ultimate load factor of 4.71 instead of 5.86, '
+                                                   '20 % less, so the value is no strength',
+                           'W-DEFLECTION-LARGE': 'at collapse the sheet moves by 2.2 thicknesses; the example '
+                                                 'shows the ply-discount path, not the pressure a real sheet carries'}}},
  'study': {'type': 'ply_discount', 'matrix_stiffness_retention': 0.3, 'fiber_stiffness_retention': 0.001,
            'load_factor_window': 0.02}}

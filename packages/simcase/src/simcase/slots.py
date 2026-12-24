@@ -20,8 +20,11 @@ and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slo
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
 refused by name, before its keys are read), ``model_readers`` (``{model: {types, message}}``: a model of
-that slot that only these types read) and ``models`` (a key of a model object that belongs to these
-values of its ``model`` only). ``physics_kind`` marks an entry a physics
+that slot that only these types read), ``models`` (a key of a model object that belongs to these
+values of its ``model`` only), ``read_types`` with ``unread_message`` (a material key only
+documents of these types may give), ``domain_hint`` (words added to an ``E-DOMAIN`` refusal) and
+``array_keys`` ({key: quantity}: quantity strings beside a tagged array's ``unit`` and ``values``, resolved
+as siblings of the array). ``physics_kind`` marks an entry a physics
 kind brings (``PhysicsKind.slots``); it applies to that kind's documents only. A kind entry
 of kind ``override`` changes ``default``, ``required`` and the material policy fields
 (``reads``, ``library``) of the shared slot with the same pattern, for that kind.
@@ -115,6 +118,9 @@ MATERIAL_PROPERTIES = {
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
     "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH,
+    "saturation_stress": LENGTH, "saturation_rate": ("BD", "AV"),
+    "diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
+    "hygroscopic_expansion_coefficient": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -128,7 +134,30 @@ MATERIAL_READERS.update({
     name: {"read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d"],
            "unread_message": f"{name} is read by mechanics.plasticity3d and mechanics.finite_strain_plasticity3d "
                              "only; give the property the physics reads"}
-    for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")})
+    for name in ("kinematic_hardening_modulus",)})
+#: the J2 plasticity of mechanics.explicit_dynamics3d reads the same yield stress and linear hardening modulus
+PLASTICITY_READ_TYPES = ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d",
+                         "mechanics.explicit_dynamics3d"]
+MATERIAL_READERS.update({
+    name: {"read_types": PLASTICITY_READ_TYPES,
+           "unread_message": f"{name} is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d and "
+                             "mechanics.explicit_dynamics3d (model j2_plasticity) only; give the property the physics "
+                             "reads"}
+    for name in ("isotropic_hardening_modulus",)})
+#: the hardening laws only the explicit J2 plasticity takes: Voce's saturation and a flow-stress table
+EXPLICIT_PLASTICITY_TYPES = ["mechanics.explicit_dynamics3d"]
+MATERIAL_READERS.update({
+    name: {"read_types": EXPLICIT_PLASTICITY_TYPES,
+           "unread_message": f"{name} (Voce hardening) is read by mechanics.explicit_dynamics3d (model j2_plasticity, "
+                             "hardening voce) only; give the property the physics reads"}
+    for name in ("saturation_stress", "saturation_rate")})
+#: yield_stress is also read by the large-displacement frame type, whose material stays elastic: it marks the state
+#: where the largest fibre stress passes it (W-YIELD-EXCEEDED)
+MATERIAL_READERS["yield_stress"] = {
+    "read_types": [*PLASTICITY_READ_TYPES, "mechanics.frame_large_displacement3d"],
+    "unread_message": "yield_stress is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d, "
+                      "mechanics.explicit_dynamics3d (model j2_plasticity) and "
+                      "mechanics.frame_large_displacement3d only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["piezoelectric.harmonic3d"],
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
@@ -197,10 +226,14 @@ MATERIAL_READERS.update({
     for name in SEMICONDUCTOR_PROPERTIES})
 #: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
 FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
+#: the large-displacement frame type (``simcase.mechanics_frame_large``), which reads the same frame block
+FRAME_LARGE_TYPE = "mechanics.frame_large_displacement3d"
+#: every physics type that reads a ``geometry.frame`` block
+FRAME_BLOCK_TYPES = [*FRAME_TYPES, FRAME_LARGE_TYPE]
 MATERIAL_READERS["shear_modulus"] = {
-    "read_types": FRAME_TYPES,
+    "read_types": FRAME_BLOCK_TYPES,
     "unread_message": "shear_modulus is read by the frame types (mechanics.frame3d, .frame_modes3d, "
-                      ".frame_buckling3d) only; give the property the physics reads"}
+                      ".frame_buckling3d, .frame_large_displacement3d) only; give the property the physics reads"}
 #: the S-N constants of ``results.fatigue`` (``simcase.fatigue_life``)
 FATIGUE_TYPES = list(fatigue_life.TYPES)
 MATERIAL_READERS.update({
@@ -216,6 +249,18 @@ MATERIAL_READERS["remanent_flux_density"] = {
                       "property the physics reads"}
 #: the physics types that read a material's ``bh_model`` (a nonlinear B-H curve)
 BH_MODEL_READ_TYPES = ["em.magnetostatics3d", "em.transient_eddy3d"]
+#: the moisture types (``simcase.moisture3d``) and the material keys each reads
+MOISTURE_TYPES = {"diffusion_coefficient": ["moisture.transient3d", "mechanics.hygrothermal3d"],
+                  "saturated_moisture_concentration": ["moisture.transient3d", "mechanics.hygrothermal3d"],
+                  "hygroscopic_expansion_coefficient": ["moisture.transient3d", "mechanics.hygrothermal3d"],
+                  "impermeable": ["moisture.transient3d", "mechanics.hygrothermal3d"]}
+MATERIAL_READERS.update({
+    name: {"read_types": types,
+           "unread_message": f"{name} is a moisture property read by {' and '.join(types)} only; give the property the "
+                             "physics reads"}
+    for name, types in MOISTURE_TYPES.items()})
+MATERIAL_READERS["diffusion_coefficient"]["domain_hint"] = ("A material that takes up no moisture gives "
+                                                            "impermeable: true")
 #: the types of a material's ``bh_model`` (a nonlinear B-H curve)
 BH_MODEL_TYPES = ("frohlich", "table")
 
@@ -328,6 +373,8 @@ def _geometry_machine() -> list[dict]:
     return [_obj(m, required=True), _leaf(f"{m}.version", "enum", values=[1], required=True),
             _leaf(f"{m}.length_unit", "length_unit", required=True),
             _q(f"{m}.angular_divisions", "layer_division_count", ("BC",), required=True),
+            _leaf(f"{m}.cell_diagonals", "enum", values=["alternating", "one_direction"], default="alternating",
+                  default_reason="a mesh cut in one direction only gives a symmetric machine a false torque"),
             _q(f"{m}.axial_length", "length", required=True),
             _obj(f"{m}.rotor", required=True), *_machine_layers(f"{m}.rotor"),
             _obj(f"{m}.stator", required=True), _leaf(f"{m}.stator.inner_radius", "shape", required=True),
@@ -409,6 +456,7 @@ def _materials() -> list[dict]:
     out += [_q(f"{m}.{name}", name, forms, kind="material_property", **MATERIAL_MODELS.get(name, {}),
                **MATERIAL_ARRAYS.get(name, {}), **MATERIAL_READERS.get(name, {}))
             for name, forms in MATERIAL_PROPERTIES.items()]
+    out.append(_leaf(f"{m}.impermeable", "bool", **MATERIAL_READERS["impermeable"]))
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
                                                   "give the property the physics reads") for name in NOT_READ_PROPERTIES]
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a Coffin-Manson constant, which needs a plastic strain "
@@ -431,25 +479,32 @@ def _materials() -> list[dict]:
     out += temperature_table_slots(f"{m}.thermal_conductivity")
     out += temperature_table_slots(f"{m}.seebeck_coefficient", "seebeck_coefficient")
     out += bh_model_slots(f"{m}.bh_model")
+    out += flow_stress_table_slots(f"{m}.flow_stress_table")
     out += phase_change_slots(f"{m}.phase_change")
-    out += orthotropic_ply_slots(f"{m}.orthotropic")
+    out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
     out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
     return out
 
 
-#: the physics types that read a material's ``orthotropic`` ply record
+#: the plate, shell and laminate damage types, which read the ply strengths beside an ``orthotropic`` record
 ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
 
+#: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
+ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d", "mechanics.elasticity3d",
+                     "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
 
-def orthotropic_ply_slots(m: str) -> list[dict]:
-    """A material's ``orthotropic`` ply record (galerkin's ``OrthotropicPly``), read by the plate and shell
-    documents only: [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; the kind checks the counts."""
-    return [_obj(m, read_types=ORTHOTROPIC_PLY_TYPES,
-                 unread_message="orthotropic (a ply record) is read by mechanics.plate2d, mechanics.shell3d and "
-                                "mechanics.laminate_damage2d only; give the properties the physics reads"),
+
+def orthotropic_slots(m: str) -> list[dict]:
+    """A material's ``orthotropic`` record. A ply of the plate and shell documents (galerkin's ``OrthotropicPly``)
+    gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
+    (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
+    return [_obj(m, read_types=ORTHOTROPIC_TYPES,
+                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.laminate_damage2d, "
+                                "mechanics.elasticity3d, mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the "
+                                "properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
-            _q(f"{m}.poisson_ratio", "poisson_ratio", ("BD",), required=True),
+            _q(f"{m}.poisson_ratio", "orthotropic_poisson_ratio", ("BD", "SL"), required=True),
             _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),
             _q(f"{m}.linear_expansion_coefficient", "linear_expansion_coefficient", ("SL",))]
 
@@ -500,6 +555,17 @@ def conductivity_model_slots(m: str) -> list[dict]:
             *({**e, "models": ["temperature_table"]} for e in table[1:])]
 
 
+def flow_stress_table_slots(m: str) -> list[dict]:
+    """A material's ``flow_stress_table``, the tabulated hardening of the explicit J2 plasticity
+    (``mechanics.explicit_dynamics3d`` with ``hardening: "table"``): the equivalent plastic strains, from 0 and
+    increasing, and the flow stress at each; the kind checks the order and the first stress."""
+    return [_obj(m, read_types=EXPLICIT_PLASTICITY_TYPES,
+                 unread_message="flow_stress_table (a hardening table) is read by mechanics.explicit_dynamics3d "
+                                "(model j2_plasticity, hardening table) only; give the property the physics reads"),
+            _q(f"{m}.equivalent_plastic_strain", "equivalent_plastic_strain", ("SL", "TA"), required=True),
+            _q(f"{m}.flow_stress", "flow_stress", ("TA",), required=True)]
+
+
 def temperature_table_slots(m: str, quantity: str = "thermal_conductivity") -> list[dict]:
     """The ``temperature_table`` model of ``quantity`` at ``m``: two to
     ``TEMPERATURE_TABLE_POINTS`` strictly increasing temperatures and as many values, linear
@@ -535,6 +601,9 @@ def _mesh() -> list[dict]:
            _q("mesh.minimum_angle", "minimum_angle", default="28 deg", default_if="element_size",
               default_reason="dimensionless default (an angle); meshine's quality bound", maximum="33 deg"),
            _leaf("mesh.subdivision_count", "count_list", quantity="subdivision_count"),
+           _leaf("mesh.cell_diagonals", "enum", values=["alternating", "one_direction"],
+                 read_types=["mechanics.elasticity2d"],
+                 unread_message="read by mechanics.elasticity2d rectangles only; remove it"),
            _q("mesh.element_count_limit", "element_count_limit", ("BC",), default=600000, default_if="element_size",
               default_reason="count default: the E-MESH-ESTIMATE limit"),
            _obj("mesh.grading"), _q("mesh.grading.position", "position", ("SL", "TA"), required=True),
@@ -572,11 +641,18 @@ def shared_slots() -> list[dict]:
            _refused("units", "E-KEY-UNKNOWN", UNITS_MESSAGE),
            _obj("display_units"), _leaf("display_units.*", "display_unit"),
            _obj("geometry", required=True), _obj("physics", required=True, keys="physics"), _obj("physics.*"),
+           _leaf("physics.*.accept", "accept"),
            _obj("mesh"), _obj("study"), _obj("results"),
            _leaf("study.type", "enum", values=["single", "sweep", "transient"]),
            _leaf("study.parameter", "path"), _leaf("study.values", "study_values"),
            _q("study.time", "time", ("TA",)),
-           _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
+           _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool"),
+           _leaf("results.mesh_check", "bool", read_types=["mechanics.plate2d", "mechanics.shell3d", "thermal.steady2d",
+                                                          "mechanics.elasticity2d", "mechanics.thermoelastic2d",
+                                                          "thermal.steady3d", "mechanics.elasticity3d"],
+                 unread_message="read by mechanics.plate2d and mechanics.shell3d, and by the documents of "
+                                "thermal.steady2d, thermal.steady3d, mechanics.elasticity2d, mechanics.elasticity3d and "
+                                "mechanics.thermoelastic2d only (a second solve on another grid); remove it")]
     out += _derived()
     out += fatigue_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
@@ -765,6 +841,8 @@ def _validate(entries) -> None:
         if key in seen:
             raise ValueError(f"slot {e['pattern']!r} is listed twice")
         seen.add(key)
+        if e["kind"] == "accept" and e.get("physics_kind") and re.sub(r"\{[^}]*\}", "", e["pattern"]).count(".") == 2:
+            raise ValueError(f"slot {e['pattern']!r}: every entry has it (shared_slots); a kind does not add its own")
         for form in e.get("forms", ()):
             if form not in FORMS:
                 raise ValueError(f"slot {e['pattern']!r}: unknown form {form!r}")
@@ -772,6 +850,13 @@ def _validate(entries) -> None:
             q = units.quantity(e["quantity"])
             if not {"document", "material"} & set(q.places):
                 raise ValueError(f"slot {e['pattern']!r}: {e['quantity']} is not placed in documents or materials")
+
+
+def _annotatable(entry: dict) -> dict:
+    """Every value takes ``{"value": ..., "accept": {...}}``: a warning about it must have a place to be accepted."""
+    if entry["kind"] not in ("quantity", "material_property") or "AV" in entry.get("forms", ("AV",)):
+        return entry
+    return {**entry, "forms": [*entry["forms"], "AV"]}
 
 
 def generate() -> str:
@@ -784,6 +869,7 @@ def generate() -> str:
             continue
         names[kind.name] = sorted(kind.types)
         entries += [{**e, "physics_kind": kind.name} for e in kind.slots]
+    entries = [_annotatable(e) for e in entries]
     _validate(entries)
     entries.sort(key=lambda e: (e["pattern"], e.get("physics_kind") or "", e["kind"]))
     lines = [json.dumps(e, sort_keys=True, ensure_ascii=False) for e in entries]
@@ -803,7 +889,7 @@ def table_for(kind) -> SlotTable:
     frozen = _frozen()
     entries = list(frozen["slots"])
     if kind is not None and kind.slots is not None and kind.name not in frozen["kinds"]:
-        added = [{**e, "physics_kind": kind.name} for e in kind.slots]
+        added = [_annotatable({**e, "physics_kind": kind.name}) for e in kind.slots]
         _validate(added)
         entries += added
     return SlotTable(entries, None if kind is None else kind.name)

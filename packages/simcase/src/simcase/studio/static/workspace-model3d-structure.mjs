@@ -12,6 +12,7 @@
 // The results reuse the thermal stress run's drawing (stressSurface, stressCut, deformation): the
 // record keeps u per surface node and the von Mises stress per surface triangle; it has no temperature.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
@@ -165,7 +166,7 @@ export function markedSolidRows(doc,check){
  if(m)marks.add(`solid:support:${m[1]}`);else if(/^physics\.[^.]+\.supports$/.test(path))marks.add('solid');
  m=/^physics\.[^.]+\.(traction|gauge_pressure)\.(.+)$/.exec(path);if(m)marks.add(`solid:${m[1]}:${m[2]}`);
  if(/^physics\.[^.]+\.(mode_count|body_force_density|traction|gauge_pressure)$/.test(path))marks.add('solid');
- if(/^materials\.[^.]+\.(youngs_modulus|poisson_ratio|mass_density)$/.test(path))marks.add('solid:material');
+ if(/^materials\.[^.]+\.((youngs_modulus|poisson_ratio|mass_density)$|orthotropic)|^physics\.[^.]+\.material_axes/.test(path))marks.add('solid:material');
  return marks;
 }
 const shown=v=>String(v).replace(/\^3/g,'³').replace(/\^2/g,'²');
@@ -174,12 +175,12 @@ export function solidRows(doc,check=null){
  const e=solidOf(doc);if(!e)return [];
  const modes=e.type!==ELASTIC,marks=markedSolidRows(doc,check),labels=supportLabels(doc);
  const keys=modes?['youngs_modulus','poisson_ratio','mass_density']:['youngs_modulus','poisson_ratio'];
- const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
+ const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const from=modes?W.from_materials_m:W.from_materials_e;
  const rows=[{key:'solid',label:modes?W.modes:W.structure,level:2,note:Object.keys(labels).length?'':W.not_set_support,
    problem:marks.has('solid')||!Object.keys(labels).length},
   {key:'solid:material',label:modes?W.modes_material:W.elastic_material,level:3,
-   note:missing.length?`${from}; not set for ${missing.join(', ')}`:from,problem:marks.has('solid:material')}];
+   note:(missing.length?`${from}; not set for ${missing.join(', ')}`:from)+orthotropicWords(doc),problem:marks.has('solid:material')}];
  if(modes)rows.push({key:'solid:modes',label:W.mode_count,level:3,note:String(e.mode_count??''),problem:false});
  for(const [key,kind] of Object.entries(e.supports||{})){
   if(!labels[key])continue;const axis=rollerAxis(key);

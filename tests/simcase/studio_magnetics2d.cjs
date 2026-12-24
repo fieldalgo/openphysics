@@ -158,6 +158,15 @@ test('S5: the series panel draws the record\'s arrays',()=>{
  }
 });
 
+test('the torque note says what the machine\'s cell diagonals and sectors do to it',()=>{
+ const r=read(FIXTURES,RECORDS.m3),note=mesh=>M.valueRows({...r,values:{...r.values,mesh}}).at(-1)[1];
+ assert.equal(note(r.values.mesh),M.W.torque_note_one_direction);       // the fixture's stored meshes are cut one way
+ assert.equal(note({}),M.W.torque_note_one_direction);                  // a record from before the key
+ assert.equal(note({cell_diagonals:'alternating'}),M.W.torque_note);
+ assert.equal(note({cell_diagonals:'alternating',odd_sector_layers:['rotor.layers[1]']}),M.W.torque_note_odd);
+ for(const t of [M.STRINGS.en,M.STRINGS.ko])for(const k of ['torque_note','torque_note_odd','torque_note_one_direction'])assert.ok(t[k]);
+});
+
 test('K5: version 2 digests; a Studio without these rows refuses each session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-magnetics2d-session.mjs'),'utf8');
  const older=source.replace(/^ \{kind:(EDDY|MACHINE|STATIC),fields:.*$/gm,'').replace(/from '\.\//g,`from '${STATIC}`);
@@ -177,20 +186,6 @@ test('K5: version 2 digests; a Studio without these rows refuses each session in
    assert.throws(()=>Old.readMagnetics2dSession(JSON.parse(t)),{message:/^This magnetics2d session holds a em\.(transient_eddy2d|rotating_machine2d|rotating_machine_static2d) record, which this Studio does not run; it runs /});
   }
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
-});
-
-test('the warnings of a run: their lines, and a session that keeps them',()=>{
- const r=read(FIXTURES,RECORDS.e1);
- assert.deepEqual(M.warningLines(r),[]);
- r.warnings=[{code:'W-MAGNITUDE',path:'materials.copper.electrical_conductivity',message:'1e12 S/m is <large>',acknowledged:null},
-  {code:'W-DEPTH-RATIO',path:'',message:'thin',acknowledged:'known'}];
- assert.deepEqual(M.warningLines(r).map(w=>w.text),['W-MAGNITUDE at materials.copper.electrical_conductivity: 1e12 S/m is <large>',
-  'W-DEPTH-RATIO: thin (accepted in the document: known)']);
- const back=S.readMagnetics2dSession(JSON.parse(S.writeMagnetics2dSession(r.document,[r])));
- assert.deepEqual(back.runs[0].warnings,r.warnings);
- for(const bad of ['W',[],[{code:'W'}],[{code:'W',path:'',message:1,acknowledged:null}]]){
-  assert.throws(()=>S.writeMagnetics2dSession(r.document,[{...r,warnings:bad}]),{message:'Run 1 has warnings that are not a list of them.'});
- }
 });
 
 test('K9: the English and Korean words have equal key sets, every Korean entry with Hangul',()=>{

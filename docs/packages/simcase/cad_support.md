@@ -6,7 +6,7 @@
 
 What Studio CAD builds and solves, with every limit and its default in one place: the readers and
 the worker (this section), and meshing, studies and runs (the server's sections). Each limit names the
-refusal a document or run that passes it receives; the contracts of versions 4 to 12 remain the
+refusal a document or run that passes it receives; the contracts of versions 4 to 16 remain the
 normative text, and this page follows them.
 
 ## Building models: the readers and the worker
@@ -14,7 +14,7 @@ normative text, and this page follows them.
 The worker (`openphysics-cad-worker`) is optional and built from source
 ([workspace](workspace.md#dimensioned-cad-documents), [notices](../../third-party.md#source-built-executable)).
 Studio and the worker read the same document grammar; the worker replays it with SolidCraft v0.55.0
-and returns bodies, faces and, for meshing, the PLC (worker protocol 8). It holds no state between
+and returns bodies, faces and, for meshing, the PLC (worker protocol 10 for replays, 8 for listing a file's solids). It holds no state between
 runs: every run, and every point of a sweep, replays its whole document.
 
 ### Which worker Studio runs
@@ -186,6 +186,8 @@ same refusals before a run is started.
 | Electric (potential electrodes) and Joule heating (steady or transient) | v10 | `cad-electric-v2`, `cad-joule-v2` |
 | Linear structural, and thermo-structural on a heat study's temperature | v11 | `cad-structural-v2` |
 | Parameter sweep of one of the above over 2 to 16 values | v12 | `cad-sweep-v2` |
+| Two-way coupling: a Joule loop with a conductivity table, coupled thermo-elasticity, temperature tables of E and α | v14 | `cad-joule-v3`, `cad-structural-v3` |
+| Structural studies at element order 2, with curved edges by choice, and on a study's listed bodies | v16 | `cad-structural-v2` or `cad-structural-v3`, as above |
 
 Since version 13 the rates of held faces (`fixed_temperature` and `potential`) are read from the residual
 assembled over all bodies, so runs write the record names above. Records of the earlier names
@@ -201,7 +203,7 @@ bonded contact at an edge or a corner.
 | Time: F, the analytic curved faces of hole tools and pattern copies, counted in the worker's replay for meshing | at most 400 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
 | Elements: the expected tetrahedra (version 6 section 8) | at most 600,000 | `CAD_MESH_LIMIT` `reason` `elements` |
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
-| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²; flat tetrahedra are first removed where possible, version 9 section 7), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²; flat tetrahedra are first removed where possible, version 9 section 7), a cone or sphere face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | A worker request longer than its limit | 60 s plus 3 s per MiB of file text | `CAD_WORKER` `timeout` |
 | A worker that ends without an answer (a fault of the program), in any request | — | `CAD_WORKER` `stopped`, `params` `{exit}`; its output is in the server's log |
 
@@ -253,6 +255,20 @@ section 9.5).
 | Runs at once | one compute slot | `CAD_HEAT_BUSY` |
 | A CAD request body (a document and its files) | 128 KiB plus 20 MiB | HTTP 413 |
 | An export request body (a record with its maps) | 256 MiB | HTTP 413 |
+
+**Checks added by versions 14 to 16.**
+
+| Check | Value | Refusal |
+|---|---|---|
+| A material table's temperature (version 14) | within the table's first and last temperature; a table in a study that solves no temperature is refused | `CAD_MATERIAL_RANGE` `range`, `no_temperature` |
+| The capacity at constant strain of coupled thermo-elasticity (version 14) | `ρc − 3 T₀ α β` positive | `CAD_MATERIAL_PROPERTY` `capacity` |
+| A coupled loop (version 14) | converged within the study's `iterations` | `CAD_COUPLING` `iterations` |
+| Element order 2 (version 16 section 15.3) | a `thermo_structural` study without `heat`, no material table, heat and structure on one mesh | `CAD_ELEMENT_ORDER` `heat_study`, `tables`, `meshes` |
+| Displacement unknowns at element order 2 (version 16 section 15.6) | at most 820,000, provisional (the engine's bound) | before meshing `CAD_MESH_LIMIT` `unknowns`; after meshing `CAD_RESULT_LIMIT` `unknowns` |
+| A condition's face in the volume mesh (version 16 section 11) | at least one triangle | `CAD_MESH_UNSUPPORTED` `no_triangle` |
+| The worker's sampling for meshing (version 16 section 10) | another round only while 1.1 times the longest round so far is left; it stops 2 s before the request's limit | `CAD_WORKER` `timeout` with `during` `sampling` |
+| A study's bodies (version 16 section 18) | no structural condition on faces of listed and left-out bodies; no heat coupled back to the structure; the study on one mesh | `CAD_STUDY_BODIES` `condition`, `coupled`, `not_built` |
+| A worker without an option the run needs (version 16 sections 17 and 18) | the worker gives `edge_points` or `contact_pairs` | `CAD_VERSION` `worker_feature` |
 
 The memory model, in MB with T tetrahedra and N nodes, is 145 + k T / 1000 with k = 1.851 (steady
 heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3.262 (electric) and 9.061

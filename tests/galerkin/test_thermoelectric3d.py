@@ -303,3 +303,11 @@ def test_inputs_stay_unchanged_and_results_are_read_only():
     for name in ("temperature", "electric_potential", "heat_flux", "reaction_heat_rate"):
         assert not getattr(result, name).flags.writeable
     assert result.units["seebeck_coefficient"] == "V/K"
+
+
+def test_a_face_tag_as_a_temperature_key_says_what_to_write():
+    mesh = box_mesh(1e-3, 1e-3, 1e-3, 1, 1, 1)
+    inputs = dict(electrical_conductivity=1e5, thermal_conductivity=1.5, seebeck_coefficient=2e-4,
+                  initial_temperature=300.0, prescribed_electric_potential={"x1": 0.0}, inward_current={"x0": 0.5})
+    with pytest.raises(ValueError, match="maps node numbers to K, not the face tag 'x0'"):
+        module.solve_steady_thermoelectric_3d(mesh, prescribed_temperature={"x0": 280.0, "x1": 300.0}, **inputs)

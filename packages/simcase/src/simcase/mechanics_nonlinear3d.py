@@ -209,8 +209,7 @@ def _slots_plastic():
     def extra(p, q, obj, refused):
         return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
                 q("load_factors", "load_path_factor", ("SL", "TA"), required=True),
-                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
-                {"pattern": f"{p}.accept", "kind": "accept"}]
+                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
     keys = PLASTIC_KEYS + HARDENING_KEYS
     return _rows(PLASTIC, extra, {key: f"{PLASTIC} takes it from materials.<m>" for key in keys}
                  | {"curved_faces": f"{PLASTIC} solves on the straight-sided mesh; curved faces are not taken"})
@@ -253,8 +252,7 @@ def _slots_contact():
                 {"pattern": f"{p}.{c}.master", "kind": "string"},
                 q("friction_coefficient", "friction_coefficient", ("BD", "AV")),
                 q(f"{c}.friction_coefficient", "friction_coefficient", ("BD", "AV")),
-                q("load_factors", "load_path_factor", ("SL", "TA")),
-                {"pattern": f"{p}.accept", "kind": "accept"}] + rigid
+                q("load_factors", "load_path_factor", ("SL", "TA"))] + rigid
     return _rows(CONTACT, extra, {key: f"{CONTACT} takes it from materials.<m>" for key in ELASTIC_KEYS}
                  | {"element_order": f"{CONTACT} solves on linear tetrahedra; element_order 2 is not taken",
                     "load_steps": f"{CONTACT} takes no load path as load_steps; with friction, give load_factors",
@@ -1886,8 +1884,7 @@ def _slots_finite():
                 {"pattern": f"{p}.mean_dilatation", "kind": "bool", "default": True,
                  "default_reason": "absent: the mean-dilatation element on ten-node tetrahedra"},
                 {"pattern": f"{p}.curved_faces", "kind": "bool", "default": None,
-                 "default_reason": "absent: curved at element_order 2 when the component has spherical cavities"},
-                {"pattern": f"{p}.accept", "kind": "accept"}]
+                 "default_reason": "absent: curved at element_order 2 when the component has spherical cavities"}]
     keys = FINITE_KEYS + ("kinematic_hardening_modulus",)
     return _rows(FINITE, extra, {key: f"{FINITE} takes it from materials.<m>" for key in keys}
                  | {"gauge_pressure": f"a pressure follows the deforming face, which {FINITE} does not model; give a "

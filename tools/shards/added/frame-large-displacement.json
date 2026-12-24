@@ -1,0 +1,27 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_frame3d_nonlinear.py": 3.9,
+   "tests/galerkin/test_frame3d_nonlinear_branch.py": 5.2,
+   "tests/galerkin/test_frame3d_nonlinear_control.py": 13.7,
+   "tests/galerkin/test_frame3d_nonlinear_paths.py": 9.0,
+   "tests/galerkin/test_frame3d_nonlinear_stability.py": 36.6,
+   "tests/simcase/test_frame_library_needs.py": 3.2,
+   "tests/simcase/test_mechanics_frame_large_displacement.py": 13.4,
+   "tests/simcase/test_mechanics_frame_large_displacement_paths.py": 9.6,
+   "tests/simcase/test_mechanics_frame_large_displacement_stability.py": 28.5,
+   "tests/simcase/test_mechanics_frame_large_displacement_warnings.py": 5.4
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_mechanics_frame_large_displacement_stability.py::test_under_load_control_every_arch_that_ends_unstable_warns_w_critical_point_passed": 25.2
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_frame_large_displacement_stability.py": 3.3
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_mechanics_frame_large_displacement_stability.py::test_under_load_control_every_arch_that_ends_unstable_warns_w_critical_point_passed": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
+  }
+ }
+}

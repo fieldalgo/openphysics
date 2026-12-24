@@ -19,7 +19,7 @@ mechanics document is refused by name (`E-FORMAT`). One named physics entry,
 (for example `m`, `mm` or `um`), `depth` (`null` for results per metre of depth, or a length
 such as `"10 mm"`, which adds totals; for plane stress it is the plate thickness) and the four
 `domain` bounds as plain numbers in that unit. `mesh` is `subdivision_count: [nx, ny]`
-(positive integers) and `materials` is `{}`. There are no sweeps or remeshing. A document whose
+(positive integers), with an optional [`cell_diagonals`](#cell-diagonals) for `mechanics.elasticity2d`, and `materials` is `{}`. There are no sweeps or remeshing. A document whose
 geometry declares material regions takes the [region contract](#material-regions-and-named-boundaries)
 instead; this section and the next describe the rectangle documents. Unknown keys
 (`E-KEY-UNKNOWN`), non-finite numbers, booleans as numbers and conflicting corners are
@@ -107,6 +107,10 @@ meaning changes:
 | `convection.<side>.{h_w_m2k, ambient_temperature_k}` | `convection.<side>.{heat_transfer_coefficient, ambient_temperature}` |
 | `heat_source_w_m3` | `heat_source_density` |
 | `mesh.size`, `mesh.min_angle` (regions) | `mesh.element_size` (a length with its unit), `mesh.minimum_angle` (`"28 deg"` by default) |
+
+`"results": {"mesh_check": true}` solves the document on a second mesh and says how much the displacement changed, and whether a
+finer mesh would settle the largest stress ([Is the mesh fine
+enough?](mesh_check.md)).
 
 ## Run and save
 
@@ -283,6 +287,27 @@ Refused: an edge crack on `mechanics.thermoelastic2d` (not supported yet) or on 
 a mouth off the grid, off its side or at a corner; a length that is not a whole number of
 spacings or reaches the opposite side; a prescribed displacement on the mouth side; a non-zero
 body force; an annulus outside the bounds above.
+
+### Cell diagonals
+
+`"mesh": {"subdivision_count": [32, 128], "cell_diagonals": "alternating"}` cuts neighbouring cells of a
+`mechanics.elasticity2d` rectangle along opposite diagonals. Without the key, or with `"one_direction"`, all are cut the same
+way, as before, to the bit. A load that only opens the crack should give K_II near 0; one direction gives a false K_II, and
+K_I is a little further from the reference. The strip of the next section, plane strain, first annulus:
+
+| a/b | n | K_II/K_I, one direction | K_II/K_I, alternating | K_I against Tada, one direction | K_I against Tada, alternating |
+|---|---|---|---|---|---|
+| 0.5 | 16 | 4.3e-3 | 1.0e-5 | −11.7 % | −9.4 % |
+| 0.5 | 32 | 3.5e-3 | 9.0e-6 | −5.9 % | −4.7 % |
+| 0.5 | 64 | 1.9e-3 | 9.0e-6 | −2.8 % | −2.2 % |
+| 0.5 | 128 | 1.0e-3 | 8.9e-6 | −1.25 % | −0.95 % |
+| 0.25 | 32 | 3.5e-3 | 2.5e-5 | −4.7 % | −3.9 % |
+| 0.25 | 64 | 2.4e-3 | 2.4e-5 | −2.65 % | −2.25 % |
+| 0.25 | 128 | 1.2e-3 | 2.4e-5 | −1.59 % | −1.39 % |
+
+Use `"alternating"` when K_II matters. The remaining 1e-5 does not fall with n; the strip is held at one end only, so it is
+not exactly symmetric about the crack. The summary's `mesh` repeats the key when it is given. The other rectangle types and
+region documents refuse it. [More on cell diagonals](../galerkin/mesh_diagonals.md).
 
 ### Validation of the crack-tip values
 

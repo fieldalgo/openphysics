@@ -45,6 +45,17 @@ def test_generate3d_mesh_is_the_same_for_any_thread_count(threads):
     _same(one, many)
 
 
+@pytest.mark.parametrize("threads", [2, 4])
+def test_a_mesh_inside_a_locked_surface_is_the_same_for_any_thread_count(threads):
+    """Studio CAD's case: no point moves on the surface, and smoothing moves those inside, in parallel."""
+    from test_locked_steiner import triangulated_cube
+    points, facets = triangulated_cube(8)
+    given = dict(points=points, facets=facets, h=0.09, locked_facets=list(range(len(facets))), quality="practical")
+    one = meshloom.generate3d(**given)
+    assert len(one["tetrahedra"]) > 5000 and one["stats"]["smooth_moves"] > 1000
+    _same(one, meshloom.generate3d(**given, threads=threads))
+
+
 def test_mesh_plc_accepts_threads():
     from meshloom._core import mesh_plc
 

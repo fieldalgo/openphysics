@@ -32,7 +32,11 @@ from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
 from .stokes3d import CellsAcrossWarning
 
-__all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
+__all__ = ["NavierStokes3DResult", "STRETCH_LIMIT", "cell_stretch", "solve_navier_stokes_3d"]
+
+#: the edge ratio above which the iterative solvers are not validated (the stall advice names it)
+STRETCH_LIMIT = _krylov.STRETCH_LIMIT
+cell_stretch = _krylov.cell_stretch
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 1_000_000
@@ -60,7 +64,9 @@ class NavierStokes3DResult(ResultSurface):
     (vertices, then edge midpoints in the order of ``edges``), edges (E, 2), pressure (N,) Pa at the vertices,
     volumetric_flow_rate {tag: m^3/s} (outward flux), wall_shear_stress {tag: (F_tag, 3) Pa} and
     viscous_dissipation (W, ``int 2 mu eps:eps``); plus newton_residuals, the normalized residuals after every
-    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps. Arrays are read-only.
+    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps; linear_iterations, with
+    solver="gmres", the GMRES iteration count of every linear solve in order (the Stokes start, when there is one,
+    first), None for "direct". Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -72,11 +78,13 @@ class NavierStokes3DResult(ResultSurface):
     viscous_dissipation: float
     newton_residuals: tuple
     iteration_count: int
+    linear_iterations: tuple | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s",
-                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1"})
+                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1",
+                              "linear_iterations": "1"})
 
 
 def _forcing(r):
@@ -98,8 +106,10 @@ def _iterate(system, initial_velocity, krylov=None):
         try:
             u, pressure, multiplier, count = krylov.solve(matrix, rhs, eta)
         except _krylov.LinearStall as exc:
-            advice = _krylov.stall_advice(system.problem.mesh, "use solver=\"direct\" or raise the Reynolds number "
-                                                                "gradually through initial_velocity")
+            advice = _krylov.stall_advice(system.problem.mesh, _krylov.stall_remedies(
+                krylov.velocity_block, bool(np.any(system.density > 0)),
+                "raise the Reynolds number gradually through initial_velocity"),
+                                          system.problem.viscosity)
             raise NavierStokesConvergenceError(
                 f"the iterative linear solve did not converge: {exc}; {advice}", history) from exc
         iterations.append(count)
@@ -148,15 +158,17 @@ def _iterate(system, initial_velocity, krylov=None):
                 f"Newton stagnated: {_STAGNATION[0]} consecutive steps each reduced the residual by less than "
                 f"{_STAGNATION[1]} (last normalized residual {r:.3e})", history)
     if r > _TOLERANCE:
+        hint = ("; a Reynolds-number continuation through initial_velocity may help"
+                if np.any(system.density > 0) else "")                  # rho = 0: Stokes flow, no Reynolds number
         raise NavierStokesConvergenceError(
             f"no convergence in {_PICARD_STEPS} Picard and {_NEWTON_STEPS} Newton steps (normalized residual "
-            f"{r:.3e} > {_TOLERANCE:g}); a Reynolds-number continuation through initial_velocity may help", history)
+            f"{r:.3e} > {_TOLERANCE:g}){hint}", history)
     return u, pressure, history
 
 
 def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None,
                            body_force_density=None, initial_velocity=None, element_order=2, solver="direct",
-                           schur_complement=None) -> NavierStokes3DResult:
+                           schur_complement=None, velocity_block=None) -> NavierStokes3DResult:
     """Steady incompressible Navier-Stokes flow on a Mesh3D (lifted to P2) or a QuadraticMesh3D, in SI.
 
     mass_density: rho >= 0 in kg/m^3, or {region: rho} (0 is Stokes flow).
@@ -172,6 +184,10 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     schur_complement: with "gmres", the pressure Schur-complement approximation: "lsc" (least-squares commutator,
         the default when None) or "pressure_mass" (the pressure mass over the viscosity, which degrades as the
         Reynolds number grows). Refused with "direct".
+    velocity_block: with "gmres", the velocity-block preconditioner: None (the default, one smoothed-aggregation
+        V-cycle) or "two_level" (a P2 -> P1 two-level cycle: two block Gauss-Seidel sweeps, a coarse correction on the
+        vertex velocities by one V-cycle, two sweeps back; flexible GMRES outside), advised up to a cell Reynolds
+        number rho U h / mu of about 12.5, above which the V-cycle held up better. Refused with "direct".
 
     Returns a NavierStokes3DResult. Raises galerkin.navier_stokes.NavierStokesConvergenceError when Picard then
     Newton do not reach a normalized residual of 1e-10, or when a "gmres" linear solve does not reach its tolerance
@@ -195,6 +211,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
             raise ValueError("schur_complement applies to solver='gmres' only")
         if not isinstance(schur_complement, str) or schur_complement not in _SCHUR:
             raise ValueError(f"schur_complement must be 'lsc' or 'pressure_mass', not {schur_complement!r}")
+    _krylov.check_velocity_block(velocity_block, solver)
     mesh = common.quadratic(mesh, "solve_navier_stokes_3d")
     unknowns = 3*mesh.num_nodes + mesh.linear_mesh.num_nodes
     if solver == "direct" and unknowns > MAX_UNKNOWNS:
@@ -208,11 +225,16 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     if found:
         warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     system = ns_common.System(setup, density)
-    krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
+    krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc", velocity_block)
     u, pressure, history = _iterate(system, initial_velocity, krylov)
+    linear = None
+    if krylov is not None:
+        start = LAST.get("gmres_start_iterations")
+        linear = tuple(int(k) for k in ([start] if start is not None else []) + list(LAST["gmres_iterations"]))
     pressure = np.array(pressure)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return NavierStokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow),
-                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history))
+                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history),
+                                linear)

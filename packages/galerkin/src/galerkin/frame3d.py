@@ -3,8 +3,9 @@
 """3D frames of straight two-node members: Timoshenko beams and truss bars.
 
 Import this submodule explicitly; docs/packages/galerkin/frame3d.md holds the contract. Linear static analysis
-(``solve_frame_3d``), natural frequencies (``solve_frame_modes_3d``) and linear buckling
-(``solve_frame_buckling_3d``).
+(``solve_frame_3d``), natural frequencies (``solve_frame_modes_3d``), linear buckling (``solve_frame_buckling_3d``)
+and geometrically nonlinear statics with path following (``solve_frame_3d_nonlinear``: corotational beams and bars,
+load control or arc length, critical points).
 
 Each node has six unknowns in global axes, (ux, uy, uz, rx, ry, rz) in m and rad. A member's local axes run from its
 ``start`` node to its ``end`` node: x̂ along the member, ŷ the part of the member's ``orientation`` vector orthogonal
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import warnings
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass, field
 from types import MappingProxyType
@@ -37,12 +39,18 @@ from ._public import ResultSurface, refuse_text
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
-__all__ = ["COMPONENTS", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
-           "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "solve_frame_3d",
-           "solve_frame_modes_3d", "solve_frame_buckling_3d"]
+__all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
+           "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameMomentWarning",
+           "FrameNonlinearResult", "FrameCriticalPoint", "FrameNonlinearError", "solve_frame_3d", "solve_frame_modes_3d",
+           "solve_frame_buckling_3d", "solve_frame_3d_nonlinear"]
 
 #: the six unknowns of a node, in global axes
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
+#: elements per member (a member from joint to joint, divided into this many beams) that keep the first critical
+#: load of solve_frame_3d_nonlinear within 1 % of the converged linear buckling load: measured on columns pinned,
+#: clamped-free, clamped-pinned and clamped-clamped and a sway portal (docs/packages/galerkin/frame3d.md,
+#: "Elements per member"); the clamped-clamped column needs the most (2.4 % at 3, 0.93 % at 4)
+BUCKLING_ELEMENTS_PER_MEMBER = 4
 _RELEASABLE = ("ux", "rx", "ry", "rz")
 _ENDS = ("start", "end")
 _GAUSS_X, _GAUSS_W = np.polynomial.legendre.leggauss(5)       # exact to degree 9 on each member
@@ -950,6 +958,12 @@ def _jacobi(kff):
 
 def _mechanism(ks, free_index, model):
     """ValueError naming the free rigid or mechanism motions of a singular scaled stiffness ``K_s``."""
+    raise ValueError(_mechanism_message(ks, free_index, model))
+
+
+def _mechanism_message(ks, free_index, model):
+    """The message of ``_mechanism``: the free rigid or mechanism motions of a singular scaled stiffness ``K_s``
+    (also the words of solve_frame_3d_nonlinear, which applies the same test)."""
     n = ks.shape[0]
     if n <= 3000:
         w, v = np.linalg.eigh(ks.toarray())
@@ -977,8 +991,8 @@ def _mechanism(ks, free_index, model):
         top = np.argsort(-np.abs(v[:, z]))[:3]
         names.append(", ".join(owners[free_index[t]] for t in top))
     count = f"at least {len(zero)}" if len(zero) == bound < n else f"{len(zero)}"
-    raise ValueError(f"the frame is a mechanism or not supported enough: {count} free motion(s), led by "
-                     + "; ".join(f"[{n}]" for n in names))
+    return (f"the frame is a mechanism or not supported enough: {count} free motion(s), led by "
+            + "; ".join(f"[{n}]" for n in names))
 
 
 def _factor(kff, free_index, model):
@@ -1514,6 +1528,39 @@ def _geometric(model, ends, loads, torsional_buckling=True):
     return model.assemble_local(local)
 
 
+class FrameMomentWarning(UserWarning):
+    """The static state of a buckling solve has bending or twisting moments whose geometric terms, which the solve
+    leaves out, could change the load factor by more than about 1 %."""
+
+
+#: ``_moment_ratio`` from which FrameMomentWarning is given: in 675 frames the terms left out changed the factor by more
+#: than 1 % only above 0.058
+_MOMENT_RATIO = 0.05
+_LEFT_OUT = ("bending and twisting moments can buckle a frame sideways with twist (lateral-torsional buckling), and this "
+             "solve leaves their geometric terms out")
+
+
+def _moment_ratio(model, pre, factor=1.0):
+    """The largest, over the members, of the moments at ``factor`` times the loads over the moments that buckle a beam as
+    long as the whole frame: π √(E I G J)/S for bending, I about the other axis, and 2π E I/S for twist, the smaller I."""
+    extent, worst = float(np.linalg.norm(np.ptp(model.x, axis=0))), 0.0
+    for i, p in enumerate(model.props):
+        if p.beam:
+            my, mz = np.max(np.abs(pre.bending_moment[i]), axis=0)
+            bending = max(my / math.sqrt(p.ei[1] * p.gj), mz / math.sqrt(p.ei[0] * p.gj)) / math.pi
+            worst = max(worst, bending + float(np.max(np.abs(pre.torsional_moment[i]))) / (2 * math.pi * min(p.ei)))
+    return factor * extent * worst
+
+
+def _refuse_buckling(model, pre, message):
+    """The refusal of a frame that its axial forces do not buckle; with moments it says what was not looked at."""
+    axial = float(np.max(np.abs(pre.normal_force)))
+    moment = max(float(np.max(np.abs(pre.bending_moment))), float(np.max(np.abs(pre.torsional_moment))))
+    if moment > 1e-9 * axial * float(np.linalg.norm(np.ptp(model.x, axis=0))):
+        message += f". That does not mean that the loads are safe: {_LEFT_OUT}"
+    raise ValueError(message)
+
+
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
                             temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
@@ -1521,7 +1568,8 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
                             torsional_buckling=True) -> FrameBucklingResult:
     """Linear buckling: the static solve of the given loads (as ``solve_frame_3d``) sets each member's axial force
     N(x); (K + λ K_G) φ = 0 with K_G = ∫ N (v'ᵀ v' + w'ᵀ w') dx + ∫ N (Ip/A) θx'ᵀ θx' dx. Left out: the geometric
-    terms of bending moments (lateral-torsional buckling), warping and a shear-centre offset.
+    terms of bending and twisting moments (lateral-torsional buckling), warping and a shear-centre offset. Where the
+    moments could change the factor by more than about 1 %, a FrameMomentWarning says so.
 
     Pure torsional buckling of a member under a uniform axial force is a repeated factor: every torsional shape
     of the member has λ = G J A/(Ip |N|), one per free twist unknown, so on a section whose torsional load is the
@@ -1536,7 +1584,7 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
                    line_loads, point_forces, point_moments, member_load_axes)
     pre, k, free, _, ends = _static(model, h, pres, loads, 11, _springs(springs, model, h, pres))
     if not any(np.any(pre.normal_force[i] < 0) for i in range(len(model.members))):
-        raise ValueError("no member is in compression under the given loads: there is nothing to buckle")
+        _refuse_buckling(model, pre, "no member is in compression under the given loads: there is nothing to buckle")
     if not isinstance(torsional_buckling, bool):
         raise ValueError("torsional_buckling must be True or False")
     kg = _geometric(model, ends, loads, torsional_buckling)
@@ -1554,11 +1602,442 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
     if positive.size == 0:
-        raise ValueError("no positive load factor: the loads do not buckle the frame")
+        _refuse_buckling(model, pre, "no positive load factor: the loads do not buckle the frame")
     order = positive[np.argsort(-mu[positive])][:count]
     lam = 1.0 / mu[order]
     full = np.zeros((model.size, len(order)))
     full[free] = vec[:, order]
     disp, rot = _split(model, full)
     _scale(model, disp, rot, full)
-    return FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
+    ratio = _moment_ratio(model, pre, float(lam[0]))
+    if ratio > _MOMENT_RATIO:
+        warnings.warn(f"the static state has moments of up to {ratio:.3g} times those that would buckle a beam as long as "
+                      f"the frame, at the load factor {lam[0]:.6g}: {_LEFT_OUT}. The true load factor can be much lower",
+                      FrameMomentWarning, stacklevel=2)
+    result = FrameBucklingResult(lam, disp, rot, _torsion_fraction(model, full, k), pre)
+    object.__setattr__(result, "_moment_ratio", ratio)
+    return result
+
+
+# -------------------------------------------------------------------------- geometrically nonlinear statics
+
+@dataclass(frozen=True)
+class FrameCriticalPoint(ResultSurface):
+    """A critical point placed on an arc-length path: bisection on the arc length between the two converged states
+    whose indicators differ, until the bracket is at most 1e-6 L_c in scaled displacement (or as far as the bisection
+    converges, refined False); the load factor, displacement and rotation are interpolated in the bracket to the zero
+    of the symmetric tangent's eigenvalue that crossed zero (the one of smallest magnitude when the count did not
+    change; the midpoint when that eigenvalue keeps its sign).
+
+    kind "limit" (|ψᵀq| > 1e-3 ‖ψ‖ ‖q‖, ψ the left null vector of K, q the reference load) or "bifurcation";
+    load_factor; bracket_load_factor (2,) at the bracket's ends; after_step, the index of the converged state the
+    step started from; displacement and rotation (N, 3); null_vector and left_null_vector (N, 6), the right and left
+    near-null vectors (ux, uy, uz, rx, ry, rz) of unit scaled norm (rotations times L_c); smallest_eigenvalue (2,),
+    negative_eigenvalue_count (2,) and determinant_sign (2,) at the bracket's ends (the symmetric part of the
+    scaled tangent, and the sign of det K); load_projection |ψᵀq|/(‖ψ‖‖q‖) (with a symmetric K, ψ is the eigenvector
+    of the symmetric tangent that crossed zero); bracket_width (m, scaled); refined False when the bisection stopped
+    before 1e-6 L_c and the bracket it reached is reported."""
+    UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad"})
+    BASIS = "3d"
+
+    kind: str
+    load_factor: float
+    bracket_load_factor: np.ndarray
+    after_step: int
+    displacement: np.ndarray
+    rotation: np.ndarray
+    null_vector: np.ndarray
+    left_null_vector: np.ndarray
+    smallest_eigenvalue: np.ndarray
+    negative_eigenvalue_count: np.ndarray
+    determinant_sign: np.ndarray
+    load_projection: float
+    bracket_width: float
+    refined: bool
+
+
+@dataclass(frozen=True)
+class FrameNonlinearResult(ResultSurface):
+    """The converged path of ``solve_frame_3d_nonlinear``, S states from the undeformed one (load factor 0).
+
+    control "load" or "arc_length"; load_factor (S,); displacement (S, N, 3) m and rotation (S, N, 3) rad, the nodal
+    rotation as a rotation vector continued along the path (so a node that turns twice reads 4π); rotation_quaternion
+    (S, N, 4) the same rotations as unit quaternions (w, x, y, z); frame (S, M, 3, 3) each member's corotational axes
+    (rows x̂, ŷ, ẑ); end_forces (S, M, 12) the forces and moments the nodes apply to each member in those axes
+    (start, then end; N and N m); normal_force (S, M) N = EA ε of the registered strain; reaction_force and
+    reaction_moment (S, N, 3) at the held components; iteration_count (S,) Newton corrections of each state;
+    residual_history (S,) arrays of the scaled residual norm at each iteration; rounding_floor (S, 2) the floors of
+    the force test (N) and of the increment test (m); negative_eigenvalue_count (S,) of the symmetric part of the
+    scaled tangent and determinant_sign (S,) of det K (-1 and 0 when critical_points is False);
+    negative_eigenvalue_count_determined (S,) True where that count was computed and is known: above the dense limit
+    (3000 free unknowns) the count is taken among the 12 eigenvalues nearest 0, and when all of them are negative
+    (or the eigensolver fails) it is not determined: -1 there, the stability of that state unknown; tangent_asymmetry
+    (S,) ‖K − Kᵀ‖/‖K‖ of the scaled free tangent; indicator_disagreement (S,) True where the two indicators changed
+    differently since the previous state; stop_reason, why the path ended: "load_factors" (load control, every
+    load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
+    "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given) or
+    "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
+    warnings, a tuple of messages (also issued as RuntimeWarning).
+
+    No warning does not prove the path stayed on one branch: a jump to another branch that is small against the
+    continuous motion of its own step goes undetected, and so does a bifurcation passed on the primary branch (only
+    negative_eigenvalue_count shows it). Under load control take steps small enough that each moves the structure
+    little, or use arc length, before reading a state past a limit point (docs/packages/galerkin/frame3d.md)."""
+    UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad", "normal_force": "N",
+                              "reaction_force": "N", "reaction_moment": "N m", "iteration_count": "1"})
+    BASIS = "3d"
+
+    control: str
+    load_factor: np.ndarray
+    displacement: np.ndarray
+    rotation: np.ndarray
+    rotation_quaternion: np.ndarray
+    frame: np.ndarray
+    end_forces: np.ndarray
+    normal_force: np.ndarray
+    reaction_force: np.ndarray
+    reaction_moment: np.ndarray
+    iteration_count: np.ndarray
+    residual_history: tuple
+    rounding_floor: np.ndarray
+    negative_eigenvalue_count: np.ndarray
+    determinant_sign: np.ndarray
+    tangent_asymmetry: np.ndarray
+    indicator_disagreement: np.ndarray
+    stop_reason: str
+    critical_points: tuple = ()
+    warnings: tuple = ()
+    negative_eigenvalue_count_determined: np.ndarray | None = None
+
+
+class FrameNonlinearError(RuntimeError):
+    """A nonlinear frame solve that stopped: the message says why; ``path`` is the FrameNonlinearResult of every
+    state that converged before it (the undeformed state at least). No unconverged state is ever returned."""
+
+    path = None
+
+
+_ARC_KEYS = ("initial", "minimum", "maximum", "max_steps", "stop_load_factor", "stop_displacement",
+             "desired_iterations")
+_REFUSED_LOADS = {
+    "prescribed": "prescribed displacements are not supported by solve_frame_3d_nonlinear in this version; hold the "
+                  "component instead",
+    "springs": "springs are not supported by solve_frame_3d_nonlinear in this version (a rotational spring needs a "
+               "large-rotation definition)",
+    "line_force_density": "member loads (line_force_density) are not supported by solve_frame_3d_nonlinear in this "
+                          "version: they would have to follow the deformed member; put the loads on nodes",
+    "line_loads": "member loads (line_loads) are not supported by solve_frame_3d_nonlinear in this version; put the "
+                  "loads on nodes",
+    "point_forces": "member loads (point_forces) are not supported by solve_frame_3d_nonlinear in this version; put "
+                    "a node at the load",
+    "point_moments": "member loads (point_moments) are not supported by solve_frame_3d_nonlinear in this version; "
+                     "put a node at the load",
+    "temperature_change": "temperature loads (temperature_change) are not supported by solve_frame_3d_nonlinear in "
+                          "this version",
+    "temperature_gradient": "temperature loads (temperature_gradient) are not supported by solve_frame_3d_nonlinear "
+                            "in this version",
+}
+
+
+def _planar_normal(x, model, force, moment):
+    """The unit normal n of the plane of a planar model with moments, or ValueError naming why it is not planar.
+
+    Planar: every node in one plane Π, every force in Π, every moment normal to Π and every beam's orientation in Π
+    or normal to it. Nodes on one line take the plane through it normal to the moments."""
+    why = ("moment: only fixed-axis moments in planar models are supported (all nodes in one plane, forces in it, "
+           "moments normal to it, beam orientations in it or normal to it); a fixed-axis moment in 3D does no "
+           "conservative work, and semi-tangential moments are not supported in this version")
+    scale = float(np.max(np.abs(x - x.mean(axis=0)))) or 1.0
+    centred = (x - x.mean(axis=0)) / scale
+    _, sv, vt = np.linalg.svd(centred)
+    loaded = moment[np.linalg.norm(moment, axis=1) > 0]
+    m_dir = loaded[0] / np.linalg.norm(loaded[0])
+    tol = 1e-9
+    if len(sv) > 1 and sv[1] > tol * sv[0]:
+        if len(sv) > 2 and sv[2] > tol * sv[0]:
+            raise ValueError(why + " (the nodes are not in one plane)")
+        normal = vt[2]
+    else:
+        line = vt[0]
+        if abs(float(m_dir @ line)) > tol:
+            raise ValueError(why + " (the moments are not normal to the line of the nodes)")
+        normal = m_dir
+    for m in loaded:
+        if np.linalg.norm(_cross(m, normal)) > tol * np.linalg.norm(m):
+            raise ValueError(why + " (a moment is not normal to the plane of the nodes)")
+    for fv in force[np.linalg.norm(force, axis=1) > 0]:
+        if abs(float(fv @ normal)) > tol * np.linalg.norm(fv):
+            raise ValueError(why + " (a force is not in the plane of the nodes)")
+    for i, frame in enumerate(model.frames):
+        if model.props[i].beam:
+            ey = frame[1]
+            if not (abs(float(ey @ normal)) < tol or np.linalg.norm(_cross(ey, normal)) < tol):
+                raise ValueError(why + f" (member {i}: its orientation is neither in the plane nor normal to it)")
+    return normal
+
+
+def _arc_options(arc_length, n):
+    opts = dict(initial=None, minimum=None, maximum=None, max_steps=100, stop_load_factor=None,
+                stop_displacement=None, desired_iterations=5)
+    if arc_length is None:
+        return opts
+    if not isinstance(arc_length, Mapping):
+        raise ValueError(f"arc_length must be a mapping with keys from {_ARC_KEYS}")
+    for key, value in arc_length.items():
+        if key not in _ARC_KEYS:
+            raise ValueError(f"arc_length: unknown key {key!r} (keys: {_ARC_KEYS})")
+        if value is None:
+            continue
+        numbers = (value[0], value[2]) if key == "stop_displacement" and isinstance(value, tuple) and len(value) == 3 \
+            else value
+        _check_inputs(f"arc_length {key}", numbers)
+        if key in ("initial", "minimum", "maximum"):
+            opts[key] = _positive(value, f"arc_length {key}")
+        elif key in ("max_steps", "desired_iterations"):
+            if not (isinstance(value, (int, np.integer)) and not isinstance(value, bool) and value >= 1):
+                raise ValueError(f"arc_length {key} must be an integer >= 1 (got {value!r})")
+            opts[key] = int(value)
+        elif key == "stop_load_factor":
+            v = float(value)
+            if not (math.isfinite(v) and v != 0):
+                raise ValueError(f"arc_length stop_load_factor must be finite and nonzero (got {value!r})")
+            opts[key] = v
+        else:
+            if not (isinstance(value, tuple) and len(value) == 3):
+                raise ValueError("arc_length stop_displacement is (node, component, value), e.g. (3, 'uz', -0.5)")
+            node, comp, v = value
+            if not (isinstance(node, (int, np.integer)) and 0 <= node < n):
+                raise ValueError(f"arc_length stop_displacement: node index {node!r} is out of range 0..{n - 1}")
+            if comp not in COMPONENTS[:3]:
+                raise ValueError(f"arc_length stop_displacement: component {comp!r} is not one of ux, uy, uz")
+            v = float(v)
+            if not (math.isfinite(v) and v != 0):
+                raise ValueError("arc_length stop_displacement: the value must be finite and nonzero")
+            opts[key] = (int(node), COMPONENTS.index(comp), v)
+    for a, b in (("minimum", "initial"), ("initial", "maximum"), ("minimum", "maximum")):
+        if opts[a] is not None and opts[b] is not None and opts[a] > opts[b]:
+            raise ValueError(f"arc_length: {a} must not exceed {b}")
+    return opts
+
+
+#: local rotation entries of a member's 12 end values
+_ROT = np.array([3, 4, 5, 9, 10, 11])
+
+
+def _corotational_matrices(model, i):
+    """(K_b, H) (6, 6) of member i on its local rotations (rx, ry, rz at the start, then at the end): the linear
+    element's bending and torsion stiffness, and its geometric stiffness for N = 1, ∫ (v'ᵀv' + w'ᵀw') dx +
+    (Ip/A) ∫ θx'ᵀθx' dx (the corotational beam's strain, galerkin._frame3d_nonlinear)."""
+    k12 = model.elements[i][0]
+    p, length = model.props[i], model.lengths[i]
+    h12 = np.zeros((12, 12))
+    for idx, sign, plane, _ in model.elements[i][2]:
+        _place(h12, idx, sign, plane.geometric(np.ones(len(_GAUSS_X))))
+    h12[np.ix_(_TO, _TO)] += p.ip / p.area / length * np.array([[1.0, -1.0], [-1.0, 1.0]])
+    return k12[np.ix_(_ROT, _ROT)].copy(), h12[np.ix_(_ROT, _ROT)].copy()
+
+
+def _nonlinear_result(system, model, out, control):
+    from . import _frame3d_nonlinear as nl
+    recs = out.records
+    s_count, n, m_count = len(recs), model.n, len(model.members)
+    disp = np.array([r.state.x - system.x0 for r in recs])
+    quat = np.array([r.state.quat for r in recs])
+    rotvec = np.array([r.rotvec for r in recs])
+    frame = np.zeros((s_count, m_count, 3, 3))
+    ends = np.zeros((s_count, m_count, 12))
+    normal = np.zeros((s_count, m_count))
+    react_f = np.zeros((s_count, n, 3))
+    react_m = np.zeros((s_count, n, 3))
+    beams, bars = system.beams, system.bars
+    for k, r in enumerate(recs):
+        if len(beams):
+            loc = r.local["beam"]
+            rr = loc["frame"]
+            frame[k, beams.index] = np.transpose(rr, (0, 2, 1))
+            fb, _, _ = nl.beam_forces(beams, r.state.x, r.state.rmat, tangent=False)
+            ends[k, beams.index] = np.einsum("eji,ebj->ebi", rr, fb.reshape(-1, 4, 3)).reshape(-1, 12)
+            normal[k, beams.index] = loc["normal_force"]
+        if len(bars):
+            loc = r.local["bar"]
+            e = loc["axis"]
+            for c, i in enumerate(bars.index):
+                frame[k, i] = _bar_frame(model.frames[i], e[c])
+            ends[k, bars.index, 0] = -loc["normal_force"]
+            ends[k, bars.index, 6] = loc["normal_force"]
+            normal[k, bars.index] = loc["normal_force"]
+        residual = r.f - r.load_factor * system.q
+        for a in range(n):
+            for c in range(6):
+                d = system.dof[a, c]
+                if d >= 0 and system.fixed[d]:
+                    (react_f if c < 3 else react_m)[k, a, c % 3] = residual[d]
+    points = []
+    for p in out.points:
+        p = dict(p)
+        for key in ("null_vector", "left_null_vector"):
+            full = np.zeros(system.size)
+            full[system.free] = p[key]
+            node = np.zeros((n, 6))
+            for a in range(n):
+                for c in range(6):
+                    if system.dof[a, c] >= 0:
+                        node[a, c] = full[system.dof[a, c]]
+            p[key] = node
+        p.pop("solves")
+        points.append(FrameCriticalPoint(**p))
+    return FrameNonlinearResult(
+        control, np.array([r.load_factor for r in recs]), disp, rotvec, quat, frame, ends, normal, react_f, react_m,
+        np.array([r.iterations for r in recs], int), tuple(r.history for r in recs),
+        np.array([r.floors for r in recs]), np.array([r.count for r in recs], int),
+        np.array([r.sign for r in recs], int), np.array([r.asymmetry for r in recs]),
+        np.array(out.disagreement, bool), out.stop_reason, tuple(points), tuple(out.warnings),
+        np.array([r.count_determined for r in recs], bool))
+
+
+def _bar_frame(reference, axis):
+    """A bar's axes at its current axis: the reference axes turned by the smallest rotation taking x̂ to the axis."""
+    e0 = reference[0]
+    c = float(e0 @ axis)
+    v = _cross(e0, axis)
+    s = float(np.linalg.norm(v))
+    if s < 1e-14:
+        return reference.copy() if c > 0 else np.array([-reference[0], reference[1], -reference[2]])
+    k = v / s
+    kx = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+    r = np.eye(3) + s * kx + (1.0 - c) * (kx @ kx)
+    return reference @ r.T
+
+
+def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=None, control="load",
+                             load_factors=None, arc_length=None, relative_tolerance=1e-10, iteration_limit=25,
+                             critical_points=True, prescribed=None, springs=None, line_force_density=None,
+                             line_loads=None, point_forces=None, point_moments=None, temperature_change=None,
+                             temperature_gradient=None) -> FrameNonlinearResult:
+    """Geometrically nonlinear statics of a frame under λ times the given nodal loads: large displacements and
+    rotations, small strain (docs/packages/galerkin/frame3d.md, "Geometrically nonlinear statics").
+
+    nodes, members and held as in ``solve_frame_3d`` (holding exactly one rotation component of a node is refused:
+    under large rotation it is not a constraint on any rotation coordinate). force = {node: (3,)} N, dead loads in
+    global axes; moment = {node: (3,)} N m about fixed global axes, accepted in planar models only. control "load"
+    with load_factors an increasing sequence (> 0), or "arc_length" (Crisfield's cylindrical arc length) with
+    arc_length = {"initial", "minimum", "maximum" (m, scaled displacement), "max_steps", "desired_iterations",
+    "stop_load_factor", "stop_displacement": (node, "ux" | "uy" | "uz", m)}. Newton converges when the scaled residual
+    is at most relative_tolerance (‖q‖ + ‖f_int‖) plus its rounding floor and the scaled correction at most
+    1e-12 L_c plus its floor, in at most iteration_limit iterations. critical_points: evaluate the indicators at
+    every converged state (and place critical points under arc length). prescribed, springs, member loads and
+    temperature loads are refused by name. Raises FrameNonlinearError, carrying the converged path, when a step
+    fails, and with solve_frame_3d's words when the frame is a mechanism (before the path starts) or a converged
+    state's tangent is singular by the same test."""
+    from . import _frame3d_nonlinear as nl
+    for name, value in (("force", force), ("moment", moment), ("relative_tolerance", relative_tolerance),
+                        ("iteration_limit", iteration_limit), ("load_factors", load_factors)):
+        _check_inputs(name, value)
+    for name, value in (("prescribed", prescribed), ("springs", springs), ("line_force_density", line_force_density),
+                        ("line_loads", line_loads), ("point_forces", point_forces), ("point_moments", point_moments),
+                        ("temperature_change", temperature_change), ("temperature_gradient", temperature_gradient)):
+        if value is not None:
+            _check_inputs(name, value)
+    for name, value in (("prescribed", prescribed), ("springs", springs), ("line_force_density", line_force_density),
+                        ("line_loads", line_loads), ("point_forces", point_forces), ("point_moments", point_moments),
+                        ("temperature_change", temperature_change), ("temperature_gradient", temperature_gradient)):
+        if value is not None:
+            raise ValueError(_REFUSED_LOADS[name])
+    if control not in ("load", "arc_length"):
+        raise ValueError(f"control must be 'load' or 'arc_length' (got {control!r})")
+    tol = _positive(relative_tolerance, "relative_tolerance")
+    if not (isinstance(iteration_limit, (int, np.integer)) and not isinstance(iteration_limit, bool)
+            and iteration_limit >= 1):
+        raise ValueError(f"iteration_limit must be an integer >= 1 (got {iteration_limit!r})")
+    if not isinstance(critical_points, bool):
+        raise ValueError("critical_points must be True or False")
+    members = list(members)
+    for i, mbr in enumerate(members):
+        if isinstance(mbr, Member) and mbr.released:
+            raise ValueError(f"member {i}: end releases are not supported by solve_frame_3d_nonlinear in this version")
+    model = _Model(nodes, members)
+    n = model.n
+    h = _held(held, n)
+    for a in range(n):
+        if model.dof[a, 3] >= 0 and int(h[a, 3:].sum()) == 1:
+            raise ValueError(f"held: node {a}: exactly one rotation component is held; under large rotation that is "
+                             "not a constraint on any rotation coordinate (hold none, two or three)")
+    f_nodes = _node_vectors(force, n, "force")
+    m_nodes = _node_vectors(moment, n, "moment")
+    for a in range(n):
+        if np.any(m_nodes[a] != 0) and model.dof[a, 3] < 0:
+            raise ValueError(f"node {a}: a moment on a node that only truss bars meet (it has no rotations)")
+    if not (np.any(f_nodes) or np.any(m_nodes)):
+        raise ValueError("the reference load is zero: give force or moment")
+    check_state = _no_check
+    if np.any(m_nodes):
+        normal = _planar_normal(model.x, model, f_nodes, m_nodes)
+        loaded = np.flatnonzero(np.linalg.norm(m_nodes, axis=1) > 0)
+        check_state = _out_of_plane_check(normal, loaded)
+    if control == "load":
+        if arc_length is not None:
+            raise ValueError("arc_length is for control='arc_length'; load control takes load_factors")
+        if load_factors is None:
+            raise ValueError("load control needs load_factors, an increasing sequence of load factors > 0")
+        lf = np.asarray(load_factors, dtype=float).reshape(-1)
+        if lf.size == 0 or not np.all(np.isfinite(lf)) or lf[0] <= 0 or np.any(np.diff(lf) <= 0):
+            raise ValueError("load_factors must be a non-empty increasing sequence of finite load factors > 0")
+        opts = None
+    else:
+        if load_factors is not None:
+            raise ValueError("load_factors are for control='load'; arc length takes arc_length options")
+        lf = None
+        opts = _arc_options(arc_length, n)
+    system = nl.System(model, h, _corotational_matrices)
+    system.q = nl.load_vector(system, f_nodes, m_nodes)
+    _mechanism_test(system, model)
+    free_q = system.q[system.free]
+    if not np.any(free_q):
+        raise ValueError("the reference load acts only on held components: there is nothing to solve")
+    out = nl.run(system, control=control, load_factors=lf, arc=opts, tol=tol, limit=int(iteration_limit),
+                 critical=critical_points, check_state=check_state)
+    result = _nonlinear_result(system, model, out, control)
+    for message in result.warnings:
+        warnings.warn(message, RuntimeWarning, stacklevel=2)
+    if out.error is not None:
+        err = FrameNonlinearError(f"solve_frame_3d_nonlinear stopped after {len(out.records) - 1} converged "
+                                  f"step(s): {out.error}")
+        err.path = result
+        raise err
+    return result
+
+
+def _mechanism_test(system, model):
+    """Give the path following solve_frame_3d's mechanism test: on the undeformed tangent (the linear stiffness,
+    symmetrised against rounding) the factorization ``_factor``, and along the path its pivot threshold and words."""
+    free = system.free
+
+    def initial(kff):
+        try:
+            _factor(sp.csr_matrix(0.5 * (kff + kff.T)), free, model)
+        except ValueError as exc:
+            return str(exc)
+        return None
+
+    system.mechanism_initial = initial
+    system.mechanism_message = lambda ks: _mechanism_message(sp.csr_matrix(ks), free, model)
+    system.singular_pivot = _SINGULAR
+
+
+def _no_check(conv):
+    return None
+
+
+def _out_of_plane_check(normal, loaded):
+    from . import _frame3d_nonlinear as nl
+    from ._rotations import rotation_vector_from_quaternion
+
+    def check(conv):
+        theta = rotation_vector_from_quaternion(conv.state.quat[loaded])
+        out = theta - (theta @ normal)[:, None] * normal[None, :]
+        big = float(np.max(np.linalg.norm(out, axis=1)))
+        if big > nl.OUT_OF_PLANE:
+            raise nl.StateError(f"a moment-loaded node rotated {big:.3e} rad out of the plane of the model (more than "
+                                f"{nl.OUT_OF_PLANE:g}): the planar path bifurcated out of plane, where fixed-axis "
+                                "moments are not conservative; the converged path so far is in the error's path")
+    return check

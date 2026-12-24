@@ -259,6 +259,11 @@ const labels = new Map(Object.entries({
   "2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, conjugate heat in solids cooled by a fluid, Darcy flow in porous media, steady or in time, Biot consolidation, and steady drift–diffusion in semiconductors with a bias sweep, with arrows, streamlines, per-boundary flow rates, forces, heat rates and contact currents, the mass, energy or current balance, warnings, the convergence or time history or the current–voltage curve, and a time or bias slider; Cancel ends a run.": "2D 물리: 평면 또는 축대칭의 정상 스토크스·나비에–스토크스 유동, 유체가 식히는 고체의 열전달, 다공성 매질의 정상 또는 시간에 따른 다르시 유동, Biot 압밀, 바이어스를 훑는 반도체의 정상 드리프트–확산. 화살표, 유선, 경계별 유량·힘·열량과 접점 전류, 질량·에너지·전류 수지, 경고, 수렴 또는 시간 이력이나 전류–전압 곡선, 시간 또는 바이어스 슬라이더; 취소로 실행을 멈춥니다.",
   "Flow, conjugate heat, Darcy flow and consolidation on a 2D mesh": "2D 메시 위의 유동, 고체·유체 열전달, 다르시 유동, 압밀",
   "Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · Darcy flow in porous media, steady or in time, and Biot consolidation · arrows, streamlines, boundary forces and heat rates, a time slider": "스토크스 또는 나비에–스토크스 · 평면 또는 축대칭 · 고체와 유체의 열전달 · 다공성 매질의 다르시 유동, 정상 또는 시간에 따라, 그리고 Biot 압밀 · 화살표, 유선, 경계 힘과 열량, 시간 슬라이더",
+"Particles and rays": "입자와 광선",
+  "Paths of particles and light in 3D": "3D 속 입자와 빛의 경로",
+  "Open a particle or ray document, run it, and follow its paths in time to where they arrive.": "입자나 광선 문서를 열어 실행한 뒤, 경로가 어디에 도착하는지 시각을 따라 봅니다.",
+  "Charges in electric and magnetic fields · spheres in a flow · light rays · documents are not edited here": "전기장과 자기장 속 전하 · 유동 속 구 · 광선 · 문서는 여기서 고치지 않음",
+  "Particles and rays: charged particles, spheres carried by a flow and light rays through a 3D component, drawn up to each output time with the arrivals per boundary; up to 2,000 paths are drawn and all are counted. Documents are opened and run, not edited.": "입자와 광선: 3D 구성 요소를 지나는 전하 입자, 유동에 실린 구, 광선. 출력 시각마다 그때까지의 경로와 경계별 도착을 보여 줍니다. 경로는 2,000개까지 그리고 모두 셉니다. 문서는 열어서 실행만 하고 고치지 않습니다.",
   "500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm": "산화막 위 500 × 220 nm 코어 · 1.1 µm 위에 폭 2 µm 히터 · 바닥 300 K · 파장 1550 nm",
   "Optical: up to 8 rectangles, circles or polygons of ten lossless materials (silicon, silicon nitride, silica, air, sapphire, lithium niobate, InP, GaAs, CaF2, MgF2) in a silica background; wavelength 1400–1700 nm, core mesh 20–60 nm, 1 to 8 modes (Modes to find, 2 by default). File › Save keeps the inputs, the runs and the comparison.": "광학은 실리카 배경에서 무손실 재료 10종(실리콘, 질화규소, 실리카, 공기, 사파이어, 니오브산리튬, InP, GaAs, CaF₂, MgF₂)으로 직사각형·원·다각형을 최대 8개 구성합니다. 파장은 1400~1700 nm, 코어 메시 크기는 20~60 nm, 모드는 1~8개(기본 2개)입니다. 파일 › 저장으로 입력, 해석 결과, 비교를 보관합니다.",
   "Steady heat: one homogeneous rectangle with constant conductivity and source; each side insulated, at fixed temperature, with inward heat flux or with convection. File › Save keeps the plate inputs; heat results stay in this tab.": "정상 상태 열전도는 일정한 열전도율과 열원을 가진 균질 직사각형을 해석합니다. 각 변에는 단열, 고정 온도, 유입 열유속 또는 대류를 지정합니다. 파일 › 저장은 판의 입력을 보관하며 열 해석 결과는 이 탭에 남습니다.",
@@ -764,7 +769,7 @@ export function cadAssemblyDiagnostics(d = {}) {
 
 /**
  * The notice of an assembly edit (cad_document_v13.md section 8, cadOperationNotice), {en, ko} or null:
- * {instances, bodies, interfaces, unresolved, contacts: {appeared, lost}}, the keys that apply.
+ * {instances, bodies, interfaces, studies, unresolved, contacts: {appeared, lost}}, the keys that apply.
  */
 export function cadAssemblyNotice(n) {
   if (!n) return null;
@@ -772,6 +777,8 @@ export function cadAssemblyNotice(n) {
   if ((n.instances ?? []).length) { en.push(`The part edit changed instance ${list(n.instances)}.`); ko.push(`부품 편집이 인스턴스 ${list(n.instances)}을(를) 바꿨습니다.`); }
   if ((n.bodies ?? []).length) { en.push(`Body settings dropped: ${list(n.bodies)}.`); ko.push(`없어진 바디 설정: ${list(n.bodies)}.`); }
   if ((n.interfaces ?? []).length) { en.push(`Contact settings dropped: ${pairs(n.interfaces)}.`); ko.push(`없어진 접촉 설정: ${pairs(n.interfaces)}.`); }
+  const studies = cadStudyBodiesNotice(n.studies);
+  if (studies) { en.push(studies.en); ko.push(studies.ko); }
   if ((n.unresolved ?? []).length) { en.push(`Faces to confirm: ${list(n.unresolved)}; nothing meshes until each is resolved.`); ko.push(`확인할 면: ${list(n.unresolved)} · 모두 정할 때까지 메시를 만들지 않습니다.`); }
   const c = n.contacts ?? {};
   if ((c.appeared ?? []).length) { en.push(`New contacts (bonded): ${pairs(c.appeared)}.`); ko.push(`새 접촉(접합): ${pairs(c.appeared)}.`); }
@@ -1706,6 +1713,25 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`These two runs cannot be compared${en ? `: ${en}` : ''}.`, `이 두 실행은 비교할 수 없습니다${ko ? `: ${ko}` : ''}.`, false);
     }
     // version 11 (cad_document_v11.md section 11)
+    // version 16 section 18: a study that names the bodies of its elastic solve
+    case 'CAD_STUDY_BODIES': {
+      const named = (doc?.studies ?? []).find(x => x.id === p.study)?.name, study = named ? `${p.study} (${named})` : (p.study ?? '?');
+      // section 18.2: a structural condition on a face that touches a body the study leaves out waits for the contact pairs
+      if (p.reason === 'not_built' && p.condition && p.face)
+        return pair(`Condition ${p.condition} of study ${study} is on face ${p.face}, which touches a body the study leaves out; a support or load there is not built yet. Move the condition to a face that touches no left-out body, or tick that body under Bodies solved.`,
+          `스터디 ${study}의 조건 ${p.condition}이(가) 스터디가 빼는 바디에 닿는 면 ${p.face}에 있습니다. 그곳의 지지나 하중은 아직 만들어지지 않았습니다. 빼낸 바디에 닿지 않는 면으로 조건을 옮기거나, 푸는 바디에서 그 바디를 체크하세요.`, false);
+      // section 18: a study that lists its bodies on several meshes (version 15 section 8) is not built
+      if (p.reason === 'not_built')
+        return pair(`Study ${study} lists the bodies of its elastic solve and is meshed on several meshes (its heat or electric mesh differs from its own); solving on some of the bodies with several meshes is not built yet. Give the study one mesh, or tick every body under Bodies solved.`,
+          `스터디 ${study}이(가) 탄성 풀이의 바디를 나열하면서 여러 메시로 나뉩니다(열이나 전기 메시가 자신의 메시와 다름). 여러 메시에서 일부 바디만 푸는 기능은 아직 만들어지지 않았습니다. 스터디에 메시를 하나만 주거나, 푸는 바디에서 모든 바디를 체크하세요.`, false);
+      if (p.reason === 'condition')
+        return pair(`Condition ${p.condition ?? '?'} has face ${p.face ?? '?'} on ${p.body ?? 'a body'}, which the study leaves out, beside faces on bodies it solves, so its load would be shared over fewer faces than chosen. Take ${p.body ?? 'that body'} into the study, or split the condition by body.`,
+          `조건 ${p.condition ?? '?'}은(는) 스터디가 빼는 ${p.body ?? '바디'}에 있는 면 ${p.face ?? '?'}와(과) 푸는 바디의 면을 함께 가져, 하중이 고른 면보다 적은 면에 나뉩니다. ${p.body ?? '그 바디'}을(를) 스터디에 넣거나 조건을 바디별로 나누세요.`, false);
+      if (p.reason === 'coupled')
+        return pair('A study whose structure is coupled both ways (thermoelastic heat, or a structure in a coupled Joule loop) solves every body: the heat would miss the mechanical term outside the listed bodies. Tick every body, or turn the coupling off.',
+          '구조가 양방향으로 연성된 스터디(열탄성 발열, 또는 연성 줄 루프 안의 구조)는 모든 바디를 풉니다. 나열하지 않은 바디에서는 열이 기계적 항을 놓치기 때문입니다. 모든 바디를 체크하거나 연성을 끄세요.', false);
+      return null;
+    }
     case 'CAD_STRUCTURE_ANCHOR': {
       const bodies = p.bodies ?? [], one = bodies.length === 1;
       const who = bodies.length ? list(bodies) : 'A group of bodies', kwho = bodies.length ? list(bodies) : '바디 묶음';
@@ -1947,6 +1973,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `설치된 CAD 작업기가 이 Studio 서버와 맞지 않습니다: 작업기는 프로토콜 ${p.protocol}, 커널 ${short(p.kernel)}로 답하고, 이 서버에는 프로토콜 ${p.expected_protocol}, 커널 ${short(p.expected_kernel)}이(가) 필요합니다.${found[1]} ${WORKER_INSTALL[1]}`, false);
       if (p.reason === 'worker_feature') {
         const [en, ko] = p.feature === 'edge_points' ? ['gives no points for curved edges', '휘어진 모서리의 점을 주지 않습니다']
+          : p.feature === 'contact_pairs' ? ['gives no pairs of faces in its contacts', '접촉의 면 짝을 주지 않습니다']
           : ['lacks the planar boundary adapter', '평면 경계 변환기가 없습니다'];
         return pair(`The installed CAD worker ${en}.${found[0]} ${WORKER_INSTALL[0]}`, `설치된 CAD 작업기가 ${ko}.${found[1]} ${WORKER_INSTALL[1]}`, false);
       }
@@ -1964,6 +1991,28 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
  * each body and the material it had, read from the document before the edit. Not a refusal: the edit
  * is recorded. removed: the body entries the operation returned. Null when nothing was removed.
  */
+/**
+ * The notice of an edit that took bodies out of studies' `bodies` (cad_document_v16.md section 18.1), {en, ko} or
+ * null: `studies` the notice's [{study, name, bodies, emptied}]. A study whose list went says in words that it now
+ * takes every body, so that the change is not missed.
+ */
+export function cadStudyBodiesNotice(studies) {
+  const items = (studies ?? []).filter(s => s?.study && (s.bodies ?? []).length);
+  if (!items.length) return null;
+  const en = [], ko = [];
+  for (const s of items) {
+    const name = s.name ? `${s.name} (${s.study})` : s.study, gone = list(s.bodies);
+    if (s.emptied) {
+      en.push(`Study ${name} now takes every body: the bodies it named are gone (${gone}).`);
+      ko.push(`연구 ${name}은(는) 이제 모든 바디를 씁니다: 지정했던 바디가 없어졌습니다(${gone}).`);
+    } else {
+      en.push(`Study ${name} no longer names ${gone}, since ${s.bodies.length === 1 ? 'that body no longer exists' : 'those bodies no longer exist'}.`);
+      ko.push(`연구 ${name}은(는) 더 이상 ${gone}을(를) 지정하지 않습니다. 그 바디가 더 이상 없기 때문입니다.`);
+    }
+  }
+  return {en: en.join(' '), ko: ko.join(' ')};
+}
+
 export function cadRemovedNotice(removed, before) {
   const entries = (removed ?? []).filter(e => e?.body);
   if (!entries.length) return null;

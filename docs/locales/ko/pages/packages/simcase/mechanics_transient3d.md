@@ -5,7 +5,7 @@
 [문서 홈](../../index.md)
 
 `mechanics.transient3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나의 운동을 정지 상태에서 시작해 첫 연구 시각부터
-작용하는 하중 아래에서 시간 적분합니다: 선형 사면체 위에서 선택적 Rayleigh 감쇠 C = αM + βK와 함께
+작용하는 하중 아래에서 시간 적분합니다: 선형 또는 10절점 사면체 위에서 선택적 Rayleigh 감쇠 C = αM + βK와 함께
 M a + C v + K u = f. 종류 `mechanics3d`의 다섯 번째 형식이며 [`mechanics.elasticity3d`](mechanics_elasticity3d.md),
 [`mechanics.modes3d`](mechanics_modes3d.md), [`mechanics.buckling3d`](mechanics_buckling3d.md),
 [`mechanics.harmonic3d`](mechanics_harmonic3d.md)와 나란히 있습니다. 형상, 메시 경로, 경계 이름, 지지, 하중은
@@ -19,13 +19,13 @@ M a + C v + K u = f. 종류 `mechanics3d`의 다섯 번째 형식이며 [`mechan
 끝점 하중의 평균과 중점 속도로 쌓습니다. 연구 시각은 간격이 고르지 않아도 되며, 간격이 고르면 한 번 인수분해합니다.
 
 예제 [`examples/simcase/transient_plate.json`](../../../../../../examples/simcase/transient_plate.json)은 조화 예제의 판(100 × 20 ×
-5 mm 알루미늄, 한 끝 고정)의 윗면에 t = 0에 갑자기 1 kPa 압력을 주고 감쇠 없이 45 µs 간격 81개 시각(0–3.6 ms, 이 메시의
-첫 모드로 약 두 주기, 주기당 약 40 단계)에서 풉니다. 이 메시에서 첫 주기는 26 % 너무 짧습니다([한계](#한계)):
+5 mm 알루미늄, 한 끝 고정)의 윗면에 t = 0에 갑자기 1 kPa 압력을 주고 감쇠 없이 45 µs 간격 81개 시각(0–3.6 ms, 첫 모드로
+1.5 주기, 주기당 약 53 단계)에서 10절점 사면체로 풉니다:
 
 ```json
 {
   "physics": {"response": {"type": "mechanics.transient3d", "supports": {"left": "fixed"},
-                           "gauge_pressure": {"z1": "1 kPa"}}},
+                           "gauge_pressure": {"z1": "1 kPa"}, "element_order": 2}},
   "study": {"type": "transient", "time": {"unit": "us", "values": [0, 45, 90]}}
 }
 ```
@@ -53,6 +53,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
 | `study` | 필수: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 엄격히 증가하는 시각 2–2001개 |
+| `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다(`physics.<name>`의 `E-KEY-MISSING`: "a transient response needs a load: …
@@ -63,10 +64,24 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 `gravitational_acceleration`, `force`, `absolute_pressure`, `mode_count`, `frequency`, `plane`, 물리 항목에 둔 재료 키,
 모든 열 키도 그렇습니다.
 
+**시각 고르기.** 시간 간격이 첫 주기를 풀 수 있어야 합니다. 주기당 40 단계면 주기가 0.2 % 길어집니다. 주기를 모르면 같은 물체의
+첫 진동수를 [`mechanics.modes3d`](mechanics_modes3d.md)의 `element_order: 2`로 찾으십시오.
+
+## 요소 차수
+
+`element_order: 2`는 메시의 galerkin 10절점 `QuadraticMesh3D`에서 풉니다. 이때 지지는 그 면의 모든 꼭짓점과 모서리 절점을
+잡습니다. 절점 배열은 모든 10절점 자유도에 있고, `tetrahedra`는 (T, 10), 응력은 사면체마다의 부피 평균, 배치는
+`transient3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 없거나 `1`이면
+문서는 전과 비트까지 같게 돕니다.
+
+크기 상한은 변위 미지수 76,000개입니다. 75,141개의 꽉 찬 정육면체가 2,974 MiB로 상한을 정하는 4 GiB 선 아래입니다(BLAS
+스레드 하나, 4코어 15 GiB Linux 컨테이너, 2026-12-24). 두께에 비해 요소가 얼마나 넓어도 되는지는
+[조화 응답 문서](mechanics_harmonic3d.md#요소-차수)에 있습니다.
+
 ## 지지와 실행
 
 지지, 그 거부, 강체 운동 규칙, 하중 검사는 [`mechanics.elasticity3d`](mechanics_elasticity3d.md#지지)와 같습니다. 풀이 전에
-러너는 인수분해하는 3D 역학 형식의 크기 상한(변위 미지수 100,000개, `E-MESH-COUNT`)과 돌려줄 배열의 상한을 확인합니다:
+러너는 인수분해하는 3D 역학 형식의 크기 상한(변위 미지수 100,000개, `element_order: 2`에서 76,000개, `E-MESH-COUNT`)과 돌려줄 배열의 상한을 확인합니다:
 값 S × (15N + 9T)개(S 연구 시각, N 절점, T 사면체)가 50,000,000개(약 400 MB) 이하. 넘으면 `study.time`에서 그 수와
 함께 거부합니다. 그다음 영역별 E·ν·ρ, `prescribed_displacement = {(node, component): 0.0}`, 면 견인(게이지 압력 p는
 −p n), 체적력, 초 단위 연구 시각, α·β로 엔진을 부르고 모든 시각을 남깁니다. 실행과 이 직접 호출은 바이트까지 같은
@@ -112,12 +127,25 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 에너지 균형은 가장 큰 일의 2.2e-11까지 맞고, 실행 전에 적은 1e-12까지는 맞지 않습니다. 확인하지 않은 가능한 원인: 에너지를
 80 단계에 걸쳐 쌓고 비교가 W 크기의 수를 빼므로 W의 반올림이 더해집니다. 엔진 자신의 에너지 검사는 엔진 시험에 있습니다.
 
+`element_order: 2`에서(2026-12-23에 코드보다 먼저 등록; `tests/galerkin/test_structural_time_and_base_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| O1, O2 | [`mechanics.harmonic3d`](mechanics_harmonic3d.md#검증)와 같음 | SHA-256 같음 | 같음 |
+| T1 | 감쇠 없는 계단 하중, 240 단계: 운동 에너지와 변형 에너지의 합을 외부 일과 비교 | 1e-10 | 5.7e-11 |
+| T2 | 주기당 40 단계의 첫 주기를 첫 10절점 모드와 비교, 규칙이 늘린 몫을 ω = (2/Δt) tan(ω_d Δt/2)로 되돌린 뒤 | 1 % | 0.013 % |
+| T3 | 감쇠로 가라앉은 운동을 10절점 정적 해와 비교(변위, 응력, 반력), 고정과 롤러 지지 | 1e-6 | 1.1e-9 |
+| E1 | 예제를 요소 크기 절반과 비교: 시간 전체의 가장 큰 \|u\|; 첫 진동수 | 5 % | −0.7 %; 0.7 % 뻣뻣함 |
+
+첫 실행은 T1에서 1.9e-10으로 문턱을 넘었습니다. 단계마다의 반올림이 쌓였기 때문입니다. 그래서 차수 2에서는 단계마다
+잔차로 한 번 바로잡으며, 이제 오차가 단계 수에 따라 커지지 않습니다.
+
 ## 한계
 
-- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 주기가 짧게 나옵니다. 예제의 첫
-  주기는 이 메시에서 1.79 ms, 10절점 사면체에서 2.41 ms입니다(판이 45 % 너무 뻣뻣함). 요소 크기를 반으로 줄이면 저장하는
-  시각 81개가 배열 상한을 넘습니다. 주기를 믿기 전에 첫 진동수를 예응력 없이 `QuadraticMesh3D`에서 푼
-  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)와 비교하십시오.
+- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): `element_order: 1`에서는 가는 부재의 주기가 짧게
+  나옵니다. 2.5 mm 선형 사면체에서 예제의 첫 주기는 1.79 ms, 가장 큰 변위는 18.8 µm이고, 같은 크기의 10절점 사면체에서는
+  2.41 ms와 34.0 µm입니다. 굽는 부품에는 `element_order: 2`를 쓰십시오.
 - 계단 하중만: 모든 하중이 첫 연구 시각부터 일정합니다. 시간에 따라 변하는 하중(엔진은 받음)은 아직 받지 않습니다.
 - 저장한 이력의 [피로 수명](fatigue_life.md)은 요청하면 구합니다(`results.fatigue`).
 - 운동은 정지에서 시작합니다. 주어진 처음 변위나 속도는 아직 받지 않습니다.

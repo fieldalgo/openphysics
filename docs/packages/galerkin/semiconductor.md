@@ -27,17 +27,13 @@ carrier densities below that range. The other limits:
   rounding scale does see it, and reports that current as below rounding. On that power diode at -150 V the earlier
   solver's anode current (-8.476e-9 A/m) disagreed with its own cathode current by 3e-3; this one's two contacts
   agree to 4e-14 of the current (-8.5009e-9 A/m), and the earlier solver's cathode current agrees with it to 2e-10.
-- **Strong inversion does not converge.** On a MOS capacitor (1e23 m^-3, 10 nm oxide) Newton stops converging
-  once the surface is strongly inverted, between 0.6 and 1.3 V of gate bias depending on the mesh and the oxide.
-  The finer the mesh, the earlier it fails. The solve then raises `DriftDiffusionConvergenceError` (below).
-  Accumulation, depletion and weak inversion converge. Strong inversion beyond the gate voltages reached there is
-  not solved. The cause is conditioning, not the flux formula. The hole-continuity rows in the depletion region
-  couple densities near 1e15 m^-3 to 1e23 m^-3. The linear solve's componentwise backward error there is 4e3 to
-  1.4e4 eps (median over the stalled iterates), and iterative refinement in double precision does not reduce it,
-  so that block is ill-conditioned beyond double precision. The hole residual then stays far above rounding.
-  A stopping rule for a nearly free inversion level, with iterative refinement and a line search, was registered
-  and is registered, not met: with it the ramps stop at 0 to 1.02 V. A remedy needs a different treatment of
-  the hole block, such as an elimination without subtractions or extended precision.
+- **Strong inversion needs fine cells at the interface.** On a MOS capacitor (1e23 m^-3, 10 nm oxide) strongly
+  inverted at 1 and 2 V, the surface potential is within 1e-3 V of the Poisson–Boltzmann first integral only with
+  interface cells of about 0.1 nm or smaller. With a graded 10 nm silicon layer of 0.08, 0.04 and 0.02 nm cells the
+  error is at most 0.08 mV and falls as h^2. With uniform 0.5 nm cells it is 0.15–8.5 mV at 1 V and 1.9–15.9 mV
+  at 2 V, depending on the oxide and the work function (see "Elimination order" below). The inversion layer's
+  Debye length at 2 V is about 0.4–1 nm. After each point the solver checks the cells across such a layer
+  against the local Debye length of the solved density and warns once per sweep (see "Resolution check" below).
 - **Meshes.** The box method needs a Delaunay mesh. galerkin's structured rectangle meshes work. A meshine mesh is
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
@@ -48,7 +44,7 @@ carrier densities below that range. The other limits:
 
 Not covered: Fermi–Dirac statistics, incomplete ionisation, field-dependent mobility and velocity saturation,
 band-gap narrowing, heterojunctions, Schottky contacts, interface traps and fixed oxide charge, tunnelling, impact
-ionisation, optical generation, transients and small-signal AC, self-heating, axisymmetric and 3D devices, JAX and
+ionisation, optical generation, transients, self-heating, axisymmetric and 3D devices, JAX and
 PyTorch derivatives. No material values ship: every number is an input.
 
 ## Equations
@@ -134,6 +130,12 @@ both potentials.
 - **Newton** (default) solves for `(psi, delta_n, delta_p)` in `V_T`, with row equilibration. The update is scaled
   so that no unknown moves by more than 5 `V_T`; the potential update is then damped logarithmically above one
   `V_T`. A trial whose exponent arguments exceed 700 is halved, at most 30 times, and then the step fails.
+  Each linear solve uses SuperLU with the minimum-degree order of `A + A^T` and the diagonal as pivots
+  (`MMD_AT_PLUS_A`, `diag_pivot_thresh = 0`, `SymmetricMode`). An exactly singular factor takes SciPy's default
+  (COLAMD, partial pivoting). A Newton call that stops early (a non-finite step, a singular solve, no admissible
+  update) is run again from the same state with the default solve. A call that uses its 50 iterations goes to
+  the ramp's halving, and before the ramp gives up, its step is tried once with the default solve.
+  `solver["elimination_fallbacks"]` counts these reruns for each point.
 - **Gummel** alternates the nonlinear Poisson with frozen quasi-Fermi potentials and, for each carrier, Newton on
   its continuity equation in `delta` with the rest frozen.
 - **Convergence.** A step converges when every scaled update is at most 1e-10, or at the rounding floor. The floor
@@ -167,7 +169,8 @@ table missing a region; `ni` that differs across a shared node; text, and live (
 ## Results
 
 `solve_drift_diffusion` returns a `DriftDiffusionSweep`: `.equilibrium` and one `DriftDiffusionResult` per bias
-point (indexable and iterable).
+point (indexable and iterable). With `frequency=`, each result also carries its small-signal admittance
+(`small_signal`); see [small-signal AC analysis](semiconductor_small_signal.md).
 
 | Field | Unit | Meaning |
 |---|---|---|
@@ -179,7 +182,7 @@ point (indexable and iterable).
 | `semiconductor_nodes` | — | bool mask |
 | `inward_electron_current_per_depth`, `inward_hole_current_per_depth`, `inward_current_per_depth` | A/m | per contact; positive enters the device |
 | `current_imbalance_per_depth` | A/m | sum over the contacts |
-| `solver` | — | iterations, update norms, `rounding_floor`, residual ratio, current rounding scales and their two parts, the weighted-residual currents, `equal_ohmic_voltages`, `e integral(R)` |
+| `solver` | — | iterations, `debye_cell_ratio`, `debye_cell_node` and `debye_length_min` (the resolution check, below), `elimination_fallbacks` (Newton calls rerun with the default elimination order, below), update norms, `rounding_floor`, residual ratio, current rounding scales and their two parts, the weighted-residual currents, `equal_ohmic_voltages`, `e integral(R)` |
 
 ## Validation
 
@@ -204,12 +207,12 @@ solver's, where they differ, are in brackets. Linux container, one BLAS thread; 
 | G7 | Observed order, 2D diode with a smooth implant, h to h/8, 0.4 V and -2 V | ≥ 1.8 | current 2.05 and 3.09, potential 2.01 and 2.03: met |
 | G8 | scipy `solve_bvp` (tol 1e-8) on the same 1D equations, long diode (inputs chosen post hoc) | current ≤ 1e-3, psi ≤ 1e-4 V, both falling | 0.3 V: 1.9e-5 and 2.4e-6 V, falling as h^2: met. **-2, 0, 0.6 V: registered, not met (solve_bvp does not reach tol 1e-8: residuals 1.5e-6, 7.8e-4, 0.96); against those solutions the differences still fall as h^2 (current 7.1e-6 at -2 V, 2.1e-5 at 0.6 V)** |
 | G9 | Stored DEVSIM 2.13.1 values on the same nodes (see below) | current ≤ 1e-6, psi ≤ 1e-6 V | 3.1e-8 (at -2 V) [1.1e-7], 8.2e-11, 5.6e-14; 9.4e-16 V: met |
-| G10 | MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc | ≤ 1e-3 V on the finest mesh, falling | accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge), also with the quasi-Fermi unknowns (Q1)**. Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V |
+| G10 | MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc | ≤ 1e-3 V on the finest mesh, falling | accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met** (it did not converge, also with the quasi-Fermi unknowns, Q1; with the symmetric elimination order it converges, and on these uniform meshes the finest level's error is 0.15–8.5 mV at 1 V and 1.9–15.9 mV at 2 V; met on a graded mesh, EO-Q1). Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V |
 | G11 | Refusals | named errors | 28 cases: met |
 | G12 | OpenBLAS Haswell, SkylakeX (and Sandybridge) kernels | G1–G9 tests pass | Haswell and SkylakeX: the 95 semiconductor tests each, the slow ones too [Sandybridge too: 38 each]: met. macOS and Windows: by the Platform tests run |
 | G14 | Bias step 0.05 against 0.0125 V | 1e-8 in every current, 1e-8 V_T in psi | 0.3, 0.5 and -1 V: identical [first solver: 0.3 and 0.5 V 1.9e-9, -1 V 7.7e-7]: met (Q3) |
 | J1–J6 | Injections | each fails its gate | J1 central differences: G9 fails (1.4e-1); J2 Einstein × 1.01: G1 fails; J3 hole recombination dropped: G4 fails; J4 log contact potential: G1 fails; J5 Delaunay check off: G11 fails. **J6 barycentric volumes: G9 passes (7.1e-7), registered, not met**; the A3 volume check catches it (post hoc) |
-| Q1, Q2 | Strong inversion (G10 at gate 1 and 2 V) and E2 at 2 V with the quasi-Fermi unknowns | as G10 and E2 | **registered, not met**: the ramps stop at the same biases as before (eps_ox 3.9, phi_ms 0: 1.25, 1.03, 0.97 V [1.36, 1.05, 1.00 V]) |
+| Q1, Q2 | Strong inversion (G10 at gate 1 and 2 V) and E2 at 2 V with the quasi-Fermi unknowns | as G10 and E2 | **registered, not met**: the ramps stopped at the same biases as before (eps_ox 3.9, phi_ms 0: 1.25, 1.03, 0.97 V [1.36, 1.05, 1.00 V]). The cause was the elimination order; with it Q1 converges (see G10 and EO-Q1) |
 | Q4 | Small-current noise: the 2 um diode, 1e23 m^-3, 400 cells, at -2 and +0.5 V, over 3 random node renumberings × bias steps 0.02 and 0.05 V | spread ≤ 1e-6, and within the rounding scale | 3.1e-16 at -2 V, 8.4e-16 at +0.5 V; at most 8e-5 of the scale: met |
 | Q5 | No regression | every gate met before stays met | all semiconductor tests pass, the slow ones too: met |
 | Q6 | Same scheme as the first solver: G1, G3, G6 and the G9 strip | psi ≤ 1e-12 V; currents within max(1e-10, the first solver's rounding scale) | 9.1e-15 V; 0.25 of the bound at most: met |
@@ -219,13 +222,12 @@ solver's, where they differ, are in brackets. Linux container, one BLAS thread; 
 | E1–E4 | A8 evidence (post hoc), with amendment 2.1 | E1 1e-9 V, 1e-8, and a common +10 V offset to 1e-8; E2 1e-6; E3 refused for its residual; E4 1e-9 | E1, E3, E4: met. E2 at 1.3 V: charge 1.7e-12, surface potential 1.3e-12 V: met. **E2 at 2.0 V: registered, not met (does not converge)** |
 
 **Causes and next steps.**
-- Strong inversion (G10, E2 at 2 V, Q1, Q2): the finer the mesh, the earlier it fails. The quasi-Fermi unknowns
-  do not change it, and neither do damping every unknown, refining the linear solve or a line search. Measured
-  later, in the separately registered stopping-rule piece: the residual is not at rounding. The hole-continuity
-  rows in the depletion region keep a componentwise backward error of 4e3 to 1.4e4 eps that double-precision
-  refinement does not reduce, and the stopping rule there is registered, not met. The next step is the hole block
-  itself: an elimination of its M-matrix that never subtracts, or extended precision, studied before any product
-  code.
+- Strong inversion (G10, E2 at 2 V, Q1, Q2): the cause was the sparse LU's elimination order, not the stopping
+  rule or the hole block's conditioning. With SciPy's default (COLAMD, partial pivoting) a pivot in the inversion
+  layer, which is tied to the body by couplings about 1e-15 of those inside it, can be formed by cancelling large
+  entries and keep no correct digit. The Newton solve now takes a symmetric minimum-degree order with the diagonal
+  as pivots, and strong inversion converges (below). On the uniform meshes of G10 the error at 2 V is still above
+  1e-3 V: the cells do not resolve the inversion layer. E2 at 2 V was not run again.
 - Small currents: solved by the quasi-Fermi unknowns (G14 at -1 V, Q4).
 - meshine meshes (G5, G6): meshine's final mesh keeps edges that are not Delaunay. The fix belongs to meshine.
 - Gummel at high current (G6): its decoupled iteration converges slowly; Newton is the default.
@@ -236,6 +238,59 @@ solver's, where they differ, are in brackets. Linux container, one BLAS thread; 
   and current move by 7.1e-7. A strip with a spacing ratio of 1.5 in each layer would show the difference.
 - G10 at -1 V with eps_ox 11.7: strong accumulation needs finer cells at the interface; the error falls as h^2
   (1.2e-2, 4.8e-3, 1.6e-3 V).
+
+### Elimination order
+
+Registered before code (sha256 `d634306f…`), with amendment 1 (post hoc, after Q1, Q3, Q4 and Q6: the rerun
+rule above). A second reviewer found the cause by changing one part at a time. Its table was checked here before
+the registration: on G10's uniform strips the default order stops in all 12 runs (0–1.25 V), the symmetric
+order reaches 2 V in all 12 (131–194 Newton iterations). Those numbers were known before the gates, so EO-Q6 is
+not blind.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| EO-Q1 | G10's four cases at 1 and 2 V on a graded 10 nm interface layer, cells 0.08, 0.04, 0.02 nm | ≤ 1e-3 V on the finest level, falling; every point by the 1e-10 rule | 1 V / 2 V on the finest level: 3.9 / 0 0.6 / 3.6 uV, 3.9 / -0.9 3.1 / 9.3 uV, 11.7 / 0 2.8 / 29.5 uV, 11.7 / -0.9 25.5 / 79.6 uV; falling about 4 times per level: met. Reported: uniform 0.5 nm cells (G10 level 4) 0.15 / 1.9, 1.7 / 4.2, 1.5 / 9.3, 8.5 / 15.9 mV |
+| EO-Q2 | Every semiconductor test of galerkin, simcase and Studio, slow ones included, Haswell and Sandybridge | no threshold changed | met. Two tests that used strong inversion to make a sweep stop now converge (the MOS document converges to 50 V and -20 V): they stop by an injected Newton limit instead (simcase H3 already did; Studio through a stand-in adapter, as Studio solves in a spawned child). No stored record moves |
+| EO-Q3 | The 20,301-node diode to 0.6 V, both orders | time and peak memory ≤ 1.5 × the default order's | 93 s against 99 s; peak RSS 639 against 683 MB; L + U nonzeros 16.8 against 17.6 million: met |
+| EO-Q4 | High-injection pn strip at 0.6 and 0.9 V, a 2D npn at V_BE 0.8 V and V_CE 0.1 V, the power diode to -150 V, the 20,301-node diode, both orders | currents within 1e-9 plus their rounding scales; iterations ≤ 1.5 × | currents to 4.5e-16; iterations equal (1.0×, the power diode 713 and 875): met. **Wide-gap diode (ni 1e-4 m^-3), added at approval: registered, not met.** The default order's two contact currents disagree with each other (-1.13e-30 against 7.3e-31 A/m at -1 V, 4e-3 apart at 1 V); the symmetric order's agree to 1e-15 |
+| EO-Q5 | The MOS document of `semiconductor.steady2d` | runs and keeps its stored values; to 2 V | met; it reaches 2 V (it stopped at 1.05 V) |
+| EO-Q6 | Injection: the default order on EO-Q1 | must fail | stops on level 1 in all four cases (0.001–0.96 V): met |
+| EO-Q7 | Fallbacks: a call that stops early; a call that uses its budget; a singular factor | the default solve, double for double; no rerun until the last halving | met |
+
+Reported: under the registered rule (every failed call rerun) the power diode took 913 and 1,025 iterations:
+7 calls used all 50 iterations with the symmetric order and failed again with the default. Over every case here,
+the reviewer's thyristor included, 49 calls used their whole budget with the symmetric order. 2 of them, on one
+thyristor, would have converged with the default order; that sweep converged through the halving, and the last
+try covers the rest.
+
+### Resolution check
+
+After each converged point, at the free semiconductor nodes where the bias has made a layer
+(`n + p > 2 |N_D − N_A|`), the solver compares the width of the cells along the potential gradient with the local
+Debye length `L = sqrt(ε k T / (q² (n + p)))`. `solver["debye_cell_ratio"]` is the largest ratio there (0 with no
+layer), `debye_cell_node` is where it is, and `debye_length_min` is the smallest `L` where the ratio exceeds 0.25.
+A sweep with such a point gives one `RuntimeWarning`, naming the first point and a cell size across the layer that
+would do. It is a resolution check, not an error bound: points of 0.3–0.9 mV are warned too.
+
+Registered before code (sha256 `bfc1384c…`), with two post hoc amendments:
+- **Amendment 1:** the cell width along the gradient replaces the longest edge. On G10's one-row strip of 10 nm
+  cells the vertical edges had set it, giving ratios of 20–61 on the graded finest mesh at 0.08 mV.
+- **Amendment 2:** only layer nodes count (the doping is simcase's `W-DEBYE-MESH`), and the threshold is 0.25, chosen
+  from the G10 table. Held-out cases decided whether it ships. They were written and committed before they ran:
+  - H1: N_A 1e24 m^-3, 5 nm oxide, gates 1–3 V;
+  - H2: a 15 nm oxide;
+  - H3: an n-substrate accumulation, gates 0.5–2 V.
+
+  Each was run on interface cells of 1, 0.5, 0.2, 0.1 and 0.05 nm.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| D1 | G10's four cases at -1, 0, 0.5, 1, 2 V on the uniform (2, 1, 0.5 nm) and graded (0.08–0.02 nm) strips | every point off by more than 1 mV warned; none of the graded finest level | **threshold 1 (registered): registered, not met.** Points of 1.2–4.2 mV are silent; errors above 1 mV start at ratio 0.38. Threshold 0.25 (amendment 2): met (graded finest at most 0.12) |
+| Held out | H1, H2, H3 | as D1, the 0.05 nm mesh silent | warned from 0.9 mV at ratios 0.37–2.6; the 0.05 nm meshes at most 0.20: met |
+| D2 | The two shipped examples | no new warning, or a refined mesh | the pn diode: none. The MOS capacitor was warned, and rightly: 20.6 mV off at -1 V. Its 20 nm layer of 0.5 nm cells (and width 0.025 µm) gives at most 0.33 mV: met |
+| D3 | A sweep with several warned points | one warning, the first point, the smallest `L` | met |
+| D4 | Injection: the doping's Debye length in place of `n + p` | must fail D1 | fails on H3: met |
+| D5 | Cost on the 20,301-node diode; every semiconductor test, both kernels | under 2 %; passes | 0.07 %; met |
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.

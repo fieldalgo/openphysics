@@ -23,6 +23,7 @@ import io
 import math
 import re
 import time
+import warnings
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -110,7 +111,6 @@ def _type_slots():
              "default_reason": "full Newton on psi, n and p (the engine's default)"},
             q(f"{p}.bias_step", "bias_step", default="0.05 V",
               default_reason="the engine's continuation step: at most 0.05 V per step (a numerical setting)"),
-            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.electron_current_density", "kind": "refused", "code": "E-CONTRACT",
              "message": "current densities are not an output of the engine (its result holds contact currents)"},
             {"pattern": f"{p}.hole_current_density", "kind": "refused", "code": "E-CONTRACT",
@@ -652,13 +652,10 @@ def validate(doc) -> None:
         _refuse(f'study: {TYPE} takes {{"type": "single"}}; a bias sweep is a voltage list on each contact',
                 "study.type")
     if peak >= DEGENERATE_DOPING:
-        from .diagnostics import acknowledge
-        reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEGENERATE")
-        found = Diagnostic("W-DEGENERATE", f"{path}.doping", (
+        doc.diagnostics.append(Diagnostic("W-DEGENERATE", f"{path}.doping", (
             f"a doping of {peak:.3g} m^-3 is at or above {DEGENERATE_DOPING:g} m^-3, where Boltzmann statistics "
             "are not valid in silicon near 300 K; the engine has no density-of-states input to check other "
-            "materials"))
-        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+            "materials")))
     _debye_mesh(doc, g, regions, semis)
 
 
@@ -693,19 +690,12 @@ def _debye_mesh(doc, g: Grid, regions, semis) -> None:
     direction is not known before the solve."""
     from physmat.units import Diagnostic
     from scipy.constants import e, epsilon_0, k
-    from .diagnostics import acknowledge
-    name, p, _path = _entry(doc)
-    _cname, comp, base = _component(doc)
+    _name, p, _path = _entry(doc)
     kt = k * float(p["temperature"])
     materials = doc.si["materials"]
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEBYE-MESH")
     per = float(g.pm_per_unit) / PM                                  # metres per unit
     dx, dy = np.diff(g.x), np.diff(g.y)
-    fix = {"background": f"{base}.background.element_size" if "element_size" in (comp.get("background") or {})
-           else "mesh.element_size"}
-    for idx, f in enumerate(comp.get("features") or []):
-        if f.get("type") == "rect":
-            fix[f.get("name")] = f"{base}.features[{idx}].element_size" if "element_size" in f else "mesh.element_size"
+    fix = _element_size_paths(doc)
     for r, net in _net_doping(doc, g, regions, semis).items():
         material = materials[regions[r]]
         n = max(net, 2.0 * float(material["intrinsic_carrier_concentration"]))
@@ -714,14 +704,13 @@ def _debye_mesh(doc, g: Grid, regions, semis) -> None:
         h = max(float(dx[mask.any(axis=0)].max()), float(dy[mask.any(axis=1)].max()))
         if not h > debye:
             continue
-        found = Diagnostic("W-DEBYE-MESH", fix.get(r, "mesh.element_size"), (
+        doc.diagnostics.append(Diagnostic("W-DEBYE-MESH", fix.get(r, "mesh.element_size"), (
             f"region {r!r}: its largest cell spacing, {h / per:.4g} {g.unit}, exceeds the extrinsic Debye length "
             f"L_D = sqrt(eps kT / (q^2 N)) = {debye / per:.4g} {g.unit} of its doping N = {n:.3g} m^-3 "
             f"({h / debye:.3g} L_D), so the potential and the currents are not resolved there. Against a 0.5 nm grid, "
             "a symmetric abrupt silicon pn diode's contact currents were off by up to "
             + ", ".join(f"{err} % at {ratio:g} L_D" for ratio, err in DEBYE_MESH_ERRORS)
-            + f"; give the region an element size of at most {debye / per:.3g} {g.unit} and compare the currents"))
-        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+            + f"; give the region an element size of at most {debye / per:.3g} {g.unit} and compare the currents")))
 
 
 # ----------------------------------------------------------------------------- solving
@@ -822,11 +811,64 @@ def solve(doc, mesh):
     regions, insulators, _semis = _regions(doc)
     contacts = _contacts(doc, grid(doc), regions, insulators)
     try:
-        return solve_drift_diffusion(mesh, **kwargs), kwargs
+        with warnings.catch_warnings():        # the engine's own words on it become W-DEBYE-MESH below
+            warnings.filterwarnings("ignore", message="the cells across an inversion or accumulation layer",
+                                    category=RuntimeWarning)
+            sweep = solve_drift_diffusion(mesh, **kwargs)
+        _debye_layer(doc, mesh, sweep)
+        return sweep, kwargs
     except DriftDiffusionConvergenceError as exc:
         _stopped(doc, contacts, exc)
     except ValueError as exc:
         _refuse(f"{path}: the engine refused the document: {exc}", path, "E-VALUE")
+
+
+def _element_size_paths(doc) -> dict:
+    """``{region name: path}``: the element size that sets a region's cells (the rect's, the background's, or
+    ``mesh.element_size``)."""
+    _cname, comp, base = _component(doc)
+    out = {"background": f"{base}.background.element_size" if "element_size" in (comp.get("background") or {})
+           else "mesh.element_size"}
+    for idx, f in enumerate(comp.get("features") or []):
+        if f.get("type") == "rect":
+            out[f.get("name")] = f"{base}.features[{idx}].element_size" if "element_size" in f else "mesh.element_size"
+    return out
+
+
+def _debye_layer(doc, mesh, sweep) -> None:
+    """``W-DEBYE-MESH`` from the solved densities: the engine's check (``solver["debye_cell_ratio"]``, the cell width
+    along the potential gradient against the local Debye length of n + p, where the bias has made a layer), once
+    per run, at the element size of the region of the first coarse point's node."""
+    from galerkin.semiconductor import DEBYE_CELL_LIMIT
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, _p, _path = _entry(doc)
+    points = [("the equilibrium", sweep.equilibrium)] + [(f"bias point {k + 1} of {len(sweep.results)}", r)
+                                                       for k, r in enumerate(sweep.results)]
+    warned = [(label, r) for label, r in points if r.solver["debye_cell_ratio"] > DEBYE_CELL_LIMIT]
+    if not warned:
+        return
+    label, first = warned[0]
+    g = grid(doc)
+    per = float(g.pm_per_unit) / PM
+    node = first.solver["debye_cell_node"]
+    x, y = mesh.nodes[node]
+    i, j = node % len(g.x), node // len(g.x)
+    _regions_, _insulators, semis = _regions(doc)
+    near = {g.names[c] for c in np.unique(g.cells[max(j - 1, 0):j + 1, max(i - 1, 0):i + 1])} & set(semis)
+    paths = _element_size_paths(doc)
+    path = next((paths[r] for r in sorted(near) if r in paths and r != "background"),
+                paths.get("background", "mesh.element_size"))
+    smallest = min(r.solver["debye_length_min"] for _, r in warned)
+    found = Diagnostic("W-DEBYE-MESH", path, (
+        f"the cells across the inversion or accumulation layer that the bias makes are wider than "
+        f"{DEBYE_CELL_LIMIT:g} of the local Debye length of the solved carrier density at {len(warned)} of "
+        f"{len(points)} points, first at {label} ({first.solver['debye_cell_ratio']:.3g} of it at "
+        f"({x / per:.4g}, {y / per:.4g}) {g.unit}). In the engine's MOS checks every surface potential off by more "
+        f"than 1 mV was above this; give the cells there a size of at most {DEBYE_CELL_LIMIT * smallest / per:.3g} "
+        f"{g.unit} across the layer and compare the results"))
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEBYE-MESH")
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 
 def semiconductor2d_mesh(doc):

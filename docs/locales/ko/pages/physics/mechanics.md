@@ -9,9 +9,14 @@
 ## 첫 Python 해석 튜토리얼
 
 - [튜토리얼: STEP 파일에서 브래킷의 응력까지](../packages/galerkin/step_stress_tutorial.md)
+- [튜토리얼: 셀 하나의 유효 물성과 층판 이론 비교](../packages/galerkin/unit_cell_tutorial.md)
 - [3D 하중과 변위 구속](../packages/galerkin/elasticity3d.md)
 - [구속된 고체의 고유진동수와 모드 형상](../packages/galerkin/structural_modes3d.md)
 - [축소한 부품을 이은 조립체의 고유진동(Craig–Bampton)](../packages/galerkin/substructuring3d.md)
+- [순환 대칭: 한 조각으로 푸는 바퀴](../packages/galerkin/cyclic_symmetry3d.md)
+- [부분 모델: 거친 모델의 한 부분을 곱게 풀기](../packages/galerkin/submodel3d.md)
+- [진동하는 부품의 상태 공간 모델과 결합](../packages/galerkin/structural_state_space3d.md)
+- [문서로 만드는 상태 공간 모델(`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [정적 하중을 받는 고체의 고유진동수](../packages/galerkin/prestressed_modes3d.md)
 - [회전하는 고체의 모드, 캠벨 선도, 임계 속도](../packages/galerkin/rotating_modes3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
@@ -39,12 +44,18 @@
   밑면이 흔들리는 `3d` 구성 요소 하나, 가장 낮은 모드들을 SRSS나 CQC로 합침
 - [랜덤 기저 진동에 대한 3D 구성 요소의 RMS 응답(`mechanics.random_vibration3d`)](../packages/simcase/mechanics_random_vibration3d.md):
   밑면이 흔들리는 `3d` 구성 요소 하나, 단측 가속도 밀도, 이름을 준 절점의 응답 밀도
+- [정적 하중을 받는 3D 구성 요소의 고유진동수(`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
+  견인력, 압력, 체적력이나 열응력, 4절점·10절점 사면체
+- [도는 3D 구성 요소의 진동(`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
+  캠벨 선도, 두 좌표계의 선회, 안정성, 임계 회전수
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 하중의 가장 낮은 양의 하중 배수
 - [3D 구성 요소의 위상 최적화(`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):
   `3d` 구성 요소 하나의 고체 재료 하나, 고정 지지, 부피 분율에서 가장 단단한 배치
 - [2D 구성 요소의 위상 최적화(`mechanics.topology2d`)](../packages/simcase/mechanics_topology2d.md):
   `2d` 구성 요소 하나의 고체 재료 하나, 평면 응력 또는 변형률, 성분별 지지, 부피 분율에서 가장 단단한 배치
+- [2D 계면의 박리(`mechanics.cohesive2d`)](../packages/simcase/mechanics_cohesive2d.md):
+  `2d` 구성 요소 하나의 두 영역 사이 혼합 모드 응집 법칙, 초기 균열, 제어 변위 경로
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   재료 영역의 `2d`·`3d` 셀 하나의 유효 강성 또는 열전도도, 전체 셀 또는 거울 복사한 1/4·1/8 셀
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
@@ -94,6 +105,8 @@
 - [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
+- [대변위 3D 골조(`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
+  같은 골조가 큰 변위와 회전에서 따라가는 정적 경로, 하중 제어나 호장법; 극한점, 분기점, 멈춘 경로
 
 ## Python 계약과 수식
 
@@ -125,7 +138,7 @@
 - [3D 압전](../packages/galerkin/piezoelectric3d.md)
 - [2D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes.md)
 - [움직이는 격자 위의 2D 유동과 고체 동역학](../packages/galerkin/ale_navier_stokes.md)(임의 라그랑주–오일러 유동, St. Venant–Kirchhoff 동역학)
-- [주어진 유동에 실려 가는 작은 입자](../packages/galerkin/particle_tracing.md)
+- [주어진 유동에 실려 가는 작은 입자](../packages/galerkin/particle_tracing.md); 문서로: [3D 입자·광선 추적 문서(`flow.particles3d`)](../packages/simcase/tracing3d.md)
 
 
 ## 검증 기록

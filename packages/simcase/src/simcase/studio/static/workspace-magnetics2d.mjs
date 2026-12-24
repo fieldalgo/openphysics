@@ -23,7 +23,9 @@ export const STRINGS=Object.freeze({
   materials:'Materials',drives:'Drives',windings:'Windings',magnets:'Magnets',flux_walls:'Flux walls',times:'Times',angles:'Rotor angles',
   speed:'Rotor speed',field:'Colour by',instant:'Instant',angle:'Angle',kept_note:'{kept} of {count} instants keep field maps (every {every})',
   all_kept:'every instant keeps its field maps',index_zero:'index 0: the state at the first time',series:'Time series',
-  values:'Values',probe:'Click the field to read a value',torque_note:'Arkkio band torque; it carries the engine\'s mesh-orientation offset (falls with refinement)',
+  values:'Values',probe:'Click the field to read a value',torque_note:'Arkkio band torque; its peak changes with the mesh: repeat it with twice the angular and twice the radial divisions, or compare the difference of a sweep\'s co-energy',
+  torque_note_odd:'Arkkio band torque; a sector or gap spans an odd number of cells, so even a symmetric machine gets a false torque: double angular_divisions, or use the difference of a sweep\'s co-energy, which is almost free of it',
+  torque_note_one_direction:'Arkkio band torque; with the cell diagonals in one direction it carries a mesh-orientation offset (falls with refinement); a sweep\'s co-energy has none',
   j_machine:'J of the windings (turns · I / area); a solid conductor\'s eddy current density is not shown',
   shapes_note:'Shapes are edited in the document; the screen edits values.',
   relative_permeability:'Relative permeability μr',electrical_conductivity:'Conductivity σ',remanent_flux_density:'Remanence B_r',
@@ -34,7 +36,6 @@ export const STRINGS=Object.freeze({
   magnetic_energy_per_depth:'Magnetic energy per depth',saved:'Saved {file}',opened:'Opened {file}',
   stale:'The document has changed since Run {n}. This result is of the values before the change.',
   run_left:'The run of the document opened before is still going. Its result will not be kept; Run is off until it ends.',
-  warnings:'Warnings of this run',warning_at:'at {path}',acknowledged:'accepted in the document: {reason}',
   older_session:'This magnetics2d session holds a {kind} record, which this Studio does not run; it runs {kinds}.'}),
  ko:Object.freeze({app:'과도 자기',card_status:'과도 와전류와 회전기 · 2D',
   card_description:'와전류나 회전기 예제 또는 문서를 열고 값을 고쳐 실행한 뒤, 시각이나 회전자 각도마다 장을 넘겨 봅니다.',
@@ -44,7 +45,9 @@ export const STRINGS=Object.freeze({
   materials:'재료',drives:'구동',windings:'권선',magnets:'자석',flux_walls:'자속 벽',times:'시각',angles:'회전자 각도',
   speed:'회전자 속도',field:'색칠 기준',instant:'시각',angle:'각도',kept_note:'시각 {count}개 중 {kept}개가 장을 남깁니다({every}개마다)',
   all_kept:'모든 시각이 장을 남깁니다',index_zero:'0번: 첫 시각의 상태',series:'시계열',
-  values:'값',probe:'장을 눌러 값을 읽으세요',torque_note:'Arkkio 띠 토크; 엔진의 메시 방향 오프셋이 있습니다(세분하면 줄어듦)',
+  values:'값',probe:'장을 눌러 값을 읽으세요',torque_note:'Arkkio 띠 토크; 최댓값은 메시에 따라 달라지니 각도와 반지름 분할을 모두 두 배로 해 다시 확인하거나, 훑기의 공에너지 차분과 비교하세요',
+  torque_note_odd:'Arkkio 띠 토크; 섹터나 틈이 홀수 칸에 걸쳐 대칭인 기계에도 가짜 토크가 생깁니다. angular_divisions를 두 배로 하거나, 가짜 토크가 거의 없는 훑기의 공에너지 차분을 쓰세요',
+  torque_note_one_direction:'Arkkio 띠 토크; 대각선이 한 방향이라 메시 방향 오프셋이 있습니다(세분하면 줄어듦). 훑기의 공에너지에는 없습니다',
   j_machine:'권선의 J(턴 · I / 면적); 고체 도체의 와전류 밀도는 보여 주지 않습니다',
   shapes_note:'모양은 문서에서 고치고, 화면은 값을 고칩니다.',
   relative_permeability:'비투자율 μr',electrical_conductivity:'전도도 σ',remanent_flux_density:'잔류 자속 밀도 B_r',
@@ -55,7 +58,6 @@ export const STRINGS=Object.freeze({
   magnetic_energy_per_depth:'깊이당 자기 에너지',saved:'{file} 저장함',opened:'{file} 열었음',
   stale:'Run {n} 뒤에 문서가 바뀌었습니다. 이 결과는 바뀌기 전 값의 것입니다.',
   run_left:'앞에 열었던 문서의 실행이 아직 돌고 있습니다. 그 결과는 남기지 않으며, 끝날 때까지 실행할 수 없습니다.',
-  warnings:'이 실행의 경고',warning_at:'위치 {path}',acknowledged:'문서에서 받아들임: {reason}',
   older_session:'이 magnetics2d 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.'}),
 });
 export const W=STRINGS.en;
@@ -305,12 +307,8 @@ export function valueRows(record){
   if(v[k])rows.push([W[k.replace('_at_end','')]??k,`${vo(v[k])} at the end`]);
  for(const group of ['windings','conductors','coils'])for(const [n,r] of Object.entries(v[group]||{})){
   for(const [key,val] of Object.entries(r))if(key.endsWith('_at_end'))rows.push([`${n}: ${W[key.replace('_at_end','')]??key.replace('_at_end','')}`,`${vo(val)} at the end`]);}
- if(v.torque_note)rows.push([W.torque,W.torque_note]);
+ // a record without mesh.cell_diagonals is from before 2026-12-23, when every machine mesh was cut in one direction
+ if(v.torque_note)rows.push([W.torque,v.mesh?.cell_diagonals!=='alternating'?W.torque_note_one_direction:v.mesh.odd_sector_layers?W.torque_note_odd:W.torque_note]);
  return rows;
 }
-/** The warnings of a record's run as lines (the reader's and the run's, in its order): [{code, text}]. */
-export const warningLines=record=>(record.warnings??[]).map(w=>({code:w.code,
- text:`${w.code}${w.path?` ${words('warning_at',{path:w.path})}`:''}: ${w.message}${w.acknowledged?` (${words('acknowledged',{reason:w.acknowledged})})`:''}`}));
-export const isWarnings=v=>Array.isArray(v)&&v.length>0&&v.every(w=>isObject(w)&&['code','path','message'].every(k=>typeof w[k]==='string')
- &&(w.acknowledged===null||typeof w.acknowledged==='string'));
 export const fieldNote=(record,field)=>field==='current_density'&&record.kind!==EDDY?W.j_machine:'';

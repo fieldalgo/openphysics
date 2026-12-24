@@ -7,18 +7,24 @@
 from each side of a thermoelectric cooler or generator.
 
 ```python
-from galerkin.thermoelectric3d import SeebeckModel, solve_steady_thermoelectric_3d
+import numpy as np
+from galerkin import box_mesh
+from galerkin.thermoelectric3d import solve_steady_thermoelectric_3d
 
+mesh = box_mesh(1.6e-3, 0.4e-3, 0.4e-3, 16, 4, 4)            # one leg along x; its end faces are "x0" and "x1"
+held = {int(n): T for tag, T in (("x0", 280.0), ("x1", 300.0)) for n in np.unique(mesh.tagged_faces[tag])}
 result = solve_steady_thermoelectric_3d(
     mesh, electrical_conductivity=1e5, thermal_conductivity=1.5, seebeck_coefficient=2e-4,
-    prescribed_temperature={**cold_nodes, **hot_nodes}, initial_temperature=300.0,
-    prescribed_electric_potential={"hot": 0.0}, inward_current={"cold": 0.5})
-result.reaction_heat_rate_on("cold")        # W drawn from the cold side
+    prescribed_temperature=held, initial_temperature=300.0,
+    prescribed_electric_potential={"x1": 0.0}, inward_current={"x0": 0.5})
+print(result.reaction_heat_rate_on("x0"))    # 0.0125 W drawn from the cold side
+print(result.inward_electric_power)          # 0.027 W supplied
 ```
 
-A runnable case is [`thermoelectric_cooler_3d.py`](../../../examples/galerkin/thermoelectric_cooler_3d.py): one leg
-between copper plates. JSON documents of the same solve: [`thermoelectric.steady3d` and
-`thermoelectric.transient3d`](../simcase/thermoelectric3d.md).
+Both are the closed form of a leg with constant properties: S T_c I − I²R/2 − K ΔT and I²R + S ΔT I, with R = L/(σA) and
+K = kA/L. [`thermoelectric_cooler_3d.py`](../../../examples/galerkin/thermoelectric_cooler_3d.py)
+puts the leg between copper plates. JSON documents of the same solve:
+[`thermoelectric.steady3d` and `thermoelectric.transient3d`](../simcase/thermoelectric3d.md).
 
 ## Equations
 
@@ -38,7 +44,7 @@ Every quantity is a keyword-only SI number; a `str` raises `TypeError`.
   every node must lie in its range. No material values ship with this solver.
 - **Temperatures are absolute (K).** A value ≤ 0 is refused. A positive value in degrees Celsius cannot be recognized:
   25 is read as 25 K.
-- **Heat.** `prescribed_temperature` maps exterior nodes to K, `convection` maps face tags to (h, ambient K), and
+- **Heat.** `prescribed_temperature` maps exterior nodes (their numbers, not a face tag) to K, `convection` maps face tags to (h, ambient K), and
   `inward_heat_flux` maps face tags to the total normal heat flux entering, its Peltier part included. Other faces pass
   no heat. A terminal without a thermal condition is an insulated end.
 - **Terminals** are exterior face tags, each an equipotential: `prescribed_electric_potential` `{tag: V}`,

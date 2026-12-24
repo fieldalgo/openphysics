@@ -26,18 +26,19 @@ can mesh without solving and a caching layer can redo only what changed:
 __version__ = "0.0.2"
 __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_domain", "build_mesh", "MeshedModel", "study_points", "solve_point",
+           "estimate_plate_shell_solve",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "need_meshloom", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
            "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_thermoelectric3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "LinearElastic3D", "solve_linear_elastic3d", "quadratic_mesh3d", "curved_mesh3d", "solve_linear_elastic3d_p2", "amg_available", "amg_status", "factor_entries_estimate_p2", "solve_steady_heat3d_p2", "heat_rates_by_name_p2", "FACE_LOAD_P2", "FACE_MASS_P2", "TransferRefused", "interpolate_nodal3d", "plan_transfer3d", "project_density3d",
            "TemperatureTable", "TableRangeError", "element_values", "record_factorizations", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
-           "CapacityError", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
-           "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_response_spectrum3d", "check_response_spectrum3d", "solve_random_vibration3d", "check_random_vibration3d", "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "solve_harmonic3d", "harmonic3d_supports", "check_harmonic3d", "solve_vibroacoustic3d", "check_vibroacoustic3d", "solve_transient3d", "transient3d_supports", "check_transient3d", "solve_plasticity3d", "plasticity3d_supports", "check_plasticity3d", "solve_hyperelasticity3d", "hyperelasticity3d_supports", "check_hyperelasticity3d", "solve_contact3d", "contact3d_supports", "check_contact3d", "solve_induction_heating3d", "solve_magnetic3d", "solve_piezoelectric3d", "piezoelectric3d_supports", "check_piezoelectric3d", "solve_piezoelectric_modes3d", "check_piezoelectric_modes3d", "solve_piezoelectric_harmonic3d", "check_piezoelectric_harmonic3d", "solve_acoustics3d", "check_acoustics3d", "solve_em_driven3d", "check_em_driven3d", "solve_topology3d", "check_topology3d", "topology3d_supports", "solve_rotating_machine2d", "machine_meshes", "solve_transient_eddy2d", "transient_eddy2d_mesh", "solve_finite_strain_plasticity3d", "finite_strain_plasticity3d_supports", "check_finite_strain_plasticity3d", "flow2d_mesh", "solve_flow2d", "solve_transient_eddy3d", "build_transient_eddy3d_mesh", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
+           "CapacityError", "check_moisture3d", "solve_moisture3d", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
+           "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_response_spectrum3d", "check_response_spectrum3d", "solve_random_vibration3d", "check_random_vibration3d", "solve_prestressed_modes3d", "check_prestressed_modes3d", "solve_rotating_modes3d", "check_rotating_modes3d", "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "solve_harmonic3d", "harmonic3d_supports", "check_harmonic3d", "solve_vibroacoustic3d", "check_vibroacoustic3d", "solve_transient3d", "transient3d_supports", "check_transient3d", "solve_plasticity3d", "plasticity3d_supports", "check_plasticity3d", "solve_hyperelasticity3d", "hyperelasticity3d_supports", "check_hyperelasticity3d", "solve_contact3d", "contact3d_supports", "check_contact3d", "solve_induction_heating3d", "solve_magnetic3d", "solve_piezoelectric3d", "piezoelectric3d_supports", "check_piezoelectric3d", "solve_piezoelectric_modes3d", "check_piezoelectric_modes3d", "solve_piezoelectric_harmonic3d", "check_piezoelectric_harmonic3d", "solve_acoustics3d", "check_acoustics3d", "solve_em_driven3d", "check_em_driven3d", "solve_topology3d", "check_topology3d", "topology3d_supports", "solve_rotating_machine2d", "machine_meshes", "solve_transient_eddy2d", "transient_eddy2d_mesh", "solve_finite_strain_plasticity3d", "finite_strain_plasticity3d_supports", "check_finite_strain_plasticity3d", "flow2d_mesh", "solve_flow2d", "solve_transient_eddy3d", "build_transient_eddy3d_mesh", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
            "solve_conjugate_heat3d", "check_conjugate_heat3d",
            "conjugate_heat2d_mesh", "solve_conjugate_heat2d",
            "solve_flow3d", "check_flow3d",
            "porous2d_mesh", "solve_porous2d",
-           "solve_contact2d", "frame_model", "frame_member_axes",
+           "solve_contact2d", "richards2d_mesh", "solve_richards2d", "frame_model", "frame_member_axes",
            "semiconductor2d_mesh", "solve_semiconductor2d",
            "solve_explicit_dynamics3d", "check_explicit_dynamics3d",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
@@ -45,7 +46,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
-           "run_points", "RunPointsError"]
+           "run_points", "RunPointsError",
+           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError"]
 
 
 _loading = False
@@ -85,6 +87,7 @@ def _import_runner() -> None:
     from .subspace_result import SubspaceSweepResult
     from .tracking import ModeTrackingError
     from .physics_pml_modes import ModeSelectionError
+    from .mechanics_mesh_check import estimate as estimate_plate_shell_solve
     from .geometry_document import GeometryError, parse as parse_geometry
     from .geometry_engine import evaluate as evaluate_geometry
     from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, Mesh3DResult, build_mesh3d, display_complex3d, need_meshloom, point_cap
@@ -108,6 +111,8 @@ def _import_runner() -> None:
     from .mechanics3d import check_thermoelastic3d_supports, solve_thermoelastic3d, thermoelastic3d_supports
     from .mechanics3d import check_elasticity3d, elasticity3d_supports, solve_elasticity3d
     from .mechanics3d import check_modes3d, modes3d_supports, solve_modes3d
+    from .mechanics_dynamics3d import check_prestressed_modes3d, solve_prestressed_modes3d
+    from .mechanics_dynamics3d import check_rotating_modes3d, solve_rotating_modes3d
     from .mechanics_dynamics3d import check_random_vibration3d, solve_random_vibration3d
     from .mechanics_dynamics3d import check_response_spectrum3d, solve_response_spectrum3d
     from .mechanics3d import buckling3d_supports, check_buckling3d, solve_buckling3d
@@ -122,6 +127,7 @@ def _import_runner() -> None:
     from .mechanics_contact2d import solve_contact2d
     from .mechanics_explicit3d import check_explicit_dynamics3d, solve_explicit_dynamics3d
     from .mechanics_frame import build_model as frame_model, frame_member_axes
+    from .moisture3d import check_moisture3d, solve_moisture3d
     from .em_induction_heating3d import solve_induction_heating3d
     from .em_magnetic3d import solve_magnetic3d
     from .piezoelectric3d import check_piezoelectric3d, piezoelectric3d_supports, solve_piezoelectric3d
@@ -133,6 +139,7 @@ def _import_runner() -> None:
     from .conjugate_heat3d import check_conjugate_heat3d, solve_conjugate_heat3d
     from .conjugate_heat2d import conjugate_heat2d_mesh, solve_conjugate_heat2d
     from .porous2d import porous2d_mesh, solve_porous2d
+    from .richards2d import richards2d_mesh, solve_richards2d
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
@@ -147,6 +154,7 @@ def _import_runner() -> None:
     from .optimization import OptimizationError, OptimizationResult, optimize
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .points import RunPointsError, run_points
+    from .effective_material import HomogenizedMaterial, HomogenizedMaterialError, homogenized_material
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 

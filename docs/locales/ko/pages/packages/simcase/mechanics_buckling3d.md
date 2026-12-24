@@ -14,6 +14,8 @@
 않는 10절점 사면체에서 풉니다([요소 차수](#요소-차수)). 풀이는 [`galerkin.buckling3d.solve_linear_buckling_3d`](../galerkin/buckling3d.md)입니다.
 Studio는 이 형식을 열지 않습니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 예제 [`examples/simcase/buckling_column.json`](../../../../../../examples/simcase/buckling_column.json)은 바닥을 고정하고
 윗면에 100 MPa 압력을 준 20 × 20 × 200 mm 강철 기둥이며 10절점 사면체에서 풉니다. 첫 하중 배수는 4.1079이고, 전단 보정
 기둥은 4.0866입니다(BT5):

@@ -9,6 +9,12 @@
 
 ```python
 from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity, mirror_quarter_cell
+from galerkin.mesh import Mesh, rectangle_mesh
+
+grid = rectangle_mesh(0.5, 0.5, 16, 16)           # 셀의 1/4. 개재물은 셀 가운데의 정사각형
+inclusion = (grid.nodes[grid.triangles].mean(axis=1) > 0.25).all(axis=1)
+quarter_mesh = Mesh(grid.nodes, grid.triangles, grid.boundary, grid.boundary_edges,
+                    inclusion.astype(int), ["matrix", "inclusion"])
 cell = mirror_quarter_cell(quarter_mesh)          # 왼쪽 아래 4분의 1 셀의 아무 메시(예: meshine)
 k = homogenize_conductivity(cell, thermal_conductivity={"matrix": 0.3, "inclusion": 400.0})
 k.thermal_conductivity                            # (2, 2) W/(m K): 평균 열유속 = -K 평균 기울기
@@ -48,7 +54,31 @@ Voigt 순서); C_IJ = U_IᵀAU_J/|Y|라 평균 응력은 C E. `youngs_modulus`·
 (6, T, 6) Pa(같은 순서). 선형 풀이는 희소 직접 LU이고 비용이 빨리 늡니다: 32³ 정육면체 셀(노드 35 937, 탄성 미지수 107 811)은
 1 스레드에서 약 21분·6 GB, 24³는 약 3분.
 
-**다루지 않는 것.** 평행사변형 등 상자 아닌 셀, 짝 없는 면, 빈 곳, 2차 요소, 결합(열탄성·압전) 균질화, 비선형 재료, 반복 풀이,
+**열팽창(3D 셀).** `homogenize_thermal_expansion`은 평균 응력이 없는 셀이 1 K마다 자유롭게 늘어나는 변형률을 줍니다. 지역마다 두 탄성
+상수와 `linear_expansion_coefficient`(1/K) 하나를 받습니다.
+
+```python
+from galerkin.homogenization import homogenize_thermal_expansion, mirror_octant_cell
+cell = mirror_octant_cell(octant_mesh)
+r = homogenize_thermal_expansion(cell, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
+                                 poisson_ratio={"matrix": 0.35, "inclusion": 0.22},
+                                 linear_expansion_coefficient={"matrix": 60e-6, "inclusion": 5e-6})
+r.linear_expansion_coefficient                    # (6,) 1/K, [xx, yy, zz, yz, xz, xy], 공학 전단
+r.elasticity_tensor                               # (6, 6) Pa, homogenize_elasticity와 비트까지 같음
+```
+
+요소마다 β = (3λ + 2μ)α라 하면, 평균 변형률을 0으로 잡고 1 K 데운 셀의 평균 응력은 −Γ이고 Γ_I = ⟨β tr ε_I⟩(ε_I는 단위 변형률 해),
+팽창은 C⁻¹Γ입니다. 같은 분해로 열 하중을 한 번 더 풀어 `displacement`(N, 3) m(자유 변형률에 대한 주기 요동)와 `stress`(T, 6)
+Pa(1 K 데운 셀의 미세 응력, 평균 0)를 줍니다. 계수는 상수이고 지역의 α는 음수나 0이어도 됩니다.
+
+**열팽창에 쓸 메시 고르기.** 열팽창의 메시 오차는 강성의 몇 배가 될 수 있습니다. [E8](#열팽창)의 정육면체 포함체에서는 체적 탄성률
+오차의 약 세 배였습니다. 한 변을 8·16·24로 나눌 때 4.4·1.5·0.78 %이고 체적 탄성률은 1.5·0.50·0.26 %입니다(n = 24는 E8 판정 뒤에
+돌림). 직접 만든 셀에서도 두 메시를 비교하십시오. [단위 셀 튜토리얼](unit_cell_tutorial.md)에 예가 있습니다.
+
+2D 메시는 거부합니다. 평면 변형 셀의 면내 값에는 구속이 섞여 있어(한 재료이면 1 + ν배) 뒤의 평면 변형·3D 풀이에서 두 번 세게
+됩니다. 단면을 요소 한 층으로 돌출해 쓰십시오.
+
+**다루지 않는 것.** 평행사변형 등 상자 아닌 셀, 짝 없는 면, 빈 곳, 2차 요소, 강성·열팽창의 이방성 지역, 압전 균질화, 비선형 재료, 반복 풀이,
 JAX·PyTorch 값.
 
 ## 검증
@@ -86,6 +116,28 @@ T1–T7 기준은 첫 3D 결과 전에 정했고 한 번 판정했습니다. 시
 | T7 | 8³ Kuhn 격자: 정육면체(등방·이방 기지), 계단 구 f = 0.2 탄성 | scikit-fem 12.0.2 저장값(MeshTet P1 조립, 주기 묶기는 따로 작성) 대비 ≤ 1e-10 | 2.9e-14, 1.0e-14, 5.5e-14 |
 
 모두 충족. T4 체적 오차는 n = 16과 32 사이에서 h^1.65로 줄어듭니다(정육면체 모서리·꼭짓점 특이), h²가 아닙니다.
+
+### 열팽창
+
+E1–E9 기준은 첫 결과 전에 정했고 한 번 판정했습니다. 시험 `tests/galerkin/test_homogenized_expansion3d.py`. 응력 척도는 지역들의
+β = Eα/(1 − 2ν) 중 가장 큰 값입니다.
+
+| | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| E1 | 단일 재료(70 GPa, 0.33, 23 ppm/K): `box_mesh`와 내부 노드를 흔든 8분의 1 반사 | 팽창 ≤ 1e-12, 응력 ≤ 척도의 1e-11 | ≤ 1.8e-15; 충족 |
+| E2 | H2의 층에 α = 5, 17, −2 ppm/K, x·y·z 적층과 45° 띠, 시험에 따로 쓴 자유 적층 닫힌 식 대비 | 팽창 ≤ 1e-11, 층 응력 ≤ 척도의 1e-11 | ≤ 1.2e-14, ≤ 6.3e-15 (x·y·z); 충족 |
+| E3 | 두 상 (3 GPa, 0.35, 60 ppm/K), (70 GPa, 0.22, 5 ppm/K): 가운데 정육면체와 대칭 없는 무작위 복셀, 계산한 강성을 넣은 Levin 정확 관계 대비 | ≤ 1e-10 | ≤ 4.1e-15 |
+| E4 | 강성 셋에 α 하나, 무작위 복셀 | 그 α ≤ 1e-11, 응력 ≤ 척도의 1e-11 | 4.1e-15, 7.2e-15 |
+| E5 | 세 상 무작위 복셀: 자유 셀의 평균 응력, 열 하중 해의 평균 응력과 −C α | ≤ 척도의 1e-11; 묶인 값이 같음 | 2.3e-16; 충족; 같음 |
+| E6 | 세 상 무작위 복셀 8분의 1: 여섯 면을 롤러로 잡고 1 K 데운 반력(`solve_thermoelasticity_3d`, 주기 풀이 없음)과 반사한 셀의 Cα | ≤ 1e-9 | 6.5e-16 |
+| E7 | `elasticity_tensor`와 `homogenize_elasticity`; 변경 전후 2D·3D 전도도·강성 셀의 모든 배열 | 비트까지 같음 | 비트까지 같음 |
+| E8 | 가운데 정육면체, 같은 μ = 1 GPa, λ = 1·10 GPa, α = 5·40 ppm/K, Hill 체적 탄성률을 넣은 Levin 관계 대비, n = 8, 16 | 등방 1e-11; 오차 감소; n = 16에서 5e-3 안 | 4.6e-14; +4.36e-2, +1.51e-2: n = 16에서 **등록, 미충족** |
+| E9 | 무작위 복셀을 이진수로 정확한 거리만큼 옮김 | ≤ 1e-12 | 0 |
+
+**E8.** Levin 관계에서 팽창 오차는 1/K 오차의 (α₂ − α₁)/(1/K₂ − 1/K₁)배이고, 이 경우 팽창의 상대 오차가 체적 탄성률 상대
+오차(T4와 같이 n = 16에서 +4.99e-3)의 세 배가 됩니다. 한도를 T4에서 이 배수 없이 가져왔습니다. 판정 뒤에 돌린 n = 24는
++7.80e-3이고, T4의 n = 32 값 +1.59e-3의 세 배는 +4.8e-3입니다(실행하지 않음). 기준은 바꾸지 않았고 시험은 감소와
+등방성만 단언합니다.
 
 **H3 지수.** 체커보드 모서리에서 해는 r^λ로 행동합니다. (φ, k∂θφ)를 전달 행렬 [[c, s/(kλ)], [−kλs, c]]
 (c = cos λπ/2, s = sin λπ/2)로 네 사분면에 걸쳐 옮기고 기울기 꼴 해가 반 바퀴 뒤 부호를 바꾸도록 하면 tr(T₂T₁) = −2, 곧

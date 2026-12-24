@@ -47,6 +47,7 @@ does not.
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | absent, or `{"type": "single"}`: one steady solve |
 | `mesh.element_size` | required. The sphere routes and the `layers` route take one size for the whole component |
+| `mesh.cylinder_rings` | `"staggered"` (the default, also accepted by name) or `"aligned"`. It applies to z-axis cylinders. With `"aligned"`, each cylinder side is sampled with meshloom's `aligned_rings`: every side triangle is parallel to the axis, so a pipe or rod can translate along its axis. The tetrahedra near the side are less well shaped ([meshloom](../meshloom/overview.md)): when meshloom leaves tetrahedra with a smallest dihedral angle below 15°, the run carries `W-MESH-SLIVERS` at this key with their count (a rod of r 30 mm at 7 mm cells: 8 of 72,823), and the summary's `mesh` gives `slivers`. Never switched on for the document: adding a motion does not change the mesh. Refused when the component has no cylinder |
 
 Give `coils` or `applied_flux_density`, not both: the engine returns the force, torque and loss per excitation, each
 quadratic in its own field, so those of two excitations do not add.
@@ -86,6 +87,11 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
   domain through a flux wall the run carries `W-MOVING-FLUX-WALL-EXIT` with the face count: leave those faces
   natural. With `applied_flux_density` a natural exit face must be normal to the field (else the document is
   refused, above): keep the walls and read the result with the warning, or drive the field with coils.
+- **A cylinder translating along its axis.** With the default rings, the side triangles of a cylinder slant against the axis
+  (|v̂ · n| from 0.02 to 0.06 on the sides measured), and the engine refuses the motion.
+  - When the face it names lies on a cylinder's side, the refusal names that cylinder and `mesh.cylinder_rings:
+    "aligned"`.
+  - A copper pipe (r 30–40 mm, 10 mm cells) translating along z is refused by default, and is accepted with the key.
 - A skin layer of fewer than two cells carries `W-MOVING-SKIN-CELLS` at `mesh.element_size`; an accepted Péclet
   number above 1 carries `W-MOVING-PECLET` at `accept_peclet`.
 - Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own

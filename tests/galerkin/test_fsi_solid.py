@@ -155,6 +155,52 @@ def test_inputs_are_refused(kw, error, words):
     assert words in str(err.value)
 
 
+@pytest.mark.parametrize("load", [1e-7, 1e-5, 1e-3])
+def test_the_size_of_the_solid_does_not_change_the_answer(load, record_property):
+    """A cantilever under its own weight with b L / E = load, from 1 nm to 100 km: the same u / L (registered 1e-10).
+
+    The Newton floor used to be a force (1e-13 E times the area), not a force per depth: with it the parts of 1 mm
+    and below did not converge at the two smaller loads, and those of 1 km and above stopped 2e-6 early."""
+    E, reference, worst = 1e9, None, 0.0
+    for size in (1.0, 1e-9, 1e-6, 1e-3, 1e3, 1e5):
+        r = solve_st_venant_kirchhoff_2d(rectangle_mesh(size, 0.2 * size, 10, 2), youngs_modulus=E, poisson_ratio=0.3,
+                                         prescribed_displacement={"left": (0.0, 0.0)},
+                                         body_force_density=(0.0, -load * E / size))
+        u = np.asarray(r.displacement) / size
+        reference = u if reference is None else reference
+        worst = max(worst, float(np.max(np.abs(u - reference)) / np.max(np.abs(reference))))
+    record_property("worst", worst)
+    assert worst <= 1e-10, worst
+
+
+@pytest.mark.parametrize("load_steps", [1, 3])
+@pytest.mark.parametrize("scale", [1e-6, 1e-12, 1e-18, 1e-24])
+def test_a_small_load_or_displacement_moves_the_solid(scale, load_steps):
+    """The steel cantilever of the independent review (7850 kg/m^3, 9.81 m/s^2) at 1e-3 of its weight, then smaller.
+
+    The answer is proportional to a load this small. Newton used to stop before its first step when the load was
+    below the rounding floor and returned zero; strains below eps were lost in F^T F - I."""
+    mesh = rectangle_mesh(1.0, 0.1, 20, 2)
+
+    def solve(s, weight, lift):
+        r = solve_st_venant_kirchhoff_2d(
+            mesh, youngs_modulus=200e9, poisson_ratio=0.3, load_steps=load_steps,
+            prescribed_displacement={"left": (0.0, 0.0), **({"right": (0.0, s * lift)} if lift else {})},
+            body_force_density=(0.0, -s * weight))
+        return np.asarray(r.displacement) / s
+
+    for weight, lift in ((7850 * 9.81, 0.0), (0.0, 1e-3)):
+        reference = solve(1e-3, weight, lift)
+        assert np.max(np.abs(reference)) > 0
+        assert np.max(np.abs(solve(scale, weight, lift) - reference)) <= 1e-6 * np.max(np.abs(reference))
+
+
+def test_nothing_applied_stays_exactly_at_rest():
+    r = solve_st_venant_kirchhoff_2d(rectangle_mesh(1.0, 0.1, 4, 2), youngs_modulus=200e9, poisson_ratio=0.3,
+                                     prescribed_displacement={"left": (0.0, 0.0)})
+    assert not np.any(r.displacement) and len(r.residual_history) == 1
+
+
 def test_a_mesh_without_regions_or_interface_is_refused():
     plain = rectangle_mesh(1.0, 1.0, 2, 2)
     with pytest.raises(ValueError, match="regions"):

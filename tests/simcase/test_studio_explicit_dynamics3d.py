@@ -160,10 +160,12 @@ def inverting_impact():
 
 
 def stiff_bar():
-    """The shipped bar at kappa = 2: under the engine's default contact step cap its energy error stays above 1e-3 of
-    the scale (1.8e-3), so it warns (post hoc: the shipped bar at kappa = 1 no longer does, 3.8e-4)."""
+    """The shipped bar at kappa = 2 with the contact step cap loosened to omega_c dt = 1.27: its energy error is 9.3e-2
+    of the stored energy, above the level 1e-2, so it warns (post hoc: under the default cap it is 1.9e-3 and no longer
+    warns since the level is 1e-2; the shipped bar at kappa = 1 is lower still)."""
     tree = shipped("explicit_bar_impact")
     tree["physics"]["impact"]["contact_penalty_factor"] = 2
+    tree["physics"]["impact"]["contact_step_limit"] = 1.27
     return tree
 
 
@@ -408,7 +410,9 @@ def test_t3_at_a_64_kib_cap_fewer_are_kept_and_the_maxima_are_of_every_output(cl
     v = rec["values"]
     assert v["maximum_displacement"]["value"] == every
     assert v["maximum_velocity"]["value"] == float(np.linalg.norm(a["velocity"], axis=2).max())
-    assert v["energy"]["largest_balance_error"]["value"] == float(np.abs(whole.solved.energy_balance_error).max())
+    # the engine's judgement over every step (at least the largest over the outputs)
+    assert v["energy"]["largest_balance_error"]["value"] == float(whole.solved.largest_energy_balance_error)
+    assert v["energy"]["largest_balance_error"]["value"] >= float(np.abs(whole.solved.energy_balance_error).max())
     assert len(v["history"]["x"]["values"]) == 301
     print(f"T3 64 KiB cap: {m} of 301 kept ({size:,} bytes); largest |u| {every:.6e} m over every output, "
           f"{kept:.6e} m over the kept instants")

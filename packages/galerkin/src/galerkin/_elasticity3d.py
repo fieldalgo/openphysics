@@ -419,7 +419,7 @@ def traction_geometry(mesh, tag):
     if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
         raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
     faces = mesh.tagged_faces[tag]
-    points = mesh.nodes[faces]
+    points = mesh.nodes[faces[:, :3]]
     area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1) / 2
     return faces, area
 
@@ -601,10 +601,10 @@ def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=Non
         if thermal_strain is not None:
             elastic = elastic - thermal_strain
         return strain, _anisotropic3d.stress_tensor(tensor, elastic)
-    return _strain_stress_from_gradient(gradient, shear, lame, thermal_strain)
+    return stress_from_gradient(gradient, shear, lame, thermal_strain)
 
 
-def _strain_stress_from_gradient(gradient, shear, lame, thermal_strain):
+def stress_from_gradient(gradient, shear, lame, thermal_strain):
     strain = (gradient + gradient.transpose(0, 2, 1)) / 2
     elastic_strain = strain
     if thermal_strain is not None:
@@ -624,6 +624,7 @@ def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacemen
 class ElasticEquilibrium:
     """One elastic operator, factored on the supported independent displacements."""
 
+    refinement = None   # of the last solve: "solved" or "skipped" against the element stresses, None without one
     tensor = None       # (T, 6, 6) stiffness of an anisotropic solid; None: isotropic, shear and lame
 
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
@@ -786,6 +787,7 @@ class ElasticEquilibrium:
         out = self._accepted_fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion,
                                     swelling=swelling)
         out["_solver_path"] = self.solver_path()
+        out["_refinement"] = self.refinement
         return out
 
     def solver_path(self):
@@ -816,6 +818,7 @@ class ElasticEquilibrium:
 
     def _fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None, swelling=None):
         mesh = self.mesh
+        self.refinement = None
         rhs = self._load(thermal_strain)
         independent = self.prescribed.copy()
         reduced_load = np.bincount(self.dofs, weights=rhs.ravel(), minlength=independent.size)
@@ -845,12 +848,18 @@ class ElasticEquilibrium:
                 imbalance = np.bincount(self.dofs, weights=effective.ravel(), minlength=independent.size)[self.free]
                 if spring is not None:
                     imbalance = np.r_[imbalance, spring.compatibility_error(displacement, scaled_jump)]
-                correction = self.factor.solve(imbalance)
-                independent[self.free] -= correction[:self.free.size]
-                if spring is not None:
-                    scaled_jump[spring.unknown] -= correction[self.free.size:]
-                    spring_force, face_loads = spring.forces(scaled_jump)
-                displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)
+                # On ten-node tetrahedra an imbalance no larger than what the load's own iteration may leave is not
+                # solved: it would cost as much as the load. One check fewer: an error of the load's solve that moves a
+                # loosely held body almost as a whole leaves so little force that it can stay unseen (to 3e-8 of the largest).
+                self.refinement = ("skipped" if self.refine_unbonded and isinstance(self.factor, _spd_solve.RepeatedSolve)
+                                   and self.factor.negligible(imbalance, free_load) else "solved")
+                if self.refinement == "solved":
+                    correction = self.factor.solve(imbalance)
+                    independent[self.free] -= correction[:self.free.size]
+                    if spring is not None:
+                        scaled_jump[spring.unknown] -= correction[self.free.size:]
+                        spring_force, face_loads = spring.forces(scaled_jump)
+                    displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)
         # Summing virtual work on equal displacements gives the external support
         # reaction. The remaining force on each original trace node is the net
         # force exerted on it by its neighbors, also at a multi-body junction.

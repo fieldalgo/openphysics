@@ -1616,7 +1616,19 @@ impl Features {
         let names: Vec<Value> = (0..target.body.face_count())
             .map(|f| json!(refs.get(f).cloned().flatten().unwrap_or_else(|| format!("?{body}/{f}"))))
             .collect();
-        let (solid, mut reply) = defeature::remove(&target, &groups, &|f| kept.contains(&f), &|f| names[f].clone()).map_err(|e| at(&path, e))?;
+        let keep = |f: usize| kept.contains(&f);
+        let name = |f: usize| names[f].clone();
+        let (solid, mut reply) = match defeature::remove(&target, &groups, &keep, &name) {
+            Ok(done) => done,
+            // the kernel refused groups found at the asked sizes: once more with the survey's groups (section 5.2)
+            Err(e) if e.params.as_ref().is_some_and(|p| p["reason"] == "kernel" && p["complete"] == true) => {
+                match defeature::regrouped(&target, &groups, &sizes, diagonal, &e, &keep, &name) {
+                    Some(done) => done,
+                    None => return Err(at(&path, e)),
+                }
+            }
+            Err(e) => return Err(at(&path, e)),
+        };
         reply["id"] = json!(id);
         if let Some(key) = key.as_deref() {
             defeature::keep(key, &solid, &reply);
@@ -1980,14 +1992,12 @@ impl Features {
                 None => format!("?{}/{}", ids[body], n.unwrap_or(face)),
             }
         };
-        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
+        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
         for (k, b) in out.iter_mut().enumerate() {
-            for (face, covered) in plc::covered(&meeting, k) {
+            for (face, covered, whole) in plc::covered(&meeting, k) {
                 if let Some(n) = tables[k].iter().position(|f| f.index == face) {
-                    let exposed = (tables[k][n].area_mm2 - covered).max(0.);
-                    // A covered face reads 0; rounding of the two exact integrals is clipped.
-                    let exposed = if exposed <= 1e-9 * tables[k][n].area_mm2 { 0. } else { exposed };
-                    b["face_table"][n]["exposed_area_mm2"] = json!(exposed);
+                    // A face a region's construction covers whole reads 0; rounding of the two integrals is clipped.
+                    b["face_table"][n]["exposed_area_mm2"] = json!(plc::exposed(tables[k][n].area_mm2, covered, whole));
                 }
             }
         }
@@ -2028,12 +2038,18 @@ impl Features {
             };
             // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
             let request = request.expect("a meshing request");
-            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points };
+            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
             return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                 Ok(built) => {
                     reply["bodies"] = json!(out);
                     reply["plc"] = built;
                     Ok(reply)
+                }
+                // the sampling and the contacts above do not agree on a shared face
+                Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
+                    let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
+                    Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
+                        .with_params(json!({"reason":"contact","bodies":pair,"face":name(k, face)})))
                 }
                 Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
             };

@@ -123,16 +123,24 @@ the outward normals).
     there (Newton's error or a singular factorisation) is that step solved once more from the zero-overpotential start,
     the concentrations at their initial state. `first_step_restarted` on the result says so; a second stop is raised
     as it is, with `first_step_restarted = True` on the error, and `first_attempt` gives why the first attempt stopped.
-    Later steps start from the previous one. Measured: the converged calls of the tests and the shipped examples that
-    give an electrolyte potential are bit-identical (265 steady, 29 transient). Without one, steady calls changed by at
-    most 7.1e-10 (21 of 103), in no more iterations, and restarted transient runs by at most 9.3e-12; runs that
-    converge from 0 V are bit-identical.
+    Later steps start from the previous one. Measured on the electrochemistry tests and the shipped examples (the
+    porous electrode tests below aside): the converged calls that give an electrolyte potential are bit-identical
+    (265 steady, 29 transient). Without one, steady calls changed by at most 7.1e-10 (21 of 103), in no more
+    iterations, and restarted transient runs by at most 9.3e-12; runs that converge from 0 V are bit-identical.
+  - **Iterations of the new start and the rounding floor: registered, not met.** "No call takes more iterations" holds
+    for the calls above only. In the porous electrode tests, `test_ep6b_manufactured_three_ions` takes 3 → 4
+    iterations in each of its five steady calls (the start; results within 1.58e-10 relative), and
+    `test_ep2_tafel_limit` at 1.0 takes 14 → 17 and 11 → 18 (the rounding floor; within 9.8e-13);
+    `test_ep4_current_split_and_conservation` changes by at most 1.0e-13 in the same iterations. In ep2 the floor
+    raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from
+    the solution; the stopping test does not delay the stop. Weighting the line search by the rows' own scales instead
+    stopped two other cells at their first iteration, so the line search was not changed.
   - **A step may have more than one solution.** The potentials are algebraic, so where the backward-Euler step has a
     single solution the start does not choose it. Kinetics whose product speeds up its own reaction can give a step
     two solutions, one with a concentration below zero and a current of the wrong sign. Every accepted step is judged:
     a concentration below −1e-3 (`NEGATIVE_STEP`) times the largest initial concentration is clearly negative. On a
     restarted first step that is a stop (`ElectrochemistryConvergenceError` with `reason = "negative-concentration"`:
-    take smaller steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
+    take smaller steps). On any other step it is a `NegativeConcentrationStepWarning` ("the step may have several solutions; take
     smaller steps"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
     step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
     The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
@@ -164,7 +172,7 @@ the outward normals).
       steps differ by at most 12.4 mV.
     - **The outcome.** A disagreement, or halves that stop, on a restarted first step is a stop (`reason =
       "step-halving"`: "the step does not resolve the current; it may be too coarse, or have more than one
-      solution"). On any other judged step it is a `UserWarning` and a state warning ("the step to t = … s and the
+      solution"). On any other judged step it is a `StepHalvesWarning` and a state warning ("the step to t = … s and the
       same interval in two half steps disagree at …: … take smaller steps throughout, or refine the steps where the
       current changes"). The halves only judge: the run keeps its own states.
     - **A coarse step and a second solution are not told apart.** A unique step that is merely coarse also disagrees

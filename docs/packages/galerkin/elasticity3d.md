@@ -87,6 +87,18 @@ bonded and ten-node solves make against the element stresses) is solved by an it
    most `ceil(100 n^(1/3))` iterations (2,980 at 26,460 unknowns, 4,298 at 79,380).
    While the factorization below can follow, the first solve gets at most three fifths of that number:
    one that needs more leaves its correction, which takes about as many iterations again, too few.
+4. When all three corrections fail that test, up to three more are taken under the same test, each
+   from the residual computed as if in twice the working precision: every product of the operator split
+   exactly (Dekker) and every row summed by Sum2 (Ogita, Rump and Oishi 2005), in double operations only
+   and in a fixed order, so the result is the same on every platform. In working precision the residual's
+   own rounding, about eps (|K| |x|), limits how small a correction can get, and on stiff second-order
+   systems that floor lies above `1e-10`. A result accepted by one of the first three corrections is
+   unchanged, bit for bit; the steady heat solve takes no such correction.
+   Measured on 2026-12-23 (one thread, AMG preconditioner): a 67,350-unknown second-order chip whose
+   ordinary corrections stalled at 1.7e-9 to 3.8e-9 was accepted after two accurate corrections (the
+   second 8.4e-17), equal to the exact solution of the assembled system, where the factorization that
+   followed before was 5.1e-9 from it; an accurate residual took 0.4 to 0.6 s there, the ordinary one
+   0.01 s.
 
 The factorization of earlier releases is built once per operator, at the first of: a right-hand side
 whose iteration is not accepted; the iterations summed over the operator's right-hand sides passing
@@ -222,6 +234,20 @@ error: Kelvin's point force (10,125 unknowns, all boundary nodes prescribed) 1.1
 Lamé thick cylinder in plane strain with roller supports (11,687 unknowns) 0.0171 of 0.953 m, the two
 differing by 5e-17 and 5e-14. PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux
 aarch64 or Windows ARM64. macOS and Windows were not run.
+
+### The second solve of a ten-node call (`refinement`)
+
+A bonded or ten-node call solves twice: the load, then the imbalance that the element stresses of that solution leave.
+On ten-node tetrahedra solved by iteration, an imbalance whose 2-norm is at most 1e-13 of the load's is not solved: that
+is what the iteration may leave in the load's own solve, and the second solve costs as much as the first. Every check on
+the result is made as before, with the same numbers. **It is still one check fewer:** the second solve would have
+corrected an error of the first, or refused it. An error that bends the body leaves an imbalance above the bound and is
+solved; one that moves a loosely held body almost as a whole may stay unseen up to 3e-8 of the largest displacement (6e-9
+on two bonded bars, 1e-9 on two layers, 3e-8 on a bonded package, by calculation). For such an error to stay, the test of
+the load's own corrections (1e-10) must be deceived as well; none was seen in a solve that ran normally. `Elasticity3DResult.refinement` is `"skipped"` then, `"solved"` where the second
+solve was made (always with a factorization, on linear tetrahedra and with a larger imbalance) and `None` without one.
+On chip packages and a disc the displacement moves by at most 2e-10 of the largest and the stress by at most 4e-12. The
+net force on a bonded interface that is 1e-8 of the thermal forces beside it is then right to 2e-5 of itself, not 2e-8.
 
 ### Which path a solve took (`solver_path`)
 

@@ -375,8 +375,8 @@ def validate_entry(doc, type_name=TYPE) -> None:
     # in time a domain with only flux or insulated sides is well posed (the stored heat fixes its level): the
     # transient kind takes it; the steady kind keeps the anchor it needs
     sides_03(p, name, sides, boundary_names(h), anchor=type_name == TYPE)
-    default_boundaries_03(doc, name, p, sides)
-    heat2d._refuse_inlet_without_temperature(p, path)
+    default_boundaries_03(doc, name, p, sides, h)
+    heat2d._refuse_inlet_without_temperature(p, path, h=h)
 
 
 def validate(doc) -> None:

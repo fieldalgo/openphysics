@@ -175,6 +175,8 @@ main.choosing .workspace>.note{display:none}
 .cards button[data-template=plates-shells]::before{content:'⌓';background:#f1ecf4;color:#7a4e8f}
 .cards button[data-template=physics2d]::before{content:'≋';background:#e6f0f7;color:#2c6f9c}
 .cards button[data-template=frames]::before{content:'⊓';background:#eef1e4;color:#5b6d2a}
+.cards button[data-template=tracing]::before{content:'⤳';background:#edf5e9;color:#3d7a35}
+.cards button[data-template=frames]::before{content:'⊓';background:#eef1e4;color:#5b6d2a}
 .cards strong{display:block;font-size:16px;font-weight:600;margin-bottom:10px}
 /* round 16: the description line also says the runs stay; tighter spacing keeps the card height */
 .cards p{font-size:12px;margin:8px 0}
@@ -498,9 +500,10 @@ dialog::backdrop{background:#162a4b66}
 /* one row per port: inputs on the left edge, outputs on the right, each dot on the node edge */
 .mp-stage .graph-ports.mp-ports{grid-template-columns:1fr}
 .mp-neff th:last-child{white-space:normal}
-/* seven cards: two rows of four at >= 1200 px, a 56 px icon band, so both rows' titles show without scrolling at
+/* nine cards: two rows of five at >= 1260 px (four in a row from 1200 px), a 56 px icon band, so both rows' titles show without scrolling at
    1280 x 800 and 1440 x 900 (C7); each card's description is short (workspace-applications.mjs) */
 @media (min-width:1200px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.cards button[data-template]::before{height:56px;font-size:40px;margin-bottom:10px}}
+@media (min-width:1260px){.cards{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px 14px}.cards button[data-template]{padding:0 14px 16px}.cards button[data-template]::before{height:48px;margin:0 -14px 10px}}
 @media (min-width:1400px){.cards{max-width:1240px}}
 .mp-file-details{margin:8px 0;font-size:11px}.mp-file-details>summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .next-run{font-weight:600;margin:8px 0}
@@ -686,8 +689,8 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .mag-tree button{display:block;width:100%;text-align:left;margin:2px 0}
 .mag-tree button[aria-current="true"]{font-weight:600}
 .mag-toolbar,.mag-menus{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 8px}
-.mag-warnings{border-left:3px solid var(--warning);margin:0 0 8px;padding:4px 12px}.mag-warnings h3{margin:0}
-.mag-warnings ul{margin:4px 0;padding-left:18px}.mag-warnings li{overflow-wrap:anywhere}
+.run-warnings{border-left:3px solid var(--warning);margin:0 0 8px;padding:4px 12px}.run-warnings h3{margin:0}
+.run-warnings ul{margin:4px 0;padding-left:18px}.run-warnings li{overflow-wrap:anywhere}
 .mag-canvas{display:block;width:100%;max-width:960px;height:420px}
 .mag-series{display:flex;flex-wrap:wrap;gap:8px}
 .mag-series svg{max-width:100%;height:auto}
@@ -711,6 +714,26 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .shell-laminate table{border-collapse:collapse;font-size:11px}
 .shell-laminate td{padding:1px 6px;text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:520px){.shell-canvas{height:300px}.shell-bar{width:64px}}
+/* Particles and rays (workspace-tracing-view.mjs) */
+.trace-stage{position:relative;max-width:960px}
+.trace-canvas{display:block;width:100%;height:440px;border:1px solid #d6dfec;touch-action:none}
+.trace-canvas:focus-visible{outline:2px solid #285db1;outline-offset:1px}
+.trace-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0;font-size:12px}
+.trace-key{display:inline-flex;align-items:center;gap:5px}
+.trace-swatch{width:11px;height:11px;background:var(--c);display:inline-block}
+.trace-moving{border-radius:50%}
+.trace-escaped{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.trace-ended{clip-path:polygon(20% 0,50% 30%,80% 0,100% 20%,70% 50%,100% 80%,80% 100%,50% 70%,20% 100%,0 80%,30% 50%,0 20%)}
+.trace-gradient{width:90px;height:10px;background:linear-gradient(to right,#3054bf,#21a8d6,#4dba5c,#f5cc33,#d63d2e)}
+.trace-time{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0}
+.trace-time label{display:flex;gap:8px;align-items:center;flex:1 1 220px;max-width:640px}
+.trace-time input{flex:1;min-width:0}
+.trace-time output{min-width:6em;font-variant-numeric:tabular-nums}
+[data-trace-drawn-at]:empty{display:none}
+.trace-pick span{margin-right:10px}
+.trace-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:320px;overflow-y:auto}
+.trace-messages{padding-left:16px;font-size:12px;overflow-wrap:anywhere}
+@media (max-width:520px){.trace-canvas{height:300px}}
 /* 2D physics (workspace-physics2d-view.mjs) */
 .p2d-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
 .p2d-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}

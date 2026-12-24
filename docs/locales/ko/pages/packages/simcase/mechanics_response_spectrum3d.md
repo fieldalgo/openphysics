@@ -30,8 +30,9 @@
       "spectral_acceleration": {"unit": "m/s^2", "values": [3.0, 3.0, 7.5, 7.5, 0.9]}},
     "mode_count": 8,
     "combination": "cqc",
-    "zero_period_acceleration": "3 m/s^2"}},
-  "mesh": {"element_size": "7.3 mm"}
+    "zero_period_acceleration": "3 m/s^2",
+    "element_order": 2}},
+  "mesh": {"element_size": "20 mm"}
 }
 ```
 
@@ -52,7 +53,7 @@ result.displacement                       # (N, 3) m, 합친 최댓값, 밑면 �
 result.base_shear                         # (3,) N
 ```
 
-스펙트럼 값은 설명용입니다. 실행은 약 25초 걸립니다. 더 거친 메시는 굽힘에 너무 뻣뻣합니다([한계](#한계)).
+스펙트럼 값은 설명용입니다. 실행은 10절점 사면체에서 약 4초 걸립니다([요소 차수](#요소-차수)).
 
 ## 키
 
@@ -68,6 +69,7 @@ result.base_shear                         # (3,) N
 | `physics.<name>.combination` | 필수: `"cqc"` 또는 `"srss"` |
 | `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
 중력 가속도의 배수로 적힌 스펙트럼은 9.80665를 곱하면 m/s²입니다. 여기서 `g`는 그램이므로 `{"unit": "g", …}`는 거부합니다.
@@ -78,12 +80,23 @@ result.base_shear                         # (3,) N
 키는 풀기 전에 검사합니다. 짝 가운데 둘 다 주거나 하나도 안 줌, 길이가 다른 목록, 영 벡터 방향, 0이나 1인
 감쇠비를 그 경로에서 거부합니다. 하중(`traction`, `gauge_pressure`, `body_force_density` 등)은 이름을 들어
 거부합니다. 이 유형은 지지를 흔들 뿐 물체에 하중을 받지 않습니다. `design_spectrum` 밖에 적은 스펙트럼 키,
-Rayleigh 감쇠, 파워 스펙트럼 밀도, `element_order`도 거부합니다.
+Rayleigh 감쇠, 파워 스펙트럼 밀도도 거부합니다.
 
 **모드가 모자랄 때.** 모드들이 전체 질량의 90 %보다 적게 나르고 `zero_period_acceleration`도 없거나 0이면
 `W-MODES-INCOMPLETE`로 경고합니다. 최댓값이 너무 작게 나올 수 있습니다. 모드를 늘리거나 영주기 가속도를
 주십시오. `--strict`에서는 인정하지 않은 이 경고의 종료 코드가 3입니다. 전체 질량에는 어떤 모드도 나르지 못하는
 지지 쪽 질량이 들어 있어, 메시가 성기면 비가 낮아집니다.
+
+## 요소 차수
+
+`element_order: 2`는 메시의 galerkin 10절점 `QuadraticMesh3D`에서 풉니다. 이때 지지는 그 면의 모든 꼭짓점과 모서리 절점을
+잡습니다. 절점 배열은 모든 10절점 자유도에 있고, `tetrahedra`는 (T, 10), 응력은 사면체마다의 부피 평균, 배치는
+`response-spectrum3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 없거나 `1`이면
+문서는 전과 비트까지 같게 돕니다.
+
+크기 상한은 변위 미지수 76,000개입니다. 75,141개의 꽉 찬 정육면체가 3,548 MiB로 상한을 정하는 4 GiB 선 아래입니다(BLAS
+스레드 하나, 4코어 15 GiB Linux 컨테이너, 2026-12-24). 두께에 비해 요소가 얼마나 넓어도 되는지는
+[조화 응답 문서](mechanics_harmonic3d.md#요소-차수)에 있습니다.
 
 ## 결과
 
@@ -139,21 +152,30 @@ RS3의 오차는 가장 고운 메시에서 부호가 바뀝니다. 입체는 �
 엔진 자체의 검증과, 등록 기준 가운데 맞추지 못한 하나는
 [응답 스펙트럼 해석](../galerkin/response_spectrum3d.md)에 있습니다.
 
+`element_order: 2`에서(2026-12-23에 코드보다 먼저 등록; `tests/galerkin/test_structural_time_and_base_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| O1, O2 | [`mechanics.harmonic3d`](mechanics_harmonic3d.md#검증)와 같음 | SHA-256 같음 | 같음 |
+| R1 | 진동수, 유효 질량, 합친 최대 변위를 10절점 모드를 손으로 겹친 값과 비교 | 1e-8 | 2.9e-11 |
+| R2 | 기저 가진: 작은 메시의 모든 모드의 유효 질량 합을 rᵀM_f M_ff⁻¹ M_fᵀr과 비교 | 1e-8 | 5.6e-16 |
+
 ## 한계
 
 - 문서 하나에 방향 하나입니다. 여러 방향은 직접 합치십시오(SRSS 또는 100-30-30).
 - 감쇠비는 스펙트럼의 것 하나입니다. 건축 기준의 스펙트럼 모양은 없으니 꺾은점을 주십시오.
-- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제를 10절점
-  사면체의 41.03 Hz(예응력 없는 [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md))와 비교하면 다음과 같습니다. "너무 뻣뻣함"은
-  1 − (41.03 Hz / f₁)²입니다:
+- 선형 사면체(`element_order: 1`)는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제를
+  Euler–Bernoulli 보(40.90 Hz; 같은 처짐에서 첫 모드의 지지부 응력 1.24 MPa)와 비교하면 다음과 같습니다:
 
-  | `element_size` | f₁ | 너무 뻣뻣함 | 가장 큰 최대 변위 | 가장 큰 최대 응력 성분 |
+  | 요소 | f₁ | 가장 큰 최대 변위 | 가장 큰 최대 응력 성분 | 실행 시간 |
   |---|---|---|---|---|
-  | 25 mm | 50.44 Hz | 34 % | 46.8 µm | 1.09 MPa |
-  | 7.3 mm(예제) | 42.04 Hz | 4.8 % | 67.3 µm | 1.69 MPa |
+  | 선형, 25 mm | 50.44 Hz | 46.8 µm | 1.09 MPa | 1초 |
+  | 선형, 7.3 mm | 42.04 Hz | 67.3 µm | 1.69 MPa | 25초 |
+  | 10절점, 20 mm(예제) | 41.02 Hz | 70.7 µm | 1.21 MPa | 4초 |
 
-  지지 근처의 응력은 느리게 수렴합니다.
-- 크기 한도는 변위 미지수 100,000개, 모드별 배열의 값 50,000,000개입니다.
+  고정한 면의 가장자리에서는 응력이 특이하므로, 가장 큰 요소 값은 메시에 따라 달라집니다.
+- 크기 한도는 변위 미지수 100,000개(`element_order: 2`에서 76,000개), 모드별 배열의 값 50,000,000개입니다.
 - 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.
 - 헤드리스 전용입니다. Studio는 이 유형을 열지 않고, 다중물리로 묶을 수 없습니다.
 - Linux에서 검증했습니다.

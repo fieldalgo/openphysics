@@ -28,13 +28,14 @@ NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("
 #: the long ones, about 4 to 26 s each on the machine that wrote this
 LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
         "topology_cantilever3d"}
-BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d",
+BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}
 #: how the page of a route says that it does not run a document
 SAID = {"multiphysics": ("This workspace does not run ",
                          "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
                          "This view runs one point. "),
-        "plates-shells": ("Studio does not show named laminates or ply failure yet: ",)}
+        "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
+        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",)}
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +72,10 @@ def test_the_long_ones_are_examples():
 @pytest.mark.parametrize("name", [pytest.param(n, marks=pytest.mark.slow) if n in LONG else n for n in NAMES])
 def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes, name):
     route, doc = routes[f"{name}.json"]["route"], routes[f"{name}.json"]["doc"]
-    if route == "model3d" and not pytest.importorskip("meshloom").kernel_available():
-        pytest.skip("the 3D page meshes with meshloom's kernel")
+    curved = route == "tracing" and any(f["type"] == "sphere" for c in doc["geometry"]["components"].values()
+                                        for f in c.get("features", []))
+    if (route == "model3d" or curved) and not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("3D shapes are meshed with meshloom's kernel")
     base = BASE.get(route, "multiphysics")
     # "confirmed": the user's answer to the 3D page's question before a long solve
     reply = client.post(f"/api/{base}/run", json={"doc": doc, **({"confirmed": True} if route == "model3d" else {})})

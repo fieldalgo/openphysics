@@ -114,6 +114,42 @@ def test_a_stall_on_regular_cells_keeps_the_reynolds_advice(monkeypatch):
         solve_navier_stokes_3d(mesh, solver="gmres", **kwargs)
 
 
+@pytest.mark.parametrize("side", [1.0, 1e-3])
+@pytest.mark.parametrize("kwargs", [dict(solver="gmres"), dict(solver="gmres", schur_complement="pressure_mass"),
+                                    dict(solver="gmres", velocity_block="two_level")], ids=["lsc", "pm", "two_level"])
+def test_a_liquid_at_rest_under_gravity_stays_at_rest(side, kwargs, record_property):
+    # A closed box of water under gravity: the load is balanced by the pressure -rho g z alone and the exact velocity
+    # is zero. Before the pressure-balance check GMRES left a velocity error of order eta ||b|| / |F| that the
+    # continuity part of the normalized residual never accepted ("Newton stagnated" at side 1e-3, a GMRES stall at 1).
+    from galerkin.mesh3d import box_mesh
+    rho, mu, g = 1000.0, 1e-3, 9.81
+    mesh = t.cases.split_locked(box_mesh(side, side, side, 3, 3, 3), t.ALL_FACES)
+    case = dict(mass_density=rho, dynamic_viscosity=mu, prescribed_velocity={w: (0.0, 0.0, 0.0) for w in t.ALL_FACES},
+                body_force_density=(0.0, 0.0, -rho*g))
+    direct = solve_navier_stokes_3d(mesh, **case)
+    result = solve_navier_stokes_3d(mesh, **case, **kwargs)
+    velocity_scale, pressure_scale = rho*g*side**2/mu, rho*g*side
+    z = result.mesh.linear_mesh.nodes[:, 2]
+    hydrostatic = -rho*g*z + np.mean(result.pressure + rho*g*z)          # the gauge: the same vertex mean
+    row = {"velocity": float(np.max(np.abs(result.velocity)))/velocity_scale,
+           "velocity_direct": float(np.max(np.abs(direct.velocity)))/velocity_scale,
+           "pressure_direct": float(np.max(np.abs(result.pressure - direct.pressure)))/pressure_scale,
+           "pressure_hydrostatic": float(np.max(np.abs(result.pressure - hydrostatic)))/pressure_scale}
+    record_property(f"rest_{side:g}", row)
+    assert row["velocity"] <= 1e-12 and row["pressure_direct"] <= 1e-10 and row["pressure_hydrostatic"] <= 1e-10, row
+
+
+def test_without_the_pressure_balance_check_the_box_at_rest_stops(monkeypatch):
+    # Discrimination of the check above: with it off, the 1 mm box stops as before.
+    from galerkin.mesh3d import box_mesh
+    monkeypatch.setitem(kr.INJECT, "pressure_balance", False)
+    mesh = t.cases.split_locked(box_mesh(1e-3, 1e-3, 1e-3, 3, 3, 3), t.ALL_FACES)
+    with pytest.raises(NavierStokesConvergenceError):
+        solve_navier_stokes_3d(mesh, mass_density=1000.0, dynamic_viscosity=1e-3, solver="gmres",
+                               prescribed_velocity={w: (0.0, 0.0, 0.0) for w in t.ALL_FACES},
+                               body_force_density=(0.0, 0.0, -9810.0))
+
+
 def test_k6_iterative_unknown_limit(monkeypatch):
     assert ns3d.MAX_ITERATIVE_UNKNOWNS == 1_000_000
     monkeypatch.setattr(ns3d, "MAX_ITERATIVE_UNKNOWNS", 10)

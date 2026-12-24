@@ -16,6 +16,8 @@ the same mesh first. Linear tetrahedra by default; `element_order: 2` solves on 
 not lock in bending ([element order](#element-order)). The solve is
 [`galerkin.buckling3d.solve_linear_buckling_3d`](../galerkin/buckling3d.md). Studio does not open this type.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 The example [`examples/simcase/buckling_column.json`](../../../examples/simcase/buckling_column.json) is a
 20 × 20 × 200 mm steel column held at its base with a 100 MPa pressure on its top face, on ten-node
 tetrahedra. Its first load factor is 4.1079; the shear-corrected column gives 4.0866 (BT5):

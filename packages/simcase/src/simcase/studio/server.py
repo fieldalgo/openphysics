@@ -59,6 +59,7 @@ from . import shell_runs
 from . import physics2d_runs
 from . import form_api
 from . import frame_runs
+from . import tracing_runs
 from . import multiphysics_api
 
 STATIC = Path(__file__).parent / "static"
@@ -661,9 +662,10 @@ def _headless_thermal_type(doc):
                                     "mechanics.elasticity2d", "mechanics.thermoelastic2d",
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
                                     "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
+                                    "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d",
                                     "mechanics.homogenization2d", "thermal.homogenization2d",
                                     "mechanics.homogenization3d", "thermal.homogenization3d",
-                                    "mechanics.topology2d",
+                                    "mechanics.topology2d", "mechanics.cohesive2d",
                                     "thermoelectric.steady3d", "thermoelectric.transient3d",
                                     "thermal.phase_change2d",
                                     "species.transport2d",
@@ -673,7 +675,8 @@ def _headless_thermal_type(doc):
                                     "fsi.steady2d", "fsi.transient2d",
                                      "flow.mhd_duct2d", "flow.mhd2d",
                                     "thermal.participating_radiation2d",
-                                    "acoustics.thermoviscous2d", "flow.richards2d", "flow.compressible2d")), None)
+                                    "acoustics.thermoviscous2d", "flow.richards2d", "flow.compressible2d",
+                                    "em.electrostatic_actuation2d", "mechanics.frame_large_displacement3d")), None)
 
 
 def _require_studio_physics(doc: Document):
@@ -1434,6 +1437,7 @@ shell_runs.install(app)  # plates and shells: /api/shell/check, /api/shell/run a
 physics2d_runs.install(app)  # 2D physics (adapters; flow first): /api/physics2d/...
 form_api.install(app)  # form descriptions from the slot table: /api/form/{type} and /api/form/convert
 frame_runs.install(app)  # 3D frames: /api/frame/check, /api/frame/run and /runs/...
+tracing_runs.install(app)  # particles and rays: /api/tracing/...
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

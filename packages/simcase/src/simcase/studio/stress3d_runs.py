@@ -159,7 +159,10 @@ def extra_values(result, run) -> dict:
         t = int(mine[int(np.argmax(vm[mine]))])
         by_region[name] = {"value": float(vm[t]), "unit": "Pa", "tetrahedron": t,
                            "position_m": nodes[tets[t]].mean(axis=0).tolist()}
-    return {"maximum_displacement": {"value": float(result.maximum_displacement), "unit": "m", "node": i,
+    orthotropic = any(isinstance(m, dict) and "orthotropic" in m for m in (result.doc.data.get("materials") or {}).values())
+    note = result.summary().get("von_mises_note") if orthotropic else None
+    return {**({"von_mises_note": note} if note else {}),
+            "maximum_displacement": {"value": float(result.maximum_displacement), "unit": "m", "node": i,
                                      "position_m": nodes[i].tolist(), "region": _region_of_node(mesh, i)},
             "maximum_von_mises_stress_by_region": by_region,
             "reaction_force_by_support": {k: {"value": [float(v) for v in f], "unit": "N"}

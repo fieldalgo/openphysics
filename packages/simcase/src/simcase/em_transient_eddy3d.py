@@ -94,7 +94,6 @@ def all_slots():
     c, k = f"{p}.conductors.*", f"{p}.coils.*"
     coils = [s for s in coil_slots(p, required=False) if not s["pattern"].endswith(".current")]
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.time_integration", "kind": "enum", "values": list(SCHEMES), "default": "bdf2",
             "default_reason": "second-order backward differences (one backward Euler step first)"},
            {"pattern": f"{p}.backward_euler_steps", "kind": "quantity", "quantity": "backward_euler_step_count",

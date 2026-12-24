@@ -27,8 +27,9 @@
     "base_acceleration_spectral_density": {"unit": "m^2/s^3", "values": [0.9617, 3.847, 3.847, 0.6732]},
     "modal_damping_ratio": 0.02,
     "mode_count": 6,
-    "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
-  "mesh": {"element_size": "1.6 mm"}
+    "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]},
+    "element_order": 2}},
+  "mesh": {"element_size": "4 mm"}
 }
 ```
 
@@ -58,10 +59,11 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점�
 | `physics.<name>.excitation_direction` | 필수: 밑면이 움직이는 방향, 단위 없는 수 셋. 정규화됨 |
 | `physics.<name>.frequency` | 필수: 밀도의 꺾은점 둘 이상, 0보다 크고 엄격히 증가 |
 | `physics.<name>.base_acceleration_spectral_density` | 필수: 꺾은점마다 단측 밀도, 0보다 큼. 단위 `m^2/s^3`은 (m/s²)²/Hz와 같음 |
-| `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}` |
+| `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}`. 과감쇠 모드(1 이상)는 Rayleigh 계수로 주거나 엔진을 직접 부릅니다 |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 감쇠비 대신 쓰는 Rayleigh 감쇠, 예: `"30 1/s"`, `"2e-6 s"` |
 | `physics.<name>.response_points` | 선택: `{이름: [x, y, z]}`, 응답 밀도를 저장할 점 |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
 g²/Hz 값은 9.80665² = 96.17을 곱하면 m²/s³입니다. 여기서 `g`는 그램이므로 `g^2/Hz`라고 쓰면 거부합니다. 꺾은점
@@ -76,7 +78,19 @@ g²/Hz 값은 9.80665² = 96.17을 곱하면 m²/s³입니다. 여기서 `g`는 
 빠졌을 수 있습니다. 모드를 늘리십시오. `--strict`에서는 인정하지 않은 이 경고의 종료 코드가 3입니다. 경고가 없다고
 수렴한 것은 아닙니다. 유효 질량을 `all_mode_effective_mass`와 견주고, 모드를 늘려 다시 풀어 보십시오.
 
-하중, 설계 스펙트럼, `response_nodes`, `element_order`는 이름을 들어 거부합니다.
+하중, 설계 스펙트럼, `response_nodes`는 이름을 들어 거부합니다.
+
+## 요소 차수
+
+`element_order: 2`는 메시의 galerkin 10절점 `QuadraticMesh3D`에서 풉니다. 이때 지지는 그 면의 모든 꼭짓점과 모서리 절점을
+잡습니다. 절점 배열은 모든 10절점 자유도에 있고, `tetrahedra`는 (T, 10), 응력은 사면체마다의 부피 평균, 배치는
+`random-vibration3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 응답 점은 모서리의
+가운데 절점이어도 됩니다. 없거나 `1`이면
+문서는 전과 비트까지 같게 돕니다.
+
+크기 상한은 변위 미지수 76,000개입니다. 75,141개의 꽉 찬 정육면체가 3,400 MiB로 상한을 정하는 4 GiB 선 아래입니다(BLAS
+스레드 하나, 4코어 15 GiB Linux 컨테이너, 2026-12-24). 두께에 비해 요소가 얼마나 넓어도 되는지는
+[조화 응답 문서](mechanics_harmonic3d.md#요소-차수)에 있습니다.
 
 ## 결과
 
@@ -128,16 +142,26 @@ OpenBLAS 스레드 하나, Haswell과 SkylakeX 커널에서 쟀고 판정은 같
 일부러 넣은 잘못 여덟 가지가 저마다 시험을 실패시킵니다. 방향이나 감쇠를 무시함, Rayleigh 계수를 바꿔 넣음, 다른
 절점을 씀, 점을 가장 가까운 절점으로 옮김, 성긴 격자, 경고를 늘 내거나 내지 않음입니다.
 
+`element_order: 2`에서(2026-12-23에 코드보다 먼저 등록; `tests/galerkin/test_structural_time_and_base_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| O1, O2 | [`mechanics.harmonic3d`](mechanics_harmonic3d.md#검증)와 같음 | SHA-256 같음 | 같음 |
+| R1 | 진동수와 RMS 변위를 10절점 모드를 손으로 겹친 값과 비교 | 1e-8 | 1.6e-11 |
+| R2 | 기저 가진: 작은 메시의 모든 모드의 유효 질량 합을 rᵀM_f M_ff⁻¹ M_fᵀr과 비교 | 1e-8 | 5.6e-16 |
+
 ## 한계
 
 - 한 방향의 병진 입력 하나입니다. 회전, 서로 상관된 여러 축, 여러 입력은 없습니다.
 - 요청한 모드만 응답하고 나머지는 보정하지 않습니다. 지지 근처의 절대 가속도와 응력은 `mode_count`에 대해 느리게
   수렴합니다.
 - von Mises RMS, 피크 계수, 밀도에서 구하는 피로는 없습니다.
-- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제의 첫 진동수는
-  1.6 mm 메시에서 701.2 Hz(4.3 % 너무 뻣뻣함), 4 mm 메시에서 762.2 Hz(19 % 너무 뻣뻣하고 가장 큰 RMS 응력이 22 % 낮음)이고,
-  10절점 사면체에서는 686.1 Hz입니다.
-- 크기 한도는 변위 미지수 100,000개, 모드별 배열의 값 50,000,000개입니다.
+- 선형 사면체(`element_order: 1`)는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제의 첫
+  진동수는 4 mm 선형 사면체에서 762.2 Hz, 1.6 mm에서 701.2 Hz(8초), 예제의 4 mm 10절점 사면체에서 686.1 Hz(2초)이고,
+  Euler–Bernoulli 보는 685.4 Hz입니다. 고정한 면의 가장자리에서는 응력이 특이하므로, 가장 큰 요소 값은 메시에 따라
+  달라집니다(2.34, 3.00, 2.06 MPa).
+- 크기 한도는 변위 미지수 100,000개(`element_order: 2`에서 76,000개), 모드별 배열의 값 50,000,000개입니다.
 - 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.
 - 헤드리스 전용입니다. Studio는 이 유형을 열지 않고, 다중물리로 묶을 수 없습니다.
 - Linux에서 검증했습니다.

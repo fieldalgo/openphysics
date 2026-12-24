@@ -5,7 +5,7 @@
 [문서 홈](../../index.md)
 
 `mechanics.harmonic3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나가 하나 이상의 주파수에서 exp(−iωt)로 변하는
-하중에 내는 정상 조화 응답을 구합니다: 선형 사면체 위에서 선택적 Rayleigh 감쇠와 함께
+하중에 내는 정상 조화 응답을 구합니다: 선형 또는 10절점 사면체 위에서 선택적 Rayleigh 감쇠와 함께
 [K − ω²M − iω(αM + βK)] u = f. 종류 `mechanics3d`의 네 번째 형식이며
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md), [`mechanics.modes3d`](mechanics_modes3d.md),
 [`mechanics.buckling3d`](mechanics_buckling3d.md)와 나란히 있습니다. 형상, 메시 경로, 경계 이름, 지지, 하중은
@@ -13,14 +13,16 @@
 [`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`](../galerkin/structural_harmonic3d.md)입니다. Studio는 이 형식을
 열지 않습니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 예제 [`examples/simcase/harmonic_plate.json`](../../../../../../examples/simcase/harmonic_plate.json)은 한 끝을 고정하고 윗면에
-1 kPa 압력 진폭을 준 100 × 20 × 5 mm 알루미늄 판이며 100, 500, 1000 Hz에서 풉니다(이 메시에서 첫 고유진동수는
-559 Hz로 10절점 사면체의 415.7 Hz보다 34 % 높습니다. 예제는 문서를 보이는 것이지 판의 참 공진을 보이지 않습니다):
+1 kPa 압력 진폭을 준 100 × 20 × 5 mm 알루미늄 판이며 100, 500, 1000 Hz에서 풉니다(첫 고유진동수는
+417 Hz). 10절점 사면체를 씁니다:
 
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium cantilever plate, harmonic response (coarse mesh: first resonance 34 % too high)",
+  "name": "Aluminium cantilever plate, harmonic response",
   "geometry": {"version": 1, "components": {"plate": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 20, "zmin": 0, "zmax": 5},
@@ -31,8 +33,9 @@
   "physics": {"response": {"type": "mechanics.harmonic3d", "supports": {"left": "fixed"},
                            "gauge_pressure": {"z1": "1 kPa"},
                            "frequency": {"unit": "Hz", "values": [100, 500, 1000]},
-                           "stiffness_proportional_damping_coefficient": "1e-5 s"}},
-  "mesh": {"element_size": "2.5 mm"},
+                           "stiffness_proportional_damping_coefficient": "1e-5 s",
+                           "element_order": 2}},
+  "mesh": {"element_size": "5 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }
@@ -57,6 +60,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 이상이고 한 번씩 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
+| `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다: "a harmonic response needs a load: give a traction, a gauge_pressure or a
@@ -66,6 +70,49 @@ body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`
 `mechanics.modes3d`처럼 거부합니다. `prescribed_displacement`, `gravitational_acceleration`(정적 하중), `force`,
 `absolute_pressure`, `mode_count`(`mechanics.modes3d`의 키), `plane`, 물리 항목에 둔 재료 키, 모든 열 키는 이름으로
 거부합니다.
+
+상자가 아닌 형상의 경계에는 피처 이름이 붙습니다: 다각형을 밀어낸 피처 `L`에서 변 `foot` 위의 면은 `L.foot`입니다
+([경계의 이름](geometry_document.md)).
+
+## 공진 찾기
+
+[`mechanics.modes3d`](mechanics_modes3d.md)가 고유진동수를 줍니다. 굽는 부품에는 거기서도 `element_order: 2`를 쓰십시오.
+감쇠 없이 진동수를 훑어도 공진을 찾습니다. 공진에서 응답의 변위 성분은 무한대를 지나며 부호가 바뀌므로, 그 역수가 0을 지납니다.
+
+단면 6 × 25 mm, 길이 100 mm, 높이 80 mm의 강철 L자 브래킷을 발에서 고정하고 끝에 15 N을 주어 이렇게 구하니, 6 mm 요소에서
+217 Hz, 4 mm 요소에서 216.6 Hz였습니다. 중심선을 따라 놓은 보 두 개의 틀을 정적 모양으로 어림하면 223 Hz입니다. 0 Hz로 구한
+정적 처짐은 0.173 mm이고 틀은 0.178 mm입니다. 같은 하중을 `mechanics.transient3d`에서 계단으로 주면 반 주기 뒤에 정적 값의
+1.97배까지 갑니다. 2 mm 선형 사면체는 241 Hz와 0.140 mm를 냈습니다.
+
+## 요소 차수
+
+`element_order: 2`는 메시의 galerkin 10절점 `QuadraticMesh3D`에서 풉니다. 이때 지지는 그 면의 모든 꼭짓점과 모서리 절점을
+잡습니다. 변위와 반력은 모든 10절점 자유도에 있고, `tetrahedra`는 (T, 10), 응력은 사면체마다의 부피 평균, 배치는
+`harmonic3d-p2-node-tet-regions-v1`이며, 요약에 `element_order`와 `mesh.quadratic_nodes`가 더해집니다. 없거나 `1`이면 문서는
+전과 비트까지 같게 돕니다.
+
+크기 상한은 차수 2에서 인수분해하는 다른 형식처럼 변위 미지수 76,000개입니다. 이 형식으로 꽉 찬 정육면체에서 측정했습니다
+(주파수 하나, 점마다 새 프로세스, BLAS 스레드 하나, VmHWM, 4코어 15 GiB Linux 컨테이너, 2026-12-23): 자유 미지수 66,528개
+3,168 MiB와 인수분해 87초, 72,864개(모두 75,141개) 3,833 MiB와 141초, 79,200개 4,352 MiB로 상한을 정하는 4 GiB 선을 넘습니다.
+
+**비용.** 같은 메시에서 미지수는 약 6배, 실행 시간은 2–12배, 메모리는 막 시작한 프로세스의 98 MiB를 뺀 몫이 4–9배입니다.
+같은 오차라면 훨씬 쌉니다(BLAS 스레드 하나, 실행마다 새 프로세스, 2026-12-24; 오차는 2.5 mm와 14 mm 10절점 사면체 기준):
+
+| 실행 | 미지수 | 시간 | 최대 메모리 | 오차 |
+|---|---|---|---|---|
+| `harmonic_plate`, 2.5 mm, 차수 1 | 5,949 | 0.6초 | 161 MiB | 100 Hz의 최대 \|u\| −46 % |
+| 같은 메시, 차수 2 | 37,365 | 7.1초 | 666 MiB | 기준 |
+| 1.25 mm, 차수 1 | 38,835 | 11.3초 | 737 MiB | −19 % |
+| 10 mm, 차수 2 | 1,863 | 0.1초 | 125 MiB | −1.7 % |
+| `response_spectrum_cantilever`, 25 mm, 차수 1 | 3,102 | 0.8초 | 131 MiB | 34 % 너무 뻣뻣함 |
+| 같은 메시, 차수 2 | 17,958 | 1.7초 | 239 MiB | 0.1 % |
+| 7.3 mm, 차수 1 | 52,050 | 20.8초 | 687 MiB | 4.8 % |
+| 100 mm, 차수 2 | 891 | 0.1초 | 116 MiB | 1.6 % |
+
+차수 2도 판 두께보다 많이 넓지 않은 요소가 필요합니다. 네 변을 고정한 100 × 100 × 2 mm 판은 20 mm 요소 한 층에서 첫
+진동수가 9 % 높고 10 mm 요소에서 1.6 % 높습니다(푸아송비 0.33). 푸아송비가 0.5에 가까우면 더 나쁩니다: 한 변을 고정한
+100 × 100 × 2 mm 판은 푸아송비 0.45, 12.5 mm 요소에서 절반 크기의 진동수보다 5.7 % 높습니다. `mesh.element_size`를 한 번
+반으로 줄여 비교하십시오.
 
 ## 지지와 실행
 
@@ -126,13 +173,24 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 에서 주파수 81개를 풀면 가장 큰 변위 진폭(0.27 mm)이 558.836 Hz, 한 간격(0.28 Hz) 아래(상대 5.0e-4)에 옵니다. 감쇠가
 작은 봉우리는 비감쇠 진동수보다 조금 아래에 있습니다.
 
+`element_order: 2`에서(2026-12-23에 코드보다 먼저 등록; `tests/galerkin/test_structural_harmonic3d_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| O1 | 차수 1과 키를 뺀 것; 예제를 이전 판과 비교 | SHA-256 같음 | 같음 |
+| O2 | 실행을 직접 부른 엔진, 읽어 들인 메시의 `solve_harmonic3d`와 비교 | SHA-256 같음 | 같음 |
+| O3 | 감쇠 없는 0 Hz를 10절점 정적 풀이와 비교, 고정과 롤러 지지 | 1e-9 | 1.3e-10 |
+| O4 | 응답에서 읽은 비감쇠 공진을 첫 10절점 모드와 비교: 예제의 판; 한 변을 고정한 요소 한 층 두께의 정사각 판 | 0.5 % | 2e-10; 3e-9 |
+| O5 | 옆이 막힌 막대의 정상 P파, 정확한 3D 해(공간에 따라 변하는 체적력이 필요한 제조 해 대신): L2 차수 | ≥ 2.7 | 2.93 |
+| O6 | 감쇠를 작은 메시의 모든 모드 중첩과 비교 | 1e-8 | 2.6e-10 |
+| E1 | 예제를 요소 크기 절반과 비교: 첫 진동수; 100, 500, 1000 Hz의 최대 \|u\| | 5 % | 0.7 % 뻣뻣함; −0.7, +1.5, +0.1 % |
+
 ## 한계
 
-- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): 가는 부재의 공진이 높게 나옵니다(예제의 첫
-  고유진동수는 이 메시에서 559 Hz, 10절점 사면체에서 415.7 Hz, 같은 판의 Euler–Bernoulli 외팔보는 약 411 Hz이므로 판이
-  45 % 너무 뻣뻣합니다). 1.25 mm에서는 458.6 Hz(18 % 너무 뻣뻣함, 약 17초), 1 mm에서는 445 Hz(13 %, 약 1분)이고, 더 고운
-  메시는 크기 상한을 넘습니다. 공진을 믿기 전에 첫 진동수를 예응력 없이 `QuadraticMesh3D`에서 푼
-  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)와 비교하십시오.
+- **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): `element_order: 1`에서는 가는 부재의 공진이 높게
+  나옵니다. 선형 사면체에서 예제의 첫 고유진동수는 2.5 mm에서 559 Hz(45 % 너무 뻣뻣함), 1.25 mm에서 458.6 Hz, 1 mm에서
+  445 Hz(약 1분)이고, 2.5 mm 10절점 사면체에서는 415.7 Hz입니다. 굽는 부품에는 `element_order: 2`를 쓰십시오.
 - 같은 위상의 하중만: 하중마다 실수 진폭입니다. 자기 위상을 가진 하중은 아직 받지 않습니다.
 - Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다.
 - 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합. 예응력 없음.

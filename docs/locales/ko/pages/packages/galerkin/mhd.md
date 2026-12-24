@@ -11,18 +11,26 @@
 ## API와 단위
 
 ```python
+from galerkin.mesh import rectangle_mesh
+from galerkin.mesh3d import box_mesh
 from galerkin.mhd import solve_mhd_flow
 from galerkin.mhd3d import solve_mhd_flow_3d
 
+wall = (0.0, 0.0, 0.0)
+mesh = rectangle_mesh(0.02, 0.01, 16, 16)                # 길이 20 mm, 높이 10 mm인 채널
 channel = solve_mhd_flow(                                # 자기장이 면 안에 있어 전류가 면에 수직으로 흐름
     mesh, mass_density=500.0, dynamic_viscosity=4e-4, electrical_conductivity=3e6,
     magnetic_flux_density=(0.0, 0.01, 0.0),
-    prescribed_velocity={"left": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0)})
+    prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)},
+    traction={"left": (0.02, 0.0), "right": (0.0, 0.0)})         # 0.02 Pa가 흐름을 일으킴
 channel.velocity, channel.spanwise_electric_field, channel.current_density
 
+mesh3d = box_mesh(0.02, 0.01, 0.01, 4, 2, 12)
 duct = solve_mhd_flow_3d(
     mesh3d, mass_density=500.0, dynamic_viscosity=4e-4, electrical_conductivity=3e6,
-    magnetic_flux_density=(0.0, 0.0, 0.01), prescribed_velocity=walls_and_inlet,
+    magnetic_flux_density=(0.0, 0.0, 0.01),
+    prescribed_velocity={"z0": wall, "z1": wall, "y0": (None, 0.0, None), "y1": (None, 0.0, None)},   # 미끄러지는 옆벽
+    traction={"x0": (0.02, 0.0, 0.0), "x1": (0.0, 0.0, 0.0)},
     floating_electrodes=(("z0",), ("z1",)))
 duct.joule_power, duct.power_imbalance
 ```
@@ -291,5 +299,5 @@ x 방향의 정사각 관로 `|y|, |z| <= L`이 자기장 `B(x) e_y`를 빠져�
   곧 Ha 6,600과 2,900으로 자석을 빠져나가는 원관과 사각 관로는 **다루지 않으며 시도하지 않았습니다**.
 - 층 경고는 자기장이 만드는 층에서 벽을 가로지르는 칸만 셉니다. 유동 방향의 칸, 열린 끝이나 액체 안쪽의 층, 모서리는 판단하지 않습니다.
 - 전도 벽은 두께 없는 판입니다. 격자로 나눈 고체 벽과 접촉 저항은 없습니다([관로 해석기](mhd_duct.md)는 벽을 격자로 나눌 수 있습니다).
-- 열과 부력, 난류, 시간 변화, 유도 자기장이 없습니다.
+- 부력, 난류, 시간 변화, 유도 자기장이 없습니다. 2D에서는 `heat_source_density()`가 유동이 내는 열을 [공액 열전달](duct_heat.md#평면-유동의-열)에 줍니다. 3D 결과에는 이 메서드가 없습니다.
 - 변이 곧은 셀만 받습니다. NumPy 값만 받고 미분은 없습니다.

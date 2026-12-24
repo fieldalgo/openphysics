@@ -17,9 +17,11 @@ from __future__ import annotations
 import difflib
 import re
 import time
+import warnings
 
 import numpy as np
 
+from . import prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .slots import FRAME_SECTION_KEYS, FRAME_TYPES
@@ -45,7 +47,9 @@ LOAD_KEYS = ("prescribed", "nodal_loads", "member_loads", "gravitational_acceler
 ENTRY_KEYS = {
     STATIC: frozenset({"type", "held", "springs", *LOAD_KEYS, "station_count"}),
     MODES: frozenset({"type", "held", "springs", "mode_count"}),
-    BUCKLING: frozenset({"type", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
+    BUCKLING: frozenset({"type", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling", "accept"})}
+#: the static state has moments whose geometric terms, left out of the buckling solve, could change the load factor
+BENDING_BUCKLING = "W-BENDING-BUCKLING"
 #: the keys of the three kinds of member load
 POINT_KEYS = frozenset({"member", "distance", "force", "moment", "axes"})
 SEGMENT_KEYS = frozenset({"member", "from", "to", "line_force_density", "line_force_density_end", "axes"})
@@ -81,7 +85,7 @@ def _slots(kind):
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    out = [leaf("type", "enum", values=[kind], required=True), leaf("accept", "accept"),
+    out = [leaf("type", "enum", values=[kind], required=True),
            obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"]),
            obj("springs"), obj("springs.*")]
     out += [q(f"springs.*.{c}", "translational_spring_stiffness") for c in COMPONENTS[:3]]
@@ -493,22 +497,43 @@ def _check_names(doc, block, path_of):
         _refuse(f"node {unused[0]} belongs to no member", f"{BLOCK}.nodes.{unused[0]}")
 
 
-def library_needs(tree, path) -> tuple[str, ...]:
+def _table(value):
+    return value if isinstance(value, dict) else {}
+
+
+def library_context(tree) -> tuple[tuple[bool, frozenset], ...]:
+    """What ``library_needs`` reads of the raw tree, once per tree: per physics entry in order, whether it needs a
+    mass density (a modes entry or gravity) and the members a thermal member load names. A load's ``member`` that
+    is neither text nor missing can equal no member name, so it is left out."""
+    out = []
+    for p in map(_table, _table(tree.get("physics")).values()):
+        mass = p.get("type") == MODES or "gravitational_acceleration" in p
+        loads = p.get("member_loads")
+        thermal = set()
+        for load in map(_table, loads if isinstance(loads, list) else ()):
+            if "temperature_change" in load or "temperature_gradient" in load:
+                member = load.get("member")
+                if member is None or isinstance(member, str):
+                    thermal.add(member)
+        out.append((mass, frozenset(thermal)))
+    return tuple(out)
+
+
+def library_needs(tree, path, context=None) -> tuple[str, ...]:
     """What ``_check_materials`` needs of the material at ``path`` (``geometry.frame.members.<m>.material``), read
-    from the raw tree: the reader asks before the document is known to be valid."""
-    def table(value):
-        return value if isinstance(value, dict) else {}
+    from the raw tree: the reader asks before the document is known to be valid. ``context`` is
+    ``library_context(tree)``; the reader passes it in so that the loads are read once, not once per member."""
+    if context is None:
+        context = library_context(tree)
     member = path[-2] if len(path) > 1 else None
-    record = table(table(table(table(tree.get("geometry")).get("frame")).get("members")).get(member))
+    record = _table(_table(_table(_table(tree.get("geometry")).get("frame")).get("members")).get(member))
     needs = ["youngs_modulus"]
     if record.get("kind", "beam") == "beam":
         needs.append("poisson_ratio")            # the library gives no shear modulus
-    for p in map(table, table(tree.get("physics")).values()):
-        if p.get("type") == MODES or "gravitational_acceleration" in p:
+    for mass, thermal in context:
+        if mass:
             needs.append("mass_density")
-        loads = p.get("member_loads")
-        if any(load.get("member") == member and ("temperature_change" in load or "temperature_gradient" in load)
-               for load in map(table, loads if isinstance(loads, list) else ())):
+        if member in thermal:
             needs.append("linear_expansion_coefficient")
     return tuple(needs)
 
@@ -782,9 +807,16 @@ def run_frame(doc, verbose=True):
     t_build = time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solved = _engine(function)(model.nodes, model.members, **kw)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            solved = _engine(function)(model.nodes, model.members, **kw)
     except ValueError as exc:
         raise _refused_solve(exc, model, path, kind) from exc
+    for w in caught:
+        if w.category is _engine("FrameMomentWarning"):
+            prestress_notes.warn(doc, name, "type", BENDING_BUCKLING, str(w.message))
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     if kind == STATIC:
         from . import _small_strain
         _small_strain.note(doc, max(float(np.linalg.norm(np.asarray(turn), axis=-1).max(initial=0.0))

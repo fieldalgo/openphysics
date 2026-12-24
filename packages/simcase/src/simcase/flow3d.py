@@ -20,9 +20,9 @@ face named by neither is stress-free (traction 0), reported as ``I-DEFAULT-BOUND
 Shared points: a P2 point that two ``prescribed_velocity`` names both hold (an edge where an inlet meets a wall) takes
 the value of the name written first in the document. The later name is handed to galerkin as a callback that returns
 the earlier value at those points; the summary counts the points each name took from another
-(``corner_points_taken_from``). With the walls first, an inlet carries less than its prescribed flow, because the P2
-velocity falls to zero across the inlet faces beside them; with the inlet first it carries all of it. The summary gives
-both flow rates (``prescribed_flow``), and a difference above ``flow2d.FLOW_RATE_LIMIT`` adds ``W-PRESCRIBED-FLOW``.
+(``corner_points_taken_from``). An inlet written after its walls still carries the prescribed flow: the velocity normal
+to it is raised by one factor at its own points (``boundary_values``). The summary gives the prescribed and the solved
+flow rate (``prescribed_flow``), and a difference above ``flow2d.FLOW_RATE_LIMIT`` adds ``W-PRESCRIBED-FLOW``.
 
 Corner tetrahedra: Taylor–Hood loses its inf-sup stability on a tetrahedron whose four vertices all carry a prescribed
 velocity, and galerkin refuses it; the mesher makes one where prescribed boundaries meet. Each is split at its
@@ -38,6 +38,7 @@ from __future__ import annotations
 import copy
 import time
 import warnings
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,7 +47,7 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import FLOW_RATE_LIMIT
+from .flow2d import FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, wall_leaks
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -63,6 +64,237 @@ MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscos
 _WORDS = {"dynamic_viscosity": "dynamic viscosity", "mass_density": "mass density"}
 #: galerkin's direct-solve limit (velocity and pressure unknowns), checked before the solve
 MAXIMUM_UNKNOWNS = 300_000
+
+# ----------------------------------------------------------------------------- the solver choice (registration
+# "iterative solvers for the 3D flow documents", revised after its review)
+
+TRANSIENT3D = "flow.transient_navier_stokes3d"
+#: the iterative solver each type offers (galerkin's own names); "direct" is every type's default
+ITERATIVE = {STOKES: "minres-amg", NAVIER_STOKES: "gmres", TRANSIENT3D: "gmres"}
+#: the iterative size bounds (unknowns): the engines' limits, or 11 GiB at the measured rate (registration section 5, R6)
+ITERATIVE_UNKNOWNS = {STOKES: 1_071_949, NAVIER_STOKES: 580_000, TRANSIENT3D: 470_799}
+#: the measured peak memory per unknown of each iterative path (KiB), on the machine of the registration's probes
+ITERATIVE_KIB_PER_UNKNOWN = {STOKES: 4.9, NAVIER_STOKES: 19.6, TRANSIENT3D: 22.3}
+#: the machine those bounds assume, named in every refusal
+ASSUMED_MACHINE = "a 15 GiB, 4-vCPU Xeon at 2.1 GHz, one BLAS thread"
+#: an iterative run whose estimate exceeds this share of the machine's memory is refused (R5)
+MEMORY_SHARE = 0.75
+#: R1: from this many unknowns a direct solve gets W-DIRECT-SOLVE-COST
+DIRECT_COST_UNKNOWNS = 60_000
+#: R1: the direct solve's cost laws, fitted to the compact cube of the registration's table (the worse shape):
+#: (seconds, GiB, memory exponent) at DIRECT_COST_REFERENCE unknowns, time exponent DIRECT_TIME_EXPONENT
+DIRECT_COST_REFERENCE = 73_834
+DIRECT_TIME_EXPONENT = 2.45
+DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), TRANSIENT3D: (988.0, 4.70, 1.57)}
+#: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
+MAXIMUM_RELATIVE_TOLERANCE = 1e-6
+#: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
+TOLERANCE_FLOOR = 1e-10
+#: R7 V2: from this viscosity ratio an iterative solve gets W-ITERATIVE-VISCOSITY-CONTRAST. Post hoc (2026-12-23): 1e6,
+#: not the registered 1e7, because V1a measured MINRES 2.1e-4 off the direct solve at r = 1e6 (bound 1e-4)
+VISCOSITY_CONTRAST_WARNING = 1e6
+SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
+
+
+def solver_of(p) -> str:
+    return p.get("solver") or "direct"
+
+
+def solver_slots(p, type_name, refused):
+    """The slots of the solver keys of one type (``p`` the slot prefix)."""
+    out = [{"pattern": f"{p}.solver", "kind": "string"}]
+    if type_name == STOKES:
+        out += [{"pattern": f"{p}.relative_tolerance", "kind": "quantity", "quantity": "relative_tolerance",
+                 "forms": ["BD", "AV"]},
+                refused("schur_complement", f"{type_name}'s minres-amg takes no Schur-complement choice")]
+    else:
+        out += [{"pattern": f"{p}.schur_complement", "kind": "enum", "values": list(SCHUR_COMPLEMENTS)},
+                refused("relative_tolerance", f"{type_name}'s gmres stops each linear solve at a residual tied to the "
+                        "nonlinear one; relative_tolerance is not read")]
+    return out
+
+
+def check_solver_keys(doc, p, path, kind):
+    """Refuse a solver key that does not apply, or an iterative solver without PyAMG (before meshing)."""
+    solver = solver_of(p)
+    allowed = ("direct", ITERATIVE[kind])
+    if solver == "minres" and kind == STOKES:
+        _refuse(f'{path}.solver: plain "minres" (no AMG) is not offered by {kind}; use "minres-amg" (or "direct")',
+                f"{path}.solver")
+    if solver not in allowed:
+        _refuse(f"{path}.solver: {kind} takes {' or '.join(repr(a) for a in allowed)}, not {solver!r}",
+                f"{path}.solver", "E-DOMAIN")
+    if p.get("relative_tolerance") is not None:
+        if solver != "minres-amg":
+            _refuse(f'{path}.relative_tolerance: applies to solver "minres-amg" only', f"{path}.relative_tolerance")
+        tol = float(p["relative_tolerance"])
+        if not 0 < tol <= MAXIMUM_RELATIVE_TOLERANCE:
+            _refuse(f"{path}.relative_tolerance: in (0, {MAXIMUM_RELATIVE_TOLERANCE:g}]; a looser MINRES tolerance can "
+                    "report a wrong flow as solved", f"{path}.relative_tolerance", "E-DOMAIN")
+    if p.get("schur_complement") is not None and solver != "gmres":
+        _refuse(f'{path}.schur_complement: applies to solver "gmres" only', f"{path}.schur_complement")
+    if solver != "direct":
+        import importlib.util
+        if importlib.util.find_spec("pyamg") is None:
+            _refuse(f'{path}.solver: solver "{solver}" needs PyAMG, an optional package that is not installed: '
+                    'pip install "galerkin[amg]"', f"{path}.solver", "E-DEPENDENCY-MISSING")
+
+
+def machine_memory():
+    """The machine's physical memory in bytes, or None where it cannot be read (standard library only)."""
+    import os
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_PHYS_PAGES"))
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
+def direct_cost(kind, unknowns, steps=1):
+    """``(seconds, GiB)`` the registration's laws estimate for the direct solve (steps solves when transient)."""
+    seconds, gib, memory_exponent = DIRECT_COST[kind]
+    ratio = unknowns / DIRECT_COST_REFERENCE
+    return seconds * ratio ** DIRECT_TIME_EXPONENT * steps, gib * ratio ** memory_exponent
+
+
+def check_solver_size(doc, kind, unknowns, counted, steps=1, stretch=None):
+    """The size checks of the chosen solver (``counted`` the text of the count); returns the memory record kept in an
+    iterative run's summary, or None for direct. A direct run from DIRECT_COST_UNKNOWNS gets W-DIRECT-SOLVE-COST; on
+    a mesh stretched beyond galerkin's limit (``stretch``) it gives no iterative advice (R7 10.2)."""
+    from physmat.units import Diagnostic
+    name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
+    solver = solver_of(p)
+    if solver == "direct":
+        if unknowns > MAXIMUM_UNKNOWNS:
+            _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the direct solve's limit is "
+                    f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size, or the line "
+                    f'"solver": "{ITERATIVE[kind]}".', "mesh.element_size", "E-MESH-COUNT")
+        if unknowns >= DIRECT_COST_UNKNOWNS:
+            from galerkin.navier_stokes3d import STRETCH_LIMIT
+            seconds, gib = direct_cost(kind, unknowns, steps)
+            if stretch is not None and stretch > STRETCH_LIMIT:
+                advice = (f"the mesh has cells stretched {stretch:.3g}:1 (above {STRETCH_LIMIT:g}), on which the "
+                          "iterative solvers are not validated, so keep the direct solve")
+            else:
+                advice = (f'add the line "solver": "{ITERATIVE[kind]}" to the physics entry for the iterative solve, '
+                          "which does not change this warning's meaning for the result")
+            found = Diagnostic("W-DIRECT-SOLVE-COST", path,
+                               f"{unknowns:,} unknowns: the direct solve is estimated at about {seconds:,.0f} s and "
+                               f"{gib:.1f} GiB, an estimate for a compact body from the cube of one machine "
+                               f"({ASSUMED_MACHINE}); a thin or elongated body is usually cheaper. {advice}")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+        return None
+    estimate = unknowns * ITERATIVE_KIB_PER_UNKNOWN[kind] * 1024
+    memory = machine_memory()
+    if unknowns > ITERATIVE_UNKNOWNS[kind]:
+        _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the {solver} bound is "
+                f"{ITERATIVE_UNKNOWNS[kind]:,} (about {estimate / 1024 ** 3:.1f} GiB at the measured rate, on "
+                f"{ASSUMED_MACHINE}; the bound scales with the machine's memory). Use a larger mesh.element_size.",
+                "mesh.element_size", "E-MESH-COUNT")
+    if memory is not None and estimate > MEMORY_SHARE * memory:
+        _refuse(f"mesh.element_size: {unknowns:,} unknowns need about {estimate / 1024 ** 3:.1f} GiB with {solver}, "
+                f"more than {MEMORY_SHARE:.0%} of this machine's {memory / 1024 ** 3:.1f} GiB. Use a larger "
+                "mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+    return memory_record(kind, solver, unknowns)
+
+
+def check_stretch(doc, kind, mesh):
+    """With an iterative solver, ``W-ITERATIVE-STRETCHED-CELLS`` when a tetrahedron of the solve mesh is stretched
+    beyond the engine's limit (the engine's own measure and words); returns the stretch, or None for direct."""
+    from physmat.units import Diagnostic
+    from galerkin.navier_stokes3d import STRETCH_LIMIT, cell_stretch
+    name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
+    solver = solver_of(p)
+    if solver == "direct":
+        return None
+    stretch = cell_stretch(mesh)
+    if stretch > STRETCH_LIMIT:
+        found = Diagnostic("W-ITERATIVE-STRETCHED-CELLS", path,
+                           f"the mesh has a tetrahedron whose longest edge is {stretch:.3g} times its shortest (above "
+                           f"{STRETCH_LIMIT:g}); the {solver} solver is not validated on stretched cells and may stop "
+                           'without converging. Use "solver": "direct", or a mesh without stretched cells')
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+    return stretch
+
+
+def check_viscosity_contrast(doc, kind, viscosity):
+    """R7: the viscosity ratio r of the fluid regions (``viscosity``: {region: Pa s}) bounds the MINRES tolerance a
+    document may set (V1, E-DOMAIN), and from VISCOSITY_CONTRAST_WARNING an iterative solve is warned (V2)."""
+    from physmat.units import Diagnostic
+    name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
+    solver = solver_of(p)
+    values = [float(v) for v in viscosity.values()]
+    ratio = max(values) / min(values) if values else 1.0
+    if solver == "direct":
+        return ratio
+    if p.get("relative_tolerance") is not None:
+        limit = max(TOLERANCE_FLOOR, MAXIMUM_RELATIVE_TOLERANCE / ratio)
+        if float(p["relative_tolerance"]) > limit:
+            _refuse(f"{path}.relative_tolerance: the regions' viscosities differ by a factor {ratio:.3g}, so MINRES may "
+                    f"set at most {limit:.3g} (1e-6 over the ratio, and never above the default 1e-10 from a ratio of "
+                    "1e4); a looser tolerance returns a wrong flow as solved. Leave relative_tolerance out, or use "
+                    '"solver": "direct"', f"{path}.relative_tolerance", "E-DOMAIN")
+    if ratio >= VISCOSITY_CONTRAST_WARNING:
+        found = Diagnostic("W-ITERATIVE-VISCOSITY-CONTRAST", f"{path}.solver",
+                           f"the regions' viscosities differ by a factor {ratio:.3g} (from {VISCOSITY_CONTRAST_WARNING:g} "
+                           f"on), where the {solver} solver's velocity error was measured above 1e-4 of the direct solve's "
+                           'even at its default tolerance; use "solver": "direct"')
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+    return ratio
+
+
+def memory_record(kind, solver, unknowns):
+    """What an iterative run prints and keeps: the memory estimate and what it was compared with (R5)."""
+    estimate = unknowns * ITERATIVE_KIB_PER_UNKNOWN[kind] * 1024
+    memory = machine_memory()
+    return {"solver": solver, "unknowns": int(unknowns), "memory_estimate_gib": round(estimate / 1024 ** 3, 3),
+            "machine_memory_gib": None if memory is None else round(memory / 1024 ** 3, 3),
+            "compared_with": (f"{MEMORY_SHARE:.0%} of the machine's memory" if memory is not None else
+                              f"the fixed bound for {ASSUMED_MACHINE}")}
+
+
+def memory_line(memory):
+    machine = ("" if memory["machine_memory_gib"] is None else
+               f" against this machine's {memory['machine_memory_gib']:.1f} GiB")
+    return (f"{memory['solver']}: {memory['unknowns']:,} unknowns, about {memory['memory_estimate_gib']:.2f} GiB "
+            f"estimated{machine} (compared with {memory['compared_with']})")
+
+
+def solver_lines(p, solved, memory):
+    """The log lines of a document that names its solver (none otherwise: a document without one prints as before)."""
+    if p.get("solver") is None:
+        return []
+    lines = [f"solver: {solver_of(p)}"]
+    count = getattr(solved, "linear_iterations", None)
+    if count is not None:
+        total = count if isinstance(count, int) else sum(count)
+        lines.append(f"linear iterations: {total}" + ("" if isinstance(count, int) else f" over {len(count)} solves"))
+    if memory is not None:
+        lines.append(memory_line(memory))
+    return lines
+
+
+def solver_summary(p, solved, memory):
+    """The summary keys of a document that names its solver (none otherwise, so the summary's bytes do not change)."""
+    if p.get("solver") is None:
+        return {}
+    out = {"solver": solver_of(p)}
+    count = getattr(solved, "linear_iterations", None)
+    if count is not None:
+        out["linear_iterations"] = int(count) if isinstance(count, int) else [int(k) for k in count]
+    residual = getattr(solved, "linear_relative_residual", None)
+    if residual is not None:
+        out["linear_relative_residual"] = float(residual)
+    if memory is not None:
+        out["memory"] = dict(memory)
+    return out
+
+
+def _sole(doc):
+    name, p = next(iter(doc.si["physics"].items()))
+    return p, f"physics.{name}"
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -88,9 +320,7 @@ def _entry_slots(type_name):
             "default_reason": "absent: no body force (no value is assumed)"},
            refused("element_order", f"{type_name} is Taylor–Hood (P2 velocity, P1 pressure) only; element_order is "
                    "not read"),
-           refused("solver", f"{type_name} solves by sparse LU; galerkin's iterative solvers are not taken by a "
-                   "document"),
-           refused("schur_complement", f"{type_name} solves by sparse LU; a Schur-complement choice is not read"),
+           *solver_slots(p, type_name, refused),
            refused("initial_velocity", f"{type_name} starts from the Stokes flow; initial_velocity is not read"),
            refused("supports", f"{type_name} holds the fluid by prescribed_velocity (a wall is [0, 0, 0] m/s)"),
            refused("gauge_pressure", f"{type_name} takes a pressure as a traction: -p n written out")]
@@ -203,6 +433,7 @@ def validate(doc) -> None:
         _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
+    check_solver_keys(doc, p, path, kind)
 
 
 def _vector3(value, at, key):
@@ -292,28 +523,80 @@ def split_corner_tetrahedra(mesh, tags):
     return split, int(len(corner))
 
 
-def corner_rule(quadratic, prescribed):
-    """``({tag: velocity or callback}, {tag: {earlier tag: points}})``: a P2 point two tags hold keeps the value of the
-    tag written first. A tag sharing no point is handed on as its constant. ``quadratic`` is the
-    ``galerkin.QuadraticMesh3D`` the solve runs on."""
-    points_of = quadratic.nodes
-    claimed = {}                  # (x, y, z) -> (tag, value) of the first tag holding the point
-    out, taken = {}, {}
+def boundary_values(quadratic, prescribed):
+    """``(velocities, taken, corrected)``: the boundary velocities the solve is given, from ``{tag: (u, v, w)}`` in the
+    document's order. ``quadratic`` is the ``galerkin.QuadraticMesh3D`` the solve runs on.
+
+    ``velocities`` is ``{tag: velocity or callback}`` and ``taken`` ``{tag: {earlier tag: points}}``: a P2 point two tags
+    hold keeps the value of the tag written first. A tag sharing no point is handed on as its constant.
+
+    An inlet whose rim an earlier wall holds at rest would carry less than its prescribed flow: the P2 integral over a
+    face weighs its three edge midpoints alike and one on the wall counts as zero. The velocity normal to the inlet is
+    therefore multiplied, at all of the inlet's own points, by the one factor that makes its flow the prescribed one.
+    Nothing changes where no flow is missing (an inlet written before the walls, a boundary moving along itself), nor
+    where the factor would differ from 1 by more than ``flow2d.MIDPOINT_CHANGE_LIMIT``. ``corrected`` is
+    ``{tag: (factor, points)}`` of the tags that were changed."""
+    points_of = np.asarray(quadratic.nodes, dtype=float)
+    outward = {tuple(sorted(f)): f for f in quadratic.linear_mesh.outward_boundary_faces().tolist()}
+    held = np.full((len(points_of), 3), np.nan)                          # the velocity a point has been given
+    owner = {}                                                           # point -> the first tag holding it
+    out, taken, corrected = {}, {}, {}
     for tag, value in prescribed.items():
-        dofs = np.unique(np.asarray(quadratic.tagged_faces[tag]))        # six-node faces
-        points = [tuple(pt) for pt in np.asarray(points_of[dofs], dtype=float).tolist()]
-        earlier = {pt: claimed[pt] for pt in points if pt in claimed}
-        if earlier:
-            counts = {}
-            for owner, _v in earlier.values():
-                counts[owner] = counts.get(owner, 0) + 1
-            taken[tag] = counts
-            out[tag] = _callback(value, {pt: v for pt, (_o, v) in earlier.items()})
-        else:
-            out[tag] = value
-        for pt in points:
-            claimed.setdefault(pt, (tag, value))
-    return out, taken
+        value = np.asarray(value, dtype=float)
+        lifted = np.asarray(quadratic.tagged_faces[tag])                 # six-node faces: vertices, then midpoints
+        dofs = np.unique(lifted)
+        shared = np.array([d in owner for d in dofs.tolist()])
+        if shared.any():
+            taken[tag] = dict(Counter(owner[d] for d in dofs[shared].tolist()))
+        own = dofs[~shared]
+        held[own] = value
+        factor = _flow_factor(points_of, lifted, outward, value, held, own) if shared.any() else None
+        if factor is not None:
+            normal = _point_normals(points_of, lifted, outward)[own]
+            held[own] = value + (factor - 1.0) * (normal @ value)[:, None] * normal
+            corrected[tag] = (factor, int(len(own)))
+        for d in own.tolist():
+            owner[d] = tag
+        changed = dofs[np.any(held[dofs] != value, axis=1)]
+        out[tag] = (_callback(tuple(value.tolist()), {tuple(points_of[d].tolist()): held[d] for d in changed.tolist()})
+                    if shared.any() else tuple(value.tolist()))
+    return out, taken, corrected
+
+
+def _face_vectors(points, lifted, outward) -> np.ndarray:
+    """(F, 3) area vectors of six-node faces, out of the fluid."""
+    a, b, c = points[np.array([outward[tuple(sorted(f))] for f in lifted[:, :3].tolist()])].transpose(1, 0, 2)
+    return 0.5 * np.cross(b - a, c - a)
+
+
+def _point_normals(points, lifted, outward) -> np.ndarray:
+    """(P, 3) unit normals at the points of ``lifted``, the area-weighted mean over the faces that meet there."""
+    total = np.zeros((len(points), 3))
+    np.add.at(total, lifted, _face_vectors(points, lifted, outward)[:, None, :])
+    length = np.linalg.norm(total, axis=1)
+    return np.divide(total, length[:, None], out=total, where=length[:, None] > 0)
+
+
+def _flow_factor(points, lifted, outward, value, held, own):
+    """The factor on the normal velocity at the points ``own`` that restores the flow of ``value`` through the faces
+    ``lifted``; None when no flow is missing, there is no net flow, or the change is over the limit."""
+    weight = np.zeros((len(points), 3))                                  # flow = sum of velocity . weight, midpoints only
+    np.add.at(weight, lifted[:, 3:], _face_vectors(points, lifted, outward)[:, None, :] / 3.0)
+    middles = np.unique(lifted[:, 3:])
+    weight = weight[middles]
+    short = value - held[middles]
+    size = np.linalg.norm(weight, axis=1)
+    part = np.einsum("ij,ij->i", short, weight)
+    missing = float(np.sum(np.where(np.abs(part) <= 1e-12 * np.linalg.norm(short, axis=1) * size, 0.0, part)))
+    speed = float(np.linalg.norm(value))
+    scale = speed * float(size.sum())
+    if abs(missing) <= 1e-13 * scale or abs(float(np.sum(weight @ value))) <= 1e-12 * scale:
+        return None
+    carried = float(np.sum(weight[np.isin(middles, own)] @ value))
+    # a coarse pipe needs exactly 1.5: the margin keeps round-off from deciding it
+    if abs(missing) > (1.0 + 1e-9) * MIDPOINT_CHANGE_LIMIT * abs(carried):
+        return None
+    return 1.0 + missing / carried
 
 
 def _callback(value, override):
@@ -349,13 +632,17 @@ def dry_inlets(quadratic, authored, prescribed, tag_of):
     return out
 
 
+def document_velocities(doc, tag_of) -> dict:
+    """``{tag: (u, v, w)}`` in m/s of the document's ``prescribed_velocity``, in its order."""
+    return {tag_of[b]: tuple(float(c) for c in v) for b, v in _entry(doc)[1]["prescribed_velocity"].items()}
+
+
 def solver_arguments(doc, quadratic, region_materials, tag_of):
     """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on the
     ``galerkin.QuadraticMesh3D`` the solve runs on."""
     _name, p, _path = _entry(doc)
     materials = doc.si.get("materials") or {}
-    prescribed, taken = corner_rule(quadratic, {tag_of[b]: tuple(float(c) for c in v)
-                                                for b, v in p["prescribed_velocity"].items()})
+    prescribed, taken, _corrected = boundary_values(quadratic, document_velocities(doc, tag_of))
     traction = {tag_of[b]: tuple(float(c) for c in v) for b, v in (p.get("traction") or {}).items()}
     body = p.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
@@ -363,6 +650,12 @@ def solver_arguments(doc, quadratic, region_materials, tag_of):
                  if p["type"] == NAVIER_STOKES else {}),
               "prescribed_velocity": prescribed, "traction": traction or None,
               "body_force_density": None if body is None else tuple(float(c) for c in body)}
+    if p.get("solver") is not None:
+        kwargs["solver"] = p["solver"]
+    if p.get("relative_tolerance") is not None:
+        kwargs["relative_tolerance"] = float(p["relative_tolerance"])
+    if p.get("schur_complement") is not None:
+        kwargs["schur_complement"] = p["schur_complement"]
     return kwargs, taken
 
 
@@ -426,12 +719,45 @@ def solve(doc, quadratic, kwargs):
     return solve_stokes_3d(quadratic, **kwargs)
 
 
-def check_size(mesh, quadratic):
+def solve_reported(doc, quadratic, kwargs, tag_of):
+    """``solve``, with galerkin's refusals as ``DocumentError`` at the physics entry and a passage of too few cells
+    in the diagnostics of ``doc`` (``cells_across_noted``)."""
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    _name, p, path = _entry(doc)
+    authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
+    try:
+        with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
+            return solve(doc, quadratic, kwargs)
+    except NavierStokesConvergenceError as exc:
+        history = getattr(exc, "history", ())
+        if "iterative linear solve did not converge" in str(exc):
+            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
+        last = f"; last normalized residual {history[-1]:.3g}" if history else ""
+        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
+                            f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
+                            "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+    except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
+        raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
+    except ValueError as exc:
+        if str(exc).startswith("MINRES stopped"):
+            raise DocumentError(f'{path}.solver: {exc}. Use "solver": "direct", or a mesh without stretched cells',
+                                path=f"{path}.solver", code="E-DOMAIN") from exc
+        raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+
+
+def check_size(mesh, quadratic, doc=None):
+    """The size checks of the document's solver; returns the iterative memory record (None for direct)."""
     unknowns = 3 * int(quadratic.num_nodes) + int(mesh.num_nodes)
-    if unknowns > MAXIMUM_UNKNOWNS:
-        _refuse(f"mesh.element_size: {int(quadratic.num_nodes):,} P2 velocity nodes × 3 + {int(mesh.num_nodes):,} "
-                f"pressure nodes = {unknowns:,} unknowns; the direct solve's limit is {MAXIMUM_UNKNOWNS:,}. Use a "
-                "larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+    counted = f"{int(quadratic.num_nodes):,} P2 velocity nodes × 3 + {int(mesh.num_nodes):,} pressure nodes"
+    if doc is None:
+        if unknowns > MAXIMUM_UNKNOWNS:
+            _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the direct solve's limit is "
+                    f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+        return None
+    from galerkin.navier_stokes3d import cell_stretch
+    record = check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted, stretch=cell_stretch(mesh))
+    check_stretch(doc, _entry(doc)[1]["type"], mesh)
+    return record
 
 
 def prepare(doc, mesh, route, built):
@@ -442,9 +768,10 @@ def prepare(doc, mesh, route, built):
     tagged, tag_of = tagged_mesh(doc, mesh, built)
     solve_mesh, split = split_corner_tetrahedra(tagged, [tag_of[b] for b in p["prescribed_velocity"]])
     quadratic = QuadraticMesh3D(solve_mesh)
-    check_size(solve_mesh, quadratic)
+    check_size(solve_mesh, quadratic, doc)
     region_materials = t3._region_materials(doc, mesh)
     kwargs, taken = solver_arguments(doc, quadratic, region_materials, tag_of)
+    check_viscosity_contrast(doc, p["type"], kwargs["dynamic_viscosity"])
     return solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of
 
 
@@ -452,7 +779,6 @@ def run(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
-    name, p, path = _entry(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -503,22 +829,16 @@ def _finish(doc, mesh, route, built, t0, verbose):
     name, p, path = _entry(doc)
     solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of = prepare(doc, mesh, route, built)
     t_mesh = 0.0 if t0 is None else time.perf_counter() - t0
+    solver = solver_of(p)
+    memory = None if solver == "direct" else memory_record(
+        p["type"], solver, 3 * int(quadratic.num_nodes) + int(solve_mesh.num_nodes))
+    if memory is not None and verbose:
+        print(memory_line(memory))
     start = time.perf_counter()
-    from galerkin.navier_stokes import NavierStokesConvergenceError
-    try:
-        authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
-        with cells_across_noted(doc, dry_inlets(quadratic, authored, kwargs["prescribed_velocity"], tag_of)):
-            solved = solve(doc, quadratic, kwargs)
-    except NavierStokesConvergenceError as exc:
-        history = getattr(exc, "history", ())
-        last = f"; last normalized residual {history[-1]:.3g}" if history else ""
-        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
-                            f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
-                            "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
-    except ValueError as exc:
-        raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
+    solved = solve_reported(doc, quadratic, kwargs, tag_of)
     result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
-                             {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of)
+                             {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of, memory,
+                             boundary_values(quadratic, document_velocities(doc, tag_of))[2])
     result.flag_prescribed_flow()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
@@ -548,6 +868,10 @@ class Flow3DRunResult:
     split_corner_tetrahedra: int = 0
     #: boundary name -> the face tag galerkin was given
     tag_of: dict = None
+    #: an iterative run's memory estimate and what it was compared with (None for direct)
+    memory: dict = None
+    #: face tag -> (factor on the normal velocity, points) where the flow was restored (``boundary_values``)
+    corrected: dict = None
 
     @property
     def physics_type(self) -> str:
@@ -589,29 +913,38 @@ class Flow3DRunResult:
 
     @property
     def prescribed_flow(self) -> dict:
-        """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
-        flow (``requested_flow``)."""
-        velocities = {self.tag_of[b]: tuple(float(c) for c in v)
-                      for b, v in _entry(self.doc)[1]["prescribed_velocity"].items()}
+        """``{boundary name: {"requested", "actual", "velocity_factor", "corrected_points"}}`` of each name whose
+        prescribed velocity has a net flow (``requested_flow``): outward m^3/s, and what ``boundary_values`` changed."""
         actual = self.volumetric_flow_rate
-        return {b: {"requested": v, "actual": actual[b]}
-                for b, v in self._by_name(requested_flow(self.mesh, velocities)).items()}
+        out = {}
+        for b, v in self._by_name(requested_flow(self.mesh, document_velocities(self.doc, self.tag_of))).items():
+            factor, points = (self.corrected or {}).get(self.tag_of[b], (1.0, 0))
+            out[b] = {"requested": v, "actual": actual[b], "velocity_factor": factor, "corrected_points": points}
+        return out
 
     def flag_prescribed_flow(self):
         """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
-        ``FLOW_RATE_LIMIT``; nothing is refused and the solution is not changed."""
+        ``FLOW_RATE_LIMIT``, and at a name without a prescribed flow that leaks (``flow2d.wall_leaks``); nothing is
+        refused."""
         from physmat.units import Diagnostic
         path = _entry(self.doc)[2]
-        for name, flow in self.prescribed_flow.items():
+        flows = self.prescribed_flow
+
+        def warn(name, text):
+            self.doc.diagnostics.append(Diagnostic("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}", text))
+
+        for name, flow in flows.items():
             off = flow["actual"] / flow["requested"] - 1.0
             if abs(off) > FLOW_RATE_LIMIT:
-                self.doc.diagnostics.append(Diagnostic(
-                    "W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{name}",
-                    f"the solved flow rate through {name!r} is {flow['actual']:.6g} m^3/s, {100 * abs(off):.3g} % "
-                    f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} m^3/s of its prescribed velocity: "
-                    "the points it shares with a boundary written before it keep that boundary's velocity. Write "
-                    f"{name!r} before the walls in prescribed_velocity (it then keeps its velocity up to the edge), or "
-                    "use a finer mesh near the walls"))
+                warn(name, f"the solved flow rate through {name!r} is {flow['actual']:.6g} m^3/s, {100 * abs(off):.3g} % "
+                           f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} m^3/s of its prescribed "
+                           "velocity: the points it shares with a boundary written before it keep that boundary's "
+                           "velocity, and it has too few elements to make up for it. Use a finer mesh near the walls, "
+                           f"or, only if the walls are parallel to its velocity, write {name!r} before them in "
+                           "prescribed_velocity")
+        prescribed = {b: self.volumetric_flow_rate[b] for b in _entry(self.doc)[1]["prescribed_velocity"]}
+        for name, rate, share in wall_leaks(prescribed, flows):
+            warn(name, leak_text(name, f"{rate:.6g} m^3/s", share))
 
     @property
     def pressure_gauge(self) -> str:
@@ -631,11 +964,17 @@ class Flow3DRunResult:
                  f"to {float(self.pressure.max()):.8g} Pa ({self.pressure_gauge})",
                  "outward volumetric flow rate: " + ", ".join(f"{b} {v:.8g} m^3/s"
                                                               for b, v in self.volumetric_flow_rate.items())]
+        for b, flow in self.prescribed_flow.items():
+            if flow["corrected_points"]:
+                lines.append(f"prescribed flow rate: {b} {flow['requested']:.8g} m^3/s, solved {flow['actual']:.8g}; the "
+                             f"velocity normal to it is {flow['velocity_factor']:.6g} times the prescribed one, because "
+                             "its edge keeps another boundary's velocity")
         if self.physics_type == NAVIER_STOKES:
             history = self.solved.newton_residuals
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
                 f"; last normalized residual {float(history[-1]):.3g}" if history else
                 " (the Stokes start already meets the tolerance)"))
+        lines += solver_lines(_entry(self.doc)[1], self.solved, self.memory)
         return lines
 
     def arrays(self) -> dict:
@@ -676,8 +1015,11 @@ class Flow3DRunResult:
                         "edges": int(len(self.edges)), "boundary_tags": sorted(self.mesh.tagged_faces)},
                "pressure_gauge": self.pressure_gauge,
                "corner_points_taken_from": self.corner_points_taken_from,
-               "prescribed_flow": {b: {k: vo(v, "volumetric_flow_rate") for k, v in flow.items()}
-                                   for b, flow in self.prescribed_flow.items()},
+               "prescribed_flow": {
+                   b: {"requested": vo(f["requested"], "volumetric_flow_rate"),
+                       "actual": vo(f["actual"], "volumetric_flow_rate"),
+                       "velocity_factor": float(f["velocity_factor"]), "corrected_points": f["corrected_points"]}
+                   for b, f in self.prescribed_flow.items()},
                "split_corner_tetrahedra": self.split_corner_tetrahedra,
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
@@ -693,6 +1035,7 @@ class Flow3DRunResult:
         if self.physics_type == NAVIER_STOKES:
             out["newton_residuals"] = [float(r) for r in s.newton_residuals]
             out["iteration_count"] = int(s.iteration_count)
+        out.update(solver_summary(p, s, self.memory))
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

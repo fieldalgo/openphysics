@@ -27,6 +27,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -37,7 +38,7 @@ from physmat import units
 from physmat.units import Diagnostic
 
 from . import _old_keys, reader, slots
-from .diagnostics import DiagnosticList, acknowledge, from_exception
+from .diagnostics import DiagnosticList, acknowledge, engine_accept_problem, from_exception, is_engine_code
 from .reader import display_path
 
 __all__ = ["Resolution", "resolve_text", "resolve_tree", "format_refusal", "FORMAT"]
@@ -269,7 +270,7 @@ def _unread_form(tree, kind, form) -> Diagnostic:
 
 def _frame_block_refusal(tree, kind) -> Diagnostic:
     """``E-CONTRACT`` at ``geometry.frame`` for a frame block under a physics type that is not a frame type."""
-    read = ", ".join(slots.FRAME_TYPES)
+    read = ", ".join(slots.FRAME_BLOCK_TYPES)
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
             return Diagnostic("E-CONTRACT", "geometry.frame",
@@ -296,8 +297,11 @@ class _Walker:
         self.flat_unit = grid.unit if grid is not None and grid.error is None else None
         self.refs: list[tuple[list, Any]] = []
         self.v1_shapes: set[str] = set()
+        self.beside: dict[str, Any] = {}          # a slot's ``array_keys``, for the object that holds the array
         self.v1_parameters: list[list] = []
         self.geometry_errors = False
+        #: a frame block's W-PM-ROUNDING findings, (|shift| pm, path, message), reported as one (``_frame_rounding``)
+        self.frame_rounding: list[tuple[Fraction, str, str]] = []
         self.recording = True
 
     # diagnostics
@@ -348,6 +352,10 @@ class _Walker:
                     return None
                 return [self.node(v, path + [i]) for i, v in enumerate(value)]
             return self.obj(slot, value, path)
+        if kind in ("bool", "enum") and slot.get("read_types") is not None \
+                and not self._physics_types() & set(slot["read_types"]):
+            self.error("E-CONTRACT", path, slot["unread_message"])   # a flag or choice no physics of this run reads
+            return _MISSING
         handler = getattr(self, f"leaf_{kind}")
         return handler(slot, value, path)
 
@@ -371,6 +379,9 @@ class _Walker:
             result = self.node(v, child)
             if result is not _MISSING and not (k == "accept" and result is None):
                 out[k] = result
+            if self.beside:
+                out.update(self.beside)
+                self.beside = {}
         self.requirements(path, value)
         self.defaults(path, value, out)
         return out
@@ -526,6 +537,12 @@ class _Walker:
                 self.error("E-KEY-UNKNOWN", path + [code], f'"{code}" is not a diagnostic code')
             elif units.DIAGNOSTIC_CODES[code]["severity"] == "error":
                 self.error("E-VALUE-FORM", path + [code], f"{code} is an error; errors cannot be acknowledged")
+            elif is_engine_code(code):               # any warning of an engine: each is accepted by its name
+                problem = engine_accept_problem(reason, code)
+                if problem is not None:
+                    self.error("E-VALUE-FORM", path + [code], problem)
+                else:
+                    good[code] = reason
             elif not isinstance(reason, str) or not reason.strip():
                 self.error("E-VALUE-FORM", path + [code], "an acknowledgement gives its reason as a string")
             else:
@@ -620,7 +637,12 @@ class _Walker:
         if self.flat_unit is None:
             return None                   # the length_unit refusal is reported at its own path
         grid = units.length_to_pm(value, self.flat_unit, path=where)
-        self.extend(grid.diagnostics, path)
+        if self.form == "frame":                  # one W-PM-ROUNDING per frame document (``_frame_rounding``)
+            moved = [d for d in grid.diagnostics if d.code == "W-PM-ROUNDING"]
+            self.frame_rounding += [(abs(grid.picometres - grid.exact), where, d.message) for d in moved]
+            self.extend([d for d in grid.diagnostics if d.code != "W-PM-ROUNDING"], path)
+        else:
+            self.extend(grid.diagnostics, path)
         if grid.error is not None:
             return None
         self.r.pm[where] = grid.picometres
@@ -672,12 +694,18 @@ class _Walker:
         physics = self.tree.get("physics") if isinstance(self.tree.get("physics"), dict) else {}
         return {p.get("type") for p in physics.values() if isinstance(p, dict)}
 
-    def leaf_quantity(self, slot, value, path, *, record: bool = True):
+    def leaf_quantity(self, slot, value, path, *, record: bool = True, accept: dict | None = None):
         forms = set(slot.get("forms", ()))
         name = slot["quantity"]
         qo = units.quantity(name)
-        accept = None
         authored = value
+        if slot.get("array_keys") and isinstance(value, dict):
+            for key, quantity in slot["array_keys"].items():
+                if key in value:
+                    got = self.leaf_quantity({"quantity": quantity, "forms": ["QS"]}, value[key], path + [key])
+                    if got is not None:
+                        self.beside[key] = got
+            value = {k: v for k, v in value.items() if k not in slot["array_keys"]}
         if isinstance(value, dict) and "AV" in forms and "accept" in value:
             extra = sorted(set(value) - {"value", "accept"})
             if extra:
@@ -689,7 +717,7 @@ class _Walker:
             self.leaf_accept(slot, value["accept"], path + ["accept"])
             accept = self.r.accepts.get(display_path(path), {})
             value, path = value["value"], path + ["value"]
-            forms = forms - {"AV", "MODEL", "CO"}
+            forms = forms - {"AV", "MODEL"}
         where = display_path(path)
         if value is None:
             if "NULL" in forms:
@@ -719,7 +747,11 @@ class _Walker:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here")
                 return None
             c = units.convert(value, name, path=where)
-            self.extend(c.diagnostics, path, accept)
+            found = c.diagnostics
+            if slot.get("domain_hint"):
+                found = [replace(d, message=f"{d.message} {slot['domain_hint']}") if d.code == "E-DOMAIN" else d
+                         for d in found]
+            self.extend(found, path, accept)
             if not c.ok:
                 return None
             if isinstance(value, str) and units.normalize(value) != value:
@@ -737,7 +769,7 @@ class _Walker:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list")
                 return None
             if slot.get("range"):
-                return self.range(slot, value, path, record)
+                return self.range(slot, value, path, authored, accept, record)
             return self.array(name, value, path, authored, accept, record)
         if isinstance(value, dict):
             if "model" in value and "MODEL" not in forms and slot.get("model_message"):
@@ -789,7 +821,7 @@ class _Walker:
         self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": qo.unit}, record)
         return out
 
-    def range(self, slot, value, path, record=True):
+    def range(self, slot, value, path, authored, accept, record=True):
         name = slot["quantity"]
         if len(value) != 2:
             self.error("E-VALUE-FORM", path, f"a range is [lo, hi]: two quantity strings, lo may be null")
@@ -805,7 +837,7 @@ class _Walker:
                 self.error("E-VALUE-FORM", path + [i], f"a range bound is a quantity string such as \"1.2 um\"")
                 return None
             c = units.convert(v, name, path=display_path(path + [i]))
-            self.extend(c.diagnostics, path + [i])
+            self.extend(c.diagnostics, path + [i], accept)
             if not c.ok:
                 return None
             out.append(c.value)
@@ -813,7 +845,7 @@ class _Walker:
         if exact[0] is not None and not exact[0] < exact[1]:
             self.error("E-DOMAIN", path, f"the range [{lo_raw}, {hi_raw}] needs lo < hi")
             return None
-        self.record(path, exact, {"authored": copy.deepcopy(value), "value": out, "unit": units.quantity(name).unit},
+        self.record(path, exact, {"authored": copy.deepcopy(authored), "value": out, "unit": units.quantity(name).unit},
                     record)
         return out
 
@@ -827,7 +859,8 @@ class _Walker:
             if not isinstance(v, str) and not _number(v):
                 self.error("E-VALUE-FORM", path + [k], "a component is a quantity string")
                 continue
-            got = self.leaf_quantity({"quantity": slot["quantity"], "forms": ["QS"]}, v, path + [k], record=record)
+            got = self.leaf_quantity({"quantity": slot["quantity"], "forms": ["QS"]}, v, path + [k], record=record,
+                                     accept=accept)
             if got is not None:
                 out[k] = got
         return out
@@ -874,6 +907,21 @@ class _Walker:
         self.materials()
         self.study_values()
         self.controls()
+        self._frame_rounding()
+
+    def _frame_rounding(self) -> None:
+        """One W-PM-ROUNDING for a frame block's shape numbers that moved onto the pm grid: their count and the
+        largest move, at its path (one warning per number buried the others: a 12-chord arch gave 16)."""
+        if not self.frame_rounding:
+            return
+        if len(self.frame_rounding) == 1:
+            _shift, where, message = self.frame_rounding[0]
+            self.add(Diagnostic("W-PM-ROUNDING", where, message), ["geometry"])
+            return
+        shift, where, message = max(self.frame_rounding, key=lambda t: t[0])
+        self.add(Diagnostic("W-PM-ROUNDING", where, (
+            f"{len(self.frame_rounding)} shape numbers of the frame block moved onto the pm grid by 1e-3 pm or more; "
+            f"the largest move is at {where}: {message}")), ["geometry"])
 
     def depth_rules(self) -> None:
         g = self.tree.get("geometry")
@@ -948,12 +996,15 @@ class _Walker:
         from .materials import datum_diagnostic, is_thermomechanical, resolve_reference
         policy = self.table.policy()
         local = self.tree.get("materials") if isinstance(self.tree.get("materials"), dict) else {}
+        frame_context = None
         for path, value in self.refs:
             where = display_path(path)
             keys = policy.get("library_properties") or ()
             if keys and self.form == "frame":           # a member needs fewer properties than the kind reads
-                from .mechanics_frame import library_needs
-                keys = library_needs(self.tree, path)
+                from .mechanics_frame import library_context, library_needs
+                if frame_context is None:               # the loads are read once per document, not per member
+                    frame_context = library_context(self.tree)
+                keys = library_needs(self.tree, path, frame_context)
             target, found = resolve_reference(value, local, where, policy.get("library", "none"), keys)
             self.extend(found, path)
             if target is None:
@@ -1126,11 +1177,38 @@ def _build(result: Resolution) -> None:
     result._document = doc
     if errors_before:
         return
+    # the entry's accept covers what the kind finds from here on; the reader's value warnings and the
+    # cross-checks of the geometry are acknowledged beside their own value or block
+    accepts = _entry_accepts(result)
+    result.diagnostics.accepts = accepts
     try:
+        _needs_study(doc)
         result.kind.validate(doc)
     except CodedError as exc:
         result.diagnostics.extend(from_exception(exc))
+    result.diagnostics.accepts = {}
     cross_checks(result, doc)
+    result.diagnostics.accepts = accepts
+
+
+def _entry_accepts(result: Resolution) -> dict:
+    """``{code: reason}`` of ``physics.<name>.accept`` (a document a kind solves has one entry)."""
+    out = {}
+    for name in result.tree.get("physics") or {}:
+        out.update(result.accepts.get(display_path(["physics", name])) or {})
+    return out
+
+
+def _needs_study(doc) -> None:
+    """Refuse a document without ``study`` whose type has no default study (the transient types): here, before the
+    kind's own checks read the key, so a new kind needs no check of its own."""
+    if "study" in doc.si:
+        return
+    from .diagnostics import DocumentError
+    kinds = sorted({p.get("type") for p in doc.si["physics"].values()})
+    raise DocumentError(f"study: {' and '.join(map(str, kinds))} has no default study; give one, "
+                        '{"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}} for a transient type or '
+                        '{"type": "single"} for a steady one', path="study", code="E-KEY-MISSING")
 
 
 def _reads_3d(kind, tree) -> bool:

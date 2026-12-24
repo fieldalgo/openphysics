@@ -314,7 +314,8 @@ def rectangle_03(doc, label, required=("thermal_conductivity",), *, noun="heat",
     if mesh is None or "subdivision_count" not in mesh:
         _refuse(f"mesh.subdivision_count: a rectangle {noun} document needs [nx, ny]", "mesh.subdivision_count",
                 "E-KEY-MISSING")
-    extra = sorted(set(doc.data["mesh"]) - {"subdivision_count"})
+    taken = {"subdivision_count"} | ({"cell_diagonals"} if p["type"] == "mechanics.elasticity2d" else set())
+    extra = sorted(set(doc.data["mesh"]) - taken)
     if extra:
         _refuse(f"mesh: a rectangle {noun} document takes subdivision_count only, got {extra}; element sizes "
                 "belong to region documents")
@@ -400,6 +401,8 @@ def validate_steady_rectangle_03(doc):
     elif not prescribed and not has_nonlinear(p) and not any(h > 0 for h, _ in convection.values()):
         _refuse(path + ": requires a prescribed-temperature or positive-convection anchor; pure Neumann "
                 "is unsupported")
+    from . import rectangle_mesh_check
+    rectangle_mesh_check.validate(doc)
 
 
 def heat_inputs_03(doc):

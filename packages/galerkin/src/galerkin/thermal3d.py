@@ -123,7 +123,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                          heat_source_density=None, motion=None, inward_heat_flux=None,
                          convection=None, thermal_contact_conductance=None, radiation=None,
                          natural_convection=None, preconditioner="diagonal",
-                         enclosure_radiation=None, element_order=1) -> SteadyHeat3DResult:
+                         enclosure_radiation=None, element_order=1, direct_fallback=True) -> SteadyHeat3DResult:
     """Solve -div(k grad T) = Q with Dirichlet, flux and Robin boundaries.
 
     mesh: ``galerkin.Mesh3D`` in metres (``from_mesher`` of a meshine or gmshio
@@ -196,6 +196,11 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         refused by name. It returns a ``QuadraticSteadyHeat3DResult``: the fields above on the mesh nodes
         (temperature at the vertices, rates lumped by halving each edge dof's value to its ends) and the
         same quantities on every ten-node dof. See docs/packages/galerkin/thermal3d.md.
+    direct_fallback: True (the default) as above. False changes only a system of more than 10,000 free
+        unknowns: an iteration that is not accepted raises ValueError ("... direct_fallback is off")
+        instead of a factorization, whose memory grows as the unknowns to the power 4/3. It is for the
+        linear solve on linear tetrahedra with NumPy inputs; radiation, natural convection, a conductivity
+        model, thermal contact, a motion, live values and element_order=2 with False raise ValueError.
     motion: ``galerkin.shape.MeshMotion(design_velocity=W, t=t)`` with W (N, 3) solves on
         the nodes X0 + t W and carries the derivative with respect to the JAX or PyTorch
         scalar t (a shape derivative; docs/packages/galerkin/shape_derivative.md). The
@@ -214,6 +219,20 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     """
     if not (type(element_order) is int and element_order in (1, 2)):
         raise ValueError("element_order must be 1 (linear) or 2 (quadratic)")
+    if not isinstance(direct_fallback, bool):
+        raise TypeError("direct_fallback must be True or False")
+    if not direct_fallback:
+        # conditions the iteration does not solve: refused by name, never factored
+        other = [name for name, given in (
+            ("element_order=2", element_order == 2), ("radiation", radiation is not None),
+            ("natural_convection", natural_convection is not None),
+            ("enclosure_radiation", enclosure_radiation is not None),
+            ("a thermal conductivity model", has_model(thermal_conductivity)), ("motion", motion is not None),
+            ("thermal_contact_conductance", bool(thermal_contact_conductance)),
+            ("JAX or PyTorch values", any(_live_leaves(v) for v in (
+                thermal_conductivity, prescribed_temperature, inward_heat_flux, convection)))) if given]
+        if other:
+            raise ValueError(f"direct_fallback=False does not take {' or '.join(other)}: that solve factorises")
     if element_order == 2:
         return _solve_quadratic(mesh, thermal_conductivity=thermal_conductivity,
                                 prescribed_temperature=prescribed_temperature, heat_source_density=heat_source_density,
@@ -254,7 +273,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         heat_source_density=heat_source_density, motion=motion, inward_heat_flux=inward_heat_flux,
         convection=convection, thermal_contact_conductance=thermal_contact_conductance, radiation=radiation,
         natural_convection=natural_convection, preconditioner=preconditioner,
-        enclosure_radiation=enclosure_radiation)
+        enclosure_radiation=enclosure_radiation, direct_fallback=direct_fallback)
 
 
 @dataclass(frozen=True, eq=False)
@@ -316,7 +335,7 @@ def _solve_quadratic(mesh, *, thermal_conductivity, prescribed_temperature, heat
 def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                           motion=None, inward_heat_flux=None, convection=None, thermal_contact_conductance=None,
                           radiation=None, natural_convection=None, preconditioner="diagonal",
-                          enclosure_radiation=None):
+                          enclosure_radiation=None, direct_fallback=True):
     """``solve_steady_heat_3d``. ``iterate=False`` keeps the direct solve at every size: the base solve
     of the shape-derivative path (``_moving``) asks for it."""
     if not (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg")):
@@ -513,6 +532,9 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                     return finish(accepted, accepted, None, False)
                 except ValueError:
                     pass
+            if not direct_fallback:
+                raise ValueError(f"the heat system of {mesh.num_nodes - len(fixed_values):,} unknowns was not solved: the "
+                                 "iteration was not accepted, and direct_fallback is off, so nothing was factorised")
         solved.clear()
         contact_rate = None
         try:

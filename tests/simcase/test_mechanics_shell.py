@@ -296,6 +296,13 @@ REFUSALS = [
     (lambda: roof(held={"left": ["clamped", "ux"]}), "E-CONTRACT", f"{S}.held.left"),
     (lambda: roof(held={"left": ["uw"]}), "E-VALUE-FORM", f"{S}.held.left[0]"),
     (lambda: roof(held={"front": ["ux"]}), "E-SELECTION-UNKNOWN", f"{S}.held.front"),
+    (lambda: roof(held={"left": {}}), "E-CONTRACT", f"{S}.held.left"),
+    (lambda: roof(held={"left": {"uw": "1 mm"}}), "E-KEY-UNKNOWN", f"{S}.held.left.uw"),
+    (lambda: roof(held={"left": {"ux": "1 deg"}}), "E-UNIT-DIMENSION", f"{S}.held.left.ux"),
+    (lambda: roof(held={"left": {"ry": "1 mm"}}), "E-UNIT-DIMENSION", f"{S}.held.left.ry"),
+    (lambda: roof(held={"left": {"ux": 0.001}}), "E-UNIT-MISSING", f"{S}.held.left.ux"),
+    (lambda: roof(held={"left": ["clamped"], "top": {"ry": "1 deg"}}), "E-CONTRACT", f"{S}.held.top.ry"),
+    (lambda: roof(held={"left": {"ux": "1 mm"}, "bottom": ["ux"]}), "E-CONTRACT", f"{S}.held.left.ux"),
     (lambda: roof(material_axis=[1, 0, 0]), "E-CONTRACT", f"{S}.material_axis"),
     (lambda: roof(supports={"left": "clamped"}), "E-CONTRACT", f"{S}.supports"),
     (lambda: roof(traction=["0 Pa", "-90 Pa"]), "E-CONTRACT", f"{S}.traction"),
@@ -524,3 +531,78 @@ def test_a_run_whose_forces_do_not_balance_warns(name, monkeypatch, capsys):
     r = run(Document.from_dict(tree))
     (found,) = [d for d in r.summary()["diagnostics"] if d["code"] == "W-FORCE-BALANCE"]
     assert found["message"] in capsys.readouterr().out and found["message"] in "\n".join(r.log)
+
+
+# ----------------------------------------------------------------------------- values on held sides
+
+def _bent(**held):
+    """A flat sheet whose ends turn; ``held`` replaces sides."""
+    d = roof(surface={"type": "plane"}, held={
+        "left": {"ux": "0 mm", "uz": "0 mm", "rz": "0 rad", "ry": "0.5 deg"}, "right": {"uz": "0 mm", "ry": "-0.5 deg"},
+        "bottom": ["uy", "rx"], "top": ["uy", "rx"], **held})
+    del d["physics"]["roof"]["traction"]
+    d["mesh"]["subdivision_count"] = [8, 6]
+    return d
+
+
+def test_p9_values_on_held_sides_reach_the_engine_and_the_summary(tmp_path):
+    r = run(Document.from_dict(_bent()), verbose=False)
+    a, p = float(np.deg2rad(0.5)), r.doc.si["physics"]["roof"]
+    engine = solve_shell(r.mesh, youngs_modulus=p["youngs_modulus"], poisson_ratio=p["poisson_ratio"],
+                         thickness=p["thickness"], held={"bottom": ("uy", "rx"), "top": ("uy", "rx")},
+                         prescribed={"left": {"ux": 0.0, "uz": 0.0, "rz": 0.0, "ry": a}, "right": {"uz": 0.0, "ry": -a}})
+    assert _sha(_solved(r.solved)) == _sha(_solved(engine))
+    radians = run(Document.from_dict(_bent(left={"ux": "0 m", "uz": "0 m", "rz": "0 rad", "ry": f"{a!r} rad"},
+                                           right={"uz": "0 m", "ry": f"{-a!r} rad"})), verbose=False)
+    assert np.abs(radians.solved.displacement-r.solved.displacement).max() <= 1e-9*np.abs(r.solved.displacement).max()
+    r.save(tmp_path/"out")
+    saved = json.loads((tmp_path/"out"/"summary.json").read_text())["supports"]
+    assert set(saved) == {"left", "right", "bottom", "top"}
+    moment = saved["left"]["support_moment"]
+    assert moment["values"] == engine.support_moment["left"].tolist() and moment["unit"] == "N m"
+    total = np.sum([s["support_force"]["values"] for s in saved.values()], axis=0)
+    assert np.abs(total).max() <= 1e-6*abs(engine.support_moment["left"][1])
+    assert "left ux = 0 mm, uz = 0 mm, rz = 0 rad, ry = 0.5 deg" in r.doc.summary()
+
+
+def test_a_reserve_factor_scales_the_values_of_held_sides_and_holds_the_temperature():
+    """The factor of a pulled laminate is that of twice the pull, doubled; the temperature's part does not scale."""
+    from simcase import examples
+    tree = copy.deepcopy(examples.EXAMPLES["shell_laminate_cylinder"])
+    (entry,) = tree["physics"].values()
+    tree["mesh"]["subdivision_count"] = [8, 8]
+    for key in ("gauge_pressure", "traction", "point_forces"):
+        entry.pop(key, None)
+
+    def pulled(move):
+        entry["held"] = {"left": ["clamped"], "right": {"ux": f"{move} mm"}}
+        entry["temperature_change"] = "-50 K"
+        return run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+    one, two = pulled(0.05), pulled(0.1)
+    finite = np.isfinite(one.failure.factor) & (one.failure.factor > 0)
+    assert finite.any() and np.abs(one.failure.factor[finite]/(2*two.failure.factor[finite])-1).max() <= 1e-6
+    assert "values of the held edges" in one.summary()["failure"]["scaled_load"]
+
+
+@pytest.mark.parametrize("held", [["clamped"], {c: "0 mm" if c[0] == "u" else "0 rad" for c in ("ux", "uy", "uz", "rx", "ry", "rz")}])
+def test_a_laminate_with_temperature_alone_saves_its_infinite_reserve_factor(held, tmp_path, capsys):
+    """Through the command line: no load to scale, so the factor is infinite in the arrays and null in the summary; and a
+    shell that only expands has no unbalanced force."""
+    from simcase import examples
+    from simcase.cli import main
+    tree = copy.deepcopy(examples.EXAMPLES["shell_laminate_cylinder"])
+    (entry,) = tree["physics"].values()
+    tree["mesh"]["subdivision_count"] = [4, 4]
+    for key in ("gauge_pressure", "traction", "point_forces"):
+        entry.pop(key, None)
+    entry.update(held={"left": held}, temperature_change="-50 K")
+    path = tmp_path/"cool.json"
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    assert main(["run", str(path), "--out", str(tmp_path/"out")]) == 0
+    said = capsys.readouterr().out
+    assert "no load to scale" in said and "W-FORCE-BALANCE" not in said
+    summary = json.loads((tmp_path/"out"/"summary.json").read_text(encoding="utf-8"), parse_constant=pytest.fail)
+    assert summary["failure"]["lowest"]["mechanical_reserve_factor"] is None
+    assert summary["failure"]["lowest"]["failure_index"]["value"] > 0
+    with np.load(tmp_path/"out"/"fields.npz") as z:
+        assert np.isposinf(z["mechanical_reserve_factor"]).all() and np.isfinite(z["failure_index"]).all()

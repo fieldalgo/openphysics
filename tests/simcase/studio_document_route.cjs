@@ -21,7 +21,8 @@ test('each shipped document opens on the page that runs its type, any other in t
   'mechanics.finite_strain_plasticity3d':'model3d','mechanics.explicit_dynamics3d':'model3d','flow.stokes3d':'model3d','flow.navier_stokes3d':'model3d','thermal.conjugate3d':'model3d','em.moving_conductor3d':'model3d',
   'flow.darcy2d':'physics2d','thermal.conjugate2d':'physics2d','flow.darcy_transient2d':'physics2d',
   'mechanics.poroelasticity2d':'physics2d','semiconductor.steady2d':'physics2d',
-  'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames'};
+  'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames',
+  'em.charged_particles3d':'tracing','flow.particles3d':'tracing','em.rays3d':'tracing'};
  const seen=new Set();
  for(const name of fs.readdirSync(EXAMPLES).filter(f=>f.endsWith('.json'))){
   const doc=load(name),types=Object.values(doc.physics).map(p=>p.type);
@@ -35,6 +36,14 @@ test('the three structural kinds without a shipped example open on the 3D page',
  for(const type of ['mechanics.elasticity3d','mechanics.modes3d','mechanics.thermoelastic3d'])
   assert.equal(R.documentRoute({...doc,physics:{load:{type}}}),'model3d');
  assert.equal(R.documentRoute({...doc,geometry:{},physics:{load:{type:'mechanics.elasticity3d'}}}),null);
+});
+
+test('the two moisture kinds open on the 3D page, their entry under its own name',()=>{
+ const doc=load('plasticity_bar_cycle.json');
+ for(const type of ['moisture.transient3d','mechanics.hygrothermal3d']){
+  const own={...doc,physics:{soak:{type}}};
+  assert.equal(R.documentRoute(own),'model3d');assert.deepEqual(R.model3dDocument(own),{doc:own,renamed:null});
+ }
 });
 
 test('a coupled document, several physics or a malformed one keeps the multiphysics view',()=>{

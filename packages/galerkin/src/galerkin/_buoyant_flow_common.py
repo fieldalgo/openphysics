@@ -655,6 +655,22 @@ class CoupledSystem:
         """(momentum, continuity) row sizes at an absolute velocity scale, for the rounding floor: none here."""
         return 0.0, 0.0
 
+    def without_flow_forcing(self, u, pressure, s):
+        """u and the pressure with every part that nothing drives set to zero (a steady solve's hook): with s g = 0, no
+        body force or traction and every prescribed velocity zero, u = 0 and p = 0 solve that part's rows exactly, and
+        a Newton step leaves there only round-off (about 1e-35 m/s), which its own rows' scale, itself round-off,
+        cannot judge."""
+        if np.any(s * self.g != 0):
+            return u, pressure
+        u, pressure = u.copy(), pressure.copy()
+        for part in self.parts:
+            fl = part.flow
+            held = all(not np.any(np.asarray(fl.held[d], dtype=float)) for d in fl.fixed.tolist())
+            if held and not np.any(fl.load):
+                u[self.velocity_slice(part)] = 0.0
+                pressure[self.pressure_slice(part)] = 0.0
+        return u, pressure
+
     def update(self, u, pressure, multiplier, temperature, step):
         fu, ft = self.free_u, self.free_t
         u, pressure, temperature = u.copy(), pressure.copy(), temperature.copy()
@@ -682,7 +698,8 @@ def flow_warnings(system, temperature, velocity=None):
     if beta_max * spread > NON_BOUSSINESQ:
         out.append(f"non-Boussinesq: beta * max|T - T_ref| over the fluid is {beta_max * spread:.3g} (above "
                    f"{NON_BOUSSINESQ:g}); the density changes too much for the Boussinesq model, whose results "
-                   "then lose accuracy"
+                   "then lose accuracy; for a gas, galerkin.low_mach_buoyant_flow.solve_low_mach_buoyant_flow models the "
+                   "variable density (an ideal gas in enclosed fluid parts, steady)"
                    + ("; the temperature laws for mu and k do not change that: the density is still constant "
                       "(Boussinesq) except in the buoyancy, so the large-dT density effect is not modelled"
                       if getattr(system, "variable", False) else ""))

@@ -601,7 +601,8 @@ def test_v13_the_non_boussinesq_warning_says_the_density_stays_constant_with_law
     _m, constant, _s = vcases.cavity(8, 1e4, 0.6, viscosity=mu0, conductivity=mu0 * vcases.CP / vcases.PR,
                                      length_law=vcases.benchmark_law())
     plain = [w for w in constant.warnings if w.startswith("non-Boussinesq")]
-    assert len(plain) == 1 and "still constant" not in plain[0] and plain[0].endswith("then lose accuracy")
+    assert len(plain) == 1 and "still constant" not in plain[0]
+    assert plain[0].endswith("models the variable density (an ideal gas in enclosed fluid parts, steady)")
 
 
 # ------------------------------------------------------------------------------------------------- V14 reported
@@ -770,3 +771,45 @@ def test_the_rayleigh_estimate_with_a_strong_viscosity_law_is_far_below_the_hot_
         (root / "packages/galerkin/buoyant_flow.md").read_text(encoding="utf-8").split())
     assert "뜨거운 벽의 Rayleigh 수는 추정의 55배입니다(측정 54.8" in " ".join(
         (root / "locales/ko/pages/packages/galerkin/buoyant_flow.md").read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize("laws", [False, True], ids=["constant", "Sutherland"])
+def test_without_gravity_the_conduction_state_is_returned_converged(laws):
+    # g = 0 with the walls at different temperatures: u = 0, p = 0 is the exact flow. Before the fix (in the shared
+    # Newton loop) the velocity stayed at round-off, judged against a scale of the same round-off, and the solve
+    # raised "the largest fraction of g reached is 0", with constant properties and with laws.
+    if laws:
+        mesh, data, _s = vcases.cavity_data(8, 1e4, 0.6)
+    else:
+        mesh = cases.square(8)
+        data = dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=cases.PR, thermal_conductivity=1.0,
+                    volumetric_heat_capacity=1.0, isobaric_expansion_coefficient=cases.BETA,
+                    reference_temperature=0.5, prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS},
+                    prescribed_temperature={"left": 1.0, "right": 0.0}, stabilization="none")
+    result = solve_buoyant_flow(mesh, **dict(data, gravitational_acceleration=(0.0, 0.0)))
+    hot, cold = cases.nusselt(result)
+    print(f"g = 0, laws {laws}: {result.continuation}; hot {hot:.15g}, cold {cold:.15g}")
+    assert result.continuation[-1][3] and len(result.continuation) == 1
+    assert np.max(np.abs(result.velocity)) == 0.0 and abs(hot / cold - 1) <= 1e-12
+    # the converged-velocity stop (galerkin._buoyant_flow_stop) does not wait on a velocity that is exactly zero: the
+    # iterations are those before it (1 and 5)
+    assert result.continuation[-1][1] == (5 if laws else 1)
+    if not laws:
+        assert abs(hot - 1) <= 1e-12                  # k = 1, dT = 1, a unit square: the linear profile
+
+
+def test_without_buoyancy_and_with_a_driven_flow_the_iterations_stay_as_before():
+    # beta = 0 with gravity: nothing drives the flow either (u stays exactly 0), 1 iteration; and the side-heated
+    # cavity at Ra 1e4 (16 x 16, constant and Sutherland), 6 iterations, as before the converged-velocity stop and
+    # the g = 0 hold met
+    mesh = cases.square(8)
+    still = solve_buoyant_flow(mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=cases.PR,
+                               thermal_conductivity=1.0, volumetric_heat_capacity=1.0, isobaric_expansion_coefficient=0.0,
+                               reference_temperature=0.5, gravitational_acceleration=(0.0, -1e4),
+                               prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS},
+                               prescribed_temperature={"left": 1.0, "right": 0.0}, stabilization="none")
+    _m, driven = cases.cavity(16, 1e4)
+    _m, law, _s = vcases.cavity(16, 1e4, 0.6)
+    print(f"beta 0: {still.continuation}; driven: {driven.continuation}; Sutherland: {law.continuation}")
+    assert [c[1] for c in still.continuation] == [1] and np.max(np.abs(still.velocity)) == 0.0
+    assert [c[1] for c in driven.continuation] == [6] and [c[1] for c in law.continuation] == [6]

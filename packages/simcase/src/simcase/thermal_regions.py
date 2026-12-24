@@ -14,6 +14,7 @@ import copy
 from dataclasses import dataclass, replace
 import math
 import time
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -486,16 +487,16 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
         _refuse(f'{path}: natural condition overlaps a fully prescribed-temperature side', f'{path}.{overlap[0]}')
 
 
-def default_boundaries_03(doc, name, p, sides):
+def default_boundaries_03(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no condition names: it is insulated."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = (set(p.get('prescribed_temperature', {})) | set(p.get('inward_heat_flux', {})) | set(p.get('convection', {}))
              | set(p.get('radiation', {})) | set(p.get('natural_convection', {})) | set(p.get('enclosure_radiation', {})))
-    for side in sides:
-        if side not in named:
-            where = f'physics.{name}.inward_heat_flux.{side}'
-            doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'side {side!r} has no condition: it is '
-                                                                           'insulated (inward_heat_flux 0 W/m^2)'))
+    for side, what in open_boundaries(h, sides, named, 'side'):
+        where = f'physics.{name}.inward_heat_flux.{side}'
+        doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'{what} has no condition: it is '
+                                                                       'insulated (inward_heat_flux 0 W/m^2)'))
 
 
 def region_mesh_settings_03(doc, label='a region document'):
@@ -506,6 +507,9 @@ def region_mesh_settings_03(doc, label='a region document'):
     if 'subdivision_count' in mesh:
         _refuse(f'mesh.subdivision_count: {label} is meshed by element_size; subdivision_count belongs to '
                 'rectangle documents', 'mesh.subdivision_count', 'E-KEY-UNKNOWN')
+    if 'cell_diagonals' in mesh:
+        _refuse(f'mesh.cell_diagonals: {label} has no grid cells to cut; cell_diagonals belongs to rectangle '
+                'documents', 'mesh.cell_diagonals', 'E-KEY-UNKNOWN')
     if 'element_size' not in mesh:
         _refuse(f'mesh.element_size: required by {label} (for example "2 mm")', 'mesh.element_size',
                 'E-KEY-MISSING')
@@ -574,7 +578,9 @@ def validate_region_thermal_03(doc):
                                                           'inward_heat_flux', 'convection', 'radiation',
                                                           'natural_convection', 'enclosure_radiation'})
     region_mesh_settings_03(doc)
+    from . import rectangle_mesh_check
     h = handoff_03(doc)
+    rectangle_mesh_check.validate_regions(doc, is_axisymmetric(h))
     if is_axisymmetric(h):
         from .thermal_nonlinear import refuse_enclosure
         refuse_enclosure(p, path, _refuse, "an axisymmetric component has no view factors between surfaces of "
@@ -585,7 +591,7 @@ def validate_region_thermal_03(doc):
     region_source_03(p, names, path)
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, boundary_names(h))
-    default_boundaries_03(doc, name, p, sides)
+    default_boundaries_03(doc, name, p, sides, h)
     if doc.si['study'] != {'type': 'single'}:
         _refuse('study: thermal.steady2d supports only {"type": "single"}', 'study.type')
     if doc.si['results'].get('plots'):
@@ -1068,6 +1074,8 @@ class RegionThermalRunResult(ThermalRunResult):
     def _axisymmetric_keys(self, result):
         from . import results_common
         results_common.add_depth_totals(result, depth_03(self.doc))
+        if self.mesh_check is not None:
+            result['mesh_check'] = self.mesh_check.summary()
 
     @staticmethod
     def _text(text):
@@ -1234,11 +1242,23 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
                f'temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K',
                f'generated_heat_rate{rate} {source_heat:.12g} {unit}; outward_heat_rate{rate} {outward:.12g} {unit}'
                + (' (full revolution)' if axisymmetric else '')]
+    from . import rectangle_mesh_check
+    check = None
+    if rectangle_mesh_check.asked(doc):
+        def read(m, s):
+            return rectangle_mesh_check.Solved(m, np.asarray(s.temperature), np.asarray(s.reaction_heat_rate_per_depth),
+                                               flux=np.asarray(s.heat_flux))
+
+        def again(other, fine):
+            split = SimpleNamespace(handoff=h, mesh=fine, region_materials=region_materials, triangulation=tri, mesh_time=0.0)
+            return read(fine, run_region_thermal(other, verbose=False, prepared=split).solution)
+        check = rectangle_mesh_check.run_regions(doc, read(mesh, solution), again, limits=mesh_limits)
+        printed.append('mesh check: ' + check.statement())
     if verbose:
         print('\n'.join(printed))
     cls = AxisymmetricRegionThermalRunResult if axisymmetric else RegionThermalRunResult
     result = cls(doc, mesh, solution, fixed, np.array([kwargs['dirichlet'][int(i)] for i in fixed], dtype=float),
-                 diagnostics, {'mesh': t_mesh, 'solve': t_solve}, log_lines_03(doc, printed))
+                 diagnostics, {'mesh': t_mesh, 'solve': t_solve}, log_lines_03(doc, printed), check)
     result.region_materials = region_materials
     result.summary()
     return result

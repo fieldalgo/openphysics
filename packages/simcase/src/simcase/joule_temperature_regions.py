@@ -99,8 +99,8 @@ def validate_region_joule_temperature(doc):
     boundary_data_03(p, path, names)
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, names)
-    default_electric_boundaries_03(doc, name, p, sides)
-    default_boundaries_03(doc, name, p, sides)
+    default_electric_boundaries_03(doc, name, p, sides, h)
+    default_boundaries_03(doc, name, p, sides, h)
     valid = valid_range_03(doc, used)
     if valid is not None:
         temperatures_in_range_03(p, path, *valid)

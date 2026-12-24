@@ -33,10 +33,10 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
   the two regions share their interface nodes.
 - **Solid:** Newton's method with the exact element tangent (complex-step differentiation of the element residual).
   The loads can be applied in increments; an increment that fails is halved.
-  An increment stops at 1e-10 of the load, or after at least one update at the round-off level of the internal forces,
-  1e3 eps (λ + 2μ) times the norm of ∫ |∇N| over the degrees of freedom. That level has the units of the residual, so
-  the answer does not depend on the length unit; an earlier floor in E times the area returned exactly zero for a small
-  load in millimetres.
+  The iteration stops at the larger of 1e-10 of the load's norm and 16 eps times the norm of (λ + 2μ) ∫ |∇N| dA, the size at which the internal forces
+  round at strains of order one. It stops at the second level only after a Newton step, so a load or a prescribed
+  displacement below it still moves the solid. The strain is formed from the displacement gradient H = F − I as
+  ½(H + Hᵀ + HᵀH), which keeps strains below eps.
 - **Coupling:** a partitioned Dirichlet–Neumann iteration with Aitken relaxation.
   1. The interface displacement moves the fluid mesh. A Laplace problem extends it into the fluid region, with the
      element stiffness scaled by 1/area so that small cells near the interface move almost rigidly. Every other
@@ -54,7 +54,13 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
      `relative_tolerance` (1e-8) of its size.
 - **Outflow:** a fluid boundary without data is stress free in the symmetric-gradient form,
   (−p I + 2μ ε(u)) n = 0, because the engine's viscous term is 2μ ε(u):ε(v).
-- **Forces:** `fluid_boundary_force` integrates the same residual over boundary tags (for drag and lift).
+- **Forces:** `fluid_boundary_force` integrates the same residual over boundary tags (for drag and lift). Given the
+  flow's own `prescribed_velocity` and `traction` as keywords (the interface of a coupled flow as a tag with the
+  value (0, 0)), it takes the other faces' share out at the nodes the tags share with them, as the coupling does for
+  its interface force: F = −Σ(R − N − B), with N the consistent load of a traction face not in the tags and B the
+  integral of σ_h n φ over the prescribed-velocity faces not in the tags. Without them it sums the residual as
+  before, bit for bit, and the residual at a shared node then holds the neighbouring face's reaction as well (on the
+  plug channel of `tests/galerkin/test_fsi_edges.py`, F_x 7 N/m on the plug's top against the exact 6 N/m).
 
 ## Inputs
 
@@ -99,6 +105,17 @@ Code verification (fast tests):
 | V3, the CSM1 bar at 1e-4 of its load against linear plane strain | u_y(A) within 1e-3 | SVK / linear − 1 = −1.7e-9 | met |
 | I, N2 | input refusals; two FSI1 runs on B1 bit-identical | as registered | met |
 | A, a plug: a solid plug (1, 2) × (−1, 0) in the floor of a channel (0, 3) × (0, 1) with the exact Poiseuille flow (inflow and outflow prescribed, μ = 1, mean 1 m/s), its top (the interface) flush with the floor so that its end nodes lie on the floor, its sides free | the interface force of the steady coupling and of a transient step for the exact flow equals the consistent load of the exact traction (6μ, −p(x)) at every interface degree of freedom within 1e-10 of the largest | 2.6e-15 (steady), 1.2e-15 (transient step) (before the fix: nodal error 0.25; the plug took 1.17 times its shear load and 1.33 times its \|pressure\| load at 2 cells per metre, 1.08 and 1.17 at 4, 1.06 and 1.11 at 6) | met |
+| S (2026-12-23), a cantilever under its own weight, b L/E = 1e-7, 1e-5 and 1e-3, L from 1e-9 to 1e5 m | u/L equal within 1e-10 | 6.5e-12 | met |
+| Z (2026-12-23, after an independent review), a steel cantilever under its own weight or with a moved end, in one and in three increments, at 1e-6 to 1e-24 of the load | not registered (written with the fix): u per load within 1e-6 of the answer at 1e-3 of the load; exactly zero with nothing applied | 8.8e-8; zero | met |
+
+Before Z, a load below the rounding floor was accepted without a Newton step and the displacement came back as zero:
+the self-weight of a steel cantilever of 3 µm or less, for example. The change from Z moves the results of the other
+tests by at most 5.9e-12 relative and coupled FSI1 results by 1.4e-13. Single solid solves inside that coupling move
+by up to 1.0e-10, the size of their stopping rule.
+
+Before S, the floor of the Newton iteration was 1e-13 E times the area, a force instead of a force per depth. Parts of
+1 mm and below did not converge at the two smaller loads, and parts of 1 km and above stopped early, up to 2.0e-6 off.
+The FSI1 results below are the same with either floor to the digits given (u_y(A) on B3 changes by 7e-13 relative).
 
 V1 applies its load in 8 increments. In a single increment at n = 16 the Newton iteration settles on another
 discrete equilibrium (L2 error 1.84e-5 instead of 7.17e-6); this was found after registration.
@@ -146,7 +163,7 @@ to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles
   point load or a large step excites. A step stops at the larger of two levels:
   - 1e-10 of the largest force magnitude at a degree of freedom;
   - the rounding level of the residual, 1e3 eps times the magnitudes at which it rounds. These are the operands of
-    the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which the Green–Lagrange strain rounds.
+    the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which a Green–Lagrange strain of order one rounds.
   The rounding level applies only after one Newton update. A load whose residual at the start guess is already below it
   is still solved; an earlier version accepted the start guess there, and a light load left the solid at rest.
 - **Prescribed displacements.** A callable `(X, Y, t)` is allowed. Its velocity and acceleration are taken by central

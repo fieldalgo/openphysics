@@ -63,11 +63,11 @@ neighbour's bending field through the shared global unknowns.
 | `force` | `{vertex: (Fx, Fy, Fz)}` N |
 | `held` | `{tag: names or "clamped"}`: hold those components at zero on every vertex and midpoint of the tagged edges; names from `COMPONENTS` = `("ux", "uy", "uz", "rx", "ry", "rz")`, global axes |
 | `held_vertices` | `{vertex: names or "clamped"}` |
-| `prescribed` | `{tag: (displacement, rotation)}`, callables returning (n, 3) m and rad for the edges' points |
+| `prescribed` | `{tag: {name: value}}`: gives those components values, numbers or `callable(points) -> (n,)` (m, rad), and leaves the others free; or `{tag: (displacement, rotation)}`, callables returning (n, 3), which fixes **all six** |
 
 Symmetry planes are held components: on a plane normal to x hold `("ux", "ry", "rz")`.
 The supports must stop all six rigid motions of every connected part; otherwise
-`ValueError` names the part. Text quantities, JAX and PyTorch values are refused.
+`ValueError` names the part and the motions left free, such as "it can turn about the axis along y through (0, 0.05, 0)". Text quantities, JAX and PyTorch values are refused.
 
 ## Results
 
@@ -84,6 +84,19 @@ a curved shell it missed 1 to 48 % of the largest force.
 exerts on the shell, midpoints included. With the loads they balance: within 4e-12 of the largest term in the four cases, force and
 moment. Where two entries hold the same component of a point it counts at the first: `held`, then `prescribed`, then
 `held_vertices`.
+
+An edge that is moved but should not be clamped names its components: `prescribed={"top": {"ux": 1e-5}}`. A pair of
+callables also holds the in-plane rotation, and a strip sheared by such grips started to break 5 to 6 % early beside them.
+
+Where two edges meet, a component has one value. If a mapping is involved, two different values are refused. Between
+`held` and a pair, the later one is used, with a warning.
+
+**Shells that meet.** Two sheets may meet in a fold, which is an ordinary edge of the mesh. Three or more at one edge (a
+T-joint) are refused by name. All triangles have the same `layers`, so a ply that ends inside the shell cannot be given.
+
+A midpoint moves along the normal only with its edge's two ends. Where a support holds a part of that normal, the held
+components and this tie together lock a shift within the shell's plane. The support then takes, of what the shell pulls there, the held
+components of the part along that shift; the rest goes to the two ends in halves. A shared corner counts it at its first entry.
 
 ## Method
 
@@ -254,6 +267,55 @@ SkylakeX give identical digits).
     |---|---|---|---|---|---|---|
     | R Δθ / Δx | 1.57 | 3.14 | 6.28 | 25.1 | 12.6 | 3.14 |
     | error against w = pR²/A₂₂ | 5.91e-3 | 2.05e-3 | 7.84e-4 | 5.48e-3 | 1.82e-3 | 3.75e-4 |
+
+## How large the facet error can be
+
+On a coarse mesh of a thin curved shell the local error can be tens of per cent and more, and **the solver gives no
+warning**. Solve again with twice the cells in both directions and compare, before you use a displacement or a stress.
+
+The table gives the largest error over all vertices, in per cent, against closed forms (2026-12-23, ν = 0.3; bending ν = 0).
+Its columns are χ = θ d/h, with θ the angle between two neighbouring facets, d the distance between their centroids across
+the common edge and h the thickness (95 % of the mesh by area lies at or below it). On square cells of side L and
+radius R, χ is two thirds of L²/(R h). Each entry spans two or three runs with different R/h (25 to 800) and 8, 16 or 32
+cells a side.
+
+| Load and shape | Triangle pattern | χ = 0.16 | 0.32 | 0.64 | 1.28 |
+|---|---|---|---|---|---|
+| Pressure, quarter cylinder | square cells, alternating diagonals | 0.5–0.7 | 1.9–2.1 | 7.2–8.2 | 26–27 |
+| | the same, one diagonal direction | 15–25 | 37–65 | 57–148 | 137–347 |
+| | cells five times longer around than along | 0.05–0.12 | 0.2 | 0.5–0.8 | 1.7–2.0 |
+| | triangles of a mesher (meshine) | 19–35 | 11–130 | 36–250 | 125–797 |
+| Pressure, sphere away from the pole | alternating diagonals | 0.2–0.3 | 0.5–0.7 | 1.9–2.9 | 6.9–8.2 |
+| | one diagonal direction | 5.4–5.5 | 11 | 22–23 | 42 |
+| Pressure, sphere octant with its pole | alternating diagonals | 7.5 | 15 | 29–30 | 59–62 |
+| Pure bending, quarter cylinder | either diagonals | 0.03–0.13 | 0.03–0.13 | 0.03–0.5 | 0.03–0.5 |
+
+- **Neither geometry nor thickness decides the error.** At the same χ it depends on the load and on the triangle pattern. A
+  warning from χ alone was registered and tried: it warned in 16 of 64 accurate runs (error below 5 %) and missed 7 of 31
+  with more than 10 %, one of them with 130 %. It was not built.
+- **Twice the cells tell.** In 60 pairs of runs with n and 2n cells (the cylinder and sphere cases with square cells, and
+  bending; errors at n from 0.1 % to 4000 %) the displacement moved by more than 8 % of its largest value whenever the error
+  at n was above 10 %, and by at most 3.1 % whenever it was below 5 %.
+- **The change is not the error.** It can be much smaller: 8 % in one run whose error was 102 %. When the answer moves by more
+  than a few per cent, refine again until it does not.
+- **Use alternating diagonals.** `parametric_shell_mesh` does. A mesh you bring yourself may not.
+
+### Single prescribed components
+
+Registered before the code (2026-12-23). Tests: `tests/galerkin/test_shell_single_components.py`.
+
+| Case | Criterion | Result |
+|---|---|---|
+| Earlier calls through the four shell solvers, against the version before (85 arrays) | bit for bit | equal |
+| A pair against the same six components named singly | bit for bit | equal |
+| Strip sheared by grips with the in-plane rotation free, irregular mesh of 0.25 mm: first damage of the [crack band](laminate_crack_band.md) against S/(G₁₂ γ) | 1 % | 1.0000000000 (also at 0.5 and 0.125 mm); with all six components 0.949 |
+| The same strip: force against G₁₂ γ w t | 1e-9 | 3e-13 |
+| Supports against loads, force and moment: pressure, point force, moved edge and heated laminate on a cylinder, moved edge of a plate | 1e-9 of the largest term | 3.3e-12 |
+| Strip bent by its ends' rotation alone, isotropic and [0/90]s, regular and disturbed mesh: parabola, end moments, no shear | 1e-9 | met |
+| Five supports that leave a rigid motion free | refused, the motion named | met |
+| Three sheets at one edge (T-joint), by the static and the crack band solver | refused by name | met |
+| Two sheets that meet in a fold: supports against loads, force and moment | 1e-9 of the largest term | met |
+| A pair that overrides a held component at a corner | warning, numbers unchanged | met; no shipped example gives it |
 
 ## Limits
 

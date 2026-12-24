@@ -14,6 +14,8 @@ python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
 python -m simcase derive model_results requests.json      # 저장된 결과의 파생값
+python -m simcase state-space model_results --format fmu   # 저장된 상태 공간 모델을 npz, mat, fmu로
+python -m simcase material cell_results                   # 3D 셀을 재료로(homogenization.md)
 python -m simcase optimize spec.json                      # 설계 최적화(optimization.md)
 python -m simcase uncertainty spec.json -o uq             # 불확도와 민감도(uncertainty.md)
 ```
@@ -42,6 +44,10 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `electrochemistry.tertiary2d` | 3차 분포: Nernst–Planck(전기적 중성)이나 지지 전해질 속 희박 화학종, 정상 또는 과도, 다공성 전극과 분리막; 화학종 균형; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` † | [3D 정전기 문서](em_electrostatics3d.md) |
+| `em.electrostatic_actuation2d` | `2d` 구성 요소에서 접지 전극으로 당겨지는 탄성 전극: 견디는 전압, 그 한계가 풀인인지 표면 잔물결인지, 전압마다 변위·전기력·전하; P2 | `em_actuated_beam`, `em_rippling_layer` | [정전 구동 문서](em_electrostatic_actuation2d.md) |
+| `em.charged_particles3d` | `3d` 구성 요소 하나를 지나는 전하 입자: 같은 문서에서 지정 전위로 푼 정전기장이나 균일 전기장, 균일 자기장; 벽은 멈추거나 튀기거나 내보냄; 경로, 경계별 도착 개수·시각·속력; Studio에서 열고 실행하며 고치지는 않음 | `tracing_electron_gap`, `tracing_proton_cyclotron` | [3D 입자·광선 추적](tracing3d.md) |
+| `flow.particles3d` | `3d` 구성 요소 하나를 지나는 항력 받는 작은 구: 같은 문서에서 푼 Stokes·Navier–Stokes 유동이나 균일 유속, 중력·부력과 균일 전기력; 벽은 멈추거나 튀기거나 내보냄; 경로, 경계별 도착 개수·시각·속력; Studio에서 열고 실행하며 고치지는 않음 | `tracing_settling_duct` | [3D 입자·광선 추적](tracing3d.md) |
+| `em.rays3d` | 영역마다 실수 상수 굴절률을 가진 `3d` 구성 요소 하나를 지나는 기하광학 광선: 굴절, 전반사, 거울; 면 법선이나 매끈하게 한 법선; 광선 경로, 끝점, 경계별 광로 길이; Studio에서 열고 실행하며 고치지는 않음 | `tracing_glass_ball_rays` | [3D 입자·광선 추적](tracing3d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
 | `mechanics.plasticity3d` | `3d` 구성 요소 하나의 미소 변형 J2(von Mises) 소성을 하중계수 경로(부하, 제하, 반전)를 따라 풂: 재료별 항복 응력과 선형 등방·이동 경화, 지지, 지정 변위, 견인력, 게이지 압력, 체적력; P1 또는 10절점 사면체 | `plasticity_bar_cycle` | [3D J2 소성 문서](mechanics_plasticity3d.md) |
@@ -50,20 +56,22 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.finite_strain_plasticity3d` | `3d` 구성 요소 하나의 대변형 J2(von Mises) 소성을 하중계수 경로를 따라 풂(F = Fe Fp, 로그 탄성 변형률): 재료별 항복 응력과 선형 등방 경화, 지지, 지정 변위, 사하중 공칭 견인력, 체적력; 기본은 평균 팽창을 쓰는 10절점 사면체, 곡면 구형 공동 | `finite_plasticity_bar_stretch`, `finite_plasticity_cavity_block` † | [3D 대변형 소성 문서](mechanics_finite_plasticity3d.md) |
 | `semiconductor.steady2d` | `2d` 구성 요소 하나의 정상 2D 드리프트–확산(Poisson과 전자·정공 연속, Boltzmann 통계, 영역별 상수 이동도, SRH와 Auger): 반도체와 절연체 재료의 rect 영역(ni, cm^2/(V s)나 m^2/(V s)의 이동도), 1/cm^3나 1/m^3의 영역별 도핑 또는 erf 접합 분포, 변이나 변의 구간에 놓인 ohmic과 게이트 접촉, I–V 스윕을 위한 전압 목록; 텐서 격자로 메시(엔진의 박스 방법은 Delaunay 메시가 필요함) | `semiconductor_pn_diode`, `semiconductor_mos_capacitor` | [2D 반도체 문서](semiconductor2d.md) |
 | `mechanics.contact2d` | `2d` 구성 요소 하나에서 평면(평면 응력·변형률) 탄성 몸체의 마찰 없는 또는 Coulomb 마찰 접촉: 분리된 몸체 사이 또는 강체 직선·원기둥과, 하중 경로(하중 계수와 강체 평행 이동)를 따른 미소 또는 대 미끄럼; 지정 변위, 견인력, 체적력; 모르타르, 능동 집합; P1 | `contact_cylinder_on_block`, `sliding_cylinder_on_block` | [2D 접촉 문서](mechanics_contact2d.md) |
-| `mechanics.explicit_dynamics3d` | `3d` 구성 요소 하나의 양해법 유한 변형 동역학(중앙 차분, 집중 질량, P1 사면체; Neo-Hookean, Mooney–Rivlin 또는 Ogden): 재료마다 E, ν, ρ, 영역별 초기 속도와 변위, 지지, 상수·사인·표 구동의 변위와 속도 지정, 구동으로 크기를 바꾸는 표면력과 체적력, 질량 비례 감쇠, 움직일 수 있는 마찰 강체 평면과 구; 실행 전에 안정 시간 간격·걸음 수·비용을 추정하고, 실행 뒤에 에너지 수지와 침투를 확인 | `explicit_bar_impact`, `explicit_sphere_indentation` | [3D 양해법 동역학 문서](mechanics_explicit3d.md) |
+| `mechanics.explicit_dynamics3d` | `3d` 구성 요소 하나의 양해법 유한 변형 동역학(중앙 차분, 집중 질량, P1 사면체; Neo-Hookean, Mooney–Rivlin, Ogden 또는 선형·Voce·표 경화의 J2 소성): 재료마다 E, ν, ρ, 영역별 초기 속도와 변위, 지지, 상수·사인·표 구동의 변위와 속도 지정, 구동으로 크기를 바꾸는 표면력과 체적력, 질량 비례 감쇠, 움직일 수 있는 마찰 강체 평면과 구; 실행 전에 안정 시간 간격·걸음 수·비용을 추정하고, 실행 뒤에 에너지 수지와 침투를 확인 | `explicit_bar_impact`, `explicit_sphere_indentation`, `explicit_taylor_bar` | [3D 양해법 동역학 문서](mechanics_explicit3d.md) |
 | `mechanics.phase_field_fracture2d` | `2d` 구성 요소 하나의 준정적 상장(phase-field) 취성 파괴를 하중계수 경로를 따라 풂: AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 인성, 지정 변위와 견인력, 곧은 초기 균열; 단계마다 손상, 변위, 경계별 반력, 에너지 | `phase_field_edge_crack` | [상장 파괴 문서](mechanics_phase_field_fracture2d.md) |
 | `mechanics.laminate_damage2d` | 실험 단계: 윤곽이 자유롭고 구멍이 있어도 되는 평평한 적층판을 한 변으로 부서질 때까지 면내에서 당김; 파손 모드마다 파괴 에너지, 냉각, 대칭; 경로의 힘, 첫 손상, 층별 손상 | `laminate_damage_strip`, `laminate_damage_open_hole` | [적층판 손상](mechanics_laminate_damage2d.md) |
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |
-| `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d` | [3D 유동 문서](flow3d.md) |
+| `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d`, `flow_duct_navier_stokes3d_gmres` | [3D 유동 문서](flow3d.md) |
 | `thermal.conjugate2d` | 2D 재료 영역의 정상 공액 열전달: 같은 문서에서 유체 영역의 유동(Stokes 또는 Navier–Stokes)을 먼저 풀고, 이어 유체와 고체의 온도를 한 방향으로 풂; 일정 물성, 층류, 부력 없음 | `conjugate_chip_channel` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.conjugate3d` | 같은 것을 `3d` 구성 요소 하나에서(Taylor–Hood 유동, P1 또는 P2 온도, 직접 풀이) | `conjugate_block_duct3d` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.buoyant2d` | 2D 재료 영역의 정상 층류 자연 대류(Boussinesq): 유체 영역의 유동과 유체·고체의 온도를 함께 풀며 중력 연속법을 씀; 서로 떨어진 유체 부분(이중 유리)은 저마다 압력 수준을 가짐 | `buoyant_cavity`, `buoyant_double_glazing` | [부력 유동 문서](buoyant_flow.md) |
 | `thermal.transient_buoyant2d` | 2D 재료 영역의 시간에 따른 층류 자연 대류(Boussinesq): 균일한 BDF2 걸음으로 정지 상태에서 시작, study 시각마다의 온도·열원 표, 고른 시각의 장(field), 걸음마다의 계열과 측정점 | `transient_buoyant_cavity`, `transient_buoyant_glazing_warmup` | [과도 부력 유동 문서](transient_buoyant_flow.md) |
+| `thermal.state_space3d` | `3d` 구성 요소의 열전도를 입력과 출력에 이름이 있는 작은 상태 공간 모델로 만듦: 온도장 대신 NumPy 파일, MATLAB 파일, FMU | `state_space_chip_plate` | [문서로 만드는 상태 공간 모델](state_space3d.md) |
+| `mechanics.state_space3d` | `3d` 구성 요소의 진동을 강체 인터페이스, 이름이 있는 입력과 출력, 필요한 진동수로 정한 작은 상태 공간 모델로 만듦 | `state_space_arm` | [문서로 만드는 상태 공간 모델](state_space3d.md) |
 | `flow.transient_navier_stokes2d` | `flow.navier_stokes2d` 문서(평면)의 과도 Navier–Stokes 유동: 과도 study, 초기 속도, 시간표 경계값; BDF2와 단계별 Newton; 경계별 유량과 벽 힘 이력 | `transient_channel_startup` | [과도 유동 문서](transient_flow.md) |
 | `flow.transient_navier_stokes3d` | `flow.navier_stokes3d` 문서로 `3d` 구성 요소에서 같은 계산 | `transient_duct_startup3d` | [과도 유동 문서](transient_flow.md) |
 | `fsi.steady2d` | `2d` 구성 요소 하나의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 평면 변형률 St. Venant–Kirchhoff 고체와 움직이는 유체 메시의 Navier–Stokes, 지정 속도와 지정 변위, 변위 탐침, 유체 힘, 연성 반복 수 | `fsi_flap_steady` | [유체-구조 문서](fsi2d.md) |
 | `fsi.transient2d` | 같은 문서의 과도 계산: 정지 상태에서 시작, 시간표 지정 속도, 고체 밀도와 체적력, 에너지와 경계면 일률 이력, 경계면 일률 점검 | `fsi_flap_startup` | [유체-구조 문서](fsi2d.md) |
-| `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 초기 수두 또는 지하수면; 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch` | [변포화 유동](richards2d.md) |
+| `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 전환하는 대기 경계(담수·증발 한계가 있는 비와 증발)와 수위, 초기 수두 또는 지하수면; 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch`, `richards_dam_rain` | [변포화 유동](richards2d.md) |
 | `flow.compressible2d` | 2D 재료 영역에서 이상기체 하나의 압축성 비점성 유동(Euler): 삼각형별 셀 평균, 모든 경계가 초음속·아음속 유입과 유출, 미끄럼 벽, 주기 중 하나; 잘못 쓴 유입·유출 조건은 이름으로 거부하거나 경고; 끝 시각까지 전진 또는 과도; 첫 걸음 전 비용 예측(headless) | `compressible_wedge_oblique_shock` | [압축성 유동](compressible_flow2d.md) |
 | `flow.mhd_duct2d` | 균일 자기장 속에서 `2d` 구성 요소가 단면인 관로를 따라 흐르는 액체금속의 완전 발달 유동: 압력 기울기나 유량, 얇은·고체·완전 전도 벽, 대칭면; Hartmann 수, 전력, 층의 칸 수 | `mhd_duct_lithium_hunt`, `mhd_duct_thick_walls` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
@@ -87,6 +95,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | — | [3D 선형 좌굴](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | — | [3D 위상 최적화](mechanics_topology3d.md) |
 | `mechanics.topology2d` | 빈 특징을 둘 수 있는 `2d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화, 평면 응력 또는 변형률: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 성분별 지지, 견인력·체적력, 부피 분율; 깊이 1미터당, P1 | `topology_cantilever2d` | [2D 위상 최적화](mechanics_topology2d.md) |
+| `mechanics.cohesive2d` | `2d` 구성 요소 하나의 두 영역 사이 계면의 응집 영역 박리, 평면 응력 또는 변형률: 이중선형 혼합 모드 법칙(강도, G_Ic, G_IIc), 계면을 따른 초기 균열, 성분별 지지, 경계의 하중·제어 패턴, 되돌림을 포함한 제어 변위 경로; 걸음별 힘·손상·에너지, 깊이 1미터당, P1 | `cohesive_double_cantilever_beam` | [2D 박리](mechanics_cohesive2d.md) |
 | `mechanics.homogenization2d` | 재료 영역의 `2d` 구성 요소로 그린 주기 단위 셀의 유효 평면 강성(3 × 3), 평면 변형률 또는 응력: 전체 셀 또는 거울 복사한 1/4 셀; P1 | `homogenization_fiber_composite` | [균질화 문서](homogenization.md) |
 | `mechanics.homogenization3d` | 주기 `3d` 셀 또는 거울 복사한 1/8 셀의 유효 강성(6 × 6); P1 사면체 | `homogenization_layer_stack` | [균질화 문서](homogenization.md) |
 | `thermal.homogenization2d` | 같은 `2d` 셀의 유효 면내 열전도도(2 × 2), 재료마다 상수 k 하나 | `homogenization_via_sheet` | [균질화 문서](homogenization.md) |
@@ -99,8 +108,11 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.frame3d` | 곧은 부재로 된 3D 골조의 선형 정적 해석(이름 붙은 절점·단면·부재의 골조 기하 블록): Timoshenko 보와 트러스 부재, 끝 해제, 잡은·지정한 성분, 절점 힘과 모멘트, 국소·전역 축의 선 하중, 중력, 온도 하중; 부재 안 처짐, 단면력, 정확한 최대 굽힘 응력, 반력 | `frame_cantilever_tip_load`, `frame_portal_lateral_load` | [3D 골조](frame3d.md) |
 | `mechanics.frame_modes3d` | 같은 골조의 고유진동수(일관 질량) | `frame_beam_modes` | [3D 골조](frame3d.md) |
 | `mechanics.frame_buckling3d` | 같은 골조가 하중의 정적 상태에서 갖는 선형 좌굴 하중 계수 | `frame_column_buckling` | [3D 골조](frame3d.md) |
+| `mechanics.frame_large_displacement3d` | 같은 골조가 큰 변위와 큰 회전에서 따라가는 정적 경로(방향이 고정된 절점 힘, 평면 골조의 고정축 모멘트), 하중 제어 또는 호 길이법; 한계점과 분기점, E-PATH-STOPPED와 함께 남기는 멈춘 경로, 가장 큰 섬유 응력(탄성 재료) | `frame_lee_large_displacement` | [대변위 골조](frame_large_displacement3d.md) |
 | `mechanics.response_spectrum3d` | 지지가 흔들리는 `3d` 구성 요소 하나의 최대 변위·응력·반력·밑면 전단력을 설계 응답 스펙트럼에서 구함: 가장 낮은 모드들을 SRSS나 CQC로 합치고, 누락 질량 보정을 더할 수 있음. P1 사면체 | `response_spectrum_cantilever` † | [응답 스펙트럼](mechanics_response_spectrum3d.md) |
 | `mechanics.random_vibration3d` | 지지가 랜덤 가속도 밀도로 흔들리는 `3d` 구성 요소 하나의 RMS 변위·가속도·응력과, 이름을 준 절점의 응답 밀도: 모드 중첩, P1 사면체 | `random_vibration_cantilever` † | [랜덤 진동](mechanics_random_vibration3d.md) |
+| `mechanics.prestressed_modes3d` | 정적 하중이나 정상 온도장의 응력이 걸린 `3d` 구성 요소 하나의 가장 낮은 고유진동수: 정적 풀이의 지지를 따로 줄 수 있음, P1·P2 사면체 | `prestressed_modes_tension_bar` | [정적 하중을 받는 고유진동수](mechanics_prestressed_modes3d.md) |
+| `mechanics.rotating_modes3d` | 회전수 1–100개로 도는 `3d` 구성 요소 하나의 진동수, 증가율, 선회 방향과 임계 회전수, 한 회전수에서의 모드 형상: 정적 형상은 작은 변위나 큰 변위로 풂, P1·P2 사면체 | `rotating_overhung_rotor`, `rotating_blade_oblique` | [도는 구성 요소의 진동](mechanics_rotating_modes3d.md) |
 | `mechanics.harmonic3d` | 지지된 `3d` 구성 요소 하나가 주파수 1–100개에서 같은 위상의 하중에 내는 정상 조화 응답: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 복소 변위·응력·반력, P1 사면체 | — | [3D 조화 응답](mechanics_harmonic3d.md) |
 | `mechanics.vibroacoustic3d` | 영역이 탄성 고체와 음향 유체인 `3d` 구성 요소 하나의 주파수 1–100개 연성 조화 응답: 재료로 고체·유체 구분, 고체에 지지·하중, 유체에 압력·법선 속도·임피던스, Rayleigh 감쇠, 복소 변위·압력, P1 사면체 | — | [3D 음향–구조 연성 응답](mechanics_vibroacoustic3d.md) |
 | `acoustics.pressure3d` | 영역이 모두 유체(재료별 밀도·음속)인 `3d` 구성 요소 하나의 주파수 1–100개 정상 음압: 경계별 지정 압력·바깥 법선 속도·비음향 임피던스, 나머지 면 강체, 이름 붙은 영역의 점성·열 손실이 있는 좁은 관과 틈, 복소 압력, P1 사면체 | — | [3D 음향](acoustics3d.md) |
@@ -111,6 +123,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `piezoelectric.harmonic3d` | `3d` 압전 구성 요소 하나의 무손실 조화 응답, 주파수 1~1000개: 복소 변위·전위·반력 진폭, 전극 전하, 구동 전극 하나의 어드미턴스·임피던스; 감쇠 없는 공진에서의 엔진 거부는 주파수에서 보고; P1 또는 P2 사면체 | `piezo_thickness_admittance` | [압전 조화 응답](piezoelectric_harmonic3d.md) |
 | `mechanics.elasticity3d` | `3d` 구성 요소 하나의 하중 아래 정적 응력, 열 없음: `"fixed"`·`"roller"` 지지, 견인력, 평면의 게이지 압력, 균일한 체적력, P1 사면체 | — | [3D 하중 응력](mechanics_elasticity3d.md) |
 | `mechanics.thermoelastic3d` | `3d` 구성 요소 하나의 정상 열전도 후 같은 메시의 선형 열응력: `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점(`element_order: 2`) 사면체, 크기 제한 직접 풀이 | — | [3D 열응력](mechanics_thermoelastic3d.md) |
+| `moisture.transient3d` | `3d` 구성 요소 하나가 흡수하는 수분(Fick 법칙): 균일한 초기 상대 습도와 바깥 면에 유지하는 습도, 불투과 재료, 저장 시각과 따로 주는 풀이 간격 `maximum_step`, P1 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |
+| `mechanics.hygrothermal3d` | 같은 확산 후 저장 시각마다 팽윤 응력, 단독 또는 균일한 온도 변화와 함께: 등방·직교이방성 재료, `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |
 | `mechanics.transient_thermoelastic3d` | `3d` 구성 요소 하나의 과도 열전도(`thermal.transient3d`의 키) 후 같은 메시에서 연구 시각마다 준정적 열응력, 분해 한 번: `"fixed"`·`"roller"` 지지, 하중 없음, P1 사면체. 요청하면 그 사이클의 [피로 수명](fatigue_life.md) | `fatigue_power_cycle` † | [3D 과도 열응력](mechanics_transient_thermoelastic3d.md) |
 | `thermal.steady2d` | 균질 직사각형 정상 열전도: 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `thermal_slab`, `thermal_mixed`, `thermal_boundary` | [정상 열전도](thermal_steady2d.md), [경계조건](thermal_steady_boundary2d.md) |
 | 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions` | [영역 문서](thermal_regions2d.md) |
@@ -651,9 +665,12 @@ script / CLI  ->  runs the document      simcase.run
 | 다공성 매질 문서 | [Contract](../../../../../packages/simcase/porous2d.md) | [한국어](porous2d.md) |
 | 열전 문서 | [Contract](../../../../../packages/simcase/thermoelectric3d.md) | [한국어](thermoelectric3d.md) |
 | 변포화 유동 문서(Richards) | [Contract](../../../../../packages/simcase/richards2d.md) | [한국어](richards2d.md) |
+| 열·탄성 문서의 메시 검사 | [Contract](../../../../../packages/simcase/mesh_check.md) | [한국어](mesh_check.md) |
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 적층·파손 문서 | [Contract](../../../../../packages/simcase/mechanics_laminate.md) | [한국어](mechanics_laminate.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
+| 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
+| 대변위 골조 문서 | [Contract](../../../../../packages/simcase/frame_large_displacement3d.md) | [한국어](frame_large_displacement3d.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |
 | 정상 경계조건 | [Contract](../../../../../packages/simcase/thermal_steady_boundary2d.md) | [한국어](thermal_steady_boundary2d.md) |

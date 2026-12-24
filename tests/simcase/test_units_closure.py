@@ -192,7 +192,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "pairing_status",
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
               "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
+              "prestress_prescribed_node_ids", "prestress_prescribed_components",    # the static supports of prestressed modes
               "response_node_ids",  # the nodes of mechanics.random_vibration3d's response points
+              "critical_point_kind",   # mechanics.frame_large_displacement3d: "limit" or "bifurcation" per point
               # the conjugate heat documents' flow sub-mesh: its connectivity and its nodes' indices in the region mesh
               "flow_triangles", "flow_tetrahedra", "flow_edges", "flow_node_to_node", "flow_node_part",
               "semiconductor_nodes",   # semiconductor.steady2d: the mask of the nodes that carry carriers
@@ -202,11 +204,20 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the fluid–structure documents: each side's connectivity and vertices in the whole mesh, the kept instants
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
               "kept_time_index",
-              "seepage_active",
+              "seepage_active",   # flow.richards2d: true at an active seepage node
               # laminate damage: step, triangle, ply and mode number of every lost tooth
               "event_step", "event_triangle", "event_ply", "event_mode",
               # the liquid-metal ducts: the wall edges that carry a sheet current
-              "wall_edges"}   # flow.richards2d: true at an active seepage node
+              "wall_edges",
+              "interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
+              # the tracing documents: the release, the end and the arrival of every particle, as indices
+              "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
+              "release_names", "boundary_names", "refraction_count", "facet_normal_count", "path_offsets",
+              # em.electrostatic_actuation2d: which points of its curve are stable and how many motions are not; its mode shapes
+              # (per unit mass per depth, a scale without a meaning)
+              "curve_stable", "curve_unstable_modes", "mode_shape",
+              # flow.richards2d: 0 flux, 1 ponded, -1 limited at an atmospheric node
+              "atmospheric_state"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

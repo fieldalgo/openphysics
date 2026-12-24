@@ -41,7 +41,7 @@ names the solid regions, and every other material region is fluid.
 ```
 
 This is `examples/simcase/fsi_flap_steady.json`. It takes about 3 s on one thread: 1,659 fluid and 84 solid
-triangles, and 7 coupling iterations. The tip moves 15.5 mm downstream.
+triangles, and 8 coupling iterations. The tip moves 15.8 mm downstream.
 
 `examples/simcase/fsi_flap_startup.json` is the same flap with the solid's density (10 kg/m³), as
 `fsi.transient2d`. Its inflow rises from rest to 0.1 m/s over 0.2 s, by a time table, and the run takes 20 steps of
@@ -68,9 +68,9 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
   - a missing property is `E-PROPERTY-MISSING`; nothing is guessed.
 - **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table, in
   the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the name
-  written first. So the order of `left` and `top` still decides their shared corner: with the walls written before the
-  inlet, as in the examples, both inlet corners take the walls' zero, and the inflow is a little lower than U H: on n
-  P2 edges it is (1 − 1/(3n)) U H, 28/30 of U H with 5 inlet edges. Where a prescribed velocity meets the solid, the
+  written first. With the walls written before the inlet, as in the examples, both inlet corners take the walls'
+  zero. The points beside them carry what the corners lose, so the inflow is U H at every time, in both types, as in
+  the [flow kinds](transient_flow.md). Where a prescribed velocity meets the solid, the
   interface's no-slip value wins (a clamped corner does not move), so a flexible wall may start at an inlet side; the
   summary counts these points under `interface`. In `fsi.transient2d` such a point that the solid can move is refused
   (`E-CONTRACT` at `prescribed_velocity.<name>`): clamp the solid there. Every other fluid edge is stress free. The
@@ -129,8 +129,11 @@ used, and `"engine default (absent)"` where the document gave none.
 - **`force_boundaries {name: [tags]}`:** the force the fluid exerts on the union of the tags, per metre of depth
   (N/m). The solid's wetted boundary is the tag `interface`, so the drag and lift of a clamped body are
   `["outer", "interface"]`. The force comes from the engine's consistent residual (`fluid_boundary_force` and
-  `fluid_boundary_force_history`). The transient force has no body-force term, and no fluid body force is offered.
-  Row k of a transient force belongs to `time[k + 1]`.
+  `fluid_boundary_force_history`), by the engine's definition of its interface force: at the nodes the tags share
+  with a face of prescribed velocity that is not in the list (the interface's included), that face's discrete
+  traction is taken out, F = −Σ(R − B). So the force on `["interface"]` is the sum of the coupling's
+  `interface_force`. The transient force has no body-force term, and no fluid body force is offered. Row k of a
+  transient force belongs to `time[k + 1]`.
 - **Steady summary:** `coupling_iterations`, `coupling_history` and `interface_force_per_depth` (the net force on
   the interface).
 - **Transient summary:**
@@ -194,17 +197,17 @@ discrete momentum residual on the interface degrees of freedom, and compares it 
 agree to 1.6e-16 of the largest.
 
 Until the engine's interface transfer is fixed, a smaller time step can make a run worse. On the flap it did not
-(halving the step lowered E from 4.75e-3 to 2.11e-3), but do not take a smaller step as a check by itself.
+(halving the step lowered E from 4.76e-3 to 2.11e-3), but do not take a smaller step as a check by itself.
 
 What it measured (2026-12-23, one thread, post hoc):
 
 | Run | E | Warns |
 |---|---|---|
-| `fsi_flap_startup.json` (20 steps) | 4.75e-3 | no |
-| the same, `spectral_radius` 0.8 | 4.67e-3 | no |
+| `fsi_flap_startup.json` (20 steps) | 4.76e-3 | no |
+| the same, `spectral_radius` 0.8 | 4.68e-3 | no |
 | the same, `consistent_start` true | 4.79e-3 | no |
-| the same, both | 4.90e-3 | no |
-| the same, `relative_tolerance` 1e-9 | 4.75e-3 | no |
+| the same, both | 4.91e-3 | no |
+| the same, `relative_tolerance` 1e-9 | 4.76e-3 | no |
 | the same, half the time step (40 steps) | 2.11e-3 | no |
 | the same, `relative_tolerance` 1e-2 | 0.21 | yes |
 | K3's plate cavity (below) | 1.16e-2 | no |
@@ -240,6 +243,7 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
 | K7: the warning on built histories and on the engine's case M at p = 0.7 | fires on M; silent on K3 | fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2) |
 | K8: on the Turek–Hron document (5,333 triangles) the name `outer` borders both sides | the fluid engine gets its 59 fluid edges and the solid engine its 5 clamp edges; the clamp does not move and the fluid velocity is 0 on the 59 edges | pass |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
+| Post hoc (2026-12-23): `force_boundaries` of `["interface"]` on the steady example against the sum of `interface_force`; on the 3-step start-up of K1, against the coupling's step force rebuilt from the stored states | within 1e-12 of the force | equal to rounding. Before the fix the steady example gave (0.126052, −0.024504) N/m against (0.126051, −0.021741) N/m, F_y 12.7 % apart, and the start-up's last F_y −0.053324 N/m against −0.041388 N/m |
 
 - **K2 is not reachable from a document as a whole.** FSI1's inflow is parabolic and a document's prescribed
   velocity is a constant. The test builds the document's mesh, arguments and outputs with the kind and gives the

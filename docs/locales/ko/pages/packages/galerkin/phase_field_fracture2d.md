@@ -8,13 +8,19 @@
 등방 선형 탄성 재료 하나입니다. 문서로는 [`mechanics.phase_field_fracture2d`](../simcase/mechanics_phase_field_fracture2d.md).
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
+
+mesh = rectangle_mesh(1e-3, 1e-3, 31, 31)                    # 한 변 1 mm의 강철 정사각형, 위로 당김
+x, y = mesh.nodes.T
+notch_nodes = np.flatnonzero((x < 0.5e-3) & (np.abs(y - 0.5e-3) < 17e-6))   # 왼쪽 절반의 요소 한 줄
 
 result = solve_phase_field_fracture_2d(
     mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
-    critical_energy_release_rate=2.7e3, length_scale=15e-6, model="AT2", split="spectral",
-    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 20e-6, ("top", 1): 0.0},
-    load_factors=[k / 2000 for k in range(1, 2001)],
+    critical_energy_release_rate=2.7e3, length_scale=100e-6, model="AT2", split="spectral",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): 8e-6},
+    load_factors=[0.2, 0.4, 0.6, 0.65, 0.7],
     prescribed_damage={n: 1.0 for n in notch_nodes})        # 초기 균열: 부서진 요소 한 줄
 result.damage_history               # (K, N) 하중 계수마다 절점 손상
 result.reaction_force_per_depth_history   # (K, N, 2) 지정 성분의 반력, N/m
@@ -92,7 +98,7 @@ H = max ψ⁺로 d를 구동)은 제공하지 않습니다. 그것은 E의 최�
   1보다 큰 `damage_tolerance`, 1보다 작은 반복 한도, 어느 삼각형에도 없는 절점, 강체 운동이 자유로운 몸체의 부분
   (`prescribed_displacement`가 병진이나 회전을 잡지 않음), 그리고 **l에 비해 너무 거친 메시**: 가장 긴 변이
   l/2(`RESOLUTION_LIMIT`) 이하인 삼각형이 없을 때.
-- l이 몸체 크기의 10배를 넘으면 `UserWarning`(`LENGTH_SCALE_WARNING`): mm와 m를 바꾼 단위 실수 같은 경우입니다. 길이
+- l이 몸체 크기의 10배를 넘으면 `PhaseFieldLengthScaleWarning`(`UserWarning`의 하위 클래스, `LENGTH_SCALE_WARNING`): mm와 m를 바꾼 단위 실수 같은 경우입니다. 길이
   척도의 절반인 균일 막대는 맞는 몸체입니다.
 - `PhaseFieldResolutionWarning`: 절점에 d ≥ 0.5가 있는 삼각형이 l/2보다 긴 단계 뒤에 냅니다. 그곳의 띠가 분해되지
   않았다는 뜻입니다.

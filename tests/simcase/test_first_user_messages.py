@@ -4,6 +4,8 @@
 """Refusals of common first mistakes: what the message suggests must itself be accepted."""
 
 import copy
+import json
+from pathlib import Path
 
 import physmat
 import pytest
@@ -155,7 +157,7 @@ def _without_meshloom(example, renamed):
     ("response_spectrum_cantilever", "25 mm", "peak_stress_by_component", "stress")])
 def test_the_modal_kinds_report_their_stress_and_run_as_layers(example, size, summary_key, array):
     doc = _without_meshloom(example, {"x0": "left"})
-    doc["mesh"]["element_size"] = size        # coarser than shipped, to be quick: the check does not depend on it
+    doc["mesh"]["element_size"] = size
     result = run(Document.from_dict(doc), verbose=False)
     assert result.route == "extrude"
     stress = result.arrays()[array]
@@ -174,7 +176,7 @@ def test_the_modal_kinds_report_their_stress_and_run_as_layers(example, size, su
 def test_a_damping_ratio_in_percent_is_refused(ratio):
     doc = copy.deepcopy(examples.EXAMPLES["random_vibration_cantilever"])
     doc["physics"]["shaker"]["modal_damping_ratio"] = ratio
-    with pytest.raises(DocumentError, match="write 2 % as 0.02") as err:
+    with pytest.raises(DocumentError, match="write 2 % as 0.02.*For 1 or more, give the Rayleigh") as err:
         Document.from_dict(doc)
     assert err.value.path == "physics.shaker.modal_damping_ratio" and err.value.code == "E-DOMAIN"
 
@@ -184,3 +186,25 @@ def test_a_direction_asks_for_numbers():
     doc["physics"]["shaker"]["excitation_direction"] = "z"
     with pytest.raises(DocumentError, match="a list of at most 3 numbers"):
         Document.from_dict(doc)
+
+
+@pytest.mark.parametrize("radius, warned", [("1 mm", True), ("2 mm", True), ("8 mm", False)])
+def test_a_filter_that_reaches_no_neighbour_is_warned_about(radius, warned):
+    doc = copy.deepcopy(examples.EXAMPLES["topology_cantilever2d"])
+    doc["physics"]["design"].update(filter_radius=radius, iteration_limit=1)
+    result = run(Document.from_dict(doc), verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code == "W-FILTER-RADIUS"]
+    assert [d.path for d in found] == ["physics.design.filter_radius"] * warned
+    assert ("W-FILTER-RADIUS" in "\n".join(result.log)) == warned
+
+
+@pytest.mark.parametrize("radius, warned", [("0.05 m", True), ("0.15 m", False)])
+def test_the_3d_filter_too(radius, warned):
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "topology_cantilever3d.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    entry, = doc["physics"].values()
+    entry.update(filter_radius=radius, iteration_limit=0)
+    if warned:
+        doc["mesh"]["element_size"] = "0.25 m"
+    result = run(Document.from_dict(doc), verbose=False)
+    assert [d.code for d in result.doc.diagnostics if d.code == "W-FILTER-RADIUS"] == ["W-FILTER-RADIUS"] * warned

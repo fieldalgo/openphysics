@@ -255,9 +255,14 @@ export const CAD_ELEMENT_ORDER_SINCE=16;
  * constant, so that moving the key to version 17, should version 16 be released first, is one change. */
 export const CAD_ELEMENT_SHAPE_SINCE=16;
 export const CAD_ELEMENT_SHAPES=Object.freeze(['curved']);
+/** The first document version whose structural and thermo-structural studies take `bodies` (version 16 section
+ * 18.1). One constant, so that moving the key to version 17, should version 16 be released first, is one change. */
+export const CAD_STUDY_BODIES_SINCE=16;
+/** The keys that follow a study's `bodies` (version 16 section 18.1): its mesh settings, then its coupling. */
+const AFTER_STUDY_BODIES=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
 /** The keys that follow a study's `element_order` (version 15 section 5, version 16 section 15.1): its mesh
- * settings, then its coupling. */
-const AFTER_ELEMENT_ORDER=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
+ * settings, then its coupling. Its `element_shape` and `bodies` come between and are checked on their own. */
+const AFTER_ELEMENT_ORDER=AFTER_STUDY_BODIES;
 /** The keys of a study's mesh settings, in the writers' order (version 15 section 5). */
 export const CAD_MESH_SETTING_KEYS=Object.freeze(['h_mm','curve_tolerance_mm']);
 /** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
@@ -759,9 +764,11 @@ function checkStudy(x,q,grammar,assembly=false){
  const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
  const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
  const shaped=ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE;
- shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...(shaped?['element_shape']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ const bodied=grammar>=CAD_STUDY_BODIES_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...(shaped?['element_shape']:[]),...(bodied?['bodies']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
  if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
  if(Object.hasOwn(x,'element_shape'))checkElementShape(x,q);
+ if(Object.hasOwn(x,'bodies'))checkStudyBodies(x,q);
  for(const key of meshes)if(Object.hasOwn(x,key)){
   if(key==='heat_mesh'&&Object.hasOwn(x,'heat'))
    fail('CAD_SCHEMA',q+'/heat_mesh','A thermo-structural study with a heat study meshes its heat with that study\'s mesh.');
@@ -800,7 +807,7 @@ function checkStudy(x,q,grammar,assembly=false){
  * or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are.
  */
 function checkElementOrder(x,q){
- const keys=Object.keys(x).filter(k=>k!=='element_shape'),at=keys.indexOf('element_order');
+ const keys=Object.keys(x).filter(k=>k!=='element_shape'&&k!=='bodies'),at=keys.indexOf('element_order');
  if(keys.slice(0,at).some(k=>AFTER_ELEMENT_ORDER.includes(k))||keys.slice(at+1).some(k=>!AFTER_ELEMENT_ORDER.includes(k)))
   fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order follows its other keys and comes before its mesh settings and coupling.');
  if(!Number.isSafeInteger(x.element_order))fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order is a whole number.');
@@ -816,6 +823,30 @@ function checkElementShape(x,q){
  if(x.element_order!==2||keys[keys.indexOf('element_order')+1]!=='element_shape')
   fail('CAD_SCHEMA',p,'A study\'s element_shape comes right after an element_order of 2.');
  if(!CAD_ELEMENT_SHAPES.includes(x.element_shape))fail('CAD_SCHEMA',p,'A study\'s element_shape is "curved", or the key is left out.');
+}
+
+/**
+ * A structural or thermo-structural study's `bodies` (version 16 section 18.1), all CAD_SCHEMA: after the study's
+ * other keys, its `element_order` and `element_shape`, and before its mesh settings and coupling (at S/bodies); a
+ * list of one or more (at S/bodies); each entry a string named once (at S/bodies/<j>). Whether each names a body of
+ * the model is checked with the bodies (`checkStudyBodyNames`).
+ */
+function checkStudyBodies(x,q){
+ const keys=Object.keys(x),at=keys.indexOf('bodies'),p=q+'/bodies';
+ if(keys.slice(0,at).some(k=>AFTER_STUDY_BODIES.includes(k))||keys.slice(at+1).some(k=>!AFTER_STUDY_BODIES.includes(k)))
+  fail('CAD_SCHEMA',p,'A study\'s bodies follow its other keys and its element order and shape, and come before its mesh settings and coupling.');
+ if(!Array.isArray(x.bodies)||!x.bodies.length)fail('CAD_SCHEMA',p,'A study\'s bodies are a list of one or more bodies, or the key is left out.');
+ x.bodies.forEach((b,j)=>{
+  if(typeof b!=='string')fail('CAD_SCHEMA',`${p}/${j}`,'A study\'s bodies are body IDs.');
+  if(x.bodies.indexOf(b)<j)fail('CAD_SCHEMA',`${p}/${j}`,`A study names the body ${b} twice.`);
+ });
+}
+/** Each entry of every study's `bodies` names a body of the model, `live` the model's bodies (version 16 section
+ * 18.1; in an assembly, `<instance>:<body>`), else CAD_SCHEMA at S/bodies/<j>. */
+function checkStudyBodyNames(doc,live){
+ doc.studies.forEach((x,i)=>(x.bodies??[]).forEach((b,j)=>{
+  if(!live.has(b))fail('CAD_SCHEMA',`/studies/${i}/bodies/${j}`,`The study names ${JSON.stringify(b)}, which is no body of the model.`);
+ }));
 }
 
 /**
@@ -1071,6 +1102,7 @@ export function validateCadDocument(doc,grammar=CAD_DOCUMENT_VERSION){
  if(v7)checkFileTexts(doc.files);
  const consumed=checkFeatures(doc,scale,grammar);
  if(v6)checkBodies(doc,scale,consumed);
+ if(grammar>=CAD_STUDY_BODIES_SINCE)checkStudyBodyNames(doc,new Set([...definitions(doc).bodies.keys()].filter(b=>!consumed.has(b))));
  checkConditions(doc,scale);
  if(v10)doc.studies.forEach((x,i)=>studyRanges(x,'/studies/'+i,doc));
  if(grammar>=12)doc.studies.forEach((x,i)=>{if(x.kind==='sweep')sweepRanges(x,'/studies/'+i,doc,grammar);});
@@ -1174,6 +1206,9 @@ function validateAssembly(doc,grammar){
   catch(e){if(e instanceof CadDocumentError)fail(e.code,q+e.path,e.message,e.params);throw e;}
   if(!facts.has(part.id))facts.set(part.id,bodyFacts(syn,grammar));
  });
+ // version 7 section 3's 10 MiB holds for the document: every part definition's files together
+ const texts=doc.parts.flatMap(p=>p.files).reduce((sum,f)=>sum+f.bytes,0);
+ if(texts>CAD_FILE_LIMIT)fail('CAD_IMPORT','/files',`The STEP files hold ${texts} bytes, more than ${CAD_FILE_LIMIT}.`,{reason:'size',bytes:texts,limit:CAD_FILE_LIMIT});
  list(doc.instances,'/instances',ANY).forEach((x,i)=>{
   const q='/instances/'+i;shape(x,q,['id','part'],['name','placement']);text(x.id,q+'/id');
   if(x.id.length>CAD_INSTANCE_ID_LIMIT)fail('CAD_SCHEMA',q+'/id',`An instance ID is 1 to ${CAD_INSTANCE_ID_LIMIT} characters.`);
@@ -1215,6 +1250,7 @@ function validateAssembly(doc,grammar){
   if(Object.hasOwn(c,'offset')&&!(Math.abs(c.offset*scale)<=1e6))fail('CAD_RANGE',q+'/offset','A mate offset is at most 10^6 mm in magnitude.');
  });
  checkAssemblyBodies(doc,scale,facts,partOf);
+ if(grammar>=CAD_STUDY_BODIES_SINCE)checkStudyBodyNames(doc,new Set(doc.instances.flatMap(x=>facts.get(x.part).live.map(b=>`${x.id}:${b}`))));
  doc.conditions.forEach((c,i)=>{
   const q='/conditions/'+i;
   c.faces.forEach((f,j)=>instanceOf(f,`${q}/faces/${j}`));
@@ -1385,7 +1421,10 @@ export const CAD_DOCUMENT_LIMIT=131072;
  * last word: number spellings can differ by a few bytes between JavaScript and Python.
  */
 export function documentBytes(doc){
- const textless=Array.isArray(doc.files)?{...doc,files:doc.files.map(f=>{if(f===null||typeof f!=='object')return f;const {text,...rest}=f;return rest;})}:doc;
+ const bare=files=>Array.isArray(files)?files.map(f=>{if(f===null||typeof f!=='object')return f;const {text,...rest}=f;return rest;}):files;
+ let textless=Array.isArray(doc.files)?{...doc,files:bare(doc.files)}:doc;
+ // an assembly's part definitions hold files of their own (version 13 section 1)
+ if(Array.isArray(doc.parts))textless={...textless,parts:doc.parts.map(p=>p!==null&&typeof p==='object'&&Array.isArray(p.files)?{...p,files:bare(p.files)}:p)};
  return new TextEncoder().encode(JSON.stringify(textless)).length;
 }
 function checkDocumentSize(doc){

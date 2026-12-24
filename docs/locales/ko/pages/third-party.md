@@ -396,6 +396,10 @@ C·C++ 소스는 들어 있지 않습니다.
 | C. Y. Ho, R. W. Powell, P. E. Liley, *Thermal conductivity of the elements*, J. Phys. Chem. Ref. Data 1, 279 (1972), [doi:10.1063/1.3253100](https://doi.org/10.1063/1.3253100) | © 1972 미국 상무부 장관(미국을 대표); 출판된 수치(사실)를 출처와 함께 인용 | 구리(p. 332, 150–1357.6 K)와 알루미늄(p. 305, 150–933.52 K)의 고체 권장값이 physmat 온도 표(`physmat/temperature_tables.json`)의 점임. 규소(p. 394)는 같은 파일에 미입력으로 남김. 그 수치와 쪽만 옮기고 그림이나 글은 옮기지 않음. [physmat NOTICE](../../../../packages/physmat/NOTICE) 참고 |
 | R. A. Matula, J. Phys. Chem. Ref. Data 8, 1147 (1979), [doi:10.1063/1.555614](https://doi.org/10.1063/1.555614); P. D. Desai, H. M. James, C. Y. Ho, J. Phys. Chem. Ref. Data 13, 1131 (1984), [doi:10.1063/1.555725](https://doi.org/10.1063/1.555725) | © 미국 상무부 장관(미국을 대표), 저작권은 AIP와 ACS에 양도; 출판된 수치(사실)를 출처와 함께 인용 | 구리(Matula Table 2, p. 1161, 150–1357.6 K)와 알루미늄(Desai Table 1 보정 열, p. 1133, 150–933.52 K)의 비저항이 physmat 전기전도도 표의 점임. 그 수치와 쪽만 옮기고 그림이나 글은 옮기지 않음. [physmat NOTICE](../../../../packages/physmat/NOTICE) 참고 |
 
+**FMI 함수 선언.** [`galerkin.state_space_export.export_fmu`](packages/galerkin/state_space_export.md)가 쓰는 C 텍스트에는 FMI(Functional Mock-up Interface) 함수의 선언이 들어 있으며, FMI 3.0.2의
+`fmi3FunctionTypes.h`(BSD-2-Clause, MODELISAR consortium과 Modelica Association Project "FMI")에서 생성했습니다. FMI의 헤더와 스키마는 이 저장소에 없습니다. 그 파일의 고지는 내보낸 모든 C 파일과
+`packages/galerkin/NOTICE`에 있습니다.
+
 ## 비교용 레퍼런스 도구
 
 다른 유한요소 도구를 돌린 비교 결과는 해석해 수용 기준과 따로 기록합니다. 두 도구가

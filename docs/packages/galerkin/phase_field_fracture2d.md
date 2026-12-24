@@ -10,13 +10,19 @@ width about the length scale l where d reaches 1. Small strain, plane strain or 
 linear elastic material. As a document: [`mechanics.phase_field_fracture2d`](../simcase/mechanics_phase_field_fracture2d.md).
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
+
+mesh = rectangle_mesh(1e-3, 1e-3, 31, 31)                    # a 1 mm steel square, pulled upwards
+x, y = mesh.nodes.T
+notch_nodes = np.flatnonzero((x < 0.5e-3) & (np.abs(y - 0.5e-3) < 17e-6))   # a row of elements, half way in
 
 result = solve_phase_field_fracture_2d(
     mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
-    critical_energy_release_rate=2.7e3, length_scale=15e-6, model="AT2", split="spectral",
-    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 20e-6, ("top", 1): 0.0},
-    load_factors=[k / 2000 for k in range(1, 2001)],
+    critical_energy_release_rate=2.7e3, length_scale=100e-6, model="AT2", split="spectral",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 0.0, ("top", 1): 8e-6},
+    load_factors=[0.2, 0.4, 0.6, 0.65, 0.7],
     prescribed_damage={n: 1.0 for n in notch_nodes})        # an initial crack: one broken element row
 result.damage_history               # (K, N) damage at the nodes per load factor
 result.reaction_force_per_depth_history   # (K, N, 2) N/m on the prescribed components
@@ -99,7 +105,7 @@ node (h_e the longest edge).
   a node in no triangle, a part of the body free to move rigidly (a translation or the rotation not held by
   `prescribed_displacement`), and **a mesh too coarse for l**: no triangle with a longest edge of at most l/2
   (`RESOLUTION_LIMIT`).
-- `UserWarning` when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
+- `PhaseFieldLengthScaleWarning` (a `UserWarning`) when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
   m; a homogeneous bar of half a length scale is a valid body.
 - `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there.

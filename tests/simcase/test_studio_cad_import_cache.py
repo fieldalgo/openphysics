@@ -230,6 +230,19 @@ def test_a_refusal_past_the_budget_is_not_kept(worker, cache):
     assert reply["params"]["reason"] == "invalid" and refusals(cache) == []
 
 
+def listed_without_cache(name, text):
+    """Studio's listing of ``text`` with no import cache, whatever the test's environment says."""
+    was = os.environ.get("OPENPHYSICS_CAD_CACHE")
+    os.environ["OPENPHYSICS_CAD_CACHE"] = ""
+    try:
+        return cad_replay.step_list(name, text)
+    finally:
+        if was is None:
+            del os.environ["OPENPHYSICS_CAD_CACHE"]
+        else:
+            os.environ["OPENPHYSICS_CAD_CACHE"] = was
+
+
 def acceptable_document():
     """An import of a box that fails only tests an import may accept (version 16 section 4.9): its 5 mm edge #39 is a
     cubic spline with a bend 1e-5 mm wide at its middle, whose radius of curvature the kernel's check finds too small
@@ -245,7 +258,9 @@ def acceptable_document():
     spline += (f"#9000=B_SPLINE_CURVE_WITH_KNOTS('',3,({','.join(f'#{9001 + i}' for i in range(len(points)))}),.UNSPECIFIED.,.F.,"
                f".F.,(4,1,1,1,1,1,1,1,4),({','.join(repr(float(k)) for k in knots)}),.UNSPECIFIED.);\n")
     text = text.replace(edge, edge.replace("#38", "#9000") + "\n" + spline)
-    solid = cad_replay.step_list("bend.step", text)["solids"][0]
+    # listed without the cache: a listing keeps the accept verdict an import reads (test below), and the tests that
+    # use this document count the verdicts the import itself keeps
+    solid = listed_without_cache("bend.step", text)["solids"][0]
     assert [t["number"] for t in solid["acceptable"]["tests"]] == [13, 14], solid
     doc = small_document()
     entry = doc["files"][0]
@@ -321,6 +336,49 @@ def test_a_kept_accept_answers_only_an_import_that_accepts(worker, cache, monkey
     entry["text"] = entry["text"].replace("DATA;", "DATA;\n/* */", 1)
     entry["sha256"], entry["bytes"] = cad_replay.text_digest(entry["text"])
     assert cad_replay.replay(accepting(other))["ok"] and len(verdicts(cache)) == 2
+
+
+def test_a_listing_keeps_the_accept_verdict_the_import_reads(worker, cache, monkeypatch):
+    """A listing that judges a solid acceptable keeps its tests where an import under `accept` of that solid looks for
+    them, with and without a following repair; the import then answers from them, to the byte as with no cache."""
+    doc = acceptable_document()
+    plain, repaired = accepting(doc), accepting(doc, repair=0.01)
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", "")
+    fresh = [cad_replay.replay(copy.deepcopy(d)) for d in (plain, repaired)]
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(cache))
+    entry = doc["files"][0]
+    solid = cad_replay.step_list(entry["name"], entry["text"])["solids"][0]
+    kept = verdicts(cache)
+    assert len(kept) == 2  # one for an import alone, one for an import a repair follows
+    assert all(json.loads(path.read_text()) == solid["acceptable"]["tests"] for path in kept)
+    assert [cad_replay.replay(copy.deepcopy(d)) for d in (plain, repaired)] == fresh
+    assert sorted(verdicts(cache)) == sorted(kept)  # the imports found them and kept nothing new
+    # they were the answer: with another count in them, that is what the import gives
+    for path in kept:
+        path.write_text(json.dumps([dict(solid["acceptable"]["tests"][0], count=99)]))
+    assert cad_replay.replay(copy.deepcopy(plain))["bodies"][0]["accepted"][0]["count"] == 99
+
+
+def test_a_listing_s_accept_verdict_answers_only_its_own_text_and_an_import_that_accepts(worker, cache):
+    """The verdict's name holds the text, the solid, how it is read and `accept` (with the kernel and the worker's
+    sources): another text, or the import without the key, does not read it."""
+    doc = acceptable_document()
+    entry = doc["files"][0]
+    cad_replay.step_list(entry["name"], entry["text"])
+    kept = sorted(verdicts(cache))
+    assert len(kept) == 2
+    for path in kept:
+        path.write_text(json.dumps([{"class": "SmBrep", "count": 99, "label": "marker", "number": 0}]))
+    # the import without `accept` is refused as before
+    assert cad_replay.replay(copy.deepcopy(doc))["params"]["reason"] == "invalid"
+    # another text (a comment added) is judged afresh and keeps its own verdict
+    other = accepting(doc)
+    entry = other["files"][0]
+    entry["text"] = entry["text"].replace("DATA;", "DATA;\n/* */", 1)
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(entry["text"])
+    reply = cad_replay.replay(other)
+    assert [t["number"] for t in reply["bodies"][0]["accepted"]] == [13, 14]
+    assert len(verdicts(cache)) == 3
 
 
 def test_an_accept_past_the_budget_is_not_kept(worker, cache):
