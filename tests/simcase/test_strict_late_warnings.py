@@ -846,11 +846,13 @@ def test_an_accept_on_a_component_for_a_warning_about_the_mesh_size_is_reported(
 
 
 def test_the_locking_advice_of_a_dynamics_document_names_its_own_key():
-    """The engine advises its quadratic mesh class, which a document reaches by element_order; one diagnostic is left."""
+    """The engine advises its quadratic mesh class, which a document reaches by element_order. The check of the mesh
+    before the solve (at mesh.element_size) and the engine's after it both speak, each once and in the words of a document."""
     data = copy.deepcopy(examples.RESPONSE_SPECTRUM_CANTILEVER)
     (physics,) = data["physics"].values()
     physics.pop("element_order", None)
     physics.pop("accept", None)
     result = simcase.run(Document.from_dict(data))
-    (told,) = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
-    assert "Set element_order to 2" in told.message and "Mesh3D" not in told.message
+    before, told = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert before.path == "mesh.element_size" and "use element_order 2" in before.message and "Mesh3D" not in before.message
+    assert told.path.endswith(".element_order") and "Set element_order to 2" in told.message and "Mesh3D" not in told.message
