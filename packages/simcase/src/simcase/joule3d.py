@@ -1163,10 +1163,10 @@ class _Rows:
         self.shape, self.rows = tuple(shape), rows
 
 
-def _write_npz(f, items, extra):
+def _write_npz(f, items, extra, infinite=()):
     """``np.savez_compressed(f, **arrays, **extra)`` one array at a time: each ``(name, array)`` of ``items``
     is checked finite and written as ``name.npy`` into the deflated archive; a :class:`_Rows` value is
-    written row by row. The archive reads back with ``np.load`` as ``savez_compressed``'s does."""
+    written row by row. The arrays named in ``infinite`` may hold infinities, never NaN. The archive reads back with ``np.load`` as ``savez_compressed``'s does."""
     import itertools
     import zipfile
     fmt = np.lib.format
@@ -1183,7 +1183,7 @@ def _write_npz(f, items, extra):
                         entry.write(row.tobytes())
                     continue
                 a = np.asanyarray(value)
-                if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                if a.dtype.kind in "iuf" and (np.isnan(a).any() if key in infinite else not np.isfinite(a).all()):
                     raise ValueError(f"Joule raw array {key} must be finite")
                 fmt.write_array(entry, a, allow_pickle=False)
 
