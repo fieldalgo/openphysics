@@ -583,11 +583,11 @@ static PENDING: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<u8>)>> = std::sync
 /// The name the server gives the mark of this request's imports ([`commit_cache`]); unset: no mark.
 const MARK_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_MARK";
 
-/// The cache's files this request's imports read or put, by name; not the results of features and meshing inputs.
+/// The cache's files this request's imports read or put, by name; not the results of features, models and meshing inputs.
 static IMPORTS: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 fn of_import(name: &str) {
-    if name.starts_with("defeature-") || name.ends_with(".plc.json") {
+    if name.starts_with("defeature-") || name.ends_with(".plc.json") || name.ends_with(".model.json") {
         return;
     }
     if let Ok(mut names) = IMPORTS.lock() {
@@ -1988,7 +1988,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openphysics-trim-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let name = |k: usize| format!("{k:064x}");
-        let mut all = vec![name(1), format!("{}.slots.json", name(2)), name(3), "notes.txt".to_string()];
+        let mut all = vec![format!("{}.model.json", name(1)), format!("{}.slots.json", name(2)), name(3), "notes.txt".to_string()];
         for (k, file) in all.iter().enumerate() {
             std::fs::write(dir.join(file), [0u8; 100]).unwrap();
             let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000 + k as u64);
