@@ -58,7 +58,8 @@ class NavierStokes(_stokes.Stokes):
     def _pattern(self, blocks):
         """(indices, indptr, gather) of the CSR matrix with these (c, d) blocks: its values are ``gather`` @ the element
         values. Each entry adds its values in the order in which SciPy's conversion from triplets adds them, so the
-        matrix has the bits of that conversion without sorting the triplets again."""
+        matrix has the bits of that conversion without sorting the triplets again, but for the sign of a zero: an entry
+        that adds only -0.0 is 0.0."""
         cells, n2 = self.space.cells, self.n2
         rows = np.concatenate([(np.repeat(cells, 6, axis=1) + c * n2).ravel() for c, _d in blocks])
         cols = np.concatenate([(np.tile(cells, (1, 6)) + d * n2).ravel() for _c, d in blocks])
