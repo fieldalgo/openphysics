@@ -546,10 +546,11 @@ def _dissects(matrix, points):
 def _direct_factor(matrix, points, layered):
     """SuperLU's factor of the free block, refused as singular (a resonance) by a zero or rounding-sized pivot.
 
-    points: the free nodes' positions, or None for SciPy's default ordering; layered: whether the solve has a perfectly
-    matched layer. The complex-symmetric matrix is factored in a nested-dissection order with diagonal pivots preferred (``core.dissection``); without a
-    layer on a small or slender mesh (``DISSECTION_COUPLINGS``), and when that factor fails its checks, in SciPy's
-    default ordering with partial pivoting."""
+    points: the free nodes' positions, or None (a mesh cut along thin layers, whose jumps are unknowns too) for SciPy's
+    default ordering; layered: whether the solve has a perfectly matched layer. The complex-symmetric matrix is factored
+    in a nested-dissection order with diagonal pivots preferred (``core.dissection``); without a layer on a small or
+    slender mesh (``DISSECTION_COUPLINGS``), and when that factor fails its checks, in SciPy's default ordering with
+    partial pivoting."""
     singular = "singular acoustic system: the frequency is a resonance of the cavity"
     if points is not None and (layered or _dissects(matrix, points)):
         lu = dissected_factor(splu, matrix, points, refine=True, accepted=_clearly_regular)
