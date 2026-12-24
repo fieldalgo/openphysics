@@ -20,9 +20,9 @@ import cad_worker
 N = 10
 
 
-def mesh(worker, one_by_one=False):
+def mesh(worker, one_by_one=False, document=None):
     env = {**os.environ, "OPENPHYSICS_CAD_FORCE_GROUP_FAILURE": "1" if one_by_one else "0"}
-    return subprocess.run([worker, "--plc", "--h-mm=5"], input=json.dumps(B.document(N)).encode(), capture_output=True,
+    return subprocess.run([worker, "--plc", "--h-mm=5"], input=json.dumps(document or B.document(N)).encode(), capture_output=True,
                           check=True, timeout=300, env=env).stdout
 
 
@@ -70,3 +70,14 @@ def test_the_board_s_mesh_has_the_exact_areas_and_volumes_and_no_gap(reply):
     assert sorted(area[t] for t in area if owner.get(t) == "body3")[-2] == pytest.approx(board - N * N * B.SIDE**2, rel=1e-12)
     # every edge of a body's facets is used once each way: its surface is closed
     assert all(not any(uses.values()) for uses in sides.values())
+
+
+def test_parts_with_spline_faces_cut_the_board_as_one_after_another_does(reply):
+    """64 pillars of B-spline faces, the fewest that cut as one: a foot is a plane face bounded by B-spline edges."""
+    document = B.document(8, spline=True)
+    together = mesh(reply[0], document=document)
+    answer = json.loads(together)
+    assert answer["ok"] and "plc" in answer and len(answer["contacts"]) == 64
+    assert {f["surface"] for b in answer["bodies"][1:] for f in b["face_table"]} == {"plane", "bspline"}
+    assert [c["area_mm2"] for c in answer["contacts"]] == pytest.approx([B.PILLAR_AREA] * 64, rel=1e-9)
+    assert together == mesh(reply[0], one_by_one=True, document=document)
