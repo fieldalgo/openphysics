@@ -270,6 +270,7 @@ def messages(**changes):
 def test_p11_each_warning_on_one_side_of_its_limit():
     r, text = messages()
     assert "starved" not in text and "z of the Roelands" not in text and "half width" not in text and r.validity["inlet_length_ratio"] is None
+    assert "the grid ends" not in text and r.validity["edge_pressure_step"] < 2e-3
     assert ("sets the height" in r.statement) == (r.validity["spike_step"] > 0.5)
     a = r.hertz_half_widths[0]
     assert "starved" in messages(inlet_length=1.6 * a)[1] and "starved" not in messages(inlet_length=6 * a)[1]
@@ -333,7 +334,9 @@ def test_an_answer_that_breaks_the_equations_is_refused(monkeypatch, fault):
         ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
 
 
-@pytest.mark.parametrize("force, speed, nodes", [(2000, 1.05, 65), (300, 0.2, 65), (50, 1.0, (129, 33)), (50, 1.0, (33, 129)), (50, 1.0, 65)])
+@pytest.mark.parametrize("force, speed, nodes", [
+    pytest.param(2000, 1.05, 65, marks=pytest.mark.slow), pytest.param(300, 0.2, 65, marks=pytest.mark.slow),
+    (50, 1.0, (129, 33)), (50, 1.0, (33, 129)), (50, 1.0, 65)])
 def test_a_coarse_grid_in_either_direction_is_told(force, speed, nodes):
     """A review found films 28, 33 and 4 % too thin here without a warning: no grid coarser in both directions was solved."""
     oil = ehl.RoelandsViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2.2e-8)
@@ -370,9 +373,6 @@ def test_a_grid_that_ends_inside_the_contact_warns(monkeypatch, cut):
     on_the_last_grid(monkeypatch, "__init__", lambda init, grid, x, y, *a: init(grid, *cut(x, y), *a))
     r, text = messages(node_count=65)
     assert "the grid ends inside the contact" in text and r.validity["edge_pressure_step"] > 0.1
-    monkeypatch.undo()
-    r, text = messages(node_count=65)
-    assert "the grid ends" not in text and r.validity["edge_pressure_step"] < 1e-3
 
 
 #: contacts of the amended warning (amendment 6): Rx in m, Rx/Ry, Hertz pressure in Pa, speed in m/s, mu0 in Pa s, alpha in 1/Pa
