@@ -38,6 +38,11 @@ Shipped examples:
   copper's v_HEL of 21.2 m/s.
   - At 80 µs its length is 21.83 mm and its foot radius 7.38 mm. These are this example's numbers, not a
     validation. With one element across the radius, **the foot radius is not converged**.
+  - The example accepts that warning with a reason in numbers. The same mesh run in the engine with its default
+    artificial viscosity (0.06 and 1.2), which a document cannot ask for, gives a largest equivalent plastic strain of
+    1.60 instead of 1.79 (−11 %), a foot radius of 6.91 instead of 7.38 mm (−6 %) and a length of 21.99 instead of
+    21.83 mm (+0.7 %). The mesh costs more: 1.6 mm elements without viscosity give a largest plastic strain of 2.46.
+    Do not read the plastic strain at the foot from this example.
   - The judged Taylor bar is the engine page's P5, a quarter bar at R0/h = 4: L 21.51 mm (−0.69 %) and foot
     7.29 mm (+3.83 %) against 21.66 mm and 7.02 mm.
   - The example is a whole bar, not P5's quarter with symmetry rollers: a `cylinder` feature cannot be cut by the
