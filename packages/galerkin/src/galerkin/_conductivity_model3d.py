@@ -21,8 +21,19 @@ from .core.tets import tet_gradients
 __all__ = ["solve_steady_model"]
 
 
+def _tangent_factor(factor, matrix):
+    """``factor(matrix)`` (SciPy's ``splu``) of the free block of a tangent whose values are not symmetric but whose
+    pattern is: a symmetric minimum-degree ordering, the diagonal taken as the pivot unless it is below a tenth of the
+    largest entry of its column. The default ordering fills such a matrix half as much again. An exactly singular
+    matrix goes to the default ordering, which decides."""
+    try:
+        return factor(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.1, options={"SymmetricMode": True})
+    except RuntimeError:
+        return factor(matrix)
+
+
 def solve_steady_model(mesh, law, faces, *, load, prescribed, samples, labels, offsets, anchored, balance_tolerance,
-                       residual_tolerance, error):
+                       residual_tolerance, error, own_faces=True):
     """The steady solve with a conductivity law ``law`` and nonlinear ``faces`` (or None).
 
     Returns (temperature, heat_flux, k, reaction, residual, outward, convective, radiative,
@@ -30,7 +41,9 @@ def solve_steady_model(mesh, law, faces, *, load, prescribed, samples, labels, o
     start temperature T_s (the mean of the prescribed temperatures, or of the components' reference
     temperatures without any), with ``faces`` linearized as their own solves start. A prescribed
     temperature outside the range of a model whose tetrahedron holds its node, or a T_s outside a
-    model's range, is refused (ValueError); a failed Newton solve raises ``error``.
+    model's range, is refused (ValueError); a failed Newton solve raises ``error``. ``own_faces``: whether
+    every face term acts on its own face alone, which keeps the tangent's pattern that of the mesh; the
+    radiation exchanged in an enclosure does not.
     """
     n = mesh.num_nodes
     offsets, anchored = offsets.copy(), anchored.copy()
@@ -81,7 +94,8 @@ def solve_steady_model(mesh, law, faces, *, load, prescribed, samples, labels, o
     def solve_free(matrix, right):
         out = np.zeros(n)
         if len(free):
-            out[free] = splu(matrix[free][:, free].tocsc()).solve(right[free])
+            block = matrix[free][:, free].tocsc()
+            out[free] = (_tangent_factor(splu, block) if own_faces else splu(block)).solve(right[free])
         return out
 
     first_matrix = conduction(k_start) + robin
