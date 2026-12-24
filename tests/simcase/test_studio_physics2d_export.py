@@ -62,7 +62,8 @@ CASES = {"flow.stokes2d": "flow_channel_post", "flow.stokes2d axisymmetric": "fl
          "electrochemistry.secondary2d": "electrochemistry_secondary_cell",
          "electrochemistry.tertiary2d": "electrochemistry_binary_layer",
          "electrochemistry.tertiary2d in time": "electrochemistry_porous_transient",
-         "mechanics.contact2d": "contact_cylinder_on_block coarse", "mechanics.contact2d on a path": "studio:contact:1 coarse"}
+         "mechanics.contact2d": "contact_cylinder_on_block coarse", "mechanics.contact2d on a path": "studio:contact:1 coarse",
+         "acoustics.thermoviscous2d": "studio:acoustics:2", "acoustics.thermoviscous2d moving frame": "bonded_film_absorber"}
 POISEUILLE_BOUND = 1e-10
 
 
@@ -156,8 +157,19 @@ def part(name, suffix):
     return suffix if str(suffix).startswith(name + "_") else f"{name}_{suffix}"
 
 
+def level(magnitude):
+    """The test's own level: dB re 20 µPa rms of an amplitude, NaN where it is 0."""
+    with np.errstate(divide="ignore"):
+        out = 20 * np.log10(np.asarray(magnitude, dtype=np.float64) / (np.sqrt(2.0) * 20e-6))
+    out[~np.isfinite(out)] = np.nan
+    return out
+
+
 def parts(name, c, summary, array, record=None):
     """[(index, suffix, take)] of an entry's components: ``take(v)`` picks the component's values."""
+    if c in ("complex", "complex_level", "complex_vector"):          # a complex array's parts (and its level)
+        out = [(None, "re", lambda v: np.asarray(v).real), (None, "im", lambda v: np.asarray(v).imag)]
+        return out + ([(None, "level", lambda v: level(np.abs(v)))] if c == "complex_level" else [])
     comps = (summary.get("field_components") or {}).get(name)
     if c == "rows":
         names = comps or [str(i) for i in range(np.asarray(array).shape[-2])]
@@ -193,7 +205,7 @@ def expected_arrays(arrays, summary, table, j, last, roles, edges):
         if isinstance(v, str):
             v = np.full(np.asarray(arrays[name]).shape[1:], np.nan)
         kind = "cell" if role in ("cell", "region") else "point"
-        if c in ("split", "rows"):
+        if c in ("split", "rows", "complex", "complex_level", "complex_vector"):
             for _k, s, take in parts(name, c, summary, arrays[name]):
                 out[part(name, s)] = (kind, take(v))
         elif role == "region":
@@ -315,7 +327,16 @@ def check_csv_nodes(data, arrays, summary, table, j, last, record):
             continue
         v = at(arrays[name], axis, j, last)
         for k, s, take in parts(name, c, summary, arrays[name], record):
-            title = unit_title(part(name, s) if s else name, units.get(name))
+            unit = "dB" if s == "level" and c == "complex_level" else units.get(name)
+            if c == "complex_vector":                                       # each part's coordinates
+                for i, axis_name in enumerate(record["mesh"].get("coordinates") or ["x", "y"]):
+                    title = unit_title(f"{part(name, s)}_{axis_name}", unit)
+                    if v is None or isinstance(v, str):
+                        assert all(r[header.index(title)] == "" for r in rows), title
+                    else:
+                        check_csv_column(header, rows, title, take(v)[..., i])
+                continue
+            title = unit_title(part(name, s) if s else name, unit)
             if v is None or isinstance(v, str):
                 assert all(r[header.index(title)] == "" for r in rows), title
                 continue
@@ -439,6 +460,9 @@ def test_e1_to_e5_every_instant_of_a_shipped_example_is_its_arrays_bit_for_bit(n
         conventions = json.loads(bytes(field["conventions"].astype(np.uint8)).decode("utf-8"))
         if "time" in record:
             assert conventions["instant"]["value"] == value == arrays["time"][j]
+        elif "frequency" in record:                  # an acoustic run: the frequency itself, exactly
+            assert conventions["instant"]["value"] == value == arrays["frequency"][j]
+            assert conventions["time_convention"] == summary["time_convention"]
         else:                                        # a sweep's point index, or a load path's step counted from 1
             assert conventions["instant"]["index"] == j and value == j + (1 if "path" in record else 0)
         assert X.csv(result, record, "nodes", k)[2] == nodes_zip[f"nodes_{j}.csv"]

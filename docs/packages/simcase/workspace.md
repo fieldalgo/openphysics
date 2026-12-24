@@ -2580,7 +2580,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   The export covers flow (steady and in time), conjugate heat, porous media, semiconductors, species transport,
   phase-field fracture, phase change, electrochemistry (each species its own array) and 2D contact (the contact
   nodes' and the prescribed displacements' arrays as FieldData arrays of the VTU and as the CSV tables **contact
-  nodes** and **prescribed displacements**); the other types answer that they are not covered yet. Under each graph,
+  nodes** and **prescribed displacements**) and acoustics with boundary-layer losses (every requested frequency; a
+  complex field as its real and imaginary parts, `_re` and `_im` under the result's time convention, and the pressure's
+  level `acoustic_pressure_level` in dB re 20 µPa rms as well: the one value the export computes). Every 2D page's
+  type is covered. Under each graph,
   **CSV of this graph** writes its plotted numbers exactly. Routes: `GET /api/physics2d/runs/{id}/export/vtu` and
   `/export/csv?table=nodes|triangles|domain`, both with `time_index`; a refusal is `{detail, code: "E-EXPORT",
   reason, path}`. Checks: `tests/simcase/test_studio_physics2d_export.py` (every instant of an example of each

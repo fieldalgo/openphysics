@@ -32,10 +32,14 @@ the summary's ``field_locations`` and ``field_time_axes`` (``check_table``), or 
   CSV table named by the location, one row per entry.
 
 ``axis`` is None (static), ``"time"`` (one per instant), ``"time[1:]"`` (one per instant after the first: no value at
-instant 0, ``a[k - 1]`` at instant k), ``"points"`` (one per bias point) or ``"last"`` (the last instant's only).
+instant 0, ``a[k - 1]`` at instant k), ``"points"`` (one per bias point), ``"frequency"`` (one per frequency of the
+``requested_frequencies`` array: an acoustic run) or ``"last"`` (the last instant's only).
 ``components`` is None, ``"vector"`` (two components: a VTU vector with a third component 0, CSV columns
 ``name_<c>``) or ``"split"`` (each component its own array ``name_<c>``, in the VTU and the CSV); the component
-names are the summary's ``field_components``.
+names are the summary's ``field_components``. A complex array (a frequency-domain field) is written as its parts:
+``"complex"`` gives ``name_re`` and ``name_im`` (float64, the summary's ``time_convention``), ``"complex_level"`` adds
+``name_level`` (dB re 20 µPa rms of the amplitude |a|, 20 log10(|a| / (√2 · 20 µPa)); NaN where |a| = 0: the one
+value the export computes), and ``"complex_vector"`` gives the two parts as vectors.
 
 **Mesh.** The points are (x, y, 0), or (r, z, 0) for an axisymmetric run. A mesh with an array at its vertices and
 edge midpoints (``p2_nodes_then_edge_midpoints``) has VTK quadratic triangles (22): the vertices, then each
@@ -92,8 +96,12 @@ SET_LOCATIONS = ("contact_nodes", "prescribed_dofs")
 EXTRA = ("field_layout", "metadata_json")
 ROLES = ("points", "cells", "midpoints", "region", "axis", "point", "cell", "domain",
          "flow_cells", "flow_map", "flow_midpoints", "flow_point", "set")
-AXES = (None, "time", "time[1:]", "points", "last")
-COMPONENTS = (None, "vector", "split", "rows")
+AXES = (None, "time", "time[1:]", "points", "frequency", "last")
+COMPLEX = ("complex", "complex_level", "complex_vector")
+COMPONENTS = (None, "vector", "split", "rows") + COMPLEX
+#: the reference of a complex array's level (``complex_level``): 20 µPa rms, the amplitude over √2
+LEVEL_REFERENCE_RMS = 20e-6
+LEVEL_NOTE = "20 log10(|a| / (sqrt(2) 20 uPa)): dB re 20 uPa rms of the amplitude |a|; NaN where |a| = 0"
 #: the location families of the summary's field_locations each role may have
 _ROLE_LOCATIONS = {"points": ("nodes",), "cells": ("triangle_connectivity",), "midpoints": ("edge_connectivity",),
                    "region": ("triangles",), "axis": ("",), "point": ("nodes", "vertices", "p2_nodes_then_edge_midpoints"),
@@ -390,7 +398,14 @@ def check_table(table, names, summary) -> None:
             if axis is not None or prefix is None:
                 raise ValueError(f"{name}: the axis array is static and located at the instants")
             continue
-        if prefix == "times" or (prefix is None and name in axes):
+        if axis == "frequency":            # one per requested frequency: the location has no axis of its own
+            freq = [n for n in names if locations.get(n) == "requested_frequencies"]
+            if prefix is not None or not freq:
+                raise ValueError(f"{name}: axis 'frequency' without a requested_frequencies array, or at a location "
+                                 f"with its own axis {locations.get(name)!r}")
+            if shapes.get(name) and shapes.get(freq[0]) and shapes[name][0] != shapes[freq[0]][0]:
+                raise ValueError(f"{name}: shape {shapes[name]} is not one per frequency ({shapes[freq[0]][0]})")
+        elif prefix == "times" or (prefix is None and name in axes):
             # an axis in the location (times_nodes), or a location without one whose time axis the summary gives
             if axis != _expected_axis(axes, name):
                 raise ValueError(f"{name}: axis {axis!r}, the summary's time axis is {axes.get(name, 'time')!r}")
@@ -399,6 +414,10 @@ def check_table(table, names, summary) -> None:
                 raise ValueError(f"{name}: axis {axis!r} for a location per point {locations[name]!r}")
         elif axis not in (None, "last") and role != "axis":
             raise ValueError(f"{name}: axis {axis!r} for a location without an axis {locations.get(name)!r}")
+        if comps in COMPLEX:              # the parts of a complex array, not the summary's components
+            if comps == "complex_vector" and shapes.get(name) and shapes[name][-1] != 2:
+                raise ValueError(f"{name}: a complex vector has two components, its shape is {shapes[name]}")
+            continue
         if role in ("point", "cell", "flow_point", "domain", "set"):
             if comps is None and name in components:
                 raise ValueError(f"{name}: components {components[name]} without a component rule")
@@ -442,6 +461,8 @@ def record_instants(record) -> list | None:
         return [p["index"] for p in record["path"]["points"]]
     if isinstance(record.get("time"), dict):
         return list(record["time"]["values"])
+    if isinstance(record.get("frequency"), dict):
+        return list(record["frequency"]["values"])
     return None
 
 
@@ -452,10 +473,10 @@ def result_index(record, k, axis) -> int:
     if hasattr(a, "result_index"):
         return int(a.result_index(record, k))
     instants = record_instants(record)
-    if isinstance(record.get("time"), dict):
+    if isinstance(record.get("time"), dict) or isinstance(record.get("frequency"), dict):
         found = np.flatnonzero(axis["values"] == float(instants[k]))
         if len(found) != 1:
-            raise ValueError(f"the record's time {instants[k]!r} is not exactly one instant of the result")
+            raise ValueError(f"the record's instant {instants[k]!r} is not exactly one instant of the result")
         return int(found[0])
     return int(instants[k])
 
@@ -623,6 +644,26 @@ class _Layout:
         return list(comps or [])
 
 
+def _level(magnitude):
+    """dB re 20 µPa rms of an amplitude (NaN where it is 0)."""
+    with np.errstate(divide="ignore"):
+        out = 20 * np.log10(np.asarray(magnitude, dtype=np.float64) / (np.sqrt(2.0) * LEVEL_REFERENCE_RMS))
+    out[~np.isfinite(out)] = np.nan
+    return out
+
+
+def _complex_parts(name, values, comps, unit):
+    """[(exported name, float64 values, unit, vector)] of a complex array: its real and imaginary parts and, for
+    ``complex_level``, its level."""
+    v = np.asarray(values)
+    vector = comps == "complex_vector"
+    out = [(f"{name}_re", np.ascontiguousarray(v.real, dtype=np.float64), unit, vector),
+           (f"{name}_im", np.ascontiguousarray(v.imag, dtype=np.float64), unit, vector)]
+    if comps == "complex_level":
+        out.append((f"{name}_level", _level(np.abs(v)), "dB", False))
+    return out
+
+
 def _instant(a, axis_kind, j, last):
     """The array's values at result index ``j`` (None: a run without instants); None when it has none there;
     the string "empty" for a ``time[1:]`` array at instant 0."""
@@ -666,7 +707,7 @@ def _sign(name):
 
 def _frame(layout, mesh, roles, j, last, axis, which):
     """(point_data, cell_data, units, conventions) of one VTU at result index ``j``."""
-    point_data, cell_data, units, signs, vertex_mean, vectors = {}, {}, {}, {}, [], []
+    point_data, cell_data, units, signs, vertex_mean, vectors, complexes, levels = {}, {}, {}, {}, [], [], [], []
     T, L = len(mesh.cells), len(mesh.lines)
     unit_of = layout.units()
     point_role, = [r for r in roles if r.endswith("point")]
@@ -680,8 +721,18 @@ def _frame(layout, mesh, roles, j, last, axis, which):
         if isinstance(values, str):                 # time[1:] at instant 0: NaN
             shape = np.asarray(a).shape[1:]
             values = np.full(shape, np.nan)
-        targets = []
-        if comps == "split":
+        targets, override = [], {}
+        if comps in COMPLEX:
+            for out_name, v, unit, vector in _complex_parts(name, values, comps, unit_of.get(name)):
+                if vector:
+                    vectors.append(out_name)
+                    v = np.concatenate([v, np.zeros(v.shape[:-1] + (1,))], axis=-1)
+                targets.append((out_name, v))
+                override[out_name] = unit
+                if out_name.endswith("_level"):
+                    levels.append(out_name)
+            complexes.append(name)
+        elif comps == "split":
             for c, suffix in enumerate(layout.components(name)):
                 targets.append((_part(name, suffix), values[..., c]))
         elif comps == "rows":              # one array per row (a species, a reaction), each over the points
@@ -706,8 +757,10 @@ def _frame(layout, mesh, roles, j, last, axis, which):
                 fill = np.full((L,) + v.shape[1:], np.nan) if v.dtype.kind == "f" else \
                     np.full((L,) + v.shape[1:], -1, dtype=np.int64)
                 cell_data[out_name] = [v, fill][:1 + bool(L)]
-            if name in unit_of:
-                units[out_name] = unit_of[name]
+            unit = override.get(out_name, unit_of.get(name))
+            if unit is not None:
+                units[out_name] = unit
+            if name in unit_of and out_name not in levels:
                 sign = _sign(name)
                 if sign:
                     signs[out_name] = sign
@@ -726,6 +779,12 @@ def _frame(layout, mesh, roles, j, last, axis, which):
         conventions["vertex_mean"] = {n: VERTEX_MEAN for n in vertex_mean}
     if vectors:
         conventions["vectors"] = {n: VECTOR_NOTE for n in vectors}
+    if complexes:
+        conventions["complex"] = {n: f"{n}_re and {n}_im, the real and imaginary parts" for n in complexes}
+        if layout.summary.get("time_convention"):
+            conventions["time_convention"] = layout.summary["time_convention"]
+    if levels:
+        conventions["level"] = {n: LEVEL_NOTE for n in levels}
     if axis is not None and j is not None:
         conventions["instant"] = {"axis": axis["name"], "unit": axis.get("unit"), "index": int(j),
                                   "value": float(axis["values"][j]), **(axis.get("at", {}).get(j, {}) if
@@ -789,6 +848,10 @@ def _stem(record, extension, k=None, table=None):
     return re.sub(r"[^A-Za-z0-9._-]", "_", "-".join(parts)) + "." + extension
 
 
+def comps_of(layout, name):
+    return layout.table[name][2]
+
+
 def _estimate(layout, count, csv=False) -> int:
     """The export's size before writing: the mesh and each instant's values, 8 bytes a number (base64 adds a third)
     in a VTU; 25 characters a number in a CSV."""
@@ -797,7 +860,9 @@ def _estimate(layout, count, csv=False) -> int:
         a = np.asarray(layout.arrays[name]) if not isinstance(layout.arrays, _Lazy) else None
         shape = a.shape if a is not None else tuple((layout.summary.get("field_shapes") or {}).get(name, ()))
         size = int(np.prod(shape)) if shape else 1
-        if axis_kind in ("time", "time[1:]", "points") and shape:
+        if comps_of(layout, name) in COMPLEX:
+            size *= 3
+        if axis_kind in ("time", "time[1:]", "points", "frequency") and shape:
             size //= max(shape[0], 1)
             size *= count
         numbers += size
@@ -899,8 +964,20 @@ def _columns_of(layout, name, values, rows, unit_of, pad=0):
     after its values (the midpoint rows of a vertex-only array)."""
     role, axis_kind, comps = layout.table[name]
     unit = unit_of.get(name)
-    suffixes = layout.components(name) if comps else [None]
     headers, columns = [], []
+    if comps in COMPLEX:
+        if values is None or isinstance(values, str):
+            parts = _complex_parts(name, np.zeros((0, 2) if comps == "complex_vector" else 0, dtype=complex), comps,
+                                   unit)
+            parts = [(n, None, u, vec) for n, _, u, vec in parts]
+        else:
+            parts = _complex_parts(name, values, comps, unit)
+        for out_name, v, u, vector in parts:
+            for c, suffix in enumerate(layout.coordinates if vector else [None]):
+                headers.append(_header(f"{out_name}_{suffix}" if suffix else out_name, u))
+                columns.append(None if v is None else _cells(v[..., c] if suffix else v) + [""] * pad)
+        return headers, columns
+    suffixes = layout.components(name) if comps else [None]
     for c, suffix in enumerate(suffixes):
         headers.append(_header(_part(name, suffix) if suffix else name, unit))
         if values is None or isinstance(values, str):

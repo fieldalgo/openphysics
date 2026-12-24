@@ -237,6 +237,17 @@ def check_extra(document) -> dict:
             "estimated_seconds": _seconds(2 * estimated, len(frequencies(e)), 4 * estimated * share)}
 
 
+#: the field export's table (``physics2d_export``): every requested frequency (the axis), the complex fields as their
+#: real and imaginary parts, the pressure with its level as well, the velocity and the frame's displacement as vectors
+EXPORT_TABLE = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+                "triangle_regions": ("region", None, None), "edges": ("midpoints", None, None),
+                "frequency": ("axis", None, None), "acoustic_pressure": ("point", "frequency", "complex_level"),
+                "particle_velocity": ("point", "frequency", "complex_vector"),
+                "temperature_change": ("point", "frequency", "complex"),
+                "frame_displacement": ("point", "frequency", "complex_vector")}
+EXPORT = {t: EXPORT_TABLE for t in TYPES}
+
+
 def digests(result) -> dict:
     """{name: SHA-256} of every array of ``result.arrays()`` (C order, native dtype)."""
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
