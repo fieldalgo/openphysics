@@ -291,6 +291,7 @@
   "W-POROUS-RANGE": {"severity": "warning", "en": "A porous sound absorber is outside the range of its model.", "ko": "다공성 흡음재가 모델의 적용 범위 밖에 있음."},
   "W-POROUS-MESH": {"severity": "warning", "en": "The mesh does not resolve the sound wave inside a porous absorber.", "ko": "메시가 다공성 흡음재 안의 음파를 분해하지 못함."},
   "W-POROUS-FRAME": {"severity": "warning", "en": "A wall that may vibrate touches a porous absorber whose model has a frame that does not follow it.", "ko": "진동할 수 있는 벽이, 골격이 벽을 따라 움직이지 않는 모델의 다공성 흡음재에 닿아 있음."},
+  "W-BAND-RESOLUTION": {"severity": "warning", "en": "A band value may be wrong: a resonance lies between the frequencies solved, or whether one does is not known.", "ko": "대역 값이 틀릴 수 있음: 푼 주파수 사이에 공진이 있거나, 있는지 알 수 없음."},
   "W-ABSORPTION-PLANE-WAVE": {"severity": "warning", "en": "A sound absorption coefficient is asked for where the sound may not be a plane wave.", "ko": "평면파가 아닐 수 있는 곳에서 흡음 계수를 구함."},
   "W-PERFORATED-PLATE-RANGE": {"severity": "warning", "en": "A perforated plate is outside the range of its model.", "ko": "타공판이 모델의 적용 범위 밖에 있음."},
   "W-PERFORATED-PLATE-RIM": {"severity": "warning", "en": "A perforated plate or a screen of a 3D document ends inside the gas, where its linear elements are inaccurate.", "ko": "3D 문서의 타공판이나 스크린이 기체 안에서 끝나며, 거기서는 선형 요소가 부정확함."},
@@ -6115,6 +6116,17 @@
    "band": {"range": ["1", "3"]},
    "places": ["material", "api", "result"],
    "description": {"en": "Coverage factor of an expanded uncertainty.", "ko": "확장 불확도의 포함 계수."}
+  },
+  "frequencies_per_band": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["document", "result"],
+   "description": {"en": "Number of equal frequency steps in each one-third octave band of a sweep.", "ko": "주파수 훑기에서 1/3 옥타브 대역마다 나누는 같은 간격의 수."}
   },
   "mode_count": {
    "dimension": {},

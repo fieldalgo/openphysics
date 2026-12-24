@@ -303,7 +303,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
-`acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME` and `W-ABSORPTION-PLANE-WAVE` of `acoustics.pressure3d` and
+`acoustics.thermoviscous2d`, `W-POROUS-RANGE`, `W-POROUS-MESH`, `W-POROUS-FRAME`, `W-ABSORPTION-PLANE-WAVE` and `W-BAND-RESOLUTION` of `acoustics.pressure3d` and
 `acoustics.thermoviscous2d`, `W-PERFORATED-PLATE-RANGE` and `W-PERFORATED-PLATE-LEVEL` of `acoustics.thermoviscous2d` and
 `acoustics.pressure3d`, `W-PERFORATED-PLATE-RIM` of `acoustics.pressure3d`,
 `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and

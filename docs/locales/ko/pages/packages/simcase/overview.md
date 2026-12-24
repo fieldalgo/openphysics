@@ -670,6 +670,7 @@ script / CLI  ->  runs the document      simcase.run
 | 음향 문서의 다공성 흡음재 | [Contract](../../../../../packages/simcase/acoustics_porous_regions.md) | [한국어](acoustics_porous_regions.md) |
 | 음향 문서의 타공판 | [Contract](../../../../../packages/simcase/acoustics_perforated_plates.md) | [한국어](acoustics_perforated_plates.md) |
 | 음향 문서의 얇은 스크린 | [Contract](../../../../../packages/simcase/acoustic_screens.md) | [한국어](acoustic_screens.md) |
+| 1/3 옥타브 대역의 음향 결과 | [Contract](../../../../../packages/simcase/acoustic_bands.md) | [한국어](acoustic_bands.md) |
 | 정상 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_studio.md) | [한국어](thermal_studio.md) |
 | 정상 Studio 검증 | [Report](../../../../../packages/simcase/studio_thermal_independent_validation.md) | [한국어](studio_thermal_independent_validation.md) |
 | 과도 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_transient_studio.md) | [한국어](thermal_transient_studio.md) |
