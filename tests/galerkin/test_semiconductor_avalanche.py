@@ -326,6 +326,12 @@ def test_the_iteration_limit_returns_the_points_solved_so_far():
     words = str(caught.value)
     assert "bias point 2 of 2" in words and f"used more than {first} Newton iterations" in words
     assert len(caught.value.points) == 2 and caught.value.points[1].electrode_potential["left"] == -1.0
+    # the review's second finding: "past avalanche breakdown" only when the last estimate exceeds the limit
+    import re
+    import galerkin.semiconductor as sc
+    estimate = float(re.search(r"multiplication estimate of ([0-9.e+-]+?)\.? ", words).group(1))
+    assert estimate < sc.BREAKDOWN_MULTIPLICATION
+    assert "Past avalanche breakdown" not in words and "so the cause is not avalanche breakdown" in words
 
 
 def test_a_ramp_that_fails_with_ionisation_names_it_and_the_estimate(monkeypatch):
@@ -489,3 +495,20 @@ def test_cells_coarser_than_the_ionisation_length_warn(recwarn):
     sweep = solve(strip(0.04), [TARGETS[10]], impact_ionisation=ION)
     assert sweep[0].solver["ionisation_cells"] < 5
     assert len([w for w in recwarn if "cells across the ionisation length" in str(w.message)]) == 1
+
+
+def test_impact_ionisation_is_refused_with_gates():
+    """The review's blocking finding: under a gate |E| is the oxide's field across the channel current, so the
+    element generation would ionise the channel; refused until the rate uses the field along the current."""
+    from galerkin.semiconductor import IONISATION_GATE_LIMIT
+    mesh = layered_rectangle_mesh([1e-8, 2.1e-7], 1e-9, [10, 20], 1, region_names=["oxide", "si"])
+    common = dict(relative_permittivity={"oxide": 3.9, "si": 11.7}, temperature=300.0,
+                  intrinsic_carrier_concentration=1e16, electron_mobility=0.14, hole_mobility=0.045,
+                  acceptor_concentration=1e23, insulator_regions=["oxide"], ohmic_contacts={"right": 0.0},
+                  gate_contacts={"left": 0.5})
+    with pytest.raises(ValueError, match=r"impact_ionisation with gate_contacts \['left'\]: impact ionisation is "
+                                         r"not available with gates") as caught:
+        solve_drift_diffusion(mesh, impact_ionisation=ION, **common)
+    assert IONISATION_GATE_LIMIT in str(caught.value) and "perpendicular to the channel current" in str(caught.value)
+    assert solve_drift_diffusion(mesh, **common).results[0].solver["iterations"] >= 0       # the gate alone runs
+

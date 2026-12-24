@@ -38,6 +38,12 @@ carrier densities below that range. The other limits:
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
   500 iterations. Newton is the default.
+- **Impact ionisation is refused with gates** (`ValueError`, `IONISATION_GATE_LIMIT`). The generation takes
+  `alpha` at the whole field strength `|E|`. Under a gate that field is mostly the oxide's, across the channel
+  current, so the channel would be ionised by a field its carriers do not cross. In a review's n-MOS case (1 um
+  channel, 5 nm oxide, 50 mV drain), `e int G / I_D` was 2.0, 7.7 and 12.2 at gates of 1, 2 and 3 V; with `alpha`
+  at the field component along the current it is 1.3e-9 to 6.7e-6. The repair (the component along each carrier's
+  current) is to be registered; until then use impact ionisation for junctions without gates.
 - **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the local field, with no dead space
   and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the
   distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model
@@ -95,8 +101,9 @@ both potentials.
 - **Impact ionisation, per element** (amendment 2). Each semiconductor element generates
   `A_e (alpha_n(|E|) |J_n| + alpha_p(|E|) |J_p|) / e`, given to its three nodes by their box pieces (as SRH is).
   - The driving field is `|E|`, the element's P1 gradient, counted for a carrier only where it drives that carrier
-    along its current density (`E . J_c > 0`). Other codes use the component of E along J; in a high-field region
-    the drift current runs along E, so the two agree.
+    along its current density (`E . J_c > 0`). Other codes use the component of E along J. In a junction's
+    high-field region the drift current runs along E, so the two agree. Under a gate they do not (see the limit
+    below), and impact ionisation is refused with gates.
   - `J_c` is each carrier's current vector, fitted by least squares to the element's three edge current densities
     (the Scharfetter–Gummel flux along each edge without the box coupling). Each edge is weighted by its coupling in
     the element, `max(cot, 0)`: an edge facing a right or obtuse angle carries no flux in the box method, so
