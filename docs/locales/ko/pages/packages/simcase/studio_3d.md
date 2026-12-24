@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.state_space3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.state_space3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.state_space3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.state_space3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -714,6 +714,23 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **프로젝트.** 기록은 버전 2 세션입니다. 이전 릴리스의 Studio는 이 종류를 실행하지 않으므로 그 파일을 자기 말로
   거부합니다. 비교는 같은 종류의 쌍을 받습니다.
 - **낱말.** 이 종류의 화면 낱말은 영어·한국어 표(같은 키)에 들어 있고, 화면은 영어를 보여 줍니다.
+
+### 축소 모델
+
+3D 실행은 `thermal.state_space3d`와 `mechanics.state_space3d`를 받습니다([키와 한계](state_space3d.md)). `thermal.steady3d`처럼 메시를 만들고, 보관한 메시 위에서
+`simcase.solve_state_space3d`로 모델을 만듭니다.
+
+- **실행.** 자식 프로세스에서 돌며, 취소하면 행렬 분해 중이라도 바로 끝납니다. 2분을 넘을 수 있는 실행은 시작 전에 한 번 묻습니다.
+- **값.** 문서의 요약과 같습니다. 상태의 수, 범위, 입력과 출력의 쌍마다 오차 추정, 경고 전문, 시작값이 있습니다.
+- **곡선**(`GET /api/model3d/runs/<id>/curve?output=1&input=2`). 열: 입력이 한 단위 계단으로 변한 뒤 출력의 변화를 시간 범위에 걸쳐 줍니다. 진동하는 부품: 입력 한 단위에 대한 크기와 위상을 진동수
+  한계까지 주며, 고유 진동수도 점에 들어 있습니다. 모델의 범위 밖에는 점이 없습니다. 답에 단위가 적혀 있습니다.
+- **장.** 입력마다 하나이며 모드처럼 고릅니다. 입력 한 단위에 대한 정상 온도 변화 또는 변위의 크기입니다. 입력이 의도한 곳에 작용하는지 보여 줍니다. 자유롭게 움직이는 물체에는 정상 응답이
+  없으므로 어느 입력에서나 가장 낮은 탄성 모드를 보이며, `view.per_input`이 false입니다.
+- **내려받기.** 문서가 무엇을 요구했든 `state_space.npz`, `state_space.mat`, `state_space.fmu`를 받을 수 있습니다. npz와 FMU는 `simcase.run`의 것과 바이트까지 같습니다. 모든 경고가 세 파일 안에 들어 있습니다.
+- **기록**(`state-space3d-run-v1`). 값, 표면에서 본 입력마다의 장, 쌍이 100개 이하인 모델의 곡선을 담습니다. 모델은 담지 않으므로 내려받으십시오.
+- **거부.** 엔진의 말, 코드, 경로를 그대로 씁니다. 물체 밖의 점처럼 메시가 있어야 아는 것은 메시 단계 뒤, 자식 프로세스를 시작하기 전에 나옵니다.
+
+검사: `tests/simcase/test_studio_state_space3d.py`.
 
 ### 공액 열전달
 

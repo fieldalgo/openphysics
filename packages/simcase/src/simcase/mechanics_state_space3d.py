@@ -279,7 +279,6 @@ def _engine_warnings(doc, name, caught, model) -> None:
 
 
 def run_state_space3d(doc, verbose=True):
-    from galerkin.structural_state_space3d import reduce_structure_3d
     doc.validate()
     doc = doc.copy()
     doc.validate()
@@ -289,11 +288,29 @@ def run_state_space3d(doc, verbose=True):
         mesh, route, built = t3.build(doc)
     except GeometryError as exc:
         raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _reduce(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_on(document, mesh, verbose=True):
+    """``simcase.solve_state_space3d`` for this kind."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "solve_state_space3d", PHYSICS)
+    return _reduce(doc, mesh, route, built, 0.0, verbose)
+
+
+def check_on(document, mesh) -> int:
+    """``simcase.check_state_space3d`` for this kind."""
+    doc, mesh, route, built = m3._accepted(document, mesh, "check_state_space3d", PHYSICS)
+    return 3 * int(solver_inputs(doc, mesh, built, route)[1].num_nodes)
+
+
+def _reduce(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.structural_state_space3d import reduce_structure_3d
+    t0 = time.perf_counter()
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     solver_mesh, engine_mesh, kwargs, held = solver_inputs(doc, mesh, built, route)
-    t_mesh = time.perf_counter() - t0
+    t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
         count = modes_needed(engine_mesh, kwargs, held, float(p["frequency_limit"]), path)
