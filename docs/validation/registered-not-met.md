@@ -2511,6 +2511,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "The new measure, its threshold and the table above are post hoc"
 
+### [fsi3d.md](../packages/simcase/fsi3d.md)
+
+- **Item** ([Later checks](../packages/simcase/fsi3d.md#later-checks)): Check: L1 (b): the same duct at 0.5 and 0.25 m cells; Criterion: each wall's x force within 1 % of p A / 4 = 175 N; Measured: 0.5 m: floor 153.66 N (−12.2 %), lid 175.46 N (+0.26 %), sides 167.43 and 167.30 N (−4.3 %); 0.25 m: 168.73 (−3.6 %), 174.25 (−0.43 %), 172.20 and 171.83 N (−1.6 %, −1.8 %); Verdict: **registered, not met** (floor and sides)
+  - **Cause:** "There each wall's force leaves out the other wall's discrete traction, and the two shares do not add up to the residual there"
+  - **Next action:** not documented
+  - **Impact:** 3D fluid–structure documents (`fsi.steady3d`): not established: "**registered, not met** (floor and sides)"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)

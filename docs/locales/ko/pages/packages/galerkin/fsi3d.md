@@ -63,7 +63,10 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
      갱신한 뒤에는 변화 이력과 함께 `FsiConvergenceError`를 내고 결과는 돌려주지 않습니다.
 - **힘.** `fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity)`는 `NavierStokes3DResult`의 면
   태그 P2 절점에서 같은 잔차를 모읍니다(잔차의 음수: 유체가 벽에 주는 힘). 잔차에 체적력과 견인력 항은 없고, 태그가 다른
-  면과 공유하는 절점에서는 그 면의 몫도 들어 있습니다. 연성은 다른 면의 몫을 경계면 힘에서 뺍니다(3단계).
+  면과 공유하는 절점에서는 그 면의 몫도 들어 있습니다. 연성은 다른 면의 몫을 경계면 힘에서 뺍니다(3단계). 유동의
+  `prescribed_velocity`와 `traction`(키워드; 연성 유동의 경계면은 점착 태그)을 주면 이 함수도 같은 방식으로 다른 면의
+  몫을 뺍니다. 태그 절점에 걸쳐 F = −Σ (R − N − B)이며, N은 태그 밖 면의 견인력 하중, B는 태그 밖 처방 속도 면의 이산
+  견인력입니다. 그러면 경계면의 힘은 `fluid_interface_force`의 합입니다(`tests/galerkin/test_fsi3d.py`).
 - **하중 단계.** `load_steps=n`이면 유입과 견인력을 같은 n단계로 올리며, 각 단계는 앞 단계의 상태에서 시작해 허용오차까지
   연성합니다.
 - **유출.** 자료가 없는 유체 면은 대칭 기울기 형식에서 견인력이 없습니다, (−p I + 2μ ε(u)) n = 0.

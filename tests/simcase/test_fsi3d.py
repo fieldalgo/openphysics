@@ -216,7 +216,10 @@ def test_k1_plate_example_matches_the_engine(plate_result):
     same_bytes(plate_result, hand)
     a = own_p2_value(hand.solid_mesh, hand.solid.displacement, (0.45, 0.15, -0.15))
     assert np.max(np.abs(plate_result.probes["A"] - a)) <= 1e-12 * np.max(np.abs(a))
-    f = engine.fluid_boundary_force_3d(hand.flow, ["interface"], mass_density=1000.0, dynamic_viscosity=1.0)
+    held = {wall: (0.0, 0.0, 0.0) for wall in ("y0", "y1", "z0", "x0")}     # the engine's definition: B's masks
+    held.update(z1=(None, None, 0.0), interface=(0.0, 0.0, 0.0))
+    f = engine.fluid_boundary_force_3d(hand.flow, ["interface"], mass_density=1000.0, dynamic_viscosity=1.0,
+                                       prescribed_velocity=held, traction={})
     assert plate_result.forces["plate"].tobytes() == np.asarray(f).tobytes()
     print("K1 plate: probe A", a, "drag", f[0], "iterations", [len(h) for h in hand.load_step_histories])
 
@@ -854,3 +857,63 @@ def test_k2_richters_plate_at_l1_size_and_k9_calibration(record_property):
     assert 1 / 3 <= t_ratio <= 3 and 1 / 3 <= m_ratio <= 3, (t_ratio, m_ratio)
     for k, v in err.items():
         assert abs(v) <= K2_BOUND, (k, v)
+
+
+# ----------------------------------------------------------------------------- later checks
+
+def traction_duct(element="0.5 m", symmetric_sides=False):
+    """A square duct (0, 4) x (0, 1) x (0, 1) m over a stiff solid layer (z from -0.5, base clamped): 700 Pa on the
+    inlet (traction on `left`), the outlet open, the lid z1 and the sides no-slip, the floor the interface. With
+    ``symmetric_sides`` the duct is a channel of width 0.5 m whose sides are symmetry planes."""
+    data = {"openphysics": "0.3", "name": "traction duct",
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "m",
+                "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 0.5 if symmetric_sides else 1, "zmin": -0.5,
+                           "zmax": 1},
+                "background": {"material": None},
+                "features": [{"name": "stack", "type": "layers", "z0": -0.5, "layers": [
+                    {"name": "floor", "thickness": 0.5, "material": "steel", "region": "floor"},
+                    {"name": "water", "thickness": 1, "material": "water", "region": "water"}]}]}}},
+            "materials": {"water": {"mass_density": "1 kg/m^3", "dynamic_viscosity": "1 Pa s", "source": "test"},
+                          "steel": {"youngs_modulus": "1e9 Pa", "poisson_ratio": 0.3, "source": "test"}},
+            "physics": {"fsi": {
+                "type": "fsi.steady3d", "solid_regions": ["floor"], "model": {"type": "st_venant_kirchhoff"},
+                "prescribed_velocity": {t: ["0 m/s"] * 3 for t in ("z1",) + (() if symmetric_sides
+                                                                             else ("bottom", "top"))},
+                "traction": {"left": ["700 Pa", "0 Pa", "0 Pa"]},
+                "prescribed_displacement": {"z0": ["0 m", "0 m", "0 m"]},
+                "force_boundaries": {"interface": ["interface"], "lid": ["z1"],
+                                     **({} if symmetric_sides else {"bottom": ["bottom"], "top": ["top"]})}}},
+            "mesh": {"element_size": element}, "study": {"type": "single"},
+            "results": {"save_fields": True, "plots": False}}
+    if symmetric_sides:
+        data["physics"]["fsi"]["symmetry"] = ["bottom", "top"]
+    return data
+
+
+@pytest.fixture(scope="module")
+def duct_result():
+    return solved(traction_duct())
+
+
+def test_l1_force_boundaries_beside_a_traction_face_follow_the_engine(duct_result, record_property):
+    """L1 (registered before the fix): force_boundaries of `interface` is the engine's interface force, the sum of
+    fluid_interface_force, within 1e-12 of its norm. The kind's earlier force summed the residual, which at the nodes
+    the floor shares with the inlet holds the traction's load and at those it shares with the side walls their
+    reaction: 119.59 N against the engine's 153.66 N in x at 0.5 m cells (145.52 against 168.73 N at 0.25 m)."""
+    engine_force = np.asarray(duct_result.solved.fluid_interface_force).sum(axis=0)
+    kind_force = np.asarray(duct_result.forces["interface"])
+    error = float(np.max(np.abs(kind_force - engine_force)) / np.linalg.norm(engine_force))
+    record_property("relative_difference", error)
+    assert error <= 1e-12, (kind_force, engine_force)
+
+
+def test_l1_the_channel_walls_carry_the_inlet_force_less_the_momentum_flux(record_property):
+    """Post hoc (added after the registered duct case): in the channel with symmetry sides the floor (the
+    interface) and the lid together carry p A less the convective momentum flux, int rho (u . grad) u dx, within
+    1e-3 of p A (measured: 2.0e-7 at 0.5 m cells). Before the fix they carried 287.0 N of 345.4 N."""
+    r = solved(traction_duct(symmetric_sides=True))
+    walls = r.forces["interface"][0] + r.forces["lid"][0]
+    expected = 700.0 * 0.5 - r.balance["convective_integral"][0]
+    record_property("relative_error", abs(walls - expected) / 350.0)
+    assert abs(walls - expected) <= 1e-3 * 350.0, (walls, expected)

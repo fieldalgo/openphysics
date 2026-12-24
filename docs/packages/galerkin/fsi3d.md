@@ -74,7 +74,11 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
 - **Forces.** `fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity)` sums the same residual over
   the P2 nodes of face tags of a `NavierStokes3DResult` (minus the residual: the force of the fluid on the wall).
   The residual has no body-force or traction term, and at the nodes the tags share with other faces it holds their
-  share as well; the coupling leaves the other faces' share out of the interface force (step 3).
+  share as well; the coupling leaves the other faces' share out of the interface force (step 3). Given the flow's
+  `prescribed_velocity` and `traction` (keywords; the interface of a coupled flow as a no-slip tag), the function
+  leaves the other faces' share out in the same way, F = −Σ (R − N − B) over the tags' nodes, with N the traction
+  load of faces not in the tags and B the discrete traction of prescribed-velocity faces not in the tags; the
+  interface's force is then the sum of `fluid_interface_force` (`tests/galerkin/test_fsi3d.py`).
 - **Load steps.** With `load_steps=n` the inflow and the tractions are ramped in n equal steps; each step is coupled
   to the tolerance from the state of the step before.
 - **Outflow.** A fluid face without data is traction free in the symmetric-gradient form, (−p I + 2μ ε(u)) n = 0.
