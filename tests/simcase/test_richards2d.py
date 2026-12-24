@@ -1156,7 +1156,7 @@ def test_rain_projection_and_table_callbacks():
 
 def test_fields_and_layout_of_the_example(example_run):
     a = example_run.arrays()
-    assert set(a) == {"node_coordinates", "triangles", "time", "pressure_head", "water_content",
+    assert set(a) == {"node_coordinates", "triangles", "time", "pressure_head", "hydraulic_head", "water_content",
                       "degree_of_saturation", "darcy_velocity", "seepage_active"}
     assert a["seepage_active"].shape == (73, 231) and a["seepage_active"].dtype == bool
     s = example_run.summary()
