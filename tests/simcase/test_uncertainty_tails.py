@@ -9,7 +9,9 @@ that would have zero width (docs/packages/simcase/uncertainty.md, "Quantiles bey
   beyond them withheld; N is the smallest replicate's count;
 * T3: P = 0.0234 and 0.01 at N = 64, R = 4, seeds 0-99: the 95 % interval covers in at least 89 of 100;
 * T4: equal fractions give [p - 1/N, p + 1/N] clipped, with the note; all zero keeps the rule of three;
-* T5: 200 seeded configurations inside the range: bit for bit against numpy's Hazen quantile and the t interval.
+* T5: 200 seeded configurations inside the range: bit for bit against numpy's Hazen quantile and the t interval;
+* amendment 1: T7, T8 quantiles beside the ends keep their value without an interval; T9, T10 equal exceedance
+  fractions take the wider of p +- 1/N and Clopper-Pearson, all above mirrors none above; T11 the report's line.
 """
 
 from __future__ import annotations
@@ -57,6 +59,8 @@ def test_t2_the_outermost_plotting_positions_are_kept_and_beyond_them_withheld(q
     r = uncertainty(spec(64, 4, 7, quantiles=[q]), model=identity)
     got = r.statistics["y"]["quantiles"][repr(q)]
     assert (got["value"] is not None) == kept, got
+    if q in (0.0078125, 0.9921875, 0.99, 0.01):       # amendment 1, R3: beside the ends the interval is withheld
+        assert got["interval"] is None and "needs at least" in got["interval_withheld"], got
     if q in (0.0078125, 0.9921875):
         y = r.samples
         ends = [min, max][q > 0.5]
@@ -100,12 +104,17 @@ def test_t4_equal_fractions_are_one_sample_wide_and_all_zero_keeps_the_rule_of_t
                         model=identity).statistics["y"]["exceedance"]
         if len(set(e["replicates"])) == 1 and e["replicates"][0] > 0:
             p = e["replicates"][0]
-            assert e["value"] == p and e["interval"] == [max(0.0, p - 1 / 64), min(1.0, p + 1 / 64)]
+            k = round(p * 64) * 4
+            alpha = 1 - 0.95                              # the stated confidence, as the code takes it
+            cp = [float(stats.beta.ppf(alpha / 2, k, 256 - k + 1)),
+                  float(stats.beta.ppf(1 - alpha / 2, k + 1, 256 - k))]
+            assert e["value"] == p
+            assert e["interval"] == [max(0.0, min(p - 1 / 64, cp[0])), min(1.0, max(p + 1 / 64, cp[1]))]
             assert e["note"] == driver.ONE_SAMPLE
             seen["equal"] = True
     every = uncertainty(spec(64, 4, 0, exceedance={"y": -100.0}), model=identity).statistics["y"]["exceedance"]
-    assert every["replicates"] == [1.0] * 4 and every["interval"] == [1.0 - 1 / 64, 1.0]
-    assert every["note"] == driver.ONE_SAMPLE
+    assert every["replicates"] == [1.0] * 4 and every["interval"] == [1.0 - 3.0 / 256, 1.0]
+    assert every["note"] == driver.RULE_OF_THREE_ALL
     none = uncertainty(spec(64, 4, 0, exceedance={"y": 100.0}), model=identity).statistics["y"]["exceedance"]
     assert none["interval"] == [0.0, 3.0 / 256] and none["note"] == driver.RULE_OF_THREE
     assert seen["equal"]
@@ -124,7 +133,7 @@ def test_t5_inside_the_range_every_value_is_numpys_and_the_t_interval_bit_for_bi
         n = int(rng.choice([16, 32, 64, 128, 256, 512]))
         r = int(rng.integers(2, 9))
         method = ["sobol", "latin_hypercube"][case % 2]
-        lo = 1 / (2 * n)
+        lo = 3 / (2 * n)                              # amendment 1: inside R3's band the interval is withheld
         qs = sorted({float(round(v, 4)) for v in rng.uniform(max(0.01, lo), min(0.99, 1 - lo), 3)})
         qs = [q for q in qs if lo <= q <= 1 - lo]
         threshold = float(rng.uniform(-1.5, 1.5))
@@ -143,3 +152,80 @@ def test_t5_inside_the_range_every_value_is_numpys_and_the_t_interval_bit_for_bi
             interval, m = _t_interval(fractions)
             assert e["value"] == m and e["interval"] == [max(0.0, interval[0]), min(1.0, interval[1])], case
             assert "note" not in e
+
+
+# -- amendment 1 ------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("n, r", [(64, 4), (64, 16), (256, 8)])
+@pytest.mark.parametrize("x", [0.5, 0.75, 1.0, 1.5, 2.5, 5.0])
+def test_t7_beside_the_ends_the_interval_is_withheld_and_beyond_it_covers(n, r, x):
+    q = 1.0 - x / n
+    truth = float(stats.norm.ppf(q))
+    covered = withheld = 0
+    for seed in range(100):
+        got = uncertainty(spec(n, r, seed, quantiles=[q]), model=identity).statistics["y"]["quantiles"][repr(q)]
+        assert got["value"] is not None
+        if got["interval"] is None:
+            withheld += 1
+            needed = math.ceil(3 / (2 * (x / n)))
+            assert f"needs at least {needed} samples per replicate" in got["interval_withheld"], got
+        else:
+            covered += got["interval"][0] <= truth <= got["interval"][1]
+    print(f"T7 {n}x{r} (1-q)N = {x}: withheld {withheld}, covered {covered} of 100")
+    if x < 1.5:
+        assert withheld == 100
+    else:
+        assert withheld == 0 and covered >= 89
+
+
+@pytest.mark.parametrize("n, r", [(64, 4), (64, 16)])
+def test_t8_a_lognormal_beside_its_end_gets_no_interval(n, r):
+    q = 1.0 - 1.0 / n
+    s = spec(n, r, 0, quantiles=[q])
+    s["inputs"] = [{"name": "x", "distribution": {"type": "lognormal", "median": 1, "sigma_log": 1}}]
+    for seed in range(100):
+        s["design"]["seed"] = seed
+        got = uncertainty(s, model=identity).statistics["y"]["quantiles"][repr(q)]
+        assert got["interval"] is None and got["value"] is not None
+
+
+SIX = [{"name": f"x{i}", "distribution": {"type": "normal", "mean": 0, "std": 1}} for i in range(6)]
+
+
+def six(v):
+    return {"y": sum(v[f"x{i}"] for i in range(6))}
+
+
+@pytest.mark.parametrize("method, p", [("sobol", 0.3), ("sobol", 0.95), ("latin_hypercube", 0.05),
+                                       ("latin_hypercube", 0.3)])
+def test_t9_equal_fractions_with_six_inputs_cover(method, p):
+    threshold = float(math.sqrt(6) * stats.norm.isf(p))
+    covered = equal = equal_covered = 0
+    for seed in range(100):
+        s = spec(64, 2, seed, method, exceedance={"y": threshold})
+        s["inputs"] = [dict(i) for i in SIX]
+        e = uncertainty(s, model=six).statistics["y"]["exceedance"]
+        hit = e["interval"][0] <= p <= e["interval"][1]
+        covered += hit
+        if len(set(e["replicates"])) == 1 and 0 < e["replicates"][0] < 1:
+            equal += 1
+            equal_covered += hit
+    need = math.floor(equal * (0.95 - 3 * math.sqrt(0.95 * 0.05 / equal))) if equal else 0
+    print(f"T9 {method} P {p}: covered {covered} of 100; equal fractions {equal}, of these covered {equal_covered}"
+          f" (gate {need})")
+    assert covered >= 89 and equal_covered >= need
+
+
+@pytest.mark.parametrize("r", [2, 4])
+def test_t10_all_above_mirrors_none_above(r):
+    every = uncertainty(spec(64, r, 0, exceedance={"y": -100.0}), model=identity).statistics["y"]["exceedance"]
+    none = uncertainty(spec(64, r, 0, exceedance={"y": 100.0}), model=identity).statistics["y"]["exceedance"]
+    assert every["interval"] == [1.0 - 3.0 / (64 * r), 1.0] and every["note"] == driver.RULE_OF_THREE_ALL
+    assert none["interval"] == [0.0, 3.0 / (64 * r)] and none["note"] == driver.RULE_OF_THREE
+    assert every["value"] == 1.0 and none["value"] == 0.0
+
+
+def test_t11_the_report_gives_each_exceedance_with_its_interval_and_note():
+    r = uncertainty(spec(64, 4, 0, exceedance={"y": 100.0}), model=identity)
+    lines = [line for line in r.report().splitlines() if "P(y >" in line]
+    assert len(lines) == 1 and "[0, 0.0117188]" in lines[0] and "rule of three" in lines[0], lines
