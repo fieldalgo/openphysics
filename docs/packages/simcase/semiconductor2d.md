@@ -60,7 +60,7 @@ The mesh is a **tensor grid**, not simcase's region mesh:
   `mesh.element_size`).
 
 Why a tensor grid: the box method needs a mesh that is Delaunay for it. Right triangles on axis lines are
-Delaunay for it, and the engine refuses meshine's region meshes (galerkin's validation records them as refused).
+Delaunay for it. The engine takes meshine's region meshes too now; this document type does not build them.
 
 ## Materials
 
@@ -284,8 +284,8 @@ Injected faults, each run against its registered check. Each is caught:
 - **n_i does not follow the temperature.** `intrinsic_carrier_concentration` is an input of the material and is
   used as written. `temperature` sets only the thermal voltage k T / q (and so L_D). Changing the temperature
   does not change n_i, the mobilities or the lifetimes; give the values of the temperature solved.
-- **Tensor grid only.** Simcase's region mesher (meshine) is not used: the engine refuses its meshes as not
-  Delaunay for the box method. Curved shapes and polygons cannot be described, and a refinement covers its whole
+- **Tensor grid only.** Simcase's region mesher (meshine) is not used: the engine refused its meshes when this
+  type was written, and takes them now. Curved shapes and polygons cannot be described, and a refinement covers its whole
   band in x and y.
 - **No current-density fields.** The engine's public result has contact currents only; a density would have to
   be rebuilt from its internal fluxes, which the kind does not read.
