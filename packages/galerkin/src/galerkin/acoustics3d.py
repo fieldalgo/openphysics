@@ -521,7 +521,7 @@ def _p2_prolongation(linear, quad, free):
 
 #: the most unknowns (pressures, and three displacements per node of the frame) of a solve with a MovingFrame, factored directly: measured
 #: 6.6 GB and 214 s on one core for 91,390 on an unstructured mesh, 7.2 GB and 159 s for 133,122 on a regular one
-MAX_MOVING_FRAME_UNKNOWNS = 150_000
+MAX_MOVING_FRAME_UNKNOWNS = 100_000
 #: share of a tag's area on linear elements without a jump above which a solve warns
 LARGEST_OPEN_SHARE = 0.05
 
@@ -738,8 +738,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     plane slides), beside whatever condition the wall has for the gas; a face with a pressure or an impedance leaves the frame free. A
     sliding wall is flat and may face any way. surface_mass_density {tag of faces inside the mesh: kg/m^2} glues an airtight limp sheet
     to its face towards the gas. A layer of interior_impedances on a moving frame needs frame_contact {tag: "bonded", "gap" or "carried"}, as in
-    ``solve_boundary_layer_acoustics``. At most 150,000 unknowns, one pressure per node and three displacements per node of the frame:
-    about 13 GB of memory and ten minutes per frequency on one core, less on a regular mesh.
+    ``solve_boundary_layer_acoustics``. At most 100,000 unknowns, one pressure per node and three displacements per node of the frame:
+    about 7.5 GB of memory and four minutes per frequency on one core, less on a regular mesh.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
