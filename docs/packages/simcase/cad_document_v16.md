@@ -1561,8 +1561,10 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   where the factorization is allowed it then factors, otherwise the system is unsolved (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
   Where PyAMG is installed on the server (`galerkin[amg]`, which a `simcase[studio]` install brings except on
   Linux aarch64 and Windows ARM64, where PyPI has no PyAMG wheel), the iteration is preconditioned with one
-  smoothed-aggregation AMG V-cycle in place of the diagonal; which systems are iterated, the factorization and
-  its guard, and the acceptance of the result are the same. Its iteration cap is lower: min(⌈100 n^(1/3)⌉, 2,500)
+  smoothed-aggregation AMG V-cycle in place of the diagonal, which on ten-node tetrahedra is the coarse step of a
+  two-level cycle: one block Gauss-Seidel sweep on the ten-node operator before and after a V-cycle of the
+  hierarchy built on the first-order operator of the vertices ([3D elasticity](../galerkin/elasticity3d.md));
+  which systems are iterated, the factorization and its guard, and the acceptance of the result are the same. Its iteration cap is lower: min(⌈100 n^(1/3)⌉, 2,500)
   in place of ⌈100 n^(1/3)⌉, of which the first solve takes three fifths (at most 1,500), and the budget summed
   over the solve's right-hand sides is that cap × n / 10,000. Accepted AMG solves on the order 2 CAD path took
   204 to 680 iterations in all (18,759 to 973,038 unknowns, two right-hand sides), so a system the AMG
