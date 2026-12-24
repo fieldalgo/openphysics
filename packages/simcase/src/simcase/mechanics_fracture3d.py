@@ -819,9 +819,10 @@ _PER_RUN = {
                                   "the load rose by more than 10 %; the crack path and area then depend on the load "
                                   "step: add load factors there (the engine warned: {text})"),
     "PhaseFieldCrackClosureWarning": ("W-CRACK-CLOSING", "split",
-                                      "at load steps {steps} a crack is pressed shut and the split drops at least 1 % "
-                                      "of the strain energy near it as lost contact; the reaction there is too low "
-                                      "(the engine warned: {text})"),
+                                      "at load steps {steps} a crack is pressed shut or sheared and the split drops at "
+                                      "least 1 % of the strain energy near it as lost contact; where it is pressed "
+                                      "shut the reaction there is too low, while a band that slides can also trip "
+                                      "this check and the reaction may then be right (the engine warned: {text})"),
     "PhaseFieldBandLockingWarning": ("W-BAND-LOCKING", "split",
                                      "at load steps {steps} the broken band carries a traction a frictionless crack "
                                      "cannot (it slides, or it is open; or, with no crack closed, the split's response "
