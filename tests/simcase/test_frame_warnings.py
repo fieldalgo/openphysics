@@ -303,3 +303,33 @@ def test_strict_stops_and_accept_lets_through(code, tmp_path, capsys):
     assert found.acknowledged == "looked at"
     summary = json.loads((tmp_path / "accepted" / "summary.json").read_text())
     assert any(d["code"] == code for d in summary["diagnostics"])
+
+
+# ----------------------------------------------------------------------------- moments
+
+def _column_beside_a_cantilever(moment, ratio=0.25):
+    """The pinned column under an axial force and end moments, and a cantilever that bends a hundred times as far."""
+    data = _bar("frame3d", {**PINNED, "c": ["clamped"]}, nodal_loads=[
+        {"node": "a", "moment": ["0 N m", "0 N m", f"{-moment} N m"]},
+        {"node": "b", "force": [f"{-ratio * math.pi ** 2 * EI} N", "0 N", "0 N"], "moment": ["0 N m", "0 N m", f"{moment} N m"]},
+        {"node": "d", "force": ["0 N", f"{3 * EI * 0.02} N", "0 N"]}])
+    block = data["geometry"]["frame"]
+    block["nodes"].update(c=[0, 5, 0], d=[1, 5, 0])
+    block["members"]["far"] = {**block["members"]["m"], "start": "c", "end": "d"}
+    return data
+
+
+def test_a_columns_moment_is_told_where_its_deflection_is_too_small_to_be():
+    moment = 0.6e-3 * 8 * EI                               # it bows by 0.0006 of its length, which is not judged
+    found, = _found(_run(_column_beside_a_cantilever(moment)), LARGE)
+    short = 1.0 - math.cos(math.pi / 2.0 * math.sqrt(0.25))
+    said = re.search(r"largest bending moment of member m is about ([\d.]+) % too small", found.message)
+    assert float(said[1]) == pytest.approx(100.0 * short, abs=1.0) and found.path == "physics.frame"
+    data = _column_beside_a_cantilever(moment)
+    data["physics"]["frame"]["accept"] = {LARGE: "checked by hand"}
+    assert [d.acknowledged for d in _found(_run(data), LARGE)] == ["checked by hand"]
+
+
+def test_a_moment_that_is_little_of_a_columns_stress_is_not_told():
+    assert not _found(_run(_column_beside_a_cantilever(0.02e-3 * 8 * EI)), LARGE)
+    assert not _found(_run(_column_beside_a_cantilever(0.6e-3 * 8 * EI, ratio=0.05)), LARGE)

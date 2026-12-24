@@ -30,6 +30,8 @@ MEMBER_FORCE, MEMBER_MOMENT = 2.0, 1.5
 MEMBER_TENSION = 0.2
 #: change of the largest displacement by the axial forces, solved for once with their stiffness, that is let pass
 AXIAL_CHANGE = 0.01
+#: what a member's largest moment lacks below which its stress is not worked out
+MOMENT_CHANGE = 0.01
 #: a deflection of the frame or of a member below this fraction of the largest displacement is not judged; the bow of a
 #: member between its ends, which its other displacements may hide, below the second
 ACROSS, BOW = 1e-3, 1e-2
@@ -51,8 +53,9 @@ TOLERANCE = 1e-7
 # ---------------------------------------------------------------------------------------------- the cheap test
 
 def linear_is_enough(result, groups=None):
-    """True when nothing in a linear static result says that second-order effects may reach a few per cent, in the frame
-    or in one of its members. ``groups``: the member that each element is a part of (by default each its own)."""
+    """False when a linear static result says that second-order effects on the displacements may reach a few per cent, in
+    the frame or in one of its members; else "all" when that holds for the members' moments too, and "displacements" when
+    ``moments`` has to look at them. ``groups``: the member that each element is a part of (by default each its own)."""
     state = result.solve_state
     model, free = state.model, state.free
     length = np.array(model.lengths)
@@ -69,7 +72,7 @@ def linear_is_enough(result, groups=None):
                       (chord[:, 1] ** 2 + chord[:, 2] ** 2)[:, None])
     largest = max(float(np.sqrt(square.max())), float(np.linalg.norm(rotation, axis=2).max()))
     if largest == 0.0 and not np.any(result.normal_force < 0):
-        return True
+        return "all"
     if largest > ROTATION:
         return False
     width = np.diff(position, axis=1)
@@ -119,7 +122,7 @@ def linear_is_enough(result, groups=None):
     if float(most @ square) <= AXIAL_WORK * energy and np.all(most * reach ** 2 <= MEMBER_TENSION * ei) \
             and (not np.any(result.normal_force < 0) and not np.any(tipping)
                  or _positive_definite(pushed(LOAD_MARGIN, MOMENT_MARGIN))):
-        return True
+        return "all"
     # otherwise the forces of this answer, taken as they are, decide: one solve with their stiffness
     if model.private or np.any(state.value):     # released ends and moved supports are left to the full solve
         return False
@@ -135,7 +138,99 @@ def linear_is_enough(result, groups=None):
     moved += bow * (most * length ** 2 / (4.0 * np.pi ** 2 * ei))[:, None, None]
     points = model.x[start][:, None] + part[:, :, None] * (model.x[end] - model.x[start])[:, None]
     whole, members = _changes(groups, frames[:, 0], points, result.station_displacement, moved, _pushed(result, groups))[:2]
-    return max(abs(whole), float(np.abs(members).max())) <= AXIAL_CHANGE
+    return "displacements" if max(abs(whole), float(np.abs(members).max())) <= AXIAL_CHANGE else False
+
+
+def moments(result, groups=None, stable=False):
+    """How much the axial forces add to the largest bending moment of each member of a linear static result, taken once
+    from the forces of that answer: (members,) what the linear moment lacks, as a fraction of the larger one, and (members,)
+    the bending stress it lacks, as a fraction of the member's largest normal stress (1 without section points; 0 where the
+    moment lacks less than ``MOMENT_CHANGE``).
+
+    The nodes move by one solve with the axial forces' stiffness. Between the ends of an element the moment grows by the
+    axial force times the distance from the line between them. Zeros when the frame is stable under ``LOAD_MARGIN`` times
+    its axial forces, which then add about 5 % at most; None when an element is long for this (|N| L² > ``MEMBER_FORCE``
+    E I: split the members), has fewer than ``STATIONS`` stations, or the frame is not stable. ``stable``: the caller knows that it is, and that
+    it may not be under the margin."""
+    state = result.solve_state
+    model, free = state.model, state.free
+    groups, length = _groups(groups, len(model.props)), np.array(model.lengths)
+    beam, count = np.array([p.beam for p in model.props]), int(groups.max()) + 1
+    ei = np.array([p.ei if p.beam else (np.inf, np.inf) for p in model.props])
+    axial = np.where(beam, result.normal_force.mean(1), 0.0)
+    none = np.zeros(count), np.zeros(count)
+    if not np.any(result.normal_force < 0) or not np.any(result.bending_moment):
+        return none
+    if result.position.shape[1] < STATIONS or np.any(np.abs(axial) * length ** 2 > MEMBER_FORCE * ei.min(1)):
+        return None
+    stiffness, normal = state.stiffness[free][:, free], result.normal_force.mean(1)
+    push = _geometric(model, normal)[free][:, free]
+    if not stable and _positive_definite(stiffness + LOAD_MARGIN * push):
+        return none
+    if not stable and not _positive_definite(stiffness + push):
+        return None
+    planes = next(e[2] for e in model.elements if e[2])
+    part = result.position / length[:, None]
+    bow = np.einsum("mij,msj->msi", np.array(model.frames),
+                    result.station_displacement - _between(model, state.unknowns, part))
+    # what the bow between the ends, which their displacements do not have, does to the ends: -N ∫ bow φ'' dx
+    along, width = np.zeros((len(length), 12)), np.diff(result.position, axis=1)
+    one, slope = np.ones_like(part), length[:, None]
+    curve = np.stack([(12 * part - 6 * one) / slope ** 2, (6 * part - 4 * one) / slope, (6 * one - 12 * part) / slope ** 2,
+                      (6 * part - 2 * one) / slope], -1)
+    for axis, (idx, sign, *_) in zip((1, 2), planes):
+        value = bow[:, :, axis, None] * curve * sign
+        along[:, idx] += -axial[:, None] * ((value[:, 1:] + value[:, :-1]) / 2.0 * width[:, :, None]).sum(1)
+    load = np.zeros(model.size)
+    if model.private:
+        for i in np.flatnonzero(axial):
+            model.add_global(load, i, along[i])
+    else:
+        dof = np.concatenate([model.dof[[m.start for m in model.members]], model.dof[[m.end for m in model.members]]], axis=1)
+        spread = np.einsum("mji,mj->mi", _blocks(np.array(model.frames)), along)
+        np.add.at(load, dof[dof >= 0], spread[dof >= 0])
+    change = np.zeros(model.size)
+    change[free] = sp.linalg.splu((stiffness + push).tocsc()).solve(
+        -(_geometric(model, normal) @ state.unknowns + load)[free])
+    ends, first = _ends(model, change), _ends(model, state.unknowns) + _ends(model, change)
+    added = np.einsum("mij,mj->mi", np.array([e[0] for e in model.elements]), ends) + along
+    small = np.array([[36.0, 3.0, -36.0, 3.0], [3.0, 4.0, -3.0, -1.0], [-36.0, -3.0, 36.0, -3.0], [3.0, -1.0, -3.0, 4.0]])
+    scale = np.stack([np.ones_like(length), length, np.ones_like(length), length], -1)
+    moved = _between(model, state.unknowns + change, part)
+    chord = moved[:, :1] * (1.0 - part)[..., None] + moved[:, -1:] * part[..., None]
+    off = np.einsum("mij,msj->msi", np.array(model.frames), moved - chord)
+    # the bow itself grows, by the element's own axial force between ends that do not turn
+    stiff = np.stack([ei[:, 1], ei[:, 1], ei[:, 0]], -1)                   # p.ei is about (y, z)
+    grown = bow / (1.0 + (axial * length ** 2 / (4.0 * np.pi ** 2))[:, None] / stiff)[:, None]
+    moment = result.bending_moment.astype(float).copy()
+    for axis, (idx, sign, *_) in zip((1, 2), planes):
+        k = small * scale[:, :, None] * scale[:, None, :] * (axial / (30.0 * length))[:, None, None]
+        added[:, idx] += sign * np.einsum("mij,mj->mi", k, sign * first[:, idx])
+        distance = off[:, :, axis] + grown[:, :, axis]
+        about = 2 - axis                          # bending in the x-y plane is about z, in the x-z plane about y
+        turn, way = (5, 1.0) if axis == 1 else (4, -1.0)
+        moment[:, :, about] += -added[:, turn, None] * (1.0 - part) + added[:, turn + 6, None] * part \
+            + way * axial[:, None] * distance
+    before, after = np.zeros(count), np.zeros(count)
+    np.maximum.at(before, groups[beam], np.linalg.norm(result.bending_moment, axis=2).max(1)[beam])
+    np.maximum.at(after, groups[beam], np.linalg.norm(moment, axis=2).max(1)[beam])
+    lacks = np.where(after > before, 1.0 - before / np.where(after > 0.0, after, 1.0), 0.0)
+    was, now, whole = np.zeros(count), np.zeros(count), np.zeros(count)
+    bare = np.zeros(count, dtype=bool)
+    for i in np.flatnonzero(beam & (lacks[groups] > MOMENT_CHANGE)):
+        section = result.sections[i]
+        y, z = section.section_points.T if len(section.section_points) else (np.zeros(0), np.zeros(0))
+        if not len(y):
+            bare[groups[i]] = True
+            continue
+        iy, iz = section.second_moment_of_area
+        direct = result.normal_force[i][:, None] / section.cross_section_area
+        for total, values in ((was, result.bending_moment[i]), (now, moment[i])):
+            bending = values[:, :1] * z / iy - values[:, 1:] * y / iz
+            total[groups[i]] = max(total[groups[i]], np.abs(bending).max())
+        whole[groups[i]] = max(whole[groups[i]], np.abs(bending + direct).max())
+    share = np.where(bare, 1.0, np.maximum(now - was, 0.0) / np.where(whole > 0.0, whole, 1.0))
+    return lacks, share
 
 
 def _groups(groups, count):

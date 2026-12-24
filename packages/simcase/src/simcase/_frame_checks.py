@@ -26,6 +26,9 @@ DISPLACEMENT, MEMBER, PARTS = 0.025, 0.05, 8
 #: the change of a displacement in any direction, as a fraction of the largest, that is reported (chosen after a review):
 #: a cantilever that an end moment turns by 0.3 rad draws its end in by that much of its deflection
 VECTOR = 0.1
+#: what the largest bending moment of a member lacks, as a fraction of the right one, that is reported when the stress it
+#: lacks is also more than the second as a fraction of the member's largest normal stress (both set before measuring)
+MOMENT, STRESS = 0.10, 0.05
 #: torsion energy fraction above which a buckling shape is pure twist (its factor does not depend on the split)
 PURE_TWIST = 1.0 - 1e-6
 
@@ -166,19 +169,30 @@ def _advice(doc, times):
 # ----------------------------------------------------------------------------- large displacement
 
 def _large_displacement(doc, model, solved):
-    from galerkin.kernels import linear_frame_is_enough, second_order_frame
-    if linear_frame_is_enough(solved, model.element_member):
+    from galerkin.kernels import frame_moments_lack, linear_frame_is_enough, second_order_frame
+    enough = linear_frame_is_enough(solved, model.element_member)
+    if enough == "all":
         return
+    if enough:
+        lacks = frame_moments_lack(solved, model.element_member, stable=True)
+        if lacks is not None:
+            _moments(doc, model, lacks)
+            return
     finer = _finer(doc, lambda count: count * math.ceil(PARTS / count)) or _finer(doc, lambda count: count)
     if finer is None:
+        if enough:                             # only the moments of a frame that long and that large are not looked at
+            return
         _large(doc, "the displacements or axial forces are large enough for equilibrium on the "
               f"deformed frame to matter, and the frame is too large for the check (at most {MOST_MEMBERS} galerkin "
               "members); this linear answer may be off")
         return
     model, inputs = finer
     from .mechanics_frame import _engine
-    found = second_order_frame(_engine("solve_frame_3d")(model.nodes, model.members, **{**inputs, "stations": 2}),
-                               model.element_member)
+    split = _engine("solve_frame_3d")(model.nodes, model.members, **{**inputs, "stations": 5})
+    if enough:
+        _moments(doc, model, frame_moments_lack(split, model.element_member))
+        return
+    found = second_order_frame(split, model.element_member)
     text = None
     if not found["converged"]:
         text = "no equilibrium of the deformed frame was found near this answer"
@@ -206,6 +220,21 @@ def _large_displacement(doc, model, solved):
                     f"the loads are more than 0.9 of the frame's linear buckling load, and {text}")
     if text:
         _large(doc, text)
+    else:
+        _moments(doc, model, frame_moments_lack(split, model.element_member))
+
+
+def _moments(doc, model, lacks):
+    """The members whose bending moment lacks more than ``MOMENT`` and, with that, ``STRESS`` of their normal stress."""
+    if lacks is None:
+        return
+    short, share = lacks
+    found = np.flatnonzero((short > MOMENT) & (share > STRESS))
+    if len(found):
+        worst = int(found[np.argmax(short[found])])
+        more = f" (and those of {len(found) - 1} more members by more than {100.0 * MOMENT:.0f} %)" if len(found) > 1 else ""
+        _large(doc, f"the largest bending moment of member {model.member_names[worst]} is about {100.0 * short[worst]:.2g} % "
+                    f"too small{more}: its axial force times its deflection adds to it")
 
 
 def _large(doc, text):
