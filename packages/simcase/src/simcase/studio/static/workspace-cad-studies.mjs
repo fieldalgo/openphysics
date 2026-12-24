@@ -71,6 +71,22 @@ export function studyBodiesNotes(view){
    ko:`조건 ${condition}은(는) 이 스터디가 빼는 ${body}에 있는 면 ${face}와(과) 푸는 바디의 면을 함께 가집니다. 실행이 거부됩니다. ${body}을(를) 스터디에 넣거나 조건을 바디별로 나누세요.`});}
  return out;
 }
+/**
+ * The note beside a thermo-structural study's heat mesh while it lists its bodies (version 16 section 18.3), {key,
+ * en, ko} or null: the heat is solved on the whole model, the bodies left out included; and a heat mesh that differs
+ * from the study's mesh puts the study on several meshes, which a list of bodies does not take yet (CAD_STUDY_BODIES
+ * not_built). run: the run's mesh settings, what an empty field takes.
+ */
+export function heatMeshNote(doc,study,run){
+ if(study?.kind!=='thermo_structural'||!Array.isArray(study.bodies)||study.heat!==undefined||!doc||doc.version<15)return null;
+ let parts;
+ try{parts=cadResolvedMeshSettings({...doc,studies:(doc.studies??[]).map(x=>x.id===study.id?study:x)},study.id,run??{});}catch{return null;}
+ const several=parts.some(p=>p.h_mm!==parts[0].h_mm||p.curve_tolerance_mm!==parts[0].curve_tolerance_mm);
+ if(several)return {key:'heat_mesh_several',en:'This heat mesh differs from the study\'s mesh, so the study is on several meshes: with bodies listed that is not built yet, and the run is refused. Give the heat mesh the same values as the mesh, or tick every body under Bodies solved.',
+  ko:'이 열 메시는 스터디의 메시와 달라 스터디가 여러 메시에 놓입니다. 바디를 나열하면 이것은 아직 만들어지지 않아 실행이 거부됩니다. 열 메시에 메시와 같은 값을 주거나, 푸는 바디에서 모든 바디를 체크하세요.'};
+ return {key:'heat_mesh_whole',en:'The heat is solved on the whole model, the bodies this study leaves out included, on the study\'s mesh. While bodies are listed, keep the heat mesh the same as the mesh: a different heat mesh is not built yet with a list.',
+  ko:'열은 이 스터디가 빼는 바디까지 포함한 모델 전체에서 스터디의 메시로 풉니다. 바디를 나열한 동안에는 열 메시를 메시와 같게 두세요. 목록이 있을 때 다른 열 메시는 아직 만들어지지 않았습니다.'};
+}
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
 export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 // the reader's limits: studies per document, steps of a grid, saved times
@@ -414,6 +430,8 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    meshBoxes[key]=el('fieldset',{className:'cad-study-mesh',id:`cad-study-${key.replace('_','-')}`},el('legend',{},word(le,lk)),
     L(word('Element size (mm)','요소 크기 (mm)'),h),' ',L(word('Curve tolerance (mm)','곡선 허용 오차 (mm)'),t));
   }
+  // version 16 section 18.3: what a list of bodies means for the heat mesh, beside it
+  const heatMeshNoteBox=el('div',{id:'cad-study-heat-mesh-notes'});meshBoxes.heat_mesh.append(heatMeshNoteBox);
   const meshHelp=el('p',{className:'cad-mesh-help'},word('Empty fields take the run\'s mesh settings.','빈 칸은 실행의 메시 설정을 씁니다.'));
   // version 16 section 15: a structural study's element order (1, the default, is not written)
   const order=el('select',{id:'cad-study-order'});
@@ -466,6 +484,8 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
    meshHelp.hidden=!takes.length;
+   heatMeshNoteBox.replaceChildren();
+   {const t=takes.includes('heat_mesh')?heatMeshNote(doc,d,runMesh):null;if(t){const p=el('p',{className:t.key==='heat_mesh_several'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);heatMeshNoteBox.append(p);}}
    const resolved=meshProblem(d,index)?null:(()=>{try{return resolvedMeshText(doc,d,runMesh);}catch{return null;}})();
    if(resolved)cadText(meshLine,resolved);else meshLine.textContent='';
    const sz=runSize(d,nodes),words=runSizeText(sz,doc);

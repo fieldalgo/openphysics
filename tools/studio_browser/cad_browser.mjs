@@ -3771,6 +3771,40 @@ try {
       result);
   }
 
+  // ---- LH: the note beside a thermo-structural study's heat mesh while it lists its bodies (version 16 section 18.3) ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_covered_load.json', import.meta.url), 'utf8'));
+    const doc = {...fixture, studies: [{id: 'study99', name: 'Study', kind: 'thermo_structural', reference_kelvin: 293.15}]};
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'lh.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(500);
+      const notes = () => tab.evaluate(() => [...document.querySelectorAll('#cad-study-heat-mesh-notes p')].map(p => [p.dataset.note, p.className, p.textContent]));
+      const r = result[lang] = {every: await notes()};
+      await tab.click('#cad-study-bodies input[data-body="body8"]').catch(() => {}); await tab.waitForTimeout(300);
+      r.listed = await notes();
+      await tab.fill('#cad-mesh-heat-h', '4').catch(() => {}); await tab.waitForTimeout(300);
+      r.several = await notes();
+      if (lang === 'en') { await tab.evaluate(() => document.getElementById('cad-study-heat-mesh')?.scrollIntoView()); await tab.screenshot({path: join(out, 'lh-heat-mesh-note.png')}); }
+      await tab.click('#cad-study-bodies input[data-body="body8"]').catch(() => {}); await tab.waitForTimeout(300);
+      r.ticked = await notes();
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    check('LH with a body unticked, the heat mesh of a thermo-structural study says the heat is the whole model\'s; a different heat mesh warns that the run is refused; ticking every body takes the note away, in English and Korean',
+      en.every?.length === 0 && en.listed?.length === 1 && en.listed[0][0] === 'heat_mesh_whole' && /^The heat is solved on the whole model, the bodies this study leaves out included/.test(en.listed[0][2])
+      && en.several?.length === 1 && en.several[0][0] === 'heat_mesh_several' && en.several[0][1] === 'validation-warning' && /the run is refused\. Give the heat mesh the same values as the mesh, or tick every body under Bodies solved\.$/.test(en.several[0][2])
+      && en.ticked?.length === 0
+      && ko.listed?.[0]?.[0] === 'heat_mesh_whole' && /^열은 이 스터디가 빼는 바디까지 포함한 모델 전체에서/.test(ko.listed[0][2]) && /실행이 거부됩니다/.test(ko.several?.[0]?.[2] ?? '') && ko.ticked?.length === 0,
+      result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
