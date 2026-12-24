@@ -875,6 +875,7 @@ def test_without_gravity_the_conduction_state_is_returned_converged(case):
     print(f"g = 0, {case}: {result.continuation}; Nu {hot:.12f}, {cold:.12f}")
     assert result.continuation[-1][3] and len(result.continuation) == 1
     assert np.max(np.abs(result.velocity)) == 0.0
+    assert result.continuation[-1][1] == {"T1": 2, "T2": 5}[case]        # the iterations, as when first measured
     if case == "T1":                                 # constant k: the linear profile, Nu = 1
         assert abs(hot - 1) <= 1e-12 and abs(cold - 1) <= 1e-12
     assert abs(hot / cold - 1) <= 1e-12
@@ -1011,3 +1012,10 @@ def test_v6_post_hoc_a_wall_graded_32_x_32_mesh_meets_the_thresholds(case):
           f"{result.relative_energy_balance:.2e}; warnings {result.warnings}")
     assert abs(hot / nu_ref - 1) <= 5e-4 and abs(cold / nu_ref - 1) <= 5e-4 and abs(ratio / p_ref - 1) <= 5e-5
     assert not result.warnings and _mass_misfit(result) <= 1e-12
+
+
+def test_a_driven_cavity_keeps_its_iterations():
+    # T2 at Ra 1e4 on 16 x 16 converges at full gravity in 7 iterations, as when the g = 0 hold was added
+    _m, result, _s = lcases.benchmark(16, 1e4)
+    print(f"driven low-Mach cavity: {result.continuation}")
+    assert [c[1] for c in result.continuation] == [7]
