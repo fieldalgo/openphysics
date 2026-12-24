@@ -6,6 +6,8 @@ studio_session_fixtures/model3d-narrow-duct-run-record.json and model3d-topology
 the documents (n1) and (t1) of model3d-round12-documents.json, solved on the stored meshes beside them
 (``model3d-<name>-mesh.npz``: the mesh job's own files, made once on Linux), which the test puts in the kept meshes
 through the job's reader so that Run reuses them. ``write`` made them once; a fixture is never regenerated silently.
+On 2026-12-23 the topology record gained its ``warnings``, and nothing else: that run ends at its iteration limit without
+converging, and since W-ITERATION-LIMIT the record says so.
 Each test's client clears the kept meshes and runs before and after (order-independent, as fixed in 2ac4ab3ed).
 
 Pre-registered rules (those of test_studio_structure3d_fixtures.py): exact apart from solve results; a solve-derived
@@ -124,9 +126,11 @@ def compare(fresh, kept):
 def test_the_fixture_is_the_route_s_record(client, name):
     fresh = nf.fresh_record(client, make(name), CASES[name][1], fx.mesh_path(name))
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    # the topology document's mesh is coarse and its run warns since 2026-12-23; the kept record is older and stays as it was
-    codes = [w["code"] for w in fresh.pop("warnings", [])]
-    assert codes == (["W-P1-LOCKING"] if name == "model3d-topology-run-record.json" else [])
+    # the topology document's mesh is coarse and its run says so since 2026-12-23; the kept record is older than that warning
+    found = [w for w in fresh.get("warnings", []) if w["code"] == "W-P1-LOCKING"]
+    assert len(found) == (name == "model3d-topology-run-record.json")
+    if found:
+        fresh["warnings"] = [w for w in fresh["warnings"] if w not in found]
     problems, worst = compare(fresh, kept)
     print(f"{name}: exact apart from solve rounding {not problems}; largest solve difference "
           f"{worst['f64']:.3g} (float64, of its scale), {worst['f32']:.3g} (float32 arrays, of their largest entry)")
