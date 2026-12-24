@@ -69,6 +69,14 @@ def _face_owners(tets, faces):
     return order[place] // 4
 
 
+def _meeting(covered) -> float:
+    """What faces of several directions take up together over the sum of what each would alone. ``covered``: the (3, 3)
+    sum of area x normal x normal, times the depth reached, over the volume; its eigenvalues are the shares of a block that
+    its three pairs of faces wet, and where they meet the same part is wetted twice."""
+    shares = np.clip(np.linalg.eigvalsh(covered), 0.0, 1.0)
+    return float((1 - np.prod(1 - shares)) / shares.sum()) if shares.sum() > 0 else 1.0
+
+
 def resolutions(mesh, history, stored, faces, inputs) -> list:
     """A ``Resolution`` per stored time after the first. ``history``: galerkin's moisture history with every solver
     time, ``stored`` the indices of the stored ones; ``faces``: the exposed permeable boundary triangles, each once;
@@ -96,8 +104,12 @@ def resolutions(mesh, history, stored, faces, inputs) -> list:
     at_once = float(capacity @ np.abs(jump[tets].mean(axis=1)))
     faces = np.asarray(faces)
     behind = regions[_face_owners(tets, faces)]
-    area = np.linalg.norm(np.cross(nodes[faces[:, 1]] - nodes[faces[:, 0]], nodes[faces[:, 2]] - nodes[faces[:, 0]]),
-                          axis=1) / 2
+    normal = np.cross(nodes[faces[:, 1]] - nodes[faces[:, 0]], nodes[faces[:, 2]] - nodes[faces[:, 0]]) / 2
+    area = np.linalg.norm(normal, axis=1)
+    volume = np.bincount(regions, np.abs(np.linalg.det(edges)) / 6, len(names))
+    exposed = np.unique(behind)
+    facing = {r: np.einsum("fi,fj->ij", normal[behind == r] / area[behind == r, None], normal[behind == r]) / volume[r]
+              for r in exposed}
     intake = area * np.abs(jump[faces]).mean(axis=1) * saturated[behind] * np.sqrt(diffusion[behind])
     intake = np.bincount(behind, intake, len(names)) * 2 / math.sqrt(math.pi)
     time, humidity = np.asarray(history.time), history.relative_humidity
@@ -133,7 +145,9 @@ def resolutions(mesh, history, stored, faces, inputs) -> list:
         planar = float(intake.sum()) * math.sqrt(t)
         exposure = at_once / planar
         if exposure >= EXPOSURE_LIMIT:
-            excess = max(taken / planar - 1, 0.0)
+            depth = 2 * np.sqrt(diffusion * t / math.pi)
+            together = sum(intake[r] * _meeting(facing[r] * depth[r]) for r in exposed) * math.sqrt(t)
+            excess = max(taken / together - 1, 0.0)
         else:
             part = EXCESS_PER_SPACE * max(space, 0.0)
             excess = part / (1 + part)
