@@ -116,6 +116,7 @@ class Row:
     linearity: str               # linear, nonlinear, or "linear; nonlinear <what>"
     validation: str              # repository path with an optional #anchor
     request: str = ""            # a key of a document that asks for it on another row's types, such as results.fatigue
+    keys_of: tuple[str, ...] = ()  # document types of other rows that take this capability by keys of their own
 
 
 AREAS = {
@@ -345,9 +346,11 @@ ROWS: tuple[Row, ...] = (
         ("thermoviscous_acoustics",), ("acoustics.thermoviscous2d",), "2D, axisymmetric", "frequency", "linear",
         G + "thermoviscous_acoustics.md#validation"),
     Row("acoustics", "Porous sound absorbers (equivalent fluids; in planar 2D also a moving frame, Biot)", "다공성 흡음재(등가 유체, 평면 2D에서는 움직이는 골격(Biot)도)", ("porous_acoustics",), (),
-        "2D, axisymmetric, 3D", "frequency", "linear", G + "porous_acoustics.md#validation"),
+        "2D, axisymmetric, 3D", "frequency", "linear", G + "porous_acoustics.md#validation",
+        keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d")),
     Row("acoustics", "Perforated and microperforated plates", "타공판과 미세 타공판", ("perforated_plates",), (),
-        "2D, axisymmetric, 3D", "frequency", "linear", G + "perforated_plates.md#validation"),
+        "2D, axisymmetric, 3D", "frequency", "linear", G + "perforated_plates.md#validation",
+        keys_of=("acoustics.thermoviscous2d",)),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
     # Piezoelectricity
@@ -512,6 +515,9 @@ def check(rows=ROWS) -> list[str]:
         if row.request and row.request not in requests():
             problems.append(f"{where(index, rows, lines)} names the document key {row.request}, which simcase's slot "
                             "table does not hold; correct or remove it")
+        for t in row.keys_of:
+            if t not in types or t in row.documents:
+                problems.append(f"{where(index, rows, lines)}: keys_of names {t}, which must be a registered document type of another row")
         for t in row.documents:
             if t not in types:
                 problems.append(f"{where(index, rows, lines)} names document type {t}, which simcase.registry "
@@ -593,7 +599,7 @@ def render(language: str, rows=ROWS) -> str:
         engine = ", ".join(f"`{m}`" for m in row.engine)
         if any(m.startswith("_") for m in row.engine):
             engine += f" ({translate('private', language)})"
-        asked = row.documents or ((row.request,) if row.request else ())
+        asked = row.documents + row.keys_of or ((row.request,) if row.request else ())
         documents = ", ".join(f"`{t}`" for t in asked) or translate("Python only", language)
         target = link(row.validation, language, page_dir, cache)
         cells = (name, translate(row.dimension, language), translate(row.time, language),
@@ -665,8 +671,8 @@ def summary(rows=ROWS) -> dict[str, int]:
     return {
         "rows": len(rows),
         "document types": len(types),
-        "rows with a JSON document": sum(1 for r in rows if r.documents or r.request),
-        "rows in Python only": sum(1 for r in rows if not (r.documents or r.request)),
+        "rows with a JSON document": sum(1 for r in rows if r.documents or r.keys_of or r.request),
+        "rows in Python only": sum(1 for r in rows if not (r.documents or r.keys_of or r.request)),
         "document types Studio runs": len(set(types) & studio),
         "rows Studio runs fully": sum(1 for r in rows if studio_cell(r, studio) == "yes"),
     }
