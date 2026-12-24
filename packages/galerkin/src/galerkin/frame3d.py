@@ -1770,8 +1770,8 @@ class FrameNonlinearResult(ResultSurface):
     (S,) ‖K − Kᵀ‖/‖K‖ of the scaled free tangent; indicator_disagreement (S,) True where the two indicators changed
     differently since the previous state; stop_reason, why the path ended: "load_factors" (load control, every
     load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
-    "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given) or
-    "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
+    "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given),
+    "caller" (solve_frame_3d_nonlinear's on_state ended the path) or "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
     warnings, a tuple of messages (also issued as RuntimeWarning).
 
     No warning does not prove the path stayed on one branch: a jump to another branch that is small against the
@@ -2008,7 +2008,7 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
                              load_factors=None, arc_length=None, relative_tolerance=1e-10, iteration_limit=25,
                              critical_points=True, prescribed=None, springs=None, line_force_density=None,
                              line_loads=None, point_forces=None, point_moments=None, temperature_change=None,
-                             temperature_gradient=None) -> FrameNonlinearResult:
+                             temperature_gradient=None, on_state=None) -> FrameNonlinearResult:
     """Geometrically nonlinear statics of a frame under λ times the given nodal loads: large displacements and
     rotations, small strain (docs/packages/galerkin/frame3d.md, "Geometrically nonlinear statics").
 
@@ -2023,7 +2023,13 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
     every converged state (and place critical points under arc length). prescribed, springs, member loads and
     temperature loads are refused by name. Raises FrameNonlinearError, carrying the converged path, when a step
     fails, and with solve_frame_3d's words when the frame is a mechanism (before the path starts) or a converged
-    state's tangent is singular by the same test."""
+    state's tangent is singular by the same test. on_state, when given, is called as on_state(index, load_factor)
+    after each converged state is kept (index 1, 2, ... of the path; 0 is the undeformed state), synchronously, so
+    that a caller can show progress: a return value of None goes on, and a non-empty str ends the path there with
+    stop_reason "caller" (every state so far kept, nothing else changed); an exception it raises propagates. On the
+    last state of a path (the last load factor, or the state that meets an arc-length stop condition) its return
+    value is ignored. The path is the same with or without
+    it."""
     from . import _frame3d_nonlinear as nl
     for name, value in (("force", force), ("moment", moment), ("relative_tolerance", relative_tolerance),
                         ("iteration_limit", iteration_limit), ("load_factors", load_factors)):
@@ -2046,6 +2052,8 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
         raise ValueError(f"iteration_limit must be an integer >= 1 (got {iteration_limit!r})")
     if not isinstance(critical_points, bool):
         raise ValueError("critical_points must be True or False")
+    if on_state is not None and not callable(on_state):
+        raise ValueError("on_state must be a callable or None")
     members = list(members)
     for i, mbr in enumerate(members):
         if isinstance(mbr, Member) and mbr.released:
@@ -2090,7 +2098,7 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
     if not np.any(free_q):
         raise ValueError("the reference load acts only on held components: there is nothing to solve")
     out = nl.run(system, control=control, load_factors=lf, arc=opts, tol=tol, limit=int(iteration_limit),
-                 critical=critical_points, check_state=check_state)
+                 critical=critical_points, check_state=check_state, on_state=on_state)
     result = _nonlinear_result(system, model, out, control)
     for message in result.warnings:
         warnings.warn(message, RuntimeWarning, stacklevel=2)

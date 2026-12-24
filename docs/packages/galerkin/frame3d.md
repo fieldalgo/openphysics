@@ -221,7 +221,7 @@ r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="ar
 ### API
 
 `solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=None, control="load", load_factors=None,
-arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True)` returns a
+arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True, on_state=None)` returns a
 `FrameNonlinearResult`.
 
 | keyword | meaning |
@@ -234,6 +234,7 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 | `arc_length` | arc length: {`"initial"`, `"minimum"`, `"maximum"`: the step Δs (m, scaled displacement); `"max_steps"` (100); `"desired_iterations"` (5); `"stop_load_factor"`; `"stop_displacement"`: (node, `"ux"` \| `"uy"` \| `"uz"`, m)} |
 | `relative_tolerance`, `iteration_limit` | the convergence test below, and at most this many Newton iterations per state (25) |
 | `critical_points` | evaluate the critical-point indicators at every converged state (default `True`); under arc length, place the critical points |
+| `on_state` | a callable, called as `on_state(index, load_factor)` after each converged state is kept (index 1, 2, ...; 0 is the undeformed state), in the calling thread, so that a caller can show progress. `None` goes on; a non-empty `str` ends the path there with `stop_reason` `"caller"`, every state so far kept. On the last state of a path (the last load factor, or the state on an arc-length stop condition) its return value is ignored. An exception it raises propagates. The path is the same with or without it |
 
 **`FrameNonlinearResult`** holds S converged states. The first is the undeformed state, at λ = 0. No unconverged state is
 ever returned.
@@ -254,7 +255,8 @@ ever returned.
   `tangent_asymmetry` (S,) = ‖K − Kᵀ‖/‖K‖ of the scaled free tangent;
 - `stop_reason`, why the path ended: `"load_factors"` (load control, every load factor solved),
   `"stop_load_factor"` or `"stop_displacement"` (arc length: the last state is on that target), `"max_steps"` (arc
-  length: the step budget ran out first) or `"error"` (the `path` of a `FrameNonlinearError`);
+  length: the step budget ran out first), `"caller"` (`on_state` ended the path) or `"error"` (the `path` of a
+  `FrameNonlinearError`);
 - `critical_points`, a tuple of `FrameCriticalPoint` (arc length only), and `warnings`, a tuple of messages. Each
   warning is also issued as a `RuntimeWarning`.
 

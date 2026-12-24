@@ -951,7 +951,7 @@ class Run:
         self.records.append(conv)
 
 
-def run(system, *, control, load_factors, arc, tol, limit, critical, check_state):
+def run(system, *, control, load_factors, arc, tol, limit, critical, check_state, on_state=None):
     """Follow the path; returns a Run (its ``error`` set to the PathError that stopped it, if any)."""
     out = Run()
     x0 = system.x0.copy()
@@ -972,9 +972,9 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
             raise PathError("the frame is a mechanism or not supported enough (the undeformed tangent is singular)")
         linear = float(np.linalg.norm(system.free_disp(fac.solve(system.q[system.free]))))
         if control == "load":
-            _load_path(system, out, load_factors, linear, tol, limit, critical, check_state)
+            _load_path(system, out, load_factors, linear, tol, limit, critical, check_state, on_state)
         else:
-            _arc_path(system, out, arc, linear, tol, limit, critical, check_state)
+            _arc_path(system, out, arc, linear, tol, limit, critical, check_state, on_state)
     except PathError as exc:
         out.error = exc
         out.stop_reason = "error"
@@ -1059,9 +1059,22 @@ def secant_check(system, a, c, tol, limit, depth=0):
             or secant_check(system, m, c2, tol, limit, depth + 1))
 
 
-def _load_path(system, out, load_factors, linear, tol, limit, critical, check_state):
+def _caller_stop(out, on_state):
+    """True when ``on_state`` (given) asks to end the path after the state just kept: stop_reason "caller"."""
+    if on_state is None:
+        return False
+    words = on_state(len(out.records) - 1, float(out.records[-1].load_factor))
+    if words is None:
+        return False
+    if not isinstance(words, str) or not words:
+        raise TypeError(f"on_state must return None or a non-empty str (got {words!r})")
+    out.stop_reason = "caller"
+    return True
+
+
+def _load_path(system, out, load_factors, linear, tol, limit, critical, check_state, on_state=None):
     rate_prev = linear                                    # the first linear increment per unit load factor
-    for lam in load_factors:
+    for i, lam in enumerate(load_factors):
         a = out.records[-1]
         try:
             c = newton_load(system, a, lam, tol, limit)
@@ -1087,6 +1100,12 @@ def _load_path(system, out, load_factors, linear, tol, limit, critical, check_st
         rate_prev = rate
         out.append(system, c)
         check_singular(system, c)
+        if i + 1 == len(load_factors):
+            if on_state is not None:
+                on_state(len(out.records) - 1, float(c.load_factor))     # progress only: the path is complete
+            return
+        if _caller_stop(out, on_state):
+            return
 
 
 def default_arc_length(system):
@@ -1152,7 +1171,7 @@ def _continuous(system, a, c, scale, tol, limit):
     return float(np.linalg.norm(off)) <= BRANCH_MIDPOINT * float(np.linalg.norm(chord))
 
 
-def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
+def _arc_path(system, out, arc, linear, tol, limit, critical, check_state, on_state=None):
     ds = arc["initial"] if arc["initial"] is not None else default_arc_length(system)
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
     ds_max = arc["maximum"] if arc["maximum"] is not None else 10.0 * ds
@@ -1220,7 +1239,11 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
         out.append(system, c)
         check_singular(system, c)
         if reached is not None:
+            if on_state is not None:
+                on_state(len(out.records) - 1, float(c.load_factor))     # progress only: the path is complete
             out.stop_reason = reached
+            return
+        if _caller_stop(out, on_state):
             return
         ds = min(max(ds * math.sqrt(desired / max(c.iterations, 1)), ds_min), ds_max)
     out.stop_reason = "max_steps"

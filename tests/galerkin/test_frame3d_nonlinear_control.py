@@ -256,6 +256,43 @@ def test_load_control_and_errors_report_why_the_path_ended():
     assert info.value.path.stop_reason == "error"
 
 
+def test_on_state_reports_every_kept_state_and_leaves_the_path_unchanged():
+    nodes, members, held, loads = cases.bend(8)
+    seen = []
+    kw = dict(held=held, control="arc_length", arc_length=dict(stop_load_factor=600.0), **loads)
+    plain = solve_frame_3d_nonlinear(nodes, members, **kw)
+    r = solve_frame_3d_nonlinear(nodes, members, on_state=lambda k, lam: seen.append((k, lam)), **kw)
+    assert seen == [(k, float(v)) for k, v in enumerate(r.load_factor) if k > 0]
+    assert np.array_equal(r.displacement, plain.displacement) and r.stop_reason == plain.stop_reason
+
+
+@pytest.mark.parametrize("control", ["load", "arc_length"])
+def test_on_state_words_end_the_path_with_the_states_so_far(control):
+    """A str from on_state ends the path after that state (stop_reason "caller"), every earlier state kept as it
+    is without the callback; on the last state of a path its return is ignored."""
+    nodes, members, held, loads = cases.bend(8)
+    kw = dict(load_factors=[100.0, 200.0, 300.0, 400.0]) if control == "load" else \
+        dict(control="arc_length", arc_length=dict(stop_load_factor=600.0))
+    plain = solve_frame_3d_nonlinear(nodes, members, held=held, **kw, **loads)
+    r = solve_frame_3d_nonlinear(nodes, members, held=held, on_state=lambda k, lam: "enough" if k == 2 else None,
+                                 **kw, **loads)
+    assert r.stop_reason == "caller" and len(r.load_factor) == 3
+    assert np.array_equal(r.displacement, plain.displacement[:3])
+    last = len(plain.load_factor) - 1
+    r = solve_frame_3d_nonlinear(nodes, members, held=held, on_state=lambda k, lam: "enough" if k == last else None,
+                                 **kw, **loads)
+    assert r.stop_reason == plain.stop_reason and len(r.load_factor) == last + 1
+
+
+def test_on_state_is_checked():
+    nodes, members, held, loads = cases.bend(8)
+    with pytest.raises(ValueError, match="on_state must be a callable"):
+        solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[100.0], on_state=3, **loads)
+    with pytest.raises(TypeError, match="on_state must return None or a non-empty str"):
+        solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[100.0, 200.0], on_state=lambda k, l: "",
+                                 **loads)
+
+
 # ------------------------------------------------------------------------------------------- bifurcations, meshes
 
 def pinned_arch(n, half_angle):
