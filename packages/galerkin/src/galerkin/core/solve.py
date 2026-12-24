@@ -71,6 +71,20 @@ def spd_splu(matrix):
     return spd_factor(splu, matrix)
 
 
+class RefinedFactor:
+    """A factor of a symmetric ``matrix`` whose every solve takes one step of iterative refinement.
+
+    Without pivoting a solve with a 2D stiffness can lose digits that SciPy's default factor keeps; the step gives them
+    back for one more solve and one product, which cost less than the symmetric ordering saves."""
+
+    def __init__(self, lu, matrix):
+        self.lu, self.matrix, self.shape, self.nnz = lu, matrix, lu.shape, lu.nnz
+
+    def solve(self, rhs):
+        x = self.lu.solve(rhs)
+        return x + self.lu.solve(rhs - self.matrix @ x)
+
+
 #: SciPy's own default column ordering, named where a factor keeps it explicitly
 DEFAULT_ORDERING = "COLAMD"
 
@@ -371,7 +385,7 @@ def _build_nan_torch():
     return lambda value, inputs: Through.apply(value, True, *inputs)
 
 
-def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
+def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False, refined=False):
     """``galerkin.solver.solve_dirichlet`` on SciPy CSR and NumPy data (its body).
 
     By default SciPy's ``spsolve`` solves the free block: an exactly singular
@@ -389,7 +403,10 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     ``spd=True``: the caller knows the free block to be symmetric positive definite; it is factored with
     :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block raises ValueError.
     Used by the 3D steady heat direct solves and, with ``factor`` and ``cache``, by the 3D electrostatic
-    solve of a real permittivity. A ``cache`` belongs to callers that give the same ``spd``.
+    solve of a real permittivity. A ``cache`` belongs to callers that give the same ``spd`` and ``refined``.
+
+    ``refined=True`` (with ``factor`` and ``spd``): every solve takes one step of iterative refinement
+    (:class:`RefinedFactor`). Used by 2D magnetostatics.
 
     A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
     viewed as the sparse array of the same format, sharing its data, before the
@@ -424,7 +441,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
         # _superlu_solve, with the factor of each dtype made once.
         lu_dtype = np.promote_types(K_FF.dtype, rhs.dtype)
         if lu_dtype.str not in factors:
-            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd)
+            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype, spd=spd, refined=refined)
         V[free] = factors[lu_dtype.str].solve(np.asarray(rhs, dtype=lu_dtype))
         return V
 
@@ -433,7 +450,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     rhs = f[free] - K_FD @ V[fixed]
 
     if factor:
-        V[free] = _superlu_solve(K_FF, rhs, spd=spd)
+        V[free] = _superlu_solve(K_FF, rhs, spd=spd, refined=refined)
     elif spd:
         dtype = np.promote_types(K_FF.dtype, rhs.dtype)
         try:
@@ -477,19 +494,22 @@ def _as_sparse_array(K):
     return K
 
 
-def _superlu_factor(A, dtype, spd=False):
+def _superlu_factor(A, dtype, spd=False, refined=False):
     """SuperLU's factor of ``A`` in ``dtype``, with :func:`spd_splu` if the caller knows ``A`` to be symmetric
-    positive definite (``spd``); ValueError for an exactly singular ``A``."""
+    positive definite (``spd``), as a :class:`RefinedFactor` if ``refined``; ValueError for an exactly
+    singular ``A``."""
+    A = A.astype(dtype).tocsc()
     try:
-        return _note((spd_splu if spd else splu)(A.astype(dtype).tocsc()))
+        lu = _note((spd_splu if spd else splu)(A))
+        return RefinedFactor(lu, A) if refined else lu
     except RuntimeError as exc:
         raise ValueError(f"singular sparse matrix: {exc}") from exc
 
 
-def _superlu_solve(A, rhs, spd=False):
+def _superlu_solve(A, rhs, spd=False, refined=False):
     """``spsolve(A, rhs)`` with SuperLU, raising ValueError for an exactly singular ``A``.
 
     The dtype promotion is spsolve's, so the numbers are the same (``spd``: up to the rounding of another ordering).
     """
     dtype = np.promote_types(A.dtype, rhs.dtype)
-    return _superlu_factor(A, dtype, spd=spd).solve(np.asarray(rhs, dtype=dtype))
+    return _superlu_factor(A, dtype, spd=spd, refined=refined).solve(np.asarray(rhs, dtype=dtype))

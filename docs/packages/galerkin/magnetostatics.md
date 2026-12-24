@@ -97,8 +97,11 @@ entries of `int phi_i phi_j / r` that would involve an axis node, which diverge,
 needed. The planar operator is the usual P1 Laplacian with `nu`. The load of an element
 constant `J` is exact (`J A / 3` planar, `2 pi J A (r_1 + r_2 + r_3 + r_i) / 12`
 axisymmetric); a callback is sampled at the three edge midpoints, exact for quadratic
-integrands. The solve is a SuperLU factorisation of the free block with a normalised
-residual check (`1e-10`).
+integrands. The linear solve is a SuperLU factorisation of the free block, symmetric positive definite, in a symmetric
+ordering without pivoting, one step of iterative refinement and a normalised residual check (`1e-10`). The change to
+that ordering on 2026-12-24 moved the potential by rounding: in 72 compared solves (planar and axisymmetric, both
+element orders, permeability ratios up to 1e4) the new one was off by at most 1.6e-12 from an accurately refined solution,
+the previous one by 2.0e-12. The tangents of a nonlinear material keep SciPy's default ordering.
 
 ## Refusals
 

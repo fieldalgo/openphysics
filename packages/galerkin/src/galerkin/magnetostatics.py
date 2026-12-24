@@ -624,7 +624,8 @@ class _System:
                                  "its currents must sum to zero (a return conductor)")
         bc = {(node,): value for node, value in self.held.items()}
         try:
-            A = core_solve.scipy_solve_dirichlet(self.K, load, bc, factor=True, cache=self.cache)
+            A = core_solve.scipy_solve_dirichlet(self.K, load, bc, factor=True, cache=self.cache, spd=True,
+                                                 refined=True)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned magnetostatic system") from exc
         residual = self.K@A - load
