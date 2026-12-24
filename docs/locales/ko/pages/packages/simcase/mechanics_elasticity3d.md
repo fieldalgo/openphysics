@@ -37,20 +37,21 @@
   "physics": {"load": {"type": "mechanics.elasticity3d",
     "supports": {"z0": "fixed"},
     "traction": {"x1": ["1 MPa", "0 MPa", "0 MPa"]},
-    "body_force_density": ["0 N/m^3", "0 N/m^3", "-1e9 N/m^3"]}},
-  "mesh": {"element_size": "40 um"}
+    "body_force_density": ["0 N/m^3", "0 N/m^3", "-1e9 N/m^3"],
+    "element_order": 2}},
+  "mesh": {"element_size": "1 um", "element_type": "hexahedron"}
 }
 ```
 
 ```python
 from simcase import Document, run
 result = run(Document.load("via_load.json"))
-result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3, 3) Pa, (T,) Pa
+result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (셀, 3, 3) Pa, (셀,) Pa
 result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}}
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-이 실행은 경고하며, 그 경고가 맞습니다. 요소가 커서 변위가 많게는 13 % 틀립니다.
+[육면체](#육면체)에서 2초쯤 걸리고, 셀을 절반으로 줄인 답과 견주어 어느 절점도 가장 큰 변위의 1.1 %를 넘게 틀리지 않습니다.
 1차 사면체는 굽힘에서 지나치게 뻣뻣합니다. 오차가 4 % 안팎을 넘으면 실행이 `W-P1-LOCKING`으로 알립니다
 ([무엇을 보고 무엇을 놓치는지](../galerkin/stress_recovery.md#문서에서)). 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
 끝 처짐은 높이에 요소 4개면 보 이론보다 17.3 %, 8개면 5.2 %, 10개면 3.5 % 작습니다. 결과가 더 바뀌지 않을 때까지 메시를
@@ -383,7 +384,7 @@ extrude, footprint 층은 메시를 만들기 전에 그 피처에서 `E-3D-COMB
 
 | 검사 | 경우 | 기준 | 측정 |
 |---|---|---|---|
-| ME1 | 위 문서(`model3d-via-stack.json`, z0 고정, x1에 견인력, meshloom 경로)를 `simcase.run`으로 실행해 직접 호출한 `solve_elasticity_3d`와 비교. `mesh3d_from_arrays` 재읽기에서 `solve_elasticity3d`로도 비교 | u, σ, 반력의 SHA-256 동일 | 동일 |
+| ME1 | 위 문서를 사면체로 바꾼 것(`model3d-via-stack.json`, z0 고정, x1에 견인력, meshloom 경로)를 `simcase.run`으로 실행해 직접 호출한 `solve_elasticity_3d`와 비교. `mesh3d_from_arrays` 재읽기에서 `solve_elasticity3d`로도 비교 | u, σ, 반력의 SHA-256 동일 | 동일 |
 | ME2 | 재료 하나(E 200 GPa, ν 0.3), x0·y0·z0 롤러, x1에 10 MPa 견인력, extrude·meshloom·builder 경로, σ = t eₓeₓ, u = (t x/E, −ν t y/E, −ν t z/E)와 비교 | u ≤ 상대 1e-10, σ ≤ 1e-9 t | u ≤ 2.3e-15, σ ≤ 8.6e-15 |
 | ME3 | ME2에서 x1에 10 MPa 게이지 압력, 그리고 롤러를 x1로 옮기고 x0에 압력 | ME2와 같음, 하중 면이 물체 안쪽으로 이동 | ME2와 같음 |
 | 정육면체 | x0·y0·z0 롤러, x1·y1·z1에 같은 압력(extrude, meshloom), σ = −p I, ε = −p(1 − 2ν)/E I와 비교 | u ≤ 1e-10, σ ≤ 1e-9 p, ε ≤ 1e-10 | ≤ 2.2e-15, ≤ 3.9e-15, ≤ 7.6e-15 |
