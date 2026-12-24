@@ -45,7 +45,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 
 | Criterion, fixed before the run | Measured | Verdict | *Post hoc* |
 |---|---|---|---|
-| M2: Nusselt number of the square duct within 3 % of 3.608 | 4.198, +16.4 %, with a wall of 60 W/(m K) | **registered, not met** | 3.651, +1.2 %, with 15 W/(m K); 3.671, +1.7 %, before 2026-12-24 |
+| M2: Nusselt number of the square duct within 3 % of 3.608 | 4.198, +16.4 %, with a wall of 60 W/(m K) | **registered, not met** | 3.651, +1.2 %, with 15 W/(m K) on the fine mesh; 3.671, +1.7 %, before 2026-12-24 |
 | M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105) | refused, "no positive load factor"; 1.648 N | **registered, not met** | 1.087 N and 0.680 N with the terms of bending and twisting moments |
 | M3: rms lift coefficient behind the square cylinder within 10 % of 0.153 | 0.190, +24 % | **registered, not met** | 0.188 on a finer mesh |
 | N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa | +4.2, +4.5, +4.3, +4.8, +2.9 % | **registered, not met** | +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside |
@@ -56,7 +56,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 flux that reaches the water at the place of comparison is 13 % less than the heat put into the wall there. The shipped document has 15 W/(m K). An own solution of the cross-section, made
 without this software, gives 3.583 for that wall and 3.6085 for a perfect one. No change of the software follows.
 The shipped document gave 3.671 on the fine mesh at first. It gives 3.651 since the inlet no longer holds the wall's edge at the temperature of the entering water and
-the inlet carries its whole flow rate.
+the inlet carries its whole flow rate. On the shipped, coarse mesh it gives 3.623 (+0.4 %).
 
 **The L-shaped frame.** The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists: 1.65 N where 0.68 N is right.
 The solver now has the terms of bending and twisting moments. The same document, unchanged, gives 1.0867 N (−0.1 %) and 0.6798 N (−0.03 %), inside the bound.
