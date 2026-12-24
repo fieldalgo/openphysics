@@ -1,0 +1,20 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_buckling3d_numbering.py": 10.2,
+   "tests/galerkin/test_electrostatic_actuation3d.py": 82.6,
+   "tests/galerkin/test_electrostatic_actuation_modes.py": 18.9,
+   "tests/galerkin/test_electrostatic_actuation_modes3d.py": 26.5,
+   "tests/galerkin/test_frame3d_stress_limit.py": 1.5,
+   "tests/galerkin/test_magnetostatics3d_direct_fallback.py": 2.4,
+   "tests/galerkin/test_magnetostatics3d_hx_permeability.py": 8.3,
+   "tests/physmat/test_dielectric_tables.py": 0.0
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {},
+  "tests": {
+   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/verification_peeled_beam.json]": 84.8
+  }
+ }
+}
