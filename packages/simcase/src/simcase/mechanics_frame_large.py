@@ -68,6 +68,9 @@ _MAX_STEPS = "arc-length steps at load factor"
 _BRANCH = "(the branch-continuity test failed)"
 _BRANCH_WORDS = re.compile(r"^arc-length step (?P<step>\d+) between load factors (?P<a>\S+) and (?P<b>\S+): at the "
                            r"minimum arc length (?P<ds>\S+) ")
+#: the engine's words for an arc-length state that came back to an earlier state of its path (R4)
+_RETURN_WORDS = re.compile(r"^arc-length state (?P<i>\d+) came back within (?P<d>\S+) of state (?P<j>\d+) \(load "
+                           r"factor (?P<lam>\S+)\) after leaving it by (?P<far>\S+), in the scaled norm ")
 _INDICATOR_WORDS = re.compile(r"since load factor (?P<a>\S+) \(negative eigenvalues of the symmetric tangent "
                               r"(?P<na>-?\d+) -> (?P<nb>-?\d+), sign of det K (?P<sa>-?\d+) -> (?P<sb>-?\d+)\)")
 _UNPLACED_WORDS = re.compile(r"^after step (?P<after>\d+): .*? by bisection \((?P<why>.*)\); the bracket reached")
@@ -484,8 +487,10 @@ def _engine_warnings(result):
     """Every engine warning, in the engine's order, as ``(what, k or None, engine message)``: what is "rate" or
     "secant" (the two jump warnings of a load-controlled step), "indicators" (critical-point indicators that changed
     in a load-controlled step), "unplaced" (a critical point not placed to the engine's tolerance; k its index in
-    ``critical_points()``), "max_steps" (arc length out of steps before its stop condition: E-PATH-STOPPED) or
-    "other" (words this kind does not know). k of the load-controlled ones is the index in ``path.load_factors``."""
+    ``critical_points()``), "max_steps" (arc length out of steps before its stop condition: E-PATH-STOPPED),
+    "branch" (a step that failed the branch-continuity test at the minimum arc length), "returned" (an arc-length state
+    that came back to an earlier state of its path) or "other" (words this kind does not know). k of the
+    load-controlled ones is the index in ``path.load_factors``."""
     out, used = [], {"rate": set(), "secant": set(), "indicators": set()}
     points = result.critical_points()
     placed = set()
@@ -494,6 +499,7 @@ def _engine_warnings(result):
                 else "indicators" if _INDICATORS in message else "unplaced" if _UNPLACED in message
                 else "max_steps" if message.startswith("the path ended after max_steps") and _MAX_STEPS in message
                 else "branch" if _BRANCH in message and _BRANCH_WORDS.match(message)
+                else "returned" if _RETURN_WORDS.match(message)
                 else "other")
         k = None
         if what in used:
@@ -698,6 +704,16 @@ def _diagnostics(doc, result, path):
                 f"minimum arc length ({float(found.group('ds')):.3g} m in the engine's scaled displacement) no state "
                 "lies near the middle of its chord. The test is a sign, not a proof. Rerun with a smaller "
                 "path.arc_length.minimum and maximum, and compare with control load below the first limit point")))
+        elif what == "returned":
+            found = _RETURN_WORDS.match(message)
+            doc.diagnostics.append(Diagnostic("W-PATH-DOUBLED-BACK", f"{path}.path", (
+                f"state {found.group('i')} came back within {float(found.group('d')):.3g} m of state "
+                f"{found.group('j')} at load factor {float(result.solved.load_factor[int(found.group('j'))]):.12g} "
+                f"after leaving it (the path went "
+                f"{float(found.group('far')):.3g} m away from it in between; distances in the engine's scaled norm "
+                "of the displacement and the load factor): the path may have doubled back onto a branch it already "
+                "followed, or the equilibrium path may be a closed loop; check with a smaller "
+                "path.arc_length.maximum")))
         elif what == "other":
             doc.diagnostics.append(Diagnostic("W-FRAME-ENGINE", path, f"the engine warned: {message}"))
     end = _end_unstable(result)
