@@ -79,7 +79,8 @@ natural frequencies. An electrode at `0` V is shorted and an electrode with `vol
 are held at zero; a body free to move has rigid-body modes near 0 Hz. The potential is condensed
 exactly, `K* = K + G M^-1 G^T`, and `K* x = omega² M_u x` (`M_u` the consistent mass, `mass_density` in
 kg/m³, a scalar or a region table) is solved densely below 600 free displacement components and by
-shift-invert Lanczos above. With the electrodes shorted the frequencies are the resonances `f_r`; with
+shift-invert Lanczos above; there the modes below the highest one are counted and any skipped are
+looked for again (until 2026-12-24 a square body held on one face could lose one: 3 of 288 solves). With the electrodes shorted the frequencies are the resonances `f_r`; with
 the driven electrode open they are the antiresonances `f_a`.
 
 `PiezoelectricModes3DResult`: `frequency` `(K,)` Hz ascending; `mass_normalized_displacement`
