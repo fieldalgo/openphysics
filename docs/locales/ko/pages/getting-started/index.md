@@ -11,6 +11,7 @@
 
 - [처음 15분](first-15-minutes.md): 저장소에서 설치하고 열전도 모델을 실행해 Studio에서 열기
 - [OpenPhysics로 풀 수 있는 문제](../capabilities.md)
+- [문제의 일부만 풀리는 경우](partly-covered.md): 난류 배관, 방음 덮개, 방열판, 렌즈
 - [OpenPhysics](../overview.md)
 - [OpenPhysics 구조](../architecture.md)
 
