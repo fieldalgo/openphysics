@@ -24,7 +24,9 @@ global axes applied on the left), so it is not symmetric away from equilibrium.
 """
 from __future__ import annotations
 
+import logging
 import math
+import time
 
 import numpy as np
 import scipy.linalg as la
@@ -87,6 +89,15 @@ DOUBLE_BACK_RADIUS = 0.25
 DOUBLE_BACK_LEAVE = 5.0
 #: ... and at least this many states after j came back to it
 DOUBLE_BACK_GAP = 3
+#: (c): when R4 fires at state i, the path is run again from the start with half the step, up to RETURN_RERUN_STEPS i
+#: states, to tell a closed loop from a path that doubled back: ``initial``, ``minimum`` and ``maximum`` are this times
+#: the first run's first accepted arc length, its minimum and its largest accepted arc length (halving the options as
+#: given can leave the path unchanged: a first step the path cut anyway, a maximum it never reached)
+RETURN_RERUN_SCALE = 0.5
+RETURN_RERUN_STEPS = 2
+
+#: the engine's log (the rerun of (c) is logged here, at INFO)
+LOG = logging.getLogger("galerkin.frame3d")
 
 class PathError(Exception):
     """Internal: a step that could not be completed, with the reason (the public layer adds the path)."""
@@ -948,6 +959,11 @@ class Run:
         self.disagreement = []
         self.error = None
         self.stop_reason = "load_factors"
+        self.returned = None              # R4's (i, j, d, far, ds), when an arc-length state came back
+        self.scale = None                 # ‖K₀⁻¹q‖ (scaled), R4's load-factor scale
+        self.arc_lengths = []             # the arc length of each accepted arc-length step
+        self.minimum = None               # the minimum arc length of the path
+        self.return_warning = None        # the index of its warning in ``warnings``
 
     def append(self, system, conv):
         if self.records:
@@ -979,6 +995,7 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
         if fac.singular:
             raise PathError("the frame is a mechanism or not supported enough (the undeformed tangent is singular)")
         linear = float(np.linalg.norm(system.free_disp(fac.solve(system.q[system.free]))))
+        out.scale = linear
         if control == "load":
             _load_path(system, out, load_factors, linear, tol, limit, critical, check_state)
         else:
@@ -1214,6 +1231,7 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
     ds_max = arc["maximum"] if arc["maximum"] is not None else 10.0 * ds
     ds = min(max(ds, ds_min), ds_max)
+    out.minimum = ds_min
     desired = arc["desired_iterations"]
     previous = None
     returns = _Returns(linear)
@@ -1264,6 +1282,7 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                                     "near the middle of its chord (the branch-continuity test failed); the step "
                                     "may have changed branch")
             break
+        out.arc_lengths.append(ds)
         reached = None
         for name, measure, target in stops:
             if _past(measure(c), target):
@@ -1279,6 +1298,8 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
         back = returns.check(system, out.records)
         if back is not None:
             i, j, close, far, step = back
+            out.returned = back
+            out.return_warning = len(out.warnings)
             out.warnings.append(f"arc-length state {i} came back within {close:.3e} of state {j} (load factor "
                                 f"{out.records[j].load_factor:.9g}) after leaving it by {far:.3e}, in the scaled norm "
                                 f"of (u, λ ‖K₀⁻¹q‖), against the arc length {step:.3e} of its step (the path came "
@@ -1296,6 +1317,79 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                             f"{last.load_factor:.9g}, before reaching "
                             + " or ".join(f"{name} = {_target_text(name, target)}" for name, _, target in stops)
                             + " (give a larger max_steps or maximum)")
+
+
+
+def _determined(conv):
+    return conv.count >= 0 and conv.count_determined
+
+
+def _count_text(conv):
+    return str(conv.count) if _determined(conv) else "not determined"
+
+
+def confirm_return(system, out, arc, tol, limit, critical, check_state, enabled=True):
+    """(c): tell a closed loop from a path that doubled back, after R4 fired on ``out`` (state i back at state j).
+
+    The path is run again from the start with ``initial``, ``minimum`` and ``maximum`` RETURN_RERUN_SCALE times the
+    first run's first accepted arc length, its minimum and its largest accepted arc length, up to RETURN_RERUN_STEPS i
+    states (its other options as given). The return is a confirmed closed loop when (1) the
+    negative-eigenvalue count at i equals the count at j, on the first run and at the rerun's i′ and j′ (counts
+    that are not determined never count), and (2) R4 fires on the rerun at a state i′ whose nearest qualifying j′
+    lies within DOUBLE_BACK_RADIUS ds_i of state j of the first run (ds_i the arc length of the first run's step
+    to i; the scaled norm of R4). Then R4's warning is taken out of ``out.warnings``; otherwise it stands, with the
+    reason. The rerun is logged (``LOG``, INFO) and changes nothing of ``out``'s states. Returns the record
+    (``FrameNonlinearResult.path_return``)."""
+    i, j, close, far, ds = out.returned
+    rec = {"state": i, "earlier": j, "distance": close, "step": ds, "closed_loop": False, "rerun": False,
+           "rerun_state": None, "rerun_earlier": None, "rerun_states": 0, "seconds": 0.0, "factorizations": 0,
+           "log": None, "reason": None}
+    if not enabled:
+        rec["reason"] = "no rerun with half the step was made (confirm_returns=False)"
+    else:
+        line = (f"arc-length state {i} came back to state {j}; rerunning with half the step to tell a closed loop "
+                "from a doubling back")
+        LOG.info(line)
+        half = dict(arc, initial=RETURN_RERUN_SCALE * out.arc_lengths[0], minimum=RETURN_RERUN_SCALE * out.minimum,
+                    maximum=RETURN_RERUN_SCALE * max(out.arc_lengths), max_steps=RETURN_RERUN_STEPS * i)
+        f0, t0 = factorization_count(), time.perf_counter()
+        again = run(system, control="arc_length", load_factors=None, arc=half, tol=tol, limit=limit,
+                    critical=critical, check_state=check_state)
+        rec.update(rerun=True, log=line, seconds=time.perf_counter() - t0,
+                   factorizations=factorization_count() - f0, rerun_states=len(again.records))
+        a, b = out.records[i], out.records[j]
+        if again.returned is not None:
+            rec["rerun_state"], rec["rerun_earlier"] = int(again.returned[0]), int(again.returned[1])
+        if not (_determined(a) and _determined(b) and a.count == b.count):
+            rec["reason"] = (f"the negative-eigenvalue count at state {i} ({_count_text(a)}) is not the count at "
+                             f"state {j} ({_count_text(b)})")
+        elif again.returned is None:
+            last = len(again.records) - 1
+            why = (f"stopped at its state {last} ({again.error})" if again.error is not None
+                   else f"reached its stop condition at its state {last}" if again.stop_reason != "max_steps"
+                   else f"reached {half['max_steps']} states")
+            rec["reason"] = f"the rerun with half the step {why} without coming back"
+        else:
+            i2, j2 = rec["rerun_state"], rec["rerun_earlier"]
+            a2, b2 = again.records[i2], again.records[j2]
+            off = _state_distance(system, b2, b, out.scale)
+            if not (_determined(a2) and _determined(b2) and a2.count == b2.count):
+                rec["reason"] = (f"the rerun with half the step came back at its state {i2} to its state {j2}, but "
+                                 "their negative-eigenvalue counts differ or are not determined")
+            elif off > DOUBLE_BACK_RADIUS * ds:
+                rec["reason"] = (f"the rerun with half the step came back at its state {i2} to its state {j2}, "
+                                 f"{off:.3e} from state {j} (more than {DOUBLE_BACK_RADIUS:g} of the step {ds:.3e})")
+            else:
+                rec["closed_loop"] = True
+                rec["reason"] = (f"the rerun with half the step came back at its state {i2} to its state {j2}, "
+                                 f"{off:.3e} from state {j}, with the same negative-eigenvalue count")
+    k = out.return_warning
+    if rec["closed_loop"]:
+        out.warnings.pop(k)
+    else:
+        out.warnings[k] = out.warnings[k] + f"; {rec['reason']}"
+    out.return_warning = None
+    return rec
 
 
 #: a stop condition is landed on when |value − target| is at most this times |target|
