@@ -87,6 +87,55 @@ def test_nothing_to_solve_is_a_solution():
     assert not result.electric_potential.any() and result.solver_info["iterations"] == 0
 
 
+def test_a_mesh_whose_nodes_are_all_held_is_a_solution():
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    problem = {"relative_permittivity": 2.0, "ground": np.unique(mesh.tagged_faces["z0"]),
+               "conductors": {"top": (np.unique(mesh.tagged_faces["z1"]), 1.0)}}
+    solved, direct = (solve_electrostatics_3d(mesh, **problem, **how) for how in (AMG, {}))
+    assert solved.charge == direct.charge and solved.solver_info["unknowns"] == 0
+
+
+def beside(ratio, volts=1.0, size=1e-19):
+    """A plate capacitor at ``volts`` and, apart from it, a cube without a conductor whose free charge of about ``size``
+    C/m^3 meets a dense block; and that cube alone."""
+    n, t = CUBE.num_nodes, CUBE.num_tets
+    charge = np.random.default_rng(3).normal(size=t)*size
+    charge -= charge @ CUBE.volumes()/CUBE.volumes().sum()
+    both = Mesh3D(np.r_[CUBE.nodes, CUBE.nodes + [2.0, 0, 0]], np.r_[CUBE.tets, CUBE.tets + n])
+    return ((both, {"relative_permittivity": np.r_[np.ones(t), block(ratio)], "conductors": {"top": (TOP, volts)},
+                    "ground": BOTTOM, "free_charge_density": np.r_[np.zeros(t), charge],
+                    "reference_electric_potential": {n: 0.0}}),
+            (CUBE, {"relative_permittivity": block(ratio), "conductors": {}, "free_charge_density": charge,
+                    "reference_electric_potential": {0: 0.0}}))
+
+
+@pytest.mark.parametrize("how", [AMG, {}], ids=["amg-pcg", "direct"])
+def test_a_weak_part_beside_a_strong_one_is_judged_as_it_is_alone(how):
+    """Its potential, 1e-10 V beside 1 V, was measured with the size of the whole mesh: up to 1.5% wrong, no message."""
+    (both, problem), (cube, alone) = beside(1e4)
+    joint, single = solve_electrostatics_3d(both, **problem, **how), solve_electrostatics_3d(cube, **alone, **how)
+    weak, field = joint.electric_potential[CUBE.num_nodes:], single.electric_potential
+    assert np.max(np.abs(weak - field)) <= 1e-11*np.ptp(field) and np.ptp(field) < 1e-8
+    for mesh, bad in beside(1e12):
+        with pytest.raises(ValueError, match="was not accepted on" if how else "free residual tolerance"):
+            solve_electrostatics_3d(mesh, **bad, **how)
+
+
+def test_a_fallback_does_not_pass_the_weak_part_either():
+    mesh, problem = beside(1e12)[0]
+    with pytest.warns(RuntimeWarning, match="of a separate part of the mesh"), \
+            pytest.raises(ValueError, match="free residual tolerance"):
+        solve_electrostatics_3d(mesh, **problem, solver="amg-pcg")
+
+
+@pytest.mark.parametrize("how", [AMG, {}], ids=["amg-pcg", "direct"])
+def test_an_idle_part_is_accepted(how):
+    mesh, problem = beside(1e4)[0]
+    result = solve_electrostatics_3d(mesh, **{**problem, "free_charge_density": 0.0,
+                                              "reference_electric_potential": {CUBE.num_nodes: 5.0}}, **how)
+    assert np.all(result.electric_potential[CUBE.num_nodes:] == 5.0)
+
+
 def _early(patch):
     patch.setattr(_spd_solve, "CG_RTOL", 1e-6)
 
