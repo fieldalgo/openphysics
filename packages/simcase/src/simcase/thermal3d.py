@@ -1159,15 +1159,25 @@ def solver_refusal(name, kind, exc) -> DocumentError:
 
 def mesh_diagnostics(doc, mesh, route, built) -> list:
     """The diagnostics of the mesh a 3D heat kind solves on (thermal.steady3d, thermal.transient3d,
-    joule.steady3d): a build_mesh3d result's own (I-MESH-ESTIMATE, I-SURFACE-SAMPLED, I-THIN-LAYER);
+    joule.steady3d): a build_mesh3d result's own (I-MESH-ESTIMATE, I-SURFACE-SAMPLED, W-CURVED-VOLUME, I-THIN-LAYER), a
+    warning acknowledged by the component's ``accept``;
     on the extrude route, I-THIN-LAYER of its slab layers."""
     if built is not None:
-        return list(built.diagnostics)
+        from .checks import _accepted
+        resolution, owner = getattr(doc, "_resolution", None), f"geometry.components.{doc.component.name}"
+        return [d if resolution is None else _accepted(resolution, owner, d) for d in built.diagnostics]
     if route == "extrude":
         from . import mesh3d_thin
         h = _extrude_size(doc.component, doc.si["mesh"]["element_size"])
         return mesh3d_thin.extrude_route(doc.geometry_model, doc.component, mesh, h)
     return []
+
+
+def add_mesh_warnings(doc, mesh, route, built) -> None:
+    """The warnings among ``mesh_diagnostics``, once each, for a kind that does not report the mesher's notes."""
+    seen = {(d.code, d.path) for d in doc.diagnostics}
+    doc.diagnostics.extend(d for d in mesh_diagnostics(doc, mesh, route, built)
+                           if d.severity == "warning" and (d.code, d.path) not in seen)
 
 
 def _check_enclosure_size(name, solver_mesh, enclosure) -> None:

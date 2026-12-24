@@ -258,6 +258,7 @@ def run(doc, verbose=True):
         mesh, route, built = t3.build(doc)
     except GeometryError as exc:
         raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    t3.add_mesh_warnings(doc, mesh, route, built)
     which, solver, solve_mesh, kwargs, magnetic_tags = solver_call(doc, mesh, built)
     free = check_size(solve_mesh, which, magnetic_tags)
     name, _p, _path = _entry(doc)
