@@ -85,6 +85,17 @@ export function waits(host,later){
 }
 
 /**
+ * Draws a whole page with ``draw``, which fills ``host`` by its id. While an answer finds a text field of ``host`` in use,
+ * a stand-in with that id takes what is drawn, so the field stays with its text, its cursor and its handlers;
+ * ``later`` draws the panel once the field was left.
+ */
+export function drawAround(host,draw,later){
+ if(!waits(host,later)){if(waiting.has(host))waiting.set(host,null);draw();return;}
+ const id=host.id,stand=host.cloneNode(false);stand.hidden=true;host.before(stand);host.removeAttribute('id');
+ try{draw();}finally{stand.remove();host.id=id;}
+}
+
+/**
  * Draws a panel with ``draw``. of: the document it is of; what: a text naming what it shows. An answer of the server
  * that arrives while a text field of the panel is in use does not draw it: the field, its text and the focus stay, and
  * ``later`` is called once the field was left. A step of the user draws at once; when it was Tab out of a changed
