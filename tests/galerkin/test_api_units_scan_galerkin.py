@@ -2021,6 +2021,12 @@ def _steady_richards():
                                        head_tolerance=1e-8, residual_tolerance=1e-10, iteration_limit=100)
 
 
+def _atmospheric_boundary():
+    from galerkin.richards import AtmosphericBoundary
+    return AtmosphericBoundary, dict(potential_inward_volumetric_flux=1e-7, critical_pressure_head=-150.0,
+                                     ponding_pressure_head=0.0)
+
+
 def _richards_soil(which, method=None):
     def case():
         vg, vkw, gardner, gkw = _richards_soils()
@@ -3334,6 +3340,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # 2D Richards equation (2026-12-23)
                 "galerkin.richards:solve_richards": _richards,
                 "galerkin.richards:solve_steady_richards": _steady_richards,
+                "galerkin.richards:AtmosphericBoundary": _atmospheric_boundary,
                 "galerkin.richards:VanGenuchtenMualem": _richards_soil("vg"),
                 "galerkin.richards:ExponentialGardner": _richards_soil("gardner"),
                 "galerkin.richards:VanGenuchtenMualem.water_content": _richards_soil("vg", "water_content"),
