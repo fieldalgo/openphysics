@@ -101,6 +101,8 @@ def _slots():
         key = row["pattern"][len(old):]
         if key in ("type", "element_order"):                   # the order has a default of its own here
             continue
+        if "response_points" in key or "response_points" in row.get("message", ""):          # refused below
+            continue
         row = {**row, "pattern": f"{p}.{key}"}
         if "message" in row:
             row["message"] = row["message"].replace(m3.HARMONIC, TYPE)
@@ -118,6 +120,8 @@ def _slots():
              "forms": ["QS", "AV"], "required": True},
             {"pattern": f"{p}.observation_points", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.observation_points.*", "kind": "quantity", "quantity": "position", "forms": ["SL", "TA"]},
+            refused("response_points", f"{TYPE} reads no response points: the motion of the solid at every node is in the saved "
+                    "fields, and observation_points gives the sound at places in the fluid"),
             refused("speed_of_sound", f"{TYPE} takes it from the material that surrounding_material names")]
     out += [refused(key, f"{TYPE} has an unbounded fluid; a condition on the fluid's own boundary belongs to {m3.VIBRO}")
             for key in m3.ACOUSTIC_KEYS]
