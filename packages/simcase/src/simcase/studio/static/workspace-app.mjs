@@ -36,7 +36,10 @@ import {exportValuesOnlyText,chooseFieldsAtArrival,COMPACT_RESULTS_TEXT,compactE
 import {placeChannelNotes} from './workspace-mode-channel.mjs';
 import {RANKING_TEXT,POLARIZATION_HELP,SOURCE_TEXT,AREA_HELP,LOSS_HEADER,ABSORPTION_HELP,LOSS_QUALIFIER,PML_LOSS_QUALIFIER,lossHeaderNodes,modeTableRows,edgeNotes,coreNotes,openRegionNotes,modeOptionLabel,opticalModes,groupIndexCell,groupIndexHelp,GROUP_INDEX_NOTE,GROUP_INDEX_HINT,OPTICAL_MATERIAL_DATA,GROUP_INDEX_OFF_HELP,groupIndexNotice,hasGroupIndex,edgeSlabRisk,edgeSlabWarningText,edgeSlabShortText,firstModeEdgeShape,noMatchEdgeText,noMatchCoreSearch,noCoreModeText} from './workspace-modes.mjs';
 import {MATCH_NOTE,COMPARE_MATCH_TEXT,opticalMatch,compareMatchRows,fieldChoices,unitPolarization,unitArea,unitLoss,unitGroupIndex,unitName,formatOverlap,formatDelta,bestOverlapText,MATCH_THRESHOLD,MATCH_MARGIN,unmatchedModes,compareCores,coreMark,coreMatchText,CORE_MARK,firstModeLines} from './workspace-match.mjs';
-import {sessionFileName,recoveryOffText,modelInProjectTitle,persistenceTitle,persistenceHint,physicsList,untouchedWorkspace,sessionLoadText,leaveConfirmText,opticalRunsStayText,projectTitle,projectHint,projectLeaveText,recoveredProjectName} from './workspace-persistence.mjs';
+import {sessionFileName,recoveryOffText,modelInProjectTitle,persistenceTitle,persistenceHint,physicsList,untouchedWorkspace,sessionLoadText,leaveConfirmText,opticalRunsStayText,projectTitle,projectHint,projectLeaveText,recoveredProjectName,inputsText} from './workspace-persistence.mjs';
+import {replaceProjectQuestion,keptProjectText} from './workspace-open-asks.mjs';
+import {pageStore,pageKeeper,pageRecoveryWords,keptRuns} from './workspace-page-recovery.mjs';
+import {typedIn,typedText} from './workspace-typed-forms.mjs';
 import {opticalBlock as opticalSupport,opticalDocument as buildOpticalDocument} from './workspace-optical.mjs';
 import {solverApi} from './workspace-api.mjs';
 import {installProviderList,installWorkerInfo} from './workspace-providers.mjs';
@@ -249,26 +252,53 @@ const m3Key=()=>model3dKey(m3Current);
 const keptMaterials=createKeptMaterials({request:(url,body)=>studioRequest('POST',url,body),
  async upload(url,blob){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),reply=await r.json();if(!r.ok)throw new Error(reply.detail||'HTTP '+r.status);return reply;}});
 const m3View=m3Slots[0].view=createModel3dView({$,ui,onShow:()=>onlyPage(m3View),kept:keptMaterials,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
- onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
+ onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();m3Slot().filed=m3Document();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 2D magnetics: its own page, like the 3D view's; Save and Open of its sessions are its own.
-const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:text=>{if(magView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:text=>{if(magView.active())notice(text);},onSaved:()=>pages.look(),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Plates and shells: its own page too; Save and Open of its sessions and documents are its own.
-const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:text=>{if(shellView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:text=>{if(shellView.active())notice(text);},onSaved:()=>pages.look(),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:text=>{if(p2dView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:text=>{if(p2dView.active())notice(text);},onSaved:()=>pages.look(),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
-const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>{if(frameView.active())notice(text);},onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>{if(frameView.active())notice(text);},onSaved:()=>pages.look(),onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
 const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:text=>{if(traceView.active())notice(text);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The cards of the pages of their own. Their documents are in no project file: a card returns to the one its page holds.
 const OWN_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView};
+// What a page of its own holds and no file does is kept in this browser until a file holds it; the Library offers it after a reload.
+const KEPT_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView};
+const keptStore=pageStore(),pages=pageKeeper(KEPT_PAGES,keptStore);
+let keptPages=[];
+keptStore.list().then(list=>{keptPages=list.filter(r=>Object.hasOwn(KEPT_PAGES,r.page)).sort((a,b)=>a.savedAt<b.savedAt?1:-1);if(keptPages.length&&ui.page==='Applications')render();}).catch(()=>{});
+function restoreKeptPage(record){
+ const view=KEPT_PAGES[record.page],w=pageRecoveryWords(pageLanguage());
+ if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
+ let session;try{session=PAGE_SESSIONS[JSON.parse(record.session).application].read(JSON.parse(record.session));}catch(e){notice(e.message);return;}
+ if(!view.mayReplace())return;
+ guardLeave(record.title,'page',()=>{
+  if(!leaveMultiphysics())return;
+  if(m3View.active())m3View.leave();
+  fileScope++;view.open(session.document,{asTitle:record.title,runs:session.runs,recovered:true,...(session.source!==undefined?{text:session.source}:{})});
+  keptPages=keptPages.filter(r=>r!==record);keptStore.taken(record).catch(()=>{});topOfPage();notice(w.restored(record.title,keptRuns(record,pageLanguage())));
+ });
+}
+function libraryKept(host){
+ const cards=host.querySelector('.cards');if(!cards||host.querySelector('.library-kept'))return;
+ if(!keptPages.length)return;
+ const lang=pageLanguage(),w=pageRecoveryWords(lang),box=document.createElement('section');box.className='library-kept';box.translate=false;
+ const heading=document.createElement('h3');heading.textContent=w.heading;box.append(heading);
+ const line=(text,note,run,data)=>{const p=document.createElement('p'),b=document.createElement('button');b.type='button';b.textContent=text;Object.assign(b.dataset,data);b.onclick=run;p.append(b,` ${note}`);box.append(p);};
+ for(const r of keptPages)line(w.restore(r.title),[VIEW_TEMPLATES.find(c=>c.id===r.page).title,keptRuns(r,lang),new Date(r.savedAt).toLocaleString()].join(' · '),()=>restoreKeptPage(r),{keptPage:r.page});
+ cards.before(box);
+}
 // The Library's 3D group: its own cards, after the application cards (not an application card).
 function library3d(host){
+ libraryKept(host);
  const cards=host.querySelector('.cards');if(!cards||host.querySelector('.library-3d'))return;
  const section=document.createElement('section');section.className='library-3d';
  const heading=document.createElement('h3');heading.textContent='3D models (experimental)';
@@ -375,7 +405,7 @@ function askReplace3d(card){
 const PROJECT_LINK=['name','nameFrom','file','stamp','copyOf','recovered','fromFile','openedFrom','openedStamp'];
 async function replace3d(card){
  const prev={document:JSON.parse(JSON.stringify(m3View.document())),runs:m3View.records(),title:m3View.projectTitle(),card:m3View.card(),
-  project:Object.fromEntries(PROJECT_LINK.map(k=>[k,project[k]])),savedRuns:m3Slot().savedRuns,savedMapless:m3Slot().savedMapless};
+  project:Object.fromEntries(PROJECT_LINK.map(k=>[k,project[k]])),savedRuns:m3Slot().savedRuns,savedMapless:m3Slot().savedMapless,filed:m3Slot().filed};
  let doc;try{doc=await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message+' Nothing was replaced.');return;}
  m3Store.keepPrevious();      // R2 (4.2): the next 3D record is another piece of work
  fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;
@@ -383,7 +413,7 @@ async function replace3d(card){
  topOfPage();refreshPersistence();
  notice(`Replaced ${prev.title} with ${card.title}. Undo brings ${prev.title} back with its ${prev.runs.length===1?'run':'runs'}.`,'',
   {label:'Undo',data:{m3UndoReplace:'1'},run:()=>{
-   fileScope++;m3View.openSession({document:prev.document,runs:prev.runs},{asTitle:prev.title,card:prev.card});Object.assign(project,prev.project);m3Slot().savedRuns=prev.savedRuns;m3Slot().savedMapless=prev.savedMapless;topOfPage();refreshPersistence();
+   fileScope++;m3View.openSession({document:prev.document,runs:prev.runs},{asTitle:prev.title,card:prev.card});Object.assign(project,prev.project);m3Slot().savedRuns=prev.savedRuns;m3Slot().filed=prev.filed;m3Slot().savedMapless=prev.savedMapless;topOfPage();refreshPersistence();
    notice(`${prev.title} is back with its ${prev.runs.length} ${prev.runs.length===1?'run':'runs'}; recompute a run to cut or probe it.`);}});
 }
 // Leaving a multiphysics model for a single-physics one (a card, an opened file, recovery,
@@ -468,6 +498,22 @@ function unsavedModels(){
  if(model3dUnsaved())list.push(model3dUnsaved());
  return list;
 }
+// The model as a file last held it, or as it was given: the inputs of the workspace (whichever of its physics is chosen) and
+// the 3D document; null after a browser restore, which no file is known to hold. The multiphysics view knows its own.
+let workspaceFiled;                              // undefined: the inputs a new tab starts with
+const m3Document=()=>m3View.contentStamp()?.split('|')[0]??null;
+const workspaceEdited=()=>workspaceInProject()&&inputsText(workspaceInputs())!==(workspaceFiled===undefined?inputsText(DEFAULT_INPUTS):workspaceFiled);
+const m3Edited=()=>m3View.inProject()&&m3Document()!==m3Slot().filed;
+// heat and Joule heating results go into no file
+const workspaceResult=()=>workspaceInProject()&&(!!heatRun||jouleView.hasResult());
+/** The models a file would replace, with what of them is in no file. kinds: of 'workspace', 'multiphysics', 'model3d'. */
+function atStake(kinds){
+ const held={workspace:()=>({runs:runs.length&&savedRunsState!==runsStamp()?runs.length:0,edited:workspaceEdited(),result:workspaceResult()}),
+  multiphysics:()=>({runs:multiView.projectUnsavedRuns(),edited:multiView.unsavedEdits(),result:false}),
+  model3d:()=>({runs:model3dUnsaved()?.runs??0,edited:m3Edited(),result:false})};
+ return projectModels().filter(m=>kinds.includes(m.kind)).map(m=>({title:m.title,...held[m.kind]()}));
+}
+const pageLanguage=()=>document.documentElement.lang==='ko'?'ko':'en';
 function projectLine(){
  const file=project.file&&project.file.scope===project.scope?project.file:null;
  const recovered=!file&&project.recovered&&project.recovered.stamp===projectStamp()?{opened:project.recovered.opened,changed:project.recovered.changed??null}:null;
@@ -476,7 +522,7 @@ function projectLine(){
 // The workspace leaves the project (a multiphysics file replaced it): no runs, the inputs a new tab
 // starts with and no application chosen.
 function clearWorkspace(){
- runs=[];runNumbersUsed=0;solverRun=null;compareIds=[null,null];comparePicked=false;workspaceReturn=null;lastSavedFile=null;loadedSession=null;savedRunsState=null;savedNotebookState=null;openedFile=null;openedStamp=null;newModelInputs=null;heatRun=null;
+ runs=[];runNumbersUsed=0;solverRun=null;compareIds=[null,null];comparePicked=false;workspaceReturn=null;lastSavedFile=null;loadedSession=null;savedRunsState=null;savedNotebookState=null;openedFile=null;openedStamp=null;newModelInputs=null;heatRun=null;workspaceFiled=undefined;
  const shown=multiView.active(),page=ui.page;
  applyProject(DEFAULT_INPUTS,{saved:true,resetHistory:true,quiet:true});
  if(shown){workspacePhysics=null;ui.page=page;}else Object.assign(state,INITIAL_PHYSICS);
@@ -490,11 +536,25 @@ document.body.append(leaveDialog);
 let pendingLeave=null;
 // A file replaces the project (P3): the question names the models whose runs no file holds.
 // model: a browser restore replaces one model only, the multiphysics one: its own question.
+// scope: the kinds of the project's models that the file replaces, for their edits; ask: those kinds of which the file's own
+// question ("Open model file?", "Replace current inputs?") does not speak, so that one question is asked, not two.
+const FILE_SCOPES={project:{kinds:['workspace','multiphysics','model3d'],ask:['workspace','multiphysics','model3d']},
+ 'model file':{kinds:['workspace','multiphysics'],ask:['workspace','multiphysics']},
+ multiphysics:{kinds:['workspace','multiphysics'],ask:['workspace']},inputs:{kinds:['workspace','multiphysics'],ask:['multiphysics']}};
+const runsQuestion=models=>(pageLanguage()==='ko'?replaceProjectQuestion:projectLeaveText)({name:project.name,models,lang:pageLanguage()});
 function leaveText(target,model=false){
+ const lang=pageLanguage();
+ if(model==='page')return null;            // only the document of a page of its own is replaced, and that page has asked
+ if(model==='model3d'&&m3Edited())return replaceProjectQuestion({name:project.name,models:atStake(['model3d']),lang});
+ if(typeof model==='string'&&model.startsWith('file:')){
+  const {kinds,ask}=FILE_SCOPES[model.slice(5)];
+  if(atStake(ask).some(m=>m.edited||m.result))return replaceProjectQuestion({name:project.name,models:atStake(kinds),lang});
+  model=false;
+ }
  // Y8: a 3D session file replaces the 3D model only: the question names it alone
- if(model==='model3d')return model3dUnsaved()?projectLeaveText({name:project.name,models:[model3dUnsaved()]}):null;
+ if(model==='model3d')return model3dUnsaved()?runsQuestion([model3dUnsaved()]):null;
  if(model==='multiphysics')return multiView.inProject()?leaveConfirmText({from:'multiphysics',runs:multiView.projectUnsavedRuns(),target}):null;
- return projectLeaveText({name:project.name,models:unsavedModels()});
+ return runsQuestion(unsavedModels());
 }
 /** Leaving the 3D page or Particles and rays, or opening another document there, ends the run or mesh that is going: until
  * it has ended nothing of the kind starts, and the page says so (view.holds: the words, null when nothing holds). A server
@@ -527,7 +587,7 @@ function guardLeave(target,model,proceed){
 }
 function endLeave(go){
  const pending=pendingLeave;pendingLeave=null;leaveDialog.close();if(!pending)return;
- if(go===false){pairRestoring=null;restoreDialogFocus(pending.opener);notice(pending.kind==='project'?'Kept the current project and its runs.':'Kept the current model and its runs.');return;}
+ if(go===false){pairRestoring=null;restoreDialogFocus(pending.opener);notice(pending.kind==='project'?keptProjectText(pageLanguage()):'Kept the current model and its runs.');return;}
  if(go==='save'){
   (pending.kind==='project'?saveProjectFile({saveAs:false}):saveSessionFile({saveAs:false})).then(()=>{
    // the file was not written (the 16 MiB question, a cancel or a refusal): stay, and say so
@@ -727,7 +787,7 @@ function render(){groupCarry.seen(state.groupIndex);updateHistory();releaseHeld(
  // the optical, heat and Joule pages: an answer (a run done or failed) leaves the field that is being typed in
  if(![shellView,p2dView,frameView,traceView,magView,m3View,multiView].some(v=>v.active()))drawAround($('inspector'),renderPanels,render);else renderPanels();updateHistory();$('inspector').scrollTop=inspectorScroll;
  // only a field whose focus was restored onto a new element is brought into view; a background redraw does not move a panel the user scrolled
- const focused=document.activeElement;if(focused&&focused!==before&&$('inspector').contains(focused)&&focused!==$('inspector'))focused.scrollIntoView({block:'nearest'});}
+ const focused=document.activeElement;if(focused&&focused!==before&&$('inspector').contains(focused)&&focused!==$('inspector'))focused.scrollIntoView({block:'nearest'});pages.look();}
 function renderPanels(){if(shellView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;shellView.renderPage();return;}if(p2dView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;p2dView.renderPage();return;}if(frameView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;frameView.renderPage();return;}if(traceView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;traceView.renderPage();return;}if(magView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;magView.renderPage();return;}if(m3View.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;m3View.renderPage();refreshInputIssues();return;}if(multiView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;multiView.renderPage();return;}document.querySelector('main').dataset.page=ui.page;$('view-title').textContent=({Model:'Graphics',Connections:'Physics connections',Results:'Results',Compare:'Comparison',Applications:'Model library'})[ui.page];$('view-detail').textContent=ui.page==='Model'?'Interactive model view':ui.page==='Connections'?(isJoule()?'Solved together':isHeat()||isOptical()?'Single physics':'One-way setup'):ui.page==='Applications'?projectLine():'';document.querySelectorAll('[data-command-node]').forEach(b=>b.disabled=ui.page==='Applications');disposeConnectionGraph();disposeConnectionGraph=()=>{};if(!isJoule())$('solver-log').hidden=true;document.querySelector('main').classList.toggle('connecting',ui.page==='Connections'&&!isOptical()&&!isHeat());const focused=document.activeElement,focusId=focused?.id;const focusData=['port','joule-node','select','toggle','node','body','pick-mode','pick-body','pick-shape','shape','handle','pick-edge','run'].map(key=>[key,focused?.getAttribute('data-'+key)]).find(([,value])=>value!==null&&value!==undefined);profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();profileRedraw=()=>{};disposeWidthEditor();disposeWidthEditor=()=>{};if(isHeat()){if(!HEAT_NODES.includes(ui.selection))ui.selection='Geometry';ui.view='Section';pick.mode='Bodies';pick.boundary=null;}if(isJoule()){if(!JOULE_NODES.includes(ui.selection))ui.selection='Geometry';ui.view='Section';pick.mode='Bodies';pick.boundary=null;}if(isOptical()){if(ui.page==='Model'&&['Electric currents','Heat transfer','Solid mechanics','Couplings'].includes(ui.selection))ui.selection='Geometry';ui.view='Section';if(ui.body==='Heater')ui.body='Core';if(pick.boundary&&!pick.boundary.startsWith('optical-'))pick.boundary=null;}else if(pick.boundary?.startsWith('optical-'))pick.boundary=null;document.querySelector('[data-view=Perspective]').disabled=isOptical()||isHeat();if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();document.querySelectorAll('[data-command-node]').forEach(b=>b.onclick=()=>select(b.dataset.commandNode));markPageTabs(document.querySelector('.page-tabs'),ui.page);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===ui.view));$('breadcrumb').textContent=ui.page+' / '+ui.selection;document.querySelectorAll('[data-view]').forEach(b=>b.hidden=ui.page!=='Model');drawModelTree();
 let inspector='<span class="muted">SELECTION</span><h2>'+ui.selection+'</h2>';
 if(ui.selection==='Geometry'&&isOptical())inspector+=shapeInspector();
@@ -1092,7 +1152,7 @@ function requestLoad(doc,options={}){
   if(!options.opener)options={...options,opener:document.activeElement};
   // a file opened with File › Open replaces the project (P3): the models whose runs no file holds
   // are named first, and the open question is not asked again after that question
-  if(options.newProject&&!options.projectChecked){const asked=!!leaveText(options.label||'the opened inputs');guardLeave(options.label||'the opened inputs',false,()=>requestLoad(doc,{...options,projectChecked:true,leaveChecked:asked}));return;}
+  if(options.newProject&&!options.projectChecked){const asked=!!leaveText(options.label||'the opened inputs','file:inputs');guardLeave(options.label||'the opened inputs','file:inputs',()=>requestLoad(doc,{...options,projectChecked:true,leaveChecked:asked}));return;}
   loadInputs(doc,options);
 }
 function loadInputs(doc,{saved=true,session=null,source='file',label='Saved inputs',recoveryRecord=null,recoveryIndex=null,keepAsLatest=false,savedFile=null,openedFile=null,openedCurrent=null,page=null,opener=document.activeElement,leaveChecked=false,fileName=null,newProject=false,then=null,projectMatched=false,recordProject=null,recordSavedAt=null}={}){
@@ -1157,7 +1217,7 @@ function completeLoad(pending){
   // file: the session file the notebook came from (opened, or named by the recovered record), and
   // whether the record said it still matched it
   newModelInputs=null;loadedSession={kind:pending.source==='file'?'opened':'recovered',name:pending.source==='file'?pending.label:null,stamp:saveStamp(),file:pending.source==='file'?pending.label:pending.openedFile||null,fileCurrent:pending.source==='file'||openedMatch};
-  openedStamp=pending.source==='file'||openedMatch?saveStamp():null;
+  openedStamp=pending.source==='file'||openedMatch?saveStamp():null;workspaceFiled=pending.source==='file'||matched?inputsText(workspaceInputs()):null;
   if(pending.source==='file'&&pending.newProject)markOpenedFrom(pending.label);
   rememberOpened(pending.fileName);if(pending.source!=='file'){rememberOpened(recoveredFileName(file,pending.openedFile,pending.openedCurrent),'recovered');restoreProjectFile(file,pending.openedFile,{matched:pending.projectMatched===true});restoreProjectName(pending.recordProject,{savedFile:file,openedFile:pending.openedFile,openedCurrent:pending.openedCurrent,savedAt:pending.recordSavedAt});if(project.copyOf)markOpenedFrom(project.copyOf);}refreshPersistence();
   // the runs keep the numbers the session stored (version 12), else are numbered by their place in
@@ -1170,16 +1230,16 @@ function completeLoad(pending){
   // the field budget, which keeps 16 KiB for the inputs); the words follow the open's
   {const words=applyFieldBudget([],{loaded:true});if(words){$('file-status').append(' '+words);render();}}
   pending.then?.();
- }else{loadedSession=null;newModelInputs=null;const left=applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.${left}`);}
+ }else{loadedSession=null;newModelInputs=null;const left=applyProject(pending.input,{saved:pending.saved});workspaceFiled=pending.newProject?inputsText(workspaceInputs()):null;rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.${left}`);}
 }
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}
  const own=ownPage();if(own){const first=own.beforeWriting?own.beforeWriting():'';if(first===null)return;      // what is typed and not applied is applied first, or the page says why not
   const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
-  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice((own.documentSaved?.(name)??`Saved ${name}: the model only, without runs.`)+first);return;}
+  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice((own.documentSaved?.(name)??`Saved ${name}: the model only, without runs.`)+first);pages.look();return;}
  try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
   const name=modelFileName(applicationSlug());downloadFile(blob,name);
-  edits.record(doc);edits.markSaved();newModelInputs=null;refreshPersistence();notice(`Model file ${name} sent to your browser's Downloads. It has the inputs but no computed results`+(runs.length?'; File › Save keeps the runs too, in the project file.':'.'));
+  edits.record(doc);edits.markSaved();workspaceFiled=inputsText(doc);newModelInputs=null;refreshPersistence();notice(`Model file ${name} sent to your browser's Downloads. It has the inputs but no computed results`+(runs.length?'; File › Save keeps the runs too, in the project file.':'.'));
 }catch(e){notice(e.message);}};
 // A model file: an optical, heat or Joule heating inputs file, or a multiphysics model. File ›
 // Open (the session file input) sends model files here.
@@ -1188,7 +1248,7 @@ async function openModelFile(file){try{
  // a multiphysics document opens as a multiphysics model; any document opens in one that is open
  if(file.size<=(1<<20)){const text=(await file.text()).replace(/^\uFEFF/,'');let tree=null;try{tree=JSON.parse(text);}catch{}
   if(tree&&typeof tree==='object'&&!Array.isArray(tree)&&(tree.openphysics===ENVELOPE||(multiView.active()&&typeof tree.openphysics==='string'))){if(multiView.busy())throw new Error('Wait for the multiphysics run to finish.');
-   guardLeave(file.name,false,()=>{openingModel=true;fileScope++;multiView.openText(text,file.name).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});});return;}}
+   guardLeave(file.name,'file:model file',()=>{openingModel=true;fileScope++;multiView.openText(text,file.name).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});});return;}}
  const loaded=await workspaceLoads.read(async()=>{if(file.size>MAX_BYTES)throw new Error('Model file exceeds 64 KiB.');return parseProject((await file.text()).replace(/^\uFEFF/,''));});
  if(loaded)requestLoad(loaded.value,{label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
 }catch(e){notice('Open failed: '+e.message+' Current inputs kept.');}}
@@ -1501,7 +1561,7 @@ async function recoverModel3d(earlier=null){
   restoreModel3dProjectFile(read.offer);
   // 4.6: the tab adopts the restored latest record (kept): its next write replaces it, not moving it to the earlier copies
   if(!Number.isInteger(earlier)&&read.record)m3Store.adopt(read.record,{kept:true});
-  m3View.openSession(session,{asTitle:title,card:from?.id??null});m3Slot().savedRuns='';m3Slot().savedMapless=null;m3Offer=null;$('recover-model3d').disabled=true;
+  m3View.openSession(session,{asTitle:title,card:from?.id??null});m3Slot().savedRuns='';m3Slot().filed=null;m3Slot().savedMapless=null;m3Offer=null;$('recover-model3d').disabled=true;
   topOfPage();refreshPersistence();notice(restoredModel3dText(title,session.runs.length));});
 }
 async function loadNotebookRecovery(){
@@ -2552,7 +2612,7 @@ const validateModel=doc=>studioRequest('POST','/api/multiphysics/validate',{doc}
 function requestMultiphysicsSession(session,{label,source,opener=document.activeElement,recoveryRecord=null,keepAsLatest=false,savedFile=null,openedFile=null,openedCurrent=null,recoveryIndex=null,then=null,projectMatched=false,recordProject=null,recordSavedAt=null}){
  if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
  // a file replaces the project (P3); a browser restore replaces the multiphysics model only
- const model=source==='file'?false:'multiphysics',asked=!!leaveText(label,model);
+ const model=source==='file'?'file:multiphysics':'multiphysics',asked=!!leaveText(label,model);
  const go=()=>{
   const finish=()=>{if(source==='browser'){notebookStore.adopt(recoveryRecord,{kept:keepAsLatest});restoredFrom(recoveryIndex);}fileScope++;multiView.openSession(session,{label,source,savedFile,openedFile,openedCurrent}).then(()=>{if(source==='file'){multiphysicsProject();markOpenedFrom(label);rememberOpened(label);}else{rememberOpened(recoveredFileName(savedFile,openedFile,openedCurrent),'recovered');restoreProjectFile(savedFile,openedFile,{matched:projectMatched===true});restoreProjectName(recordProject,{savedFile,openedFile,openedCurrent,savedAt:recordSavedAt});if(project.copyOf)markOpenedFrom(project.copyOf);refreshPersistence();}then?.();}).catch(e=>notice('Session open failed: '+e.message));};
   // nothing to lose: no multiphysics model open, or one with no runs that was not edited
@@ -2602,11 +2662,16 @@ const ownPage=()=>[magView,shellView,p2dView,frameView,traceView].find(v=>v.acti
 function saveOwn(page){
  if(page.save)return page.save();if(page.saveSession)return page.saveSession();
  notice('Nothing was saved: this page has no session file. File › Export › Model file writes its document; a run is made again from it.');return null;}
+/** A value typed in a form of the CAD feature list is in no document before its Apply: Save says so and writes nothing. */
+function refuseTypedCad(){
+ const typed=m3View.active()?typedIn(document.querySelectorAll('form.cad-feature-params')):[];if(!typed.length)return;
+ typed[0].focus();const t=typedText(typed);throw new Error(document.documentElement.lang==='ko'?t.ko:t.en);
+}
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(ownPage()){saveOwn(ownPage());return Promise.resolve();}
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
  if(m3View.active()&&!contactsConfirmed()){notice('Session not saved: nothing was written.');return Promise.resolve();}
- if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());
+ if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());refuseTypedCad();
   // S16: over 16 MiB Save asks first; Keep writes the maps that fit and names the runs without them
   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected,named:keepSelected?m3Slot().askedMapless:null});
   if(!out.ok){if(out.refusal)throw new Error(out.refusal);m3Slot().askedMapless=out.notKept;overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText('model3d');$('session-overflow-description').textContent=out.question;if(!overflowDialog.open)overflowDialog.showModal();return Promise.resolve();}
@@ -2646,14 +2711,15 @@ function saveProject({saveAs,keep}){
    // recovery: the text browser recovery holds for this model now, so its record names the file (round 16)
    let recoveryNow=null;if(runs.length){try{recoveryNow=captureSession(inputs,runs,solverRun?.job||null,compareIds,currentView())();}catch{}}
    parts.push({model:m,text:out.text,recovery:recoveryNow,words:modelParts(m.card==='optical'||runs.length?{runs:runs.length,comparison:runs.length>1}:{inputsOnly:true}),notKept:out.notKept,
-    mark:(name,savedAt,written,projectName)=>{newModelInputs=null;if(at.shown&&!mpFlags&&JSON.stringify(inputsFile())===at.inputs)edits.markSaved();savedNotebookState=at.notebook;savedRunsState=at.runs;lastSavedFile={name,savedAt,stamp:at.stamp,recovered:false,written,projectName};loadedSession=null;}});
+    mark:(name,savedAt,written,projectName)=>{newModelInputs=null;workspaceFiled=inputsText(inputs);if(at.shown&&!mpFlags&&JSON.stringify(inputsFile())===at.inputs)edits.markSaved();savedNotebookState=at.notebook;savedRunsState=at.runs;lastSavedFile={name,savedAt,stamp:at.stamp,recovered:false,written,projectName};loadedSession=null;}});
   }else if(m.kind==='model3d'){
-   if(m3View.drafts())throw new Error(`${m.title}: ${m3View.blockText()}`);
-   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keep.has(m.id),named:keep.has(m.id)?m3Slot().askedMapless:null}),ids=m3RunIds();
+   if(m3View.drafts())throw new Error(`${m.title}: ${m3View.blockText()}`);refuseTypedCad();
+   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keep.has(m.id),named:keep.has(m.id)?m3Slot().askedMapless:null}),ids=m3RunIds(),document3d=m3Document();
    if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);m3Slot().askedMapless=out.notKept;return askProjectOverflow(m,out.question,'model3d',{saveAs,keep});}
    // S16: the runs written without maps, by run id, kept with the project stamp of this write
    const mapless=out.notKept.map(n=>m3View.records()[n-1].run);
    parts.push({model:m,text:out.text,recovery:null,words:model3dParts(JSON.parse(out.text)),notKept:out.notKept,mark:()=>{m3Slot().savedRuns=ids;},
+    filed:()=>{m3Slot().filed=document3d;},
     markMaps:()=>{m3Slot().savedMapless=mapless.length?{stamp:project.stamp,runs:mapless}:null;}});
   }else{
    const out=multiView.projectEntry({keepSelected:keep.has(m.id)});
@@ -2671,7 +2737,7 @@ function saveProject({saveAs,keep}){
   if(!result.written){notice(result.message);return {written:false};}
   const savedAt=new Date().toISOString(),name=nameFor(result.name);
   project.name=name;if(project.nameFrom!=='user')project.nameFrom='file';if(project.file)project.file.savedAt=savedAt;project.stamp=projectStamp(name,content);
-  for(const p of parts){p.mark(result.name,savedAt,result.via==='picker',name);p.markMaps?.();}
+  for(const p of parts){p.mark(result.name,savedAt,result.via==='picker',name);p.markMaps?.();p.filed?.();}
   refreshPersistence();
   // every stored record of a model just written names this project file, shown or not (round 16)
   relinkRecovery(parts.flatMap(p=>[p.text,p.recovery].filter(t=>typeof t==='string')),{name:result.name,savedAt,current:true,projectName:name});
@@ -2774,13 +2840,13 @@ if(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||''))for(const
 async function saveOpticalSession({keepSelected=false,saveAs=false}={}){
  const inputs=inputsFile(),out=writeOpticalSession(inputs,runs,solverRun?.job||null,compareIds,currentView(),{keepSelected});
  if(!out.ok){if(out.refusal)throw new Error(out.refusal);overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText(false);$('session-overflow-description').textContent=opticalOverflowQuestion(out.bytes);if(!overflowDialog.open)overflowDialog.showModal();return;}
- const notebook=notebookStamp(),runsNow=runsStamp(),stampNow=saveStamp(),count=runs.length,inputsText=JSON.stringify(inputs);
+ const notebook=notebookStamp(),runsNow=runsStamp(),stampNow=saveStamp(),count=runs.length,savedInputs=JSON.stringify(inputs);
  // the current inputs without a run of their own are said, so the file is not read as holding them (round 14)
  const noRun=count&&!runs.some(r=>r.signature===signature())?` Current inputs (${geometryWords(inputs.model)}) have no run yet.`:'';
  // the inputs saved are recorded now, so an edit made while the dialog is open stays on top of them
  edits.record(inputs);
  const result=await deliverSession(out.text,sessionFileName(applicationSlug()),{saveAs});if(!result.written){notice(result.message);return;}
- const name=result.name;newModelInputs=null;if(JSON.stringify(inputsFile())===inputsText)edits.markSaved();savedNotebookState=notebook;savedRunsState=runsNow;lastSavedFile={name,savedAt:new Date().toISOString(),stamp:stampNow,recovered:false,written:result.via==='picker'};loadedSession=null;refreshPersistence();notice(`${savedWhere(result)}: current inputs, ${count===1?'1 run':count+' runs'} and the comparison.`+(out.notKept.length?` Fields not kept for ${out.notKept.map(n=>'Run '+n).join(', ')}.`:'')+noRun+result.after);
+ const name=result.name;newModelInputs=null;workspaceFiled=inputsText(JSON.parse(savedInputs));if(JSON.stringify(inputsFile())===savedInputs)edits.markSaved();savedNotebookState=notebook;savedRunsState=runsNow;lastSavedFile={name,savedAt:new Date().toISOString(),stamp:stampNow,recovered:false,written:result.via==='picker'};loadedSession=null;refreshPersistence();notice(`${savedWhere(result)}: current inputs, ${count===1?'1 run':count+' runs'} and the comparison.`+(out.notKept.length?` Fields not kept for ${out.notKept.map(n=>'Run '+n).join(', ')}.`:'')+noRun+result.after);
 }
 // ---- File › Open of a project file (P3) ----
 // Every check runs before the tab changes: the size, the envelope, each model's check value and
@@ -2809,7 +2875,7 @@ async function openProjectFile(file){
   if(!loaded)return;
   if(solverBusy||pendingJob||multiView.busy())throw new Error('A calculation started while reading the file.');
   const read=loaded.value;
-  guardLeave(file.name,false,()=>{applyOpenedProject(read,file.name).catch(e=>notice('Project open failed: '+e.message));});
+  guardLeave(file.name,'file:project',()=>{applyOpenedProject(read,file.name).catch(e=>notice('Project open failed: '+e.message));});
  }catch(e){cadFailureNotice(e,r=>'Project not opened: '+r+' The current project is unchanged.');}
 }
 async function applyOpenedProject(read,fileName){
@@ -2845,7 +2911,7 @@ async function checkReadable(text){
 function openPageSession(session,fileName){
  const card=PAGE_SESSIONS[session.application].card,view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView}[card];
  if(!view.mayReplace())return;
- guardLeave(fileName,false,()=>{
+ guardLeave(fileName,'page',()=>{
   for(const other of [magView,shellView,p2dView,frameView])if(other.active())other.leave();
   if(!leaveMultiphysics())return;
   if(m3View.active())m3View.leave();
@@ -2855,7 +2921,7 @@ function openPageSession(session,fileName){
 }
 function openRoutedDocument(tree,route,fileName){
  if(OWN_PAGES[route]?.mayReplace&&!OWN_PAGES[route].mayReplace())return;
- guardLeave(fileName,route==='model3d'?'model3d':false,()=>{
+ guardLeave(fileName,route==='model3d'?'model3d':'page',()=>{
   for(const view of [magView,shellView,p2dView,frameView,traceView])if(view.active())view.leave();
   if(!leaveMultiphysics())return;
   if(route==='model3d'){
@@ -2893,10 +2959,10 @@ async function openChosenFile(file){try{
   return {session};});
  if(!loaded)return;if(solverBusy)throw new Error('Calculation started while reading the file.');
  if(loaded.value.route){openRoutedDocument(loaded.value.tree,loaded.value.route,file.name);return;}
- if(loaded.value.model!==undefined){const text=loaded.value.model,asked=!!leaveText(file.name);
+ if(loaded.value.model!==undefined){const text=loaded.value.model,asked=!!leaveText(file.name,'file:multiphysics');
   const open=()=>{openingModel=true;fileScope++;multiView.openText(text,file.name,{asSession:true}).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Session open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});};
   // an edited model or one with runs is replaced only after the open question, as a session is
-  guardLeave(file.name,false,()=>{if(asked||!multiView.inProject()||(!multiView.projectRuns()&&!multiView.edited())){open();return;}
+  guardLeave(file.name,'file:multiphysics',()=>{if(asked||!multiView.inProject()||(!multiView.projectRuns()&&!multiView.edited())){open();return;}
    const runsNow=multiView.projectRuns();
    $('load-confirm').querySelector('h2').textContent='Open model file?';$('load-confirm').querySelector('p').textContent=`It holds the model but no runs. Replaces the current model${runsNow?` and ${runsNow} ${runsNow===1?'run':'runs'} in this tab`:''}; input undo starts at the opened model.`;$('confirm-load').textContent='Open model file';
    const summary=$('load-summary');summary.replaceChildren();

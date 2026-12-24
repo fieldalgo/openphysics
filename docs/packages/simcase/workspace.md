@@ -261,6 +261,25 @@ model edited since it opened, or one with runs, asks first: *Opening another mod
 cancelled as soon as it starts and keeps no record (*Run cancelled; no result was kept.*). Before, that press was
 dropped and the run completed.
 
+**Edits.** The question also comes when a file would take away edits that no file holds (*In no file: Steady heat conduction
+(edits) and Heated slab (1 run and edits). …*). It names only the models the file replaces:
+
+| File opened | Replaces |
+|---|---|
+| a project file | the optical, heat or Joule heating model, the multiphysics model and the 3D model |
+| a multiphysics model, or an optical, heat or Joule heating model file | the first two of these, not the 3D model |
+| a 3D model | the 3D model |
+| a document of a page of its own | the document of that page, which asks for itself; for particles and rays, a finished run |
+
+A model that is saved, or as it was opened, is replaced without a question. Heat and Joule heating results go into no file, and
+the question says so. While a value is typed in a form of the CAD feature list and not applied, Save writes nothing and
+names the value.
+
+**After a reload** the edits and runs of 2D magnetics, plates and shells, 2D physics and 3D frames that no file held come back from the
+Library, under *Kept in this browser*. Studio keeps one record for each page, and one earlier record when another tab, or
+the page before a reload, wrote it. A record holds up to 16 MiB; over that, the document without its runs. It goes once a
+file holds its content. Values typed and not applied, and the runs of particles and rays, are not kept.
+
 **Save.** Each model's session is written by its own writer, so it is the session file Studio writes
 for that model. The 16 MiB question of a session file is asked for each model and names it (for
 example *Heated silicon waveguide: Session is 22 MB; the limit is 16 MiB. Keep the maps…*). The whole

@@ -46,7 +46,7 @@ export function createMagnetics2dView(ctx){
  const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:typedNow,title:()=>title,say:text=>{say(text);render();}});
  /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
  let savedFile=null;
- const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);return said;};
+ const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);ctx.onSaved?.();return said;};
  const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file,savedFile.first);};
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
@@ -55,8 +55,8 @@ export function createMagnetics2dView(ctx){
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   saveChecked();render();
  }
- function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;work.opened();
+ function open(next,{asTitle=null,runs=[],recovered=false}={}){
+  entryOf(next);opened={};message='';typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;work.opened({recovered});
   field=null;instant=null;shown=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
@@ -252,5 +252,7 @@ export function createMagnetics2dView(ctx){
   unsaved:()=>work.any(),mayReplace:()=>work.mayReplace(),documentSaved:file=>{work.saved({runs:false});return savedRefused(file,refusal);},
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(written(),records),
+  title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
+  recoveryText(limit){const text=writeMagnetics2dSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writeMagnetics2dSession(written(),[]),runs:0};},
  };
 }

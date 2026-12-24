@@ -132,8 +132,8 @@ export function createFrameView(ctx){
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
- function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;typedRows.forget();doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
+ function open(next,{asTitle=null,runs=[],text=null,recovered=false}={}){
+  entryOf(next);opened++;typedRows.forget();doc=JSON.parse(JSON.stringify(next));written=recovered?null:doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(recovered?[]:records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':[STATIC,LARGE].includes(records[viewed].kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
@@ -188,7 +188,7 @@ export function createFrameView(ctx){
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
  /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
  let savedSay=null,savedSaid='';
- const saySaved=(name,first)=>{savedSay=()=>(savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name}))+first;savedSaid=savedSay();say(savedSay);return savedSaid;};
+ const saySaved=(name,first)=>{savedSay=()=>(savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name}))+first;savedSaid=savedSay();say(savedSay);ctx.onSaved?.();return savedSaid;};
  const saveChecked=()=>{if(savedSay&&message===savedSay&&savedSay()!==savedSaid){savedSaid=savedSay();say(savedSay);}};
  /** Both say what they said when the file was written, or null. */
  function saveDocument(){const first=beforeWriting();if(first===null)return null;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;const said=saySaved(name,first);render();ctx.onState?.();return said;}
@@ -540,6 +540,8 @@ export function createFrameView(ctx){
   /** whether the page holds what no file does (a reload asks); documentSaved(file): a file with the
    * document alone was written: what to say of a refusal in it, or null */
   unsaved:()=>!!doc&&(unsaved()>0||edited()||typedNow()),documentSaved:file=>{written=doc;ctx.onState?.();return savedRefused(file,refusal,refusal&&refusalText(refusal));},
+  title:()=>shownTitle(),stamp:()=>JSON.stringify([doc,records.length,opened]),
+  recoveryText(limit){const text=writeFrameSession(doc,records,source);return text.length<=limit?{text,runs:records.length}:{text:writeFrameSession(doc,[],source),runs:0};},
   saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };
