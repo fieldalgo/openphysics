@@ -6,7 +6,7 @@
   },
   "durations": {
     "seconds": {
-      "tests/simcase/test_studio_cad_flat_maxima.py": 14.0
+      "tests/simcase/test_studio_cad_flat_maxima.py": 26.0
     }
   }
 }
