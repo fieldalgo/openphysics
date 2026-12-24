@@ -84,6 +84,10 @@ exerts on the shell, midpoints included. With the loads they balance: within 4e-
 moment. Where two entries hold the same component of a point it counts at the first: `held`, then `prescribed`, then
 `held_vertices`.
 
+A midpoint moves along the normal only with its edge's two ends. Where a support holds a part of that normal, the held
+components and this tie together lock a shift within the shell's plane. The support then takes, of what the shell pulls there, the held
+components of the part along that shift; the rest goes to the two ends in halves. A shared corner counts it at its first entry.
+
 ## Method
 
 Per triangle: the Mindlin plate's Durán–Liberman type bending element (β P2, w P1 at the

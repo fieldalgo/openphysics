@@ -369,6 +369,23 @@ def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_co
     return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
 
 
+def _through_inclined_edge(pull, normal, held):
+    """(9,) what a midpoint hands on (its own three components, then those of its two vertices) where a support holds a part
+    of the edge's normal. ``pull``: the force that holds the facets there.
+
+    The hold and the tie then lock a shift within the edge's plane by two forces far larger than ``pull`` that nearly cancel.
+    At a corner half of the tie's force would count for the neighbouring side. So the support takes of ``pull`` only the held
+    components of its part along the locked shift, and the vertices take the rest in halves: all of it stays with the support
+    where the shift lies along the held components, and nothing where it lies across them."""
+    first = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
+    first /= np.linalg.norm(first)
+    plane = np.stack([first, np.cross(normal, first)], axis=1)
+    _, size, right = np.linalg.svd(plane[held], full_matrices=True)
+    locked = (plane @ right.T)[:, :int((size > 1e-9).sum())]
+    rest = pull - np.where(held, locked @ (locked.T @ pull), 0.0)
+    return np.concatenate([-rest, 0.5 * rest, 0.5 * rest])
+
+
 def _support_reactions(geo, owner, support):
     """({tag or vertex: total force (3,)}, {the same: total moment about the origin (3,)}) that the supports exert on the
     shell, from the ``support`` forces (6 (N + E),) of all points; each fixed component counts at its first owner."""
@@ -456,7 +473,10 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
         # a support also takes what the kept midpoint ties pass on to its points
         passed = np.zeros(ndof)
         for multiplier, (dofs, coef) in zip(sol[len(free):], kept):
-            passed[dofs] += multiplier * coef
+            if np.any(is_held[dofs[:3]] & (np.abs(coef[:3]) > 1e-12)):
+                passed[dofs] += _through_inclined_edge(residual[dofs[:3]], coef[:3], is_held[dofs[:3]])
+            else:
+                passed[dofs] += multiplier * coef
         return x, stiffness, fv, reaction, gd, _support_reactions(geo, owner, residual + passed)
     x2 = np.zeros(ndof)
     x2[free] = refine(lu, big, np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
