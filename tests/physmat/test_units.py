@@ -1157,9 +1157,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # while its species change): 293 and 195 until then.
     # W-PATH-DOUBLED-BACK of the same kind (an arc-length state that came back to an earlier state after leaving it):
     # 294 and 196 until then.
-    assert len(codes) == 295
+    # 274 and 179 until then.
+    # W-LIMIT-POINT-CONTRADICTED of the same kind (an arc-length path whose own states contradict its placed limit
+    # points, L3): 295 and 197 until then.
+    assert len(codes) == 296
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 197
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 198
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
