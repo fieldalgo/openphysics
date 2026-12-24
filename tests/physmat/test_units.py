@@ -1143,9 +1143,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LOAD-STEP, W-CRACK-CLOSING and W-BAND-LOCKING of mechanics.phase_field_fracture2d (a crack that jumped more
     # than 2 l in a step that raised the load; a crack pressed shut with a split that drops its contact; a broken band
     # carrying a traction a frictionless crack cannot): 285 and 187 until then.
-    assert len(codes) == 288
+    # W-STOICHIOMETRY-SIGN, W-REACTION-NO-SPECIES and W-REACTION-CONCENTRATION-INDEPENDENT of the tertiary
+    # electrochemistry documents (a reaction's sign, species or concentration dependence probably not the one meant):
+    # 288 and 190 until then.
+    assert len(codes) == 291
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 190
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 193
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
