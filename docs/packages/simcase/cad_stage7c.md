@@ -282,7 +282,8 @@ Since this stage the expected count is `6.3 × V / h³ + K × G`:
   size h_b = min(h, the body's `mesh_size`) of version 6 section 8. It counts the triangles the replayed surface has beyond one triangulated at the size, so a
   face sampled at the size adds nothing. The element check already needs that PLC (version 12
   section 8).
-- **K = 20** tetrahedra per unit of G. On X3 the meshed excess over the volume term is 26.9 to 29.1
+- **K = 20** tetrahedra per unit of G; since [version 16 section 21.3](cad_document_v16.md#213-how-the-tetrahedra-are-counted), which
+  also counts flat surfaces, 14.859. On X3 the meshed excess over the volume term is 26.9 to 29.1
   times G at h 8 to 20. Over the 271 meshes of the CAD tests and the registered corpus, K = 20 leaves
   the 15 calibration meshes of version 12 section 15 at 0.79 to 1.85 times the count (on the kernel
   before MQ4; 1.854 with it). The parts with
