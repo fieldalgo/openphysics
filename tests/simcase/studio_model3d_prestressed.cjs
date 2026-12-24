@@ -188,7 +188,7 @@ test('SP6, SP17: a frequency of a buckled static state has its mark everywhere, 
  // the count alone, or the warning alone (accepted by the document or not), is enough
  const count=structuredClone(bad);delete count.warnings;assert.ok(P.isUnstable(count));
  const accepted=structuredClone(bad);accepted.values.unstable_static_modes=0;accepted.warnings.find(w=>w.code==='W-PRESTRESS-UNSTABLE').acknowledged='a jig holds it';assert.ok(P.isUnstable(accepted));
- for(const csv of [P.prestressedFrequenciesCsv(bad),P.prestressedShapeCsv(bad,1)])assert.match(csv,/^# WARNING W-PRESTRESS-UNSTABLE at physics\.bar\.prestress_supports: [^\n]+\n# WARNING W-P1-LOCKING at physics\.bar: [^\n]+\n/);
+ for(const csv of [P.prestressedFrequenciesCsv(bad),P.prestressedShapeCsv(bad,1)])assert.match(csv,/^# WARNING W-P1-LOCKING at physics\.bar\.element_order: [^\n]+\n# WARNING W-PRESTRESS-UNSTABLE at physics\.bar\.prestress_supports: [^\n]+\n/);
  assert.match(P.prestressedFrequenciesCsv(good),/^mode,frequency_Hz,relative_residual\n1,/);
 });
 
