@@ -70,8 +70,16 @@ const newId=()=>globalThis.crypto?.randomUUID?.()??Array.from({length:4},()=>Mat
  * gets params.worker from GET /api/model3d/cad/worker (send('GET', url)); stop() asks the server to end every one
  * shown, then ends their waits.
  */
+/** How many replies of replays the page keeps, by their exact request: an edit that carries conditions across
+ * replays the edited document without its conditions and then the result; with no condition to carry the two
+ * requests are the same, and a previewed edit asked the same once more before Apply. */
+export const REPLAY_MEMO=3;
+
 export function createCadTasks({send,word,host=null,now=()=>performance.now(),every=(f,ms)=>setInterval(f,ms),clear=id=>clearInterval(id),later=(f,ms)=>setTimeout(f,ms),cancelLater=id=>clearTimeout(id)}){
  const tasks=new Set();let bar=null,tick=null;
+ // the last REPLAY_MEMO accepted replies of replays, by request text (the worker answers the same request the
+ // same way); a refused or stopped replay is not kept. Each caller gets its own copy.
+ const memo=new Map();
  const ensure=()=>{
   if(bar?.isConnected)return bar;
   bar=document.createElement('div');bar.id='cad-task';bar.className='cad-task';bar.setAttribute('role','status');bar.hidden=true;
@@ -95,6 +103,8 @@ export function createCadTasks({send,word,host=null,now=()=>performance.now(),ev
    const kind=cadTaskKind(url),get=u=>send('GET',u);
    // a missing or mismatched worker's refusal gets where Studio found the worker, or looked (params.worker)
    if(!kind)return withWorkerInfo(await send('POST',url,body),get);
+   const key=kind==='replay'?JSON.stringify(body):null;
+   if(key!==null&&memo.has(key)){const kept=memo.get(key);memo.delete(key);memo.set(key,kept);return structuredClone(kept);}
    const controller=new AbortController(),t={id:newId(),kind,body,limit:cadTaskLimit(kind,cadTaskBytes(body)),started:now(),shown:false,controller,stopped:false,ended:false};
    tasks.add(t);
    const timer=later(()=>{t.shown=true;draw();},SHOW_AFTER_MS);
@@ -105,7 +115,9 @@ export function createCadTasks({send,word,host=null,now=()=>performance.now(),ev
     // a worker timeout: the limit it reached, so that the refusal can say it (the server gives only the reason)
     if(reply&&reply.ok===false&&reply.code==='CAD_WORKER'&&reply.params?.reason==='timeout')
      return {...reply,params:{...reply.params,limit_s:t.limit,kind}};
-    return withWorkerInfo(reply,get);
+    const answer=await withWorkerInfo(reply,get);
+    if(key!==null&&answer?.ok===true){memo.set(key,structuredClone(answer));while(memo.size>REPLAY_MEMO)memo.delete(memo.keys().next().value);}
+    return answer;
    }catch(e){
     if(t.stopped||e?.name==='AbortError'){await t.stopping;throw cancelledError(kind,t.limit,(now()-t.started)/1000,t.ended);}
     throw e;
