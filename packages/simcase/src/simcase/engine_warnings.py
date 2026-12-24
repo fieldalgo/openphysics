@@ -18,6 +18,8 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
+from .diagnostics import note_unused_accepts
+
 __all__ = ["collecting", "save"]
 
 #: an engine's warning class -> the diagnostic code
@@ -70,6 +72,9 @@ def collecting(doc, name=None):
         for (category, text, _file, _line), (_message, drawing) in kept.items():
             if not drawing and not issubclass(category, _NOTICES):
                 _record(docs, before, category, text, "" if where is None else f"physics.{where}")
+        for one in docs:
+            if getattr(one, "si", None) is not None:
+                note_unused_accepts(one)
         for (category, _text, filename, line), (message, _drawing_) in kept.items():
             warnings.warn_explicit(message, category, filename, line)
 

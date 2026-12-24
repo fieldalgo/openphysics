@@ -154,7 +154,7 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 - 물리 항목이 스스로 내는 경고(확인, 메시, 해석, 결과에서 나는 것)는 그 물리 항목의 `accept`로 인정합니다:
   `physics.<name>.accept: {"W-THIN-FILM": "<이유>"}`. 모든 물리 종류가 받습니다. **그 항목이 내는 같은 코드의 경고를
   모두 인정하며**, 나중 실행에서 처음 나오는 것도 포함합니다. 보통 범위를 벗어난 값(`W-MAGNITUDE`)과 아래의 교차 검사에는 미치지 않으므로, 그것은 값 옆이나
-  형상에서 인정하십시오.
+  형상에서 인정하십시오. 자리가 틀린 `accept`는 경고를 인정하지 못하며, `I-ACCEPT-UNUSED`가 그 사실과 적을 자리를 알립니다.
 
 ## 재료
 
@@ -232,6 +232,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
+| `I-ACCEPT-UNUSED` | `accept`가 가리키는 경고가 인정되지 않고 남음. 그 경고를 인정하는 자리가 아닌 곳에 적혀 있기 때문: 형상에 적은 `W-PIECE-DROPPED`(메시가 내므로 물리 항목에 적음), 물리 항목에 적은 `W-MAGNITUDE`(값 옆에 적음). 메시지가 적을 자리를 알려 줍니다. 나지 않은 경고의 `accept`는 알리지 않습니다 |
 | `I-CHECKED-AT-RUN` | `simcase validate`에서만, `thermal.phase_change2d` 영역 문서에서: 영역의 등온 녹는점에 고정한 벽, 또는 메시 변을 함께 쓸 수 있는 두 경계 이름(변과 그 위의 selection, 또는 고정 온도 옆의 자연 조건). 벽이 어느 영역에 닿는지, 이름이 어느 변을 갖는지는 메시에서만 알 수 있으므로 `run`이 확인하고 거기서 거부합니다. 종료 코드는 0 그대로입니다([상변화](thermal_phase_change2d.md#재료-영역)) |
 | `W-P1-LOCKING` | 1차 셀이 하중에 비해 지나치게 뻣뻣한(굽힘이나 비압축성 근처) 정적 역학 문서(`mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`), 또는 `element_order` 1에서 [잠기는](../galerkin/plastic_locking.md#문서에서) 소성 문서(`mechanics.plasticity3d`, `mechanics.finite_strain_plasticity3d`; `physics.<name>.element_order`에). 풀이 뒤 `mesh.element_size`나 `mesh.subdivision_count`에, 추정한 오차와 함께 ([추정과 한계](../galerkin/stress_recovery.md#문서에서)) |
 | `W-SMALL-STRAIN` | 0.3 rad보다 크게 돌거나, 5 %보다 크게 변형되거나, 큰 변형 이론이라면 처짐이 10 %쯤 넘게 달라질 선형 정적·판·쉘·`mechanics.transient3d` 결과, 또는 [자기 검사](frame3d.md#실행이-자기-답에-대해-알리는-것)에서 처짐이나 안정이 틀린 골조. 풀이 뒤 `physics.<name>`에 ([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)) |
