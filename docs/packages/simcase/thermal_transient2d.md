@@ -133,7 +133,7 @@ time of any stored history that holds every step. `scheme="bdf2"` is for BDF2 af
 Σh²/2 up to it; y″ is the change of the rate between neighbouring steps. Under a drive that changes the estimate reads too large (limits below). Give
 `memory`, the slowest decay time in s, if you know it.
 
-A single step has no neighbour. The warning then gives an upper bound, 0.28 times the change.
+A single step has no neighbour. The warning then gives the largest error one step of a decay can have, 0.28 times the change.
 
 The gates were registered before the code (2026-12-24). Each case is a random 10 mm plate or bar (2D or 3D, one or two materials), compared with the same mesh at
 16 and 32 times (3D: 8 and 16 times) as many steps, extrapolated. The bound on the estimate was changed twice after the first two sets (post hoc); the table is from new cases:
@@ -148,11 +148,13 @@ The gates were registered before the code (2026-12-24). Each case is a random 10
 | BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force | constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met |
 | The estimate takes at most 5 % of the solve time | at most 1 %: met |
 
-- **Limit: a drive that changes.** With prescribed temperatures that follow a sine the estimate reads too large: on 90 new cases (post hoc) 0.9 to 3.3 times the
-  error, 1.8 in the middle. No error above 5 % was missed and none of 10 runs less than 1 % off was warned. The message says *at most about*. Compare with a run at half the steps before you spend more on them.
+- **Limit: a drive that changes.** With a prescribed temperature that follows a sine or a ramp the estimate reads too large and the
+  warning is often false. An independent review found it false in 30 of 32 sine runs less than 1 % off, with estimates up to 31 times the error; a sample here of 90
+  runs had none in 10 and at most 3.3 times. The real error can also be the larger one, in about 9 % of the reviewed cases. No error above 5 % was
+  missed in the sample here (post hoc). The message says that the estimate is usually too large. Compare with a run at half the steps before you spend more on them.
 - **Switched sources** (`heat_source_window`): the sums start again at each switch, which is always a study time. The rule is post hoc, registered before it was measured on 120 new 3D
   cases: all 19 errors above 5 % warned, none of 19 below 1 % did (14 without the rule), and 89 % of the estimates were 0.5 to 2 times the error. A window or
-  a rest of a single step has only the upper bound, up to 22 times the error; the message then says *at most about*. `time_error` takes the times as `switches`.
+  a rest of a single step has only the upper bound, up to 22 times the error; the message then says that the estimate is usually too large. `time_error` takes the times as `switches`.
 - The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes.
   The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
 

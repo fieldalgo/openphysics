@@ -71,7 +71,8 @@ def test_the_advised_edge_and_step_suit_every_material():
     assert enough == pytest.approx(2 / 0.06) and edge == pytest.approx((6 * 0.01 * 3.0) ** 0.5)
 
 
-def test_the_advised_number_of_layers_removes_the_warning():
+@pytest.mark.parametrize("wide", [1, 0.4])
+def test_the_advised_number_of_layers_removes_the_warning(wide):
     """1 mm, 0.55 mm heated (0.02 W/(m K), 1e7 W/m^3), 1 mm at 0.5 mm elements: the layer holds two elements already."""
     meshloom = pytest.importorskip("meshloom")
     if not meshloom.kernel_available():
@@ -80,7 +81,7 @@ def test_the_advised_number_of_layers_removes_the_warning():
     def told(parts):
         data = {"openphysics": "0.3", "name": "stack", "geometry": {"version": 1, "components": {"c": {
             "dimension": "3d", "length_unit": "mm", "background": {"material": None},
-            "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 2.55},
+            "domain": {"xmin": 0, "xmax": wide, "ymin": 0, "ymax": wide, "zmin": 0, "zmax": 2.55},
             "features": [{"name": "s", "type": "layers", "z0": 0, "layers": [
                 {"name": f"l{i}", "thickness": t, "material": "hot" if hot else "cold"} for i, (t, hot) in enumerate(parts)]}]}}},
             "materials": {"hot": {"thermal_conductivity": "0.02 W/(m K)"}, "cold": {"thermal_conductivity": "1 W/(m K)"}},
@@ -89,7 +90,7 @@ def test_the_advised_number_of_layers_removes_the_warning():
             "mesh": {"element_size": "0.5 mm"}, "study": {"type": "single"}, "results": {"save_fields": False, "plots": False}}
         return [d["message"] for d in run(Document.from_dict(data), verbose=False).summary()["diagnostics"]
                 if d["code"] == "W-SOURCE-RESOLUTION"]
-    count = int(re.search(r"m there: (\d+) or more through", told([(1, 0), (0.55, 1), (1, 0)])[0])[1])
+    count = int(re.search(r"m there: (\d+) or more along", told([(1, 0), (0.55, 1), (1, 0)])[0])[1])
     assert count > 5 and not told([(1, 0)] + [(0.55 / count, 1)] * count + [(1, 0)])
 
 

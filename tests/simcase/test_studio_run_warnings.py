@@ -48,7 +48,7 @@ def stack(kind="thermal.steady3d") -> dict:
     if kind == "thermal.transient3d":
         entry = doc["physics"]["heat"]
         entry.update(type=kind, initial_temperature="300 K")
-        doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1e-6, 2e-6]}}
+        doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [5e-6 * i for i in range(41)]}}
         for m in doc["materials"].values():
             m["volumetric_heat_capacity"] = "1.6e6 J/(m^3 K)"
     return doc
