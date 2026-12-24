@@ -634,7 +634,7 @@ def _radiating_3d(mesh, iterate, thermal_conductivity, prescribed_temperature, h
      history) = _solve_steady_radiating(mesh, radiating, stiffness=stiffness, k=k, load=load, prescribed=prescribed,
                                         samples=samples, labels=labels, offsets=offsets, anchored=anchored,
                                         balance_tolerance=_BALANCE_TOLERANCE,
-                                        residual_tolerance=_RESIDUAL_TOLERANCE)
+                                        residual_tolerance=_RESIDUAL_TOLERANCE, local=enclosure is None)
     if enclosure is not None:
         _warn_closure(enclosure, temperature, stacklevel=4)           # the caller of solve_steady_heat_3d
     if natural is None and enclosure is None and enclosure_radiation is None:
@@ -695,7 +695,7 @@ def _model_3d(mesh, thermal_conductivity, prescribed_temperature, heat_source_de
     (temperature, flux, k, reaction, residual, outward, convective, radiative, balance_error, fixed,
      history) = solve_steady_model(mesh, law, faces, load=load, prescribed=prescribed, samples=samples, labels=labels,
                                    offsets=offsets, anchored=anchored, balance_tolerance=_BALANCE_TOLERANCE,
-                                   residual_tolerance=_RESIDUAL_TOLERANCE, error=error)
+                                   residual_tolerance=_RESIDUAL_TOLERANCE, error=error, local=enclosure is None)
     if enclosure is not None:
         _warn_closure(enclosure, temperature, stacklevel=4)           # the caller of solve_steady_heat_3d
     return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,

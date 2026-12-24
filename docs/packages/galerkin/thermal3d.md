@@ -189,6 +189,13 @@ solved by the direct solve: SuperLU with a symmetric ordering and no pivoting
 ([factor ordering](elasticity3d.md#factor-ordering)), which agrees with the earlier `spsolve` to rounding;
 with thermal contact as before. A result does not say which path produced it.
 
+The Newton solves with radiation or natural convection, steady and transient, use the same symmetric ordering without
+pivoting since 2026-12-24: on 35,904 nodes one radiating solve went from 49 to 18 s and from 0.72 to 0.52 GB. The
+tangent of a temperature-dependent conductivity is not symmetric; it takes the symmetric ordering with pivots of at least a
+tenth of the largest entry of their column (63 to 32 s, 0.96 to 0.73 GB). The results changed by rounding, by at most
+1.1e-14 of the largest value in the compared cases, with the same Newton iterations. An exactly singular factor, and every
+solve with `enclosure_radiation`, whose exchange couples all its faces, take SciPy's default ordering as before.
+
 The iteration, on the free block of the system for the increment from the reference temperature:
 
 0. The iteration is entered only when every diagonal entry of the block is at least 2^-960 (about
