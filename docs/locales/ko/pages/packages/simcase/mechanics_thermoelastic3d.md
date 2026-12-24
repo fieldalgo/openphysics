@@ -86,6 +86,7 @@ via.z0 is inside".
 | `physics.<name>.heat_source_density` | 값 하나, 또는 메시한 영역에 대한 `{영역: 값}`; 없으면 열원 없음 |
 | `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1`(선형 사면체, 없을 때의 기본) 또는 `2`(10절점 사면체): [요소 차수](#요소-차수) |
+| `physics.<name>.preconditioner` | `"diagonal"`(없으면 이 값) 또는 `"amg"`. 두 큰 풀이의 반복에 쓰입니다: [큰 모델](mechanics_elasticity3d.md#큰-모델과-amg-전처리) |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 

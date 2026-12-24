@@ -131,7 +131,7 @@ def test_i4_a_bar_the_iteration_does_not_solve_is_refused_and_nothing_is_factore
         f"mesh.element_size: {NODES:,} nodes × 3 = {UNKNOWNS:,} displacement unknowns are above {UNKNOWNS - 1:,}, "
         "where the elastic system is solved by iteration alone, and the iteration did not solve this model. Use a "
         "larger mesh.element_size; very thin or soft layers, and parts far from every support, make the iteration "
-        "slow.")
+        'slow. Or set physics.s.preconditioner to "amg", which solves many of them (it needs galerkin[amg]).')
     assert factored == []
 
 

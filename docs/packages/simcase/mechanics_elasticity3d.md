@@ -80,6 +80,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
+| `physics.<name>.preconditioner` | `"diagonal"` (the default when absent) or `"amg"`, for the iteration of a large solve: [large models](#large-models-and-the-amg-preconditioner) |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -153,6 +154,44 @@ answers zeros.
 
 `"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the displacement
 changed, and whether a finer mesh would settle the largest stress ([3D documents](mesh_check.md#3d-documents)).
+
+### Large models and the AMG preconditioner
+
+Above 10,000 free unknowns the elastic system is mostly solved by iteration, and above 100,000 only so. `"preconditioner": "amg"`
+preconditions it with galerkin's [algebraic multigrid](../galerkin/elasticity3d.md#optional-amg-preconditioner), which knows the
+six rigid motions of a solid. It needs the optional PyAMG (`galerkin[amg]`); without it the document is refused before meshing.
+In `mechanics.thermoelastic3d` the heat solve takes it too, at either `element_order`. Which systems are iterated, what is accepted and the
+size bounds stay as they are, and a document without the key gives the same bits.
+
+A heated 10 mm cube of `mechanics.thermoelastic3d`, the whole run with its files, one thread of a 4-core Linux x86-64 machine:
+
+| Unknowns | Iterations, `"diagonal"` / `"amg"` | Time | Peak memory |
+|---|---|---|---|
+| 221,865 | 2,481 / 91 | 43 to 54 s / 35 to 39 s (three runs each) | 0.86 / 1.11 GiB |
+| 1,497,780 | 4,730 / 120 | 616 and 686 s / 297 and 326 s | 3.7 / 6.9 GiB |
+
+So it pays from about 200,000 unknowns on, and costs memory: twice the default's peak at the size bound. Smaller cubes, of 70,000
+unknowns, take longer with it.
+
+It also solves models that the default refuses: a 20 × 20 × 1 mm cantilever plate of 299,538 unknowns and a 40 × 4 × 4 mm bar
+of 262,701. The refusal names the key.
+
+The summary of a document that gives the key says in `solver` what the elastic solve did: `requested`, the `preconditioner` its
+iteration used (null when it was factorized without one), `iterations` and `factorized`. A line is printed too. Up to 100,000
+unknowns a body that reaches far from its supports is factorized as before, and the key changes nothing there.
+
+Judged on 22 documents fixed before any was solved (2026-12-23): cubes in µm, mm and m, on rollers, Poisson ratios 0.49 and 0.499, layers
+softer by 1e3 to 1e6, a thin bond, plates, bars, heated stacks, ten-node tetrahedra. The reference of the small ones is a
+factorization refined in long double.
+
+| Check | Result |
+|---|---|
+| Accepted answers of the 17 small and ten-node documents: displacement within 1e-9, stress within 1e-8 of the reference | met: 3e-11 and 1e-10. The default is within 2e-9, where a layer 1e5 times softer is factorized |
+| Large documents (215,475 to 299,538 unknowns) that the default solves: the same answers | met: 2e-14 and 5e-14, three documents |
+| Large documents that the default refuses | both solved; a 1000 times stricter correction moves them by 2e-11 |
+| Four faults put into the iteration: no wrong answer accepted | met: 1e-11 at most; two of them end in the factorization |
+
+A layer 1e6 times softer is refused with either preconditioner, as too ill-conditioned.
 
 ## Results
 
