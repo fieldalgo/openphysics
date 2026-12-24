@@ -20,7 +20,7 @@ NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("p
 SLOW = {"duct_startup", "pollu", "square_cylinder_shedding", "taylor_cylinder"}
 #: solved as a person would, by ``python -m simcase run`` in a process and a folder of its own, and judged by the files it
 #: saves (tests/_support/example_documents.py)
-BY_COMMAND = {"square_cylinder_shedding"}
+BY_COMMAND = {"square_cylinder_shedding", "taylor_cylinder"}
 
 
 def by_command(name, problems, folder):

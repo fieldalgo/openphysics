@@ -19,7 +19,8 @@ UNITS = "tests/simcase/test_units_closure.py"
 EXAMPLES_TEST = "tools/tests/test_examples_smoke.py"
 #: the documents that take minutes; other documents have their types and layouts
 OTHERS = {"published_square_cylinder_shedding": "tests/simcase/test_published_problems.py", "published_duct_startup": EXAMPLES_TEST,
-          "verification_peeled_beam": EXAMPLES_TEST, "verification_surface_crack_semi_ellipse": EXAMPLES_TEST}
+          "verification_peeled_beam": EXAMPLES_TEST, "verification_surface_crack_semi_ellipse": EXAMPLES_TEST,
+          "published_taylor_cylinder": "tests/simcase/test_published_problems.py"}
 
 
 def solved_by(stem):

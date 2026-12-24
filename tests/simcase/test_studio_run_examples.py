@@ -27,7 +27,8 @@ STATIC = Path(studio.__file__).resolve().parent / "static"      # of the simcase
 NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("*.json"))
 #: the long ones, about 4 to 26 s each on the machine that wrote this
 LONG = {"contact_sphere_on_block", "em_actuated_beam", "em_driven3d_dielectric_slab", "em_driven3d_inductive_window",
-        "em_driven3d_matched_layer", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
+        "em_driven3d_matched_layer", "flow_lid_cavity", "plate_angle_ply_clamped", "published_piezoelectric_strip",
+        "published_strip_load_consolidation", "published_taylor_cylinder", "shell_scordelis_lo_roof",
         "topology_cantilever3d"}
 #: examples whose kept mesh or record is above Studio's bound for their kind: the page says so after the mesh step (about 20 s),
 #: in the kind's refusal (code, path), and names the Python API that runs them
