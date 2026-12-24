@@ -98,4 +98,4 @@ print(abs(deflection).max(), arm.rebuild(history.state[-1], body="tip").shape)
 - 경계면은 강체이며 절점을 공유할 수 없습니다. [Craig–Bampton 부분 구조](substructuring3d.md)는 경계면의 모든 절점을 탄성으로 남기지만 진동수만 줍니다.
 - 재료와 형상은 모델 안에 고정됩니다.
 
-[열 문제의 상태 공간 모델](state_space3d.md) · [구조 모드](structural_modes3d.md) · [조화 응답](structural_harmonic3d.md)
+[파일과 FMU](state_space_export.md) · [열 문제의 상태 공간 모델](state_space3d.md) · [구조 모드](structural_modes3d.md) · [조화 응답](structural_harmonic3d.md)
