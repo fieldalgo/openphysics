@@ -1299,7 +1299,9 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   version 11's mean of the four nodal temperatures applies at order 1 only.
 - **The rigid-motion rule** and the other checks before the solve are those of order 1, on the same faces.
 - **Solver path.** As at order 1: the iteration first, a body whose supports reach far factored at once,
-  and a factorization when the iteration is not accepted. A factorization is used only where its memory
+  and a factorization when the iteration is not accepted. An answer whose ordinary corrections fail the
+  acceptance test is first corrected up to three more times from a residual in twice the working precision, under
+  the same test ([solver](../galerkin/elasticity3d.md)). A factorization is used only where its memory
   bound is within the run's memory limit: the smaller of the compact model, 145 + 6.269 × 10⁻⁷ n² MB for n
   unknowns (the most compact body measured; about 113,000 unknowns at 8,192 MB), and the referee, 145 + 2.35 ×
   10⁻⁵ MB per estimated factor entry (`simcase.factor_entries_estimate_p2`), which runs only where the compact
