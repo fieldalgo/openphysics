@@ -53,8 +53,10 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
 
 **Warnings about the time steps and the mesh.** Without a `circuit`:
 
-- `W-WAVEFORM-SAMPLING` (`study.time`), before the solve: a sine has fewer than 25 steps in a period with `bdf2`, or 40 with `backward_euler`. With
-  t = 2π/steps, `bdf2` makes the induced field t²/3 and its loss 2t²/3 too large (4 % at 25); backward Euler changes a loss under the skin effect by about t/4.
+- `W-WAVEFORM-SAMPLING` (`study.time`), before the solve: a sine has fewer than 25 steps in a period with `bdf2`; with `backward_euler`, fewer than 63 for a
+  current and 107 for a voltage or an electric field. With t = 2π/steps, `bdf2` makes the induced field t²/3 and its loss 2t²/3 too large (4 % at 25). Backward Euler turns
+  a coil's voltage by t/2 and takes up to 0.9 t/2 of the loss, 7 % at 40 steps; under a voltage through a resistance the current is off as well, and the loss by up to
+  0.8 t, 8 % at 63 steps. `bdf2` needs far fewer steps.
 - `W-WAVEFORM-SAMPLING`, after the solve: a coil switched onto a constant voltage through a resistance has between 25 and 95 % of its final current after the
   first step. With n steps per time constant L/R that part is 1/(1 + n). Below 3 steps the rise is not followed; far below one step the current has settled as it should.
 - `W-SKIN-DEPTH` (`mesh.element_size`): a conducting region has less than one element per skin depth at its surface, at the highest sine frequency
@@ -272,7 +274,15 @@ without a warning, and at most 10 % of the warned ones right.
 | a coil switched on | 180 | 92 | 0 | 98 | 0 |
 
 - A sine with `backward_euler`, no wrong document silent and at most 10 % of the warned ones right: registered, not met. Two of 61 were silent, 5.0 and 5.5 % off at 48 and 40 steps, and 14 of 86 (16 %) were
-  right. All 14 had a skin depth of 1.9 rod radii or more, where the phase error hardly changes the loss. The limit of 40 steps was not moved.
+  right. All 14 had a skin depth of 1.9 rod radii or more, where the phase error hardly changes the loss. The limit was 40 steps then, and only the loss was judged.
+- The limits of 63 and 107 steps were registered after that and judged on new documents, a coil on a rod of permeability 1, by the worse of the loss and the coil's
+  voltage (its current under a voltage drive); the bounds are the same. The voltage is off by t/2 even where the loss is right.
+
+  | A sine | Solved | Wrong | Wrong without a warning | Warned | Warned and right | Silent at the limits before |
+  |---|---|---|---|---|---|---|
+  | current, `backward_euler` | 120 | 87 | 0 | 95 | 0 | 19, by up to 7.8 % |
+  | voltage, `backward_euler` | 120 | 73 | 0 | 95 | 1 | 22, by up to 9.7 % |
+  | voltage, `bdf2` | 60 | 1 | 0 | 15 | 1 | 0 |
 - With iron in the rod 18 of 118 wrong documents stayed silent: linear elements can lose the flux of an axisymmetric iron core, and these warnings do not see that. The 18 were not examined one by one.
 
 ## Limitations
