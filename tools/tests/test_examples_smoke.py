@@ -82,6 +82,7 @@ SLOW = {
     "simcase/gallery_box_cavity.json",       # 32 s
     "simcase/flow_duct_navier_stokes3d.json",  # 45 s (2026-12-16, one thread)
     "simcase/flow_duct_navier_stokes3d_gmres.json",  # 33 s (2026-12-23, one thread)
+    "simcase/verification_peeled_beam.json",  # 85 s (2026-12-24, one thread)
 }
 SLOW |= {consumer for consumer, producers in NEEDS.items() if set(producers) & SLOW}
 
