@@ -17,11 +17,11 @@ test('a vector with its unit apart reads as the list of its components, which th
  assert.equal(V.textOfValue([0,1.5]),'0, 1.5');assert.equal(V.textOfValue(undefined),'');assert.equal(V.textOfValue('2 kN'),'2 kN');
 });
 
-const element=()=>({innerHTML:'',textContent:'',dataset:{},classList:{toggle(){}},querySelector:()=>null,querySelectorAll:()=>[]});
+const element=()=>({innerHTML:'',textContent:'',dataset:{},classList:{toggle(){}},querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}});
 /** The page with `doc` open; apply(path, typed) submits that field's form, with the text it shows when nothing is typed. */
 async function page(doc){
  const forms=[],hosts={inspector:{...element(),querySelectorAll:selector=>selector==='[data-frame-field]'?forms:[]}};
- globalThis.document={querySelector:element,querySelectorAll:()=>[]};
+ globalThis.document={documentElement:{lang:'en'},querySelector:element,querySelectorAll:()=>[]};
  const ctx={$:id=>hosts[id]??=element(),ui:{page:'Model'},render(){},notice(){},applications(){},
   get:async()=>({fields:[{pattern:'physics.*.nodal_loads[].force',kind:'quantity',forms:['SL']}],quantities:[]}),request:async()=>({ok:true,runnable:true})};
  const view=V.createFrameView(ctx);await view.open(doc);await new Promise(r=>setTimeout(r,0));
