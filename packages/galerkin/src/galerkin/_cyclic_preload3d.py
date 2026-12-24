@@ -24,6 +24,8 @@ from .rotating_modes3d import SMALL_ROTATION, SMALL_STRAIN, LargeStaticDeformati
 NEUTRAL = 1e-8
 #: relative difference of the temperature on matching nodes of the cut faces that is accepted
 SAME = 1e-9
+#: modes are judged together, for the Coriolis force, up to this many times their coupling apart, and up to this part of their frequency
+CLOSE, SAME_GROUP = 10, 0.1
 
 
 def _points(mesh):
@@ -161,20 +163,25 @@ class Preload:
         except _pencil3d.Singular:
             return 1
 
-    def coriolis(self, basis, vectors, omega, lumped):
-        """(first-order shift in rad/s of each wave w exp(-i omega t), second-order size) of modes with unit mass.
+    def coriolis(self, basis, vectors, omega, lumped, last):
+        """(shifts in rad/s of the two waves w exp(-i omega t) and conj(w) exp(-i omega t), one column each; second-order size) of modes with unit mass.
 
-        The first order is -w^H (i C) w / 2, or an eigenvalue of that matrix over modes closer to each other than it couples them. The
-        size is |M^(-1/2) C w|^2 / (2 omega^2) with a diagonal mass: the scale of the relative change by the terms with Omega^2."""
+        A mode alone shifts by -+w^H (i C) w / 2. Modes that lie closer than ``CLOSE`` times their coupling are one group, whose frequencies
+        are the eigenvalues of diag(omega) with the coupling. The shift is nan where a mode above the last one computed could still belong to
+        the group: no coupling is larger than the speed. ``last``: whether the basis has no further mode. The size is
+        |M^(-1/2) C w|^2 / (2 omega^2) with a diagonal mass: the scale of the relative change by the terms with Omega^2."""
         forces = _cyclic3d.adjoint(basis) @ (self.coriolis_matrix @ (basis @ vectors))
         coupling = -1j * _cyclic3d.adjoint(vectors) @ forces / 2
         coupling = (coupling + _cyclic3d.adjoint(coupling)) / 2
-        near = np.abs(omega[:, None] - omega) <= np.abs(coupling)
+        near = np.abs(omega[:, None] - omega) <= np.minimum(CLOSE * np.abs(coupling), SAME_GROUP * np.minimum(omega[:, None], omega))
+        reaches = omega[-1] - omega <= np.minimum(CLOSE * abs(self.speed), SAME_GROUP * omega)
         count, group = sparse.csgraph.connected_components(sparse.csr_matrix(near), directed=False)
-        shift = np.empty(len(omega))
+        shift = np.full((len(omega), 2), np.nan)
         for number in range(count):
             mine = np.flatnonzero(group == number)
-            shift[mine] = np.linalg.eigvalsh(coupling[np.ix_(mine, mine)])
+            if last or not reaches[mine].any():
+                own, between = np.diag(omega[mine]), coupling[np.ix_(mine, mine)]
+                shift[mine] = np.column_stack([np.linalg.eigvalsh(own + sign * between) - omega[mine] for sign in (1, -1)])
         return shift, np.sum(np.abs(forces) ** 2 / lumped[:, None], axis=0) / (2 * omega ** 2)
 
 
