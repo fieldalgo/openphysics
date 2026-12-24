@@ -107,15 +107,16 @@ def test_explicit_dynamics_in_bending_but_not_in_a_turn_or_a_pull():
     assert not said and abs(spun.displacement).max() > 0.05
 
 
-def test_explicit_dynamics_names_the_body():
+@pytest.mark.parametrize("named", [True, False])
+def test_explicit_dynamics_names_the_body(named):
     """Two bars side by side, one with 1 element through its thickness that bends and one that rests."""
     one = box_mesh(L, H, H, 10, 1, 1)
     other = one.nodes + [0, 0, 5*H]
     mesh = Mesh3D(np.vstack([one.nodes, other]), np.vstack([one.tets, one.tets + one.num_nodes]),
-                  regions=np.repeat([0, 1], one.num_tets), region_names=["rests", "bends"])
+                  **(dict(regions=np.repeat([0, 1], one.num_tets), region_names=["rests", "bends"]) if named else {}))
     push = np.zeros((mesh.num_nodes, 3))
     push[one.num_nodes:, 2] = 10*(one.nodes[:, 0]/L)**2
     held = {(int(node), axis): 0.0 for node in np.flatnonzero(mesh.nodes[:, 0] == 0) for axis in range(3)}
     _, [said] = told(solve_explicit_dynamics_3d, mesh, mass_density=RHO, prescribed_displacement=held, initial_velocity=push,
                      time=np.linspace(0, 0.4/FIRST, 13), **MATERIAL)
-    assert f"in one of the 2 separate bodies, {one.num_tets} tetrahedra of 'bends'" in said
+    assert f"in one of the 2 separate bodies, {one.num_tets} tetrahedra{" of 'bends'" if named else ''} around (0.05, 0.005, 0.055) m" in said
