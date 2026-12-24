@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The nested-dissection factors of 3D hyperelasticity
+"""The nested-dissection factors of 3D hyperelasticity and structural harmonics
 (galerkin._elimination): where they are used, that the answers agree, and the way back to the former factors."""
 import dataclasses
 
@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from scipy.sparse.linalg import splu
 
-from galerkin import _elimination, hyperelasticity3d
+from galerkin import _elimination, hyperelasticity3d, structural_harmonic3d
 from galerkin.mesh3d import box_mesh
 
 
@@ -23,8 +23,16 @@ def _hyperelastic(cells):
         prescribed_displacement={**_end(mesh, 0.0), **_end(mesh, 1.0, 0.1, (0,))})
 
 
+def _harmonic(cells):
+    mesh = box_mesh(1.0, 0.9, 0.8, cells, cells, cells)
+    return structural_harmonic3d.solve_structural_harmonic_3d(
+        mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7800.0, prescribed_displacement=_end(mesh, 0.0),
+        frequency=[0.0, 1500.0], body_force_density=(0.0, 0.0, -1e4), stiffness_proportional_damping_coefficient=1e-6)
+
+
 #: solve, the module that factors and the name it uses, large and small cells per side, factors, the former ordering
-CASES = {"hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default")}
+CASES = {"hyperelastic": (_hyperelastic, hyperelasticity3d, "splu", 10, 6, None, "default"),
+         "harmonic": (_harmonic, structural_harmonic3d, "splu", 9, 6, 2, "default")}
 
 
 def _watch(monkeypatch, module, name, fail=None):
