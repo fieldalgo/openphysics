@@ -51,7 +51,7 @@
 ## 포화를 넘은 철
 
 상수 `relative_permeability`는 자속 밀도가 아무리 커도 그대로이지만 실제 철은 그렇지 않습니다. 투자율을 100 이상의 상수로 준 영역에서 부피의 1 % 이상이 2 T를 넘으면,
-실행이 `materials.<m>.relative_permeability`에 **`W-SATURATION`**을 더해 그 몫, 가장 큰 자속 밀도와 그 자리, 평균을 알립니다. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선)와 [`em.transient_eddy3d`](em_transient_eddy3d.md#포화-철심)도 같습니다. 해는
+실행이 `materials.<m>.relative_permeability`에 **`W-SATURATION`**을 더해 그 몫, 가장 큰 자속 밀도와 그 자리, 평균을 알립니다. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선), [`em.transient_eddy3d`](em_transient_eddy3d.md#포화-철심), [`em.moving_conductor3d`](em_moving_conductor3d.md)도 같습니다. 해는
 바꾸지 않으며, `physics.<n>.accept`로 경고를 확인한 것으로 봅니다. 이 형식은 B-H 곡선을 받지 않으므로
 `galerkin.magnetostatics.solve_magnetostatics`(`magnetic_material`)나, 코일이나 도체가 하나인 `em.magnetostatics3d`(`bh_model`)를 쓰십시오.
 
