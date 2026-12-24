@@ -927,7 +927,7 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
                                                           else float(entry["ponding_pressure_head"])))
             for b, entry in p[ATMOSPHERIC_KEY].items()}
     if p.get(LEVEL_KEY):
-        out[LEVEL_KEY] = {b: level_value(v) for b, v in p[LEVEL_KEY].items()}
+        out["water_level_elevation"] = {b: level_value(v) for b, v in p[LEVEL_KEY].items()}
     for key in LIST_KEYS:
         if p.get(key):
             out[key] = tuple(p[key])

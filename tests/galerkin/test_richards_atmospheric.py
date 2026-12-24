@@ -379,7 +379,7 @@ def test_aw1_the_water_level_equals_pool_callbacks_and_a_seepage_face(alpha, rec
     mesh_e, e, soil = rc.dam(alpha)
     mesh = rectangle_mesh(2.0, 1.2, 80, 48)
     r = solve_steady_richards(mesh, soil=soil, gravity_direction=ac.DOWN,
-                              water_level_height={"left": 1.0, "right": 0.2})
+                              water_level_elevation={"left": 1.0, "right": 0.2})
     assert np.array_equal(mesh.nodes, mesh_e.nodes)
     assert float(np.max(np.abs(np.asarray(r.pressure_head) - np.asarray(e.pressure_head)))) <= 1e-12
     q = float(r.outward_flow_rate_per_depth["right"])
@@ -545,15 +545,15 @@ def two_tops():
     (lambda: steady(two_tops(), prescribed_pressure_head={"top_all": 0.0}, atmospheric_boundary={"top_a": A0}),
      ValueError, "share"),
     (lambda: steady(two_tops(), seepage_face=("top_all",), atmospheric_boundary={"top_a": A0}), ValueError, "share"),
-    (lambda: steady(two_tops(), free_drainage=("bottom",), water_level_height={"top_all": 1.0},
+    (lambda: steady(two_tops(), free_drainage=("bottom",), water_level_elevation={"top_all": 1.0},
                     atmospheric_boundary={"top_a": A0}), ValueError, "share"),
-    (lambda: steady(two_tops(), water_level_height={"left": 0.5}, inward_volumetric_flux={"left": 0.0}),
+    (lambda: steady(two_tops(), water_level_elevation={"left": 0.5}, inward_volumetric_flux={"left": 0.0}),
      ValueError, "a tag takes one kind"),
-    (lambda: steady(two_tops(), water_level_height={"top_all": 1.0}, inward_volumetric_flux={"top_a": 0.0}),
+    (lambda: steady(two_tops(), water_level_elevation={"top_all": 1.0}, inward_volumetric_flux={"top_a": 0.0}),
      ValueError, "share"),
-    (lambda: steady(two_tops(), water_level_height={"top_all": 1.0}, seepage_face=("top_a",)), ValueError,
+    (lambda: steady(two_tops(), water_level_elevation={"top_all": 1.0}, seepage_face=("top_a",)), ValueError,
      "share"),
-    (lambda: steady(two_tops(), water_level_height={"top_all": 1.0}, free_drainage=("top_a",)), ValueError,
+    (lambda: steady(two_tops(), water_level_elevation={"top_all": 1.0}, free_drainage=("top_a",)), ValueError,
      "share"),
     (lambda: steady(two_tops(), prescribed_pressure_head={"bottom": 0.0},
                     atmospheric_boundary={"top_a": A0, "top_b": AtmosphericBoundary(
@@ -562,29 +562,29 @@ def two_tops():
     (lambda: steady(two_tops(), seepage_face=("right",), atmospheric_boundary={"top_b":
                     AtmosphericBoundary(potential_inward_volumetric_flux=0.0, ponding_pressure_head=0.01)}),
      ValueError, "both limits must be 0"),
-    (lambda: steady(two_tops(), water_level_height={"right": 0.5}, atmospheric_boundary={"top_b":
+    (lambda: steady(two_tops(), water_level_elevation={"right": 0.5}, atmospheric_boundary={"top_b":
                     AtmosphericBoundary(potential_inward_volumetric_flux=0.0, ponding_pressure_head=0.01)}),
      ValueError, "both limits must be 0"),
-    (lambda: steady(two_tops(), prescribed_pressure_head={"bottom": 0.0}, water_level_height={"left": 0.5}),
+    (lambda: steady(two_tops(), prescribed_pressure_head={"bottom": 0.0}, water_level_elevation={"left": 0.5}),
      ValueError, "two different heads"),
     (lambda: transient(strip_tags(), prescribed_pressure_head={"bottom": 0.0}, atmospheric_boundary={"top": A0},
                        mass="consistent"), ValueError, "consistent"),
-    (lambda: steady(strip_tags(), gravity_direction=(0.0, 0.0), water_level_height={"left": 0.5}), ValueError,
+    (lambda: steady(strip_tags(), gravity_direction=(0.0, 0.0), water_level_elevation={"left": 0.5}), ValueError,
      "needs gravity"),
-    (lambda: steady(strip_tags(), water_level_height={"left": float("nan")}), ValueError, "finite elevation"),
-    (lambda: steady(strip_tags(), water_level_height={"left": "0.5 m"}), TypeError, "SI numbers only"),
-    (lambda: transient(strip_tags(), water_level_height={"left": lambda t: np.array([0.5, 0.5])}), ValueError,
+    (lambda: steady(strip_tags(), water_level_elevation={"left": float("nan")}), ValueError, "finite elevation"),
+    (lambda: steady(strip_tags(), water_level_elevation={"left": "0.5 m"}), TypeError, "SI numbers only"),
+    (lambda: transient(strip_tags(), water_level_elevation={"left": lambda t: np.array([0.5, 0.5])}), ValueError,
      "finite scalar"),
-    (lambda: transient(strip_tags(), water_level_height={"left": lambda t: float("inf")}), ValueError,
+    (lambda: transient(strip_tags(), water_level_elevation={"left": lambda t: float("inf")}), ValueError,
      "finite scalar"),
-    (lambda: transient(strip_tags(), water_level_height={"left": lambda p, t: 0.5}), ValueError,
+    (lambda: transient(strip_tags(), water_level_elevation={"left": lambda p, t: 0.5}), ValueError,
      "1 positional parameter"),
-    (lambda: steady(strip_tags(), water_level_height={"left": 1.5}), ValueError,
+    (lambda: steady(strip_tags(), water_level_elevation={"left": 1.5}), ValueError,
      r"outside the body's height range \[0, 1\] m"),
-    (lambda: steady(strip_tags(), water_level_height={"left": -0.25}), ValueError, "outside"),
-    (lambda: transient(strip_tags(), water_level_height={"left": lambda t: 0.5 + t}), ValueError,
+    (lambda: steady(strip_tags(), water_level_elevation={"left": -0.25}), ValueError, "outside"),
+    (lambda: transient(strip_tags(), water_level_elevation={"left": lambda t: 0.5 + t}), ValueError,
      "at t = 60.0 s is outside"),
-    (lambda: steady(strip_tags(), water_level_height={"left": lambda t: 0.5}), ValueError, "constant level"),
+    (lambda: steady(strip_tags(), water_level_elevation={"left": lambda t: 0.5}), ValueError, "constant level"),
     (lambda: steady(strip_tags(), prescribed_pressure_head={"bottom": 0.0}, atmospheric_boundary={"top":
                     AtmosphericBoundary(potential_inward_volumetric_flux=lambda p, n, t: np.zeros(len(p)))}),
      ValueError, "2 positional parameters"),
@@ -599,9 +599,9 @@ def test_ag2_refusals(build, error, match):
 
 def test_ag2_the_level_range_is_inclusive_and_names_the_range():
     mesh = rc.strip(1.0, 4)
-    r = steady(mesh, water_level_height={"left": 1.0})          # at the top: accepted (answer 8, 16.8)
+    r = steady(mesh, water_level_elevation={"left": 1.0})          # at the top: accepted (answer 8, 16.8)
     assert np.all(np.asarray(r.water_level_held["left"]))
-    r = steady(mesh, water_level_height={"left": 0.0}, prescribed_pressure_head={"bottom": 0.0})
+    r = steady(mesh, water_level_elevation={"left": 0.0}, prescribed_pressure_head={"bottom": 0.0})
     assert np.asarray(r.water_level_held["left"]).sum() == 1
 
 
@@ -622,5 +622,24 @@ def test_ag2_the_pass_budget_message_names_both_kinds_of_nodes():
     mesh = rectangle_mesh(2.0, 1.0, 20, 10)
     with pytest.raises(RichardsConvergenceError, match="the seepage and atmospheric nodes did not settle in 1 passes"):
         solve_steady_richards(mesh, soil=ac.gardner_d(10.0), gravity_direction=ac.DOWN, seepage_passes=1,
-                              water_level_height={"left": 1.0, "right": 0.2},
+                              water_level_elevation={"left": 1.0, "right": 0.2},
                               atmospheric_boundary={"top": ac.atm(0.05 * KS)})
+
+
+def test_aw6_post_hoc_a_level_below_the_origin(record_property):
+    """Post hoc (review): with y = 0 at the ground surface every groundwater level is negative. The AW1 dam moved down
+    by 1.5 m, its levels at -0.5 and -1.3 m, gives the same heads and discharge as the dam at its place."""
+    from galerkin.mesh import Mesh
+    soil = rc.dam(10.0)[2]
+    mesh = rectangle_mesh(2.0, 1.2, 40, 24)
+    low = Mesh(mesh.nodes - np.array([0.0, 1.5]), mesh.triangles, mesh.boundary, mesh.boundary_edges)
+    a = solve_steady_richards(mesh, soil=soil, gravity_direction=ac.DOWN,
+                              water_level_elevation={"left": 1.0, "right": 0.2})
+    b = solve_steady_richards(low, soil=soil, gravity_direction=ac.DOWN,
+                              water_level_elevation={"left": -0.5, "right": -1.3})
+    dh = float(np.max(np.abs(np.asarray(a.pressure_head) - np.asarray(b.pressure_head))))
+    dq = abs(float(b.outward_flow_rate_per_depth["right"]) / float(a.outward_flow_rate_per_depth["right"]) - 1)
+    report(record_property, "aw6", {"dh": dh, "discharge_relative": dq})
+    assert dh <= 1e-12 and dq <= 1e-12
+    for tag in ("left", "right"):
+        assert np.array_equal(a.water_level_held[tag], b.water_level_held[tag])

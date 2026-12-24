@@ -63,7 +63,7 @@ van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
 | `free_drainage` | Tags with `grad h . n = 0`: the outward flux is `K(h) g_hat . n`, integrated with the nodal `K`. A tag with an edge facing against gravity is refused. |
 | `seepage_face` | Tags whose nodes are held at `h = 0` while they seep and carry no flow otherwise (the rule below). A node that is also on a prescribed-head tag keeps the prescribed head. |
 | `atmospheric_boundary` | `{tag: AtmosphericBoundary(...)}`: a potential flux (rain or evaporation) applied while the soil can take or give it, with a ponding and a critical pressure head ([below](#atmospheric-boundary-and-water-level)). |
-| `water_level_height` | `{tag: z_w in m, or a callback (t)}`: a free water surface at the elevation `z_w` along `−g_hat` from the coordinate origin; the tag's nodes below it are held at `h = z_w − z`, the others follow the seepage rule ([below](#atmospheric-boundary-and-water-level)). |
+| `water_level_elevation` | `{tag: z_w in m, or a callback (t)}`: a free water surface at the elevation `z_w` along `−g_hat` from the coordinate origin (signed: negative below it); the tag's nodes below it are held at `h = z_w − z`, the others follow the seepage rule ([below](#atmospheric-boundary-and-water-level)). |
 | `specific_storage` | `S_s` in 1/m, `>= 0`, scalar or region table; `None` is 0. |
 | `mass` | `"lumped"` (row sums, the default) or `"consistent"` (not monotone; for the saturated equality with `porous_flow`). |
 | `nonlinear_solver` | `"newton"` (the exact Jacobian of the same residual, with backtracking; the default from amendment 3) or `"picard"` (modified Picard). `dK/dh` is taken as 0 where it is not finite. The steady solver always uses Newton. |
@@ -87,7 +87,7 @@ top = AtmosphericBoundary(potential_inward_volumetric_flux=q,      # m/s, rain >
                           critical_pressure_head=None,             # m; None is -150
                           ponding_pressure_head=None)              # m; None is 0
 r = solve_richards(mesh, ..., atmospheric_boundary={"top": top},
-                   water_level_height={"left": 1.0, "right": 0.2})
+                   water_level_elevation={"left": 1.0, "right": 0.2})
 ```
 
 **The atmospheric condition.** `AtmosphericBoundary` is keyword-only and frozen. The potential takes the forms of
@@ -122,7 +122,7 @@ states:
 - **No surface storage and no run-on:** water above the surface is not stored (`h_pond` is a head limit, not a
   depth) and runoff leaves at once; it is not routed to the nodes downslope.
 
-**The water level.** `water_level_height={tag: z_w}` holds the tag's nodes whose elevation `z = −g_hat · x` is at
+**The water level.** `water_level_elevation={tag: z_w}` holds the tag's nodes whose elevation `z = −g_hat · x` is at
 most `z_w + WATER_LEVEL_TOLERANCE × max(the mesh's height range, its largest |coordinate|)` (`WATER_LEVEL_TOLERANCE`
 = 1e-12: rounding of rotated coordinates must not move a node at the level between the sets; amendment 1) at
 `h = z_w − z`, as prescribed-head rows with the porous-flow sharing rule. Its other nodes follow the seepage rule
@@ -483,10 +483,11 @@ Iteration counts are reported, not gated.
 | AS1 | SP1 and SP2 (alpha 5, 10, 20) with the seepage tag atmospheric, `q = 0` | `h` ≤ 1e-12 m; ponded ⇔ active; rates ≤ 1e-12 | 0 m; identical; 0 | met |
 | AS2 | D, alpha 10, steady, rain 0.05 Ks on the top | (a) AM3 and SP2 (d); (b) out − in = R L ≤ 1e-9; (c) Kirchhoff identity ≤ 5e-4, every top node flux; (d) exit point not lower than without rain | held; −1.1e-13; 1.77e-4; 0.325 against 0.300 m | met |
 | AS3 | D under a pulse of 0.5 Ks for 2 h from the steady state without rain, 48 × 300 s (slow) | M1, M2, AM2 ≤ 1e-9; potential against the exact integral ≤ 1e-12; AM3; runoff 0 where none is ponded | 2.3e-14, 1.0e-14, 7.4e-14; 1.7e-16; held; 24 ponded steps | met |
-| AW1 | SP2's dam with `water_level_height` left 1.0 and right 0.2 against the pool callbacks and a seepage tag | `h` ≤ 1e-12 m; discharge ≤ 1e-12; no left node above the pool active | ≤ 8.9e-16 m; ≤ 1.8e-15; none | met |
+| AW1 | SP2's dam with `water_level_elevation` left 1.0 and right 0.2 against the pool callbacks and a seepage tag | `h` ≤ 1e-12 m; discharge ≤ 1e-12; no left node above the pool active | ≤ 8.9e-16 m; ≤ 1.8e-15; none | met |
 | AW2 | Charnyi's bracket on D, alpha 5, 10, 20 (80 × 40), and 40 (160 × 80, slow) | `Q ≥ Q_D (1 − 5e-4)`; `Q ≤ Q_D + Ks (H1 − H2)/(alpha L) + 5e-4 Q`; `Q − Q_D` falling in alpha | (Q − Q_D)/Q_D 0.165, 0.110, 0.065, 0.035 | met |
 | AW3 | L 9, height 6, h1 6, h2 1.2 m, Ks 1e-6 m/s, alpha 4 and 10, 90 × 60 and 180 × 120 (slow), `Q_D` = 1.920e-6 m²/s (printed) | the bracket of AW2 | (Q − Q_D)/Q_D 0.0503, 0.0222 (90 × 60), 0.0503, 0.0223 (180 × 120); exit heights 2.0 and 1.9 m against the chart reading 1.8 m (reported) | met |
 | AW5 | D with the right level rising 0.2 → 0.6 m over 10 × 600 s, then held 10 steps (slow) | AM3; M1, M2; every node below the level at `z_w − z` exactly | held; 2.1e-14; exact | met |
+| AW6 (post hoc, review) | AW1's dam moved down by 1.5 m, levels −0.5 and −1.3 m (a level below the origin, as with y = 0 at the ground surface) | `h` and discharge as AW1 to 1e-12 | 2.1e-15 m; 7.7e-15 | met |
 | AR | AE4 (nz = 25, 100 steps) and AS2 with mesh and `g_hat` turned by 30° | `h` ≤ 1e-9 of the span; states identical; rates ≤ 1e-9 | 4.1e-14, 1.0e-14; identical; met | met |
 | AG1 | AR's AE4 case and AS2, twice in process and in a fresh process | bit-identical | identical | met |
 | AG2 | the refusals above, and the steady AE3 case (L = 1 m, dz = 2.5 cm) at `iteration_limit` 100 | named errors; the message names the limit, the head reached and the evaporation | all; refused at continuation step 3 at −34.01 m | met |
@@ -519,11 +520,15 @@ rotation).
 | F-A8 | the level held at every node of its tag | AW1, AW2 | caught: AW1 0.32 m; AW2 has no active seepage node |
 | F-A9 | the level's elevation from y instead of `−g_hat · x` | AR | caught: 0.155 of the span |
 
-**Departures from the registered text.** The water level is the keyword `water_level_height` (the registry name: the
-role `water_level_` of `height`; the registration wrote `prescribed_water_level`), and its range check takes the same
+**Departures from the registered text.** The water level is the keyword `water_level_elevation` (the registry name: the
+role `water_level_` of the signed base `elevation`, m or cm, measured along −gravity from the coordinate origin and
+negative below it; the registration wrote `prescribed_water_level`; post hoc, review: a first build named it after
+`height`, whose domain refused a level at or below the origin, such as any groundwater level when y = 0 is the ground
+surface), and its range check takes the same
 `delta` as the held set, so that a level at the crest of a rotated mesh is accepted. The result adds
 `water_level_nodes` and `water_level_held`. The physmat registry adds role and direction words on existing bases
-(`critical_` and `ponding_pressure_head`, `potential_inward_volumetric_flux`, `water_level_height`), no new base.
+(`critical_` and `ponding_pressure_head`, `potential_inward_volumetric_flux`, `water_level_elevation`) and one new
+base, `elevation`.
 
 ### Departures from the registered text
 
