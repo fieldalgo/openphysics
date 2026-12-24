@@ -196,8 +196,8 @@ def _large_displacement(doc, model, solved):
         if abs(change) > DISPLACEMENT if what != deflection else abs(_error(change)) > MEMBER:
             text = f"{what} {_off(change)}: equilibrium on the deformed frame changes it"
         elif found["vector"] > VECTOR:
-            text = (f"displacements are off by up to about {100.0 * found['vector']:.2g} % of the largest one, in directions "
-                    "the linear answer leaves out: a member that turns draws its ends in")
+            text = (f"displacements are off by up to about {100.0 * found['vector']:.2g} % of the largest one: a member that "
+                    "bends or turns draws its ends in, and that movement comes out as zero in a linear answer")
         if text and found["near"]:
             text = (f"the loads are above the frame's linear buckling load, and {text}" if not found["below"] else
                     f"the loads are more than 0.9 of the frame's linear buckling load, and {text}")
