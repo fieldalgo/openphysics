@@ -1,0 +1,29 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py": 88.7,
+   "tests/simcase/test_studio_friction_model3d.py": 94.4,
+   "tests/simcase/test_studio_run_examples.py": 203.9,
+   "tests/simcase/test_units_closure.py": 343.9,
+   "tools/tests/test_examples_smoke.py": 1376.4
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py::test_k5_a_bent_strip_warns_and_strict_counts_it": 30.5,
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py::test_k9_a_dragged_sphere_equals_the_engine_with_a_cap_over_the_whole_path": 25.1,
+   "tests/simcase/test_studio_friction_model3d.py::test_k7_the_step_view_shows_every_row_of_a_large_sliding_path[frictional]": 8.8
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py": 33.1,
+   "tests/simcase/test_studio_friction_model3d.py": 85.6,
+   "tests/simcase/test_studio_run_examples.py": 159.8,
+   "tests/simcase/test_units_closure.py": 344.3,
+   "tools/tests/test_examples_smoke.py": 572.1
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_mechanics_contact3d_large_sliding.py::test_k9_a_dragged_sphere_equals_the_engine_with_a_cap_over_the_whole_path": "moved with the bent strip to keep the piece's pull-request selection under 60 s; it solves a curved contact twice, through the document and through the engine",
+   "tests/simcase/test_studio_friction_model3d.py::test_k7_the_step_view_shows_every_row_of_a_large_sliding_path[frictional]": "moved to keep the piece's pull-request selection under 60 s; the frictional step view is already read by S1 of the same file, and the frictionless case of this test stays"
+  }
+ }
+}

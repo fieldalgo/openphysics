@@ -297,6 +297,34 @@ same day. Tests: `tests/simcase/test_mechanics_contact3d.py` (48 tests, about 19
 | — | documents without friction: every array and the summary of 26 runs against the code before the key | SHA-256 equal | 26/26, with the Haswell and SkylakeX OpenBLAS kernels |
 | — | friction refusals by name (`load_factors` without friction, `load_steps`, negative coefficients, 0, more than 200 or non-finite factors) and the frictional engine's errors mapped; `simcase fix` writes `"0.3"` as `0.3` (bit-identical run); `simcase explain` lists both coefficients (unit 1) and `load_factors` | code and path | met |
 
+Large sliding: criteria registered before its implementation (2026-12-24, with two amendments: the reach of the
+rigid surfaces, the result formats and the cost bound). Tests: `tests/simcase/test_mechanics_contact3d_large_sliding.py`
+(17 tests, about 88 s at one thread, 33 s without the two listed as slow) and K7 in
+`tests/simcase/test_studio_friction_model3d.py`.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| K1 | the existing small-sliding documents (the example, the plane, two bodies closed and open, the friction example, the stick, slip and pair-coefficient blocks, friction 0, a missed load factor) against the code before the key | SHA-256 of every array and of the summary, and the diagnostics, equal | 10/10 equal |
+| K2 | a block pressed along factors 0.25 to 1 while the plane is translated by three widths, frictionless and with μ 0.3, against the engine called by the test with its own bodies and the extended plane written in the test | SHA-256 of every array of every row equal | equal, both |
+| K3 | four rows of factor 1 whose plane motion slides the sheared block (6 × 5 × 3 mm, μ 0.3, top at 1.2 D_t*) in full slip, with the side tractions of the uniform state: displacement, stress, pressure, tangential traction, slip increment and slip against the closed form; \|Q/N − μ\| | ≤ 1e-9 | 2.2e-12 (pressure), 1.7e-16 |
+| K4 | three `load_path` rows give three steps, `load_factors` of two give two; a translation table of another length is refused by name | count; code and path | met |
+| K5 | a strip 1 × 0.1 × 0.05 m clamped at both ends, pressed by a sphere (R 0.3 m) by one thickness: `W-CONTACT-ROTATION`; a sphere no row finds is refused at its pair (`E-DOMAIN`); a sphere one row presses and the next lifts to a shallow touch: `W-CONTACT-MISSED` at its pair, naming row 1; `--strict` exits 3 on each and 0 with `accept` | code, path, exit | met (the strip's 95th-percentile element rotation warns; checked first on the engine) |
+| K6 | refusals by name: a translation on a body master or an unknown pair, an unknown column, a frictionless small-sliding load path, a translation beside the surface's displacement, a plane facing away | code and path | met |
+| K7 | Studio: the example, and the same without friction, run through the route; every row's force and translation in the values; rows 1 and 5 drawn as the result's; the page's step table has the force and translation columns | equal | met |
+| K8 | at most 60 s added to the default pytest | ≤ 60 s | about 51 s (the strip, the dragged sphere and K7 with friction in `tools/shards/added/simcase-contact3d-large-sliding.json`) |
+| K9 | a block carried three widths over a plane that presses it by 3 µm: the same normal force in every row; a sphere (R 10 mm) dragged 5 mm across a held block against the engine with a cap written in the test over the whole path, and no active node within a grid spacing of the edge of the kind's cap | ≤ 1e-9; SHA-256 equal | 3.4e-14; equal, none |
+| K10 | injected faults: the translation scaled by the factor; the rows shifted by one; the plane not extended; the names of two pairs' warnings swapped | each fails a test | 3, 6, 3 and 1 tests fail |
+| — | the cost bound: one row past the work bound is refused before the solve; the size bound's words | code and path | met |
+
+The cost bound (registered in the second amendment): a large-sliding run is refused with `E-MESH-COUNT` before the
+solve when rows × displacement unknowns exceeds 2,500,000, or rows × (U^1.5 / 10⁶ + rigid facets / 10⁴) exceeds 250.
+The second is about the seconds of one Newton iteration of every row at one thread: measured, an iteration took
+about 1.25 × 10⁻⁶ U^1.5 s on a plane (8.6 s at 36,000 unknowns) and about 10⁻⁴ s more per facet of a sphere's cap,
+1.6 times that with friction, and rows took 3 to 5 iterations; peak memory followed U (1.5 GB at 42,000) and the
+saved result was about 166 bytes per unknown and row. It is an estimate: a row that needs up to 50 iterations, or
+the retry on a fixed topology, can take ten times as long. Within 200 rows the size bound is crossed only where the
+work bound is too.
+
 Recorded, not a criterion (a separate study run at the three sizes, one thread): the total force at δ = 0.02 mm against the half-space
 Hertz force (4/3) E* R^(1/2) δ^(3/2) = 29.30 N was 37.91, 36.57 and 35.91 N at h = a/2, a/3, a/4 (1.29, 1.25 and
 1.23 times), above the registered expectation of a few to about 15 %. The block is 4a deep with a held bottom, and
