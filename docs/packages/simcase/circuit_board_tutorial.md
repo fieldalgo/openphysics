@@ -26,7 +26,7 @@ highest temperature by region: regulator 356.314 K (83.16 degC), copper_plane 35
 - **Power.** `heat_source_density` is the power over the volume of the part: 2 W / (15 × 15 × 1 mm³) = 8.889e6 W/m³.
 - **Air.** `z0` is the underside, `z1` the top of the tallest parts and `void` the rest of the board's top and the sides of the parts. If two parts differ in height, the top of the lower one is in `void`. The four edges of the board are `x0`, `x1`, `y0` and `y1`; the example leaves them insulated. With air on them too the regulator is at 81.4 °C.
 - **Copper.** Do not leave it out. The same board with no copper at all comes out at about 300 °C, because plain FR-4 (0.3 W/(m K)) does not spread the heat. For a plane with gaps, scale the conductivity by the share that is covered.
-- **Element size.** 8, 4 and 3 mm give 83.0, 83.2 and 83.2 °C. Finer is not needed, and with a layer as thin as this copper the run can stop below about 3 mm.
+- **Element size.** 8, 4, 3 and 2 mm give 83.0, 83.2, 83.2 and 83.3 °C. Finer is not needed, and with a layer as thin as this copper the run is refused below about 2 mm: the stress that follows no longer solves.
 
 `heat_transfer_coefficient` is the number that decides most, and the one you have to choose:
 
