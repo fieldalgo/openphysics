@@ -89,6 +89,7 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
 | `mesh_stiffness` | "volume"(기본값) 또는 "uniform" |
 | `spectral_radius` | None(Newmark) 또는 [0, 1]의 ρ∞(일반화 알파) |
 | `consistent_start`, `straight_interface` | False, False |
+| `factorization_reuse` | None(기본값), "step" 또는 "carried"; [분해 재사용](#분해-재사용)을 보십시오 |
 
 거부(ValueError): `solve_fsi_steady_3d`가 거부하는 것(공유 경계면 없음, 셋째 영역, "interface"라는 태그, 갇힌 유체,
 잘못된 영역의 태그), 균일하지 않은 시간 격자, 유동 미지수 300,000개 초과, time[0]에 경계면이 움직이는
@@ -154,10 +155,26 @@ start의 `start_iterations`; 에너지 `solid_kinetic_energy`, `solid_strain_ene
 - `restarts=0`은 안전장치를 끕니다. 그때 끝까지 간 실행에는 재시작이 잡았을 넘침(2D에서 갱신의 3배나 30배로 넣은
   넘침)에 대한 보호가 없습니다.
 
+## 분해 재사용
+
+스텝의 대부분은 유체의 선형 풀이이며, 모든 연성 반복의 모든 Newton 풀이가 새 행렬을 분해합니다.
+`factorization_reuse`는 그 사이에 희소 LU를 유지합니다.
+
+- "step": 시간 스텝마다 한 번 분해합니다. 스텝의 첫 유체 풀이에서 만들고, 모든 연성 반복의 뒤따르는 Newton 풀이가 다시
+  씁니다.
+- "carried": 분해를 스텝 사이에도 이어 쓰며, Newton 반복 한 번이 유체의 정규화 잔차를 0.1배까지 줄이지 못하거나, 한
+  풀이가 세분화 풀이를 5번 넘게 쓰거나, 재시작할 때 새로 분해합니다.
+
+유지한 LU는 선형 풀이에만 씁니다. 각 풀이는 현재 행렬에 대해 잔차가 항 크기의 1e-12 이하가 될 때까지 세분화합니다(재사용이
+없을 때처럼 새 반복점에 대한 계입니다). 세분화 풀이 20번으로 닿지 못하면 새로 분해합니다. 유체의 Newton 정지 판정은
+그대로이며, 비선형 잔차는 반복점마다 새로 계산합니다. 그래서 재사용한 실행은 재사용하지 않은 실행과 세분화 풀이의 반올림만큼,
+많아야 연성 허용오차 수준으로 다르고, `factorization_reuse=None`이면 아무것도 바뀌지 않습니다. 6스텝 마개 기둥에서 면 변위는
+그 크기의 4.4e-12("step")와 2.8e-12("carried")만큼 다르고, 모든 스텝의 연성 반복 수가 같으며, 분해는 6번과 2번입니다.
+
 ## 비용
 
 한 스레드에서 쟀습니다(Linux, OMP_NUM_THREADS=1, 프로세스 하나). 6스텝 마개 기둥(유동 미지수 611개, 스텝당 연성 반복
-2–15번)은 약 5초, `tests/galerkin/test_fsi3d_transient.py`는 약 33초 걸립니다. 스텝 비용은 연성 반복의 비용이며, 반복마다
+2–15번)은 약 5초, `tests/galerkin/test_fsi3d_transient.py`는 약 46초 걸립니다. 스텝 비용은 연성 반복의 비용이며, 반복마다
 유체 스텝 하나(Newton 풀이마다 희소 LU 하나)와 고체 스텝 하나입니다. 유체가 대부분을 차지합니다.
 
 ## 한계

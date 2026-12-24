@@ -359,3 +359,22 @@ def test_n_an_inverted_tetrahedron_names_the_step_and_the_element(monkeypatch):
     with pytest.raises(FsiConvergenceError, match=r"time step 1 .*inverts or collapses tetrahedron \d+"):
         ft.solve_transient_fsi_3d(fc.plug_column(1), **_plug_kw(initial_displacement=fc.static_start(fc.plug_column(1)),
                                                                 restarts=0))
+
+
+# ============================================================================= factorization reuse
+
+@pytest.mark.parametrize("reuse", ["step", "carried"])
+def test_factorization_reuse_changes_the_answer_by_at_most_1e_10(m3q, reuse, record_property):
+    reused = fc.run_plug(0.004, 6, factorization_reuse=reuse)
+    fresh = m3q[False]
+    d_fresh, d_reused = fc.face_mean_x(fresh), fc.face_mean_x(reused)
+    difference = float(np.max(np.abs(d_reused - d_fresh))) / float(np.max(np.abs(d_fresh)))
+    record_property("relative_difference", difference)
+    record_property("factorizations", ft.LAST["factorizations"])
+    assert reused.coupling_iterations == fresh.coupling_iterations
+    assert difference <= 1e-10, difference
+
+
+def test_factorization_reuse_is_refused_unless_named():
+    with pytest.raises(ValueError, match="factorization_reuse"):
+        ft.solve_transient_fsi_3d(fc.plug_column(1), **_plug_kw(factorization_reuse="always"))

@@ -62,12 +62,17 @@ _IQN_FIRST_RELAXATION = 0.1
 _AITKEN_START = 0.5
 _RESTART_GROWTH = 10.0
 _RESTART_RELAXATION = 0.1
+_REUSE_TOLERANCE = 1e-12            # factorization reuse: the refined correction's linear relative residual
+_REUSE_REFINEMENTS = 20             # ... reached in at most this many solves, else a new factorization
+_CARRIED_REFINEMENTS = 5            # "carried": more refinement solves than this refresh the factorization
+_CARRIED_REDUCTION = 0.1            # "carried": a Newton iteration reducing the residual less than this refreshes
+_REUSE = (None, "step", "carried")
 _TIE_ASPECT = 2.0                   # the tie warns above this longest-over-shortest edge of a wetted solid face
 _CHUNK = 512
 
 _update_hook = None                 # tests only: (step, attempt, iteration, d) -> d after every update
 _load_hook = None                   # tests only: (step, attempt, iteration, fluid interface force (M, 3)) -> None
-#: the fluid part's statistics of the last solve_transient_fsi_3d (wall seconds, factorizations, linear solves)
+#: the fluid part's statistics of the last solve_transient_fsi_3d (wall seconds, factorizations, refinement solves)
 LAST = {}
 
 
@@ -383,10 +388,11 @@ def _at(value, t):
 class _Flow:
     """Moving-mesh flow steps (backward Euler first, BDF2 after), history kept between steps: the last two node
     positions and velocities. ``trial`` solves a step on given node positions with the interface velocity set to the
-    mesh velocity, without changing the history; ``accept`` commits it."""
+    mesh velocity, without changing the history; ``accept`` commits it. ``reuse`` keeps a factorization between
+    linear solves (None: a new one every solve)."""
 
-    def __init__(self, problem, dt, x0, u0, bc, traction, t0=0.0):
-        self.problem, self.dt, self.bc, self.traction = problem, dt, bc, traction
+    def __init__(self, problem, dt, x0, u0, bc, traction, reuse=None, t0=0.0):
+        self.problem, self.dt, self.bc, self.traction, self.reuse = problem, dt, bc, traction, reuse
         self.fluid = problem.fluid
         self.xs, self.us = [np.asarray(x0, dtype=float)], [np.asarray(u0, dtype=float).ravel()]
         self.nodes = problem.interface.nodes
@@ -397,7 +403,8 @@ class _Flow:
         held = _common.Problem(q, np.full(q.num_tets, problem.mu)).prescribe(
             {tag: _at(v, t0) for tag, v in bc.items()})
         self.wall_keys = np.array(sorted(k for k in self.keys.tolist() if k in held), dtype=np.int64)
-        self.stats = {"seconds": 0.0, "factorizations": 0, "solves": 0}
+        self.lu, self.lu_step = None, None
+        self.stats = {"seconds": 0.0, "factorizations": 0, "refinements": 0, "solves": 0}
 
     def p2(self, nodal):
         """(n2, 3) of a vertex field (N, 3) extended linearly to the edge midpoints."""
@@ -435,8 +442,11 @@ class _Flow:
             return step / self.dt
         return (3.0 * step - (self.xs[-1] - self.xs[-2])) / (2.0 * self.dt)
 
+    def drop(self):
+        self.lu, self.lu_step = None, None
+
     def _linear(self, system, matrix, rhs, step):
-        """The solve of system.solve (a sparse LU and two refinement steps); returns (u, pressure, multiplier)."""
+        """The solve of system.solve with the factorization policy; returns (u, pressure, multiplier)."""
         setup, problem = system.setup, system.problem
         u, free = setup.u.copy(), setup.free
         B = problem.B
@@ -449,11 +459,26 @@ class _Flow:
         S = sp.bmat(blocks, format="csc")
         b = np.concatenate(parts)
         self.stats["solves"] += 1
-        lu = splu(S, permc_spec=_ORDERING)
-        self.stats["factorizations"] += 1
-        x = lu.solve(b)
-        for _ in range(2):
-            x += lu.solve(b - S @ x)
+        x = None
+        if self.reuse is not None and self.lu is not None and (self.reuse == "carried" or self.lu_step == step):
+            x, count = self._refined(S, b)
+            self.stats["refinements"] += count
+            if x is not None and self.reuse == "carried" and count > _CARRIED_REFINEMENTS:
+                self.lu = None                                    # refreshed before the next solve
+        if x is None:
+            lu = splu(S, permc_spec=_ORDERING)
+            self.stats["factorizations"] += 1
+            x = lu.solve(b)
+            if self.reuse is None:
+                for _ in range(2):
+                    x += lu.solve(b - S @ x)
+            else:
+                self.lu, self.lu_step = lu, step
+                x, count = self._refined(S, b, x)
+                self.stats["refinements"] += count
+                if x is None:
+                    raise ValueError("Navier-Stokes linear solve: iterative refinement with a new factorization did "
+                                     "not reach its tolerance (singular or ill-conditioned)")
         residual = S @ x - b
         scale = max(np.max(abs(S) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
         if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10 * scale:
@@ -463,6 +488,24 @@ class _Flow:
         pressure = x[len(free):len(free) + system.nv]
         multiplier = float(x[-1]) if setup.enclosed else 0.0
         return u, pressure, multiplier
+
+    def _refined(self, S, b, x=None):
+        """Iterative refinement with the kept factorization against the current matrix S to _REUSE_TOLERANCE:
+        (x, solves) or (None, solves) when _REUSE_REFINEMENTS solves do not reach it."""
+        absS = abs(S)
+        count = 0
+        if x is None:
+            x = self.lu.solve(b)
+            count = 1
+        while True:
+            r = b - S @ x
+            scale = max(float(np.max(absS @ np.abs(x) + np.abs(b))), np.finfo(float).tiny)
+            if float(np.max(np.abs(r))) <= _REUSE_TOLERANCE * scale and np.all(np.isfinite(x)):
+                return x, count
+            if count >= _REUSE_REFINEMENTS:
+                return None, count
+            x = x + self.lu.solve(r)
+            count += 1
 
     def trial(self, t_new, x_new, step):
         from .transient_navier_stokes3d import TransientNavierStokes3DConvergenceError as _FluidError
@@ -487,6 +530,9 @@ class _Flow:
             matrix = coefficient * M + A + system.oseen(u - w) + N
             u, pressure, multiplier = self._linear(system, matrix, setup.load + history + N @ u, step)
             r = _step_residual(system, M, u, pressure, multiplier, coefficient, history, u - w)
+            if (self.reuse == "carried" and residuals and r > _CARRIED_REDUCTION * residuals[-1]
+                    and r > _FLUID_TOL):
+                self.lu = None
             residuals.append(r)
             if r <= _FLUID_TOL:
                 break
@@ -638,7 +684,7 @@ class _Coupled:
 
     def __init__(self, problem, t, dt, bc, traction, open_faces, solid_density, initial_velocity,
                  initial_displacement, initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, restarts,
-                 spectral_radius, consistent_start, straight_interface):
+                 spectral_radius, consistent_start, straight_interface, reuse):
         self.problem, self.t, self.dt = problem, t, dt
         self.coupling, self.tol, self.iteration_limit = coupling, tol, iteration_limit
         self.reuse_steps, self.restarts = reuse_steps, restarts
@@ -662,7 +708,7 @@ class _Coupled:
             U0 = np.asarray(initial_velocity, dtype=float)
             if U0.shape != (n2f, 3) or not np.all(np.isfinite(U0)):
                 raise ValueError(f"initial_velocity must be a finite ({n2f}, 3) array at the fluid's P2 nodes")
-        self.fstep = fstep = _Flow(problem, dt, x0, U0, bc, traction, t[0])
+        self.fstep = fstep = _Flow(problem, dt, x0, U0, bc, traction, reuse, t[0])
         _q, _s, system0, M0 = fstep.build(x0, t[0], np.zeros((n2f, 3)))
         self.coordinates, self.mesh_vel = [x0], [np.zeros_like(x0)]
         self.velocities, self.pressures = [fstep.us[-1]], []
@@ -774,6 +820,7 @@ class _Coupled:
                     f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})",
                     change_hist) from error
             restarted += 1
+            self.fstep.drop()
         fs, ss, force, nodal, x_new, res_hist, out_hist = outcome[1]
         fstep, problem = self.fstep, self.problem
         if self.coupling == "iqn-ils" and self.reuse_steps > 0 and len(res_hist) > 1:
@@ -934,7 +981,8 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                            initial_velocity=None, initial_displacement=None, initial_solid_velocity=None,
                            fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
                            iteration_limit=100, reuse_steps=8, mesh_stiffness="volume", restarts=2,
-                           spectral_radius=None, consistent_start=False, straight_interface=False):
+                           spectral_radius=None, consistent_start=False, straight_interface=False,
+                           factorization_reuse=None):
     """Transient 3D fluid–structure interaction on one conforming ``Mesh3D`` with a fluid and a solid region;
     returns a :class:`TransientFsi3DResult`.
 
@@ -970,6 +1018,13 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     region's QuadraticMesh3D (``galerkin.fsi3d.region_submesh_3d``'s numbering; zero by default); the fluid mesh
     starts at the extension of the initial interface displacement.
 
+    factorization_reuse: None (default: a new sparse LU for every fluid linear solve), "step" (one factorization per
+    time step, reused across the step's Newton solves and coupling iterations) or "carried" (also across steps,
+    refreshed when a Newton iteration reduces the fluid residual by less than 0.1, when a solve needs more than 5
+    refinement solves, and at every restart). With reuse, every correction is refined against the current matrix
+    to a relative linear residual of 1e-12 (at most 20 solves, else a new factorization); the fluid's Newton stopping
+    test is unchanged.
+
     Refused (ValueError): what ``solve_fsi_steady_3d`` refuses (a third region, a tag "interface", an enclosed fluid),
     a non-uniform time grid, consistent_start with a moving interface. A step that fails after its restarts raises
     FsiConvergenceError naming the step and the cause (an inverted tetrahedron is named)."""
@@ -979,6 +1034,8 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                         ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
                         ("restarts", restarts), ("spectral_radius", spectral_radius)):
         refuse_text(name, value)
+    if factorization_reuse not in _REUSE:
+        raise ValueError(f"factorization_reuse must be one of {list(_REUSE)}, not {factorization_reuse!r}")
     t, dt = _times(time)
     if not isinstance(prescribed_velocity, Mapping):
         raise ValueError("prescribed_velocity must map fluid face tags to velocities (m/s)")
@@ -1009,7 +1066,7 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     coupled = _Coupled(problem, t, dt, dict(prescribed_velocity), None if traction is None else dict(traction),
                        open_faces, rhos, initial_velocity, initial_displacement, initial_solid_velocity, coupling, tol,
                        limit, reuse_steps, restarts, _spectral_radius(spectral_radius), bool(consistent_start),
-                       bool(straight_interface))
+                       bool(straight_interface), factorization_reuse)
     LAST.clear()
     for step in range(1, len(t)):
         coupled.step(step)

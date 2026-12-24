@@ -105,6 +105,7 @@ face = np.asarray(result.solid_displacement)[:, nodes_on_face, 0].mean(axis=1)
 | `mesh_stiffness` | "volume" (default) or "uniform" |
 | `spectral_radius` | None (Newmark) or ρ∞ in [0, 1] (generalized-α) |
 | `consistent_start`, `straight_interface` | False, False |
+| `factorization_reuse` | None (default), "step" or "carried"; see [Factorization reuse](#factorization-reuse) |
 
 Refused (ValueError): what `solve_fsi_steady_3d` refuses (no shared interface, a third region, a tag named
 "interface", an enclosed fluid, tags of the wrong region), a time grid that is not uniform, more than 300,000 flow
@@ -177,10 +178,29 @@ converges, at Δt 0.002 and with Aitken. So the 3D coupling keeps the 2D rule, a
 - `restarts=0` turns the safeguard off; a run that completes then has no protection against an overshoot that the
   restarts would have caught (an injected overshoot of 3 or 30 times the update in 2D).
 
+## Factorization reuse
+
+The fluid's linear solves dominate a step, and every Newton solve of every coupling iteration factorizes a new
+matrix. `factorization_reuse` keeps a sparse LU between them:
+
+- "step": one factorization per time step, made at the first fluid solve of the step and reused by its later Newton
+  solves in every coupling iteration;
+- "carried": the factorization is also carried across steps, and refreshed when a Newton iteration reduces the
+  fluid's normalized residual by less than a factor 0.1, after a solve that needed more than 5 refinement solves,
+  and at every restart.
+
+Only the linear solve uses the kept LU. Each solve is refined against the current matrix until its residual is at
+most 1e-12 of the magnitudes of its terms (the system is the one for the new iterate, as without reuse); after 20
+refinement solves that do not reach it the solve factorizes anew. The fluid's Newton stopping test is unchanged: the
+nonlinear residual is evaluated afresh at every iterate. So a run with reuse differs from one without only by the
+refined solves' rounding, at the coupling tolerance's scale at most; with `factorization_reuse=None` nothing changes.
+On the six-step plug column the face displacement differs by 4.4e-12 ("step") and 2.8e-12 ("carried") of its size,
+with the same coupling iterations in every step, and the steps factorize 6 and 2 times.
+
 ## Cost
 
 Measured on one thread (Linux, OMP_NUM_THREADS=1, one process): the six-step plug column (611 flow unknowns, 2 to
-15 coupling iterations a step) takes about 5 s; `tests/galerkin/test_fsi3d_transient.py` takes about 33 s. The
+15 coupling iterations a step) takes about 5 s; `tests/galerkin/test_fsi3d_transient.py` takes about 46 s. The
 cost of a step is that of its coupling iterations, each one fluid step (one sparse LU per Newton solve) and one
 solid step; the fluid dominates.
 
