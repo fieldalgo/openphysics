@@ -45,7 +45,7 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "enclosure_radiation", "heat_source_density", "accept"})
+                          "enclosure_radiation", "heat_source_density"})
 #: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
 MAXIMUM_ENCLOSURE_FACES = 3000
 
