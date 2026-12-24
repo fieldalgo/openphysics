@@ -180,6 +180,20 @@ def viscous_step_factor(p) -> float:
 HOLD = 2.0
 
 
+def stepped_front(times, values) -> float:
+    """``quickest_front`` of a history that may come on in several steps: the shortest over the history, over what is left of it below
+    each level that it holds from half of its largest size up, and over what stands on each level that it holds below half."""
+    t, v = np.asarray(times, dtype=float), np.abs(np.asarray(values, dtype=float))
+    top = v.max(initial=0.0)
+    if not top > 0:
+        return math.inf
+    levels = np.unique(np.round(v[1:][np.abs(np.diff(v)) <= 1e-9 * top] / top, 9)) * top
+    levels = levels[(levels > 0) & (levels < top * (1 - 1e-9))]
+    levels = levels[np.unique(np.linspace(0, len(levels) - 1, min(len(levels), 32)).round().astype(int))] if len(levels) else levels
+    parts = [np.minimum(v, level) if level >= top / 2 else np.maximum(v - level, 0.0) for level in levels]
+    return min(quickest_front(t, part) for part in [values, *parts])
+
+
 def quickest_front(times, values) -> float:
     """The shortest time (s) in which the size of a piecewise linear history passes between a tenth and nine tenths of
     its largest value, up or down, from zero before times[0], beside a stretch above nine tenths that is more than
@@ -213,7 +227,7 @@ def quickest_front(times, values) -> float:
 
 
 def sudden_traction(doc, mesh) -> bool:
-    """Whether a traction comes on or goes off (``quickest_front``) in less than a bar wave, sqrt(E/rho), takes along
+    """Whether a traction comes on or goes off (``stepped_front``) in less than a bar wave, sqrt(E/rho), takes along
     the longest edge of the mesh's tetrahedra."""
     _name, p, _path = _entry(doc)
     x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)]
@@ -232,7 +246,7 @@ def sudden_traction(doc, mesh) -> bool:
             v = [waveform(factor)(s) for s in t]
         else:
             t, v = _drive_points(factor, times[0], times[-1])
-        if quickest_front(t, v) < window:
+        if stepped_front(t, v) < window:
             return True
     return False
 

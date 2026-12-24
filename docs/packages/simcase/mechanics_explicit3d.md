@@ -247,7 +247,9 @@ The engine's own contact warnings reach the document at its paths:
   above that of elements of half the size.
 - **`W-WAVELENGTH-MESH`** at `mesh.element_size`, when a pulse or vibration that a load or a prescribed motion sends into the body is too short
   for the elements: a pulse 6 elements long lost half of its peak over 200 elements
-  ([rule and limits](../galerkin/explicit_dynamics3d.md#limits)). The words give how much shorter the elements should be.
+  ([rule and limits](../galerkin/explicit_dynamics3d.md#limits)). The words give how much shorter the elements should be. A load with
+  sudden edges is not seen: 4 of 17 blocks off by more than 10 % had one and went without the warning. `maximum_velocity_note` speaks of
+  those ([Step fronts ring](#step-fronts-ring)).
 
 Before the solve, with `j2_plasticity`, **`W-EXPLICIT-PLASTIC-SHOCK`**: a velocity step above the Hugoniot elastic
 limit's particle velocity. Without `artificial_viscosity`, behind a plastic shock the ringing of the
@@ -372,7 +374,8 @@ velocity. With `j2_plasticity`, `pressure_note` says the same of the largest pre
 the displacements carries it too.
 
 A traction is sudden when it passes between a tenth and nine tenths of its largest value, on or off, in less time than a bar wave
-√(E/ρ) takes along the longest element edge, and stays above nine tenths for more than twice that long. (Without this
+√(E/ρ) takes along the longest element edge, and stays above nine tenths for more than twice that long. When it comes on in stages,
+each stage that reaches half of the largest value, or adds half of it, is looked at like this. (Without this
 last condition 7 of 12 bursts were named on a first sample.) In 36 new random bars with smooth pulses, bursts of three cycles and ramps that hold, none of the 24 pulses and bursts was named, and all 7 ramps named were 25
 to 28 % too high. **Slower ramps ring too and are not named**: with that passage over 2.1 to 4.8 elements the largest speed was still 11 to
 23 % too high, and 3 % over 9.4 elements.
@@ -407,6 +410,8 @@ measuring; engine runs on regular meshes):
   part at rest. The Taylor example takes 2,728 and 3,456 steps instead of 2,568.
 - **Its work** is `viscous_dissipated_energy_J` in `history.csv`, before the error, and `artificial_viscosity` in the
   summary gives the factors and the final work.
+- **It takes energy too.** An elastic bar that hits a wall and leaves it lost 7 % of its kinetic energy with 0.06 and 14 % with 0.3, against
+  1 % without.
 - **Do not use it to carry short waves**: it takes their height as it takes the ringing.
 - **Not measured:** two bodies in contact, unstructured meshes beyond that one bar, and bars with free sides and ν > 0. In those last ones
   a step front rings in the material too (the lateral inertia of a rod), and no viscosity should remove that part.

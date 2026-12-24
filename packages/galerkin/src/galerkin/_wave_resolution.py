@@ -11,6 +11,7 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
+from scipy.ndimage import grey_closing, grey_opening
 
 #: phase (rad) by which a wave falls behind on one way through the body before it is reported
 PHASE_LIMIT = 0.05
@@ -18,6 +19,9 @@ PHASE_LIMIT = 0.05
 _WHOLE_RUN = 0.5
 #: a drive with more than this share of its square along the face it acts on is judged by the shear speed
 SIDE_SHARE = 0.1
+#: a narrow part of a history is a pulse on the rest when twice the width takes away at most this many times as much: the tip of a
+#: wide pulse grows with the width
+GROWTH = 1.25
 #: samples of a drive's history
 _SAMPLES = 4096
 
@@ -37,6 +41,34 @@ def middle_frequency(values, step):
     k = int(np.searchsorted(total, total[-1]/2))
     before = total[k - 1] if k else 0.0
     return max(k - 1 + (total[-1]/2 - before)/energy[k], 0.0)/(4*len(values)*step)
+
+
+def pulses(values):
+    """``[(part, share)]``: what stands on a history ``values`` (M, C) for a short time, and its largest size over that of the history.
+    Peaks and troughs narrower than a width are taken away by an opening and a closing, which leave steps and ramps as they are."""
+    size = np.sqrt(np.max(np.sum(values**2, axis=1), initial=0.0))
+    if not size > 0:
+        return []
+
+    def narrow(width):
+        """The peaks and the troughs of less than ``width`` samples; the history is zero outside the run."""
+        window = (width, 1)
+        padded = np.pad(values, ((width, width), (0, 0)))
+        inner = slice(width, -width)
+        return values - grey_opening(padded, window)[inner], values - grey_closing(padded, window)[inner]
+
+    def height(parts):
+        """Of a pulse its height; of an oscillation, whose peaks and troughs both span it whole, half of that."""
+        low, high = sorted(np.sqrt(np.max(np.sum(part**2, axis=1))) for part in parts)
+        return high - low/2
+    out, width = [], 3
+    now = narrow(width)
+    while 2*width < len(values):
+        wider = narrow(2*width)
+        if 0 < height(wider) <= GROWTH*height(now):
+            out.append((wider[0] + wider[1], min(height(wider)/size, 1.0)))      # an oscillation comes off whole at the wider one
+        now, width = wider, 2*width
+    return out
 
 
 def phase_lag(frequency, speed, size, way):
@@ -84,28 +116,35 @@ def region_waves(points, tets, volumes, regions, stiffness, shear, density):
 
 def report(drives, span, steps, waves, stacklevel=3):
     """Warn for the drive whose waves fall behind most. drives: [(name, function of time -> values, whether it is a displacement, whose
-    velocity then counts, None or its share along its face, a function of the time and the values there)]; span: (start, end) s; steps: of
+    velocity then counts, or None for a body force, which counts by the velocity that it gives while a wave goes through the body and
+    back; None or its share along its face, a function of the time and the values there)]; span: (start, end) s; steps: of
     the run; waves: ``region_waves``."""
     count = int(min(max(steps, 64), _SAMPLES))
     step = (span[1] - span[0])/count
     middles, ends = span[0] + (np.arange(count) + 0.5)*step, np.linspace(span[0], span[1], count + 1)
     bar, shear, size, way = waves
-    worst = (0.0, 0.0, "", False)
+    worst = (0.0, 0.0, "", False, True)
     for name, function, moved, side in drives:
         values = np.array([np.atleast_1d(function(float(t))) for t in (ends if moved else middles)], dtype=float)
         values = (np.diff(values, axis=0)/step if moved else values).reshape(count, -1)
-        frequency = middle_frequency(values, step)
-        if frequency*(span[1] - span[0]) < _WHOLE_RUN:
-            continue
         largest = int(np.argmax(np.sum(values**2, axis=1)))
         aside = side is not None and side(float(middles[largest]), values[largest]) > SIDE_SHARE
         speed = shear if aside else bar
-        lag = float(phase_lag(frequency, speed, size, np.minimum(way, speed*(span[1] - span[0]))).sum())
-        worst = max(worst, (lag, frequency, name, aside))
-    lag, frequency, name, aside = worst
+        if moved is None:
+            gained = np.concatenate([np.zeros((1, values.shape[1])), np.cumsum(values, axis=0)*step])
+            back = max(int(round(2*float((way/speed).sum())/step)), 1)
+            values = gained[1:] - gained[np.maximum(np.arange(1, count + 1) - back, 0)]
+        for part, share in [(values, 1.0), *pulses(values)]:
+            frequency = middle_frequency(part, step)
+            if frequency*(span[1] - span[0]) < _WHOLE_RUN:
+                continue
+            lag = share*float(phase_lag(frequency, speed, size, np.minimum(way, speed*(span[1] - span[0]))).sum())
+            worst = max(worst, (lag, frequency, name, aside, part is values))
+    lag, frequency, name, aside, whole = worst
     if lag > PHASE_LIMIT:
         cells = float(((shear if aside else bar)/(frequency*size)).min())
-        warnings.warn(f"the elements are too long for the waves that {name} sends into the body: half of its history's spectrum lies above "
-                      f"{frequency:.4g} Hz, a {'shear ' if aside else ''}wave of about {cells:.3g} elements. On one way through the body such a wave falls behind by about "
+        warnings.warn(f"the elements are too long for the waves that {name} sends into the body: half of the spectrum of {'its history' if whole else 'a pulse or vibration on its history'} lies above "
+                      f"{frequency:.4g} Hz, a {'shear ' if aside else ''}wave of about {cells:.3g} elements. On one way through the body such a wave falls behind by "
+                      f"{'' if whole else 'its part of the load times '}about "
                       f"{lag:.2g} rad (limit {PHASE_LIMIT:g}): a pulse spreads and its peak falls. Elements {np.sqrt(lag/PHASE_LIMIT):.2g} times "
                       "shorter would do", WavelengthWarning, stacklevel=stacklevel)
