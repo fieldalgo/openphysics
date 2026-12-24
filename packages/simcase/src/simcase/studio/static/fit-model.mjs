@@ -56,7 +56,7 @@ export const STRINGS=Object.freeze({
   leave_out:'Leave out',reason:'Reason',reason_needed:'Give a reason for each point left out.',
   left_out_some:'Points left out (not in the fit): {k} of {m} — {items}',left_out_none:'Points left out: none of {m}',
   left_out_item:'{name} (line {line}): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'left out: {reason}',
-  strict:'Strict: refuse a warning the document does not acknowledge, before or during the runs, or the fit\'s own warning the spec does not accept',run_warnings:'Warnings of the runs',
+  strict:'Strict: finish the fit, then refuse a warning nobody acknowledged',strict_refused:'Strict refused this finished fit',run_warnings:'Warnings of the runs',
   correlated:'the residuals{of} are correlated in row order (Durbin–Watson d = {d}, lag-1 correlation about {phi}, p = {p}): either the noise is correlated or the model misses a smooth trend in the data; the intervals assume independent residuals and a right model, and are too narrow then',
   correlated_of:' of curve {name}',correlated_acknowledged:' (accepted: {reason})',
   correlated_tail:'only positive correlation is tested; negative correlation would make the intervals too wide, not too narrow',
@@ -102,7 +102,7 @@ export const STRINGS=Object.freeze({
   leave_out:'제외',reason:'이유',reason_needed:'제외한 점마다 이유를 적으세요.',
   left_out_some:'제외한 점 (맞춤에 쓰지 않음): {m}개 중 {k}개 — {items}',left_out_none:'제외한 점: {m}개 중 없음',
   left_out_item:'{name} ({line}행): {reason}',left_out_item_no_line:'{name}: {reason}',left_out_marker:'제외: {reason}',
-  strict:'엄격: 문서가 인정하지 않은 경고를 실행 전이나 실행 중에 거부하고, 명세가 받아들이지 않은 맞춤 자체의 경고에서 멈춤',run_warnings:'실행의 경고',
+  strict:'엄격: 맞춤을 끝낸 뒤, 아무도 인정하지 않은 경고를 거부',strict_refused:'엄격이 끝난 이 맞춤을 거부함',run_warnings:'실행의 경고',
   correlated:'{of}잔차가 행 순서로 상관되어 있습니다(Durbin–Watson d = {d}, 지연 1 상관 약 {phi}, p = {p}): 잡음이 상관되어 있거나 모델이 데이터의 매끄러운 추세를 놓칩니다. 구간은 잔차가 독립이고 모델이 옳다고 가정하므로 그때는 너무 좁습니다',
   correlated_of:'곡선 {name}의 ',correlated_acknowledged:' (받아들임: {reason})',
   correlated_tail:'양의 상관만 검사합니다. 음의 상관은 구간을 너무 좁게가 아니라 너무 넓게 만듭니다',
@@ -427,6 +427,9 @@ export function csvNames(text){
  return out;
 }
 /** A refusal in the page's words: detail, its path and, for a CSV row, the CSV line. */
+/** A strict fit that finished and then refused (fit amendment 6): the refusal the record keeps beside its result. */
+export function strictRefusal(r){return isObject(r?.strict_refusal)?r.strict_refusal:null;}
+
 export function refusalLines(e){
  if(!e)return [];
  const out=[e.detail??String(e)];

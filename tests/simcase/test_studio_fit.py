@@ -717,10 +717,19 @@ def test_f23_page_the_record_carries_the_run_warning_and_the_page_shows_it_besid
     assert any("W-MAGNITUDE" in line for line in shown["warnings"]) and shown["note"] == record["fit"]["interval_note"]
 
 
-def test_f23_page_strict_ends_the_fit_with_its_code(client):
+def test_f23_page_strict_finishes_the_fit_and_shows_the_refusal_beside_it(client):
+    # S3 (fit amendment 6): strict ran nothing before; now the record holds the finished result and the refusal
+    plain_status, plain = c.route(client, RUBBER, RUBBER_SPEC, _rubber_csv())
     status, record = c.route(client, RUBBER, {**RUBBER_SPEC, "strict": True}, _rubber_csv())
-    assert record is None and status["status"] == "failed" and status["runs"] == 0, status   # checked before a run
-    assert status["error"]["code"] == "E-FIT-STRICT" and status["error"]["path"] == "materials.rubber.poisson_ratio"
+    assert status["status"] == "done" and record["fit"]["status"] == "converged", status
+    assert record["fit"]["evaluations"] == plain["fit"]["evaluations"] and status["runs"] == plain_status["runs"]
+    refusal = record["strict_refusal"]
+    assert refusal["code"] == "E-FIT-STRICT" and refusal["path"] == "materials.rubber.poisson_ratio"
+    assert "W-MAGNITUDE" in refusal["detail"] and "the fit finished" in refusal["detail"]
+    assert "strict_refusal" not in plain
+    shown = c.page({"action": "view", "record": record})
+    assert shown["strict"][0] == refusal["detail"] and "E-FIT-STRICT" in shown["strict"]
+    assert c.page({"action": "view", "record": plain})["strict"] is None
     reply = client.post("/api/fit/check", json=c.body(RUBBER, {**RUBBER_SPEC, "strict": "yes"}, _rubber_csv()))
     assert reply.json()["ok"] is False and reply.json()["path"] == "strict", reply.text
 

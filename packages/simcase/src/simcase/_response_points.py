@@ -35,7 +35,9 @@ def mesh_numbers(type_name) -> str:
 
 def validate(p, path) -> None:
     from .mechanics3d import _vector3
+    from ._csv_names import check
     for point, position in (p.get("response_points") or {}).items():
+        check(point, f"{path}.response_points.{point}")
         _vector3(position, f"{path}.response_points.{point}", "a response point")
 
 

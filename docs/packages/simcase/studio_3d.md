@@ -716,6 +716,8 @@ exp(−iωt).
   port and absorbing, a square port (after meshing), a coil through the conductor, an `element_order` on
   induction heating, a frequency of 0, a driven key on a modes document, a mode count over the bound.
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 #### On the screen (electromagnetic and acoustic kinds)
 
 The heat page also has **Add Driven guide**, **Add Induction heating**, **Add Acoustic pressure** and **Add

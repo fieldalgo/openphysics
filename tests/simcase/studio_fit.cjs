@@ -198,3 +198,11 @@ test('C11 reader: with several curves the flagged curve is named',()=>{
  assert.match(lines[0],/^the residuals of curve B are correlated in row order/);
  assert.match(lines[0],/\(accepted: B drifts\)$/);
 });
+
+test('S3 reader: a strict fit that finished and refused keeps its refusal beside the result',()=>{
+ assert.equal(M.strictRefusal({}),null);
+ const r={strict_refusal:{detail:'materials.m.nu: the fit finished, then strict refused its unacknowledged warnings: W-MAGNITUDE at materials.m.nu (12 runs)',code:'E-FIT-STRICT',path:'materials.m.nu'}};
+ assert.deepEqual(M.refusalLines(M.strictRefusal(r)),[r.strict_refusal.detail,M.words('refused_at',{path:'materials.m.nu'}),'E-FIT-STRICT']);
+ assert.match(M.words('strict'),/finish the fit, then refuse/);
+ assert.match(M.STRINGS.ko.strict_refused,/[\uac00-\ud7a3]/);
+});
