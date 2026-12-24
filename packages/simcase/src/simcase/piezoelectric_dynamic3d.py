@@ -42,10 +42,16 @@ MATERIAL_KEYS = pz.MATERIAL_KEYS + ("mass_density",)
 MAXIMUM_MODES = 100
 #: a short/open pair whose displacement shapes have a MAC below this is ambiguous: no coupling factor is given
 PAIRING_MAC = 0.9
+#: the MAC of one shape with all open-circuit modes sum to one (nearly, where densities differ): a partner can lie above the modes computed only
+#: while these hold less than this
+SMALL_PART = 0.2
 #: frequencies this close are one: a mode without coupling keeps its frequency when the terminal opens
 SAME_FREQUENCY = 1e-6
 #: a pair whose resonance frequency is below this fraction of the largest antiresonance frequency is a rigid-body mode
 RIGID_FRACTION = 1e-6
+#: and so is one below this fraction of (largest wave speed) / (size of the body): with six modes or fewer a free body has only rigid ones, and the
+#: largest antiresonance frequency is rounding as well. Rounding gives up to 2e-7, the first bending of a plate 40 times wider than thick 5e-2
+RIGID_SCALE = 1e-5
 #: pairing_status values
 PAIRED, RIGID, AMBIGUOUS = 0, 1, 2
 STATUS_WORDS = {PAIRED: "paired", RIGID: "rigid-body mode", AMBIGUOUS: "pairing ambiguous"}
@@ -468,13 +474,13 @@ def _check_harmonic_size(doc, mesh, quadratic):
                 where, "E-DOMAIN")
 
 
-def pair_modes(short_shapes, open_shapes, f_short, f_open):
+def pair_modes(short_shapes, open_shapes, f_short, f_open, rigid_below=0.0):
     """``(MAC (K,), status (K,), coupling squared (K,), partner (K,), MAC of all pairs (K, K))``.
 
     MAC = |a.b|^2/(|a|^2 |b|^2) of the flattened displacement shapes. ``partner[k]`` is the open-circuit mode of the k-th
     short-circuit one: the pairing with the largest sum of MAC, not the order, because a strongly coupled mode passes others when the
     terminal opens. Modes of one frequency (``SAME_FREQUENCY``) have no shapes of their own, so for a mode that keeps its frequency the MAC with all
-    open modes of that frequency counts. A rigid-body mode (f_r below ``RIGID_FRACTION`` of the largest f_a) keeps its index; it and an
+    open modes of that frequency counts. A rigid-body mode (f_r below ``RIGID_FRACTION`` of the largest f_a, or below ``rigid_below``) keeps its index; it and an
     ambiguous pair (MAC below ``PAIRING_MAC``, or f_a below f_r) get 0 for the coupling."""
     from scipy.optimize import linear_sum_assignment
     count = len(f_short)
@@ -485,7 +491,7 @@ def pair_modes(short_shapes, open_shapes, f_short, f_open):
     every = np.clip((a @ b.T) ** 2 / np.maximum(np.outer(na, nb), np.finfo(float).tiny), 0.0, 1.0)
     f_short, f_open = np.asarray(f_short, dtype=float), np.asarray(f_open, dtype=float)
     top = float(np.max(f_open, initial=0.0))
-    rigid = f_short < RIGID_FRACTION * top
+    rigid = f_short < max(RIGID_FRACTION * top, rigid_below)
     partner = np.arange(count)
     elastic = np.flatnonzero(~rigid)
     if np.any(every[elastic, elastic] < PAIRING_MAC):
@@ -596,10 +602,14 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             _engine_refusal(path, exc, "piezoelectric modal solve")
     t_solve = time.perf_counter() - t0
+    stiffness, density = ([np.asarray(v, dtype=float) for v in (x.values() if isinstance(x, dict) else [x])]
+                          for x in (short["elasticity_tensor"], short["mass_density"]))
+    speed = np.sqrt(max(v.max() for v in stiffness) / min(v.min() for v in density))
+    rigid_below = RIGID_SCALE * float(speed / np.linalg.norm(np.ptp(mesh.nodes, axis=0)))
     result = Modes3DRunResult(doc, mesh, solved[0], solved[1], route, {"mesh": t_mesh, "solve": t_solve}, built,
-                              quadratic)
+                              quadratic, rigid_below)
     rows = [f"  {k + 1}: f_r {fr:.10g} Hz, " + (f"pairing ambiguous: {result.unpaired_reason(k)}" if st == AMBIGUOUS else
-            f"f_a {fa:.10g} Hz, MAC {mac:.6f}, " + (f"k_eff {np.sqrt(k2):.8f}" if st == PAIRED else STATUS_WORDS[int(st)]))
+            f"f_a {fa:.10g} Hz, MAC {mac:.6f}, " + (f"k_eff {np.sqrt(k2):.8f}" if st == PAIRED else STATUS_WORDS[int(st)] + result.only_rigid()))
             for k, (fr, fa, mac, st, k2) in enumerate(zip(result.resonant_frequency, result.antiresonant_frequency,
                                                           result.mac, result.status, result.coupling_squared))]
     printed = [doc.summary(), "modes (short circuit f_r, open circuit f_a):", *rows]
@@ -801,11 +811,11 @@ class Modes3DRunResult:
     result_format = RESULT_FORMAT_MODES
     save = m3._SolidResult.save
 
-    def __init__(self, doc, mesh, short, open_, route, timings, built=None, quadratic=None):
+    def __init__(self, doc, mesh, short, open_, route, timings, built=None, quadratic=None, rigid_below=0.0):
         self.doc, self.mesh, self.short, self.open, self.route = doc, mesh, short, open_, route
         self.timings, self.built, self.quadratic = timings, built, quadratic
         self.mac, self.status, self.coupling_squared, self.partner, self.every_mac = pair_modes(
-            short.mass_normalized_displacement, open_.mass_normalized_displacement, short.frequency, open_.frequency)
+            short.mass_normalized_displacement, open_.mass_normalized_displacement, short.frequency, open_.frequency, rigid_below)
         self.log = []
 
     @property
@@ -821,17 +831,23 @@ class Modes3DRunResult:
         """f_a of the open-circuit mode paired with each resonance."""
         return np.asarray(self.open.frequency)[self.partner]
 
+    def only_rigid(self):
+        """What to do when every mode computed is a rigid motion."""
+        return "; every mode computed is a rigid motion, of which a free body has six: raise mode_count" if np.all(self.status == RIGID) else ""
+
     def unpaired_reason(self, k):
         """Why mode ``k`` (from 0) has no partner, and what to do."""
         f_open, row = np.asarray(self.open.frequency), self.every_mac[k]
-        first, second = np.argsort(-row, kind="stable")[:2] if len(row) > 1 else (0, 0)
-        if row[first] < 0.5:
-            return (f"none of the {len(row)} open-circuit modes computed has this shape (largest MAC {row[first]:.2f}); its antiresonance probably lies "
-                    f"above {f_open[-1]:.6g} Hz, the highest one computed: raise mode_count")
-        shared = f" and the one at {f_open[second]:.6g} Hz {row[second]:.2f}" if row[second] > 0.05 else ""
-        return (f"the open-circuit mode nearest in shape, at {f_open[first]:.6g} Hz, has MAC {row[first]:.2f} ({PAIRING_MAC} is needed){shared}: opening the terminal "
-                "mixes this mode with others, so no single antiresonance belongs to it. Read the resonance and the antiresonance "
-                "from the impedance of piezoelectric.harmonic3d")
+        f_short, f_partner = float(self.short.frequency[k]), float(f_open[self.partner[k]])
+        if self.mac[k] >= PAIRING_MAC:
+            return (f"the open-circuit mode of this shape (MAC {self.mac[k]:.2f}) lies {100*(1 - f_partner/f_short):.2g} % below it, at {f_partner:.6g} Hz: a strongly "
+                    "coupled mode has passed this one and pushed it down, so its coupling is small and does not follow from these two frequencies")
+        if row.sum() < SMALL_PART or abs(f_open[-1] - f_short) <= SAME_FREQUENCY*f_short:      # or the last one of several modes of one frequency
+            return (f"the {len(row)} open-circuit modes computed hold {100*row.sum():.0f} % of this shape; its partner probably lies above {f_open[-1]:.6g} Hz, "
+                    "the highest one computed: raise mode_count")
+        parts = [f"{row[j]:.2f} at {f_open[j]:.6g} Hz" for j in np.argsort(-row, kind="stable")[:4] if row[j] > 0.05]
+        return (f"opening the terminal mixes this mode with others (MAC {', '.join(parts)}; {PAIRING_MAC} is needed), so no single antiresonance belongs to it. "
+                "Read the resonance and the antiresonance from the impedance of piezoelectric.harmonic3d")
 
     @property
     def effective_coupling_factor(self):
@@ -884,7 +900,7 @@ class Modes3DRunResult:
         result["ground_electrodes"] = list(p.get("ground_electrodes") or [])
         result["terminal_electrode"] = p["terminal_electrode"]
         result["floating_electrodes"] = list(p.get("floating_electrodes") or [])
-        result["pairing"] = {"rule": "shape", "mac_threshold": PAIRING_MAC, "rigid_fraction": RIGID_FRACTION}
+        result["pairing"] = {"rule": "shape", "mac_threshold": PAIRING_MAC, "rigid_fraction": RIGID_FRACTION, "rigid_scale": RIGID_SCALE}
         modes = []
         for k in range(len(self.status)):
             status = int(self.status[k])
@@ -896,7 +912,7 @@ class Modes3DRunResult:
                                                                "electromechanical_coupling_factor")
             else:
                 item["electromechanical_coupling_factor"] = None
-                item["reason"] = (f"pairing ambiguous: {self.unpaired_reason(k)}" if status == AMBIGUOUS else "rigid-body mode (no coupling factor)")
+                item["reason"] = (f"pairing ambiguous: {self.unpaired_reason(k)}" if status == AMBIGUOUS else "rigid-body mode (no coupling factor)" + self.only_rigid())
             modes.append(item)
         result["modes"] = modes
         result["maximum_relative_residual"] = float(max(np.max(self.short.relative_residual),

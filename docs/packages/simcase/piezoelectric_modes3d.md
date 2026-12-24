@@ -58,11 +58,11 @@ thick goes from 225.7 to 263.5 kHz, past two modes at 232.2 kHz. So the modes ar
 order, with the largest sum of the modal assurance criterion `MAC = |a.b|^2 / (|a|^2 |b|^2)` over all pairs:
 
 - `"paired"`: MAC ≥ 0.9; `k_eff` is reported. Modes of one frequency, as a square or round plate has them, are taken together.
-- `"pairing ambiguous"`: no open-circuit mode of that shape; `k_eff` is not reported, and the log and the summary say why. Either the
-  partner lies above the modes computed: **raise `mode_count`**. Or opening the terminal mixes the mode with another, as in a disc 10 mm wide
-  and 5 mm thick (MAC 0.72 and 0.27 with two modes): read both frequencies from the impedance of
-  [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
-- `"rigid-body mode"`: `f_r` below 1e-6 of the largest `f_a`; no `k_eff`.
+- `"pairing ambiguous"`: no partner. `k_eff` is not reported, and the log and the summary say which of three causes it is.
+    - The partner lies above the modes computed: **raise `mode_count`**.
+    - Opening the terminal mixes the mode with others, as in a disc 10 mm wide and 5 mm thick (MAC 0.72 and 0.27 with two modes): read both frequencies from the impedance of [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
+    - The mode of this shape lies a little below the resonance, pushed down by a strongly coupled mode that passed it. Its coupling is small and does not follow from the two frequencies.
+- `"rigid-body mode"`: `f_r` below 1e-6 of the largest `f_a`, or below 1e-5 of the wave speed over the size of the body; no `k_eff`. A free body has six, so ask for more than six modes.
 
 `antiresonant_frequency` lists the partner of each resonance, so it need not ascend. The MAC of **every** pair is reported.
 
