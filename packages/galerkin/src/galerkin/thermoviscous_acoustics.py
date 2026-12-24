@@ -188,11 +188,13 @@ class AxisymmetricBoundaryLayerAcousticResult(ResultSurface):
     porous_dissipation: float = 0.0
     interior_impedance_dissipation: dict = field(default_factory=dict)
     interior_transfer_impedance: dict = field(default_factory=dict)
+    frame_displacement: np.ndarray = None
+    frame_dissipation: float = 0.0
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
     PER_DEPTH_KIND = "powers"
-    UNITS = _units(_LAYER, False, True)
+    UNITS = MappingProxyType({**_units(_LAYER, False, True), "frame_displacement": "m", "frame_dissipation": "W"})
 
 
 def _number(name, value, least=None):
@@ -400,6 +402,8 @@ def _mounting(b, tags, cells):
         if not np.any(beside[index]):
             raise ValueError(f"{name}: no edge of {tag!r} is a wall beside a moving frame")
         index = index[beside[index]]
+        if np.any(b.axis[index]):
+            raise ValueError(f"{name}: {tag!r} lies on the axis, where the frame moves along it alone without being asked: leave it out")
         if not np.all(closed[index]):
             raise ValueError(f"{name}: {tag!r} has a pressure or an impedance beside the moving frame, where the frame is free")
         if not np.all(left[index]):
@@ -415,7 +419,7 @@ def _mounting(b, tags, cells):
     return out
 
 
-def _sheets(value, interior, axisymmetric, porous_regions, others):
+def _sheets(value, interior, porous_regions, others):
     """{tag: kg/m^2} of ``surface_mass_density``, and the names of the regions whose frame moves."""
     regions = porous_regions if isinstance(porous_regions, Mapping) else {}
     moving = {name for name, material in regions.items() if isinstance(material, MovingFrame)}
@@ -425,8 +429,6 @@ def _sheets(value, interior, axisymmetric, porous_regions, others):
             raise TypeError(f"{name} must be a sequence of boundary tags, such as ('top',); got {given!r}")
         if given and not moving:
             raise ValueError(f"{name} belongs to a MovingFrame in porous_regions, and there is none")
-    if moving and axisymmetric:
-        raise ValueError("a MovingFrame needs coordinate_system='cartesian'")
     for tag in sheets:
         if tag in interior:
             raise ValueError(f"{tag!r} is in interior_impedances and in surface_mass_density")
@@ -496,7 +498,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     thin layer there across which the pressure jumps; the result's mesh has its nodes doubled. A PerforatedPlate beside
     one of ``porous_regions`` needs its ``porous_contact``.
 
-    A MovingFrame in ``porous_regions`` (planar only) needs every wall it touches in ``bonded_walls`` (the frame is glued to the wall
+    A MovingFrame in ``porous_regions`` needs every wall it touches in ``bonded_walls`` (the frame is glued to the wall
     and follows its outward_normal_velocity) or ``sliding_walls`` (it follows along the normal only; a symmetry line slides), tags of
     exterior edges, beside whatever condition the wall has for the gas. surface_mass_density {tag of edges inside the mesh: mass per area in
     kg/m^2} glues an airtight limp sheet to its face towards the gas. The losses at
@@ -512,7 +514,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     impedance = _impedances(specific_acoustic_impedance)
     _check_drive(velocity, pressure)
     interior, interfaces = _interior(interior_impedances, gas), None
-    sheets, moving = _sheets(surface_mass_density, interior, axisymmetric, porous_regions, {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
+    sheets, moving = _sheets(surface_mass_density, interior, porous_regions, {"bonded_walls": bonded_walls, "sliding_walls": sliding_walls})
     if interior or sheets:
         mesh, interfaces = _cut(mesh, [*interior, *sheets], " and ".join(
             name for name, given in (("interior_impedances", interior), ("surface_mass_density", sheets)) if given))
