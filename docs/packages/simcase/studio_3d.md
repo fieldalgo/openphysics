@@ -528,7 +528,7 @@ going back to tetrahedra removes both. Nothing is chosen for you.
   tetrahedra are far too stiff. A plate 20 × 10 × 0.5 mm clamped on one side at 1 mm gives its first frequency as 1,045 Hz on
   hexahedra and 2,281 Hz on tetrahedra; thin-plate theory gives 1,045 Hz.
 - **Shapes.** Boxes, slab layers and rectangular extrudes, and one element size. Anything else is refused in Mesh 1 with the
-  feature's name before a mesh is made, and is never meshed with tetrahedra instead. The count shown is exact.
+  feature's name before a mesh is made, and is never meshed with tetrahedra instead; Messages says to choose Tetrahedra under Element type. The count shown is exact.
 - **Stress** is the value at the corners of each cell, on the surface, in the cut, at the probe and in the values. The values
   give the largest mean of a cell beside it: a mean leaves out the bending inside a cell. Neighbouring cells are not averaged, so the colour can jump between them.
 - **Probe.** The cell's own shape functions. The surface and the cut draw each cell as 6 or 48 tetrahedra, linear in each; on

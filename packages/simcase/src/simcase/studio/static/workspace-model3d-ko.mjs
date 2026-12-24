@@ -8,9 +8,10 @@
 import {STRINGS as WAVE} from './workspace-model3d-wave.mjs';
 import {STRINGS as NONLINEAR} from './workspace-model3d-nonlinear.mjs';
 import {STRINGS as STRUCTURE} from './workspace-model3d-structure.mjs';
+import {STRINGS as CELLS} from './workspace-model3d-cells.mjs';
 
 const pairs=new Map();
-for(const table of [WAVE,NONLINEAR,STRUCTURE])
+for(const table of [WAVE,NONLINEAR,STRUCTURE,CELLS])
  for(const [key,english] of Object.entries(table.en)){
   const korean=table.ko[key];
   // a text with {placeholders} is a pattern, not a label; the first module to give a text keeps it
