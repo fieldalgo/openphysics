@@ -214,7 +214,7 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
   힘 판정(N)과 증분 판정(m)의 반올림 바닥;
 - 두 임계점 지표 `negative_eigenvalue_count`와 `determinant_sign` (S,). `negative_eigenvalue_count_determined` (S,)는
   개수를 아는 곳에서 True입니다(모르는 곳은 -1과 False: 아래 지표 참고). `inertia_method` (S,)는 각 개수를 센
-  방법(`"dense"`, `"lanczos"`, 계산하지 않았으면 `""`)이고, `near_singular` (S,)는 밀집 한계 위에서 대칭 접선이
+  방법(`"dense"`, `"ldl-diag"`, `"lanczos"`, 계산하지 않았으면 `""`)이고, `near_singular` (S,)는 밀집 한계 위에서 대칭 접선이
   반올림 수준에서 특이한 곳(임계, 개수 없음)에서 True입니다. `indicator_disagreement` (S,)는 앞 상태
   이후 두 지표가 서로 다르게 바뀐 곳에서 True입니다. `tangent_asymmetry` (S,)는 척도를 맞춘 자유 접선의
   ‖K − Kᵀ‖/‖K‖입니다;
@@ -347,11 +347,17 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
   - **지표.** 척도 접선의 대칭 부분 K_s의 음의 고유값 수를 자유 미지수 3000개까지 LDLᵀ 관성(Bunch–Kaufman)으로
     셉니다. 그리고 LU에서 det K의 부호를 봅니다. det만으로는 짝수 개가 동시에 지나는 것을 놓치지만, K가 대칭이면
     개수가 잡습니다.
-  - **미지수 3000개 위의 개수**는 Lanczos로 확인합니다(`inertia_method` "lanczos"): K_s의 λ_min(`eigsh`, 가장
+  - **미지수 3000개 위의 개수**는 먼저 대각 피벗 LDLᵀ에서 셉니다(`inertia_method` "ldl-diag"): 대칭 최소 차수
+    순서와 대칭 모드의 SuperLU이므로, 대각을 지켰다면 P K_s Pᵀ = L D Lᵀ이고 개수는 음의 피벗 수입니다. SuperLU가
+    대각을 지켰고(`perm_r == perm_c`; 대각이 정확히 0인 곳에서는 지키지 않음), 0이거나 유한하지 않은 피벗이 없고,
+    U의 가장 큰 성분이 접선의 1e8배 이하이며, 무작위 우변 하나가 후방 오차 1e-10으로 풀릴 때만 씁니다. 이 검사는
+    피벗 증가와 나쁜 풀이를 잡지만 증명은 아닙니다. 그렇지 않으면(SuperLU가 그 분해를 정확히 특이하다고 할 때도)
+    개수를 Lanczos로 확인합니다(`"lanczos"`): K_s의 λ_min(`eigsh`, 가장
     작은 대수값)을 구한 뒤, 0에 가장 가까운 고유값을(0에서 shift-invert) 12, 24, 48, … 개씩, 찾은 가장 작은 음의
     고유값이 λ_min에 닿고(1e-8까지) 양의 고유값이 하나 나올 때까지 구합니다. 그러면 음의 고유값이 모두 그 안에
     있습니다. 이렇게 확인할 수 없는 개수(고유값 풀이가 수렴하지 않거나, n − 2개로도 λ_min에 닿지 않음)는 그 상태를
-    밝힌 `FrameNonlinearError`로 풀이를 멈춥니다; 개수를 짐작하지 않습니다. 찾은 고유벡터가 ‖K_s v‖ ≤
+    밝힌 `FrameNonlinearError`로 풀이를 멈춥니다; 개수를 짐작하지 않습니다. 찾은 고유벡터가(Lanczos, 또는 LDLᵀ로
+    역반복 네 번) ‖K_s v‖ ≤
     1e-10 ‖K_s‖∞(0에 가장 가까운 고유값의 확인된 상한)를 주면 접선은 반올림 수준에서 특이합니다: 그 상태는
     임계(`near_singular`)이고, 개수는 -1, `negative_eigenvalue_count_determined`는 False이며, 그곳의 임계점은
     det K의 부호로 찾습니다. 음의 고유값이 많거나 넓게 퍼져 있으면 Lanczos 개수는 LDLᵀ보다 비쌉니다.

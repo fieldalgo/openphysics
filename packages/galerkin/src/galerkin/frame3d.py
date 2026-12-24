@@ -1629,7 +1629,8 @@ class FrameNonlinearResult(ResultSurface):
     the force test (N) and of the increment test (m); negative_eigenvalue_count (S,) of the symmetric part of the
     scaled tangent and determinant_sign (S,) of det K (-1 and 0 when critical_points is False);
     negative_eigenvalue_count_determined (S,) True where that count was computed and is known; inertia_method (S,)
-    how it was counted: "dense" (LDLᵀ, up to 3000 free unknowns), "lanczos" (above: verified by Lanczos, the
+    how it was counted: "dense" (LDLᵀ, up to 3000 free unknowns), "ldl-diag" (above: the negative pivots of an
+    LDLᵀ with diagonal pivots that passed its acceptance checks), "lanczos" (above, otherwise: verified by Lanczos, the
     eigenvalues nearest 0 taken until the most negative one reaches the smallest eigenvalue; a count that cannot be
     verified stops the solve with FrameNonlinearError, none is guessed), "" when critical_points is False;
     near_singular (S,) True where, above 3000 free unknowns, the symmetric tangent has an eigenvalue |μ| ≤

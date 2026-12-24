@@ -229,7 +229,7 @@ ever returned.
   `rounding_floor` (S, 2), the floors of the force test (N) and of the increment test (m);
 - `negative_eigenvalue_count` and `determinant_sign` (S,), the two critical-point indicators;
   `negative_eigenvalue_count_determined` (S,), True where the count is known (-1 and False where it is not: see
-  Indicators below); `inertia_method` (S,), how each count was taken (`"dense"`, `"lanczos"`, `""` when not
+  Indicators below); `inertia_method` (S,), how each count was taken (`"dense"`, `"ldl-diag"`, `"lanczos"`, `""` when not
   computed); `near_singular` (S,), True where the symmetric tangent is singular to rounding above the dense limit
   (critical, no count); `indicator_disagreement` (S,), True where they changed differently since the previous state;
   `tangent_asymmetry` (S,) = ‖K − Kᵀ‖/‖K‖ of the scaled free tangent;
@@ -371,12 +371,19 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
   - **Indicators.** The number of negative eigenvalues of the symmetric part of the scaled tangent K_s, from its
     LDLᵀ inertia (Bunch–Kaufman) up to 3000 free unknowns. And the sign of det K from the LU. det alone misses an
     even number of simultaneous crossings; the count catches them when K is symmetric.
-  - **The count above 3000 unknowns** is verified by Lanczos (`inertia_method` "lanczos"): λ_min of K_s
+  - **The count above 3000 unknowns** is first taken from an LDLᵀ with diagonal pivots (`inertia_method`
+    "ldl-diag"): SuperLU with a symmetric minimum-degree ordering in its symmetric mode, so P K_s Pᵀ = L D Lᵀ when
+    it kept the diagonal, and the count is the number of negative pivots. It is used only when SuperLU kept the
+    diagonal (`perm_r == perm_c`; it does not where the diagonal is exactly zero), no pivot is zero or not finite,
+    the largest entry of U is at most 1e8 times the tangent's, and a random right-hand side solves to a backward
+    error of 1e-10. These checks catch pivot growth and a bad solve; they are not a proof. Otherwise (and when
+    SuperLU reports that factor exactly singular) the count is verified by Lanczos (`"lanczos"`): λ_min of K_s
     (`eigsh`, smallest algebraic), then the eigenvalues nearest zero (shift and invert at 0) in sets of 12, 24, 48,
     … until the most negative one found reaches λ_min (to 1e-8) and a positive one is found; all the negative
     eigenvalues are then among them. A count that cannot be verified that way (the eigensolver does not converge,
     or n − 2 eigenvalues do not reach λ_min) stops the solve with `FrameNonlinearError` naming the state; no
-    count is guessed. When an eigenvector found gives ‖K_s v‖ ≤ 1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue
+    count is guessed. When an eigenvector found (by Lanczos, or by four steps of inverse iteration with the LDLᵀ)
+    gives ‖K_s v‖ ≤ 1e-10 ‖K_s‖∞ (a verified bound on the eigenvalue
     nearest zero), the tangent is singular to rounding: the state is critical (`near_singular`), its count -1
     with `negative_eigenvalue_count_determined` False, and the critical points are found from the sign of det K
     there. The Lanczos count costs more than LDLᵀ when the negative eigenvalues are many or spread out.

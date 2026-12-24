@@ -16,6 +16,7 @@ import scipy.sparse as sp
 
 import frame3d_nonlinear_cases as cases
 from galerkin import _frame3d_nonlinear as nl
+from galerkin.core.solve import DiagonalPivotFactor
 from galerkin.frame3d import _corotational_matrices, _held, _Model, _node_vectors, solve_frame_3d_nonlinear
 
 
@@ -140,24 +141,25 @@ def test_method_b_counts_negative_eigenvalues_farther_from_0_than_positive_ones(
     """Three negative eigenvalues near -10 behind 300 positive ones from 0.1 to 1000 (geometric): the 12 nearest 0 are
     all positive, so the old count gave 0. Method B takes more until it reaches λ_min and gives 3."""
     k = _known([-10.0, -11.0, -12.0], np.geomspace(0.1, 1000.0, 300))
-    count = nl.inertia(k, dense_limit=10)
+    count = nl.lanczos_count(k)
     assert count == 3 and count.method == "lanczos" and not count.critical
+    assert nl.inertia(k, dense_limit=10) == 3 and nl.inertia(k, dense_limit=10).method == "ldl-diag"
     assert nl.inertia(k) == 3 and nl.inertia(k).method == "dense"
 
 
 def test_method_b_counts_0_when_the_smallest_eigenvalue_is_positive():
     k = _known([], np.linspace(1.0, 5.0, 300))
-    assert nl.inertia(k, dense_limit=10) == 0
+    assert nl.lanczos_count(k) == 0 and nl.inertia(k, dense_limit=10) == 0
 
 
 def test_a_tangent_singular_to_rounding_is_critical_not_a_count():
     """Amendment 1: |μ| ≈ 1e-12 of the largest, of either sign: "critical", no count (-1)."""
     for tiny in (1e-12, -1e-12):
         k = _known([-0.3, -0.2], np.r_[tiny, np.linspace(0.5, 1.0, 300)])
-        count = nl.inertia(k, dense_limit=10)
-        assert count == -1 and count.critical
+        for count in (nl.lanczos_count(k), nl.inertia(k, dense_limit=10)):       # methods B and A
+            assert count == -1 and count.critical
     k = _known([-0.3, -0.2], np.r_[1e-6, np.linspace(0.5, 1.0, 300)])   # far above 1e-10: a count
-    assert nl.inertia(k, dense_limit=10) == 2
+    assert nl.lanczos_count(k) == 2 and nl.inertia(k, dense_limit=10) == 2
 
 
 def test_past_method_bs_limit_the_count_is_an_error_not_a_guess():
@@ -166,7 +168,7 @@ def test_past_method_bs_limit_the_count_is_an_error_not_a_guess():
     k = _known(-np.linspace(1.0, 50.0, 299), [0.5, 0.6])
     assert k.shape[0] > nl.LANCZOS_ALL
     with pytest.raises(nl.CountError, match="do not reach the smallest one"):
-        nl.inertia(k, dense_limit=10)
+        nl.lanczos_count(k)
 
 
 def _arch(**arc):
@@ -181,7 +183,7 @@ def test_the_result_says_which_method_counted_each_state(monkeypatch):
     assert set(dense.inertia_method) == {"dense"} and not dense.near_singular.any()
     monkeypatch.setattr(nl, "DENSE_LIMIT", 0)
     sparse = _arch()
-    assert set(sparse.inertia_method) == {"lanczos"} and not sparse.near_singular.any()
+    assert set(sparse.inertia_method) == {"ldl-diag"} and not sparse.near_singular.any()
     assert np.array_equal(sparse.negative_eigenvalue_count, dense.negative_eigenvalue_count)
     assert dense.negative_eigenvalue_count.max() >= 1
 
@@ -198,9 +200,50 @@ def test_a_count_that_cannot_be_verified_stops_the_path_naming_the_state(monkeyp
         return _f(ksym)
 
     monkeypatch.setattr(nl, "lanczos_count", fail_third)
+    monkeypatch.setattr(nl, "diagonal_pivot_factor", lambda k: DiagonalPivotFactor(None, None, False, "refused"))
     with pytest.raises(FrameNonlinearError, match=r"could not be verified: the smallest eigenvalue did not converge "
                                                   r"\(injected\); no count is guessed") as info:
         _arch()
     assert "at the converged state at load factor" in str(info.value)
     path = info.value.path                                  # the states before it, each with its count
     assert len(path.load_factor) >= 1 and (path.negative_eigenvalue_count >= 0).all()
+
+
+def _saddle(n=150, m=50, seed=2):
+    """[[A, B], [Bᵀ, 0]] with A positive definite (n × n) and B of full rank m: n positive, m negative eigenvalues,
+    an exactly zero diagonal block (diagonal pivoting cannot factor it)."""
+    rng = np.random.default_rng(seed)
+    a = sp.diags(rng.uniform(1.0, 2.0, n)) + sp.random(n, n, density=0.02, random_state=1) * 0.01
+    a = 0.5 * (a + a.T)
+    b = sp.random(n, m, density=0.05, random_state=3) + sp.eye(n, m)
+    return sp.csc_matrix(sp.bmat([[a, b], [b.T, None]]))
+
+
+def test_method_a_counts_an_indefinite_tangent_with_its_diagonal_pivots():
+    k = _known(-np.geomspace(0.01, 1.0, 40), np.geomspace(0.01, 1.0, 260))
+    count = nl.inertia(k, dense_limit=10)
+    assert count == 40 and count.method == "ldl-diag"
+
+
+def test_a_saddle_that_method_a_refuses_is_counted_by_method_b():
+    k = _saddle()
+    from galerkin.core.solve import diagonal_pivot_factor
+    assert not diagonal_pivot_factor(k).accepted
+    count = nl.inertia(k, dense_limit=10)
+    assert count == 50 == nl.inertia(k.toarray()) and count.method == "lanczos"
+
+
+def test_an_exactly_singular_factor_falls_back_to_method_b(monkeypatch):
+    """A pivot-free factor that SuperLU reports exactly singular (as on some platforms for near-singular matrices)
+    is refused, and method B counts."""
+    from galerkin.core import solve
+
+    def singular(*args, **kwargs):
+        raise RuntimeError("Factor is exactly singular")
+
+    monkeypatch.setattr(solve, "splu", singular)
+    k = _known([-1.0, -2.0], np.linspace(1.0, 2.0, 100))
+    fac = solve.diagonal_pivot_factor(k)
+    assert not fac.accepted and "exactly singular" in fac.reason
+    count = nl.inertia(k, dense_limit=10)
+    assert count == 2 and count.method == "lanczos"

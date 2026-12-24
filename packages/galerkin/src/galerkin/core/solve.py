@@ -74,6 +74,56 @@ def spd_splu(matrix):
 #: SciPy's own default column ordering, named where a factor keeps it explicitly
 DEFAULT_ORDERING = "COLAMD"
 
+#: ``diagonal_pivot_factor`` accepts a factor whose largest entry of U is at most this times the matrix's
+DIAGONAL_PIVOT_GROWTH = 1e8
+#: ... and that solves a seeded random right-hand side to this normwise backward error
+DIAGONAL_PIVOT_RESIDUAL = 1e-10
+
+
+class DiagonalPivotFactor:
+    """The result of :func:`diagonal_pivot_factor`: ``lu`` (SuperLU, or None when the factorization failed),
+    ``pivots`` the diagonal of U (None unless accepted), ``accepted`` and ``reason`` (why not, or "accepted")."""
+
+    def __init__(self, lu, pivots, accepted, reason):
+        self.lu, self.pivots, self.accepted, self.reason = lu, pivots, accepted, reason
+
+
+def diagonal_pivot_factor(matrix, growth=DIAGONAL_PIVOT_GROWTH, residual=DIAGONAL_PIVOT_RESIDUAL):
+    """An LDLᵀ of a sparse symmetric (possibly indefinite) CSC ``matrix`` by SuperLU with :func:`spd_options`.
+
+    With the symmetric ordering and diagonal pivots, P A Pᵀ = L U with U = D Lᵀ when SuperLU kept the diagonal
+    (``perm_r == perm_c``), so by Sylvester's law the number of negative eigenvalues of A is the number of negative
+    entries of diag(U). Accepted only when perm_r == perm_c (SuperLU still takes an off-diagonal pivot where the
+    diagonal is exactly zero), no pivot is 0 or non-finite, max|U| ≤ ``growth`` max|A|, and a seeded random
+    right-hand side solves to a normwise backward error ‖Ax − b‖∞ / (‖A‖∞ ‖x‖∞ + ‖b‖∞) ≤ ``residual``. A factor
+    that SuperLU reports exactly singular (which a pivot-free factor of a near-singular matrix can meet on some
+    platforms) is not accepted either: the caller falls back. The checks catch pivot growth and a bad solve; they
+    are not a proof that the signs of the pivots are right. U is copied once for its diagonal and its largest
+    entry, then released."""
+    try:
+        lu = splu(matrix, **spd_options())
+    except RuntimeError as exc:
+        return DiagonalPivotFactor(None, None, False, f"the factorization failed ({exc})")
+    if not np.array_equal(lu.perm_r, lu.perm_c):
+        return DiagonalPivotFactor(lu, None, False, "SuperLU pivoted off the diagonal (perm_r != perm_c)")
+    u = lu.U
+    pivots = u.diagonal()
+    largest = float(abs(u.data).max()) if u.nnz else 0.0
+    del u
+    if not np.all(np.isfinite(pivots)) or np.any(pivots == 0):
+        return DiagonalPivotFactor(lu, None, False, "a pivot is zero or not finite")
+    scale = float(abs(matrix.data).max()) if matrix.nnz else 0.0
+    if not largest <= growth * scale:
+        return DiagonalPivotFactor(lu, None, False, f"pivot growth {largest / scale:.3g} above {growth:g}")
+    n = matrix.shape[0]
+    b = np.random.default_rng(0).standard_normal(n)
+    x = lu.solve(b)
+    norm = float(abs(matrix).sum(axis=1).max())
+    err = float(np.max(np.abs(matrix @ x - b))) / (norm * float(np.max(np.abs(x))) + float(np.max(np.abs(b))))
+    if not err <= residual:
+        return DiagonalPivotFactor(lu, None, False, f"backward error {err:.3g} above {residual:g}")
+    return DiagonalPivotFactor(lu, pivots, True, "accepted")
+
 
 def _factor(rows, cols, values, shape):
     matrix = sp.coo_array((np.asarray(values), (rows, cols)), shape=shape).tocsc()
