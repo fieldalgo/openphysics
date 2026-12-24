@@ -1683,7 +1683,8 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
     ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by. A count over the limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin.
     A count over ``structure_limit`` (section 24) adds ``suggested_structure_h_mm`` and ``suggested_structure_estimate``
     by the same rule and margin against that limit, in the time left of the same SEARCH_S, unless they would be the
-    heat and electric runs' size (section 21.4)."""
+    heat and electric runs' size (section 21.4). Where curved surfaces set the count, ``tolerance_to_try``'s keys are added
+    for each limit the count at the margin is over, in the same time."""
     from . import cad_limits
     started = time.perf_counter()
     found = _count(doc, h_mm, curve_tolerance_mm)
@@ -1698,6 +1699,13 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
         if structure and structure["suggested_h_mm"] != found.get("suggested_h_mm"):
             found.update(suggested_structure_h_mm=structure["suggested_h_mm"],
                          suggested_structure_estimate=structure["suggested_estimate"])
+    tried = {}
+    whole = tolerance_to_try(doc, found, margin, found["limit"], tried, started=started)
+    found.update({f"suggested_{k}": v for k, v in whole.items()})
+    if structure_limit is not None:
+        part = tolerance_to_try(doc, found, margin, structure_limit, tried, started=started)
+        if part != whole:
+            found.update({f"suggested_structure_{k}": v for k, v in part.items()})
     return found
 
 
@@ -1712,6 +1720,9 @@ SEARCH_S = 20.0
 #: changes little and the curve tolerance is the remedy, so no size is searched for
 FEATURE_BOUND = 2
 CURVED_SHARE = 0.2
+#: section 21.4: a tolerance to try, for those counts. The count is first taken to fall as the tolerance to this power (21 public
+#: parts have 0.27 to 1.11), then counted
+TOLERANCE_POWER = 0.85
 
 
 def _two_digits_up(h):
@@ -1752,12 +1763,65 @@ def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time
     return {}
 
 
-def _count(doc, h_mm, curve_tolerance_mm):
-    """The count route's answer without a size to try."""
-    from . import cad_limits
+def tolerance_to_try(doc, found, margin, limit, tried, started=None, clock=time.perf_counter):
+    """``{curve_tolerance_mm, tolerance_estimate}`` for a count that at ``margin`` is over ``limit`` where curved surfaces set
+    it (section 21's rule), or {}: a larger curve tolerance at the same size (cad_document_v16.md section 21.4). At most
+    SIZE_TRIES tolerances are counted afresh, up to the target size: the first where the count would meet the limit at the
+    margin if it fell as t^TOLERANCE_POWER, the next by the same rule from the last count. A tolerance at which a face's
+    sampled triangles are flatter than a run accepts (CAD_MESH_QUALITY ``angle``), or which is refused, is never named; the
+    next is the geometric mean of it and the largest sound one. Named is the first whose count fits at the margin, else the
+    largest sound one tried whose count is within the limit itself: its mesh may still exceed it. No
+    tolerance is started once the counts since ``started`` have taken SEARCH_S. ``tried`` keeps the counts, by tolerance,
+    for a second limit."""
+    if (found["estimate"] * margin <= limit or found["tetrahedra"] < FEATURE_BOUND * found["volume_tetrahedra"]
+            or found.get("graded_share", 0.0) < CURVED_SHARE):
+        return {}
+    own, size = found["curve_tolerance_mm"], found["h_mm"]
+    started = clock() if started is None else started
+    sound, flat, within = own, None, {}
+
+    def falls_to(tolerance, estimate):
+        return tolerance * (estimate * margin / limit) ** (1 / TOLERANCE_POWER)
+    aim = falls_to(own, found["estimate"])
+    for _ in range(SIZE_TRIES):
+        tolerance = min(_two_digits_up(aim), size)
+        if flat is not None and tolerance >= flat:
+            tolerance = _two_digits_up(math.sqrt(sound * flat))
+        if tolerance <= sound or (flat is not None and tolerance >= flat):
+            break
+        if tolerance not in tried:
+            if clock() - started > SEARCH_S:
+                break
+            tried[tolerance] = _count_sound(doc, size, tolerance)
+        estimate = tried[tolerance]
+        if estimate is None:
+            flat = tolerance
+            continue
+        if estimate <= limit:
+            within = dict(curve_tolerance_mm=tolerance, tolerance_estimate=estimate)
+            if estimate * margin <= limit:
+                break
+        sound, aim = tolerance, falls_to(tolerance, estimate)
+    return within
+
+
+def _count_sound(doc, h_mm, curve_tolerance_mm):
+    """The count at these settings, or None where it is refused or a face's sampled triangles are flatter than a run takes."""
     prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
-    if refusal:
-        return refusal
+    if refusal or _flat_lattice_angle(_plc_of(prepared)):
+        return None
+    counted = _count_prepared(prepared)
+    return counted["estimate"] if counted.get("ok") else None
+
+
+def _count(doc, h_mm, curve_tolerance_mm):
+    """The count route's answer without a size or a tolerance to try."""
+    prepared, refusal = prepare(doc, h_mm, curve_tolerance_mm)
+    return refusal or _count_prepared(prepared)
+
+
+def _count_prepared(prepared):
+    from . import cad_limits
     estimate, refusal = limits_before_meshing(prepared)
     if refusal is not None:
         params = refusal.get("params") or {}
