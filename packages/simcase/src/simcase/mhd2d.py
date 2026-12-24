@@ -9,7 +9,8 @@ Both take one version 1 ``2d`` component, meshed by ``mesh.element_size`` and ``
 - ``flow.mhd2d``: plane flow in the component (``galerkin.mhd``) in a uniform field that lies in the plane or is normal
   to it. A boundary without ``prescribed_velocity`` or ``traction`` is stress-free, as in the other flow documents.
 
-The layer warning of the engine becomes a diagnostic that writes out the ``mesh.controls`` entry that is missing.
+The layer warning of the engine becomes a diagnostic that writes out the ``mesh.controls`` entry that is missing, where the
+solved velocity shows that the mesh is too coarse for it (``velocity_recovery_share``).
 See docs/packages/simcase/mhd2d.md.
 """
 from __future__ import annotations
@@ -40,6 +41,8 @@ REYNOLDS_LIMIT = 2000.0
 #: of the mesh.controls entry a layer warning writes: cells per layer at the wall and the growth of the size per length
 CONTROL_CELLS = {"hartmann": 2.0, "side": 4.0}
 CONTROL_SLOPE = 0.3
+#: a layer with too few cells is told where ``velocity_recovery_share`` is above this: chosen on 341 documents, judged on others
+RECOVERY_LIMIT = 0.02
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -414,12 +417,59 @@ def layer_control(doc, layer, tag, thickness):
             "refinement_distance": f"{max(far-near, near)/CONTROL_SLOPE*1e3:.3g} mm"}
 
 
-def _diagnose(doc, path, caught, engine):
-    """Every warning of the solve as a diagnostic of the document; only notices to developers are passed on."""
+def velocity_recovery_share(mesh, edges, velocity, liquid):
+    """int |grad u - its average|^2 / int |grad u|^2 over the ``liquid`` (T,) triangles of a P2 field (N + E, ...).
+
+    The gradient is linear in each triangle and jumps between them; averaged at the vertices by area it is continuous and,
+    where the field is smooth, closer to the exact one (Zienkiewicz and Zhu 1987). 0 for a liquid at rest.
+    """
+    points, triangles, edges = np.asarray(mesh.nodes), np.asarray(mesh.triangles)[liquid], np.sort(edges, axis=1)
+    count, key = len(points), lambda pairs: pairs[..., 0]*len(points)+pairs[..., 1]
+    order = np.argsort(key(edges))
+    sides = np.sort(np.stack([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]], axis=1), axis=2)
+    middles = count+order[np.searchsorted(key(edges), key(sides), sorter=order)]
+    values = np.asarray(velocity, dtype=float).reshape(len(velocity), -1)
+    corner, middle = values[triangles], values[middles]
+    a, b = (points[triangles[:, k]]-points[triangles[:, 0]] for k in (1, 2))
+    twice = a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]
+    g1, g2 = (np.stack(c, axis=1)/twice[:, None] for c in ((b[:, 1], -b[:, 0]), (-a[:, 1], a[:, 0])))
+    slopes = np.stack([-g1-g2, g1, g2], axis=1)                          # (T, 3, 2) of the barycentric coordinates
+    gradient = np.repeat(-np.einsum("tkd,tkc->tcd", slopes, corner)[:, None], 3, axis=1)      # at the three corners
+    for v in range(3):
+        after, before = (v+1) % 3, (v+2) % 3
+        gradient[:, v] += 4*(np.einsum("td,tc->tcd", slopes[:, v], corner[:, v])
+                             + np.einsum("td,tc->tcd", slopes[:, after], middle[:, v])
+                             + np.einsum("td,tc->tcd", slopes[:, before], middle[:, before]))
+    area = np.abs(twice)/2
+    total, weight = np.zeros((count, *gradient.shape[2:])), np.zeros(count)
+    for v in range(3):
+        np.add.at(total, triangles[:, v], area[:, None, None]*gradient[:, v])
+        np.add.at(weight, triangles[:, v], area)
+    rest = gradient-(total/np.where(weight > 0, weight, 1.0)[:, None, None])[triangles]
+    mass = (np.ones((3, 3))+np.eye(3))/12
+
+    def energy(field):
+        return float(np.einsum("t,vw,tvcd,twcd->", area, mass, field, field, optimize=True))
+    size = energy(gradient)
+    return energy(rest)/size if size > 0 else 0.0
+
+
+def _recovery_share(mesh, solved, kwargs):
+    names = np.array([name not in kwargs.get("solid_regions", ()) for name in mesh.region_names])
+    velocity = solved.axial_velocity if hasattr(solved, "axial_velocity") else solved.velocity
+    return velocity_recovery_share(mesh, solved.edges, velocity, names[np.asarray(mesh.regions)])
+
+
+def _diagnose(doc, path, caught, engine, share=None):
+    """Every warning of the solve as a diagnostic of the document; only notices to developers are passed on.
+
+    ``share``: the ``velocity_recovery_share`` of the solution, None where the solve failed."""
     import json
     for w in caught:
         m = w.message
         if isinstance(m, engine.MhdLayerWarning):
+            if share is not None and not share > RECOVERY_LIMIT:
+                continue
             text = str(m).split("; make the cells")[0]
             entry = json.dumps(layer_control(doc, m.layer, m.tag, m.thickness))
             _note(doc, LAYER_CODES[m.layer], path, f"{text}; add to mesh.controls: {entry}")
@@ -482,7 +532,8 @@ def solve(doc, mesh, region_materials):
             solved = call(mesh, **kwargs)
         except (*failure, ValueError) as exc:
             refused = exc
-    _diagnose(doc, path, caught, engine)                                 # of a failed solve too
+    share = None if solved is None else _recovery_share(mesh, solved, kwargs)
+    _diagnose(doc, path, caught, engine, share)                          # of a failed solve too
     if isinstance(refused, failure):
         _refuse(f"{path}: {refused} ({len(refused.history)} steps)", path, "E-DOMAIN")
     if refused is not None:
@@ -637,6 +688,7 @@ class MhdRunResult:
                "hartmann_number": vo(self.hartmann_number(), "hartmann_number"),
                "hartmann_layer_cells": {k: float(v) for k, v in s.hartmann_layer_cells.items()},
                "side_layer_cells": {k: float(v) for k, v in s.side_layer_cells.items()},
+               "velocity_recovery_share": _recovery_share(self.mesh, s, kwargs),
                "reaction_current_per_depth": {
                    k if isinstance(k, str) else "+".join(k): vo(v, "reaction_current_per_depth")
                    for k, v in s.reaction_current_per_depth.items()},
