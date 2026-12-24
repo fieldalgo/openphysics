@@ -404,7 +404,7 @@ def test_write_vtu_refuses_other_field_data_and_existing_files(tmp_path):
     pytest.importorskip("meshio")
     data = export.read_vtu(VTU / "ascii.vtu")
     data.field_data = {"other": np.arange(3)}
-    with pytest.raises(ValueError, match="only the units and conventions"):
+    with pytest.raises(ValueError, match="beside units and conventions only"):
         export.write_vtu(data, tmp_path / "x.vtu")
     data.field_data = {}
     target = tmp_path / "taken.vtu"
@@ -513,3 +513,21 @@ def test_quadratic_cells_written_by_write_vtu_read_as_meshio_reads_them_and_roun
     assert [b.tobytes() for b in ours.cell_data["q"]] == [b.tobytes() for b in theirs.cell_data["q"]]
     assert ours.field_data == {"units": {"u": "K"}, "conventions": {}}
     assert export.write_vtu(ours, tmp_path / "b.vtu").read_bytes() == first.read_bytes()
+
+
+def test_write_vtu_keeps_numeric_field_data_beside_the_units_bit_for_bit(tmp_path):
+    """A numeric FieldData array beside units and conventions is written in ASCII (doubles with repr) and read_vtu
+    gives the same bits and type back: NaN, inf and -0.0, int8 and int64, and a 2D array's components."""
+    pytest.importorskip("meshio")
+    data = export.read_vtu(VTU / "ascii.vtu")
+    data.field_data = {"units": {"gap": "m"}, "conventions": {"sets": {"gap": "contact_nodes"}},
+                       "gap": np.array([0.1, -0.0, np.nan, np.inf, -np.inf, 5e-324]),
+                       "state": np.array([1, 0, -1], dtype=np.int8), "ids": np.array([7, 2**40], dtype=np.int64),
+                       "pairs": np.array([[0, 1], [2, 3]], dtype=np.int64)}
+    back = export.read_vtu(export.write_vtu(data, tmp_path / "x.vtu")).field_data
+    assert back["units"] == {"gap": "m"} and back["conventions"] == {"sets": {"gap": "contact_nodes"}}
+    for name in ("gap", "state", "ids", "pairs"):
+        want = data.field_data[name]
+        got = np.asarray(back[name]).reshape(want.shape)
+        assert got.dtype == want.dtype, name
+        assert np.array_equal(got.view(np.uint8), want.view(np.uint8)), name

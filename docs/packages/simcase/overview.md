@@ -782,7 +782,8 @@ order, as VTK and ParaView write them. Other `VTKFile` types, several pieces, LZ
 polygon, polyhedron, the other quadratic and higher-order cells, and damaged data are refused by name. Wedges keep VTK's node order;
 meshio's own reader reorders them. The VTU fixtures VTK wrote are checked against VTK's stored readings and meshio 5.3.5's. meshio is also read live on the fixtures without an AppendedData section: from CPython 3.13.13 and 3.14.4 (gh-145264) meshio 5.3.5 cannot read appended data, so its readings of every fixture are stored values made on CPython 3.12 (`tests/simcase/reference_values/meshio/`). `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
 `export_fields` writes (meshio, zlib, the FieldData block; needs `simcase[export]`), so an export read and
-written again has the same bytes.
+written again has the same bytes. Beside `units` and `conventions` it writes any other FieldData entry as a 1D or
+2D numeric array in ASCII, each double with `repr`, which `read_vtu` gives back with the same bits and type.
 
 ### Fatigue life
 

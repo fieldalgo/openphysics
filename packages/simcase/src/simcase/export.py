@@ -613,7 +613,29 @@ def _uint8_array(name: str, value) -> str:
             f"{numbers}\n</DataArray>\n")
 
 
-def inject_field_data(path, units: dict, conventions: dict) -> None:
+#: the VTK type of a numeric FieldData array written, by NumPy kind and item size
+_FIELD_TYPES = {("f", 8): "Float64", ("f", 4): "Float32", ("i", 8): "Int64", ("i", 4): "Int32", ("i", 2): "Int16",
+                ("i", 1): "Int8", ("u", 8): "UInt64", ("u", 4): "UInt32", ("u", 2): "UInt16", ("u", 1): "UInt8"}
+
+
+def _numeric_array(name: str, values) -> str:
+    """A FieldData array in ASCII: each double as ``repr`` (``nan``, ``inf``, ``-0.0`` included, so it reads back to the
+    same bits), integers as their digits; a 2D array has its second axis as components."""
+    a = np.asarray(values)
+    if a.dtype == np.bool_:
+        a = a.astype(np.uint8)
+    kind = _FIELD_TYPES.get((a.dtype.kind, a.dtype.itemsize))
+    if kind is None or a.ndim not in (1, 2):
+        raise ValueError(f"FieldData {name!r}: a 1D or 2D numeric array, got {a.dtype} {a.shape}")
+    flat = a.reshape(-1)
+    numbers = " ".join(repr(float(v)) for v in flat.tolist()) if a.dtype.kind == "f" else \
+        " ".join(str(int(v)) for v in flat.tolist())
+    components = f' NumberOfComponents="{a.shape[1]}"' if a.ndim == 2 else ""
+    return (f'<DataArray type="{kind}" Name="{name}" NumberOfTuples="{a.shape[0]}"{components} format="ascii">\n'
+            f"{numbers}\n</DataArray>\n")
+
+
+def inject_field_data(path, units: dict, conventions: dict, arrays: dict | None = None) -> None:
     """Insert the unit metadata into a VTU file meshio wrote.
 
     Adds ``<FieldData>`` as the first child of ``<UnstructuredGrid>`` with two ``UInt8`` arrays
@@ -621,7 +643,8 @@ def inject_field_data(path, units: dict, conventions: dict) -> None:
     unit, and ``conventions``, the UTF-8 bytes of a JSON object (the time convention of complex
     arrays and the sign sentences of signed quantities). ``UInt8``, not ``String``: meshio 5.3
     cannot read a ``String`` array back, and it drops field data when it writes VTU itself.
-    Every other byte of the file stays as written."""
+    ``arrays`` ({name: 1D or 2D numeric array}, optional) follow them as numeric FieldData arrays in ASCII, each
+    double written with ``repr``. Every other byte of the file stays as written."""
     path = Path(path)
     data = path.read_bytes()
     tag = b"<UnstructuredGrid>"
@@ -629,7 +652,7 @@ def inject_field_data(path, units: dict, conventions: dict) -> None:
     if at < 0 or data.count(tag) != 1 or b"<FieldData" in data:
         raise ValueError(f"{path}: expected one VTU UnstructuredGrid without FieldData")
     block = ("\n<FieldData>\n" + _uint8_array("units", units) + _uint8_array("conventions", conventions)
-             + "</FieldData>").encode("utf-8")
+             + "".join(_numeric_array(k, v) for k, v in (arrays or {}).items()) + "</FieldData>").encode("utf-8")
     path.write_bytes(data[:at + len(tag)] + block + data[at + len(tag):])
 
 
@@ -1454,8 +1477,10 @@ def read_vtu(path):
 
 def write_vtu(data, path):
     """Write a ``VtuData`` to the VTU file ``path`` as ``export_fields`` writes: meshio (binary, zlib), then
-    the ``units`` and ``conventions`` FieldData block when ``field_data`` holds both. ``write_vtu(
-    read_vtu(a), b)`` gives ``a``'s bytes for a file ``export_fields`` wrote. Other FieldData is refused.
+    the ``units`` and ``conventions`` FieldData block when ``field_data`` holds both, followed by any other
+    FieldData entry as a numeric array (1D or 2D; each double written with ``repr``, so ``read_vtu`` gives the same
+    bits). ``write_vtu(read_vtu(a), b)`` gives ``a``'s bytes for a file ``export_fields`` wrote. Other FieldData
+    without ``units`` and ``conventions`` is refused.
     Needs meshio (``simcase[export]``); refuses to overwrite a file. Returns the path."""
     path = Path(path)
     if path.suffix.lower() != ".vtu":
@@ -1463,13 +1488,14 @@ def write_vtu(data, path):
     if path.exists():
         raise FileExistsError(f"{path} already exists; choose a new file name")
     keys = set(data.field_data)
-    if keys and keys != {"units", "conventions"}:
-        raise ValueError(f"write_vtu writes only the units and conventions FieldData; got {sorted(keys)}")
+    if keys and not {"units", "conventions"} <= keys:
+        raise ValueError(f"write_vtu writes FieldData beside units and conventions only; got {sorted(keys)}")
     meshio = _meshio()
     # meshio holds wedges in its own node order and turns them back into VTK's when it writes
     cells = [(kind, block[:, [0, 2, 1, 3, 5, 4]] if kind == "wedge" else block) for kind, block in data.cells]
     mesh = meshio.Mesh(data.points, cells, point_data=data.point_data, cell_data=data.cell_data)
     meshio.vtu.write(path, mesh, binary=True, compression="zlib")
     if keys:
-        inject_field_data(path, data.field_data["units"], data.field_data["conventions"])
+        inject_field_data(path, data.field_data["units"], data.field_data["conventions"],
+                          {k: v for k, v in data.field_data.items() if k not in ("units", "conventions")})
     return path

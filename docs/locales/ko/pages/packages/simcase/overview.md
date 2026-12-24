@@ -471,7 +471,9 @@ VTK가 쓴 VTU 고정 파일은 VTK와 meshio 5.3.5의 저장된 판독값과 �
 읽지 못하므로, 모든 고정 파일의 meshio 판독값은 CPython 3.12에서 만든 저장값입니다
 (`tests/simcase/reference_values/meshio/`).
 `simcase.export.write_vtu(data, path)`는 `read_vtu`가 읽은 것을 `export_fields`처럼 씁니다(meshio, zlib,
-FieldData 블록; `simcase[export]` 필요). 그래서 내보낸 파일을 읽고 다시 쓰면 같은 바이트가 됩니다.
+FieldData 블록; `simcase[export]` 필요). 그래서 내보낸 파일을 읽고 다시 쓰면 같은 바이트가 됩니다. `units`와
+`conventions` 옆의 다른 FieldData 항목은 1차원 또는 2차원 수치 배열로 ASCII에 씁니다(배정밀도 수는 `repr`). `read_vtu`는
+같은 비트와 형식으로 돌려줍니다.
 
 ### 피로 수명
 
