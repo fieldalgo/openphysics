@@ -107,7 +107,7 @@
 //    shows all its columns inside the dialog at 1440 and 700 px, where a 480 px dialog hid Volume, Area and
 //    Size behind a horizontal scroll.
 // SD STEP import diagnostics (CAD stage 8, item 1): the solid list of nist_ctc_05_asme1_rd.stp sums up the
-//    file (2 solids, 1 can be imported, 1 open single face, 47 faces on one surface with a neighbour), marks each solid's status with
+//    file (2 solids, 1 can be imported, 1 open single face, 47 faces split a surface with a neighbour), marks each solid's status with
 //    a symbol and a word, says the open face is a sheet to leave out, and explains under the part that the
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
 //    box_vertex_off.step's solid "Needs repair (measure uncertain)" with worded notes, and the kernel's own test text
@@ -115,7 +115,7 @@
 // SO version 16 sections 4.4 and 4.5 (CAD stage 8): box_mm.step with its top lifted 0.05 mm lists as an open solid with
 //    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
 //    nist_ctc_01_asme1_rd.stp is repaired on import (seam edges), with its colour and layer under its name and the
-//    reader's text behind "Reader text"; in English and Korean.
+//    reader's text behind "The file reader's own words (English)"; in English and Korean.
 // SA version 16 sections 4.1 and 4.3 (CAD stage 8): importing nist_ctc_01_asme1_rd.stp writes its name and colour into
 //    the import, which the tree shows (name and swatch) and a saved session reopens with; Replace… by the same file
 //    with the solid's colour made red keeps the import's colour and names the file's, in English and Korean.
@@ -2165,7 +2165,7 @@ try {
     const nist = await listOf('en', 'nist/nist_ctc_05_asme1_rd.stp'), nistKo = await listOf('ko', 'nist/nist_ctc_05_asme1_rd.stp');
     const repaired = await listOf('en', 'box_vertex_off.step'), grooved = await listOf('ko', 'grooved_two_bands.step');
     check('SD the STEP solid list sums up the file, marks each solid, explains a stated area by an open sheet, and words the repair, in English and Korean',
-      nist?.summary === '2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces on one surface with a neighbour'
+      nist?.summary === '2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces split a surface with a neighbour'
       && JSON.stringify(nist.rows.map(r => [r.key, r.status, r.word, r.notes])) === JSON.stringify([
         ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
       && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
@@ -2349,9 +2349,9 @@ try {
       && ko.lifted.open === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 8개, 고리 2개 60 mm·60 mm, 가장 큰 틈 0.05 mm). 꿰매기 틈 약 0.05 mm로 닫힐 것으로 보입니다(추정). 닫히지 않으면 가져오기가 거부됩니다. 이대로는 가져올 수 없습니다.'
       && en.nist01?.summary === '1 solid · 1 can be imported · 1 repaired on import' && en.nist01.status === '⟳ Repaired on import'
       && en.nist01.shown === 'Colour #98aaaf · layer 1' && en.nist01.swatch === 'rgb(152, 170, 175)'
-      && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['Reader text'])
+      && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['The file reader\'s own words (English)'])
       && en.nist01.readerHidden === true && en.opened === true
-      && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['읽기 원문(영어)']),
+      && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['파일 읽기의 원문(영어)']),
       result);
   }
 
