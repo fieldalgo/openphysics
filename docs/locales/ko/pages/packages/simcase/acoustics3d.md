@@ -78,7 +78,7 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 | `physics.<name>.prescribed_acoustic_pressure` | 둘 다 | `{경계: 압력}`; 모드 형식은 0 Pa만 받음(압력 해제 면) |
 | `physics.<name>.outward_normal_velocity` | 압력 | `{경계: v_n}`, 유체를 떠나는 쪽이 양수 |
 | `physics.<name>.specific_acoustic_impedance` | 압력 | `{경계: Z > 0}`, Z = p / v_n; Z = ρc는 법선을 따라 나가는 파를 흡수 |
-| `physics.<name>.frequency` | 압력 | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과이고 한 번씩 |
+| `physics.<name>.frequency` | 압력 | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과이고 한 번씩; 또는 [1/3 옥타브 대역](acoustic_bands.md) |
 | `physics.<name>.mode_count` | 모드 | 필수: 1–100, 자유 절점 수보다 적게 |
 | `mesh.element_size` | 둘 다 | 필수 |
 

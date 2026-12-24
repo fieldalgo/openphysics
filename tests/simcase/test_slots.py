@@ -165,6 +165,8 @@ def _leaves_consumed(slot, value) -> bool:
     a model object or a reference object has slots of its own."""
     if slot["kind"] == "structural":
         return False
+    if "TA" in slot.get("forms", ()) and isinstance(value, dict) and "values" in value and "model" not in value:
+        return True                                    # as the resolver: an array before an object with slots
     opens = {"MODEL", "OBJECT"} & set(slot.get("forms", ()))
     return not (opens and isinstance(value, dict) and ("model" in value or "OBJECT" in opens))
 

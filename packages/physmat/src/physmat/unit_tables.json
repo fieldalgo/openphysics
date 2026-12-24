@@ -4383,6 +4383,7 @@
   "free_charge": "free_charge",
   "free_charge_density": "free_charge_density",
   "free_charge_per_depth": "free_charge_per_depth",
+  "frequencies_per_band": "frequencies_per_band",
   "frequency": "frequency",
   "frequency_exponent": "frequency_exponent",
   "frequency_limit": "frequency_limit",

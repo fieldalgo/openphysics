@@ -43,7 +43,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
            "electrochemistry2d_mesh", "solve_electrochemistry2d",
            "contact2d_mesh", "solve_contact2d_meshed",
-           "thermoviscous2d_mesh", "solve_thermoviscous2d",
+           "thermoviscous2d_mesh", "solve_thermoviscous2d", "band_average", "band_frequencies",
            "transient_flow2d_mesh", "solve_transient_flow2d",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
@@ -140,6 +140,7 @@ def _import_runner() -> None:
     from .semiconductor2d import semiconductor2d_mesh, solve_semiconductor2d
     from .electrochemistry2d import electrochemistry2d_mesh, solve_electrochemistry2d
     from .acoustics_thermoviscous2d import solve_thermoviscous2d, thermoviscous2d_mesh
+    from ._acoustic_bands import band_average, band_frequencies
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d
