@@ -1115,9 +1115,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PORT-NEAR of em.driven3d (higher modes reach a port): 241 and 150 until then.
     # W-CRACK-GRID of the edge crack of mechanics.elasticity2d (a grid too coarse for its K_I): 240 and 149 until then.
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
-    assert len(codes) == 262
+    # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
+    # until then.
+    assert len(codes) == 266
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 167
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 171
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3070,7 +3072,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # free_charge_density: 845 and 1110 until then.
     for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 857 and len(names) == 1136
+    # simcase's electroquasistatics documents save admittance_per_depth (small-signal analysis has it too), the loss of each region, the free charge of each
+    # interface (its positive and negative parts too) and the smallest and largest potential of each region: 845 and 1112
+    # until then.
+    for name, unit in {"region_joule_power": "W", "region_joule_power_per_depth": "W/m", "interface_free_charge": "C",
+                       "interface_free_charge_per_depth": "C/m", "interface_positive_free_charge": "C",
+                       "interface_negative_free_charge_per_depth": "C/m"}.items():
+        assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
+    assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
+    assert units.quantity("admittance_per_depth").complex
+    assert len(units._ENTRIES) == 857 and len(names) == 1146
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3201,7 +3212,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
-                                        "curve", "unbiased"]
+                                        "curve", "unbiased", "region", "interface", "interface_positive",
+                                        "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

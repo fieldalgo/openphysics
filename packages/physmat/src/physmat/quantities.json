@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward", "potential_inward", "potential_outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage", "region", "interface", "interface_positive", "interface_negative"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative", "curve", "unbiased"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative", "curve", "unbiased", "region", "interface", "interface_positive", "interface_negative"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -385,6 +385,10 @@
   "W-MESHER-MISSING": {"severity": "warning", "en": "A 3D component needs meshloom to be meshed, and it is not installed.", "ko": "3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음."},
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},
   "W-CONVECTION-CORNER": {"severity": "warning", "en": "The elements are too coarse for the convection beside a fixed temperature, and let out too much heat.", "ko": "고정 온도 옆의 대류에 비해 요소가 너무 거칠어 열이 너무 많이 나감."},
+  "W-WAVEFORM-SAMPLING": {"severity": "warning", "en": "The time steps do not follow the waveform of a drive.", "ko": "시간 간격이 구동 파형을 따라가지 못함."},
+  "W-POTENTIAL-JUMP": {"severity": "warning", "en": "Two boundaries at different potentials meet without a gap, so the charge or current there depends on the mesh.", "ko": "전위가 다른 두 경계가 틈 없이 맞닿아, 그곳의 전하나 전류가 메시에 따라 달라짐."},
+  "W-CHARGE-REVERSAL": {"severity": "warning", "en": "A time step is long against the relaxation time of a material, and the solve reverses the sign of a relaxing charge there.", "ko": "시간 걸음이 물질의 이완 시간에 비해 길어, 그곳에서 이완하는 전하의 부호가 풀이에서 뒤집힘."},
+  "W-QUASISTATIC": {"severity": "warning", "en": "At this frequency and size the magnetic induction or the wave propagation that the model leaves out matters.", "ko": "이 주파수와 크기에서는 모델이 빼놓은 자기 유도나 파동 전파가 영향을 줌."},
   "W-FILTER-RADIUS": {"severity": "warning", "en": "The density filter of a topology optimization reaches almost no neighbouring element.", "ko": "위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
   "W-ACTUATION-EARLY-INSTABILITY": {"severity": "warning", "en": "An actuated solid loses its stability before the voltage has its maximum; the maximum is not a safe limit.", "ko": "구동되는 고체가 전압의 최댓값보다 먼저 안정성을 잃음. 최댓값은 안전한 한계가 아님."},
@@ -1961,7 +1965,8 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve", "initial"]},
+   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve", "initial"], "statistic": ["minimum", "maximum"]},
+   "statistic_definitions": {"minimum_electric_potential": {"en": "Smallest nodal potential of a region.", "ko": "영역의 절점 전위 가운데 가장 작은 값."}, "maximum_electric_potential": {"en": "Largest nodal potential of a region.", "ko": "영역의 절점 전위 가운데 가장 큰 값."}},
    "symbols": ["phi", "voltage"],
    "hint": true,
    "description": {"en": "Electric potential.", "ko": "전위."}
@@ -2211,6 +2216,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["region"]},
    "description": {"en": "Joule heating power, a true total.", "ko": "줄 발열 전력. 실제 합."}
   },
   "joule_power_per_depth": {
@@ -2222,6 +2228,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["region"]},
    "description": {"en": "Joule heating power per metre of depth.", "ko": "깊이 1 m당 줄 발열 전력."}
   },
   "electric_power": {
@@ -2493,6 +2500,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["interface", "interface_positive", "interface_negative"]},
    "description": {"en": "Free charge: the free charge density integrated over the full revolution of an axisymmetric model (output).", "ko": "자유 전하. 자유 전하 밀도를 축대칭 모델의 전체 회전에서 적분한 값(출력)."}
   },
   "free_charge_per_depth": {
@@ -2504,6 +2512,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["interface", "interface_positive", "interface_negative"]},
    "description": {"en": "Free charge per metre of depth: the free charge density integrated over the cross-section (output).", "ko": "깊이 1 m당 자유 전하. 자유 전하 밀도를 단면에서 적분한 값(출력)."}
   },
   "capacitance": {
@@ -2538,7 +2547,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
-   "description": {"en": "Small-signal admittance matrix per metre of depth of a planar device, Y = G - i omega C in exp(-i omega t): inward current of each contact per volt on each driven contact (output).", "ko": "평면 소자 깊이 1 m당 소신호 어드미턴스 행렬, exp(-i omega t)에서 Y = G - i omega C: 구동 접촉 전압 1 V당 각 접촉으로 들어가는 전류(출력)."}
+   "description": {"en": "Admittance matrix of the terminals of a planar component per metre of depth: the current into terminal i for 1 V on terminal j, Y = G - i omega C in exp(-i omega t). For a semiconductor device the small-signal one, about its bias (output).", "ko": "평면 부품의 깊이 1 m당 단자 어드미턴스 행렬. 단자 j에 1 V를 걸 때 단자 i로 들어가는 전류, exp(-i omega t)에서 Y = G - i omega C. 반도체 소자에서는 바이어스 둘레의 소신호 값(출력)."}
   },
   "small_signal_conductance_per_depth": {
    "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
@@ -4037,7 +4046,7 @@
    "unit": "S",
    "menu": ["S"],
    "kind": "ordinary",
-   "rank": ["scalar"],
+   "rank": ["scalar", "matrix"],
    "complex": true,
    "domain": null,
    "band": null,
