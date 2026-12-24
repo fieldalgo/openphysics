@@ -102,8 +102,11 @@ line.resistance_inductance()     # (R, L)
 면이 `flux_walls`가 고르는 면에 속함): 전류는 루프를 닫는 완전 도체로 들어오고 나갑니다. `em.magnetostatics3d`에서
 그 전류 밀도는 `galerkin.magnetostatics3d.conduction_current_density`의 직류 전도 전류(영역 안 균일 전도도)이고,
 `em.eddy_current3d`에서는 같은 면 사이로 구동하는 galerkin `Conductor`로, 전류가 표피 효과와 근접 효과로 다시
-분포합니다. `em.eddy_current3d`와 [`em.transient_eddy3d`](em_transient_eddy3d.md)에서는 도체를 한 번씩만 적으십시오. 같은 영역과
-같은 단자를 가진 두 항목은 임피던스 행렬이 없어 거부합니다. 영역은 특징 id로, 단자는 `rod.bottom`, `rod.top`(도메인의 z 평면 위에 놓인 특징 자신의 면) 같은 경계
+분포합니다. `em.eddy_current3d`와 [`em.transient_eddy3d`](em_transient_eddy3d.md)에서는 금속 한 덩어리에 항목을 하나만
+적으십시오. 같은 덩어리를 구동하는 두 항목은 거부합니다. 단자가 같으면 임피던스 행렬이 없고, 다르면 한 항목의 전류가 다른
+항목의 금속을 지나 십자 모양 도체의 저항이 37 % 높게 나왔습니다. 같은 전위의 여러 면은
+`{"boundary": {"any": ["bar.e1", "bar.e3"]}}` 같은 선택으로 단자 하나가 될 수 있습니다. 한 덩어리의 단자 셋 이상에 전류를 따로
+주는 것은 지원하지 않습니다. 맞닿은 가닥은 영역이 둘이면 두 도체입니다. 영역은 특징 id로, 단자는 `rod.bottom`, `rod.top`(도메인의 z 평면 위에 놓인 특징 자신의 면) 같은 경계
 이름으로 씁니다.
 
 ## B-H 곡선

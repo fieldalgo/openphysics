@@ -107,8 +107,11 @@ leaves through perfect conductors, which close its loop. In `em.magnetostatics3d
 conduction current of `galerkin.magnetostatics3d.conduction_current_density` (uniform conductivity in the region); in
 `em.eddy_current3d` it is a galerkin `Conductor` driven between the same faces, whose current redistributes by the
 skin and proximity effects. In `em.eddy_current3d` (and in
-[`em.transient_eddy3d`](em_transient_eddy3d.md)) give each conductor once: two entries of one region between the same
-terminals have no impedance matrix and are refused. Name the region by its feature id, and the terminals by boundary names such as
+[`em.transient_eddy3d`](em_transient_eddy3d.md)) give each piece of metal one entry. Two entries that drive the same
+piece are refused: between the same terminals they have no impedance matrix, and between others the current of one passes
+through the other, which put the resistance of a cross-shaped conductor 37 % high. Faces at one potential can be one
+terminal, through a selection such as `{"boundary": {"any": ["bar.e1", "bar.e3"]}}`; separate currents at three or more
+terminals of one piece are not available. Strands that touch are two conductors when they are two regions. Name the region by its feature id, and the terminals by boundary names such as
 `rod.bottom` and `rod.top` (a feature's own faces on the domain's z planes).
 
 ## B-H curves
