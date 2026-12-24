@@ -480,6 +480,10 @@ def newman_raju(a, c, t, b, phi):
     return (m1 + m2 * d ** 2 + m3_ * d ** 4) * g * angle * width * np.sqrt(np.pi * a / (1 + 1.464 * r ** 1.65))
 
 
+#: a / t from which Newman and Raju's equation for bending is told to read low (their tables I and II, NASA TP-1578)
+DEEP_IN_BENDING = 0.6
+
+
 def published_comparison(doc):
     """``({a, c, t, b, tension, depth axis, surface axis}, None)`` when the document is a case of Newman and Raju's
     equation, else ``(None, why not)``."""
@@ -509,7 +513,9 @@ def published_comparison(doc):
     pull[crack.axis] = loads.get(ends[1], np.zeros(3))[crack.axis]
     if (set(loads) != set(ends) or not np.array_equal(loads[ends[1]], pull)
             or not np.array_equal(loads[ends[0]], -pull) or not pull[crack.axis] > 0):
-        return None, f"the equation needs equal tension on {ends[0]} and {ends[1]} and no other load"
+        deep = (". For bending the authors have another equation (NASA TP-1578), which is not built in: in a crack this deep it gives a K_I "
+                "up to 6.5 % of the largest one below their own finite-element results" if a / t >= DEEP_IN_BENDING else "")
+        return None, f"the equation needs equal tension on {ends[0]} and {ends[1]} and no other load{deep}"
     if min(centre[crack.axis] - low[crack.axis], high[crack.axis] - centre[crack.axis]) < b * (1 - 1e-9):
         return None, (f"the equation is for a long plate; here {ends[0]} or {ends[1]} is nearer to the crack than half "
                       f"the plate's width ({names[0]} to {names[1]})")

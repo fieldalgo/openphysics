@@ -282,6 +282,9 @@ def test_the_equation_answers_only_within_its_range():
         case, why = _comparison(doc)
         assert case is None and words in why, (words, why)
     assert _comparison(surface(c=1.5, b=3.01))[0] is not None and _comparison(surface(c=1.0))[0] is not None
+    # a deep crack under another load is not to be judged by the authors' equation for bending either
+    bent = {"traction": {"z1": (0, 1.0, 0)}}
+    assert "TP-1578" in _comparison(surface(t=1.5, **bent))[1] and "TP-1578" not in _comparison(surface(t=2.5, **bent))[1]
     held = surface(traction={"z1": (0, 0, 1.0)}, )
     data = json.loads(json.dumps(held.data, default=float))
     data["physics"]["crack"]["supports"]["z0"] = "roller"
