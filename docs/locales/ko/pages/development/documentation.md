@@ -65,6 +65,16 @@ python tools/check_registered_not_met.py --check
 설명하는 줄"에 둡니다.
 
 
+## 경고 코드
+
+새 경고 코드를 더하면 두 언어의 [실행에 경고가 나왔을 때](../guide/warnings.md)에 한 줄씩 더합니다. 코드, `quantities.json`의 문장, 할 일을
+적습니다. 필수 CI가 검사합니다. 문장이 바뀌었거나, 합치면서 양쪽 줄을 모두 남긴 뒤에는 다음을 실행합니다.
+
+```sh
+python tools/warning_guide.py --write
+python tools/warning_guide.py --check
+```
+
 ## OpenPhysics의 분류 기준
 
 모델 구성→물리→실행→결과의 순서를 기본 경로로 유지합니다. 물리별 안내는 Python 엔진,
