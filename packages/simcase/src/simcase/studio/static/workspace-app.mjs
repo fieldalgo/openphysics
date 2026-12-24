@@ -2583,11 +2583,14 @@ function contactsConfirmed(){
  if(!asked)return true;
  return globalThis.confirm(document.documentElement.lang==='ko'?asked.ko:asked.en);
 }
-// The page of its own that is shown with a document (transient magnetics, plates and shells, 2D physics, 3D frames), or
-// null. Its document is in no project: Save and Export write the page's own files, not the other models'.
-const ownPage=()=>[magView,shellView,p2dView,frameView].find(v=>v.active()&&v.document())??null;
-/** Save of such a page: its session; the 3D frames page without a run writes its document instead. */
-const saveOwn=own=>own.save?own.save():own.saveSession();
+// The page of its own that is shown with a document (transient magnetics, plates and shells, 2D physics, 3D frames,
+// particles and rays), or null. Its document is in no project: Save and Export write the page's own files, not the other models'.
+const ownPage=()=>[magView,shellView,p2dView,frameView,traceView].find(v=>v.active()&&v.document())??null;
+/** Save of such a page: its session; the 3D frames page without a run writes its document instead, and a page that keeps no
+ * session says so. What was said when a file was written, or null. */
+function saveOwn(page){
+ if(page.save)return page.save();if(page.saveSession)return page.saveSession();
+ notice('Nothing was saved: this page has no session file. File › Export › Model file writes its document; a run is made again from it.');return null;}
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(ownPage()){saveOwn(ownPage());return Promise.resolve();}
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
