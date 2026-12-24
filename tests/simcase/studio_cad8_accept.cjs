@@ -34,9 +34,12 @@ test('the listing: an acceptable solid is its own status, worded before import, 
  assert.equal(row.status,'acceptable');
  assert.deepEqual(row.acceptable,acceptable);
  const note=row.notes.find(n=>n.kind==='acceptable');
- assert.match(note.en,/only on tests that leave its shape for analysis as it is: an edge does not quite reach its first corner \(3 places\) \[SmBrep::Test #0 Bad Gap: Edge\/Vertex gap across Edgeuse start larger than tol\]; an edge's curve bends almost to a point \[SmBSplineCurve::Test #14 Bad CurveCusp: /);
+ assert.match(note.en,/only on tests that leave its shape for analysis as it is: an edge does not quite reach its first corner \(3 places\); an edge's curve bends almost to a point\. /);
+ // the tests as the kernel printed them are the note's reader text (batch 13, topic E)
+ assert.equal(note.text.split('\n')[0],'SmBrep::Test #0 Bad Gap: Edge/Vertex gap across Edgeuse start larger than tol');
+ assert.match(note.text.split('\n')[1],/^SmBSplineCurve::Test #14 Bad CurveCusp: /);
  assert.match(note.en,/1000\.02 mm³, its mesh 999\.7 mm³, within 0\.6 mm³/);
- assert.match(note.ko,/모서리가 첫 꼭짓점에 조금 못 미칩니다\(3곳\) \[SmBrep::Test #0 Bad Gap: [^\]]*\]; 모서리의 곡선이 거의 한 점으로 꺾입니다/);
+ assert.match(note.ko,/모서리가 첫 꼭짓점에 조금 못 미칩니다\(3곳\); 모서리의 곡선이 거의 한 점으로 꺾입니다/);
  assert.ok(!row.notes.some(n=>n.kind==='measure_unreliable'));
  assert.deepEqual(D.summaryWords(D.diagnosisSummary(D.diagnoseReply(reply))).en,'1 solid · 1 can be imported · 1 fails only the kernel\'s strict check (can be accepted)');
  // malformed or absent: not acceptable (the row is as before)
