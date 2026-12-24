@@ -46,6 +46,9 @@ __all__ = ["Piezoelectric3DResult", "PiezoelectricModes3DResult", "Piezoelectric
 _ORDERING = "MMD_AT_PLUS_A"     # SuperLU column ordering (symmetric structure)
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
 _FORCE_CHUNK = 4096             # tetrahedra per block of the element forces
+# a displacement or potential that is zero but for rounding is compared with this share of the one that the electric field
+# or the strain would cause across an element
+_NATURAL = 1e-3
 _TRI_EDGES = TET10_EDGES[:3]    # face midpoint order 01, 12, 20 (QuadraticMesh3D.lift_faces)
 
 
@@ -460,16 +463,17 @@ class _Piezo3D:
         return ke, ge, me, udofs
 
     def element_forces(self, u, phi, eta=None, delta=None):
-        """(forces (3n,), charges (n,), turning) of the element stresses and flux densities at u (3n,) and phi (n,).
+        """(forces (3n,), charges (n,), largest) of the element stresses and flux densities at u (3n,) and phi (n,).
 
         K u + G phi and G^T u - M phi, with the losses ``eta`` and ``delta`` where given, from differences to each element's
         first node: free of the rounding of the assembled matrices, which in a slender body moves its resonances.
-        turning: the largest displacement gradient over the largest strain, about the slenderness."""
+        largest: the displacement gradient, the strain, and the strain and the potential gradient times the size of their
+        element, each at its largest."""
         bary, weights = (np.full((1, 4), 0.25), np.ones(1)) if self.order == 1 else (_STIFF2_BARY, _STIFF2_WEIGHTS)
         _values, deriv = _tet_values(bary, self.order)
         n, kind = self.n, np.result_type(u, phi, float if eta is None and delta is None else complex)
         forces, charges = np.zeros((3, n), dtype=kind), np.zeros(n, dtype=kind)
-        nodal, slope, stretch = u.reshape(3, n), 0.0, 0.0
+        nodal, largest, length = u.reshape(3, n), np.zeros(4), np.cbrt(self.volume)
 
         def add(total, cells, values):
             total += np.bincount(cells.ravel(), values.real.ravel(), n)
@@ -485,7 +489,9 @@ class _Piezo3D:
             strain = np.stack([h[..., 0, 0], h[..., 1, 1], h[..., 2, 2], h[..., 1, 2] + h[..., 2, 1],
                                h[..., 0, 2] + h[..., 2, 0], h[..., 0, 1] + h[..., 1, 0]], axis=-1)
             field = np.einsum("tk,tqkj->tqj", phi[cells] - phi[cells[:, :1]], g)       # grad phi
-            slope, stretch = max(slope, np.max(np.abs(h))), max(stretch, np.max(np.abs(strain)))
+            stretch = np.max(np.abs(strain), axis=(1, 2))
+            largest = np.maximum(largest, [np.max(np.abs(h)), np.max(stretch), np.max(stretch * length[part]),
+                                           np.max(np.max(np.abs(field), axis=(1, 2)) * length[part])])
             elastic = np.einsum("tab,tqb->tqa", self.c[part], strain)
             electric = np.einsum("tab,tqb->tqa", self.eps[part], field)
             if eta is not None:
@@ -500,7 +506,7 @@ class _Piezo3D:
             for d in range(3):
                 add(forces[d], cells, local[d])
             add(charges, cells, np.einsum("tq,tqj,tqkj->tk", w, flux, g))
-        return forces.ravel(), charges, slope / stretch if stretch else 1.0
+        return forces.ravel(), charges, largest
 
     @staticmethod
     def _matrix(local, rows, cols, shape):
@@ -989,6 +995,10 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
             stiffness = problem.K - 1j * k_eta
         if m_delta is not None:
             permittivity = problem.M + 1j * m_delta
+    coupling = float(np.max(np.abs(problem.e)))
+    natural_displacement = coupling / float(np.max(np.abs(problem.c)))              # m per V: strain times length per volt
+    natural_potential = coupling / float(np.max(np.abs(problem.eps)))               # V per m of strain times length
+    floor = [0.0, 0.0]
     for j, hz in enumerate(frequencies):
         omega = 2 * np.pi * float(hz)
         A = sp.bmat([[stiffness - omega ** 2 * mass, scale * problem.G],
@@ -1003,26 +1013,38 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
         solved = _factor_solve(system, rhs, what, lu)
 
         def elastic(x):
-            force, charge, turning = problem.element_forces(x[:nu], x[nu:] * scale, eta, delta)
-            return np.concatenate([force, scale * charge]), turning
+            force, charge, largest = problem.element_forces(x[:nu], x[nu:] * scale, eta, delta)
+            return np.concatenate([force, scale * charge]), largest
+
+        def natural(largest):                    # the least sizes of u and phi / scale that a correction is compared with
+            return _NATURAL * natural_displacement * largest[3], _NATURAL * natural_potential * largest[2] / scale
 
         def forces(x):
             value = elastic(x)[0]
             value[:nu] -= omega ** 2 * (mass @ x[:nu])
             return value
 
+        def unbalanced(y):
+            value, largest = elastic(x0 + P @ y)
+            floor[:] = natural(largest)
+            value[:nu] -= omega ** 2 * (mass @ (x0 + P @ y)[:nu])
+            return P.T @ (value - b)
+
         def sizes(step, y):
             d, x = P @ step, x0 + P @ y
-            return max(np.max(np.abs(d[f])) / np.max(np.abs(x[f])) if np.any(d[f]) else 0.0
-                       for f in (slice(0, nu), slice(nu, None)))
+            return max(np.max(np.abs(d[f])) / max(np.max(np.abs(x[f])), least) if np.any(d[f]) else 0.0
+                       for f, least in zip((slice(0, nu), slice(nu, None)), floor))
 
         def moved(y):
-            value, turning = elastic(x0 + P @ y)
+            value, largest = elastic(x0 + P @ y)
+            turning = largest[0] / largest[1] if largest[1] else 1.0
             return np.finfo(float).eps * turning * sizes(lu.solve(P.T @ value), y)
 
-        y, left = corrected(solved, lu.solve, lambda y: P.T @ (forces(x0 + P @ y) - b), lambda v: P.T @ forces(P @ v), sizes, moved)
+        y, left = corrected(solved, lu.solve, unbalanced, lambda v: P.T @ forces(P @ v), sizes, moved)
         if not left <= UNRESOLVED:
-            raise ValueError(f"piezoelectric harmonic solve is singular at {hz:g} Hz to double precision (an undamped resonance): "
+            why = ("a body too slender for double precision" if not hz else "an undamped resonance" if len(held) else
+                   "an undamped resonance, or a free body so far below its first one that it moves almost rigidly")
+            raise ValueError(f"piezoelectric harmonic solve is singular at {hz:g} Hz to double precision ({why}): "
                              f"rounding can still move the solution by {left:.1e} of itself, more than {UNRESOLVED:g}")
         x = x0 + P @ y
         r = A @ x - b if y is solved else forces(x) - b
