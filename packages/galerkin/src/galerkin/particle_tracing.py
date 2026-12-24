@@ -37,7 +37,7 @@ between regions is crossed freely.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 import warnings
 
@@ -46,6 +46,7 @@ from scipy.constants import speed_of_light
 
 from ._mesh_walk import LOST, WALL, WALLS, MeshWalk, dot, wall_table
 from ._public import ResultSurface, refuse_text
+from ._step_check import again, report
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
@@ -113,7 +114,8 @@ class ParticleTrajectories3DResult(ResultSurface):
     how fine the steps were: for charges the largest rotation angle |q| B dt / m of a step, for drag the
     smallest number 1/(k dt) of steps per relaxation time. maximum_reynolds_number (P,) is that of the slip
     (0 for charges). step_velocity_change (P,) m/s is the largest change of a charge's velocity by the electric
-    field in one step, |q| E dt/m (0 for drag). Arrays are read-only.
+    field in one step, |q| E dt/m (0 for drag). half_step_change (P,) m is how far a path moves, at any output time, when
+    every step is halved (``check_steps``); None when that was not asked for. Arrays are read-only.
     """
 
     mesh: Mesh3D | QuadraticMesh3D
@@ -128,10 +130,11 @@ class ParticleTrajectories3DResult(ResultSurface):
     step_resolution: np.ndarray
     maximum_reynolds_number: np.ndarray
     step_velocity_change: np.ndarray
+    half_step_change: np.ndarray | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
-    UNITS = MappingProxyType({"time": "s", "position": "m", "velocity": "m/s"})
+    UNITS = MappingProxyType({"time": "s", "position": "m", "velocity": "m/s", "half_step_change": "m"})
 
 
 # ---- fields --------------------------------------------------------------------------------------------
@@ -300,6 +303,18 @@ def _per_particle(value, name, count, *, positive):
     return np.broadcast_to(out, (count,)).copy()
 
 
+def _half_steps(result, function, given):
+    """``result`` with how far its paths move when every step is halved."""
+    finer = again(function, given, steps_per_interval=2 * given["steps_per_interval"])
+    change = np.linalg.norm(finer.position - result.position, axis=2).max(axis=0)
+    reach = np.maximum(*(np.linalg.norm(r.position - result.position[0], axis=2).max(axis=0) for r in (result, finer)))
+    lasted = np.maximum(finer.end_time, result.end_time) - result.time[0]
+    later = np.divide(np.abs(finer.end_time - result.end_time), lasted, out=np.zeros(len(change)), where=lasted > 0)
+    report(change, reach, later, "particle", "of the largest distance from its start", "end time",
+           "raise steps_per_interval and compare again")
+    return replace(result, half_step_change=readonly_copy(change))
+
+
 def _run(cloud, steps_per_interval, step):
     """Take ``step(ids, start, dt)`` over every interval; the stored positions and velocities."""
     steps = positive_integer(steps_per_interval, "steps_per_interval")
@@ -348,7 +363,8 @@ def _cross(a, b):
 
 def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_charge, particle_mass, time,
                                electric_field=None, magnetic_flux_density=None, steps_per_interval=1,
-                               wall_actions=None, default_wall_action="escape") -> ParticleTrajectories3DResult:
+                               wall_actions=None, default_wall_action="escape",
+                               check_steps=False) -> ParticleTrajectories3DResult:
     """Follow charged particles in given electric and magnetic fields.
 
     position: (P, 3) starting points in m, inside the mesh. initial_velocity: (3,) or (P, 3) m/s.
@@ -357,7 +373,11 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
     and magnetic_flux_density (T): see the module; None is zero. wall_actions: {face tag: "escape", "stop" or
     "reflect"}; other exterior faces follow default_wall_action. A starting speed above a tenth of that of
     light raises ValueError; a particle that would pass it on the way is ended there ("speed_limit").
+    check_steps: trace once more with every step halved, at three times the cost, give the change as
+    half_step_change and warn when it is more than 2 % of the largest distance from the start, or when a particle ends
+    earlier or later by more than 2 % of its time: both may end at one place of a wall.
     """
+    given = dict(locals())
     cloud = _Cloud(mesh, position, initial_velocity, time, wall_actions, default_wall_action)
     count, walk = len(cloud.x), cloud.walk
     ratio = (_per_particle(particle_charge, "particle_charge", count, positive=False)
@@ -413,7 +433,8 @@ def trace_charged_particles_3d(mesh, *, position, initial_velocity, particle_cha
         cloud.end(ids[fast], "speed_limit", start)
 
     rows = _run(cloud, steps_per_interval, step)
-    return cloud.result(mesh, *rows, rotation, np.zeros(count), change)
+    result = cloud.result(mesh, *rows, rotation, np.zeros(count), change)
+    return _half_steps(result, trace_charged_particles_3d, given) if check_steps else result
 
 
 # ---- particles with drag -----------------------------------------------------------------------------------
@@ -448,10 +469,10 @@ def trace_drag_particles_3d(mesh, *, position, initial_velocity, particle_diamet
                             dynamic_viscosity, mass_density, time, gravitational_acceleration=None,
                             particle_charge=None, electric_field=None, magnetic_flux_density=None,
                             drag_law="schiller_naumann", steps_per_interval=1, wall_actions=None,
-                            default_wall_action="escape") -> ParticleTrajectories3DResult:
+                            default_wall_action="escape", check_steps=False) -> ParticleTrajectories3DResult:
     """Follow small spheres in a given flow.
 
-    position, initial_velocity, time, steps_per_interval, wall_actions and default_wall_action: as in
+    position, initial_velocity, time, steps_per_interval, wall_actions, default_wall_action and check_steps: as in
     trace_charged_particles_3d. particle_diameter (m) and particle_density (kg/m^3): a number or one per
     particle. advection_velocity (m/s, the fluid's; see the module for its forms), dynamic_viscosity (Pa s) and
     mass_density (kg/m^3) describe the fluid. gravitational_acceleration: (3,) m/s^2, with buoyancy; None is
@@ -459,6 +480,7 @@ def trace_drag_particles_3d(mesh, *, position, initial_velocity, particle_diamet
     "schiller_naumann" (for Re <= 1000) or "stokes". A particle lighter than the fluid raises ValueError (its
     added mass is not modelled), and so does a magnetic field.
     """
+    given = dict(locals())
     refuse_text("magnetic_flux_density", magnetic_flux_density)
     if magnetic_flux_density is not None:
         raise ValueError("magnetic_flux_density with drag is not supported; use trace_charged_particles_3d "
@@ -550,4 +572,5 @@ def trace_drag_particles_3d(mesh, *, position, initial_velocity, particle_diamet
     if reynolds.max() > limit:
         warnings.warn(f"the particle Reynolds number reached {reynolds.max():.4g}, above {limit:g}, where the "
                       f"{drag_law!r} drag law holds", RuntimeWarning, stacklevel=2)
-    return cloud.result(mesh, *rows, 1.0 / fastest, reynolds, np.zeros(count))
+    result = cloud.result(mesh, *rows, 1.0 / fastest, reynolds, np.zeros(count))
+    return _half_steps(result, trace_drag_particles_3d, given) if check_steps else result
