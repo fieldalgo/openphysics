@@ -667,7 +667,7 @@ def _headless_thermal_type(doc):
                                     "mechanics.homogenization3d", "thermal.homogenization3d",
                                     "mechanics.topology2d", "mechanics.cohesive2d",
                                     "thermoelectric.steady3d", "thermoelectric.transient3d",
-                                    "thermal.phase_change2d",
+                                    "thermal.phase_change2d", "thermal.phase_change3d",
                                     "species.transport2d",
                                     "mechanics.phase_field_fracture2d",
                                     "mechanics.laminate_damage2d",
