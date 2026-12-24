@@ -2,7 +2,7 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_elastohydrodynamic_contact.py": 33.0,
-   "tests/simcase/test_elastohydrodynamic_contact_heat.py": 21.9
+   "tests/simcase/test_elastohydrodynamic_contact_heat.py": 30.0
   }
  },
  "slow_tests": {
