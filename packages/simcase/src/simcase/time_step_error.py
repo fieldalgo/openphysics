@@ -1,0 +1,87 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The time error of a stored history, estimated from the differences of neighbouring steps, and ``W-TIME-STEP``.
+
+No quantity is named here: any history whose steps are backward Euler, or BDF2 after one backward-Euler step, can be given.
+A backward-Euler history y follows y' = f(y) + (h/2) y'' to first order in the step h. Where the drive does not change, y'' obeys
+the same linear equation as the error, so the error at a time is y'' there times half the sum of h^2 up to it. BDF2 has (h^2/3) y'''
+in place of (h/2) y''. The derivatives come from the history: y'' is the change of the rate between two neighbouring steps.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+CODE = "W-TIME-STEP"
+#: the largest estimate over the history's span above which it is reported: half of the 5 % that must not pass unseen
+ERROR_LIMIT = 0.025
+#: the largest error of one backward-Euler step of a decay, over the step's change: (1/(1+z) - exp(-z))/(1 - 1/(1+z)), at z = 1.2
+ONE_STEP = 0.28
+SCHEMES = ("backward_euler", "bdf2")
+
+
+def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None):
+    """The estimated (S, ...) error, computed minus true, of ``values`` (S, ...) at the ``time`` (S,) of every step.
+
+    ``time`` holds every step taken, the start first (where it is 0). ``memory``, s: the slowest decay time of the solved system, if known; without it
+    the estimate of a long driven history can be several times too large. ``exact`` marks the entries (of the shape of
+    ``values[0]``) that are given and not solved. With a single step the size is an upper bound and its sign that of the lag."""
+    if scheme not in SCHEMES:
+        raise ValueError(f"scheme must be one of {SCHEMES}, not {scheme!r}")
+    t, y = np.asarray(time, dtype=float), np.asarray(values, dtype=float)
+    h = np.diff(t)
+    if t.ndim != 1 or len(y) != len(t) or len(t) < 2 or not np.all(h > 0):
+        raise ValueError("time must be increasing, with one row of values for each time")
+    flat = y.reshape(len(t), -1)
+    if len(h) == 1:
+        error = np.stack([np.zeros(flat.shape[1]), -ONE_STEP * (flat[1] - flat[0])])
+    else:
+        rate = np.diff(flat, axis=0) / h[:, None]
+        second = _derivative(rate, 0.5 * (h[1:] + h[:-1]))
+        longest = np.maximum.accumulate(h)
+
+        def summed(power, factor):
+            """The sum of h^power up to each step, over no more than ``memory``."""
+            total = np.cumsum(h ** power)
+            return total if memory is None else np.minimum(total, factor * float(memory) * longest ** (power - 1))
+        if scheme == "backward_euler":
+            error = 0.5 * summed(2, 2.0)[:, None] * second
+        else:
+            # BDF2 carries the first step's error on as 1, 4/3, 13/9, ... of it, towards 3/2
+            carried = 1.5 * (1.0 - 3.0 ** -np.arange(1.0, len(h) + 1))
+            error = (0.5 * h[0] ** 2 * carried)[:, None] * second
+            if len(h) > 2:
+                error += summed(3, 3.0)[:, None] / 3.0 * _derivative(np.diff(second[:-1], axis=0) / h[1:-1, None], None, last=2)
+        if len(h) > 2:
+            # no decay or forced response errs by more than a quarter of the step times the rates' range, rest included
+            bound = 0.25 * longest[:, None] * (np.maximum(rate.max(axis=0), 0.0) - np.minimum(rate.min(axis=0), 0.0))
+            error = np.clip(error, -bound, bound)
+        error = np.concatenate([np.zeros((1, flat.shape[1])), error])
+    error = error.reshape(y.shape)
+    if exact is not None:
+        error[:, np.asarray(exact, dtype=bool)] = 0.0
+    return error
+
+
+def _derivative(rate, spacing, last=1):
+    """The rates' change over ``spacing`` (their own values where it is None), the last one repeated for the ``last`` times."""
+    change = rate if spacing is None else np.diff(rate, axis=0) / spacing[:, None]
+    return np.concatenate([change, np.repeat(change[-1:], last, axis=0)])
+
+
+def time_step_note(time, values, *, span, path="study.time", what="value", unit="", scheme="backward_euler", memory=None,
+                   exact=None, limit=ERROR_LIMIT):
+    """The ``Diagnostic`` for a history whose largest estimate exceeds ``limit`` times ``span``, or None."""
+    from physmat.units import Diagnostic
+    error = np.abs(time_error(time, values, scheme=scheme, memory=memory, exact=exact)).reshape(len(time), -1)
+    k = int(np.argmax(error.max(axis=1)))
+    worst = float(error[k].max())
+    if not worst > limit * span:
+        return None
+    step = float(time[k] - time[k - 1])
+    about = "up to" if len(time) == 2 else "an estimated"
+    order = 1 if scheme == "backward_euler" else 2
+    advised = step * (0.4 * limit * span / worst) ** (1 / order)
+    return Diagnostic(CODE, path, (
+        f"at t = {float(time[k]):.6g} s the {what} is off by {about} {worst:.3g}{' ' + unit if unit else ''} ({worst / span:.2g} of its range) "
+        f"because the steps are long (this one {step:.3g} s), judged from the change of the rate between neighbouring steps. "
+        f"Steps of {advised:.2g} s would bring it to about {0.4 * limit:.1%}"))
