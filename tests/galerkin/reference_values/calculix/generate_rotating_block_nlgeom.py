@@ -8,14 +8,13 @@ this directory, with ccx on PATH:
 
     python generate_rotating_block_nlgeom.py OUTPUT.json [--product-commit SHA]
 
-CalculiX runs on one thread, because its Coriolis step gives other digits on several. It projects on 40 modes: with 60,
-the number of the other record, it crashes for the axis across the block at 1000 rad/s. Every case is stored for 20, 30,
-40 and 50 modes as well, which shows how far CalculiX's own values move.
+CalculiX runs on one thread, as there: on several its frequencies change from run to run and some are wrong. It
+projects on 40 modes: with 60, the number of the other record, it crashes for the axis across the block at 1000 rad/s.
+Every case is stored for 20, 30, 40 and 50 modes as well, which shows how far CalculiX's own values move.
 """
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -48,7 +47,6 @@ def main():
     parser.add_argument("output")
     parser.add_argument("--product-commit", default=None)
     args = parser.parse_args()
-    os.environ["OMP_NUM_THREADS"] = "1"
     base.steps, base.MODES = steps, 40
     record = base.build(args.product_commit)
     extra = np.ascontiguousarray(by_basis(), "<f8")
@@ -74,9 +72,6 @@ def main():
     record["failed_or_discarded"] = [
         "60 modes in the basis: crash (segmentation fault) for the axis across the block at 1000 rad/s",
         "80 and 100 modes in the basis: spurious frequencies in some cases"]
-    record["cost"]["threads"] = 1
-    record["cost"]["not_measured"].remove("threads")
-    del record["not_recorded"]["cost.threads"]
     Path(args.output).write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     for value in record["values"]:
         print(value["name"], value["shape"], value["data"])
