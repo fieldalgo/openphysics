@@ -688,7 +688,7 @@ exp(−iωt).
   mode: `mode` names the entry (1 to N, in the document's order; 1 when absent). An index outside 1..N is refused
   in words: *port: 1 to N*, *frequency: 1 to N*, *mode: 1 to N*. An induction run has no menu and refuses `mode`.
 - **Driven guide.** The values: the frequency, the element order, the ports, the TE10 scattering matrix
-  S[q, d] (the amplitude leaving port q for unit incidence at port d) as re, im, |S|, 20 log10 |S| dB and the phase
+  S[q, d] (the power wave leaving port q for unit incident power at port d) as re, im, |S|, 20 log10 |S| dB and the phase
   in degrees; per driven port its lost power fraction 1 − Σ_q |S[q, d]|² (a column of S); and the largest
   reciprocity residual |S[q, d] − S[d, q]|. The fields, per tetrahedron (the solver's field at its centroid): |E|
   (√Σ|E_i|², V/m, the default) and the phase of E_x, E_y and E_z in degrees. A phase has no value (grey) where its

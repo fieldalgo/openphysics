@@ -456,7 +456,7 @@ class DrivenRunResult:
     """An em.driven3d result in SI under exp(-i omega t).
 
     ``scattering_parameter`` is the (P, P) TE10 scattering matrix of ``ports`` (in the document's order):
-    S[q, d] is the amplitude at port q for unit incidence at port d. ``fields`` holds, when saved, galerkin's
+    S[q, d] is the power wave leaving at port q for unit incident power at port d. ``fields`` holds, when saved, galerkin's
     driven result for each port d in turn (edge line integrals in V, centroid field in V/m).
     """
     doc: Document
@@ -484,7 +484,7 @@ class DrivenRunResult:
     def result_lines(self) -> list:
         s = self.scattering_parameter
         lines = [f"frequency (Hz): {self.frequency:.12g}; element_order {self.element_order}; ports {self.ports}",
-                 "time convention exp(-i omega t); S[q, d] = TE10 amplitude at port q for unit incidence at port d"]
+                 "time convention exp(-i omega t); S[q, d] = TE10 power wave at port q for unit incident power at port d"]
         for q, out in enumerate(self.ports):
             for d, inc in enumerate(self.ports):
                 z = s[q, d]
