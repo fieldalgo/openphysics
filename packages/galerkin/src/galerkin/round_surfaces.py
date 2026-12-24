@@ -14,8 +14,10 @@ import numpy as np
 
 __all__ = ["RoundSurfaceWarning", "check_round_surfaces"]
 
-#: faces whose normals turn by more than this (rad) meet at an edge that was drawn
-FEATURE = math.radians(40.0)
+#: faces whose normals turn by more than this (rad) meet at an edge that was drawn: below the 40 degrees of a prism of nine sides
+FEATURE = math.radians(39.0)
+#: up to this turn (rad) such an edge can also be a coarse round surface (a hole of five sides or more)
+COARSE = math.radians(75.0)
 #: the share of a region's volume below which nothing is said
 LIMIT = 0.02
 #: nodes on a sphere, cylinder or cone, as a share of its size
@@ -50,8 +52,9 @@ def _region_faces(tets, regions):
     return tets[cell[:, None], _OUTWARD[slot]], regions[cell]
 
 
-def _smooth_parts(faces, normals, regions):
-    """The label of every face's smoothly joined part."""
+def _smooth_parts(nodes, faces, normals, regions):
+    """``(parts, dents, ridges)``: the label of every face's smoothly joined part, and the regions with an edge that turns by ``FEATURE``
+    to ``COARSE`` inwards (as in a coarse hole) and outwards (as on a coarse bar)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
@@ -61,9 +64,13 @@ def _smooth_parts(faces, normals, regions):
     new = np.flatnonzero(np.r_[True, (key[1:] != key[:-1]).any(axis=1)])
     pair = new[np.diff(np.r_[new, len(key)]) == 2]                           # an edge of more faces is a contact, not a bend
     a, b = owner[order[pair]], owner[order[pair + 1]]
-    smooth = np.einsum("ij,ij->i", normals[a], normals[b]) > math.cos(FEATURE)
+    turn = np.einsum("ij,ij->i", normals[a], normals[b])
+    smooth, coarse = turn > math.cos(FEATURE), (turn <= math.cos(FEATURE)) & (turn > math.cos(COARSE))
+    p, q = a[coarse], b[coarse]
+    inwards = np.einsum("ij,ij->i", normals[p], nodes[faces[q]].mean(axis=1) - nodes[faces[p]].mean(axis=1)) > 0
     a, b = a[smooth], b[smooth]
-    return connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(faces),) * 2), directed=False)[1]
+    parts = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(faces),) * 2), directed=False)[1]
+    return parts, set(regions[p[inwards]].tolist()), set(regions[p[~inwards]].tolist())
 
 
 def _added(nodes, faces, normals, areas, parts):
@@ -154,17 +161,17 @@ def check_round_surfaces(nodes, tets, regions=None, region_names=None, *, where,
     if not (np.isfinite(double).all() and (double > 0).all()):
         return                                                       # a broken mesh: its own checks speak
     normals, areas = cross / double[:, None], double / 2
-    parts = _smooth_parts(faces, normals, of)
+    parts, dents, ridges = _smooth_parts(nodes, faces, normals, of)
     added = _added(nodes, faces, normals, areas, parts)
     low = of.min()
     volume = np.bincount(regions - low, weights=np.abs(signed))
     change = np.bincount(of - low, weights=added, minlength=len(volume))
-    said = []
+    said, twice = [], True
     for k in np.flatnonzero(np.abs(change) > LIMIT * volume):
         mine = np.flatnonzero(of - low == k)
         share = np.bincount(parts[mine], weights=added[mine])
         extent = np.bincount(parts[mine], weights=areas[mine])
-        known, total = [], change[k]
+        known, total, shares = [], change[k], share.copy()
         for q in np.argsort(-extent)[:min(12, np.count_nonzero(extent))]:   # by area: a coarse part may be estimated as nothing
             own = mine[parts[mine] == q]
             if np.ptp(normals[own], axis=0).max() < 1e-6:
@@ -173,8 +180,9 @@ def check_round_surfaces(nodes, tets, regions=None, region_names=None, *, where,
             if found is not None:
                 known.append(found[0])
                 total += found[1] - share[q]
+                shares[q] = found[1]
             elif abs(share[q]) > 0.02 * np.abs(share).sum():
-                known, total = [], change[k]
+                known, total, shares = [], change[k], share
                 break
         if abs(total) <= LIMIT * volume[k]:
             continue
@@ -182,6 +190,9 @@ def check_round_surfaces(nodes, tets, regions=None, region_names=None, *, where,
             "the part outside every region"
         way = "smaller" if total > 0 else "larger"
         percent = 100 * abs(total) / (volume[k] + total)
+        uncounted = k + low in (dents if total > 0 else ridges)
+        against = np.abs(shares[shares * total < 0]).sum()
+        twice &= not uncounted and against < 0.1 * np.abs(shares).sum()
         if known:
             some = sorted(set(known), key=known.index)
             text = (f"{name}: the nodes of {'its smooth faces lie' if len(some) == 1 else 'its smooth parts lie'} on "
@@ -190,8 +201,12 @@ def check_round_surfaces(nodes, tets, regions=None, region_names=None, *, where,
         else:
             text = (f"{name}: its flat faces join at small angles. If they stand for a round surface, the mesh is about {max(percent, 1):.0f} % "
                     f"{way} in volume than the shape (estimated from the angles alone; coarse meshes lose more than this)")
+        if uncounted:
+            text += (f". Not counted: faces that meet at {math.degrees(FEATURE):.0f} to {math.degrees(COARSE):.0f} degrees; if they stand for a round "
+                     f"{'hole' if total > 0 else 'outside'} as well, that acts the other way: the whole difference can be less than this, or the mesh "
+                     f"{'larger' if total > 0 else 'smaller'} than the shape")
         said.append(text)
     if said:
         more = f" (and {len(said) - 3} more regions)" if len(said) > 3 else ""
-        warnings.warn(f"{where}: {'; '.join(said[:3])}{more}. Heat, charge and mass are off by as much, and the flow through a pipe or the "
-                      "stiffness of a bar by twice as much; a finer mesh of the surface helps", RoundSurfaceWarning, stacklevel=stacklevel)
+        warnings.warn(f"{where}: {'; '.join(said[:3])}{more}. Heat, charge and mass are off by as much"
+                      f"{', and the flow through a pipe or the stiffness of a bar by twice as much' if twice else ''}; a finer mesh of the surface helps", RoundSurfaceWarning, stacklevel=stacklevel)
