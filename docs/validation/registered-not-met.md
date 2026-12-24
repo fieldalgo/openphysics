@@ -3032,11 +3032,11 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the inflow is given as c, so log c at the inlet keeps a rounding error of about 1e-16 that eta_p/lambda amplifies"
   - **Next action:** not documented
   - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "pressure 5.47e-10"
-- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b); Check: cylinder C1: d(Wi) = max \|u(Wi) − u(1e-6)\| / max \|u(1e-6)\| at Wi 1e-4, 1e-3, 1e-2; slope ≥ 1.8 and d(1e-4) ≤ 1e-8; Result: d = 8.1e-6, 8.2e-5, 8.1e-4, slope 1.00, **registered, not met** (the departure is O(Wi), coefficient 0.081); Run: **not run on this head**; last run 2026-12-23 on the archive branch, the working tree after b84e5fa3 (committed in b33950b2), also under SkylakeX
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b); Check: cylinder C1: d(Wi) = max \|u(Wi) − u(1e-6)\| / max \|u(1e-6)\| at Wi 1e-4, 1e-3, 1e-2; slope ≥ 1.8 and d(1e-4) ≤ 1e-8; Result: d = 8.1e-6, 8.2e-5, 8.1e-4, slope 1.00, **registered, not met** (the departure is O(Wi), coefficient 0.081); Run: 2026-12-24 on ca918f8f, files split by case (each case from the solver's start); the solver's files are the same on this head; values unchanged to 4e-13 relative
   - **Cause:** "the departure is O(Wi), coefficient 0.081"
   - **Next action:** not documented
   - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "slope ≥ 1.8 and d(1e-4) ≤ 1e-8"
-- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b), amendment 3; Check: slope between Wi 1e-3 and 1e-2 ≥ 1.8; a = d(1e-4)/1e-4 falls from C1 to C2; Result: slope 0.997, **registered, not met**; a = 0.0811 (C1), 0.0793 (C2): falls, as h^0.02 with h the cylinder-surface edge length (2πR/95, 2πR/240); Run: **not run on this head**; last run 2026-12-23 on the archive branch, the working tree after b84e5fa3 (committed in b33950b2), also under SkylakeX
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b), amendment 3; Check: slope between Wi 1e-3 and 1e-2 ≥ 1.8; a = d(1e-4)/1e-4 falls from C1 to C2; Result: slope 0.997, **registered, not met**; a = 0.0811 (C1), 0.0793 (C2): falls, as h^0.02 with h the cylinder-surface edge length (2πR/95, 2πR/240); Run: 2026-12-24 on ca918f8f, files split by case (each case from the solver's start); the solver's files are the same on this head; values unchanged to 4e-13 relative
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "slope 0.997"
@@ -3048,7 +3048,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "N2 is small at alpha 0.1, N2/N1 ≈ −alpha/2"
   - **Next action:** not documented
   - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "alpha 0.1, Wi 0.5, N2 4.64e-3 > 3.51e-3"
-- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V6 (b); Check: the error falls C1 → C2 → C3 at every Wi unless below 2e-4 at the coarser level; Result: met at Wi 0.1, 0.3, 0.6, 0.7; Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4); Run: **not run on this head**; last run 2026-12-23 on the archive branch, the working tree after fe23fed2 (the cylinder cases committed in 03c00bc8)
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V6 (b); Check: the error falls C1 → C2 → C3 at every Wi unless below 2e-4 at the coarser level; Result: met at Wi 0.1, 0.3, 0.6, 0.7; Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4); Run: 2026-12-24 on ca918f8f, files split by case (each case from the solver's start); the solver's files are the same on this head; values unchanged to 4e-13 relative
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4)"
