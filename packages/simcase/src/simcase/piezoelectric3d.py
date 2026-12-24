@@ -437,10 +437,11 @@ def _note_stiff_cells(doc, mesh, solid, elasticity_tensor):
     stress = np.einsum("tij,tj->ti", tensors[np.asarray(mesh.regions)], np.asarray(solid.strain, dtype=float))
     worst = linear_cell_stiffness(mesh, stress=_tensor9(stress).reshape(-1, 3, 3), elasticity_tensor=elasticity_tensor,
                                   displacement=solid.displacement)[0]
-    if worst.deflection_ratio < LEAST_STRAIN_RATIO:
+    if worst.deflection_ratio < LEAST_STRAIN_RATIO or worst.hides_bending:
+        hidden = f", and about {100*(1 - worst.uneven_ratio):.0f} % without the even strain of each layer" if worst.hides_bending else ""
         _small_strain.add(doc, _stiff_cells.CODE, "mesh.element_size", (
             f"the strain jumps between neighbouring linear tetrahedra are large: they are too stiff. The strain energy is about "
-            f"{100*(1 - worst.deflection_ratio):.0f} % off, and a layer bonded to a passive one can bend too little by several times that. Use "
+            f"{100*(1 - worst.deflection_ratio):.0f} % off{hidden}. A layer bonded to a passive one can bend too little by that much or more. Use "
             "element_order 2, or a smaller element size, at least 8 elements through a thickness that bends"))
 
 

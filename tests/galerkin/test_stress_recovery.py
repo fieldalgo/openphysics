@@ -261,3 +261,21 @@ def test_a_tensor_is_for_tetrahedra():
     mesh = rectangle_mesh(1., 1., 1, 1)
     with pytest.raises(ValueError, match="for tetrahedra"):
         linear_cell_stiffness(mesh, stress=np.zeros((2, 3)), elasticity_tensor=np.eye(6), plane="stress")
+
+
+def test_an_even_strain_that_hides_a_bending():
+    """A stiff layer stretched evenly on a soft plate that bends: the plate has 1 % of the energy, so only the two other ratios show it."""
+    mesh = box_mesh(8.0, 1.0, 1.0, 16, 2, 4)
+    x, z = mesh.nodes[mesh.tets].mean(axis=1)[:, [0, 2]].T
+    layered = Mesh3D(mesh.nodes, mesh.tets, regions=(z < 0.5).astype(int), region_names=["layer", "plate"])
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = np.where(z < 0.5, z - 0.25, 10.0)
+    one = linear_cell_stiffness(layered, stress=stress, youngs_modulus={"layer": 100.0, "plate": 1.0}, poisson_ratio=0.3)[0]
+    assert one.deflection_ratio > 0.98 and one.material_ratio < 0.8 and one.uneven_ratio < 0.8 and one.hides_bending
+    plate = np.flatnonzero(z < 0.5)
+    alone = linear_cell_stiffness(Mesh3D(mesh.nodes, mesh.tets[plate]), stress=stress[plate], youngs_modulus=1.0, poisson_ratio=0.3)[0]
+    assert one.material_ratio == pytest.approx(alone.deflection_ratio, rel=1e-12)
+    assert one.uneven_ratio == pytest.approx(alone.deflection_ratio, rel=1e-6) and alone.uneven_ratio == pytest.approx(alone.deflection_ratio, rel=1e-6)
+    stress[:, 0, 0] = np.where(z < 0.5, 1.0, 10.0)
+    even = linear_cell_stiffness(layered, stress=stress, youngs_modulus={"layer": 100.0, "plate": 1.0}, poisson_ratio=0.3)[0]
+    assert even.material_ratio == pytest.approx(1.0) and even.uneven_ratio == 1.0 and not even.hides_bending

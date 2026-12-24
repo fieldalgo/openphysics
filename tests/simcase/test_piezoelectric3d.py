@@ -326,6 +326,24 @@ def test_a_bimorph_on_few_elements_says_it_is_too_stiff(example):
     assert accepted.acknowledged == "a sketch"
 
 
+def test_a_layer_on_a_soft_plate_is_reported_although_most_energy_is_even():
+    """The upper layer passive, 3 GPa, and of a permittivity that leaves it no voltage: the lower one stretches evenly, the pair bends 0.58
+    of what it should."""
+    data = bimorph()
+    shear, first = 3.0/2.7, 0.35*3.0/(1.35*0.3)
+    tensor = np.diag([2*shear]*3 + [shear]*3)
+    tensor[:3, :3] += first
+    data["materials"]["pzt4_poled_down"] = {"elasticity_tensor": {"unit": "GPa", "values": tensor.ravel().tolist()},
+                                            "piezoelectric_stress_coefficient": {"unit": "C/m^2", "values": [0]*18},
+                                            "relative_permittivity": {"values": (1e6*np.eye(3)).ravel().tolist()}}
+    [found] = _locking(run(Document.from_dict(data), verbose=False))
+    energy, uneven = (float(part.split(" %")[0]) for part in found.message.split("about ")[1:3])
+    assert energy < 4 and uneven > 20 and "without the even strain" in found.message
+    data["physics"]["bimorph"]["element_order"] = 2
+    data["mesh"]["element_size"] = "1 mm"
+    assert not _locking(run(Document.from_dict(data), verbose=False))
+
+
 def test_the_shipped_bimorph_deflects_as_a_resolved_one():
     """6.87 um, extrapolated from four meshes; the linear mesh it was shipped on gave 4.50 um."""
     r = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
