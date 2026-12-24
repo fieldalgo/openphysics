@@ -8,7 +8,9 @@ A format 0.3 document with one version 1 ``3d`` component meshed by ``mesh.eleme
 scattering matrix of the ports (``scattering_matrix_3d``) and, when fields are saved, the driven field
 of each port in turn (``solve_time_harmonic_electric_field_3d``). Ports and absorbing faces are boundary
 names of the component (box tags, named selections, provenance names); every other outer face is a
-perfect electric conductor. Materials give ``relative_permittivity`` (real, or {re, im} with Im >= 0
+perfect electric conductor. A box, slab layer or extrude with ``"material": null`` is a perfect conductor inside
+the guide: it is not meshed, its faces hold E_t = 0, and the mesh is graded to its sharp edges
+(``conductor_edges``; ``mesh.conductor_edge_size``). Materials give ``relative_permittivity`` (real, or {re, im} with Im >= 0
 under exp(-i omega t)); the solver takes mu_r = 1, so ``relative_permeability`` is refused.
 
 Refused before meshing: no port, a name given twice or as both a port and an absorbing face, a name that
@@ -21,6 +23,7 @@ these refusals; the kind names the boundary they concern.
 
 from __future__ import annotations
 
+import copy
 import re
 import time
 from dataclasses import dataclass
@@ -28,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import results_common
+from . import conductor_edges, results_common
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -61,6 +64,9 @@ PHASE_ERROR = {1: 0.02, 2: 3e-4}
 PHASE_ERROR_LIMIT = 0.05
 #: the sum over the ports of the solver's ``higher_mode_error`` above which a port is too near (W-PORT-NEAR)
 HIGHER_MODE_LIMIT = 0.03
+#: the largest error of the scattering parameters with element_order 1 beside sharp conductor edges in the registered
+#: cases, meshed by default at an element size of 1/5 of the guide's width (W-EDGE-ORDER)
+ORDER_1_EDGE_ERROR = 0.05
 _CSV_HEADER = ("frequency_hz", "port_out", "port_in", "magnitude", "phase_degrees", "re", "im")
 _PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
                  "permeability; remove relative_permeability")
@@ -78,7 +84,8 @@ def driven_slots():
            {"pattern": f"{p}.ports", "kind": "structural", "forms": ["LIST"], "required": True},
            {"pattern": f"{p}.ports[]", "kind": "string"},
            {"pattern": f"{p}.absorbing", "kind": "structural", "forms": ["LIST"]},
-           {"pattern": f"{p}.absorbing[]", "kind": "string"}]
+           {"pattern": f"{p}.absorbing[]", "kind": "string"},
+           {"pattern": conductor_edges.KEY, "kind": "quantity", "quantity": "element_size", "forms": ["QS", "AV"]}]
     results = {"save_fields": True, "plots": False}
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
              "reads": {TYPE: ["relative_permittivity"]}},
@@ -146,12 +153,11 @@ def validate(doc) -> None:
     materials = doc.si["materials"]
     used = [background]
     for i, feature in enumerate(comp.features):
-        named = [lay.get("material") for lay in feature.data.get("layers", [])] if feature.type == "layers" \
-            else [feature.material]
-        if any(m is None for m in named):
-            _refuse(f"{where}.features[{i}].material: {TYPE} takes no void (material null) yet",
-                    f"{where}.features[{i}].material")
-        used += named
+        layers = feature.data.get("layers", []) if feature.type == "layers" else []
+        if any("footprint" in lay for lay in layers):
+            _refuse(f"{where}.features[{i}]: {TYPE} takes no footprint layers yet", f"{where}.features[{i}]")
+        named = [lay.get("material") for lay in layers] if feature.type == "layers" else [feature.material]
+        used += [m for m in named if m is not None]         # null: a perfect conductor, not meshed
     for mname in dict.fromkeys(used):
         if mname != "physmat:vacuum" and mname not in materials:
             _refuse(f"{where}: material {mname!r} is not \"physmat:vacuum\" or a name of materials",
@@ -192,10 +198,60 @@ def validate(doc) -> None:
     for key, names in (("ports", ports), ("absorbing", absorbing)):
         for i, boundary in enumerate(names):
             _check_name(plan, comp, boundary, f"{path}.{key}[{i}]", "A port" if key == "ports" else "An absorbing face")
+    _check_conductors(doc, comp, plan)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (one frequency per document)", "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} plotting is not supported; set results.plots to false", "results.plots")
+
+
+def _check_conductors(doc, comp, plan) -> None:
+    """The perfect conductors inside the guide: ``mesh.conductor_edge_size`` needs one, and each has sides along the
+    axes (``conductor_edges.sharp_edges``)."""
+    from .geometry_document import GeometryError
+    cx = plan.complex
+    if cx is None or not any(c.void for c in cx.cells):
+        if "conductor_edge_size" in (doc.data.get("mesh") or {}):
+            _refuse(f"{conductor_edges.KEY}: the component has no perfect conductor (a feature with \"material\": null) "
+                    "to grade the mesh to; remove it", conductor_edges.KEY)
+        return
+    try:
+        conductors(doc, cx)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from None
+
+
+def conductors(doc, cx) -> dict | None:
+    """``{"sharp_edges": count, "edge_size": metres or None}`` of the perfect conductors in the complex ``cx`` of a
+    document, ``edge_size`` the smallest size the mesh is graded to there (None: not graded); None without a conductor."""
+    from .geometry_engine3d import _mesh_options, _metres, region_sizes
+    if cx is None or not any(c.void for c in cx.cells):
+        return None
+    comp = doc.component
+    opts = _mesh_options(doc.data, comp)
+    region_h, spec = region_sizes(cx, comp, opts)[0], opts["conductor_edges"]
+    if not region_h:                                        # nothing is meshed: refused by the mesher, in its words
+        return {"sharp_edges": 0, "edge_size": None}
+    edges = conductor_edges.sharp_edges(cx, region_h, conductor_edges.open_faces(cx, comp, spec["open"]))
+    sizes = [n for n in (conductor_edges.edge_size(e.size, spec["size"]) for e in edges) if n is not None]
+    return {"sharp_edges": len(edges), "edge_size": _metres(min(sizes)) if sizes else None}
+
+
+def _report_conductors(doc, built, order) -> dict | None:
+    """``conductors`` of a solved document, with ``I-MESH-CONDUCTOR-EDGES`` of the mesh, and ``W-EDGE-ORDER`` for element_order 1 beside sharp edges."""
+    from physmat.units import Diagnostic
+    from .diagnostics import report_late
+    found = None if built is None else conductors(doc, built.complex)
+    if found is None:
+        return None
+    for d in built.diagnostics:
+        if d.code == conductor_edges.NOTE:
+            report_late(doc, d)
+    if order == 1 and found["sharp_edges"]:
+        report_late(doc, Diagnostic("W-EDGE-ORDER", f"{entry(doc)[2]}.element_order", (
+            f"the field is unbounded at a sharp conductor edge, and element_order 1 was off by up to "
+            f"{ORDER_1_EDGE_ERROR:.2g} in the scattering parameters of the checked cases; use element_order 2")))
+    return found
 
 
 def tagged_mesh(doc, mesh, built, names):
@@ -269,12 +325,38 @@ def free_unknowns(mesh, open_tags, element_order) -> int:
     return int(2 * free_edges + 2 * (len(faces) - len(pec)))
 
 
-def check_size(mesh, kwargs) -> int:
-    """``E-MESH-COUNT`` when the free unknowns exceed ``MAXIMUM_UNKNOWNS`` of the element order; the count."""
+def _without_edge_grading(doc, order) -> tuple:
+    """``(free unknowns without the grading to the conductor edges, the size there in m)``, or None without one."""
+    from . import thermal3d as t3
+    from .geometry_engine3d import _mesh_options, region_sizes
+    cx = t3._plan(doc, TYPE).complex
+    found = conductors(doc, cx)
+    if found is None or found["edge_size"] is None:
+        return None
+    largest = max(region_sizes(cx, doc.component, _mesh_options(doc.data, doc.component))[0].values())
+    data = copy.deepcopy(doc.data)
+    data["mesh"]["conductor_edge_size"] = f"{largest}e-12 m"             # at the element size: not graded
+    plain = Document.from_dict(data)
+    plain.validate()
+    mesh, _route, built = t3.build(plain)
+    mesh, kwargs, _tags = solver_call(plain, mesh, built)
+    return free_unknowns(mesh, list(kwargs["port_faces"]) + list(kwargs["absorbing_faces"] or []), order), found["edge_size"]
+
+
+def check_size(mesh, kwargs, doc=None) -> int:
+    """``E-MESH-COUNT`` when the free unknowns exceed ``MAXIMUM_UNKNOWNS`` of the element order; the count. With ``doc``,
+    the refusal of a mesh graded to conductor edges says what the grading adds (the document is meshed without it)."""
     order = int(kwargs["element_order"])
     count = free_unknowns(mesh, list(kwargs["port_faces"]) + list(kwargs["absorbing_faces"] or []), order)
     limit = MAXIMUM_UNKNOWNS[order]
     if count > limit:
+        graded = None if doc is None else _without_edge_grading(doc, order)
+        if graded is not None:
+            plain, near = graded
+            _refuse(f"mesh.element_size: {count:,} free unknowns at element_order {order}; the limit is {limit:,}. The mesh "
+                    f"is graded to {near:.3g} m at the sharp conductor edges; without that it has {plain:,}. "
+                    + (f"Use a larger {conductor_edges.KEY} or a larger mesh.element_size." if plain <= limit else
+                       "Use a larger mesh.element_size."), "mesh.element_size", "E-MESH-COUNT")
         _refuse(f"mesh.element_size: {count:,} free unknowns at element_order {order}; the limit is {limit:,} "
                 f"({MAXIMUM_UNKNOWNS[3 - order]:,} at element_order {3 - order}). Use a larger mesh.element_size; "
                 "the factorization's memory grows quickly with the count.", "mesh.element_size", "E-MESH-COUNT")
@@ -419,7 +501,7 @@ def check_em_driven3d(document, mesh) -> None:
     solve."""
     doc, mesh, _route, built = _accepted(document, mesh, "check_em_driven3d")
     solve_mesh, kwargs, _tags = solver_call(doc, mesh, built)
-    check_size(solve_mesh, kwargs)
+    check_size(solve_mesh, kwargs, doc)
 
 
 def _solve(doc, mesh, route, built, start, verbose):
@@ -430,7 +512,7 @@ def _solve(doc, mesh, route, built, start, verbose):
     if given:
         start = time.perf_counter()
     solve_mesh, kwargs, tags = solver_call(doc, mesh, built)
-    check_size(solve_mesh, kwargs)                       # E-MESH-COUNT, before any assembly
+    check_size(solve_mesh, kwargs, doc)                  # E-MESH-COUNT, before any assembly
     meshed = start if given else time.perf_counter()
     from ._late_notes import GUIDE, noted
     fields = []
@@ -442,11 +524,12 @@ def _solve(doc, mesh, route, built, start, verbose):
         if doc.si["results"]["save_fields"]:
             for tag in kwargs["port_faces"]:
                 fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=tag, **kwargs))
+    found = _report_conductors(doc, built, int(kwargs["element_order"]))
     warn_wavelength(doc, solve_mesh, kwargs)
     warn_near_ports(doc, solve_mesh, kwargs, matrix.higher_mode_error)
     timings = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
     result = DrivenRunResult(doc, solve_mesh, route, kwargs, tags, np.asarray(matrix.scattering_parameter),
-                             fields, timings, [])
+                             fields, timings, [], found)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -470,6 +553,8 @@ class DrivenRunResult:
     fields: list
     timings: dict
     log: list
+    #: ``conductors`` of the document: the sharp edges of its perfect conductors and the size the mesh has there
+    conductors: dict | None = None
 
     @property
     def ports(self) -> list:
@@ -487,6 +572,10 @@ class DrivenRunResult:
         s = self.scattering_parameter
         lines = [f"frequency (Hz): {self.frequency:.12g}; element_order {self.element_order}; ports {self.ports}",
                  "time convention exp(-i omega t); S[q, d] = TE10 power wave at port q for unit incident power at port d"]
+        if self.conductors is not None:
+            size = self.conductors["edge_size"]
+            lines.append(f"sharp conductor edges: {self.conductors['sharp_edges']}; the mesh is "
+                         + ("not graded to them" if size is None else f"graded to {size:.6g} m there"))
         for q, out in enumerate(self.ports):
             for d, inc in enumerate(self.ports):
                 z = s[q, d]
@@ -522,7 +611,11 @@ class DrivenRunResult:
                "scattering_parameter": [[{"re": float(z.real), "im": float(z.imag)} for z in row] for row in s],
                "scattering_parameter_layout": "S[q][d]: port q of ports, driven at port d of ports",
                "fields_saved": bool(self.fields)}
+        if self.conductors is not None:
+            out["mesh"]["conductor_edges"] = dict(self.conductors)
         out["field_units"] = {"node_coordinates": "m", "scattering_parameter": "1", "frequency": "Hz"}
+        if self.conductors is not None:
+            out["field_units"]["mesh.conductor_edges.edge_size"] = "m"
         if self.fields:
             out["field_units"].update({"electric_field": "V/m", "electric_field_line_integral": "V"})
             out.update({"electric_field_location": "tetrahedron_centroid",

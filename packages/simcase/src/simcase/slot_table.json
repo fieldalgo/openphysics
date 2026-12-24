@@ -541,6 +541,7 @@
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "materials.*.youngs_modulus", "quantity": "youngs_modulus"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh"},
 {"kind": "enum", "pattern": "mesh.cell_diagonals", "read_types": ["mechanics.elasticity2d"], "unread_message": "read by mechanics.elasticity2d rectangles only; remove it", "values": ["alternating", "one_direction"]},
+{"forms": ["QS", "AV"], "kind": "quantity", "pattern": "mesh.conductor_edge_size", "physics_kind": "em.driven3d", "quantity": "element_size"},
 {"forms": ["LIST"], "kind": "structural", "pattern": "mesh.controls"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh.controls[]"},
 {"forms": ["BC", "AV"], "kind": "quantity", "pattern": "mesh.controls[].circle_segment_count", "quantity": "circle_segment_count"},
