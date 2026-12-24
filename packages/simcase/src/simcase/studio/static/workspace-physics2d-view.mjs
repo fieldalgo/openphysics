@@ -225,6 +225,42 @@ export function restoreFocus(key,doc=globalThis.document){
  let el=root.querySelector(key.selector);if(!usable(el)&&FOCUS_INSTEAD[key.selector])el=root.querySelector(FOCUS_INSTEAD[key.selector]);
  if(usable(el))el.focus({preventScroll:true});
 }
+// a refused edit of a settings form: the form is drawn again as the reader left it, the refused fields marked invalid
+// and described by the refusal's words beside them (refusedEditOf when the setter throws, showRefusedEdit after each redraw)
+export const EDIT_REFUSAL_ID='p2d-edit-refusal';
+const namedControls=form=>[...form.querySelectorAll('input,select,textarea')].filter(c=>c.name&&!['submit','button','reset','file'].includes(c.type));
+const isCheck=c=>c.type==='checkbox'||c.type==='radio';
+/** What a form held when its edit was refused: {key, detail, values, focus, announced}; null for a form focusKey cannot find again. */
+export function refusedEditOf(form,detail,active=null){
+ const key=focusKey(form);if(!key)return null;
+ const controls=namedControls(form);
+ return {key,detail:String(detail),values:controls.map(c=>({name:c.name,value:c.value,checked:!!c.checked})),focus:controls.indexOf(active),announced:false};
+}
+/** Put a refused edit back into its redrawn form under `root`: the typed values, aria-invalid on the fields that differ
+ * from the document (else the field that had focus), and the refusal at the first of them, which aria-describedby names.
+ * The words are role=alert on the first drawing only (a later redraw does not announce them again). Returns
+ * {form, invalid, message}, or null when that form is not drawn (another row is selected). */
+export function showRefusedEdit(root,refused,doc=globalThis.document){
+ if(!refused)return null;
+ const form=root.querySelector(refused.key.selector);if(!form)return null;
+ const controls=namedControls(form);
+ if(controls.length!==refused.values.length||controls.some((c,i)=>c.name!==refused.values[i].name))return null;
+ const changed=controls.filter((c,i)=>{const was=refused.values[i];
+  if(isCheck(c)?c.checked===was.checked:c.value===was.value)return false;
+  if(isCheck(c))c.checked=was.checked;else c.value=was.value;return true;});
+ const invalid=changed.length?changed:[controls[refused.focus]??controls.find(c=>c.tagName==='INPUT'&&!isCheck(c))??controls[0]].filter(Boolean);
+ if(!invalid.length)return null;
+ const message=doc.createElement('p');
+ message.className='m3-refused p2d-refused';message.id=EDIT_REFUSAL_ID;
+ message.setAttribute('data-p2d-edit-refused','');message.setAttribute('data-p2d-status','');
+ if(!refused.announced){message.setAttribute('role','alert');refused.announced=true;}
+ message.textContent=refused.detail;
+ (invalid[0].closest('label')??invalid[0]).after(message);
+ for(const c of invalid){c.setAttribute('aria-invalid','true');
+  const by=(c.getAttribute('aria-describedby')??'').split(/\s+/).filter(t=>t&&t!==EDIT_REFUSAL_ID);
+  c.setAttribute('aria-describedby',[...by,EDIT_REFUSAL_ID].join(' '));}
+ return {form,invalid,message};
+}
 /** The words comparing a run's result with the opened run's: equal when every array's SHA-256 is. */
 export function sameResult(opened,now){
  const names=[...new Set([...Object.keys(opened||{}),...Object.keys(now||{})])],n=names.filter(k=>opened?.[k]!==now?.[k]).length;
@@ -254,6 +290,7 @@ export function createPhysics2dView(ctx){
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',shownMap=null,historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
+  submitting=null,refusedEdit=null,   // the settings form whose submit is being applied; a refused edit shown at its form
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
   deform={whole:null,s:null};   // S10: the deformation scale the reader set, for the record it was set on
@@ -291,7 +328,7 @@ export function createPhysics2dView(ctx){
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   openedSha=records.length?records[records.length-1].result_sha256??null:null;exportNote='';
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;shownMap=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;shownMap=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();refusedEdit=null;
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
  }
@@ -332,8 +369,13 @@ export function createPhysics2dView(ctx){
   }catch(e){exportNote=e.message;note();}
  }
  function edit(fn,announce=''){
-  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
-  catch(e){say(e.message,'error');render();}
+  const form=submitting;submitting=null;
+  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;refusedEdit=null;check();}
+  catch(e){
+   // a form's refusal is shown at its fields, with what was typed kept; one without a form (a button) in the status line
+   refusedEdit=form?refusedEditOf(form,e.message,globalThis.document?.activeElement??null):null;
+   if(refusedEdit)message=e.message;else say(e.message,'error');
+   render();}
  }
  const record=()=>viewed===null?null:records[viewed];
  /** The time or sweep slider: show instant k of the shown record. */
@@ -436,7 +478,7 @@ export function createPhysics2dView(ctx){
   for(const line of a.checkLines(checked))parts.push(`<p class="note" data-p2d-check-line>${esc(line)}</p>`);
   // a fast end only (adaptive steps: nothing bounds the slow end before the run) reads as "at least"
   if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words(checked.estimate_basis==='fast_end'?'estimate_floor':'estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
-  if(message)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);
+  if(message&&message!==refusedEdit?.detail)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);   // a refused edit's words are at its fields
   return parts.join('');
  }
  /** the model tree: role=tree, one tab stop, arrows, Home/End, Enter/Space (K2) */
@@ -448,7 +490,7 @@ export function createPhysics2dView(ctx){
   host.innerHTML=`<ul class="mag-tree p2d-tree" role="tree" aria-label="${esc(W.app)}">`+rows.map(([key,label,text])=>
    `<li role="treeitem" aria-selected="${key===selection}" tabindex="${key===selection?0:-1}" data-p2d-select="${esc(key)}"${warned.has(key)?` class="p2d-warned" data-p2d-warned="${esc(warned.get(key))}"`:''}>${esc(label)} <span class="tree-detail">${esc(text)}</span>${warned.has(key)?` <span class="p2d-warn-mark" aria-label="${esc(W.warnings)}: ${esc(warned.get(key))}">⚠</span>`:''}</li>`).join('')+`</ul>`;
   const items=[...host.querySelectorAll('[data-p2d-select]')];
-  const choose=el=>{selection=el.dataset.p2dSelect;message='';render();requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());};
+  const choose=el=>{selection=el.dataset.p2dSelect;message='';refusedEdit=null;render();requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());};
   items.forEach((el,i)=>{el.onclick=()=>choose(el);el.onkeydown=ev=>{const k=ev.key;let next=null;
    if(k==='ArrowDown')next=items[Math.min(items.length-1,i+1)];else if(k==='ArrowUp')next=items[Math.max(0,i-1)];else if(k==='Home')next=items[0];else if(k==='End')next=items.at(-1);
    else if(k==='Enter'||k===' '){ev.preventDefault();choose(el);return;}else return;
@@ -612,7 +654,7 @@ export function createPhysics2dView(ctx){
   host.querySelectorAll('[data-p2d-history-details]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)openHistories.add(d.dataset.p2dHistoryDetails);else openHistories.delete(d.dataset.p2dHistoryDetails);}));
   host.querySelectorAll('[data-p2d-isoline-show]').forEach(box=>box.addEventListener('change',()=>{const t=isolinesOf(rec)[Number(box.dataset.p2dIsolineShow)]?.title;
    if(t===undefined)return;if(box.checked)hiddenIsolines.delete(t);else hiddenIsolines.add(t);render();}));
-  host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
+  host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';refusedEdit=null;render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
   const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=mapModel(rec);
   const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
@@ -657,7 +699,12 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();if(doc){adapter().bindSettingsOf(inspector,edit);bindChoices(inspector);}
+  const inspector=$('inspector');inspector.innerHTML=settings();
+  if(doc){adapter().bindSettingsOf(inspector,edit);
+   // edit() learns which form was submitted (a refusal is shown at it)
+   inspector.querySelectorAll('form').forEach(f=>{const own=f.onsubmit;if(own)f.onsubmit=ev=>{submitting=f;try{return own.call(f,ev);}finally{submitting=null;}};});
+   if(refusedEdit&&!showRefusedEdit(inspector,refusedEdit)){refusedEdit=null;if(message)inspector.insertAdjacentHTML('beforeend',`<p role="status" data-p2d-status>${esc(message)}</p>`);}
+   bindChoices(inspector);}
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

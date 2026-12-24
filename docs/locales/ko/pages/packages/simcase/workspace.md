@@ -2059,6 +2059,11 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
   아래 닫힌 **Table of the values**(값 표)에 그 값을 표로 둡니다. 그래프의 점을 유효 숫자 넷으로 적습니다. 화면의 안내 글은
   글자 대비가 4.5:1 이상입니다.
   `tools/studio_browser/physics2d_keyboard_browser.mjs`로 너비 1440과 390 픽셀에서 확인했습니다.
+- **거부된 편집.** 화면이 거부한 값(숫자와 단위가 필요한 곳의 *abc* 등)은 입력한 그대로 그 칸에 남습니다. 그 칸은 잘못된
+  값으로 표시되고(`aria-invalid`), 거부 사유는 칸 바로 아래에 보이며 칸의 `aria-describedby`가 그것을 가리키고 곧바로
+  알립니다(`role="alert"`, 처음 그릴 때만). 초점은 그 칸에 남습니다. 그 양식의 편집이 받아들여지거나 다른 행을 열면 거부
+  사유는 사라집니다. `tests/simcase/studio_physics2d_refused_edit.cjs`와
+  `tools/studio_browser/physics2d_access_browser.mjs`(A1, 너비 1440과 390 픽셀)로 확인했습니다.
 
 경계 힘은 변 위에서 응력을 직접 적분한 값입니다. 축대칭 성분에서 요약의 `reaction_force`는 그 대신 엔진의 일관된 절점
 반력입니다. 두 값은 두 가지로 다릅니다: `reaction_force`는 모서리에서 붙잡은 자유도를 그 모서리가 속한 이름마다 세므로 합이
