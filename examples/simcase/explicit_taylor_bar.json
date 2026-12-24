@@ -77,7 +77,10 @@
           }
         }
       },
-      "contact_step_limit": 0.25
+      "contact_step_limit": 0.25,
+      "accept": {
+        "W-EXPLICIT-PLASTIC-SHOCK": "an example on one element across the radius: the engine's default artificial viscosity, which a document cannot ask for, changes the largest plastic strain from 1.79 to 1.60 (-11 %), the foot radius from 7.38 to 6.91 mm (-6 %) and the length from 21.83 to 21.99 mm (+0.7 %); the mesh costs more, with 1.6 mm elements the largest plastic strain is 2.46"
+      }
     }
   },
   "study": {
