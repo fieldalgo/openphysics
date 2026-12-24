@@ -2500,9 +2500,13 @@ cell for a point without them.
 
 Beside the Bodies table of a structural result, a note names each noted body: its largest von Mises stress sits in a nearly
 flat element, so it is hard to trust, and stresses in such elements, principal stresses included, cannot be trusted. It
-gives the largest value without nearly flat elements, or says that every element is nearly flat, and asks to solve again
-with a smaller mesh size to check. The table keeps the largest value and adds the other in brackets. Where the noted body
-holds the table's largest value, the note replaces the colour map's sentence that the colours spread a one-element peak.
+gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "Solve again
+with a smaller mesh size to check; if this note stays, make the curve tolerance smaller too." Half the size can keep the
+same flat element where the curve tolerance sets the triangles there: on CTC-03 under a pressure it held the largest value
+at h and at h/2, and a curve tolerance of 0.04 mm removed it. The table keeps the largest value and adds the other in
+brackets. Where the noted body holds the table's largest value, the colour map's sentence says first that this value sits
+in a nearly flat element, and then, where the value without such elements is still above the colours' top, that it is one
+tetrahedron's mean which the nodes' averaging spreads, so the colours end lower.
 The comparison and a sweep's table name the new summary lines in the page's language: "Largest von Mises without nearly
 flat elements" ("납작한 요소를 뺀 최대 폰 미제스"), with the summary name as the title. No number of the shape limit or of
 `FLAT_DROP` is written in the words.
