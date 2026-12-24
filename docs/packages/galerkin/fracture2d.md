@@ -105,7 +105,7 @@ returns two arrays of shape (annuli, 2), in N/m^(3/2), with a column each for K_
 - The first array, `sums`, adds the products of all triangles. It has the sign of the exact value less the computed one.
 - The second, `sizes`, adds their absolute values. Where it is many times `sums`, parts of the error cancel and `sums` says little.
 - It is an indicator, not a bound. On the edge cracks of the [`edge_crack` documents](../simcase/mechanics2d.md#grids-too-coarse-for-the-crack), the
-  error of K_I was mostly 1.4 to 2.2 times `sums`. Those documents warn on 1.5 |`sums`| + 0.4 `sizes`.
+  error of K_I was 1.4 to 2.2 times `sums` in 80 % of 224 cases with nine loads, and 0.55 to 3.6 times in 90 % of 141 cases of a review whose loads mostly cancel or lean. Those documents warn on 1.5 |`sums`| + 0.4 `sizes`.
 - It factors the stiffness of the whole body once more. It takes one material in the whole body and no thermal strain.
 
 ## Limits
