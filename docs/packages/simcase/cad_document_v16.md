@@ -10,7 +10,7 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
 around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
-study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are proposed. This page is the contract for stage 8 of Studio CAD, its
+study's bodies (section 18) is built. Self-weight and a uniform acceleration (section 19) are built. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -2104,7 +2104,9 @@ conductivity.
 
 ## 19. Self-weight and a uniform acceleration
 
-**Status: proposed; not built.** The user decided on 2026-12-24 to build a load from the bodies' own mass: a
+**Status: built.** The readers (Studio's and the worker's) take the key and give its refusals, the server solves it at
+element order 1, 2 and curved, in thermal and coupled studies, and writes the record of section 19.5, and Studio's study
+panel sets the vector and shows the weights; the cases of section 19.7 are wired. The user decided on 2026-12-24 to build a load from the bodies' own mass: a
 structural study may carry one acceleration vector, and every body it solves takes the body force of its density
 times that vector. Not in this section: rotation (a centrifugal load), an acceleration that varies in time, and
 the weight of bodies a study leaves out carried as point masses (section 19.3).
@@ -2114,7 +2116,9 @@ the weight of bodies a study leaves out carried as point masses (section 19.3).
 A `structural` or `thermo_structural` study takes an optional `acceleration_m_s2`, a list of three finite
 numbers in m/s² in the model's axes, after `bodies` (section 18.1) and before `mesh` (version 15 section 5). Each
 solved body takes the body force `f = ρ a` in N/m³, `ρ` its material's `density` and `a` the vector, at every
-point of the body. Earth's gravity along the model's −z axis is therefore `[0, 0, -9.80665]`.
+point of the body. Earth's gravity along the model's −z axis is therefore `[0, 0, -9.80665]`. The key is a vector of
+acceleration rather than a gravity switch, so one key serves gravity, a steady linear acceleration and both together;
+Studio offers gravity as a button that writes that vector.
 
 **The sign.** The vector is the acceleration the field gives a free body, not the part's own motion. A part that
 is itself accelerated by `a` (on a vehicle that brakes, a rotor's run-up taken as steady, a part on a shaker) is
@@ -2141,7 +2145,7 @@ Every solved body (with `bodies`, the listed ones) needs `density` on its materi
 (positive, kg/m³). One that lacks it is refused at the check, before meshing, never taken as 0:
 `CAD_MATERIAL_PROPERTY` with `params` `{"body", "material", "property": "density", "bodies"}`, `body` and
 `material` the first such body in the model's order and its material, as version 10's params give one body, and
-`bodies` every solved body without a density, in the model's order. It comes after the elastic properties in
+`bodies` every solved body without a density, in the model's order, so that one run shows every material to fix. It comes after the elastic properties in
 version 11 section 9's order (`young_modulus`, `poisson_ratio`, `thermal_expansion`, then `density`). A body a
 study leaves out needs no density. A zero vector needs no density.
 
@@ -2152,7 +2156,8 @@ study, and its weight does not reach the listed bodies through a contact, as its
 A part that rests on a left-out support therefore does not carry the support's weight, and a part hung from a
 left-out frame is not loaded by the frame. The record's per-body weights name the listed bodies only (section
 19.5), and Studio says, beside the study's bodies and with the result, that the weight of the bodies left out
-is not applied.
+is not applied. Carrying a left-out body's weight as a load on the faces it shares would need that body's support, which
+the study does not solve.
 
 ### 19.4 The solve
 
@@ -2208,7 +2213,7 @@ The estimate does not change: the vector adds no unknowns.
 | `CAD_SCHEMA` | at `S/acceleration_m_s2` (section 19.1) |
 | `CAD_MATERIAL_PROPERTY` | `property` `density`, with `bodies` (section 19.2) |
 
-### 19.7 Registered cases (proposed)
+### 19.7 Registered cases
 
 Steel, `E` 200 GPa, `ρ` 7 800 kg/m³, `g` 9.80665 m/s², and `ν` 0 in SW1 to SW6. Each test writes its answer by
 hand. A roller is exact only with `ν` 0: with `ν` ≠ 0 the exact field's `u_z` varies by `ν ρ g (x² + y²) / (2E)`
@@ -2249,14 +2254,6 @@ over the held face, which a roller holds flat, so no face support makes the hang
 | Server | the density refusal, the nodal loads, the scales, the record (sections 19.2 to 19.5) |
 | Studio | the study panel's vector (a gravity button writing `[0, 0, -9.80665]`, the sign rule in words), the note on left-out bodies, the record reader |
 | Acceptance | the cases of section 19.7 |
-
-### 19.9 Questions for review
-
-1. The key is a vector of acceleration, not a "gravity" switch: one key serves gravity, a steady linear
-   acceleration and both together. Studio may offer gravity as a button.
-2. A left-out body's weight is not applied. Carrying it as a load on the faces it shares would need its
-   support, which the study does not solve.
-3. The density refusal lists every body without a density, so that one run shows every material to fix.
 
 ## 20. A first-order structure that is too stiff
 
