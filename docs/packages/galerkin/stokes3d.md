@@ -42,8 +42,11 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W. With `"minres"` or
   `"minres-amg"`, `linear_iterations` is the MINRES iteration count and `linear_relative_residual` the true relative
   residual of the solve; both are `None` with `"direct"`.
-- **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
-  refinement steps). `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
+- **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system with two
+  refinement steps. The unknowns are eliminated by nested dissection of the mesh, in every part the velocities before
+  the pressures, with diagonal pivots; the zero-mean pressure of an enclosed flow is imposed apart from the factor. If
+  the result does not satisfy momentum and continuity (see Refusals), the system is factored again with partial
+  pivoting (COLAMD), the only factor before 2026-12-24. `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
   - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
     one per velocity component, factored without dropping (SuperLU with a symmetric ordering, drop tolerance 0,
     fill factor 1000, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by the
@@ -64,8 +67,9 @@ Refusals:
   (box meshes have them along wall corners; split them, see Validation);
 - a non-zero net flux with the velocity prescribed on the whole boundary ([what counts as zero](stokes.md#inputs));
 - more than 300,000 unknowns with the direct solve, 250,000 with `"minres"` or 1,071,949 with `"minres-amg"`;
-- a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms. This happens from
-  about `1e14 Pa s/m` of viscosity over mesh size, earlier in thin parts and on fine meshes; before 2026-12-23 wrong velocities were returned there without an
+- a direct solve that does not satisfy momentum and continuity, each to `1e-10` of its own terms. Until
+  2026-12-24 this happened from about `1e14 Pa s/m` of viscosity over mesh size, earlier in thin parts and on fine
+  meshes; diagonal pivots do not depend on that scale, and every scale tested since is solved. Before 2026-12-23 wrong velocities were returned there without an
   error. [How to solve such a flow](stokes.md#limits);
 - a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
   `relative_tolerance` outside (0, 1);
@@ -80,8 +84,9 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
 - Stokes only: no inertia (Navier–Stokes), transients, curved P2 geometry, slip on faces that are not
   axis-aligned or periodic boundaries.
 - **Memory of the direct solve.**
-  - Measured on the manufactured case at n = 16 (115,700 unknowns): 617 s and a peak of 8.7 GB.
-  - The square duct at n = 16 (about 2.2e5 unknowns) exceeded a 15 GB limit.
+  - Measured on the manufactured case at n = 16 (115,700 unknowns): 40 s and a peak of 2.4 GiB (617 s and 8.7 GB
+    before 2026-12-24).
+  - The square duct at n = 16 (224,964 unknowns): 142 s and 5.7 GiB (above a 15 GB limit before).
   - The 300,000-unknown refusal was set without a memory measurement. Larger 3D Stokes systems can run out of
     memory on a 15 GB machine before the refusal applies.
 - **MINRES.**
@@ -111,7 +116,7 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     the default now.
   - **Memory of the factor.** Without dropping, the factor's fill grows about as (unknowns)^1.7 with this ordering
     (measured from n = 4 to 16), faster than the solve. The square duct at n = 16 (224,964 unknowns) takes 3.2 GB
-    on one thread, against 1.3 GB with the first factor and beyond 15 GB with the direct solve. The 250,000-unknown
+    on one thread, against 1.3 GB with the first factor and 5.7 GiB with the direct solve. The 250,000-unknown
     refusal keeps the factor near 8 GB by extrapolation of that fill, not by a measurement above 224,964
     unknowns; it lies below the direct-solve limit, so MINRES saves memory but no longer reaches larger systems.
   - The pressure agrees less closely than the velocity: 2.6e-7 of its scale for D2 at n = 16 and 1.3e-7 at n = 8,

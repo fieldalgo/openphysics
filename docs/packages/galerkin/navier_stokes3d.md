@@ -66,7 +66,10 @@ of the 2D solver:
 3. Take Newton steps with the exact Jacobian `A + C(u) + N(u)`, where `N(u)` has the entries
    `int rho N_a N_b du_i/dx_j`, until the normalized residual is at most `1e-10`, for at most 25 steps.
 
-Every linear system is non-symmetric and is solved by sparse LU (COLAMD) with two refinement steps.
+Every linear system is non-symmetric and is solved by sparse LU with two refinement steps, in the
+elimination order of [3D Stokes](stokes3d.md#formulation) with diagonal pivots; the order is made once per solve. A
+system whose solution fails its residual check is factored again with partial pivoting (COLAMD, the only factor before
+2026-12-24).
 Systems above 300,000 unknowns are refused. If the step limit is reached, or the residual stagnates
 (5 consecutive Newton steps each reducing it by less than 0.9), the solver raises
 `galerkin.navier_stokes.NavierStokesConvergenceError`, whose `history` holds the residuals.
@@ -347,30 +350,31 @@ apart, quoted every gain against the single V-cycle and set no rule for the defa
   V-cycle at a contrast of 10; at 1e3 the V-cycle stops and the two-level block converges, slowly. With `"pressure_mass"` the counts stay near the
   contrast-10 ones up to 1e3 (81, 104 two-level). At 1e6 every iterative combination stops. So for a viscosity
   contrast of 1e3 use `schur_complement="pressure_mass"`, and at 1e6 use `solver="direct"`.
-- **When the direct solve is faster.** The crossing depends on the case. On M (rho = 20) at n = 4, 2,984 unknowns, both
-  take about 2 s (direct 1.9 s, two-level 2.1 s). At n = 8, 16,908 unknowns, the two-level GMRES takes 13 s and the
-  direct solve 47 s; at n = 12, 51,280 unknowns, 80 s and 0.71 GiB against 9.0 min and 1.95 GiB (the single V-cycle:
-  90 s, 1.02 GiB). These n = 8 and 12 timings ran beside one other job on the machine; the earlier size table (above)
-  has 33 s and 6.2 min for the direct solve. On the duct at Re 50 the direct solve stays the faster up to 9,363
-  unknowns and the crossing lies between 9,363 and 14,944 (post hoc; whole solve, in seconds, Haswell kernel, one
-  process of this check at a time, beside other jobs on the machine; `inertia <n> <block> 50` of the study script):
+- **When the direct solve is faster.** The crossing depends on the case. The times below were measured on 2026-12-24
+  with the elimination order of that day (post hoc; whole solve, Haswell kernel, one process of this check at a time,
+  beside other jobs on the machine). On M (rho = 20) both take 1.3 to 1.5 s at n = 4, 2,984 unknowns, and 10 to 11 s at
+  n = 8, 16,908 unknowns; at n = 12, 51,280 unknowns, the two-level GMRES takes 41 s and 1.04 GiB and the direct solve
+  56 s and 1.13 GiB; at n = 16, 115,700 unknowns, the direct solve takes 4.2 min and 2.7 GiB. On the duct at Re 50 the
+  crossing lies between 32,196 and 59,568 unknowns. The earlier direct solve (COLAMD) took 47 s and 9.0 min on M at
+  n = 8 and 12 and crossed between 9,363 and 14,944 unknowns on the duct. Seconds on the duct:
 
   | n | Unknowns | Direct | Two-level | V-cycle |
   |---|---|---|---|---|
-  | 3 | 2,791 | 1.5 | 1.8 | 2.3 |
-  | 4 | 5,412 | 3.4 | 4.9 | 7.6 |
-  | 5 | 9,363 | 7.9 | 9.0 | 8.9 |
-  | 6 | 14,944 | 17.6 | 15.4 | 15.8 |
-  | 8 | 32,196 | 80.1 | 38.1 | 41.4 |
+  | 3 | 2,791 | 1.1 | 1.3 | 2.9 |
+  | 4 | 5,412 | 2.5 | 3.6 | 3.6 |
+  | 5 | 9,363 | 5.0 | 6.7 | 6.7 |
+  | 6 | 14,944 | 8.7 | 11.2 | 11.4 |
+  | 8 | 32,196 | 24.6 | 28.0 | 29.6 |
+  | 10 | 59,568 | 67.0 | 58.2 | — |
 
 ### Which solver to pick
 
 | Problem | Size (unknowns) | Pick |
 |---|---|---|
-| Stokes flow (no inertia) | up to about 116,000 (8.7 GB measured at 115,700) | [`solve_stokes_3d`](stokes3d.md), `solver="direct"` |
+| Stokes flow (no inertia) | up to 224,964 (5.7 GiB there, 2.4 GiB at 115,700) | [`solve_stokes_3d`](stokes3d.md), `solver="direct"` |
 | | up to 1,071,949 | `solve_stokes_3d(solver="minres-amg")`: 210 s and 4.71 GiB at the limit |
-| Navier–Stokes, Re `<= 100`, cells within 4:1 | below the crossing: between 2,984 and 16,908 unknowns on M (both about 2 s at 2,984), between 9,363 and 14,944 on the duct | `solver="direct"` (or either near the crossing) |
-| | from the crossing to 1,000,000, cell Reynolds number `rho U h / mu <= 12.5` | `solver="gmres", velocity_block="two_level"`: 3.5 times faster than `"direct"` at 16,908 unknowns and 6.8 times at 51,280 on M, 2.1 times at 32,196 on the duct; `"direct"` runs out of memory above about 116,000 |
+| Navier–Stokes, Re `<= 100`, cells within 4:1 | below the crossing: about 17,000 unknowns on M (both 10 to 11 s at 16,908), between 32,196 and 59,568 on the duct | `solver="direct"` (or either near the crossing) |
+| | from the crossing to 1,000,000, cell Reynolds number `rho U h / mu <= 12.5` | `solver="gmres", velocity_block="two_level"`: 1.4 times faster than `"direct"` at 51,280 unknowns on M, 1.2 times at 59,568 on the duct; `"direct"` needs 2.7 GiB at 115,700 and is refused above 300,000 |
 | | from the crossing to 1,000,000, cell Reynolds number above 12.5 | `solver="gmres"` with `velocity_block=None` (the V-cycle): on the duct its count stayed at 44 to 72 up to Re 100 where the two-level block took up to 341, and the two-level block stopped in time at cell Reynolds number 18.8 |
 | Viscosity contrast of 1e3 or more | | `schur_complement="pressure_mass"` up to 1e3 measured; `solver="direct"` at 1e6, where every iterative combination stopped |
 | Cells stretched beyond 4:1 | | `solver="direct"` while it fits in memory, or a more even mesh |
@@ -378,7 +382,7 @@ apart, quoted every gain against the single V-cycle and set no rule for the defa
 
 **Cells stretched beyond 4:1.** Neither velocity block is for them. With a = 16, VB5 raises the stretched-cell error,
 and the Stokes MINRES needed 2,788 iterations (see "Stretched cells" below). Use `solver="direct"` while it fits in
-memory, or make the mesh more even. The direct solve's memory was measured on even cells only: 9.2 GiB at 115,700
+memory, or make the mesh more even. The direct solve's memory was measured on even cells only: 2.7 GiB at 115,700
 unknowns on the manufactured case. How large a stretched mesh it can take was not measured.
 
 **Stretched cells, one Newton system (exploratory, post hoc, not gates, measured on the earlier code).** The same box as VB5 with (n, n, n)
@@ -489,7 +493,8 @@ locally on 2026-12-15 (Linux, Python 3.12, one BLAS thread, each row in its own 
 | G5 size, `"gmres"`, n = 24 | `<= 8 GiB`, `<= 120 min` | met: 7.2 GiB, 16.4 min; orders 16 → 24 (reported): 3.02 / 1.99 / 2.90 |
 | G6 lid cavity Re 200, `"gmres"` | reported (outside the validated range) | converged; 63.6 GMRES iterations per linear solve |
 
-Size and time of the manufactured case at rho = 20 (4 nonlinear steps each):
+Size and time of the manufactured case at rho = 20 (4 nonlinear steps each). The direct columns are those of the factor
+used until 2026-12-24; the present one takes 11 s, 56 s and 4.2 min at n = 8, 12 and 16, and 2.7 GiB at n = 16:
 
 | n | Unknowns | Direct: wall time | Direct: peak memory | GMRES (`"lsc"`): wall time | GMRES: peak memory | GMRES: mean iterations |
 |---|---|---|---|---|---|---|

@@ -159,3 +159,18 @@ def test_the_layers_of_a_grid_do_not_depend_on_the_shape_of_its_cells(sides):
     assert couplings == pytest.approx(z*y*(315 + 2*802)/315, rel=1e-12) and y < x
     assert cross_section(matrix, points*[1, 1, 0]) == (0.0, 0.0)
     assert cross_section(matrix[:0, :0], points[:0]) == cross_section(sp.eye(4, format="csc"), points[:4]) == (0.0, 0.0)
+
+
+def test_last_unknowns_follow_the_others_of_their_part():
+    """In every part the marked unknowns come last; the parts and the order of the rest stay."""
+    matrix, points = _grid(6)
+    order = nested_dissection(matrix, points)
+    last = np.arange(len(points)) % 3 == 0
+    moved = nested_dissection(matrix, points, last=last)
+    assert np.array_equal(np.sort(moved), np.arange(len(points)))
+    assert np.array_equal(nested_dissection(matrix, points, last=np.zeros(len(points), bool)), order)
+    assert not np.array_equal(moved, order)
+    changes = np.flatnonzero(np.diff(last[moved].astype(int)) == -1)          # where a new part begins
+    ends = np.concatenate([[0], changes + 1, [len(points)]])
+    for start, end in zip(ends[:-1], ends[1:]):
+        assert set(moved[start:end].tolist()) == set(order[start:end].tolist())

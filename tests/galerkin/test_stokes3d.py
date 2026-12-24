@@ -228,7 +228,8 @@ def test_d1_duct_levels_reported(b, record_property):
 def test_d1_duct_converges_to_n16(record_property):
     # Registered: finest pair (8 -> 16) velocity L2 >= 2.8, H1 >= 1.8, pressure L2 >= 1.8 (reported if every
     # pressure error is below 1e-10 of the drop). Aspect 2 (b = 0.5) only: the square duct at n = 16 (about
-    # 2.2e5 unknowns) does not fit the 15 GB machine's direct solve and is recorded as not evaluable (memory).
+    # 2.2e5 unknowns) did not fit the 15 GB machine with the direct solve of that time and is recorded as not
+    # evaluable (memory).
     # The registered flow-rate clause (<= 1e-4 at n = 16) is not met (-1.17e-4) and is asserted as written in a
     # separate commit kept out of the batch.
     _check_duct(0.5, (2, 4, 8, 16), record_property, final_flow=False)
@@ -624,7 +625,8 @@ def test_refusals_and_surface():
 @pytest.mark.slow
 def test_size_and_memory_reported(record_property):
     # Reported: the largest registered system that fits (D2 n = 16, 115,700 unknowns), time and peak memory.
-    # The square duct at n = 16 (about 2.2e5 unknowns) exceeded the 15 GB memory limit and is not evaluable here;
+    # The square duct at n = 16 (about 2.2e5 unknowns) exceeded the 15 GB memory limit with the direct solve of that
+    # time (5.7 GiB since 2026-12-24) and is not judged here;
     # its wall-shear report (clarification 2) is not evaluable either.
     # Time and peak memory are those of the child process that runs this one solve (largest_manufactured), whichever
     # test asks for it first; test_d2_manufactured_converges_to_n16[False] judges the errors of the same solve.

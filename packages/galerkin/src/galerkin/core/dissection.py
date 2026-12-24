@@ -16,11 +16,13 @@ LEAF = 20
 QUANTILES = (0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65)
 
 
-def nested_dissection(matrix, points, groups=None):
+def nested_dissection(matrix, points, groups=None, last=None):
     """The order (N,) in which to eliminate the unknowns: ``matrix[order][:, order]`` is factored as it stands.
 
     matrix: square and sparse with a symmetric pattern; only the pattern is read. points: (N, 3) positions.
     groups: (N,) integers, equal for unknowns that sit at one point and are kept together (None: each alone).
+    last: (N,) booleans, true for the unknowns eliminated after all others of their part (a separator, or a part that
+    is not split further): the pressures of a saddle point, whose diagonal is zero until velocities beside them are gone.
     The planes are chosen in coordinates rounded to 1e-9 of the extent, so rounding does not move them."""
     points = np.asarray(points, dtype=float)
     size = matrix.shape[0]
@@ -48,7 +50,11 @@ def nested_dissection(matrix, points, groups=None):
             stack.extend(halves)
     rank = np.empty(count, dtype=int)
     rank[np.concatenate(parts[::-1])] = np.arange(count)
-    return np.argsort(rank[group], kind="stable")
+    if last is None:
+        return np.argsort(rank[group], kind="stable")
+    part = np.empty(count, dtype=int)
+    part[np.concatenate(parts[::-1])] = np.repeat(np.arange(len(parts)), [len(p) for p in parts[::-1]])
+    return np.lexsort((rank[group], last, part[group]))
 
 
 def _split(graph, position, part):

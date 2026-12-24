@@ -14,6 +14,7 @@ from scipy.sparse.linalg import splu
 from . import _flow_residual
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
+from . import _stokes3d_dissection as _dissection
 from ._public import refuse_text
 from ._tetra_materials import region_property
 
@@ -40,6 +41,7 @@ class System:
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
         self.pairs = None
+        self.order = None                       # the elimination order, made from the first system
 
     def _blocks(self, u, newton):
         """COO triples of C(u) (newton False) or N(u) (newton True), assembled per block of tetrahedra."""
@@ -91,10 +93,13 @@ class System:
             parts.append(np.zeros(1))
         system = sp.bmat(blocks, format="csc")
         b = np.concatenate(parts)
-        lu = splu(system, permc_spec=_ORDERING)
-        x = lu.solve(b)
-        for _ in range(_REFINEMENT_STEPS):
-            x += lu.solve(b - system @ x)
+        x, self.order = _dissection.solve(splu, system, b, problem.mesh.nodes, free, self.nv,
+                                          problem.mean if setup.enclosed else None, _REFINEMENT_STEPS, self.order)
+        if x is None:
+            lu = splu(system, permc_spec=_ORDERING)
+            x = lu.solve(b)
+            for _ in range(_REFINEMENT_STEPS):
+                x += lu.solve(b - system @ x)
         residual = system @ x - b
         scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
         if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10*scale:

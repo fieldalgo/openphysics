@@ -32,6 +32,7 @@ from . import _blocked_passages
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
+from . import _stokes3d_dissection as _dissection
 from ._saddle_point import refusal, unresolved
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
@@ -158,13 +159,16 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         rhs.append(np.zeros(1))
     system = sp.bmat(blocks, format="csc")
     b = np.concatenate(rhs)
-    lu = splu(system, permc_spec=_ORDERING)
-    x = lu.solve(b)
-    for _ in range(_REFINEMENT_STEPS):
-        x += lu.solve(b - system @ x)
-    part = unresolved(system, x, b, len(free), problem.nv)
-    if part is not None:
-        raise ValueError(refusal(part))
+    x, _ = _dissection.solve(splu, system, b, mesh.nodes, free, problem.nv, problem.mean if enclosed else None,
+                             _REFINEMENT_STEPS)
+    if x is None:
+        lu = splu(system, permc_spec=_ORDERING)
+        x = lu.solve(b)
+        for _ in range(_REFINEMENT_STEPS):
+            x += lu.solve(b - system @ x)
+        part = unresolved(system, x, b, len(free), problem.nv)
+        if part is not None:
+            raise ValueError(refusal(part))
     u[free] = x[:len(free)]
     pressure = x[len(free):len(free) + problem.nv]
     return _result(problem, mesh, u, pressure)
