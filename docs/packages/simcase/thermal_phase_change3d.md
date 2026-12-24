@@ -119,6 +119,8 @@ code and path (`error E-CONTRACT at physics.<n>.prescribed_temperature.<b>`), th
 - Per time: `heat_gained` = `stored_heat` − `stored_heat` at the first time (also in `final`), and `melted_share`,
   the melted volume of the melting regions over their volume (also per melting region, in its `regions` entry). The
   share falls in a freezing run.
+- `heat_step_share`: `{"share", "step", "time"}`, the heat-step share S of a run with phase change, the step that
+  carries it and that step's end time ([reading S](#reading-s)); null in a run without phase change.
 - The summary gives the region table (material, `phase_change` or `inert`, volume, the last time's latent and
   sensible heat and melted volume), the per-step totals, the balance equation and the latent and melted definitions
   in words, and `insulated`, the boundaries without a condition.
@@ -139,6 +141,12 @@ code and path (`error E-CONTRACT at physics.<n>.prescribed_temperature.<b>`), th
 - `W-PHASE-INEXACT`: some step took an inexact Newton direction (an iterative solve that was not accepted, above the
   engine's `DIRECT_FALLBACK_NODES` free nodes). It names the count and the steps.
 - `I-PHASE-CONDUCTION-ONLY` at `physics.<n>` when a region is melted at some time ([below](#conduction-only)).
+- `I-PHASE-HEAT-STEP` at `study.time` in a run with phase change (some node of a melting region changes its liquid
+  fraction): S, its step and end time, and what S is, with no limit and no verdict ([reading S](#reading-s)). The
+  same line is in the log.
+- `I-PHASE-NOT-REACHED` at `physics.<n>` for each melting region none of whose nodes changes its liquid fraction
+  during the run: it names the region's highest nodal temperature against its solidus (or, for a region that starts
+  liquid, its lowest against its liquidus).
 - `I-DEFAULT-BOUNDARY` for each insulated boundary and `I-STEP-SIZES` for more than one step size, as
   `thermal.transient3d` gives them.
 - An `accept` in the physics entry acknowledges a warning of the run, under `--strict` as well. This kind raises no
@@ -157,22 +165,33 @@ a melt heated from above stays at rest and is described well. The materials give
 coefficient, so the kind forms no Rayleigh number; `I-PHASE-CONDUCTION-ONLY` says this on every run in which some
 region melts.
 
+<a id="reading-s"></a>**Reading S.** The heat moved at the nodes in step n is dq_n = Σᵢ wᵢ |Hᵢ[n] − Hᵢ[n−1]|, with wᵢ
+the lumped nodal volumes and H the volumetric enthalpy; S = max_n dq_n / Σ_n dq_n, the largest step's share. S is
+1.00 when one step moves all the heat, and the larger S, the more the first steps decide the answer. S is **not an
+error estimate**: a run in which few cells melt has a large S whatever its steps, and a run driven by a flux or a
+ramp can be wrong with a small S. To judge the steps, run again with twice the steps and compare the melted volume.
+The table below gives S for each of its runs; it was measured after the criteria of this part were registered, to
+help read S, and is no threshold. The total stored heat is not used: an insulated block keeps it constant while heat
+moves inside it.
+
 **Choosing steps and cells.** This kind gives no step-size warning: a share of nodes that melt within one step tracks
 the mesh rather than the time error, so none is used. Choose the step short against the first output time you read,
-at least about twenty steps before it, and the cells several per melt depth. The melted volume includes, from the
+at least about twenty steps before it, and the cells several per melt depth: on a wax bar of an independent reading,
+8 mm cells gave −10 % on the front, 4 mm −4.5 %, 2 mm −2.6 % and 1.5 mm −1.7 %. The melted volume includes, from the
 first step, the half cell next to a wall held above melting. Measured on a 160 × 40 × 40 mm wax store (wall at 343 K
 on a 40 × 40 mm end from the first step, h = 5 W/(m² K) on the other faces, from 295 K; value limit lifted for the
 measurement), melted volume in m³:
 
-| cells | step | 1 h | 3 h | 10 h |
-|---|---|---|---|---|
-| 4 mm (5,329 nodes) | 3600 s | 6.571e-6 | 9.684e-6 | 1.0404e-5 |
-| 4 mm | 90 s (to 3 h) / 200 s | 8.262e-6 / 8.189e-6 | 1.0141e-5 / 1.0127e-5 | – / 1.0411e-5 |
-| 2 mm (33,022 nodes) | 3600 s | 6.197e-6 | 9.481e-6 | 1.0434e-5 |
-| 2 mm | 90 s (to 3 h) / 200 s | 8.095e-6 / 8.016e-6 | 1.0124e-5 / 1.0105e-5 | – / 1.0441e-5 |
+| cells | step | 1 h | 3 h | 10 h | S of the run |
+|---|---|---|---|---|---|
+| 4 mm (5,329 nodes) | 3600 s | 6.571e-6 | 9.684e-6 | 1.0404e-5 | 0.652 |
+| 4 mm | 90 s (to 3 h) / 200 s | 8.262e-6 / 8.189e-6 | 1.0141e-5 / 1.0127e-5 | – / 1.0411e-5 | 0.209 / 0.242 |
+| 2 mm (33,022 nodes) | 3600 s | 6.197e-6 | 9.481e-6 | 1.0434e-5 | 0.636 |
+| 2 mm | 90 s (to 3 h) / 200 s | 8.095e-6 / 8.016e-6 | 1.0124e-5 / 1.0105e-5 | – / 1.0441e-5 | 0.151 / 0.196 |
 
-At 4 mm against 90 s steps at 1 h: one step of 1 h gives −20.5 %, ten steps of 360 s −2.2 % (8.080e-6 m³), 18 steps
-of 200 s −0.9 %. At fixed 90 s steps, halving the cells changes the 1 h volume by −2.0 %. The 20 % is the first long
+At 4 mm against 90 s steps at 1 h: one step of 1 h gives −20.5 % (S = 1.00), ten steps of 360 s −2.2 % (8.080e-6 m³, S = 0.368), 18
+steps of 200 s −0.9 % (S = 0.312). S is that of each run, to its last time; the S column was measured after the
+criteria were registered, for reading S, and is no threshold. A constant-flux store was not measured. At fixed 90 s steps, halving the cells changes the 1 h volume by −2.0 %. The 20 % is the first long
 step, in which the solid warms instead of melting, not the mesh.
 
 **Solve time** (one thread, a rough guide; nodes × steps): the K1 document above, 369 × 10, about 1 s; the K3 (a)
@@ -211,6 +230,8 @@ measured, not the threshold.
 | K10 (c) | K10 (a), and a patched engine that also issues a `UserWarning` | no `PhaseChange3DBoundWarning` escapes `run()`; the foreign warning escapes with its category, text and file | none escapes; the foreign one does | met |
 | K10 (d) | K10 (a) through `simcase run --strict` | exit 3; with `accept` for `W-PHASE-BOUNDS` exit 0 | 3; 0 | met |
 | K6 for K10 (a) | the K10 (a) run saved | `summary.json` parses with `json.loads` and has `temperature_bounds` | met | met |
+| K16 melting range never reached | the K3 bar with its melting temperature at 600 K; K3 (a) | `I-PHASE-NOT-REACHED` once at `physics.pc`, naming the highest temperature and 600 K; absent in K3 (a) | once (283.15 K against 600 K); absent | met |
+| K17 heat-step share | K1, K2, K3 (a), the wax cube, K10; a one-step K2; an insulated block of aluminium at 400 K beside wax at 326 K, 1800 s in 1, 3, 5 and 10 steps; the K3 bar heated then cooled (40 steps, the wall back to 263.15 K from the 21st time) | S, its step and time = those from `fields.npz` (`volumetric_enthalpy` and the lumped volumes), exactly; the note once where phase changes, absent and null in K10; S = 1.0 for one step; S defined in the insulated block; S ≤ 1 when the run heats then cools | equal in every run; K1 0.125 (step 10), K2 0.025, K3 (a) 0.030, cube once; K10 none, null; 1.0; block 1.0, 0.665, 0.546, 0.416 (its stored heat moves by 1e-14 J); heated then cooled 0.138 | met |
 | K11 no step-size warning | every run of the tests, the 40 mm wax cube heated on one face (5,082 nodes, 120 steps of 90 s) and the 160 mm store with 1 h steps included; an `accept` of `W-PHASE-STEP`; the store table | no `W-PHASE-STEP`; `I-ACCEPT-UNUSED`; the table on the page in both languages | none (the cube gave 8.85 % before this change, its 450 wall nodes of 5,082); `I-ACCEPT-UNUSED` at `physics.pc.accept.W-PHASE-STEP`; the table is on both pages | met |
 | K12 heat gained | the wax cube; also K1 | `heat_gained` = Σ Δt × (generated + reaction − outward) within 1e-10 of Σ Δt × `heat_rate_magnitude`, and = stored_heat[−1] − stored_heat[0] exactly | cube: 4,211.08 J (stored heat 755.08 J), 3.8e-16, exact; K1: 144.28 J, 6.3e-14, exact | met |
 | K13 melted share | K1 (an inert block and a melting core), K2 | = the melted volume over the melting regions' volume, exactly, in total and per region; 1 at K2's last time; 0 at its first | equal; no share for the inert region; 1.0 and 0.0 | met |
@@ -255,6 +276,12 @@ registered case is over it.
 | 28 | the note raised for an inert-only run | K14 | K14 |
 | 29 | the melting-temperature rule over every boundary | K7 (the wall on aluminium) | K7 |
 
+| 34 | `I-PHASE-NOT-REACHED` for a region that melts | K16 (K3 (a)) | K16 |
+| 35 | S over the steps after the first only | K17 (one step) | K17 |
+| 36 | S from signed sums | K17 (heated then cooled) | K17: its S against `fields.npz` (0.345 signed against 0.138); the S ≤ 1 check alone does not catch it on that run |
+| 37 | S from the body's total stored heat | K17 (insulated block) | K17 |
+
+Injections 30–33 were registered for a step warning that was withdrawn, and fell away with it.
 Injections 22 and 23 were registered against a step-share rule that this kind no longer has, and fell away with it.
 Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 still holds; K1 catches both.
 
