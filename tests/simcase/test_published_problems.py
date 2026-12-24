@@ -7,6 +7,7 @@ take less than a minute run as shipped, with the bounds of that page.
 """
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -41,6 +42,19 @@ def test_published_values(name, problems):
         off, limit = problems.difference(values[key], published, bound)
         print(f"{name}, {key}: {values[key]:.6g} {unit}, published {published:g}, off by {off:.3g}")
         assert abs(off) <= (0.4 if name == "square_cylinder_shedding" else limit), key
+
+
+def test_the_square_cylinder_starts(problems):
+    """The first second of the shipped document: what enters leaves, and the drag falls as the boundary layers grow (from
+    the third step on; an impulsive start rings in the first two). The full run is a slow test of a quarter of an hour."""
+    document = problems.load("square_cylinder_shedding")
+    document["study"]["time"]["values"] = document["study"]["time"]["values"][:11]
+    from simcase import Document, run
+    summary = run(Document.from_dict(document), verbose=False).summary()
+    force = np.array(summary["wall_force_per_depth"]["body"]["values"], dtype=float)
+    assert len(force) == 10 and force[-1, 0] > 0 and np.all(np.diff(force[2:, 0]) < 0)
+    rates = np.array([rate["values"] for rate in summary["volumetric_flow_rate_per_depth"].values()], dtype=float)
+    assert np.max(np.abs(rates.sum(axis=0))) <= 1e-9*np.max(np.abs(rates))
 
 
 def test_the_other_loads_of_the_portal_frame(problems):
