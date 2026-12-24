@@ -152,7 +152,8 @@ def _decimal_text(d: Decimal) -> str:
 
 def _quantity_of(tree: dict, path: str) -> str:
     """The registry quantity a sweepable leaf is read as."""
-    keys = path.split(".")
+    from .sweep import _spellings
+    keys = (_spellings(tree, path) or [path.split(".")])[0]
     if keys[0] == "geometry" and len(keys) > 1:
         return "length"
     from .registry import kind_of_type
@@ -227,9 +228,12 @@ def _variables(spec: dict, tree: dict) -> list[_Variable]:
 
 
 def tree_value(tree: dict, path: str):
-    """The authored leaf at a dotted path (a name or an index per segment)."""
+    """The authored leaf at a path, read by the path rule of ``sweep_point``: a boundary name keeps its dots
+    (``physics.heat.prescribed_temperature.via.z1``) and the reader's quoted spelling is taken. A path that rule does
+    not know is read as a name or an index per segment."""
+    from .sweep import _spellings
     node: Any = tree
-    for key in path.split("."):
+    for key in (_spellings(tree, path) or [path.split(".")])[0]:
         node = node[int(key)] if isinstance(node, list) else node[key]
     return node
 
@@ -319,12 +323,26 @@ def _quantities_for(unit: str, path: str) -> list[str]:
 
 # -- reading results --------------------------------------------------------------------------------
 
+_ABSENT = object()
+
+
+def _entry(node, parts: list[str]):
+    """The entry of nested objects at the parts of a dotted path; a name may itself hold dots (the boundary of
+    ``balance.inward_current.via.z1``). A name of fewer parts is tried first."""
+    if not parts:
+        return node
+    if isinstance(node, dict):
+        for n in range(1, len(parts) + 1):
+            key = ".".join(parts[:n])
+            if key in node and (found := _entry(node[key], parts[n:])) is not _ABSENT:
+                return found
+    return _ABSENT
+
+
 def _scalar(summary: dict, path: str, where: str) -> tuple[float, str]:
-    node: Any = summary
-    for key in path.split("."):
-        if not isinstance(node, dict) or key not in node:
-            raise OptimizationError(where, f"{path!r} is not in the run's summary.json")
-        node = node[key]
+    node = _entry(summary, path.split("."))
+    if node is _ABSENT:
+        raise OptimizationError(where, f"{path!r} is not in the run's summary.json")
     if isinstance(node, dict) and set(node) >= {"value", "unit"}:
         value, unit = node["value"], node["unit"]
     elif isinstance(node, (int, float)) and not isinstance(node, bool):
