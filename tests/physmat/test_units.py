@@ -1037,9 +1037,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-MOVING-AXIAL-FIELD of em.moving_conductor3d (a loss of the mesh in the field along the axis): 210 and 121 until then.
-    assert len(codes) == 211
+    # W-PORT-NEAR of em.driven3d (higher modes reach a port): 211 and 122 until then.
+    assert len(codes) == 212
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 122
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 123
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
