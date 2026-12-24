@@ -654,8 +654,11 @@ def run(doc, verbose=True):
 def _result(doc, meshes, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, meshes)
+    solve_seconds = time.perf_counter() - start
+    from . import torque_resolution
+    torque_resolution.flag(doc, meshes, kwargs, solved)
     result = RotatingMachine2DRunResult(doc, meshes[0], meshes[1], kwargs, solved,
-                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+                                        {"mesh": mesh_seconds, "solve": solve_seconds}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

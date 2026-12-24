@@ -2951,6 +2951,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
 
+### [em_rotating_machine2d.md](../packages/simcase/em_rotating_machine2d.md)
+
+- **Item** ([A mesh too coarse for the torque](../packages/simcase/em_rotating_machine2d.md#a-mesh-too-coarse-for-the-torque)): Gate, judged on new machines: At most 5 % of the wrong torques are not told; 178 at fixed angles: 0 of 79: met; 39 turning in time, half with eddy currents in the magnets: 0 of 18: not decidable, fewer than the 20 asked for
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D rotating machines (`em.rotating_machine2d`, `em.rotating_machine_static2d`): not established: "At most 5 % of the wrong torques are not told"
+- **Item** ([A mesh too coarse for the torque](../packages/simcase/em_rotating_machine2d.md#a-mesh-too-coarse-for-the-torque)): Gate, judged on new machines: At most 5 % of the right ones are told; 178 at fixed angles: 0 of 61: met; 39 turning in time, half with eddy currents in the magnets: 0 of 12: not decidable
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D rotating machines (`em.rotating_machine2d`, `em.rotating_machine_static2d`): not established: "At most 5 % of the right ones are told"
+- **Item** ([A mesh too coarse for the torque](../packages/simcase/em_rotating_machine2d.md#a-mesh-too-coarse-for-the-torque)): Gate, judged on new machines: Solved again as told, at most twice, at least 90 % end without the warning and within 5 %; 178 at fixed angles: 74 of 94, 79 %: **registered, not met**; 39 turning in time, half with eddy currents in the magnets: 20 of 23, 87 %: **registered, not met**
+  - **Cause:** "the error falls only about as the 1.5th power of the element size"
+  - **Next action:** not documented
+  - **Impact:** 2D rotating machines (`em.rotating_machine2d`, `em.rotating_machine_static2d`): not established: "Solved again as told, at most twice, at least 90 % end without the warning and within 5 %"
+- **Item** ([A mesh too coarse for the torque](../packages/simcase/em_rotating_machine2d.md#a-mesh-too-coarse-for-the-torque)): Gate, judged on new machines: At most 25 % more time in the median; 178 at fixed angles: 130 %, 0.4 s in the median and 2.2 s at most: **registered, not met**; 39 turning in time, half with eddy currents in the magnets: 84 %, 0.3 s in the median and 1.3 s at most: **registered, not met**
+  - **Cause:** "The run solves a system four times as large at two angles"
+  - **Next action:** not documented
+  - **Impact:** 2D rotating machines (`em.rotating_machine2d`, `em.rotating_machine_static2d`): not established: "At most 25 % more time in the median"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).
