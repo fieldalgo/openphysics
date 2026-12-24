@@ -90,7 +90,7 @@ def note_cells(doc, nodes, cells, displacement, **words) -> None:
 def note_hexahedra(doc, mesh, displacement) -> None:
     """``note`` of the deformation of hexahedra (galerkin's ``HexMesh3D`` or ``QuadraticHexMesh3D``), at their Gauss points."""
     from galerkin.hexahedra import displacement_gradients_hex_3d
-    gradient, size = displacement_gradients_hex_3d(mesh, displacement)
+    gradient, size = displacement_gradients_hex_3d(mesh, displacement=displacement)
     gradient, size = gradient.reshape(-1, 3, 3), size.ravel()
     if np.einsum("tij,tij->t", gradient, gradient).max() > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:   # above both measures
         note(doc, *_measures(gradient, size))

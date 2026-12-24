@@ -776,9 +776,10 @@ def _solver(operator, nodes, supports, fallback):
     return factor_operator(operator)
 
 
-def displacement_gradients_hex_3d(mesh, displacement):
+def displacement_gradients_hex_3d(mesh, *, displacement):
     """``(gradients (H, Q, 3, 3), volumes (H, Q) m^3)``: d u_j / d x_i of a nodal displacement (N, 3) m at the Gauss points of the
     cells, 8 of a ``HexMesh3D`` and 27 of a ``QuadraticHexMesh3D``, and the volume that each stands for."""
+    refuse_text("displacement", displacement)
     linear, order, _view = _solver_mesh(mesh, "displacement_gradients_hex_3d")
     u = real_array(displacement, "displacement")
     if u.shape != (mesh.num_nodes, 3):
