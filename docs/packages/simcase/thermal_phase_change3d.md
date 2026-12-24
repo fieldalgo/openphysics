@@ -145,7 +145,7 @@ differ, both are given (SkylakeX first).
 | K2 (a), (b), (c) | insulated 10 mm box, extrude route, 39 nodes, Q = 1e5 W/m³, 290 K to liquid in 40 steps; isothermal and 1 K range | stored heat gained ≤ 1e-11 of V Q t; start ≤ 1e-12; mean T ≤ 1e-9 K of the inverse graph | 1.0e-15; 5.3e-16; 0 and 1.7e-13 K | met |
 | K2 latent + sensible | as K2 | = stored, rel ≤ 1e-12 | 0 | met |
 | K2 liquid fraction, 1 K range | as K2 | mean f within 1e-9 of f(H̄) | 0 | met |
-| K2 liquid fraction, isothermal | as K2 | mean f within 1e-9 of f(H̄) | 0.179 and 0.333 at t = 1200 s, where H̄ = L exactly | **registered, not met** (see Limitations) |
+| K2 liquid fraction, isothermal | as K2 | mean f within 1e-9 of f(H̄) | 3.3e-16 at engine `3bc187cb6`; at `7590188d35` it was 0.179 and 0.333 at t = 1200 s, where H̄ = L exactly: the engine rounded f off the isothermal plateau, since fixed in the engine (f read from H) | met |
 | K3 (a) | two-phase Neumann bar 0.1 × 0.005 × 0.005 m, extrude route, n = 64 (1,625 nodes, 6,144 tetrahedra), 151 times; λ = 0.446973 by brentq; semi-infinite share 3.4e-10 | e_s ≤ 3e-2 at 275, 488.9, 763.9 and 1100 s | 1.27e-2 | met |
 | K3 (b) | as (a), n = 128 | e_s ≤ 1.5e-2 | refused before the solve: 151 × (10,449 + 3 × 49,152) = 23,843,655 saved values, over the 20,000,000 limit | **registered, not met**: not runnable |
 | K3 (c) | as (b) | temperature L2 at 1100 s ≤ 1e-2 of (T_w − T_m) | refused, as (b) | **registered, not met**: not runnable |
@@ -203,11 +203,6 @@ Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 
 - The engine's own gates include items it records as **registered, not met** (G1 and injection (d) among them, see
   [its gates](../galerkin/phase_change3d.md#gates)), and its heavy tier (meshes of 74,000 to 1,000,000 nodes) has
   [not been run yet](../galerkin/phase_change3d.md#not-run-yet).
-- **Registered, not met: K2's liquid fraction in the isothermal box.** At t = 1200 s the mean enthalpy is exactly
-  the latent heat. Some nodes (7 of 39 with SkylakeX, 13 with Haswell) end the step 1.5e-8 J/m³ above the plateau;
-  their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead
-  of 1, so the mean is off by 0.179 and 0.333. Their enthalpy, temperature and stored heat are right (K2 (a)–(c)
-  met), and so is every other time.
 - **Registered, not met: K10 (a)'s count.** The engine's case W6 warns once, on the upper side, on its own
   `box_mesh`. Rebuilt as a document on the extrude route, the engine warns twice on the kind's mesh: the upper side
   (28.48 K above the ambient, convection named) and the lower side (5.9e-3 K below the start, at time index 5),
