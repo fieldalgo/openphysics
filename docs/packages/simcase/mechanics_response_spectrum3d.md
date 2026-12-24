@@ -91,8 +91,8 @@ are the spectrum's keys written outside `design_spectrum`, Rayleigh damping and 
 modes or give the zero-period acceleration. With `--strict` the unacknowledged warning gives exit code 3.
 The total mass includes the mass at the supports, which no mode carries, so a coarse mesh lowers the share.
 
-A `zero_period_acceleration` corrects only for modes that move with the base. The modes left out lie above the highest mode
-found. Where the spectrum there is still above the zero-period acceleration, the run also warns with `W-MODES-INCOMPLETE` when
+A `zero_period_acceleration` corrects only for modes that move with the base. When it could matter, the run looks for the next
+mode too, one more eigenvalue solve. Where the spectrum from that mode on is still above the zero-period acceleration, it also warns with `W-MODES-INCOMPLETE` when
 those modes could raise a largest displacement, stress or base shear by more than 5 %. The number is an upper bound: it takes
 all the missing mass at the highest value of the spectrum from there on. Ask modes up to where the spectrum comes down. An axially shaken steel bar,
 500 × 50 × 30 mm, came out 80 to 84 % too small with 1 to 6 modes, without a word, before this check (2026-12-24).
@@ -104,7 +104,9 @@ bending modes of a square section, they are not. With `"srss"` the run forms CQC
 **Rigid modes.** Above the frequency where the spectrum comes down to the zero-period acceleration, a mode moves with the base,
 and all such modes peak together. SRSS and CQC take them as unrelated and come out too small. The run warns with `W-RIGID-MODES`
 when adding them, and the missing mass, with their signs changes a largest displacement, stress or base shear by more than 5 %. The
-result is unchanged. The example of this page had every mode there until 2026-12-24, with a spectrum that came down at 0.03 s: its
+result is unchanged. Ask the number of modes that the warning names, those below that range; then neither warning asks for
+more. A mode a little below that range also moves partly with the base, which no combination here covers: in two bodies checked against
+time histories the base shear stayed at 0.74 and 0.83 of the true one without a warning. The example of this page had every mode there until 2026-12-24, with a spectrum that came down at 0.03 s: its
 base shear was 76.9 N, against 116.7 N for the static answer under 3 m/s².
 
 ## Element order

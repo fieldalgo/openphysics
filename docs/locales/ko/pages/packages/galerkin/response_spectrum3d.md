@@ -87,7 +87,8 @@ u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀를 구한다. 그 응력, �
 큰 응력이 달라지는 비율을 준다. 결과는 바꾸지 않는다.
 
 - `missing_mass_change`: 빠진 질량을 a₀ 대신, 구한 가장 높은 모드보다 위에서 가장 높은 Sa로 볼 때. 상한이다. 양의 a₀가
-  없으면 None.
+  없으면 None. `frequency=next_natural_frequency(mesh, …)`를 주면(고유값 풀이 한 번 더) 다음 모드부터 위로 가장 높은 Sa로 본다.
+  그 값이 a₀의 5 % 안이면 빠진 모드가 바닥과 함께 움직이므로 0이다.
 - `close_modes_change`: 같은 모드를 SRSS 대신 CQC로 조합할 때. CQC 결과이면 None.
 - `rigid_range_change`: 그 진동수부터 위로 Sa가 a₀의 5 % 안에 머무는 모드와 빠진 질량을 부호대로 더하고, 나머지 모드와는
   SRSS로 더할 때. 그 구간의 몫이 둘보다 적으면 None. 그런 모드의 수는 `rigid_modes`이다.
