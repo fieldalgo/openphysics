@@ -232,18 +232,18 @@ def enterable(diagonal) -> bool:
     return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
-def pcg(A, diagonal, b, maxiter, apply=None, budget=None, pause=None):
+def pcg(A, diagonal, b, maxiter, apply=None, budget=None, pause=None, rtol=CG_RTOL):
     """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
 
     ``apply``, when given, is used as the preconditioner instead (``z = apply(r)``).
 
-    Converged when the recursively updated residual has ``||r||_2 <= CG_RTOL ||b||_2``. Not converged
+    Converged when the recursively updated residual has ``||r||_2 <= rtol ||b||_2``. Not converged
     when ``maxiter`` is reached, when a number is not finite, or when ``r . z`` or ``p . A p`` is not
     positive (the matrix is then not positive definite to working precision). With ``budget`` (``TimeBudget``),
     also not converged once ``budget.over()``, checked every ``DEADLINE_CHECK_EVERY`` iterations. With ``pause``
     (``Pause``), also not converged where its question, asked once at its iteration, answers to factor."""
     x = np.zeros(len(b))
-    target = CG_RTOL * float(np.linalg.norm(b))
+    target = rtol * float(np.linalg.norm(b))
     r = b.copy()
     if not np.isfinite(target) or (target == 0.0 and np.any(b)):
         return x, False, 0                         # the norm overflowed, or underflowed to zero: not a solve
@@ -622,6 +622,24 @@ class RepeatedSolve:
             return False
         size = float(np.linalg.norm(load))
         return bool(np.isfinite(size) and size > 0.0 and float(np.linalg.norm(b)) <= CG_RTOL * size)
+
+    def rough(self, b, rtol):
+        """One iteration to the relative residual ``rtol``, without a correction, for a judgement that needs no more; None where this
+        instance does not iterate, or when it does not get there. It leaves the counts as they are."""
+        if self._factor is not None or self._failure is not None or not self.iterated:
+            return None
+        diagonal, largest = self.matrix.diagonal(), float(np.max(np.abs(b), initial=0.0))
+        if not np.isfinite(largest):
+            return None
+        if largest == 0.0:
+            return np.zeros(len(b))
+        matrix_exponent, load_exponent = exponent(float(diagonal.max())), exponent(largest)
+        A = self.matrix.copy()
+        A.data = np.ldexp(A.data, -matrix_exponent)
+        apply = None if self._build is None else self._setup(matrix_exponent)[0]
+        x, converged, _used = pcg(A, np.ldexp(diagonal, -matrix_exponent), np.ldexp(b, -load_exponent),
+                                  iteration_cap(self.unknowns) if self.cap is None else int(self.cap), apply, self.time_budget, rtol)
+        return np.ldexp(x, load_exponent - matrix_exponent) if converged else None
 
     def solve(self, b):
         if self._factor is None and self._failure is None and self.iterations <= self.budget:
