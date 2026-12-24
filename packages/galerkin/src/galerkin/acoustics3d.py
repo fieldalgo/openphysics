@@ -47,8 +47,9 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.fft import dct
+from scipy.linalg import eigh
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import eigsh, splu
+from scipy.sparse.linalg import ArpackNoConvergence, eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
@@ -602,6 +603,24 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     return AcousticPressure3DResult(acoustic_pressure=p)
 
 
+def _lowest_modes(k, m, count, shift, points):
+    """The ``count`` lowest eigenpairs of K x = lambda M x, K semidefinite, searched about ``shift`` < 0 and counted: rooms
+    that do not touch share every frequency when they are equal, and one start vector can miss a copy."""
+    values, vectors = eigsh(k, k=count, M=m, sigma=shift, which="LM",
+                            v0=np.random.default_rng(0).standard_normal(k.shape[0]), **arpack_rng("eigsh"))
+    order = np.argsort(values)
+    values, vectors = values[order], vectors[:, order]
+    factor = []
+
+    def inverse(x):
+        if not factor:
+            factor.append(splu(k - shift * m).solve)
+        return factor[0](x)
+    elimination = nested_dissection(k, points) if _dissects(k, points) else None
+    return complete(values, vectors, mass=m, shift=shift, inverse=inverse,
+                    count_below=lambda cut: negative_eigenvalues(k - cut * m, elimination))
+
+
 def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1, prescribed_acoustic_pressure=None):
     """The ``mode_count`` lowest eigenfrequencies (Hz) of the cavity: K p = omega^2 M p.
 
@@ -632,21 +651,26 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     # a fixed start vector and a seeded restart generator (as cavity.py): without them ARPACK starts from
     # operating-system entropy and the result differs from run to run in the last bits
     shift = -1e-6 * scale
-    values, vectors = eigsh(kf, k=int(mode_count), M=mf, sigma=shift, which="LM",
-                            v0=np.random.default_rng(0).standard_normal(free.size), **arpack_rng("eigsh"))
-    order_ = np.argsort(values)
-    values, vectors = values[order_], vectors[:, order_]
-    # equal rooms that do not touch share every frequency, and one start vector can miss a copy
-    solve = []
-
-    def inverse(x):
-        if not solve:
-            solve.append(splu(kf - shift * mf).solve)
-        return solve[0](x)
-    points = mesh.nodes[free]
-    elimination = nested_dissection(kf, points) if _dissects(kf, points) else None
-    values, vectors = complete(values, vectors, mass=mf, shift=shift, inverse=inverse,
-                               count_below=lambda cut: negative_eigenvalues(kf - cut * mf, elimination))
+    try:
+        values, vectors = _lowest_modes(kf, mf, int(mode_count), shift, mesh.nodes[free])
+    except ArpackNoConvergence:
+        # one start vector meets the copies of equal rooms one by one, and with many it stops: each room by itself
+        rooms, label = connected_components(abs(kf) + abs(mf), directed=False)
+        if rooms == 1:
+            raise
+        found = []
+        for room in range(rooms):
+            own = np.flatnonzero(label == room)
+            k, m, count = kf[own][:, own].tocsc(), mf[own][:, own].tocsc(), min(int(mode_count), own.size)
+            if own.size <= 96 or count >= own.size - 1:
+                values, vectors = eigh(k.toarray(), m.toarray(), subset_by_index=(0, count - 1))
+            else:
+                values, vectors = _lowest_modes(k, m, count, shift, mesh.nodes[free[own]])
+            found += [(value, room, own, vectors[:, i]) for i, value in enumerate(values)]
+        found = sorted(found, key=lambda mode: mode[:2])[:int(mode_count)]
+        values, vectors = np.array([mode[0] for mode in found]), np.zeros((free.size, int(mode_count)))
+        for column, (_, _, own, vector) in enumerate(found):
+            vectors[own, column] = vector
     shapes = np.zeros((n, int(mode_count)))
     shapes[free] = vectors
     freq = np.sqrt(np.maximum(values, 0.0)) / (2.0 * np.pi)

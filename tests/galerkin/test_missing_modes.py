@@ -13,6 +13,7 @@ from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.structural_modes3d import solve_structural_modes_3d
 from scipy.linalg import eigh
 from scipy.sparse import diags
+from scipy.sparse.linalg import ArpackNoConvergence
 
 
 def rooms(count, cells):
@@ -133,3 +134,26 @@ def test_a_square_post_of_hexahedra_has_every_copy(monkeypatch, cells, layers, m
     side = np.linspace(0, 0.01, cells + 1)
     mesh = box_hex_mesh(side, side, np.linspace(0, 0.01 * layers / cells, layers + 1))
     _structural(monkeypatch, solve_structural_modes_hex_3d, mesh, modes)
+
+
+@pytest.mark.parametrize("count, modes, stops", [(5, 8, True), (6, 17, False), (6, 18, False), (3, 60, True)])
+def test_many_equal_thin_rooms(monkeypatch, count, modes, stops):
+    """One start vector meets the tenfold frequencies of five rooms one by one, and the search stops with an ARPACK error on
+    some of them: each room is then solved by itself (forced here, as it depends on the BLAS kernel). And 172.9076 Hz is not
+    exchanged for 172.9083 Hz, 8e-6 apart where the shift is 13 times larger."""
+    base = box_mesh(1.0, 1.0, 3e-4, 7, 7, 1)
+    n = len(base.nodes)
+    one = acoustics3d.solve_acoustic_modes_3d(base, mass_density=1.2, speed_of_sound=343.0, mode_count=20).frequency
+    mesh = Mesh3D(np.concatenate([base.nodes + [3.0 * i, 0, 0] for i in range(count)]),
+                  np.concatenate([base.tets + i * n for i in range(count)]), {})
+    original = acoustics3d.eigsh
+
+    def stopping(a, **options):
+        if stops and a.shape[0] == count * n:
+            raise ArpackNoConvergence("stopped", np.empty(0), np.empty((count * n, 0)))
+        return original(a, **options)
+    monkeypatch.setattr(acoustics3d, "eigsh", stopping)
+    found = acoustics3d.solve_acoustic_modes_3d(mesh, mass_density=1.2, speed_of_sound=343.0, mode_count=modes)
+    np.testing.assert_allclose(found.frequency, np.sort(np.repeat(one, count))[:modes], rtol=3e-7, atol=0.02)
+    shapes = found.acoustic_pressure / np.linalg.norm(found.acoustic_pressure, axis=0)
+    assert np.linalg.matrix_rank(shapes, tol=1e-6) == modes
