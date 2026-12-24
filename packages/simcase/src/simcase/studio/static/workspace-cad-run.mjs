@@ -248,9 +248,15 @@ export function estimateWarning(a,{values=null,transient=false}={}){
 export function timeOverLimitText({time_s,limit_s,iterations,points},{transient=false}={}){
  const it=Number.isFinite(iterations),pts=Array.isArray(points)&&points.length;
  const list=pts?points.map(String).join(', '):'';
+ const many=pts&&points.length>1;
+ // a coupled study's time is for its typical iteration count (cad_document_v14.md section 9); any other time is, as
+ // the estimate's first sentence says, an upper figure
+ const head=it?{en:`typical time, about ${n(time_s)} s${many?' at most':''} (${iterations} iterations${transient?' per time step':''})`,
+   ko:`보통 시간 약 ${nk(time_s)}초(${[...(many?['가장 긴 점']:[]),`${transient?'시간 단계마다 ':''}반복 ${iterations}회 기준`].join(', ')})가`}
+  :{en:`time, up to about ${n(time_s)} s${many?' at the longest point':''}`,ko:`시간은 많아야 약 ${nk(time_s)}초${many?'(가장 긴 점)':''}로,`};
  return {
-  en:`${pts?`At ${points.length===1?'point':'points'} ${list}, the`:'The'} typical time, about ${n(time_s)} s${pts&&points.length>1?' at most':''}${it?` (${iterations} iterations${transient?' per time step':''})`:''}, is over the study time limit of ${n(limit_s)} s. A coarser mesh shortens it. The run can still be started; it stops at the limit.`,
-  ko:`${pts?`점 ${list}에서 `:''}보통 시간 약 ${nk(time_s)}초${(()=>{const q=[...(pts&&points.length>1?['가장 긴 점']:[]),...(it?[`${transient?'시간 단계마다 ':''}반복 ${iterations}회 기준`]:[])];return q.length?`(${q.join(', ')})`:'';})()}가 연구 시간 한도 ${nk(limit_s)}초를 넘습니다. 메시를 더 성기게 하면 줄어듭니다. 실행은 그대로 시작할 수 있으며, 한도에 이르면 멈춥니다.`,
+  en:`${pts?`At ${points.length===1?'point':'points'} ${list}, the`:'The'} ${head.en}, is over the study time limit of ${n(limit_s)} s. A coarser mesh shortens it. The run can still be started; it stops at the limit.`,
+  ko:`${pts?`점 ${list}에서 `:''}${head.ko} 연구 시간 한도 ${nk(limit_s)}초를 넘습니다. 메시를 더 성기게 하면 줄어듭니다. 실행은 그대로 시작할 수 있으며, 한도에 이르면 멈춥니다.`
  };
 }
 /** Ask the estimate route for a run of `doc` (study or null) at the settings: {words}, with `warning` when the
