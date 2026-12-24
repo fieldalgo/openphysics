@@ -2615,6 +2615,8 @@ fn build_with(
     let mut loose_pieces: HashSet<(usize, usize)> = HashSet::new();
     // Tilted planar pieces kept as one facet so far: (body, face, piece, plane, frame, sense).
     let mut late: Vec<(usize, usize, usize, Surf, lattice::Plane, f64)> = Vec::new();
+    // the edges of very thin walls with their floor's step (THIN_FLOOR_THICKNESSES), set after the narrow bands'
+    let mut floored: Vec<(usize, f64)> = Vec::new();
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut body_normals: Vec<Vec<Option<Vec3>>> = Vec::new();
@@ -2909,9 +2911,9 @@ fn build_with(
             for edge in edges_of(f) {
                 if let Some(l) = lines[edge as usize] {
                     s.line_sampled[l] = true;
-                    s.line_step[l] = s.line_step[l].min(step);
+                    s.line_step[l] = s.line_step[l].min(s.sizing.h);
                     if step < s.sizing.h {
-                        s.line_cap[l] = s.line_cap[l].min(step);
+                        floored.push((l, step));
                     }
                 }
             }
@@ -3353,6 +3355,14 @@ fn build_with(
                 }
             }
         }
+    }
+    // A very thin wall's edges at its floor's step, after the narrow bands: the band's own step (the size) asks whether
+    // its fan would be a needle, and the finer of the two steps is kept (the FTC-07 rd strip of
+    // test_studio_cad_plane_band.py, 1 mm thick at h 20.32: at h/2 the fan's predicted angle was 1.8 degrees, over
+    // BAND_NEEDLE_DEG, and its straight side was left in pieces of up to 8.7 mm where the band is 1.78 mm wide).
+    for (l, step) in floored {
+        s.line_step[l] = s.line_step[l].min(step);
+        s.line_cap[l] = s.line_cap[l].min(step);
     }
     let mut wanted = vec![false; s.lines.len()];
     let mut blocked = vec![false; s.lines.len()];
