@@ -290,6 +290,48 @@ fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
     (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, at))
 }
 
+/// The chord of a sampling's first samples (the kernel's tessellation), at most a quarter of the size `h`, the curve
+/// tolerance and a hundredth of `size` (the bodies' largest), at least 1e-5 of `size`.
+pub fn first_chord(sizing: &Sizing, size: f64) -> f64 {
+    [sizing.h * 0.25, sizing.tolerance.unwrap_or(f64::INFINITY), size * 0.01].into_iter().fold(f64::INFINITY, f64::min).max(size * 1e-5)
+}
+
+/// The faces of `body` held as splines that the kernel reads as tori lying farther than `tol` from the face's own
+/// points: the points of the kernel's tessellation at `chord` (cad_document_v16.md section 11, a torus the kernel
+/// fits loosely). The kernel takes a spline for a torus when circles through its points agree within 1e-4 of the body's
+/// size (NIST CTC-02 AP242 e2: 0.117 mm, its torus 0.131 mm off the face at a patch corner); such a face is sampled on
+/// its spline, as a free-form face, not on that torus. The body is tessellated only when it has a candidate.
+pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashSet<usize> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let tori: HashMap<usize, Surf> = (0..body.face_count())
+        .filter(|&f| kernel::face_label(body, f) == kernel::FaceLabel::Spline)
+        .filter_map(|f| match kernel::face_surface_kind(body, f) {
+            K::Analytic(S::Torus { center, axis, major, minor }) => Some((f, Surf::Torus { center, axis: axis.vec(), major, minor })),
+            _ => None,
+        })
+        .collect();
+    if tori.is_empty() {
+        return HashSet::new();
+    }
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(chord)) else { return HashSet::new() };
+    let mut loose = HashSet::new();
+    for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+        let f = f as usize;
+        let Some(torus) = tori.get(&f) else { continue };
+        if loose.contains(&f) {
+            continue;
+        }
+        let far = t.iter().any(|&k| {
+            let q = mesh.positions[k as usize];
+            torus.project(&[], q).is_some_and(|(foot, _)| len(foot - q) > tol)
+        });
+        if far {
+            loose.insert(f);
+        }
+    }
+    loose
+}
+
 /// What stops a PLC from being built: the face (body position, face of the original body) the
 /// worker cannot sample (contract section 8, `surface`), and the cause when the contract names one
 /// (`Some("display")`: the kernel's tessellation gives the face no triangle, contract version 6
@@ -894,8 +936,10 @@ impl Sampler {
                 if m == a || m == b {
                     // The segment is shorter than the welding distance: it cannot be split. Where an end
                     // of it is a sample of an edge farther from the face's surface than the curve
-                    // tolerance (the file's edge lies off its face: NIST CTC-02 face 2893, 0.1165 mm off
-                    // at a tolerance of 0.1), no split could bring the side within it: the refusal says so.
+                    // tolerance, no split could bring the side within it: the refusal says so. (NIST
+                    // CTC-02 AP242 e2 was refused so at face 2893, 0.1165 mm off: not the file, whose edge
+                    // lies on the face, but the kernel's loose torus for it, which a face sampled on its
+                    // spline no longer meets: `loose_tori`.)
                     return Err(self.off_surface(a, b).unwrap_or_else(|| self.unsampled(a, b)));
                 }
                 self.split(a, b, m);
@@ -2281,12 +2325,12 @@ fn build_with(
     };
     // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
     // curve tolerance, and refined below.
-    let chord = [sizing.h * 0.25, sizing.tolerance.unwrap_or(f64::INFINITY), size * 0.01]
-        .into_iter()
-        .fold(f64::INFINITY, f64::min)
-        .max(size * 1e-5);
+    let chord = first_chord(&sizing, size);
     // Per body: its pieces (by cut face) and the first polyline of each of its edges.
     let mut body_pieces: Vec<Vec<usize>> = Vec::new();
+    // The faces (body, original face) sampled on their splines although the kernel reads them as tori ([`loose_tori`]):
+    // the PLC's `curved` gives them the kernel's kind, `torus`, with sampling `projection` (version 16 section 11).
+    let mut loose_pieces: HashSet<(usize, usize)> = HashSet::new();
     // Tilted planar pieces kept as one facet so far: (body, face, piece, plane, frame, sense).
     let mut late: Vec<(usize, usize, usize, Surf, lattice::Plane, f64)> = Vec::new();
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
@@ -2303,6 +2347,8 @@ fn build_with(
     let mut cuts = pre.cuts.clone().into_iter();
     for (i, body) in bodies.iter().enumerate() {
         let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
+        // the faces the kernel reads as tori that lie off them by more than the curve tolerance: sampled on their splines
+        let loose = s.sizing.tolerance.map_or_else(HashSet::new, |tol| loose_tori(&cut, tol, chord));
         let against = against.next().expect("one for each body");
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
         // the face's normal at its point, asked of the kernel only where the search did not ask it already
@@ -2320,7 +2366,10 @@ fn build_with(
                 };
             };
             let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
-            let surf = Surf::of(&cut, i, f);
+            let surf = if loose.contains(&f) { Some(Surf::Other { body: i, face: f }) } else { Surf::of(&cut, i, f) };
+            if loose.contains(&f) {
+                loose_pieces.insert((i, original));
+            }
             let outward = match normals[f] {
                 Some(n) => n,
                 None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?,
@@ -3340,6 +3389,7 @@ fn build_with(
             Surf::Cone { .. } => "cone",
             Surf::Sphere { .. } => "sphere",
             Surf::Torus { .. } => "torus",
+            Surf::Other { .. } if loose_pieces.contains(&piece.face) => "torus",
             Surf::Other { .. } => "other",
         };
         match curved.iter_mut().find(|(g, ..)| *g == piece.tag) {
