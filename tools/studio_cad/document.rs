@@ -431,7 +431,6 @@ pub struct Condition {
     pub ambient_kelvin: Option<f64>,
     #[allow(dead_code)]
     pub flux: Option<f64>,
-    #[allow(dead_code)]
     pub size: Option<f64>,
     /// A `potential` condition's value (version 10 section 6).
     #[allow(dead_code)]
