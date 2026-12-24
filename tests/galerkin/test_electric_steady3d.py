@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from galerkin import Mesh3D, box_mesh
+from galerkin import electric3d
 from galerkin.electric3d import solve_steady_electric_3d
 from galerkin.thermal3d import solve_steady_heat_3d
 
@@ -140,7 +141,30 @@ def test_the_system_is_factored_as_symmetric(monkeypatch):
     assert abs(sum(result.inward_current.values())) <= 1e-13 * max(result.inward_current.values())
 
 
-@pytest.mark.parametrize("ratio", [1e8, 1e16, 1e300])
+@pytest.mark.parametrize("ratio", [1e6, 1e12])
+def test_a_conductor_that_no_terminal_touches(ratio, monkeypatch):
+    """A plate across the bar has the closed form of three resistances in series; a cube inside, symmetry and its field."""
+    calls, corrected = [], electric3d._corrected
+    monkeypatch.setattr(electric3d, "_corrected", lambda *a: calls.append(1) or corrected(*a))
+    mesh = box_mesh(1., 1., 1., 6, 6, 6)
+    centre = mesh.nodes[mesh.tets].mean(axis=1)
+    plate = (centre[:, 0] > 1/3) & (centre[:, 0] < 1/2)
+    result = _solve(mesh, np.where(plate, ratio, 1.))
+    exact = 5/(5/6 + 1/(6*ratio))
+    assert result.inward_current["x0"] == pytest.approx(exact, rel=1e-10, abs=0)
+    assert np.max(np.abs(result.current_density - [exact, 0., 0.])) <= 1e-9*exact
+    inside = np.all(abs(centre - .5) < 1/6 + 1e-9, axis=1)
+    result = _solve(mesh, np.where(inside, ratio, 1.))
+    potential = result.electric_potential[np.unique(mesh.tets[inside])]
+    assert np.max(np.abs(potential - 3.5)) <= 5*10/ratio + 1e-9
+    assert result.inward_electric_power == pytest.approx(result.joule_power, rel=1e-10, abs=0)
+    assert calls                                                # these are refused without the correction
+    count = len(calls)
+    _solve(mesh, np.where(inside, 1e3, 1.))
+    assert len(calls) == count                                  # and an accepted solution is not touched
+
+
+@pytest.mark.parametrize("ratio", [1e16, 1e300])
 def test_a_nearly_loose_conductor_is_refused(ratio):
     """A conductor without a terminal in a medium that is far poorer: no factor resolves its potential."""
     mesh = box_mesh(1., 1., 1., 6, 6, 6)
