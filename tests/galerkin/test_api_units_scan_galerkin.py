@@ -749,7 +749,7 @@ def _reduce_structure_3d():
     from galerkin import box_mesh
     from galerkin.structural_state_space3d import RigidInterface, reduce_structure_3d
     mesh = box_mesh(1., 1., 1., 2, 1, 1)
-    return reduce_structure_3d, dict(mesh=mesh, interfaces={"a": RigidInterface("x1")}, youngs_modulus=1e9, poisson_ratio=.3, mass_density=1000.,
+    return reduce_structure_3d, dict(mesh=mesh, rigid_interfaces={"a": RigidInterface("x1")}, youngs_modulus=1e9, poisson_ratio=.3, mass_density=1000.,
                                      mode_count=2, modal_damping_ratio=.02, mass_proportional_damping_coefficient=0.,
                                      stiffness_proportional_damping_coefficient=0.,
                                      prescribed_displacement={(int(n), c): 0. for n in mesh.boundary["x0"] for c in range(3)})
@@ -779,8 +779,8 @@ def _structural_state_space_simulate():
 def _join_state_space():
     from galerkin.structural_state_space3d import RigidInterface, join_state_space
     reduce, kwargs = _reduce_structure_3d()
-    model = reduce(**dict(kwargs, interfaces={"a": RigidInterface("x1")}))
-    return join_state_space, dict(models={"p": model, "q": model}, interfaces=[("p.a", "q.a")], modal_damping_ratio=.02)
+    model = reduce(**dict(kwargs, rigid_interfaces={"a": RigidInterface("x1")}))
+    return join_state_space, dict(models={"p": model, "q": model}, connections=[("p.a", "q.a")], modal_damping_ratio=.02)
 
 
 def _prestressed_modes_3d():

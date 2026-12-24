@@ -29,6 +29,8 @@ FIRST_RESIDUAL = 1e-6
 RESIDUAL = 1e-10
 #: part of a mode's strain energy in the stress jumps of linear tetrahedra above which a result warns: a frequency about 12 % too high
 LOCKING = 0.2
+#: ... and the same part with Poisson's ratio at most ``CAPPED``, which keeps the pressure jumps of nearly incompressible solids
+PRESSURE_LOCKING, CAPPED = 0.5, 0.3
 
 
 def solve_block(stiffness, mass, count):
@@ -78,23 +80,26 @@ class LockingWarning(RuntimeWarning):
 
 
 def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
-    """Part of the strain energy of each field (count, nodes, 3) on a linear mesh that lies in the difference between the stress of the
-    elements and its volume-weighted nodal means, taken in each region on its own.
+    """(2, count) part of the strain energy of each field (count, nodes, 3) on a linear mesh that lies in the difference between the stress of
+    the elements and its volume-weighted nodal means, taken in each region on its own.
 
     It estimates how much too large the energy is: in bending modes of clamped bars it came within 0.1 of 1 - (true / computed frequency)^2 up
     to errors of 60 %, and stayed at 0.6 to 0.9 beyond. For other modes it can be lower.
+    Towards incompressibility pressure jumps cost no energy although they block the motion: the first row falls to 0 there. The second
+    takes both energies with Poisson's ratio at most 0.3 and overstates the error above that ratio.
     """
     gradients, volumes = _elasticity3d.element_geometry(mesh)
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
     shear, lame = (np.broadcast_to(value, volumes.shape) for value in (shear, lame))
-    ratio = lame / (3 * lame + 2 * shear)
+    ratios = [lame / (3 * lame + 2 * shear)]
+    ratios.append(np.minimum(ratios[0], CAPPED / (1 + CAPPED)))
     regions = np.zeros(len(volumes), dtype=int) if mesh.regions is None else np.asarray(mesh.regions)
     place = mesh.tets + mesh.num_nodes * regions[:, None]
     size = mesh.num_nodes * (int(regions.max()) + 1)
     weight = np.bincount(place.ravel(), np.repeat(volumes, 4), size)
     weight[weight == 0] = 1.0
 
-    def product(stress):
+    def product(stress, ratio):
         """2 mu times twice the energy density of a stress (T, ..., 3, 3)."""
         trace = np.trace(stress, axis1=-2, axis2=-1)
         return np.sum(stress ** 2, axis=(-2, -1)) - (ratio * (trace ** 2).T).T
@@ -106,19 +111,25 @@ def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio):
         np.add.at(mean, place, (volumes[:, None, None] * stress)[:, None])
         jump = (mean / weight[:, None, None])[place] - stress[:, None]
         # The exact integral of the square of a field that is linear in the tetrahedron.
-        error = (product(jump).sum(axis=1) + product(jump.sum(axis=1))) / 20
-        total = np.sum(volumes / shear * product(stress))
-        parts.append(np.sum(volumes / shear * error) / total if total > 0 else 0.0)
-    return np.array(parts)
+        for ratio in ratios:
+            error = (product(jump, ratio).sum(axis=1) + product(jump.sum(axis=1), ratio)) / 20
+            total = np.sum(volumes / shear * product(stress, ratio))
+            parts.append(np.sum(volumes / shear * error) / total if total > 0 else 0.0)
+    return np.reshape(parts, (-1, 2)).T
 
 
 def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3):
     """Warn when modes (count, nodes, 3) on linear tetrahedra are much too stiff. Quadratic meshes pass."""
     if not isinstance(mesh, Mesh3D) or not len(displacement):
         return
-    part = jump_energy(mesh, displacement, youngs_modulus, poisson_ratio)
-    worst = float(part.max())
-    if worst > LOCKING:
+    part, pressure = (float(row.max()) for row in jump_energy(mesh, displacement, youngs_modulus, poisson_ratio))
+    if pressure > PRESSURE_LOCKING and pressure > part + 0.1:
+        warnings.warn("linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so frequencies may be "
+                      "several times too high, by an amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D "
+                      "(solve_prestressed_modes_3d without a load takes one); the rounding estimate does not contain this error", LockingWarning,
+                      stacklevel=stacklevel)
+    elif part > LOCKING:
+        worst = part
         warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {worst:.0%} of the strain energy of a "
                       f"mode, so its frequency is too high, by roughly {1 / np.sqrt(1 - min(worst, 0.99)) - 1:.0%}. Use a QuadraticMesh3D "
                       "(solve_prestressed_modes_3d without a load takes one) or more cells across the thickness; the rounding estimate does not "

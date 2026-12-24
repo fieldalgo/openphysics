@@ -24,11 +24,11 @@ root, tip = bar(0.0, 0.2), bar(0.2, 0.1)
 clamp = {(int(n), a): 0.0 for n in root.boundary["x0"] for a in range(3)}
 seam = (0.2, 0.015, 0.01)                                         # both parts name the same reference point
 
-first = reduce_structure_3d(root, interfaces={"seam": RigidInterface("x1", position=seam)}, mode_count=8,
+first = reduce_structure_3d(root, rigid_interfaces={"seam": RigidInterface("x1", position=seam)}, mode_count=8,
                             prescribed_displacement=clamp, **steel)
-second = reduce_structure_3d(tip, interfaces={"seam": RigidInterface("x0", position=seam), "end": RigidInterface("x1")},
+second = reduce_structure_3d(tip, rigid_interfaces={"seam": RigidInterface("x0", position=seam), "end": RigidInterface("x1")},
                              mode_count=8, **steel)
-arm = join_state_space({"root": first, "tip": second}, interfaces=[("root.seam", "tip.seam")])
+arm = join_state_space({"root": first, "tip": second}, connections=[("root.seam", "tip.seam")])
 print(arm.natural_frequency[:3], arm.frequency_limit)             # Hz
 
 time = np.linspace(0.0, 0.05, 1001)
@@ -62,7 +62,8 @@ The model holds the static shapes of the interface motions and loads, their firs
 the interfaces held. The static response is that of the full mesh.
 
 - `frequency_limit` is a third of the lowest such mode left out. Requests above it give a `StateSpaceRangeWarning`, and
-  so do inputs that jump faster or have more than a tenth of their root mean square above it.
+  so do inputs that jump faster or have more than a tenth of their root mean square above it, and histories shorter than a fifth of a period of it.
+  **These rules do not bound the error**: 9.9 % of an input on a resonance that the model leaves out gives an error of 81 % at 0.1 % damping.
 - `estimated_relative_error` compares with full solves at five frequencies, with the damping of the model: the resonances whose
   error matters most. **It is measured there; it is not a bound.** With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
   not kept (at most 6e-5 at 2 % in the cases below). A joined model has no estimate.

@@ -7,8 +7,11 @@ the importing tool compiles.
 """
 import hashlib
 import json
+import os
 import re
+import uuid
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
 from xml.sax.saxutils import quoteattr
@@ -19,10 +22,12 @@ from scipy import io
 from . import _fmu_source
 from .core.checks import finite_scalar
 from .state_space3d import StateSpaceModel
-from .structural_state_space3d import StructuralStateSpaceModel
+from .structural_state_space3d import FORCES, MOTIONS, StructuralStateSpaceModel
 
 __all__ = ["export_fmu", "load_state_space", "save_state_space"]
 
+#: characters of a model name, which also names a file and prefixes the functions
+LONGEST_NAME = 100
 FORMAT, FORMAT_VERSION = "galerkin-state-space", 1
 #: arrays of each kind of model with their number of axes; time_range and rigid_mode_count are stored as arrays too
 _ARRAYS = {"heat": {"decay_rate": 1, "input_matrix": 2, "output_matrix": 2, "output_offset": 1, "initial_state": 1, "time_range": 1,
@@ -43,6 +48,31 @@ def _kind(model):
     raise TypeError("model must be a StateSpaceModel or a StructuralStateSpaceModel")
 
 
+@contextmanager
+def _replacing(path):
+    """A binary file that takes the place of ``path`` only when it was written completely."""
+    path = Path(path)
+    # Opened like any other file, so that it gets the usual permissions.
+    name = path.parent / f".{path.stem[:40]}-{uuid.uuid4().hex}{path.suffix}"
+    try:
+        with open(name, "xb") as file:
+            yield file
+        os.replace(name, path)
+    except BaseException:
+        name.unlink(missing_ok=True)
+        raise
+
+
+def _fingerprint(metadata, arrays):
+    """SHA-256 of the metadata without its own entry and of every array with its name and shape."""
+    total = hashlib.sha256(json.dumps({k: v for k, v in metadata.items() if k != "sha256"}, sort_keys=True).encode())
+    for name in sorted(arrays):
+        value = np.ascontiguousarray(arrays[name], dtype="<f8")
+        total.update(f"{name}{arrays[name].shape}".encode())
+        total.update(value.tobytes())
+    return total.hexdigest()
+
+
 def _archive_type(path):
     suffix = Path(path).suffix.lower()
     if suffix not in (".npz", ".mat"):
@@ -54,7 +84,7 @@ def save_state_space(model, path):
     """Write a model to ``path``, a NumPy ``.npz`` or a MATLAB ``.mat`` archive (version 5).
 
     It holds the arrays of the model under their names, and ``metadata``, a JSON text with the format, its version, the kind of model and the
-    names and units. The shapes of the mesh are left out, so ``rebuild`` does not work on the model read back.
+    names and units, and a SHA-256 of it all, which shows damage and not intent. The shapes of the mesh are left out, so ``rebuild`` does not work on the model read back.
     """
     kind, suffix = _kind(model), _archive_type(path)
     metadata = {"format": FORMAT, "version": FORMAT_VERSION, "kind": kind, **{name: list(getattr(model, name)) for name in _NAMES}}
@@ -63,8 +93,8 @@ def save_state_space(model, path):
         metadata["interface_names"] = list(model.interface_position)
         entries["interface_position"] = np.array(list(model.interface_position.values()), dtype=float).reshape(-1, 3)
     entries = {name: np.asarray(value, dtype=float) for name, value in entries.items()}
-    entries["metadata"] = json.dumps(metadata)
-    with open(path, "wb") as file:
+    entries["metadata"] = json.dumps({**metadata, "sha256": _fingerprint(metadata, entries)})
+    with _replacing(path) as file:
         if suffix == ".npz":
             np.savez(file, **entries)
         else:
@@ -85,7 +115,11 @@ def _entries(path, suffix):
 
 
 def load_state_space(path):
-    """Read a model written by ``save_state_space``. Reading runs no code from the file; unknown formats and versions are refused."""
+    """Read a model written by ``save_state_space``. Reading runs no code from the file. Unknown formats and versions, damaged
+    and inconsistent files are refused.
+
+    Read ``.mat`` files from sources you trust only: SciPy's reader can crash the process on a damaged one, before any check here.
+    """
     suffix = _archive_type(path)
     entries = _entries(path, suffix)
 
@@ -97,7 +131,7 @@ def load_state_space(path):
         refuse("the entry 'metadata' is missing or is not one text")
     try:
         metadata = json.loads(str(text.ravel()[0]))
-    except ValueError:
+    except (ValueError, RecursionError):
         refuse("'metadata' is not JSON")
     if not isinstance(metadata, dict) or metadata.get("format") != FORMAT:
         refuse(f"its format is not {FORMAT!r}")
@@ -138,14 +172,36 @@ def load_state_space(path):
             refuse(f"{name!r} has the shape {arrays[name].shape}, not {shape}")
     if len(names["input_units"]) != inputs or len(names["output_units"]) != outputs:
         refuse("names and units differ in number")
+    if metadata.get("sha256") != _fingerprint(metadata, arrays):
+        refuse("its contents do not match their checksum: the file is damaged or was changed")
+    for side in ("input", "output"):
+        if len(set(names[f"{side}_names"])) != len(names[f"{side}_names"]):
+            refuse(f"{side}_names holds a name twice")
+        unknown = sorted(set(names[f"{side}_units"]) - set(_UNITS))
+        if unknown:
+            refuse(f"{side}_units holds the unknown units {unknown}")
+    if np.any(arrays["checked_frequency"] < 0):
+        refuse("a checked frequency is negative")
     common = {name: names[name] for name in _NAMES}
     if kind == "heat":
         if not np.all(arrays["decay_rate"] > 0):
             refuse("a decay rate is not positive")
+        if not 0 < arrays["time_range"][0] < arrays["time_range"][1]:
+            refuse("time_range must hold a shortest and a longer positive time")
         return StateSpaceModel(**{**arrays, "time_range": tuple(arrays["time_range"].tolist())}, **common)
     rigid = float(arrays["rigid_mode_count"])
     if np.any(arrays["natural_frequency"] < 0) or np.any(arrays["damping_rate"] < 0) or rigid != int(rigid) or not 0 <= rigid <= modes:
         refuse("a frequency or damping rate is negative, or rigid_mode_count is no count")
+    if np.any(arrays["natural_frequency"][:int(rigid)] != 0) or np.any(arrays["natural_frequency"][int(rigid):] == 0):
+        refuse("rigid_mode_count does not match the frequencies that are 0")
+    if not arrays["frequency_limit"] > 0 or not arrays["extent"] > 0:
+        refuse("frequency_limit and extent must be positive")
+    for key in names["interface_names"]:
+        for side, parts in (("input", FORCES), ("output", MOTIONS)):
+            wanted, held = [f"{key}.{part}" for part in parts], names[f"{side}_names"]
+            first = held.index(wanted[0]) if wanted[0] in held else 0
+            if list(held[first:first + 6]) != wanted:
+                refuse(f"the interface {key!r} has no six {side}s of its own")
     position = MappingProxyType(dict(zip(names["interface_names"], arrays["interface_position"])))
     return StructuralStateSpaceModel(**{**arrays, "rigid_mode_count": int(rigid), "frequency_limit": float(arrays["frequency_limit"]),
                                         "extent": float(arrays["extent"]),
@@ -225,6 +281,8 @@ def export_fmu(model, path, *, model_name, input_start=None, version="3.0"):
         raise ValueError(f"path must end in .fmu, got {str(path)!r}")
     if not isinstance(model_name, str) or not model_name.strip() or not model_name.isprintable():
         raise ValueError("model_name must be a printable text")
+    if len(model_name) > LONGEST_NAME:
+        raise ValueError(f"model_name must have at most {LONGEST_NAME} characters, got {len(model_name)}")
     names = (*model.input_names, *model.output_names, "time")
     twice = sorted({name for name in names if names.count(name) > 1})
     if twice:
@@ -254,7 +312,7 @@ def export_fmu(model, path, *, model_name, input_start=None, version="3.0"):
                        "</fmiBuildDescription>", ""])
     files = {"modelDescription.xml": _model_description(model, kind, model_name, identifier, token, start),
              "sources/buildDescription.xml": build, f"sources/{identifier}.c": source.replace("@TOKEN@", token)}
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+    with _replacing(path) as file, zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, text in files.items():
             # A fixed date: the same model gives the same file.
             archive.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), text.encode(), zipfile.ZIP_DEFLATED)
