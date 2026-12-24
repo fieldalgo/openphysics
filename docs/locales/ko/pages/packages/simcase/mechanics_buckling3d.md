@@ -110,7 +110,7 @@ prestress needs a temperature field besides stress_free_temperature …", `E-CON
 
 엔진의 거부는 경로와 함께 `run`에 닿습니다: 양의 하중 배수가 `mode_count`보다 적으면(예를 들어 하나도 없는 인장
 기둥) 엔진 문장과 함께 `physics.<name>.mode_count`의 `E-DOMAIN`("… no positive load factor: the prestress does not
-compress any mode"), 0이거나 유한하지 않은 예응력은 `physics.<name>`의 `E-DOMAIN`, 그 밖의 엔진 거부는
+compress any mode before its largest principal stress reaches Young's modulus, …", [거부](../galerkin/buckling3d.md#거부) 참고), 0이거나 유한하지 않은 예응력은 `physics.<name>`의 `E-DOMAIN`, 그 밖의 엔진 거부는
 `physics.<name>`의 `E-CONTRACT`("… the buckling solve failed: …")입니다.
 
 ## 결과
