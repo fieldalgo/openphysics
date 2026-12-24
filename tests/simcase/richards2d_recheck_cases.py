@@ -122,7 +122,13 @@ def hidden_cases():
     hill["materials"]["soil"]["soil_model"] = soil("loam")
     hill["physics"]["hill"]["atmospheric_boundary"] = {"outer": {"rainfall_rate": rain}}
     cases["C6"] = hill
-    return dict(sorted(cases.items()))
+    # addendum 1: one rain name over two soils, judged edge by edge
+    box = column("C10", [0, 24], {"rainfall_rate": table([0, 13, 13.01], [8, 8, 0])}, bottom="drain",
+                 layers=("loam", 1.0, "clayloam"), size=0.05, width=1.0)    # 0.1 m: the fine run stalls
+    feature = box["geometry"]["components"]["col"]["features"][0]
+    feature.update(x=0, y=0, w=0.5, h=1.0)
+    cases["C10"] = box
+    return dict(sorted(cases.items(), key=lambda kv: int(kv[0][1:])))
 
 
 def _days(n, per=1.0):
