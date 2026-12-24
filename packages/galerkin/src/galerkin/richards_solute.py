@@ -63,7 +63,8 @@ EVAPORATION_LAYER_SENTENCE = "numerical dispersion at an evaporating surface"
 #: the start of the result's sentence when a concentration leaves the range of the supplied values where neither
 #: evaporation nor a dissolving deposit can raise it (nor decay lower it) (post hoc, review)
 RANGE_SENTENCE = "the concentration leaves the range of the supplied concentrations"
-#: ... by more than this share of the range's largest magnitude
+#: ... by more than this share of the range's largest magnitude; also the range below which a step counts neither
+#: dispersion ratio (post hoc, recheck S6 for the longitudinal one)
 RANGE_TOLERANCE = 1e-6
 
 
@@ -596,10 +597,7 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                         temporal = np.where(mv, speed * (speed / the) * delta / (2 * DL), 0.0)
                         spatial = np.where(mv, speed * ell / (2 * DL), 0.0)
                         trans = np.where(mv, CROSSWIND_FACTOR * speed * ellp / (2 * DT), 0.0)
-                    if advection == "upwind":
-                        r_i = max(r_i, float(np.max(spatial + temporal)))
-                    else:
-                        r_i = max(r_i, float(np.max(temporal)))
+                    along_ratio = float(np.max(spatial + temporal if advection == "upwind" else temporal))
                     decay = s.liquid_first_order_rate_constant * Sk + s.sorbed_first_order_rate_constant * P
                     A = (sp.diags((Sk + P) / delta + decay + st.diag) + Adv + Dmat).tocsr()
                     rhs = (Sk1 + P) * cn / delta + rhs_given + rhs_atm
@@ -622,6 +620,10 @@ def _transport(p, times, record, steps_of, solutes, init, inflow, prescribed, ra
                         A = (Kp @ A + Ip).tocsr()
                         rhs = rhs * keep + vals
                     new = splu(A.tocsc()).solve(rhs)
+                    # the longitudinal ratio counts only where the solved concentration varies over the body (post
+                    # hoc, recheck S6: a uniform concentration has no front to spread, as for the transverse ratio)
+                    if float(np.max(new) - np.min(new)) > RANGE_TOLERANCE * float(np.max(np.abs(new))):
+                        r_i = max(r_i, along_ratio)
                     a_ = acc[n]
                     if len(pres_nodes):
                         # the solute a held row takes in is the tag's inflow (review: it was booked nowhere public)
