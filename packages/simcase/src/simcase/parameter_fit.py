@@ -728,7 +728,7 @@ ASSUMED_KINDS = frozenset({
     "mechanics.prestressed_modes3d", "mechanics.rotating_modes3d", "mechanics.shell_large_displacement3d",
     "mechanics.state_space3d", "moisture.transient3d", "thermal.state_space3d", "flow.mhd3d",
     "mechanics.elastohydrodynamic_contact", "thermal.phase_change3d", "mechanics.cyclic_modes3d",
-    "mechanics.cyclic_elasticity3d"})
+    "mechanics.cyclic_elasticity3d", "mechanics.phase_field_fracture3d"})
 #: the noise source of a kind without a stated tolerance that is not a direct kind
 ASSUMED_WORDS = "an iterative or nonlinear solve with no stated tolerance (assumed 1e-6)"
 
