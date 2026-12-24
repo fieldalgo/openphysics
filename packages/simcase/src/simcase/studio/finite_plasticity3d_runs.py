@@ -71,7 +71,7 @@ SUMMARY_KEYS = ("complete", "stopped", "element_order", "mean_dilatation", "curv
                 "maximum_equivalent_plastic_strain_tetrahedron", "maximum_equivalent_plastic_strain_region",
                 "minimum_volume_ratio", "minimum_volume_ratio_tetrahedron", "maximum_volume_ratio",
                 "yielded_tetrahedra", "p1_locking", "mean_dilatation_softness")
-WARNINGS = ("W-P1-LOCKING", "W-MEAN-DILATATION-SOFT")
+WARNINGS = ("W-P1-LOCKING", "W-MEAN-DILATATION-SOFT", "W-CURVED-VOLUME")
 
 read = common.read
 check_on_mesh = common.checker("check_finite_strain_plasticity3d")

@@ -175,3 +175,16 @@ def test_a_body_with_induced_currents_is_judged_by_their_loss():
         assert len(found) == (share is not None), (size, found)
         if share:
             assert f"induced in it is short by up to about {share}" in found[0] and "below 1.2 %" in found[0]
+
+
+def test_a_ball_that_focuses_rays_is_judged_by_its_focal_distance():
+    """It goes as the radius: a third of the lost volume. The example's focus is 0.7 to 1.3 % short at 3.4 % less volume."""
+    data = json.loads((EXAMPLES / "tracing_glass_ball_rays.json").read_text(encoding="utf-8"))
+    for size, share in (("1.4 mm", None), ("4 mm", "4.2 %")):
+        data["mesh"]["element_size"] = size
+        doc = Document.from_dict(data)
+        mesh, route, built = thermal3d.build(doc)
+        found = [d.message for d in thermal3d.mesh_diagnostics(doc, mesh, route, built) if d.code == "W-CURVED-VOLUME"]
+        assert len(found) == (share is not None), (size, found)
+        if share:
+            assert f"focuses rays is short by about {share}" in found[0] and "below 6 %" in found[0]
