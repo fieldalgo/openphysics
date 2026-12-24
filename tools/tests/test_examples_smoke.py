@@ -78,6 +78,7 @@ SLOW = {
     "galerkin/visualize_fiber.py",           # 22 s
     "sipi/design.py",                        # 64 s
     "sipi/conductor_loss.py",                # 35 s
+    "simcase/verification_peeled_beam.json",  # 85 s (2026-12-24, one thread)
 }
 SLOW |= {consumer for consumer, producers in NEEDS.items() if set(producers) & SLOW}
 
