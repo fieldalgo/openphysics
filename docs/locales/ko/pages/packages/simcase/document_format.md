@@ -318,6 +318,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-SKIN-DEPTH` | 도체 표면의 셀이 표피 깊이의 절반보다 높은 `em.eddy_current3d`, `em.induction_heating3d`, 사인으로 구동하는 `em.transient_eddy3d` 결과; 풀이 뒤 `mesh.element_size`에([표피 깊이](../galerkin/wave_cells.md#표피-깊이)); 또는 도체 표면에서 표피 깊이 하나에 요소가 하나보다 적은 `em.eddy_current2d`, `em.induction_heating_axisymmetric` 결과([세는 방법](em_eddy_current2d.md#결과)) |
 | `W-CONDUCTOR-LOSS-MESH` | 판을 따르는 자기장 속의 얇은 판처럼 셀 때문에 도체의 손실이 5 % 넘게 크다고 추정되는 `em.eddy_current3d`, `em.induction_heating3d` 결과; 풀이 뒤 `mesh.element_size`에([얇은 판](../galerkin/wave_cells.md#thin-sheets)) |
 | `W-ABSORBING-GUIDE` | 도파관의 끝에 흡수면이 있어 모드의 일부를 반사하는 `em.driven3d` 결과; 풀이 뒤 `physics.<name>.absorbing`에([흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)); [파를 돌려보내는 임피던스 ρc의 끝](../galerkin/wave_cells.md#덕트-끝의-임피던스-ρc)이 있는 `acoustics.pressure3d` 결과는 `physics.<name>.specific_acoustic_impedance`에 |
+| `W-METAL-START` | 금속이 있는 몸체에 첫 시각부터 전압을 건 준정전 시간 실행: 금속의 전하가 움직이기 전이라 그때의 손실과 전도 전류는 뜻이 없음 |
 | `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | 시간 걸음(반으로 나눠 다시 풀어 판단) 때문에 전하나 전류가 약 3 %보다 많이, 또는 메시(요소 사이 전기장의 변화로 판단) 때문에 전하, 전류, 손실, 어드미턴스가 약 2 %보다 많이 틀린 준정전 결과([준정전](em_electroquasistatic2d.md#경고)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,

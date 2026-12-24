@@ -60,8 +60,12 @@ frequencies.
   the other conductors against those names.
 
 **A run in time starts uncharged**, and the voltages act at its first instant. Index 0 is the state just after, before any
-conduction: potentials divide as between capacitors, **and a floating metal is not yet one potential there**. It is from
-the first step on. The loss at index 0 is therefore no use in a model with floating metal. Start a table from 0 V if the rise matters.
+conduction: potentials divide as between capacitors, and **the charge of a metal has not moved yet**. A floating metal is one
+potential from the first step on, and the loss and the conduction currents at index 0 mean nothing. **Where metal touches an
+electrode**, that electrode's `current` means nothing at index 1 either: in a strip 1 mm wide, 100 V on 1 mm of copper over 1 mm of a dielectric gave
+3.7e11 W/m and 4.6e9 A/m at index 0, and the steady current is 1.0e-9 A/m. `charge` is right at every index, and its change over
+a step gives the total current. `W-METAL-START` names those values. A table or a sine that starts from 0 V has no such peak: index 0
+is then zero throughout, and the current of an electrode on metal is read from index 1 on.
 
 Not taken, and refused by name: `free_charge_density`, `initial_electric_potential`, `reference_electric_potential`,
 `element_order`, `open_boundary`, library materials other than vacuum, tensors, conductivities that depend on temperature,
@@ -98,8 +102,9 @@ step's length.
 The summary also gives each region's mean potential, a complex number, and the largest distance from it: read a floating
 metal there.
 
-With two conductors at different potentials the summary has `two_terminal`: tan δ, and the impedance, parallel resistance
-and capacitance (a planar component without a `depth` gives the parallel conductance and capacitance per metre). Mesh
+With conductors at two different potentials the summary has `two_terminal`, between the names at one and those at the other: tan δ, and the impedance, parallel resistance
+and capacitance (a planar component without a `depth` gives the parallel conductance and capacitance per metre). With one potential, or three and more,
+`two_terminal_note` says why there is none. Mesh
 arrays and `time` or `frequency` are saved too.
 
 **The largest field** of an element is a mean over it, and converges slower than everything above: beside a round electrode in
@@ -116,7 +121,10 @@ at constant potentials it is the sum of V × the change of `charge` over the con
   reverses the sign of a relaxing charge there. The message names the step and the region. Take steps below 2.4 relaxation
   times, or `"backward_euler"`.
 - **`W-WAVEFORM-SAMPLING`** (`study.time`, before the solve): the longest step leaves fewer than 20 steps in a period of a
-  sine. At 20 steps the charge of a two-layer plate was 0.06 % off, at 10 0.3 %, at 5 1.3 %.
+  sine. How far off such steps are depends on the material and the frequency: the charge of one two-layer plate was 0.06 % off at 20 steps, 0.3 % at 10
+  and 1.3 % at 5; that of another was 0.12, 0.51 and 2.6 % off.
+- **`W-METAL-START`** (`study.time`): a region relaxes in less than 1/1000 of the first step and its loss at index 0 is above 5 % of the
+  largest later one. The message names the region and the electrodes that touch it: see [Input](#input). The two estimates below leave those values out.
 - **`W-CHARGE-TIME-STEP`** (`study.time`): the steps are too long. Where a step changes a charge or a conduction current by
   more than 20 % of its largest value (`sdirk2`; 4 % with `backward_euler`), the run is repeated with every step halved,
   which takes two to three times as long again. The warning comes above an estimated error of 3 % of the largest value, and

@@ -484,8 +484,8 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent, in
 
 
 def _parallel(admittance, frequency):
-    """``(G, C)`` of ``Y = G - i omega C``."""
-    return admittance.real, (1j * admittance).real / (2 * np.pi * frequency)
+    """``(G, C)`` of ``Y = G - i omega C``, without a zero of negative sign."""
+    return admittance.real + 0.0, (1j * admittance).real / (2 * np.pi * frequency) + 0.0
 
 
 def run(doc, verbose=True):
@@ -528,6 +528,8 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
               for n, (_ids, v) in kwargs["conductors"].items()}
     _flag_jumps(doc, touching, p, path, values)
     result = result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [], values)
+    result.metal_start = _metal_start(result)
+    _warn_metal_start(doc, result)
     result.time_error, result.time_check = _time_error(result, solve)
     if result.time_error is not None and result.time_error > TIME_ERROR:
         harmonic.warn(doc, "W-CHARGE-TIME-STEP", "study.time", (
@@ -538,6 +540,41 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
                 "; or take 'sdirk2', which is of second order" if kwargs["time_integration"] == "backward_euler" else "")))
     _flag_field(doc, result, transient_mesh_errors)
     return result
+
+
+#: a region that relaxes in less than this part of the first step is metal for the steps: above it sdirk2 warns of a reversal
+METAL_RELAXATION = 1e-3
+#: its loss at the first instant is named above this part of the largest later loss of the model
+METAL_LOSS = 0.05
+
+
+def _metal_start(result) -> tuple:
+    """``([regions], [conductors])``: metal whose charge has not moved yet at the first instant, so that the loss and every conduction
+    current mean nothing there, and the conductors that touch it, whose conduction current means nothing at the second instant either."""
+    from scipy.constants import epsilon_0
+    a, t, loss = result.solver_arguments, result.time, result.region_joule_power
+    if len(t) < 2:
+        return [], []
+    later, first = np.max(np.sum(loss[1:], axis=1), initial=0.0), METAL_RELAXATION * (t[1] - t[0])
+    regions, nodes = [], np.zeros(len(result.mesh.nodes), dtype=bool)
+    for i, (name, own) in enumerate(zip(result.mesh.region_names, result._region_nodes())):
+        sigma = a["electrical_conductivity"][name]
+        if sigma > 0 and epsilon_0 * a["relative_permittivity"][name] / sigma < first and loss[0, i] > METAL_LOSS * later:
+            regions.append(name)
+            nodes[own] = True
+    return regions, [n for n, (ids, _v) in a["conductors"].items() if regions and nodes[np.asarray(ids)].any()]
+
+
+def _warn_metal_start(doc, result) -> None:
+    regions, touched = result.metal_start
+    if not regions:
+        return
+    current = f", and nor does that of {', '.join(map(repr, touched))} at index 1" if touched else ""
+    harmonic.warn(doc, "W-METAL-START", "study.time", (
+        f"region {', '.join(map(repr, regions))} is metal for these steps: its charge moves in far less than the first one, and has not moved "
+        f"yet at the first instant. The loss ({float(result.joule_power[0]):.3g} W{'' if result.totals else '/m'}) and the conduction currents at "
+        f"index 0 mean nothing{current}. Read them later on. The charge of the conductors is right at every index, and its "
+        "difference over a step gives the total current. A voltage that starts from 0 V avoids this"))
 
 
 def _step_divisor(result) -> int:
@@ -552,9 +589,16 @@ def _time_error(result, solve):
     is repeated when no step changes any of them by more than ``QUIET_CHANGE``."""
     kwargs, t = result.solver_arguments, result.time
 
+    metal = [result.conductors.index(n) for n in result.metal_start[1]]
+
     def judged(r):
         signed = [column for pair in r.interface_charge_by_sign.values() for column in pair]
-        return np.concatenate([r.charge, r.current, *[c[:, None] for c in signed]], axis=1)
+        current = np.array(r.current)
+        if result.metal_start[0]:                               # without the instants of W-METAL-START
+            for columns, first in ((slice(None), 1), (metal, 2)):
+                keep = int(np.searchsorted(r.time, t[min(first, len(t) - 1)]))
+                current[:keep, columns] = current[keep, columns]
+        return np.concatenate([r.charge, current, *[c[:, None] for c in signed]], axis=1)
     mine = judged(result)
     largest, n = np.max(np.abs(mine), axis=0), len(result.conductors)
     current = (np.arange(len(largest)) >= n) & (np.arange(len(largest)) < 2 * n)
@@ -858,6 +902,8 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     kind = TRANSIENT
     #: the estimated error of the time steps, or None, and how it was found (``_time_error``)
     time_error, time_check = None, ""
+    #: ``_metal_start``
+    metal_start = ((), ())
 
     @property
     def time(self) -> np.ndarray:
@@ -1102,18 +1148,26 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                          for i, n in enumerate(self._region_nodes())], axis=1)
 
     @property
+    def terminals(self) -> dict:
+        """``{potential: [the conductors held at it]}``, in the order of the document."""
+        out = {}
+        for n in self.conductors:
+            out.setdefault(self.voltages[n], []).append(n)
+        return out
+
+    @property
     def two_terminal(self) -> dict | None:
         """The admittance between two conductors at different potentials and its parallel equivalent, per frequency:
-        ``admittance`` (F,), ``conductance``, ``capacitance``, ``loss_tangent``. None with any other set of conductors."""
-        if len(self.conductors) != 2:
+        ``admittance`` (F,), ``conductance``, ``capacitance``, ``loss_tangent``. Conductors at one potential count as one.
+        None with any other number of potentials."""
+        terminals = self.terminals
+        if len(terminals) != 2:
             return None
-        first, second = (self.voltages[n] for n in self.conductors)
-        if first == second:
-            return None
-        y = self.current[:, 0] / (first - second)
+        (first, names), (second, _others) = terminals.items()
+        y = self.current[:, [self.conductors.index(n) for n in names]].sum(axis=1) / (first - second)
         conductance, capacitance = _parallel(y, self.frequency)
         return {"admittance": y, "conductance": conductance, "capacitance": capacitance,
-                "loss_tangent": conductance / (2 * np.pi * self.frequency * capacitance)}
+                "loss_tangent": conductance / (2 * np.pi * self.frequency * capacitance) + 0.0}
 
     @property
     def conductance_capacitance(self) -> tuple | None:
@@ -1159,13 +1213,14 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         from .thermal_regions import depth_03
         two, vo = self.two_terminal, results_common.value_object
         depth = 1.0 if self.totals else depth_03(self.doc)
-        out = {"between": self.conductors, "loss_tangent": vo(two["loss_tangent"][k], "loss_tangent")}
+        out = {"between": [names[0] if len(names) == 1 else names for names in self.terminals.values()],
+               "loss_tangent": vo(two["loss_tangent"][k], "loss_tangent")}
         if not self.totals:
             out["conductance_per_depth"] = vo(two["conductance"][k], "conductance_per_depth")
             out["capacitance_per_depth"] = vo(two["capacitance"][k], "capacitance_per_depth")
         if depth is not None:
             y = complex(two["admittance"][k]) * depth
-            out["impedance"] = results_common.complex_value(1.0 / y, "impedance")
+            out["impedance"] = results_common.complex_value(1.0 / y + 0.0, "impedance")
             out["parallel_resistance"] = vo(1.0 / y.real, "resistance") if y.real != 0 else None
             out["parallel_capacitance"] = vo(two["capacitance"][k] * depth, "capacitance")
         return out
@@ -1192,6 +1247,11 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                               for n in self.conductors},
                "region_materials": {r: self.region_materials[r] for r in self.mesh.region_names}, "frequencies": points,
                "save_fields": self.doc.si["results"]["save_fields"]}
+        if self.two_terminal is None:
+            count = len(self.terminals)
+            out["two_terminal_note"] = (
+                f"no impedance: the conductors are at {count} different potentials, and an impedance is that between two; "
+                f"{MATRIX} describes more" if count > 2 else "no impedance: every conductor is at the same potential")
         if self.admittance is not None:
             conductance, capacitance = self.conductance_capacitance
             per = "" if self.totals else "/m"

@@ -187,6 +187,8 @@ def transient_mesh_errors(result) -> dict:
 
     def loss_part(name):
         """The first loss over the largest in time."""
+        if result.metal_start[0] and name in (None, *result.metal_start[0]):
+            return 0.0                                          # means nothing (W-METAL-START)
         series = loss if name is None else each[:, e.names.index(name)]
         return float(series[0] / series.max())
     if energy[0] > SMALL * top:

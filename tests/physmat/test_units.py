@@ -1263,9 +1263,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-SUDDEN-CHANGE of the transient porous-media documents (the first instant after a sudden change): 281 and 38 until then.
     # Seven warnings of mechanics.vibroacoustic_exterior3d, the engine's own: 289 and 192 until then.
     # W-CHARGE-TIME-STEP and W-FIELD-RESOLUTION of the electroquasistatics documents: 282 and 186 until then.
-    assert len(codes) == 418
+    # W-METAL-START of the same documents: 284 and 188 until then.
+    assert len(codes) == 419
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 293
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 294
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 59
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
