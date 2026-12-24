@@ -1161,9 +1161,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MEAN-DILATATION-SOFT of mechanics.finite_strain_plasticity3d (too few ten-node elements through a bending
     # thickness): 249 and 155 until then.
     # I-CORNER-MAXIMA of the flow documents (the mesh sets the largest pressure at a velocity jump): 270 and 37 until then.
-    assert len(codes) == 302
+    # W-CLOSE-MODES of mechanics.response_spectrum3d (SRSS of close natural frequencies) and W-FATIGUE-SIGN of
+    # results.fatigue (an equivalent stress that misses a part of the range): 271 and 176 until then.
+    assert len(codes) == 304
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 204
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 206
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

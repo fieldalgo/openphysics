@@ -308,7 +308,8 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 documents, `E-PATH-STOPPED` and `W-MEAN-DILATATION-SOFT` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and of the 3D structure
 documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckling3d`, `W-MESH-ASPECT` and
 `W-CELL-MEAN-STRESS` of hexahedral grids, `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of bolted solids, `W-MODES-INCOMPLETE` of
-`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and
+`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-CLOSE-MODES` of the first, `W-FATIGUE-UNBOUNDED` and
+`W-FATIGUE-SIGN` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and
 `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`), `W-LOAD-ON-SUPPORT` of
 `mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of `mechanics.rotating_modes3d`, `I-DEFAULT-AXES` of the
 orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology
