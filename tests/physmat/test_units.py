@@ -1379,6 +1379,8 @@ EDDY_CURRENT_MENUS = {"impedance_per_length": ("Ohm/m", "mOhm/mm", "Ohm/mm")}
 APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
 # The capacitor of a document's circuit (em.transient_eddy2d): an input with its menu, also an output matrix.
 CIRCUIT_MENUS = {"capacitance": ("pF", "nF", "uF", "F")}
+#: simcase's em.electroquasistatic2d documents: the admittance matrix of a planar component (a result)
+ELECTROQUASISTATIC_OUTPUT_ONLY = {"admittance_per_depth": "S/m"}
 CIRCUIT_OUTPUT_ONLY = {"element_current": "A", "element_electric_potential": "V", "element_electric_power": "W",
                        "node_electric_potential": "V", "numerical_dissipation": "J"}
 # galerkin.core_loss: the loss densities (reference_ role for the three given ones), the exponents and the output gap.
@@ -1861,7 +1863,7 @@ def test_r11_every_menu_equals_the_design_table():
               PARTICLE_MENUS,
               RAY_MENUS,
               RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS, CIRCUIT_MENUS, CIRCUIT_OUTPUT_ONLY,
+              APPLIED_FIELD_MENUS, CIRCUIT_MENUS, CIRCUIT_OUTPUT_ONLY, ELECTROQUASISTATIC_OUTPUT_ONLY,
               CORE_LOSS_MENUS,
               CORE_LOSS_OUTPUT_ONLY,
               PLASTIC_MODELS_MENUS,
@@ -2732,7 +2734,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("surface_growth_ratio").places == ("document",)
     # The static solution under a vibration (mechanics.prestressed_harmonic3d) is a role word, "static": 1055 names until then.
     assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
-    assert len(units._ENTRIES) == 794 and len(names) == 1070
+    # simcase's electroquasistatics documents save admittance_per_depth, the loss of each region, the free charge of each
+    # interface and the smallest and largest potential of each region: 794 and 1070 until then.
+    for name, unit in {"region_joule_power": "W", "region_joule_power_per_depth": "W/m", "interface_free_charge": "C",
+                       "interface_free_charge_per_depth": "C/m"}.items():
+        assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
+    assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
+    assert units.quantity("admittance_per_depth").complex
+    assert len(units._ENTRIES) == 795 and len(names) == 1077
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2863,7 +2872,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static",
-                                        "cumulative", "curve", "unbiased"]
+                                        "cumulative", "curve", "unbiased", "region", "interface"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

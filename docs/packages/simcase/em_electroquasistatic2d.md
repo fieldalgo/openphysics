@@ -68,8 +68,9 @@ these documents.
 
 ## Results
 
-The summary gives the values of each conductor, region and interface; `fields.npz` holds the series. Planar amounts are per
-metre (`*_per_depth`), with totals beside them when the component has a `depth`.
+The summary gives the values of each conductor, region and interface; `fields.npz` holds the series. On a planar component
+the charges, currents, powers, energies and admittances are per metre, their names end in `_per_depth`
+(`charge_per_depth`), and the summary gives totals beside them when there is a `depth`.
 
 | Array, in time | Shape | Meaning |
 |---|---|---|
@@ -79,7 +80,7 @@ metre (`*_per_depth`), with totals beside them when the component has a `depth`.
 | `charge` | (S, conductors) | charge each conductor has delivered since before the first instant |
 | `current` | (S, conductors) | **conduction current alone** into the body |
 | `joule_power`, `region_joule_power`, `stored_energy` | (S,), (S, regions), (S,) | loss and stored energy |
-| `region_minimum_electric_potential`, `region_maximum_…` | (S, regions) | read a floating metal's potential here |
+| `minimum_electric_potential`, `maximum_electric_potential` | (S, regions) | of each region: read a floating metal's potential here |
 
 The mean total current of a conductor over a step, displacement current included, is the difference of `charge` over the
 step's length.
@@ -89,8 +90,10 @@ step's length.
 | `electric_potential`, `electric_field`, `current_density` | (F, N), (F, M, 2), (F, M, 2) | complex peak phasors, `exp(-iωt)`; the density with its displacement part |
 | `current` | (F, conductors) | total current, complex |
 | `joule_power`, `region_joule_power` | (F,), (F, regions) | time-averaged loss |
-| `region_electric_potential` | (F, regions) | mean potential, complex; the summary also gives the largest distance from it |
-| `conductance_matrix`, `capacitance_matrix` | (F, K, K) | with `admittance_matrix`: Y = G − iωC |
+| `admittance` | (F, K, K) | with `admittance_matrix`: Y = G − iωC, complex; G and C are in the summary |
+
+The summary also gives each region's mean potential, a complex number, and the largest distance from it: read a floating
+metal there.
 
 With two conductors at different potentials the summary has `two_terminal`: tan δ, and the impedance, parallel resistance
 and capacitance (a planar component without a `depth` gives the parallel conductance and capacitance per metre). Mesh

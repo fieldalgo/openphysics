@@ -66,8 +66,8 @@
 
 ## 결과
 
-요약은 도체·영역·계면마다의 값을, `fields.npz`는 시계열을 담습니다. 평면의 양은 1 m당(`*_per_depth`)이고, 구성 요소에
-`depth`가 있으면 합계가 옆에 붙습니다.
+요약은 도체·영역·계면마다의 값을, `fields.npz`는 시계열을 담습니다. 평면 구성 요소의 전하, 전류, 전력, 에너지, 어드미턴스는
+1 m당이고 이름이 `_per_depth`로 끝납니다(`charge_per_depth`). `depth`가 있으면 요약에 합계가 옆에 붙습니다.
 
 | 배열(시간) | 모양 | 뜻 |
 |---|---|---|
@@ -77,7 +77,7 @@
 | `charge` | (S, 도체) | 첫 시각 전부터 도체가 나른 전하 |
 | `current` | (S, 도체) | 몸체로 들어가는 **전도 전류만** |
 | `joule_power`, `region_joule_power`, `stored_energy` | (S,), (S, 영역), (S,) | 손실과 저장 에너지 |
-| `region_minimum_electric_potential`, `region_maximum_…` | (S, 영역) | 떠 있는 금속의 전위는 여기서 읽음 |
+| `minimum_electric_potential`, `maximum_electric_potential` | (S, 영역) | 영역마다. 떠 있는 금속의 전위는 여기서 읽음 |
 
 변위 전류까지 더한 한 걸음의 평균 전류는 `charge`의 차를 걸음 길이로 나눈 값입니다.
 
@@ -86,8 +86,9 @@
 | `electric_potential`, `electric_field`, `current_density` | (F, N), (F, M, 2), (F, M, 2) | 복소 최댓값 위상자, `exp(-iωt)`. 전류 밀도는 변위 전류를 포함 |
 | `current` | (F, 도체) | 전체 전류, 복소수 |
 | `joule_power`, `region_joule_power` | (F,), (F, 영역) | 시간 평균 손실 |
-| `region_electric_potential` | (F, 영역) | 평균 전위, 복소수. 요약에는 평균에서 가장 먼 거리도 있음 |
-| `conductance_matrix`, `capacitance_matrix` | (F, K, K) | `admittance_matrix`를 적었을 때: Y = G − iωC |
+| `admittance` | (F, K, K) | `admittance_matrix`를 적었을 때: Y = G − iωC, 복소수. G와 C는 요약에 있음 |
+
+요약은 영역마다 평균 전위(복소수)와 평균에서 가장 먼 거리도 냅니다. 떠 있는 금속의 전위는 거기서 읽습니다.
 
 전위가 다른 도체가 둘이면 요약에 `two_terminal`이 있습니다. tan δ와 임피던스, 병렬 저항과 정전용량입니다(`depth`가 없는 평면
 구성 요소는 1 m당 병렬 컨덕턴스와 정전용량). 메시 배열과 `time` 또는 `frequency`도 저장합니다.

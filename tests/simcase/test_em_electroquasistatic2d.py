@@ -168,13 +168,13 @@ def test_k1_transient_arrays_are_those_of_a_direct_call(name):
         **own_arguments(doc, r.mesh, signals))
     a, want = r.arrays(), {"electric_potential": s.electric_potential, "electric_field": s.electric_field}
     for key in ("free_charge", "joule_power", "stored_energy"):
-        want[key] = getattr(s, key + per)
+        want[key + per] = getattr(s, key + per)
     for key in ("charge", "current"):
-        want[key] = np.stack([getattr(s, key + per)[n] for n in signals], axis=1)
+        want[key + per] = np.stack([getattr(s, key + per)[n] for n in signals], axis=1)
     for key, v in want.items():
         assert sha(a[key]) == sha(v), key
     assert r.conductors == list(signals)
-    np.testing.assert_allclose(a["region_joule_power"].sum(axis=1), a["joule_power"], rtol=1e-12, atol=1e-30)
+    np.testing.assert_allclose(a["region_joule_power" + per].sum(axis=1), a["joule_power" + per], rtol=1e-12, atol=1e-30)
 
 
 CASES_H = {
@@ -197,18 +197,19 @@ def test_k1_harmonic_arrays_are_those_of_a_direct_call(name):
     a = r.arrays()
     for key in ("electric_potential", "electric_field", "current_density"):
         assert sha(a[key]) == sha(np.stack([getattr(x, key) for x in s])), key
-    assert sha(a["joule_power"]) == sha(np.array([getattr(x, "joule_power" + per) for x in s]))
-    assert sha(a["current"]) == sha(np.array([[getattr(x, "current" + per)[n] for n in signals] for x in s]))
-    np.testing.assert_allclose(a["region_joule_power"].sum(axis=1), a["joule_power"], rtol=1e-12, atol=1e-30)
-    assert ("conductance_matrix" in a) == (ground is not None)
+    assert sha(a["joule_power" + per]) == sha(np.array([getattr(x, "joule_power" + per) for x in s]))
+    assert sha(a["current" + per]) == sha(np.array([[getattr(x, "current" + per)[n] for n in signals] for x in s]))
+    np.testing.assert_allclose(a["region_joule_power" + per].sum(axis=1), a["joule_power" + per], rtol=1e-12, atol=1e-30)
+    assert ("admittance" + per in a) == (ground is not None)
     if ground:
         nodes = {n: ids for n, (ids, _v) in own["conductors"].items()}
         rest = {n: ids for n, ids in nodes.items() if n not in ground}
         for k, f in enumerate(frequencies):
             y = engine.admittance_matrix(r.mesh, frequency=float(f), ground=np.concatenate([nodes[g] for g in ground]),
                                          **{**own, "conductors": rest})
-            assert sha(a["conductance_matrix"][k]) == sha(y.real)
-            assert sha(a["capacitance_matrix"][k]) == sha(-y.imag / (2 * np.pi * float(f)))
+            assert sha(a["admittance" + per][k]) == sha(y)
+            conductance, capacitance = r.conductance_capacitance
+            assert sha(conductance[k]) == sha(y.real) and sha(capacitance[k]) == sha(-y.imag / (2 * np.pi * float(f)))
         assert r.matrix_conductors == list(rest)
 
 
@@ -349,7 +350,7 @@ def test_an_interface_that_electrodes_hold_whole_is_not_listed():
     tri, regions = np.asarray(r.mesh.triangles), np.asarray(r.mesh.regions)
     common = np.intersect1d(tri[regions == 0], tri[regions == 1])
     assert len(common) >= 2 and np.isin(common, held).all()
-    assert r.interface_charge == {} and r.arrays()["interface_free_charge"].shape == (2, 0)
+    assert r.interface_charge == {} and r.arrays()["interface_free_charge_per_depth"].shape == (2, 0)
     r.summary()
 
 
@@ -364,10 +365,10 @@ def test_k8_without_conductivity_it_is_electrostatics():
     assert np.max(np.abs(r.charge - want)) <= 1e-12 * np.max(np.abs(want))
     assert np.max(np.abs(r.electric_potential - e.solved.electric_potential)) <= 1e-12 * 2.0
     h = solve(three(HARMONIC, volts, materials=insulators, frequency=[1e3], admittance_matrix={"ground": ["bottom"]}))
-    c = h.arrays()["capacitance_matrix"][0]
+    conductance, (c,) = h.conductance_capacitance
     applied = np.array([h.voltages[n].real for n in h.matrix_conductors])
     assert np.max(np.abs(c @ applied - want[1:])) <= 1e-12 * np.max(np.abs(want))
-    assert np.max(np.abs(h.arrays()["conductance_matrix"])) <= 1e-12 * 2 * math.pi * 1e3 * np.max(np.abs(c))
+    assert np.max(np.abs(conductance)) <= 1e-12 * 2 * math.pi * 1e3 * np.max(np.abs(c))
 
 
 @pytest.mark.parametrize("dimension", ["2d", "axisymmetric"])

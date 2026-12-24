@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased", "region", "interface"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased", "region", "interface"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -1720,7 +1720,8 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve", "initial"]},
+   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve", "initial"], "statistic": ["minimum", "maximum"]},
+   "statistic_definitions": {"minimum_electric_potential": {"en": "Smallest nodal potential of a region.", "ko": "영역의 절점 전위 가운데 가장 작은 값."}, "maximum_electric_potential": {"en": "Largest nodal potential of a region.", "ko": "영역의 절점 전위 가운데 가장 큰 값."}},
    "symbols": ["phi", "voltage"],
    "hint": true,
    "description": {"en": "Electric potential.", "ko": "전위."}
@@ -1970,6 +1971,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["region"]},
    "description": {"en": "Joule heating power, a true total.", "ko": "줄 발열 전력. 실제 합."}
   },
   "joule_power_per_depth": {
@@ -1981,6 +1983,7 @@
    "domain": {"min": "0"},
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["region"]},
    "description": {"en": "Joule heating power per metre of depth.", "ko": "깊이 1 m당 줄 발열 전력."}
   },
   "electric_power": {
@@ -2252,6 +2255,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["interface"]},
    "description": {"en": "Free charge: the free charge density integrated over the full revolution of an axisymmetric model (output).", "ko": "자유 전하. 자유 전하 밀도를 축대칭 모델의 전체 회전에서 적분한 값(출력)."}
   },
   "free_charge_per_depth": {
@@ -2263,6 +2267,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
+   "qualifiers": {"role": ["interface"]},
    "description": {"en": "Free charge per metre of depth: the free charge density integrated over the cross-section (output).", "ko": "깊이 1 m당 자유 전하. 자유 전하 밀도를 단면에서 적분한 값(출력)."}
   },
   "capacitance": {
@@ -3636,13 +3641,26 @@
    "unit": "S",
    "menu": ["S"],
    "kind": "ordinary",
-   "rank": ["scalar"],
+   "rank": ["scalar", "matrix"],
    "complex": true,
    "domain": null,
    "band": null,
    "places": ["result"],
    "hint": false,
    "description": {"en": "Admittance of a driven electrode Y = I / V, I = -i omega Q the current into it (exp(-i omega t)) (output).", "ko": "구동 전극의 어드미턴스 Y = I / V, I = -i omega Q는 전극으로 들어가는 전류(exp(-i omega t))(출력)."}
+  },
+  "admittance_per_depth": {
+   "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
+   "unit": "S/m",
+   "menu": ["S/m"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Admittance matrix of conductors per metre of depth: the current into conductor i for 1 V on conductor j, Y = G - i omega C (exp(-i omega t)) (output).", "ko": "도체들의 깊이 1 m당 어드미턴스 행렬. 도체 j에 1 V를 걸 때 도체 i로 들어가는 전류, Y = G - i omega C(exp(-i omega t))(출력)."}
   },
   "modal_assurance_criterion": {
    "dimension": {},

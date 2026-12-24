@@ -634,12 +634,13 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     def arrays(self) -> dict:
         low, high = self.region_electric_potential_range
         interfaces = self.interface_charge
+        q = self._q
         return {**self._mesh_arrays(), "time": self.time, "electric_potential": self.electric_potential,
-                "electric_field": self.electric_field, "free_charge": self.free_charge, "charge": self.charge,
-                "current": self.current, "joule_power": self.joule_power, "stored_energy": self.stored_energy,
-                "region_joule_power": self.region_joule_power, "region_minimum_electric_potential": low,
-                "region_maximum_electric_potential": high,
-                "interface_free_charge": np.stack(list(interfaces.values()), axis=1) if interfaces
+                "electric_field": self.electric_field, q("free_charge"): self.free_charge, q("charge"): self.charge,
+                q("current"): self.current, q("joule_power"): self.joule_power, q("stored_energy"): self.stored_energy,
+                q("region_joule_power"): self.region_joule_power, "minimum_electric_potential": low,
+                "maximum_electric_potential": high,
+                q("interface_free_charge"): np.stack(list(interfaces.values()), axis=1) if interfaces
                 else np.zeros((len(self.time), 0))}
 
     def field_specs(self) -> dict:
@@ -648,15 +649,15 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
             "time": ("time", "times", None, None),
             "electric_potential": ("electric_potential", "times_nodes", None, "time"),
             "electric_field": ("electric_field", "times_triangles", "axes", "time"),
-            "free_charge": (q("free_charge"), "times_nodes", None, "time"),
-            "charge": (q("charge"), "times_conductors", self.conductors, "time"),
-            "current": (q("current"), "times_conductors", self.conductors, "time"),
-            "joule_power": (q("joule_power"), "times", None, "time"),
-            "stored_energy": (q("stored_energy"), "times", None, "time"),
-            "region_joule_power": (q("joule_power"), "times_regions", regions, "time"),
-            "region_minimum_electric_potential": ("electric_potential", "times_regions", regions, "time"),
-            "region_maximum_electric_potential": ("electric_potential", "times_regions", regions, "time"),
-            "interface_free_charge": (q("free_charge"), "times_interfaces",
+            q("free_charge"): (q("free_charge"), "times_nodes", None, "time"),
+            q("charge"): (q("charge"), "times_conductors", self.conductors, "time"),
+            q("current"): (q("current"), "times_conductors", self.conductors, "time"),
+            q("joule_power"): (q("joule_power"), "times", None, "time"),
+            q("stored_energy"): (q("stored_energy"), "times", None, "time"),
+            q("region_joule_power"): (q("region_joule_power"), "times_regions", regions, "time"),
+            "minimum_electric_potential": ("minimum_electric_potential", "times_regions", regions, "time"),
+            "maximum_electric_potential": ("maximum_electric_potential", "times_regions", regions, "time"),
+            q("interface_free_charge"): (q("interface_free_charge"), "times_interfaces",
                                       [" | ".join(names) for names in self.interface_charge], "time")})
 
     def result_lines(self) -> list:
@@ -770,14 +771,18 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         return {"admittance": y, "conductance": conductance, "capacitance": capacitance,
                 "loss_tangent": conductance / (2 * np.pi * self.frequency * capacitance)}
 
+    @property
+    def conductance_capacitance(self) -> tuple | None:
+        """((F, K, K) conductance, (F, K, K) capacitance) matrices of ``Y = G - i omega C``, or None."""
+        return None if self.admittance is None else _parallel(self.admittance, self.frequency[:, None, None])
+
     def arrays(self) -> dict:
+        q = self._q
         out = {**self._mesh_arrays(), "frequency": self.frequency, "electric_potential": self.electric_potential,
-               "electric_field": self.electric_field, "current_density": self.current_density, "current": self.current,
-               "joule_power": self.joule_power, "region_joule_power": self.region_joule_power,
-               "region_electric_potential": self.region_electric_potential}
+               "electric_field": self.electric_field, "current_density": self.current_density, q("current"): self.current,
+               q("joule_power"): self.joule_power, q("region_joule_power"): self.region_joule_power}
         if self.admittance is not None:
-            out["conductance_matrix"], out["capacitance_matrix"] = _parallel(self.admittance,
-                                                                             self.frequency[:, None, None])
+            out[q("admittance")] = self.admittance
         return out
 
     def field_specs(self) -> dict:
@@ -786,15 +791,11 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                  "electric_potential": ("electric_potential", "frequencies_nodes", None, None),
                  "electric_field": ("electric_field", "frequencies_triangles", "axes", None),
                  "current_density": ("current_density", "frequencies_triangles", "axes", None),
-                 "current": (q("current"), "frequencies_conductors", self.conductors, None),
-                 "joule_power": (q("joule_power"), "frequencies", None, None),
-                 "region_joule_power": (q("joule_power"), "frequencies_regions", regions, None),
-                 "region_electric_potential": ("electric_potential", "frequencies_regions", regions, None)}
+                 q("current"): (q("current"), "frequencies_conductors", self.conductors, None),
+                 q("joule_power"): (q("joule_power"), "frequencies", None, None),
+                 q("region_joule_power"): (q("region_joule_power"), "frequencies_regions", regions, None)}
         if self.admittance is not None:
-            conductance = "admittance" if self.axisymmetric else "conductance_per_length"
-            extra["conductance_matrix"] = (conductance, "frequencies_conductors_conductors", self.matrix_conductors, None)
-            extra["capacitance_matrix"] = (q("capacitance"), "frequencies_conductors_conductors", self.matrix_conductors,
-                                           None)
+            extra[q("admittance")] = (q("admittance"), "frequencies_conductors_conductors", self.matrix_conductors, None)
         return self._specs(extra)
 
     def result_lines(self) -> list:
@@ -848,9 +849,11 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                "region_materials": {r: self.region_materials[r] for r in self.mesh.region_names}, "frequencies": points,
                "save_fields": self.doc.si["results"]["save_fields"]}
         if self.admittance is not None:
-            out[MATRIX] = {"conductors": self.matrix_conductors,
-                           "ground": list(common.entry(self.doc)[1][MATRIX]["ground"]),
-                           "arrays": ["conductance_matrix", "capacitance_matrix"],
+            conductance, capacitance = self.conductance_capacitance
+            per = "" if self.axisymmetric else "/m"
+            out[MATRIX] = {"conductors": self.matrix_conductors, "ground": list(common.entry(self.doc)[1][MATRIX]["ground"]),
+                           "conductance": {"unit": f"S{per}", "values": conductance.tolist()},
+                           "capacitance": {"unit": f"F{per}", "values": capacitance.tolist()},
                            "layout": "[frequency][i][j]: the current of conductor i for 1 V on j, the others at 0 V; "
                                      "Y = G - i omega C"}
         results_common.dumps_summary(out)
