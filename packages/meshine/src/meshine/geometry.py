@@ -192,10 +192,20 @@ def _to_double(value: int) -> float:
 
 
 def _sin_cos(angle: float) -> tuple[float, float]:
-    """(sin, cos) of a double, each correctly rounded (to within 2**-180 of a rounding
-    boundary), from integer arithmetic only: the same bits on every platform. The angle is
-    reduced to [-pi/4, pi/4] by the nearest multiple of pi/2, the Taylor series is summed in
-    fixed point and the quadrant applied by exact sign changes and swaps."""
+    """(sin, cos) of a double, each correctly rounded, from integer arithmetic only: the same
+    bits on every platform.
+
+    The angle is reduced to r in [-pi/4, pi/4] by the nearest multiple q of pi/2, the Taylor
+    series of sin r and cos r are summed in fixed point with 2**-192 units, and the quadrant
+    is applied by exact sign changes and swaps. Error bound, in units of 2**-192: the angle
+    and pi/2 are truncated (under 1 + |q|), r*r is truncated (1), each term is truncated
+    (under 2, about 25 terms per series: they reach zero below degree 55, since
+    (pi/4)**55 / 55! < 2**-192), and the series stops at the first term that truncates to
+    zero, so the alternating tail is under 1. In all, under 60 + |q| units, below 2**-185 for
+    |angle| < 100. One int / int then rounds the fixed-point value correctly; the result is
+    the correctly rounded sine or cosine unless the exact value lies within that bound of a
+    halfway point between two doubles. No floating-point operation is involved, so there is
+    no fused multiply-add or extended precision to vary between platforms."""
     num, den = float(angle).as_integer_ratio()
     x = (num << _FIXED_BITS) // den if num >= 0 else -((-num << _FIXED_BITS) // den)
     q = (2 * x + _HALF_PI_FIXED) // (2 * _HALF_PI_FIXED)
@@ -253,6 +263,8 @@ class Circle:
         vertices, bit for bit."""
         th = np.linspace(0, 2 * np.pi, self.n, endpoint=False)
         unit = np.array([_sin_cos(float(t))[::-1] for t in th], dtype=float)
+        # two separate NumPy ufuncs (multiply, then add): each correctly rounded, no fused
+        # multiply-add, so these bits too are the same everywhere
         return self.center + self.radius * unit
 
     def project(self, p: np.ndarray) -> np.ndarray:

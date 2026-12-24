@@ -91,3 +91,32 @@ def test_projection_lands_on_the_circle():
         d = p - circle.center
         assert np.array_equal(q, circle.center + d * (circle.radius / _reference_distance(*d)))
     assert circle.project(circle.center).tolist() == [0.08, 0.02]
+
+
+#: SHA-256 of Circle((0, 0), 1, n).vertices() as little-endian float64, fixed on 2026-12-24
+#: from this implementation, whose values the decimal references above check. A platform
+#: whose vertices differ in one bit fails here.
+FIXED_VERTEX_SHA256 = {
+    8: "f3283f3333c01cf66c037e1298acb3625f35f1ff66b126a9823bf16ac0df5ece",
+    12: "355a9e4d7665fb6783f800d254f8103bc6e77c13bc3b7b867ea7646b79a581d5",
+    32: "41ce81b48cc6f27a96112c808a1eaf809ae50a03d0a4725ed4be3cf9e45e1c5d",
+    39: "dce6484e443705b2ce41d6b8dbf9d9ba3c338aa8c35af51c9d7a95c6cdb840fc",
+    64: "197483b9448cf442a0412e967124f197ce7a03c56dcd1d6334f3b9a7df17035b",
+    128: "7d6b66e8e8077bec941d31085b6302b8276d10ebd5986a657f4c725d642fde99",
+}
+
+
+@pytest.mark.parametrize("n", sorted(FIXED_VERTEX_SHA256))
+def test_vertices_have_fixed_bits(n):
+    import hashlib
+    vertices = np.ascontiguousarray(Circle((0.0, 0.0), 1.0, n=n).vertices(), dtype="<f8")
+    assert hashlib.sha256(vertices.tobytes()).hexdigest() == FIXED_VERTEX_SHA256[n]
+
+
+def test_the_octagon_bit_for_bit():
+    expected = [("0x1.0000000000000p+0", "0x0.0p+0"), ("0x1.6a09e667f3bcdp-1", "0x1.6a09e667f3bccp-1"),
+                ("0x1.1a62633145c07p-54", "0x1.0000000000000p+0"), ("-0x1.6a09e667f3bccp-1", "0x1.6a09e667f3bcdp-1"),
+                ("-0x1.0000000000000p+0", "0x1.1a62633145c07p-53"), ("-0x1.6a09e667f3bcep-1", "-0x1.6a09e667f3bccp-1"),
+                ("-0x1.a79394c9e8a0ap-53", "-0x1.0000000000000p+0"), ("0x1.6a09e667f3bcbp-1", "-0x1.6a09e667f3bcep-1")]
+    vertices = Circle((0.0, 0.0), 1.0, n=8).vertices()
+    assert [(float(x).hex(), float(y).hex()) for x, y in vertices] == expected
