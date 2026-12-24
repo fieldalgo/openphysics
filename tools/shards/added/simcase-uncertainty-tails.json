@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_uncertainty_tails.py": 3.2
+   "tests/simcase/test_uncertainty_tails.py": 15.7
   }
  }
 }
