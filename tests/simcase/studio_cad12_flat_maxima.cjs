@@ -1,0 +1,47 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// A largest stress in a nearly flat element (cad_document_v16.md section 22): the shown value stays, a warning beside
+// it gives the largest value without nearly flat elements (never called the right one) and asks to check with a
+// smaller mesh size; the colour note does not explain such a peak as spreading; the new summary lines have names in
+// both languages. No number of the shape limit is written.
+const test=require('node:test'),assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const root=pathToFileURL(path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
+let S,K;
+test.before(async()=>{S=await import(root+'workspace-cad-structure-results.mjs');K=await import(root+'workspace-cad-ko.mjs');});
+const record=(flat,extra={})=>({result:'cad-structural-v2',values:{bodies:{body3:{max_von_mises_pa:11.93e6},body4:{max_von_mises_pa:2.5e6},...extra}},
+ ...(flat?{flat_maxima:flat}:{})});
+
+test('the warning: the largest value stays, the value without nearly flat elements beside it, and the check',()=>{
+ const t=S.flatMaximaText(record({shape_limit:0.05,bodies:{body3:{shape:0.023,elements:12,max_von_mises_without_flat_pa:4.26e6}}}));
+ assert.deepEqual(Object.keys(t.bodies),['body3']);
+ assert.equal(t.en,'The largest von Mises stress of body3, 11.93 MPa, sits in a nearly flat element, so it is hard to trust; stresses in such elements, principal stresses included, cannot be trusted. Without nearly flat elements its largest value is 4.26 MPa. Solve again with a smaller mesh size to check.');
+ assert.equal(t.ko,'body3의 최댓값 11.93 MPa이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다). 납작한 요소를 빼면 4.26 MPa입니다. 메시 크기를 줄여 다시 풀어 확인하세요.');
+ assert.doesNotMatch(t.en+t.ko,/right|correct|옳|0\.05|0\.023|5 %|1 %/);
+});
+
+test('a body whose elements are all nearly flat has no value without them',()=>{
+ const t=S.flatMaximaText(record({shape_limit:0.05,bodies:{body3:{shape:0.01,elements:40}}}));
+ assert.match(t.en,/All its elements are nearly flat, so there is no value without them\. Solve again/);
+ assert.match(t.ko,/모든 요소가 거의 납작해 그것을 뺀 값이 없습니다\. 메시 크기를/);
+ assert.equal(t.bodies.body3.without,null);
+});
+
+test('no key, no words; the colour note gives the warning instead of a spread peak for a noted body',()=>{
+ assert.equal(S.flatMaximaText(record(null)),null);
+ const plain=S.nodalAverageText(record(null),null,5e6);
+ assert.match(plain.en,/spreads such a peak/);
+ const noted=S.nodalAverageText(record({shape_limit:0.05,bodies:{body3:{shape:0.023,elements:12,max_von_mises_without_flat_pa:4.26e6}}}),null,5e6);
+ assert.doesNotMatch(noted.en,/spreads/);assert.match(noted.en,/sits in a nearly flat element/);
+ // a noted body that does not hold the shown peak leaves the spreading explained
+ const other=S.nodalAverageText(record({shape_limit:0.05,bodies:{body4:{shape:0.02,elements:3,max_von_mises_without_flat_pa:2e6}}}),null,5e6);
+ assert.match(other.en,/spreads such a peak/);
+});
+
+test('the summary lines have names in both languages; other names are shown as they are',()=>{
+ assert.deepEqual(K.cadSummaryName('max_von_mises_without_flat_pa'),{en:'Largest von Mises without nearly flat elements',ko:'납작한 요소를 뺀 최대 폰 미제스'});
+ assert.deepEqual(K.cadSummaryName('bodies/body3/max_von_mises_without_flat_pa'),{en:'body3: largest von Mises without nearly flat elements',ko:'body3: 납작한 요소를 뺀 최대 폰 미제스'});
+ assert.equal(K.cadSummaryName('max_von_mises_pa'),null);
+ assert.equal(K.cadSummaryName('bodies/body3/max_von_mises_pa'),null);
+});
