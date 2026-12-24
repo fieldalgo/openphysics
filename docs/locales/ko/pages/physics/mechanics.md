@@ -120,6 +120,7 @@
 - 문서로 푸는 2D·3D 과도 Navier–Stokes 유동: [과도 유동 문서(`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)
 - 문서로 푸는 2D 정상·과도 유체-구조 상호작용: [유체-구조 문서(`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
 - 문서로 푸는 자기장 속 액체금속 유동: [액체금속 문서(`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
+- 문서로 푸는 볼과 롤러 접촉의 유막: [윤활 접촉 문서(`mechanics.elastohydrodynamic_contact`)](../packages/simcase/elastohydrodynamic_contact.md)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
 - [3D 압전](../packages/galerkin/piezoelectric3d.md)

@@ -1002,10 +1002,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then.
     # W-ENGINE (any engine warning without a code), W-ROTOR-STEP, W-LENGTH-SCALE and W-STATIC-MODES of
     # simcase.engine_warnings: 188 and 101 until then.
-    assert len(codes) == 192
+    # Seven warnings and I-EHL-SPIKE of mechanics.elastohydrodynamic_contact: 192, 105 and 30 until then.
+    assert len(codes) == 200
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 105
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 112
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1544,6 +1545,10 @@ THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "f
 THIN_FILM_DOCUMENT_MENUS = {"radial_clearance": L_MENU, "eccentricity_ratio": ("1",), "gap_gradient": ("1",), "attitude_angle": ("deg", "rad")}
 #: galerkin.elastohydrodynamic: the inputs of a lubricated line contact, and its outputs
 EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosity_coefficient": ("1/Pa",)}
+#: the registry additions of simcase's mechanics.elastohydrodynamic_contact documents
+EHL_DOCUMENT_MENUS = {"radius_of_curvature": L_MENU, "kinematic_viscosity": ("m^2/s", "mm^2/s"), "contact_load": ("mN", "N", "kN"),
+                      "grid_node_count": ("1",)}
+EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1"}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
@@ -1879,7 +1884,8 @@ def test_r11_every_menu_equals_the_design_table():
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, EHL_MENUS, EHL_OUTPUT_ONLY)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, EHL_MENUS, EHL_OUTPUT_ONLY, EHL_DOCUMENT_MENUS,
+              EHL_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1907,7 +1913,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **EHL_MENUS}.items():
+                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **EHL_MENUS,
+                       **EHL_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2689,7 +2696,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.elastohydrodynamic adds reduced_radius, inlet_length and pressure_viscosity_coefficient (api),
     # hertz_pressure and film_friction_force_per_depth (results): 798 and 1054 until then.
     assert units.quantity("hertz_pressure").places == ("result",) != units.quantity("reduced_radius").places
-    assert len(units._ENTRIES) == 803 and len(names) == 1059
+    # simcase's mechanics.elastohydrodynamic_contact documents add the 5 bases of EHL_DOCUMENT_MENUS and
+    # EHL_DOCUMENT_OUTPUT_ONLY, and give inlet_length and pressure_viscosity_coefficient the places of a document:
+    # 803 and 1059 until then.
+    assert units.quantity("inlet_length").places == ("document", "api")
+    assert units.quantity("pressure_viscosity_coefficient").places == ("material", "api")
+    assert len(units._ENTRIES) == 808 and len(names) == 1064
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

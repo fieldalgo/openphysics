@@ -161,7 +161,7 @@ def components(result) -> list[_Component]:
     g = result.tree.get("geometry") if isinstance(result.tree, dict) else None
     if not isinstance(g, dict) or not isinstance(result.si, dict):
         return []
-    if "machine" in g or "frame" in g:  # a machine block meshes its own polar grids, a frame block meshes nothing
+    if "machine" in g or "frame" in g or "contact" in g:  # a machine block meshes its own polar grids, the others nothing
         return []
     if "version" in g:
         return _version_1(result) if result.geometry_model is not None else []

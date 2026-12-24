@@ -476,6 +476,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "CircuitChatterWarning": "circuit_eddy_current: no document type",
         "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
+        "ElastohydrodynamicWarning": "the kind gives it one of its codes by its topic",
         "HexDistortionWarning": "hexahedra: no document type",
         "LargeStaticDeformationWarning": "rotating_modes3d: no document type",
         "MhdFactorizationWarning": "mhd3d: no document type",

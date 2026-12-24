@@ -134,7 +134,7 @@
 | 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 예 | [문서](packages/simcase/porous2d.md#검증) |
 | 토양의 변포화 유동(Richards 방정식) | 2D | 정상, 과도 | 비선형 | `richards` | `flow.richards2d` | 아니요 | [문서](packages/galerkin/richards.md#검증) |
 | 얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막 | 2D | 정상, 과도, 주파수 | 선형; 비선형 | `thin_film` | `flow.thin_film2d` | 아니요 | [문서](packages/galerkin/thin_film.md#검증) |
-| 탄성유체윤활: 선접촉과 점접촉 | 2D, 3D | 정상 | 비선형 | `elastohydrodynamic` | Python만 | 아니요 | [문서](packages/galerkin/elastohydrodynamic.md#검증) |
+| 탄성유체윤활: 선접촉과 점접촉 | 2D, 3D | 정상 | 비선형 | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | 아니요 | [문서](packages/galerkin/elastohydrodynamic.md#검증) |
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
 | 유체-구조 연성 | 3D | 정상 | 비선형 | `fsi3d` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d.md#검증) |
 | 압축성 비점성 유동(Euler 방정식) | 2D | 과도 | 비선형 | `compressible_flow` | `flow.compressible2d` | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |

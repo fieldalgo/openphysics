@@ -422,6 +422,9 @@ _BUILTIN_MANIFEST = {
                    "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "mhd2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
               "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
+    # a lubricated contact: the pressure and the gap on its own grid
+    "elastohydrodynamic_contact": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                   "ports": [_out("pressure", "pressure", "Pa", "grid"), _out("gap", "gap", "m", "grid")]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # base excitation by modal superposition: response spectrum and random vibration

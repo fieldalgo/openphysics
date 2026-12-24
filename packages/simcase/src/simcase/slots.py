@@ -52,7 +52,7 @@ SLOT_KINDS = ("structural", "quantity", "material_property", "shape", "length_un
 #: BD dimensionless number, BC count, CX {re, im}, NK {n, k}, MODEL an object with "model",
 #: OBJECT an object whose keys are slots, NULL JSON null, REF a material reference
 FORMS = ("QS", "TA", "SL", "CO", "AV", "BD", "BC", "CX", "NK", "MODEL", "OBJECT", "LIST", "NULL", "REF", "BG", "EX")
-GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame")
+GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame", "contact")
 
 LENGTH = ("QS", "AV")
 UNITS_MESSAGE = ("units travel with each value; give geometry.length_unit (or geometry.components.<c>.length_unit) "
@@ -196,6 +196,8 @@ MATERIAL_READERS.update({
                              "property the physics reads"}
     for name in SEMICONDUCTOR_PROPERTIES})
 #: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
+#: the physics type of the lubricated contact (``simcase.elastohydrodynamic_contact``)
+CONTACT_TYPES = ["mechanics.elastohydrodynamic_contact"]
 FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
 MATERIAL_READERS["shear_modulus"] = {
     "read_types": FRAME_TYPES,
@@ -369,6 +371,18 @@ def _geometry_frame() -> list[dict]:
             _leaf(f"{mem}.kind", "enum", values=["beam", "truss"]),
             _q(f"{mem}.subdivision_count", "subdivision_count", ("BC",))]
     return out
+
+
+def _geometry_contact() -> list[dict]:
+    """The ``contact`` block of the lubricated contact: two named bodies that touch, by their radii of curvature
+    (``simcase.elastohydrodynamic_contact``)."""
+    g = "geometry<contact>.contact"
+    body = f"{g}.bodies.*"
+    return [_obj(g, required=True), _leaf(f"{g}.version", "enum", values=[1], required=True),
+            _leaf(f"{g}.shape", "enum", values=["point", "line"], required=True),
+            _q(f"{g}.length", "length", ("QS",)), _obj(f"{g}.bodies", required=True), _obj(body),
+            _list(f"{body}.radius", required=True), _q(f"{body}.radius[]", "radius_of_curvature", ("QS",), words=["flat"]),
+            _leaf(f"{body}.material", "ref", required=True), _q(f"{body}.rms_roughness", "rms_roughness", ("QS",))]
 
 
 def _geometry_v1() -> list[dict]:
@@ -581,6 +595,7 @@ def shared_slots() -> list[dict]:
     out += _derived()
     out += fatigue_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
+           + _geometry_contact()
            + _materials()
             + _mesh())
     return out
@@ -649,7 +664,7 @@ def compile_pattern(pattern: str) -> tuple[Segment, ...]:
 
 
 def geometry_form(geometry) -> str | None:
-    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``v1`` with ``version``, ``regions`` with
+    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``contact`` with ``contact``, ``v1`` with ``version``, ``regions`` with
     a background or shapes, else ``rect``."""
     if not isinstance(geometry, dict):
         return None
@@ -657,6 +672,8 @@ def geometry_form(geometry) -> str | None:
         return "machine"
     if "frame" in geometry:
         return "frame"
+    if "contact" in geometry:
+        return "contact"
     if "version" in geometry:
         return "v1"
     if "background" in geometry or "shapes" in geometry:

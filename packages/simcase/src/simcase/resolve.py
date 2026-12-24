@@ -156,9 +156,9 @@ def _resolve(tree, result: Resolution) -> Resolution:
         diags.append(_unread_kind(tree, kind))
         return result
     form = slots.geometry_form(tree.get("geometry"))
-    if form == "frame" and (kind.forms_03 is None or "frame" not in kind.forms_03):
-        # a frame block is read by the frame types only
-        diags.append(_bad_physics(tree) or _frame_block_refusal(tree, kind))
+    if form in ("frame", "contact") and (kind.forms_03 is None or form not in kind.forms_03):
+        # a frame block is read by the frame types only, a contact block by the lubricated contact
+        diags.append(_bad_physics(tree) or _own_block_refusal(tree, kind, form))
         return result
     if kind.forms_03 is not None and form is not None and form not in kind.forms_03:
         diags.append(_bad_physics(tree) or _unread_form(tree, kind, form))
@@ -238,7 +238,8 @@ def _unread_kind(tree, kind) -> Diagnostic:
 
 _FORM_WORDS = {"rect": "a flat rectangle", "regions": "flat regions (background and shapes)",
                "v1": "a version 1 geometry block", "machine": "a machine geometry block (geometry.machine)",
-               "frame": "a frame geometry block (geometry.frame)"}
+               "frame": "a frame geometry block (geometry.frame)",
+               "contact": "a contact geometry block (geometry.contact)"}
 
 
 def _bad_physics(tree) -> Diagnostic | None:
@@ -267,15 +268,16 @@ def _unread_form(tree, kind, form) -> Diagnostic:
     return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read in format 0.3 yet")
 
 
-def _frame_block_refusal(tree, kind) -> Diagnostic:
-    """``E-CONTRACT`` at ``geometry.frame`` for a frame block under a physics type that is not a frame type."""
-    read = ", ".join(slots.FRAME_TYPES)
+def _own_block_refusal(tree, kind, form) -> Diagnostic:
+    """``E-CONTRACT`` at ``geometry.frame`` or ``geometry.contact`` under a physics type that does not read the block."""
+    read = ", ".join(slots.FRAME_TYPES if form == "frame" else slots.CONTACT_TYPES)
+    what = "named nodes and members" if form == "frame" else "two bodies by their radii"
     for name, entry in tree["physics"].items():
         if isinstance(entry, dict) and entry.get("type") in kind.types:
-            return Diagnostic("E-CONTRACT", "geometry.frame",
-                              f"geometry.frame: a frame block (named nodes and members) is read by {read} only; "
+            return Diagnostic("E-CONTRACT", f"geometry.{form}",
+                              f"geometry.{form}: a {form} block ({what}) is read by {read} only; "
                               f"{entry['type']!r} documents describe regions ({display_path(['physics', name, 'type'])})")
-    return Diagnostic("E-CONTRACT", "geometry.frame", f"geometry.frame: a frame block is read by {read} only")
+    return Diagnostic("E-CONTRACT", f"geometry.{form}", f"geometry.{form}: a {form} block is read by {read} only")
 
 
 # -- the walk -------------------------------------------------------------------------------------
@@ -683,6 +685,9 @@ class _Walker:
         name = slot["quantity"]
         qo = units.quantity(name)
         authored = value
+        if isinstance(value, str) and value in slot.get("words", ()):      # a word in place of a number, such as "flat"
+            self.record(path, None, {"authored": value, "value": value, "unit": qo.unit}, record)
+            return value
         if isinstance(value, dict) and "AV" in forms and "accept" in value:
             extra = sorted(set(value) - {"value", "accept"})
             if extra:
