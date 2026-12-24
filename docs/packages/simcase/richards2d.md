@@ -266,10 +266,13 @@ unacknowledged. The results are still written.
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
 engine's arrays, unchanged. Fields (`fields.npz`): `node_coordinates`, `triangles`, `triangle_regions` (regions),
-`time`, `pressure_head`, `water_content`, `degree_of_saturation` (θ/θ_s, not the effective saturation),
+`time`, `pressure_head`, `hydraulic_head`, `water_content`, `degree_of_saturation` (θ/θ_s, not the effective saturation),
 `darcy_velocity` (`−K_e (∇h − g_hat)` at the centroids), `seepage_active` and, with `atmospheric_boundary`,
 `atmospheric_state` (int8: 0 flux, 1 ponded, −1 limited). The atmospheric and water-level rows are the engine's
-arrays, unchanged. Result format
+arrays, unchanged. `hydraulic_head` (m) is `h + z`, with the elevation `z = −g_hat · x` counted along
+`−gravity_direction` from the document's coordinate origin: not from the water table and not from the ground surface.
+It is the level `water_level_elevation` counts from, so on a name held under a water level `hydraulic_head` equals that
+level. With `gravity_direction` `[0, 0]` it equals `pressure_head`. Result format
 `flow.richards2d-result-v1`; layouts `flow.richards2d-p1-v1` and `flow.richards2d-steady-p1-v1`. Runs whose fields
 would exceed 2 GiB are refused before the solve.
 

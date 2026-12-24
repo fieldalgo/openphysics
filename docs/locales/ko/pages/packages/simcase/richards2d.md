@@ -248,9 +248,12 @@
 
 정상 요약은 시간 축 없이 같은 키를 갖고 `balance_residual`이 있습니다. 물 수지의 네 행은 엔진의 배열 그대로입니다.
 필드(`fields.npz`): `node_coordinates`, `triangles`, `triangle_regions`(영역), `time`, `pressure_head`,
-`water_content`, `degree_of_saturation`(θ/θ_s, 유효 포화도가 아님), `darcy_velocity`(중심에서
+`hydraulic_head`, `water_content`, `degree_of_saturation`(θ/θ_s, 유효 포화도가 아님), `darcy_velocity`(중심에서
 `−K_e (∇h − g_hat)`), `seepage_active`, 그리고 `atmospheric_boundary`가 있으면 `atmospheric_state`(int8: 0 유속,
-1 담수, −1 한계). 대기·수위 행은 엔진의 배열 그대로입니다. 결과 형식은 `flow.richards2d-result-v1`, 배치는 `flow.richards2d-p1-v1`과
+1 담수, −1 한계). 대기·수위 행은 엔진의 배열 그대로입니다. `hydraulic_head`(m)는 `h + z`입니다. 표고 `z = −g_hat · x`는
+문서의 좌표 원점에서 `−gravity_direction` 방향으로 잽니다. 지하수면이나 지표면에서 재는 것이 아닙니다. 이 기준은
+`water_level_elevation`이 재는 기준과 같으므로, 수위 아래에 고정된 이름에서 `hydraulic_head`는 그 수위와 같습니다.
+`gravity_direction`이 `[0, 0]`이면 `pressure_head`와 같습니다. 결과 형식은 `flow.richards2d-result-v1`, 배치는 `flow.richards2d-p1-v1`과
 `flow.richards2d-steady-p1-v1`입니다. 필드가 2 GiB를 넘을 해석은 풀기 전에 거부합니다.
 
 ## 진단
