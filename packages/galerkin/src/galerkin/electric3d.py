@@ -124,7 +124,7 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
     if not fixed.all():
         try:
             cache = {}          # one factor of the free block for every set (the same fixed nodes)
-            solutions = [scipy_solve_dirichlet(stiffness, np.zeros(mesh.num_nodes), d, factor=True, cache=cache)
+            solutions = [scipy_solve_dirichlet(stiffness, np.zeros(mesh.num_nodes), d, factor=True, cache=cache, spd=True)
                          for d in sets]
         except ValueError as exc:
             raise ValueError("singular electric system") from exc

@@ -389,7 +389,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
     ``spd=True``: the caller knows the free block to be symmetric positive definite; it is factored with
     :func:`spd_splu` (a symmetric ordering, no pivoting), and an exactly singular block raises ValueError.
     Used by the 3D steady heat direct solves and, with ``factor`` and ``cache``, by the 3D electrostatic
-    solve of a real permittivity. A ``cache`` belongs to callers that give the same ``spd``.
+    solve of a real permittivity and the 3D steady current solve. A ``cache`` belongs to callers that give the same ``spd``.
 
     A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
     viewed as the sparse array of the same format, sharing its data, before the

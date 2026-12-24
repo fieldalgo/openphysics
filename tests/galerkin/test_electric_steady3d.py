@@ -177,3 +177,28 @@ def test_the_datum_is_the_terminal_holding_the_lowest_numbered_fixed_node(monkey
         assert zero == [datum]
         currents.append(result.inward_current["x0"])
     assert currents[0] == pytest.approx(currents[1], rel=1e-12)
+
+
+def test_the_symmetric_factor_gives_the_default_factors_answer(monkeypatch):
+    """Potential, density and currents within 1e-12 of SciPy's default LU on two conductivities 1e6 apart; less fill."""
+    from scipy.sparse.linalg import splu
+
+    from galerkin.core import solve as core_solve
+    box = box_mesh(1.0, 1.0, 1.0, 9, 9, 9)
+    upper = box.nodes[box.tets].mean(axis=1)[:, [0, 2]].sum(axis=1) > 1.0
+    mesh = Mesh3D(box.nodes, box.tets, box.boundary, regions=upper.astype(int), region_names=["low", "high"],
+                  tagged_faces=box.tagged_faces)
+    filled, both = [], []
+    for factor in (core_solve.spd_splu, splu):
+        def noted(matrix, factor=factor):
+            lu = factor(matrix)
+            filled.append(lu.nnz)
+            return lu
+        monkeypatch.setattr(core_solve, "spd_splu", noted)
+        both.append(solve_steady_electric_3d(mesh, electrical_conductivity={"low": 1.0, "high": 1e6},
+                                             prescribed_electric_potential={"x0": 0.0, "x1": 1.0}))
+    new, old = both
+    for name in ("electric_potential", "current_density"):
+        a, b = np.asarray(getattr(new, name)), np.asarray(getattr(old, name))
+        assert np.max(np.abs(a - b)) <= 1e-12 * np.max(np.abs(b)), name
+    assert filled[0] < filled[1]
