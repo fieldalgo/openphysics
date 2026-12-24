@@ -1037,7 +1037,10 @@ result.doubtful_steps        # large steps whose two-sub-step answer differs
   surface wraps the corners onto them and the solve stops with the overlap error
   (at 14 % depth on a 20 × 10 block). Without walls, a flat punch with sharp corners
   did not converge either, at 6 % depth (the active set flips at the node next to the
-  corner); this is open. Make the body with the corners the slave: with a wide lower
+  corner); this is open. A flat punch whose corners lie on grid nodes stops in its first
+  step (1 % depth on a 20 × 10 block): a node just outside a corner overlaps the punch by
+  a sliver, and its multiplier grows without bound; with the corners moved to the middle
+  of an element the same punch converges to 10 % depth. Make the body with the corners the slave: with a wide lower
   block as the slave under sharp corners the solve stopped with an error in all 8 runs
   of one comparison, and with the other choice all 8 passed.
 - **A large rotation inside one contact step.** The tangential force depends on how a
