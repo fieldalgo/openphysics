@@ -124,6 +124,11 @@ def test_response_points_read_the_motion_of_the_solid(shipped, tmp_path):
             assert float(r["displacement_z_phase_deg"]) == pytest.approx(np.degrees(np.angle(value[2])), abs=1e-9)
 
 
+def test_a_response_point_in_the_fluid_is_sent_to_the_observation_points():
+    with pytest.raises(DocumentError, match="no mesh node is at this point.*in the fluid, use observation_points"):
+        solved(example(response_points={"above": ["0.5 m", "0.4 m", "3 m"]}))
+
+
 def test_load_scale_and_length_unit(shipped):
     """R2: 1e-10 for twice the load, 1e-9 for the body in m."""
     double = solved(example(gauge_pressure={"z0": "200 Pa"}))
