@@ -109,6 +109,7 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 | `W-OUTFLOW-BACKFLOW` | 검증: 초기 상태가 `subsonic_outflow` 면으로 들어옴. 실행: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
 | `W-OUTFLOW-SHOCK-HELD` | 실행: 유출 압력이 미는 충격파가 메시에 붙잡혔을 수 있다고 엔진이 끝에 경고함(네 셀 안의 기체가 아직 그쪽으로 초음속이고, 압력이 그 기체에 미는 충격파가 끝까지 두 셀보다 더 상류로 움직였어야 함); `accept`로 인정하면 `run --strict`는 0으로 끝남 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-INFLOW-CLIPPED` | 실행: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
+| `W-INFLOW-SHOCKED` | 실행: `shocked_inflow_edge_stages` > 0, 충격파가 `supersonic_inflow`에 닿음(아래). 문구는 변의 초음속 진입 모서리 중 끝에서 조건을 못 지키는 수와, 판정 구간의 변 질량 유량을 지정 상태의 유량과 비교해 줍니다 | `physics.<n>.supersonic_inflow.<b>` |
 | `E-DOMAIN` | 유입이 불가능함: 모든 `subsonic_inflow` 전압이 가장 낮은 `subsonic_outflow` 압력 이하이고, `supersonic_inflow`가 없고, 초기 상태가 정지(single 연구, 격자 전에 거부). 초음속 출구(`supersonic_outflow`만)에는 적용하지 않음 | `physics.<n>.subsonic_inflow.<b>.total_pressure` |
 | `I-STARTUP-MISUSE` | single 연구: 마지막으로 늘어난 시각이 0.9 × `end_time` 이하인 오용 계수 | 위의 그 계수의 경로 |
 | `W-NOT-STEADY` | single 연구: 마지막 1/10 동안 흐름이 자리 잡지 않음(아래) | `physics.<n>.end_time` |
@@ -122,6 +123,16 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 이하가 되어 시각, 걸음, 단계, 셀 중심을 알림, 또는 `max_steps` 도달; 부분 결과 없음)를 씁니다. 격자 뒤의 거부는
 `simcase run`이 출력하는 대로 `<경로>: <메시지> (<코드>)`입니다. 검증에서 나오지 않았는데 실행이 낸 경고는 실행
 뒤에 출력하며, `simcase run --strict`는 확인하지 않은 것이 하나라도 있으면 결과를 쓴 채 3으로 끝납니다.
+
+**초음속 유입에 닿은 충격파.** `supersonic_inflow`는 모든 양을 고정하므로, 그 옆의 기체가 초음속으로 들어올 때만 맞습니다.
+덕트가 유입을 삼키지 못하거나(유입이 지나갈 수 있는 것보다 좁은 목) 배압이 충격파를 상류로 밀면 충격파가 유입에 닿습니다. 그러면
+모서리의 Riemann 문제가 충격파를 영역 밖에 두고, 유입 옆의 기체는 아음속이 되며, 흐름은 더 작은 질량 유량에서 자리 잡습니다. 이는
+주어진 유입의 흐름이 아닙니다. 엔진은 지정 상태가 법선 Mach 1 이상으로 들어오는데 안쪽 상태는 그렇지 않은 모든 모서리-단계를 세고,
+실행은 위의 규칙대로 `W-INFLOW-SHOCKED`를 냅니다(시작 때만이면 `I-STARTUP-MISUSE`). 예: 윗벽이 80 % 목으로 좁아지는 1 m × 0.3 m
+덕트에 Mach 1.6이면 입구 셀이 Mach 0.55, 유량이 유입의 0.916배로 자리 잡고 경고합니다. 충격파가 영역 안에 설 수 있을 만큼 영역을
+상류에서 시작하세요. 대략, 덕트는 목이 Kantrowitz 한계(Mach 1.6에서 입구의 0.893)보다 넓으면 수직 충격파를 삼키고(시동), 등엔트로피
+한계 A*/A(Mach 1.6에서 0.80)보다 넓으면 시동된 흐름을 통과시킵니다. **다루지 않는 것:** 흐름이 법선 Mach 1보다 작게 지나가는
+`supersonic_inflow`(흐름에 기운 변, 충격파가 닿는 원거리 윗변)도 상태 전부를 고정하지만, 그곳은 세지 않습니다.
 
 **초음속 출구의 배압.** 초음속 기체가 떠나는 `subsonic_outflow`는 안쪽 상태의 수직 충격파 압력
 `p (1 + 2 γ/(γ + 1) (M_n² − 1))`보다 높을 때만 압력을 적용합니다. 그 이하면 압력을 무시합니다
@@ -171,8 +182,14 @@ single 연구는 `end_time`까지 전진하고 마지막 상태를 남깁니다.
 어느 척도든 한도를 넘으면 `W-NOT-STEADY`입니다. 더 오래 전진하거나, 흐름이 비정상입니다. 구간 평균이 같은 느린
 공명은 범위 척도가 잡습니다. 질량 척도는 기체가 지날 수 있는 경계만 세며, 닫힌 영역에서는 null입니다. 두 구간 중
 하나라도 걸음이 둘보다 적으면 척도는 null이고 경고가 그렇다고 말합니다. `summary.steady_state`는 다섯 값, 구간,
-"settled to 1e-2 over the last tenth" 또는 "not settled (…)" 한 줄을 줍니다. 자리 잡음의 척도일 뿐 정확도의
-척도가 아닙니다. 거친 격자에서 자리 잡은 실행에도 격자의 오차는 남습니다.
+`inflow_shocked`(판정하는 1/10에 `W-INFLOW-SHOCKED`가 있음), 그리고 "the mass flow and the force on the boundaries have
+settled to 1e-2 over the judged windows; the flow inside is not judged" 또는 "not settled (…)" 한 줄을 줍니다. 유입이 충격을
+받았으면 줄에 "but a supersonic inflow is shocked (W-INFLOW-SHOCKED): this is not the flow of the given inflow"가 붙습니다. 자리
+잡음의 척도일 뿐 정확도의 척도가 아닙니다. 거친 격자에서 자리 잡은 실행에도 격자의 오차는 남습니다.
+
+**판정하지 않는 것: 내부 흐름.** 척도는 경계만 봅니다. 경계가 거의 느끼지 못하는 느린 재순환(덕트 옆의 빈 공간, 후류, 막힌 구석)은
+경계가 자리 잡은 뒤에도 아직 돌기 시작하는 중일 수 있습니다. 검토에서 Mach 0.4인 1 m 덕트 옆 0.2 m × 0.4 m 빈 공간의 기체는 경계가
+자리 잡은 30 통과에서 평균 35.5 m/s, 60 통과에서 48.4 m/s였습니다. 그런 영역이 중요하면 더 오래 진행해 비교하세요.
 
 ## 결과
 

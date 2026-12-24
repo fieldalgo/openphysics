@@ -57,7 +57,7 @@ _PERIODIC_MATCH = 1e-9
 _LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction has pressure errors of order M
 _AT_REST = 1e-8       # a cell below this Mach number counts as gas at rest (no low-Mach warning)
 _MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
-                  "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages")
+                  "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages", "shocked_inflow_edge_stages")
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
 
 
@@ -326,7 +326,11 @@ class CompressibleFlow2DResult(ResultSurface):
     ignored_outflow_pressure_edge_stages: SubsonicOutflow edge-stages left supersonic because the given pressure was
     not above the normal-shock pressure of the state inside (the pressure has no effect there; warned with the tag);
     outflow_backflow_edge_stages: SubsonicOutflow edge-stages whose inside state moves inward by more than 1e-3 of
-    its sound speed (gas entering through an outflow; 0 in a correct use); misuse_edge_stages_by_tag: the same four
+    its sound speed (gas entering through an outflow; 0 in a correct use); shocked_inflow_edge_stages:
+    SupersonicInflow edge-stages whose prescribed state enters at a normal Mach number >= 1 while the reconstructed
+    state inside does not (a shock reached the inflow; 0 in a correct use), and shocked_inflow_edges_at_end_by_tag:
+    {tag: (edges failing that test in the final state, from the cell next to each edge; edges the prescribed state
+    enters supersonically)}; misuse_edge_stages_by_tag: the same five
     counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     misuse_last_time_by_tag: {count name: {tag: t}}, the end time (s) of the last step in which each count grew there;
@@ -376,6 +380,8 @@ class CompressibleFlow2DResult(ResultSurface):
     boundary_force_per_depth: np.ndarray = None
     boundary_pressure_integral_per_depth: np.ndarray = None
     misuse_last_time_by_tag: Mapping = None
+    shocked_inflow_edge_stages: int = 0
+    shocked_inflow_edges_at_end_by_tag: Mapping = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -734,6 +740,7 @@ class _Boundary:
             if len(idx):
                 self.groups.append((idx, cond, tag))
         self.clipped_inflow = 0
+        self.shocked_inflow = 0
         self.ignored_outflow_pressure = {}
         self.outflow_backflow = 0
         self.outflow_backflow_by_tag = {}
@@ -756,6 +763,10 @@ class _Boundary:
             rho, u, v, p = q.T
             if isinstance(cond, SupersonicInflow):
                 ghost[idx] = (cond.mass_density, *cond.prescribed_velocity, cond.pressure)
+                if count:
+                    shocked = int(np.sum(_shocked_inflow(q, nn, cond, g)))
+                    self.shocked_inflow += shocked
+                    _count(self.by_tag, "shocked_inflow_edge_stages", tag, shocked)
             elif isinstance(cond, SupersonicOutflow):
                 ghost[idx] = q
             elif isinstance(cond, SlipWall):
@@ -821,6 +832,18 @@ class _Boundary:
                     self.clipped_inflow += int(clipped)
                     _count(self.by_tag, "clipped_inflow_edge_stages", tag, int(clipped))
         return ghost
+
+
+def _shocked_inflow(inside, normals, cond, g):
+    """(E,) the SupersonicInflow edges whose prescribed state enters at a normal Mach number >= 1 while the state
+    inside (rho, u, v, p) does not: a shock has reached the inflow, and the fixed state is no longer the flow
+    upstream. Edges the prescribed state does not cross supersonically (a far field along the stream) are never
+    counted."""
+    c_given = np.sqrt(g * cond.pressure / cond.mass_density)
+    given = -(cond.prescribed_velocity[0] * normals[:, 0] + cond.prescribed_velocity[1] * normals[:, 1]) / c_given
+    rho, u, v, p = inside.T
+    inward = -(u * normals[:, 0] + v * normals[:, 1]) / np.sqrt(g * p / rho)
+    return (given >= 1.0) & (inward < 1.0)
 
 
 def _no_slip_ghost(rho, u, v, p, wall_velocity):
@@ -1126,11 +1149,12 @@ class _Scheme:
         counts = (self.first_order_stages, self.extrapolated_inflow, self.bnd.clipped_inflow,
                   dict(self.bnd.ignored_outflow_pressure), self.bnd.outflow_backflow,
                   dict(self.bnd.outflow_backflow_by_tag), {k: dict(v) for k, v in self.bnd.by_tag.items()},
-                  self.bnd.velocity_backflow, dict(self.bnd.velocity_backflow_by_tag))
+                  self.bnd.velocity_backflow, dict(self.bnd.velocity_backflow_by_tag), self.bnd.shocked_inflow)
         self.residual(U)                                 # the counts are of the steps, not of this evaluation
         (self.first_order_stages, self.extrapolated_inflow, self.bnd.clipped_inflow,
          self.bnd.ignored_outflow_pressure, self.bnd.outflow_backflow, self.bnd.outflow_backflow_by_tag,
-         self.bnd.by_tag, self.bnd.velocity_backflow, self.bnd.velocity_backflow_by_tag) = counts
+         self.bnd.by_tag, self.bnd.velocity_backflow, self.bnd.velocity_backflow_by_tag,
+         self.bnd.shocked_inflow) = counts
         n = self.walls.normals
         if not len(n):
             return np.zeros((0, 2)), np.zeros(0), np.zeros(0)
@@ -1469,6 +1493,22 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                           "outflow fixes only the pressure there; move the boundary further away or use an inflow "
                           "condition)", RuntimeWarning, stacklevel=2)
     final = np.stack(_primitive(U, g), axis=1)
+    shocked_at_end = {}
+    for idx, cond, tag in boundary.groups:
+        if isinstance(cond, SupersonicInflow):
+            nn = geo.b_n[idx]
+            c_given = np.sqrt(g * cond.pressure / cond.mass_density)
+            entering = int(np.sum(-(nn @ np.asarray(cond.prescribed_velocity)) / c_given >= 1.0))
+            if entering:
+                shocked_at_end[tag] = (int(np.sum(_shocked_inflow(final[geo.b_cell[idx]], nn, cond, g))), entering)
+    for tag, n in boundary.by_tag["shocked_inflow_edge_stages"].items():
+        if n:
+            k, e = shocked_at_end.get(tag, (0, 0))
+            warnings.warn(f"SupersonicInflow {tag!r}: at {n} edge-stages the gas next to it was not supersonic into the "
+                          f"domain ({k} of its {e} supersonically entering edges at the end): a shock reached the "
+                          "inflow, so the prescribed state is not the flow upstream (a duct that cannot swallow its "
+                          "inflow, or a back pressure that drives a shock out); start the domain further upstream",
+                          RuntimeWarning, stacklevel=2)
     for idx, cond, tag in boundary.groups:
         if isinstance(cond, SubsonicOutflow):
             held = _held_shock_edges(geo, final, idx, cond.pressure, g, float(times[-1]))
@@ -1518,6 +1558,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                     clipped_inflow_edge_stages=boundary.clipped_inflow,
                                     ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
                                     outflow_backflow_edge_stages=boundary.outflow_backflow,
+                                    shocked_inflow_edge_stages=boundary.shocked_inflow,
+                                    shocked_inflow_edges_at_end_by_tag=MappingProxyType(dict(sorted(
+                                        shocked_at_end.items()))),
                                     misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
                                     misuse_edge_stages_by_tag_at_times=tuple(counts_at),
                                     misuse_last_time_by_tag=_frozen_counts(last_growth),

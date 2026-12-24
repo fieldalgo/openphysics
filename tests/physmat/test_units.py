@@ -1236,9 +1236,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-TIME-STEP-NO-VERDICT and I-TIME-STEP-CHECK-OFF of the phase-change kinds' time-step check: 343 and 46 until
     # then.
     # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 274 and 179 until then.
-    assert len(codes) == 385
+    # W-INFLOW-SHOCKED of flow.compressible2d (a shock reached a supersonic inflow): 276 and 180 until then.
+    assert len(codes) == 386
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 263
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 264
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 56
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
