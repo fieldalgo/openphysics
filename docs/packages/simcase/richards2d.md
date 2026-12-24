@@ -14,7 +14,8 @@ depth, from a JSON file, on [`galerkin.richards`](../galerkin/richards.md):
 
 The type is headless: it runs from Python (`simcase.run`) and the command line, not in Studio. The example is
 `richards_rain_ditch` (`python -m simcase example richards_rain_ditch`): rain on a block of sand above a water table,
-draining to an empty ditch.
+draining to an empty ditch. The largest outflow into the ditch is that of the first step and grows as the step shrinks (+11 % at half the
+step, +32 % at an eighth), because the ditch is empty from the first instant; the outflow summed over the run changes by 0.4 %.
 
 ## Geometry and mesh
 
