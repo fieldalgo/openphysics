@@ -234,7 +234,10 @@ if sys.platform != "win32":
         real = library.fmi2SetReal, library.fmi2GetReal
         for call, text in ((lambda: one.move(real[0], one.outputs, np.zeros(2)), "only inputs can be set"), (lambda: one.move(real[1], [99], np.zeros(1)), "unknown value reference"),
                            (lambda: one.step(5.0, 0.0), "must be positive"), (lambda: one.step(5.0, np.nan), "must be positive"),
-                           (lambda: one.step(5.0, 45.1), "after the stop time")):
+                           (lambda: one.step(5.0, 45.1), "after the stop time"),
+                           (lambda: one.step(0.0, 5.0), "must start at the time"), (lambda: one.step(1000.0, 5.0), "must start at the time"),
+                           (lambda: one.set([np.nan, 300.0]), "not a finite number"), (lambda: one.set([20.0, np.inf]), "not a finite number"),
+                           (lambda: one.move(real[0], [1, 3], np.array([77.0, 0.0])), "only inputs can be set")):
             assert call() == ERROR and one.logged[-1][0] == "100 % of #1" and text in one.logged[-1][1]
             np.testing.assert_array_equal(one.get(np.arange(5)), before)
         # What the model does not have, one of each group and all of Model Exchange.
@@ -253,11 +256,8 @@ if sys.platform != "win32":
         assert library.fmi2GetBooleanStatus(one.me, 3, ctypes.byref(flag)) == OK and flag.value == 0
         for name in ("", "Real", "Integer", "Boolean", "String"):
             assert getattr(library, f"fmi2Get{name}Status")(one.me, 0, none) == DISCARD
-        # None of this has stopped the unit; a state that is not finite does, until the reset.
+        # None of this has stopped the unit.
         assert one.step(5.0, 45.0) == OK and one.get([0])[0] == 50.0
-        one.set_up(0.0, False)
-        assert one.set([np.nan, 300.0]) == OK and one.step(50.0, 1.0) == ERROR and "check the inputs" in one.logged[-1][1]
-        assert one.set([0.0, 300.0]) == OK and one.step(50.0, 1.0) == ERROR and "reset the unit" in one.logged[-1][1] and one.get([0])[0] == 0.0
         assert library.fmi2Reset(one.me) == OK and start_values() and one.step(0.0, 1.0) == OK
         assert library.fmi2Terminate(one.me) == OK
         library.fmi2FreeInstance(one.me)
@@ -278,3 +278,38 @@ if sys.platform != "win32":
         assert library.fmi2Reset(one.me) == OK
         one.set_up(10.0, False)
         assert one.step(0.0, 1000.0) == OK
+
+    def test_both_versions_refuse_the_same_calls(models, tmp_path):  # noqa: F811
+        """The same calls, right and wrong, on a unit of each version: the same answers, words and values after every one."""
+        model = models["free"]
+        library, guid = compiled(model, tmp_path / "2")
+        two, three = Instance(library, guid, model), first.Unit(model, tmp_path / "3")
+        three.c.fmi3EnterInitializationMode(three.me, False, ctypes.c_double(0), ctypes.c_double(0), ctypes.c_bool(True), ctypes.c_double(2e6))
+        two.set_up(2e6)
+        everything = np.arange(25, dtype=np.uint32)
+
+        def both(two_call, three_call):
+            logs = len(two.logged), len(three.logged)
+            answers = two_call(), three_call()
+            said = [text[1].partition(": ")[2] for text in two.logged[logs[0]:]], [text.partition(": ")[2] for text in three.logged[logs[1]:]]
+            assert answers[0] == answers[1] and said[0] == said[1] and len(said[0]) == (answers[0] != OK)
+            np.testing.assert_array_equal(two.get(everything), three.get(everything))
+            words.extend(said[0])
+            return answers[0]
+        words = []
+
+        def put(references, values):
+            references, values = np.array(references, dtype=np.uint32), np.array(values, dtype=float)
+            return both(lambda: two.move(two.c.fmi2SetReal, references, values), lambda: three.move(three.c.fmi3SetFloat64, references, values))
+
+        def step(time, size):
+            return both(lambda: two.step(time, size), lambda: three.step(time, size)[0])
+        calls = [(put, [1, 2], [10.0, 290.0], OK), (step, 0.0, 5.0, OK), (step, 0.0, 5.0, ERROR), (step, 1000.0, 5.0, ERROR), (step, np.nan, 5.0, ERROR),
+                 (step, 5.0, 0.0, ERROR), (step, 5.0, -1.0, ERROR), (step, 5.0, np.nan, ERROR), (step, 5.0, np.inf, ERROR), (step, 5.0, 2e6, ERROR),
+                 (put, [1, 2], [np.nan, 1.0], ERROR), (put, [1, 2], [1.0, -np.inf], ERROR), (put, [1, 13], [77.0, 1.0], ERROR), (put, [1, 0], [77.0, 1.0], ERROR),
+                 (put, [1, 99], [77.0, 1.0], ERROR), (step, 5.0 * (1 + 1e-12), 5.0, OK), (put, [1], [1e300], OK), (step, 10.0, 1e6, ERROR), (put, [1], [0.0], OK), (step, 10.0, 1.0, ERROR)]
+        for call, a, b, wanted in calls:
+            assert call(a, b) == wanted, (call.__name__, a, b)
+        # A state that is not finite stops the unit until the reset.
+        assert "check the inputs" in words[-2] and "reset the unit" in words[-1]
+        assert both(lambda: two.c.fmi2Reset(two.me), lambda: three.c.fmi3Reset(three.me)) == OK and step(0.0, 1.0) == OK

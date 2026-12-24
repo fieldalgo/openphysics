@@ -39,7 +39,7 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 
 `export_fmu`는 **Co-Simulation용 FMI 3.0 또는 2.0 FMU를 C 소스만 넣고 실행 파일 없이** 만듭니다. 가져오는 도구가 컴파일할 수 있어야 합니다.
 
-- **도구가 읽으면 기본값인 3.0을, 아니면 `version="2.0"`을 쓰십시오.** 둘은 비트까지 같은 값을 냅니다. 2.0 FMU에는 공유 라이브러리를 직접 만드는 명령이 적힌 `documentation/index.html`도
+- **도구가 읽으면 기본값인 3.0을, 아니면 `version="2.0"`을 쓰십시오.** 둘은 비트까지 같은 값을 내고 같은 호출을 거부합니다. 2.0 FMU에는 공유 라이브러리를 직접 만드는 명령이 적힌 `documentation/index.html`도
   들어 있습니다. FMI 2.0을 읽는 도구가 모두 소스를 컴파일하지는 않습니다.
 
 - 입력과 출력의 이름과 단위는 모델과 같습니다.
@@ -53,6 +53,7 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 - C 파일은 C99 수학 함수 말고는 라이브러리가 필요 없습니다. galerkin의 Apache-2.0 고지가 들어 있습니다. 표준이 요구하는 대로 FMI 헤더는 넣지 않습니다.
   FMI 함수의 선언은 FMI 3.0.2의 `fmi3FunctionTypes.h`나 FMI 2.0.5의 `fmi2FunctionTypes.h`(2-Clause BSD)에서 생성했고 그 고지는 C 파일에 있습니다.
   [제3자 구성 요소](../../third-party.md#데이터와-출판-수치)를 보십시오.
+- 도구가 디버그 기록을 꺼도 오류는 항상 기록합니다.
 - 거부한 호출이나 단계 뒤에도 FMU는 바뀌지 않은 상태에서 계속합니다. 입력 때문에 상태가 무한대나 숫자가 아닌 값이 되면 초기화해야 합니다.
 - Model Exchange, 상태 저장과 복원, 도함수는 지원하지 않습니다.
 
