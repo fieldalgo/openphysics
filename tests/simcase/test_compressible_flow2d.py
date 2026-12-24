@@ -868,6 +868,36 @@ def test_a4_a_single_study_shorter_than_one_transit_warns():
     assert "W-SHORT-END-TIME" not in warning_codes(doc)
 
 
+def test_a_single_study_that_still_changes_at_its_end_warns():
+    """Air at Mach 0.5 from a total pressure into a 1 m channel that starts at rest. After two transits the mass flux is still
+    far off, after ten it is within 0.1 % of rho u; an answer is not changed, and a transient study is not judged."""
+    def solved(transits, accept=None, transient=False):
+        data = channel()
+        entry = data["physics"]["gas"]
+        entry.update(subsonic_inflow={"left": {"total_pressure": f"{101325 * 1.05**3.5!r} Pa", "total_temperature": f"{300 * 1.05!r} K",
+                                               "flow_direction": [1, 0]}},
+                     subsonic_outflow={"right": {"pressure": "101325 Pa"}},
+                     initial={"mass_density": f"{101325 / (287.05 * 300)!r} kg/m^3", "velocity": ["0 m/s", "0 m/s"], "pressure": "101325 Pa"})
+        speed = 0.5 * math.sqrt(1.4 * 287.05 * 300)
+        data["mesh"]["element_size"] = "0.2 m"
+        data["study"] = {"type": "single"}
+        entry["end_time"] = f"{transits / speed!r} s"
+        if transient:
+            del entry["end_time"]
+            data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, transits / speed]}}
+        if accept:
+            entry["accept"] = {"W-NOT-STEADY": accept}
+        result = run(Document.from_dict(data), verbose=False)
+        flux = float((result.solved.density[-1] * result.solved.velocity[-1][:, 0]).mean()) / (101325 / (287.05 * 300) * speed)
+        return flux, [d for d in result.doc.diagnostics if d.code == "W-NOT-STEADY"]
+    flux, (found,) = solved(2)
+    assert abs(flux - 1) > 0.05 and found.path == "physics.gas.end_time" and found.acknowledged is None
+    assert solved(2, accept="a look at the start")[1][0].acknowledged == "a look at the start"
+    assert solved(2, transient=True) == (flux, [])
+    flux, found = solved(10)
+    assert abs(flux - 1) < 1e-3 and found == []
+
+
 @pytest.mark.parametrize("limiter, warned", [(None, True), ("barth_jespersen", False)])
 def test_a6_a_weak_jump_under_the_default_limiter_warns(limiter, warned):
     data = sod()

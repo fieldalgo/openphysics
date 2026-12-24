@@ -699,6 +699,32 @@ def _check_short_end_time(doc, p, path, g, R, states, end):
               f"{speed:.6g} m/s ({transit:.6g} s): the last state may not be steady")
 
 
+#: the share of the density that may still change in one transit at the end of a single (steady) study
+STEADY_LIMIT = 0.03
+
+
+def _check_steady(doc, path, solved, mesh):
+    """``W-NOT-STEADY`` in a single study: the largest d(rho)/dt of the last eighth of the steps, over one transit of the domain's
+    length at the last speed, against the last density (area-weighted RMS each)."""
+    if doc.si["study"].get("type") == "transient":
+        return
+    residual = np.asarray(solved.density_residual, dtype=float)
+    area = np.asarray(mesh.areas(), dtype=float)
+    rms = lambda values: math.sqrt(float(np.sum(area * values)) / float(np.sum(area)))     # noqa: E731
+    speed, density = rms(np.sum(np.asarray(solved.velocity[-1]) ** 2, axis=1)), rms(np.asarray(solved.density[-1]) ** 2)
+    if not len(residual) or not speed > 0:
+        return
+    transit = _domain_length(doc) / speed
+    share = float(residual[-max(1, len(residual) // 8):].max()) * transit / density
+    if share > STEADY_LIMIT:
+        end = float(solved.time[-1])
+        _note(doc, "W-NOT-STEADY", f"{path}.end_time",
+              f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {100 * share:.2g} % while the "
+              f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one and its velocity and pressure "
+              f"can be off by as much or several times more. Give a longer end_time and compare; {2 * max(end, 4 * transit):.2g} s is often enough. A flow that sheds "
+              "vortices or oscillates never becomes steady: use a transient study", run_time=True)
+
+
 def _star_pressure(left, right, g):
     """The pressure between the two waves of the exact 1D Riemann problem of ``left`` and ``right``, each
     ``(rho, u, p)`` with u along the line from left to right (Toro, ch. 4); 0.0 when the waves leave a vacuum."""
@@ -1081,6 +1107,7 @@ def run(doc, verbose=True):
                                                         "subsonic_outflow", tag),
               f"the engine at the end of the run: {text}; the shock's place is then not the physical one",
               run_time=True)
+    _check_steady(doc, path, solved, mesh)
     steady = doc.si["study"].get("type") != "transient"
     last = misuse_in_last_tenth(solved) if steady else misuse_in_last_interval(solved)
     result = CompressibleRunResult(doc, mesh, region_materials, kwargs, solved, cost,
