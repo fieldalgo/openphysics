@@ -27,6 +27,8 @@ ENDS = frozenset({"z0", "z1"})
 OWN_NAMES = frozenset({"heat_source_density", "narrow_ducts", "coils", "conductors", "contact", "initial_displacement",
                        "initial_velocity", "response_points", "material_axes", "releases", "elements", "motion", "bolts", "joints", "links",
                        "springs", "point_masses", "inputs", "outputs", "interfaces", "semi_axes"})
+#: keys whose text is a boundary even when a region has the same name
+BOUNDARY_TEXTS = frozenset({"boundary", "boundaries"})
 #: what the walls of a duct do to particles: a duct is not a stack, and its floor is where gravity points
 WALLS = frozenset({"wall_actions"})
 
@@ -45,7 +47,7 @@ def _named(value, path, own):
     elif isinstance(value, list):
         for v in value:
             yield from _named(v, path, own)
-    elif isinstance(value, str) and (value in SIDES or value in ENDS) and value not in own:
+    elif isinstance(value, str) and (value in SIDES or value in ENDS) and (value not in own or path[-1] in BOUNDARY_TEXTS):
         yield path, value
 
 
@@ -62,6 +64,11 @@ def _supports(path) -> bool:
     return path[-1].endswith(("supports", "prescribed_displacement", "prestress_displacement"))
 
 
+def _together(path):
+    """The key judged as one: ``inputs`` for the ``boundary`` of each input, which are the entries of one ``convection`` elsewhere."""
+    return path[:-2] if len(path) > 2 and path[-1] == "boundary" else path
+
+
 def side_warnings(model, physics) -> list[tuple[str, Diagnostic]]:
     """``(the component's path, whose accept acknowledges it, the warning)`` of a parsed geometry (``GeometryModel``) and the authored ``physics`` block."""
     solids = [c for c in model.components.values() if c.dimension == "3d"]
@@ -75,10 +82,12 @@ def side_warnings(model, physics) -> list[tuple[str, Diagnostic]]:
         return []
     faces = named_faces(physics, {f.id} | {lay.get("region") or lay.get("material") for lay in f.data["layers"]})
     no_end = not any(names & ENDS for names in faces.values())
-    where, out = f"geometry.components.{comp.name}", []
+    where, out, group = f"geometry.components.{comp.name}", [], {}
     for path, names in faces.items():
-        sides = sorted(names & SIDES.keys())
-        if sides and (no_end or (len(sides) == 1 and SIDES[sides[0]][1] not in names and not _supports(path))):
+        group.setdefault(_together(path), set()).update(names)
+    for path, names in faces.items():
+        sides, near = sorted(names & SIDES.keys()), group[_together(path)]
+        if sides and (no_end or (len(near & SIDES.keys()) == 1 and SIDES[sides[0]][1] not in near and not _supports(path))):
             what = " and ".join(f"{s!r} is the side at y = {comp.to_unit(comp.domain[SIDES[s][0]]):.15g} {comp.length_unit}"
                                 for s in sides)
             ends = " and ".join(f"write {SIDES[s][1]!r} for its {SIDES[s][2]} face" for s in sides)

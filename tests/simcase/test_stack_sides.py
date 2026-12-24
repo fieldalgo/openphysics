@@ -110,6 +110,20 @@ def test_a_region_named_top_is_a_region():
     assert found(data) == []
 
 
+def test_the_boundary_of_an_input_is_a_side_though_a_region_has_its_name():
+    def said(own, *sides, **more):
+        data = plate(HOT)
+        for layer, name in zip(component(data)["features"][0]["layers"], own):
+            layer["region"] = name
+        inputs = {f"cooled {side}": {"boundary": side} for side in sides}
+        entry = {"type": "thermal.state_space3d", "prescribed_temperature": {"z0": "300 K"}, "inputs": inputs, **more}
+        return [d.path for _where, d in stack_sides.side_warnings(parse(data), {"p": entry})]
+    assert said(("bottom", "top"), "bottom") == said(("a", "b"), "bottom") == ["physics.p.inputs.cooled bottom.boundary"]
+    assert said(("bottom", "top"), outputs={"mean": {"region": "top"}}) == []
+    # both sides, or a side with the face it may be meant as: silent, as two entries of one convection are
+    assert said(("a", "b"), "bottom", "top") == said(("a", "b"), "top", "z1") == []
+
+
 def test_only_a_stack_of_layers_is_looked_at():
     data = plate(HOT)
     box = {"name": "chip", "type": "box", "xmin": 1, "xmax": 3, "ymin": 1, "ymax": 3, "zmin": 1, "zmax": 3, "material": "a"}
