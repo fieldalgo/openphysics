@@ -8,6 +8,7 @@ the same SI results; K4 the Danckwerts closed form through the document; K5 refu
 warning.
 """
 import copy
+import dataclasses
 
 import numpy as np
 import pytest
@@ -750,4 +751,9 @@ def test_long_fixed_steps_are_w_time_step():
     inert["physics"]["s"]["prescribed_concentration"]["left"]["N"] = "1000 mol/m^3"
     inert["physics"]["s"]["initial_concentration"]["N"] = "1000 mol/m^3"
     assert "'A'" in solved(inert)[1][0].message
+    # estimates that add up to more than the concentration itself are no size of the error any more
+    beyond = dataclasses.replace(coarse.solved, step_error_estimates=100 * coarse.solved.step_error_estimates)
+    doc = Document.from_dict(fixed_strip(2))
+    kind._check_fixed_steps(doc, coarse.solver_arguments, beyond)
+    assert "'A' cannot be relied on" in next(d for d in doc.diagnostics if d.code == "W-TIME-STEP").message
     assert solved(fixed_strip(2, accept={"W-TIME-STEP": "a trial"}))[1][0].acknowledged == "a trial"

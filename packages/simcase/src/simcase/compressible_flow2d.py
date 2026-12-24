@@ -618,6 +618,10 @@ def _check_short_end_time(doc, p, path, g, R, states, end):
 STEADY_LIMIT = 0.03
 
 
+#: the RMS Mach number up to which the gas is at rest, its speed rounding: it crosses the domain in no time worth the name
+AT_REST = 1e-6
+
+
 def wall_changes(solved, walls, window) -> dict:
     """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]) at the end, each with its value a
     ``window`` (s) before and its range since}, for the ``walls``."""
@@ -658,7 +662,7 @@ def _check_steady(doc, path, solved, mesh):
     area = np.asarray(mesh.areas(), dtype=float)
     rms = lambda values: math.sqrt(float(np.sum(area * values)) / float(np.sum(area)))     # noqa: E731
     speed, density = rms(np.sum(np.asarray(solved.velocity[-1]) ** 2, axis=1)), rms(np.asarray(solved.density[-1]) ** 2)
-    if not len(residual) or not speed > 0:
+    if not len(residual) or not rms(np.asarray(solved.mach_number[-1]) ** 2) > AT_REST:
         return
     transit = _domain_length(doc) / speed
     share = float(residual[-max(1, len(residual) // 8):].max()) * transit / density
