@@ -108,6 +108,17 @@ and maximum potential, the largest |E|, and the charge on each conductor and the
 revolution on an axisymmetric one. The capacitance of two conductors is the charge over the
 potential difference. Studio does not open these documents.
 
+## Warning: a coarse mesh
+
+**`W-FIELD-RESOLUTION`** (`mesh.element_size`): because of the mesh a conductor's charge or the stored energy is estimated to be off by more than 2 %. The message says which
+and by how much, and names an element size to use, with one for each shape that has a size of its own. `--strict` ends with 3; once you have
+judged it, give the reason: `"accept": {"W-FIELD-RESOLUTION": "only the ratio counts"}`. The summary has `estimated_mesh_error` (relative) and
+`estimated_mesh_error_of`.
+
+- The estimate is that of [electroquasistatics](em_electroquasistatic2d.md#warnings): the product of the errors of two solutions, the second with
+  that conductor alone at 1 V. It is not a bound. Values below 0.5 % of the largest of their kind are not judged, nor is the field at a point.
+- A charge in which large parts cancel is small and its relative error large; the estimate is relative to the value found, which can then be far too large itself.
+
 ## Validation (2026-12-16)
 
 Registered before the implementation; `tests/simcase/test_em_electrostatics2d.py`.
@@ -119,6 +130,20 @@ Registered before the implementation; `tests/simcase/test_em_electrostatics2d.py
 | E3: coaxial capacitor (a = 1 mm, b = 2 mm, L = 4 mm, εr = 4) against Q = 2π ε0 εr L V0 / ln(b/a) and V = V0 ln(b/r)/ln(b/a): at h = 0.05 mm, \|ΔQ\|/Q ≤ 1e-3 and max \|ΔV\| ≤ 1e-3 V0; order ≥ 1.8 | met: \|ΔQ\|/Q 6.4e-4, 1.6e-4, 4.0e-5 at 0.2, 0.1, 0.05 mm (order 2.00); max \|ΔV\|/V0 8.9e-5 at 0.05 mm |
 | E4: each refusal above, by code and path, the engine not called | met |
 | E5: `save` writes `summary.json`, `model.json`, `log.txt`, `fields.npz`, and refuses a second save into the same directory | met |
+
+The mesh warning, registered before the run on new seeds (2026-12-24); `tests/simcase/test_static_mesh2d.py`. 150 random documents, half of them axisymmetric, with a dielectric and one or two electrodes,
+with elements 0.15 to 2 times their smallest side. True values are extrapolated from elements a quarter and an eighth of the size. Before, 20 of 20 documents that were more than 5 % off gave no warning.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| documents more than 5 % off that are not told | at most 5 % | 0 of 27 | met |
+| documents within 1 % that are told | at most 5 % | 0 of 31 | met |
+| estimate 0.5 to 2 times the error, where that is over 1 % | at least 85 % | 382 of 383 quantities, median 1.12 | met |
+| at the named element size within 5 % | at least 95 % | 79 of 80; one 7.3 % off | met |
+| time of the check over that of the solve, median | at most 1 | 0.81, at most 1.75 | met |
+| shipped documents; arrays | quiet; the same | quiet; the same to the last bit | met |
+
+Documents 1 to 5 % off were told in 54 of 92.
 
 Not verified: Studio, VTU export, installed wheels, macOS and Windows.
 

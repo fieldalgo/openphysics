@@ -245,6 +245,9 @@ def run(doc, verbose=True):
     _flag_potential_jump(doc, mesh)
     result = Electrostatics2DRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    from . import static_mesh2d
+    from .em_electroquasistatic2d import _flag_field
+    _flag_field(doc, result, static_mesh2d.electrostatic)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -266,6 +269,9 @@ class Electrostatics2DRunResult:
     solved: object
     timings: dict
     log: list
+    #: the largest error the mesh is estimated to leave, relative, and what it is of
+    field_error: float | None = None
+    field_error_of: str | None = None
 
     @property
     def axisymmetric(self) -> bool:
@@ -382,6 +388,7 @@ class Electrostatics2DRunResult:
             if depth is not None:
                 out["charge"] = {t: vo(float(q) * depth, "charge") for t, q in self.charge.items()}
                 out["stored_energy"] = vo(self.stored_energy * depth, "stored_energy")
+        out.update(estimated_mesh_error=self.field_error, estimated_mesh_error_of=self.field_error_of)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

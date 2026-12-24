@@ -332,7 +332,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CONDUCTOR-LOSS-MESH` | 판을 따르는 자기장 속의 얇은 판처럼 셀 때문에 도체의 손실이 5 % 넘게 크다고 추정되는 `em.eddy_current3d`, `em.induction_heating3d` 결과; 풀이 뒤 `mesh.element_size`에([얇은 판](../galerkin/wave_cells.md#thin-sheets)) |
 | `W-ABSORBING-GUIDE` | 도파관의 끝에 흡수면이 있어 모드의 일부를 반사하는 `em.driven3d` 결과; 풀이 뒤 `physics.<name>.absorbing`에([흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)); [파를 돌려보내는 임피던스 ρc의 끝](../galerkin/wave_cells.md#덕트-끝의-임피던스-ρc)이 있는 `acoustics.pressure3d` 결과는 `physics.<name>.specific_acoustic_impedance`에 |
 | `W-METAL-START` | 금속이 있는 몸체에 첫 시각부터 전압을 건 준정전 시간 실행: 금속의 전하가 움직이기 전이라 그때의 손실과 전도 전류는 뜻이 없음 |
-| `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | 시간 걸음(반으로 나눠 다시 풀어 판단) 때문에 전하나 전류가 약 3 %보다 많이, 또는 메시(요소 사이 전기장의 변화로 판단) 때문에 전하, 전류, 손실, 어드미턴스가 약 2 %보다 많이 틀린 준정전 결과([준정전](em_electroquasistatic2d.md#경고)). `em.electrostatics3d`에서는 메시만 보며, 전하, 정전 용량, 저장 에너지를 판단함([3D 정전기](em_electrostatics3d.md#경고-거친-메시)) |
+| `W-CHARGE-TIME-STEP`, `W-FIELD-RESOLUTION` | 시간 걸음(반으로 나눠 다시 풀어 판단) 때문에 전하나 전류가 약 3 %보다 많이, 또는 메시(요소 사이 전기장의 변화로 판단) 때문에 전하, 전류, 손실, 어드미턴스가 약 2 %보다 많이 틀린 준정전 결과([준정전](em_electroquasistatic2d.md#경고)). `em.electrostatics3d`에서는 메시만 보며, 전하, 정전 용량, 저장 에너지를 판단함([3D 정전기](em_electrostatics3d.md#경고-거친-메시)). `em.electrostatics2d`와 `em.magnetostatics2d`도 메시만 보며, 전하나 자속 쇄교, 그리고 에너지를 판단함([2D 정전기](em_electrostatics2d.md#경고-거친-메시), [2D 정자기](em_magnetostatics2d.md#경고-거친-메시)) |
 | `W-CHARGE-NOT-JUDGED` | `capacitance_matrix` 없이 `"solver": "amg-pcg"`로 푼 `em.electrostatics3d`: 이름을 댄 도체의 전하에 메시가 충분한지 판단하지 않음([3D 정전기](em_electrostatics3d.md#경고-거친-메시)) |
 
 `W-WIEDEMANN-FRANZ`와 `W-SOUND-SPEED`는 나오지 않습니다. 둘 다 `W-MATERIAL-PAIR`가 봅니다.
