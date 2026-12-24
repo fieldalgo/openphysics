@@ -3286,6 +3286,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
 
+### [mechanics_contact3d.md](../packages/simcase/mechanics_contact3d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_contact3d.md#validation)): T3b; Check: a lower block 1e3, 1e4 and 1e5 times stiffer against the same upper body on a rigid plane by the engine's route: the difference falls 8 to 12 times per step, the last at most 1e-4; Criterion: as stated; Measured: **registered, not met**: the engine does not settle the first row at 1e4 and 1e5 (nor at 1e3 when the first row presses 2 µm), and 1e3 gives 6.3e-4 (μ 0.3: 6.5e-4). Post hoc, at 10, 100 and 1000 the difference falls 9.4 and 9.9 times (5.8e-2, 6.2e-3, 6.3e-4; with friction 6.1e-2, 6.5e-3, 6.5e-4), which a test asserts (8 to 12 times, the last below 1e-3)
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
+
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.00 % (output spacing 0.5 %); rebound **registered, not met** under the contact step cap: 0.98886 / 0.98934 (below); impulse **registered, not met**: −1.95 % / −1.93 % (below)

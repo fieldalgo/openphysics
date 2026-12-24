@@ -1840,6 +1840,40 @@ def _large_sets(lam_n, lam_t, gap, slip, weight, mu, c, frictional, prev_stick=N
 
 
 def _large_solve(steps, mu_value, linear_solver):
+    """The large-sliding path. A step that does not settle raises ContactConvergenceError with, besides its message
+    and history, ``step`` (its index) and ``result``: the result of the steps before it, the same as a path of only
+    those steps gives (None when it is the first), with this function's checks run on them first."""
+    out = {"results": []}
+    try:
+        return _large_solve_into(steps, mu_value, linear_solver, out)
+    except ContactConvergenceError as exc:
+        done = out["results"]
+        exc.step = len(done)
+        exc.result = (_large_finish(tuple(steps)[:len(done)], done, out["mu_pair"], out["frictional"], linear_solver)
+                      if done else None)
+        raise
+
+
+def _large_finish(steps, results, mu_pair, frictional, linear_solver):
+    """The checks after the path (coverage, rotation) and the result of its steps."""
+    _warn_coverage([(k, _coverage_flags(st.bodies, st.contact_pairs, r.displacement, r.contact))
+                    for k, (st, r) in enumerate(zip(steps, results))], stacklevel=5)
+    turned = [(k, b, *_coverage.rotations(body.mesh.nodes, body.mesh.tets, r.displacement[b]))
+              for k, (st, r) in enumerate(zip(steps, results)) for b, body in enumerate(st.bodies)]
+    over = [t for t in turned if t[2] > ELEMENT_ROTATION_LIMIT or t[3] > ROTATION_LIMIT]
+    if over:
+        k, b, angle, mean = max(over, key=lambda t: max(t[2] / ELEMENT_ROTATION_LIMIT, t[3] / ROTATION_LIMIT))
+        warnings.warn(f"large-sliding 3D contact: the elements of body {b} turn by {angle:.3g} rad at step {k} (the "
+                      f"95th percentile by volume; the body as a whole {mean:.3g} rad; limits {ELEMENT_ROTATION_LIMIT:g} "
+                      f"and {ROTATION_LIMIT:g} rad; {len(over)} body step(s)); the solvers are linear in the strain, so a turned body is strained "
+                      "spuriously and its contact forces are not reliable (a rolled wheel: normal force +31 % at "
+                      "0.1 rad)", ContactRotationWarning, stacklevel=4)
+    if frictional:
+        return LargeSlidingFrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
+    return LargeSlidingContact3DResult(tuple(results), linear_solver)
+
+
+def _large_solve_into(steps, mu_value, linear_solver, out):
     if not (isinstance(linear_solver, str) and linear_solver in LINEAR_SOLVERS):
         raise ValueError('linear_solver must be "direct" or "amg"')
     if linear_solver == "amg":
@@ -1850,6 +1884,7 @@ def _large_solve(steps, mu_value, linear_solver):
     eng = _LargeSliding(data, mu_pair)
     K, free, fixed, size, m, c = eng.K, eng.free, eng.fixed, eng.size, eng.m, eng.c
     frictional = eng.frictional
+    out["mu_pair"], out["frictional"] = mu_pair, frictional
     u_prev = np.zeros(size)
     u0_prev = np.zeros(size)
     lam_n = np.zeros(m)
@@ -1857,7 +1892,7 @@ def _large_solve(steps, mu_value, linear_solver):
     prev_shift = [np.zeros(3) for _ in eng.pairs]                 # rigid translations of the datum
     slip_total = np.zeros((m, 3))
     step_stick = np.zeros(m, dtype=bool)
-    results = []
+    results = out["results"]
     for index, d in enumerate(data):
         f = np.concatenate([s["load"] for s in d["systems"]])
         values = np.concatenate([s["values"] for s in d["systems"]])
@@ -2022,21 +2057,7 @@ def _large_solve(steps, mu_value, linear_solver):
         u_prev, u0_prev = u.copy(), u0
         step_stick = stick.copy()
         prev_shift = [np.zeros(3) if r is None else r.prescribed_displacement.copy() for r in d["rigid"]]
-    _warn_coverage([(k, _coverage_flags(st.bodies, st.contact_pairs, r.displacement, r.contact))
-                    for k, (st, r) in enumerate(zip(steps, results))])
-    turned = [(k, b, *_coverage.rotations(body.mesh.nodes, body.mesh.tets, r.displacement[b]))
-              for k, (st, r) in enumerate(zip(steps, results)) for b, body in enumerate(st.bodies)]
-    over = [t for t in turned if t[2] > ELEMENT_ROTATION_LIMIT or t[3] > ROTATION_LIMIT]
-    if over:
-        k, b, angle, mean = max(over, key=lambda t: max(t[2] / ELEMENT_ROTATION_LIMIT, t[3] / ROTATION_LIMIT))
-        warnings.warn(f"large-sliding 3D contact: the elements of body {b} turn by {angle:.3g} rad at step {k} (the "
-                      f"95th percentile by volume; the body as a whole {mean:.3g} rad; limits {ELEMENT_ROTATION_LIMIT:g} "
-                      f"and {ROTATION_LIMIT:g} rad; {len(over)} body step(s)); the solvers are linear in the strain, so a turned body is strained "
-                      "spuriously and its contact forces are not reliable (a rolled wheel: normal force +31 % at "
-                      "0.1 rad)", ContactRotationWarning, stacklevel=3)
-    if frictional:
-        return LargeSlidingFrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
-    return LargeSlidingContact3DResult(tuple(results), linear_solver)
+    return _large_finish(steps, results, mu_pair, frictional, linear_solver)
 
 
 def _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c, frictional, scale_u,
