@@ -1153,9 +1153,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of the 3D eddy-current documents (elements too long for the skin depth): 242 and 151 until then.
     # W-CONCENTRATION-LAYER and W-CONCENTRATION-RANGE of species.transport2d (a layer thinner than the elements hold; a
     # concentration outside the given ones): 226 and 136 until then.
-    assert len(codes) == 292
+    # W-MEAN-DILATATION-SOFT of mechanics.finite_strain_plasticity3d (too few ten-node elements through a bending
+    # thickness): 249 and 155 until then.
+    assert len(codes) == 293
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 195
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 196
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

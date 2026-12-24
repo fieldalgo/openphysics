@@ -65,7 +65,7 @@ result.save("out/")                                # summary.json, fields.npz, m
 | `physics.<name>.element_order` | `2` (the default: ten-node tetrahedra) or `1` |
 | `physics.<name>.mean_dilatation` | `true` (the default) or `false`: the mean-dilatation element, F̄ = (J̄/J)^(1/3) F; at order 1 J is constant per tetrahedron, so it has no effect |
 | `physics.<name>.curved_faces` | `true` or `false`; absent: `true` at order 2 when the component has spherical cavities |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the linear-tetrahedron warning |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}` acknowledges [the P1 warning](#the-p1-warning), `W-MEAN-DILATATION-SOFT` [the soft-element one](#the-soft-element-warning) |
 | `mesh.element_size` | required |
 
 **`element_order` defaults to 2 here and to 1 in `mechanics.plasticity3d`.** Linear tetrahedra lock under
@@ -139,6 +139,32 @@ A uniform state, such as a bar pulled between rollers, does not lock and is not 
 acknowledges the warning; `simcase run --strict` exits 3 when it is not acknowledged. The summary's `p1_locking` holds the figures, or
 `checked: false` when the mesh is too large for the estimate.
 
+## The soft-element warning
+
+At order 2 the default `mean_dilatation: true` is **too soft in bending on a coarse mesh**: the element does not resist the volume
+change that varies inside it, which in bending is most of it. `W-MEAN-DILATATION-SOFT` (a warning, at `physics.<name>.mean_dilatation`)
+follows the solve when that part exceeds 6 % of the strain, by its square, at some load factor
+([`discarded_volume_change`](../galerkin/finite_strain_plasticity3d.md#coarse-meshes-in-bending)).
+
+Tip deflection of a cantilever (length 8 thicknesses, square section) over beam theory, by the number of elements through the
+thickness, below first yield; at 1.2 times the yield load the ratios are the same within 0.02:
+
+| ν | default, 1 | 2 | 3 | 4 | `false`, 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 1.48 | 1.07 | 1.02 | 1.02 | 1.00 | 1.00 | 1.00 | 1.00 |
+| 0.3 | 1.35 | 1.04 | 1.00 | 1.00 | 0.98 | 0.99 | 0.99 | 0.99 |
+| 0.45 | 1.27 | 1.02 | 0.99 | 0.99 | 0.94 | 0.97 | 0.97 | 0.98 |
+| 0.49 | 1.24 | 1.01 | 0.98 | 0.98 | 0.92 | 0.95 | 0.97 | 0.97 |
+| 0.499 | 1.24 | 1.01 | 0.98 | 0.98 | 0.91 | 0.94 | 0.96 | 0.97 |
+
+Other proportions gave up to 2.7 with one element. **Use at least 3 elements through the thickness**: 72 reported models solved again
+that way were within 2.9 %. `mean_dilatation: false` is right for a slender bent part up to ν = 0.3, but up to 10 % too stiff near
+ν = 0.5, and 4 to 38 % too stiff in blocks sheared between rough plates; in large plastic flow it locks (the engine's table).
+
+The warning is about too soft a result only. A block pressed between rough plates with one element across its height came out 6 to
+11 % too stiff at the default without a warning. A uniform state is not reported. `accept` acknowledges the warning, and `simcase run --strict` exits 3 otherwise; the summary's
+`mean_dilatation_softness` holds the figures.
+
 ## Results
 
 `mechanics.finite_strain_plasticity3d-result-v1`, layout `finite-strain-plasticity3d-p2-node-tet-regions-v1`
@@ -165,7 +191,7 @@ is J̄ times `stress`, and the elastic left Cauchy–Green tensor follows from F
 saved. The summary adds `complete` (and `stopped`), `load_factors`, `element_order`, `mean_dilatation`,
 `curved_cavities`, `hardening_taken_as_zero`, `maximum_equivalent_plastic_strain` with its tetrahedron and region,
 `minimum_volume_ratio` with its tetrahedron, `maximum_volume_ratio`, `yielded_tetrahedra`,
-`reaction_force_by_support` at the end, `p1_locking` when the warning fired, and `steps`: per converged factor its
+`reaction_force_by_support` at the end, `p1_locking` or `mean_dilatation_softness` when that warning fired, and `steps`: per converged factor its
 value, the Newton updates, the largest equivalent plastic strain, the smallest det F and the reaction by name.
 
 **`force_displacement.csv`**: a header row, then one row per converged factor: the load factor and, for every
