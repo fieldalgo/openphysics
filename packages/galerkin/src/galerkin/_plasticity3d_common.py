@@ -142,6 +142,11 @@ def _iso_geometry(element_nodes, derivatives):
     return grad, det
 
 
+def four_point_geometry(element_nodes):
+    """Basis gradients (T, 4, 10, 3) and |det J| (T, 4) of element nodes (T, 10, 3) at the four points of the stiffness."""
+    return _iso_geometry(element_nodes, _D2)
+
+
 class _Body:
     """Reference geometry, integration points, material constants and loads of one mesh."""
 

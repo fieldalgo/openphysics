@@ -657,6 +657,14 @@ def _finite_strain_j2_plasticity_3d():
         load_factors=[1.0])
 
 
+def _discarded_volume_change():
+    from galerkin.finite_strain_plasticity3d import discarded_volume_change
+    from galerkin.mesh3d import box_mesh
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    mesh = QuadraticMesh3D(box_mesh(1, 1, 1, 1, 1, 1))
+    return discarded_volume_change, dict(mesh=mesh, displacement=[1e-3*mesh.nodes**2], nodes=mesh.nodes)
+
+
 def _chaboche_plasticity_3d():
     from galerkin.chaboche_plasticity3d import solve_chaboche_plasticity_3d
     _, kwargs = _j2_plasticity_3d()
@@ -3287,6 +3295,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.chaboche_plasticity3d:solve_chaboche_plasticity_3d": _chaboche_plasticity_3d,
                 "galerkin.drucker_prager3d:solve_drucker_prager_3d": _drucker_prager_3d,
                 # finite-strain J2 plasticity (2026-12-22)
+                "galerkin.finite_strain_plasticity3d:discarded_volume_change": _discarded_volume_change,
                 "galerkin.finite_strain_plasticity3d:solve_finite_strain_j2_plasticity_3d": _finite_strain_j2_plasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,

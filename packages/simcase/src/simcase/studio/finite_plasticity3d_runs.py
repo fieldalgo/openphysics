@@ -70,8 +70,8 @@ SUMMARY_KEYS = ("complete", "stopped", "element_order", "mean_dilatation", "curv
                 "hardening_taken_as_zero", "load_factors", "maximum_equivalent_plastic_strain",
                 "maximum_equivalent_plastic_strain_tetrahedron", "maximum_equivalent_plastic_strain_region",
                 "minimum_volume_ratio", "minimum_volume_ratio_tetrahedron", "maximum_volume_ratio",
-                "yielded_tetrahedra", "p1_locking")
-WARNINGS = ("W-P1-LOCKING",)
+                "yielded_tetrahedra", "p1_locking", "mean_dilatation_softness")
+WARNINGS = ("W-P1-LOCKING", "W-MEAN-DILATATION-SOFT")
 
 read = common.read
 check_on_mesh = common.checker("check_finite_strain_plasticity3d")
@@ -94,7 +94,7 @@ def header_lines(view) -> list[str]:
 
 
 def warnings(result) -> list[dict]:
-    """The kind's warnings of the run (``W-P1-LOCKING``), with the reason when ``accept`` acknowledges it."""
+    """The kind's warnings of the run (``WARNINGS``), with the reason when ``accept`` acknowledges it."""
     return [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": d.acknowledged}
             for d in result.doc.diagnostics if d.code in WARNINGS]
 

@@ -2113,6 +2113,8 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
     if quadratic is None:
         result.locking = note_plastic_locking(doc, mesh, solid, kwargs, path, finite_strain=True) or _plastic_strain_rule(
             doc, result, path)
+    elif kwargs["mean_dilatation"]:
+        result.softness = _note_soft_cells(doc, solid, quadratic, path)
     ep = np.asarray(solid.equivalent_plastic_strain, dtype=float)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
@@ -2175,13 +2177,35 @@ UNIFORM_PRESSURE = 0.05
 def _report_locking(doc, path, message, **figures) -> dict:
     """Append ``W-P1-LOCKING`` at ``path``.element_order, acknowledged when the physics entry accepts it; the summary's
     ``p1_locking``."""
+    return _report_cells(doc, path, "W-P1-LOCKING", "element_order", message, **figures)
+
+
+def _report_cells(doc, path, code, key, message, **figures) -> dict:
+    """Append ``code`` at ``path``.``key``, acknowledged when the physics entry accepts it; ``figures`` with the reason."""
     from physmat.units import Diagnostic
 
     from .diagnostics import acknowledge
-    reason = ((doc.data.get("physics") or {}).get(path.split(".", 1)[1], {}).get("accept") or {}).get("W-P1-LOCKING")
-    found = Diagnostic("W-P1-LOCKING", f"{path}.element_order", message)
+    reason = ((doc.data.get("physics") or {}).get(path.split(".", 1)[1], {}).get("accept") or {}).get(code)
+    found = Diagnostic(code, f"{path}.{key}", message)
     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
     return {**figures, "acknowledged": reason}
+
+
+def _note_soft_cells(doc, solid, quadratic, path):
+    """``W-MEAN-DILATATION-SOFT`` when the volume change varies so much within the elements that the mean-dilatation element, which
+    does not resist that part, is too soft (``galerkin.finite_strain_plasticity3d.discarded_volume_change``). Returns the summary's
+    ``mean_dilatation_softness``, None without a warning."""
+    from galerkin.finite_strain_plasticity3d import SOFT_VOLUME_CHANGE, discarded_volume_change
+    part = discarded_volume_change(quadratic, displacement=solid.displacement_history, nodes=solid.geometry_nodes)
+    k = int(np.argmax(part))
+    if not part[k] > SOFT_VOLUME_CHANGE:
+        return None
+    return _report_cells(doc, path, "W-MEAN-DILATATION-SOFT", "mean_dilatation", (
+        f"the mean-dilatation element is too soft on this mesh: {100*part[k]:.0f} % of the strain (its square, at load factor "
+        f"{float(solid.load_factor[k]):.6g}) is a volume change within elements, which it does not resist. With one element through a "
+        "bending thickness deflections come out 1.2 to 2.7 times too large, and forces as much too small. Use at least 3 elements "
+        "through the thickness"),
+        discarded_volume_change=float(part[k]), limit=SOFT_VOLUME_CHANGE, load_factor=float(solid.load_factor[k]))
 
 
 def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False):
@@ -2258,7 +2282,7 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
     def __init__(self, doc, mesh, solid, route, by_key, axes, timings, built=None, quadratic=None, stopped=None):
         self._base(doc, mesh, solid, route, by_key, axes, timings, built, quadratic)
         self.stopped = stopped
-        self.locking = None
+        self.locking = self.softness = None
 
     @property
     def complete(self) -> bool:
@@ -2370,6 +2394,8 @@ class FinitePlasticity3DRunResult(_NonlinearResult):
         result["yielded_tetrahedra"] = int(np.count_nonzero(ep > 0))
         if self.locking is not None:
             result["p1_locking"] = dict(self.locking)
+        if self.softness is not None:
+            result["mean_dilatation_softness"] = dict(self.softness)
         steps = []
         history = np.asarray(s.equivalent_plastic_strain_history)
         jacobians = np.asarray(s.jacobian_history, dtype=float)

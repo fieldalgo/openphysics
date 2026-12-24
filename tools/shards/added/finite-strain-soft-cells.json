@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mean_dilatation_soft_diagnostic.py": 6.5
+  }
+ }
+}

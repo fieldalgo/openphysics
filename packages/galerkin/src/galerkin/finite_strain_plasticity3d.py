@@ -31,14 +31,17 @@ from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
 from ._finite_strain_j2 import jacobian_excess, point_update, transposed
-from ._plasticity3d_common import Body, Newton, positive_integer
+from ._plasticity3d_common import Body, Newton, four_point_geometry, positive_integer
 from ._plasticity3d_common import load_factors as factor_path
 
-__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError",
+__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "discarded_volume_change",
            "solve_finite_strain_j2_plasticity_3d"]
 
 #: consecutive halvings of a load increment before FiniteStrainPlasticityConvergenceError
 STEP_CUT_LIMIT = 8
+#: discarded_volume_change above which the mean dilatation makes a result too soft (measured on cantilevers: 5 % and more)
+SOFT_VOLUME_CHANGE = 0.06
+_PART = 4096   # tetrahedra at a time in discarded_volume_change
 _EYE = np.eye(3)
 
 
@@ -407,3 +410,37 @@ def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reac
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
         reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
         geometry_nodes=np.array(body.geometry, dtype=float), jacobian_history=np.array(jacobians))
+
+
+def discarded_volume_change(mesh, *, displacement, nodes=None):
+    """The part (K,) of the strain that the mean dilatation leaves without stiffness, at every step of a path.
+
+    mesh is a ``QuadraticMesh3D``, displacement (K, N, 3) m a displacement_history and nodes (N, 3) m, for curved faces, the
+    geometry_nodes of the result. With e = 1/2 ln(F^T F) at the four points of an element, the part is the integral of
+    (tr e - its element mean)^2 / 3 over that of e : e. It is 0 where the volume change is even within every element and about 0.2 to
+    0.8 in bending with one element through the thickness. Above ``SOFT_VOLUME_CHANGE`` a result of
+    ``solve_finite_strain_j2_plasticity_3d`` with mean_dilatation is too soft.
+    """
+    refuse_text("displacement", displacement)
+    refuse_text("nodes", nodes)
+    tets = np.asarray(mesh.tets, dtype=np.int64)
+    place = np.asarray(mesh.nodes if nodes is None else nodes, dtype=float)
+    history = np.asarray(displacement, dtype=float)
+    if tets.shape[1] != 10:
+        raise ValueError("mesh must be of ten-node tetrahedra: linear ones have an even volume change")
+    if history.ndim != 3 or history.shape[1:] != place.shape or place.shape != np.shape(mesh.nodes):
+        raise ValueError("displacement must be (K, N, 3) and nodes (N, 3), N the mesh's nodes")
+    left, whole = np.zeros((2, len(history)))
+    for start in range(0, len(tets), _PART):
+        part = tets[start:start + _PART]
+        gradient, weight = four_point_geometry(place[part])
+        share = weight/weight.sum(axis=1, keepdims=True)
+        for k, moved in enumerate(history):
+            local = moved[part]
+            h = np.einsum("tai,tqaj->tqij", local - local[:, :1], gradient)
+            strain = np.log1p(np.linalg.eigvalsh(h + transposed(h) + transposed(h) @ h))/2
+            volume = strain.sum(axis=-1)
+            uneven = volume - np.sum(share*volume, axis=1, keepdims=True)
+            left[k] += np.sum(weight*uneven**2)/3
+            whole[k] += np.sum(weight*np.sum(strain**2, axis=-1))
+    return np.divide(left, whole, out=np.zeros_like(left), where=whole > 0)

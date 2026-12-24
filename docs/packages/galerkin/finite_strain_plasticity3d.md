@@ -164,6 +164,18 @@ J_bar with equal weights. Each was caught by the registered criteria.
 Cost (one thread): the G1 path (40 factors) at curved P2 n = 8 (7803 unknowns) takes 296 Newton
 updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
 
+### Coarse meshes in bending
+
+The mean dilatation replaces the volume change of each point by the element's mean, so the part that varies within the element has
+no stiffness. In bending with one element through the thickness that is most of it, and a cantilever deflects 1.2 to 2.7 times too
+much; with 2 elements up to 10 %, with 3 at most about 3 %
+([table by Poisson's ratio](../simcase/mechanics_finite_plasticity3d.md#the-soft-element-warning)).
+
+`discarded_volume_change(mesh, displacement=result.displacement_history)` measures it from the displacement, one value per load factor: with
+e = ½ ln(FᵀF), the integral of (tr e − its element mean)²/3 over that of e : e. It is 0 in a uniform state, 0.2 to 0.8 in bending
+with one element and below 0.05 with three. Above `SOFT_VOLUME_CHANGE` (0.06, chosen after the measurement) use at least 3 elements
+through the thickness. With curved faces give the result's `geometry_nodes` as `nodes`.
+
 ## Limits
 
 - Linear isotropic hardening only. No kinematic hardening: the small-strain Prager back stress has

@@ -645,7 +645,7 @@ export function createModel3dView(ctx){
  }
  // Large-strain plasticity: the element order, the mean dilatation, curved cavity faces and the acknowledgement
  function finiteFields(e){
-  const kept=heat.records[keptRunFor(doc,heat.records)],w=(kept?.values?.warnings||[]).find(x=>x.code==='W-P1-LOCKING');
+  const kept=heat.records[keptRunFor(doc,heat.records)],w=(kept?.values?.warnings||[]).find(x=>['W-P1-LOCKING','W-MEAN-DILATATION-SOFT'].includes(x.code));
   return heatField('nlo','order',`${NW.element_order} (1 or 2; empty: ${NW.order_default})`,e.element_order??'')+
    heatField('nlmd','md',`${NW.mean_dilatation} (true or false; empty: true)`,e.mean_dilatation??'')+
    (hasCavity(doc)||e.curved_faces!==undefined?heatField('nlcf','curved',`${NW.curved_faces} (true or false; empty: ${NW.curved_default})`,e.curved_faces??''):'')+
