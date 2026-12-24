@@ -52,6 +52,9 @@
   "physics": {
     "field": {
       "type": "em.transient_eddy2d",
+      "accept": {
+        "W-CURRENT-STEP": "the current starts at its peak on purpose, to reach the steady state soon; do not read the largest values and the first steps"
+      },
       "conductors": {
         "a": {
           "region": "a",

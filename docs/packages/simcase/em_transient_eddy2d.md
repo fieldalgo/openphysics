@@ -41,6 +41,7 @@ In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.
 | `physics.<n>.prescribed_magnetic_vector_potential` | `{boundary: Wb/m}`, flux walls; required on a planar component (the return path), optional on an axisymmetric one (A_phi = 0 on the axis) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
 | `physics.<n>.core_loss` | optional: the loss law of each core region and the `period`; see [Core loss](#core-loss) |
+| `physics.<n>.accept` | `{"W-CURRENT-STEP": "reason"}`: acknowledges that warning, which `simcase run --strict` then passes |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced, at most 20,001 instants |
 
 A drive is a constant (acting from the first step), `{"waveform": "sine", "amplitude", "frequency", "phase"}`
@@ -168,6 +169,12 @@ With diodes or switches there is also `element_conducting` (0 or 1; one column p
 `field_components` in `summary.json` names the columns. Its `circuit` block gives each element's values at the last
 instant and their largest magnitudes. Index 0 is the state before the sources act: only the capacitors have a voltage.
 
+**`W-CURRENT-STEP`.** Every run starts from rest. A current that is not 0 at the first study time (a constant, a sine with a phase, a table
+that starts elsewhere) is switched on within the first time step, and the electric field or potential of that step is about L i/dt. **The largest
+field, potential and Joule power of the summary then depend on the time step:** in the two examples, which start at the peak of a sine to reach the
+steady state soon, half the time step gives 1.9 and 2.0 times the largest field and potential. Start the drive at 0, or read the
+values of the last period. The warning stands at the drive's `current` path. A start below a tenth of the drive's largest later change per step is
+left alone ([how the rule was judged](#validation)).
 ## Core loss
 
 The optional `core_loss` block gives the magnetic loss of core regions over the **last** `period` of the run, for any periodic
@@ -285,6 +292,12 @@ without a warning, and at most 10 % of the warned ones right.
   | voltage, `backward_euler` | 120 | 73 | 0 | 95 | 1 | 22, by up to 9.7 % |
   | voltage, `bdf2` | 60 | 1 | 0 | 15 | 1 | 0 |
 - With iron in the rod 18 of 118 wrong documents stayed silent: linear elements can lose the flux of an axisymmetric iron core, and these warnings do not see that. The 18 were not examined one by one.
+`W-CURRENT-STEP` was registered with two gates before the samples were run (2026-12-24). Truth: a document is wrong when half the time step changes
+its largest field, potential or Joule power by more than 5 %, and right when both change by less than 1 %.
+
+- First rule, a warning when the start is at least the largest later change per step, on 80 random documents: registered, not met. It was silent on 7 of the 79 wrong ones.
+- Changed rule, a tenth of that change, on 80 new documents: none of the 45 wrong ones is silent, but the gate that at most 5 % of the right documents warn is
+  registered, not met: 4 of 32 warn. Their starts are 0.12, 0.13, 0.14 and 1.25 of the largest change. A warning at any start other than 0 would have warned for 14 of the 32.
 
 ## Limitations
 
