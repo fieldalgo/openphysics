@@ -1199,7 +1199,7 @@ def typical_times(runs):
     return times
 
 
-def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
+def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None, groups=None):
     """Correct what full runs of main measure: the times of the listed tests and of the whole files.
     Return {name: (old, new)}.
 
@@ -1220,8 +1220,12 @@ def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Pa
                     name = "::".join([file, *classes, case.get("name")])
                     tests[name] = tests.get(name, 0.0) + float(case.get("time", 0) or 0)
     speed, runs = part_speeds(parts), {}
+    # an installed part does not run a same_process group in one process: there every file solves for itself
+    together = {file for group in (load_same_process() if groups is None else groups) for file in group}
     for part, tests in parts.items():
         for name, value in tests.items():
+            if Path(part).name.startswith("installed-") and name.split("::")[0] in together:
+                continue
             runs.setdefault(name, {}).setdefault(run_of[part], []).append(value / speed[part])
     times = typical_times(runs)
     ran = data["tests"].keys() & times.keys()
