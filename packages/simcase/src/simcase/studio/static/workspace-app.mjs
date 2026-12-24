@@ -2527,11 +2527,14 @@ function contactsConfirmed(){
  if(!asked)return true;
  return globalThis.confirm(document.documentElement.lang==='ko'?asked.ko:asked.en);
 }
-// The page of its own that is shown with a document (transient magnetics, plates and shells, 2D physics, 3D frames), or
-// null. Its document is in no project: Save and Export write the page's own files, not the other models'.
-const ownPage=()=>[magView,shellView,p2dView,frameView].find(v=>v.active()&&v.document())??null;
+// The page of its own that is shown with a document (transient magnetics, plates and shells, 2D physics, 3D frames,
+// particles and rays), or null. Its document is in no project: Save and Export write the page's own files, not the other models'.
+const ownPage=()=>[magView,shellView,p2dView,frameView,traceView].find(v=>v.active()&&v.document())??null;
+/** Writes the page's session; a page that keeps none says so. */
+function saveOwn(page){if(page.saveSession){page.saveSession();return true;}
+ notice('Nothing was saved: this page has no session file. File › Export › Model file writes its document; a run is made again from it.');return false;}
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
- if(ownPage()){ownPage().saveSession();return Promise.resolve();}
+ if(ownPage()){saveOwn(ownPage());return Promise.resolve();}
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
  if(m3View.active()&&!contactsConfirmed()){notice('Session not saved: nothing was written.');return Promise.resolve();}
  if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());
@@ -2658,7 +2661,7 @@ function deliverProject(makeText,{saveAs}){
 }
 // On a page of its own Save writes that page's session; the project's other models, if any, are saved from their own pages.
 const saveShown=({saveAs})=>{const own=ownPage();if(!own){saveProjectFile({saveAs});return;}
- own.saveSession();if(projectModels().length)notice($('file-status').textContent+'. The other models of this project are not in it; Save on their pages keeps them.');};
+ if(saveOwn(own)&&projectModels().length)notice($('file-status').textContent+'. The other models of this project are not in it; Save on their pages keeps them.');};
 $('save-session').onclick=()=>saveShown({saveAs:false});
 $('menu-save').onclick=()=>saveShown({saveAs:false});
 $('menu-save-as').onclick=()=>saveShown({saveAs:true});

@@ -325,7 +325,7 @@ before, and the server's answers had changed under both unseen. Since 2026-12-04
 Since 2026-12-23 it also runs `open_document_browser.mjs` (bare JSON documents opened with File › Open and run;
 14 checks, 25 s). Since 2026-12-24 it also runs `typing_browser.mjs` (a field typed in while the server answers at
 once, late or with an error; 21 checks, 105 s) and `page_files_browser.mjs` (Save and Export on the pages of their own;
-12 checks, 20 s).
+15 checks, 20 s).
 Each of the seven steps starts its own Studio server on its own port (8765 to 8771), fails if
 that port already answers before it starts the server or if the server exits while it waits, and stops
 and waits for its server when it ends, so no server can answer for another step; the job's artifact

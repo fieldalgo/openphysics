@@ -587,7 +587,7 @@ jobs:
     # with File › Open and run; 14 checks, 25 s in a cloud container) the same way, on port 8769.
     # Since 2026-12-24 it also runs tools/studio_browser/typing_browser.mjs (a field typed in while the server
     # answers; 21 checks, 105 s in a cloud container) on port 8770 and page_files_browser.mjs (Save and Export on
-    # the pages of their own; 12 checks, 20 s) on port 8771.
+    # the pages of their own; 15 checks, 20 s) on port 8771.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
