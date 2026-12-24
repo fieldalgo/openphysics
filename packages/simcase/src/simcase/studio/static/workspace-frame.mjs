@@ -63,7 +63,21 @@ export const STRINGS=Object.freeze({
   row_release:'{end}: {component} released',row_spring:'spring {component} {value}',
   row_point_force:'point force at {at} m: {value}, {axes}',row_point_moment:'point moment at {at} m: {value}, {axes}',
   row_segment:'line load from {from} m to {to} m: {start} to {end}, {axes}',row_line:'line load over the member: {value}, {axes}',
-  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes'}),
+  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes',
+  add:'Add',add_to:'Add to {name}',apply:'Apply',node:'node',member:'member',section:'section',shape:'shape',
+  material:'material',component:'component',components:'components',key:'key',value:'value',stiffness:'stiffness',
+  start_node:'start',end_node:'end',which_end:'end',units:'Units',study:'Study',show:'Show',model:'Model',
+  point:'point {number}',units_hint:'units {menu}',unit_of:'{names} unit',
+  remove_nodal_load:'Remove nodal load {number}',remove_member_load:'Remove member load {number}',
+  converted:'{count} values written in {unit}.',
+  run_complete:'Run {number} complete: {kind}, {members} galerkin members in {seconds} s.',saved:'Saved {name}',
+  opened:'Opened {name}',scale_refused:'The scale is a number, 0 or more.',
+  view_failed:'The 3D view could not start ({message}); the tables and the probe text are unchanged.',
+  examples_failed:'The shipped examples could not be read.',run_timeout:'The run did not finish within 30 minutes.',
+  run_failed:'The run failed.',probe_deformed:'{member}, part {part} of {parts}, {distance} m: u = [{values}] m',
+  give_name:'Give the {what} a name.',fill_in:'Fill in {what}.',name_taken:'There is already a {what} named {name}.',
+  name_missing:'There is no {what} named {name}.',load_missing:'There is no load {number} in {list}.',
+  already_released:'{component} is already released at the {end} of {member}.'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -83,7 +97,7 @@ export const STRINGS=Object.freeze({
   force:'힘',moment:'모멘트',frequency:'진동수',load_factor:'하중 배수',modal_mass:'모드 질량',torsion_fraction:'비틀림 에너지 비율',
   mode:'모드',probe:'부재를 가리키면 가장 가까운 지점의 값을 읽습니다.',probe_line:'{member}, {parts}조각 중 {part}번째, 시작에서 {distance} m 지점: {value}(지점 값이며, 지점 사이는 계산하지 않습니다)',
   estimate:'galerkin 부재 {members}개. 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
-  time_under:'1초 안',time_about:'약 {seconds}초',
+  time_under:'1초 미만',time_about:'약 {seconds}초',
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
   points_hint:'점 사이는 세미콜론',start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
@@ -92,7 +106,22 @@ export const STRINGS=Object.freeze({
   row_release:'{end}: {component} 해제',row_spring:'스프링 {component} {value}',
   row_point_force:'{at} m의 집중 힘: {value}, {axes}',row_point_moment:'{at} m의 집중 모멘트: {value}, {axes}',
   row_segment:'{from} m에서 {to} m까지 선하중: {start}에서 {end}, {axes}',row_line:'부재 전체 선하중: {value}, {axes}',
-  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축'}),
+  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축',
+  add:'추가',add_to:'{name}에 추가',apply:'적용',node:'절점',member:'부재',section:'단면',shape:'모양',material:'재료',component:'성분',
+  components:'성분',key:'항목',value:'값',stiffness:'강성',start_node:'시작 절점',end_node:'끝 절점',which_end:'부재 끝',units:'단위',
+  study:'해석',show:'보기',model:'모델',point:'점 {number}',units_hint:'단위 {menu}',unit_of:'{names} 단위',
+  remove_nodal_load:'절점 하중 {number} 삭제',remove_member_load:'부재 하중 {number} 삭제',
+  converted:'값 {count}개를 {unit} 단위로 썼습니다.',run_complete:'실행 {number} 끝: {kind}, galerkin 부재 {members}개, {seconds}초.',
+  saved:'{name} 저장함',opened:'{name} 열었음',scale_refused:'배율은 0 이상의 숫자입니다.',
+  view_failed:'3D 보기를 시작하지 못했습니다({message}). 표와 읽은 값은 그대로입니다.',examples_failed:'함께 배포하는 예제를 읽지 못했습니다.',
+  run_timeout:'실행이 30분 안에 끝나지 않았습니다.',run_failed:'실행하지 못했습니다.',
+  probe_deformed:'{member}, {parts}조각 중 {part}번째, {distance} m: u = [{values}] m',give_name:'{what}의 이름을 적으세요.',
+  fill_in:'빈칸을 채우세요: {what}.',name_taken:'같은 이름이 이미 있습니다: {what} {name}.',name_missing:'그런 이름이 없습니다: {what} {name}.',
+  load_missing:'{list}에 {number}번 하중이 없습니다.',already_released:'부재 {member}의 {end}에서 {component} 성분은 이미 해제되어 있습니다.',
+  'noun node':'절점','noun member':'부재','noun section':'단면','noun each coordinate':'각 좌표','noun the shape':'모양',
+  'noun the start node':'시작 절점','noun the end node':'끝 절점','noun the section':'단면','noun the material':'재료',
+  'noun the node':'절점','noun the member':'부재','noun the component':'성분','noun the stiffness':'강성',
+  'noun the held components':'고정할 성분','noun the end':'부재 끝'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
@@ -100,6 +129,9 @@ export const language=()=>LANGUAGE;
 /** The estimated solve time in the page's words: "under 1 s" below a second, else "about N s". */
 export const solveTimeText=seconds=>(seconds??0)<1?words('time_under'):words('time_about',{seconds:shown(seconds)});
 export const words=(key,vars={})=>String(STRINGS[LANGUAGE][key]??STRINGS.en[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+
+/** What an edit's refusal names ("the start node"), in the page's language. */
+const noun=what=>STRINGS[LANGUAGE][`noun ${what}`]??what;
 
 // -- numbers
 /** Every number the page shows: DIGITS significant digits (ECMAScript toPrecision). */
@@ -221,15 +253,15 @@ export function appliedValue(form,doc,segs,text){
 }
 
 // -- the structure the page adds and removes (every other check is the reader's)
-const needName=(name,what)=>{if(typeof name!=='string'||!name.trim())fail(`Give the ${what} a name.`);return name.trim();};
-const filled=(v,what)=>{if(v===undefined||v===null||(typeof v==='string'&&!v.trim()))fail(`Fill in ${what}.`);return v;};
+const needName=(name,what)=>{if(typeof name!=='string'||!name.trim())fail(words('give_name',{what:noun(what)}));return name.trim();};
+const filled=(v,what)=>{if(v===undefined||v===null||(typeof v==='string'&&!v.trim()))fail(words('fill_in',{what:noun(what)}));return v;};
 function addNamed(doc,where,name,value,what){
  const n=needName(name,what),map=getAt(doc,where)??{};
- if(Object.hasOwn(map,n))fail(`There is already a ${what} named ${n}.`);
+ if(Object.hasOwn(map,n))fail(words('name_taken',{what:noun(what),name:n}));
  return setAt(doc,[...where,n],value);
 }
 function removeNamed(doc,where,name,what){
- if(!Object.hasOwn(getAt(doc,where)??{},name))fail(`There is no ${what} named ${name}.`);
+ if(!Object.hasOwn(getAt(doc,where)??{},name))fail(words('name_missing',{what:noun(what),name}));
  return setAt(doc,[...where,name],undefined);
 }
 /**
@@ -254,7 +286,7 @@ export function edit(doc,op){
   case 'remove_member':return removeNamed(doc,[...BLOCK,'members'],op.name,'member');
   case 'add_nodal_load':{const list=getAt(doc,[...entry,'nodal_loads'])??[];return setAt(doc,[...entry,'nodal_loads',list.length],{node:filled(op.node,'the node'),...op.values});}
   case 'add_member_load':{const list=getAt(doc,[...entry,'member_loads'])??[];return setAt(doc,[...entry,'member_loads',list.length],{member:filled(op.member,'the member'),...op.values});}
-  case 'remove_load':{const list=getAt(doc,[...entry,op.list])??[];if(!(op.index>=0&&op.index<list.length))fail(`There is no load ${op.index+1} in ${op.list}.`);
+  case 'remove_load':{const list=getAt(doc,[...entry,op.list])??[];if(!(op.index>=0&&op.index<list.length))fail(words('load_missing',{number:op.index+1,list:op.list}));
    const out=setAt(doc,[...entry,op.list,op.index],undefined);return (getAt(out,[...entry,op.list])??[]).length?out:setAt(out,[...entry,op.list],undefined);}
   case 'add_spring':return setAt(doc,[...entry,'springs',filled(op.node,'the node'),filled(op.component,'the component')],filled(op.value,'the stiffness'));
   case 'remove_spring':{let out=setAt(doc,[...entry,'springs',op.node,op.component],undefined);
@@ -262,7 +294,7 @@ export function edit(doc,op){
    if(!Object.keys(getAt(out,[...entry,'springs'])??{}).length)out=setAt(out,[...entry,'springs'],undefined);return out;}
   case 'hold':return setAt(doc,[...entry,'held',filled(op.node,'the node')],[...filled(op.components,'the held components')]);
   case 'release':{const at=[...BLOCK,'members',filled(op.member,'the member'),'released',filled(op.end,'the end')];
-   const now=getAt(doc,at)??[];if(now.includes(op.component))fail(`${op.component} is already released at the ${op.end} of ${op.member}.`);
+   const now=getAt(doc,at)??[];if(now.includes(op.component))fail(words('already_released',{component:op.component,end:words(op.end),member:op.member}));
    return setAt(doc,at,[...now,filled(op.component,'the component')]);}
   default:fail(`Unknown edit ${JSON.stringify(op.op)}.`);
  }

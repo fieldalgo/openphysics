@@ -16,6 +16,10 @@
 //  F8 keyboard   the model tree with the keyboard alone (one tab stop, arrows, Home/End, Enter); Tab moves on from
 //                the tree into the settings, and the Run button and the 3D view are reached by Tab.
 //  F8 refusal    a refusal shown at the field its path names, its tree row marked.
+// Checks added later:
+//  fields        a node's coordinates edited in their field are accepted; Apply without a change keeps the document.
+//  Korean        with ?lang=ko the page's own words are Korean, its names stay as the document writes them, and the
+//                language menu changes them back and forth.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -184,12 +188,48 @@ async function keyboard(browser) {
   await page.close();
 }
 
+async function fields(browser) {
+  const {page, seen} = await openPage(browser, {width: 1440, height: 900});
+  let checked = null;
+  page.on('request', q => { if (q.url().endsWith('/api/frame/check')) checked = q.postDataJSON().doc; });
+  await page.selectOption('[data-frame-example]', '1'); await page.waitForTimeout(800);
+  await page.click('[data-frame-select="nodes"]'); await settle(page);
+  const form = '[data-frame-field="geometry.frame.nodes.tip"]', before = checked;
+  await page.click(`${form} button[type="submit"]`); await settle(page);
+  const kept = checked === before;
+  await page.fill(`${form} [name="value"]`, '2, 0, 0.5'); await page.click(`${form} button[type="submit"]`); await page.waitForTimeout(800);
+  const refused = await page.$$eval('[data-frame-refused]', els => els.map(e => e.textContent)), tip = checked?.geometry.frame.nodes.tip;
+  record('fields: coordinates', kept && !refused.length && JSON.stringify(tip) === '[2,0,0.5]' && !seen.pageErrors.length, {kept, refused, tip});
+  await page.close();
+}
+
+async function korean(browser) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  await page.goto(base + '/workspace?lang=ko');
+  await page.click('[data-template="frames"]');
+  await page.waitForSelector('[data-frame-select="nodes"]', {timeout: 30000}); await page.waitForTimeout(800);
+  const read = () => page.evaluate(() => ({nodes: document.querySelector('[data-frame-select="nodes"]').textContent.trim(), run: document.querySelector('[data-frame-run]').textContent.trim(),
+    title: document.querySelector('#view-title').textContent, members: [...document.querySelectorAll('[data-frame-op="release"] [name="member"] option')].map(o => o.textContent),
+    apply: [...document.querySelectorAll('[data-frame-field] button[type="submit"]')].map(b => b.textContent).filter((t, i, all) => all.indexOf(t) === i)}));
+  await page.click('[data-frame-select="members"]'); await settle(page);
+  const first = await read();
+  await page.screenshot({path: join(out, 'korean-1440.png')});
+  await page.selectOption('#cad-language', 'en'); await settle(page); const english = await read();
+  await page.selectOption('#cad-language', 'ko'); await settle(page); const again = await read();
+  const names = ['left', 'top', 'right'], want = (r, nodes, run, title, apply) => r.nodes === nodes && r.run === run && r.title === title &&
+    JSON.stringify(r.members) === JSON.stringify(names) && JSON.stringify(r.apply) === JSON.stringify([apply]);
+  record('Korean', want(first, '절점 4', '실행', '3D 골조', '적용') && want(english, 'Nodes 4', 'Run', '3D frames', 'Apply') && want(again, '절점 4', '실행', '3D 골조', '적용'), {first, english, again});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
 try {
   for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}])
     for (const c of CASES) await runCase(browser, viewport, c);
   await keyboard(browser);
+  await fields(browser);
+  await korean(browser);
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
