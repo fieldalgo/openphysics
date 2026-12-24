@@ -179,9 +179,10 @@ def warn_large_motion_locking(mesh, displacement, time, youngs_modulus, poisson_
         which = ""
         if len(bodies) > 1:
             cells = bodies[0].cells
-            names = sorted({mesh.region_names[k] for k in np.unique(np.asarray(mesh.regions)[cells])})
+            names = [] if mesh.regions is None or mesh.region_names is None else [
+                repr(mesh.region_names[k]) for k in np.unique(np.asarray(mesh.regions)[cells])]
             centre = mesh.nodes[np.unique(mesh.tets[cells])].mean(axis=0)
-            which = (f" in one of the {len(bodies)} separate bodies, {len(cells)} tetrahedra of {', '.join(map(repr, names))} around "
+            which = (f" in one of the {len(bodies)} separate bodies, {len(cells)} tetrahedra{' of ' if names else ''}{', '.join(names)} around "
                      f"({', '.join(f'{x:.4g}' for x in centre)}) m,")
         warnings.warn(f"linear tetrahedra{which} are about {part:.0%} too stiff for this motion (estimated from the stress jumps between elements at "
                       f"t = {time:.6g} s, the output with the most strain energy): it deforms too little by at least roughly that much, or its forces are too large. "
