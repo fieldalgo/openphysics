@@ -7,8 +7,10 @@ Builds every package (each wheel from its sdist) and installs the wheels, with
 all of their extras, into a fresh venv in a temporary directory outside the
 checkout, together with the pinned TEST_ONLY distributions. The tracked files under tests/, examples/ and docs/, the units
 batch's fixture documents (tools/units_batch/fixtures/, JSON data the tests
-read) and the root pyproject.toml are copied next to it; nothing under
-packages/ and no other file under tools/ is copied.
+read), the two scripts that write the STEP assembly fixtures
+(studies/cad_assembly_step_fixtures.py and studies/cad_part_step_fixtures.py) and
+the root pyproject.toml are copied next to it; nothing under packages/ and no
+other file under tools/ or studies/ is copied.
 pytest then runs every test with `python -I`, so only the installed packages
 can be imported. No test is selected by name: a test that cannot run against
 the installed packages fails here.
@@ -52,7 +54,10 @@ ROOT = distributions.ROOT
 # tools/requirements-py312-linux.txt: simcase.geometry_wavebit imports Wavebit only when it is called.
 TEST_ONLY = ("wavebit",)
 # tools/units_batch/fixtures/ holds JSON documents only; the harness code beside it stays behind.
-COPIED_ROOTS = ("tests/", "examples/", "docs/", "tools/units_batch/fixtures/")
+# The two studies/ scripts write the STEP assembly fixtures that tests/simcase/test_cad_stage10_assembly_*.py
+# compare or change; they import only the standard library.
+COPIED_ROOTS = ("tests/", "examples/", "docs/", "tools/units_batch/fixtures/",
+                "studies/cad_assembly_step_fixtures.py", "studies/cad_part_step_fixtures.py")
 
 
 def wheel_extras(wheel):
@@ -71,7 +76,7 @@ def test_only_pins():
 
 def copied_sources():
     """Tracked files the installed run needs: tests, examples, docs, the units batch's fixture
-    documents and the pytest config."""
+    documents, the STEP assembly fixtures' scripts and the pytest config."""
     return ["pyproject.toml", *sorted(p for p in distributions.tracked_repository()
                                       if p.startswith(COPIED_ROOTS))]
 

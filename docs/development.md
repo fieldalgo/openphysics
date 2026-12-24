@@ -715,8 +715,10 @@ metadata declares, into a fresh environment in a temporary directory outside the
 checkout, together with the distributions that only tests need and no package
 declares (`TEST_ONLY` in the script, at their pins). Next to it, the script copies the tracked files under `tests/`,
 `examples/` and `docs/`, the units batch's fixture documents
-(`tools/units_batch/fixtures/`, JSON data the tests read) and the root
-`pyproject.toml`, but nothing under `packages/` and no other file under `tools/`;
+(`tools/units_batch/fixtures/`, JSON data the tests read), the two scripts that
+write the STEP assembly fixtures (`studies/cad_assembly_step_fixtures.py` and
+`studies/cad_part_step_fixtures.py`) and the root `pyproject.toml`, but nothing
+under `packages/` and no other file under `tools/` or `studies/`;
 their hashes are recorded in `suite-file-hashes.json`. Every
 Python test in `tests/` then runs with `python -I -m pytest`; no test is
 selected by name. Besides any failing test, the run fails if a first-party
