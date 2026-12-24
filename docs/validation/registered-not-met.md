@@ -3052,6 +3052,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Integrating the path again on the solved K was added after S3 missed its threshold with Heun's method alone"
   - **Impact:** Fatigue life of a crack in a box (`results.crack_growth`): not established: "the same with Heun's method alone, as registered"
 
+### [document_format.md](../packages/simcase/document_format.md)
+
+- **Item** ([Properties that do not go together](../packages/simcase/document_format.md#properties-that-do-not-go-together)): Criterion: real materials told without need; Gate: ≤ 1 %; First list, 294 materials: 9, **3.1 %, not met**; After one amendment, new list of 461: 3, 0.65 %
+  - **Cause:** "The amendment freed the strength of rubbers, very light solids and Kevlar"
+  - **Next action:** "After one amendment, new list of 461"
+  - **Impact:** Document format 0.3: the exact reader, the slot table and diagnostics: not established: "real materials told without need"
+
 ### [electric_joule.md](../packages/simcase/electric_joule.md)
 
 - **Item** ([Meshes too coarse for the heat of the current](../packages/simcase/electric_joule.md#meshes-too-coarse-for-the-heat-of-the-current)): Gate: At most 5 % more time; Cases: 2D and 3D, up to 196,608 tetrahedra; Measured: 0.4 to 2.8 %, but up to 35 % in 3D with constant conductivities where the warning is near or given: **registered, not met**
