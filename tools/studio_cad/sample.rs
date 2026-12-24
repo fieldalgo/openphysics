@@ -1676,12 +1676,14 @@ struct Cut {
 /// 1227 and plane 1226, so that the PLC had no face 1227). A body no neighbour was imprinted on has its own faces; a
 /// piece of an imprinted one lies on the face with its surface.
 fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], tol: f64, imprinted: bool) -> Vec<Option<usize>> {
+    if !imprinted {
+        // the kernel is not asked: its first question about a face costs up to 0.3 s on an imported part
+        return points.iter().enumerate().map(|(f, p)| p.map(|_| f)).collect();
+    }
     let mut found = faces_at(body, points, tol);
     for (f, p) in points.iter().enumerate() {
         let Some(p) = *p else { continue };
-        if !imprinted {
-            found[f] = Some(f);
-        } else if found[f].is_some_and(|o| super::same_surface(cut, f, body, o, tol) == Some(false)) {
+        if found[f].is_some_and(|o| super::same_surface(cut, f, body, o, tol) == Some(false)) {
             let mut own = (0..body.face_count())
                 .filter(|&g| super::same_surface(cut, f, body, g, tol) == Some(true) && matches!(body.face_normal_at(g, p), Ok(Some(_))));
             if let (Some(g), None) = (own.next(), own.next()) {
@@ -1729,7 +1731,9 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .iter()
         .map(|&j| bodies[j].exact_bounds().ok().map(|b| b.inflated(tol.max(4. * bodies[j].tolerance()))))
         .collect();
-    let found = super::face_points_normals(&cut, true)?;
+    // A body cut here, or one that touches nothing, was asked nothing yet; one whose contacts came from its construction
+    // was asked about every face.
+    let found = if imprinted || neighbours.is_empty() { super::face_points_normals_apart(&cut, true) } else { super::face_points_normals(&cut, true) }?;
     let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
     // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
     // each point; one call per point made the body's kernel form again each time).

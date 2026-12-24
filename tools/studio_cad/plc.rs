@@ -292,19 +292,47 @@ pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3
 /// [`face_points_by`]'s points, each with the face's normal there when the search found one
 /// (`face_normal_at` at that point, as asked again later: the same call on the same point).
 pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+    points_normals(body, fast, false)
+}
+
+/// [`face_points_normals`] of a body nothing has asked the kernel about and little asks after: the faces are asked of
+/// copies of the body, on several threads.
+pub fn face_points_normals_apart(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+    points_normals(body, fast, true)
+}
+
+fn points_normals(body: &kernel::Body, fast: bool, apart: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
     // A kernel query copies the whole body it asks for its rollback, so on a body of many faces (an
     // underfill round hundreds of bumps) each face's normals are asked of that face alone, copied once
     // into a body of its own, as the sampling does (sample.rs `face_body`); the whole body is asked
     // where the kernel refuses the copy.
     let alone = body.face_count() >= sample::FACE_COPY_FACES;
-    face_samples(body)?
-        .into_iter()
-        .enumerate()
-        .map(|(f, (candidates, corners))| {
+    // The first question about a face makes the kernel fit its trims, on an imported part up to 0.3 s a face (NIST STC-07:
+    // 304 faces, 10 s), so with `apart` the faces are asked `FACE_RUN` at a time, each run of a copy of its own of the
+    // kernel's body and the runs on as many threads as the machine has cores. The runs are the same whatever the machine,
+    // so a face's answer never depends on which thread took it. The body itself keeps no fit then: where it was asked
+    // before, or is asked about its faces after, it is asked here as well (`apart` false) and each fit is made once.
+    let samples = face_samples(body)?;
+    let form = if !apart || samples.len() <= FACE_RUN { None } else { body.ops_body() };
+    let runs: Vec<&[(Vec<Vec3>, Vec<Vec3>)]> = samples.chunks(FACE_RUN).collect();
+    let answer = |r: usize| -> Vec<Result<Option<(Vec3, Option<Vec3>)>, String>> {
+        let copy = form.as_ref().and_then(|form| form.0.copy_with_order(&form.1).ok());
+        let ask = |k: usize| {
+            let f = r * FACE_RUN + k;
+            let (candidates, corners) = &runs[r][k];
             let one = if alone { sample::face_alone(body, f) } else { None };
-            let normal_at = |q: Vec3| match &one {
-                Some(one) => one.face_normal_at(0, q),
-                None => body.face_normal_at(f, q),
+            let normal_at = |q: Vec3| match (&one, &copy) {
+                (Some(one), _) => one.face_normal_at(0, q).ok().flatten(),
+                (None, Some((copy, order))) => copy.face_normal_at_point(order, f, [q.x, q.y, q.z]).ok().flatten().map(|n| Vec3::from(n.value)),
+                (None, None) => body.face_normal_at(f, q).ok().flatten(),
+            };
+            let onto = |p: Vec3| match &copy {
+                Some((copy, order)) => match copy.closest_to_point(order, &[f], &[], [p.x, p.y, p.z]) {
+                    Ok(c) => Ok(c.map_or(p, |c| Vec3::new(c.to[0], c.to[1], c.to[2]))),
+                    // the refusal in the words of the body's own answer
+                    Err(_) => onto_face(body, f, p),
+                },
+                None => onto_face(body, f, p),
             };
             // The centroid of the face's largest triangle, moved onto the face; where the face has
             // no normal there (the point lies outside its trim: on an imported near-horn torus of
@@ -312,28 +340,36 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
             // the next largest triangle's, up to 8; then a corner of the face's mesh with a normal;
             // failing all, the first as before.
             let mut first = None;
-            for &p in &candidates {
+            for &p in candidates {
                 let q = match fast.then(|| onto_surface(body, f, p)).flatten() {
                     Some(q) => q,
-                    None => onto_face(body, f, p)?,
+                    None => onto(p)?,
                 };
                 if first.is_none() {
                     first = Some(q);
                 }
-                if let Ok(Some(n)) = normal_at(q) {
+                if let Some(n) = normal_at(q) {
                     return Ok(Some((q, Some(n))));
                 }
             }
             // last, a corner of the face's mesh (on its boundary) where the face has a normal
-            for q in corners {
-                if let Ok(Some(n)) = normal_at(q) {
+            for &q in corners {
+                if let Some(n) = normal_at(q) {
                     return Ok(Some((q, Some(n))));
                 }
             }
             Ok(first.map(|q| (q, None)))
-        })
-        .collect()
+        };
+        (0..runs[r].len()).map(ask).collect()
+    };
+    if form.is_none() {
+        return (0..runs.len()).flat_map(answer).collect();
+    }
+    each_at_once(runs.len(), answer).into_iter().flatten().collect()
 }
+
+/// How many faces `face_points_normals_apart` asks of one copy of a body.
+const FACE_RUN: usize = 16;
 
 /// The starting points of `face_points`, unmoved: `seed` moves only the ones it tries.
 pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
