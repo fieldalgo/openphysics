@@ -154,6 +154,7 @@ export const KOREAN=Object.freeze({
  "W-PERIODIC-STATE":"한 주기로 쓴 구간이 정착한 주기 상태가 아닐 수 있음.",
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
+ "W-PLATE-MESH":"판의 메시가 너무 거칠거나 칸이 너무 길어 처짐이나 모멘트가 틀림.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
  "W-POROUS-FRAME":"진동할 수 있는 벽이, 골격이 벽을 따라 움직이지 않는 모델의 다공성 흡음재에 닿아 있음.",
  "W-POROUS-MESH":"메시가 다공성 흡음재 안의 음파를 분해하지 못함.",
