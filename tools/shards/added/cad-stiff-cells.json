@@ -1,0 +1,12 @@
+{
+  "cad_worker_files": {
+    "files": [
+      "tests/simcase/test_studio_cad_stiff_cells.py"
+    ]
+  },
+  "durations": {
+    "seconds": {
+      "tests/simcase/test_studio_cad_stiff_cells.py": 9.0
+    }
+  }
+}

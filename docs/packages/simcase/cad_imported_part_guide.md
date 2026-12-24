@@ -88,7 +88,9 @@ Add a **Thermo-structural** study with the stress-free temperature 448.15 K, the
 ## 6. Choose the element size: do not keep the default
 
 The target size starts at 2 mm for every model, whatever its size. For a thin part that is far too coarse. Studio solves
-with linear tetrahedra, which are too stiff in bending, so a coarse mesh gives **too little warpage and no warning**.
+with linear tetrahedra, which are too stiff in bending, so a coarse mesh gives **too little warpage**. A run that
+is clearly too stiff carries an estimate of how much in its record (`stiff_cells`), but a part 5 to 15 % too stiff may have none:
+**no estimate does not mean that the result is accurate**.
 
 - Start with a size about a third of the thickness of the whole part. The package is 1.6 mm thick, so start at 0.5 mm.
 - Use **Estimate size** before you run: it gives the elements, memory and time.
