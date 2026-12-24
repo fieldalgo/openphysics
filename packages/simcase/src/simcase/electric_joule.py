@@ -721,13 +721,16 @@ def run_electric_joule(doc, verbose=True, *, mesh_limits=None):
                                               **views.galerkin_heat_arguments(heat_args))
     solve_time = time.perf_counter()-start
     if coupled is not None:
-        from . import conductivity_resolution, convection_corner, edge_curvature
+        from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway
         convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature)
         edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature,
                             electric.joule_power_density)
         if nonlinear is not None:
             conductivity_resolution.flag_electrical(doc, mesh, inputs.conductivity_model, electric.electric_field,
                                                     coupled.thermal.temperature)
+            joule_runaway.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature,
+                               electric.joule_power_density, inputs.conductivity_model, joule_runaway.named(mesh, p['prescribed_temperature']),
+                               joule_runaway.named(mesh, p['prescribed_electric_potential']), p.get('inward_current_density'))
     arrays = result_arrays(mesh, electric, electric_fixed, heat=None if coupled is None else coupled.thermal,
                            heat_fixed=None if coupled is None else heat_args['dirichlet'],
                            evaluated=None if nonlinear is None else nonlinear.evaluation_temperature)
