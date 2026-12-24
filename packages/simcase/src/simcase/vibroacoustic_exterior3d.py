@@ -23,7 +23,7 @@ import warnings
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3
+from . import _response_points, mechanics3d as m3, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -101,8 +101,6 @@ def _slots():
         key = row["pattern"][len(old):]
         if key in ("type", "element_order"):                   # the order has a default of its own here
             continue
-        if "response_points" in key or "response_points" in row.get("message", ""):          # refused below
-            continue
         row = {**row, "pattern": f"{p}.{key}"}
         if "message" in row:
             row["message"] = row["message"].replace(m3.HARMONIC, TYPE)
@@ -120,8 +118,6 @@ def _slots():
              "forms": ["QS", "AV"], "required": True},
             {"pattern": f"{p}.observation_points", "kind": "structural", "forms": ["OBJECT"]},
             {"pattern": f"{p}.observation_points.*", "kind": "quantity", "quantity": "position", "forms": ["SL", "TA"]},
-            refused("response_points", f"{TYPE} reads no response points: the motion of the solid at every node is in the saved "
-                    "fields, and observation_points gives the sound at places in the fluid"),
             refused("speed_of_sound", f"{TYPE} takes it from the material that surrounding_material names")]
     out += [refused(key, f"{TYPE} has an unbounded fluid; a condition on the fluid's own boundary belongs to {m3.VIBRO}")
             for key in m3.ACOUSTIC_KEYS]
@@ -232,6 +228,7 @@ def validate(doc) -> None:
         _refuse(f"{where}: give at most {MAXIMUM_POINTS:,} points (found {len(points):,})", where, "E-DOMAIN")
     for point, position in points.items():
         m3._vector3(position, f"{path}.observation_points.{point}", "position")
+    _response_points.validate(p, path)
     m3.support_notes(doc, plan, comp, held + [k for key in m3.LOAD_KEYS for k in p.get(key) or {}], path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {TYPE} supports only {{"type": "single"}} (list the frequencies in physics.<name>.frequency)',
@@ -280,8 +277,8 @@ def observation_points(doc, mesh):
 
 
 def _prepared(doc, mesh, route, built):
-    """``(the solver's mesh, its quadratic space or None, the engine's keyword arguments, supports, point names, points)``;
-    the size, the supports, the loads and the observation points are checked here."""
+    """``(the solver's mesh, its quadratic space or None, the engine's keyword arguments, supports, point names, points,
+    {response point: node})``; the size, the supports, the loads and the points are checked here."""
     name, p = _entry(doc)
     quadratic = None
     if p["element_order"] == 2:
@@ -300,6 +297,7 @@ def _prepared(doc, mesh, route, built):
     fixed, supports, axes = m3.displacement_inputs(doc, mesh, built, quadratic)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     names, points = observation_points(doc, mesh)
+    watched = _response_points.nodes(doc, mesh if quadratic is None else quadratic)
     space = load_mesh if quadratic is None else QuadraticMesh3D(load_mesh)
     if quadratic is not None and not np.array_equal(space.nodes, quadratic.nodes):
         raise RuntimeError("the ten-node space of the loads differs from that of the supports")
@@ -313,7 +311,7 @@ def _prepared(doc, mesh, route, built):
               "body_force_density": None if body is None else [float(v) for v in body],
               **{key: None if p.get(key) is None else float(p[key]) for key in m3.DAMPING_KEYS},
               "fluid_loading": bool(p["fluid_loading"])}
-    return space, quadratic, kwargs, supports, names, points
+    return space, quadratic, kwargs, supports, names, points, watched
 
 
 def _incident(p):
@@ -386,7 +384,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    space, quadratic, kwargs, supports, names, points = _prepared(doc, mesh, route, built)
+    space, quadratic, kwargs, supports, names, points, watched = _prepared(doc, mesh, route, built)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
@@ -406,7 +404,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"{path}: the solve is not finite; check the materials, the loads and the frequencies", path, "E-DOMAIN")
     result = VibroacousticExterior3DRunResult(doc, mesh, response, route, supports,
                                               {"mesh": t_mesh, "solve": time.perf_counter() - t0}, quadratic, names, points,
-                                              pressure)
+                                              pressure, watched)
     printed = [doc.summary(), *result.report()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -440,10 +438,11 @@ class VibroacousticExterior3DRunResult:
     save = m3._SolidResult.save
 
     def __init__(self, doc, mesh, response, route, supports, timings, quadratic=None, point_names=(), points=None,
-                 point_pressure=None):
+                 point_pressure=None, response_nodes=None):
         self.doc, self.mesh, self.response, self.route = doc, mesh, response, route
         self.supports, self.timings, self.quadratic = supports, timings, quadratic
         self.point_names, self.points, self.observation_point_pressure = list(point_names), points, point_pressure
+        self.response_nodes = dict(response_nodes or {})           # {response point: node}
         self.field_layout = FIELD_LAYOUTS[1 if quadratic is None else 2]
         self.log = []
 
@@ -452,6 +451,18 @@ class VibroacousticExterior3DRunResult:
         if response is None or name.startswith("_"):
             raise AttributeError(name)
         return getattr(response, name)
+
+    @property
+    def extra_files(self) -> tuple:
+        """The names of the files beside the standard ones, as ``simcase run`` lists them."""
+        return tuple(self.point_files())
+
+    def point_files(self) -> dict:
+        """``{file name: bytes}``: ``response_points.csv`` when the document names response points."""
+        if not self.response_nodes:
+            return {}
+        return {_response_points.FILE_NAME: _response_points.harmonic_csv(
+            self.response_nodes, self.response.frequency, np.asarray(self.response.displacement))}
 
     @property
     def maximum_displacement_amplitude(self) -> np.ndarray:
@@ -545,6 +556,9 @@ class VibroacousticExterior3DRunResult:
                                         for m, point in enumerate(self.point_names)}} if self.point_names else {})}
             for j, f in enumerate(r.frequency)]
         result["maximum_relative_residual"] = float(np.max(r.relative_residual))
+        if self.response_nodes:
+            result["response_points"] = {point: _response_points.harmonic_summary(
+                doc, (self.quadratic or self.mesh).nodes, point, node, r.displacement) for point, node in self.response_nodes.items()}
         results_common.dumps_summary(result)
         return result
 
@@ -568,6 +582,7 @@ def summary(doc) -> str:
         f"{_authored(doc, 'mesh.element_size')}; element_order {p['element_order']}",
         f"  surrounded by {p['surrounding_material']}, coupled {fluid}",
         f"  {held}; driven by {', '.join(drives)}; {damping}; {len(p.get('observation_points') or {})} observation point(s)",
+        *([f"  response points {', '.join(p['response_points'])}"] if p.get("response_points") else []),
         f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUTS[p['element_order']]}"])
 
 

@@ -57,11 +57,11 @@ result.observation_point_pressure   # (2, 1) 복소수, Pa, 블록 위 3 m
 | `physics.<name>.fluid_loading` | `true`(기본) 또는 `false`: 방사한 소리가 고체를 되밀지 않습니다. 공기 속의 무거운 고체에는 알맞고 물속에서는 틀립니다 |
 | `physics.<name>.incident_plane_wave` | `{"direction": [x, y, z], "acoustic_pressure": "1 Pa"}`: `direction`으로 나아가며 들어오는 음파. 좌표 원점에서 위상이 0입니다 |
 | `physics.<name>.observation_points` | `{이름: [x, y, z]}`, 유체 안의 점 1,000개까지 |
+| `physics.<name>.response_points` | `{이름: [x, y, z]}`, 움직임을 읽을 고체의 절점. 규칙과 `response_points.csv`는 [`mechanics.harmonic3d`](mechanics_harmonic3d.md#응답-점)의 것과 같습니다 |
 | `physics.<name>.accept` | `{"<W-코드>": "<까닭>"}`으로 아래 표의 경고를 확인합니다 |
 
 하중이나 입사파가 있어야 합니다. 모든 영역은 고체이고, 닫힌 공동의 벽은 진공에 닿습니다. 고체 안, 표면, 공동 안의 점은 풀이 전에
 거부합니다. 변위 미지수가 100,000개(2차는 76,000개)를 넘는 메시와 4 GiB를 넘는 유체 행렬(젖은 절점 약 9,000개)도 거부합니다.
-`mechanics.harmonic3d`의 `response_points`는 여기서 거부합니다. 고체의 움직임은 저장된 장에서 읽으십시오.
 
 ## 경고
 
