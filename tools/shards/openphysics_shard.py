@@ -338,6 +338,9 @@ def pytest_addoption(parser):
     group.addoption("--changed-files", default=None, metavar="PATH",
                     help="with --fast, written --changed-files=PATH: a file naming changed files, "
                          "one per line; their tests all run")
+    group.addoption("--stop-after", type=float, default=None, metavar="SECONDS",
+                    help="start no test later than this many seconds after the first; the end of the run says how many "
+                         "were left out. Only for a job that runs tests again which other parts run in full")
 
 
 def _configure_cad_worker(config, choice):
@@ -362,8 +365,36 @@ def _left_to_other_parts(config, name):
     return choice is not None and (name in listed) != (choice == "only")
 
 
+def _first(hook):
+    import pytest
+    return pytest.hookimpl(tryfirst=True)(hook)
+
+
+class StopAfter:
+    """--stop-after: leave out the tests whose turn comes when the time is up."""
+
+    def __init__(self, seconds, clock=time.monotonic):
+        self.seconds, self.clock, self.start, self.left = seconds, clock, None, []
+
+    @_first
+    def pytest_runtest_protocol(self, item):
+        self.start = self.clock() if self.start is None else self.start
+        if self.clock() - self.start < self.seconds:
+            return None
+        self.left.append(item.nodeid)
+        return True                                  # said to be done: pytest neither runs nor reports it
+
+    def pytest_terminal_summary(self, terminalreporter):
+        if self.left:
+            files = sorted({test.partition("::")[0] for test in self.left})
+            terminalreporter.write_line(f"stopped after {self.seconds:g} s: {len(self.left)} tests of {len(files)} files "
+                                        f"were not run here ({', '.join(files)})")
+
+
 def pytest_configure(config):
     import pytest
+    if config.getoption("--stop-after") is not None:
+        config.pluginmanager.register(StopAfter(config.getoption("--stop-after")), "openphysics-stop-after")
     text, fast = config.getoption("--shard"), config.getoption("--fast")
     changed = config.getoption("--changed-files")
     if changed is not None and not fast:
