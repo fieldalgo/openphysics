@@ -224,6 +224,7 @@ def modes_needed(mesh, kwargs, held, limit, path) -> int:
 def _engine_warnings(doc, name, caught, model) -> None:
     """The engine's warnings and a large estimated error as diagnostics of the document."""
     from galerkin.structural_modes3d import FrequencyRoundingWarning, LockingWarning
+    from galerkin.structural_state_space3d import NoEffectWarning
     from physmat.units import Diagnostic
     from .diagnostics import acknowledge
     path = f"physics.{name}"
@@ -238,7 +239,13 @@ def _engine_warnings(doc, name, caught, model) -> None:
         found.append(Diagnostic("W-P1-LOCKING", f"{path}.element_order", ". ".join(locking) + ". Use element_order 2"))
     for text in texts(FrequencyRoundingWarning):
         found.append(Diagnostic("W-FREQUENCY-ROUNDING", path, text))
+    for text in texts(NoEffectWarning):
+        entry = ssd.engine_refusal(text, path)
+        group, _, key = entry.path.removeprefix(f"{path}.").partition(".")
+        found.append(Diagnostic("W-NO-EFFECT", entry.path, f"{group[:-1]} {key}: {entry}"))       # a note in a file has no path
     errors = np.asarray(model.estimated_relative_error)
+    if not np.all(np.isfinite(errors)):               # nan is above no bound, so it would pass as a good model
+        ssd.refuse("the error of the reduction could not be estimated; the model is not given", path)
     if errors.max() > ERROR_NOTICE:
         i, j = np.unravel_index(np.argmax(errors), errors.shape)
         found.append(Diagnostic("W-MODEL-ERROR", f"{path}.frequency_limit", (
