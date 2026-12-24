@@ -1202,7 +1202,7 @@ load** on the Heat transfer page. A structure keeps its supports and loads when 
 - **Inputs.** The supports of the vibration, the static supports (what holds the body while it is loaded, when that
   differs), tractions, gauge pressures, a body force, the mode count, the element order and each material's E, ν and
   density, with k and α when the document has a temperature. The keys of a temperature field are shown and kept; they
-  are edited in the file. A refusal is said at the value it is about.
+  are edited in the file, and so are supports by component. A refusal is said at the value it is about.
 - **Two views of a run.** *Mode shape* draws the chosen mode, whose size is relative: it has no unit and no stress.
   *Static state under the load* draws the displacement (m) and the stress (Pa) on the static supports; it belongs to no
   mode. With ten-node tetrahedra the values at the corner nodes are drawn.
