@@ -5,6 +5,7 @@
 The four-node rule is measured on documents in tests/simcase/test_mechanics3d_p1_locking.py. Here: the geometry of the
 rule, and the ten-node rule on a plate it was not chosen from, against the Navier series of a thin plate plus shear.
 """
+from contextlib import nullcontext
 import re
 import warnings
 
@@ -205,10 +206,17 @@ def arrays(result):
 OWN = {"modes", "prestressed modes", "modes without a prestress"}
 
 
+def unbuckled(name):
+    """A cube has no buckling load of any meaning, and the two buckling solves refuse it."""
+    return pytest.raises(ValueError, match="linear buckling has no meaning") if "buckling" in name else nullcontext()
+
+
 @pytest.mark.parametrize("name", [name for name in SOLVERS if name not in OWN])
 def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(name, monkeypatch):
     mesh = box(0.05, 0.01, 0.01, 10, 2, 2)
     clamp = hold(mesh, 0, 0.0)
+    if name == "thermal buckling":
+        clamp.update(hold(mesh, 0, 0.05))                   # a bar that is free to expand does not buckle
     with pytest.warns(LinearTetrahedraLockingWarning, match="too stiff in bending.*at least 6 across") as raised:
         warned = SOLVERS[name](mesh, clamp)
     assert len(raised) == 1 and raised[0].filename == __file__
@@ -218,7 +226,8 @@ def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(na
             plain = SOLVERS[name](mesh, clamp)
         SOLVERS[name](mesh, hold(mesh, 2, 0.0))             # held on its base: nothing bends
         cube = box(0.01, 0.01, 0.01, 2, 2, 2)
-        SOLVERS[name](cube, hold(cube, 0, 0.0))
+        with unbuckled(name):
+            SOLVERS[name](cube, hold(cube, 0, 0.0))
     a, b = arrays(warned), arrays(plain)
     assert len(a) == len(b) > 0 and all(np.array_equal(x, y) for x, y in zip(a, b))
     with pytest.warns(LinearTetrahedraLockingWarning):      # the block above has ended
