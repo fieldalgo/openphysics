@@ -50,8 +50,8 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 | `taylor_cylinder`, thrown at a wall at 130, 146, 190 m/s | `mechanics.explicit_dynamics3d` | **measured** by Johnson and Cook, table III of Zerilli and Armstrong, J. Appl. Phys. 61, 1816 (1987) | length over the first: 0.770, 0.736, 0.638 | 0.825, 0.790, 0.690 | +7.1, +7.3, +8.1 % | 10 % |
 | the same | | | radius of the foot over the first: 1.30, 1.40, 1.78 | 1.48, 1.59, 1.95 | +14.0, +13.8, +9.5 % | 15 % |
 | `journal_bearing` | `flow.thin_film2d` | **measured**, NACA Report 1157 (1953), "model 2" | peak pressure 2.49 times the mean, 20° after the line of the load; attitude angle 60° | 2.284; 19.8°; 56.2° | −8.3 %, −0.2°, −3.8°; [see the note](#notes) | 10 %, 5°, 6° |
-| `tesla_cell` | `em.tm0_axisymmetric` | design values of the nine-cell TESLA cavity, arXiv:physics/0003011, tables 2 and 3 | 1300 MHz; coupling 1.87 %; R/Q 57.6 Ω a cell | 1300.9; 1.88 %; 56.6 | +0.07, +0.6, −1.6 % | 0.3, 5, 3 % |
-| the same | | | on the wall: E 2.0 times and B 4.26 mT/(MV/m) times the accelerating field | 1.98; 4.21 | −0.9, −1.2 % | 5, 3 % |
+| `tesla_cell` | `em.tm0_axisymmetric` | design values of the nine-cell TESLA cavity, arXiv:physics/0003011, tables 2 and 3 | 1300 MHz; coupling 1.87 %; R/Q 57.6 Ω a cell | 1300.9; 1.88 %; 56.1 | +0.07, +0.6, −2.5 % | 0.3, 5, 3 % |
+| the same | | | on the wall: E 2.0 times and B 4.26 mT/(MV/m) times the accelerating field | 1.99; 4.21 | −0.7, −1.2 % | 5, 3 % |
 
 ## Not met
 
@@ -90,7 +90,7 @@ A longer channel that lets the parabola form by itself is another problem, since
 
 **The strip load.** The manual prints the pressure twice, over depth and over time, and the two tables share one point: 0.635 in one, 0.590 in the other. No solution can meet both within less than 0.022.
 That could have been seen before the bound was fixed, and was not, so the verdict stays. Half the element size and half the time step change no value here by more than 0.0013. The shipped document
-is compared with 0.590 at that point. No change of the software follows.
+is compared with 0.590 at that point. A review solved Biot's equations for a half-plane without this software and has 0.578 there, as we have. No change of the software follows.
 
 ## Notes
 
@@ -121,14 +121,18 @@ is compared with 0.590 at that point. No change of the software follows.
 - **`flat_bars`:** a document gives no force on a conductor; the script adds it up from the current and the field.
 - **`piezoelectric_strip`:** a document takes no load that varies over a face, so the bending stress is applied in eight steps, scaled to the exact moment.
 - **`water_table_recharge`:** Vauclin et al. were not read. The measured heights come from a figure that copies theirs, exact to about 0.3 cm. The soil is that of the copying paper. The shipped mesh is up to 4.1 cm off.
-- **`taylor_cylinder`:** copper, 25.4 mm long and 7.62 mm across. **The metal's law and not the mesh makes most of the difference:** the program of the law's authors, with the same law, gives 0.812, 0.778, 0.682 and 1.48, 1.58, 1.92, and ours lies within
-  1.6 % of that. A document takes one flow curve, so it has the law at a strain rate of 10⁴ 1/s, heated by its own plastic work. The bar rebounds; measured from its own foot instead of the wall the lengths are 1.3 % of the first length smaller.
+- **`taylor_cylinder`:** copper, 25.4 mm long and 7.62 mm across. **The law of the metal and not the mesh makes most of the difference:** the program of the law's authors, with the same law, gives 0.812, 0.778, 0.682 and 1.48, 1.58, 1.92, and ours lies within
+  1.6 % of that. A document takes one flow curve, so it has the law at a strain rate of 10⁴ 1/s, heated by its own plastic work. It warns of a plastic shock
+  (`W-EXPLICIT-PLASTIC-SHOCK`), whose ringing can raise the plastic strain; the document accepts that, as only the final shape is compared. The bar rebounds; measured from its own foot instead of the wall the lengths are 1.3 % of the first length smaller.
   The document is shipped at 190 m/s and twice the element size, and takes two to three minutes.
 - **`journal_bearing`:** the test bearing had two oil holes, the document has a groove on the unloaded side. The eccentricity was adjusted until the Sommerfeld number was that of the test, 0.160. The report defines its angle for a measured film
   as that to the place where the pressure ends. In ours the pressure has fallen to 1 % of the peak only at 79°, so the 60° fits the smallest gap and not the end of the film.
 - **`tesla_cell`:** the published figures are for nine cells with two different end cells; the document has one middle cell from equator to equator. The type looks for no resonance: a small coaxial port drives the cell at two frequencies on each side of
-  the two modes, and 1/H passes through zero at a resonance. The field of the port itself cancels in the mean of the two sides.
+  the two modes, and 1/H passes through zero at a resonance. The coupling is 2 (f_π − f_0)/(f_π + f_0), the
+  usual definition; the formula in the source's footnote would halve it. **R/Q depends on how near the resonance the port drives:** 56.1 Ω, the value to compare, was found 0.013 MHz above it. *Post hoc*, the mean of 0.1 MHz below and above, where the field of the port
+  itself cancels, is 56.6 Ω (−1.6 %), and the document does that. Its frequencies fit the resonance of its own mesh: on a finer mesh, whose resonance lies 0.2 MHz higher, they must be moved, or R/Q comes out at 63.1 Ω.
 - The meshes and time steps of `slot_conductor`, `microstrip`, `flat_bars`, `strip_load_consolidation`, `water_table_recharge` and `tesla_cell` are shipped at twice the size of the fine ones in the table; `--fine` does not change them.
+  `strip_load_consolidation` also takes steps five times as long after a tenth of its time, and `piezoelectric_strip` has elements of 0.085 mm instead of 0.0625 mm (−1.6 and −1.5 %).
 
-Where a source quotes another, we read only the one that quotes. No table or figure is copied. `tests/simcase/test_published_problems.py` runs the documents as shipped;
+Where a source quotes another, we read only the one that quotes. No figure is copied; of the tables the script holds only the numbers that it compares, 24 for `strip_load_consolidation`. `tests/simcase/test_published_problems.py` runs the documents as shipped;
 `duct_startup`, `pollu`, `square_cylinder_shedding` and `taylor_cylinder` are marked `slow`.
