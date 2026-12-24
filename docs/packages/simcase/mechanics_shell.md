@@ -53,6 +53,33 @@ roof.arrays()["moment_per_width"] # (T, 3) N m/m per triangle, in its frame (fra
 roof.summary()["strain_energy"]
 ```
 
+## A shelf: the supports decide the answer
+
+`plate_mindlin_square.json` holds its plate rigidly along all four sides, like a cover welded to a frame. **A shelf is not held like
+that.** Name in `supports` only the sides that are held; a side without a name is free. The example
+[`plate_shelf_two_supports.json`](../../../examples/simcase/plate_shelf_two_supports.json) is a pine board of 800 × 250 × 18 mm
+that lies on something at its two short ends and carries 20 kg spread over it (20 kg × 9.81 N/kg over 0.8 m × 0.25 m is 981 Pa):
+
+```sh
+python -m simcase example plate_shelf_two_supports -o shelf.json
+python -m simcase run shelf.json
+```
+
+The same board with other supports, w being the load per metre of length:
+
+| How it is held | `supports` | Sags by | By hand | Largest stress | By hand |
+|---|---|---:|---|---:|---|
+| lies on two brackets or battens | `{"left": "simply_supported", "right": "simply_supported"}` | 1.21 mm | 5 w L⁴ / (384 E I) = 1.20 mm | 1.46 MPa | 1.45 MPa |
+| both ends built into the wall | `{"left": "clamped", "right": "clamped"}` | 0.24 mm | w L⁴ / (384 E I) = 0.24 mm | 0.88 MPa | 0.97 MPa |
+| one end built in, the other in the air | `{"left": "clamped"}` | 11.1 mm | w L⁴ / (8 E I) = 11.5 mm | 5.8 MPa | 5.8 MPa |
+| lies on two ends and along the back | the first and `"top": "simply_supported"` | 0.31 mm | | 0.60 MPa | |
+| rigid along all four sides | all four `"clamped"` | 0.002 mm | | 0.08 MPa | |
+
+- **`simply_supported`** holds the side up and lets it turn; **`clamped`** also keeps it from turning. Screws through a thin
+  bracket hold little against turning: take `simply_supported` when you do not know, which gives the larger sag.
+- The run prints the deflection as a size, without its direction. A pressure above 0 pushes down.
+- Wood keeps sagging for years under a steady load, by about as much again or more; the run gives the first day.
+
 ## Keys
 
 | Key | Type | Meaning |

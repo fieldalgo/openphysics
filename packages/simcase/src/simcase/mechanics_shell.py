@@ -990,9 +990,11 @@ def summary_lines(doc) -> list:
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f"  physics {name}: {kind}, {what}; {section}; {nx} x {ny} cells ({2 * nx * ny} triangles)"]
     held = p.get("supports") if kind == PLATE else p.get("held")
+    free = [side for side in SIDES if side not in held] if kind == PLATE else []
     out.append("  " + ("supports " if kind == PLATE else "held ") + ", ".join(
         f"{side} " + (v if isinstance(v, str) else ", ".join(f"{c} = {_authored(doc, f'{path}.held.{side}.{c}')}" for c in v)
-                      if isinstance(v, dict) else "/".join(v)) for side, v in (held or {}).items()))
+                      if isinstance(v, dict) else "/".join(v)) for side, v in (held or {}).items())
+               + (f"; free: {', '.join(free)}" if free else ""))
     loads = [k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
              if k in p]
     out.append("  loads " + (", ".join(loads) if loads else "none"))
