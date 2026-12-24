@@ -33,21 +33,7 @@ def magnet_load(system, remanence, nu):
         return out
     br = remanence[active]
     if system.space is None:
-        p = system.nodes[t[active]]
-        d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
-        det = d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0]
-        g1 = np.stack([d2[:, 1], -d2[:, 0]], 1)/det[:, None]
-        g2 = np.stack([-d1[:, 1], d1[:, 0]], 1)/det[:, None]
-        grad = np.stack([-g1 - g2, g1, g2], axis=1)                               # (E, 3, 2)
-        area = 0.5*np.abs(det)
-        if not system.axisymmetric:
-            local = (nu[active]*area)[:, None]*(br[:, None, 0]*grad[:, :, 1] - br[:, None, 1]*grad[:, :, 0])
-        else:
-            rbar = p[:, :, 0].mean(axis=1)
-            # 2 pi nu int [B_rr (-d_z phi) r + B_rz (d_r phi r + phi)] dA
-            local = 2*np.pi*nu[active, None]*(
-                area[:, None]*rbar[:, None]*(-br[:, None, 0]*grad[:, :, 1] + br[:, None, 1]*grad[:, :, 0])
-                + br[:, None, 1]*area[:, None]/3.0)
+        local = (nu[active]*system.volume[active])[:, None]*np.einsum("ed,edi->ei", br, system.operator[active])
         np.add.at(out, t[active], local)
         return out
     mesh = system.mesh
@@ -128,7 +114,7 @@ def shell_force(system, values, g, origin):
     area = 0.5*np.abs(det)
     if system.space is None:
         bary, weights = np.full((1, 3), 1/3), np.array([1.0])
-        B = _p1_flux_density(system, values, shell, lam_grad, bary)             # (E, 1, 2)
+        B = system.flux_density(values)[shell][:, None, :]                      # (E, 1, 2)
     else:
         bary, weights = p2.triangle_product_rule()
         B = _p2_flux_density(system, values, shell, bary)                        # (E, Q, 2)
@@ -148,17 +134,6 @@ def shell_force(system, values, g, origin):
     T = nu0*(np.einsum("eqi,eqj->eqij", B, B) - 0.5*B2[..., None, None]*np.eye(2))
     moment = -float(np.einsum("eq,eqij,eij->", w, T, grad_u))
     return force, moment, shell
-
-
-def _p1_flux_density(system, values, elements, lam_grad, bary):
-    local = values[system.triangles[elements]]
-    grad = np.einsum("ei,eid->ed", local, lam_grad)
-    if not system.axisymmetric:
-        B = np.stack([grad[:, 1], -grad[:, 0]], axis=1)
-    else:
-        rc = system.nodes[system.triangles[elements], 0].mean(axis=1)
-        B = np.stack([-grad[:, 1], grad[:, 0] + local.mean(axis=1)/rc], axis=1)
-    return B[:, None, :]
 
 
 def _p2_flux_density(system, values, elements, bary):

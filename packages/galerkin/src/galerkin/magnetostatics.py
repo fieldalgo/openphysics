@@ -8,17 +8,11 @@ Axisymmetric (``"axisymmetric"``, the full revolution of an (r, z) mesh): A_phi(
 solves ``curl((1/mu) curl(A_phi e_phi)) = J_phi e_phi`` with B = (-dA/dz, dA/dr + A/r).
 ``mu = mu0 mu_r``, mu_r real and > 0, constant on each region (linear media).
 
-The axisymmetric unknown is A_phi itself, not the flux function psi = r A_phi: with P1
-psi the energy density |grad psi|^2/r is not integrable on a triangle with an edge on
-the axis. The weak form is
-``int nu (dA/dz dv/dz + (dA/dr + A/r)(dv/dr + v/r)) 2 pi r dr dz``, so its element
-matrix holds ``int r grad phi_i . grad phi_j`` (exact by the centroid of the linear r),
-``int (dphi_i/dr phi_j + phi_i dphi_j/dr)`` (exact, area/3) and
-``int phi_i phi_j / r``. The last is integrated exactly in closed form on triangles
-with a vertex on the axis, and on the other triangles exactly along the ray from
-their smallest-radius vertex with a 24-point Gauss rule across the rays (its integrand
-is analytic there; the error is below 1e-14 of the term on shape-regular meshes). A_phi
-= 0 on the axis r = 0 is enforced by the engine on every axis node.
+The axisymmetric unknown is A_phi at the nodes. An element is described by the flux through its sides: psi = r A_phi is fixed on a side by its two
+ends, linear in r^2 along it, so both neighbours see the same flux, and the mean B_z and the mean d(psi)/dz of the triangle follow from the closed
+integrals of psi around it. The element holds a uniform field and a tube of flux (psi constant, no field) exactly. A_phi linear in the triangle does
+not hold the second: around an iron core its error is an energy that grows as mu_r (h/r)^2. A_phi = 0 on the axis r = 0 is enforced by the
+engine on every axis node.
 
 Boundaries: an edge or node tag in ``prescribed_magnetic_vector_potential`` holds A
 (a flux wall, normal B = 0 when A is constant); every other exterior edge is natural
@@ -340,132 +334,72 @@ def _gradients(nodes, triangles):
     return np.stack([-g1 - g2, g1, g2], axis=1), 0.5*det
 
 
-def _ray_integrals(a, b, kmax):
-    """``int_0^1 s^k / (a + b s) ds`` for k = 0..kmax (columns), a > 0 and a + b > 0 (arrays).
-
-    A geometric series in x = b/a for |x| <= 1/2; otherwise I_0 = log1p(x)/b and the
-    recurrence I_{k+1} = (1/(k+1) - a I_k)/b, whose amplification |a/b| < 2 is mild."""
-    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
-    out = np.empty(a.shape + (kmax + 1,))
-    x = np.divide(b, a, out=np.zeros_like(b), where=a > 0)
-    small = np.abs(x) <= 0.5
-    if np.any(small):
-        xs, as_ = x[small], a[small]
-        order = np.argsort(-np.abs(xs), kind="stable")
-        ratio = -xs[order]
-        size = np.abs(ratio)
-        ordered = np.zeros((len(xs), kmax + 1))
-        power = np.ones_like(xs)
-        count = len(xs)
-        for n in range(56):                               # 0.5^56 < 1.4e-17
-            # The sums stay above 1/(1.5 (kmax + 1)), so a term below 1e-18 (kmax <= 3) no longer changes them: only
-            # the leading rows, those of larger |x|, go on. The sums are those of all 56 terms bit for bit.
-            count = int(np.count_nonzero(size[:count]**n > 1e-18))
-            if not count:
-                break
-            power = power[:count]
-            ordered[:count] += power[:, None]/(n + 1.0 + np.arange(kmax + 1))[None, :]
-            power = power*ratio[:count]
-        sums = np.empty_like(ordered)
-        sums[order] = ordered
-        out[small] = sums/as_[:, None]
-    large = ~small
-    if np.any(large):
-        al, bl = a[large], b[large]
-        value = np.log1p(x[large])/bl
-        out[large, 0] = value
-        for k in range(kmax):
-            value = (1.0/(k + 1) - al*value)/bl
-            out[large, k + 1] = value
-    return out
-
-
-def _inverse_radius_mass(nodes, triangles):
-    """(M,3,3) ``int_T phi_i phi_j / r dr dz`` of P1 triangles in r >= 0.
-
-    Entries of a vertex on the axis r = 0 are set to 0 (that unknown is held at 0; the
-    integral itself diverges). Triangles with one axis vertex are integrated exactly in
-    closed form; triangles with two are exact (phi of the third vertex is r/r_k);
-    the rest exactly along rays from their smallest-radius vertex and by a 24-point
-    Gauss rule across them."""
-    p = nodes[triangles]
-    r = p[:, :, 0]
+def _inverse_radius_integral(nodes, triangles):
+    """(M,) ``int 1/r dr dz`` of triangles in r >= 0: twice the area times the second divided difference of ``r ln r``. Of a triangle with an
+    edge on the axis, where it diverges, 0: nothing is multiplied by it there."""
+    r = np.sort(nodes[triangles, 0], axis=1)
+    a, b, c = r.T
     _, area = _gradients(nodes, triangles)
-    out = np.zeros((len(triangles), 3, 3))
-    on_axis = r == 0
-    count = on_axis.sum(axis=1)
-    # two axis vertices: phi_k = r / r_k, int r / r_k^2 = area r_bar / r_k^2 = area / (3 r_k)
-    for e in np.flatnonzero(count == 2):
-        k = int(np.flatnonzero(~on_axis[e])[0])
-        out[e, k, k] = area[e]/(3.0*r[e, k])
-    # one axis vertex (v0, local order rotated so it is first): lambda_1 = s(1-t), lambda_2 = s t,
-    # r = s rho(t), rho = (1-t) r1 + t r2: M_ab = (2A/3) int_0^1 psi_a psi_b / rho dt exactly.
-    one = np.flatnonzero(count == 1)
-    if len(one):
-        first = np.argmax(on_axis[one], axis=1)
-        order = (first[:, None] + np.arange(3)[None, :]) % 3
-        rr = np.take_along_axis(r[one], order, axis=1)
-        r1, r2 = rr[:, 1], rr[:, 2]
-        forward = _ray_integrals(r1, r2 - r1, 2)          # int t^k / rho
-        backward = _ray_integrals(r2, r1 - r2, 2)         # int (1-t)^k / rho
-        local = np.zeros((len(one), 3, 3))
-        local[:, 1, 1] = backward[:, 2]
-        local[:, 2, 2] = forward[:, 2]
-        local[:, 1, 2] = local[:, 2, 1] = forward[:, 1] - forward[:, 2]
-        local *= (2.0*area[one]/3.0)[:, None, None]
-        block = np.zeros((len(one), 3, 3))
-        for i in range(3):
-            for j in range(3):
-                block[np.arange(len(one)), order[:, i], order[:, j]] = local[:, i, j]
-        out[one] = block
-    # no axis vertex: Duffy from the smallest-radius vertex v0, lambda_0 = 1-s, lambda_1 = s(1-t),
-    # lambda_2 = s t, r = r0 + s beta(t), beta = rho(t) - r0 >= 0, dA = 2A s ds dt.
-    rest = np.flatnonzero(count == 0)
-    if len(rest):
-        first = np.argmin(r[rest], axis=1)
-        order = (first[:, None] + np.arange(3)[None, :]) % 3
-        rr = np.take_along_axis(r[rest], order, axis=1)
-        r0, r1, r2 = rr[:, 0], rr[:, 1], rr[:, 2]
-        x, w = _GAUSS_T
-        t = (x + 1)/2
-        w = w/2
-        local = np.zeros((len(rest), 3, 3))
-        for tq, wq in zip(t, w):
-            beta = (1 - tq)*r1 + tq*r2 - r0
-            K = _ray_integrals(r0, beta, 3)               # int s^k / (r0 + s beta), k = 0..3
-            s00 = K[:, 1] - 2*K[:, 2] + K[:, 3]           # s (1-s)^2
-            s0x = K[:, 2] - K[:, 3]                       # s^2 (1-s)
-            sxx = K[:, 3]                                 # s^3
-            psi = (1 - tq, tq)
-            local[:, 0, 0] += wq*s00
-            for a in (0, 1):
-                local[:, 0, a + 1] += wq*s0x*psi[a]
-                for c in (0, 1):
-                    local[:, a + 1, c + 1] += wq*sxx*psi[a]*psi[c]
-        local[:, 1, 0], local[:, 2, 0] = local[:, 0, 1], local[:, 0, 2]
-        local *= (2.0*area[rest])[:, None, None]
-        block = np.zeros((len(rest), 3, 3))
-        for i in range(3):
-            for j in range(3):
-                block[np.arange(len(rest)), order[:, i], order[:, j]] = local[:, i, j]
-        out[rest] = block
+    wide = c - a > 0.2*c
+    # the width of the triangle rises linearly from 0 at a to its largest value at b, and falls to 0 at c
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rising = np.where((b > a) & (a > 0), 1.0 - np.log1p((b - a)/a)/((b - a)/a), np.where(b > a, 1.0, 0.0))
+        falling = np.where((c > b) & (b > 0), c/b*np.log1p((c - b)/b)/((c - b)/b) - 1.0, 0.0)
+    out = np.where(wide, 2.0*area*(rising + falling)/np.where(wide, c - a, 1.0), 0.0)
+    if not np.all(wide):                                # little spread: the closed form cancels, a Gauss rule is exact to rounding
+        x, w = np.polynomial.legendre.leggauss(8)
+        x, w = 0.5*(x + 1.0), 0.5*w
+        thin = ~wide
+        a, b, c = a[thin, None], b[thin, None], c[thin, None]
+        span = np.where(c > a, c - a, 1.0)
+        first = np.sum(w*x/(a + (b - a)*x), axis=1)*((b - a)/span)[:, 0]
+        second = np.sum(w*x/(c + (b - c)*x), axis=1)*((c - b)/span)[:, 0]
+        out[thin] = 2.0*area[thin]*np.where((c > a)[:, 0], first + second, 0.5/a[:, 0])
+    out[np.count_nonzero(r == 0, axis=1) == 2] = 0.0
     return out
 
 
-def _element_matrices(nodes, triangles, nu, axisymmetric, mass=None):
-    """(M,3,3) element matrices of the weak form, nu = 1/(mu0 mu_r) per element; ``mass`` is _inverse_radius_mass
-    when the caller has it."""
+def _axisymmetric_operator(nodes, triangles):
+    """(G (M,2,3), volume (M,)): the flux density ``B = G A`` of each triangle from its nodal A_phi, and ``int 2 pi r dr dz``.
+
+    psi = r A_phi is fixed on an edge by its two ends, linear in r^2 along it (in z where r is constant): both neighbours see the same flux.
+    The means over the triangle follow from its edges alone: of B_z = (1/r) d(psi)/dr, the closed integral of psi dz over ``int r``, and of
+    d(psi)/dz, minus that of psi dr over the area. B_r = -(1/r) d(psi)/dz is given as its root mean square over the volume, so that the
+    energy is ``volume |B|^2/2 mu`` exactly. A tube of flux (psi constant: no field) and a uniform B_z are held on any mesh."""
+    r, z = nodes[triangles, 0], nodes[triangles, 1]
+    _, area = _gradients(nodes, triangles)
+    turn = np.sign((r[:, 1] - r[:, 0])*(z[:, 2] - z[:, 0]) - (r[:, 2] - r[:, 0])*(z[:, 1] - z[:, 0]))
+    G = np.zeros((len(triangles), 2, 3))
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        total = r[:, i] + r[:, j]
+        share = np.where(total > 0, (2.0*r[:, i] + r[:, j])/(3.0*np.where(total > 0, total, 1.0)), 0.5)       # of psi_j in the integral
+        dr, dz = r[:, j] - r[:, i], z[:, j] - z[:, i]
+        G[:, 0, i] -= dr*(1.0 - share)
+        G[:, 0, j] -= dr*share
+        G[:, 1, i] += dz*(1.0 - share)
+        G[:, 1, j] += dz*share
+    mean = r.mean(axis=1)
+    G *= (turn/area)[:, None, None]*r[:, None, :]                                                             # psi = r A
+    G[:, 0] *= -np.sqrt(_inverse_radius_integral(nodes, triangles)/(area*mean))[:, None]
+    G[:, 1] /= mean[:, None]
+    return G, 2.0*np.pi*mean*area
+
+
+def _element_operator(nodes, triangles, axisymmetric):
+    """(G (M,2,3), volume (M,)): ``B = G A`` of each triangle, and its area or ``int 2 pi r dr dz``."""
+    if axisymmetric:
+        return _axisymmetric_operator(nodes, triangles)
     grad, area = _gradients(nodes, triangles)
-    gg = np.einsum("tid,tjd->tij", grad, grad)
-    if not axisymmetric:
-        return (nu*area)[:, None, None]*gg
-    r = nodes[triangles, 0]
-    rbar = r.mean(axis=1)
-    gr = grad[:, :, 0]
-    cross = (area/3.0)[:, None, None]*(gr[:, :, None] + gr[:, None, :])
-    if mass is None:
-        mass = _inverse_radius_mass(nodes, triangles)
-    return (2*np.pi*nu)[:, None, None]*((area*rbar)[:, None, None]*gg + cross + mass)
+    return np.stack([grad[:, :, 1], -grad[:, :, 0]], axis=1), area
+
+
+def _element_matrices(nodes, triangles, nu, axisymmetric):
+    """(M,3,3) element matrices of the weak form, nu = 1/(mu0 mu_r) per element."""
+    if axisymmetric:
+        G, volume = _axisymmetric_operator(nodes, triangles)
+        return (nu*volume)[:, None, None]*np.einsum("tdi,tdj->tij", G, G)
+    grad, area = _gradients(nodes, triangles)
+    return (nu*area)[:, None, None]*np.einsum("tid,tjd->tij", grad, grad)
 
 
 def _assemble(nodes, triangles, local, size=None):
@@ -560,9 +494,9 @@ class _System:
         if space is None:
             self.labels = labels
             self.cells, self.size = t, len(p)
-            self._mass = _inverse_radius_mass(p, t) if axisymmetric else None
-            self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric, self._mass))
-            self._grad, self.element_area = _gradients(p, t)
+            self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric))
+            self.operator, self.volume = _element_operator(p, t, axisymmetric)       # B = operator A on each triangle
+            self.element_area = _gradients(p, t)[1]
             on_axis = np.flatnonzero(p[:, 0] == 0)
         else:
             self.labels = p2.labels(space, labels)
@@ -624,6 +558,11 @@ class _System:
         bc = {(node,): value for node, value in self.held.items()}
         try:
             A = core_solve.scipy_solve_dirichlet(self.K, load, bc, factor=True, cache=self.cache)
+            if self.space is None and self.axisymmetric:
+                # one correction by the same factor, from the flux density of the elements: the entries of the assembled matrix round at the
+                # reluctivity of air, which beside iron costs up to 1e-9 of the energy
+                A = A + core_solve.scipy_solve_dirichlet(self.K, load - self.reluctance_product(A), dict.fromkeys(bc, 0.0), factor=True,
+                                                         cache=self.cache)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned magnetostatic system") from exc
         residual = self.K@A - load
@@ -633,34 +572,29 @@ class _System:
             raise ValueError("magnetostatic solve failed the normalized free residual tolerance")
         return A
 
+    def flux_density(self, A):
+        """(M, 2) B of linear elements: (x, y), or (r, z) with the root mean square of B_r over the element."""
+        return np.einsum("tdi,ti->td", self.operator, A[self.triangles])
+
+    def reluctance_product(self, A):
+        """(N,) ``K A`` of linear elements, summed from the flux density of each."""
+        local = (self.nu*self.volume)[:, None]*np.einsum("tdi,td->ti", self.operator, self.flux_density(A))
+        return np.bincount(self.triangles.ravel(), local.ravel(), len(self.nodes))
+
     def quadratic_energy(self, A):
         """``A^T K A / 2`` summed element by element from the gradients, without the cancellation of
         the assembled form (its entries grow as 1/h on stretched cells while the energy does not)."""
         if self.space is not None:
             return 0.5*float(np.sum(np.einsum("ti,tij,tj->t", A[self.cells], self.local_matrices, A[self.cells])))
-        local = A[self.triangles]
-        g = np.einsum("ti,tid->td", local, self._grad)
-        if not self.axisymmetric:
-            return 0.5*float(np.sum(self.nu*self.element_area*np.einsum("td,td->t", g, g)))
-        rbar = self.nodes[self.triangles, 0].mean(axis=1)
-        mass = np.einsum("ti,tij,tj->t", local, self._mass, local)
-        density = (self.element_area*rbar*np.einsum("td,td->t", g, g) + 2.0*self.element_area*g[:, 0]*local.mean(axis=1) + mass)
-        return float(np.pi*np.sum(self.nu*density))
+        B = self.flux_density(A)
+        return 0.5*float(np.sum(self.nu*self.volume*np.einsum("td,td->t", B, B)))
 
     def fields(self, A, mu_r):
         if self.space is not None:
             B = mp2.centroid_fields(self.mesh, self.space, A, self.axisymmetric)
             return B, B/(mu_0*mu_r)[:, None]
-        grad, _ = _gradients(self.nodes, self.triangles)
-        g = np.einsum("ti,tid->td", A[self.triangles], grad)
-        if self.axisymmetric:
-            rc = self.nodes[self.triangles, 0].mean(axis=1)
-            ac = A[self.triangles].mean(axis=1)
-            B = np.stack([-g[:, 1], g[:, 0] + ac/rc], axis=1)
-        else:
-            B = np.stack([g[:, 1], -g[:, 0]], axis=1)
-        H = B/(mu_0*mu_r)[:, None]
-        return B, H
+        B = self.flux_density(A)
+        return B, B/(mu_0*mu_r)[:, None]
 
 
 # -- nonlinear solve ----------------------------------------------------------------------------
@@ -725,27 +659,15 @@ class _Nonlinear:
     """The nonlinear part of the energy on the elements of magnetic_material.
 
     The functional is ``1/2 A^T K0 A + sum_e V_e [w(B_e) - nu0_e B_e^2/2] - f.A``: K0 is the exact linear
-    operator with the curve's initial reluctivity nu0 = dH/dB(0) on those elements, B_e the centroid
-    flux density (constant on a planar P1 element) and V_e the element volume (area, or 2 pi r_c area).
+    operator with the curve's initial reluctivity nu0 = dH/dB(0) on those elements, B_e the flux
+    density of the element (``MagnetostaticSystem.flux_density``) and V_e its volume (area, or ``int 2 pi r dS``).
     A linear curve makes the correction vanish identically, so the linear operator is reproduced.
     """
 
     def __init__(self, system, curves, mask, regions):
-        grad, area = _gradients(system.nodes, system.triangles)
         self.elements = np.flatnonzero(mask)
-        g = grad[self.elements]
-        tri = system.triangles[self.elements]
-        G = np.empty((len(self.elements), 2, 3))
-        if system.axisymmetric:
-            rc = system.nodes[tri, 0].mean(axis=1)
-            G[:, 0, :] = -g[:, :, 1]
-            G[:, 1, :] = g[:, :, 0] + (1.0/(3.0*rc))[:, None]
-            self.volume = 2*np.pi*rc*area[self.elements]
-        else:
-            G[:, 0, :] = g[:, :, 1]
-            G[:, 1, :] = -g[:, :, 0]
-            self.volume = area[self.elements]
-        self.G, self.tri, self.n = G, tri, len(system.nodes)
+        self.G, self.volume = system.operator[self.elements], system.volume[self.elements]
+        self.tri, self.n = system.triangles[self.elements], len(system.nodes)
         self.groups = [(law, np.flatnonzero(regions[self.elements] == index)) for index, law in curves.items()]
         self.nu0 = np.empty(len(self.elements))
         for law, local in self.groups:
@@ -1107,8 +1029,11 @@ def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_
         loads.append(load)
         potentials.append(system.solve(load))
     F, A = np.stack(loads, axis=1), np.stack(potentials, axis=1)
-    if space is None:
+    if space is None and not axisymmetric:
         return F.T@A, A.T@(system.K@A)
+    if space is None:                                                # by elements: the assembled matrix rounds at a large permeability
+        B = np.einsum("tdi,tik->tdk", system.operator, A[system.triangles])
+        return F.T@A, np.einsum("t,tdi,tdj->ij", system.nu*system.volume, B, B)
     local = A[system.cells]                                          # (T, 6, n): the energy route element by element
     return F.T@A, np.einsum("tim,tij,tjn->mn", local, system.local_matrices, local)
 
@@ -1209,4 +1134,4 @@ def _exterior_nodes(triangles):
 
 # Internal, outside __all__: the P1 operator and pieces galerkin.eddy_current_axisymmetric builds on.
 MagnetostaticSystem, triangle_gradients, assemble_local = _System, _gradients, _assemble
-current_load, mesh_snapshot = _load, _snapshot
+current_load, mesh_snapshot, element_operator = _load, _snapshot, _element_operator

@@ -761,14 +761,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
-- **Item** ([Validation](../packages/galerkin/eddy_current_axisymmetric.md#validation)): **Registered, not met** (measured and reported, not asserted; the post hoc gates above pass and are the ones the tests assert). X-E1 on the registered four levels, `mu_r = 100` at `delta/a` = 3 and 1: registered, not met: `R` 6.39e-3 and 5.88e-3 > 2e-3, `L` 3.07e-3 and 2.65e-3 > 2e-3:
-  - **Cause:** not documented
-  - **Next action:** "X-E1 uses five levels"
-  - **Impact:** Axisymmetric eddy currents and coil impedance: not established: "X-E1 on the registered four levels, `mu_r = 100` at `delta/a` = 3 and 1: registered, not met: `R` 6.39e-3 and 5.88e-3 > 2e-3, `L` 3.07e-3 and 2.65e-3 > 2e-3"
-- **Item** ([Validation](../packages/galerkin/eddy_current_axisymmetric.md#validation)): (the other X-E1 cases pass on four levels too.) X-E2 with the registered-design 40 mm box: registered, not met: the `Delta L` change on doubling to 80 mm is 1.46e-3 to 1.97e-2 > 1e-3, and the `Delta L` error at `delta/c = 3` is 2.22e-2 (1 mm plate) and 8.20e-3 (half-space) > 5e-3. Finest level, `Delta L` (`R` passes: errors `<= 8.4e-4`, box change `<= 5.8e-4`):
+- **Item** ([Validation](../packages/galerkin/eddy_current_axisymmetric.md#validation)): **Registered, not met** (measured and reported, not asserted; the post hoc gates above pass and are the ones the tests assert). X-E2 with the registered-design 40 mm box: registered, not met: the `Delta L` change on doubling to 80 mm is 1.45e-3 to 1.98e-2 > 1e-3, and the `Delta L` error at `delta/c = 3` is 2.19e-2 (1 mm plate) and 8.07e-3 (half-space) > 5e-3. Finest level, `Delta L` (`R` passes: errors `<= 7.2e-4`, box change `<= 5.9e-4`):
   - **Cause:** not documented
   - **Next action:** "X-E2 uses a 160 mm box"
-  - **Impact:** Axisymmetric eddy currents and coil impedance: not established: "X-E2 with the registered-design 40 mm box: registered, not met: the `Delta L` change on doubling to 80 mm is 1.46e-3 to 1.97e-2 > 1e-3"
+  - **Impact:** Axisymmetric eddy currents and coil impedance: not established: "X-E2 with the registered-design 40 mm box: registered, not met: the `Delta L` change on doubling to 80 mm is 1.45e-3 to 1.98e-2 > 1e-3"
 
 ### [elasticity3d.md](../packages/galerkin/elasticity3d.md)
 
@@ -1368,6 +1364,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [magnetostatics.md](../packages/galerkin/magnetostatics.md)
 
+- **Item** ([The element against the one before](../packages/galerkin/magnetostatics.md#the-element-against-the-one-before)): - X9, Newton with a B-H curve takes at most 2 more steps on the existing cases: **registered, not met**. N3 light takes 10 steps on every mesh, before 6, 8, 9 and 9. On the coarse meshes the core used to see too small a flux and stayed in the straight part of its curve.
+  - **Cause:** "the core used to see too small a flux and stayed in the straight part of its curve"
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics: not established: "Newton with a B-H curve takes at most 2 more steps on the existing cases"
 - **Item** ([Force validation](../packages/galerkin/magnetostatics.md#force-validation)): Case: F3 magnet over a `mu = inf` plane (natural boundary, image); Measured (finest error; last two orders; Richardson): `4.2e-5`; 2.00/2.00; `4.6e-8`; shells `2.0e-7` (difference at the meshes' noise: order clause not met, reported)
   - **Cause:** "difference at the meshes' noise"
   - **Next action:** not documented

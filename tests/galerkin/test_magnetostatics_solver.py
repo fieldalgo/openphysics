@@ -116,26 +116,33 @@ def test_x1_uniform_field_patch_is_exact_on_a_distorted_mesh():
     assert np.max(np.abs(result.magnetic_field*mu_0 - [0.0, B0]))/B0 <= 1e-10
 
 
-def test_inverse_radius_mass_matches_adaptive_quadrature():
-    triangles = [[[0.2, 0.1], [0.9, 0.3], [0.4, 0.8]],          # no axis vertex
-                 [[0.001, 0.0], [1.0, 0.0], [0.5, 0.3]],         # one vertex very near the axis
-                 [[0.0, 0.0], [0.5, 0.1], [0.3, 0.7]],           # one axis vertex
-                 [[0.0, 0.0], [0.01, 0.0], [1.0, 0.3]],          # one axis vertex, slender
-                 [[0.0, 0.0], [0.4, 0.5], [0.0, 1.0]]]           # an edge on the axis
-    for p in triangles:
-        p = np.array(p, float)
-        local = ms._inverse_radius_mass(p, np.array([[0, 1, 2]]))[0]
-        det = (p[1, 0] - p[0, 0])*(p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0])*(p[1, 1] - p[0, 1])
-        for i in range(3):
-            for j in range(3):
-                if p[i, 0] == 0 or p[j, 0] == 0:
-                    assert local[i, j] == 0
-                    continue
-                def f(v, u):
-                    lam = (1 - u - v, u, v)
-                    return lam[i]*lam[j]/(lam[0]*p[0, 0] + lam[1]*p[1, 0] + lam[2]*p[2, 0])*abs(det)
-                ref = dblquad(f, 0, 1, 0, lambda u: 1 - u, epsabs=1e-15, epsrel=1e-13)[0]
-                assert abs(local[i, j] - ref) <= 1e-13*abs(ref), (p, i, j)
+def test_inverse_radius_integral_matches_high_precision():
+    """``int 1/r`` over a triangle is twice its area times the second divided difference of r ln r (50 digits)."""
+    import mpmath as mp
+    rng, shapes = np.random.default_rng(1), []
+    for k in range(300):
+        spread = 10.0**rng.uniform(-4, 1)
+        r = 10.0**rng.uniform(-3, 3)*(k % 5 != 0) + rng.random(3)*spread
+        if k % 5 == 0:
+            r[0] = 0.0                                       # a vertex on the axis
+        if k % 7 == 0:
+            r[1] = r[2]*(1 + 1e-12)                          # two vertices almost at one radius
+        shapes.append(np.stack([r, rng.random(3)*spread], axis=1))
+    with mp.workdps(50):
+        for p in shapes:
+            if np.linalg.det(np.c_[p, np.ones(3)]) < 0:
+                p = p[[0, 2, 1]]
+            (x0, y0), (x1, y1), (x2, y2) = [[mp.mpf(float(v)) for v in row] for row in p]
+            area = abs((x1 - x0)*(y2 - y0) - (x2 - x0)*(y1 - y0))/2
+            a, b, c = sorted((x0, x1, x2))
+
+            def slope(u, v):
+                return (v*mp.log(v) - (u*mp.log(u) if u else 0))/(v - u)
+            exact = float(2*area*(slope(b, c) - slope(a, b))/(c - a))
+            assert ms._inverse_radius_integral(p, np.array([[0, 1, 2]]))[0] == pytest.approx(exact, rel=1e-12, abs=0)
+    axis_edge, level = np.array([[0, 0], [1, 0.4], [0, 1.0]]), np.array([[2, 0], [2.5, 0], [2, 1.0]])
+    assert ms._inverse_radius_integral(axis_edge, np.array([[0, 1, 2]]))[0] == 0
+    assert ms._inverse_radius_integral(level, np.array([[0, 1, 2]]))[0] == pytest.approx(2.5*np.log(1.25)/0.5 - 1, rel=1e-13)
 
 
 # -- criterion 2: P4 and X3 -----------------------------------------------------------------------

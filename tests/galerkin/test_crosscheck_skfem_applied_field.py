@@ -14,6 +14,7 @@ from scipy.sparse.linalg import splu
 import applied_field_cases as cases
 import eddy_current_cases as planar_cases
 from applied_field_cases import A, SIGMA
+from axisymmetric_flux_form import flux_stiffness
 from crosscheck import Stopwatch, emit, make_record, observable, relative_difference, require_tool
 from galerkin.eddy_current import solve_eddy_current
 from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
@@ -73,7 +74,6 @@ def test_two_bars_with_currents_in_an_applied_field():
 
 def test_sphere_in_an_axial_field():
     sk = require_tool("scikit-fem")
-    from skfem.helpers import grad
 
     mesh = cases.sphere_mesh(A, 4 * A, 0.3 * A, 0)
     f = cases.omega_of(0.3) / (2 * np.pi)
@@ -84,7 +84,7 @@ def test_sphere_in_an_axial_field():
                                                current={}, prescribed_magnetic_vector_potential={"outer": 0.0},
                                                applied_magnetic_flux_density=(0.0, 1.0))
     with clock("reference"):
-        # A/r is singular at the axis: integrate each element's form on 8 x 8 subtriangles, as the coil crosscheck does
+        # 1/r is steep near the axis: integrate on 8 x 8 subtriangles, as the coil crosscheck does
         from skfem.quadrature import get_quadrature
         from skfem.refdom import RefTri
         n = 8
@@ -96,12 +96,7 @@ def test_sphere_in_an_axial_field():
         basis = sk.Basis(sk.MeshTri(mesh.nodes.T.copy(), mesh.triangles.T.copy()), sk.ElementTriP1(), quadrature=(points, weights))
         sigma = np.repeat(np.where(np.asarray(mesh.regions) == 0, SIGMA, 0.0)[:, None], len(weights), axis=1)
 
-        def curl_curl(u, v, w):
-            r = w.x[0]
-            axial = lambda q: grad(q)[0] + q / r                                    # noqa: E731
-            return 2 * np.pi * r / mu_0 * (grad(u)[1] * grad(v)[1] + axial(u) * axial(v))
-
-        stiffness = sk.BilinearForm(curl_curl).assemble(basis)
+        stiffness = flux_stiffness(mesh.nodes, mesh.triangles, basis)
         mass = sk.BilinearForm(lambda u, v, w: 2 * np.pi * w.x[0] * w.sigma * u * v).assemble(basis, sigma=sigma)
         operator = (stiffness - 1j * omega * mass).tocsr()
         fixed = np.union1d(mesh.boundary["outer"], np.flatnonzero(mesh.nodes[:, 0] == 0))
@@ -112,4 +107,4 @@ def test_sphere_in_an_axial_field():
     _record("eddy-current-applied-field-sphere", "galerkin.eddy_current_axisymmetric.solve_axisymmetric_eddy_current",
             [observable("vector potential", "Wb/m", "max relative difference",
                         relative_difference(ours.magnetic_vector_potential, a), 1e-10)], clock,
-            ["A = 0 on the axis; A/r by quadrature on subtriangles"])
+            ["A = 0 on the axis; the flux through the sides and 1/r by quadrature"])

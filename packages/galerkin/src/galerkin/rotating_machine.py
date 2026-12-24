@@ -39,6 +39,7 @@ from scipy.sparse.linalg import splu
 
 from . import _magnetostatics_common as _common
 from . import _magnetostatics_force as _force
+from . import magnetostatics as _magnetostatics
 from .core.backend import is_live
 from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh, refuse_untagged
@@ -248,6 +249,7 @@ class _MagnetSystem:
     def __init__(self, mesh):
         self.nodes, self.triangles = mesh.nodes, mesh.triangles
         self.space, self.axisymmetric, self.size = None, False, len(mesh.nodes)
+        self.operator, self.volume = _magnetostatics.element_operator(mesh.nodes, mesh.triangles, False)
 
 
 class _Side:

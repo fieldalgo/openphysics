@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """X-E5: independent scikit-fem axisymmetric forms, assembly and solve of a coil over a plate, same mesh.
 
-scikit-fem assembles nu ((dA/dz)(dv/dz) + (dA/dr + A/r)(dv/dr + v/r)) 2 pi r, the plate's
-sigma u v 2 pi r and the coil's (N/S) v 2 pi r by quadrature (its order-19 triangle rule on each of
-4 x 4 subtriangles; galerkin integrates the A/r term exactly), holds the axis and the box at
-A = 0, and forms Z = i omega F^T (K + i omega M)^-1 F here. Same discretization: Z within 1e-10.
+The stiffness is that of the mean fields of a triangle, found here from the flux r A through its sides without galerkin's closed forms: on a side
+r A is linear in r^2 (in z where r is constant) and integrated with 12 Gauss points; int r and int 1/r come from scikit-fem's order-19 rule on each
+of 4 x 4 subtriangles (from the corner outwards where one lies on the axis), which also assembles the plate's sigma u v 2 pi r and the coil's (N/S) v 2 pi r. The axis and the box are held at
+A = 0, and Z = i omega F^T (K + i omega M)^-1 F is formed here. Same discretization: Z within 1e-10.
 """
 import numpy as np
-from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
 import eddy_current_axisymmetric_cases as cases
+from axisymmetric_flux_form import flux_stiffness
 from crosscheck import Stopwatch, emit, make_record, observable, relative_difference, require_tool
 from galerkin.eddy_current_axisymmetric import coil_impedance_matrix
 
@@ -35,8 +35,6 @@ def _composite_rule(sk, pieces):
 
 def test_coil_over_plate_matches_independent_axisymmetric_forms():
     sk = require_tool("scikit-fem")
-    from skfem.helpers import grad
-
     delta = 1e-3
     f = cases.frequency_for(delta, sigma=cases.PLATE_SIGMA)
     omega = 2 * np.pi * f
@@ -55,11 +53,6 @@ def test_coil_over_plate_matches_independent_axisymmetric_forms():
             return np.repeat(values[:, None], basis.X.shape[1], axis=1)
 
         @sk.BilinearForm
-        def stiffness(u, v, w):
-            r, gu, gv = w.x[0], grad(u), grad(v)
-            return (gu[1] * gv[1] + (gu[0] + u / r) * (gv[0] + v / r)) * 2 * np.pi * r / mu_0
-
-        @sk.BilinearForm
         def mass(u, v, w):
             return w.sigma * u * v * 2 * np.pi * w.x[0]
 
@@ -67,7 +60,7 @@ def test_coil_over_plate_matches_independent_axisymmetric_forms():
         def load(v, w):
             return w.j * v * 2 * np.pi * w.x[0]
 
-        K = stiffness.assemble(basis)
+        K = flux_stiffness(mesh.nodes, mesh.triangles, basis)
         M = mass.assemble(basis, sigma=field(np.where(regions == 1, cases.PLATE_SIGMA, 0.0)))
         area = basis.dx.sum(axis=1)
         F = load.assemble(basis, j=field(np.where(regions == 0, 100 / area[regions == 0].sum(), 0.0)))
@@ -80,8 +73,8 @@ def test_coil_over_plate_matches_independent_axisymmetric_forms():
     emit(make_record(case="eddy-current-axisymmetric-p1-coil-plate", physics="axisymmetric time-harmonic eddy currents",
                      api="galerkin.eddy_current_axisymmetric.coil_impedance_matrix", discretization="P1 triangles",
                      tool="scikit-fem", tool_discretization="ElementTriP1, order-19 rule on 4 x 4 subtriangles",
-                     matched=["same mesh; independent axisymmetric stiffness (A/r by quadrature), mass and coil load",
+                     matched=["same mesh; independent axisymmetric stiffness (the flux through the sides by quadrature), mass and coil load",
                               "axis and box held at A = 0; the impedance formed outside galerkin"],
-                     not_matched=["the A/r term: exact in galerkin, quadrature in scikit-fem"],
+                     not_matched=["the integrals over sides and of 1/r: closed forms in galerkin, quadrature here"],
                      observables=obs, stopwatch=clock,
                      analytical_acceptance="tests/galerkin/test_eddy_current_axisymmetric_solver.py"))

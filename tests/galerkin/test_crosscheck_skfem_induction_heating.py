@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """X: independent scikit-fem assembly of the induction-heating chain on the same mesh.
 
-scikit-fem assembles the axisymmetric eddy-current forms (nu ((dA/dz)(dv/dz) + (dA/dr + A/r)(dv/dr +
-v/r)) 2 pi r, sigma u v 2 pi r and the coil's (N I/S) v 2 pi r) by quadrature (its order-19 triangle
-rule on each of 4 x 4 subtriangles; galerkin integrates the A/r term exactly), solves A, forms the element
+The axisymmetric magnetic stiffness is that of axisymmetric_flux_form.py (the flux r A through the sides of each triangle, by quadrature);
+scikit-fem assembles sigma u v 2 pi r and the coil's (N I/S) v 2 pi r by its order-19 triangle rule on each of 4 x 4 subtriangles,
+solves A, forms the element
 loss density 1/2 omega^2 sigma int_e |A|^2 2 pi r / int_e 2 pi r with its own quadrature, then assembles
 the axisymmetric heat stiffness k grad u . grad v 2 pi r and the load q_e v 2 pi r and solves T with the
 outer wall held. Same discretization: loss density within 1e-10 max q and temperature within
@@ -12,13 +12,13 @@ outer wall held. Same discretization: loss density within 1e-10 max q and temper
 engine (a limit of its independence).
 """
 import numpy as np
-from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
 import induction_heating_cases as cases
 from crosscheck import Stopwatch, emit, make_record, observable, relative_difference, require_tool
 from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
 from galerkin.induction_heating import solve_steady_induction_heat
+from axisymmetric_flux_form import flux_stiffness
 from test_crosscheck_skfem_eddy_current_axisymmetric import _composite_rule
 
 
@@ -49,11 +49,6 @@ def test_loss_density_and_temperature_match_independent_axisymmetric_forms():
             return np.repeat(values[:, None], basis.X.shape[1], axis=1)
 
         @sk.BilinearForm
-        def stiffness(u, v, w):
-            r, gu, gv = w.x[0], grad(u), grad(v)
-            return (gu[1] * gv[1] + (gu[0] + u / r) * (gv[0] + v / r)) * 2 * np.pi * r / mu_0
-
-        @sk.BilinearForm
         def mass(u, v, w):
             return w.sigma * u * v * 2 * np.pi * w.x[0]
 
@@ -65,7 +60,7 @@ def test_loss_density_and_temperature_match_independent_axisymmetric_forms():
         def conduction(u, v, w):
             return w.k * dot(grad(u), grad(v)) * 2 * np.pi * w.x[0]
 
-        K = stiffness.assemble(basis)
+        K = flux_stiffness(mesh.nodes, mesh.triangles, basis)
         M = mass.assemble(basis, sigma=field(sigma))
         area = basis.dx.sum(axis=1)
         coil = regions == 2
@@ -97,7 +92,7 @@ def test_loss_density_and_temperature_match_independent_axisymmetric_forms():
                      tool="scikit-fem", tool_discretization="ElementTriP1, order-19 rule on 4 x 4 subtriangles",
                      matched=["same mesh; independent axisymmetric eddy-current forms, loss density and heat forms",
                               "axis held at A = 0, the outer wall at T = 300 K"],
-                     not_matched=["the A/r term: exact in galerkin, quadrature in scikit-fem",
+                     not_matched=["the integrals over sides and of 1/r: closed forms in galerkin, quadrature here",
                                   "the loss density's |A|^2 moment: exact in galerkin, quadrature in scikit-fem"],
                      observables=obs, stopwatch=clock,
                      analytical_acceptance="tests/galerkin/test_induction_heating.py"))

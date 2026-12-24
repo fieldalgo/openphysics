@@ -130,22 +130,22 @@ outside), closed form derived in the cases file and checked by finite difference
 
 | `mu_r`, `delta/a` | `R` finest, order, Richardson | `L` finest, order, Richardson |
 |---|---|---|
-| 1, 3 | `7.49e-07`, 2.01, `7.0e-09` | `3.19e-06`, 2.00, `6.0e-09` |
-| 1, 1 | `1.11e-05`, 2.00, `3.5e-08` | `2.32e-06`, 2.00, `1.7e-09` |
-| 1, 0.3 | `7.25e-05`, 2.01, `4.0e-07` | `6.57e-06`, 2.00, `4.5e-09` |
-| 1, 0.1 | `5.95e-05`, 2.00, `2.1e-07` | `4.65e-06`, 2.00, `3.9e-09` |
-| 100, 3 | `1.60e-03`, 1.99, `7.7e-06` | `7.69e-04`, 2.00, `2.6e-06` |
-| 100, 1 | `1.47e-03`, 2.00, `6.5e-06` | `6.64e-04`, 2.00, `1.9e-06` |
-| 100, 0.3 | `1.33e-04`, 2.00, `5.4e-07` | `5.16e-05`, 2.00, `2.0e-07` |
-| 100, 0.1 | `4.87e-05`, 2.01, `3.5e-07` | `3.05e-05`, 2.00, `3.1e-08` |
+| 1, 3 | `8.38e-07`, 2.00, `5.8e-10` | `2.35e-06`, 2.00, `2.9e-09` |
+| 1, 1 | `7.96e-06`, 2.01, `4.4e-08` | `1.80e-06`, 2.00, `1.4e-09` |
+| 1, 0.3 | `6.58e-05`, 2.01, `4.2e-07` | `4.61e-06`, 2.00, `3.5e-09` |
+| 1, 0.1 | `5.85e-05`, 2.00, `2.1e-07` | `4.23e-06`, 2.00, `3.6e-09` |
+| 100, 3 | `8.38e-07`, 2.00, `1.2e-09` | `6.52e-07`, 2.00, `4.3e-10` |
+| 100, 1 | `7.99e-06`, 2.01, `8.7e-08` | `3.33e-06`, 2.01, `3.8e-08` |
+| 100, 0.3 | `6.61e-05`, 2.01, `8.1e-07` | `1.72e-05`, 2.00, `3.4e-08` |
+| 100, 0.1 | `5.86e-05`, 2.01, `4.1e-07` | `2.67e-05`, 2.00, `3.2e-10` |
 
 X-E3, the manufactured `A = r(1 - r) sin(pi z)` on the unit square with its source, `sigma = 1`:
 criteria energy finest `<= 2e-3`, order `>= 1.8`, Richardson `<= 2e-4`; L2 order `>= 1.8`; H1 `>= 0.9`.
 
 | `omega mu0 sigma` | energy finest, order, Richardson | L2 order | H1 order |
 |---|---|---|---|
-| 1 | `4.43e-4`, 2.00, `2.3e-7` | 2.00 | 1.00 |
-| 100 | `3.54e-4`, 2.00, `7.2e-7` | 2.00 | 1.00 |
+| 1 | `3.58e-04`, 2.00, `7.6e-07` | 2.00 | 1.00 |
+| 100 | `2.84e-04`, 1.99, `1.9e-06` | 2.00 | 1.00 |
 
 X-E2(i), a coil (`r` 2–4 mm, `z` 0.5–2.5 mm, 100 turns) over a nonmagnetic plate (`sigma = 3.5e7`,
 1 mm thick, or a half-space): `R` and the inductance change `Delta L = L(plate) - L(air)` against the
@@ -158,18 +158,18 @@ doubling the box changes them by `<= 1e-3`. Flux walls at a 160 mm box, checked 
 
 | plate, `delta/c` | `R` error | `Delta L` error | box 320 mm: change in `R`, `Delta L` |
 |---|---|---|---|
-| 1 mm, 3 | `2.36e-4` | `6.20e-4` | `7.5e-7`, `2.8e-4` |
-| 1 mm, 1 | `1.52e-4` | `7.28e-5` | `1.7e-8`, `3.3e-5` |
-| 1 mm, 0.3 | `3.01e-4` | `7.28e-5` | `1.1e-8`, `2.3e-5` |
-| half-space, 3 | `7.64e-4` | `4.18e-5` | `2.2e-7`, `1.2e-4` |
-| half-space, 1 | `4.18e-4` | `2.35e-5` | `2.2e-8`, `3.4e-5` |
-| half-space, 0.3 | `2.71e-4` | `1.09e-4` | `1.1e-8`, `2.3e-5` |
+| 1 mm, 3 | `9.39e-05` | `3.37e-04` | `6.6e-07`, `2.8e-04` |
+| 1 mm, 1 | `1.64e-04` | `2.58e-05` | `1.7e-08`, `3.3e-05` |
+| 1 mm, 0.3 | `3.14e-04` | `3.68e-05` | `1.2e-08`, `2.3e-05` |
+| half-space, 3 | `8.49e-04` | `1.02e-04` | `2.0e-07`, `1.2e-04` |
+| half-space, 1 | `4.37e-04` | `2.38e-05` | `2.2e-08`, `3.4e-05` |
+| half-space, 0.3 | `2.85e-04` | `7.46e-05` | `1.2e-08`, `2.3e-05` |
 
 | Check | Criterion | Measured |
 |---|---|---|
 | loss and energy vs impedance forms; two coils: `Z` symmetric, `R`, `L` eigenvalues | `1e-10`, `1e-12`, `>= 0` | pass (0 Hz, 3 kHz, 30 kHz) |
 | X-E4: 0 Hz `L` vs `galerkin.magnetostatics.inductance_matrix` × `N^2`, same mesh | `<= 1e-10` | pass (cylinder with `mu_r = 100`, coil over plate) |
-| X-E5: scikit-fem P1 axisymmetric forms, same mesh (`A/r` by quadrature) | `<= 1e-10` | `1.4e-12` (`9.2e-11` with a single order-19 rule, `1.9e-13` with 8 × 8 subtriangles) |
+| X-E5: the same discretization written again with scikit-fem (the flux through the sides by quadrature), same mesh | `<= 1e-10` | `1.4e-15` |
 
 **Post hoc choices** (made after the results; criteria unchanged): X-E1 uses five levels — with four, the `mu_r = 100`
 cylinder at `delta/a` = 3 and 1 missed the finest bound in `R` and `L` (table below). X-E2 uses a 160 mm box — the first, 40 mm, failed the truncation check (`Delta L` moved by
@@ -177,28 +177,23 @@ cylinder at `delta/a` = 3 and 1 missed the finest bound in `R` and `L` (table be
 integrates on 4 × 4 subtriangles; with the single order-19 rule it already passed (`9.2e-11`), so this is a
 post-result improvement of the reference only.
 
+**X-E1 on the registered four levels** passes since 2026-12-24 for `mu_r = 100` too. Before, `R` was 6.39e-3 and 5.88e-3 and `L` 3.07e-3 and 2.65e-3 off at `delta/a` = 3 and 1, against 2e-3: the
+element lost the flux of the cylinder. With the present [element](magnetostatics.md#the-element-against-the-one-before): `R` 3.4e-6 and 3.2e-5, `L` 2.6e-6 and 1.3e-5. The tests keep five levels.
+
 **Registered, not met** (measured and reported, not asserted; the post hoc gates above pass and are
-the ones the tests assert). X-E1 on the registered four levels, `mu_r = 100` at `delta/a` = 3 and 1:
-registered, not met: `R` 6.39e-3 and 5.88e-3 > 2e-3, `L` 3.07e-3 and 2.65e-3 > 2e-3:
-
-| `mu_r`, `delta/a` | `R` finest, order, Richardson | `L` finest, order, Richardson |
-|---|---|---|
-| 100, 3 | `6.39e-3` (> 2e-3), 1.98, `1.3e-4` | `3.07e-3` (> 2e-3), 1.99, `4.2e-5` |
-| 100, 1 | `5.88e-3` (> 2e-3), 1.98, `1.1e-4` | `2.65e-3` (> 2e-3), 1.99, `3.0e-5` |
-
-(the other X-E1 cases pass on four levels too.) X-E2 with the registered-design 40 mm box: registered,
-not met: the `Delta L` change on doubling to 80 mm is 1.46e-3 to 1.97e-2 > 1e-3, and the `Delta L` error
-at `delta/c = 3` is 2.22e-2 (1 mm plate) and 8.20e-3 (half-space) > 5e-3. Finest level,
-`Delta L` (`R` passes: errors `<= 8.4e-4`, box change `<= 5.8e-4`):
+the ones the tests assert). X-E2 with the registered-design 40 mm box: registered,
+not met: the `Delta L` change on doubling to 80 mm is 1.45e-3 to 1.98e-2 > 1e-3, and the `Delta L` error
+at `delta/c = 3` is 2.19e-2 (1 mm plate) and 8.07e-3 (half-space) > 5e-3. Finest level,
+`Delta L` (`R` passes: errors `<= 7.2e-4`, box change `<= 5.9e-4`):
 
 | plate, `delta/c` | `Delta L` error | change on doubling to 80 mm |
 |---|---|---|
-| 1 mm, 3 | `2.22e-2` (> 5e-3) | `1.97e-2` (> 1e-3) |
-| 1 mm, 1 | `2.47e-3` | `2.14e-3` (> 1e-3) |
-| 1 mm, 0.3 | `1.71e-3` | `1.46e-3` (> 1e-3) |
-| half-space, 3 | `8.20e-3` (> 5e-3) | `7.29e-3` (> 1e-3) |
-| half-space, 1 | `2.49e-3` | `2.19e-3` (> 1e-3) |
-| half-space, 0.3 | `1.75e-3` | `1.46e-3` (> 1e-3) |
+| 1 mm, 3 | `2.19e-02` (> 5e-3) | `1.98e-02` (> 1e-3) |
+| 1 mm, 1 | `2.43e-03` | `2.14e-03` (> 1e-3) |
+| 1 mm, 0.3 | `1.67e-03` | `1.46e-03` (> 1e-3) |
+| half-space, 3 | `8.07e-03` (> 5e-3) | `7.31e-03` (> 1e-3) |
+| half-space, 1 | `2.44e-03` | `2.19e-03` (> 1e-3) |
+| half-space, 0.3 | `1.71e-03` | `1.45e-03` (> 1e-3) |
 
 
 Report only: X-E2(ii), the same coil over a `mu_r = 100` plate (no source formula with
@@ -206,9 +201,9 @@ permeability was available):
 
 | plate, `delta/c` (`delta` with `mu_r = 100`) | `R`: galerkin vs refsol (relative) | `Delta L`: galerkin vs refsol (relative) |
 |---|---|---|
-| 1 mm, 3 | `3.0590e-06` vs `3.0631e-06` (-1.3e-03) | `1.4612e-05` vs `1.4610e-05` (+1.6e-04) |
-| 1 mm, 1 | `2.3847e-04` vs `2.3857e-04` (-4.2e-04) | `1.4523e-05` vs `1.4522e-05` (+5.5e-05) |
-| 1 mm, 0.3 | `1.1222e-02` vs `1.1219e-02` (+2.9e-04) | `1.2662e-05` vs `1.2662e-05` (+2.7e-06) |
+| 1 mm, 3 | `3.0598e-06` vs `3.0631e-06` (-1.1e-03) | `1.4613e-05` vs `1.4610e-05` (+2.0e-04) |
+| 1 mm, 1 | `2.3850e-04` vs `2.3857e-04` (-2.8e-04) | `1.4523e-05` vs `1.4522e-05` (+8.7e-05) |
+| 1 mm, 0.3 | `1.1223e-02` vs `1.1219e-02` (+3.6e-04) | `1.2662e-05` vs `1.2662e-05` (+2.7e-05) |
 
 (160 mm box, level 3; refsol.eddy_current_axisymmetric includes permeability. Not judged.)
 
@@ -220,26 +215,26 @@ finest relative error, last order, Richardson error:
 
 | Case | `mu_r`, `delta/a` | loss | energy change |
 |---|---|---|---|
-| sphere | 1, 3 | `-2.49e-4`, 2.00, `8.1e-8` | `-2.28e-3`, 1.98, `3.7e-5` |
-| sphere | 1, 1 | `-1.72e-4`, 2.00, `4.1e-7` | `-1.35e-3`, 2.00, `3.6e-6` |
-| sphere | 1, 0.3 | `3.38e-4`, 2.01, `2.9e-6` | `-9.30e-5`, 2.01, `7.0e-7` |
-| sphere | 1, 0.1 | `3.70e-4`, 2.01, `2.1e-6` | `-8.89e-8`, 2.54, `5.3e-8` |
-| sphere | 50, 1 | `-4.11e-3`, 1.98, `9.1e-5` | `-2.08e-3`, 1.98, `3.9e-5` |
-| sphere | 50, 0.3 | `-8.70e-4`, 2.00, `3.3e-6` | `-5.21e-4`, 2.00, `2.2e-6` |
-| sphere | 50, 0 Hz | no loss | `-2.08e-3`, 1.98, `3.9e-5` |
-| spherical shell | 1, 1 | `-2.45e-4`, 2.00, `1.1e-7` | `-5.21e-4`, 2.00, `5.1e-7` |
-| spherical shell | 1, 0.3 | `6.47e-5`, 2.00, `1.1e-7` | `-2.07e-4`, 2.00, `8.4e-8` |
-| infinite cylinder | 1, 3 | `6.06e-7`, 2.01, `3.6e-9` | `-2.78e-4`, 2.01, `2.1e-6` |
-| infinite cylinder | 1, 1 | `4.48e-5`, 2.01, `2.8e-7` | `-2.37e-4`, 2.01, `1.9e-6` |
-| infinite cylinder | 1, 0.3 | `2.98e-4`, 2.01, `2.9e-6` | `6.33e-5`, 2.00, `6.2e-8` |
-| infinite cylinder | 1, 0.1 | `2.59e-4`, 2.01, `1.6e-6` | `3.03e-5`, 2.00, `4.4e-8` |
-| infinite cylinder | 50, 0.3 | `1.43e-4`, 2.00, `6.3e-7` | `-2.95e-5`, 1.96, `1.0e-6` |
+| sphere | 1, 3 | `-2.50e-04`, 2.00, `9.1e-08` | `-1.74e-03`, 1.98, `2.8e-05` |
+| sphere | 1, 1 | `-1.90e-04`, 2.00, `3.3e-07` | `-1.12e-03`, 2.00, `3.6e-06` |
+| sphere | 1, 0.3 | `3.48e-04`, 2.01, `2.5e-06` | `-9.44e-05`, 2.01, `9.9e-07` |
+| sphere | 1, 0.1 | `4.33e-04`, 2.00, `1.7e-06` | `4.29e-05`, 1.99, `3.2e-07` |
+| sphere | 50, 1 | `-3.19e-03`, 1.98, `6.8e-05` | `-1.62e-03`, 1.98, `2.9e-05` |
+| sphere | 50, 0.3 | `-9.91e-04`, 1.99, `6.5e-06` | `-5.69e-04`, 1.99, `2.9e-06` |
+| sphere | 50, 0 Hz | no loss | `-1.63e-03`, 1.98, `2.9e-05` |
+| spherical shell | 1, 1 | `-2.44e-04`, 2.00, `9.7e-08` | `-5.66e-04`, 2.00, `9.7e-07` |
+| spherical shell | 1, 0.3 | `1.17e-04`, 1.99, `5.7e-07` | `-1.99e-04`, 2.00, `2.0e-07` |
+| infinite cylinder | 1, 3 | `3.56e-07`, 2.01, `3.9e-09` | `-1.79e-04`, 2.01, `2.2e-06` |
+| infinite cylinder | 1, 1 | `2.66e-05`, 2.01, `3.0e-07` | `-1.58e-04`, 2.01, `2.0e-06` |
+| infinite cylinder | 1, 0.3 | `2.67e-04`, 2.01, `3.2e-06` | `3.05e-05`, 2.00, `6.8e-08` |
+| infinite cylinder | 1, 0.1 | `2.35e-04`, 2.01, `1.6e-06` | `1.68e-05`, 2.00, `2.4e-08` |
+| infinite cylinder | 50, 0.3 | `2.19e-04`, 2.02, `3.3e-06` | `4.09e-05`, 2.03, `1.2e-06` |
 
 | Check | Criterion | Measured |
 |---|---|---|
 | F1, F17 vacuum: `B` equals the applied complex field | `<= 1e-11`, `<= 1e-12` | `4.4e-15` |
 | F7 order of the wall's effect in `R`, sphere, `R/a` 4, 8, 16 | 3 ± 0.15 | 3.02, 3.02 |
-| F13 scikit-fem P1 forms, same mesh, sphere (`A/r` by quadrature) | `<= 1e-10` | `2.1e-12` |
+| F13 the same discretization written again with scikit-fem, same mesh, sphere | `<= 1e-10` | `6e-15` or less |
 | F15 half sphere on a natural plane, twice its loss against the whole | `<= 1e-3` | pass |
 | F16 coil current and field superpose (not measured before the registration) | `<= 1e-11` | `5.8e-15` |
 

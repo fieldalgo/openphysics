@@ -72,29 +72,27 @@ walls only (`0`); a nonzero value is an external field, not an inductance, and i
 
 ## Formulation
 
-The axisymmetric unknown is `A_phi` itself. The flux function `psi = r A_phi` would be
-the other choice, but with P1 `psi` the energy density `|grad psi|^2 / r` is not
-integrable on a triangle with an edge on the axis, so that choice is not used. The weak
-form is
+The axisymmetric unknown is `A_phi` at the nodes. The weak form is
 
 ```text
-int nu (dA/dz dv/dz + (dA/dr + A/r)(dv/dr + v/r)) 2 pi r dr dz = int J v 2 pi r dr dz,   nu = 1/(mu0 mu_r)
+int nu B(A) . B(v) 2 pi r dr dz = int J v 2 pi r dr dz,   nu = 1/(mu0 mu_r),   B = (-dA/dz, (1/r) d(r A)/dr)
 ```
 
-and its element matrix has three parts:
+and its stiffness is built from the flux through the sides of each triangle:
 
-- `int r grad phi_i . grad phi_j`: exact with the centroid radius (gradients constant, `r` linear);
-- `int (dphi_i/dr phi_j + phi_i dphi_j/dr)`: exact, `A/3` times the radial gradients;
-- `int phi_i phi_j / r`: on a triangle with one vertex on the axis, exactly in closed form
-  (a Duffy map from that vertex cancels `1/r`; the remaining `int psi_a psi_b / rho(t) dt`
-  is evaluated by a series or a stable recurrence); with an edge on the axis, exactly
-  (`phi_k = r / r_k`); elsewhere exactly along rays from the smallest-radius vertex and
-  by a 24-point Gauss rule across them. Against adaptive quadrature the term agrees to
-  `1e-13` relative on slender, near-axis and axis triangles (test).
+- On a side from i to j, `psi = r A_phi` is fixed by its two ends and linear in `r²` (in `z` where `r` is constant). Both neighbours see the same flux.
+  Its mean along the side is `psi_i + (psi_j - psi_i)(2 r_i + r_j)/(3 (r_i + r_j))`.
+- The mean of `B_z` over the triangle's volume is the closed integral of `psi dz` over `int r dr dz`; that of `d(psi)/dz` is minus the closed integral of
+  `psi dr` over the area. No other property of the field inside the triangle is used.
+- The energy is that of these two means, with `int r` and `int 1/r` in closed form (the latter to `1e-12` against 50 digits, slender and axis triangles included).
+  The `B_r` reported for a triangle is its root mean square over the volume, so `nu |B|²/2` times the volume is the energy exactly.
 
-`A_phi = 0` is enforced on every node with `r = 0` (the field is regular on the axis); the
-entries of `int phi_i phi_j / r` that would involve an axis node, which diverge, are not
-needed. The planar operator is the usual P1 Laplacian with `nu`. The load of an element
+**Why not `A_phi` linear in the triangle.** In the air around a core that carries the flux Φ, `A_phi = Φ/(2πr)` has no field, but its linear interpolant has one, with an
+energy that grows as `mu_r (h/r)²` against that of the core. Until 2026-12-24 this was the element, and it gave far too low an inductance around iron without a word: for a long solenoid with a core
+of radius 5 mm and elements of 0.5 mm, 18 % too low at `mu_r = 1000` and 96 % at 1e5. A tube of flux (`psi` constant) and a uniform `B_z` are now exact on
+any mesh. The [comparison](#the-element-against-the-one-before) has the numbers.
+
+`A_phi = 0` is enforced on every node with `r = 0` (the field is regular on the axis). The planar operator is the usual P1 Laplacian with `nu`. The load of an element
 constant `J` is exact (`J A / 3` planar, `2 pi J A (r_1 + r_2 + r_3 + r_i) / 12`
 axisymmetric); a callback is sampled at the three edge midpoints, exact for quadratic
 integrands. The solve is a SuperLU factorisation of the free block with a normalised
@@ -127,20 +125,42 @@ The cases and criteria were registered before any code. Tests in
 |---|---|---|
 | X1 axisymmetric uniform `B` patch, `A = B0 r / 2` on the boundary, distorted 8×8 mesh | node `A` and element `B` exact to `1e-10` | `3e-16` (A), `3e-15` (B) |
 | P4 planar manufactured `A = sin(pi x) sin(pi y)`, 8…64 | finest energy error `<= 2e-3`, last orders `>= 1.8` (energy, L2) and `>= 0.9` (H1), Richardson `<= 2e-4` | energy `5.35e-4`, orders 2.00/2.00; L2 2.00/2.00; H1 1.00/1.00; Richardson `3.4e-7` |
-| X3 axisymmetric manufactured `A = r(1-r) sin(pi z)`, 8…64 | as P4 (L2 and H1 with `2 pi r dA`) | energy `4.44e-4`, orders 2.00/2.00; L2 2.00/2.00; H1 1.00/1.00; Richardson `2.2e-7` |
+| X3 axisymmetric manufactured `A = r(1-r) sin(pi z)`, 8…64 | as P4 (L2 and H1 with `2 pi r dA`) | energy `3.59e-4`, orders 1.99/2.00; L2 2.00/2.00; H1 1.00/1.00; Richardson `7.7e-7` |
 | two planar wires over a `mu_r = 1000` plate; two coaxial loops | the two routes agree `<= 1e-10`, symmetry `<= 1e-12`, eigenvalues `>= 0`; `I^T L I / 2` equals the solve's energy | pass |
 | refusals | named `ValueError` / `TypeError` | pass |
 | P1 coax `L'`, `mu_r` 1 / core 50, disk meshes k = 1…8 | criterion 2 (and 4 for the core 50) | `2.78e-4` / `6.57e-4`; energy orders 1.98/1.99, 1.97/1.99; L2 1.98/2.00 both; H1 0.99/1.00, 0.98/0.99; Richardson `1.6e-6`, `6.1e-6` |
 | P2 thick-wall coax, natural outer boundary and one gauge | criterion 2 | `4.36e-4`; orders 1.99/2.00; L2 1.99/2.00; H1 0.99/1.00; Richardson `1.6e-6` |
 | P3 layered slab, `mu_r` 1 / 100 | criteria 2, 4 | `1.93e-4`; orders 2.01/2.00; L2 2.01/2.00; H1 1.00/1.00; Richardson `5.5e-7` |
-| X2 long solenoid, core `mu_r = 1` (k = 1…8) and `1000` (k = 4…32) | criteria 2, 4 | `1.67e-4` / `1.83e-3`; orders 2.02/2.01, 1.97/1.99; L2 2.03/2.02, 1.97/1.99; H1 1.01/1.00, 1.84/1.62; Richardson `1.4e-6`, `1.4e-5` |
+| X2 long solenoid, core `mu_r = 1` (k = 1…8) and `1000` (k = 4…32) | criteria 2, 4 | `1.26e-4` / `1.35e-5`; orders 2.02/2.01, 2.00/2.00; L2 2.03/2.02, 2.00/2.00; H1 1.01/1.00, 1.00/1.00; Richardson `1.4e-6`, `3.3e-11` |
 
 The analytic cases P1–P3 and X2 (coaxial lines, a layered slab with `mu_r = 100`, a long
 solenoid with a `mu_r = 1` or `1000` core) are compared with `refsol.magnetostatics`, the
-independent reference solutions, in `tests/galerkin/test_magnetostatics_refsol.py` (below). With
-a `mu_r = 1000` core the solenoid reaches the asymptotic range late (orders 1.0, 1.6, 1.9,
-2.0 from 1/2 mm radial cells): the outside field `A = Phi / (2 pi r)` must be represented
-to a relative accuracy that the core permeability multiplies, so that case uses finer meshes.
+independent reference solutions, in `tests/galerkin/test_magnetostatics_refsol.py` (below).
+
+### The element against the one before
+
+Registered on 2026-12-24 before the element was in the engine, X1 to X11 there. "Before" is `A_phi` linear in the triangle.
+
+| Case | Before | Now |
+|---|---|---|
+| long solenoid, core of 5 mm, elements of 0.5 mm: error of L at `mu_r` 100, 1000, 1e5, 1e6 | −2.0, −17.8, −95.6, −99.5 % | +0.08 % in all four |
+| the same, `mu_r = 1` | −0.15 % | −0.15 % |
+| 200 random solenoids with an iron rod, `mu_r` 1 to 1e6, 2 to 8 elements across the smallest part | 80 above 5 %, up to 99.9 % | none above 0.6 % |
+| 131 random coil impedances with iron or copper rods, skin depth at least 3 elements | 20 above 5 % | none above 0.6 % |
+| uniform `B` on any mesh | exact | exact, `4e-14` |
+| L of a finite coil, a coil pair and a thin wide coil in air, five meshes each | −0.8 to −20 % | the same, 0.93 to 1.003 times the error |
+| `B` in the triangles that touch the axis, near a coil, four meshes | 7.2, 6.1, 2.8, 1.5 % | 8.5, 6.4, 3.0, 1.5 % |
+| time of a solve with 89,000 triangles | 1.84 s (with the warning of lost flux) | 0.88 s |
+| X2 above with `mu_r = 1000`, finest energy error | `1.8e-3` | `1.4e-5` |
+| N3 light, `Lambda` | `1.8e-3` | `4.1e-5` |
+| N5, finest energy error | `2.4e-5` | `5.4e-5` |
+| the shipped axisymmetric documents | | at most 0.07 % different |
+
+- **Two other elements were tried and dropped**: `psi` linear in (r², z) inside each triangle, and `psi` linear in (r, z). Neighbours then disagree on slanted sides, and `B` at the axis was 15 to
+  27 % off on every mesh, however fine.
+- X9, Newton with a B-H curve takes at most 2 more steps on the existing cases: **registered, not met**. N3 light takes 10 steps on every mesh, before 6, 8, 9 and 9. On the coarse
+  meshes the core used to see too small a flux and stayed in the straight part of its curve.
+- The quadratic elements keep `A_phi`: their error around iron falls with the fourth power of the element size (0.01 % where the old linear elements had 18 %).
 
 ## Quadratic (P2) elements
 
@@ -278,17 +298,16 @@ The cases and criteria were registered before the results. Tests: `tests/galerki
 |---|---|
 | N1 slab, deep / light | `2.2e-5` / `1.5e-5`; 2.00, 2.01, 1.00; Richardson `5e-8`; 10 / 8–9 iterates |
 | N2 coax with iron annulus, energy and `Lambda'`, deep / light | `2.7e-4`, `1.6e-4` / `8.1e-5`, `1.0e-4`; about 2.0, 2.0, 1.0; 4 / 7–9 iterates |
-| N3 solenoid with iron core, energy and `Lambda`, deep / light | `1.4e-4`, `7.1e-5` / `1.1e-6`, `1.8e-3`; orders `>= 2.0` (energy, L2), `>= 1.0` (H1); 4 / 6–9 iterates |
+| N3 solenoid with iron core, energy and `Lambda`, deep / light | `1.3e-4`, `2.7e-5` / `3.5e-5`, `4.1e-5`; orders `>= 2.0` (energy, L2), `>= 1.0` (H1); 4 / 10 iterates |
 | N4 planar manufactured, max |B| about `1.5 B_s`, 32…256 | `4.5e-5`; 2.05/2.00, 2.00, 1.00; Richardson `6e-8`; 13–14 iterates |
-| N5 axisymmetric manufactured, 8…64 | `2.4e-5`; `>= 2.98`, 2.00, 1.00; Richardson `3e-5`; 10–12 iterates |
+| N5 axisymmetric manufactured, 8…64 | `5.4e-5`; `>= 2.07`, 1.99, 1.00; Richardson `3.4e-6`; 10–12 iterates |
 | N6 linear table against the linear solver | `<= 1e-12`, one iterate |
 | energy identities (two wires over an iron plate; the N3 solenoid) | `W + W' = int B.H` to `5e-15`; `dW'/dI = Lambda` to `8e-11`; incremental `L` against `dLambda/dI` to `4e-10`, symmetric, eigenvalues `>= 0` |
 | 200-point table against `FrohlichBH` (N3) | core `B` `8e-11` |
 
 `tests/galerkin/test_magnetostatics_nonlinear_refsol.py` judges the energies, coenergies and flux linkages of
 N1–N3 against `refsol.magnetostatics_nonlinear`, the independently derived closed forms, with the same
-criterion. At the light level the N3 energy error crosses zero near 1e-6 (an observed order means nothing
-there), and the coenergy `I Lambda - W` is judged from one level finer.
+criterion. The coenergy `I Lambda - W` is judged from one level finer.
 
 Two meshes were chosen after the first runs; the criteria themselves are unchanged:
 

@@ -1,9 +1,9 @@
-"""galerkin.magnetostatics._ray_integrals leaves out the series terms below rounding: the values are those of the full
+"""galerkin._magnetostatics_p2._ray_integrals leaves out the series terms below rounding: the values are those of the full
 56-term series bit for bit."""
 
 import numpy as np
 
-import galerkin.magnetostatics as ms
+import galerkin._magnetostatics_p2 as ms
 
 
 def _all_terms(a, x, kmax):
