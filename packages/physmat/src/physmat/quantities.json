@@ -1076,6 +1076,28 @@
    "places": ["result"],
    "description": {"en": "Area-weighted RMS of the rate of change of the density at the start of a time step (output).", "ko": "시간 걸음 시작에서 밀도 변화율의 면적 가중 RMS(출력)."}
   },
+  "boundary_impulse": {
+   "dimension": {"M": 1, "L": 1, "T": -1},
+   "unit": "N s",
+   "menu": ["N s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Momentum a gas passed out through a boundary over a run, over the full revolution of an axisymmetric body (output).", "ko": "실행 동안 기체가 경계로 내보낸 운동량, 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
+  "boundary_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Momentum flux of a gas out through a boundary (on a slip wall the pressure force on it), over the full revolution of an axisymmetric body (output).", "ko": "경계로 나가는 기체의 운동량 유속(미끄럼 벽에서는 벽이 받는 압력의 힘), 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
   "boundary_impulse_per_depth": {
    "dimension": {"M": 1, "T": -1},
    "unit": "N s/m",
@@ -1109,6 +1131,17 @@
    "places": ["result"],
    "description": {"en": "Largest flow speed plus sound speed over the cells at the start of each time step (output).", "ko": "각 시간 걸음 시작에서 셀들의 유속 더하기 음속 중 가장 큰 값(출력)."}
   },
+  "boundary_pressure_integral": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Integral of the gas pressure over a boundary, over the full revolution of an axisymmetric body (output).", "ko": "경계 위에서 기체 압력의 적분, 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
   "boundary_pressure_integral_per_depth": {
    "dimension": {"M": 1, "T": -2},
    "unit": "N/m",
@@ -1119,6 +1152,17 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Integral of the gas pressure over a boundary, per metre of depth (output).", "ko": "경계 위에서 기체 압력의 적분, 깊이 1 m당(출력)."}
+  },
+  "boundary_mass_flow": {
+   "dimension": {"M": 1, "T": -1},
+   "unit": "kg/s",
+   "menu": ["kg/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mass flow of a gas out through a boundary, over the full revolution of an axisymmetric body; negative where it enters (output).", "ko": "경계로 나가는 기체의 질량 유량, 축대칭 물체의 한 바퀴 전체; 들어오는 곳에서는 음수(출력)."}
   },
   "boundary_mass_flow_per_depth": {
    "dimension": {"M": 1, "L": -1, "T": -1},

@@ -40,6 +40,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
+from . import _flow_coordinates
 from ._public import ResultSurface, refuse_text
 from .core.backend import is_live
 from .core.triangles import edge_table, triangle_geometry
@@ -56,6 +57,9 @@ _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
 _LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction has pressure errors of order M
 _AT_REST = 1e-8       # a cell below this Mach number counts as gas at rest (no low-Mach warning)
+#: test hooks (each injection a registered check must catch); never set outside tests
+INJECT = {"axis_source_sign": 1.0, "axis_face_at_vertex": False, "axis_planar_volume": False,
+          "axis_without_two_pi": False}
 _MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
                   "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages")
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
@@ -389,14 +393,65 @@ class CompressibleFlow2DResult(ResultSurface):
                               "boundary_pressure_integral_per_depth": "N/m"})
 
 
+@dataclass(frozen=True, eq=False)
+class CompressibleFlowAxisymmetricResult(ResultSurface):
+    """An axisymmetric compressible flow in (r, z) = (x, y), no swirl; totals over the full revolution.
+
+    The fields of CompressibleFlow2DResult, with cell_centroids (T, 2) = (r, z) and velocity (K, T, 2) = (u_r, u_z),
+    except boundary_impulse (B, 2) N s in place of boundary_impulse_per_depth: the momentum passed out through each
+    tag over the run, integrated over the revolution (its r component is zero: the radial momentum flux cancels
+    over a full turn). density_residual (S,) is the volume-weighted RMS of d(rho)/dt. The per-step records are
+    totals over the revolution: boundary_mass_flow (S, B) kg/s, boundary_force (S, B, 2) N (its r component zero)
+    and boundary_pressure_integral (S, B) N, in place of the per-depth records; step_time, step_signal_speed and
+    misuse_last_time_by_tag as in CompressibleFlow2DResult. Arrays are read-only.
+    """
+
+    time: np.ndarray
+    cell_centroids: np.ndarray
+    density: np.ndarray
+    velocity: np.ndarray
+    pressure: np.ndarray
+    temperature: np.ndarray
+    mach_number: np.ndarray
+    density_residual: np.ndarray
+    boundary_impulse: np.ndarray
+    boundary_tags: tuple
+    step_count: int
+    first_order_cell_stages: int
+    first_order_cells: int
+    extrapolated_inflow_edge_stages: int
+    clipped_inflow_edge_stages: int
+    ignored_outflow_pressure_edge_stages: int
+    outflow_backflow_edge_stages: int
+    misuse_edge_stages_by_tag: Mapping
+    misuse_edge_stages_by_tag_at_times: tuple
+    velocity_inflow_backflow_edge_stages: int
+    step_time: np.ndarray = None
+    step_signal_speed: np.ndarray = None
+    boundary_mass_flow: np.ndarray = None
+    boundary_force: np.ndarray = None
+    boundary_pressure_integral: np.ndarray = None
+    misuse_last_time_by_tag: Mapping = None
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "fields"
+    UNITS = MappingProxyType({"time": "s", "cell_centroids": "m", "density": "kg/m^3", "velocity": "m/s",
+                              "pressure": "Pa", "temperature": "K", "mach_number": "1",
+                              "density_residual": "kg/(m^3 s)", "boundary_impulse": "N s",
+                              "step_time": "s", "step_signal_speed": "m/s", "boundary_mass_flow": "kg/s",
+                              "boundary_force": "N", "boundary_pressure_integral": "N"})
+
+
 # ----------------------------------------------------------------------------------------------- geometry
 
 class _Geometry:
     """Cells, faces (interior, periodic and boundary) and the least-squares stencil of a triangle mesh."""
 
-    def __init__(self, mesh, conditions):
+    def __init__(self, mesh, conditions, axisymmetric=False):
         p, t, area, _, _, _ = triangle_geometry(mesh)
         self.nodes, self.tris, self.area = p, t, area
+        self.axisymmetric = axisymmetric
         q = p[t]
         self.centroid = q.mean(axis=1)
         perimeter = np.linalg.norm(q - np.roll(q, -1, axis=1), axis=2).sum(axis=1)
@@ -421,6 +476,16 @@ class _Geometry:
         key = lambda e: np.minimum(e[:, 0], e[:, 1]).astype(np.int64) * len(p) + np.maximum(e[:, 0], e[:, 1])
         bkeys = key(edges[bnd])
         tag_of = np.full(len(bnd), -1)
+        # (r, z) = (x, y): boundary edges on the axis r = 0 carry no flux (their face area r ds is zero) and take no
+        # condition
+        scale = float(np.ptp(p, axis=0).max())
+        on_axis = np.zeros(len(bnd), dtype=bool)
+        if axisymmetric:
+            if np.any(p[:, 0] < -1e-12 * scale):
+                raise ValueError("an axisymmetric mesh lies in r = x >= 0; some nodes have x < 0")
+            if np.any(np.all(np.abs(p[t, 0]) <= 1e-12 * scale, axis=1)):
+                raise ValueError("an axisymmetric mesh has a triangle with all three vertices on the axis r = 0")
+            on_axis = np.all(np.abs(p[edges[bnd], 0]) <= 1e-12 * scale, axis=1)
         tags = list(conditions)
         tagged = mesh.boundary_edges or {}
         for k, tag in enumerate(tags):
@@ -432,9 +497,12 @@ class _Geometry:
                 raise ValueError(f"boundary_conditions: tag {tag!r} holds edges that are not on the mesh boundary")
             if np.any(tag_of[pos] >= 0):
                 raise ValueError(f"boundary_conditions: an edge of tag {tag!r} already has a condition")
+            if np.any(on_axis[pos]):
+                raise ValueError(f"boundary_conditions: tag {tag!r} holds edges on the symmetry axis r = 0, which take "
+                                 "no condition in an axisymmetric solve")
             tag_of[pos] = k
-        if np.any(tag_of < 0):
-            raise ValueError(f"{int(np.sum(tag_of < 0))} boundary edges have no condition; tag every boundary edge "
+        if np.any((tag_of < 0) & ~on_axis):
+            raise ValueError(f"{int(np.sum((tag_of < 0) & ~on_axis))} boundary edges have no condition; tag every boundary edge "
                              "and give each tag a condition")
         # periodic pairs become two-sided faces
         links = []                                                                 # (a, b, s): x_a + s = x_b
@@ -485,7 +553,7 @@ class _Geometry:
         self.f_n, self.f_len = np.concatenate(two_n), np.concatenate(two_len)
         # the right cell's centroid in the left cell's frame: c_R + f_shift (the translation across a periodic pair)
         self.f_shift = np.concatenate(two_shift)
-        keep = ~periodic_edge
+        keep = ~periodic_edge & ~on_axis
         self.b_edge = bnd[keep]
         self.b_cell, self.b_k = cell_l[self.b_edge], local[self.b_edge]
         self.b_n, self.b_len = normal[self.b_edge], length[self.b_edge]
@@ -494,6 +562,15 @@ class _Geometry:
         self.tags = tags
         # per-cell vectors from the centroid to the midpoints of its local edges k (vertices k, k + 1)
         self.r_cell = 0.5 * (q + np.roll(q, -1, axis=1)) - self.centroid[:, None, :]          # (T, 3, 2)
+        # face areas and cell volumes: planar per metre of depth; axisymmetric per radian, r ds at the edge midpoint
+        # and r_centroid A (both exact on straight-sided triangles)
+        if axisymmetric:
+            at = p[a] if INJECT["axis_face_at_vertex"] else mid                 # the injection: r at a vertex
+            f_mid_r = np.concatenate([at[fi, 0]] + [at[ia, 0] for ia, _ib, _s in face_extra])
+            self.f_area, self.b_area = self.f_len * f_mid_r, self.b_len * at[self.b_edge, 0]
+            self.volume = area if INJECT["axis_planar_volume"] else area * self.centroid[:, 0]
+        else:
+            self.f_area, self.b_area, self.volume = self.f_len, self.b_len, area
         ncell, nf, nb = len(t), len(self.f_l), len(self.b_cell)
         # flux sums: dU = -(1/A) (sum over faces of +-F.n |e|)
         rows = np.concatenate([self.f_l, self.f_r])
@@ -1048,11 +1125,11 @@ class _Scheme:
             use_b = flagged[geo.b_cell]
         else:
             use_f, use_b = np.zeros(len(wl), dtype=bool), np.zeros(len(wb), dtype=bool)
-        ff = _flux(wl, wr, geo.f_n, g, use_f) * geo.f_len[:, None]
+        ff = _flux(wl, wr, geo.f_n, g, use_f) * geo.f_area[:, None]
         walls = self.walls.edges if self.transport is not None else np.zeros(0, dtype=int)
         use_b = use_b.copy()
         use_b[walls] = False                       # HLLE at a no-slip wall adds a tangential friction of its own
-        fb = _flux(wb, ghost, geo.b_n, g, use_b) * geo.b_len[:, None]
+        fb = _flux(wb, ghost, geo.b_n, g, use_b) * geo.b_area[:, None]
         if len(walls):
             # a no-slip wall passes only its pressure: the momentum flux keeps its normal part, no mass or energy
             n = geo.b_n[walls]
@@ -1065,12 +1142,14 @@ class _Scheme:
             ff, fb = ff - fv * geo.f_len[:, None], fb - fvb * geo.b_len[:, None]
             self.wall_flux = fb[self.walls.edges] / geo.b_len[self.walls.edges, None]
         dU = geo.face_sum @ ff + geo.bnd_sum @ fb
+        if geo.axisymmetric:
+            dU[:, 1] += w[:, 3] * geo.area * INJECT["axis_source_sign"]   # p A_i: the hoop pressure of the r momentum
         self.boundary_momentum = np.stack([fb[idx, 1:3].sum(axis=0) for idx, _c, _t in self.bnd.groups]) \
             if self.bnd.groups else np.zeros((0, 2))
         self.boundary_mass = np.array([fb[idx, 0].sum() for idx, _c, _t in self.bnd.groups], dtype=float)
-        pb = w[geo.b_cell, 3] * geo.b_len                 # the pressure of the cell next to each boundary edge
+        pb = w[geo.b_cell, 3] * geo.b_area                # the pressure of the cell next to each boundary edge
         self.boundary_pressure = np.array([pb[idx].sum() for idx, _c, _t in self.bnd.groups], dtype=float)
-        return dU / geo.area[:, None]
+        return dU / geo.volume[:, None]
 
     def time_step(self, U, courant):
         rho, u, v, p = _primitive(U, self.g)
@@ -1233,7 +1312,8 @@ def _times(end_time, output_times):
 def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_velocity, initial_pressure,
                                boundary_conditions, end_time, output_times=None, courant_number=0.5,
                                riemann_solver="hllc", carbuncle_remedy=True, reconstruction="linear",
-                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000):
+                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000,
+                               coordinate_system="cartesian"):
     """Integrate the 2D Euler equations of an ideal gas from an initial state to ``end_time`` (s).
 
     mesh: a galerkin.mesh.Mesh with counter-clockwise triangles; every boundary edge must be in exactly one tag of
@@ -1286,7 +1366,11 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     if max_steps < 1:
         raise ValueError("max_steps must be a positive integer")
     times = _times(end_time, output_times)
-    geo = _Geometry(mesh, dict(boundary_conditions))
+    axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
+    if axisymmetric and transport_model is not None:
+        raise ValueError("coordinate_system='axisymmetric' takes the Euler equations only (transport_model=None): the "
+                         "viscous terms are planar")
+    geo = _Geometry(mesh, dict(boundary_conditions), axisymmetric)
     count = len(geo.area)
     rho = _field(initial_mass_density, geo.centroid, (count,), "initial_mass_density")
     if not callable(initial_velocity) and (np.ndim(initial_velocity) == 0 or np.shape(initial_velocity)[-1] != 2):
@@ -1328,7 +1412,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     last_growth = {name: {} for name in _MISUSE_COUNTS}   # count -> tag -> end time of the last step it grew
     before = {name: dict(counts) for name, counts in boundary.by_tag.items()}
     t, step, w2 = 0.0, 0, _stage_two_weight()
-    area = geo.area
+    area = geo.volume                                  # the RMS weight: area (planar) or r A (axisymmetric)
 
     def cause():
         """A SupersonicInflow that the last good state U no longer fits: gas inside its edges that is subsonic
@@ -1469,14 +1553,30 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         inward_heat_flux=np.stack([h for _a, _s, h in walls]) if walls else np.zeros((len(times), 0)))
     for a in arrays.values():
         a.flags.writeable = False
-    return CompressibleFlow2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups),
-                                    step_count=step, first_order_cell_stages=scheme.first_order_stages,
-                                    first_order_cells=int(geo.singular.sum()),
-                                    extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
-                                    clipped_inflow_edge_stages=boundary.clipped_inflow,
-                                    ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
-                                    outflow_backflow_edge_stages=boundary.outflow_backflow,
-                                    misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
-                                    misuse_edge_stages_by_tag_at_times=tuple(counts_at),
-                                    misuse_last_time_by_tag=_frozen_counts(last_growth),
-                                    velocity_inflow_backflow_edge_stages=boundary.velocity_backflow)
+    counts = dict(step_count=step, first_order_cell_stages=scheme.first_order_stages,
+                  first_order_cells=int(geo.singular.sum()), extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
+                  clipped_inflow_edge_stages=boundary.clipped_inflow,
+                  ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
+                  outflow_backflow_edge_stages=boundary.outflow_backflow,
+                  misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
+                  misuse_edge_stages_by_tag_at_times=tuple(counts_at),
+                  misuse_last_time_by_tag=_frozen_counts(last_growth),
+                  velocity_inflow_backflow_edge_stages=boundary.velocity_backflow)
+    if axisymmetric:
+        turn = 1.0 if INJECT["axis_without_two_pi"] else 2.0 * np.pi
+        total = turn * np.asarray(impulse)
+        total[:, 0] = 0.0                                   # the r component cancels over the revolution
+        force = turn * np.asarray(arrays["boundary_force_per_depth"])
+        force[:, :, 0] = 0.0
+        totals = dict(boundary_impulse=total, boundary_force=force,
+                      boundary_mass_flow=turn * np.asarray(arrays["boundary_mass_flow_per_depth"]),
+                      boundary_pressure_integral=turn * np.asarray(arrays["boundary_pressure_integral_per_depth"]))
+        for a in totals.values():
+            a.flags.writeable = False
+        for key in ("wall_edge_midpoints", "wall_traction", "wall_shear_stress", "inward_heat_flux",
+                    "boundary_impulse_per_depth", "boundary_force_per_depth", "boundary_mass_flow_per_depth",
+                    "boundary_pressure_integral_per_depth"):
+            arrays.pop(key)
+        return CompressibleFlowAxisymmetricResult(
+            **arrays, **totals, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups), **counts)
+    return CompressibleFlow2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups), **counts)
