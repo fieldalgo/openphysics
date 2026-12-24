@@ -59,8 +59,11 @@ and members, read and built by the same code, so the same block gives the same n
   - **The end state.** An arc-length path that ends on an unstable state raises `W-PATH-END-UNSTABLE` (see
     Results), and the summary's `end_state` says whether the end is stable. A structure loaded slowly to the end
     load factor is not in an unstable state; but an unstable end can be right (a path stopped on a descending
-    branch), and a path that left its branch and came back to a stable one is not seen this way. No check of
-    the engine warns of such a path yet.
+    branch), and a path that left its branch and came back to a stable one is not seen this way. A path that
+    comes back to one of its own earlier states raises `W-PATH-DOUBLED-BACK` (see Results): with the default steps
+    the tests' arch (20 chords, 10 kN) falls past its limit point, turns back up and at state 84 is back among its
+    states before the limit. A path that moves to another stable branch without coming back to its own states is
+    not caught by any check.
   - **Load control below the first limit point.** Up to the first limit point, load control follows the one stable
     branch; the arc-length states there must agree with it.
   - **A fine `maximum`.** Run the path again with a small `maximum` (a few millimetres for the arches here) and
@@ -253,6 +256,7 @@ texts as well:
 | a critical point could not be placed (arc length: the bisection stopped before the engine's tolerance) | `W-CRITICAL-POINT-UNPLACED`, with the bracket; the summary's `critical_points[k].bracket` | `physics.<e>.path` |
 | the path ended after `max_steps` before its stop condition (arc length) | `E-PATH-STOPPED` (below) | `physics.<e>.path.arc_length` |
 | an arc-length step at `minimum` failed the branch-continuity test (no state near the middle of its chord) | `W-PATH-BRANCH-UNSURE`, with the step and its load factors: the step may have changed branch | `physics.<e>.path` |
+| an arc-length state came back close to an earlier state of the path after the path had left it | `W-PATH-DOUBLED-BACK`, with both states, the earlier one's load factor and the distances | `physics.<e>.path` |
 | any other text | `W-FRAME-ENGINE`, the engine's text word for word | `physics.<e>` |
 
 A critical point that the bisection cannot enter can mean that the step crossed to another branch: run the path
@@ -268,6 +272,33 @@ the critical points were searched but the end count could not be verified, the w
 state's stability was not determined. The warning reads the end state only: a path that leaves its branch and comes
 back to a stable one does not raise it. Under load control it is not raised: there a state past a critical point
 raises `W-CRITICAL-POINT-PASSED`.
+
+**An arc-length path that comes back to its own earlier state: `W-PATH-DOUBLED-BACK`** at `physics.<e>.path`.
+After each converged arc-length state i the engine looks for an earlier state j, at least 3 states back, that lies
+within 0.25 ds_i of state i, where ds_i is the arc length of the step that reached i, after the path went at least
+5 ds_i away from j in between. Distances are in the engine's scaled norm of the displacement and the load factor
+(the plane of (u, λ ‖K₀⁻¹q‖), rotations times the mean element length). The earliest such j is named, once per
+path: "state i came back within … m of state j at load factor λ_j after leaving it …: the path may have doubled back
+onto a branch it already followed, or the equilibrium path may be a closed loop; check with a smaller
+path.arc_length.maximum". The test reads the converged states only: it changes no state and factors nothing.
+
+- **What it catches.** The tests' arch with the default arc length (20 chords, 10 kN, 100 states) places its limit
+  point after state 11, falls to λ ≈ −0.48, turns back up with sway of the other sign and at state 84 is 0.6 mm
+  from state 10, then retraces its own descending branch. It warns at state 84 and names state 5, the earliest
+  state within 0.25 ds (9 mm here). With `maximum` 5 mm the path does not come back (1500 states) and does not
+  warn.
+- **What it does not catch.** A path that moves to another stable branch without returning to its own states
+  (`W-PATH-END-UNSTABLE` catches that only when the end is unstable), and a return that stays farther than 0.25 ds
+  from every earlier state. Only the first return of a path is reported.
+- **What it also warns of.** A genuinely closed equilibrium path, which comes back to its start by itself, warns
+  too, and the message says that the path may be one. The fine paths (`maximum` 5 mm and 2.5 mm, no stop) of some
+  shallow 12-member star domes come back within 1 mm of their first states after 280 to 750 states and warn. A path
+  that doubles back and later rejoins its branch also warns, even when it ends where a fine path ends: on one of
+  the 72 development arches (rise 0.20 m, 12 kN, 1e-3 sideways, 12 chords) the default path is back within 9.5 mm
+  of its state 12 at state 92 (and within 0.9 mm of its state 32 at state 98) and still ends at λ = 1 with the
+  crown where the 5 mm path ends it.
+- **Load control** never warns: its load factors are the document's and must increase, so a load-controlled path
+  does not come back by itself.
 
 **A stopped path: `E-PATH-STOPPED`**, as for `mechanics.finite_strain_plasticity3d`. When the engine cannot complete
 a step, or arc length uses `max_steps` before its stop condition, the run **raises**
