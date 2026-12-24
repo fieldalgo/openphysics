@@ -118,7 +118,38 @@ fluxes no temperature can fall below the lowest initial, prescribed or ambient t
 none can rise above the highest. A run that leaves this range by more than 1 % of its temperature span adds the warning
 at `study.time`, with the instant and the temperature. It also names a step that is long enough, h² ρc/(6 k) with the longest edge h of
 the elements there, and the element edge that suits the step taken. The solution is not changed, and the absence of the warning does not show that the steps are fine enough:
-one step of 50 s on this slab is 17 K off without leaving the range.
+one step of 50 s on this slab is 17 K off without leaving the range. The next warning is for that.
+
+### Time error of long steps
+
+Backward Euler lags behind the true history, by about half a step times the rate of change of the temperature's rate. A run estimates this error
+at every node and time from its own steps, without solving again. Where the largest estimate exceeds 2.5 % of the temperature range (initial, prescribed and ambient
+temperatures included), it adds **`W-TIME-STEP`** at `study.time`, with the instant, the size in K and a step that would bring the
+error to about 1 %. The solution is not changed. [`thermal.transient3d`](thermal_transient3d.md) and the region documents do the same; coupled, Joule and phase change documents do not.
+
+`simcase.time_step_error.time_error(time, values, scheme="backward_euler")` returns the estimate, computed minus true, for every value and
+time of any stored history that holds every step. `scheme="bdf2"` is for BDF2 after one backward-Euler step. At constant drive the error at a time is y″ there times
+Σh²/2 up to it; y″ is the change of the rate between neighbouring steps. Under a drive that keeps changing, or a source that is switched on or off, the estimate reads too large (5 times the error in one
+case with `heat_source_window`). Give
+`memory`, the slowest decay time in s, if you know it.
+
+A single step has no neighbour. The warning then gives an upper bound, 0.28 times the change.
+
+The gates were registered before the code (2026-12-24). Each case is a random 10 mm plate or bar (2D or 3D, one or two materials), compared with the same mesh at
+16 and 32 times (3D: 8 and 16 times) as many steps, extrapolated. After the first two sets the bound on the estimate was changed twice; the table is from new cases:
+
+| Gate | Measured |
+|---|---|
+| Convection, flux or source, steps of 0.02 to 1 decay time: the largest estimate is 0.5 to 2 times the largest error in at least 90 % of the cases | 112 of 116: met |
+| The same at each time with an error above 1 % | 953 of 976: met |
+| Every error above 5 % warns, with sudden temperatures, radiation, temperature tables and single steps too | 119 of 119: met |
+| No warning where the error is below 1 % | 0 of 38 warned: met |
+| A prescribed temperature that follows a sine: the last two gates | 11 of 11 above 5 % warned: met. None was below 1 %, so the other gate was not tested; the estimate was up to about 3 times the error |
+| BDF2 flow in a channel: 0.5 to 2 times the error of the velocity and the wall force | constant force 0.73 to 1.16; sudden inflow 0.77 to 2.9; inflow that changes with time 0.7 to 34: registered, not met |
+| The estimate takes at most 5 % of the solve time | at most 1 %: met |
+
+- The flow gate is **registered, not met.** The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes.
+  The flow documents do not use the estimate yet; for a changing inflow compare with a run at half the step.
 
 ### Inward heat flux and convection sides
 
