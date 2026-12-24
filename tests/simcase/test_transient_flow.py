@@ -524,3 +524,35 @@ def test_g_determinism(tmp_path):
            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip().splitlines()[-1] == first
+
+
+# ---------------------------------------------------------------------------------------------- long steps
+
+def pressed(steps, inlet=False, **extra):
+    """Water-like fluid (nu = 1e-6 m^2/s) at rest in a channel of 2 x 1 mm, pushed by 0.01 Pa from time 0 for 0.4 s; or by a
+    velocity at the inlet."""
+    entry = {"type": "flow.transient_navier_stokes2d", "prescribed_velocity": {b: ["0 m/s", "0 m/s"] for b in ("bottom", "top")},
+             "traction": {"left": ["0.01 Pa", "0 Pa"], "right": ["0 Pa", "0 Pa"]}, **extra}
+    if inlet:
+        entry["prescribed_velocity"]["left"] = ["0.4 mm/s", "0 m/s"]
+        del entry["traction"]["left"]
+    return {"openphysics": "0.3", "name": "pressed", "geometry": {"version": 1, "components": {"channel": {
+                "dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 1},
+                "background": {"material": "fluid"}, "features": []}}},
+            "materials": {"fluid": {"dynamic_viscosity": "1e-3 Pa s", "mass_density": "1000 kg/m^3", "source": "a test"}},
+            "physics": {"flow": entry}, "mesh": {"element_size": "0.25 mm"},
+            "study": {"type": "transient", "time": {"unit": "s", "values": [0.4 * i / steps for i in range(steps + 1)]}},
+            "results": {"save_fields": False, "plots": False}}
+
+
+def test_long_steps_are_w_time_step():
+    """Four steps of 0.1 s, where the flow settles within 1 / (pi^2 nu) = 0.1 s, are off by more than 5 % of the largest speed; 128 are
+    not. An inlet that is switched on makes an incompressible flow jump, so a document with one is not judged."""
+    def solved(data):
+        result = run(Document.from_dict(data), verbose=False)
+        return result.velocity, [d for d in result.doc.diagnostics if d.code == "W-TIME-STEP"]
+    (coarse, (found,)), (fine, none) = solved(pressed(4)), solved(pressed(128))
+    assert np.abs(coarse - fine[::32]).max() > 0.05 * np.linalg.norm(fine, axis=-1).max() and none == []
+    assert found.path == "study.time" and "the velocity is off" in found.message and "sudden start" in found.message
+    assert solved(pressed(4, accept={"W-TIME-STEP": "a trial"}))[1][0].acknowledged == "a trial"
+    assert solved(pressed(4, inlet=True))[1] == []
