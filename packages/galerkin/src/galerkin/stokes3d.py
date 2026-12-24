@@ -19,6 +19,7 @@ inf-sup stability). The P2 space is galerkin.QuadraticMesh3D's. The saddle-point
 LU, refused above 300,000 unknowns; solver="minres" and "minres-amg" are block-preconditioned MINRES options. See
 docs/packages/galerkin/stokes3d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -30,6 +31,8 @@ from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from ._saddle_point import refusal, unresolved
+from .core.dissection import OrderedFactor
+from .core.factor_notes import note as _note
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
 
@@ -40,6 +43,12 @@ MAX_ITERATIVE_UNKNOWNS = 250_000
 MAX_AMG_UNKNOWNS = 1_071_949        # the largest size measured within 13 GiB and 1,800 s (channel C, n = 30)
 _ORDERING = "COLAMD"
 _REFINEMENT_STEPS = 2
+#: on meshes of at least this many (P2) nodes the saddle system is factored in the nested-dissection order of
+#: _stokes3d_common.dissection_order (velocity by position, pressures last, no pivoting); on smaller ones, and
+#: whenever that factor raises or its solution fails the residual check, as before. Measured (Poiseuille
+#: channel, whole call): 15,625 nodes (44,172 unknowns) 168 -> 24 s and 1.97 -> 1.03 GiB; 29,791 nodes (85,905
+#: unknowns) 836 -> 104 s and 5.80 -> 2.46 GiB; the solutions differ by at most 3.7e-14 relative.
+DISSECTION_ABOVE = 15_625
 
 # The shared system lives in galerkin._stokes3d_common (also used by galerkin.navier_stokes3d); these names are
 # kept for the tests that read them here.
@@ -137,16 +146,40 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         rhs.append(np.zeros(1))
     system = sp.bmat(blocks, format="csc")
     b = np.concatenate(rhs)
-    lu = splu(system, permc_spec=_ORDERING)
-    x = lu.solve(b)
-    for _ in range(_REFINEMENT_STEPS):
-        x += lu.solve(b - system @ x)
-    part = unresolved(system, x, b, len(free), problem.nv)
-    if part is not None:
-        raise ValueError(refusal(part))
+    x = _dissection_solve(system, b, mesh.nodes, free, problem.nv, enclosed) \
+        if mesh.num_nodes >= DISSECTION_ABOVE else None
+    if x is None:
+        lu = _note(splu(system, permc_spec=_ORDERING), ordering=_ORDERING)
+        x = lu.solve(b)
+        for _ in range(_REFINEMENT_STEPS):
+            x += lu.solve(b - system @ x)
+        part = unresolved(system, x, b, len(free), problem.nv)
+        if part is not None:
+            raise ValueError(refusal(part))
     u[free] = x[:len(free)]
     pressure = x[len(free):len(free) + problem.nv]
     return _result(problem, mesh, u, pressure)
+
+
+def _dissection_solve(system, b, nodes, free, nv, enclosed):
+    """The direct solve in the dissection order, or None (the caller then makes today's COLAMD solve, whose
+    answer is bitwise that of a solve without this step) when the factor raises or the residual check rejects."""
+    order = common.dissection_order(system, nodes, free, nv, enclosed)
+    try:
+        lu = _note(OrderedFactor(splu(system[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0,
+                                      options={"SymmetricMode": True}), order), ordering="dissection")
+    except RuntimeError as exc:
+        warnings.warn(f"the nested-dissection factor of the Stokes system failed ({exc}); solving with COLAMD",
+                      RuntimeWarning, stacklevel=3)
+        return None
+    x = lu.solve(b)
+    for _ in range(_REFINEMENT_STEPS):
+        x += lu.solve(b - system @ x)
+    if unresolved(system, x, b, len(free), nv) is not None:
+        warnings.warn("the nested-dissection solve of the Stokes system failed the residual check; solving with "
+                      "COLAMD", RuntimeWarning, stacklevel=3)
+        return None
+    return x
 
 
 def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, velocity_block="ilu"):

@@ -28,12 +28,13 @@ def recording(on_factor=None):
         del _active[next(i for i, r in enumerate(_active) if r is recorder)]
 
 
-def note(lu):
-    """``lu`` unchanged, noted by every active recorder."""
+def note(lu, ordering=None):
+    """``lu`` unchanged, noted by every active recorder; ``ordering`` (a name) is added to the note when given."""
     if _active and lu is not None:
         rows, nnz = int(lu.shape[0]), int(lu.nnz)
         for notes, on_factor in _active:
-            notes.append({"rows": rows, "nnz": nnz})
+            notes.append({"rows": rows, "nnz": nnz} if ordering is None
+                         else {"rows": rows, "nnz": nnz, "ordering": ordering})
             if on_factor is not None:
                 on_factor(rows, nnz)
     return lu

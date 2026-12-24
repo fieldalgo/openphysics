@@ -36,7 +36,18 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
 - **결과.** `Stokes3DResult`에는 꼭짓점과 변 중점의 속도, 꼭짓점의 압력이 있습니다. 면 태그별 바깥 방향
   `volumetric_flow_rate`, 면 중심의 `wall_shear_stress`(`-sigma n`의 접선 성분), W 단위의
   `viscous_dissipation`도 줍니다.
-- **풀이.** `solver="direct"`(기본값)는 안장점 계를 희소 LU(COLAMD 순서, 정밀화 2회)로 풉니다.
+- **풀이.** `solver="direct"`(기본값)는 안장점 계를 희소 LU(정밀화 2회)로 풉니다.
+  - 절점 15,625개(`stokes3d.DISSECTION_ABOVE`, 상자 12 × 12 × 12 칸) 이상인 메시에서는 중첩 분할 순서로 분해합니다. 속도 미지수는 절점 위치로
+    나누고, 압력을 그다음, 게이지 승수를 맨 끝에 두며 피벗하지 않습니다.
+  - 그보다 작거나, 그 분해가 실패하거나, 그 해가 잔차 검사에 떨어지면 전처럼 COLAMD 순서로 분해합니다. 그 답은
+    전과 비트까지 같고, 되돌아갈 때는 경고합니다(`RuntimeWarning`).
+  - 포아죄유 관로의 호출 전체로 잰 값:
+    - 미지수 44,172개: 168 s, 1.97 GiB가 24 s, 1.03 GiB로;
+    - 85,905개: 836 s, 5.80 GiB가 104 s, 2.46 GiB로;
+    - 닫힌 공동 41,963개: 1,206 s가 23 s로.
+    해는 COLAMD 해와 상대 3.7e-14 이하로 같습니다.
+  - `galerkin.factorizations.record_factorizations` 안에서는 분해마다 기록에 `"ordering"`이 붙습니다.
+
   `solver="minres"`는 LU가 메모리에 들지 않는 계를 위한 블록 전처리 MINRES입니다.
   - 전처리는 `diag(P_v, P_p)`입니다. `P_v`는 점도 가중 스칼라 P2 강성의 `L D L^T`로, 속도 성분마다 하나씩 두며
     버림 없이 인수분해합니다(대칭 순서의 SuperLU, drop tolerance 0, fill factor 1000에서 `L`과 `U`의 대각만 씀).
