@@ -217,7 +217,8 @@ Each step minimises a convex functional of a over the cotree:
 The circuit unknowns are eliminated into it: a voltage-driven coil adds (c/2R)(b·a)², and a current-driven conductor's
 voltage is eliminated through its DC conductance. Newton starts from the previous step. Its matrix is the consistent
 tangent K0 + c M_σ + V curlᵀ[ν I + (dH/dB − ν) b̂b̂ᵀ] curl, bordered by the circuit rows as in the linear engine and
-factorised at every iterate. Its step is damped by magnetostatics3d's Armijo line search on the functional. Newton
+factorised at every iterate, except when it is the matrix just
+factorised: a step starts from the last state of the step before. Its step is damped by magnetostatics3d's Armijo line search on the functional. Newton
 stops by magnetostatics3d's rule: the free residual and the correction both ≤ 1e-10. It also stops when the free
 residual is ≤ 1e-13. The residual is a max norm over the cotree, divided by the largest of the step's load, its
 σ-mass history term and the magnetic force, so the test keeps its meaning when the drive passes through zero. The

@@ -12,7 +12,7 @@ from galerkin.magnetostatics import FrohlichBH
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 WALLS = ("x0", "x1", "y0", "y1", "z0", "z1")
-ARRAYS = ("vector_potential", "magnetic_flux_density", "electric_field", "joule_power", "magnetic_energy")
+FIELDS = ("vector_potential", "magnetic_flux_density", "electric_field", "joule_power", "magnetic_energy")
 
 
 def _wall(points, t):
@@ -69,7 +69,7 @@ def _former(monkeypatch, *args, **options):
 
 
 def _difference(new, old):
-    return max(np.max(np.abs(getattr(new, a) - getattr(old, a)))/np.max(np.abs(getattr(old, a))) for a in ARRAYS)
+    return max(np.max(np.abs(getattr(new, a) - getattr(old, a)))/np.max(np.abs(getattr(old, a))) for a in FIELDS)
 
 
 def test_a_large_solve_agrees_with_the_former_factor_and_orders_once(monkeypatch):
@@ -102,7 +102,7 @@ def test_a_failed_factor_goes_back_to_the_former_one(fail, monkeypatch):
     seen = _watch(monkeypatch, fail)
     result = _solve(10)
     assert seen == ["order"] + ["NATURAL", "MMD_AT_PLUS_A"]*2
-    assert all(np.array_equal(getattr(result, a), getattr(before, a)) for a in ARRAYS)
+    assert all(np.array_equal(getattr(result, a), getattr(before, a)) for a in FIELDS)
 
 
 def test_circuit_rows_and_small_meshes_keep_the_former_factor(monkeypatch):
@@ -112,3 +112,19 @@ def test_circuit_rows_and_small_meshes_keep_the_former_factor(monkeypatch):
     assert seen == ["MMD_AT_PLUS_A"]*4
     _solve(10, through=True, conductor_voltage={0: 1.0})                      # known voltage: symmetric
     assert seen[4:] == ["order", "NATURAL", "NATURAL"]
+
+
+def test_a_step_starts_with_the_last_factor_of_the_step_before(monkeypatch):
+    """Saturable iron: the first tangent of a step is the last one of the step before (from the third step on with
+    BDF2, whose coefficient differs from the first step's), and reusing its factor changes no bit."""
+    options = dict(magnetic_material={"metal": FrohlichBH(initial_relative_permeability=1000.0,
+                                                          saturation_flux_density=2.0)})
+    seen = _watch(monkeypatch)
+    result = _solve(6, **options)
+    reused, _ = len(seen), seen.clear()
+    monkeypatch.setattr(te, "_same", lambda a, b: False)
+    before = _solve(6, **options)
+    assert len(seen) == reused + 1                                            # three steps: the third one reuses
+    assert np.sum(result.newton_iterations) == len(seen)
+    for name in FIELDS + ("newton_iterations", "newton_stop"):
+        assert np.array_equal(getattr(result, name), getattr(before, name)), name
