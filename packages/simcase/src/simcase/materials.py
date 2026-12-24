@@ -256,7 +256,7 @@ def property_reference(ref: str, key: str, path: str) -> tuple[dict | None, list
     prop = physmat.material(name).properties.get(_LIBRARY_PROPERTY[key][0])
     if prop is None:
         why = f"gives no {key}"
-    elif not is_temperature_table(name):
+    elif isinstance(prop.value, (int, float)):
         at = getattr(prop, "reference_temperature", None)
         why = (f"gives {key} as one constant ({prop.value:g} {prop.unit}"
                + (f" at {at:g} K" if isinstance(at, (int, float)) else "") + "), not a temperature table")
