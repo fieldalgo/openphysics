@@ -268,6 +268,67 @@ def test_fast_with_a_fan_pressure_both_fixes_give_the_flow_and_the_column_is_sta
     assert abs(flow_out(pushed, "bottom") - reference) <= 1e-10 * abs(reference), (flow_out(pushed, "bottom"), reference)
 
 
+def room(t_ref):
+    """A room 60 x 100 mm with a low vent in its left side (y 0 to 20 mm) and a high one in its right side (80 to
+    100 mm), both open at 293.15 K, the floor heated with 20 W/m^2, 5 mm cells."""
+    tree = channel(t_ref, "5 mm")
+    comp = tree["geometry"]["components"]["channel"]
+    comp["domain"] = {"xmin": 0, "xmax": 60, "ymin": 0, "ymax": 100}
+    comp["features"] = [{"name": n, "type": "rect", "x": 0, "y": y, "w": 60, "h": h, "material": "air"}
+                        for n, y, h in (("low", 0, 20), ("mid", 20, 60), ("high", 80, 20))]
+    comp["selections"] = {"vent_low": {"boundary": "low.left"}, "vent_high": {"boundary": "high.right"},
+                          **{f"wall_{n}": {"boundary": b} for n, b in
+                             (("a", "low.right"), ("b", "mid.left"), ("c", "mid.right"), ("d", "high.left"))}}
+    p = tree["physics"]["convection"]
+    p["flow"] = {"prescribed_velocity": {s: WALLS for s in ("wall_a", "wall_b", "wall_c", "wall_d", "bottom", "top")},
+                 "traction": {"vent_low": OPEN, "vent_high": OPEN}}
+    p["prescribed_temperature"] = {"vent_low": "293.15 K", "vent_high": "293.15 K"}
+    p["inward_heat_flux"] = {"bottom": "20 W/m^2"}
+    return tree
+
+
+def test_fast_a_solve_stopped_by_a_wrong_reference_names_reference_temperature_first():
+    # at 303.15 K it stopped with "largest fraction of g reached is 0" and no word about reference_temperature
+    # (1 gravity step instead of 8, to stop sooner: with 8 it stops too, at 0 g)
+    from simcase.diagnostics import DocumentError
+    tree = room(303.15)
+    tree["physics"]["convection"]["load_step_count"] = 1
+    with pytest.raises(DocumentError) as stopped:
+        run(tree)
+    error = stopped.value
+    assert (error.code, error.path) == ("E-CONTINUATION-STOPPED", "physics.convection.reference_temperature"), error
+    text = str(error)
+    column = RHO * BETA * 10.0 * G * 0.1
+    assert "In the document: the open boundaries span 0.1 m along g and state the outside temperature" in text, text
+    assert f"{column:.6g} Pa is missing" in text and 'reference_temperature: "293.15 K" first' in text, text
+    # at the outside temperature it runs (on 10 mm here, to keep it short; on 5 mm too, in 20 s)
+    right = room(293.15)
+    right["mesh"]["element_size"] = "10 mm"
+    assert not found(run(right))
+
+
+def test_fast_in_time_a_stopped_step_names_reference_temperature_first(monkeypatch):
+    # the short channel stating 293.15 K at both ends, T_ref 303.15 K; step 2 made to fail
+    from galerkin import transient_buoyant_flow as engine
+    from simcase.diagnostics import DocumentError
+    original = engine._newton
+
+    def newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
+        if abs(tn - 0.5) < 1e-9:
+            raise engine.TransientBuoyantFlowConvergenceError(
+                f"time step {step} (t = {tn:.6g} s): Newton did not reach the normalized residual (injected)", step,
+                time=tn, history=[1.0, 0.5])
+        return original(system, u, pressure, temperature, tolerance, step, tn, expected)
+    monkeypatch.setattr(engine, "_newton", newton)
+    tree = in_time(short(303.15), steps=2, dt=0.25)
+    tree["physics"]["convection"]["prescribed_temperature"]["top"] = "293.15 K"
+    with pytest.raises(DocumentError) as stopped:
+        run(tree)
+    error = stopped.value
+    assert (error.code, error.path) == ("E-STEP-STOPPED", "physics.convection.reference_temperature"), error
+    assert "In the document: the open boundaries span 0.05 m along g" in str(error), str(error)
+
+
 def test_fast_a_fan_inlet_in_a_side_is_no_backflow():
     # W-BACKFLOW-TEMPERATURE blamed the side tag 'left' for the air the fan blows in through its selection
     result = run(fan_box(293.15, ("30 mm/s", "300 K")))

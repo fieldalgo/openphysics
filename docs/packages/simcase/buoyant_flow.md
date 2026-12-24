@@ -151,6 +151,15 @@ beforehand:
   column plus a fan's pressure is right as it is and can accept the warning: the run cannot tell the two apart, and
   it still warns after the traction fix.
 - The summary keeps the numbers whether it warns or not: `open_boundary_reference`.
+- A wrong reference can stop the solve before any warning: a room 60 × 100 mm with a low and a high side vent at
+  293.15 K and a floor at 20 W/m², 5 mm cells, runs at T_ref 293.15 K and stops at 303.15 K at 0 g. Where the open
+  boundaries span a height and those with a prescribed temperature state one other than `reference_temperature`,
+  `E-CONTINUATION-STOPPED` (and `E-STEP-STOPPED` in time) is at `physics.<n>.reference_temperature` and names it
+  first, with the missing column, before any other advice.
+- The traction fix can stop where the reference fix runs: the channel above, 50 mm tall on 2.5 mm, at 303.15 K
+  with the column (0.0201 Pa) as a traction does not start, although T_ref 293.15 K runs. The continuation ramps
+  gravity but not the traction, so at its first fractions of g the traction is out of proportion. Prefer the
+  reference fix.
 
 Not judged: an opening through which nothing enters (an outlet only; its outside temperature is not in the
 document), an outside fluid that is stratified, and fluid that enters at several temperatures (the mean is

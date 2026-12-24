@@ -118,7 +118,8 @@ instant after the first (the run starts at rest), with the steady kind's rule; t
 gives the numbers and the fixes of the last. The vertical channel of the steady page from rest at 293.15 K, on
 2.5 mm, 4 steps of 0.25 s: at T_ref 303.15 K it warns at 0.5 and 1 s, and either advised fix gives the flow at
 T_ref 293.15 K to 1e-10 relative. Air entering at a temperature that changes in time has no single reference
-temperature; the advice is that of the last instant.
+temperature; the advice is that of the last instant. A step that stops where the openings state a temperature
+other than `reference_temperature` names it first (`E-STEP-STOPPED` at `physics.<n>.reference_temperature`).
 
 ## Diagnostics and errors
 
