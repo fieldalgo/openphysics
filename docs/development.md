@@ -1794,7 +1794,9 @@ minor series (`>=0.0.2,<0.1` for 0.0.2; `>=0.1.0,<0.2` for 0.1.x), except that `
 release (it refuses a tag while `changelog.d/` still holds a fragment), and also refuses package READMEs and documentation pages (other than
 changelogs) that still say the release is not on PyPI yet, because a package README
 becomes its PyPI description; without `--tag`, as required CI runs it, it accepts an
-`[Unreleased]` section and that wording. The changelog also says what 0.x keeps stable.
+`[Unreleased]` section and that wording.
+In the version-change PR, run `python tools/first_release_numbers.py` and correct the numbers of the
+[introduction](first-release.md) it names; no check in CI compares them. The changelog also says what 0.x keeps stable.
 
 The README is also the PyPI description, but its links are relative to the
 package directory and would break there. Each package's `setup.py` therefore

@@ -48,7 +48,7 @@ Then pick one of the 19 [guided examples](getting-started/index.md).
 - **Against other programs.** 145 test files hold cross-checks, most against [an independent tool](reference-comparisons.md) on the same mesh. That checks the code, not the accuracy of a mesh.
 - **Missed limits stay visible.** Validation pages write their limits down before the results. A missed one stays on the page with its number.
 
-Comparison with **measurements** is rare. One case is the [warpage of a silicon strip with copper](packages/galerkin/public_benchmarks.md#measured-case-warpage-of-a-silicon-strip-with-a-20-µm-copper-film), 3.1 % below the measured value.
+Comparison with **measurements** is rare. There are [5 cases](validation/index.md#comparisons-with-measurements), and they are not a systematic validation against experiments. In one, the [warpage of a silicon strip with copper](packages/galerkin/public_benchmarks.md#measured-case-warpage-of-a-silicon-strip-with-a-20-µm-copper-film) comes out 3.1 % below the measured value.
 
 ## Known limits
 
@@ -65,13 +65,4 @@ The code and documentation are under [Apache-2.0](../LICENSE). Some data and one
 
 ## How the numbers were counted
 
-From the repository root. Count again at the commit that is released.
-
-| Number | Command |
-|---|---|
-| 125, 102, 83, 42, 49 | `python tools/capability_table.py --check`, then read the summary in [`README.md`](../README.md); the table itself has the entries of each field |
-| 19 guided examples | `grep -o "[a-z0-9_]*tutorial[a-z0-9_]*\.md" docs/getting-started/index.md \| sort -u \| wc -l` |
-| 52 published problems | `sed -n '/^## All problems/,/^## NAFEMS/p' docs/packages/galerkin/verification_collection.md \| grep -c '^\| .*\['` |
-| 44 with a script | `ls examples/galerkin/verification_*.py \| grep -vc common` |
-| 145 test files | `ls tests/*/test_crosscheck_*.py \| wc -l` |
-| 693 recorded items | `grep -c '^- \*\*Item\*\*' docs/validation/registered-not-met.md` |
+`python tools/first_release_numbers.py`, from the repository root, counts every number of this page again and names each sentence that no longer agrees. It needs the `simcase[studio]` extra. The numbers change with the code, so they are counted again for the commit that is released.

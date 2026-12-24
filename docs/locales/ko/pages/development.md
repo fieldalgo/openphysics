@@ -1456,7 +1456,9 @@ python -m twine check --strict .validation/simcase/*
 (`changelog.d/`에 조각이 남아 있으면 태그를 거부합니다).
 또 패키지 README와 문서 페이지(변경 기록 제외)에 "아직 PyPI에 없다"는 문구가 남아 있으면
 거부합니다. 패키지 README가 그대로 PyPI 설명이 되기 때문입니다. 필수 CI처럼 `--tag` 없이
-돌리면 `[Unreleased]` 절과 그 문구를 받아들입니다. 0.x에서 안정적으로
+돌리면 `[Unreleased]` 절과 그 문구를 받아들입니다.
+버전 변경 PR에서는 `python tools/first_release_numbers.py`를 돌려 [소개글](first-release.md)의 수를 다시 세고,
+도구가 알려 주는 문장을 고칩니다. CI는 이 수를 비교하지 않습니다. 0.x에서 안정적으로
 유지하는 것도 변경 기록에 있습니다.
 
 README는 PyPI 설명으로도 쓰이지만, 링크가 패키지 디렉터리 기준 상대 경로라 PyPI에서는
