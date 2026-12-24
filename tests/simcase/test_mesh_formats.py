@@ -503,3 +503,33 @@ def test_importing_simcase_and_mesh_formats_does_not_import_meshio():
 if __name__ == "__main__":
     # regenerate the frozen meshes (on Linux, where the stored Exodus readings were made)
     _write_frozen()
+
+
+# ----------------------------------------------------------------------------- a round surface in a file
+
+@pytest.mark.parametrize("write, read, suffix", [("write_abaqus", "read_abaqus", "inp"), ("write_nastran", "read_nastran", "bdf"),
+                                                 ("write_exodus", "read_exodus", "exo")])
+@pytest.mark.parametrize("sides", [12, 6])
+def test_a_reader_warns_of_a_round_region_and_changes_nothing(tmp_path, monkeypatch, write, read, suffix, sides):
+    """A bar in 12 flat sides is 4.5 % smaller than the cylinder on which its nodes lie; one in 6 is a hexagon."""
+    import warnings
+
+    import galerkin
+    from simcase import mesh_formats
+    a = 2 * np.pi * np.arange(sides) / sides
+    d = Domain(size=5.0)
+    d.add_region("bar", np.column_stack([np.cos(a), np.sin(a)]))
+    mesh = extrude(generate(d), [0.0, 1.5, 3.0], {"bar": ["bar", "bar"]}, size=5.0)
+    path = tmp_path / f"bar.{suffix}"
+    getattr(mesh_formats, write)(mesh, path)
+    with warnings.catch_warnings(record=True) as found:
+        warnings.simplefilter("always")
+        got = getattr(mesh_formats, read)(path)
+    assert [w.category for w in found] == [galerkin.RoundSurfaceWarning] * (sides == 12)
+    if found:
+        text = str(found[0].message)
+        assert text.startswith(f"{read}: ") and "a cylinder of radius 1 m" in text and "4.5 % smaller" in text
+        assert found[0].filename == __file__
+    monkeypatch.setattr("galerkin.round_surfaces.check_round_surfaces", lambda *a, **k: None)
+    plain = getattr(mesh_formats, read)(path)
+    assert all(getattr(got, k).tobytes() == getattr(plain, k).tobytes() for k in ("nodes", "tetrahedra", "regions"))

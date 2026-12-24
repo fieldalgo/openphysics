@@ -62,6 +62,7 @@ from collections import Counter
 import numpy as np
 
 from .mesh import Mesh
+from .round_surfaces import check_round_surfaces
 from .mesh3d import Mesh3D, split_interfaces
 
 __all__ = ["GmshFormatError", "MAX_NAME_BYTES", "read_msh", "write_msh"]
@@ -447,6 +448,9 @@ def read_msh(path):
     ``interface_names[(a, b)]``. ``GmshFormatError`` is raised when it lies between no
     single pair of regions or shares its pair with another group. A group with both exterior and interior
     faces stays in ``tagged_faces``, where ``Mesh3D.check`` reports it.
+
+    A tetrahedral mesh whose flat faces cut off over 2 % of a region, if they stand for a round surface, raises
+    ``RoundSurfaceWarning``; the mesh is not changed.
     """
     sections = _read_sections(path)
     if "MeshFormat" not in sections:
@@ -508,6 +512,7 @@ def read_msh(path):
         # Other faces are kept as written; a file that tags only part of the surface, or
         # winds faces inward, still reads (check() reports it) so that node sets work.
         mesh.tagged_faces = {k: np.asarray(v, dtype=int).reshape(-1, 3) for k, v in faces.items()}
+        check_round_surfaces(mesh.nodes, mesh.tets, mesh.regions, mesh.region_names, where="read_msh")
         return mesh
     if len(tris):
         _refuse_shared_names(path, line_phys, names, 1)
