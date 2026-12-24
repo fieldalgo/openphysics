@@ -18,6 +18,7 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import KW_ONLY, dataclass
 from math import isfinite
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
@@ -1360,8 +1361,14 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
            contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, artificial_viscosity=None, check_step=True,
-           _hook=None):
-    """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
+           _hook=None, _checkpoint=None):
+    """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check.
+
+    _checkpoint=(path, seconds), private: the whole loop state is written to path at a checked state at most every
+    seconds of wall time, and a call with an existing file at path resumes from it, bit-identically to an
+    uninterrupted run. The file is only for the same engine version, machine and inputs (_explicit_resume); a
+    mismatch is refused."""
+    call = {k: v for k, v in locals().items() if k not in ("mesh", "_hook", "_checkpoint")}
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
                         ("initial_velocity", initial_velocity), ("body_force_density", body_force_density),
@@ -1709,7 +1716,36 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     rollbacks = 0
     max_used = 0.0
     output = 1
+    if _checkpoint is not None:
+        import time as _time
+        from . import _explicit_resume as resume
+        resume_path, resume_every = Path(_checkpoint[0]), float(_checkpoint[1])
+        live = {"body": body, "pairs": pairs, "touch": touch, "visc": visc, "mesh": mesh}
+        resume_sig = resume.signature(mesh, call)
+        objects = {name: obj for name, obj in live.items() if obj is not None and name != "mesh"}
+        if resume_path.exists():
+            state = resume.read(resume_path, resume_sig, live)
+            (t, u, v, f_int, f_ext, energy, estimate, h, plan, on_output, since_check, rollbacks, max_used,
+             output) = state["locals"]
+            acc.clear(); acc.update(state["acc"])
+            cs.clear(); cs.update(state["cs"])
+            for key in record:
+                record[key][:] = state["record"][key]
+            steps[:], rollbacks_total[:], last_dt[:] = state["steps"], state["rollbacks_total"], state["last_dt"]
+            last_reaction[:], pair_cap[:], cimp_books[:] = state["last_reaction"], state["pair_cap"], state["cimp_books"]
+            for name, obj in objects.items():
+                vars(obj).update(state["objects"][name])
+        resume_saved = _time.monotonic()
     while output < len(times):
+        if checkpoint is None and _checkpoint is not None and _time.monotonic() - resume_saved >= resume_every:
+            resume.write(resume_path, resume_sig, {
+                "locals": (t, u, v, f_int, f_ext, energy, estimate, h, plan, on_output, since_check, rollbacks,
+                           max_used, output),
+                "acc": dict(acc), "cs": dict(cs), "record": {key: list(val) for key, val in record.items()},
+                "steps": list(steps), "rollbacks_total": list(rollbacks_total), "last_dt": list(last_dt),
+                "last_reaction": list(last_reaction), "pair_cap": list(pair_cap), "cimp_books": list(cimp_books),
+                "objects": {name: resume.attributes(obj, live) for name, obj in objects.items()}}, live)
+            resume_saved = _time.monotonic()
         if checkpoint is None:
             checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy(), cimp=acc["cimp"].copy()),
                           steps[0], output, {k: len(x) for k, x in record.items()}, h,
