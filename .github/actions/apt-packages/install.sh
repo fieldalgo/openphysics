@@ -27,7 +27,8 @@ missing() {
 
 # A runner lives for one job, so apt's look for services to restart afterwards is time lost.
 apt() {
-  sudo env NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive timeout -k 5 "$limit" apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 "$@"
+  sudo env NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive timeout -k 5 "$limit" apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 \
+    -o DPkg::Lock::Timeout=30 "$@"
 }
 
 # From files only: with no package source apt downloads nothing, and it checks the dependencies before it
@@ -38,6 +39,9 @@ install_files() {
     --no-install-recommends "$folder"/*.deb
   # Judged by the packages, not by apt's exit status: on a slow runner the time limit can stop apt after it has
   # installed everything, and there would be nothing left for the next steps to download.
+  [ -z "$(missing)" ] && return 0
+  # dpkg refuses every later step while a stopped one is unfinished
+  sudo timeout -k 5 "$limit" dpkg --configure -a
   [ -z "$(missing)" ]
 }
 
@@ -47,7 +51,11 @@ download() {
   apt "$@" -o Dir::Cache::archives="$archives" install -y --no-install-recommends --download-only \
     $(missing) || return 1
   compgen -G "$archives/*.deb" > /dev/null || return 1
-  rm -f "$folder"/*.deb
+  # only the older file of the same package goes: the folder is cached, and must hold all that a new runner needs
+  local file
+  for file in "$archives"/*.deb; do
+    rm -f "$folder/$(basename "${file%%_*}")"_*.deb
+  done
   cp "$archives"/*.deb "$folder"/ && install_files
 }
 
