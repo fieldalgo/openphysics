@@ -63,9 +63,12 @@ current for each such motion and raise a `ValueError` that names the motion. Ele
 the velocity is then that of the balance. In a field that is not uniform, a resistance that only the mesh makes does not count. Hold the motion with
 `prescribed_velocity` (a wall, an inflow or a symmetry plane).
 
-This was checked on 1,200 random boxes and rectangles, each solved three times in different units without the check. Of the 537 refused, the three answers agreed only for the 11
-without any load. The 625 solved keep every bit. For each of them the three answers had to agree within 1e-3; for 3, with inertia at Reynolds numbers of 6e4 to 4e5, the solves gave different flows or none:
-registered, not met. A weak field holds a motion only at a large velocity, so check the Reynolds number of such a result.
+An independent count of the unheld motions in uniform fields, on 8,400 random boxes and rectangles up to a Hartmann number of 1e6, found all 4,236 of them refused. Of 3,974 held ones 3 were
+refused, thin boxes in fields so weak that the solve itself loses its digits.
+
+Inertia is not counted. **With `mass_density` above 0, a flow that only a weak current holds can have several steady states**, and the one returned can depend on rounding. Of 626 accepted flows, each solved three
+times in different units, 9 such flows gave different answers or none, where all three should agree within 1e-3: registered, not met. With `mass_density=0` each of them has one answer. Compare such
+a result with that one, or start from another `initial_velocity`. In 3 of 541 refused flows the inertia of the fluid that leaves would have set the answer.
 
 ## Equations
 
