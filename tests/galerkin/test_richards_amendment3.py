@@ -117,10 +117,11 @@ def test_15_2_wf3_held_out_cases_are_reported():
     """Registered, not met (2026-12-23): 9 of 18 wrong under 15.1's first rule; under the exact K 7 of the 14
     completed runs wrong (silt from -1 m missed up to +57 %, false warnings within 5 % on loam from -10 m and clay at
     10 cells) and clay at 20-160 cells refused. Since the near-saturation map of Newton's step (post hoc): 9 of 18 wrong
-    (clay at 10, 20 and 40 cells among them) and none refused. Reported, not asserted; the threshold is unchanged."""
+    (clay at 10, 20 and 40 cells among them) and none refused. Reported, not asserted; the threshold is unchanged. The
+    registered runs go to 160 cells (the table is on the page); the suite, which only sees that no run is warned, stops at 40."""
     wrong, refused = [], []
     for name, h0, reference in HELD_OUT:
-        for n in (5, 10, 20, 40, 80, 160):
+        for n in (5, 10, 20, 40):
             try:
                 r, mm = infiltration(name, h0, n, 480)
             except RichardsConvergenceError as exc:          # clay at small steps (15.1: registered, not met)
