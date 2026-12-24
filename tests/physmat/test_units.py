@@ -1124,9 +1124,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # E-SOLVE and W-PHASE-INEXACT of thermal.phase_change3d (a step that did not converge; a step that took an inexact
     # Newton direction): 274, 58 and 179 until then.
-    assert len(codes) == 276
+    # W-PHASE-BOUNDS of thermal.phase_change3d (a temperature outside the start, prescribed and ambient range): 276 and
+    # 180 until then.
+    assert len(codes) == 277
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 180
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 181
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
