@@ -102,6 +102,9 @@ class Giesekus:
 _MODELS = (OldroydB, Giesekus)
 #: a traction tag is refused when u . n < -BACKFLOW_TOLERANCE max |u| at one of its vertices (amendment A5)
 BACKFLOW_TOLERANCE = 1e-12
+#: and below the rounding floor of the loads: u . n must also be < -BACKFLOW_ROUNDING eps sum |load| / eta_0, the
+#: velocity that the rounding of the body force and traction drives (post hoc; a fluid at rest held by its pressure)
+BACKFLOW_ROUNDING = 100.0
 #: test switch of the registered injection j9 (always True otherwise): False takes force_per_depth from the surface
 #: integral of the vertex stress instead of the consistent reaction
 FORCE_FROM_REACTION = True
@@ -407,11 +410,13 @@ def _natural_edges(system):
 def _refuse_backflow(system, x):
     """Amendment A5: a natural boundary (a traction tag, or an exterior edge with no condition, which is
     stress-free) with u . n < 0 at a vertex or at a point of the 5-point Gauss rule of one of its edges (the P2
-    trace) is refused by name."""
+    trace) is refused by name. u . n counts as negative below -1e-12 max |u| and below the loads' rounding floor
+    (BACKFLOW_ROUNDING), so a fluid at rest under a body force is not refused for a velocity of rounding size."""
     flow = system.flow
     u = x[:2 * system.n2]
     n2 = system.n2
     speed = max(float(np.max(np.abs(u))), np.finfo(float).tiny)
+    floor = BACKFLOW_ROUNDING * np.finfo(float).eps * float(np.sum(np.abs(flow.load))) / (system.eta_s + system.eta_p)
     nodes = flow.mesh.nodes
     for tag, edges in _natural_edges(system):
         d = nodes[edges[:, 1]] - nodes[edges[:, 0]]
@@ -421,7 +426,7 @@ def _refuse_backflow(system, x):
         trace = np.concatenate([np.stack(values[:2], 1), _inputs.edge_trace(*values)], axis=1)   # (E, 7, 2)
         s = np.concatenate([[0.0, 1.0], _inputs.edge_trace_points()])
         un = np.einsum("bsc,bc->bs", trace, normal)
-        if np.any(un < -BACKFLOW_TOLERANCE * speed):
+        if np.any(un < -max(BACKFLOW_TOLERANCE * speed, floor)):
             e, k = np.unravel_index(int(np.argmin(un)), un.shape)
             point = nodes[edges[e, 0]] + s[k] * d[e]
             where = (f"tag {tag!r}" if tag is not None else
