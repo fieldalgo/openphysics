@@ -3935,6 +3935,75 @@ try {
       sk);
   }
 
+  // ---- SW: a structural study's self-weight (version 16 section 19): a steel bar 10 × 10 × 100 mm hung from its top
+  // face on rollers (ν = 0, so the hand values are exact): weight ρ·g·V = 0.7649187 N and the bottom's drop
+  // ρ·g·L²/(2E) = 1.9123e-6 mm, which second-order elements hold exactly (a quadratic displacement); and two blocks
+  // without densities where the study lists one: only the listed body is named, before the run and in its refusal ----
+  {
+    const bar = JSON.parse(await readFile(new URL('../../tests/simcase/cad10_hanging_bar.json', import.meta.url), 'utf8'));
+    const blocks = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const light = {...blocks, materials: blocks.materials.map(({density, ...m}) => m),
+      studies: blocks.studies.map(s => s.id === 'study99' ? {...s, bodies: ['body3']} : s)};
+    const sw = {};
+    const open = async (lang, doc) => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const records = [];
+      tab.on('response', async r => { if (/\/api\/model3d\/cad\/runs\/[^/]+$/.test(r.url())) { try { const j = await r.json(); if (j?.record) records.push(j.record); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sw.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {});
+      return {tab, records};
+    };
+    for (const lang of ['en', 'ko']) {
+      // the bar: gravity in one click, second order, Apply, Run
+      {
+        const {tab, records} = await open(lang, bar);
+        await tab.click('#cad-study-gravity').catch(() => {});
+        await tab.selectOption('#cad-study-order', '2').catch(() => {});
+        await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+        const written = await tab.evaluate(() => document.getElementById('cad-study-acceleration-on')?.checked);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 300000}).catch(() => {}); await tab.waitForTimeout(1000);
+        const r = records.at(-1), v = r?.values?.structure ?? r?.values;
+        sw[lang] = {written, weight: v?.weight_n ?? null, body: (b => Array.isArray(b) ? b.map(x => [x.body, x]) : Object.entries(b ?? {}))(v?.bodies ?? r?.bodies).map(([k, x]) => [k, x?.weight_n, x?.max_displacement_mm]),
+          lines: await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-weight')].map(p => [p.dataset.key ?? '', p.textContent])),
+          status: await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '')};
+        if (lang === 'en') { await tab.evaluate(() => document.querySelector('#cad-results .cad-structure-weight')?.scrollIntoView()); await tab.screenshot({path: join(out, 'sw-hanging-bar.png')}); }
+        await tab.close();
+      }
+      // two blocks without densities, the study listing body3: the note and the run's refusal name body3 alone
+      {
+        const {tab} = await open(lang, light);
+        await tab.click('#cad-study-gravity').catch(() => {}); await tab.waitForTimeout(300);
+        const note = await tab.evaluate(() => [...document.querySelectorAll('#cad-study-acceleration-notes p[data-note="density"]')].map(p => p.textContent));
+        await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForFunction(() => /density|밀도/.test(document.getElementById('cad-study-run-status')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+        sw[lang].light = {note, refusal: await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '')};
+        await tab.close();
+      }
+    }
+    const W = 7800 * 9.80665 * 1e-5, DROP = 7800 * 9.80665 * 0.1 * 0.1 / (2 * 2e11) * 1e3;
+    const near = (x, want, rel) => Number.isFinite(x) && Math.abs(x - want) <= rel * Math.abs(want);
+    const en = sw.en ?? {}, ko = sw.ko ?? {}, [b] = en.body ?? [];
+    check('SW the hanging steel bar under gravity: weight 0.7649187 N in the record (whole and for its one body) to 1e-9, the bottom drops ρgL²/(2E) = 1.9123e-6 mm to 1e-3 at second order, and the result says the weight, in English and Korean',
+      en.written === true && Array.isArray(en.weight) && en.weight[0] === 0 && en.weight[1] === 0 && near(-en.weight[2], W, 1e-9)
+      && en.body?.length === 1 && b[0] === 'body3' && near(-(b[1]?.[2]), W, 1e-9) && near(b[2], DROP, 1e-3)
+      && /^Weight of the solved bodies under \(0, 0, −9\.807\) m\/s²: \(0, 0, −0\.76\d*\) N · 0\.76\d* N\./.test(en.lines?.[0]?.[1] ?? '')
+      && /^푼 바디의 무게\(\(0, 0, −9\.807\) m\/s²\)/.test(ko.lines?.[0]?.[1] ?? ''),
+      {en: {weight: en.weight, body: en.body, lines: en.lines, status: en.status}, ko: {lines: ko.lines}, W, DROP});
+    check('SW two blocks without a density, the study listing body3: the note before the run (its Korean once, before its button) and the run\'s refusal name body3 and not body6, in English and Korean',
+      en.light?.note?.length === 1 && /body3/.test(en.light.note[0]) && !/body6/.test(en.light.note[0])
+      && /body3/.test(en.light?.refusal ?? '') && !/body6/.test(en.light?.refusal ?? '') && /density/.test(en.light?.refusal ?? '')
+      && ko.light?.note?.length === 1 && (ko.light.note[0].match(/밀도가 없습니다/g) ?? []).length === 1 && / Material 0 열기$/.test(ko.light.note[0])
+      && /body3/.test(ko.light?.refusal ?? '') && !/body6/.test(ko.light?.refusal ?? '') && /밀도/.test(ko.light?.refusal ?? ''),
+      {en: en.light, ko: ko.light});
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
