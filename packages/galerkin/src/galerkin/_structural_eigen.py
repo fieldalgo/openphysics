@@ -5,7 +5,7 @@
 Shared by structural_modes3d, prestressed_modes3d and random_vibration3d. Columns are M-orthonormal.
 
 A slender body's restoring forces are small differences of the large nodal forces |K| |v|. Rounding in those moves an
-eigenvalue by up to eps |v|^T |K| |v| whatever the solver does; ``rounding`` turns that into a bound for each frequency.
+eigenvalue by up to eps |v|^T |K| |v| whatever the solver does; ``rounding`` turns that into an estimate for each frequency, not a strict bound.
 """
 import warnings
 
@@ -20,7 +20,7 @@ from .core.eigen import arpack_rng
 #: (measured: solved up to 100 to 130 thicknesses long, refused from 160 to 300)
 RESIDUAL_REFUSAL = ("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning; the solid may also be "
                     "too slender or thin: rounding alone can cause this from a length of about 150 times the thickness")
-#: largest accepted bound on the relative change of a frequency by rounding, and the bound above which a result warns
+#: largest accepted estimate of the relative change of a frequency by rounding, and the estimate above which a result warns
 ROUNDING_LIMIT, ROUNDING_NOTICE = 0.1, 0.01
 #: a first search is kept with this residual relative to the elastic and inertial forces ...
 FIRST_RESIDUAL = 1e-6
@@ -75,9 +75,9 @@ class Inseparable(ValueError):
 
 
 def rounding(terms, mass, values, vectors):
-    """(residual relative to |K| |v|, bound on the relative change of each frequency by rounding).
+    """(residual relative to |K| |v|, estimate of the relative change of each frequency by rounding).
 
-    ``terms`` are the matrices whose sum is the stiffness. The bound is |v|^T (eps |K| |v| + |r|) / (2 lambda), the relative
+    ``terms`` are the matrices whose sum is the stiffness. The estimate is |v|^T (eps |K| |v| + |r|) / (2 lambda), the relative
     error of the frequency and not of its square; it is infinite for an eigenvalue that is not positive.
     """
     size = np.abs(vectors)
@@ -85,17 +85,17 @@ def rounding(terms, mass, values, vectors):
     unbalanced = np.abs(sum(term @ vectors for term in terms) - (mass @ vectors) * values)
     moved = np.sum(size * (np.finfo(float).eps * forces + unbalanced), axis=0)
     with np.errstate(divide="ignore", invalid="ignore"):
-        bound = np.where(values > 0, moved / (2 * values), np.inf)
+        estimate = np.where(values > 0, moved / (2 * values), np.inf)
         residual = np.linalg.norm(unbalanced, axis=0) / np.linalg.norm(forces, axis=0)
-    return residual, bound
+    return residual, estimate
 
 
-def warn_rounding(bound, stacklevel=3):
-    """Warn when the largest bound is above the notice level."""
-    largest = float(np.max(bound, initial=0.0))
+def warn_rounding(estimate, stacklevel=3):
+    """Warn when the largest estimate is above the notice level."""
+    largest = float(np.max(estimate, initial=0.0))
     if largest > ROUNDING_NOTICE:
-        warnings.warn(f"rounding may move a frequency of this slender body by up to {largest:.1%} (relative_rounding_bound); in "
-                      "measurements on slender bars the true error was about a tenth of this bound", FrequencyRoundingWarning,
+        warnings.warn(f"rounding may move a frequency of this slender body by an estimated {largest:.1%} (relative_rounding_estimate); in "
+                      "measurements on slender bars the true error was about a tenth of this estimate", FrequencyRoundingWarning,
                       stacklevel=stacklevel + 1)
 
 
@@ -151,7 +151,7 @@ def resolved_modes(terms, mass, count):
 
 
 def judged_modes(terms, mass, count, first, dilatation):
-    """(values, vectors, residual, bound) of the lowest modes, or ``Inseparable`` with both ratios.
+    """(values, vectors, residual, estimate) of the lowest modes, or ``Inseparable`` with both ratios.
 
     ``first()`` is the plain search. Its result is returned as it is when it passes; otherwise ``resolved_modes`` decides.
     ``dilatation`` is a uniform dilatation on the same components, whose Rayleigh quotient sets the scale of the message.
@@ -165,23 +165,23 @@ def judged_modes(terms, mass, count, first, dilatation):
         parts = [term @ vectors for term in terms]
         relative = np.linalg.norm(sum(parts) - inertial, axis=0) / (
             sum(np.linalg.norm(part, axis=0) for part in parts) + np.linalg.norm(inertial, axis=0))
-        residual, bound = rounding(terms, mass, values, vectors)
-        if np.all(np.isfinite(relative) & (relative <= FIRST_RESIDUAL)) and np.all(bound <= ROUNDING_LIMIT):
-            return values, vectors, residual, bound
+        residual, estimate = rounding(terms, mass, values, vectors)
+        if np.all(np.isfinite(relative) & (relative <= FIRST_RESIDUAL)) and np.all(estimate <= ROUNDING_LIMIT):
+            return values, vectors, residual, estimate
     try:
         values, vectors = resolved_modes(terms, mass, count)
     except (RuntimeError, np.linalg.LinAlgError, _pencil3d.Singular, _pencil3d.Unresolved) as exc:
         raise Inseparable(f"the stiffness cannot be told from a singular one ({exc})") from None
-    residual, bound = rounding(terms, mass, values, vectors)
-    worst = int(np.argmax(bound))
-    if not bound[worst] <= ROUNDING_LIMIT:
+    residual, estimate = rounding(terms, mass, values, vectors)
+    worst = int(np.argmax(estimate))
+    if not estimate[worst] <= ROUNDING_LIMIT:
         quotient = float(dilatation @ (terms[0] @ dilatation)) / float(dilatation @ (mass @ dilatation))
         moved = float(np.abs(vectors[:, worst]) @ sum(abs(term) @ np.abs(vectors[:, worst]) for term in terms)) * np.finfo(float).eps
         raise Inseparable(f"an eigenvalue is {values[worst] / quotient:.1e} of that of a uniform dilatation, where rounding alone gives "
                           f"up to {moved / quotient:.1e}")
     if not np.all(residual <= RESIDUAL):
         raise ValueError(f"structural eigenpair residual exceeds {RESIDUAL:g}; check supports and mesh conditioning")
-    return values, vectors, residual, bound
+    return values, vectors, residual, estimate
 
 
 CAUSES = ("a mechanism, such as two parts that share only a line of nodes, or a body so slender that its lowest frequency cannot be "
