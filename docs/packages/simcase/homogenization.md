@@ -245,7 +245,7 @@ and its nodal average, region by region, over the energy: for a diagonal entry t
 error. And the slivers between flat faces and the circles, cylinders and spheres of the drawing, with the strains on both
 sides. Both are taken off the tensor. A 3D elastic cell
 whose materials have a conductivity or an expansion is judged by those as well: by its conductivity in the same way, and by its three expansions through
-[`recovered_cell_expansion`](../galerkin/stress_recovery.md#a-periodic-cell), which does not see the flat faces. `W-CELL-MESH` appears when a diagonal entry, or in elasticity a modulus from the inverse, changes by more than 3 %, or when curved surfaces whose materials differ ten times or more
+[`recovered_cell_expansion`](../galerkin/stress_recovery.md#a-periodic-cell), and the same slivers, of which the wrong expansion counts as well: a sphere of 4.6 um in a cell of 10 um on elements of 2.5 um loses 13 % of its volume. `W-CELL-MESH` appears when a diagonal entry, or in elasticity a modulus from the inverse, changes by more than 3 %, or when curved surfaces whose materials differ ten times or more
 from their surroundings, in the same sense, reach the next cell through gaps below a tenth of their radius and flat faces lie 0.07 or
 more of such a gap away from the curves. The rule was chosen on 152 random cells. The
 criteria were then fixed and judged on others (2026-12-24): circles, rectangles and layers in 2D, layers, boxes and spheres in 3D,

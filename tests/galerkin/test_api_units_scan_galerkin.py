@@ -3576,6 +3576,8 @@ def _recovered_cell_tensor():
 def _recovered_cell_expansion():
     from types import SimpleNamespace
 
+    import numpy as np
+
     from galerkin.homogenization import homogenize_elasticity
     from galerkin.mesh3d import box_mesh
     from galerkin.stress_recovery import recovered_cell_expansion

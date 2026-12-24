@@ -25,7 +25,7 @@ result.compliance                 # (n + 1,) J, 처음과 갱신마다
 result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 ```
 
-**예제의 메시는 거칩니다.** 두께 0.5 m에 요소가 5개로 6개보다 적어 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). 문서는 이 경고를 인정하고 여기서 얼마나 중요한지 적어 둡니다. 하중은 요소가 10개인 1 m 높이 쪽으로 굽히며, 처음 처짐은 27절점 육면체보다 1.6 % 작습니다. 두께에 6개를 두면 실행이 90초를 넘습니다.
+**예제의 메시는 거칩니다.** 마지막 설계의 얇은 부재에 비해 요소가 너무 뻣뻣하고, 실행이 이를 알립니다([`W-P1-LOCKING`](#한계)). 문서는 이 경고를 인정합니다. 첫 배치이고 순응도가 약 10 % 작습니다.
 
 ## 키
 
@@ -35,7 +35,7 @@ result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 | 키 | 뜻 |
 |---|---|
 | `supports` | 필수: `{경계: "fixed"}`, 변위 0; 롤러와 `prescribed_displacement`는 거부(엔진은 지지의 모든 성분을 0으로 묶음) |
-| `accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
+| `accept` | `{"W-P1-LOCKING": "이유"}`: [설계에 비해 요소가 뻣뻣할 때의 경고](#한계)를 인정함 |
 | `traction` | `{경계: [x, y, z]}`, Pa, 전체 표면력 |
 | `body_force_density` | `[x, y, z]`, N/m³, 상수(밀도로 비례 조정하지 않음) |
 | `volume_fraction` | 필수: (0, 1), 모든 설계가 지키는 필터한 밀도의 부피 가중 평균 |
