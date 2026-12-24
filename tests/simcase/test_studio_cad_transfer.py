@@ -91,13 +91,16 @@ def test_a_curve_tolerance_above_the_resolved_size_is_refused(native, heat_mesh,
 
 def test_a_linear_temperature_crosses_to_a_finer_structure_mesh(native):
     """TR1 on C's side: P1 interpolation reproduces the linear field at every structure node; one
-    ``interpolation`` entry, no node outside; ``meshes`` after ``mesh`` and ``transfers`` after ``versions``."""
+    ``interpolation`` entry, no node outside; ``meshes`` after ``mesh``, and ``transfers`` after ``versions`` and the
+    note ``stiff_cells`` (cad_document_v16.md section 20): the bar expands freely, so its stress is the first-order
+    elements' error alone, and the note says so."""
     study = dict(kind="thermo_structural", reference_kelvin=300, mesh=dict(h_mm=1.3), heat_mesh=dict(h_mm=2.0))
     reply = structure_run(_structure_doc(study, LINEAR + AXIAL))
     assert reply["ok"], reply
     record = reply["record"]
     keys = list(record)
-    assert keys.index("meshes") == keys.index("mesh") + 1 and keys.index("transfers") == keys.index("versions") + 1
+    assert keys.index("meshes") == keys.index("mesh") + 1
+    assert keys[keys.index("versions"):][:3] == ["versions", "stiff_cells", "transfers"]
     meshes = record["meshes"]
     assert [m["parts"] for m in meshes] == [["heat"], ["structure"]]
     assert "field" in meshes[0] and "field" not in meshes[1]
