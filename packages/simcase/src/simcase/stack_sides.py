@@ -26,7 +26,9 @@ ENDS = frozenset({"z0", "z1"})
 #: keys of the 3D kinds below which the document's own names stand (a region, a coil, a pair, a point, a bolt), not boundaries
 OWN_NAMES = frozenset({"heat_source_density", "narrow_ducts", "coils", "conductors", "contact", "initial_displacement",
                        "initial_velocity", "response_points", "material_axes", "releases", "elements", "motion", "bolts", "joints", "links",
-                       "springs", "point_masses", "inputs", "outputs", "interfaces", "semi_axes"})
+                       "springs", "point_masses", "inputs", "outputs", "interfaces", "semi_axes",
+                       "load_cases", "observation_points", "porous_regions", "perforated_plates", "acoustic_screens", "bonded_sheets",
+                       "wheel_body_force_density", "initial_temperature", "translation"})
 #: keys whose text is a boundary even when a region has the same name
 BOUNDARY_TEXTS = frozenset({"boundary", "boundaries"})
 #: what the walls of a duct do to particles: a duct is not a stack, and its floor is where gravity points

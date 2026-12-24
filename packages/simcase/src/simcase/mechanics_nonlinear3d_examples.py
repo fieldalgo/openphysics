@@ -98,6 +98,8 @@ PLASTICITY_SOIL_TRIAXIAL = {'openphysics': '0.3',
  'geometry': {'version': 1,
               'components': {'sample': {'dimension': '3d',
                                         'length_unit': 'mm',
+                                        'accept': {'W-TOP-IS-A-SIDE': 'the confining pressure acts on the sides of the sample; '
+                                                                      'its upper face z1 is pressed down'},
                                         'domain': {'xmin': 0,
                                                    'xmax': 25,
                                                    'ymin': 0,
