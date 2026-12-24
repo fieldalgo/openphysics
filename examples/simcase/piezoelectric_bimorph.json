@@ -203,6 +203,7 @@
   "physics": {
     "bimorph": {
       "type": "piezoelectric.static3d",
+      "element_order": 2,
       "supports": {
         "left": "fixed"
       },
@@ -213,7 +214,7 @@
     }
   },
   "mesh": {
-    "element_size": "0.5 mm"
+    "element_size": "1 mm"
   },
   "study": {
     "type": "single"

@@ -12,7 +12,7 @@
 
 예제 [`examples/simcase/piezoelectric_bimorph.json`](../../../../../../examples/simcase/piezoelectric_bimorph.json)은
 20 × 4 × 1 mm 직렬 PZT-4 바이모프입니다: 반대 방향으로 분극한 0.5 mm 층 둘(윗층의 `e` 부호를 뒤집음), `x = 0`
-고정, 아랫면 0 V, 윗면 100 V.
+고정, 아랫면 0 V, 윗면 100 V, 1 mm의 10절점 사면체.
 
 ## 키
 

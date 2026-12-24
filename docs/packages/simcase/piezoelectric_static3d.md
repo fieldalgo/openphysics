@@ -13,7 +13,7 @@ type.
 
 The example [`examples/simcase/piezoelectric_bimorph.json`](../../../examples/simcase/piezoelectric_bimorph.json)
 is a 20 × 4 × 1 mm series PZT-4 bimorph: two 0.5 mm layers poled in opposite directions (the upper layer's `e`
-is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the top face.
+is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the top face, on ten-node tetrahedra of 1 mm.
 
 ## Keys
 

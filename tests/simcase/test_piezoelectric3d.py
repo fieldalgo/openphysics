@@ -39,8 +39,11 @@ PATH = "physics.bimorph"
 
 
 def bimorph(**physics):
+    """The shipped document on the 0.5 mm linear mesh it had when these checks were registered; it is shipped on 1 mm at element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     entry = data["physics"]["bimorph"]
+    data["mesh"]["element_size"] = "0.5 mm"
+    del entry["element_order"]
     for key, value in physics.items():
         if value is None:
             entry.pop(key, None)
@@ -309,6 +312,13 @@ def test_report_tip_deflection_against_the_1d_series_bimorph(example, record_pro
     record_property("report", dict(fe_tip=fe, formula=float(formula), magnitude_ratio=abs(fe / float(formula)),
                                    d31=float(d31)))
     assert np.isfinite(fe) and fe != 0.0
+
+
+def test_the_shipped_bimorph_deflects_as_a_resolved_one():
+    """6.87 um, extrapolated from four meshes; the linear mesh it was shipped on gave 4.50 um."""
+    r = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
+    tip = np.isclose(r.node_coordinates[:, 0], 20e-3)
+    assert abs(r.displacement[tip, 2].mean()) == pytest.approx(6.87e-6, rel=0.015)
 
 
 # ----------------------------------------------------------------------------- E2, element_order 2 (registered 2026-12-24)
