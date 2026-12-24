@@ -11,7 +11,7 @@ import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
- removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,setTraction,setPointForce,
+ removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,heldOf,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
  throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
 import {writeShellSession,readShellSession,sessionFileName,canonicalJson} from './workspace-shell-session.mjs';
@@ -161,6 +161,7 @@ export function createShellView(ctx){
   const kinds=[['length_unit',W.length_unit,Object.keys(UNITS.length),doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
    ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.pressure),null],
    ['force',W.point_forces,Object.keys(UNITS.force),null],['angle',W.rotation,Object.keys(UNITS.angle),null],['temperature_gradient',W.temperature_gradient,Object.keys(UNITS.temperature_gradient),null]];
+  if(SIDES.some(s=>Object.keys(heldOf(doc,s).values).length))for(const k of ['held_displacement','held_rotation'])kinds.push([k,W[k],Object.keys(UNITS[k]),null]);
   return `<form data-shell-units><fieldset><legend>Units</legend>${kinds.map(([k,label,list,v])=>`<label>${esc(label)} <select name="${k}" data-shell-unit="${k}" aria-label="${esc(label)} unit"><option value="">—</option>${list.map(u=>`<option value="${esc(u)}"${u===v?' selected':''}>${esc(u)}</option>`).join('')}</select></label>`).join('')}</fieldset></form>`;
  }
  function plyEditor(e){
@@ -216,7 +217,8 @@ export function createShellView(ctx){
   else if(group==='axis'){parts.push(form('data-shell-axis',W.material_axis,['x','y','z'].map((c,k)=>input(c,c,e.material_axis?.[k]??'')).join(''))+refusedAt('axis'));}
   else if(group==='supports'){parts.push(form('data-shell-supports',W.supports,SIDES.map(s=>select(s,s,[['',W.free],...PLATE_SUPPORTS.map(v=>[v,v])],e.supports?.[s]??'')).join(''))+refusedAt('supports'));}
   else if(group==='membrane'){parts.push(form('data-shell-membrane',W.membrane_supports,SIDES.map(s=>select(s,s,[['',W.free],...MEMBRANE_SUPPORTS.map(v=>[v,v])],e.membrane_supports?.[s]??'')).join(''))+refusedAt('membrane'));}
-  else if(group==='held'){parts.push(form('data-shell-held',W.held,SIDES.map(s=>`<fieldset><legend>${esc(s)}</legend>${['clamped',...COMPONENTS].map(c=>`<label><input type="checkbox" name="${s}" value="${c}"${(e.held?.[s]||[]).includes(c)?' checked':''}> ${c}</label>`).join(' ')}</fieldset>`).join(''))+refusedAt('held'));}
+  else if(group==='held'){parts.push(form('data-shell-held',W.held,SIDES.map(s=>{const {components,values}=heldOf(doc,s);return `<fieldset><legend>${esc(s)}</legend>${['clamped',...COMPONENTS].map(c=>`<div class="shell-held-row"><label><input type="checkbox" name="${s}" value="${c}"${components.includes(c)?' checked':''}> ${c}</label>`+
+   (c==='clamped'?'':` <input name="${s}.${c}" value="${esc(values[c]??'')}" size="9" spellcheck="false" aria-label="${esc(`${s} ${c} ${W.held_value}`)}" placeholder="${components.includes(c)?'0':esc(W.free)}">`)+'</div>').join('')}</fieldset>`;}).join('')+`<p class="note">${esc(W.held_values_note)}</p>`)+refusedAt('held'));}
   else if(group==='loads'){
    parts.push(form('data-shell-pressure',W.gauge_pressure,input('gauge_pressure',W.gauge_pressure,e.gauge_pressure??''))+refusedAt('loads','gauge_pressure'));
    if(e.type===SHELL)parts.push(form('data-shell-traction',W.traction,['x','y','z'].map((c,k)=>input(c,`${W.traction} ${c}`,e.traction?.[k]??'')).join(''))+refusedAt('loads','traction'));
@@ -240,7 +242,7 @@ export function createShellView(ctx){
   on('[data-shell-axis]',(f,d)=>edit(x=>setMaterialAxis(x,[d.get('x'),d.get('y'),d.get('z')])));
   on('[data-shell-supports]',(f,d)=>edit(x=>SIDES.reduce((y,s)=>setSupport(y,s,d.get(s)),x)));
   on('[data-shell-membrane]',(f,d)=>edit(x=>SIDES.reduce((y,s)=>setMembraneSupport(y,s,d.get(s)),x)));
-  on('[data-shell-held]',(f,d)=>edit(x=>SIDES.reduce((y,s)=>setHeld(y,s,d.getAll(s)),x)));
+  on('[data-shell-held]',(f,d)=>edit(x=>SIDES.reduce((y,s)=>setHeld(y,s,d.getAll(s),Object.fromEntries(COMPONENTS.map(c=>[c,d.get(`${s}.${c}`)??'']))),x)));
   on('[data-shell-pressure]',(f,d)=>edit(x=>setQuantity(x,'gauge_pressure',d.get('gauge_pressure'))));
   on('[data-shell-traction]',(f,d)=>edit(x=>setTraction(x,['x','y','z'].every(c=>d.get(c)==='')?null:['x','y','z'].map(c=>d.get(c)))));
   on('[data-shell-temperature]',(f,d)=>edit(x=>setQuantity(setQuantity(x,'temperature_change',d.get('temperature_change')),'temperature_gradient',d.get('temperature_gradient'))));

@@ -22,6 +22,7 @@ Pre-registered (fixed before implementation, 2026-12-22; never loosened; amendme
 """
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
 import json
@@ -285,6 +286,26 @@ def test_p5_the_drawn_values_are_numpys(client, name):
               f"{cosine:.6f}")
         assert difference > 1e-3 and cosine >= 0.999
     print(f"P5 {name}: worst rel {worst:.2e}")
+
+
+def test_a_side_moved_by_values_runs_and_a_refused_value_is_shown_at_the_held_row(client):
+    doc = copy.deepcopy(c.case("s2"))
+    ((name, entry),) = doc["physics"].items()
+    entry.pop("traction")
+    entry["held"]["left"] = {"uy": "0 mm", "uz": "-0.5 mm"}
+    doc["mesh"]["subdivision_count"] = [8, 8]
+    run_id, status = c.done(client, doc)
+    assert status["status"] == "done", status
+    record = client.get(f"/api/shell/runs/{run_id}/record").json()
+    assert record["document"] == doc
+    want = np.asarray(direct(doc).arrays()["displacement"])[:record["mesh"]["node_count"]]
+    got = np.frombuffer(base64.b64decode(record["nodal"]["displacement"]["values"]), "<f4").reshape(-1, 3)
+    assert np.array_equal(got, want.astype("f4"))
+    left = np.isclose(np.asarray(s.runs.get(run_id).result.mesh.nodes)[:, 0], 0.0)
+    assert np.allclose(got[left, 2], -5e-4, rtol=1e-6) and np.abs(got).max() > 4e-4
+    entry["held"]["left"]["uz"] = "-0.5 kg"
+    answer = client.post("/api/shell/check", json={"doc": doc}).json()
+    assert not answer["ok"] and answer["path"] == f"physics.{name}.held.left.uz"
 
 
 # ----------------------------------------------------------------------------- P6
