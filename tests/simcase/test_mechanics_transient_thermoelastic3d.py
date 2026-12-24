@@ -429,7 +429,7 @@ def test_tt7_the_elastic_stage_factors_once(monkeypatch):
     import galerkin._elasticity3d as el
     count = []
     inner = el.factor_operator
-    monkeypatch.setattr(el, "factor_operator", lambda operator: count.append(1) or inner(operator))
+    monkeypatch.setattr(el, "factor_operator", lambda operator, **where: count.append(1) or inner(operator, **where))
     result, _tags = _case("extrude", 160)
     count.clear()
     doc, _tags = case_t("extrude", 0.25, uniform(160))

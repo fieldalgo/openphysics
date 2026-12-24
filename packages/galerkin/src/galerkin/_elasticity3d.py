@@ -24,6 +24,8 @@ from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 from .core import p1csr
+from .core.cholesky import CholeskyFactor, NotPositive
+from .core.dissection import cross_section
 from .core.solve import DEFAULT_ORDERING, factored, spd_factor
 
 
@@ -106,10 +108,21 @@ def support_reach(nodes, prescribed_dofs):
     return furthest / thickness
 
 
-def factor_operator(operator, spd=True):
-    """SuperLU's factor of the supported free block; ``spd``: the block is symmetric positive definite (no
-    spring interface), factored with a symmetric ordering and no pivoting (``core.solve.spd_options``);
-    otherwise with SciPy's default ordering and pivoting, as before."""
+#: A free block is factored by dense fronts (``core.cholesky``) from this many couplings in a section of its mesh on
+#: (``core.dissection.cross_section``).
+FRONTS_COUPLINGS = 20_000
+
+
+def factor_operator(operator, spd=True, points=None, groups=None):
+    """The factor of the supported free block; ``spd``: the block is symmetric positive definite (no
+    spring interface). With the ``points`` (N, 3) of its unknowns and their node ``groups`` a large one is factored by dense
+    fronts (``core.cholesky``); a small one, and one with a pivot that is not positive, by SuperLU with a symmetric ordering and
+    no pivoting (``core.solve.spd_options``). Without ``spd``: SuperLU with SciPy's default ordering and pivoting."""
+    if spd and points is not None and cross_section(operator, points)[1] >= FRONTS_COUPLINGS:
+        try:
+            return _note(CholeskyFactor(operator, points, groups))
+        except NotPositive:
+            pass
     try:
         return _note(splu(operator) if spd else splu(operator, permc_spec=DEFAULT_ORDERING))
     except RuntimeError as exc:
@@ -964,6 +977,13 @@ class ElasticEquilibrium:
         # direct_fallback=False (above the threshold only; at or below it the argument changes nothing): the
         # iteration alone solves, whatever the reach, and nothing is ever factored. A right-hand side the
         # iteration does not accept, and an operator the iteration cannot be given, are refused.
+        def factor():
+            owner = self.free // 3
+            nodes = np.asarray(mesh.nodes, dtype=float)
+            if bonds is not None:                                   # a point of each tied group: its first node
+                nodes = nodes[np.unique(groups, return_index=True)[1]]
+            return factor_operator(operator.tocsc(), points=nodes[owner], groups=owner)
+
         unknowns = int(self.free.size)
         no_fallback = not self.direct_fallback and unknowns > _spd_solve.ITERATIVE_ABOVE
         if (self.spring is None and unknowns > _spd_solve.ITERATIVE_ABOVE
@@ -971,7 +991,7 @@ class ElasticEquilibrium:
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
             direct = ((lambda: refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
-                      else (lambda: factor_operator(operator.tocsc())))
+                      else factor)
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
@@ -988,7 +1008,7 @@ class ElasticEquilibrium:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = (None if not self.free.size else factor_operator(operator.tocsc()) if self.spring is None
+            self.factor = (None if not self.free.size else factor() if self.spring is None
                            else factor_operator(operator.tocsc(), spd=False))
 
     _similar = None

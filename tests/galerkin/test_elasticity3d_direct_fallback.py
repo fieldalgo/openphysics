@@ -36,7 +36,7 @@ REFUSAL = "direct_fallback is off, so nothing was factored$"
 def factored(monkeypatch):
     """The unknown counts of every factorization built during the test."""
     built, factor = [], e3.factor_operator
-    monkeypatch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
+    monkeypatch.setattr(e3, "factor_operator", lambda operator, **where: built.append(operator.shape[0]) or factor(operator, **where))
     return built
 
 

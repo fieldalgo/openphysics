@@ -170,7 +170,7 @@ def boundary_system(free):
 def test_t1_ten_thousand_unknowns_are_factored_at_construction_and_one_more_is_iterated(monkeypatch):
     built = []
     factor = e3.factor_operator
-    monkeypatch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
+    monkeypatch.setattr(e3, "factor_operator", lambda operator, **where: built.append(operator.shape[0]) or factor(operator, **where))
     mesh, face, build = boundary_system(N)
     at = build()
     assert at.free.size == N == spd.ITERATIVE_ABOVE and built == [N] and not isinstance(at.factor, spd.RepeatedSolve)
@@ -395,7 +395,7 @@ def factored_at_construction(build, monkeypatch):
     built = []
     factor = e3.factor_operator
     with monkeypatch.context() as patch:
-        patch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
+        patch.setattr(e3, "factor_operator", lambda operator, **where: built.append(operator.shape[0]) or factor(operator, **where))
         system = build()
     return system, built
 

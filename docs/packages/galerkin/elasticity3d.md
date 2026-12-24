@@ -434,6 +434,22 @@ cubes as above: heat with every face held, the elastic column under self-weight)
 | Heat, ten-node, 20^3 | 59,319 | 147.8 M → 89.6 M (−39 %) | 117.4 → 59.5 (2.0×) | 3,381 → 2,481 |
 | Elastic, ten-node, 12^3 | 45,000 | 141.0 M → 99.0 M (−30 %) | 93.8 → 41.9 (2.2×) | 3,213 → 2,449 |
 
+**Dense fronts (2026-12-24).** On a mesh with 20,000 or more couplings in a section (`core.dissection.cross_section`; about 8,000 unknowns of a cube) the elastic free block is
+no longer factored by SuperLU. Planes through the mesh cut it into separators, and each is eliminated in one dense block by LAPACK's `potrf` and BLAS's `trsm` and `syrk` (the multifrontal Cholesky method,
+`galerkin.core.cholesky`). Smaller, thin and slender meshes keep SuperLU and their bits, as do spring interfaces, and a pivot that is not positive sends the matrix to SuperLU, which then answers or
+refuses as before. One thread, Linux x86_64, other work stopped:
+
+| System | Unknowns | Numbers held, of SuperLU's | Factor s before → after |
+| --- | ---: | ---: | ---: |
+| Cube, linear, 20^3 | 26,460 | 0.45 | 4.8 → 0.76 (6.4×) |
+| Cube, linear, 27^3 | 63,504 | 0.39 | 38.4 → 3.1 (12×) |
+| Cube, ten-node, 13^3 | 56,862 | 0.33 | 42.8 → 4.2 (10×) |
+| Crack in a plate, ten-node | 65,223 | 0.47 | 35.0 → 5.3 (6.6×) |
+| Crack in a plate, ten-node | 92,647 | 0.49 | 72.2 → 10.3 (7.0×) |
+
+Solutions agree with SuperLU's as SuperLU's do with one another after a step of refinement: within 3.2e-14 on cubes, of two materials 1e6 apart too and from 1e-9 to 1e3 m; within 3.7e-8 on bars of
+aspect 40, where the two SuperLU answers are 3.1e-8 apart. The residuals are no larger.
+
 Without pivoting a symmetric positive definite matrix stays backward stable: on a cube of two
 conductivities 1e6 apart the two orderings agree within 3.9e-15. On a cantilever of aspect 50 (14,700
 unknowns) they differ by 1.3e-8 of the largest displacement and both leave a residual of about 3e-7 of the
