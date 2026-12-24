@@ -153,3 +153,20 @@ def test_a_box_at_or_beyond_a_side_is_cut(xmin, xmax):
     alone = run(document(block, element_type="hexahedron"), verbose=False).summary()["maximum_temperature"]["value"]
     both = run(document(block, extra, element_type="hexahedron"), verbose=False).summary()["maximum_temperature"]["value"]
     assert (both == alone) == (xmin >= 80)
+
+
+def test_a_box_left_out_says_where_a_condition_on_its_face_goes():
+    """The face of a box that touches the domain from outside is a part of the side of the body there."""
+    def noted(**box):
+        made = board()
+        component = made["geometry"]["components"]["board"]
+        component["features"].append({"name": "clip", "type": "box", "xmin": 80, "xmax": 90, "ymin": 20, "ymax": 40,
+                                      "zmin": 0, "zmax": 1.6, "material": "fr4", **box})
+        return made, next(d.message for d in Document.from_dict(made).diagnostics if d.code == "I-SHAPE-CLIPPED")
+    made, message = noted()
+    assert "leaves it out" in message and "A condition on 'clip.x0' holds the body behind it" in message
+    for box in ({"xmin": 81}, {"xmin": 75}, {"ymin": 70, "ymax": 75}):
+        assert "holds the body behind" not in noted(**box)[1]
+    made["physics"]["cooling"]["inward_heat_flux"] = {"clip.x0": "1e4 W/m^2"}
+    result = run(Document.from_dict(made), verbose=False)
+    assert result.summary()["outward_convective_heat_rate"]["value"] == pytest.approx(3 + 1e4 * 0.02 * 0.0016, rel=1e-3)
