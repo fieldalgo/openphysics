@@ -912,7 +912,8 @@ if (HARNESS / "compare.py").is_file():
     #: 244 until the salty Richards column
     #: 245 until the 3D large-sliding block on a plane
     #: 246 until the two of flow.mhd3d
-    PHASE3_CORPUS_SIZE = 248
+    #: 248 until the two lubricated contacts
+    PHASE3_CORPUS_SIZE = 250
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
