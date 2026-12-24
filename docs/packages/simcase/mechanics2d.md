@@ -309,6 +309,19 @@ Use `"alternating"` when K_II matters. The remaining 1e-5 does not fall with n; 
 not exactly symmetric about the crack. The summary's `mesh` repeats the key when it is given. The other rectangle types and
 region documents refuse it. [More on cell diagonals](../galerkin/mesh_diagonals.md).
 
+**A grid that is too coarse gives a K_I that is too low**, and J twice as far. The run estimates by how much and warns with
+`W-CRACK-GRID` at `mesh.subdivision_count` when the estimate is above 4.2 %. It names a grid that brings the error below 5 %;
+where that is above 200,000 triangles it says so. The solve and its numbers are the same with and without the warning.
+
+- The estimate is the energy of the difference between each triangle's stress and its nodal average, over the energy of the
+  stress, in the disc around the tip that reaches the mouth or the far side, whichever is nearer. A factor fitted to closed-form
+  cases is added in plane strain, where these triangles become too stiff as `poisson_ratio` nears 0.5.
+- As a rule of thumb, count the cells in the crack and in the width ahead of it. With fewer than 8 in either, 329 of 336
+  cases were more than 5 % off. In plane strain at a `poisson_ratio` of 0.49 or more even 25 are not enough.
+- Two integration annuli that agree say nothing about this error.
+- Loads that press the crack closed give K_I < 0 without a warning: the faces pass through each other, and the values do not
+  describe a closed crack.
+
 ### Validation of the crack-tip values
 
 `tests/simcase/test_mechanics_edge_crack.py`, pre-registered before the first result; measured on
@@ -335,6 +348,18 @@ document refuses it; a/b = 0.25 was added before it was run. Post hoc: a crack f
 and the strip turned a quarter with a crack from the bottom give the left crack's K_I within 1e-3.
 The uniform grid limits the accuracy: K_I converges at about first order in the grid spacing, so
 1 % needs a spacing near a/100 or below.
+
+**The coarse-grid warning** (2026-12-24). The rule was chosen on 391 random documents and judged on 640 others, with criteria
+registered first: 6 to 180 cells across, crack 0.05 to 0.85 of the width from any side, height 3 to 5 widths, cells 0.4 to 3 times
+as high as wide, `poisson_ratio` 0 to 0.499, both planes, against Tada's equation.
+
+| Criterion | Measured |
+|---|---|
+| no error above 5 % without the warning | none of 539; the largest unwarned error is 4.6 % |
+| at most 5 % warnings among errors below 1 % | 0 of 1 (the limit of 200,000 triangles leaves hardly any); 0 of 32 between 1 and 2.5 %, 9 of 34 between 2.5 and 4 % |
+| the named grid gives at most 5 % | 66 of 66, worst 4.1 %; for 193 of 579 warnings it is above the limit |
+| arrays and summary unchanged | bit for bit in 40 documents |
+| no warning on this page's own cases where they are within 5 % | **registered, not met**: a/b = 0.25 at n = 32 is 4.7 and 4.8 % off and warns |
 
 ## Material regions and named boundaries
 

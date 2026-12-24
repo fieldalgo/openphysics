@@ -2582,6 +2582,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The uniform grid limits the accuracy"
   - **Next action:** not documented
   - **Impact:** Linear elasticity and thermoelastic documents: not established: "F1, a/b = 0.25; Criterion: the same; Measured: **registered, not met**: −1.59 % (strain), −1.61 % (stress)"
+- **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: no warning on this page's own cases where they are within 5 %; Measured: **registered, not met**: a/b = 0.25 at n = 32 is 4.7 and 4.8 % off and warns
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Linear elasticity and thermoelastic documents: not established: "no warning on this page's own cases where they are within 5 %"
 
 ### [mechanics_buckling3d.md](../packages/simcase/mechanics_buckling3d.md)
 
