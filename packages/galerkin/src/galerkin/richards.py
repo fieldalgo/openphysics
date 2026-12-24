@@ -1395,8 +1395,9 @@ def _drainage_guess(problem):
     water level, when D = sum (g_hat . n) L over the free-drainage edges is > 0 and the net inflow Q (the prescribed
     inward fluxes, outward ones included, plus the positive part of each atmospheric tag's potential rate) is > 0:
     with q_mean = Q / D each node's guess is the head with K = min(q_mean, DRAINAGE_GUESS_CAP Ks) in the soil of its
-    elements, the smallest where soils meet (the unit-gradient state of a column). With q_mean > Ks of every soil and
-    no atmospheric tag no steady state exists (the outflow is at most max Ks D): refused before Newton."""
+    elements, the smallest where soils meet (the unit-gradient state of a column). With Q above the drains' capacity
+    sum Ks (g_hat . n) L (the soil of each drain edge's element) and no atmospheric tag no steady state exists:
+    refused before Newton (review E1)."""
     if not problem.drainage or len(problem.fixed_heads) or problem.seepage_tags or problem.levels:
         return None, None
     drained = sum(float(np.sum(item[1])) for item in problem.drainage.values())
@@ -1408,14 +1409,18 @@ def _drainage_guess(problem):
     if not inflow > 0:
         return None, None
     mean = inflow / drained
-    largest = max(s.saturated_hydraulic_conductivity for s in problem.soils)
-    if mean > largest and not problem.atmospheric:
+    # the most the drains can take: sum over their edges of Ks (g_hat . n) L with the soil of the edge's element
+    # (review E1: the soil at the drain limits the outlet, not the largest Ks in the body)
+    ks = np.array([s.saturated_hydraulic_conductivity for s in problem.soils])
+    capacity = sum(float(np.sum(ks[problem.soil_index[item[2]]] * item[1])) for item in problem.drainage.values())
+    if inflow > capacity and not problem.atmospheric:
         raise RichardsConvergenceError(
-            f"solve_steady_richards: no steady state: more water enters ({inflow:.4g} m^2/s over the free-drainage "
-            f"edges' projected length {drained:.4g} m, a mean {mean:.4g} m/s) than the soil carries by gravity (the "
-            f"largest saturated_hydraulic_conductivity is {largest:.4g} m/s): free drainage takes at most Ks per unit of "
-            "projected length and the body has no other outlet; add a seepage_face, a prescribed_pressure_head or a "
-            "water_level_elevation, or let less water in")
+            f"solve_steady_richards: no steady state exists: more water enters ({inflow:.4g} m^2/s) than the "
+            f"free-drainage edges can let out by gravity ({capacity:.4g} m^2/s, the sum over them of the "
+            "saturated_hydraulic_conductivity of the soil at the edge times its projected length): free drainage takes "
+            "at most Ks per unit of projected length and the body has no other outlet; no start, air_entry_head or "
+            "transient run changes that; add a seepage_face, a prescribed_pressure_head or a water_level_elevation, "
+            "or let less water in")
     guess = np.full(problem.N, np.inf)
     for soil, idx in zip(problem.soils, problem.groups):
         k = min(mean, DRAINAGE_GUESS_CAP * soil.saturated_hydraulic_conductivity)
@@ -1851,7 +1856,9 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     level (no prescribed head, seepage face or water level) and water enters, the unit-gradient state: each node at
     the head where K equals the net inflow over sum (g_hat . n) L of the free-drainage edges, in its soil (at most
     DRAINAGE_GUESS_CAP Ks; the smallest where soils meet); else 0, where Newton has no derivative of K. With more
-    inflow than every soil's Ks carries and no atmospheric tag, no steady state exists and the solve is refused. The
+    inflow than the drains let out (sum of Ks (g_hat . n) L, the soil of each drain edge) and no atmospheric tag, no
+    steady state exists and the solve is refused; where Newton fails from the unit-gradient start, h = 0 is tried
+    once before refusing. The
     stopping rule is that of solve_richards with the tag rates alone as its scale and A without dt and the storage
     (sum_e |K_e k_ij| |h_j| + |g_i|). A steady solve needs a prescribed_pressure_head, seepage_face,
     free_drainage, atmospheric_boundary or water_level_elevation tag (free drainage fixes the level through K(h)).
@@ -1894,30 +1901,57 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         guess = _initial_head(initial_pressure_head, problem.nodes)
     stepper = _Stepper(problem, True, head_tol, res_tol, limit, passes)
     fluxes, atmospheric = problem.fluxes, problem.atmospheric
-    h = guess.copy()
-    st = problem.node_state(h, None)
-    held = st["held"]
-    total_its = total_passes = 0
-    try:
-        for k in range(1, steps + 1):
-            s = k / steps
-            problem.fluxes = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
-            problem.atmospheric = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in atmospheric.items()}
-            heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
-            # held water-level nodes count as prescribed-head rows (2.9): ramped like them (amendment 1, 16.2 (4))
-            st = _with(st, held={row: guess[row] + s * (value - guess[row]) for row, value in held.items()})
-            h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads)
-            total_its += its
-            total_passes += npass
-    except _Failure as why:
-        problem.fluxes = fluxes
+
+    def attempt(guess):
+        """The continuation from ``guess``: (h, R, st, given, drain_rates, iterations, passes); _Failure carries the
+        failing step as ``step``."""
+        h = guess.copy()
+        st = problem.node_state(h, None)
+        start_held = st["held"]
+        total_its = total_passes = 0
+        k = 0
+        try:
+            for k in range(1, steps + 1):
+                s = k / steps
+                problem.fluxes = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in fluxes.items()}
+                problem.atmospheric = {tag: (_scaled(v[0], s),) + v[1:] for tag, v in atmospheric.items()}
+                heads = {row: guess[row] + s * (value - guess[row]) for row, value in data.items()}
+                # held water-level nodes count as prescribed-head rows (2.9): ramped like them (amendment 1, 16.2 (4))
+                st = _with(st, held={row: guess[row] + s * (value - guess[row]) for row, value in start_held.items()})
+                h, R, _, st, its, npass, given, drain_rates = stepper.solve(h, None, None, None, st, heads)
+                total_its += its
+                total_passes += npass
+        except _Failure as why:
+            why.step = k
+            raise
+        finally:
+            problem.fluxes, problem.atmospheric = fluxes, atmospheric
+        return h, R, st, given, drain_rates, total_its, total_passes
+
+    # the free-drainage start first; where Newton fails from it, the old default (0) once before refusing (review
+    # E2: no case the old default solved may be lost)
+    starts = [guess]
+    if drainage_guess is not None:
+        starts.append(np.full(problem.N, float(np.mean(values)) if values else 0.0))
+    failures = []
+    for start in starts:
+        try:
+            h, R, st, given, drain_rates, total_its, total_passes = attempt(start)
+            break
+        except _Failure as why:
+            failures.append(why)
+    else:
+        why = failures[0]
         air = _air_entry_hint(problem, getattr(why, "h", None), getattr(why, "update", None))
+        tried = ""
+        if len(failures) > 1:
+            tried = (f"; the starts tried were the unit-gradient state and h = 0 (from h = 0: no converged solution at "
+                     f"continuation step {failures[1].step} of {steps}: {failures[1]}); another start may still "
+                     "converge: give initial_pressure_head, for example -1 m")
         raise RichardsConvergenceError(
-            f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
+            f"solve_steady_richards: no converged solution at continuation step {why.step} of {steps}: {why}"
             f"{_evaporation_hint(problem, why, limit)}{air}"
-            f"{_outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}") from why
-    finally:
-        problem.fluxes, problem.atmospheric = fluxes, atmospheric
+            f"{_outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}{tried}") from why
     rates, parts, seep_part = problem.rates(R, st, given, drain_rates)
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
