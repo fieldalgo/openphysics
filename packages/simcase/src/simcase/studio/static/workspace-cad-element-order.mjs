@@ -108,7 +108,8 @@ export const NODAL_MEANS={en:'The element mean is each tetrahedron\'s average; t
 /**
  * How a second-order run's elastic system was solved (version 16 section 15.5, the record's `solver`), {en, ko},
  * or null when the record has none (a first-order record, or a server before it): by factorization, by an
- * iteration with its preconditioner and count, or an iteration that a factorization then finished.
+ * iteration with its preconditioner and count (and that its second solve was left out, `solver.refinement`), or an
+ * iteration that a factorization then finished.
  */
 export function recordSolverText(record){
  const s=record?.solver;
@@ -118,7 +119,9 @@ export function recordSolverText(record){
  const how=pre?{en:` with the ${pre[0]} preconditioner`,ko:`(${pre[1]} 전처리)`}:{en:'',ko:''};
  if(it&&f)return {en:`Solved by factorization after ${n(it,'en')} iterations${how.en} that were not accepted.`,
   ko:`반복 ${n(it,'ko')}회${how.ko}가 받아들여지지 않아 직접 분해로 풀었습니다.`};
- if(it)return {en:`Solved by iteration${how.en}: ${n(it,'en')} iterations.`,ko:`반복${how.ko}으로 풀었습니다: ${n(it,'ko')}회.`};
+ const left=s.refinement==='skipped'?{en:' The second solve, which checks the accuracy, was left out: what it had to correct was at most 1e-13 of the load.',
+  ko:' 정밀도를 확인하는 둘째 풀이는 바로잡을 양이 하중의 1e-13 이하여서 생략했습니다.'}:{en:'',ko:''};
+ if(it)return {en:`Solved by iteration${how.en}: ${n(it,'en')} iterations.${left.en}`,ko:`반복${how.ko}으로 풀었습니다: ${n(it,'ko')}회.${left.ko}`};
  if(f)return {en:'Solved by factorization.',ko:'직접 분해로 풀었습니다.'};
  return null;
 }

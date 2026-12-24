@@ -425,6 +425,8 @@ def run(mesh, inputs, el, report, kept, lifted, whole=None):
         shape = dict(moved=lifted.placed.moved, straight_faces=lifted.placed.straight_faces)
     # section 15.5: what the elastic solve did (the record of order 2 only)
     path = solved[0].solver_path
+    if path is not None and solved[0].refinement == "skipped":
+        path = dict(path, refinement="skipped")
     from .cad_structure import listed_record
     return listed_record(dict(solver_version=solved[1], values=values, field=out["field"], surface=out["surface"],
                               mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),

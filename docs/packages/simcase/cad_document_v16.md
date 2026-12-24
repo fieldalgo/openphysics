@@ -1340,8 +1340,13 @@ to the bit:
   when at least 120 s of the run's time limit remain as the first refusal arrives; otherwise the first refusal is
   the answer, its params unchanged, its message followed by " It was not solved again with the iteration alone:
   only {N} s of the run's time remained." (N the whole seconds left, at least 0); a refusal of the second
-  solve (such as `unsolved`) is the run's answer. Without the key every record is as before. An order 1 record
-  has no `solver`;
+  solve (such as `unsolved`) is the run's answer. Without the key every record is as before. `solver` gains
+  `refinement`, after `factorized` and before `memory_stop`, whose one value `"skipped"` says that the iteration's
+  second solve was not run because the imbalance the solution's element stresses leave was at most 1e-13 of the load.
+  The tests on the result keep their numbers, but it is one check fewer
+  ([what that can hide](../galerkin/elasticity3d.md#the-second-solve-of-a-ten-node-call-refinement)). It appears only on
+  such a record, never with `factorized` `true` (a factorization always solves it), so every other record stays as it
+  is to the byte. An order 1 record has no `solver`;
 - `values` are defined as at order 1, over every node of the ten-node mesh:
   - `reactions_n`: per support, the reaction summed over the held components of every vertex and edge node
     of its faces, each component counting for the first support in document order that holds it, as at

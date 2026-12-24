@@ -848,7 +848,8 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null
  * thermoelastic heat and the fields and surface per saved time with `saved_s`.
  */
 /** The record's `solver` at order 2 (section 15.5): {preconditioner, iterations, factorized}, or null when the
- * server's solve reported no path. Nothing was iterated when the preconditioner is null. `memory_stop`
+ * server's solve reported no path. Nothing was iterated when the preconditioner is null. `refinement`,
+ * "skipped" only, follows when the iteration's second solve was not made (`factorized` is then false). `memory_stop`
  * {limit_mb, peak_mb, mechanism} follows when the first solve was stopped at the memory limit and the structure was
  * solved again without factoring (section 15.4); `factorized` is then false. */
 const MEMORY_STOP_MECHANISMS=[null,'rss_watchdog','footprint_watchdog','working_set_watchdog','rlimit_as','job_object'];
@@ -873,10 +874,11 @@ export function isStraightFaces(x){
 }
 function solverPath(x){
  if(x===null)return true;
- const stop=isObject(x)&&Object.hasOwn(x,'memory_stop');
- return exactly(x,['preconditioner','iterations','factorized',...(stop?['memory_stop']:[])])
+ const stop=isObject(x)&&Object.hasOwn(x,'memory_stop'),skipped=isObject(x)&&Object.hasOwn(x,'refinement');
+ return exactly(x,['preconditioner','iterations','factorized',...(skipped?['refinement']:[]),...(stop?['memory_stop']:[])])
   &&[null,'diagonal','amg'].includes(x.preconditioner)
   &&Number.isSafeInteger(x.iterations)&&x.iterations>=0&&typeof x.factorized==='boolean'&&(x.preconditioner!==null||x.iterations===0)
+  &&(!skipped||(x.refinement==='skipped'&&x.factorized===false&&x.iterations>0))
   &&(!stop||(memoryStop(x.memory_stop)&&x.factorized===false));
 }
 
