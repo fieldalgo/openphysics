@@ -805,6 +805,20 @@ is the case when the estimate's tetrahedra are at least twice what the target si
 `tetrahedra` and `volume_tetrahedra`). `CAD_MESH_LIMIT` (`unknowns` and `elements`) then says so with both
 counts and points to **Remove small features** (or element order 1) instead.
 
+The element-limit refusal ([version 16 section 21](cad_document_v16.md#21-the-counts-in-the-element-limit-refusal))
+says **at least** when the count stopped once it passed the limit. When small features set the mesh, it also says
+that a larger curve tolerance helps, for example twice the present one. Small fillets then get fewer pieces, so a
+peak stress in them reads lower. When the target size sets the mesh, it says to use a larger size. It gives no
+number: the estimate is not close enough to the mesh for that. On a 10 × 10 × 100 mm bar the mesh had 0.81 times
+the estimate's tetrahedra, on NIST CTC-04 at 7.5 mm 1.25 times, and on a 200 × 200 × 2 mm board with 400 packages
+1.39 times. What brought three NIST parts under the limit of 600,000, first order:
+
+| Part | Estimate | Curve tolerance 0.2 mm | Removing holes, fillets and chamfers | Mesh size 1.5 times |
+|---|---|---|---|---|
+| CTC-04 rd | 630,402 | 344,329 | 304,195, meshed with 289,258 | 687,848, more |
+| CTC-02 e2 | 988,750 | 540,525 | 613,489, still refused | 1,097,443, more |
+| CTC-02 rc | 1,002,275 | 549,277 | 624,574, still refused | not tried |
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so

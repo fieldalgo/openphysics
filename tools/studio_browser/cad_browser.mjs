@@ -4004,6 +4004,28 @@ try {
       {en: en.light, ko: ko.light});
   }
 
+  // ---- EA: the element-limit refusal's words (version 16 section 21): a bar at 0.3 mm is "at least" over the limit, and
+  // the target size sets its count, so a larger size, without a number ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad10_hanging_bar.json', import.meta.url), 'utf8'));
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'ea.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-mesh-form [name=mesh-size-mm]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '0.3').catch(() => {});
+    await tab.click('#cad-mesh-generate').catch(() => {});
+    await tab.waitForFunction(() => /element limit/.test(document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+    const ea = await tab.evaluate(() => ({status: document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? null,
+      stats: !!document.getElementById('cad-mesh-stats')}));
+    await tab.screenshot({path: join(out, 'ea-element-limit.png')});
+    await tab.close();
+    check('EA a bar at 0.3 mm is refused as at least over the element limit, with a larger size and no number',
+      ea.status === 'The mesh would exceed the element limit (at least 2,333,334 tetrahedra, limit 600,000; the count stops once it passes the limit). Use a larger size, or larger body and face mesh sizes.'
+      && ea.stats === false, ea);
+  }
   // ---- GK: a study's gravity with its bodies washed out: the arrow drawn, and Gravity with an unticked body kept in the
   // form across Generate mesh, then applied (version 16 sections 18 and 19) ----
   {
