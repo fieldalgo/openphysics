@@ -446,6 +446,9 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
     inverse, negative = _pencil3d.factorize(shifted)
     if negative:
         raise _pencil3d.Singular(f"{negative} negative eigenvalue(s)")
+    # SciPy's complex search leaves reference cycles that hold ``apply`` until the garbage collector runs: the factor is taken away from it.
+    factor = [inverse]
+    del inverse
     found, values = np.empty((size, 0), dtype=k.dtype), np.empty(0)
     rng, search, before = np.random.default_rng(0), wanted, None
     while True:
@@ -453,7 +456,7 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
         weighted = adjoint(m @ basis)
 
         def apply(x):
-            y = inverse(np.ravel(x).astype(k.dtype))
+            y = factor[0](np.ravel(x).astype(k.dtype))
             return y - basis @ (weighted @ y)
 
         start = rng.standard_normal(size).astype(k.dtype)
@@ -468,7 +471,9 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
         cut = values[wanted - 1] * (1 - _pencil3d.COUNT_MARGIN)
         missing = _pencil3d.factorize(k - cut * m)[1] - zeros - int(np.sum(values < cut))
         if missing <= 0:
+            factor.clear()
             return finish(values[:wanted], found[:, :wanted])
         if (before is not None and missing >= before) or found.shape[1] + missing >= size - 2:
+            factor.clear()
             raise _pencil3d.Unresolved(f"{missing} mode(s) below the highest returned frequency were not found")
         search = before = missing
