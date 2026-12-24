@@ -141,19 +141,29 @@ the mesh. The case is a plate 12 × 2 on a post 9 long, 1 above the ground (E = 
 | J1, after a review: one air cell 2 to 60 long beside the plate, 63 nodes | counted or warned | counted, limit that of all motions (before: called stable at 1.8 times it) | met |
 | J2, no warning on the engine's earlier models, with the first bound, 0.9 | none | one, an uneven layer (0.70 to 0.81) | **registered, not met** |
 | J2, J6, J7 with the bound 0.5, chosen after that result: the earlier models, seven new tilts, twelve new layers | tilts counted or warned, no other warning | as registered | met |
+| L1, after a second review: 35 nodes, one cell along each overhang, 5.8 GV asked for (the tilt is at 2.99) | warned | warned. A first rule, to warn only where the curve has no limit at all, did not | met |
+| L2, 100 random plates on posts on very coarse meshes: the limit is right within 5 %, counted or warned | all | all; 32 warn. The first rule left 4 of 100 others silent and wrong | met |
+| L3, 60 random layers that ripple, g/H 0.5 to 2, also with the curve ended early | no warning | none | met |
+| L4, 60 random layers with g/H 0.1 to 0.5 | no warning on meshes with 3 or more cells in the gap | one, on a distorted mesh (g/H 0.34); finer distorted meshes warn there too | **registered, not met** |
 
 The models of H1: a plate on a post off its middle, on two and on three posts, at the end of a cantilever and between two thin beams; the comb finger; the two
 plates and the weaker one alone. As slices in the 3D engine, those it does not refuse as too soft agree within 2 % (the comb finger was not run there). That engine also gives the two plates 8.9 % more
 than the weaker one alone (1.055 and 0.969 GV; here 1.051 and 0.969): alone, with more air on one side, it leans from the start. So that miss is one of the
 comparison, not of the limit. Twisting has no counterpart in plane strain.
 
-**A mesh too coarse to judge.** Where a motion is first lost, an unresolved share up to 0.1 counts it, and from 0.5 on it is taken for one of single elements. Between the two an
-`UnjudgedMotionWarning` names the voltage, also in `unjudged_motion_electric_potential`: states above it are called stable, and the limit may be too high. It came
-up with one cell on each overhang beside air cells 30 and 100 long. Refine there first.
+**A mesh too coarse to judge.** Where a motion is first lost, an unresolved share up to 0.1 counts it. Above that an `UnjudgedMotionWarning` names the voltage, also in
+`unjudged_motion_electric_potential`: states above it are called stable, and the limit may be too high. `stability_limit_electric_potential` is not lowered. Refine
+the overhangs and the air beside them first, with at least two cells along each overhang.
 
-**A true tilt can also have a share above 0.5, and then nothing warns.** An independent review found this on meshes with a single cell along each overhang: a plate that
-tilts at 2.99 GV on its 35-node mesh was called stable at 5.8 GV. In 14 such models, solved again on finer meshes, the share was 0.51 to 0.98 and every one did tilt.
-Put at least two cells along each overhang, and compare the limit on a finer mesh.
+There is no warning where the motion is one of single elements, an error of the mesh. That is so when the share is 0.5 or more and the solid itself ripples, or gives way to
+another counted motion, before the voltage maximum; or when the maximum is within 5 %. A curve that ended earlier is followed on to a travel of 0.9 to see this; that costs up to the time of a whole curve, and
+only when a motion of the mesh has been lost.
+
+A true tilt can have a share above 0.5 too: in 14 models of an independent review with a single cell along each overhang it was 0.51 to 0.98. Such plates
+ended at the voltage maximum in every model tried since, and so they are warned of. A tilt can still be missed if the same solid also ripples; compare the limit on a finer mesh.
+
+In L4 the limit was right and the warning false: at g/H below 0.4 a layer does not ripple before the maximum, but the distorted cells had given way at 0.78 of it.
+Keep the cells undistorted: refining alone does not remove this warning. With nodes moved by up to a quarter of a cell 6 of 9 meshes at g/H 0.34 warned, the finest too; none of 12 regular ones did.
 
 **The limit depends on `arc_step` where a structure tilts**, on the safe side. The search can step over to the tilted branch and then gives a lower state that is
 stable all the same. With a post 1 wide and air 2 and 4 wide at the sides, the default step gives 0.786 GV and steps of 0.03 and less 0.985 GV: 20 % low, the most seen
