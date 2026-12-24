@@ -2380,6 +2380,13 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ## simcase
 
+### [acoustic_bands.md](../packages/simcase/acoustic_bands.md)
+
+- **Item** ([The warning, and what it misses](../packages/simcase/acoustic_bands.md#the-warning-and-what-it-misses)): - An earlier case of three side tubes, run before the rule about waves that are too large, was registered as no miss above 1.5 times the threshold: not met, with 20 to 40 misses in 960 bands. The rule comes from that case; without it the chain has 43, 44 and 47 misses. Halving the step missed 97, 61 and 51 bands of the three tubes, and warned falsely in 235, 298 and 263.
+  - **Cause:** not documented
+  - **Next action:** "solve again with more frequencies per band and compare"
+  - **Impact:** Transmission loss and absorption per one-third octave band: not established: "no miss above 1.5 times the threshold"
+
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
 - **Item** ([Tolerances](../packages/simcase/cad_analysis_acceptance.md#tolerances)): - **Convergence order:** P1 converges at order 2 in the L2 norm and in a reaction heat rate, and inscribed sampling adds an O(h²) geometric error when the sag follows h (**Q1**). The independent runs show 1.68 (Q) and 1.86 (RMS) between 1 and 0.5 mm on the ring and 1.89 to 1.99 on the disc, but below 1 on the coarse pair. So N1 and N2 require every error to decrease and an order of at least 1.5 on the finest pair only. N1 was registered with h = 2, 1 and 0.5 mm; its pair between 1 and 0.5 mm gave 1.44 on a mesh denser than its nominal size at 1 mm, so the registered criterion was not met, and on 2026-12-09, after the result, the user moved its finest pair to 0.5 and 0.25 mm (independent 1.75). The threshold 1.5 and the finest bounds are unchanged; the bounds now apply at 0.25 mm. The ring's 0.25 mm column above and its levels 0.7071 and 0.35 mm in the corpus come from a second independent run on that day.
