@@ -1049,9 +1049,22 @@ registered on 2026-12-24 before the change:
 A path that settles with the first estimate keeps its answer to the bit, needless
 halvings included; with friction those change the slip a little (2e-6 in one test).
 
-A refusal is still possible. In an independent review 33 of 116 flat contacts that did not
-travel stopped, those of a much stiffer body pressed by less than 1e-4; so did contacts
-carried by more than about 1e5 times the press. None gave a wrong answer.
+**A stiff body under a small press.** In that same second solve the forces and the contact
+conditions are each held to their own floor. The floor of the conditions, the last digit
+of the coordinates times the largest modulus over the shortest edge, passes 1e-9 for a
+stiff body under a small pressure; the conditions must then hold to 1e-12, where a common
+floor refused the step. Registered on 2026-12-24 before the change, on 120 random flat pairs (moduli
+ratio 1 to 1e4, press 1e-8 to 1e-2 of the width, every third with friction 0.3):
+
+- 97 answer (54 before): registered, not met, since the limit was 95 %. All 80 without friction answer. Of the 40
+  with friction 23 stop: 21 have settled, with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates, and 2 have not converged.
+- The new frictionless answers are within 2.8e-5 of `solve_frictionless_contact_2d` for
+  presses below 1e-4 (limit 1 %), and every answer of before is identical to the bit.
+
+So a refusal is still possible, mostly with friction. The same frictionless pairs 1000
+times larger stop in 34 of 42 cases, because their coordinates leave no exact zeros. Contacts
+carried by more than about 1e5 times the press stop as well. In an independent review of
+such refusals none gave a wrong answer.
 
 ### Limits of finite strain
 
