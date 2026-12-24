@@ -80,17 +80,32 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, mon
         assert np.array_equal(new[field], value, equal_nan=True), field
 
 
-def test_small_and_single_systems_keep_their_factor():
-    """The order costs more than it saves below 7,000 unknowns, and below 12,000 when it is used once."""
-    def pays(unknowns, solves):
-        elimination = _saddle_point.Elimination(np.zeros((unknowns, 2)), np.arange(unknowns), np.zeros(unknowns, bool))
-        return [elimination.pays() for _ in range(solves)]
-    assert pays(6_999, 3) == [False, False, False]
-    assert pays(7_000, 3) == [False, True, True]
-    assert pays(12_000, 2) == [True, True]
-    failed = _saddle_point.Elimination(np.zeros((12_000, 2)), np.arange(12_000), np.zeros(12_000, bool))
+def _grid(across, along):
+    """(the matrix that couples the neighbours of a grid, the places of its points)"""
+    from scipy.sparse import eye_array, kron, diags_array
+    line = lambda n: diags_array([1.0, 1.0, 1.0], offsets=[-1, 0, 1], shape=(n, n))                    # noqa: E731
+    x, y = np.meshgrid(np.arange(along), np.arange(across), indexing="ij")
+    return ((kron(line(along), eye_array(across)) + kron(eye_array(along), line(across))).tocsc(),
+            np.column_stack([x.ravel(), y.ravel()]).astype(float))
+
+
+def test_small_slender_and_single_systems_keep_their_factor():
+    """The order costs more than it saves below 7,000 unknowns, below 12,000 when it is used once, and with few layers
+    across."""
+    def pays(across, along, solves):
+        matrix, places = _grid(across, along)
+        unknowns = across * along
+        elimination = _saddle_point.Elimination(places, np.arange(unknowns), np.zeros(unknowns, bool))
+        return [bool(elimination.pays(matrix)) for _ in range(solves)]
+    assert pays(80, 87, 3) == [False, False, False]
+    assert pays(80, 88, 3) == [False, True, True]
+    assert pays(110, 110, 2) == [True, True]
+    assert pays(30, 500, 3) == [False, True, True]
+    assert pays(15, 1000, 3) == [False, False, False]
+    matrix, places = _grid(110, 110)
+    failed = _saddle_point.Elimination(places, np.arange(12_100), np.zeros(12_100, bool))
     failed.failed = True
-    assert not failed.pays()
+    assert not failed.pays(matrix)
 
 
 def test_every_block_of_a_solution_is_judged_against_its_own_terms():

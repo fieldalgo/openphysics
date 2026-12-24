@@ -112,7 +112,7 @@ def test_stokes_keeps_its_own_ordering(calls, monkeypatch):
     dissected = {"permc_spec": "NATURAL", "diag_pivot_thresh": 0.0, "options": {"SymmetricMode": True}}
     assert calls["stokes"] == [dissected]                     # already in the order of _saddle_point.Elimination
     calls["stokes"].clear()
-    monkeypatch.setattr(_saddle_point.Elimination, "pays", lambda self: False)
+    monkeypatch.setattr(_saddle_point.Elimination, "pays", lambda self, matrix: False)
     solve_duct(2, 1.0)                                        # the retry when that factor fails
     assert calls["stokes"] == [{"permc_spec": stokes3d._ORDERING}]
     assert not calls["elastic"] and not calls["transient"]
