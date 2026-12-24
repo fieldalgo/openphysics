@@ -27,7 +27,8 @@ rule on P_k / (R T_h).
 Newton's method with the full Jacobian in (u, p, T, P_k): the derivatives of rho in T and P_k in the inertia, the
 buoyancy, the continuity, the energy advection and the mass rows, mu' and k', and the -(2/3) mu div u term; the
 P_k unknowns are ordered last, each with its dense row and column over its part (a bordered system factored with
-the rest, ``splu`` with COLAMD). With ``stabilization="supg"`` the SUPG parameter tau is lagged (not
+the rest as galerkin.buoyant_flow factors its own: a nested-dissection order for the larger systems, else COLAMD).
+With ``stabilization="supg"`` the SUPG parameter tau is lagged (not
 differentiated); with ``"none"`` the Jacobian is exact. A trial step whose temperature leaves a law's range or
 reaches 0 K, or whose P_k reaches 0, is halved (at most 30 times). When Newton does not reach the tolerance, gravity
 is ramped (continuation) as in galerkin.buoyant_flow.
@@ -752,7 +753,7 @@ def _newton(system, state, s, iterations):
 
     def at_its_rounding():
         return norm <= TOLERANCE and system.rounding_multiple <= STOP_NOISE
-    stop = None
+    stop, lu = None, None
     for it in range(iterations):
         stop = rounding_stop(own, TOLERANCE, at_its_rounding())
         if stop is not None:
@@ -762,12 +763,9 @@ def _newton(system, state, s, iterations):
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
-            lu = splu(J, permc_spec="COLAMD")
+            step, lu = system.newton_step(splu, J, vector)
         except RuntimeError:
             break
-        system.factor_fill = float(lu.L.nnz + lu.U.nnz) / max(J.nnz, 1)
-        step = lu.solve(-vector)
-        step += lu.solve(-vector - J @ step)                       # one refinement step
         u, pressure, unknowns, temperature = system.advance(u, pressure, unknowns, temperature, step)
         u, pressure = system.without_flow_forcing(u, pressure, s)   # g = 0: the exact u = 0, p = 0
         norm, vector, J = system.residual(u, pressure, unknowns, temperature, s, jacobian=True)
@@ -775,6 +773,8 @@ def _newton(system, state, s, iterations):
         own.append(system.own_norm)
     if stop is None:
         stop = rounding_stop(own, TOLERANCE, at_its_rounding())
+    if lu is not None:
+        system.factor_fill = float(lu.L.nnz + lu.U.nnz) / max(J.nnz, 1)       # J's pattern is every step's
     system.stopped_at_rounding = stop == STOP_ROUNDING
     system.stop_rounding_multiple = system.rounding_multiple if system.stopped_at_rounding else 0.0
     return (u, pressure, unknowns, temperature), history, stop is not None

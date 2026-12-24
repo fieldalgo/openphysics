@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 
 import buoyant_flow_cases
+import buoyant_low_mach_cases
 import stokes_cases
-from galerkin import _saddle_point, buoyant_flow
+from galerkin import _saddle_point, buoyant_flow, low_mach_buoyant_flow
 from galerkin.navier_stokes import solve_navier_stokes
 from galerkin.stokes import solve_stokes
 
@@ -30,7 +31,15 @@ def _flow(enclosed, density=None, n=12):
 
 CASES = {"open": lambda: _flow(False), "enclosed": lambda: _flow(True), "inertia": lambda: _flow(False, 50.0),
          "enclosed inertia": lambda: _flow(True, 50.0), "buoyant": lambda: buoyant_flow_cases.cavity(12, 1e5)[1],
-         "buoyant beside a solid": lambda: buoyant_flow_cases.glazing(1e4)[1]}
+         "buoyant beside a solid": lambda: buoyant_flow_cases.glazing(1e4)[1],
+         "low Mach": lambda: buoyant_low_mach_cases.benchmark(8, 1e4)[1],
+         "low Mach, two parts": lambda: _two_gas_parts()}
+
+
+def _two_gas_parts():
+    """Two enclosed gases beside a solid, each with its own absolute pressure as an unknown."""
+    mesh, data = buoyant_low_mach_cases.glazing()
+    return low_mach_buoyant_flow.solve_low_mach_buoyant_flow(mesh, **data)
 
 
 def _from(monkeypatch, unknowns):
@@ -62,7 +71,7 @@ def test_a_failed_factor_leaves_the_solve_to_partial_pivoting(name, failure, mon
     _from(monkeypatch, NEVER)
     old = _fields(CASES[name]())
     tried = []
-    for module in (_saddle_point, buoyant_flow):
+    for module in (_saddle_point, buoyant_flow, low_mach_buoyant_flow):
         def splu(matrix, _real=module.splu, **options):
             if options.get("permc_spec") != "NATURAL":
                 return _real(matrix, **options)
