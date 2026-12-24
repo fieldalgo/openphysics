@@ -14,7 +14,8 @@ const imported=(sel={})=>F.addImport(D.blankCadDocument('m','mm'),{name:'a.step'
 
 test('one constant gives the version; a new import writes the key after the version 7 keys, before its name',()=>{
  assert.equal(S.CAD_SURFACES_VERSION,16);
- assert.deepEqual(S.CAD_IMPORT_OPTIONAL_KEYS.map(([k])=>k),['surfaces','accept','name','appearance']);
+ // version 16 section 4.2.3: `unplaced` is written last, after `appearance`
+ assert.deepEqual(S.CAD_IMPORT_OPTIONAL_KEYS.map(([k])=>k),['surfaces','accept','name','appearance','unplaced']);
  const c=imported({name:'Slab',appearance:{color:[1,0,0]}}).doc.commands.at(-1);
  assert.deepEqual(Object.keys(c),['op','id','file','body','item','occurrence','surfaces','name','appearance']);
  assert.equal(c.surfaces,'analytic');
