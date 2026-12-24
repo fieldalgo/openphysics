@@ -99,8 +99,8 @@ class Transient(_ns_common.NavierStokes):
         the advecting velocity a = u (a = u - w on a moving mesh), each relative to its own scale
         (galerkin._flow_residual)."""
         C = self.oseen(u if advecting is None else advecting)
-        mu_ = mass_coefficient * (self.M @ u)
-        momentum = mu_ + self.A @ u + C @ u + self.B.T @ pressure - self.load - history_load
+        mu_, convection = mass_coefficient * (self.M @ u), C @ u
+        momentum = mu_ + self.A @ u + convection + self.B.T @ pressure - self.load - history_load
         scale = (mass_coefficient * (abs(self.M) @ np.abs(u)) + abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u)
                  + abs(self.B.T) @ np.abs(pressure) + np.abs(self.load) + np.abs(history_load))
         parts = [momentum[free], self.B @ u + (multiplier * self.mean if gauge else 0.0)]
@@ -110,7 +110,12 @@ class Transient(_ns_common.NavierStokes):
             scales.append(np.array([self.mean @ np.abs(pressure)]))
         self.defect, self.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
         self.terms = scales[0], scales[1]
+        self.sums = momentum, free, (mu_ - history_load, convection, self.load), scale
         return _flow_residual.normalized(parts, scales)
+
+    def imbalance(self):
+        """What the last step_residual's state leaves of the total momentum balance (galerkin._flow_residual)."""
+        return _flow_residual.imbalance(lambda rows: rows.reshape(2, -1).sum(axis=1), *self.sums)
 
 
 def times(time):
