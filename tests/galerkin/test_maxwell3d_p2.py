@@ -40,6 +40,19 @@ def orders(errors):
     return [float(np.log(a / b) / np.log(n / m)) for a, b, m, n in zip(errors, errors[1:], LEVELS, LEVELS[1:])]
 
 
+#: post hoc (2026-12-24), beside the registered orders: the S parameters extrapolated from the last two levels are at most 2.1e-6 from the
+#: exact ones, so a constant error of S that the orders let pass (up to 7e-4) is found from 1.3e-5 on
+EXTRAPOLATED_LIMIT = 1e-5
+
+
+def extrapolated_error(rows, name):
+    """|S - S_exact|, over |S_exact| where that is not 0, of S extrapolated at order 4 from the last two LEVELS."""
+    coarse, fine = rows[-2][name], rows[-1][name]
+    exact = rows[-1][name + "_exact"]
+    value = fine + (fine - coarse) / ((LEVELS[-1] / LEVELS[-2]) ** 4 - 1)
+    return abs(value - exact) / (abs(exact) or 1.0)
+
+
 # ---------------------------------------------------------------- order 1 bit-unchanged (values from the first-order commit)
 
 def _c(re, im):
@@ -264,6 +277,7 @@ def test_a_empty_guide():
     # E L2 and curl orders: not met as run; asserted as registered in test_maxwell3d_p2_unmet.py
     assert orders(s21)[-1] >= 3.0
     assert orders(s11)[-1] >= 3.0
+    assert max(extrapolated_error(rows, name) for name in ("s11", "s21")) <= EXTRAPOLATED_LIMIT
     assert all(r["reciprocity"] <= 1e-10 for r in rows)
 
 
@@ -286,6 +300,7 @@ def test_b_dielectric_section(eps):
     print("P2 (b) reciprocity", [f"{r['reciprocity']:.1e}" for r in rows])
     assert orders(s11)[-1] >= 3.0
     assert orders(s21)[-1] >= 3.0
+    assert max(extrapolated_error(rows, name) for name in ("s11", "s21")) <= EXTRAPOLATED_LIMIT
     # E L2 order: not met as run; asserted as registered in test_maxwell3d_p2_unmet.py
     assert all(r["reciprocity"] <= 1e-10 for r in rows)
 
@@ -300,6 +315,7 @@ def test_c_shorted_guide_near_resonance(scale):
     print(f"P2 (c) |S11_h| {['%.6f' % abs(r['s11']) for r in rows]}; rel "
           f"{['%.3e' % (a / abs(r['s11_exact'])) for a, r in zip(absolute, rows)]}")
     assert orders(absolute)[-1] >= 3.0
+    assert extrapolated_error(rows, "s11") <= EXTRAPOLATED_LIMIT
 
 
 @pytest.mark.slow
@@ -309,6 +325,7 @@ def test_d_absorbing_end(f):
     rel = [abs(r["s11"] - r["s11_exact"]) / abs(r["s11_exact"]) for r in rows]
     _show(f"(d) f={f / 1e9:g} GHz rel", rel)
     assert orders(rel)[-1] >= 3.0
+    assert extrapolated_error(rows, "s11") <= EXTRAPOLATED_LIMIT
 
 
 @pytest.mark.slow
