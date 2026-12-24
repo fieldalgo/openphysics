@@ -37,7 +37,7 @@ result.solution.delaminated_length     # (S,) m, 초기 균열 포함
 
 견인력, 체적력, 하중 배수, 강제 변위, 열 키는 이름을 들어 거부합니다. 공유 변이 없는 계면과 계면에 닿는 셋째 영역도 거부합니다. 메시는 삼각형 100,000개까지입니다.
 
-**멈춘 경로.** 엔진이 어떤 걸음의 평형을 찾지 못하면 `control_displacement`의 `E-PATH-STOPPED`로 실패합니다. 오류에는 수렴한 걸음이 들어 있고(`error.partial`), `simcase run`은 요약에 `complete` false와 `stopped`를 적어 저장합니다. 계면을 조밀하게 하거나 걸음을 줄이십시오.
+**멈춘 경로.** 엔진이 어떤 걸음의 평형을 찾지 못하면 `control_displacement`의 `E-PATH-STOPPED`로 실패합니다. 오류에는 수렴한 걸음이 들어 있고(`error.partial`), `simcase run`은 요약에 `complete` false와 `stopped`를 적어 저장합니다. 오류의 말은 마지막으로 수렴한 상태에서 계면이 얼마나 붙어 있는지도 알려 줍니다. 계면을 조밀하게 하거나 걸음을 줄이거나, 계면이 다 떨어지기 전에 경로를 끝내십시오.
 
 두 층이 완전히 떨어지고 그중 하나를 잡는 지지가 없을 때도 `E-PATH-STOPPED`로 멈춥니다. 그 층의 위치가 정해지지 않기 때문입니다. 그 변위 전에 경로를 끝내거나 두 층을 모두 지지하십시오.
 

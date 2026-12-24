@@ -652,9 +652,11 @@ class LoadPath:
                         "that no support holds: its position is undetermined from there on", index)
                     error.separated = True
                     raise error
+                holds = float(self.weight[self.d_hist < 1.0].sum() / self.weight.sum())
                 raise CohesiveConvergenceError(
                     f"load step {index} (control_displacement {float(target)!r} m) did not converge under "
-                    "displacement or dissipation control", index)
+                    f"displacement or dissipation control. In the last state that did, {100 * holds:.3g} % of the interface "
+                    "still holds: see whether it comes apart in this step", index)
             ahead = self.direction * (self.c @ (solved[0] - self.u)) > 0
             again = ahead and not self.goes_back(solved[2], solved[2][2] > self.d_hist)
             self.accept(solved)
