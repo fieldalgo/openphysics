@@ -1,0 +1,77 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""What is typed into a field of the 3D frames page, as the page writes it and the reader reads it.
+
+The page's own functions run in Node (studio_frame_runner.mjs, action "typed") with the form the server describes;
+the document they write goes to the check route, so a value of the wrong kind (a coordinate written as text) fails.
+"""
+import pytest
+from fastapi.testclient import TestClient
+
+from simcase.studio import app
+
+import studio_frame_cases as c
+
+BLOCK = ("geometry", "frame")
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as cl:
+        yield cl
+
+
+@pytest.fixture(scope="module")
+def form(client):
+    return client.get("/api/form/mechanics.frame3d").json()
+
+
+def at(tree, *path):
+    for k in path:
+        tree = tree[k]
+    return tree
+
+
+def typed(form, doc, path, text):
+    return c.page({"action": "typed", "form": form, "doc": doc, "path": path, "text": text})
+
+
+def checked(client, doc):
+    answer = client.post("/api/frame/check", json={"doc": doc}).json()
+    assert answer.get("ok"), answer
+    return answer
+
+
+def cantilever() -> dict:
+    return c.example("frame_cantilever_tip_load")
+
+
+def general() -> dict:
+    """The cantilever with a general section: its points, two second moments and two shear factors."""
+    doc = cantilever()
+    doc["geometry"]["frame"]["sections"]["bar"] = {
+        "shape": "general", "cross_section_area": "300 cm^2", "second_moment_of_area": ["22500 cm^4", "2500 cm^4"],
+        "torsion_constant": "7000 cm^4", "shear_correction_factor": [0.85, 0.85],
+        "section_points": [["150 mm", "50 mm"], ["-150 mm", "-50 mm"]]}
+    return doc
+
+
+# ------------------------------------------------------------------ values without a unit are numbers
+
+@pytest.mark.parametrize("path, text, value", [
+    ("geometry.frame.nodes.tip", "2, 0.5, -1e-3", [2, 0.5, -1e-3]),
+    ("geometry.frame.members.cantilever.orientation", "0, 0, 1", [0, 0, 1]),
+    ("geometry.frame.sections.bar.shear_correction_factor", "0.8, 0.9", [0.8, 0.9]),
+    ("geometry.frame.subdivision_count", "4", 4)])
+def test_a_value_without_a_unit_is_written_as_numbers(client, form, path, text, value):
+    base = general()
+    doc = typed(form, base, path, text)["doc"]
+    assert at(doc, *path.split(".")) == value
+    checked(client, doc)
+
+
+def test_text_that_is_no_number_goes_to_the_reader_as_typed(client, form):
+    doc = typed(form, cantilever(), "geometry.frame.nodes.tip", "2 m, 0, 0")["doc"]
+    assert at(doc, *BLOCK, "nodes", "tip") == ["2 m", 0, 0]
+    answer = client.post("/api/frame/check", json={"doc": doc}).json()
+    assert "geometry.frame.nodes.tip[0]" in str(answer)

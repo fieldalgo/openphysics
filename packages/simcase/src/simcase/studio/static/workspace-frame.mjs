@@ -227,6 +227,32 @@ export function setAt(doc,segs,value){
  return out;
 }
 
+// -- the text of a field and the value it is written as
+/** The form field of a list's items (a node's coordinates, a section's points), or null. */
+export const itemFieldOf=(form,segs)=>fieldOf(form,[...segs,0]);
+/** True when a field, or the items of its list, are bare numbers: a coordinate, a count, a value without a unit. */
+export const readsAsNumbers=(form,field)=>!!field&&(field.kind==='shape'||field.kind==='index'||(field.forms??[]).some(f=>f==='BC'||f==='BD')||
+ quantityOf(form,field)?.unit==='1'||(field.kind==='enum'&&(field.values??[]).length>0&&field.values.every(v=>typeof v==='number')));
+const isList=field=>field.kind==='structural'||((field.forms??[]).includes('SL')&&!(field.forms??[]).includes('QS'));
+/** The value an input's text is written as: by the field's slot kind and forms (the reader judges it next). numbers:
+ * the value, or each item of a list, is a bare number (readsAsNumbers). */
+export function valueOfText(field,text,{numbers=readsAsNumbers({quantities:{}},field)}={}){
+ const t=String(text??'').trim();
+ const one=x=>{const v=Number(x);return numbers&&x!==''&&Number.isFinite(v)?v:x;};
+ if(!field)return t;
+ if(field.kind==='bool')return t==='true'?true:t==='false'?false:t;
+ if(isList(field))return t===''?[]:t.split(',').map(x=>one(x.trim()));
+ return one(t);
+}
+/** The text an input shows for a value; a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN". */
+export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':
+ typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?String(x):`${x} ${v.unit}`).join(', '):String(v);
+/** The value typed at a document path, by the form's field there and its list items. */
+export function typedValue(form,segs,text){
+ const field=fieldOf(form,segs),item=field?.kind==='structural'?itemFieldOf(form,segs):null;
+ return valueOfText(field,text,{numbers:readsAsNumbers(form,item??field)});
+}
+
 // -- the structure the page adds and removes (every other check is the reader's)
 const needName=(name,what)=>{if(typeof name!=='string'||!name.trim())fail(`Give the ${what} a name.`);return name.trim();};
 const filled=(v,what)=>{if(v===undefined||v===null||(typeof v==='string'&&!v.trim()))fail(`Fill in ${what}.`);return v;};
