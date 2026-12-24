@@ -2035,6 +2035,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The eigenvector error (eigenpair residuals up to 1.2e-10) is magnified by that cancellation."
   - **Next action:** "a post hoc test bounds it at 1e-12"
   - **Impact:** Response spectrum analysis of a supported 3D solid: not established: "K-orthogonality of the residual to the included modes"
+- **Item** ([Limits](../packages/galerkin/response_spectrum3d.md#limits)): - Not met: the bound of the warning `W-RIGID-MODES`, at most 5 % of the runs that are more than 10 % too small without a word, in that range. It was set for the other samples, where it holds; there it is 51 of 498 (10 %) without the rigid response. No warning was added: the best indicator found spoke in 71 to 91 % of the cases, and no setting removes the difference.
+  - **Cause:** "the largest value of a sum of slow and fast modes stands higher above its root mean square than those of the modes"
+  - **Next action:** "Where such a part matters, compare with a time history."
+  - **Impact:** Response spectrum analysis of a supported 3D solid: not established: "at most 5 % of the runs that are more than 10 % too small without a word, in that range"
 
 ### [richards.md](../packages/galerkin/richards.md)
 

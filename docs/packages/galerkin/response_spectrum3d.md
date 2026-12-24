@@ -230,7 +230,17 @@ displacement prescribed on every node.
 - Only SRSS and CQC, with or without the Lindley–Yow rigid response. There is no Gupta coefficient, absolute sum, grouping or
   double-sum rule.
 - The rigid response takes one peak: modes below the first breakpoint with 95 % of the largest Sa have none. With several modes
-  below about a third of that frequency the combined peaks can stay too small ([measured](#validation)).
+  below about a third of that frequency the combined peaks can stay too small, with either combination and with or without the rigid
+  response, and nothing warns of it reliably. In that range 29 % and 38 % of the cases of two samples came out more than 10 % too
+  small, up to 25 %, with every mode that matters asked. The cause is not the correlation of CQC: the correlations measured in the
+  time histories, put in its place, make it slightly worse. It is that the largest value of a sum of slow and fast modes stands higher
+  above its root mean square than those of the modes, by 8 to 13 % in these cases; SRSS and CQC take them as equal. It depends on the
+  ground motion: 17 % and 19 % of the cases with motions 20 s longer, 16 % with less content below 0.5 Hz, 38 % and 45 %
+  with more of it. The motions were made (filtered noise, about 8 s of strong shaking, 5 % damping); recorded earthquakes were not
+  tried (2026-12-24). Where such a part matters, compare with a time history.
+- Not met: the bound of the warning `W-RIGID-MODES`, at most 5 % of the runs that are more than 10 % too small without a word, in
+  that range. It was set for the other samples, where it holds; there it is 51 of 498 (10 %) without the rigid response. No warning
+  was added: the best indicator found spoke in 71 to 91 % of the cases, and no setting removes the difference.
 - No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra are too stiff in bending: use a straight-sided `QuadraticMesh3D`, whose stresses are the volume means of each element. Stresses near supports converge slowly.
 - No combined von Mises or principal stress.

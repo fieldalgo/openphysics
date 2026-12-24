@@ -198,6 +198,10 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 ## Limitations
 
 - One direction per document. Combine directions yourself (SRSS or 100-30-30).
+- With several modes below about a third of the frequency of the spectrum's peak, the peaks can be more than 10 % too small with
+  every setting and without a warning (up to 25 % with every mode that matters). SRSS and CQC take the largest value of a sum of slow
+  and fast modes as no further above its root mean square than those of the modes; it is. Measured with made ground motions, not with
+  recorded ones ([limits of the engine](../galerkin/response_spectrum3d.md#limits)).
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). On the example, against the Euler–Bernoulli beam (40.90 Hz;
