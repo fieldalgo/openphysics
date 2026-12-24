@@ -1,0 +1,164 @@
+{
+ "openphysics": "0.3",
+ "name": "wax_fins",
+ "geometry": {
+  "version": 1,
+  "components": {
+   "store": {
+    "dimension": "3d",
+    "length_unit": "mm",
+    "domain": {
+     "xmin": 0,
+     "xmax": 44,
+     "ymin": 0,
+     "ymax": 40,
+     "zmin": 0,
+     "zmax": 40
+    },
+    "background": {
+     "material": "wax"
+    },
+    "features": [
+     {
+      "name": "base",
+      "type": "box",
+      "xmin": 0,
+      "xmax": 4,
+      "ymin": 0,
+      "ymax": 40,
+      "zmin": 0,
+      "zmax": 40,
+      "material": "alu"
+     },
+     {
+      "name": "fin0",
+      "type": "box",
+      "xmin": 4,
+      "xmax": 40,
+      "ymin": 9.0,
+      "ymax": 11.0,
+      "zmin": 0,
+      "zmax": 40,
+      "material": "alu"
+     },
+     {
+      "name": "fin1",
+      "type": "box",
+      "xmin": 4,
+      "xmax": 40,
+      "ymin": 19.0,
+      "ymax": 21.0,
+      "zmin": 0,
+      "zmax": 40,
+      "material": "alu"
+     },
+     {
+      "name": "fin2",
+      "type": "box",
+      "xmin": 4,
+      "xmax": 40,
+      "ymin": 29.0,
+      "ymax": 31.0,
+      "zmin": 0,
+      "zmax": 40,
+      "material": "alu"
+     }
+    ]
+   }
+  }
+ },
+ "materials": {
+  "wax": {
+   "source": "illustrative values for a generic paraffin wax (not measured data): rho~850 kg/m3, cp~2.0-2.2 kJ/(kg K), L~200 kJ/kg",
+   "phase_change": {
+    "solid": {
+     "thermal_conductivity": "0.24 W/(m K)",
+     "volumetric_heat_capacity": "1.8e6 J/(m^3 K)"
+    },
+    "liquid": {
+     "thermal_conductivity": "0.15 W/(m K)",
+     "volumetric_heat_capacity": "1.7e6 J/(m^3 K)"
+    },
+    "volumetric_latent_heat": "1.7e8 J/m^3",
+    "melting_temperature": "327 K"
+   }
+  },
+  "alu": {
+   "source": "illustrative aluminium alloy values",
+   "thermal_conductivity": "200 W/(m K)",
+   "volumetric_heat_capacity": "2.4e6 J/(m^3 K)"
+  }
+ },
+ "physics": {
+  "pc": {
+   "type": "thermal.phase_change3d",
+   "initial_temperature": "295 K",
+   "prescribed_temperature": {
+    "x0": {
+     "unit": "K",
+     "values": [
+      295.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0,
+      327.0
+     ]
+    }
+   },
+   "convection": {
+    "x1": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "y0": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "y1": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "z0": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    },
+    "z1": {
+     "heat_transfer_coefficient": "5 W/(m^2 K)",
+     "ambient_temperature": "295 K"
+    }
+   }
+  }
+ },
+ "study": {
+  "type": "transient",
+  "time": {
+   "unit": "s",
+   "values": [
+    0.0,
+    900.0,
+    1800.0,
+    2700.0,
+    3600.0,
+    4500.0,
+    5400.0,
+    6300.0,
+    7200.0,
+    8100.0,
+    9000.0,
+    9900.0,
+    10800.0
+   ]
+  }
+ },
+ "mesh": {
+  "element_size": "2.5 mm"
+ }
+}

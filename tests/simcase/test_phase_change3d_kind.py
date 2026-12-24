@@ -11,9 +11,13 @@
 - K3: the two-phase Neumann problem on a bar (similarity solution with erf/erfc, lambda by brentq), written here.
   (a) fast, n = 64; (b), (c), (e) slow at n = 128; (f) slow, the same bar as a box on the build_mesh3d route.
 - K4: the heat balance from the saved rates over K1, K2 and K3 (a).
-- K5: the regions of K1. K6: the CLI run of K1 and its saved files. K7: the refusals. K8: the warnings.
+- K5: the regions of K1. K6: the CLI run of K1 and its saved files. K7: the refusals, in Python and on the command
+  line. K8: the warnings.
 - K9: the slot table. K10: the engine's bound warning as W-PHASE-BOUNDS, the summary's temperature_bounds and
   --strict.
+- K11: no W-PHASE-STEP in this kind. K12: heat_gained. K13: melted_share. K14: I-PHASE-CONDUCTION-ONLY. The user-pass
+  documents they read are in tests/simcase/phase_change3d_documents/ (a wax cube heated on one face, a long store with
+  hour steps, a constant wall unlike the start, a wall at the wax's melting point on aluminium, a tiny first step).
 
 Registered, not met (asserted at the registered thresholds, slow):
 - K3 (b), (c) and (e): their bar at n = 128 with the registered 151 study times holds
@@ -617,9 +621,6 @@ REFUSED = {
                            "E-DOMAIN", "physics.pc.radiation.z1.emissivity", "emissivity"),
     "radiation ambient at 0 K": (lambda d: _p(d)["radiation"]["z1"].update(ambient_temperature="0 K"),
                                  "E-DOMAIN", "physics.pc.radiation.z1.ambient_temperature", "ambient_temperature"),
-    "prescribed at the melting temperature": (
-        lambda d: _p(d)["prescribed_temperature"].update(x0={"unit": "K", "values": [305, 310] + [320] * 9}),
-        "E-CONTRACT", "physics.pc.prescribed_temperature.x0", "melting temperature"),
     "initial_temperature of an unknown region": (
         lambda d: _p(d).update(initial_temperature={"background": "305 K", "core": "300 K", "lid": "300 K"}),
         "E-CONTRACT", "physics.pc.initial_temperature.lid", "lid"),
@@ -712,29 +713,6 @@ def test_k7_a_step_that_does_not_converge_is_e_solve_with_its_time_index(monkeyp
 
 
 # ============================================================================= K8: warnings
-
-def test_k8_w_phase_step_appears_when_the_whole_box_melts_in_one_step_and_not_in_k3a():
-    flip = run(Document.from_dict(k2_data(0, times=[0.0, K2["end"]])), verbose=False)
-    codes = [d.code for d in flip.doc.diagnostics]
-    k3 = [d.code for d in k3_result(64).doc.diagnostics]
-    print(f"K8 W-PHASE-STEP: one-step melt share {flip.phase_jumps()} {codes}; K3 (a) largest share "
-          f"{k3_result(64).phase_jumps().max():.3g}")
-    assert "W-PHASE-STEP" in codes and "W-PHASE-STEP" not in k3
-
-
-def test_k8_w_phase_step_threshold_is_share_above_0_05_one_node_either_side():
-    from simcase.phase_change3d import PHASE_STEP_SHARE, phase_jumps, step_warning_of
-    assert PHASE_STEP_SHARE == 0.05
-    nodes = np.ones(100, dtype=bool)
-    out = {}
-    for flipped in (4, 5, 6):
-        f = np.zeros((2, 100))
-        f[1, :flipped] = 1.0
-        share = phase_jumps(f, nodes)
-        out[flipped] = (float(share[0]), step_warning_of(share, [0.0, 1.0]) is not None)
-    print(f"K8 threshold: {out}")
-    assert out == {4: (0.04, False), 5: (0.05, False), 6: (0.06, True)}
-
 
 def test_k8_w_phase_inexact_appears_only_when_the_test_forces_inexact_directions(monkeypatch):
     import galerkin._spd_solve as spd
@@ -921,3 +899,198 @@ def test_k6_the_k10a_summary_json_parses_and_holds_temperature_bounds(tmp_path):
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     print(f"K6 (K10 a): temperature_bounds {summary.get('temperature_bounds')}")
     assert "temperature_bounds" in summary and summary["result_format"] == "thermal.phase_change3d-result-v1"
+
+
+# ============================================================================= the user-pass documents
+
+DOCUMENTS = Path(__file__).resolve().parent / "phase_change3d_documents"
+
+
+def document(name):
+    return json.loads((DOCUMENTS / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def cube_result():
+    """The wax cube heated on its x0 face (343 K from the first step), 2.5 mm, 120 steps of 90 s: about a minute."""
+    return solved(("cube",), lambda: document("wall_heated_cube"))
+
+
+# ============================================================================= K7 after meshing, and on the command line
+
+def test_k7_the_value_limit_after_meshing_is_coded():
+    code, path, words = _refusal(k3_data(128), at_run=True)
+    print(f"K7 value limit: {code} at {path}: {words[:120]}")
+    assert (code, path) == ("E-CONTRACT", "study.time") and "20,000,000" in words
+
+
+def test_k7_the_tetrahedron_limit_reached_while_meshing_is_coded():
+    data = k1_data()
+    data["mesh"]["element_count_limit"] = 1000         # above the estimate (792), below the mesh (1,260)
+    code, path, words = _refusal(data, at_run=True)
+    print(f"K7 tetrahedron limit: {code} at {path}: {words[:160]}")
+    assert code and path == "geometry.components.c"
+
+
+def test_k7_a_constant_wall_unlike_the_start_is_refused_by_the_kind_with_the_2d_advice():
+    code, path, words = _refusal(document("constant_wall_unlike_the_start"), at_run=True)
+    print(f"K7 wall mismatch: {code} at {path}: {words[:240]}")
+    assert (code, path) == ("E-CONTRACT", "physics.pc.prescribed_temperature.x0")
+    assert "initial t0 mismatch" in words and "one value per study time" in words and '"values": [295' in words
+
+
+def test_k7_the_command_line_prints_the_code_and_path_of_a_refusal_during_the_run(tmp_path, capsys):
+    from simcase.cli import main
+    model = tmp_path / "wall.json"
+    model.write_text(json.dumps(document("constant_wall_unlike_the_start")), encoding="utf-8")
+    code = main(["run", "-q", str(model), "-o", str(tmp_path / "out")])
+    err = capsys.readouterr().err
+    print(f"K7 CLI: exit {code}; stderr {err[:300]!r}")
+    assert code == 1
+    assert "error E-CONTRACT at physics.pc.prescribed_temperature.x0" in err and "initial t0 mismatch" in err
+
+
+def test_k7_an_error_with_a_partial_result_keeps_its_output(tmp_path, capsys, monkeypatch):
+    from simcase import cli
+
+    class Partial:
+        def save(self, out):
+            Path(out).mkdir(parents=True)
+
+        def summary(self):
+            return {"complete": False}
+    refusal = DocumentError("study.time: a step stopped", path="study.time", code="E-STEP-STOPPED")
+    refusal.partial = Partial()
+    monkeypatch.setattr(cli, "run", lambda doc, verbose=True: (_ for _ in ()).throw(refusal))
+    model = tmp_path / "k1.json"
+    model.write_text(json.dumps(k1_data()), encoding="utf-8")
+    code = cli.main(["run", "-q", str(model), "-o", str(tmp_path / "out")])
+    err = capsys.readouterr().err
+    print(f"K7 partial: exit {code}; stderr {err!r}")
+    assert code == 2
+    assert err.splitlines() == ["error: study.time: a step stopped",
+                                f"error: the run is incomplete; the part computed before it stopped is in {tmp_path / 'out'}/"]
+
+
+def test_k7_a_wall_at_the_wax_melting_point_on_aluminium_alone_is_accepted():
+    result = run(Document.from_dict(document("wall_at_the_melting_point_on_aluminium")), verbose=False)
+    print(f"K7 wall on aluminium at 327 K: ran, {result.mesh.num_nodes} nodes")
+    assert result.solved.time[-1] == 10800.0
+
+
+def test_k7_the_same_wall_touching_wax_is_refused():
+    data = document("wall_at_the_melting_point_on_aluminium")
+    p = data["physics"]["pc"]
+    p["prescribed_temperature"] = {"x1": p["prescribed_temperature"]["x0"]}       # x = 44 mm: wax beyond the fins
+    p["convection"].pop("x1", None)
+    code, path, words = _refusal(data, at_run=True)
+    print(f"K7 wall touching wax at 327 K: {code} at {path}: {words[:200]}")
+    assert (code, path) == ("E-CONTRACT", "physics.pc.prescribed_temperature.x1") and "melting temperature" in words
+
+
+# ============================================================================= K11: no W-PHASE-STEP in this kind
+
+def test_k11_no_w_phase_step_in_the_fast_runs_and_the_long_store():
+    store = solved(("store",), lambda: document("long_store_hour_steps"))
+    one_step = run(Document.from_dict(k2_data(0, times=[0.0, K2["end"]])), verbose=False)   # warned before
+    runs = {"K1": k1_result(), "K1 consistent": k1_result(True), "K2": k2_result(0), "K2 range": k2_result(1),
+            "K3a": k3_result(64), "K10": k10_result(), "one-step melt": one_step, "long store, 1 h steps": store}
+    found = {name: [d.code for d in r.doc.diagnostics if d.code == "W-PHASE-STEP"] for name, r in runs.items()}
+    print(f"K11: W-PHASE-STEP {found}; the store's melted volume at 1 h {store.solved.melted_volume[1].sum():.4g} m^3")
+    assert not any(found.values()) and "phase_step" not in store.summary()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["wall_heated_cube", "tiny_first_step"])
+def test_k11_no_w_phase_step_on_the_wall_heated_cube(name):
+    result = cube_result() if name == "wall_heated_cube" else run(Document.from_dict(document(name)), verbose=False)
+    codes = sorted({d.code for d in result.doc.diagnostics})
+    print(f"K11 {name}: {result.mesh.num_nodes} nodes, {len(result.solved.time) - 1} steps; codes {codes}")
+    assert "W-PHASE-STEP" not in codes
+
+
+def test_k11_an_accept_of_w_phase_step_is_unused():
+    data = k2_data(0, times=[0.0, K2["end"]])
+    data["physics"]["pc"]["accept"] = {"W-PHASE-STEP": "the steps were chosen"}
+    result = run(Document.from_dict(data), verbose=False)
+    notes = [d for d in result.doc.diagnostics if d.code == "I-ACCEPT-UNUSED"]
+    print(f"K11 accept: {[(d.code, d.path, d.message[:80]) for d in notes]}")
+    assert notes and "W-PHASE-STEP" in notes[0].message
+
+
+def test_k11_the_store_table_is_on_the_page_in_both_languages():
+    root = Path(__file__).resolve().parents[2] / "docs"
+    numbers = ("6.571e-6", "9.684e-6", "1.0404e-5", "8.262e-6", "8.189e-6", "1.0141e-5", "1.0127e-5", "1.0411e-5",
+               "6.197e-6", "9.481e-6", "1.0434e-5", "8.095e-6", "8.016e-6", "1.0124e-5", "1.0105e-5", "1.0441e-5",
+               "8.080e-6")
+    for page in (root / "packages/simcase/thermal_phase_change3d.md",
+                 root / "locales/ko/pages/packages/simcase/thermal_phase_change3d.md"):
+        text = page.read_text(encoding="utf-8")
+        missing = [n for n in numbers if n not in text]
+        print(f"K11 page {page.name} ({page.parent.name}): missing {missing}")
+        assert missing == []
+
+
+# ============================================================================= K12: heat gained since the first time
+
+def _heat_gained(result):
+    a, summary = result.arrays(), result.summary()
+    s = lambda k: a[k].sum(axis=1)                                           # noqa: E731
+    net = s("generated_heat_rate") + s("reaction_heat_rate") - s("outward_prescribed_heat_rate") \
+        - s("outward_convective_heat_rate") - s("outward_radiative_heat_rate")
+    dt = np.diff(a["time"])
+    gained = np.array(summary["heat_gained"]["values"])
+    e = float(np.max(np.abs(gained[1:] - np.cumsum(dt * net)) / np.cumsum(dt * a["heat_rate_magnitude"])))
+    exact = summary["final"]["heat_gained"]["value"] == float(a["stored_heat"][-1] - a["stored_heat"][0])
+    return e, exact, summary["final"]["heat_gained"]["value"], summary["final"]["stored_heat"]["value"]
+
+
+@pytest.mark.parametrize("case", [pytest.param("wall_heated_cube", marks=pytest.mark.slow), "K1"])
+def test_k12_heat_gained_is_the_heat_put_in(case):
+    result = cube_result() if case == "wall_heated_cube" else k1_result()
+    e, exact, gained, stored = _heat_gained(result)
+    print(f"K12 {case}: heat gained {gained:.6g} J (stored heat {stored:.6g} J); cumulative {e:.2e} (1e-10); "
+          f"= stored[-1] - stored[0] exactly: {exact}")
+    assert e <= 1e-10 and exact
+
+
+# ============================================================================= K13: the melted share
+
+def test_k13_the_melted_share_is_the_melted_volume_over_the_melting_regions():
+    result = k1_result()
+    summary, a = result.summary(), result.arrays()
+    names = list(result.mesh.region_names)
+    core = names.index("core")
+    volume = summary["regions"]["core"]["volume"]["value"]
+    total = np.array(summary["melted_share"]["values"])
+    per = np.array(summary["regions"]["core"]["melted_share"]["values"])
+    k2 = k2_result(0).summary()["melted_share"]["values"]
+    print(f"K13: K1 share {total[[0, -1]]}, core {per[[0, -1]]}; K2 last {k2[-1]}, K2 first {k2[0]}; "
+          f"background has a share: {'melted_share' in summary['regions']['background']}")
+    assert np.array_equal(total, a["melted_volume"][:, [core]].sum(axis=1) / volume)
+    assert np.array_equal(per, a["melted_volume"][:, core] / volume)
+    assert "melted_share" not in summary["regions"]["background"]
+    assert k2[-1] == 1.0 and k2[0] == 0.0
+
+
+# ============================================================================= K14: conduction only
+
+def _notes(result):
+    return [d for d in result.doc.diagnostics if d.code == "I-PHASE-CONDUCTION-ONLY"]
+
+
+@pytest.mark.parametrize("case", [pytest.param("wall_heated_cube", marks=pytest.mark.slow), "K3a", "below solidus",
+                                  "inert only"])
+def test_k14_the_conduction_only_note(case):
+    if case == "wall_heated_cube":
+        result, expected = cube_result(), 1
+    elif case == "K3a":
+        result, expected = k3_result(64), 1
+    elif case == "below solidus":
+        result, expected = run(Document.from_dict(k2_data(0, times=[0.0, 10.0, 20.0])), verbose=False), 0
+    else:
+        result, expected = k1_result(True), 0
+    notes = _notes(result)
+    print(f"K14 {case}: {len(notes)} note(s) {[(d.path, d.message[:90]) for d in notes]}")
+    assert len(notes) == expected and all(d.path == "physics.pc" for d in notes)
+    for d in notes:
+        assert "conduction alone" in d.message and "side or from below" in d.message and "above" not in d.message
