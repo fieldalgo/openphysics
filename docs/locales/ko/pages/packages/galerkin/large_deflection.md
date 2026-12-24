@@ -17,7 +17,7 @@ mesh = rectangle_mesh(0.1, 0.005, 80, 4)                                    # ì–
 held = {(int(k), c): 0.0 for side in ("left", "right") for k in np.unique(mesh.boundary_edges[side]) for c in (0, 1)}
 steel = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
 result = solve_elasticity(mesh, plane="stress", prescribed_displacement=held, traction={"top": (0.0, -60e6)}, **steel)
-found = estimate_large_deflection(mesh, result.displacement, plane="stress", prescribed_displacement=held, **steel)
+found = estimate_large_deflection(mesh, displacement=result.displacement, plane="stress", prescribed_displacement=held, **steel)
 found.ratio, found.second_solve                                             # 0.69, True
 ```
 

@@ -16,7 +16,7 @@ mesh = rectangle_mesh(10.0, 1.0, 20, 2)                                     # �
 held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)}
 result = solve_elasticity(mesh, youngs_modulus=200e9, poisson_ratio=0.3, plane="stress",
                           prescribed_displacement=held, traction={"right": (0.0, -1e6)})
-stiffest = linear_cell_stiffness(mesh, result.stress, youngs_modulus=200e9, poisson_ratio=0.3, plane="stress")[0]
+stiffest = linear_cell_stiffness(mesh, stress=result.stress, youngs_modulus=200e9, poisson_ratio=0.3, plane="stress")[0]
 stiffest.deflection_ratio                                                   # 0.51: 참 처짐의 절반쯤
 ```
 

@@ -45,7 +45,7 @@ def _per_cell(mesh, value, name, count):
     return np.array([float(value.get(region, np.nan)) for region in names])[regions]
 
 
-def linear_cell_stiffness(mesh, stress, *, youngs_modulus, poisson_ratio, plane=None, displacement=None):
+def linear_cell_stiffness(mesh, *, stress, youngs_modulus, poisson_ratio, plane=None, displacement=None):
     """The ``LinearCellStiffness`` of every connected body of a linear mesh, the stiffest first.
 
     mesh: a ``Mesh`` (triangles; plane 'stress' or 'strain') or a ``Mesh3D`` (plane None). stress: the solver's, one per cell:
@@ -59,8 +59,8 @@ def linear_cell_stiffness(mesh, stress, *, youngs_modulus, poisson_ratio, plane=
     and in a thermal stress problem the elastic energy of the stress is. It is right to
     about 0.03 above 0.8 and to 0.2 below, but far too mild when a nearly incompressible body bends.
     """
-    refuse_text("youngs_modulus", youngs_modulus)
-    refuse_text("poisson_ratio", poisson_ratio)
+    for name, value in (("stress", stress), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio), ("displacement", displacement)):
+        refuse_text(name, value)
     solid = hasattr(mesh, "tets")
     cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=np.int64)
     if solid and plane is not None:

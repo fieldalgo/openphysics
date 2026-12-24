@@ -22,7 +22,7 @@ def held(mesh, sides):
 def estimate(mesh, sides, solve=solve_j2_plasticity_3d, traction=None, steps=STEPS, **hardening):
     fixed = held(mesh, sides)
     result = solve(mesh, prescribed_displacement=fixed, load_factors=steps, traction=traction, relative_tolerance=1e-8, **STEEL, **hardening)
-    return result, estimate_plastic_locking(mesh, result.displacement_history, result.load_factor, prescribed_displacement=fixed,
+    return result, estimate_plastic_locking(mesh, displacement=result.displacement_history, load_factors=result.load_factor, prescribed_displacement=fixed,
                                             applied_force=result.applied_force, **STEEL, **hardening,
                                             finite_strain=solve is solve_finite_strain_j2_plasticity_3d)
 

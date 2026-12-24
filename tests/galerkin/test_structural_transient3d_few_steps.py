@@ -22,7 +22,7 @@ def steps(time, held=HELD, load=1e-3, **more):
         warnings.simplefilter("always")
         result = solve_structural_transient_3d(MESH, youngs_modulus=4.0, poisson_ratio=0.0, mass_density=1.0, time=time,
                                                prescribed_displacement=held, traction={"x1": (load, 0, 0)} if load else None, **more)
-    found = [w.message.steps for w in caught if w.category is FewStepsWarning]
+    found = [w.message.steps_per_period for w in caught if w.category is FewStepsWarning]
     return (found[0] if found else None), result
 
 

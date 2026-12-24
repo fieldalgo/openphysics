@@ -18,7 +18,7 @@ sides = {"x0": {0: 0.0}, "y0": {1: 0.0}, "z0": {2: 0.0}, "z1": {0: 0.0, 1: 0.0, 
 held = {(int(n), c): v for tag, cs in sides.items() for n in np.unique(mesh.tagged_faces[tag]) for c, v in cs.items()}
 steel = {"youngs_modulus": 200e9, "poisson_ratio": 0.3, "yield_stress": 250e6}
 result = solve_j2_plasticity_3d(mesh, prescribed_displacement=held, load_factors=[0.25, 0.5, 0.75, 1.0], **steel)
-found = estimate_plastic_locking(mesh, result.displacement_history, result.load_factor, prescribed_displacement=held,
+found = estimate_plastic_locking(mesh, displacement=result.displacement_history, load_factors=result.load_factor, prescribed_displacement=held,
                                  applied_force=result.applied_force, **steel)
 found.ratio                                                  # 약 0.86: 10절점 사면체의 힘은 이 힘의 0.85배
 ```

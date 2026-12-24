@@ -531,11 +531,11 @@
   "hydraulic_diameter": {"dimension": {"L": 1}, "unit": "m", "menu": ["um", "mm", "cm", "m", "in"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Hydraulic diameter of a duct, 4 times its flow area over its wetted perimeter: D of a pipe, 2 H of a plane channel (output).", "ko": "관로의 수력 지름, 유동 단면적의 4배를 접수 둘레로 나눈 값. 관은 D, 평면 채널은 2 H(출력)."}},
   "reynolds_number": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["result"], "description": {"en": "Reynolds number rho v D_h/mu of a duct flow, on its mean speed and hydraulic diameter (output).", "ko": "관로 유동의 레이놀즈 수 rho v D_h/mu. 평균 속력과 수력 지름을 씀(출력)."}},
   "moment_per_depth": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "N", "menu": ["N"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Moment per metre of depth of a planar solve, N m/m (output).", "ko": "평면 풀이의 깊이 1 m당 모멘트, N m/m(출력)."}},
-  "deflection": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "um", "mm", "m", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Transverse deflection w of a plate mid-surface, along +z (output).", "ko": "판 중립면의 면외 처짐 w, +z 방향(출력)."}},
+  "deflection": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "um", "mm", "m", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api", "result"], "description": {"en": "Transverse deflection w of a plate mid-surface, along +z.", "ko": "판 중립면의 면외 처짐 w, +z 방향."}},
   "moment_per_width": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "N", "menu": ["N"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["api", "result"], "description": {"en": "Plate bending and twisting moment per metre of section width, N m/m.", "ko": "판 단면 폭 1 m당 굽힘·비틀림 모멘트, N m/m."}},
   "shear_force_per_width": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m", "N/mm", "kN/m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Plate transverse shear force per metre of section width (output).", "ko": "판 단면 폭 1 m당 면외 전단력(출력)."}},
   "transverse_shear_strain": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Plate transverse shear strains (gamma_xz, gamma_yz) = grad w - beta (output).", "ko": "판 면외 전단 변형률 (gamma_xz, gamma_yz) = grad w - beta(출력)."}},
-  "extensional_stiffness": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Laminate extensional stiffness matrix A (in-plane resultant per membrane strain), N/m (output).", "ko": "적층 신장 강성 행렬 A(막 변형률당 면내 합력), N/m(출력)."}},
+  "extensional_stiffness": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["api", "result"], "description": {"en": "Laminate extensional stiffness matrix A (in-plane resultant per membrane strain), N/m.", "ko": "적층 신장 강성 행렬 A(막 변형률당 면내 합력), N/m."}},
   "coupling_stiffness": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "N", "menu": ["N"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Laminate extension-bending coupling stiffness matrix B, N (output).", "ko": "적층 신장–굽힘 결합 강성 행렬 B, N(출력)."}},
   "bending_stiffness": {"dimension": {"M": 1, "L": 2, "T": -2}, "unit": "N m", "menu": ["N m"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Laminate or plate bending stiffness matrix D (moment per width per curvature), N m (output).", "ko": "적층·판 굽힘 강성 행렬 D(곡률당 폭당 모멘트), N m(출력)."}},
   "transverse_shear_stiffness": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Plate transverse shear stiffness A_s (shear force per width per shear strain), N/m (output).", "ko": "판 면외 전단 강성 A_s(전단 변형률당 폭당 전단력), N/m(출력)."}},
@@ -4512,9 +4512,9 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["result"],
+   "places": ["api", "result"],
    "sign": {"applied_force": {"en": "External force on the body; a component is positive along its axis.", "ko": "물체에 가한 외력. 성분은 축 방향이 양수."}},
-   "description": {"en": "External nodal force on the body from body forces, tractions and gauge pressures (output).", "ko": "체적력, 표면력, 게이지 압력에서 온 외부 절점 힘(출력)."}
+   "description": {"en": "External nodal force on the body from body forces, tractions and gauge pressures.", "ko": "체적력, 표면력, 게이지 압력에서 온 외부 절점 힘."}
   },
   "applied_force_per_depth": {
    "dimension": {"M": 1, "T": -2},
@@ -4650,7 +4650,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["result"],
+   "places": ["api", "result"],
    "description": {"en": "Elastic strain energy.", "ko": "탄성 변형 에너지."}
   },
   "strain_energy_density": {
