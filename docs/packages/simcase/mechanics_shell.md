@@ -278,7 +278,7 @@ were seen, the finished check was measured once more on 60 new documents, given 
 | none that is more than 5 % off is passed over | met: 0 of 77; new documents 0 of 17 |
 | at most 1 % of those within 1 % are doubted | met: 0 of 64; new documents 0 of 8 |
 | largest error of the displacement left without a warning | 3.5 %; new documents 2.7 % |
-| the grid of the warning, solved: within 2 % in the displacement and the size of the stresses | 300: none of those solved is worse; new documents: **registered, not met, 1 of 32**: 2.005 % in the displacement, where the reference itself still moved by 1 % |
+| the grid of the warning, solved: within 2 % in the displacement and the size of the stresses | 300: 0 of 133 worse; new documents: **registered, not met, 1 of 32**: 2.005 % in the displacement, where the reference itself still moved by 1 % |
 | the first comparison alone, with its 5 % | misses none; doubts 12 of the 23 that were within 1 % and have a half grid |
 
 The gates of the first version, with the half grid alone, were:

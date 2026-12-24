@@ -3327,7 +3327,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the parts of the deflection from the load and from the temperature may cancel"
   - **Next action:** "Solve such a plate again on twice the cells."
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "Of 43 laminates with a temperature change or gradient that were more than 5 % off it missed 5"
-- **Item** ([Validation of the check](../packages/simcase/mechanics_shell.md#validation-of-the-check)): Gate: the grid of the warning, solved: within 2 % in the displacement and the size of the stresses; Result: 300: none of those solved is worse; new documents: **registered, not met, 1 of 32**: 2.005 % in the displacement, where the reference itself still moved by 1 %
+- **Item** ([Validation of the check](../packages/simcase/mechanics_shell.md#validation-of-the-check)): Gate: the grid of the warning, solved: within 2 % in the displacement and the size of the stresses; Result: 300: 0 of 133 worse; new documents: **registered, not met, 1 of 32**: 2.005 % in the displacement, where the reference itself still moved by 1 %
   - **Cause:** "where the reference itself still moved by 1 %"
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "the grid of the warning, solved: within 2 %"
