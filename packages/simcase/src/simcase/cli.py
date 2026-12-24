@@ -190,6 +190,11 @@ def _material(args) -> int:
     return 0
 
 
+def _coded_heads(exc) -> list[str]:
+    """``error <code> at <path>`` of each error diagnostic of a refusal, the head line ``render_text`` gives."""
+    return [str(d).splitlines()[0] for d in getattr(exc, "diagnostics", ()) if d.severity == "error"]
+
+
 def _run(args, doc) -> int:
     out = Path(args.out) if args.out else Path(args.model).with_suffix("").with_name(Path(args.model).stem + "_results")
     from .registry import kind_of
@@ -215,6 +220,9 @@ def _run(args, doc) -> int:
     except DocumentError as exc:
         partial = getattr(exc, "partial", None)
         if partial is None:
+            # as the refusals found before the run: each error's code and path, then the message
+            for line in _coded_heads(exc):
+                print(line, file=sys.stderr)
             print(f"error: {exc}", file=sys.stderr)
             return 1
         # a load path that stopped early: the converged part is saved, and the run still fails
