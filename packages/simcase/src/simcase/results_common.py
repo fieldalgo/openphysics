@@ -88,9 +88,12 @@ def complex_array(values, quantity_name: str) -> dict:
             "time_convention": TIME_CONVENTION}
 
 
-def timing(mesh_seconds: float, solve_seconds: float) -> dict:
-    return {"wall_time": {"mesh": value_object(mesh_seconds, "wall_time"),
-                          "solve": value_object(solve_seconds, "wall_time")}}
+def timing(mesh_seconds: float, solve_seconds: float, checks_seconds: float | None = None) -> dict:
+    """``checks``: the time of the checks a run makes on its own answer, where a kind measures it."""
+    out = {"mesh": value_object(mesh_seconds, "wall_time"), "solve": value_object(solve_seconds, "wall_time")}
+    if checks_seconds is not None:
+        out["checks"] = value_object(checks_seconds, "wall_time")
+    return {"wall_time": out}
 
 
 def field_maps(fields: dict) -> dict:
