@@ -212,7 +212,8 @@ node need equal limits) are `E-CONTRACT` at the physics entry before the first s
 - `study.time`: at least two increasing instants, at most 20,001; each interval is one backward-Euler step. Times
   (here and in time tables) take the `time` menu, `day` (86400 s) included; the symbol `d` is refused with "write
   day".
-- Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
+- Steady: the initial state, if given, is the engine's Newton guess; without one the engine chooses it (where only
+  free drainage sets the level, the unit-gradient state: [the engine](../galerkin/richards.md#free-drainage-default-guess)). A steady document needs a prescribed head,
   seepage face, free drainage, atmospheric or water-level name (`E-CONTRACT` at the physics entry).
 - **Steady evaporation near its limit** (post hoc, review 6): a soil can lift only a limited flux from a water
   table, and above it the solve is refused with a sentence that the soil may not supply it. Near that limit the head at
