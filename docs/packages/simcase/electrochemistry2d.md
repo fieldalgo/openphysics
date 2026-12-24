@@ -88,7 +88,8 @@ region the effective conductivity there.
 no species flux), reported as `I-DEFAULT-BOUNDARY`. The note compares curves, not names: a side whose curves all lie
 under a named boundary selection has no note, and a side partly under one says "part of boundary … has no
 condition". Two names on the same mesh edges, such as a side and a selection on it, may not be an electrode and a
-`bulk` or `prescribed_concentration`: the species the reaction makes or uses would have no effect where the concentration is held.
+`bulk`, or an electrode and a `prescribed_concentration` of a species in its `stoichiometry`: what the reaction makes or uses would have no
+effect where the concentration is held.
 
 **Study.**
 - Secondary: `{"type": "single"}`.

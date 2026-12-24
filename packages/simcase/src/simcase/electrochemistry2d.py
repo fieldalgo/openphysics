@@ -557,19 +557,22 @@ def _refuse_after_meshing(doc, mesh):
 
 
 def _refuse_electrodes_on_held_edges(mesh, p, path):
-    """An electrode under one name on mesh edges whose concentration another name holds (``bulk``, ``prescribed_concentration``): the species its
-    reaction makes or uses would be dropped there. Under one name ``_check_boundaries`` refuses it. The other pairs under two names all act, as
-    a current and the flux of a species it uses do."""
+    """An electrode under one name on mesh edges where another name holds the concentration of a species its reaction makes or uses
+    (``bulk`` holds every species, ``prescribed_concentration`` those it lists): that species would be dropped there. Under one name
+    ``_check_boundaries`` refuses the pair. The other pairs under two names all act, as a current and the flux of a species it uses do."""
     from ._shared_boundaries import edge_keys
-    electrodes = {tag: edge_keys(mesh.boundary_edges[tag]) for tag in p.get("electrodes") or {}}
+    electrodes = {tag: (edge_keys(mesh.boundary_edges[tag]), {nm for nm, nu in (rx.get("stoichiometry") or {}).items() if float(nu) != 0})
+                  for tag, rx in (p.get("electrodes") or {}).items()}
     for key in ("bulk", "prescribed_concentration"):
-        for tag in p.get(key) or {}:
-            for electrode, edges in electrodes.items():
+        for tag, given in (p.get(key) or {}).items():
+            for electrode, (edges, reacting) in electrodes.items():
+                lost = "" if key == "bulk" else ", ".join(map(repr, sorted(reacting & set(given))))
                 shared = len(edges & edge_keys(mesh.boundary_edges[tag]))
-                if shared:
+                if shared and (key == "bulk" or lost):
                     at = f"{path}.{key}.{tag}"
+                    held = f"the concentration of {lost}" if lost else "every concentration"
                     _refuse(f"{at}: boundary {tag!r} shares {shared} mesh edge{'s' * (shared > 1)} with {electrode!r}, which is named in electrodes; "
-                            "the concentration is held there, so what the reaction makes or uses would have no effect. A boundary takes one "
+                            f"{held} is held there, so what the reaction makes or uses would have no effect. A boundary takes one "
                             f"condition: take the shared edges out of {tag!r} or {electrode!r}", at)
 
 
