@@ -1,4 +1,4 @@
-"""The factorization of enclosed 2D flows (galerkin._stokes_common.EnclosedFactor): the zero-mean pressure condition
+"""The factorization of enclosed 2D flows (galerkin._stokes_common._EnclosedFactor): the zero-mean pressure condition
 is solved apart from the sparse LU. Each check compares it with the LU of the whole system, multiplier row included."""
 
 import numpy as np
@@ -13,8 +13,8 @@ from galerkin.stokes import solve_stokes
 WALLS = ("bottom", "right", "top", "left")
 
 
-def _whole(system, first_pressure, mean, factor):
-    return factor(system)
+def _whole(system, first_pressure, mean):
+    return splu(system, permc_spec="COLAMD")
 
 
 def _cavity(n=12, axisymmetric=False):
@@ -29,7 +29,7 @@ def _cavity(n=12, axisymmetric=False):
 
 def _both(monkeypatch, solve):
     new = solve()
-    monkeypatch.setattr(common, "EnclosedFactor", _whole)
+    monkeypatch.setattr(common, "_EnclosedFactor", _whole)
     return new, solve()
 
 
@@ -58,12 +58,12 @@ def test_one_application_solves_the_whole_system(monkeypatch):
     # a right-hand side with a net source and a nonzero mean, which no flow has: the multiplier and the shift both work
     seen = []
 
-    class Spy(common.EnclosedFactor):
-        def __init__(self, system, first_pressure, mean, factor):
-            super().__init__(system, first_pressure, mean, factor)
+    class Spy(common._EnclosedFactor):
+        def __init__(self, system, first_pressure, mean):
+            super().__init__(system, first_pressure, mean)
             seen.append((system, self))
 
-    monkeypatch.setattr(common, "EnclosedFactor", Spy)
+    monkeypatch.setattr(common, "_EnclosedFactor", Spy)
     case = _cavity()
     solve_stokes(case.pop("mesh"), **case)
     system, factor = seen[0]
@@ -79,7 +79,7 @@ def test_a_flow_with_an_open_boundary_does_not_use_it(monkeypatch):
     def refuse(*args):
         raise AssertionError("an open flow must keep the plain LU")
 
-    monkeypatch.setattr(common, "EnclosedFactor", refuse)
+    monkeypatch.setattr(common, "_EnclosedFactor", refuse)
     case = _cavity()
     case["prescribed_velocity"].pop("right")
     solve_stokes(case.pop("mesh"), **case)

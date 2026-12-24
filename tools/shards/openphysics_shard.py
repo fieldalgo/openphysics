@@ -103,11 +103,10 @@ MEMORY_FILES = Path(__file__).with_name("memory_files.json")
 SPLIT_FILES = Path(__file__).with_name("split_files.json")
 # What a piece in added/ may hold of each table: numbers and reviews by name, or lists of names.
 PIECES = {
-    "durations": {"seconds"}, "memory_files": {"peak_mb"}, "split_files": {"files"},
+    "durations": {"seconds"}, "memory_files": {"peak_mb"}, "split_files": {"files", "same_process"},
     "cad_worker_files": {"files", "files_that_only_name_it"},
     "slow_tests": {"tests", "other_tests_seconds", "listed_below_the_limit", "left_sharing_work",
                    "slow_only_in_the_fast_tier", "sharing_a_fixture_with_those"}}
-CLOSE = 1.1  # a time of main measured on two runners or more replaces one that is further off
 MARGIN = 1.5  # one run is on fast and slow runners: a test joins the slow list at this many times its limit
 _SECONDS = {}  # of each test of this session
 SPLIT_FROM = 300.0  # seconds of a file in this run
@@ -271,6 +270,33 @@ def load_split_files(path=SPLIT_FILES):
     return result
 
 
+def load_same_process(path=SPLIT_FILES):
+    """The groups of files that one process runs, sorted by name, because each needs a solve the process then keeps."""
+    groups = []
+    for name, entry in read_table(path).get("same_process", {}).items():
+        files = entry["files"]
+        if not entry.get("why") or len(files) < 2 or files != sorted(set(files)):
+            raise ValueError(f"{path}: same_process {name} needs a why and two or more files, sorted, each once")
+        groups.append(files)
+    known = [file for group in groups for file in group]
+    if len(known) != len(set(known)):
+        raise ValueError(f"{path}: a file is in two same_process groups")
+    return groups
+
+
+def join_files(units, seconds, groups, apart=()):
+    """(units, seconds, {file: the file that stands for its group}): each group counts as its first file, with the
+    time of all. Files in ``apart`` (they need much memory) and files that were split stay on their own."""
+    units, seconds, stands = set(units), dict(seconds), {}
+    for group in groups:
+        here = [file for file in group if file in units and file not in apart]
+        if len(here) > 1:
+            weight = weights(units, seconds)
+            seconds[here[0]] = sum(weight[file] for file in here)
+            stands.update(dict.fromkeys(here[1:], here[0]))
+    return units - set(stands), seconds, stands
+
+
 def weights(files, seconds):
     """Seconds per file; a file missing from the table counts as the median of those listed."""
     known = [seconds[f] for f in set(files) if f in seconds]
@@ -405,16 +431,18 @@ def _make_plan(config, files):
                                                    Path(config.rootpath))
     units = (set(files) - set(split)) | {unit for file in split for unit in _file_units(file, split[file])}
     parts, processes = config._openphysics_shard[1], config.getoption("--processes")
+    alone, one_at_a_time = load_memory_files() if processes > 1 else (set(), set())
+    units, joined, stands = join_files(units, seconds, load_same_process(), alone | one_at_a_time)
     if processes == 1:
-        config._openphysics_plan = assign(units, seconds, parts)
+        config._openphysics_plan = assign(units, joined, parts)
     elif parts % (processes + 1):
         raise ValueError(f"--processes {processes} needs a number of parts that {processes + 1} divides, not {parts}")
     else:
-        alone, one_at_a_time = load_memory_files()
         if fast:  # of a file that did not change only the fast tests run, and none of them needs the memory to itself
             alone, one_at_a_time = alone & fast[1], one_at_a_time | (alone - fast[1])
-        config._openphysics_plan = assign_lanes(units, seconds, parts // (processes + 1), processes,
+        config._openphysics_plan = assign_lanes(units, joined, parts // (processes + 1), processes,
                                                 (alone, one_at_a_time))
+    config._openphysics_plan.update({file: config._openphysics_plan[first] for file, first in stands.items()})
     # the part that runs files the plan does not know: one with files, since the others end before they collect
     config._openphysics_keeper = min((part for part in config._openphysics_plan.values()
                                       if processes == 1 or part % (processes + 1)), default=0)
@@ -423,13 +451,9 @@ def _make_plan(config, files):
 
 
 def _unit(config, test):
-    return unit_of(test, config._openphysics_split)
-
-
-def unit_of(test, split):
     """The unit of a test: a file, or for a split file the listed test itself, its group or the rest."""
     file = test.split("::")[0]
-    tests, groups, rest = split.get(file, ({}, [], 1))
+    tests, groups, rest = config._openphysics_split.get(file, ({}, [], 1))
     if test in tests:
         return tests[test]
     for number, group in enumerate(groups):
@@ -909,11 +933,17 @@ def split_large_files(files, seconds, slow, review, root):
             unreviewed[file] = reasons
             continue
         units = split_units(file, tests, groups)
-        # the listed times and the file's weight come from different runs: keep the file's weight
-        scale = total / max(total, sum(tests.values()))
-        weight = dict.fromkeys(units.values(), 0.0)
+        # the listed times and the file's weight come from different runs: keep the file's weight. Each test of a group
+        # may be listed with the work they share, so the groups give way first, down to their longest test
+        weight, longest = dict.fromkeys(units.values(), 0.0), {}
         for test, value in tests.items():
-            weight[units[test]] += scale * value
+            weight[units[test]] += value
+            longest[units[test]] = max(longest.get(units[test], 0.0), value)
+        over, give = sum(weight.values()) - total, sum(weight.values()) - sum(longest.values())
+        if over > 0 and give > 0:
+            weight = {unit: value - (value - longest[unit]) * min(1.0, over / give) for unit, value in weight.items()}
+        scale = total / max(total, sum(weight.values()))
+        weight = {unit: scale * value for unit, value in weight.items()}
         result.update(weight)
         for number in range(rest):
             result[_rest_unit(file, rest, number)] = max(total - sum(weight.values()), 1.0) / rest
@@ -1073,85 +1103,6 @@ def set_fast_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Pa
         if kept.get(file) != value:
             changed[file] = kept.get(file), value
             kept[file] = value
-    table["seconds"] = dict(sorted(table["seconds"].items()))
-    if piece:
-        add_to_piece(piece, "slow_tests", read_table(slow_tests), data)
-        add_to_piece(piece, "durations", read_table(durations), table)
-    else:
-        write_table(slow_tests, data)
-        write_table(durations, table)
-    return changed
-
-
-def part_speeds(parts, rounds=20):
-    """How slow each part's machine was, as a factor with mean 1, from {part: {test: seconds}}.
-
-    The same test ran in several parts: the sources and the installed packages of a run, and other runs. A test's time is
-    the median over them after division by their factors, and a part's factor the median over its tests. A part with
-    fewer than ten such tests of a second or more keeps 1."""
-    count = {}
-    for tests in parts.values():
-        for name in tests:
-            count[name] = count.get(name, 0) + 1
-    shared = {part: {name: value for name, value in tests.items() if count[name] > 1 and value >= 1.0}
-              for part, tests in parts.items()}
-    shared = {part: tests for part, tests in shared.items() if len(tests) >= 10}
-    speed = dict.fromkeys(shared, 1.0)
-    for _ in range(rounds):
-        found = {}
-        for part, tests in shared.items():
-            for name, value in tests.items():
-                found.setdefault(name, []).append(value / speed[part])
-        typical = {name: statistics.median(values) for name, values in found.items()}
-        speed = {part: statistics.median(value / typical[name] for name, value in tests.items())
-                 for part, tests in shared.items()}
-        mean = statistics.fmean(speed.values()) if speed else 1.0
-        speed = {part: value / mean for part, value in speed.items()}
-    return {part: speed.get(part, 1.0) for part in parts}
-
-
-def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
-    """Correct what full runs of main measure: the times of the listed tests and of the whole files.
-    Return {name: (old, new)}.
-
-    A run has every test twice, in a source part and in an installed one, each on its own runner, and the runners differ
-    by up to 1.7 times; part_speeds takes that out. A value measured twice or more stays when it is within CLOSE of
-    the new one, and one measured once when it is within MARGIN. The times of the unlisted tests of a file with listed
-    ones stay too: there the listed ones pay for the work they share."""
-    data, table = read_table(slow_tests), read_table(durations)
-    parts = {}
-    for run_dir in run_dirs:
-        for xml_path in sorted(Path(run_dir).rglob("*.xml")):
-            tests = parts.setdefault(xml_path, {})
-            for case in ET.parse(xml_path).getroot().iter("testcase"):
-                file = _case_file(case.get("classname", ""), root)
-                if file is not None:
-                    classes = case.get("classname").split(".")[len(Path(file).parts):]
-                    name = "::".join([file, *classes, case.get("name")])
-                    tests[name] = tests.get(name, 0.0) + float(case.get("time", 0) or 0)
-    speed, times = part_speeds(parts), {}
-    for part, tests in parts.items():
-        for name, value in tests.items():
-            times.setdefault(name, []).append(value / speed[part])
-    ran = data["tests"].keys() & times.keys()
-    if 2 * len(ran) < len(data["tests"]):
-        raise SystemExit(f"{len(ran)} of {len(data['tests'])} listed tests ran: these are no full runs of main")
-    mean, whole, often, changed = {name: statistics.fmean(values) for name, values in times.items()}, {}, {}, {}
-    for name, value in mean.items():
-        file = name.split("::")[0]
-        whole[file] = whole.get(file, 0.0) + value
-        often[name] = len(times[name])
-        often[file] = min(often.get(file, often[name]), often[name])
-    for kept, new in ((data["tests"], {name: mean[name] for name in ran}), (table["seconds"], whole)):
-        for name, value in sorted(new.items()):
-            old, value = kept.get(name), round(value, 1)
-            # below ten seconds a difference moves no part, and a listed test keeps a time that says why it is listed
-            margin = CLOSE if often[name] > 1 else MARGIN
-            if old is None or max(old, value) >= 10 and not old / margin <= value <= old * margin:
-                if kept is data["tests"] and value < data["limit_seconds"] and name not in data["listed_below_the_limit"]:
-                    continue
-                changed[name] = old, value
-                kept[name] = value
     table["seconds"] = dict(sorted(table["seconds"].items()))
     if piece:
         add_to_piece(piece, "slow_tests", read_table(slow_tests), data)

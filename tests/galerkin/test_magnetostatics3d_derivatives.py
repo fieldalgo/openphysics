@@ -538,12 +538,12 @@ class _Flipped:
     def __init__(self, solve):
         self.solve = solve
 
-    def solve_dirichlet(self, *args, **options):
-        return -self.solve.solve_dirichlet(*args, **options)
+    def solve_dirichlet(self, *args):
+        return -self.solve.solve_dirichlet(*args)
 
 
 class _Dropped:
-    def solve_dirichlet(self, terms, b, dirichlet, **options):
+    def solve_dirichlet(self, terms, b, dirichlet):
         return 0.0 * b if not hasattr(b, "detach") else 0.0 * b.detach()
 
 
