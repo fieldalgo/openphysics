@@ -229,6 +229,7 @@ def words(result):
 
 SLIDES = "the surfaces slide at {:.2g} of their mean speed. The solver leaves out that the oil heats up, thins under shear and yields. "
 USUAL = "film_friction_force, {:.2g} of the load, is usually too high; under strong sliding it can be many times too large. "
+INCLUDE = "Set heat to true to include the heat."                                                              # for a line contact
 SHEAR = "the film would carry {:.2g} of the load as shear, more than oils are known to: the friction number is not physical."
 
 
@@ -245,15 +246,15 @@ def test_n1_the_words_with_and_without_a_film_thicker_than_the_roughness():
     result = run(bare)
     film, share = result.solved.smallest_gap, result.largest_friction_coefficient
     assert share < 0.1 and result.solved.central_gap > 1.05 * film
-    assert words(result).endswith(SLIDES.format(0.1) + USUAL.format(share) + "Give rms_roughness to see whether the surfaces are apart.")
+    assert words(result).endswith(SLIDES.format(0.1) + USUAL.format(share) + "Give rms_roughness to see whether the surfaces are apart. " + INCLUDE)
     for ratio, apart in ((2.999, False), (3.0, True), (3.001, True)):
         rough = film / ratio / math.sqrt(2)
         found = run(changed(bare, {f"{BODIES}{n}.rms_roughness": f"{rough!r} m" for n in (a, b)}))
         assert found.smallest_film_parameter == pytest.approx(ratio, rel=1e-9)
         assert ("W-EHL-ROUGHNESS" in {d.code for d in found.doc.diagnostics}) != apart
         assert words(found).endswith(SLIDES.format(0.1) + (
-            USUAL.format(share) + "By this film, which is estimated too thick, the surfaces are apart (3 times their roughness)." if apart else
-            f"film_friction_force, {share:.2g} of the load, is the oil's part only: where the surfaces touch, their friction comes on top."))
+            USUAL.format(share) + "By this film, which is estimated too thick, the surfaces are apart (3 times their roughness). " if apart else
+            f"film_friction_force, {share:.2g} of the load, is the oil's part only: where the surfaces touch, their friction comes on top. ") + INCLUDE)
 
 
 def test_n1b_more_shear_than_oils_carry_warns_at_any_sliding(tmp_path):
@@ -367,7 +368,6 @@ def test_k8_a_grid_that_ends_inside_the_contact(monkeypatch):
     ({"geometry.contact.length": "1 mm"}, "E-CONTRACT", "geometry.contact.length"),
     ({ENTRY + "node_count": 64}, "E-DOMAIN", ENTRY + "node_count"), ({ENTRY + "force": "0 N"}, "E-DOMAIN", ENTRY + "force"),
     ({"materials.steel.youngs_modulus": "207 Pa"}, "E-DOMAIN", "materials.steel.youngs_modulus"),
-    ({ENTRY + "heat": True}, "E-KEY-UNKNOWN", ENTRY + "heat"),
     ({"study": {"type": "transient"}}, "E-CONTRACT", "study.type")])
 def test_k9_refusals(changes, code, path):
     assert refusal(changed(BALL, changes)) == (code, path)
@@ -406,7 +406,8 @@ def test_k10_the_film_falls_as_the_oil_warms():
 
 def test_shipped_files_are_the_examples():
     root = Path(__file__).resolve().parents[2] / "examples" / "simcase"
-    for name, tree in (("ehl_ball_on_race", BALL), ("ehl_roller_on_flat", ROLLER)):
+    for name, tree in (("ehl_ball_on_race", BALL), ("ehl_roller_on_flat", ROLLER),
+                       ("ehl_sliding_rollers", examples.EXAMPLES["ehl_sliding_rollers"])):
         assert json.loads((root / f"{name}.json").read_text(encoding="utf-8")) == tree
 
 

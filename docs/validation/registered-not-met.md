@@ -2710,7 +2710,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "much of the heat is made far upstream"
   - **Next action:** not documented
   - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T6, separate code, the contacts of G"
-- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T7, separate code, energy at the pressure spike, the contacts of G; Bound: 2 % of the largest term; Result: **registered, not met**: 3.8 to 37 %
+- **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T7, separate code, energy at the pressure spike, the contacts of G; Bound: 2 % of the largest term; Result: **registered, not met**: 3.8 to 37 %; 4 to 34 % after the change named below
   - **Cause:** "the spike of a Barus oil is a few columns wide, and the check takes differences across it"
   - **Next action:** "A finer grid at the spike is what this needs"
   - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "energy at the pressure spike, the contacts of G"
@@ -3257,6 +3257,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The kind reads ρc only for fluid regions and u = 0 in a solid, so injection (a) changes nothing that a check could see"
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
+
+### [elastohydrodynamic_contact.md](../packages/simcase/elastohydrodynamic_contact.md)
+
+- **Item** ([Measured disks](../packages/simcase/elastohydrodynamic_contact.md#measured-disks)): Gate: M1, smallest film with heat over the measured one, rolling, 1.0 GPa, 65 and 90 °C, three speeds; Bound: 0.6 to 1.4 at all 6; Result: **registered, not met**: 1.24, 1.52, 1.36; 1.17, 1.32, 1.25
+  - **Cause:** "The contact was an ellipse about six times as long as wide"
+  - **Next action:** not documented
+  - **Impact:** Lubricated contact documents (`mechanics.elastohydrodynamic_contact`): not established: "M1, smallest film with heat over the measured one"
+- **Item** ([Measured disks](../packages/simcase/elastohydrodynamic_contact.md#measured-disks)): Gate: M3, sliding part of the friction with heat, 8 points, 3.5 to 12 % sliding; Bound: not below the measured one at any; Result: **registered, not met**: 1.38 to 2.03 at 90 °C; the solver stopped at the four points at 65 °C
+  - **Cause:** "the solver stopped at the four points at 65 °C"
+  - **Next action:** "the solver was changed"
+  - **Impact:** Lubricated contact documents (`mechanics.elastohydrodynamic_contact`): not established: "M3, sliding part of the friction with heat"
 
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 

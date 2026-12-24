@@ -916,7 +916,8 @@ if (HARNESS / "compare.py").is_file():
     #: 250 until the shell with large deflection
     #: 251 until the two blocks sliding
     #: 252 until the three wheels from one sector
-    PHASE3_CORPUS_SIZE = 259
+    #: 259 until the sliding rollers with heat
+    PHASE3_CORPUS_SIZE = 260
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

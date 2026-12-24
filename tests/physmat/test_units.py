@@ -1209,10 +1209,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    assert len(codes) == 343
+    # W-EHL-HEAT and I-EHL-HEAT-UNUSED of mechanics.elastohydrodynamic_contact: 330, 224 and 46 until then.
+    assert len(codes) == 345
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 235
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 236
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 47
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1797,7 +1798,8 @@ EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosi
 #: the registry additions of simcase's mechanics.elastohydrodynamic_contact documents
 EHL_DOCUMENT_MENUS = {"radius_of_curvature": L_MENU, "kinematic_viscosity": ("m^2/s", "mm^2/s"), "contact_load": ("mN", "N", "kN"),
                       "grid_node_count": ("1",)}
-EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1"}
+EHL_DOCUMENT_OUTPUT_ONLY = {"film_parameter": "1", "film_friction_coefficient": "1", "slide_to_roll_ratio": "1",
+                            "surface_temperature_rise": "K", "column_position": "m", "layer_position": "1"}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
@@ -3277,10 +3279,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "sorbed_first_order_rate_constant", "maximum_courant_number"):
         assert "api" in units.quantity(name).places, name
     # galerkin.elastohydrodynamic's line contact with heat adds temperature_viscosity_coefficient (api): 913 and 1218 until then.
-    assert units.quantity("temperature_viscosity_coefficient").places == ("api",)
+    assert units.quantity("temperature_viscosity_coefficient").places == ("material", "api", "result")
     # simcase's flow.mhd3d documents scale the kind's own grid with grid_refinement (document): 914 and 1219 until then.
     assert units.quantity("grid_refinement").places == ("document",)
-    # simcase's mechanics.elastohydrodynamic_contact documents add the 7 bases of EHL_DOCUMENT_MENUS and
+    # simcase's mechanics.elastohydrodynamic_contact documents add the 10 bases of EHL_DOCUMENT_MENUS and
     # EHL_DOCUMENT_OUTPUT_ONLY, and give inlet_length and pressure_viscosity_coefficient the places of a document:
     # 915 and 1220 until then.
     assert units.quantity("inlet_length").places == ("document", "api")
@@ -3309,7 +3311,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    assert len(units._ENTRIES) == 960 and len(names) == 1265
+    assert len(units._ENTRIES) == 963 and len(names) == 1269
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
