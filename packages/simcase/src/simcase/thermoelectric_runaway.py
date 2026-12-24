@@ -45,14 +45,16 @@ def feedback(mesh, laws, temperature, lowest, highest):
 
 
 def distance(arguments, mesh, potential, temperature):
-    """``(x* - x, how alike T' and T'' are)`` at a converged state; inf where the branch does not turn, None where no
-    temperature is free."""
+    """``(x* - x, how alike T' and T'' are)`` at a converged state; inf where the branch does not turn or the given currents
+    and voltages do not move a temperature, None where no temperature is free."""
     from galerkin.thermoelectric3d import ThermoelectricConvergenceError, ThermoelectricProblem3D
     given = {"external_resistor": None, "inward_heat_flux": None, "convection": None, "electrical_contact_conductance": None,
              "thermal_contact_conductance": None, "temperature_tolerance": None, "iteration_limit": 50,
              "prescribed_electric_potential": None, "inward_current": None, **arguments}
     problem = ThermoelectricProblem3D(mesh, **{**given, "initial_temperature": temperature,
                                                "temperature_tolerance": 1e-6 * float(np.max(temperature))})
+    if len(problem.held) == problem.n:                        # every temperature is given: the mesh knows no rise
+        return None, 0.0
     volts = {tag: float(v) for tag, v in (given["prescribed_electric_potential"] or {}).items()}
     amperes = {tag: float(v) for tag, v in (given["inward_current"] or {}).items()}
 
@@ -78,8 +80,8 @@ def distance(arguments, mesh, potential, temperature):
         driven(sign * e)
         ends.append(problem.evaluate(problem.held_potential(potential), temperature)[3])
     dv, dt = solved(-(ends[0] - ends[1]) / (2 * e))
-    if not np.any(dt):                                        # every temperature is given: the mesh knows no rise
-        return None, 0.0
+    if not np.any(dt):
+        return np.inf, 0.0
     e = min(0.02, 0.01 * float(np.ptp(temperature) or 1.0) / float(np.max(np.abs(dt))))
     for i, sign in enumerate((1, -1)):
         driven(sign * e)
@@ -95,8 +97,10 @@ def look(arguments, mesh, solution, prescribed):
     """``(distance, hidden share, alike, hidden K)`` or None where no end is near; ``prescribed`` the faces of given temperature."""
     temperature = np.asarray(solution.temperature, dtype=float)
     current = np.sum(np.asarray(solution.current_density) ** 2, axis=1)
-    if not np.any(current):
-        return None
+    voltages, currents = ({float(v) for v in (arguments.get(key) or {}).values()}
+                          for key in ("prescribed_electric_potential", "inward_current"))
+    if not np.any(current) or len(voltages) < 2 and not any(currents):
+        return None                                            # a generator: no given current or voltage to be beyond an end
     _edges, bend = edge_bends(mesh, np.asarray(solution.thermal_conductivity, dtype=float),
                               current / np.asarray(solution.electrical_conductivity), temperature, prescribed, natural_faces(mesh.tagged_faces, arguments))
     hidden = float(np.max(np.abs(bend)))
