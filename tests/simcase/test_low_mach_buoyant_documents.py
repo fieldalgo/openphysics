@@ -104,9 +104,10 @@ def test_d1_the_document_solves_what_the_engine_solves(tree, regions):
         assert np.array_equal(getattr(result.engine, name), getattr(engine, name)), name
     assert result.engine.thermodynamic_pressure == engine.thermodynamic_pressure and result.engine.mass == engine.mass
     arrays, rates = result.arrays(), result.heat_by_tag()
-    assert np.array_equal(arrays["density"], engine.density)
+    assert np.array_equal(arrays["mass_density"], engine.density)
     assert len(engine.fluid_parts) == (2 if tree is TWO_GAPS else 1)
-    for tag in held:
+    assert dict(result.engine.heat_rate_per_depth) == dict(engine.heat_rate_per_depth)
+    for tag in held:                                    # the summary's, summed over the boundary's points in another order
         assert rates[tag] == pytest.approx(engine.heat_rate_per_depth[tag], rel=1e-12)
 
 
@@ -292,6 +293,7 @@ AIR = "materials.air"
     ({f"{ENTRY}.flow.traction": {"top": ["0 Pa", "0 Pa"]}}, "E-CONTRACT", f"{ENTRY}.flow.traction"),
     ({f"{ENTRY}.flow.prescribed_velocity.top": None}, "E-KEY-MISSING", f"{ENTRY}.flow.prescribed_velocity"),
     ({f"{ENTRY}.flow.prescribed_velocity.top": ["0 m/s", "-0.1 m/s"]}, "E-CONTRACT", f"{ENTRY}.flow.prescribed_velocity.top"),
+    ({f"{ENTRY}.prescribed_temperature.right": "0 K"}, "E-DOMAIN", f"{ENTRY}.prescribed_temperature.right"),
     ({f"{ENTRY}.model": "boussinesq"}, "E-CONTRACT", f"{ENTRY}.model"),
     ({f"{AIR}.dynamic_viscosity": SUTHERLAND, f"{ENTRY}.prescribed_temperature.left": "1100 K"}, "E-OUTSIDE-VALID",
      f"{ENTRY}.prescribed_temperature.left"),
@@ -417,12 +419,12 @@ def test_the_shipped_example_and_its_files(tmp_path):
     summary = result.summary()
     part = summary["gas_parts"][0]
     assert part["sealed"] and float(part["thermodynamic_pressure"]["value"]) == result.engine.thermodynamic_pressure[0]
-    assert float(part["minimum_density"]["value"]) < 0.62 * float(part["maximum_density"]["value"])
+    assert float(part["minimum_mass_density"]["value"]) < 0.62 * float(part["maximum_mass_density"]["value"])
     result.save(tmp_path / "out")
     saved = np.load(tmp_path / "out" / "fields.npz")
-    assert np.array_equal(saved["density"], result.engine.density)
+    assert np.array_equal(saved["mass_density"], result.engine.density)
     assert json.loads((tmp_path / "out" / "summary.json").read_text())["physics_type"] == kind.TYPE
     # the gas's extremes are at the walls, and P / (R T) there is the density
     T = np.asarray(result.engine.temperature)
     rho = result.engine.thermodynamic_pressure[0] / (R * T.max())
-    assert float(part["minimum_density"]["value"]) == pytest.approx(rho, rel=1e-12)
+    assert float(part["minimum_mass_density"]["value"]) == pytest.approx(rho, rel=1e-12)

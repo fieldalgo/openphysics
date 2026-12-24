@@ -172,7 +172,7 @@ def _check_gas(doc, p, used, fluids, type_name):
             for tag, value in (p.get("prescribed_temperature") or {}).items():
                 if not low <= float(value) <= high:
                     at = f"{path}.prescribed_temperature.{tag}"
-                    common.refuse(f"{at}: {float(value):g} K is outside the {low:g} to {high:g} K of the viscosity of {m!r}, which is never "
+                    common.refuse(f"{at}: {float(value):g} K is outside the {low:g} to {high:g} K of the viscosity of {m!r}, never "
                                   "extrapolated", at, "E-OUTSIDE-VALID")
 
 
@@ -473,10 +473,10 @@ class LowMachBuoyantRunResult(steady.BuoyantRunResult):
         return out
 
     def arrays(self) -> dict:
-        return {**super().arrays(), "density": np.asarray(self.engine.density, dtype=float)}
+        return {**super().arrays(), "mass_density": np.asarray(self.engine.density, dtype=float)}
 
     def field_specs(self) -> dict:
-        return {**super().field_specs(), "density": {"quantity": "mass_density", "location": "flow_p2_nodes_then_edge_midpoints",
+        return {**super().field_specs(), "mass_density": {"quantity": "mass_density", "location": "flow_p2_nodes_then_edge_midpoints",
                                                       "shape": [len(self.engine.density)]}}
 
     def gas_parts(self) -> list:
@@ -492,7 +492,7 @@ class LowMachBuoyantRunResult(steady.BuoyantRunResult):
                         "pressure_change_from_fill": None if fill is None else vo(pressure - float(fill), "pressure"),
                         "mass_per_depth": vo(float(e.mass[k]), "mass_per_depth"),
                         "fill_mass_per_depth": None if e.fill_mass[k] is None else vo(float(e.fill_mass[k]), "mass_per_depth"),
-                        "minimum_density": vo(low, "mass_density"), "maximum_density": vo(high, "mass_density"),
+                        "minimum_mass_density": vo(low, "mass_density"), "maximum_mass_density": vo(high, "mass_density"),
                         "maximum_mach_number": float(e.mach_number[k]), "hydrostatic_pressure_ratio": float(e.hydrostatic_ratio[k]),
                         "radiation_left_out": {"black_wall_heat_flux": vo(left["black_flux"], "heat_flux"),
                                                "largest_heat_rate_per_depth": vo(left["bound"], "heat_rate_per_depth"),

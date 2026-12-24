@@ -68,7 +68,7 @@ mu(T) = mu_0 (T/T_0)^(3/2) (T_0 + S)/(T + S). 표와 법칙은 밖으로 늘이�
 
 ## 결과
 
-배열은 `thermal.buoyant2d`의 것에 속도 점의 `density`(kg/m³)를 더한 것입니다. 장 `pressure`는 부분마다 평균이 0인 유체역학적 압력입니다. 몇
+배열은 `thermal.buoyant2d`의 것에 속도 점의 `mass_density`(kg/m³)를 더한 것입니다. 장 `pressure`는 부분마다 평균이 0인 유체역학적 압력입니다. 몇
 파스칼에 그치며 상자 벽이 받는 압력이 아닙니다. 요약에는 열 유량, 온도, 에너지 수지, Rayleigh 수 외에 다음이 있습니다.
 
 - `gas_parts`, 닫힌 부분마다 하나: `thermodynamic_pressure`(절대), `pressure_change_from_fill`, `mass_per_depth`와 `fill_mass_per_depth`,

@@ -71,7 +71,7 @@ is written as `{"value": "70 bar", "accept": {"W-MAGNITUDE": "helium vessel"}}`.
 
 ## Results
 
-The arrays are those of `thermal.buoyant2d` and `density` (kg/m³) on the points of the velocity. The field `pressure` is the hydrodynamic
+The arrays are those of `thermal.buoyant2d` and `mass_density` (kg/m³) on the points of the velocity. The field `pressure` is the hydrodynamic
 pressure, with zero mean over each part; it is a few pascals and is not the pressure on the walls of the box. The summary holds, besides the
 heat rates, temperatures, energy balance and Rayleigh numbers:
 
