@@ -325,6 +325,23 @@ def test_k9_a_block_slid_three_widths_keeps_its_normal_force_in_every_row():
     assert np.all(result.arrays()["contact_paired"] == 1)
 
 
+def test_k9_a_plane_moved_by_its_own_displacement_reaches_as_far_as_by_the_table():
+    """Post hoc (code review): the plane carried 18 mm along -x under a held block, written as the table's translation
+    and as the plane's own displacement scaled by the factors; the same force in every row, every node paired. Before
+    the fix the second lost the contact at the fourth row without a word."""
+    factors = [0.2, 0.4, 0.6, 0.8, 1.0]
+    table = plane_entry([(-18e-3 * f, 0.0, DN * f) for f in factors], factors, (0.0, 0.0, 0.0))
+    own = plane_entry([(0.0, 0.0, 0.0)], None, (0.0, 0.0, 0.0))
+    own["load_path"] = {"load_factor": {"values": factors}}
+    own["contact"]["base"]["rigid_plane"]["displacement"] = ["-18 mm", "0 mm", _mm(DN)]
+    a = run(Document.from_dict(block_document(table)), verbose=False)
+    b = run(Document.from_dict(block_document(own)), verbose=False)
+    fa = np.array([s.contact[0].contact_force[2] for s in a.engine.steps])
+    fb = np.array([s.contact[0].contact_force[2] for s in b.engine.steps])
+    assert np.all(fa > 0) and np.max(np.abs(fb - fa)) <= 1e-9 * np.max(fa)
+    assert np.all(b.arrays()["contact_paired"] == 1)
+
+
 def cap_over(points, h, centre, radius):
     """A rigid sphere's 60 degree cap above a slave face normal to +z, built here: a grid of spacing s = h/4 over the
     x-y rectangle of ``points`` grown by 4 s, the cells whose corners lie within R sin 60 degrees of the axis, two triangles
