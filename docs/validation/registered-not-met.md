@@ -3643,6 +3643,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
+### [mhd2d.md](../packages/simcase/mhd2d.md)
+
+- **Item** ([Mesh the layers](../packages/simcase/mhd2d.md#mesh-the-layers)): - **Registered, not met: at most 5 % of the documents 5 to 10 % off were to be silent; 3 of 14 were.** In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off, at Hartmann numbers of 3 to 5, and the flow rate, the voltage and the walls' loss were within 2.6 %. Compare the largest `wall_sheet_current_density` with a run on half the cells.
+  - **Cause:** "In all three only the largest sheet current of a thin wall was 5.2 to 5.9 % off"
+  - **Next action:** "Compare the largest `wall_sheet_current_density` with a run on half the cells."
+  - **Impact:** Liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`): not established: "at most 5 % of the documents 5 to 10 % off were to be silent"
+
 ### [moisture3d.md](../packages/simcase/moisture3d.md)
 
 - **Item** ([The warnings of an unresolved exposure](../packages/simcase/moisture3d.md#the-warnings-of-an-unresolved-exposure)): Criterion: at most 10 % warnings where the error is below 2 %; Measured: **registered, not met**: 51 of 250 (20.4 %); below 1 %, 25 of 171
