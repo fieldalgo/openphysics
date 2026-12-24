@@ -58,6 +58,23 @@ test('a vector load written as {unit, values} is shown, and stays as it is until
  for(const [path,key] of [['physics.bar.traction.z1[2]','pre:traction:z1'],['physics.bar.traction.z1.values[2]','pre:traction:z1'],['physics.bar.gauge_pressure.stack.sub.domain.x0','pre:gauge_pressure:stack.sub.domain.x0']])assert.equal(P.rowOf(path),key);
 });
 
+test('supports by component are shown, named when released, and kept',()=>{
+ const doc=structuredClone(record('released').document),e=Object.values(doc.physics)[0];
+ e.supports={};delete e.prestress_supports;e.prescribed_displacement={z0:{x:'0 mm',y:'0 mm',z:'0 mm'},z1:{x:'0 mm'}};e.prestress_displacement={z0:{z:'0 mm'}};
+ for(const language of ['en','ko']){
+  const T=P.STRINGS[language],rows=Object.fromEntries(P.prestressedRows(doc,null,null,language).map(r=>[r.key,r]));
+  assert.ok(!rows.pre.problem&&rows.pre.note==='');                       // held, though not by a word
+  assert.equal(rows['pre:prescribed_displacement'].note,'z0: x, y, z · z1: x');assert.equal(rows['pre:prestress_displacement'].note,'z0: z');assert.equal(rows['pre:static'].note,'z0');
+  assert.ok(P.prestressedPage(doc,'pre:prescribed_displacement',{field,esc,language}).includes(T.component_note));
+ }
+ assert.deepEqual(Object.values(P.setPrestressedField(doc,'modes','3').physics)[0].prescribed_displacement,e.prescribed_displacement);
+ assert.equal(Object.values(P.useSameSupports(doc).physics)[0].prestress_displacement,undefined);
+ assert.equal(P.rowOf('physics.bar.prescribed_displacement.z1.x'),'pre:prescribed_displacement');
+ const at=message=>P.noticeLines({values:{},warnings:[{code:P.RELEASED,path:'p',message}]},'en')[0];
+ for(const [held,free] of [['prestress_supports holds','supports does'],['prestress_supports and prestress_displacement hold','supports and prescribed_displacement do'],['prestress_displacement holds','prescribed_displacement does']])
+  assert.ok(at(`${held} left: normal; z1: x, y and ${free} not: the reaction`).includes('(left: normal; z1: x, y)'),held);
+});
+
 test('a structure keeps its supports and loads when it becomes this kind',()=>{
  const doc={...card(),physics:{s:{type:'mechanics.elasticity3d',supports:{z0:'fixed'},traction:{z1:['0 Pa','0 Pa','1 MPa']}}}};
  const out=P.addPrestressed(doc);
