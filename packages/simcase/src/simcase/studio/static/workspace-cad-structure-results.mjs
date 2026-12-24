@@ -337,10 +337,10 @@ export function fitMapCanvas(canvas,{least=260,gap=8}={}){
 }
 
 /** Version 16 section 22.4: the advice that ends the note of a largest stress in a nearly flat element; the one place it
- * is set. Half the size can keep the same flat element where the curve tolerance sets the triangles there, so the
- * tolerance follows. */
-export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'Halve the mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on this value.',
- ko:'메시 크기를 반으로 줄여 다시 푸세요. 이 안내가 남으면 곡선 허용 오차도 줄이고, 그래도 남으면 이 값에 기대지 마세요.'});
+ * is set. A smaller size on the faces at that place, not only overall: a smaller overall size can leave the elements
+ * beside a thin wall as they are, so a largest stress there seems to settle while it grows with the faces' size. */
+export const FLAT_MAXIMA_ADVICE=Object.freeze({en:'To check a largest stress, give the faces at that place a smaller mesh size and solve again. A smaller overall size may leave the elements beside a thin wall as they are. At a sharp inner corner the stress keeps growing as the mesh gets finer and has no final value: give the corner its real radius.',
+ ko:'최대 응력을 확인하려면 그 자리의 면에 더 작은 메시 크기를 주고 다시 푸세요. 전체 크기만 줄이면 얇은 벽 곁의 요소는 그대로일 수 있습니다. 날카로운 안쪽 모서리에서는 줄일수록 계속 커지며 정해진 값이 없습니다. 모서리에 실제 반지름을 넣으세요.'});
 
 /**
  * Version 16 section 22: the bodies whose largest von Mises stress sits in a nearly flat element (the record's
