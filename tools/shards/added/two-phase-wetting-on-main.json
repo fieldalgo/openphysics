@@ -1,0 +1,18 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_level_set_flow.py": 63.2,
+   "tests/galerkin/test_level_set_stage3.py": 38.5,
+   "tests/galerkin/test_level_set_time_step.py": 10.2,
+   "tests/galerkin/test_level_set_wetting.py": 150.9
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/galerkin/test_level_set_wetting.py": 58.1
+  },
+  "tests": {
+   "tests/galerkin/test_level_set_wetting.py::test_wb1_navier_slip_couette_holds_the_linear_profile[32]": 92.9
+  }
+ }
+}
