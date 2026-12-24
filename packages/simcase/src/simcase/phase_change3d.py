@@ -22,7 +22,9 @@ inexact Newton direction. Headless (Python and CLI). See docs/packages/simcase/t
 """
 from __future__ import annotations
 
+import math
 import time
+import warnings as _warnings
 
 import numpy as np
 
@@ -540,30 +542,71 @@ def _solve(given, doc, mesh, route, built, t_mesh, verbose):
     check_radiating_temperatures(doc, solver_mesh, kw, by_key)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
+    caught, bounds = [], []
     try:
-        solved = solve_phase_change_heat_3d(solver_mesh, **kw)
+        with _warnings.catch_warnings(record=True) as caught:
+            _warnings.simplefilter("always")
+            solved = solve_phase_change_heat_3d(solver_mesh, **kw)
     except PhaseChange3DConvergenceError as exc:
         _refuse(f"study.time: the phase-change step ending at time index {exc.time_index} ({exc.time:.6g} s) did not "
                 f"converge: {exc.reason}", "study.time", "E-SOLVE")
     except ValueError as exc:
         _refuse(f"{path}: the 3D phase-change solve refused the document: {exc}", path)
+    finally:
+        bounds = bound_warnings(caught, path)
     result = PhaseChange3DRunResult(doc, solver_mesh, solved, route, kw, table, by_key,
                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0})
-    warnings = [w for w in (result.step_warning(), result.inexact_warning()) if w is not None]
-    for warning in warnings:
+    found = [*bounds, *(w for w in (result.step_warning(), result.inexact_warning()) if w is not None)]
+    for warning in found:
         for target in (given, doc):
             target.diagnostics.append(warning)
     melted = result.region_arrays()["melted_volume"][-1]
     printed = [doc.summary(), f"phase change in 3D: {mesh.num_nodes} nodes, {mesh.num_tets} tetrahedra, regions "
                f"{list(mesh.region_names)}, {len(kw['time']) - 1} steps; melted volume "
                + ", ".join(f"{r} {float(v):.6g} m^3" for r, v in zip(mesh.region_names, melted)),
-               *(w.message for w in warnings)]
+               *(w.message for w in found)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
         print("\n".join(printed))
     result.summary()
     return result
+
+
+def bound_warnings(caught, path) -> list:
+    """The ``W-PHASE-BOUNDS`` diagnostics at ``path`` of the engine's ``PhaseChange3DBoundWarning`` among the recorded
+    warnings, the engine's text verbatim; every other recorded warning is issued again as it was."""
+    from galerkin.phase_change3d import PhaseChange3DBoundWarning
+    from physmat.units import Diagnostic
+    out = []
+    for w in caught:
+        if issubclass(w.category, PhaseChange3DBoundWarning):
+            out.append(Diagnostic("W-PHASE-BOUNDS", path, str(w.message)))
+        else:
+            _warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return out
+
+
+def _finite(value):
+    value = float(value)
+    return value if math.isfinite(value) else None
+
+
+def bounds_summary(bounds, times) -> dict:
+    """The summary's ``temperature_bounds``: the engine's mapping, ``causes`` as a list, a non-finite float as null,
+    ``minimum_at`` and ``maximum_at`` as node, time index and time (s)."""
+    out = {}
+    for key, value in bounds.items():
+        if key in ("minimum_at", "maximum_at"):
+            node, index = (int(v) for v in value)
+            out[key] = {"node": node, "time_index": index, "time": float(times[index])}
+        elif key == "causes":
+            out[key] = [str(c) for c in value]
+        elif isinstance(value, (bool, np.bool_)):
+            out[key] = bool(value)
+        else:
+            out[key] = _finite(value)
+    return out
 
 
 # ----------------------------------------------------------------------------- the result
@@ -761,6 +804,8 @@ class PhaseChange3DRunResult:
                                  "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
                   "iterations": [int(v) for v in np.asarray(s.iteration_count)],
                   "inexact_directions": int(np.sum(s.inexact_directions)),
+                  **({"temperature_bounds": bounds_summary(s.temperature_bounds, s.time)}
+                     if getattr(s, "temperature_bounds", None) is not None else {}),
                   "save_fields": doc.si["results"]["save_fields"]}
         results_common.dumps_summary(result)
         return result
