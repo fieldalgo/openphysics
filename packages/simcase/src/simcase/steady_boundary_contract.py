@@ -234,6 +234,8 @@ def heat_slots(physics_type, *, transient=False):
                   default_reason="laminar natural convection, h ~ dT^(1/4)")]
     # radiation exchange between surfaces: read by steady planar region documents; every other heat entry
     # reads it only to refuse it by name (thermal_nonlinear.refuse_enclosure)
+    # reasons for warnings the solve raises (diagnostics.add_late)
+    out.append({"pattern": f"{p}.accept", "kind": "accept"})
     out += [obj("enclosure_radiation"), obj("enclosure_radiation.*"),
             q("enclosure_radiation.*.emissivity", "emissivity", ("BD", "AV"), required=True),
             q("enclosure_radiation.*.ambient_temperature", "ambient_temperature", required=True)]

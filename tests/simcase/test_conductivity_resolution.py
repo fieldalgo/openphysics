@@ -49,7 +49,7 @@ def solved(document, dimension=2):
 
 @pytest.mark.parametrize("dimension, size", [(2, "1 mm"), (3, "2 mm")])
 def test_a_step_within_two_kelvin_solves_and_warns(dimension, size):
-    ratio, told = solved(slab([250, 350, 352, 450], [1, 1, 30, 30], dimension, size), dimension)
+    ratio, told = solved(slab([250, 350, 352, 450], [1, 1, 20, 20], dimension, size), dimension)
     assert abs(ratio-1) > 0.05
     assert told == ["materials.bar.thermal_conductivity"]
 
