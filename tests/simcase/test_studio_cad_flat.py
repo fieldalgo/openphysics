@@ -53,14 +53,23 @@ def volume(nodes, cells):
 SQUARE = [(0.0, 0.0, 1e-15), (1.0, 0.0, 0.0), (1.0, 1.0, 1e-15), (0.0, 1.0, 0.0)]
 
 
-def check(nodes, cells, out):
+def check(nodes, cells, out, may_move=(), regions_before=None, facets=(), least=None):
+    """What a clean-up must keep: the given nodes but those of ``may_move``, the outer triangles, every triangle on a facet,
+    the volume of the whole and of each body; and with ``least``, the smallest volume over longest edge cubed."""
     x, got, regions, counts = out
-    assert x[:len(nodes)] == [tuple(p) for p in nodes] and len(x) == len(nodes) + counts["nodes"]
+    changed = {i for i, p in enumerate(nodes) if tuple(p) != x[i]}
+    assert changed <= set(may_move) and len(changed) == counts.get("moved", 0) and len(x) == len(nodes) + counts["nodes"]
     assert not any(flat([x[i] for i in c], 0) for c in got)
     assert volume(x, got) == pytest.approx(volume(nodes, cells), rel=1e-13)
     before, after = faces(cells), faces(got)
     assert max(after.values()) <= 2
     assert {f for f, n in before.items() if n == 1} == {f for f, n in after.items() if n == 1}
+    assert {tuple(sorted(f)) for f in facets} <= set(after)
+    for body in set(regions_before or ()):
+        was, now = ([c for c, g in zip(some, own) if g == body] for some, own in ((cells, regions_before), (got, regions)))
+        assert volume(x, now) == pytest.approx(volume(nodes, was), rel=1e-13)
+    if least is not None:
+        assert min(cad_flat._Mesh(x, got, regions, set()).ratio(c) for c in got) > least
 
 
 def test_a_flat_tetrahedron_between_two_apexes_goes_with_one_flip():
@@ -135,6 +144,61 @@ def test_a_flat_tetrahedron_with_a_node_inside_its_triangle_is_left_for_refusal(
     cells = oriented(nodes, [(0, 1, 2, 5), (0, 1, 3, 4), (1, 2, 3, 4), (0, 2, 3, 4), (0, 1, 2, 3)])
     monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
     assert cad_flat.remove(nodes, cells, [0] * 5, [], flat) is None
+
+
+def test_nodes_in_a_row_beside_a_face_are_moved_off_it(monkeypatch):
+    """What a mesher can leave beside a long edge of a narrow triangle: nodes of the body in a row, 1e-13 from the face. The
+    tetrahedra between two of them and the edge's ends have no volume."""
+    monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
+    # the face y-z at x = 0, cut along its edge 0-1; the row 2, 3 beside that edge; 4 to 7 the corners round it
+    nodes = [(0.0, 0.0, 0.0), (0.0, 0.0, 4.0), (1e-13, 0.0, 1.0), (1e-13, 0.0, 2.5),
+             (0.0, 1.0, 2.0), (0.0, -1.0, 2.0), (1.0, 1.0, 2.0), (1.0, -1.0, 2.0)]
+    sides = [(4, 5), (5, 7), (7, 6), (6, 4)]                      # round the row, seen from its end
+    loop = [(4, 0, 5), (4, 5, 1)]                                 # the face
+    cells = []
+    for a, b in ((0, 2), (2, 3), (3, 1)):
+        cells += [(a, b, *s) for s in sides[1:]]
+    cells += [(0, 2, 4, 5), (2, 3, 4, 5), (3, 1, 4, 5)]           # flat: on the face
+    cells = oriented(nodes, cells)
+    assert sum(flat([nodes[v] for v in c], 0) for c in cells) >= 3
+    out = cad_flat.remove(nodes, cells, [0] * len(cells), loop, flat)
+    assert out is not None and out[3]["moved"] == 2 and min(out[0][2][0], out[0][3][0]) > 1e-3
+    check(nodes, cells, out, may_move=[2, 3], regions_before=[0] * len(cells), facets=loop, least=1e-4)
+
+
+def test_two_bodies_keep_their_volumes_and_their_contact():
+    """A flat tetrahedron in one body, whose free node moves: the other body, over the contact, stays as it was."""
+    nodes = [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.0, 1.0, 1e-14), (1.0, 1.0, 1.0), (1.0, 1.0, -1.0)]
+    cells = oriented(nodes, [(0, 1, 3, 4), (1, 2, 3, 4), (0, 2, 3, 4), (0, 1, 2, 3), (0, 1, 2, 5)])
+    regions, contact = [0, 0, 0, 0, 1], [(0, 1, 2)]
+    out = cad_flat.remove(nodes, cells, regions, contact, flat)
+    assert out[3]["moved"] == 1 and out[3]["nodes"] == 0
+    check(nodes, cells, out, may_move=[3], regions_before=regions, facets=contact, least=1e-3)
+
+
+def test_a_mesh_with_many_flat_tetrahedra_left_is_refused_without_moving(monkeypatch):
+    """The two last steps have an end: past ``MAX_LEFT`` flat tetrahedra the mesh is left for refusal at once."""
+    nodes = [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.0, 1.0, 0.0), (1.0, 1.0, 1.0), (1.0, 1.0, -1.0)]
+    cells = oriented(nodes, [(0, 1, 2, 5), (0, 1, 3, 4), (1, 2, 3, 4), (0, 2, 3, 4), (0, 1, 2, 3)])
+    monkeypatch.setattr(cad_flat, "MAX_LEFT", 0)
+    monkeypatch.setattr(cad_flat._Mesh, "settle", lambda *a: pytest.fail("a node was moved"))
+    assert cad_flat.remove(nodes, cells, [0] * 5, [], flat) is None
+
+
+def test_flat_tetrahedra_side_by_side_on_a_face_are_refilled(monkeypatch):
+    """Three flat tetrahedra on one face, every node on it: no diagonal is free to cut with the others in the way, and no
+    node may move. They go with those over them, and one node inside fills the hollow."""
+    monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
+    monkeypatch.setattr(cad_flat._Mesh, "star", lambda self, a, b, cell: None)
+    ring = [(math.cos(t), math.sin(t), 1e-16 * (i % 2)) for i, t in enumerate(math.pi * k / 3 for k in range(6))]
+    nodes = ring + [(0.1, 0.05, 1.0)]
+    face = [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)]           # as the face is cut
+    inner = [(1, 2, 3), (1, 3, 5), (3, 4, 5), (0, 1, 5)]          # as the tetrahedra over it need it
+    flats = [(0, 1, 2, 3), (0, 1, 3, 5), (0, 3, 4, 5)]
+    cells = oriented(nodes, [(*f, 6) for f in inner] + flats)
+    out = cad_flat.remove(nodes, cells, [0] * len(cells), face + [(i, (i + 1) % 6, 6) for i in range(6)], flat)
+    assert out[3] == {"flips": 0, "nodes": 1}
+    check(nodes, cells, out, regions_before=[0] * len(cells), facets=face, least=1e-4)
 
 
 def test_bodies_are_not_mixed():
