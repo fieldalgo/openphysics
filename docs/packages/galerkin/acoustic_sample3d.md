@@ -103,13 +103,13 @@ At 1000 Hz the four open edges add a quarter. Between the two finest meshes the 
 | thickness of the layer over the wavelength (thinner was never tried) | 0.02 | 0.02 |
 | absorption or scattering area below zero | any | any |
 
-An edge is that of a tetrahedron: a cube cut into tetrahedra has a diagonal 1.7 times its side, so 0.3 needs cubes of at most 0.17 wavelengths. The width is the second largest extent of each connected piece of the sample. **That is not the width of a frame, a ring or an L**, which need your own eye: a frame of 1 × 1 m made of a bar 60 mm wide, 60 Hz, gas elements of 0.22 m beside it, loses 17 to 21 % of its absorption at an angle without a warning.
+An edge is that of a tetrahedron: a cube cut into tetrahedra has a diagonal 1.7 times its side, so 0.3 needs cubes of at most 0.17 wavelengths. The width is the second largest extent of each connected piece of the sample. For a frame, a ring or an L it is the width of the bar, taken as twice the footprint's area over its perimeter. **A narrow tongue on a broad sample is not seen**: refine there yourself.
 
 The sample is here its absorbers, its cloths and plates, and hard faces that are no part of the floor. What the signs guard against, on half spheres of absorber:
 
 - **Gas elements too long for the wavelength**, 1000 Hz, radius 0.05 m. Elements of half a wavelength: absorption off by up to 17 %, scattering 56 times too large at 0° and 18 times at 80°. A quarter: 3 % and 17 %. A sixth: 1.4 % and 2 %.
 - **Gas elements too long for a small sample**, 60 Hz, radius 0.05 m. Elements of 0.15 m, only 1/38 of the wavelength: absorption off by up to 13 %; of 0.067 m, 3.6 %; of 0.04 m, 1.2 %.
-- **The same for a long, thin one**, a strip of 2 m × 60 mm × 50 mm, 60 Hz, waves across it. Elements of 0.45 m beside it: absorption 42 to 49 % too small; of 50 mm, 4 to 5 %.
+- **The same for a long, thin one**, a strip of 2 m × 60 mm × 50 mm, 60 Hz, waves across it. Elements of 0.45 m beside it: absorption 42 to 49 % too small; of 50 mm, 4 to 5 %. A frame of 1 × 1 m made of a bar 60 mm wide, elements of 0.22 m: 17 to 21 % at an angle.
 - **An unfit layer**, 250 Hz, radius 0.2 m. One cell of 0.05 m: a scattering area below zero; a rate of 200 1/s in 0.5 m: scattering off by 51 to 71 %.
 - **A layer in the near field of a small sample**, 60 Hz, radius 0.05 m, with fine elements at the sample. Behind 0.05 wavelengths of gas the scattering area is off by 22 to 119 %, behind 0.1 by at most 10 %. The absorption stays right.
 
@@ -125,7 +125,7 @@ where p_b is taken at the nodes of the surface and n points out of it. The absor
 
 ## Validation
 
-The criteria were fixed before the runs they judge; those of B11 to B17 after reviews and before their results, except the first row of B14, whose size of error was known.
+The criteria were fixed before the runs they judge; those of B11 to B18 after reviews and before their results, except the first row of B14, whose size of error was known.
 
 | Check | Threshold | Measured |
 |---|---|---|
@@ -148,11 +148,12 @@ The criteria were fixed before the runs they judge; those of B11 to B17 after re
 | B15 the meshes known to give wrong numbers warn, those of this table and of the example do not | all | met |
 | B16 held out, a small sample: radius 0.04 m (0.012 wavelengths), 100 Hz, 20 and 65° | 3e-2; 1e-1 | 8e-3; 3.2e-2 |
 | B17 held out, a strip of 1.2 m × 80 × 40 mm on the floor, 100 Hz, 20 and 65° across, 65° along it: against half the element size. Run once, not in the test suite | 3e-2; 1e-1 | 2.3e-2; 1.8e-2 |
+| B18 held out, an L of 0.8 and 0.5 m, 70 mm wide and 45 mm high, 80 Hz, 45° along its diagonal: the same comparison, run once | 3e-2; 1e-1 | 2.0e-2; 1.5e-2 |
 
 - **Registered, not met: the order B5 on the finest pair, 1.48 against 1.8.** The corner at the rim, where hard floor meets absorber, limits the order. The error there is 4·10⁻⁴.
 - Registered, not met: B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³. The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size.
 - Registered, not met: for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %. The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2.
-- B14 rests on the code reviewer's reference: a half sphere on a hard floor is, with its image, a fluid sphere under the wave and its image, which has an exact series. The reviewer also found the wrong numbers without a warning that B15 and B17 are about.
+- B14 rests on the code reviewer's reference: a half sphere on a hard floor is, with its image, a fluid sphere under the wave and its image, which has an exact series. The reviewer also found the wrong numbers without a warning that B15, B17 and B18 are about.
 - Without an absorber the absorbed power is zero to rounding, which holds for any wave and is no evidence.
 - Forty-five errors put into the code each fail a check.
 - No measurement was compared.
