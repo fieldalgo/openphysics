@@ -1040,8 +1040,8 @@ registered on 2026-12-24 before the change:
 
 | Check | Limit | Measured |
 |---|---|---|
-| Answers of before (the 60 contacts on three meshes, the pair exchanged, pushed from below) | every array, iteration count and list identical | GSAME of GSAME |
-| Paths that stopped before, of the same sets | all answer | GSTOP of GSTOP |
+| Answers of before (the 60 contacts on three meshes, the pair exchanged, pushed from below) | every array, iteration count and list identical | 260 of 260 |
+| Paths that stopped before, of the same sets | all answer | 160 of 160 |
 | Pushed down against pushed up, 60 pairs | force and largest pressure within 1e-7 | 7e-14 |
 | 60 new contacts, both bodies carried by up to 20 times the approach, every second one with friction 0.3 | at least 57 answer; force within 1e-6 of the same contact not carried | 60 (3 before); 5e-15 without friction |
 | Displacements of an accepted answer changed at random by 1e-6 of the body's deformation | the residual is above the floor | at least 1e7 times the floor |
@@ -1060,7 +1060,11 @@ halvings included; with friction those change the slip a little (2e-6 in one tes
   A step that had to be halved raises `ContactStepHalvingWarning` and is listed in
   `halved_steps`. A step need not be halved to land elsewhere: two free-sided blocks
   (7 × 3 and 5 × 2 cells) pressed frictionlessly to a stretch of 0.7 in one step
-  converge to a tilted state 55 % from the uniform one, which ten steps give. So a
+  converge to a tilted state 55 % from the uniform one. **The uniform state itself is
+  unstable there:** the lowest eigenvalue of the stiffness on the motions the contact
+  allows turns negative between stretches of 0.775 and 0.75 (between 0.825 and 0.815 for
+  14 × 6 / 10 × 4 cells). Past such a point round-off decides which equilibrium even many
+  small steps reach, and nothing says so. A
   large step (a change of the Green–Lagrange strain above 0.1 in some element) is
   solved again in two sub-steps from the same start; if the two answers differ by more
   than 1 % of the step's deformation, `ContactStepEquilibriumWarning` is raised and the
