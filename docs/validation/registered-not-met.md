@@ -581,6 +581,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "likely the front of the contact reaching the graded mesh"
   - **Next action:** not documented
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "steady force: max − min ≤ 1 % at k = 2"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: K1, rolling (registered after the result); Registered: T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other; Result: **registered, not met**: −0.179 (−0.197) at 60 × 8 cells against −0.125 (−0.098) on a rigid plane; on an elastic block −0.148 (−0.180) with the wheel and −0.014 (+0.068) with the block as the slave. On a rigid plane with the rolling prescribed by displacement: within 1 % at 120 × 16 (−0.0571 against −0.0574 half way, −0.0991 against −0.1001 at the end)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "K1, rolling (registered after the result); Registered: T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other"
 
 ### [contact3d.md](../packages/galerkin/contact3d.md)
 
