@@ -390,17 +390,19 @@ _FACE = {1: [(0, 0), (1, 0), (1, 1), (0, 1)],
          2: [(0, 0), (1, 0), (1, 1), (0, 1), (2, 0), (1, 2), (2, 1), (0, 2), (2, 2)]}
 
 
-def shares_by_name(points, faces, reaction, order) -> dict:
+def shares_by_name(points, faces, reaction, order, weight=None) -> dict:
     """``thermal3d.heat_rates_by_name`` on rectangular 4- or 9-node faces: the part of a nodal reaction (N,) that each name
     of ``faces`` {name: (F, 4 | 9)} carries. A name that shares no node with another gets the sum over its nodes; names
-    that share nodes are read through the field on their faces whose boundary mass matrix gives the reaction."""
+    that share nodes are read through the field on their faces whose boundary mass matrix gives the reaction. ``weight`` (N,)
+    gives the integral of weight times that field: a coordinate, for a moment."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.linalg import spsolve
     reaction = np.asarray(reaction, dtype=float)
     nodes = {k: np.unique(f) for k, f in faces.items()}
     held = np.bincount(np.concatenate(list(nodes.values())), minlength=len(reaction)) if nodes else np.zeros(0)
     shared = [k for k, ids in nodes.items() if np.any(held[ids] > 1)]
-    out = {k: float(reaction[ids].sum()) for k, ids in nodes.items() if k not in shared}
+    out = {k: float(reaction[ids].sum() if weight is None else (weight[ids] * reaction[ids]).sum())
+           for k, ids in nodes.items() if k not in shared}
     if shared:
         pairs = _FACE[order]
         block = np.array([[_LINE_MASS[order][i, k] * _LINE_MASS[order][j, m] for k, m in pairs] for i, j in pairs])
@@ -420,5 +422,6 @@ def shares_by_name(points, faces, reaction, order) -> dict:
         field = np.zeros(len(reaction))
         field[ids] = spsolve(mass, reaction[ids])
         for k in shared:
-            out[k] = float(area(faces[k]) @ (field[faces[k]] @ load))
+            f = faces[k]
+            out[k] = float(area(f) @ (field[f] @ load if weight is None else np.einsum("fi,ij,fj->f", weight[f], block, field[f])))
     return {k: out[k] for k in faces}

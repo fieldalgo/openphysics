@@ -6480,7 +6480,7 @@
    "band": null,
    "places": ["result"],
    "sign": {"reaction_moment": {"en": "Right-handed; a component is positive about its axis.", "ko": "오른손 규약. 성분은 축에 대해 양수."}},
-   "description": {"en": "Moment a support exerts on the structure at a node, in global axes.", "ko": "지지가 절점에서 구조물에 가하는 모멘트, 전역 축."}
+   "description": {"en": "Moment a support exerts on the structure, at a node or about the centre of the support's faces, in global axes.", "ko": "지지가 구조물에 가하는 모멘트. 절점에서, 또는 지지 면의 도심에 대해. 전역 축."}
   },
   "applied_moment": {
    "dimension": {"M": 1, "L": 2, "T": -2},

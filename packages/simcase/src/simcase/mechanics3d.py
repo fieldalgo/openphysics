@@ -515,7 +515,28 @@ def element_order(doc) -> int:
     return int(p.get("element_order", 1))
 
 
-def support_forces_p2(points, faces_by_key, axes, reaction) -> dict:
+def support_moments(shares, points, centres) -> dict:
+    """N m per support about its own centre, in the order of ``centres`` ({support: (3,) m}): the moment of the traction
+    of ``support_forces``. ``shares(weight)`` gives, per support, the integral of weight times that traction (3,)."""
+    points = np.asarray(points, dtype=float)
+    origin = points.mean(axis=0)                              # near the body: its place does not cost digits
+    forces = shares(None)
+    arms = [shares(points[:, a] - origin[a]) for a in range(3)]
+    out = {}
+    for key, centre in centres.items():
+        m = np.array([arms[a][key] for a in range(3)]) - np.outer(np.asarray(centre) - origin, forces[key])
+        out[key] = np.array([m[1, 2] - m[2, 1], m[2, 0] - m[0, 2], m[0, 1] - m[1, 0]])
+    return out
+
+
+def face_centre(points, faces) -> np.ndarray:
+    """(3,) m: the centroid of the area of (F, 3) triangles."""
+    p = np.asarray(points, dtype=float)[np.unique(np.sort(np.asarray(faces, dtype=int).reshape(-1, 3), axis=1), axis=0)]
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    return (area[:, None] * p.mean(axis=1)).sum(axis=0) / area.sum()
+
+
+def support_forces_p2(points, faces_by_key, axes, reaction, weight=None) -> dict:
     """``support_forces`` on ten-node tetrahedra: ``faces_by_key`` holds (F, 6) six-node faces and ``reaction``
     every ten-node dof; each component is read by ``thermal3d.heat_rates_by_name_p2``."""
     reaction = np.asarray(reaction, dtype=float)
@@ -524,12 +545,12 @@ def support_forces_p2(points, faces_by_key, axes, reaction) -> dict:
         keys = [key for key, comps in axes.items() if c in comps]
         if keys:
             for key, value in t3.heat_rates_by_name_p2(points, {k: faces_by_key[k] for k in keys},
-                                                       reaction[:, c]).items():
+                                                       reaction[:, c], weight=weight).items():
                 out[key][c] = value
     return out
 
 
-def support_forces(points, faces_by_key, axes, reaction) -> dict:
+def support_forces(points, faces_by_key, axes, reaction, weight=None) -> dict:
     """N per support, in the order of ``axes`` ({support: the components it holds}), from the nodal reaction.
 
     Each component c is read on its own, over the supports that hold c, by the rule of the heat rate per
@@ -538,6 +559,7 @@ def support_forces(points, faces_by_key, axes, reaction) -> dict:
     through the consistent boundary traction, the P1 field t_c on their faces whose boundary mass matrix
     gives the nodal reaction (M t_c = r_c), integrated over each support's own faces. The result does not
     depend on the order of the supports, and the supports sum to the total reaction of the held pairs.
+    ``weight`` (N,), a coordinate, gives the integral of weight times the traction: the parts of a moment.
     """
     reaction = np.asarray(reaction, dtype=float)
     out = {key: np.zeros(3) for key in axes}
@@ -547,7 +569,7 @@ def support_forces(points, faces_by_key, axes, reaction) -> dict:
             continue
         faces = {key: np.asarray(faces_by_key[key], dtype=int).reshape(-1, 3) for key in keys}
         nodes = {key: np.unique(faces[key]) for key in keys}
-        for key, value in t3.heat_rates_by_name(points, faces, nodes, reaction[:, c]).items():
+        for key, value in t3.heat_rates_by_name(points, faces, nodes, reaction[:, c], weight).items():
             out[key][c] = value
     return out
 
@@ -1222,12 +1244,35 @@ class _SolidResult(_Cells):
     def reaction_force_by_support(self) -> dict:
         """N: the reaction force vector of each support, in document order (``support_forces``)."""
         if getattr(self, "_support_forces", None) is None:
-            axes = self.axes
-            if axes is None:
-                axes = support_inputs(self.doc, self.mesh, self.built)[2]
-            faces = {key: thermal3d_natural.selection_faces(self.doc, self.mesh, self.built, key) for key in axes}
-            self._support_forces = support_forces(self.mesh.nodes, faces, axes, self.solid.reaction_force)
+            self._support_forces = self._support_shares(None)
         return {key: force.copy() for key, force in self._support_forces.items()}
+
+    def reaction_moment_by_support(self) -> dict:
+        """``{support: (moment (3,) in N m, the point (3,) in m it is about)}``: the moment that the support's own traction has
+        about the centroid of its faces (``support_moments``)."""
+        centres = self._support_centres()
+        return {key: (moment, centres[key]) for key, moment in
+                support_moments(self._support_shares, self._support_points(), centres).items()}
+
+    def _support_axes(self):
+        return self.axes if self.axes is not None else support_inputs(self.doc, self.mesh, self.built)[2]
+
+    def _support_mesh(self):
+        """The mesh whose faces carry the supports."""
+        return self.mesh
+
+    def _support_points(self):
+        return self._support_mesh().nodes
+
+    def _support_centres(self) -> dict:
+        mesh = self._support_mesh()
+        return {key: face_centre(mesh.nodes, thermal3d_natural.selection_faces(self.doc, mesh, self.built, key))
+                for key in self._support_axes()}
+
+    def _support_shares(self, weight) -> dict:
+        axes = self._support_axes()
+        faces = {key: thermal3d_natural.selection_faces(self.doc, self.mesh, self.built, key) for key in axes}
+        return support_forces(self.mesh.nodes, faces, axes, self.solid.reaction_force, weight)
 
     def _solid_summary(self, result, arrays):
         """The mechanical summary keys, in order, added to ``result``."""
@@ -1243,6 +1288,8 @@ class _SolidResult(_Cells):
             for j, r in enumerate(self.mesh.region_names)}
         result["reaction_force_by_support"] = {key: ta(v, "reaction_force")
                                                for key, v in self.reaction_force_by_support().items()}
+        result["reaction_moment_by_support"] = {key: {"moment": ta(moment, "reaction_moment"), "about": ta(about, "position")}
+                                                for key, (moment, about) in self.reaction_moment_by_support().items()}
         solid_reaction = np.asarray(self.solid.reaction_force)
         free = np.ones((len(self.node_coordinates), 3), dtype=bool)
         free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
@@ -1468,11 +1515,11 @@ class Mechanics3DP2RunResult(Mechanics3DRunResult):
         return {key: lift_faces(self.quadratic, thermal3d_natural.selection_faces(self.doc, self.mesh, self.built,
                                                                                     key)) for key in keys}
 
-    def reaction_force_by_support(self) -> dict:
-        if getattr(self, "_support_forces", None) is None:
-            self._support_forces = support_forces_p2(self.quadratic.nodes, self._faces(self.axes), self.axes,
-                                                     self.solid.reaction_force)
-        return {key: force.copy() for key, force in self._support_forces.items()}
+    def _support_points(self):
+        return self.quadratic.nodes
+
+    def _support_shares(self, weight) -> dict:
+        return support_forces_p2(self.quadratic.nodes, self._faces(self.axes), self.axes, self.solid.reaction_force, weight)
 
     def heat_rates_by_boundary(self) -> dict:
         if getattr(self, "_heat_rates", None) is None:
@@ -2033,12 +2080,15 @@ class Elasticity3DRunResult(_SolidResult):
         density = np.einsum("tij,tij->t", np.asarray(self.solid.stress), np.asarray(self.solid.strain))
         return 0.5 * float(np.dot(vol, density))
 
-    def reaction_force_by_support(self) -> dict:
+    def _support_mesh(self):
+        return self.mesh if self.model is None or self.model.split is None else self.bonded_mesh
+
+    def _support_shares(self, weight) -> dict:
         if self.model is None or self.model.split is None:
-            return super().reaction_force_by_support()
+            return super()._support_shares(weight)
         faces = {key: thermal3d_natural.selection_faces(self.doc, self.bonded_mesh, self.built, key) for key in self.axes}
         return support_forces(self.bonded_mesh.nodes, faces, self.axes,
-                              self.model.split.gather(np.asarray(self.solid.reaction_force).T).T)
+                              self.model.split.gather(np.asarray(self.solid.reaction_force).T).T, weight)
 
     def connection_lines(self) -> list:
         """What a run prints about its bolts and joints."""

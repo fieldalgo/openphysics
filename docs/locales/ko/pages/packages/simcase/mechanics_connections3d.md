@@ -174,6 +174,31 @@ summary["joints"]["flange"]["opens"]          # False
 **어느 링크를 쓸까요?** 강체 링크는 붙인 곳을 단단하게 만들고 분배 링크는 그러지 않습니다. 튼튼한 플랜지에는 강체 링크를,
 무르거나 모르는 부품이 넘겨주는 하중에는 분배 링크를 쓰세요. 정의는 [galerkin 문서](../galerkin/structural_connections3d.md#모델)에 있습니다.
 
+### 받침을 잡는 볼트의 힘
+
+**`"fixed"`로 잡은 구멍의 반력은 그 볼트의 힘이 아닙니다.** 고정한 구멍은 돌지 못하므로, 실제 볼트가 당기고 미는 한 쌍으로 받을
+모멘트의 일부를 구멍 벽이 받습니다. 구멍마다 중심에 강체 링크를 두어 회전은 풀어 두고, 링크의 `reaction_force`를 읽으십시오.
+
+```json
+"supports": {},
+"connections": {"links": {
+  "low":  {"type": "rigid", "boundaries": ["low.side"],  "position": ["20 mm", "30 mm", "2 mm"], "held": ["ux", "uy", "uz", "ry"]},
+  "high": {"type": "rigid", "boundaries": ["high.side"], "position": ["20 mm", "80 mm", "2 mm"], "held": ["ux", "uy", "uz"]}}}
+```
+
+두 구멍을 잇는 선 둘레의 회전은 막는 것이 없으므로 링크 하나가 그것도 잡습니다. 이 6 mm 구멍 둘이 z 방향으로 난 40 × 100 × 4 mm
+강판과, 판의 중간 면에서 148 mm 떨어진 곳에 200 N을 받는 팔의 결과입니다.
+
+| | 볼트 방향의 당김 | 구멍 중심에 대한 모멘트 |
+|---|---:|---:|
+| 두 구멍 모두 `"fixed"` | ±185 N | 23.4와 3.1 N m |
+| 강체 링크 | ±592 N | 0 |
+| 손 계산, 200 N × 148 mm / 50 mm | ±592 N | |
+
+고정한 면이 힘 말고 무엇을 받는지는 요약의 `reaction_moment_by_support`가 보여 줍니다
+([결과](mechanics_elasticity3d.md#결과)). 두 실행 모두 판이 벽을 누르는 것은 모르며, 실제 볼트의 당김은 그만큼 더 큽니다.
+[볼트 이음](#볼트-이음)을 보십시오.
+
 ## 받침 위의 모터
 
 [`motor_bracket_modes.json`](../../../../../../examples/simcase/motor_bracket_modes.json)은 0.8 kg 모터를 단 받침의 진동수를 모터의

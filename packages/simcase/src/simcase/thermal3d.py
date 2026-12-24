@@ -812,7 +812,7 @@ def prescribed_faces(doc, mesh, built) -> dict:
             for key in (p.get("prescribed_temperature") or {})}
 
 
-def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
+def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction, weight=None) -> dict:
     """W per fixed-temperature name, in the order of ``nodes_by_key``, from the nodal reaction heat rate.
 
     A name that shares no node with another name gets the sum of the reaction over its nodes (the
@@ -823,7 +823,9 @@ def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
     not depend on the order of the names, and the names of one group sum to the group's reaction
     (sum of the hat functions = 1), so the total is kept. A face that two names select is in both.
 
-    ``reaction`` is (N,), giving a float per name, or (S, N) (one row per time), giving an (S,) array.
+    ``reaction`` is (N,), giving a float per name, or (S, N) (one row per time), giving an (S,) array. ``weight`` (N,)
+    gives the integral of w q instead (the sum of w r over the nodes of a name on its own), w linear on each face: a
+    coordinate, for a moment (one row only).
     """
     reaction = np.asarray(reaction, dtype=float)
     series = reaction.ndim == 2
@@ -842,7 +844,7 @@ def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
     shared = [k for k, v in nodes.items() if np.any(count[v] > 1)]
     for key, v in nodes.items():
         if key not in shared:
-            out[key] = rows[:, v].sum(axis=1)
+            out[key] = rows[:, v].sum(axis=1) if weight is None else (rows[:, v] * weight[v]).sum(axis=1)
     if shared:
         from scipy.sparse import coo_matrix
         from scipy.sparse.linalg import spsolve
@@ -864,7 +866,8 @@ def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
             f = faces[key]
             p = points[f]
             a = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
-            out[key] = (q[:, f].sum(axis=2) * (a / 3.0)).sum(axis=1)
+            out[key] = (q[:, f].sum(axis=2) * (a / 3.0)).sum(axis=1) if weight is None else np.array(
+                [(a * np.einsum("fi,ij,fj->f", weight[f], block, row[f])).sum() for row in q])
     return {key: (out[key] if series else float(out[key][0])) for key in nodes}
 
 
@@ -875,7 +878,7 @@ FACE_MASS_P2 = np.array([[6, -1, -1, 0, -4, 0], [-1, 6, -1, 0, 0, -4], [-1, -1, 
 FACE_LOAD_P2 = np.array([0.0, 0.0, 0.0, 1 / 3, 1 / 3, 1 / 3])
 
 
-def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None) -> dict:
+def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None, weight=None) -> dict:
     """``heat_rates_by_name`` on ten-node tetrahedra: ``faces_by_key`` holds (F, 6) six-node faces (three
     vertices, then the nodes of edges (v0 v1), (v1 v2), (v2 v0)) numbered as ``points`` and ``reaction``
     (every ten-node dof). A name that shares no dof with another gets the reaction summed over the dofs of
@@ -883,7 +886,7 @@ def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None) -> dict:
     on their faces whose boundary mass matrix gives the reaction (M q = r), integrated over each name's
     faces. As on linear tetrahedra the result does not depend on the order of the names and the names of
     one group sum to its reaction (the six basis functions sum to one). ``curved``, a ``curved_mesh3d`` of these
-    points, integrates over its curved faces."""
+    points, integrates over its curved faces. ``weight`` as there, on every ten-node dof (not with ``curved``)."""
     reaction = np.asarray(reaction, dtype=float)
     points = np.asarray(points, dtype=float)
 
@@ -905,7 +908,7 @@ def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None) -> dict:
     shared = [k for k, v in nodes.items() if np.any(count[v] > 1)]
     for key, v in nodes.items():
         if key not in shared:
-            out[key] = float(reaction[v].sum())
+            out[key] = float(reaction[v].sum() if weight is None else (weight[v] * reaction[v]).sum())
     if shared:
         from scipy.sparse import coo_matrix
         from scipy.sparse.linalg import spsolve
@@ -920,6 +923,9 @@ def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None) -> dict:
         q[ids] = spsolve(mass, reaction[ids])
         for key in shared:
             f = faces[key]
+            if weight is not None:
+                out[key] = float((areas(f) * np.einsum("fi,ij,fj->f", weight[f], FACE_MASS_P2, q[f])).sum())
+                continue
             out[key] = float((areas(f) * (q[f] @ FACE_LOAD_P2)).sum()) if curved is None else \
                 float((q[f] * curved.face_shape_areas(f)).sum())
     return {key: out[key] for key in faces}
