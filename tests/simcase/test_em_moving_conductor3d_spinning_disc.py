@@ -54,3 +54,36 @@ def test_a_thick_spinning_cylinder_warns_from_the_potential_error_where_the_coun
     pe = result.summary()["motions"]["disc"]["potential_error"]
     assert pe["status"] == "ok" and 0.15 < pe["relative_excess"] < 0.17
 
+
+
+def test_the_count_rule_rounds_ties_and_the_estimate_does_not_depend_on_the_axis():
+    import numpy as np
+    from simcase.em_moving_conductor3d import count_below_limit
+    from simcase.moving_conductor_potential import potential_error
+    # ties: a mesh made for two elements through counts 1.995 to 2.004 by the median; it does not warn
+    assert not count_below_limit(1.9989) and not count_below_limit(2.0) and count_below_limit(1.994)
+    assert count_below_limit(1.0)
+    # the estimate is the same after a rotation of the whole problem (nodes, J, B, velocities)
+    n = 4
+    xs = np.linspace(0.0, 0.1, n + 1)
+    X = np.array([[x, y, z] for x in xs for y in xs for z in np.linspace(0, 0.01, 3)])
+    idx = lambda i, j, k: (i * (n + 1) + j) * 3 + k                                   # noqa: E731
+    T = []
+    for i in range(n):
+        for j in range(n):
+            for k in range(2):
+                v = [idx(i + a, j + b, k + c) for a in (0, 1) for b in (0, 1) for c in (0, 1)]
+                T += [[v[0], v[1], v[3], v[7]], [v[0], v[1], v[5], v[7]], [v[0], v[2], v[3], v[7]],
+                      [v[0], v[2], v[6], v[7]], [v[0], v[4], v[5], v[7]], [v[0], v[4], v[6], v[7]]]
+    T = np.array(T)
+    sigma = np.full(len(T), 5.8e7)
+    w, B0 = np.array([0.0, 0.0, 0.05]), np.array([1e-3, 0.0, 0.0])
+    vv = np.cross(w, X[T] - [0.05, 0.05, 0.005])                                       # (T, 4, 3)
+    B = np.tile(B0, (len(T), 1))
+    J = sigma[:, None] * np.cross(vv.mean(axis=1), B)                                  # the current without charge
+    first = potential_error(X, T, np.ones(len(T), bool), J, B, sigma, vv)
+    c, s_ = np.cos(0.7), np.sin(0.7)
+    R = np.array([[1, 0, 0], [0, c, -s_], [0, s_, c]]) @ np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
+    turned = potential_error(X @ R.T, T, np.ones(len(T), bool), J @ R.T, B @ R.T, sigma, vv @ R.T)
+    assert first["status"] == turned["status"] == "ok"
+    assert abs(turned["gamma"] / first["gamma"] - 1) < 1e-10 and abs(turned["G"] / first["G"] - 1) < 1e-10
