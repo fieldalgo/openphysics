@@ -171,9 +171,10 @@ def physics2d_species_transient_keys():
     return {"initial_concentration", "time_stepping", "relative_tolerance", "concentration_tolerance"}
 
 
-#: the filling tube's adaptive steps: 53 accepted and 0 rejected, measured 2026-12-23 (about 1.3 to 2 s with one
-#: thread on the development machine; a step count, not a wall-clock time, is bounded, so a busy runner does not fail it)
-FILLING_MAX_STEPS = 60
+#: the filling tube's adaptive steps: 125 accepted and 0 rejected, measured 2026-12-24 (53 and 0 on 2026-12-23, before
+#: galerkin bounded every adaptive step by 1/8 of its output interval, MAX_STEP_SHARE: at least 96 steps over the 12
+#: intervals of 10 s); a step count, not a wall-clock time, is bounded, so a busy runner does not fail it
+FILLING_MAX_STEPS = 135
 
 
 def test_the_filling_tube_takes_few_steps_and_fills_up():
@@ -345,8 +346,10 @@ def test_sp5_the_estimate_is_at_or_above_the_record_within_2_percent(client, nam
     doc, _status, record = routed(client, name)
     d = physics2d_species.read(copy.deepcopy(doc))
     estimate = physics2d_species.record_size(d, physics2d_species.mesh(d)[0])
-    actual = len(text_of(record))
-    print(f"SP5 record size {name}: {actual} bytes, estimate {estimate} ({estimate / actual:.4f})")
+    # the run's warnings are not known before the solve, so the estimate leaves them out (the channel in time: three
+    # W-NEGATIVE-CONCENTRATION warnings, 978 bytes, measured 2026-12-24); the route still bounds the whole record
+    actual = len(text_of({**record, "warnings": []}))
+    print(f"SP5 record size {name}: {actual} bytes without its warnings, estimate {estimate} ({estimate / actual:.4f})")
     assert actual <= physics2d_runs.RECORD_BYTES
     assert actual <= estimate <= 1.02 * actual
 
@@ -454,10 +457,15 @@ def test_sp6_refusals_in_the_kinds_words_at_their_paths(client, name, build, cod
 
 
 def _not_converging():
-    """2A -> B with k = 1e12 m^3/(mol s) and no stabilization on a coarse tube: Newton stops after 50 iterations."""
-    d = tube()
-    entry(d)["reactions"] = [{"stoichiometry": {"A": -2, "B": 1}, "forward_rate_constant": "1e12 m^3/(mol s)"}]
+    """2A -> B with k = 1e20 m^3/(mol s), no stabilization, on the filling tube in fixed steps of 10 s: the first step's
+    line search finds no decrease. (The steady tube with k = 1e12, the case until 2026-12-23, converges with the engine
+    of 2026-12-24, and so does every k up to 1e16 steady or adaptive.)"""
+    d = filling()
+    e = entry(d)
+    e["reactions"] = [{"stoichiometry": {"A": -2, "B": 1}, "forward_rate_constant": "1e20 m^3/(mol s)"}]
+    e["time_stepping"] = "fixed"
     d["mesh"]["element_size"] = "2.5 mm"
+    d["study"]["time"]["values"] = [0, 10]
     return d
 
 
