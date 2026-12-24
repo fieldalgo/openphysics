@@ -51,11 +51,13 @@ const TEXT='textarea,input:not([type=range]):not([type=checkbox]):not([type=radi
 let step=null;                                  // the user's step being handled: {field: the one changed}, or null while an answer is
 let tab=0;                                      // the Tab being handled: 1, -1 with Shift, else 0
 let applied=null;                               // the field or form whose text was last applied, until it is typed in again
+let typed=null;                                 // the field that was typed in last, until its text is applied
 const sent=new WeakSet();                       // every field whose text was applied, until it is typed in again
 /** Coming to a text field and typing in it change nothing yet: an answer that comes at that moment is still an answer. */
 const onlyTyping=ev=>(ev.type==='click'||ev.type==='keydown'&&ev.key!=='Enter')&&!!ev.target.matches?.(TEXT);
 function follow(ev){
- if(ev.type==='input'){if(applied?.contains(ev.target))applied=null;sent.delete(ev.target);return;}
+ if(ev.type==='input'){if(applied?.contains(ev.target))applied=null;sent.delete(ev.target);typed=ev.target;return;}
+ if(ev.type==='change'||ev.type==='submit'||ev.type==='keydown'&&ev.key==='Enter'&&!ev.isComposing)if(ev.target===typed||ev.target.contains?.(typed))typed=null;
  if(ev.type==='submit')for(const field of ev.target.elements??[])sent.add(field);
  if(ev.type==='change'||ev.type==='submit')applied=ev.target;
  if(ev.type==='keydown'&&ev.key==='Tab'){const mine=tab=ev.shiftKey?-1:1;setTimeout(()=>{if(tab===mine)tab=0;},0);return;}
@@ -88,12 +90,12 @@ export function waits(host,later){
 }
 
 /**
- * Draws a whole page with ``draw``, which fills ``host`` by its id. While an answer finds a text field of ``host`` in use,
+ * Draws a whole page with ``draw``, which fills ``host`` by its id. While an answer finds a text field of ``host`` half typed,
  * a stand-in with that id takes what is drawn, so the field stays with its text, its cursor and its handlers;
  * ``later`` draws the panel once the field was left.
  */
 export function drawAround(host,draw,later){
- if(!waits(host,later)){if(waiting.has(host))waiting.set(host,null);draw();return;}
+ if(host.ownerDocument.activeElement!==typed||!waits(host,later)){if(waiting.has(host))waiting.set(host,null);draw();return;}
  const id=host.id,stand=host.cloneNode(false);stand.hidden=true;host.before(stand);host.removeAttribute('id');
  try{draw();}finally{stand.remove();host.id=id;}
 }
