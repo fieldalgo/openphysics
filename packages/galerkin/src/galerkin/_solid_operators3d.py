@@ -54,6 +54,38 @@ class SolidOperators:
         gradient = np.einsum("tai,taj->tij", values - values[:, :1], _CENTROID @ self.gradients)
         return _elasticity3d.stress_from_gradient(gradient, self.shear, self.lame, None)[1]
 
+    def forces(self, displacement):
+        """(N, 3) nodal forces of the element stresses at an (N, 3) real or complex displacement: what the stiffness gives, without the
+        rounding of its assembly, which in a slender body is large beside the forces of bending."""
+        values = displacement[self.mesh.tets]
+        differences = values - values[:, :1]
+        if self.quadratic:
+            slope = np.einsum("tai,qak,tkj->tqij", differences, _FOUR_POINTS, self.gradients, optimize=True)
+            shear, lame, share = self.shear[:, None, None, None], self.lame[:, None], self.volumes / len(_FOUR_POINTS)
+        else:
+            slope = np.einsum("tai,taj->tij", differences, self.gradients)
+            shear, lame, share = self.shear[:, None, None], self.lame, self.volumes
+        stress = shear * (slope + slope.swapaxes(-1, -2)) + (lame * np.trace(slope, axis1=-2, axis2=-1))[..., None, None] * np.eye(3)
+        if self.quadratic:
+            local = np.einsum("t,tqij,qak,tkj->tai", share, stress, _FOUR_POINTS, self.gradients, optimize=True)
+        else:
+            local = np.einsum("t,tij,taj->tai", share, stress, self.gradients)
+        nodes, local = self.mesh.tets.ravel(), local.reshape(-1, 3)
+
+        def summed(part):
+            return np.stack([np.bincount(nodes, weights=part[:, c], minlength=len(displacement)) for c in range(3)], axis=1)
+        return summed(local.real) + 1j * summed(local.imag) if np.iscomplexobj(local) else summed(local)
+
+    def slopes(self, part, values):
+        """Displacement gradients of the elements ``part`` from their vertex values less the first: on ten-node tetrahedra those of
+        the straight element with the same vertices, for ``_elasticity3d.correction_sizes``."""
+        return np.einsum("tai,taj->tij", values[:, 1:], self.gradients[part, 1:])
+
+    def similar_elements(self):
+        """``_elasticity3d.similar_elements`` of the mesh."""
+        bodies = _elasticity3d.solid_components(self.linear)[1][self.linear.tets[:, 0]]
+        return _elasticity3d.similar_elements(self.volumes, self.linear.regions, bodies)
+
     def energy_and_stress(self, displacement):
         """(J, (T, 3, 3) Pa): the strain energy of a real displacement on ten-node tetrahedra, from squares of the
         strain, and the volume mean of the stress."""

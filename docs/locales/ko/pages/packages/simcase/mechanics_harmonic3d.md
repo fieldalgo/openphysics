@@ -66,7 +66,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
 | `physics.<name>.response_points` | 선택: `{name: [x, y, z]}`, 응답을 읽을 점; [응답 점](#응답-점) |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
-| `physics.<name>.accept` | `{"W-RESONANCE-SKIPPED": "이유"}`: [건너뛴 공진](#공진-찾기)의 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-RESONANCE-SKIPPED": "이유"}`: [건너뛴 공진](#공진-찾기)의 경고를 인정함. `{"W-ROUNDING-UNCERTAIN": "이유"}`는 [공진 옆의 반올림](#지지와-실행) 경고 |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다: "a harmonic response needs a load: give a traction, a gauge_pressure or a
@@ -141,7 +141,10 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 
 감쇠 없이 고유진동수에서는 계가 특이합니다. 엔진은 특이하거나 수치적으로 특이한 분해를 거부하고, `run`은 엔진 문장과
 "a natural frequency without damping; move the frequency or give damping"를 붙여 `physics.<name>.frequency`
-(`E-DOMAIN`)에서 알립니다. 감쇠가 작고 고유진동수에 가까우면 응답이 크지만 유한하며, 거부하지 않습니다.
+(`E-DOMAIN`)에서 알립니다. 감쇠가 작고 고유진동수에 가까우면 응답이 크지만 유한합니다. 이때 엔진은 공진을 옮기는
+반올림을 [보정합니다](../galerkin/structural_harmonic3d.md#공진-옆). 반올림이 결과를 아직 1e-6보다 많이 움직였을 수 있으면 `W-ROUNDING-UNCERTAIN`으로 경고하고(`--strict`는 거부,
+`physics.<name>.accept`로 인정), 변위의 1e-4를 넘으면 `physics.<name>.frequency`에서 거부합니다. 주파수를 옮기거나 감쇠를 주십시오.
+그런 주파수 옆의 공진을 건너뛰었으면 같은 경고가 함께 말합니다.
 
 ## 결과
 
@@ -159,6 +162,7 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 | `frequencies[j].reaction_force_by_support` | `supports`, `prescribed_displacement` 순서. 두 지지가 공유하는 모서리의 같은 성분을 함께 잡으면 먼저 적은 쪽이 그 반력을 모두 가지며, 지지를 모두 더하면 전체 반력입니다. 지지마다 `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | 엔진의 자유 방정식 잔차 |
 | `maximum_relative_residual` | 그 가운데 가장 큰 값 |
+| `rounding_correction` | 엔진이 가늘고 긴 물체나 [공진 옆](../galerkin/structural_harmonic3d.md#공진-옆)의 주파수를 [보정](../galerkin/structural_harmonic3d.md#가늘고-긴-물체)했을 때만 있음. 주파수마다 null이거나, 반올림이 변위와 변형률을 아직 얼마나 움직였을 수 있는지의 상대값 |
 
 다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부합니다. `fields.npz`를 읽으십시오.
 

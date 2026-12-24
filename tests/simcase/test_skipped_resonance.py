@@ -5,7 +5,7 @@ damping ratio per frequency of its summary. The shipped plate has its first reso
 import json
 import math
 from pathlib import Path
-from types import SimpleNamespace
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -26,11 +26,6 @@ def plate(frequency=None, **entry):
     p.update(entry)
     data["physics"]["response"] = {k: v for k, v in p.items() if v is not None}
     return data
-
-
-class Found(list):
-    """Diagnostics with one of a code that this version may not have."""
-    accepts = {}
 
 
 def told(data):
@@ -84,18 +79,23 @@ def test_without_damping_the_resonance_is_named_without_an_amplitude():
     assert found.code == "W-RESONANCE-SKIPPED" and "without damping the response has no limit there" in found.message
 
 
-@pytest.mark.parametrize("near, reads_on", [(417.0, True), (400.0, False)])
-def test_it_reads_on_from_a_rounding_warning_beside_the_same_resonance(near, reads_on):
-    data = plate([100, 200, near, 500, 600], stiffness_proportional_damping_coefficient=None)
+@pytest.mark.parametrize("near, one, damping", [(417.0, True, None), (417.0, True, "1e-12 s"), (400.0, False, None)])
+def test_a_rounding_warning_beside_the_same_resonance_is_one_with_it(near, one, damping):
+    """A resonance that is not the one beside the uncertain frequency keeps its own warning."""
+    data = plate([100, 200, near, 500, 600], stiffness_proportional_damping_coefficient=damping)
     result = run(Document.from_dict(data), verbose=False)
-    doc, path = result.doc, "physics.response.frequency"
-    doc.diagnostics = Found([SimpleNamespace(code="W-ROUNDING-UNCERTAIN", path=path)])
+    doc = result.doc.copy()
+    before = len(doc.diagnostics)
     inputs = {**mechanics3d.harmonic_inputs(doc, result.mesh, {(int(n), c): 0.0 for n in np.flatnonzero(
         result.node_coordinates[:, 0] == 0) for c in range(3)}), "traction": {"z1": (0.0, 0.0, -1000.0)}}
-    mechanics3d._note_skipped_resonance(doc, result.quadratic, result.response, inputs)
-    found, = [d for d in doc.diagnostics if d.code in CODES]
-    start = "the resonance beside the frequency that W-ROUNDING-UNCERTAIN names, at 417.078 Hz, lies"
-    assert found.message.startswith(start if reads_on else "a resonance at 417.078 Hz lies")
+    unsure = replace(result.response, rounding_correction=((), (), (3e-6, 1e-7), (), ()))
+    mechanics3d._note_frequencies(doc, result.quadratic, unsure, inputs)
+    said = [d for d in tuple(doc.diagnostics)[before:]]
+    assert [d.code for d in said] == ["W-ROUNDING-UNCERTAIN"] + ["W-RESONANCE-SKIPPED"] * (not one)
+    assert said[0].path == "physics.response.frequency" and "by 3.0e-06 of itself at " + str(int(near)) in said[0].message
+    assert ("which is at 417.078" in said[0].message) == one
+    if one:
+        assert ("without damping the response there has no limit" in said[0].message) == (damping is None)
 
 
 def test_the_summary_gives_the_damping_ratio():
