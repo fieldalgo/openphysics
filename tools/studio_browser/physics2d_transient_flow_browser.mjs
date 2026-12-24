@@ -138,7 +138,7 @@ async function check(browser, v) {
   // another example opened in the same tab after the run: the earlier map's resize observer is gone, so a resize
   // draws nothing of the earlier record (no page error)
   const other = await page.$$eval('[data-p2d-example] option', os => os.map(o => [o.value, o.textContent]).find(([v, t]) => v && !/^Start-up of channel flow/.test(t)));
-  // the run is kept, so opening another example asks first: answered yes, and the page must then show that example
+  // the session file just opened holds the document and its run, so opening another example asks nothing
   let asked = 0; const accept = dl => { asked++; dl.accept(); }; page.on('dialog', accept);
   await page.selectOption('[data-p2d-example]', other[0]); await settle(page, 800);
   page.off('dialog', accept);
@@ -162,7 +162,7 @@ async function check(browser, v) {
     ['speed', 'velocity_x', 'pressure'].every(f => d.fields[f].firstHash !== d.fields[f].lastHash) && d.series === 4 + 4 + 1 && d.noScroll &&
     saved.runs.length === 1 && saved.runs[0].adapter === 'flow2d' && d.reopened === 'Run 1 matches the model' &&
     JSON.stringify(d.reopenedSlider) === JSON.stringify(['0', '49', '0']) &&
-    d.otherExample.errors === 0 && d.otherExample.asked === 1 && d.otherExample.shown &&
+    d.otherExample.errors === 0 && d.otherExample.asked === 0 && d.otherExample.shown &&
     !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`B transient flow ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
   await page.close();
