@@ -40,7 +40,7 @@ _HEAD_TOLERANCE = 1e-8                   # m, the default of head_tolerance
 _DRAINAGE_FACING_UP = -1e-12
 #: nodes from which the matrices of a solve are factored in a symmetric order, and the matrix from which the time of making a
 #: nested-dissection order (that of about ten factorizations) is worth it
-ORDERED_FROM, DISSECTED_FROM = 5000, 12
+ORDERED_FROM, DISSECTED_FROM = 1000, 12
 #: componentwise backward error of a solve with an earlier factor, and the most steps it may take
 REFINED, REFINEMENTS = 1e-14, 12
 
