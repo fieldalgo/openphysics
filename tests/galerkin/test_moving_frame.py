@@ -225,7 +225,6 @@ def duct():
     (dict(interior_impedances={"face": PerforatedPlate(hole_diameter=1e-3, plate_thickness=1e-3, open_area_ratio=0.05, end_resistance_factor=4.0, dynamic_viscosity=AIR.eta,
                                                        porous_contact=True)}), "perforated plate on a moving frame is not modelled"),
     (dict(outward_normal_velocity={"bottom": -1.0, "top": 1.0}, bonded_walls=("top", "left:foam"), sliding_walls=("right:foam",)), "different displacements"),
-    (dict(coordinate_system="axisymmetric"), "needs coordinate_system='cartesian'"),
 ])
 def test_v10_solves_refused(changes, match):
     with pytest.raises((TypeError, ValueError), match=match):

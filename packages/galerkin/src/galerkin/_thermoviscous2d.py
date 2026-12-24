@@ -748,4 +748,4 @@ def warn(category, message):
 
 
 tag_mapping = _tag_mapping
-TRACE, assemble, energy, volume, work = _TRACE, _assemble, _energy, _volume, _work                        # for _moving_frame2d
+TRACE, assemble, energy, hoop_mass, volume, work = _TRACE, _assemble, _energy, _hoop_mass, _volume, _work  # for _moving_frame2d
