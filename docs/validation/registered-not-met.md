@@ -2402,19 +2402,19 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
-### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
-
-- **Item** ([Forced vibration of a supported 3D solid](../packages/galerkin/structural_harmonic3d.md#forced-vibration-of-a-supported-3d-solid)): On all but small and slender meshes the complex symmetric matrix of each frequency is factored with diagonal pivots in a nested-dissection order made once from the node positions, and every solve takes one step of iterative refinement: one frequency on 11,000 nodes went from 18 to 6.7 s and from 1.19 to 0.83 GB. A factor that fails its pivot test or a check solve is made again in SciPy's default ordering, as before 2026-12-24. The refusals at an undamped natural frequency were the same in 144 cases within 1e-9 of one. Results changed by rounding, by at most 7e-13 of the largest value on compact solids. On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. Those systems are ill-conditioned: in 60 plate solves the previous factor was off by up to 5.0e-7 and the new one by up to 3.0e-7 from an iteratively refined solution, the new one closer in 37 and more than twice as far in 8 (on another processor kernel 35 and 11).
-  - **Cause:** "Those systems are ill-conditioned"
-  - **Next action:** not documented
-  - **Impact:** Forced vibration of a supported 3D solid: not established: "On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7"
-
 ### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
 
 - **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
   - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
   - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
   - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+
+### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
+
+- **Item** ([Forced vibration of a supported 3D solid](../packages/galerkin/structural_harmonic3d.md#forced-vibration-of-a-supported-3d-solid)): On all but small and slender meshes the complex symmetric matrix of each frequency is factored with diagonal pivots in a nested-dissection order made once from the node positions, and every solve takes one step of iterative refinement: one frequency on 11,000 nodes went from 18 to 6.7 s and from 1.19 to 0.83 GB. A factor that fails its pivot test or a check solve is made again in SciPy's default ordering, as before 2026-12-24. The refusals at an undamped natural frequency were the same in 144 cases within 1e-9 of one. Results changed by rounding, by at most 7e-13 of the largest value on compact solids. On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. Those systems are ill-conditioned: in 60 plate solves the previous factor was off by up to 5.0e-7 and the new one by up to 3.0e-7 from an iteratively refined solution, the new one closer in 37 and more than twice as far in 8 (on another processor kernel 35 and 11).
+  - **Cause:** "Those systems are ill-conditioned"
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7"
 
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 
