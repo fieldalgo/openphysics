@@ -82,6 +82,10 @@ STEADY_FRACTION = 0.1
 #: range inside the last tenth (peak to peak), each against the largest boundary value of the last tenth
 STEADY_DRIFT = 1e-2
 STEADY_AMPLITUDE = 2e-2
+#: a steady verdict needs at least this many acoustic transits t_a = L / (|u| + a)_max (amendment 1 of the review)
+ACOUSTIC_TRANSITS = 10
+#: above this ratio of the run's largest |u| + c to the assumed one the words say that t_a was too long
+SIGNAL_SPEED_RATIO = 2.0
 STEP_FACTOR = 3              # max_steps default: 3 x the predicted steps ...
 STEP_FACTOR_AT_REST = 6      # ... and 6 x when a region of the initial state is at rest (amendment 1, A4)
 #: the viscous keys of the engine's stage 2, refused by name until it is merged
@@ -642,6 +646,30 @@ def _inflow_speed(p, g, R):
         t = float(s["total_temperature"]) / (1 + (g - 1) / 2 * m * m)
         out.append(m * math.sqrt(g * R * t))
     return max(out) if out else None
+
+
+def acoustic_transit(doc, p, g, R, states):
+    """``(t_a, speed, length)``: the acoustic transit time of the domain's longer side at the largest |u| + a of the
+    initial states and the inflow states (a supersonic inflow's |u| + c; a subsonic inflow's estimated speed plus its
+    sound speed, as the cost prediction estimates them)."""
+    length = _domain_length(doc)
+    speeds = [math.hypot(s[1], s[2]) + _sound(s, g) for s in states.values()]
+    for s in (p.get("supersonic_inflow") or {}).values():
+        c = math.sqrt(g * float(s["pressure"]) / float(s["mass_density"]))
+        speeds.append(math.hypot(*map(float, s["prescribed_velocity"])) + c)
+    outflow = [float(s["pressure"]) for s in (p.get("subsonic_outflow") or {}).values()]
+    for s in (p.get("subsonic_inflow") or {}).values():
+        ratio = float(s["total_pressure"]) / min(outflow) if outflow else 1.0
+        m = math.sqrt(2 / (g - 1) * (ratio ** ((g - 1) / g) - 1)) if ratio > 1 else 0.0
+        t = float(s["total_temperature"]) / (1 + (g - 1) / 2 * m * m)
+        speeds.append((m + 1) * math.sqrt(g * R * t))
+    speed = max(speeds)
+    return length / speed, speed, length
+
+
+def transit_judged(end, t_a):
+    """True when a single study ran for at least ``ACOUSTIC_TRANSITS`` acoustic transits."""
+    return end >= ACOUSTIC_TRANSITS * t_a
 
 
 def _domain_length(doc):
@@ -1220,8 +1248,27 @@ class CompressibleRunResult:
         s = self.solved
         conditions = self.solver_arguments["boundary_conditions"]
         is_open = [type(conditions[t]).__name__ not in ("SlipWall", "Periodic") for t in s.boundary_tags]
-        return steady_measures(s.step_time, s.boundary_mass_flow_per_depth, s.boundary_force_per_depth,
-                               float(s.time[-1]), is_open)
+        end = float(s.time[-1])
+        m = steady_measures(s.step_time, s.boundary_mass_flow_per_depth, s.boundary_force_per_depth, end, is_open)
+        g, R, _m = gas(self.doc)
+        _n, p, _path = common.entry(self.doc)
+        t_a, speed, length = acoustic_transit(self.doc, p, g, R, _initial_states(self.doc, self.mesh))
+        largest = float(np.max(s.step_signal_speed)) if s.step_signal_speed is not None and len(s.step_signal_speed) \
+            else speed
+        ratio = largest / speed
+        m.update(acoustic_transit_time=t_a, acoustic_transits=end / t_a, signal_speed_ratio=ratio)
+        faster = (f"; the flow became {ratio:.3g} times faster than the transit time assumes (largest |u| + c "
+                  f"{largest:.6g} m/s against {speed:.6g} m/s), so t_a is too long by that factor"
+                  if ratio > SIGNAL_SPEED_RATIO else "")
+        if not transit_judged(end, t_a):
+            m["settled"], m["reason"] = None, "not judged"
+            m["words"] = (f"not judged: the run is shorter than {ACOUSTIC_TRANSITS} acoustic transits (t_a = "
+                          f"{t_a:.6g} s = {length:.6g} m / {speed:.6g} m/s; end_time = {end / t_a:.3g} t_a); march to "
+                          f"at least {ACOUSTIC_TRANSITS * t_a:.6g} s{faster}")
+        elif m["words"]:
+            m["words"] += faster
+        m["faster"] = faster
+        return m
 
     def boundary_means(self) -> dict:
         """Per boundary tag: the mean mass flow and force out over ``window()`` and at the last step, and for an
@@ -1277,9 +1324,7 @@ class CompressibleRunResult:
                 lines.append(f"mass flow out over {what} (kg/(s m)): {flows}")
             m = self.steady_state()
             if m is not None:
-                lines.append("steady state: " + ("settled to 1e-2 over the last tenth" if m["settled"] else
-                                                 "not judged: too few steps in the last fifth" if m["settled"] is None
-                                                 else f"not settled ({m['reason']})"))
+                lines.append("steady state: " + self._steady_summary()["line"])
         return lines
 
     def step_ratio(self) -> float:
@@ -1405,12 +1450,15 @@ class CompressibleRunResult:
         if m is None:
             return None
         out = {k: m[k] for k in ("mass_flow_drift", "mass_imbalance", "mass_flow_amplitude", "force_drift",
-                                 "force_amplitude", "settled", "reason", "steps_in_windows")}
+                                 "force_amplitude", "settled", "reason", "steps_in_windows", "acoustic_transit_time",
+                                 "acoustic_transits", "signal_speed_ratio")}
+        out["minimum_acoustic_transits"] = ACOUSTIC_TRANSITS
         out["windows_s"] = m["windows"]
         out["limits"] = {"drift": STEADY_DRIFT, "imbalance": STEADY_DRIFT, "amplitude": STEADY_AMPLITUDE}
         out["line"] = ("settled to 1e-2 over the last tenth" if m["settled"] else
+                       f"not judged: shorter than {ACOUSTIC_TRANSITS} acoustic transits" if m["reason"] == "not judged" else
                        "not judged: too few steps in the last fifth" if m["settled"] is None else
-                       f"not settled ({m['reason']})")
+                       f"not settled ({m['reason']})") + m["faster"]
         return out
 
     def save(self, outdir) -> Path:
