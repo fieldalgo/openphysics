@@ -17,6 +17,7 @@ skipped, not passed.
 """
 import copy
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -45,18 +46,18 @@ def native():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 
 
-def plate(t, lx=200.0, ly=100.0):
+def plate(t, lx=200.0, ly=100.0, workplane=None):
     pts = [(0.0, 0.0), (lx, 0.0), (lx, ly), (0.0, ly)]
     ids = [f"p{i}" for i in range(len(pts))]
     cons = []
     for i, (x, y) in enumerate(pts):
         cons += [{"id": f"cx{i}", "kind": "coordinate", "point": ids[i], "axis": "x", "value": x},
                  {"id": f"cy{i}", "kind": "coordinate", "point": ids[i], "axis": "y", "value": y}]
-    sketch = {"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": ids[i], "xy": [x, y]} for i, (x, y) in enumerate(pts)],
+    sketch = {"op": "sketch", "id": "sketch1", "plane": "wp9" if workplane else "XY", "points": [{"id": ids[i], "xy": [x, y]} for i, (x, y) in enumerate(pts)],
               "lines": [{"id": f"l{i}", "start": ids[i], "end": ids[(i + 1) % len(pts)]} for i in range(len(pts))],
               "arcs": [], "circles": [], "constraints": cons}
     upgraded = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Plate", "unit": "mm", "next_id": 10,
-                                   "files": [], "workplanes": [],
+                                   "files": [], "workplanes": [dict(id="wp9", **workplane)] if workplane else [],
                                    "commands": [sketch, {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3",
                                                          "operation": "new", "depth": t, "flip": False}],
                                    "materials": [], "bodies": [], "interfaces": [], "conditions": []})
@@ -113,3 +114,31 @@ def test_a_thin_wall_is_laid_finer_than_the_size_but_grows_under_four_times(nati
     assert h / 4 <= side < h, (side, h)
     assert volume.min() > 0
     assert abs(volume.sum() - exact) <= 1e-9 * exact, (volume.sum(), exact)
+
+
+def locked_side(doc, h):
+    """The longest side of a locked triangle of ``doc``'s surfaces at ``h``."""
+    cad_mesh._cache.clear()
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, None)
+    assert refusal is None, refusal
+    plc = prepared["solid"]["plc"]
+    points = np.asarray(plc["vertices_mm"])
+    locked = [plc["facets"][i][0] for i in plc["locked"]]
+    assert locked
+    return max(np.linalg.norm(points[f[(k + 1) % 3]] - points[f[k]]) for f in locked for k in range(3))
+
+
+C, S = math.cos(0.7), math.sin(0.7)
+PLACES = {"on XY": None, "moved": {"origin": [13.7, -4.1, 2.9], "x_axis": [1, 0, 0], "normal": [0, 0, 1]},
+          "moved and turned": {"origin": [13.7, -4.1, 2.9], "x_axis": [C, S, 0], "normal": [-0.6 * S, 0.6 * C, 0.8]}}
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_a_wall_of_an_eighth_of_the_size_is_laid_at_the_size_wherever_it_lies(native, place):
+    """h = 8 t (0.1 mm at 0.8 mm) is a tie: four thicknesses are half the size. Whichever way the rounding of the
+    measured gap falls, moved or turned, the plate is laid at the size as before (measured: longest locked side 0.8 in
+    all three places; without the tie's share, 0.49 on XY and turned, 0.8 moved). A plate 1 % thinner is laid finer
+    in all three (0.49 to 0.61)."""
+    h = 0.8
+    assert locked_side(plate(0.1, 8.0, 6.0, PLACES[place])[0], h) >= 0.99 * h
+    assert locked_side(plate(0.099, 8.0, 6.0, PLACES[place])[0], h) < 0.99 * h

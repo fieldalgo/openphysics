@@ -72,6 +72,10 @@ const THIN_FLOOR_THICKNESSES: f64 = 4.;
 /// The step of such a wall is the size over this: a very thin wall is not laid as fine as its thickness (a 0.1 mm
 /// plate 200 by 100 mm at h 11.18: 4,799 tetrahedra, 1.9 times those at the size).
 const THIN_FLOOR_SHARE: f64 = 2.;
+/// A wall whose four thicknesses are within this share of half the size (h = 8 t, as 0.1 mm at 0.8 mm) is laid at the
+/// size as before, whichever way the rounding of its measured gap falls: moved or turned, the same part meshes alike.
+/// The share the thin-wall gap is already measured to (`gap > 1e-9 * reach`).
+const THIN_FLOOR_TIE: f64 = 1e-9;
 
 /// The median length of the segments of `rings` (closed loops of points), infinite without one.
 fn median_segment(rings: &[Vec<Vec3>]) -> f64 {
@@ -2893,10 +2897,10 @@ fn build_with(
             if s.pieces[piece].kept {
                 s.pieces[piece].lattice = Some(lattice::Domain::Plane(plane));
             }
-            // a thin wall's face less than half the size over THIN_FLOOR_THICKNESSES thick at the size over
-            // THIN_FLOOR_SHARE: its lattice, and its edges (capped, so that refinement keeps them)
+            // a thin wall's face less than half the size over THIN_FLOOR_THICKNESSES thick (by more than THIN_FLOOR_TIE)
+            // at the size over THIN_FLOOR_SHARE: its lattice, and its edges (capped, so that refinement keeps them)
             let step = match thin_gap.get(&f) {
-                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < s.sizing.h / THIN_FLOOR_SHARE => s.sizing.h / THIN_FLOOR_SHARE,
+                Some(&g) if thin.contains(&f) && THIN_FLOOR_THICKNESSES * g < (1. - THIN_FLOOR_TIE) * s.sizing.h / THIN_FLOOR_SHARE => s.sizing.h / THIN_FLOOR_SHARE,
                 _ => s.sizing.h,
             };
             if step < s.sizing.h {
