@@ -3105,7 +3105,8 @@ foam layer on a rigid wall (its absorption coefficient).
   edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
   warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
   [Perforated plates](acoustics_perforated_plates.md) are shown, not edited: one read-only row per plate lists its
-  values, the run uses them as written and Apply keeps them.
+  values, the run uses them as written and Apply keeps them. Acoustic screens, bonded sheets and the porous frame's
+  mounting are shown the same way, each on a read-only row.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
@@ -3125,8 +3126,11 @@ foam layer on a rigid wall (its absorption coefficient).
   pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
   loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
   with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
-  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model.
-- **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) and its relative closure: "balances" at or below 1e-9
+  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model,
+  each acoustic screen's dissipation and transfer impedance, and the porous frame's share of the porous dissipation
+  (bonded sheets on a porous frame).
+- **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens) and its relative
+  closure; the frame's share is inside the porous term and is not added again: "balances" at or below 1e-9
   (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
 - **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
   defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.

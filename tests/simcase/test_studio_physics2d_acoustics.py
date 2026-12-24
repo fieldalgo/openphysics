@@ -641,3 +641,51 @@ def test_n2_fields_kept_at_fewer_frequencies_than_solved_leave_the_rows_at_every
     assert shown["painted"] == 0 and shown["note"] == "the fields of this frequency were not kept", shown
     assert shown["probe"].startswith("the fields of this frequency were not kept"), shown
     assert shown["kept"] == "fields kept at 10 of 100 frequencies; the rows, the balance and the graph have every frequency"
+
+
+# ----------------------------------------------------------------------------- screens and bonded sheets (review, 12-24)
+
+def _example(name):
+    return json.loads((ROOT / "examples" / "simcase" / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _row_at(doc, rows):
+    """The summary row of simcase.run at the frequency of the record's first values."""
+    f = next(r[1] for r in rows if r[0] == "Frequency")
+    return next(r for r in run(Document.from_dict(doc), verbose=False).summary()["frequencies"]
+                if r["frequency"]["value"] == f)
+
+
+def test_a_screen_s_dissipation_is_in_the_balance_and_the_values(client):
+    """screen_absorber: the input goes into the cloth screen; before, the balance left it out ("closure 1, above
+    1e-9: it does not balance") and the page warned of a balance the run had right."""
+    doc = _example("screen_absorber")
+    status, record, _ = solved(client, doc)
+    assert status["status"] == "done", status
+    rows = record["values"][0] if isinstance(record["values"][0][0], list) else record["values"]
+    row = _row_at(doc, rows)
+    screen = row["acoustic_screens"]["cloth"]["interior_impedance_dissipation_per_depth"]["value"]
+    b = record["balances"][0] if "balances" in record else record["balance"]
+    assert b["screens"] == pytest.approx(screen, rel=1e-6)
+    assert b["ratio"] <= b["bound"]
+    assert "W-POWER-BALANCE" not in [w["code"] for w in record.get("warnings", [])]
+    rows = record["values"][0] if isinstance(record["values"][0][0], list) else record["values"]
+    named = {r[0]: r[1] for r in rows}
+    assert named["Dissipation in the screen cloth per metre of depth"] == pytest.approx(screen, rel=1e-6)
+    assert "Transfer impedance of cloth" in named
+
+
+def test_a_porous_frame_s_share_is_shown_and_not_counted_twice(client):
+    """bonded_film_absorber: the frame's dissipation is part of the porous dissipation; it is a value row, and the
+    balance closes without it."""
+    doc = _example("bonded_film_absorber")
+    status, record, _ = solved(client, doc)
+    assert status["status"] == "done", status
+    rows = record["values"][0] if isinstance(record["values"][0][0], list) else record["values"]
+    row = _row_at(doc, rows)
+    frame = row["frame_dissipation_per_depth"]["value"]
+    b = record["balances"][0] if "balances" in record else record["balance"]
+    assert b["ratio"] <= b["bound"] and "screens" not in b
+    rows = record["values"][0] if isinstance(record["values"][0][0], list) else record["values"]
+    named = {r[0]: r[1] for r in rows}
+    assert named["Of the porous dissipation, in the porous frame per metre of depth"] == pytest.approx(frame, rel=1e-6)
