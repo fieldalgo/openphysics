@@ -82,6 +82,12 @@ drivers assume away (scipy requires a positive semi-definite mass matrix). So th
 shift-invert operator (A - sigma B)^-1 B is formed explicitly and handed over as an
 ordinary standard eigenproblem, which carries no such assumption.
 
+With a loss, a gain or coordinate factors the pencil is complex symmetric, not normal, and
+a root of that search carries its rounding times the condition number of the mode, 1e5
+and more for one that a PML absorbs. Each root is therefore replaced by the quotient
+x^T A x / x^T B x of its vector (galerkin.core.eigen.symmetric_rayleigh). What stays is
+the rounding of the assembled entries, times the same number.
+
 Derivatives
 -----------
 eps_r, mu_r and k0 may be JAX or PyTorch values: solve_modes then returns n_eff,
@@ -850,7 +856,9 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
         # only those nearer the shift than the family are kept, the roots a search finds
         # before it reaches the family.
         mode &= np.abs(nu) * abs(sigma) > 1.0
-    if complex_problem:
+    if complex_problem:     # not normal: the search's roots carry its rounding times their condition number
+        for j in np.flatnonzero(mode & np.isfinite(beta2)):
+            beta2[j] = -eigen.symmetric_rayleigh(A, B, vecs[:, j], -beta2[j])
         beta = np.sqrt(beta2.astype(complex))
         if coordinate_factors is not None:
             keep = np.flatnonzero(mode)  # let the caller record every candidate and exclusion
