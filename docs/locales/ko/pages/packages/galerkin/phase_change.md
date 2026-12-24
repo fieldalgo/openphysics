@@ -177,7 +177,9 @@ heat_source_density=None, inward_heat_flux=None, convection=None, lumped_mass=Tr
 - **영역 하나.** 한 재료 결과와 상대 1e-12 안에서 같고, 비트 단위로 같지는 않습니다. 한 재료 함수 자체는 바뀌지 않았습니다.
 
 `PhaseChangeRegionsHeatResult`는 한 재료의 노드 필드를 가집니다. 그중 둘은 나누어진 노드에서 혼합 값입니다.
-`volumetric_enthalpy`는 H̄이고, `liquid_fraction`은 그 노드의 L > 0 영역에 대한 잠열 가중 평균입니다. `heat_flux`는 각 삼각형
+`volumetric_enthalpy`는 H̄이고, `liquid_fraction`은 그 노드의 L > 0 영역에 대한 잠열 가중 평균입니다. 등온 영역에서는 평탄부의 어느 쪽인지를 H̄로
+읽습니다. 꼭대기 위의 노드는 액체, 바닥 아래의 노드는 고체이며, 온도가 융해 온도 자체로 반올림되는 경우에도 그렇습니다
+(엔탈피로 읽기 전에는 평탄부보다 몇 ulp 위의 노드가 f = 0을 냈습니다). `heat_flux`는 각 삼각형
 자신의 영역을 씁니다. 메시 순서의 영역마다 (Nt, R)로 다음이 더해집니다.
 - `latent_heat_per_depth` = Σ_i w_i^r L_r f_r,i;
 - `sensible_heat_per_depth`: 영역의 저장 열에서 잠열을 뺀 값;
