@@ -28,7 +28,9 @@ is visible before any warning. Then the scale checks the tagged element size mak
   document has its kind's own rule (every such temperature below 150 K,
   ``phase_change2d.range_warnings``); this rule adds none at a path where that one warned;
 - ``W-MESH-INPUT-UNUSED``: a mesh input without effect: ``mesh.grading`` in a document none of whose physics reads
-  it, and the ``element_size`` of a segment or of a void that no meshed region touches (``unmeshed_sizes``).
+  it, and the ``element_size`` of a segment or of a void that no meshed region touches (``unmeshed_sizes``);
+- ``W-MATERIAL-PAIR``: properties of one material that no real material has together
+  (``material_pairs``), such as a density of 7.85 kg/m^3 beside a Young's modulus of 200 GPa.
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -463,7 +465,9 @@ def cross_checks(result, doc) -> None:
             "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
     if not result.diagnostics.errors:
         found += unmeshed_sizes(result, doc)
-    from . import selection_void
+    from . import material_pairs, selection_void
+    for d, reason in material_pairs.check(result):
+        result.diagnostics.append(acknowledge(d, reason) if reason else d)
     for d in selection_void.check(result):
         owner = d.path.split(".selections.")[0].split(".boundary_tags[")[0]          # accept stands on the component
         result.diagnostics.append(_accepted(result, owner, d))
