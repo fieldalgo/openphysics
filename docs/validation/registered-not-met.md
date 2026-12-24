@@ -3309,6 +3309,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
   - **Next action:** not documented
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: an entry more than 5 % off without the warning: at most 5 %, none above 20 %; Measured: first **registered, not met**: 2 of 35, both near 7 % with almost touching circles. The gap's share was then lowered from 0.15 to 0.07; on 160 new 2D documents none of 20, and none of the 19 in 3D
+  - **Cause:** "both near 7 % with almost touching circles"
+  - **Next action:** "The gap's share was then lowered from 0.15 to 0.07"
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "first **registered, not met**: 2 of 35"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: the named element size gives at most 5 % in every one of 40 cells; Measured: **registered, not met**: 3 of the 31 that name a size were 6.2 to 6.4 % off; all three warned again
+  - **Cause:** "3 of the 31 that name a size were 6.2 to 6.4 % off"
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the named element size gives at most 5 % in every one of 40 cells"
+- **Item** ([The mesh warning](../packages/simcase/homogenization.md#the-mesh-warning)): Criterion: at most 5 % more solve time; Measured: **registered, not met** in 2D conductivity: 0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes); 2.7 % in 2D stiffness (78,000 nodes). Not measured in 3D
+  - **Cause:** "0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes)"
+  - **Next action:** not documented
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "at most 5 % more solve time"
 - **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
   - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
   - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
