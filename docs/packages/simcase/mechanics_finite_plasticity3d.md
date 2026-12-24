@@ -161,6 +161,9 @@ Other proportions gave up to 2.7 with one element. **Use at least 3 elements thr
 that way were within 2.9 %. `mean_dilatation: false` is right for a slender bent part up to ν = 0.3, but up to 10 % too stiff near
 ν = 0.5, and 4 to 38 % too stiff in blocks sheared between rough plates; in large plastic flow it locks (the engine's table).
 
+**A small bending in a strongly stretched body goes unnoticed**, because the part is taken of the whole strain: a bar 6 × 1.5 × 1 mm pulled
+to 0.6 yield strains with a weak side load deflected 1.6 to 2.2 times too much without a warning. Count the elements yourself there.
+
 The warning is about too soft a result only. A block pressed between rough plates with one element across its height came out 6 to
 11 % too stiff at the default without a warning. A uniform state is not reported. `accept` acknowledges the warning, and `simcase run --strict` exits 3 otherwise; the summary's
 `mean_dilatation_softness` holds the figures.
