@@ -86,7 +86,9 @@ def cavity_slots():
            {"pattern": f"{p}.allow_gain", "kind": "refused", "code": "E-CONTRACT", "message": _GAIN},
            # a 3d component meshed by mesh.element_size: the boundary names of perfect magnetic walls
            {"pattern": f"{p}.magnetic_walls", "kind": "structural", "forms": ["LIST"]},
-           {"pattern": f"{p}.magnetic_walls[]", "kind": "string"}]
+           {"pattern": f"{p}.magnetic_walls[]", "kind": "string"},
+           # acknowledges a warning of the run at mesh.subdivision_count, which holds no annotated value
+           {"pattern": f"{p}.accept", "kind": "accept"}]
     results = {"save_fields": True, "plots": False}
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
              "reads": {TYPE: ["relative_permittivity", "relative_permeability"]}},
@@ -393,6 +395,58 @@ def _saved_arrays(cavity, node_coordinates, complex_layout, walls=None) -> dict:
     return out
 
 
+#: fewest cells per wavelength in the material before a cavity is reported: with walls that take energy, whose loss needs
+#: the magnetic field on the surface, and without them. Measured on 200 boxes: above these the frequency and Q were
+#: within 4.7 % and 1.7 %
+CELLS_PER_WAVELENGTH = {"walls": 6.0, "lossless walls": 3.0}
+
+
+def warn_wavelength(doc, cavity, element_size=None) -> None:
+    """``W-WAVELENGTH-MESH`` when a mode of ``cavity`` has fewer cells per wavelength than ``CELLS_PER_WAVELENGTH``, judged
+    at the highest returned frequency in each tetrahedron's own material, along the axis where the cell is longest.
+    ``element_size`` (m) is that of a document meshed by it; a box says its ``subdivision_count``."""
+    from math import ceil
+
+    from physmat.units import Diagnostic
+    from scipy.constants import speed_of_light
+
+    from .diagnostics import acknowledge
+    corner = np.asarray(cavity.mesh.nodes, dtype=float)[np.asarray(cavity.mesh.tets)[:, :4]]
+    size = np.ptp(corner, axis=1).max(axis=1)
+    frequency = float(np.real(np.asarray(cavity.resonant_frequency)).max())
+    index = np.ones(len(size))
+    for key in ("relative_permittivity", "relative_permeability"):
+        value = getattr(cavity, key, None)
+        if value is not None:
+            index = index * np.sqrt(np.abs(np.real(np.broadcast_to(np.asarray(value), len(size)))))
+    wavelength = speed_of_light / (frequency * index)
+    worst = int(np.argmin(wavelength / size))
+    count = float(wavelength[worst] / size[worst])
+    sigma = getattr(cavity, "electrical_conductivity", None) or {}
+    lossy = any(v is not None for v in sigma.values())
+    needed = CELLS_PER_WAVELENGTH["walls" if lossy else "lossless walls"]
+    if count >= needed:
+        return
+    target = float(wavelength[worst]) / (1.05 * needed)
+    if element_size is None:
+        path = "mesh.subdivision_count"
+        given = [int(v) for v in doc.si["mesh"]["subdivision_count"]]
+        lengths = np.ptp(np.asarray(cavity.mesh.nodes, dtype=float), axis=0)
+        advice = f"subdivision_count {[max(n, ceil(length / target)) for n, length in zip(given, lengths)]} or more"
+    else:
+        path = "mesh.element_size"
+        # the longest cells are about 1.25 element_size long along an axis; a box side can keep them shorter than that
+        advice = f"an element_size of {target / max(float(size[worst]) / element_size, 1.25):.2g} m or less"
+    found = Diagnostic("W-WAVELENGTH-MESH", path, (
+        f"the mode at {frequency:.4g} Hz has {count:.2g} cells per wavelength in its material, fewer than {needed:g}: "
+        + ("the quality factor and the frequency are" if lossy else "the frequency is")
+        + f" not resolved and may be off by more than 5 %. Try {advice}, and compare"))
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    name = next(iter(doc.si["physics"]))
+    reason = {**(accepts.get(f"physics.{name}") or {}), **(accepts.get(path) or {})}.get(found.code)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
 def run_cavity(doc: Document, *, verbose: bool = True) -> "CavityRunResult":
     import galerkin
 
@@ -432,6 +486,7 @@ def run_cavity(doc: Document, *, verbose: bool = True) -> "CavityRunResult":
     # the solver's box starts at the origin; the domain's nodes are its nodes plus the domain origin (D14)
     node_coordinates = cavity.mesh.nodes + np.array(box.origin)
     timings = {"mesh_and_solve": time.perf_counter() - start}
+    warn_wavelength(doc, cavity)
     result = CavityRunResult(doc, cavity, timings, [], node_coordinates)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:

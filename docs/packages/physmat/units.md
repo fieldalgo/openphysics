@@ -302,7 +302,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
-`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
+`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d` and `em.cavity3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of

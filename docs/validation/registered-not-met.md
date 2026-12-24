@@ -2376,6 +2376,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
 
+### [cavity3d.md](../packages/simcase/cavity3d.md)
+
+- **Item** ([Is the mesh fine enough?](../packages/simcase/cavity3d.md#is-the-mesh-fine-enough)): Judged on 381 new random boxes (271 with conducting walls; ε_r 1 to 12; mode numbers 1 and 2; 1 to 11 cells an axis): 190 warned boxes solved again with the counts to try; Threshold: no warning, within 5 %; Measured: **not met**: 7 still warn, 6 are 7.5 to 28 % off
+  - **Cause:** "because the mesh shifts both"
+  - **Next action:** "ask for several modes (`mode_count`) and tell them apart by their fields"
+  - **Impact:** Rectangular cavity document and results: not established: "190 warned boxes solved again with the counts to try"
+
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
 - **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
