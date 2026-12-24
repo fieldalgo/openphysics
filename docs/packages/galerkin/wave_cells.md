@@ -5,6 +5,9 @@
 A mesh that shows a geometry well can still be too coarse for a wave in it, or for the thin layer in which a current flows. The 3D
 solvers report this from their own solution. No result changes.
 
+**Two faults give no warning:** too few cells across a narrow neck or slit, for [sound](#driven-sound) (the pressure can be a third off), and a
+sheet thinner than a skin depth in a field along it, for [eddy currents](#skin-depth) (one cell through it makes the loss 50 % too high or more).
+
 | Solver | Warning | In documents |
 |---|---|---|
 | `solve_acoustic_pressure_3d`, `solve_acoustic_modes_3d` | `AcousticCellsWarning` | `W-WAVELENGTH-MESH`: `acoustics.pressure3d`, `acoustics.modes3d` |

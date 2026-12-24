@@ -177,7 +177,9 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     (A-phi; phi = 0 on flux walls). An element Peclet number mu sigma |v| h / 2 above 1 is refused unless
     accept_peclet=True (then MovingConductorPecletWarning). A zero velocity is no motion.
 
-    SkinDepthWarning when the cells on a conductor's surface are higher than half its skin depth.
+    SkinDepthWarning when the cells on a conductor's surface are higher than half its skin depth. No warning for a sheet thinner than
+    that depth in a field along it: with n cells through its thickness d, of length l along the current, its loss is about
+    (1/n^2 + (l/d)^2)/2 too high.
     """
     if solver not in ("direct", "hx-pcg"):
         raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
