@@ -203,9 +203,7 @@
   "physics": {
     "bimorph": {
       "type": "piezoelectric.static3d",
-      "accept": {
-        "W-P1-LOCKING": "the beam formula gives 7.4 um: the example shows the type on a mesh that runs in a second"
-      },
+      "element_order": 2,
       "supports": {
         "left": "fixed"
       },
@@ -216,7 +214,7 @@
     }
   },
   "mesh": {
-    "element_size": "0.5 mm"
+    "element_size": "1 mm"
   },
   "study": {
     "type": "single"

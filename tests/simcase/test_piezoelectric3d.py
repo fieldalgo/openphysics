@@ -39,8 +39,11 @@ PATH = "physics.bimorph"
 
 
 def bimorph(**physics):
+    """The shipped document on the 0.5 mm linear mesh it had when these checks were registered; it is shipped on 1 mm at element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     entry = data["physics"]["bimorph"]
+    data["mesh"]["element_size"] = "0.5 mm"
+    del entry["element_order"]
     for key, value in physics.items():
         if value is None:
             entry.pop(key, None)
@@ -316,11 +319,18 @@ def _locking(result):
 
 
 def test_a_bimorph_on_few_elements_says_it_is_too_stiff(example):
-    """2 elements through the thickness: 0.61 of the beam formula (the report above); the shipped document accepts the warning."""
-    [shipped] = _locking(example)
-    assert shipped.path == "mesh.element_size" and "strain energy is about 39 % off" in shipped.message and shipped.acknowledged
-    [plain] = _locking(run(Document.from_dict(bimorph(accept=None)), verbose=False))
-    assert plain.acknowledged is None
+    """2 elements through the thickness: 0.61 of the beam formula (the report above)."""
+    [found] = _locking(example)
+    assert found.path == "mesh.element_size" and "strain energy is about 39 % off" in found.message and found.acknowledged is None
+    [accepted] = _locking(run(Document.from_dict(bimorph(accept={"W-P1-LOCKING": "a sketch"})), verbose=False))
+    assert accepted.acknowledged == "a sketch"
+
+
+def test_the_shipped_bimorph_deflects_as_a_resolved_one():
+    """6.87 um, extrapolated from four meshes; the linear mesh it was shipped on gave 4.50 um."""
+    r = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
+    tip = np.isclose(r.node_coordinates[:, 0], 20e-3)
+    assert abs(r.displacement[tip, 2].mean()) == pytest.approx(6.87e-6, rel=0.015) and not _locking(r)
 
 
 def test_a_plate_that_only_thickens_says_nothing():
@@ -339,7 +349,7 @@ def _second_order(data, size):
 
 def test_e2_the_document_equals_the_direct_second_order_solve(tmp_path):
     from galerkin import QuadraticMesh3D
-    data = _second_order(bimorph(accept=None), "1.5 mm")
+    data = _second_order(bimorph(), "1.5 mm")
     r = run(Document.from_dict(data), verbose=False)
     mesh = build_thermal3d_mesh(data)
     direct = solve_piezoelectric_3d(mesh, **_materials(data), prescribed_displacement={"left": (0.0, 0.0, 0.0)},
@@ -377,7 +387,7 @@ def test_e2_a_mesh_above_the_bound_is_refused_before_the_solve(no_solve):
 def test_e2_the_beam_formula_holds_where_its_field_is_even(even, ratio):
     """A bimorph as wide as it is thick. The formula leaves out that the bending strain makes the field vary through a layer, which stiffens
     it; a permittivity 1000 times larger keeps the field even."""
-    data = _second_order(bimorph(accept=None), "0.5 mm")
+    data = _second_order(bimorph(), "0.5 mm")
     data["geometry"]["components"]["bimorph"]["domain"]["ymax"] = 1
     for material in data["materials"].values():
         values = material["relative_permittivity"]["values"]
