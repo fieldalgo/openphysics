@@ -57,5 +57,5 @@ RICHARDS_DAM_RAIN = {
             'crest': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])},
             'slope': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])}}}},
     'mesh': {'element_size': '0.1 m'},
-    'study': {'type': 'transient', 'time': {'unit': 'min', 'values': list(range(0, 1441, 30))}},
+    'study': {'type': 'transient', 'time': {'unit': 'min', 'values': [*range(0, 121, 30), 120.6, *range(150, 1441, 30)]}},
     'results': {'save_fields': True, 'plots': False}}

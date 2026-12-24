@@ -16,8 +16,9 @@ registration, sections 4, 6.2 and 8.8, with its amendment 1, section 16; never l
 - AK6: each refusal R51-R61 with its code and path; before the solve stage the engine is not called.
 - AK7: the example's stored check (richards2d_dam_rain_values.json, written once by richards2d_dam_rain_values.py).
 - AK8: I-RICHARDS-ATMOSPHERIC-LIMIT exactly when a node of the name was ponded or limited; W-RICHARDS-PONDING never on
-  an atmospheric name; W-RICHARDS-HEAD-NOT-LEVEL never on a water_level_elevation name. The summary line on a table
-  whose R - E changes sign inside a step (approved answer 9).
+  an atmospheric name; W-RICHARDS-HEAD-NOT-LEVEL never on a water_level_elevation name. No warning on the example,
+  whose study times include its tables' times (post hoc, review; the sign-change line is AK13 of
+  test_richards2d_review_atmospheric.py).
 - AK9: the existing documents and their stored check are unchanged (test_richards2d.py, run beside this file).
 
 Iteration counts are reported, never asserted.
@@ -121,7 +122,8 @@ def example_engine():
     slope = Potential(Table(TIMES, [si("10"), si("10"), 0.0]), Table(TIMES, [0.0, 0.0, si("0.3")]))
     y = mesh.nodes[:, 1]
     return mesh, solve_richards(
-        mesh, soil={r: loam for r in mesh.region_names}, gravity_direction=DOWN, time=1800.0 * np.arange(49),
+        mesh, soil={r: loam for r in mesh.region_names}, gravity_direction=DOWN,
+        time=np.insert(1800.0 * np.arange(49), 5, 7236.0),             # 30 min, and the tables' switch at 2.01 h
         initial_pressure_head=-(y - 1.8), water_level_elevation={"left": 1.8, "right": 0.3},
         atmospheric_boundary={"crest": AtmosphericBoundary(potential_inward_volumetric_flux=crest),
                               "slope": AtmosphericBoundary(potential_inward_volumetric_flux=slope)})
@@ -202,10 +204,11 @@ def test_ak8_diagnostics_of_the_example(example_run):
         assert (("I-RICHARDS-ATMOSPHERIC-LIMIT", f"physics.dam.atmospheric_boundary.{name}") in found) == held
         assert held and name in limits
     assert not [d for d in example_run.doc.diagnostics if d.code in ("W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL")]
-    # approved answer 9: R - E of both tables changes sign at 2.0097 h, inside step 5 (2.0 to 2.5 h)
-    note = example_run.summary()["atmospheric_sign_change_note"]
-    assert "'crest' at step(s) 5" in note and "'slope' at step(s) 5" in note
-    assert note in example_run.result_lines()
+    # approved answer 9 and the review (post hoc): R - E of both tables changes sign between their times 2.0 and
+    # 2.01 h, and the example has a study time at each, so no step sees rain and evaporation together: no
+    # W-RICHARDS-SIGN-CHANGE and no sign-change line (test_richards2d_review_atmospheric.py's AK13 has one)
+    assert example_run.sign_changes() == {} and "atmospheric_sign_change_note" not in example_run.summary()
+    assert not [d for d in example_run.doc.diagnostics if d.severity == "warning"]
 
 
 # -- AK2: rain per horizontal area, projected; evaporation per surface length (post hoc, review) -------------------
