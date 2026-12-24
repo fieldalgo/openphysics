@@ -389,8 +389,15 @@ def worker_mismatch(expected_protocol, result):
                         "expected_protocol": expected_protocol, "expected_kernel": REVISION})
 
 
+#: cad_document_v16.md section 10: the keys every solid of a version 16 listing carries (section 4.5's
+#: ``measure_reliable``, section 4.4's ``open_kind``, section 4.9's ``acceptable``); with the reply's ``issues``
+#: and ``tree``, a worker of protocol 10 without them is refused by name instead of read as reliable.
+LISTING_SOLID_KEYS = ("measure_reliable", "open_kind", "acceptable")
+
+
 def worker_lacks(feature, message):
-    """CAD_VERSION ``worker_feature``: the installed worker answers but lacks ``feature`` ("plc" or "edge_points")."""
+    """CAD_VERSION ``worker_feature``: the installed worker answers but lacks ``feature`` ("plc", "edge_points" or
+    "listing")."""
     return dict(ok=False, code="CAD_VERSION", refused=message + " " + WORKER_INSTALL,
                 params={"reason": "worker_feature", "feature": feature})
 
@@ -778,23 +785,29 @@ def step_list(name, text):
         return result
     try:
         listed = {key: result[key] for key in ("schema", "system", "warnings", "solids")}
-        # cad_document_v16.md section 4.2.1: a STEP file's product tree, null without an assembly (a worker
-        # before it gives none)
-        if "tree" in result:
-            if result["tree"] is not None and not (isinstance(result["tree"], dict)
-                                                   and isinstance(result["tree"].get("products"), list)
-                                                   and isinstance(result["tree"].get("occurrences"), list)):
-                raise TypeError("tree is null or holds products and occurrences")
-            listed["tree"] = result["tree"]
         if iges:
             listed["format"] = result["format"]
         if not isinstance(listed["solids"], list) or not isinstance(listed["warnings"], list):
             raise TypeError("solids and warnings are lists")
+        if not all(isinstance(s, dict) for s in listed["solids"]):
+            raise TypeError("each solid is an object")
+        # cad_document_v16.md section 10: a worker of protocol 10 that lists without version 16's keys (the
+        # structured issues, the product tree, each solid's measure_reliable, open_kind and acceptable) is
+        # refused by name; Studio would otherwise read its solids' measures as reliable
+        if "issues" not in result or "tree" not in result or not all(
+                all(k in s for k in LISTING_SOLID_KEYS) for s in listed["solids"]):
+            return worker_lacks("listing", "The installed CAD worker lists a file's solids without the keys of "
+                                           "CAD document version 16.")
+        # cad_document_v16.md section 4.2.1: a STEP file's product tree, null without an assembly
+        if result["tree"] is not None and not (isinstance(result["tree"], dict)
+                                               and isinstance(result["tree"].get("products"), list)
+                                               and isinstance(result["tree"].get("occurrences"), list)):
+            raise TypeError("tree is null or holds products and occurrences")
+        listed["tree"] = result["tree"]
         # cad_document_v16.md section 4.5: the warnings as structured issues, beside version 7's strings
-        if "issues" in result:
-            if not isinstance(result["issues"], list):
-                raise TypeError("issues are a list")
-            listed["issues"] = result["issues"]
+        if not isinstance(result["issues"], list):
+            raise TypeError("issues are a list")
+        listed["issues"] = result["issues"]
     except (KeyError, TypeError):
         return dict(ok=False, code="CAD_WORKER", refused="The SolidCore worker could not return a valid reply.")
     return dict(ok=True, **listed, sha256=sha256, bytes=size)
