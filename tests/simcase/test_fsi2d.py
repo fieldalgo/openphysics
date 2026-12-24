@@ -162,8 +162,10 @@ def test_k1_steady_example_matches_the_engine(steady):
     compare(s.coupling_history, ref.coupling_history, "coupling history")
     compare(s.interface_force, ref.interface_force, "interface force")
     compare(steady.probes["tip"], ref.solid.evaluate([(0.52, 0.2)])[0], "probe")
+    held = {"bottom": (0.0, 0.0), "top": (0.0, 0.0), "left": inflow, "interface": (0.0, 0.0)}
     compare(steady.forces["flap"], engine.fluid_boundary_force(ref.flow, ["interface"], mass_density=1.0,
-                                                               dynamic_viscosity=0.05), "force")
+                                                               dynamic_viscosity=0.05, prescribed_velocity=held),
+            "force")
     summary = steady.summary()
     assert summary["boundary_edges_used"]["prescribed_displacement"] == {"bottom": 3}
     print("K1 steady: coupling iterations", summary["coupling_iterations"])
@@ -209,12 +211,68 @@ def test_k1_transient_matches_the_engine(startup):
                  "interface_power_fluid", "coupling_iterations"):
         compare(getattr(s, name), getattr(ref, name), name)
     compare(startup.probes["tip"], ref.solid.evaluate([(0.52, 0.2)])[:, 0], "probe")
+    held = {"bottom": (0.0, 0.0), "top": (0.0, 0.0), "left": inflow, "interface": (0.0, 0.0)}
     for name, tags in (("flap", ["interface"]), ("floor", ["bottom"])):
         compare(startup.forces[name], engine.fluid_boundary_force_history(ref.flow, tags, mass_density=1.0,
-                                                                          dynamic_viscosity=0.05), name)
+                                                                          dynamic_viscosity=0.05,
+                                                                          prescribed_velocity=held), name)
     options = startup.summary()["engine_options"]
     assert (options["spectral_radius"], options["consistent_start"]) == (0.8, True)
     print("K1 transient: coupling iterations", list(s.coupling_iterations))
+
+
+# ----------------------------------------------------------------------------- force_boundaries beside a wall
+# The flap's interface ends on the floor, a prescribed-velocity face. The residual at the two shared nodes holds the
+# floor's reaction; the engine's interface force takes the floor's discrete traction out there. Measured before
+# force_boundaries did the same (2026-12-23): on the steady example (0.12605164, -0.02450370) N/m against the sum of
+# interface_force (0.12605072, -0.02174149) N/m, F_y 12.7 % apart; on the short start-up (0.1 m cells) the flap's F_y
+# at the last instant -0.053324 N/m against -0.041388 N/m from the engine's step force.
+
+def relative(a, b):
+    return float(np.linalg.norm(np.asarray(a) - np.asarray(b)) / max(float(np.linalg.norm(b)), TINY))
+
+
+def test_force_boundaries_beside_a_wall_are_the_engines_interface_force(steady):
+    force = np.asarray(steady.solved.interface_force).sum(axis=0)
+    assert relative(steady.forces["flap"], force) <= 1e-12, (steady.forces["flap"], force)
+    summary = steady.summary()
+    assert relative(summary["force_boundaries"]["flap"]["values"], summary["interface_force_per_depth"]["values"]) \
+        <= 1e-12
+
+
+def test_transient_force_boundaries_beside_a_wall_are_the_engines_step_force(startup):
+    """The coupling's force of each step (``_interface_force``: the step residual with the scheme's BDF2 inertia on
+    the moved mesh, less the prescribed-velocity faces' share), rebuilt from the stored states, summed over the
+    interface."""
+    from galerkin.fsi import _interface_force, _interface_maps, _tag_dofs, region_submesh
+    from galerkin import _p2_geometry as p2
+    s, mesh = startup.solved, startup.meshed.mesh
+    fluid, fmap = region_submesh(mesh, "fluid")
+    solid, smap = region_submesh(mesh, "solid")
+    iface_f, iface_s, pairs = _interface_maps(fluid, fmap, solid, smap)
+    flow, t = s.flow, np.asarray(s.time)
+    U, edges, dt = np.asarray(flow.velocity), np.asarray(flow.edges), float(t[1] - t[0])
+    on = _tag_dofs(flow.mesh, edges, ("interface",))
+    n2s = p2.space(solid).size
+    walls = tuple(startup.solver_arguments["prescribed_velocity"])
+    flat = lambda a: np.concatenate([a[:, 0], a[:, 1]])                     # noqa: E731
+
+    class Bdf2:
+        def __init__(self, rate):
+            self.rate = rate
+
+        def rate_of(self, _state):
+            return flat(self.rate)
+    forces = np.asarray(startup.forces["flap"])
+    for k in range(1, len(t)):
+        w = np.asarray(flow.mesh_velocity[k])
+        w2 = np.concatenate([w, 0.5 * (w[edges[:, 0]] + w[edges[:, 1]])])
+        rate = (U[k] - U[k - 1]) / dt if k == 1 else (1.5 * U[k] - 2.0 * U[k - 1] + 0.5 * U[k - 2]) / dt
+        state = {"u": flat(U[k]), "w": flat(w2), "pressure": np.asarray(flow.pressure[k - 1]),
+                 "x": np.asarray(flow.node_coordinates[k])}
+        load = _interface_force(Bdf2(rate), state, fluid, edges, 1.0, 0.05, on, iface_f, iface_s, pairs, n2s,
+                                share_tags=walls)
+        assert relative(forces[k - 1], load.sum(axis=0)) <= 1e-12, (k, forces[k - 1], load.sum(axis=0))
 
 
 def test_k1_absent_start_options_are_the_engines_defaults(monkeypatch):

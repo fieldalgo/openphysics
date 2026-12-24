@@ -43,7 +43,11 @@ from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_fo
   4. 고체를 풀고 경계면 변위를 완화합니다. 변화가 그 크기의 `relative_tolerance`(1e-8) 이하가 되면 멈춥니다.
 - **유출:** 자료가 없는 유체 경계는 대칭 기울기 형식에서 응력이 없습니다, (−p I + 2μ ε(u)) n = 0. 엔진의 점성항이
   2μ ε(u):ε(v)이기 때문입니다.
-- **힘:** `fluid_boundary_force`가 같은 잔차를 경계 태그에서 모읍니다(항력과 양력).
+- **힘:** `fluid_boundary_force`가 같은 잔차를 경계 태그에서 모읍니다(항력과 양력). 유동의 `prescribed_velocity`와
+  `traction`을 키워드로 주면(연성 유동의 경계면은 값 (0, 0)인 태그로), 연성이 경계면 힘에서 하듯 태그가 다른 면과 공유하는
+  절점에서 그 면의 몫을 뺍니다. F = −Σ(R − N − B)이며, N은 태그에 없는 견인력 면의 일관된 하중, B는 태그에 없는 처방 속도
+  면에서 σ_h n φ의 적분입니다. 주지 않으면 전처럼 비트까지 같게 잔차를 모으며, 이때 공유 절점의 잔차에는 이웃 면의 반력도
+  들어 있습니다(`tests/galerkin/test_fsi_edges.py`의 마개 채널에서 마개 윗면의 F_x가 정확한 6 N/m 대신 7 N/m).
 
 ## 입력
 
