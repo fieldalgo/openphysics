@@ -3335,6 +3335,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the box explains only a part"
   - **Next action:** not documented
   - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
+- **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): **Ellipses in pure shear: registered, not met.** Of 15 (ν 0 to 0.49) none should be warned; 1 is, and with the limit of −1 % 3 were. It is at ν = 0.49, where the mesh alone gives an overlap of 2.2 % close behind the front, and 1.7 % with elements 1.25 times smaller. In a nearly incompressible material, repeat such a run with smaller elements before you believe the warning.
+  - **Cause:** "the mesh alone gives an overlap of 2.2 % close behind the front"
+  - **Next action:** "In a nearly incompressible material, repeat such a run with smaller elements before you believe the warning."
+  - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "none should be warned"
 
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
