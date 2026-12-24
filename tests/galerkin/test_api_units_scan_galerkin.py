@@ -2726,11 +2726,25 @@ def _phase_change_heat_regions():
         heat_source_density=5.0, inward_heat_flux={"right": 3.0}, convection={"top": (2.0, 280.0)})
 
 
+
+def _phase_change_heat_3d():
+    import numpy as np
+    from galerkin.mesh3d import box_mesh
+    from galerkin.phase_change3d import solve_phase_change_heat_3d
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    return solve_phase_change_heat_3d, dict(
+        mesh=mesh, regions={"domain": {"thermal_conductivity": 2.0, "volumetric_heat_capacity": 3.0,
+                                       "volumetric_latent_heat": 10.0, "solidus_temperature": 272.0,
+                                       "liquidus_temperature": 274.0}},
+        time=np.array([0.0, 1.0]), initial_temperature=np.full(8, 270.0), prescribed_temperature={0: 270.0},
+        heat_source_density=5.0, inward_heat_flux={"x1": 3.0}, convection={"z1": (2.0, 280.0)})
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # phase change by the enthalpy method (2026-12-16)
                 "galerkin.phase_change:solve_phase_change_heat": _phase_change_heat,
                 # phase change over several material regions (2026-12-22)
                 "galerkin.phase_change:solve_phase_change_heat_regions": _phase_change_heat_regions,
+                # phase change in 3D (2026-12-24)
+                "galerkin.phase_change3d:solve_phase_change_heat_3d": _phase_change_heat_3d,
                 # periodic unit-cell homogenization (2026-12-15)
                 "galerkin.homogenization:homogenize_conductivity": _homogenize_conductivity,
                 "galerkin.homogenization:homogenize_elasticity": _homogenize_elasticity,
