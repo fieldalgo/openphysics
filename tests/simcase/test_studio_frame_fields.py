@@ -104,3 +104,28 @@ def test_text_that_is_no_number_goes_to_the_reader_as_typed(client, form):
     assert at(doc, *BLOCK, "nodes", "tip") == ["2 m", 0, 0]
     answer = client.post("/api/frame/check", json={"doc": doc}).json()
     assert "geometry.frame.nodes.tip[0]" in str(answer)
+
+
+# ------------------------------------------------------------------ Apply without a change
+
+FORCE = "physics.frame.nodal_loads[0].force"
+KEPT = [(FORCE, {"unit": "kN", "values": [0, 0, -20]}), (FORCE, ["0 kN", "0 kN", "-20 kN"]),
+        (FORCE, {"value": "-20 kN", "accept": {"W": "why"}}), (FORCE, ["0 kN", "0 kN", {"value": "-20 kN"}]),
+        ("geometry.frame.subdivision_count", 4), ("geometry.frame.nodes.tip", [2, 0, 0]),
+        ("geometry.frame.nodes.tip", ["2 m", 0, 0]), ("geometry.frame.sections.bar.width", "100 mm"),
+        ("geometry.frame.sections.bar.width", 100), ("physics.frame.held.root", ["clamped"])]
+RIGHTED = [("geometry.frame.subdivision_count", "4", 4), ("geometry.frame.nodes.tip", ["2", "0", "0"], [2, 0, 0]),
+           ("geometry.frame.nodes.tip", ["2", 0, 0], [2, 0, 0]), ("physics.frame.held.root", "clamped", ["clamped"]),
+           (FORCE, "0 kN, 0 kN, -20 kN", ["0 kN", "0 kN", "-20 kN"])]
+
+
+def test_apply_without_a_change_keeps_the_value_or_puts_its_kind_right(form):
+    changes = [[path, value, None] for path, value in KEPT] + [[path, value, None] for path, value, _ in RIGHTED]
+    got = c.page({"action": "applied", "form": form, "doc": cantilever(), "changes": changes})["values"]
+    assert got == [None] * len(KEPT) + [value for _, _, value in RIGHTED]
+
+
+@pytest.mark.parametrize("path, value", [(path, value) for path, _, value in RIGHTED])
+def test_a_righted_value_is_read(client, form, path, value):
+    checked(client, typed(form, cantilever(), path, str(value) if isinstance(value, int) else ", ".join(
+        map(str, value)))["doc"])
