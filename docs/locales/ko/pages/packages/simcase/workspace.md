@@ -186,6 +186,15 @@ this name or another.*(round 17). 저장 선택 창에서 기억한 파일은 �
 runs) and Heated silicon waveguide (1 run) have runs in no file. Save project first to keep them.*, 단추는
 **Cancel**, **Save project, then open**, **Open without saving**.
 
+**적고 적용하지 않은 글.** 전용 화면에서는 값을 그 양식의 **Apply**가 문서에 씁니다. **Run**은 양식에 적고 적용하지 않은 값을
+모두(2D physics, Plates and shells, Transient magnetics, 3D frames의 필드) 각 Apply처럼 먼저 적용하고 Messages에 그렇게
+적습니다(*Applied first: …*). 화면이 거부하는 값이 있으면 실행하지 않고(*Not run: … holds a value that is not applied and is
+refused: …*) 그 글은 필드에 남습니다. 3D 모델 화면에서는 자체 Apply가 있는 시간과 소스 창이 대신 그 이름과 함께 실행을
+멈춥니다. 양식에 적은 글은 화면을 다시 그려도(실행이 끝나거나 확인이 답할 때) 그 필드가 같은 값을 가지는 한 남습니다.
+전에는 Run이 옛 값을 쓰고 *Run 1 matches the model*이라고 했습니다. 2D physics와 3D frames에서는 연 뒤에 고쳤거나 실행이 있는 모델
+위에 다른 예제, 문제 유형, 문서, 세션을 열면 먼저 묻습니다(*Opening another model replaces …. Open it?*). Cancel은 그대로
+둡니다.
+
 **저장.** 각 모델의 세션은 그 모델의 writer가 쓰므로 Studio가 그 모델에 쓰는 세션 파일과 같습니다. 세션
 파일의 16 MiB 질문은 모델마다 그 이름과 함께 나옵니다(예: *Heated silicon waveguide: Session is 22 MB; the
 limit is 16 MiB. Keep the maps…*). 파일 전체는 64 MiB 이하이며, 넘는 저장은 거부하고 내보낼 모델을 알립니다.
