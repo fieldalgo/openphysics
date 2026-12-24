@@ -88,6 +88,8 @@ as a root mean square weighted by the dissipation of the pressure-driven flow; t
 | after the advice the error is within 5 %, and at most 10 % still warn | all | 50 of 50 quiet and within 5 %: met |
 
 This is the third form. The first two took the largest ratio of any triangle that mattered: an independent review found that a narrow corner the flow avoids then raised 32 false warnings on 88 films whose gap closes obliquely.
+A second review of this form with 1,050 further films: 23 of 514 within 1 % are warned of (4.5 %, over the 1 % above), 13 wall-driven parabolic gaps with 37 to 44 elements and 10 gas pads with 25 to 37, all 0.6 to 1.0 % off and at 0.13 to 0.17; 5 of 229
+over 5 % are missed, all with fewer than 12 elements, none of 122 with more.
 
 ## Method
 
