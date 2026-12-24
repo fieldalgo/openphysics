@@ -119,7 +119,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `species.transport2d` | 재료 영역의 희석 화학종과 질량작용 반응: 화학종별 확산, 상수 속도 또는 문서가 먼저 푸는 Stokes/Navier–Stokes 흐름(한 방향), 반응 차수와 단위를 대조하는 속도 상수, 표면 반응, 물질 전달과 플럭스; 정상 또는 TR-BDF2; 화학종별 수지(headless) | `species_tubular_reactor`, `species_channel_stokes_reactor` | [화학종 수송](species_transport2d.md) |
 | `flow.thin_film2d` | Reynolds 방정식의 얇은 막: 공동이 있는 기름(기본은 질량 보존), 미끄럼이 있는 정상 기체, 진동하는 판 아래 눌리는 기체; 균일·계단·선형·저널 간격; 하중, 마찰, 측면 유량, 자세각과 Sommerfeld 수, 압착막의 강성과 감쇠(화면 없음) | `thin_film_journal_bearing`, `thin_film_thrust_pad`, `thin_film_squeezed_plate` |
 | `thermal.participating_radiation2d` | 재료 영역의 흡수·방출·산란 매질에서 정상 전도와 회색 복사: P1 또는 구분종좌표, 벽마다의 방사율, 대칭선; 벽마다의 순복사와 에너지 수지(headless) | `participating_gas_slab`, `participating_furnace_square`, `participating_fibrous_insulation` | [매질 속 전도와 복사](participating_radiation2d.md) |
-| `acoustics.thermoviscous2d` | 벽의 점성·열 손실이 있는 한 가지 기체의 소리, `2d` 또는 `axisymmetric`: 주파수마다 선형화한 전체 식 또는 경계층 벽 조건. 손실, 임피던스, 투과 손실을 주고 벽을 분해하지 못하면 경고함. 영역에 다공성 흡음재를 넣을 수 있음(headless) | `thermoviscous_slit`, `thermoviscous_microphone_gap`, `thermoviscous_resonator`, `porous_lined_duct` | [열점성 음향](acoustics_thermoviscous2d.md) |
+| `acoustics.thermoviscous2d` | 벽의 점성·열 손실이 있는 한 가지 기체의 소리, `2d` 또는 `axisymmetric`: 주파수마다 선형화한 전체 식 또는 경계층 벽 조건. 손실, 임피던스, 투과 손실을 주고 벽을 분해하지 못하면 경고함. 영역에 다공성 흡음재를, 영역 사이에 타공판을 넣을 수 있음(headless) | `thermoviscous_slit`, `thermoviscous_microphone_gap`, `thermoviscous_resonator`, `porous_lined_duct`, `perforated_absorber`, `perforated_lined_duct` | [열점성 음향](acoustics_thermoviscous2d.md) |
 | `thermal.phase_change2d` | 엔탈피법으로 녹음·얼음: 직사각형 위의 재료 하나, 또는 녹는 재료와 녹지 않는 고체가 함께 있는 재료 영역; 고체·액체 k와 c, 잠열, 녹는점 또는 혼합 범위; 영역별 액체 비율, 잠열·현열(headless) | `phase_change_neumann_strip`, `phase_change_paraffin_in_aluminium` | [상변화](thermal_phase_change2d.md) |
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
@@ -666,6 +666,7 @@ script / CLI  ->  runs the document      simcase.run
 | 매질 속 전도와 복사 | [Contract](../../../../../packages/simcase/participating_radiation2d.md) | [한국어](participating_radiation2d.md) |
 | 열점성 음향 문서 | [Contract](../../../../../packages/simcase/acoustics_thermoviscous2d.md) | [한국어](acoustics_thermoviscous2d.md) |
 | 음향 문서의 다공성 흡음재 | [Contract](../../../../../packages/simcase/acoustics_porous_regions.md) | [한국어](acoustics_porous_regions.md) |
+| 음향 문서의 타공판 | [Contract](../../../../../packages/simcase/acoustics_perforated_plates.md) | [한국어](acoustics_perforated_plates.md) |
 | 정상 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_studio.md) | [한국어](thermal_studio.md) |
 | 정상 Studio 검증 | [Report](../../../../../packages/simcase/studio_thermal_independent_validation.md) | [한국어](studio_thermal_independent_validation.md) |
 | 과도 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_transient_studio.md) | [한국어](thermal_transient_studio.md) |
