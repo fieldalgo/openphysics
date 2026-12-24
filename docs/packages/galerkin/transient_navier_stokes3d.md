@@ -44,6 +44,7 @@ As a document: [transient flow documents (`flow.transient_navier_stokes3d`)](../
 | `prescribed_velocity`, `traction`, `body_force_density` | as in [`solve_stokes_3d`](stokes3d.md), but every callback takes `(points, t)`. Constants stay constant in time. The prescribed components must be the same at every instant; with velocity prescribed on the whole boundary, every instant must carry zero net flux ([what counts as zero](stokes.md#inputs)). |
 | `solver` | `"direct"` (the default): sparse LU, up to 300,000 unknowns. `"gmres"`: block-preconditioned GMRES, up to 470,799 unknowns; needs the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. |
 | `schur_complement` | With `"gmres"` only: `"lsc"` (the default when `None`) or `"pressure_mass"`. Refused with `"direct"`. |
+| `velocity_block` | With `"gmres"` only: `None` (the default, one smoothed-aggregation V-cycle) or `"two_level"` (a P2 → P1 two-level cycle with flexible GMRES outside), as in [steady flow](navier_stokes3d.md#velocity-block-two_level); on the K and TB cases it matches the direct solve within 7.9e-12 with 9.1 against 15.4 and 19.3 against 27.6 mean iterations. Refused with `"direct"`. |
 
 ## Results
 
