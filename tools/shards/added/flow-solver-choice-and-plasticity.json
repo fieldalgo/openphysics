@@ -1,0 +1,25 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_duct_heat.py": 12.0,
+   "tests/galerkin/test_rans_warnings.py": 115.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_rans_warnings.py::test_a_coarse_first_spacing_warns": 68.3,
+   "tests/galerkin/test_rans_warnings.py::test_a_plate_without_nt_at_the_inflow_warns_and_is_laminar": 16.6,
+   "tests/galerkin/test_rans_warnings.py::test_the_registered_plate_warns_of_neither": 28.5,
+   "tests/simcase/test_flow3d_iterative.py::test_a2_gmres_matches_direct[cube-0.15]": 30.6,
+   "tests/simcase/test_flow3d_iterative.py::test_a2_gmres_matches_direct[duct-0.25]": 63.2,
+   "tests/simcase/test_flow3d_iterative.py::test_a2b_gmres_matches_direct_at_re_about_100": 89.5,
+   "tests/simcase/test_flow3d_iterative.py::test_v3_a_viscous_inclusion_at_the_default_tolerance_matches_direct": 32.4,
+   "tests/simcase/test_flow3d_iterative.py::test_v4_gmres_across_a_viscosity_contrast_is_reported": 76.9,
+   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/flow_duct_navier_stokes3d_gmres.json]": 33.4
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_rans_warnings.py": 46.0,
+   "tests/simcase/test_flow3d_iterative.py": 45.3
+  }
+ }
+}
