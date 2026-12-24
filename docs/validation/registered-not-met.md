@@ -2358,6 +2358,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Too few load factors on a plastic path: not established: "Median time ≤ 40 % of the solve"
+- **Item** ([In documents](../packages/galerkin/plastic_steps.md#in-documents)): - **Registered, not met:** at most 1 % of the paths that go without the check are more than 5 % off. It was 3 of 408 above (0.7 %), 5 of 454 and 6 of 379 in the reviews, by up to 8 %: 14 of 1,241 (1.1 %). The check would have told 3 of the 14. From two plastic steps on it was 12 of 677 above (1.8 %).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Too few load factors on a plastic path: not established: "at most 1 % of the paths that go without the check are more than 5 % off"
+- **Item** ([In documents](../packages/galerkin/plastic_steps.md#in-documents)): - **Registered, not met:** at least 95 % of the checked paths more than 10 % off are told. There was none above; in the reviews 39 of 43 were told (91 %), and the four others were 10 to 11 % off.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Too few load factors on a plastic path: not established: "at least 95 % of the checked paths more than 10 % off are told"
 
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
