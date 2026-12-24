@@ -1140,9 +1140,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
     # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 282 and 58 until then.
     # I-MHD-FIELD-IDLE and I-MHD-FIELD-ALONG-FLOW of flow.mhd2d (a field that does not brake): 283 and 37 until then.
-    assert len(codes) == 285
+    # W-FORCE-PAST-PEAK, W-UNSTABLE-BEFORE-LOAD and W-FACET-ROTATION of mechanics.shell_large_displacement3d (a pushing force that
+    # peaks; temperatures that buckle the shell; a mesh too coarse for its turning): 285 and 187 until then.
+    assert len(codes) == 288
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 190
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -3130,7 +3132,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.shell_path adds imperfection_amplitude, first_load_factor_step, largest_step and stop_load_factor (api) and
     # unstable_from, highest_stable_load_factor, largest_strain and largest_facet_rotation (results): 889 and 1179 until then.
     for name in SHELL_PATH_MENUS:
-        assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
+        # simcase's mechanics.shell_large_displacement3d reads and reports the amplitude
+        assert units.quantity(name).places == {"largest_facet_rotation": ("result",),
+                                               "imperfection_amplitude": ("document", "api", "result")}.get(name, ("api",)), name
     # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
     assert len(units._ENTRIES) == 902 and len(names) == 1193
 

@@ -96,7 +96,7 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 | 코드 | 언제 |
 |---|---|
 | `W-ULTIMATE-LOAD-MESH` | 층이 파손된 모든 `ply_discount` 실행: 최종 하중이 메시에 따라 달라짐 |
-| `W-DEFLECTION-LARGE` | 마지막 하중 배수의 변위가 적층 두께를 넘음 |
+| `W-DEFLECTION-LARGE` | 마지막 하중 배수의 변위가 적층 두께를 넘음. [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md)는 이를 따라가지만 층 파손은 보지 않음 |
 | `W-STRENGTH-LOW` | 강도가 너무 낮아 단위가 틀렸을 가능성이 큼 |
 | `W-LAMINATE-ENGINE` | 그 밖의 엔진 경고, 그 문구 그대로. 예: 층의 탄성 계수보다 큰 강도 |
 
